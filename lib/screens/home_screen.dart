@@ -38,6 +38,7 @@ import 'support_chat_screen.dart';
 import '../services/socket_service.dart';
 import '../services/mobile_session_failure.dart';
 import '../services/list_screen_navigation.dart';
+import '../widgets/ui/verified_badge.dart';
 import 'account_deletion_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -617,9 +618,11 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       const SizedBox(height: AppSpacing.xs),
                       // The full name, as on the driver's home.
-                      Text(
-                        _user.fullName,
+                      NameWithBadge(
                         key: const Key('homeFullName'),
+                        name: _user.fullName,
+                        verified: _user.accountVerified,
+                        maxLines: 2,
                         style: theme.textTheme.titleMedium?.copyWith(
                           color: theme.colorScheme.primary,
                           fontWeight: FontWeight.w800,
@@ -834,6 +837,7 @@ class _HomeScreenState extends State<HomeScreen>
     showSwiforaAccountSheet(
       context,
       fullName: _user.fullName,
+      accountVerified: _user.accountVerified,
       onProfile: _openProfile,
       onLogout: _logout,
       onDeleteAccount: () => Navigator.push(

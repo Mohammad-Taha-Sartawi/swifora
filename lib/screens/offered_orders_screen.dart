@@ -21,6 +21,7 @@ import '../widgets/ui/rating_summary_bar.dart';
 import 'rejected_orders_screen.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/copyable_id.dart';
+import '../widgets/ui/verified_badge.dart';
 
 class OfferedOrdersScreen extends StatefulWidget {
   final List<Map<String, dynamic>> orders;
@@ -267,6 +268,8 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
     final customerPublicId = customer is Map
         ? (customer['publicId'] ?? '').toString()
         : '';
+    final customerVerified =
+        customer is Map && customer['accountVerified'] == true;
     final phone = (o['phone'] ?? '').toString();
     final area = LocationCatalog.localize(
       context,
@@ -341,6 +344,10 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
                       ),
                     ),
                   ),
+                  if (customerVerified) ...[
+                    const SizedBox(width: 4),
+                    const VerifiedBadge(),
+                  ],
                   if (customerPublicId.isNotEmpty) ...[
                     const SizedBox(width: 8),
                     CopyableId(

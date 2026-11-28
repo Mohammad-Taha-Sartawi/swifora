@@ -75,7 +75,7 @@ function createAuthMiddleware({
     try {
       user = await UserModel.findById(
         decoded.id,
-        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil',
+        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil accountVerified serviceTypes',
       );
     } catch (err) {
       return next(err);

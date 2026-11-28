@@ -34,6 +34,7 @@ const {
 } = require('../security/mobileEmail');
 const { findAccounts, accountSummary } = require('../services/accountSearch');
 const { newAccountEmailProblem } = require('../services/emailCheck');
+const { accountVerifiedRoute } = require('../services/accountVerification');
 const {
   findActiveAccountByEmail,
   findActiveAccountByPublicId,
@@ -54,7 +55,7 @@ router.get('/', async (req, res) => {
       role: 'customer',
       deleted: { $ne: true },
     })
-      .select('fullName publicId email phoneNumbers area governorate status createdAt deleted')
+      .select('fullName publicId email phoneNumbers area governorate status createdAt deleted accountVerified')
       .sort({ createdAt: -1 })
       .limit(200)
       .lean();
@@ -75,6 +76,7 @@ router.get('/', async (req, res) => {
         city: location.city,
         status: user.status || '',
         createdAt: user.createdAt,
+        accountVerified: user.accountVerified === true,
       };
     }));
   } catch (err) {
@@ -121,6 +123,7 @@ router.get('/search', async (req, res) => {
       city: location.city,
       status: user.status === 'blocked' ? 'inactive' : user.status,
       publicId: user.publicId || '',
+      accountVerified: user.accountVerified === true,
       rating: ratingSummary,
       // Reports filed against the customer (profile status).
       profileStatus: await profileReportStatus(user),
@@ -270,6 +273,13 @@ router.put('/:id/profile', async (req, res) => {
     sendInternalServerFailure(res);
   }
 });
+
+// The blue "verified account" badge: { verified: true|false }.
+router.put('/:id/account-verified', accountVerifiedRoute({
+  role: 'customer',
+  notFoundMessage: 'المستخدم غير موجود',
+  sendFailure: sendInternalServerFailure,
+}));
 
 router.put('/:id/status', async (req, res) => {
   try {

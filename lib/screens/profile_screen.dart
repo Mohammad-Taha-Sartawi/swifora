@@ -7,6 +7,7 @@ import '../bloc/auth/auth_event.dart';
 import '../models/provider_stats.dart';
 import '../models/user_model.dart';
 import '../services/api_config.dart';
+import '../services/auth_service.dart';
 import '../services/mobile_api_client.dart';
 import '../services/location_catalog.dart';
 import '../services/validators.dart';
@@ -19,6 +20,7 @@ import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_password_toggle.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/copyable_id.dart';
+import '../widgets/ui/verified_badge.dart';
 
 class ProfileScreen extends StatefulWidget {
   final UserModel user;
@@ -61,6 +63,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _loadingLocation = true;
   bool _savingLocation = false;
   StreamSubscription? _profileUpdatedSub;
+  StreamSubscription? _accountChangedSub;
 
   @override
   void initState() {
@@ -87,6 +90,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
         widget.onUserUpdated?.call(updated);
       },
     );
+    // E.g. an admin granted or removed the blue badge.
+    _accountChangedSub = SocketService.instance.onAccountChanged.listen((_) {
+      if (mounted) unawaited(_refreshAccount());
+    });
+  }
+
+  /// Reloads the account after an admin changed it. The name and email
+  /// fields keep what the user may be typing.
+  Future<void> _refreshAccount() async {
+    try {
+      final data = await AuthService().validateSession(widget.token);
+      final rawUser = data['user'];
+      if (rawUser is! Map) return;
+      final updated = UserModel.fromJson(Map<String, dynamic>.from(rawUser));
+      if (!mounted) return;
+      setState(() => _currentUser = updated);
+      widget.onUserUpdated?.call(updated);
+    } catch (_) {
+      // Session failures are handled by the home screen's listeners.
+    }
   }
 
   GovernorateOption? get _currentGovernorate {
@@ -174,6 +197,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void dispose() {
     _profileUpdatedSub?.cancel();
+    _accountChangedSub?.cancel();
     _nameCtrl.dispose();
     _emailCtrl.dispose();
     _currentPassCtrl.dispose();
@@ -542,20 +566,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   textDirection: TextDirection.ltr,
                   style: TextStyle(color: scheme.onSurfaceVariant),
                 ),
-                CopyableId(
-                  id: _currentUser.publicId,
-                  child: Text(
-                    'ID ${_currentUser.publicId}',
-                    textDirection: TextDirection.ltr,
-                    style: TextStyle(
-                      color: scheme.onSurfaceVariant,
-                      fontSize: 13,
+                // The ID, then the blue badge when an admin verified the
+                // account.
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CopyableId(
+                      id: _currentUser.publicId,
+                      child: Text(
+                        'ID ${_currentUser.publicId}',
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (_currentUser.accountVerified) ...[
+                      const SizedBox(width: AppSpacing.xs),
+                      const VerifiedBadge(key: Key('profileVerifiedBadge')),
+                    ],
+                  ],
                 ),
                 if (isProvider && widget.driverStats != null) ...[
                   const SizedBox(height: 12),
                   _buildDriverRating(context, widget.driverStats!),
+                ],
+                if (isProvider) ...[
+                  const SizedBox(height: 12),
+                  _buildServiceTypes(context),
                 ],
                 const SizedBox(height: 24),
                 _buildSection(
@@ -909,6 +948,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ],
         ],
       ),
+    );
+  }
+
+  /// What the driver delivers (set at signup, changed by an admin): one
+  /// chip per service, read-only here.
+  Widget _buildServiceTypes(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    const known = ['product', 'people', 'goods'];
+    final types = known
+        .where((type) => _currentUser.serviceTypes.contains(type))
+        .toList();
+    return Column(
+      key: const Key('profileServiceTypes'),
+      children: [
+        Text(
+          AppLocalization.get(context, 'service_types'),
+          style: theme.textTheme.titleSmall,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        if (types.isEmpty)
+          Text(
+            AppLocalization.get(context, 'driver_service_none'),
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          )
+        else
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: [
+              for (final type in types)
+                Chip(
+                  key: Key('profileServiceType:$type'),
+                  avatar: Icon(switch (type) {
+                    'people' => Icons.airline_seat_recline_normal_rounded,
+                    'goods' => Icons.local_shipping_rounded,
+                    _ => Icons.inventory_2_rounded,
+                  }, size: AppSizes.iconSm),
+                  label: Text(
+                    AppLocalization.get(context, 'driver_service_$type'),
+                  ),
+                ),
+            ],
+          ),
+      ],
     );
   }
 

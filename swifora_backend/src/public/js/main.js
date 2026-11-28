@@ -1176,6 +1176,7 @@ const adminActionHandlers = Object.freeze({
   adminResendOrder,
   toggleAd,
   toggleDriverAvailability,
+  toggleAccountVerified,
   viewDocuments,
   viewPendingProviderDocuments,
   viewDriverOrdersViaDB,
@@ -1508,7 +1509,7 @@ function renderAccountMatches(container, matches, more, role) {
       ? `<button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectDriverFromList" data-admin-arg-count="1" data-admin-arg-1="${id}"><i class="fas fa-eye"></i> عرض</button>`
       : `<button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectUserFromList" data-admin-arg-count="1" data-admin-arg-1="${id}"><i class="fas fa-eye"></i> عرض</button>`;
     return `<tr>
-      <td><strong>${escapeHtml(account.fullName || 'غير محدد')}</strong>${account.publicId ? `<br><small>ID ${escapeHtml(account.publicId)}</small>` : ''}</td>
+      <td><strong>${escapeHtml(account.fullName || 'غير محدد')}</strong>${verifiedBadge(account)}${account.publicId ? `<br><small>ID ${escapeHtml(account.publicId)}</small>` : ''}</td>
       <td dir="ltr">${escapeHtml(account.phone || '')}</td>
       <td dir="ltr">${escapeHtml(account.email || '')}</td>
       <td>${escapeHtml(place || 'غير محدد')}</td>
@@ -2075,7 +2076,8 @@ function renderDriverResultFromDB(data) {
   container.innerHTML = `
     <h4 data-presentation="p017">بيانات السائق</h4>
      <div class="row"><span class="label">ID السائق</span><span class="value">${escapeHtml(driver.driverId)}</span></div>
-    <div class="row"><span class="label">الاسم الكامل</span><span class="value">${escapeHtml(driver.name)}</span></div>
+    <div class="row"><span class="label">الاسم الكامل</span><span class="value">${escapeHtml(driver.name)}${verifiedBadge(driver)}</span></div>
+    <div class="row"><span class="label">توثيق الحساب</span><span class="value">${driver.accountVerified ? '<span class="order-status-badge completed">موثّق — تظهر العلامة الزرقاء</span>' : '<span class="order-status-badge pending">غير موثّق</span>'}</span></div>
     <div class="row"><span class="label">البريد الإلكتروني</span><span class="value">${escapeHtml(driver.email)}</span></div>
     <div class="row"><span class="label">رقم الجوال</span><span class="value">${escapeHtml(driver.phone)}</span></div>
     <div class="row"><span class="label">نوع الخدمة</span><span class="value">${escapeHtml(driver.serviceType || 'غير محدد')}</span></div>
@@ -2100,6 +2102,7 @@ function renderDriverResultFromDB(data) {
       <button class="action-btn chat" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openChat" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(driver._id))}">مراسلة</button>
       <button class="action-btn report" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewDriverOrdersViaDB" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تقرير الطلبات</button>
       <button class="action-btn orders-report" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openDriverReports" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تقرير رفض وتسليم الطلبات</button>
+      ${accountVerifiedButton('driver', driver)}
       <button class="action-btn ${driver.isAvailable ? 'freeze' : 'activate'}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="toggleDriverAvailability" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-admin-arg-2="${driver.isAvailable ? 'true' : 'false'}">${driver.isAvailable ? 'إيقاف التوفر' : 'جعله متاحاً'}</button>
       <button class="action-btn change-password" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="changeDriverPassword" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-presentation="p020">تغيير كلمة المرور</button>
       ${paymentStatus === 'paid'
@@ -2153,7 +2156,8 @@ function renderUserResultFromDB(user) {
   container.innerHTML = `
     <h4 data-presentation="p017">بيانات المستخدم</h4>
      <div class="row"><span class="label">ID المستخدم</span><span class="value">${escapeHtml(user.userId)}</span></div>
-    <div class="row"><span class="label">الاسم الكامل</span><span class="value">${escapeHtml(user.name)}</span></div>
+    <div class="row"><span class="label">الاسم الكامل</span><span class="value">${escapeHtml(user.name)}${verifiedBadge(user)}</span></div>
+    <div class="row"><span class="label">توثيق الحساب</span><span class="value">${user.accountVerified ? '<span class="order-status-badge completed">موثّق — تظهر العلامة الزرقاء</span>' : '<span class="order-status-badge pending">غير موثّق</span>'}</span></div>
     <div class="row"><span class="label">البريد الإلكتروني</span><span class="value">${escapeHtml(user.email)}</span></div>
     <div class="row"><span class="label">رقم الجوال</span><span class="value">${escapeHtml(user.phone)}</span></div>
     <div class="row"><span class="label">تاريخ التسجيل</span><span class="value">${escapeHtml(formatDisplayDate(user.joinDate))}</span></div>
@@ -2166,6 +2170,7 @@ function renderUserResultFromDB(user) {
     <div class="action-buttons">
       <button class="action-btn chat" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openChat" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(user._id))}">مراسلة</button>
       <button class="action-btn edit" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openEditUser" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(user._id))}">تعديل البيانات</button>
+      ${accountVerifiedButton('user', user)}
       <button class="action-btn orders-report" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewUserOrdersViaDB" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(user._id))}">تقرير الطلبات</button>
       <button class="action-btn change-password" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="changeUserPassword" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(user._id))}" data-presentation="p020">تغيير كلمة المرور</button>
       <button class="action-btn freeze" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="freezeUser" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(user._id))}">تجميد</button>
@@ -3917,7 +3922,7 @@ function adminOrderStatusBadge(status) {
 function adminOrderCustomer(order) {
   const customer = order.customerId;
   if (!customer || typeof customer !== 'object') {
-    return { name: 'غير محدد', publicId: '', phone: '' };
+    return { name: 'غير محدد', publicId: '', phone: '', accountVerified: false };
   }
   const phones = Array.isArray(customer.phoneNumbers) ? customer.phoneNumbers : [];
   const primary = phones.find((phone) => phone.primary) || phones[0] || {};
@@ -3925,19 +3930,21 @@ function adminOrderCustomer(order) {
     name: customer.fullName || 'غير محدد',
     publicId: customer.publicId || '',
     phone: primary.number || '',
+    accountVerified: customer.accountVerified === true,
   };
 }
 
 function adminOrderProvider(order) {
   const provider = order.providerId;
   if (!provider || typeof provider !== 'object') {
-    return { name: 'غير معين', publicId: '', phone: '' };
+    return { name: 'غير معين', publicId: '', phone: '', accountVerified: false };
   }
   const phones = Array.isArray(provider.phoneNumbers) ? provider.phoneNumbers : [];
   const primary = phones.find((phone) => phone.primary) || phones[0] || {};
   return {
     name: provider.fullName || 'غير معين',
     publicId: provider.publicId || '',
+    accountVerified: provider.accountVerified === true,
     phone: primary.number || '',
   };
 }
@@ -3998,8 +4005,8 @@ async function loadOrders() {
       return `<tr>
         <td>${safeId.slice(-8)}</td>
         <td>${escapeHtml(adminOrderTypeLabel(order.type))}</td>
-        <td>${escapeHtml(customer.name)}${customer.publicId ? `<br><small>ID ${escapeHtml(customer.publicId)}</small>` : ''}</td>
-        <td>${escapeHtml(provider.name)}${provider.publicId ? `<br><small>ID ${escapeHtml(provider.publicId)}</small>` : ''}</td>
+        <td>${escapeHtml(customer.name)}${verifiedBadge(customer)}${customer.publicId ? `<br><small>ID ${escapeHtml(customer.publicId)}</small>` : ''}</td>
+        <td>${escapeHtml(provider.name)}${verifiedBadge(provider)}${provider.publicId ? `<br><small>ID ${escapeHtml(provider.publicId)}</small>` : ''}</td>
         <td>${escapeHtml(order.area || '')}</td>
         <td>${adminOrderStatusBadge(order.status)}${suspended ? `<br><small class="order-meta">معلق حتى ${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</small>` : ''}</td>
         <td>${escapeHtml(String(order.price || 0))}</td>
@@ -4031,8 +4038,8 @@ async function openOrderDetails(orderId) {
       <div class="row"><span class="label">رقم الطلب</span><span class="value">${escapeHtml(String(order._id))}</span></div>
       <div class="row"><span class="label">النوع</span><span class="value">${escapeHtml(adminOrderTypeLabel(order.type))}</span></div>
       <div class="row"><span class="label">الحالة</span><span class="value">${adminOrderStatusBadge(order.status)}</span></div>
-      <div class="row"><span class="label">الزبون</span><span class="value">${escapeHtml(customer.name)} ${customer.publicId ? `(ID ${escapeHtml(customer.publicId)})` : ''}${customer.phone ? ` - ${escapeHtml(customer.phone)}` : ''}</span></div>
-      <div class="row"><span class="label">السائق</span><span class="value">${escapeHtml(provider.name)} ${provider.publicId ? `(ID ${escapeHtml(provider.publicId)})` : ''}${provider.phone ? ` - ${escapeHtml(provider.phone)}` : ''}</span></div>
+      <div class="row"><span class="label">الزبون</span><span class="value">${escapeHtml(customer.name)}${verifiedBadge(customer)} ${customer.publicId ? `(ID ${escapeHtml(customer.publicId)})` : ''}${customer.phone ? ` - ${escapeHtml(customer.phone)}` : ''}</span></div>
+      <div class="row"><span class="label">السائق</span><span class="value">${escapeHtml(provider.name)}${verifiedBadge(provider)} ${provider.publicId ? `(ID ${escapeHtml(provider.publicId)})` : ''}${provider.phone ? ` - ${escapeHtml(provider.phone)}` : ''}</span></div>
       <div class="row"><span class="label">المنطقة</span><span class="value">${escapeHtml(order.area || 'غير محدد')}</span></div>
       <div class="row"><span class="label">الوصف</span><span class="value">${escapeHtml(order.description || '')}</span></div>
       <div class="row"><span class="label">هاتف الطلب</span><span class="value">${escapeHtml(order.phone || '')}</span></div>
@@ -4053,7 +4060,7 @@ async function openOrderDetails(orderId) {
           ? `<button class="order-action-btn reject" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="adminRejectOffer" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(String(order._id))}" data-admin-arg-2="${escapeHtml(String(offer._id))}"><i class="fas fa-times"></i> رفض العرض</button>`
           : '';
         html += `<div class="order-offer-row">
-          <div class="line"><strong>${escapeHtml(offerProvider.fullName || 'غير محدد')}</strong><span>${escapeHtml(String(offer.price || 0))} شيكل</span></div>
+          <div class="line"><strong>${escapeHtml(offerProvider.fullName || 'غير محدد')}${verifiedBadge(offerProvider)}</strong><span>${escapeHtml(String(offer.price || 0))} شيكل</span></div>
           <div class="line"><span class="muted">الوقت: ${escapeHtml(String(offer.estimatedTime || 0))} دقيقة</span><span class="muted">${escapeHtml(offer.status || '')}</span></div>
           <div class="line"><span class="muted">${escapeHtml(adminOrderDate(offer.createdAt))}</span>${rejectButton}</div>
         </div>`;
@@ -4068,7 +4075,7 @@ async function openOrderDetails(orderId) {
         const rejectionProvider = rejection.providerId && typeof rejection.providerId === 'object' ? rejection.providerId : {};
         const reason = rejection.reason === 'offer_expired' ? 'انتهاء مدة عرض السعر' : 'تم رفض الطلب من جهتك';
         html += `<div class="order-offer-row">
-          <div class="line"><strong>${escapeHtml(rejectionProvider.fullName || 'غير محدد')}</strong><span class="muted">${escapeHtml(adminOrderDate(rejection.createdAt))}</span></div>
+          <div class="line"><strong>${escapeHtml(rejectionProvider.fullName || 'غير محدد')}${verifiedBadge(rejectionProvider)}</strong><span class="muted">${escapeHtml(adminOrderDate(rejection.createdAt))}</span></div>
           <div class="line"><span class="muted">${escapeHtml(reason)}</span></div>
         </div>`;
       });
@@ -4166,6 +4173,43 @@ function closeDriverReport() {
   document.getElementById('driverReportModal').classList.remove('show');
 }
 
+// The blue "verified account" badge next to a customer's or driver's name.
+function verifiedBadge(account) {
+  if (!account || account.accountVerified !== true) return '';
+  return ' <span class="verified-badge" title="حساب موثّق" aria-label="حساب موثّق"><i class="fas fa-circle-check"></i></span>';
+}
+
+function accountVerifiedButton(kind, account) {
+  const verified = account.accountVerified === true;
+  return `<button class="action-btn ${verified ? 'unverify' : 'verify'}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="toggleAccountVerified" data-admin-arg-count="3" data-admin-arg-1="${escapeHtml(kind)}" data-admin-arg-2="${escapeHtml(String(account._id))}" data-admin-arg-3="${verified ? 'true' : 'false'}"><i class="fas fa-circle-check"></i> ${verified ? 'إخفاء علامة التوثيق' : 'توثيق الحساب'}</button>`;
+}
+
+// kind: 'driver' or 'user'.
+async function toggleAccountVerified(kind, id, currentVerified) {
+  const next = String(currentVerified) !== 'true';
+  const base = kind === 'driver' ? '/admin/drivers' : '/admin/users';
+  try {
+    const res = await adminFetch(`${base}/${encodeURIComponent(id)}/account-verified`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ verified: next }),
+    });
+    const data = await res.json();
+    adminAlert(data.success
+      ? (next ? 'تم توثيق الحساب وستظهر العلامة الزرقاء بجانب الاسم' : 'تم إخفاء علامة التوثيق')
+      : (data.message || 'تعذر تحديث علامة التوثيق'));
+    if (kind === 'driver') {
+      searchDriver();
+      loadDriversList();
+    } else {
+      searchUser();
+      loadUsersList();
+    }
+  } catch (err) {
+    adminAlert('تعذر تحديث علامة التوثيق');
+  }
+}
+
 async function toggleDriverAvailability(driverId, currentAvailability) {
   const nextAvailability = String(currentAvailability) !== 'true';
   try {
@@ -4235,7 +4279,7 @@ async function loadDriversList() {
         ? '<span class="order-status-badge completed">متاح</span>'
         : '<span class="order-status-badge cancelled">غير متاح</span>';
       return `<tr>
-        <td><strong>${escapeHtml(driver.fullName || 'غير محدد')}</strong>${driver.publicId ? `<br><small>ID ${escapeHtml(driver.publicId)}</small>` : ''}</td>
+        <td><strong>${escapeHtml(driver.fullName || 'غير محدد')}</strong>${verifiedBadge(driver)}${driver.publicId ? `<br><small>ID ${escapeHtml(driver.publicId)}</small>` : ''}</td>
         <td dir="ltr">${escapeHtml(driver.phone || '')}</td>
         <td>${escapeHtml(driver.governorate || 'غير محدد')}</td>
         <td>${escapeHtml(driver.city || driver.area || 'غير محدد')}</td>
@@ -4278,7 +4322,7 @@ async function loadUsersList() {
     const rows = users.map((user) => {
       const id = escapeHtml(String(user._id));
       return `<tr>
-        <td><strong>${escapeHtml(user.fullName || 'غير محدد')}</strong>${user.publicId ? `<br><small>ID ${escapeHtml(user.publicId)}</small>` : ''}</td>
+        <td><strong>${escapeHtml(user.fullName || 'غير محدد')}</strong>${verifiedBadge(user)}${user.publicId ? `<br><small>ID ${escapeHtml(user.publicId)}</small>` : ''}</td>
         <td dir="ltr">${escapeHtml(user.email || '')}</td>
         <td dir="ltr">${escapeHtml(user.phone || '')}</td>
         <td>${escapeHtml(user.governorate || 'غير محدد')}</td>

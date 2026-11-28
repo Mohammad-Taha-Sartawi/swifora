@@ -136,10 +136,11 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // reports from the profile. Commission "paid"/"reset" and "reset all"
   // can be undone. A search that finds several drivers or customers
   // lists them, each with a "view" action. An account deletion request
-  // can be approved.
+  // can be approved. Driver and customer cards grant or remove the blue
+  // "verified account" badge.
   assert.equal(
     clickActions.length,
-    85,
+    86,
   );
 
   assert.equal(
@@ -194,12 +195,12 @@ test('delegated admin actions require the admin session capability', () => {
 
   assert.equal(
     generatedActions.length,
-    54,
+    55,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    54,
+    55,
   );
 
   const generatedActionLines = browserSource

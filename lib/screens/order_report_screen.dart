@@ -11,6 +11,7 @@ import '../services/responsive.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/verified_badge.dart';
 
 class OrderReportScreen extends StatefulWidget {
   final String token;
@@ -450,11 +451,16 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
                         ),
                         const SizedBox(width: 6),
                         Expanded(
-                          child: Text(
-                            offer.providerName,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: NameWithBadge(
+                              name: offer.providerName,
+                              verified: offer.providerAccountVerified,
+                              maxLines: 2,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
                         ),

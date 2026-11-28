@@ -206,7 +206,7 @@ router.get('/:id', auth, async (req, res) => {
     await lifecycle.finalizeExpiredOrders({ orderId: req.params.id });
 
     const order = await Order.findById(req.params.id)
-      .populate('customerId', 'fullName publicId')
+      .populate('customerId', 'fullName publicId accountVerified')
       .lean();
 
     if (!order) {
@@ -297,9 +297,10 @@ router.get('/:id', auth, async (req, res) => {
       ) {
         const provider = await User.findById(
           order.providerId,
-          'fullName lastLatitude lastLongitude lastLocationUpdate',
+          'fullName accountVerified lastLatitude lastLongitude lastLocationUpdate',
         ).lean();
         order.providerName = provider?.fullName || '';
+        order.providerAccountVerified = provider?.accountVerified === true;
         if (
           provider
           && Number.isFinite(provider.lastLatitude)

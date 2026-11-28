@@ -20,6 +20,7 @@ import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/copyable_id.dart';
+import '../widgets/ui/verified_badge.dart';
 
 class ProviderActiveOrdersScreen extends StatefulWidget {
   final String token;
@@ -144,6 +145,10 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
           name.isNotEmpty ? name : AppLocalization.get(context, 'unknown'),
           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
         ),
+        if (c is Map && c['accountVerified'] == true) ...[
+          const SizedBox(width: 4),
+          const VerifiedBadge(size: 15),
+        ],
         if (pid.isNotEmpty) ...[
           const SizedBox(width: 8),
           CopyableId(

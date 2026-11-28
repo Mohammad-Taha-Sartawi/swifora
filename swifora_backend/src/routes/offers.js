@@ -246,7 +246,7 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
     await lifecycle.finalizeExpiredOrders({ orderId: order._id });
 
     const offers = await Offer.find({ orderId: req.params.orderId })
-      .populate('providerId', 'fullName phone area governorate publicId serviceTypes licenseType')
+      .populate('providerId', 'fullName phone area governorate publicId serviceTypes licenseType accountVerified')
       .populate('orderId', 'description area type')
       .sort({ createdAt: -1 })
       .lean();

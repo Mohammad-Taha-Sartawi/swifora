@@ -10,6 +10,13 @@ class UserModel {
   final String publicId;
   final bool mustChangePassword;
 
+  /// The blue "verified account" badge, granted by an admin.
+  final bool accountVerified;
+
+  /// What a driver delivers: 'product', 'people', 'goods' (empty for
+  /// customers).
+  final List<String> serviceTypes;
+
   UserModel({
     required this.id,
     required this.fullName,
@@ -21,6 +28,8 @@ class UserModel {
     this.governorateLevel = false,
     required this.publicId,
     this.mustChangePassword = false,
+    this.accountVerified = false,
+    this.serviceTypes = const [],
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -35,6 +44,10 @@ class UserModel {
       governorateLevel: json['governorateLevel'] == true,
       publicId: json['publicId'] ?? '',
       mustChangePassword: json['mustChangePassword'] == true,
+      accountVerified: json['accountVerified'] == true,
+      serviceTypes: json['serviceTypes'] is List
+          ? (json['serviceTypes'] as List).map((e) => e.toString()).toList()
+          : const [],
     );
   }
 
@@ -49,5 +62,7 @@ class UserModel {
     'governorateLevel': governorateLevel,
     'publicId': publicId,
     'mustChangePassword': mustChangePassword,
+    'accountVerified': accountVerified,
+    'serviceTypes': serviceTypes,
   };
 }

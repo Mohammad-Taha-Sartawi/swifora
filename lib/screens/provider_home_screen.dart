@@ -46,6 +46,7 @@ import 'profile_screen.dart';
 import 'report_screen.dart';
 import 'support_chat_screen.dart';
 import '../services/list_screen_navigation.dart';
+import '../widgets/ui/verified_badge.dart';
 import 'account_deletion_screen.dart';
 
 class ProviderHomeScreen extends StatefulWidget {
@@ -866,6 +867,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     showSwiforaAccountSheet(
       context,
       fullName: _user.fullName,
+      accountVerified: _user.accountVerified,
       onProfile: _openProfile,
       onLogout: _logout,
       onDeleteAccount: () => Navigator.push(
@@ -1060,8 +1062,11 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    _user.fullName,
+                  NameWithBadge(
+                    key: const Key('driverHomeFullName'),
+                    name: _user.fullName,
+                    verified: _user.accountVerified,
+                    maxLines: 2,
                     style: theme.textTheme.titleMedium?.copyWith(
                       color: theme.colorScheme.primary,
                       fontWeight: FontWeight.w800,

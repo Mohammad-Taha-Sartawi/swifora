@@ -63,8 +63,8 @@ router.get('/', async (req, res) => {
     }
 
     const orders = await Order.find(filter)
-      .populate('customerId', 'fullName publicId')
-      .populate('providerId', 'fullName publicId')
+      .populate('customerId', 'fullName publicId accountVerified')
+      .populate('providerId', 'fullName publicId accountVerified')
       .sort({ createdAt: -1 })
       .limit(200)
       .lean();
@@ -82,8 +82,8 @@ router.get('/:id', async (req, res) => {
     }
 
     const order = await Order.findById(req.params.id)
-      .populate('customerId', 'fullName publicId phoneNumbers area')
-      .populate('providerId', 'fullName publicId phoneNumbers area')
+      .populate('customerId', 'fullName publicId accountVerified phoneNumbers area')
+      .populate('providerId', 'fullName publicId accountVerified phoneNumbers area')
       .lean();
 
     if (!order) {
@@ -92,11 +92,11 @@ router.get('/:id', async (req, res) => {
 
     const [offers, rejections] = await Promise.all([
       Offer.find({ orderId: order._id })
-        .populate('providerId', 'fullName publicId phoneNumbers')
+        .populate('providerId', 'fullName publicId accountVerified phoneNumbers')
         .sort({ createdAt: -1 })
         .lean(),
       RejectedOrder.find({ orderId: order._id })
-        .populate('providerId', 'fullName publicId')
+        .populate('providerId', 'fullName publicId accountVerified')
         .sort({ createdAt: -1 })
         .lean(),
     ]);

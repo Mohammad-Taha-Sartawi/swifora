@@ -48,6 +48,14 @@ function publicMobileUser(user) {
     governorate: governorateKey(user) || user.governorate || '',
     governorateLevel: user.governorateLevel === true,
     publicId: user.publicId || '',
+    // The blue "verified account" badge (granted by an admin).
+    accountVerified: user.accountVerified === true,
+    // What a driver delivers ('product', 'people', 'goods'); empty for
+    // customers.
+    serviceTypes:
+      user.role === 'provider' && Array.isArray(user.serviceTypes)
+        ? [...user.serviceTypes]
+        : [],
   };
 }
 
