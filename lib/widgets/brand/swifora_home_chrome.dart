@@ -9,6 +9,7 @@ import '../../screens/settings_screen.dart';
 import '../../services/legal_service.dart';
 import '../../services/localization_service.dart';
 import '../../services/theme_service.dart';
+import '../ui/verified_badge.dart';
 import 'swifora_brand.dart';
 
 /// Header pieces and the account menu shared by the approved Customer Home
@@ -95,6 +96,7 @@ class SwiforaHeaderAction extends StatelessWidget {
 Future<void> showSwiforaAccountSheet(
   BuildContext context, {
   required String fullName,
+  bool accountVerified = false,
   required VoidCallback onProfile,
   required Future<void> Function() onLogout,
   VoidCallback? onDeleteAccount,
@@ -147,10 +149,15 @@ Future<void> showSwiforaAccountSheet(
                   horizontal: AppSpacing.lg,
                   vertical: AppSpacing.sm,
                 ),
-                child: Text(
-                  fullName,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: NameWithBadge(
+                    name: fullName,
+                    verified: accountVerified,
+                    maxLines: 2,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ),

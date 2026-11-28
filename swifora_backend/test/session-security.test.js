@@ -238,8 +238,21 @@ test(
         governorate: 'رام الله والبيرة',
         governorateLevel: false,
         publicId: 'USR-001',
+        accountVerified: false,
+        serviceTypes: [],
       },
     );
+
+    // A driver also gets the badge and what they deliver.
+    const driver = publicMobileUser({
+      _id: { toString: () => userId },
+      fullName: 'Driver',
+      role: 'provider',
+      accountVerified: true,
+      serviceTypes: ['people', 'goods'],
+    });
+    assert.equal(driver.accountVerified, true);
+    assert.deepEqual(driver.serviceTypes, ['people', 'goods']);
 
     assert.equal(
       Object.hasOwn(

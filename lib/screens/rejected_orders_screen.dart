@@ -14,6 +14,7 @@ import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/star_rating_dialog.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/copyable_id.dart';
+import '../widgets/ui/verified_badge.dart';
 
 class RejectedOrdersScreen extends StatefulWidget {
   final String token;
@@ -171,6 +172,7 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
         final customer = order['customerId'];
         final name = customer is Map ? (customer['fullName'] ?? '') : '';
         final pid = customer is Map ? (customer['publicId'] ?? '') : '';
+        final verified = customer is Map && customer['accountVerified'] == true;
         final notSelected = order['recordType'] == 'offer_not_selected';
         final delivered = order['recordType'] == 'delivered';
         final phone = order['phone']?.toString() ?? '';
@@ -236,6 +238,10 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
                           fontWeight: FontWeight.w500,
                         ),
                       ),
+                      if (verified) ...[
+                        const SizedBox(width: 4),
+                        const VerifiedBadge(size: 14),
+                      ],
                       if (pid.toString().isNotEmpty) ...[
                         const SizedBox(width: 6),
                         CopyableId(

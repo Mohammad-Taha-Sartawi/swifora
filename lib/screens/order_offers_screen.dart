@@ -19,6 +19,7 @@ import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/rating_summary_bar.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/copyable_id.dart';
+import '../widgets/ui/verified_badge.dart';
 
 class OrderOffersScreen extends StatefulWidget {
   final String token, orderId;
@@ -514,6 +515,18 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                                               ),
                                                         ),
                                                       ),
+                                                      if (o
+                                                          .providerAccountVerified) ...[
+                                                        const SizedBox(
+                                                          width: 4,
+                                                        ),
+                                                        VerifiedBadge(
+                                                          key: Key(
+                                                            'offerVerifiedBadge:${o.id}',
+                                                          ),
+                                                          size: 18,
+                                                        ),
+                                                      ],
                                                       if (o.outsideArea) ...[
                                                         const SizedBox(
                                                           width: 8,

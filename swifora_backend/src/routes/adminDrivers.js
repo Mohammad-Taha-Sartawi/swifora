@@ -68,6 +68,7 @@ const {
 } = require('../security/mobileEmail');
 const { findAccounts, accountSummary } = require('../services/accountSearch');
 const { newAccountEmailProblem } = require('../services/emailCheck');
+const { accountVerifiedRoute } = require('../services/accountVerification');
 
 router.put('/:id/availability', async (req, res) => {
   try {
@@ -103,6 +104,13 @@ router.put('/:id/availability', async (req, res) => {
     sendInternalServerFailure(res);
   }
 });
+
+// The blue "verified account" badge: { verified: true|false }.
+router.put('/:id/account-verified', accountVerifiedRoute({
+  role: 'provider',
+  notFoundMessage: 'السائق غير موجود',
+  sendFailure: sendInternalServerFailure,
+}));
 
 router.get('/:id/reports', async (req, res) => {
   try {
@@ -181,7 +189,7 @@ router.get('/', async (req, res) => {
       role: 'provider',
       deleted: { $ne: true },
     })
-      .select('fullName publicId email phoneNumbers area governorate status isAvailable serviceTypes licenseType licenseNotAvailable blockedUntil offerCooldownUntil createdAt deleted')
+      .select('fullName publicId email phoneNumbers area governorate status isAvailable serviceTypes licenseType licenseNotAvailable blockedUntil offerCooldownUntil createdAt deleted accountVerified')
       .sort({ createdAt: -1 })
       .limit(200)
       .lean();
@@ -209,6 +217,7 @@ router.get('/', async (req, res) => {
         offerCooldownUntil: driver.offerCooldownUntil || null,
         createdAt: driver.createdAt,
         deleted: driver.deleted === true,
+        accountVerified: driver.accountVerified === true,
       };
     }));
   } catch (err) {
@@ -312,6 +321,7 @@ router.get('/search', async (req, res) => {
       city: location.city,
       governorateLevel: match.governorateLevel === true,
       publicId: match.publicId || '',
+      accountVerified: match.accountVerified === true,
       commissionDue: unpaidCommission,
       commissionAdjustment: match.commissionAdjustment || 0,
       status: match.status || '',

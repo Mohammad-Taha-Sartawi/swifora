@@ -41,7 +41,7 @@ const AVAILABILITY_FIELDS = Object.freeze([
 const ACCOUNT_FIELDS = Object.freeze([
   'fullName', 'phoneNumbers', 'phone', 'email', 'area', 'governorate',
   'governorateLevel', 'serviceTypes', 'licenseType', 'licenseNotAvailable',
-  'isAvailable', 'status', 'publicId',
+  'isAvailable', 'status', 'publicId', 'accountVerified',
 ]);
 
 const ADMIN_DELAY_MS = 1000;

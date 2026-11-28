@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import '../bloc/app/app_bloc.dart';
 import '../services/localization_service.dart';
 import '../services/order_service.dart';
+import '../widgets/ui/verified_badge.dart';
 
 class OrderTrackingScreen extends StatefulWidget {
   final String token;
@@ -31,6 +32,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   Timer? _refreshTimer;
   LatLng? _driverLocation;
   String _driverName = '';
+  bool _driverVerified = false;
   String? _updatedAt;
   String? _error;
   bool _loading = true;
@@ -77,6 +79,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
       setState(() {
         _driverLocation = nextLocation;
         _driverName = providerName;
+        _driverVerified = order['providerAccountVerified'] == true;
         _error = null;
         _loading = false;
       });
@@ -209,15 +212,22 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
-                                  child: Text(
-                                    _driverName.isEmpty
-                                        ? AppLocalization.get(
-                                            context,
-                                            'driver_location',
-                                          )
-                                        : _driverName,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
+                                  child: Align(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: NameWithBadge(
+                                      name: _driverName.isEmpty
+                                          ? AppLocalization.get(
+                                              context,
+                                              'driver_location',
+                                            )
+                                          : _driverName,
+                                      verified:
+                                          _driverName.isNotEmpty &&
+                                          _driverVerified,
+                                      maxLines: 2,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ),
                                 ),

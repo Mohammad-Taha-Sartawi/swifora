@@ -21,6 +21,7 @@ import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/governorate_scope_warning.dart';
 import 'submit_offer_screen.dart';
 import '../widgets/ui/copyable_id.dart';
+import '../widgets/ui/verified_badge.dart';
 
 class OrderDetailScreen extends StatefulWidget {
   final String token;
@@ -371,6 +372,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
     final customerPublicId = customer is Map
         ? (customer['publicId'] ?? '').toString()
         : '';
+    final customerVerified =
+        customer is Map && customer['accountVerified'] == true;
 
     return ListView(
       padding: EdgeInsets.symmetric(
@@ -429,6 +432,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
                           fontWeight: FontWeight.w500,
                         ),
                       ),
+                      if (customerVerified) ...[
+                        const SizedBox(width: 4),
+                        const VerifiedBadge(size: 15),
+                      ],
                       if (customerPublicId.isNotEmpty) ...[
                         const SizedBox(width: 8),
                         CopyableId(

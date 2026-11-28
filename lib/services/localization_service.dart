@@ -520,6 +520,16 @@ class AppLocalization {
     'provider_subtitle': {'ar': 'أقدم خدمة التوصيل', 'en': 'Offer delivery'},
 
     'service_types': {'ar': 'نوع الخدمة', 'en': 'Service Type'},
+    // The driver's own services, shown in the driver's profile.
+    'driver_service_product': {'ar': 'توصيل بضائع', 'en': 'Goods delivery'},
+    'driver_service_people': {'ar': 'توصيل ركاب', 'en': 'Passenger transport'},
+    'driver_service_goods': {'ar': 'شحن', 'en': 'Freight shipping'},
+    'driver_service_none': {
+      'ar': 'لم يُحدَّد نوع الخدمة بعد',
+      'en': 'No service type set yet',
+    },
+    // The blue badge an admin grants to an account.
+    'verified_account': {'ar': 'حساب موثّق', 'en': 'Verified account'},
     'service_type_required': {
       'ar': 'اختر نوع خدمة واحداً على الأقل',
       'en': 'Select at least one service type',

@@ -5,6 +5,7 @@ class OfferModel {
   final String providerName;
   final String providerPhone;
   final String providerPublicId;
+  final bool providerAccountVerified;
   final double price;
   final int estimatedTime;
   final String status;
@@ -30,6 +31,7 @@ class OfferModel {
     required this.providerName,
     required this.providerPhone,
     required this.providerPublicId,
+    this.providerAccountVerified = false,
     required this.price,
     required this.estimatedTime,
     required this.status,
@@ -62,6 +64,7 @@ class OfferModel {
       providerName: p is Map ? (p['fullName'] ?? '') : '',
       providerPhone: p is Map ? (p['phone'] ?? '') : '',
       providerPublicId: p is Map ? (p['publicId'] ?? '') : '',
+      providerAccountVerified: p is Map && p['accountVerified'] == true,
       price: (json['price'] ?? 0).toDouble(),
       estimatedTime: (json['estimatedTime'] ?? 0).toInt(),
       status: json['status'] ?? 'pending',

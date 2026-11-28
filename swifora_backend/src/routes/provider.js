@@ -279,7 +279,7 @@ router.get('/pending-orders', async (req, res) => {
     const excludedIds = await excludedOrderIds(req.userId);
     if (excludedIds.length > 0) areaFilter._id = { $nin: excludedIds };
     const orders = await Order.find(areaFilter).sort({ createdAt: -1 })
-      .populate('customerId', 'fullName publicId')
+      .populate('customerId', 'fullName publicId accountVerified')
       .lean();
 
     console.log(`[PENDING] userId=${req.userId} area="${qArea}" count=${orders.length}`);
@@ -304,7 +304,7 @@ router.get('/offered-orders', async (req, res) => {
     const orders = await Order.find({
       _id: { $in: offeredIds },
       status: { $in: ['pending', 'offered'] },
-    }).populate('customerId', 'fullName publicId').sort({ createdAt: -1 }).lean();
+    }).populate('customerId', 'fullName publicId accountVerified').sort({ createdAt: -1 }).lean();
     await attachCustomerRatings(orders);
 
     const offerMap = {};
@@ -408,7 +408,7 @@ router.get('/rejected-orders', async (req, res) => {
         .sort({ createdAt: -1 })
         .lean(),
       Order.find({ providerId: req.userId, status: 'completed' })
-        .populate('customerId', 'fullName publicId')
+        .populate('customerId', 'fullName publicId accountVerified')
         .lean(),
       Offer.find({
         providerId: req.userId,
@@ -427,7 +427,7 @@ router.get('/rejected-orders', async (req, res) => {
       ]),
     ];
     const orders = await Order.find({ _id: { $in: orderIds } })
-      .populate('customerId', 'fullName publicId')
+      .populate('customerId', 'fullName publicId accountVerified')
       .lean();
 
     const orderMap = new Map(orders.map(o => [o._id.toString(), o]));
@@ -491,7 +491,7 @@ router.get('/rejected-orders', async (req, res) => {
 router.get('/orders', async (req, res) => {
   try {
     const orders = await Order.find({ providerId: req.userId }).sort({ createdAt: -1 })
-      .populate('customerId', 'fullName publicId')
+      .populate('customerId', 'fullName publicId accountVerified')
       .lean();
     res.json(orders);
   } catch (err) {

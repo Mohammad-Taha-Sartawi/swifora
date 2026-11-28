@@ -111,6 +111,7 @@ function accountSummary(user) {
     governorate: user.governorate || '',
     area: user.area || '',
     status: user.status || '',
+    accountVerified: user.accountVerified === true,
   };
 }
 

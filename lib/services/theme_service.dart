@@ -49,6 +49,8 @@ abstract final class AppColors {
   static const neutral = Color(0xFF526B7B);
   static const neutralContainer = Color(0xFFEDF2F3);
   static const onNeutralContainer = Color(0xFF10273B);
+  // The blue "verified account" badge (>= 3:1 on the light surfaces).
+  static const verified = Color(0xFF1877F2);
 
   static const darkSuccess = Color(0xFF4FD9A0);
   static const darkSuccessContainer = Color(0xFF0E3A2B);
@@ -60,6 +62,8 @@ abstract final class AppColors {
   static const darkErrorContainer = Color(0xFF5C1714);
   static const darkOnErrorContainer = Color(0xFFFFDAD6);
   static const darkInfo = Color(0xFF6FE3E6);
+  // The blue "verified account" badge on the dark surfaces.
+  static const darkVerified = Color(0xFF5AA9FF);
   static const darkInfoContainer = Color(0xFF0B3F4B);
   static const darkOnInfoContainer = Color(0xFFC4F5F6);
   static const darkNeutral = Color(0xFFB3C8D2);

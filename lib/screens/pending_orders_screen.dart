@@ -18,6 +18,7 @@ import '../widgets/ui/governorate_scope_warning.dart';
 import 'submit_offer_screen.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/copyable_id.dart';
+import '../widgets/ui/verified_badge.dart';
 
 class PendingOrdersScreen extends StatefulWidget {
   final List<Map<String, dynamic>> orders;
@@ -530,6 +531,9 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
                           final customerPublicId = customer is Map
                               ? (customer['publicId'] ?? '').toString()
                               : '';
+                          final customerVerified =
+                              customer is Map &&
+                              customer['accountVerified'] == true;
                           final phone = (o['phone'] ?? '').toString();
                           final area = LocationCatalog.localize(
                             context,
@@ -641,6 +645,10 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
                                             ),
                                           ),
                                         ),
+                                        if (customerVerified) ...[
+                                          const SizedBox(width: 4),
+                                          const VerifiedBadge(),
+                                        ],
                                         if (customerPublicId.isNotEmpty) ...[
                                           const SizedBox(width: 8),
                                           CopyableId(

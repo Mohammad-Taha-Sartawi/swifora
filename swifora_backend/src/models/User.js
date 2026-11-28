@@ -90,7 +90,12 @@ const userSchema = new mongoose.Schema({
   offerSequence: { type: Number, default: 0 },
   deleted: { type: Boolean, default: false },
   privacyPolicy: { type: Boolean, default: false },
+  // Email ownership (password recovery, email change). Not the blue badge.
   verified: { type: Boolean, default: false },
+  // The blue "verified account" badge, granted and removed by an admin and
+  // shown next to the user's name in the app and the dashboard.
+  accountVerified: { type: Boolean, default: false },
+  accountVerifiedAt: { type: Date, default: null },
   complaints: [{ type: String }],
   frequentItems: [{ type: String }],
   lastLatitude: { type: Number },
