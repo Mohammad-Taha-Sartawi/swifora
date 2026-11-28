@@ -36,6 +36,13 @@ class MockApi {
   /// When true, withdrawing answers "the offer is no longer open" (409).
   bool withdrawConflict = false;
 
+  /// Accepted offers the customer took back:
+  /// `/api/offers/<id>/revoke-acceptance`.
+  final List<String> revokedAcceptances = [];
+
+  /// When true, taking back answers "the delivery already started" (409).
+  bool revokeConflict = false;
+
   /// Broadcast pop-ups confirmed by the user (`/api/notifications/<id>/ack`).
   final List<String> acknowledgedNotifications = [];
 
@@ -75,6 +82,8 @@ class MockApi {
     tripUpdates.clear();
     withdrawnOffers.clear();
     withdrawConflict = false;
+    revokedAcceptances.clear();
+    revokeConflict = false;
     acknowledgedNotifications.clear();
     contactCalls.clear();
     contactDelay = Duration.zero;
@@ -148,6 +157,23 @@ class _MockApiAdapter implements HttpClientAdapter {
         data = _api.offeredOrders;
       case '/api/provider/orders':
         data = _api.activeOrders;
+      case final p
+          when p.startsWith('/api/offers/') && p.endsWith('/revoke-acceptance'):
+        final orderId = p.split('/')[3];
+        if (_api.revokeConflict) {
+          status = 409;
+          data = {
+            'conflict': true,
+            'code': 'DELIVERY_STARTED',
+            'message': 'The driver has already started the delivery.',
+          };
+        } else {
+          _api.revokedAcceptances.add(orderId);
+          for (final order in _api.customerOrders) {
+            if (order['_id'] == orderId) order['status'] = 'pending';
+          }
+          data = {'success': true};
+        }
       case final p
           when p.startsWith('/api/provider/orders/') &&
               p.endsWith('/withdraw-offer'):

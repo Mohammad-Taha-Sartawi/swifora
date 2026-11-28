@@ -13,6 +13,7 @@ import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/star_rating_dialog.dart';
 import '../services/list_screen_navigation.dart';
+import '../widgets/ui/copyable_id.dart';
 
 class RejectedOrdersScreen extends StatefulWidget {
   final String token;
@@ -237,11 +238,14 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
                       ),
                       if (pid.toString().isNotEmpty) ...[
                         const SizedBox(width: 6),
-                        Text(
-                          'ID $pid',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: scheme.onSurfaceVariant,
+                        CopyableId(
+                          id: pid.toString(),
+                          child: Text(
+                            'ID $pid',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ],

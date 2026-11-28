@@ -10,6 +10,7 @@ import '../widgets/ui/latin_digits_formatter.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/copyable_id.dart';
 
 class ReportScreen extends StatefulWidget {
   final String token;
@@ -169,6 +170,20 @@ class _ReportScreenState extends State<ReportScreen> {
                         ),
                         border: const OutlineInputBorder(),
                         prefixIcon: const Icon(Icons.person_search),
+                        suffixIcon: IconButton(
+                          key: const Key('pasteReportedId'),
+                          tooltip: AppLocalization.get(context, 'paste_id'),
+                          icon: const Icon(Icons.content_paste_rounded),
+                          onPressed: () async {
+                            final pasted = await pasteAccountId(_idController);
+                            if (!pasted && context.mounted) {
+                              AppFeedback.info(
+                                context,
+                                AppLocalization.get(context, 'paste_id_empty'),
+                              );
+                            }
+                          },
+                        ),
                       ),
                       keyboardType: TextInputType.number,
                       // Account IDs are digits: Arabic-Indic digits are
@@ -275,10 +290,14 @@ class _ReportScreenState extends State<ReportScreen> {
                                 Row(
                                   children: [
                                     Expanded(
-                                      child: Text(
-                                        'ID ${r['reportedPublicId'] ?? ''}',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
+                                      child: CopyableId(
+                                        id: (r['reportedPublicId'] ?? '')
+                                            .toString(),
+                                        child: Text(
+                                          'ID ${r['reportedPublicId'] ?? ''}',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
                                       ),
                                     ),

@@ -19,6 +19,8 @@ class SocketService {
       StreamController<Map<String, dynamic>>.broadcast();
   final _offerWithdrawnController =
       StreamController<Map<String, dynamic>>.broadcast();
+  final _acceptanceRevokedController =
+      StreamController<Map<String, dynamic>>.broadcast();
   final _providerProfileUpdatedController =
       StreamController<Map<String, dynamic>>.broadcast();
   final _orderStatusController =
@@ -77,6 +79,10 @@ class SocketService {
   /// A driver took back their price offer (the customer's side).
   Stream<Map<String, dynamic>> get onOfferWithdrawn =>
       _offerWithdrawnController.stream;
+
+  /// The customer took back the acceptance of this driver's offer.
+  Stream<Map<String, dynamic>> get onAcceptanceRevoked =>
+      _acceptanceRevokedController.stream;
   Stream<Map<String, dynamic>> get onProviderProfileUpdated =>
       _providerProfileUpdatedController.stream;
   Stream<Map<String, dynamic>> get onOrderStatusChanged =>
@@ -197,6 +203,12 @@ class SocketService {
       }
     });
 
+    _socket!.on('acceptance_revoked', (data) {
+      if (data is Map) {
+        _acceptanceRevokedController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
     _socket!.on('provider_profile_updated', (data) {
       if (data is Map) {
         _providerProfileUpdatedController.add(Map<String, dynamic>.from(data));
@@ -268,6 +280,7 @@ class SocketService {
     _offerNotSelectedController.close();
     _offerCancelledController.close();
     _offerWithdrawnController.close();
+    _acceptanceRevokedController.close();
     _providerProfileUpdatedController.close();
     _orderStatusController.close();
     _deliveryConfirmationRequestedController.close();

@@ -20,6 +20,7 @@ import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/rating_summary_bar.dart';
 import 'rejected_orders_screen.dart';
 import '../services/list_screen_navigation.dart';
+import '../widgets/ui/copyable_id.dart';
 
 class OfferedOrdersScreen extends StatefulWidget {
   final List<Map<String, dynamic>> orders;
@@ -342,21 +343,24 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
                   ),
                   if (customerPublicId.isNotEmpty) ...[
                     const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        'ID $customerPublicId',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: scheme.onSecondaryContainer,
+                    CopyableId(
+                      id: customerPublicId,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          'ID $customerPublicId',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: scheme.onSecondaryContainer,
+                          ),
                         ),
                       ),
                     ),

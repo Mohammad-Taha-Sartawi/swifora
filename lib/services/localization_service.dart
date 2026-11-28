@@ -238,6 +238,13 @@ class AppLocalization {
     'unknown': {'ar': 'غير معروف', 'en': 'Unknown'},
     // Reports
     'report_id_label': {'ar': 'رقم المستخدم (ID)', 'en': 'User ID'},
+    'copy_id': {'ar': 'نسخ المعرف', 'en': 'Copy ID'},
+    'id_copied': {'ar': 'تم نسخ المعرف %s', 'en': 'ID %s copied'},
+    'paste_id': {'ar': 'لصق المعرف', 'en': 'Paste ID'},
+    'paste_id_empty': {
+      'ar': 'لا يوجد معرف منسوخ للصقه.',
+      'en': 'There is no copied ID to paste.',
+    },
     'report_id_hint': {
       'ar': 'رقم ID للشخص الذي تبلغ عنه',
       'en': 'The ID of the person you are reporting',
@@ -849,13 +856,17 @@ class AppLocalization {
       'en': 'Another driver selected',
     },
     'offer_not_selected_reason': {
-      'ar': 'قبل الزبون عرض سائق آخر لهذا الطلب.',
-      'en': "The customer accepted another driver's offer for this order.",
+      'ar': 'الزبون قام باعتماد عرض سعر من سائق آخر لهذا الطلب.',
+      'en':
+          "The customer approved another driver's price offer for this order.",
     },
-    'your_offer_price': {'ar': 'عرضك: %d شيكل', 'en': 'Your offer: %d shekels'},
+    'your_offer_price': {
+      'ar': 'عرض سعرك هو %d شيكل',
+      'en': 'Your price offer is %d shekels',
+    },
     'winning_offer_price': {
-      'ar': 'العرض المقبول: %d شيكل',
-      'en': 'Accepted offer: %d shekels',
+      'ar': 'عرض سعر السائق الذي تم اعتماده هو %d شيكل',
+      'en': "The approved driver's price offer is %d shekels",
     },
     'view_reports': {'ar': 'عرض التقارير', 'en': 'View reports'},
     'reject_order': {'ar': 'رفض الطلب', 'en': 'Reject Order'},
@@ -1327,6 +1338,30 @@ class AppLocalization {
     'no_offered_orders': {'ar': 'لا توجد طلبات', 'en': 'No orders'},
     'awaiting_response': {'ar': 'بانتظار الرد', 'en': 'Awaiting Response'},
     'withdraw_offer': {'ar': 'إلغاء عرض السعر', 'en': 'Withdraw offer'},
+    'revoke_acceptance': {
+      'ar': 'إلغاء قبول عرض السعر',
+      'en': 'Cancel the accepted offer',
+    },
+    'revoke_acceptance_title': {
+      'ar': 'إلغاء قبول عرض السعر؟',
+      'en': 'Cancel the accepted offer?',
+    },
+    'revoke_acceptance_confirm': {
+      'ar':
+          'لم يبدأ السائق التوصيل بعد. إن ألغيت القبول سيُبلَّغ السائق، ويعود طلبك مفتوحاً لتصلك عروض جديدة.',
+      'en':
+          'The driver has not started the delivery yet. If you cancel, the driver is told and your order is open for new offers again.',
+    },
+    'revoke_acceptance_done': {
+      'ar': 'تم إلغاء قبول عرض السعر. طلبك مفتوح الآن لعروض جديدة.',
+      'en': 'Acceptance cancelled. Your order is open for new offers.',
+    },
+    'acceptance_revoked_body': {
+      'ar':
+          'ألغى الزبون قبول عرض سعرك قبل بدء التوصيل، فلم يعد الطلب مسنداً إليك.',
+      'en':
+          'The customer cancelled the acceptance of your offer before the delivery started; the order is no longer yours.',
+    },
     'withdraw_offer_confirm_title': {
       'ar': 'إلغاء عرض السعر؟',
       'en': 'Withdraw your offer?',

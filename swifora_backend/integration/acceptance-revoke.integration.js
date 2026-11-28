@@ -1,0 +1,195 @@
+// The customer takes back an accepted offer before the driver starts the
+// delivery: the order is open again, the platform commission and the
+// driver's earning for it are gone, the driver is free and told at once,
+// and every driver (the same one included) may offer again. Once the
+// delivery has started it can no longer be taken back.
+// Real HTTP, real lifecycle service, in-memory MongoDB replica set.
+const { after, afterEach, before, test } = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = 'swifora-integration-jwt-secret-2026-11-revoke';
+process.env.SESSION_SECRET = 'swifora-integration-session-secret-2026-11-revoke';
+process.env.PASSWORD_RECOVERY_SECRET = 'swifora-integration-recovery-secret-2026-11-revoke';
+
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
+const request = require('supertest');
+const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
+
+const User = require('../src/models/User');
+const Order = require('../src/models/Order');
+const Offer = require('../src/models/Offer');
+const Notification = require('../src/models/Notification');
+const lifecycle = require('../src/services/orderLifecycle');
+const { splitCommission } = require('../src/services/commissionLedger');
+
+const PASSWORD = 'Cedar!River2026#Strong';
+const AREA = 'Al-Bireh';
+const GOVERNORATE = 'رام الله والبيرة';
+const COMMISSION = { mode: 'fixed', value: 2 };
+let replSet;
+let app;
+let ip = 0;
+const from = () => { ip += 1; return `198.51.100.${ip}`; };
+const emitted = [];
+
+before(async () => {
+  replSet = await MongoMemoryReplSet.create({
+    replSet: { count: 1, storageEngine: 'wiredTiger' },
+    binary: { version: '8.2.6', downloadDir: path.join(os.tmpdir(), 'swifora-mongodb-binaries') },
+  });
+  await mongoose.connect(replSet.getUri('swifora_acceptance_revoke'));
+  await Promise.all([User.createIndexes(), Order.createIndexes(), Offer.createIndexes(), Notification.createIndexes()]);
+  app = express();
+  app.set('trust proxy', 'loopback');
+  app.set('io', {
+    to: (room) => ({ emit: (event, data) => emitted.push({ room, event, data }) }),
+    in: () => ({ disconnectSockets: () => {} }),
+    sockets: { adapter: { rooms: new Map() } },
+  });
+  app.use(express.json());
+  app.use('/api/auth', require('../src/routes/auth'));
+  app.use('/api/offers', require('../src/routes/offers'));
+  app.use('/api/provider', require('../src/routes/provider'));
+});
+
+afterEach(async () => {
+  emitted.length = 0;
+  await Promise.all([User.deleteMany({}), Order.deleteMany({}), Offer.deleteMany({}), Notification.deleteMany({})]);
+});
+
+after(async () => {
+  if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+  if (replSet) await replSet.stop();
+});
+
+let n = 0;
+async function account(role) {
+  n += 1;
+  const email = `${role}${n}@example.test`;
+  const user = await User.create({
+    fullName: `${role} ${n}`,
+    email,
+    password: await bcrypt.hash(PASSWORD, 4),
+    role,
+    status: 'active',
+    area: AREA,
+    governorate: GOVERNORATE,
+    publicId: String(60000 + n),
+    phoneNumbers: [{ number: `05992000${String(n).padStart(2, '0')}`, primary: true }],
+    ...(role === 'provider' ? { serviceTypes: ['product'], isAvailable: true } : {}),
+  });
+  const login = await request(app).post('/api/auth/login').set('X-Forwarded-For', from())
+    .send({ email, password: PASSWORD, role });
+  assert.equal(login.status, 200, JSON.stringify(login.body));
+  const as = (req) => req.set('Authorization', `Bearer ${login.body.token}`).set('X-Forwarded-For', from());
+  return { id: user._id, as };
+}
+
+async function acceptedOrder(customer, driver, rival) {
+  const order = await Order.create({
+    customerId: customer.id,
+    type: 'product',
+    description: 'Bread',
+    phone: '0590000011',
+    location: 'Main street',
+    area: AREA,
+    governorate: GOVERNORATE,
+    status: 'pending',
+  });
+  const { offer } = await lifecycle.submitOffer({ orderId: order._id, providerId: driver.id, price: 20, estimatedTime: 15 });
+  if (rival) await lifecycle.submitOffer({ orderId: order._id, providerId: rival.id, price: 25, estimatedTime: 15 });
+  await lifecycle.acceptOffer({ offerId: offer._id, customerId: customer.id, commissionConfig: COMMISSION });
+  return order._id;
+}
+
+const driverOrders = (driverId) => Order.find({
+  providerId: driverId,
+  status: { $in: ['accepted', 'fulfilling', 'completed'] },
+}).lean();
+const ids = (res) => res.body.map((o) => String(o._id));
+
+test('taking back an acceptance reopens the order and drops the commission and earning', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const rival = await account('provider');
+  const orderId = await acceptedOrder(customer, driver, rival);
+
+  const accepted = await Order.findById(orderId).lean();
+  assert.equal(accepted.status, 'accepted');
+  assert.equal(accepted.platformCommission, 2);
+  const driverUser = await User.findById(driver.id).lean();
+  assert.ok(driverUser.blockedUntil > new Date(), 'the accepted order holds the driver');
+  assert.equal(splitCommission(await driverOrders(driver.id), driverUser).unpaid, 2);
+
+  const res = await customer.as(request(app).post(`/api/offers/${orderId}/revoke-acceptance`)).expect(200);
+  assert.equal(res.body.success, true);
+
+  const reopened = await Order.findById(orderId).lean();
+  assert.equal(reopened.status, 'pending');
+  assert.equal(reopened.providerId, null);
+  assert.equal(reopened.platformCommission, 0);
+  assert.equal(reopened.providerEarning, 0);
+  assert.equal(reopened.price, 0);
+
+  // The driver's report and dues no longer count it, and they are free.
+  const freed = await User.findById(driver.id).lean();
+  assert.equal(freed.blockedUntil, null);
+  assert.deepEqual(await driverOrders(driver.id), []);
+  assert.equal(splitCommission([], freed).unpaid, 0);
+
+  // The driver is told: live event and a notification.
+  const toDriver = emitted.filter((e) => e.room === `user:${driver.id}`).map((e) => e.event);
+  assert.ok(toDriver.includes('acceptance_revoked'));
+  assert.ok(toDriver.includes('order_status_changed'));
+  const note = await Notification.findOne({ userId: driver.id, type: 'acceptance_revoked' }).lean();
+  assert.ok(note, 'the driver gets a notification');
+  assert.match(note.body, /20 شيكل/);
+
+  // Both drivers see the order again and may send new offers.
+  assert.deepEqual(ids(await driver.as(request(app).get('/api/provider/pending-orders')).expect(200)), [String(orderId)]);
+  assert.deepEqual(ids(await rival.as(request(app).get('/api/provider/pending-orders')).expect(200)), [String(orderId)]);
+  await lifecycle.submitOffer({ orderId, providerId: driver.id, price: 18, estimatedTime: 10 });
+  await lifecycle.submitOffer({ orderId, providerId: rival.id, price: 22, estimatedTime: 10 });
+  const offers = await Offer.find({ orderId, status: 'pending' }).lean();
+  assert.deepEqual(offers.map((o) => o.price).sort(), [18, 22]);
+  assert.equal((await Order.findById(orderId).lean()).status, 'offered');
+});
+
+test('once the driver started the delivery it cannot be taken back', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const orderId = await acceptedOrder(customer, driver);
+  await lifecycle.transitionOrder({ orderId, providerId: driver.id, from: 'accepted', to: 'fulfilling' });
+
+  const res = await customer.as(request(app).post(`/api/offers/${orderId}/revoke-acceptance`)).expect(409);
+  assert.equal(res.body.code, 'DELIVERY_STARTED');
+  assert.match(res.body.message, /بدأ السائق التوصيل/);
+  const order = await Order.findById(orderId).lean();
+  assert.equal(order.status, 'fulfilling');
+  assert.equal(String(order.providerId), String(driver.id));
+  assert.equal(order.platformCommission, 2);
+  assert.equal(emitted.filter((e) => e.event === 'acceptance_revoked').length, 0);
+});
+
+test('only the order\'s customer, and only an accepted order', async () => {
+  const customer = await account('customer');
+  const stranger = await account('customer');
+  const driver = await account('provider');
+  const orderId = await acceptedOrder(customer, driver);
+
+  const other = await stranger.as(request(app).post(`/api/offers/${orderId}/revoke-acceptance`)).expect(409);
+  assert.equal(other.body.code, 'ORDER_NOT_AVAILABLE');
+  assert.equal((await Order.findById(orderId).lean()).status, 'accepted');
+
+  await customer.as(request(app).post(`/api/offers/${orderId}/revoke-acceptance`)).expect(200);
+  // Already open: nothing left to take back.
+  const again = await customer.as(request(app).post(`/api/offers/${orderId}/revoke-acceptance`)).expect(409);
+  assert.equal(again.body.code, 'ORDER_NOT_AVAILABLE');
+
+  await driver.as(request(app).post(`/api/offers/${orderId}/revoke-acceptance`)).expect(403);
+});

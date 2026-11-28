@@ -20,6 +20,7 @@ import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/governorate_scope_warning.dart';
 import 'submit_offer_screen.dart';
+import '../widgets/ui/copyable_id.dart';
 
 class OrderDetailScreen extends StatefulWidget {
   final String token;
@@ -430,13 +431,16 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
                       ),
                       if (customerPublicId.isNotEmpty) ...[
                         const SizedBox(width: 8),
-                        Text(
-                          'ID $customerPublicId',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
+                        CopyableId(
+                          id: customerPublicId,
+                          child: Text(
+                            'ID $customerPublicId',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ],

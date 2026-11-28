@@ -18,6 +18,7 @@ import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_password_toggle.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/copyable_id.dart';
 
 class ProfileScreen extends StatefulWidget {
   final UserModel user;
@@ -541,12 +542,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   textDirection: TextDirection.ltr,
                   style: TextStyle(color: scheme.onSurfaceVariant),
                 ),
-                Text(
-                  'ID ${_currentUser.publicId}',
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(
-                    color: scheme.onSurfaceVariant,
-                    fontSize: 13,
+                CopyableId(
+                  id: _currentUser.publicId,
+                  child: Text(
+                    'ID ${_currentUser.publicId}',
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
                 if (isProvider && widget.driverStats != null) ...[

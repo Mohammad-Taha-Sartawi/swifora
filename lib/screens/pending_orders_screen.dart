@@ -17,6 +17,7 @@ import '../widgets/ui/rating_summary_bar.dart';
 import '../widgets/ui/governorate_scope_warning.dart';
 import 'submit_offer_screen.dart';
 import '../services/list_screen_navigation.dart';
+import '../widgets/ui/copyable_id.dart';
 
 class PendingOrdersScreen extends StatefulWidget {
   final List<Map<String, dynamic>> orders;
@@ -642,23 +643,28 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
                                         ),
                                         if (customerPublicId.isNotEmpty) ...[
                                           const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: scheme.secondaryContainer,
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                            ),
-                                            child: Text(
-                                              'ID $customerPublicId',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
+                                          CopyableId(
+                                            id: customerPublicId,
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 2,
+                                                  ),
+                                              decoration: BoxDecoration(
                                                 color:
-                                                    scheme.onSecondaryContainer,
+                                                    scheme.secondaryContainer,
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                              ),
+                                              child: Text(
+                                                'ID $customerPublicId',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: scheme
+                                                      .onSecondaryContainer,
+                                                ),
                                               ),
                                             ),
                                           ),

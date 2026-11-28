@@ -34,6 +34,7 @@ const CONFLICT_MESSAGES = {
   PROVIDER_UNAVAILABLE: 'The provider is not receiving orders right now.',
   OFFER_COOLDOWN: 'You cannot submit another offer yet.',
   INVALID_TRANSITION: 'The order cannot move to that status.',
+  DELIVERY_STARTED: 'The driver has already started the delivery.',
 };
 
 class LifecycleConflict extends Error {
@@ -555,16 +556,21 @@ async function submitOffer({ orderId, providerId, price, estimatedTime }) {
       if (rejectedOrder) throw new LifecycleConflict('OFFER_NOT_AVAILABLE', orderId);
 
       const existingOffer = await Offer.findOne({ orderId, providerId })
-        .select('_id status expiresAt')
+        .select('_id status expiresAt rejectionReason')
         .session(session)
         .lean();
       const expiredExisting = existingOffer
         && existingOffer.status === 'pending'
         && existingOffer.expiresAt
         && existingOffer.expiresAt <= now;
+      // Lost to another driver whose acceptance the customer then took back:
+      // the order is open again (checked below), so a new offer is welcome.
+      const lostToRevokedAcceptance = existingOffer
+        && existingOffer.status === 'rejected'
+        && existingOffer.rejectionReason === 'another_driver_selected';
 
-      if (expiredExisting) {
-        await Offer.deleteOne({ _id: existingOffer._id, status: 'pending' }, { session });
+      if (expiredExisting || lostToRevokedAcceptance) {
+        await Offer.deleteOne({ _id: existingOffer._id }, { session });
       } else if (existingOffer) {
         throw new LifecycleConflict('OFFER_NOT_AVAILABLE', orderId);
       }
@@ -660,6 +666,60 @@ async function withdrawOffer({ orderId, providerId }) {
       customerId: order.customerId,
       offerId: offer._id,
       orderStatus: otherOffer ? 'offered' : 'pending',
+    };
+  });
+}
+
+/**
+ * The customer takes back their acceptance before the driver started the
+ * delivery. The order is open again ("pending", no driver, no price), so
+ * the platform commission and the driver's earning for it are gone, and the
+ * driver is free for other orders. The accepted offer is removed, and the
+ * other drivers' offers that lost to it no longer block a new offer: every
+ * driver, the same one included, may offer again.
+ */
+async function revokeAcceptance({ orderId, customerId }) {
+  return inTransaction(async (session) => {
+    const before = await Order.findOneAndUpdate(
+      { _id: orderId, customerId, status: 'accepted' },
+      {
+        $set: {
+          status: 'pending',
+          providerId: null,
+          price: 0,
+          providerEarning: 0,
+          platformCommission: 0,
+          estimatedTime: 0,
+          acceptedAt: null,
+          offerWindowExpiredAt: null,
+          offerSuspendedUntil: null,
+        },
+      },
+      { new: false, session },
+    ).lean();
+
+    if (!before) {
+      const current = await Order.findOne({ _id: orderId, customerId })
+        .select('status')
+        .session(session)
+        .lean();
+      if (current && ['fulfilling', 'completed'].includes(current.status)) {
+        throw new LifecycleConflict('DELIVERY_STARTED', orderId);
+      }
+      throw new LifecycleConflict('ORDER_NOT_AVAILABLE', orderId);
+    }
+
+    await Offer.deleteMany(
+      { orderId, $or: [{ status: 'accepted' }, { providerId: before.providerId }] },
+      { session },
+    );
+    await refreshProviderHold(before.providerId, session);
+
+    return {
+      orderId: before._id,
+      providerId: before.providerId,
+      price: before.price,
+      order: { ...before, status: 'pending', providerId: null },
     };
   });
 }
@@ -834,6 +894,7 @@ module.exports = {
   acceptOffer,
   submitOffer,
   withdrawOffer,
+  revokeAcceptance,
   expireStaleOffers,
   suspendIfUnanswered,
   finalizeExpiredOrders,
