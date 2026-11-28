@@ -48,6 +48,7 @@ const userRoutes = require('./routes/users');
 const adRoutes = require('./routes/ads');
 const locationRoutes = require('./routes/locations');
 const { seedLocationCatalog } = require('./services/locationCatalog');
+const { startLocationRefreshSchedule } = require('./services/crossGovernorate');
 
 const adminAuthRoutes = require('./routes/adminAuth');
 const adminDriverRoutes = require('./routes/adminDrivers');
@@ -301,6 +302,9 @@ async function connectMongo() {
   console.log('MongoDB connected');
   mongoRetryIndex = 0;
   startOfferCleanup();
+  // Drivers in other governorates: wake their apps for a location every 10
+  // minutes, also when closed.
+  startLocationRefreshSchedule(() => mongoose.connection.readyState === 1);
 
   try {
     await ensureMongoIndexes();

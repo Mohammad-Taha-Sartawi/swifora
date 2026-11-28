@@ -1277,6 +1277,12 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                           CrossGovernorateCard(
                             token: widget.token,
                             initialEnabled: _crossGovOptIn,
+                            governorateName: LocationCatalog.localize(
+                              context,
+                              _user.governorate.trim().isNotEmpty
+                                  ? _user.governorate
+                                  : _user.area,
+                            ),
                             onChanged: (enabled) {
                               setState(() => _crossGovOptIn = enabled);
                               // Say where the driver is right away.

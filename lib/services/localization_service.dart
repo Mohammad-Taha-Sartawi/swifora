@@ -1523,23 +1523,40 @@ class AppLocalization {
     },
     'cross_gov_subtitle': {
       'ar':
-          'إذا خرجتَ من محافظتك تصلك طلبات زبائن محافظتك من المحافظة التي أنت فيها. يحدّث التطبيق موقعك كل 10 دقائق أثناء تشغيله.',
+          'تصلك طلبات زبائن محافظتك (%s) أثناء تواجدك في محافظات أخرى. يجمع التطبيق موقعك كل 10 دقائق حتى عندما يكون مغلقاً.',
       'en':
-          'When you leave your governorate, you get orders from customers of your governorate for the place you are in. The app updates your location every 10 minutes while it runs.',
+          'Get orders from customers of your governorate (%s) while you are in other governorates. The app collects your location every 10 minutes, even when it is closed.',
     },
     'cross_gov_consent_title': {
-      'ar': 'السماح باستخدام نظام GPS',
-      'en': 'Allow the use of GPS',
+      'ar': 'السماح بجمع موقعك عبر GPS',
+      'en': 'Allow collecting your location with GPS',
     },
     'cross_gov_consent_message': {
       'ar':
-          'لتصلك الطلبات أثناء تواجدك في محافظات أخرى، سيشغّل التطبيق نظام GPS ويستخدمه لتحديد موقعك كل 10 دقائق أثناء تشغيل التطبيق.\n\nتشغيل GPS يزيد استهلاك بطارية جهازك. بالسماح للتطبيق بتشغيله فأنت توافق على ذلك.',
+          'سيجمع التطبيق معلومات موقعك من خلال خدمة GPS كل 10 دقائق، حتى عندما يكون التطبيق مغلقاً، وذلك لاستخدامها في استقبال الطلبات من زبائن محافظتك (%s) خلال تواجدك في محافظات أخرى.\n\nتشغيل GPS يزيد استهلاك بطارية جهازك، وبالسماح للتطبيق بتشغيله فأنت توافق على ذلك.\n\nفي الخطوة التالية اختر «السماح طوال الوقت» لموقع الجهاز.',
       'en':
-          'To get orders while you are in other governorates, the app will turn on the GPS and use it to find your location every 10 minutes while the app runs.\n\nUsing the GPS increases your device battery use. By allowing the app to use it, you agree to this.',
+          'The app will collect your location with GPS every 10 minutes, even when the app is closed, to use it for receiving orders from customers of your governorate (%s) while you are in other governorates.\n\nUsing the GPS increases your device battery use. By allowing the app to use it, you agree to this.\n\nIn the next step, choose "Allow all the time" for the device location.',
     },
     'cross_gov_consent_allow': {
       'ar': 'أوافق وأسمح بتشغيل GPS',
       'en': 'I agree, allow GPS',
+    },
+    'cross_gov_disable_title': {
+      'ar': 'تعطيل استقبال الطلبات في المحافظات الأخرى؟',
+      'en': 'Stop orders in other governorates?',
+    },
+    'cross_gov_disable_message': {
+      'ar':
+          'بتعطيل هذا الخيار لن تستقبل طلبات من زبائن محافظتك (%s) أثناء تواجدك في محافظات أخرى، وسيتوقف التطبيق عن جمع موقعك لهذا الغرض.',
+      'en':
+          'If you turn this off, you will not receive orders from customers of your governorate (%s) while you are in other governorates, and the app stops collecting your location for this.',
+    },
+    'cross_gov_disable_confirm': {'ar': 'تعطيل', 'en': 'Turn off'},
+    'cross_gov_foreground_only': {
+      'ar':
+          'لتعمل هذه الميزة والتطبيق مغلق يجب السماح بالموقع «طوال الوقت». اختر ذلك من الإعدادات ثم فعّل الخيار.',
+      'en':
+          'For this to work while the app is closed, location must be allowed "all the time". Choose it in the settings, then turn the option on.',
     },
     'cross_gov_enabled': {
       'ar': 'ستصلك الطلبات أثناء تواجدك في محافظات أخرى.',

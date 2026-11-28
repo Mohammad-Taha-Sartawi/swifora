@@ -27,6 +27,20 @@ const Offer = require('../src/models/Offer');
 const lifecycle = require('../src/services/orderLifecycle');
 const { seedLocationCatalog } = require('../src/services/locationCatalog');
 const crossGovernorate = require('../src/services/crossGovernorate');
+const PushToken = require('../src/models/PushToken');
+const { setMessagingClientForTesting } = require('../src/services/pushNotifications');
+
+// Firebase stand-in: records every message sent.
+const pushes = [];
+const fakeMessaging = {
+  async sendEachForMulticast(message) {
+    pushes.push(message);
+    return { responses: message.tokens.map(() => ({ success: true })) };
+  },
+};
+const silentPushTokens = () => pushes
+  .filter((m) => m.data?.type === 'location_refresh')
+  .flatMap((m) => m.tokens);
 
 const PASSWORD = 'Cedar!River2026#Strong';
 const RAMALLAH = 'رام الله والبيرة';
@@ -58,6 +72,7 @@ before(async () => {
   await Promise.all([User.createIndexes(), Order.createIndexes(), Offer.createIndexes()]);
   await seedLocationCatalog();
   crossGovernorate.setRefreshWaitMs(0);
+  setMessagingClientForTesting(fakeMessaging);
   app = express();
   app.set('trust proxy', 'loopback');
   app.set('io', fakeIo());
@@ -70,11 +85,15 @@ before(async () => {
 
 afterEach(async () => {
   emitted.length = 0;
-  await Promise.all([User.deleteMany({}), Order.deleteMany({}), Offer.deleteMany({})]);
+  pushes.length = 0;
+  await Promise.all([
+    User.deleteMany({}), Order.deleteMany({}), Offer.deleteMany({}), PushToken.deleteMany({}),
+  ]);
   await mongoose.connection.collection('rejectedorders').deleteMany({});
 });
 
 after(async () => {
+  setMessagingClientForTesting(null);
   if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
   if (replSet) await replSet.stop();
 });
@@ -96,6 +115,7 @@ async function account(role, { governorate = RAMALLAH, area = 'Al-Bireh', ...ext
     ...(role === 'provider' ? { serviceTypes: ['product'], isAvailable: true } : {}),
     ...extra,
   });
+  await PushToken.create({ userId: user._id, token: `device-${n}`, platform: 'android' });
   const login = await request(app).post('/api/auth/login').set('X-Forwarded-For', from())
     .send({ email, password: PASSWORD, role });
   assert.equal(login.status, 200, JSON.stringify(login.body));
@@ -261,4 +281,43 @@ test('nobody of the customer\'s governorate there: the order has no drivers', as
   const order = await waitForDispatch(created.body._id);
   assert.deepEqual(order.targetProviderIds, []);
   assert.equal(emitted.filter((e) => e.event === 'new_order').length, 0);
+});
+
+test('closed apps are woken by a silent push for the location', async () => {
+  const customer = await account('customer');
+  const target = await awayDriver(IN_NABLUS);
+  const notOptedIn = await account('provider');
+  const deviceOf = async (who) => (await PushToken.findOne({ userId: who.id }).lean()).token;
+
+  const created = await customer.as(request(app).post('/api/orders')).send({
+    type: 'product', description: 'From Nablus', phone: '0599123456', location: 'X', pickupGovernorate: NABLUS,
+  }).expect(201);
+  await waitForDispatch(created.body._id);
+
+  // Before choosing the drivers: every opted-in driver of the customer's
+  // governorate, data only (nothing shown).
+  const silent = pushes.filter((m) => m.data?.type === 'location_refresh');
+  assert.ok(silent.length > 0);
+  for (const message of silent) {
+    assert.equal(message.notification, undefined);
+    assert.equal(message.apns.headers['apns-push-type'], 'background');
+  }
+  assert.ok(silentPushTokens().includes(await deviceOf(target)));
+  assert.ok(!silentPushTokens().includes(await deviceOf(notOptedIn)));
+
+  // The 10-minute round wakes only drivers whose location is not fresh.
+  pushes.length = 0;
+  const stale = await awayDriver(IN_NABLUS);
+  await User.updateOne(
+    { _id: stale.id },
+    { $set: { currentGovernorateAt: new Date(Date.now() - crossGovernorate.LOCATION_REFRESH_INTERVAL_MS) } },
+  );
+  const neverSent = await account('provider');
+  await optIn(neverSent).expect(200);
+  assert.equal(await crossGovernorate.refreshStaleDriverLocations(), 2);
+  const woken = silentPushTokens();
+  assert.ok(woken.includes(await deviceOf(stale)));
+  assert.ok(woken.includes(await deviceOf(neverSent)));
+  assert.ok(!woken.includes(await deviceOf(target)), 'fresh location: not woken');
+  assert.ok(!woken.includes(await deviceOf(notOptedIn)));
 });

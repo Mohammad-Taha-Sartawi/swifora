@@ -55,6 +55,8 @@
 		<string>Main</string>
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>Swifora uses your photo library to attach identity and driver-license documents during provider registration.</string>
+		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+		<string>Drivers who choose to receive orders while in other governorates share their location every 10 minutes, also when the app is closed. This increases battery use.</string>
 		<key>NSLocationWhenInUseUsageDescription</key>
 		<string>Swifora uses your location to match orders and show your position to the customer during delivery.</string>
 		<key>UIBackgroundModes</key>

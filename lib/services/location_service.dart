@@ -2,16 +2,27 @@ import 'package:geolocator/geolocator.dart';
 import 'package:dio/dio.dart';
 import 'api_config.dart';
 import 'mobile_api_client.dart';
+import 'session_storage.dart';
 
-/// What the app may do with the GPS right now.
-enum LocationAccess { granted, denied, deniedForever, serviceDisabled }
+/// What the app may do with the GPS right now. [foregroundOnly]: allowed
+/// only while the app is in use, when "all the time" was asked for.
+enum LocationAccess {
+  granted,
+  foregroundOnly,
+  denied,
+  deniedForever,
+  serviceDisabled,
+}
 
 class LocationService {
   static bool _initialized = false;
 
   /// Makes sure the app may use the GPS: the location service must be on
   /// and the permission granted (asked for when it was not decided yet).
-  static Future<LocationAccess> ensureAccess() async {
+  /// With [background], the permission must be "all the time" (the location
+  /// is also collected while the app is closed): a second request asks for
+  /// it (Android shows its settings page from Android 11).
+  static Future<LocationAccess> ensureAccess({bool background = false}) async {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
         return LocationAccess.serviceDisabled;
@@ -20,15 +31,31 @@ class LocationService {
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
+      if (background && permission == LocationPermission.whileInUse) {
+        permission = await Geolocator.requestPermission();
+      }
       return switch (permission) {
         LocationPermission.deniedForever => LocationAccess.deniedForever,
         LocationPermission.denied ||
         LocationPermission.unableToDetermine => LocationAccess.denied,
+        LocationPermission.whileInUse when background =>
+          LocationAccess.foregroundOnly,
         _ => LocationAccess.granted,
       };
     } catch (_) {
       return LocationAccess.denied;
     }
+  }
+
+  /// A silent push asked for the location (also when the app is closed):
+  /// sends it with the saved session.
+  static Future<void> reportFromBackground() async {
+    try {
+      await ApiConfig.init();
+      final token = await SessionStorage().readToken();
+      if (token == null || token.trim().isEmpty) return;
+      await syncToBackend(token);
+    } catch (_) {}
   }
 
   /// Opens the system page where the user can fix [access].

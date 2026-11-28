@@ -20,6 +20,11 @@ const {
   governorateAliases,
 } = require('./registrationLocation');
 const { getGovernorates, nearestGovernorate } = require('./locationCatalog');
+const { sendDataPushToUsers } = require('./pushNotifications');
+
+// Opted-in drivers send their location every 10 minutes, also when their app
+// is closed: the server wakes the app with a silent push.
+const LOCATION_REFRESH_INTERVAL_MS = 10 * 60 * 1000;
 
 // A location older than this does not say where the driver is now (two
 // missed 10-minute updates).
@@ -113,9 +118,12 @@ async function awayDriversSummary(homeGovernorate, now = new Date()) {
   };
 }
 
-/** Asks every opted-in driver of [homeGovernorate] for a fresh location. */
+/**
+ * Asks every opted-in driver of [homeGovernorate] for a fresh location: a
+ * live event for open apps and a silent push that wakes closed ones.
+ */
 async function requestLocationRefresh(io, homeGovernorate) {
-  if (!io || !homeGovernorate) return 0;
+  if (!homeGovernorate) return 0;
   const drivers = await User.find({
     role: 'provider',
     status: 'active',
@@ -123,10 +131,47 @@ async function requestLocationRefresh(io, homeGovernorate) {
     crossGovernorateOptIn: true,
     governorate: { $in: governorateAliases(homeGovernorate) },
   }).select('_id').lean();
-  for (const driver of drivers) {
-    io.to(`user:${driver._id}`).emit('location_refresh_requested', {});
+  if (io) {
+    for (const driver of drivers) {
+      io.to(`user:${driver._id}`).emit('location_refresh_requested', {});
+    }
   }
+  await sendDataPushToUsers(drivers.map((d) => d._id), { type: 'location_refresh' })
+    .catch(() => {});
   return drivers.length;
+}
+
+/**
+ * The 10-minute round: wakes every opted-in driver whose last location is
+ * older than ~10 minutes (an open app already sends its own).
+ */
+async function refreshStaleDriverLocations(now = new Date()) {
+  const due = new Date(now.getTime() - LOCATION_REFRESH_INTERVAL_MS + 60 * 1000);
+  const drivers = await User.find({
+    role: 'provider',
+    status: 'active',
+    deleted: { $ne: true },
+    crossGovernorateOptIn: true,
+    $or: [
+      { currentGovernorateAt: null },
+      { currentGovernorateAt: { $exists: false } },
+      { currentGovernorateAt: { $lte: due } },
+    ],
+  }).select('_id').lean();
+  await sendDataPushToUsers(drivers.map((d) => d._id), { type: 'location_refresh' });
+  return drivers.length;
+}
+
+let refreshTimer = null;
+
+/** Starts the 10-minute round (once). */
+function startLocationRefreshSchedule(isReady = () => true) {
+  if (refreshTimer) return;
+  refreshTimer = setInterval(() => {
+    if (!isReady()) return;
+    refreshStaleDriverLocations().catch(() => {});
+  }, LOCATION_REFRESH_INTERVAL_MS);
+  refreshTimer.unref?.();
 }
 
 /** Drivers who should get the cross-governorate [order], from fresh data. */
@@ -178,6 +223,9 @@ async function dispatchCrossGovernorateOrder(io, order) {
 
 module.exports = {
   FRESH_LOCATION_MS,
+  LOCATION_REFRESH_INTERVAL_MS,
+  refreshStaleDriverLocations,
+  startLocationRefreshSchedule,
   setRefreshWaitMs,
   governorateAt,
   awayDriversFilter,

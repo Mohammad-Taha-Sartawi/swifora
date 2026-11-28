@@ -111,6 +111,21 @@ void main() {
         await sub.cancel();
       },
     );
+
+    test('a silent location request is never shown', () async {
+      final received = <ForegroundPush>[];
+      final sub = service.onForeground.listen(received.add);
+      service.handleForeground(
+        const ForegroundPush(
+          title: '',
+          body: '',
+          data: {'type': locationRefreshPushType},
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(received, isEmpty);
+      await sub.cancel();
+    });
   });
 
   test('tapped pushes: support reply opens the support chat', () {

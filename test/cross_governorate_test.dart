@@ -83,6 +83,7 @@ void main() {
               child: CrossGovernorateCard(
                 token: 'test-token',
                 initialEnabled: enabled,
+                governorateName: 'Salfit',
                 userService: service,
                 onChanged: onChanged,
                 requestAccess: () async {
@@ -112,7 +113,28 @@ void main() {
 
       await tester.tap(find.byKey(const Key('crossGovernorateSwitch')));
       await tester.pumpAndSettle();
-      expect(find.text('Allow the use of GPS'), findsOneWidget);
+      expect(
+        find.text('Allow collecting your location with GPS'),
+        findsOneWidget,
+      );
+      // Said plainly: every 10 minutes, also closed, for whom, and battery.
+      expect(
+        find.textContaining('your location with GPS every 10 minutes'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('even when the app is closed'),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining(
+            'customers of your governorate (Salfit)',
+          ),
+        ),
+        findsOneWidget,
+      );
       expect(
         find.textContaining('increases your device battery use'),
         findsOneWidget,
@@ -170,15 +192,48 @@ void main() {
       expect(find.textContaining('Location (GPS) is off'), findsOneWidget);
     });
 
-    testWidgets('turning it off needs no question', (tester) async {
+    testWidgets('turning it off says what the driver gives up', (tester) async {
       await pumpCard(tester, enabled: true);
       await tester.tap(find.byKey(const Key('crossGovernorateSwitch')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Allow the use of GPS'), findsNothing);
+      expect(find.text('Stop orders in other governorates?'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'you will not receive orders from customers of your governorate (Salfit)',
+        ),
+        findsOneWidget,
+      );
       expect(accessRequests, 0);
+
+      // Keeping it on changes nothing.
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(service.calls, isEmpty);
+      expect(switchOn(tester), isTrue);
+
+      await tester.tap(find.byKey(const Key('crossGovernorateSwitch')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Turn off'));
+      await tester.pumpAndSettle();
       expect(service.calls, [(enabled: false, consent: false)]);
       expect(switchOn(tester), isFalse);
+    });
+
+    testWidgets('"while using the app" is not enough: all the time', (
+      tester,
+    ) async {
+      accessAnswers = [LocationAccess.foregroundOnly];
+      await pumpCard(tester);
+      await tester.tap(find.byKey(const Key('crossGovernorateSwitch')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('I agree, allow GPS'));
+      await tester.pumpAndSettle();
+
+      expect(service.calls, isEmpty);
+      expect(switchOn(tester), isFalse);
+      expect(find.textContaining('allowed "all the time"'), findsOneWidget);
+      expect(find.text('Open settings'), findsOneWidget);
     });
 
     testWidgets('a failed save goes back', (tester) async {
@@ -201,6 +256,10 @@ void main() {
       await tester.tap(find.byKey(const Key('crossGovernorateSwitch')));
       await tester.pumpAndSettle();
       expect(find.textContaining('يزيد استهلاك بطارية جهازك'), findsOneWidget);
+      expect(
+        find.textContaining('حتى عندما يكون التطبيق مغلقاً'),
+        findsOneWidget,
+      );
       expect(find.text('أوافق وأسمح بتشغيل GPS'), findsOneWidget);
     });
   });
