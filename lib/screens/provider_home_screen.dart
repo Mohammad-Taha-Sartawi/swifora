@@ -71,6 +71,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   StreamSubscription? _socketConnectedSub;
   StreamSubscription? _offerAcceptedSub;
   StreamSubscription? _offerNotSelectedSub;
+  StreamSubscription? _acceptanceRevokedSub;
   StreamSubscription? _providerProfileUpdatedSub;
   StreamSubscription? _deliveryResultSub;
   StreamSubscription? _broadcastSub;
@@ -298,6 +299,22 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       if (orderId != null && orderId.isNotEmpty) {
         unawaited(_openAcceptedOrder(orderId));
       }
+    });
+
+    _acceptanceRevokedSub = SocketService.instance.onAcceptanceRevoked.listen((
+      _,
+    ) {
+      if (!mounted) return;
+      context.read<ProviderBloc>().add(LoadProviderStats(token: widget.token));
+      context.read<ProviderBloc>().add(LoadPendingOrders(token: widget.token));
+      context.read<ProviderBloc>().add(LoadOfferedOrders(token: widget.token));
+      context.read<NotificationBloc>().add(
+        LoadNotifications(token: widget.token),
+      );
+      AppFeedback.warning(
+        context,
+        AppLocalization.get(context, 'acceptance_revoked_body'),
+      );
     });
 
     _offerNotSelectedSub = SocketService.instance.onOfferNotSelected.listen((
@@ -554,6 +571,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     _socketConnectedSub?.cancel();
     _offerAcceptedSub?.cancel();
     _offerNotSelectedSub?.cancel();
+    _acceptanceRevokedSub?.cancel();
     _providerProfileUpdatedSub?.cancel();
     _deliveryResultSub?.cancel();
     _broadcastSub?.cancel();

@@ -181,6 +181,46 @@ router.post('/:orderId/resend', auth, requireRole('customer'), orderCreateLimite
   }
 });
 
+// The customer takes back an accepted offer before the driver started the
+// delivery: the order is open for offers again, the commission and the
+// driver's earning for it are dropped, and the driver is told at once.
+router.post('/:orderId/revoke-acceptance', auth, requireRole('customer'), async (req, res) => {
+  try {
+    const result = await lifecycle.revokeAcceptance({ orderId: req.params.orderId, customerId: req.userId });
+    const io = req.app.get('io');
+    const driverId = result.providerId;
+    if (io && driverId) {
+      io.to(`user:${driverId}`).emit('acceptance_revoked', { orderId: result.orderId });
+      io.to(`user:${driverId}`).emit('order_status_changed', { orderId: result.orderId, status: 'pending' });
+      io.to(`user:${driverId}`).emit('earnings_changed', {});
+    }
+    if (driverId) {
+      await createUserNotification({
+        io,
+        userId: driverId,
+        orderId: result.orderId,
+        type: 'acceptance_revoked',
+        title: 'ألغى الزبون قبول عرض السعر',
+        body: `ألغى الزبون قبول عرض سعرك (${result.price} شيكل) لهذا الطلب قبل بدء التوصيل، فلم يعد الطلب مسنداً إليك. عاد الطلب مفتوحاً ويمكنك تقديم عرض جديد عليه.`,
+        expireAt: notificationExpiry(),
+      }).catch(() => {});
+    }
+    announceOrderToDrivers(io, result.order).catch(() => {});
+
+    res.json({ success: true, message: 'تم إلغاء قبول عرض السعر. طلبك مفتوح الآن لعروض جديدة.' });
+  } catch (err) {
+    if (err instanceof lifecycle.LifecycleConflict) {
+      const body = lifecycle.conflictResponse(err);
+      if (err.code === 'DELIVERY_STARTED') {
+        body.message = 'لا يمكن إلغاء قبول العرض: بدأ السائق التوصيل.';
+      }
+      return res.status(409).json(body);
+    }
+    if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
+    sendInternalServerError(res);
+  }
+});
+
 // Cancel order (hide from reports but keep in DB)
 router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) => {
   try {

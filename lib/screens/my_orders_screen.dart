@@ -279,6 +279,36 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
     }
   }
 
+  Future<void> _revokeAcceptance(String orderId) async {
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: AppLocalization.get(context, 'revoke_acceptance_title'),
+      message: AppLocalization.get(context, 'revoke_acceptance_confirm'),
+      confirmLabel: AppLocalization.get(context, 'revoke_acceptance'),
+      cancelLabel: AppLocalization.get(context, 'cancel'),
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    await runBusyAction('revoke:$orderId', () async {
+      try {
+        await _offerService.revokeAcceptance(widget.token, orderId);
+        await _loadOrders();
+        if (!mounted) return;
+        AppFeedback.success(
+          context,
+          AppLocalization.get(context, 'revoke_acceptance_done'),
+        );
+      } catch (error) {
+        await _loadOrders();
+        if (!mounted) return;
+        AppFeedback.error(
+          context,
+          error.toString().replaceFirst('Exception: ', ''),
+        );
+      }
+    });
+  }
+
   Future<void> _resendOrder(String orderId) async {
     try {
       await _offerService.resendOrder(widget.token, orderId);
@@ -557,6 +587,47 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                           AppLocalization.get(
                                             context,
                                             'track_driver',
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                // Before the driver starts the delivery the
+                                // customer may take the acceptance back.
+                                if (o['status'] == 'accepted' &&
+                                    !widget.readOnlyReport)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
+                                      10,
+                                    ),
+                                    child: SizedBox(
+                                      width: double.infinity,
+                                      child: OutlinedButton.icon(
+                                        key: Key(
+                                          'revokeAcceptance:${o['_id']}',
+                                        ),
+                                        onPressed:
+                                            isActionBusy('revoke:${o['_id']}')
+                                            ? null
+                                            : () => _revokeAcceptance(
+                                                o['_id']?.toString() ?? '',
+                                              ),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: Theme.of(
+                                            context,
+                                          ).colorScheme.error,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.undo_rounded,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          AppLocalization.get(
+                                            context,
+                                            'revoke_acceptance',
                                           ),
                                         ),
                                       ),

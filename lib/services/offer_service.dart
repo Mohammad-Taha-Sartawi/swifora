@@ -93,6 +93,21 @@ class OfferService {
     }
   }
 
+  /// Takes back the accepted offer on [orderId] while the driver has not
+  /// started the delivery; the order is open for offers again.
+  Future<void> revokeAcceptance(String token, String orderId) async {
+    try {
+      await _dio.post('/offers/$orderId/revoke-acceptance',
+        options: Options(headers: {'Authorization': 'Bearer $token'}));
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(
+        (data is Map ? data['message'] ?? data['error'] : null)?.toString()
+            ?? 'Failed to cancel the acceptance',
+      );
+    }
+  }
+
   Future<void> cancelOrder(String token, String orderId) async {
     try {
       await _dio.post('/offers/$orderId/cancel',

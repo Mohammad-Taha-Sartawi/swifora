@@ -19,6 +19,7 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import '../services/list_screen_navigation.dart';
+import '../widgets/ui/copyable_id.dart';
 
 class ProviderActiveOrdersScreen extends StatefulWidget {
   final String token;
@@ -145,18 +146,21 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
         ),
         if (pid.isNotEmpty) ...[
           const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.secondaryContainer,
-              borderRadius: BorderRadiusDirectional.circular(AppRadius.xs),
-            ),
-            child: Text(
-              'ID $pid',
-              style: TextStyle(
-                fontSize: 11,
-                color: Theme.of(context).colorScheme.onSecondaryContainer,
-                fontWeight: FontWeight.bold,
+          CopyableId(
+            id: pid,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.secondaryContainer,
+                borderRadius: BorderRadiusDirectional.circular(AppRadius.xs),
+              ),
+              child: Text(
+                'ID $pid',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(context).colorScheme.onSecondaryContainer,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),

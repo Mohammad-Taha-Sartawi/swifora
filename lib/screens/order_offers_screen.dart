@@ -18,6 +18,7 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/rating_summary_bar.dart';
 import '../services/list_screen_navigation.dart';
+import '../widgets/ui/copyable_id.dart';
 
 class OrderOffersScreen extends StatefulWidget {
   final String token, orderId;
@@ -566,15 +567,18 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                                   if (o
                                                       .providerPublicId
                                                       .isNotEmpty)
-                                                    Text(
-                                                      'ID ${o.providerPublicId}',
-                                                      style: TextStyle(
-                                                        fontSize: 12,
-                                                        color: Theme.of(context)
-                                                            .colorScheme
-                                                            .onSurfaceVariant,
-                                                        fontWeight:
-                                                            FontWeight.w500,
+                                                    CopyableId(
+                                                      id: o.providerPublicId,
+                                                      child: Text(
+                                                        'ID ${o.providerPublicId}',
+                                                        style: TextStyle(
+                                                          fontSize: 12,
+                                                          color: Theme.of(context)
+                                                              .colorScheme
+                                                              .onSurfaceVariant,
+                                                          fontWeight:
+                                                              FontWeight.w500,
+                                                        ),
                                                       ),
                                                     ),
                                                 ],

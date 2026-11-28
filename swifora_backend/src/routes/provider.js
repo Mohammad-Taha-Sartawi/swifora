@@ -65,7 +65,9 @@ async function excludedOrderIds(providerId) {
     Offer.find({
       providerId,
       $or: [
-        { status: { $ne: 'pending' } },
+        // An offer that lost to an acceptance the customer later took back
+        // does not hide the reopened order.
+        { status: { $ne: 'pending' }, rejectionReason: { $ne: 'another_driver_selected' } },
         { status: 'pending', expiresAt: { $gt: now } },
       ],
     }).distinct('orderId'),

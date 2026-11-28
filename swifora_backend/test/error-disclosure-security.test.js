@@ -18,7 +18,8 @@ const protectedFiles = new Map([
   ['src/routes/chat.js', 12],
   ['src/routes/adminChat.js', 2],
   ['src/routes/notifications.js', 5],
-  ['src/routes/offers.js', 5],
+  // +1: the customer takes back an accepted offer.
+  ['src/routes/offers.js', 6],
   ['src/routes/orders.js', 9],
   // +1: the driver withdraws a price offer.
   ['src/routes/provider.js', 8],
@@ -104,7 +105,7 @@ test('all STARS-009A HTTP 500 sites use the safe helper', () => {
     total += calls.length;
   }
 
-  assert.equal(total, 71);
+  assert.equal(total, 72);
 });
 
 test('controlled non-500 application errors remain intact', () => {
