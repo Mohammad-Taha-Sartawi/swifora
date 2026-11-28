@@ -17,6 +17,8 @@ import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
 import '../services/location_service.dart';
 import '../services/order_service.dart';
+import '../services/user_service.dart';
+import '../widgets/away_drivers_card.dart';
 import '../services/notification_router.dart';
 import '../services/push_notification_service.dart';
 import '../services/support_chat_service.dart';
@@ -68,6 +70,9 @@ class _HomeScreenState extends State<HomeScreen>
   int _inProgressOrdersCount = 0;
   int _onTheWayCount = 0;
   int? _availableDriversCount;
+  // Drivers of the customer's governorate who are in other governorates.
+  AwayDriversSummary? _awayDrivers;
+  final UserService _userService = UserService();
   int _supportUnreadCount = 0;
   int _adRefreshTick = 0;
   late final ApiAdEvents _adEvents;
@@ -388,6 +393,11 @@ class _HomeScreenState extends State<HomeScreen>
 
       setState(() => _availableDriversCount = count);
     } catch (_) {}
+    try {
+      final away = await _userService.getAwayDrivers(widget.token);
+      if (!mounted) return;
+      setState(() => _awayDrivers = away);
+    } catch (_) {}
   }
 
   Future<void> _openMyOrders() async {
@@ -640,6 +650,10 @@ class _HomeScreenState extends State<HomeScreen>
                         const SizedBox(height: AppSpacing.md),
                         _buildAvailableDriversBanner(context),
                       ],
+                      if ((_awayDrivers?.awayTotal ?? 0) > 0) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        AwayDriversCard(summary: _awayDrivers!),
+                      ],
                       // Advertisements: right after the main card and before
                       // the orders (same place on the driver's home).
                       AdBannerCarousel(
@@ -769,7 +783,11 @@ class _HomeScreenState extends State<HomeScreen>
       MaterialPageRoute(
         builder: (_) => BlocProvider(
           create: (_) => OrderBloc(),
-          child: CreateOrderScreen(user: _user, token: widget.token),
+          child: CreateOrderScreen(
+            user: _user,
+            token: widget.token,
+            awayGovernorates: _awayDrivers?.away ?? const [],
+          ),
         ),
       ),
     ).then((_) {

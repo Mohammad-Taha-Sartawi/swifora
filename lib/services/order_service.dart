@@ -21,6 +21,7 @@ class OrderService {
     String? area,
     String? governorate,
     String? location,
+    String? pickupGovernorate,
   }) async {
     try {
       final response = await _dio.post(
@@ -33,6 +34,8 @@ class OrderService {
           // Only for a customer choosing a place for the first time.
           'governorate': ?governorate,
           if (location != null) 'location': location,
+          // An order from another governorate (its drivers are there now).
+          'pickupGovernorate': ?pickupGovernorate,
         },
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );

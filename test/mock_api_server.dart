@@ -27,6 +27,13 @@ class MockApi {
   /// The customer's own orders, `GET /api/orders`.
   List<Map<String, dynamic>> customerOrders = [];
 
+  /// Bodies of `POST /api/orders` (new orders).
+  final List<Map<String, dynamic>> createdOrders = [];
+
+  /// `GET /api/users/away-drivers`: drivers of the customer's governorate
+  /// in other governorates (null answers 404).
+  Map<String, dynamic>? awayDrivers;
+
   /// Trip updates sent by the driver: `/api/orders/<id>/fulfilling|complete`.
   final List<String> tripUpdates = [];
 
@@ -79,6 +86,8 @@ class MockApi {
     availabilityCalls.clear();
     activeOrders = [];
     customerOrders = [];
+    createdOrders.clear();
+    awayDrivers = null;
     tripUpdates.clear();
     withdrawnOffers.clear();
     withdrawConflict = false;
@@ -148,6 +157,16 @@ class _MockApiAdapter implements HttpClientAdapter {
     switch (path) {
       case '/api/orders' when method == 'GET':
         data = _api.customerOrders;
+      case '/api/orders' when method == 'POST':
+        _api.createdOrders.add(decoded ?? {});
+        data = {
+          '_id': 'new-order-${_api.createdOrders.length}',
+          'status': 'pending',
+          ...?decoded,
+        };
+        status = 201;
+      case '/api/users/away-drivers' when _api.awayDrivers != null:
+        data = _api.awayDrivers;
       case '/api/provider/stats':
         _api.statsRequests++;
         data = _api.statsJson;

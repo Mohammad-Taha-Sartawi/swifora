@@ -20,6 +20,7 @@ const {
   optionalBoundedTrimmedString,
 } = require('../security/requestInput');
 const {
+  PRIMARY_GOVERNORATES,
   canonicalGovernorate,
   governorateKey,
   isValidAreaForGovernorate,
@@ -61,6 +62,9 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
     // sign-up): the governorate and the city/village, saved on the account.
     const chosenGovernorate = optionalBoundedTrimmedString(req.body?.governorate, 100);
     const requestedLocation = optionalBoundedTrimmedString(req.body?.location, MAX_ORDER_LOCATION);
+    // An order from another governorate than the customer's own (sent only
+    // to drivers of the customer's governorate who are there right now).
+    const requestedPickupGovernorate = optionalBoundedTrimmedString(req.body?.pickupGovernorate, 100);
 
     const invalid = (error, code) => res.status(400).json({ error, code });
     if (
@@ -68,6 +72,7 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
       || !['product', 'people', 'goods'].includes(type)
       || area === null
       || chosenGovernorate === null
+      || requestedPickupGovernorate === null
     ) {
       return invalid('بيانات الطلب غير صالحة.', 'INVALID_ORDER_INPUT');
     }
@@ -110,6 +115,16 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
       return invalid('اختر المحافظة والمدينة أو القرية.', 'LOCATION_REQUIRED');
     }
     const orderGovernorate = governorateKey(user);
+    let pickupGovernorate = '';
+    if (requestedPickupGovernorate) {
+      pickupGovernorate = canonicalGovernorate(requestedPickupGovernorate);
+      if (!pickupGovernorate || !PRIMARY_GOVERNORATES.includes(pickupGovernorate)) {
+        return invalid('المحافظة المختارة غير صالحة.', 'INVALID_PICKUP_GOVERNORATE');
+      }
+    }
+    const crossGovernorate = Boolean(
+      pickupGovernorate && orderGovernorate && pickupGovernorate !== orderGovernorate,
+    );
 
     // The first number a customer gives becomes the account's number.
     const hasPhone = Array.isArray(user.phoneNumbers)
@@ -128,10 +143,12 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
       type,
       description,
       phone,
-      area: orderArea,
-      governorate: orderGovernorate,
+      area: crossGovernorate ? pickupGovernorate : orderArea,
+      governorate: crossGovernorate ? pickupGovernorate : orderGovernorate,
       governorateLevel: orderGovernorateLevel,
       location: requestedLocation,
+      crossGovernorate,
+      customerGovernorate: orderGovernorate,
     });
     console.log(`[CREATE] saved order=${order._id} status=${order.status}`);
 

@@ -17,9 +17,17 @@ function maskedPhone(phone) {
  * for a new order and for an order sent out again (by the customer or from
  * the dashboard). The full customer phone is never included.
  */
-async function announceOrderToDrivers(io, order) {
+async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) {
   const value = typeof order?.toObject === 'function' ? order.toObject() : order;
   if (!value?._id) return;
+
+  // An order from another governorate: its drivers are chosen first, from
+  // fresh locations, then this runs again for them only.
+  if (value.crossGovernorate === true && !targetsReady) {
+    const { dispatchCrossGovernorateOrder } = require('./crossGovernorate');
+    await dispatchCrossGovernorateOrder(io, value);
+    return;
+  }
 
   if (io) {
     const payload = {
@@ -35,9 +43,13 @@ async function announceOrderToDrivers(io, order) {
       phoneMasked: maskedPhone(value.phone),
     };
     const areaRoom = `area:${value.area || ''}`;
-    // Governorate-level drivers sit in the governorate room; reach them
-    // too, without sending the same-village drivers a duplicate.
-    if (value.governorate) {
+    if (value.crossGovernorate === true) {
+      for (const driverId of value.targetProviderIds || []) {
+        io.to(`user:${driverId}`).emit('new_order', payload);
+      }
+    } else if (value.governorate) {
+      // Governorate-level drivers sit in the governorate room; reach them
+      // too, without sending the same-village drivers a duplicate.
       const governorateRoom = `governorate:${value.governorate}`;
       io.to(areaRoom).except(governorateRoom).emit('new_order', payload);
       io.to(governorateRoom).emit('new_order', payload);

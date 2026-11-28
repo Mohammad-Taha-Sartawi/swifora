@@ -35,6 +35,8 @@ const COLLECTION_TOPICS = Object.freeze({
 const AVAILABILITY_FIELDS = Object.freeze([
   'isAvailable', 'blockedUntil', 'status', 'deleted',
   'area', 'governorate', 'governorateLevel', 'serviceTypes',
+  // Drivers working in other governorates (the customers' card).
+  'crossGovernorateOptIn', 'currentGovernorate',
 ]);
 
 // User fields shown in the app's own account (changed by an admin, say).
@@ -42,6 +44,7 @@ const ACCOUNT_FIELDS = Object.freeze([
   'fullName', 'phoneNumbers', 'phone', 'email', 'area', 'governorate',
   'governorateLevel', 'serviceTypes', 'licenseType', 'licenseNotAvailable',
   'isAvailable', 'status', 'publicId', 'accountVerified',
+  'crossGovernorateOptIn',
 ]);
 
 const ADMIN_DELAY_MS = 1000;

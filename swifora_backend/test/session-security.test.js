@@ -240,6 +240,7 @@ test(
         publicId: 'USR-001',
         accountVerified: false,
         serviceTypes: [],
+        crossGovernorateOptIn: false,
       },
     );
 

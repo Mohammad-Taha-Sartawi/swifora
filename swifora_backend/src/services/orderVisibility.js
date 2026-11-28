@@ -35,10 +35,28 @@ function providerVisibilityConditions(provider = {}) {
 
 function providerVisibilityFilter(provider = {}) {
   const conditions = providerVisibilityConditions(provider);
-  return conditions.length > 0 ? { $or: conditions } : null;
+  // Orders from another governorate go only to the drivers chosen for them.
+  const regular = { crossGovernorate: { $ne: true } };
+  if (conditions.length > 0) regular.$or = conditions;
+  const options = [regular];
+  if (provider._id) {
+    options.push({ crossGovernorate: true, targetProviderIds: provider._id });
+  }
+  return { $or: options };
+}
+
+function isCrossGovernorateTarget(provider = {}, order = {}) {
+  const id = String(provider._id || provider.id || '');
+  return Boolean(id)
+    && Array.isArray(order.targetProviderIds)
+    && order.targetProviderIds.some((target) => String(target) === id);
 }
 
 function canProviderSeeOrder(provider = {}, order = {}) {
+  if (order.crossGovernorate === true) {
+    return isCrossGovernorateTarget(provider, order);
+  }
+
   const providerArea = normalizeArea(provider.area);
   const orderArea = normalizeArea(order.area);
 
@@ -82,6 +100,9 @@ function orderResponderConditions(order = {}) {
 }
 
 function orderResponderFilter(order = {}) {
+  if (order.crossGovernorate === true) {
+    return { $or: [{ _id: { $in: order.targetProviderIds || [] } }] };
+  }
   const conditions = orderResponderConditions(order);
   return conditions.length > 0 ? { $or: conditions } : null;
 }

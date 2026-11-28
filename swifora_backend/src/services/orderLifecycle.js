@@ -110,6 +110,11 @@ async function refreshProviderHold(providerId, session) {
 }
 
 async function suspendIfUnanswered(order, now = new Date()) {
+  // An order from another governorate is not judged before its drivers
+  // were chosen (right after the drivers' locations are refreshed).
+  if (order.crossGovernorate === true && !order.crossGovernorateDispatchedAt) {
+    return null;
+  }
   const activeOffer = await Offer.exists({
     orderId: order._id,
     status: 'pending',
@@ -242,7 +247,7 @@ async function expireStaleOffers({ orderId } = {}) {
     }
 
     const order = await Order.findById(id)
-      .select('_id area')
+      .select('_id area crossGovernorate targetProviderIds crossGovernorateDispatchedAt')
       .lean();
 
     if (!order) {

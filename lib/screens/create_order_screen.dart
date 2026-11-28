@@ -9,6 +9,7 @@ import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
 import '../services/api_config.dart';
 import '../services/theme_service.dart';
+import '../services/user_service.dart';
 import '../services/validators.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
@@ -25,7 +26,16 @@ class CreateOrderScreen extends StatefulWidget {
   final UserModel user;
   final String token;
 
-  const CreateOrderScreen({super.key, required this.user, required this.token});
+  /// Governorates where drivers of the customer's governorate are right
+  /// now (from the home): the customer may order from one of them.
+  final List<AwayGovernorate> awayGovernorates;
+
+  const CreateOrderScreen({
+    super.key,
+    required this.user,
+    required this.token,
+    this.awayGovernorates = const [],
+  });
 
   @override
   State<CreateOrderScreen> createState() => _CreateOrderScreenState();
@@ -48,6 +58,12 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   String? _governorate;
   String? _area;
 
+  // From another governorate: offered only when drivers of the customer's
+  // governorate are in other governorates right now.
+  List<AwayGovernorate> get _awayGovernorates => widget.awayGovernorates;
+  bool _fromOtherGovernorate = false;
+  String? _pickupGovernorate;
+
   GovernorateOption? get _currentGovernorate {
     for (final option in _governorates) {
       if (option.name == _governorate) return option;
@@ -59,6 +75,63 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   void initState() {
     super.initState();
     if (widget.user.governorate.trim().isEmpty) _loadPlaces();
+  }
+
+  /// "Order from another governorate": a switch, then the governorate.
+  List<Widget> _otherGovernorateFields(BuildContext context) {
+    final theme = Theme.of(context);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return [
+      const SizedBox(height: AppSpacing.md),
+      SwitchListTile(
+        key: const Key('fromOtherGovernorateSwitch'),
+        contentPadding: EdgeInsetsDirectional.zero,
+        value: _fromOtherGovernorate,
+        onChanged: (value) => setState(() {
+          _fromOtherGovernorate = value;
+          if (!value) _pickupGovernorate = null;
+        }),
+        secondary: const Icon(Icons.alt_route_rounded),
+        title: Text(
+          AppLocalization.get(context, 'pickup_other_gov_title'),
+          style: theme.textTheme.titleSmall,
+        ),
+        subtitle: Text(
+          AppLocalization.get(context, 'pickup_other_gov_subtitle'),
+          style: theme.textTheme.bodySmall,
+        ),
+      ),
+      if (_fromOtherGovernorate) ...[
+        _fieldLabel(
+          context,
+          AppLocalization.get(context, 'pickup_governorate_label'),
+        ),
+        DropdownButtonFormField<String>(
+          key: const Key('pickupGovernorateField'),
+          initialValue: _pickupGovernorate,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.place_outlined),
+          ),
+          items: [
+            for (final g in _awayGovernorates)
+              DropdownMenuItem(
+                value: g.governorate,
+                child: Text(
+                  AppLocalization.get(context, 'pickup_governorate_option')
+                      .replaceAll('%s', g.displayName(arabic))
+                      .replaceAll('%d', '${g.count}'),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: (value) => setState(() => _pickupGovernorate = value),
+          validator: (value) => _fromOtherGovernorate && value == null
+              ? AppLocalization.get(context, 'pickup_governorate_required')
+              : null,
+        ),
+      ],
+    ];
   }
 
   static bool _isGovernorate(GovernorateOption option, String value) =>
@@ -349,6 +422,8 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                       ),
                       if (_needsPlace || _placeLoading)
                         ..._placeFields(context),
+                      if (_awayGovernorates.isNotEmpty)
+                        ..._otherGovernorateFields(context),
                       _fieldLabel(
                         context,
                         AppLocalization.get(context, 'delivery_location_label'),
@@ -595,6 +670,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         area: _needsPlace ? _area : ApiConfig.detectedArea,
         governorate: _needsPlace ? _governorate : null,
         location: _locationController.text.trim(),
+        pickupGovernorate: _fromOtherGovernorate ? _pickupGovernorate : null,
       ),
     );
   }

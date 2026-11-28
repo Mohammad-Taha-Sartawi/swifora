@@ -15,6 +15,9 @@ class CreateOrderEvent extends OrderEvent {
   final String? governorate;
   final String? location;
 
+  /// An order from another governorate than the customer's own.
+  final String? pickupGovernorate;
+
   const CreateOrderEvent({
     required this.token,
     required this.type,
@@ -23,6 +26,7 @@ class CreateOrderEvent extends OrderEvent {
     this.area,
     this.governorate,
     this.location,
+    this.pickupGovernorate,
   });
 
   @override
@@ -34,5 +38,6 @@ class CreateOrderEvent extends OrderEvent {
     area,
     governorate,
     location,
+    pickupGovernorate,
   ];
 }

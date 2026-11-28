@@ -17,6 +17,10 @@ class UserModel {
   /// customers).
   final List<String> serviceTypes;
 
+  /// The driver receives orders while in other governorates (GPS every 10
+  /// minutes while the app runs).
+  final bool crossGovernorateOptIn;
+
   UserModel({
     required this.id,
     required this.fullName,
@@ -30,6 +34,7 @@ class UserModel {
     this.mustChangePassword = false,
     this.accountVerified = false,
     this.serviceTypes = const [],
+    this.crossGovernorateOptIn = false,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -48,6 +53,7 @@ class UserModel {
       serviceTypes: json['serviceTypes'] is List
           ? (json['serviceTypes'] as List).map((e) => e.toString()).toList()
           : const [],
+      crossGovernorateOptIn: json['crossGovernorateOptIn'] == true,
     );
   }
 
@@ -64,5 +70,6 @@ class UserModel {
     'mustChangePassword': mustChangePassword,
     'accountVerified': accountVerified,
     'serviceTypes': serviceTypes,
+    'crossGovernorateOptIn': crossGovernorateOptIn,
   };
 }

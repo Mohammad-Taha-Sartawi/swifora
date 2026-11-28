@@ -3,8 +3,44 @@ import 'package:dio/dio.dart';
 import 'api_config.dart';
 import 'mobile_api_client.dart';
 
+/// What the app may do with the GPS right now.
+enum LocationAccess { granted, denied, deniedForever, serviceDisabled }
+
 class LocationService {
   static bool _initialized = false;
+
+  /// Makes sure the app may use the GPS: the location service must be on
+  /// and the permission granted (asked for when it was not decided yet).
+  static Future<LocationAccess> ensureAccess() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        return LocationAccess.serviceDisabled;
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      return switch (permission) {
+        LocationPermission.deniedForever => LocationAccess.deniedForever,
+        LocationPermission.denied ||
+        LocationPermission.unableToDetermine => LocationAccess.denied,
+        _ => LocationAccess.granted,
+      };
+    } catch (_) {
+      return LocationAccess.denied;
+    }
+  }
+
+  /// Opens the system page where the user can fix [access].
+  static Future<void> openSettingsFor(LocationAccess access) async {
+    try {
+      if (access == LocationAccess.serviceDisabled) {
+        await Geolocator.openLocationSettings();
+      } else {
+        await Geolocator.openAppSettings();
+      }
+    } catch (_) {}
+  }
 
   static Future<void> initialize() async {
     if (_initialized) return;

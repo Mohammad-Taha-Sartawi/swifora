@@ -59,7 +59,9 @@ test('governorate scope is the driver\'s choice alone', () => {
 });
 
 test('provider feed exposes the governorate clause only when the driver enabled it', () => {
-  const enabled = providerVisibilityFilter(provider);
+  // $or[0]: the regular orders (not from another governorate).
+  const enabled = providerVisibilityFilter(provider).$or[0];
+  assert.deepEqual(enabled.crossGovernorate, { $ne: true });
   assert.deepEqual(enabled.$or[0], { area: 'Beit Jala' });
   assert.deepEqual(enabled.$or[1], { governorate: 'بيت لحم' });
   // Older orders without a stored governorate match by village name.
@@ -69,7 +71,29 @@ test('provider feed exposes the governorate clause only when the driver enabled 
     ...provider,
     governorateLevel: false,
   });
-  assert.deepEqual(disabled.$or, [{ area: 'Beit Jala' }]);
+  assert.deepEqual(disabled.$or[0].$or, [{ area: 'Beit Jala' }]);
+});
+
+test('an order from another governorate is seen only by its chosen drivers', () => {
+  const driverId = 'driver-7';
+  const filter = providerVisibilityFilter({ ...provider, _id: driverId });
+  assert.deepEqual(filter.$or[1], { crossGovernorate: true, targetProviderIds: driverId });
+  // Without an id (no driver to match) only the regular orders.
+  assert.equal(providerVisibilityFilter(provider).$or.length, 1);
+
+  const order = {
+    area: 'نابلس',
+    governorate: 'نابلس',
+    crossGovernorate: true,
+    targetProviderIds: ['driver-7'],
+  };
+  assert.equal(canProviderSeeOrder({ ...provider, _id: 'driver-7' }, order), true);
+  // A driver who works in that governorate is not sent it.
+  assert.equal(
+    canProviderSeeOrder({ _id: 'driver-8', area: 'نابلس', governorate: 'نابلس', governorateLevel: true }, order),
+    false,
+  );
+  assert.deepEqual(orderResponderFilter(order), { $or: [{ _id: { $in: ['driver-7'] } }] });
 });
 
 test('legacy provider area still matches orders across the governorate', () => {
@@ -84,7 +108,7 @@ test('legacy provider area still matches orders across the governorate', () => {
   };
 
   assert.equal(canProviderSeeOrder(legacyProvider, order), true);
-  assert.deepEqual(providerVisibilityFilter(legacyProvider).$or[1], {
+  assert.deepEqual(providerVisibilityFilter(legacyProvider).$or[0].$or[1], {
     governorate: 'بيت لحم',
   });
 
@@ -128,7 +152,7 @@ test('orders store governorate scope and socket rooms follow the setting', () =>
 
   assert.match(orderModel, /governorate:\s*\{ type: String/);
   assert.match(orderModel, /governorateLevel:\s*\{ type: Boolean/);
-  assert.match(ordersRoute, /governorate:\s*orderGovernorate/);
+  assert.match(ordersRoute, /governorate:\s*crossGovernorate \? pickupGovernorate : orderGovernorate/);
   assert.match(ordersRoute, /governorateLevel:\s*orderGovernorateLevel/);
   assert.match(ordersRoute, /canProviderSeeOrder\(req\.authUser, order\)/);
   // New and resent orders are announced by one shared function.
