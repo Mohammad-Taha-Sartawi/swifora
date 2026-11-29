@@ -78,6 +78,12 @@ function canonicalGovernorate(value) {
   return aliasToGovernorate.get(normalized.toLowerCase()) || '';
 }
 
+/** Every stored spelling of a canonical governorate (the key first). */
+function governorateAliases(key) {
+  const definition = GOVERNORATE_DEFINITIONS.find((d) => d.name === key);
+  return definition ? [definition.name, ...definition.aliases] : (key ? [key] : []);
+}
+
 function governorateKey(record = {}) {
   return (
     canonicalGovernorate(record.governorate)
@@ -258,6 +264,7 @@ function buildGovernorateStats(drivers = [], users = []) {
 module.exports = {
   PRIMARY_GOVERNORATES,
   canonicalGovernorate,
+  governorateAliases,
   governorateKey,
   legacyAreasForGovernorate,
   isValidAreaForGovernorate,

@@ -7,8 +7,21 @@ abstract final class AppFeedback {
     _show(context, message, AppTone.success, Icons.check_circle_outline);
   }
 
-  static void error(BuildContext context, String message) {
-    _show(context, message, AppTone.danger, Icons.error_outline);
+  /// An error; [actionLabel]/[onAction] add a button (e.g. open settings).
+  static void error(
+    BuildContext context,
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    _show(
+      context,
+      message,
+      AppTone.danger,
+      Icons.error_outline,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    );
   }
 
   static void warning(BuildContext context, String message) {
@@ -23,8 +36,10 @@ abstract final class AppFeedback {
     BuildContext context,
     String message,
     AppTone tone,
-    IconData icon,
-  ) {
+    IconData icon, {
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) {
       return;
@@ -45,6 +60,13 @@ abstract final class AppFeedback {
             Expanded(child: Text(message, style: textStyle)),
           ],
         ),
+        action: actionLabel != null && onAction != null
+            ? SnackBarAction(
+                label: actionLabel,
+                textColor: toneStyle.foreground,
+                onPressed: onAction,
+              )
+            : null,
       ),
     );
   }

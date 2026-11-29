@@ -40,6 +40,10 @@ const {
   customerProviderVisibilityFilter,
 } = require('../services/orderVisibility');
 const {
+  governorateAt,
+  awayDriversSummary,
+} = require('../services/crossGovernorate');
+const {
   isValidAreaForGovernorate,
   canonicalGovernorate,
   governorateKey,
@@ -198,6 +202,12 @@ router.put('/location', locationUpdateLimiter, locationUpdateIpLimiter, async (r
     user.lastLongitude = validation.longitude;
     user.lastLocationUpdate = new Date();
     user.lastLocationMocked = validation.mocked === true;
+    // Which governorate the driver is in now (orders from other
+    // governorates, the customers' "drivers elsewhere" card).
+    if (user.role === 'provider') {
+      user.currentGovernorate = await governorateAt(validation.latitude, validation.longitude);
+      user.currentGovernorateAt = user.lastLocationUpdate;
+    }
     if (!registeredArea && typeof area === 'string') {
       const normalizedArea = area.trim().slice(0, 100);
       if (normalizedArea) {
@@ -218,6 +228,52 @@ router.get('/location', async (req, res) => {
     const user = await User.findById(req.userId, 'area lastLatitude lastLongitude lastLocationUpdate');
     if (!user) return res.status(404).json({ error: 'User not found' });
     res.json(user);
+  } catch (err) {
+    sendInternalServerError(res);
+  }
+});
+
+// A driver turns "receive orders while in other governorates" on or off.
+// Turning it on needs the driver's consent to the GPS use (battery).
+router.put('/cross-governorate', async (req, res) => {
+  try {
+    const enabled = req.body?.enabled === true;
+    if (enabled && req.body?.batteryConsent !== true) {
+      return res.status(400).json({
+        error: 'Consent to the GPS use is required',
+        code: 'CONSENT_REQUIRED',
+      });
+    }
+    const user = await User.findById(req.userId);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (user.role !== 'provider') {
+      return res.status(403).json({
+        error: 'Only drivers can change this setting',
+        code: 'PROVIDER_ONLY',
+      });
+    }
+
+    user.crossGovernorateOptIn = enabled;
+    if (enabled) {
+      user.crossGovernorateConsentAt = new Date();
+    } else {
+      // Stop counting the driver elsewhere at once.
+      user.currentGovernorate = '';
+      user.currentGovernorateAt = null;
+    }
+    await user.save();
+
+    res.json({ success: true, enabled: user.crossGovernorateOptIn === true });
+  } catch (err) {
+    sendInternalServerError(res);
+  }
+});
+
+// The customer's home: drivers registered in the customer's governorate and
+// how many of them are in other governorates right now.
+router.get('/away-drivers', requireRole('customer'), async (req, res) => {
+  try {
+    res.json(await awayDriversSummary(governorateKey(req.authUser || {})));
   } catch (err) {
     sendInternalServerError(res);
   }

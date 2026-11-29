@@ -7,15 +7,23 @@ import 'package:flutter/foundation.dart';
 
 import 'api_config.dart';
 import 'firebase_bootstrap.dart';
+import 'location_service.dart';
 import 'mobile_api_client.dart';
+
+/// A silent push: the server wants this driver's location (orders while in
+/// other governorates). Nothing is shown.
+const locationRefreshPushType = 'location_refresh';
 
 /// Runs in a background isolate when a push arrives while the app is in the
 /// background or closed. The system tray shows the notification by itself
 /// (the server sends a `notification` block on the `swifora_default`
-/// channel), so nothing else is needed here.
+/// channel); a silent location request sends the location.
 @pragma('vm:entry-point')
 Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
   await FirebaseBootstrap.initialize();
+  if (message.data['type'] == locationRefreshPushType) {
+    await LocationService.reportFromBackground();
+  }
 }
 
 /// A push that arrived while the app was open.
@@ -80,6 +88,12 @@ class PushNotificationService {
 
   @visibleForTesting
   void handleForeground(ForegroundPush push) {
+    // A silent location request: send it, show nothing.
+    if (push.data['type']?.toString() == locationRefreshPushType) {
+      final token = _authToken;
+      if (token != null) unawaited(LocationService.syncToBackend(token));
+      return;
+    }
     if (shownByLiveConnection.contains(push.data['type']?.toString())) return;
     _foregroundController.add(push);
   }

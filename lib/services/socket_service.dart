@@ -45,7 +45,13 @@ class SocketService {
     'drivers_changed': StreamController<void>.broadcast(),
     'account_changed': StreamController<void>.broadcast(),
     'earnings_changed': StreamController<void>.broadcast(),
+    'location_refresh_requested': StreamController<void>.broadcast(),
   };
+
+  /// The server wants this driver's location now (an order from another
+  /// governorate is about to be sent out).
+  Stream<void> get onLocationRefreshRequested =>
+      _liveControllers['location_refresh_requested']!.stream;
 
   /// Ads were added, edited, paused or removed in the dashboard.
   Stream<void> get onAdsChanged => _liveControllers['ads_changed']!.stream;

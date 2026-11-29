@@ -1516,6 +1516,114 @@ class AppLocalization {
       'en':
           'When enabled, your new orders can reach drivers across %s governorate who enabled this option.',
     },
+    // Driver: receive orders while in other governorates.
+    'cross_gov_title': {
+      'ar': 'استقبال الطلبات أثناء تواجدي في محافظات أخرى',
+      'en': 'Receive orders while I am in other governorates',
+    },
+    'cross_gov_subtitle': {
+      'ar':
+          'تصلك طلبات زبائن محافظتك (%s) أثناء تواجدك في محافظات أخرى. يجمع التطبيق موقعك كل 10 دقائق حتى عندما يكون مغلقاً.',
+      'en':
+          'Get orders from customers of your governorate (%s) while you are in other governorates. The app collects your location every 10 minutes, even when it is closed.',
+    },
+    'cross_gov_consent_title': {
+      'ar': 'السماح بجمع موقعك عبر GPS',
+      'en': 'Allow collecting your location with GPS',
+    },
+    'cross_gov_consent_message': {
+      'ar':
+          'سيجمع التطبيق معلومات موقعك من خلال خدمة GPS كل 10 دقائق، حتى عندما يكون التطبيق مغلقاً أو غير مستخدم، وذلك لاستخدامها في استقبال الطلبات من زبائن محافظتك (%s) خلال تواجدك في محافظات أخرى.\n\nتشغيل GPS يزيد استهلاك بطارية جهازك، وبالسماح للتطبيق بتشغيله فأنت توافق على ذلك.\n\nفي الخطوة التالية اختر «السماح طوال الوقت» لموقع الجهاز.',
+      'en':
+          'The app will collect your location with GPS every 10 minutes, even when the app is closed or not in use, to use it for receiving orders from customers of your governorate (%s) while you are in other governorates.\n\nUsing the GPS increases your device battery use. By allowing the app to use it, you agree to this.\n\nIn the next step, choose "Allow all the time" for the device location.',
+    },
+    'cross_gov_consent_allow': {
+      'ar': 'أوافق وأسمح بتشغيل GPS',
+      'en': 'I agree, allow GPS',
+    },
+    'cross_gov_disable_title': {
+      'ar': 'تعطيل استقبال الطلبات في المحافظات الأخرى؟',
+      'en': 'Stop orders in other governorates?',
+    },
+    'cross_gov_disable_message': {
+      'ar':
+          'بتعطيل هذا الخيار لن تستقبل طلبات من زبائن محافظتك (%s) أثناء تواجدك في محافظات أخرى، وسيتوقف التطبيق عن جمع موقعك لهذا الغرض.',
+      'en':
+          'If you turn this off, you will not receive orders from customers of your governorate (%s) while you are in other governorates, and the app stops collecting your location for this.',
+    },
+    'cross_gov_disable_confirm': {'ar': 'تعطيل', 'en': 'Turn off'},
+    'cross_gov_foreground_only': {
+      'ar':
+          'لتعمل هذه الميزة والتطبيق مغلق يجب السماح بالموقع «طوال الوقت». اختر ذلك من الإعدادات ثم فعّل الخيار.',
+      'en':
+          'For this to work while the app is closed, location must be allowed "all the time". Choose it in the settings, then turn the option on.',
+    },
+    'cross_gov_enabled': {
+      'ar': 'ستصلك الطلبات أثناء تواجدك في محافظات أخرى.',
+      'en': 'You will get orders while you are in other governorates.',
+    },
+    'cross_gov_disabled': {
+      'ar': 'لن تصلك طلبات أثناء تواجدك خارج محافظتك.',
+      'en': 'You will not get orders while outside your governorate.',
+    },
+    'cross_gov_failed': {
+      'ar': 'تعذر حفظ الإعداد. حاول مرة أخرى.',
+      'en': 'Could not save the setting. Try again.',
+    },
+    'cross_gov_saving': {'ar': 'جارٍ الحفظ…', 'en': 'Saving…'},
+    'cross_gov_permission_denied': {
+      'ar': 'لم يُسمح للتطبيق باستخدام الموقع، فلن يُفعَّل الخيار.',
+      'en':
+          'The app was not allowed to use your location, so the option stays off.',
+    },
+    'cross_gov_service_disabled': {
+      'ar': 'خدمة الموقع (GPS) مطفأة في جهازك. شغّلها ثم فعّل الخيار.',
+      'en':
+          'Location (GPS) is off on your device. Turn it on, then enable the option.',
+    },
+    'open_settings': {'ar': 'فتح الإعدادات', 'en': 'Open settings'},
+    // Customer home: drivers of the customer's governorate elsewhere.
+    'away_drivers_title': {
+      'ar': 'سائقو محافظتك',
+      'en': 'Drivers of your governorate',
+    },
+    'away_drivers_total': {
+      'ar': '%d سائق مسجّل في محافظة %s',
+      'en': '%d drivers registered in %s',
+    },
+    'away_drivers_now_elsewhere': {
+      'ar': 'المتواجدون حالياً في محافظات أخرى:',
+      'en': 'In other governorates right now:',
+    },
+    'away_drivers_row': {'ar': '%d سائق', 'en': '%d drivers'},
+    'away_drivers_hint': {
+      'ar': 'يمكنك طلب توصيل من إحدى هذه المحافظات عند إنشاء طلب جديد.',
+      'en':
+          'You can order a delivery from one of these governorates when you create an order.',
+    },
+    // Create order: from another governorate.
+    'pickup_other_gov_title': {
+      'ar': 'الطلب من محافظة أخرى',
+      'en': 'Order from another governorate',
+    },
+    'pickup_other_gov_subtitle': {
+      'ar':
+          'يُرسَل طلبك فقط لسائقي محافظتك المتواجدين الآن في المحافظة التي تختارها.',
+      'en':
+          'Your order goes only to drivers of your governorate who are in the governorate you choose right now.',
+    },
+    'pickup_governorate_label': {
+      'ar': 'محافظة الاستلام',
+      'en': 'Pickup governorate',
+    },
+    'pickup_governorate_required': {
+      'ar': 'اختر محافظة الاستلام.',
+      'en': 'Choose the pickup governorate.',
+    },
+    'pickup_governorate_option': {
+      'ar': '%s (%d سائق)',
+      'en': '%s (%d drivers)',
+    },
     'governorate_scope_provider_title': {
       'ar': 'استقبال الطلبات من كل المحافظة',
       'en': 'Receive orders from the whole governorate',

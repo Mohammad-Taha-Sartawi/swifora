@@ -10,6 +10,13 @@ const orderSchema = new mongoose.Schema({
   governorate: { type: String, default: '' },
   governorateLevel: { type: Boolean, default: false },
   location: { type: String, default: '', maxlength: 500 },
+  // An order from another governorate than the customer's own: it goes only
+  // to drivers registered in the customer's governorate who are in the
+  // order's governorate right now ([targetProviderIds]).
+  crossGovernorate: { type: Boolean, default: false },
+  customerGovernorate: { type: String, default: '' },
+  targetProviderIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+  crossGovernorateDispatchedAt: { type: Date, default: null },
   status: {
     type: String,
     enum: ['pending', 'offered', 'accepted', 'fulfilling', 'completed', 'cancelled', 'expired'],
@@ -36,5 +43,6 @@ orderSchema.index({ providerId: 1, status: 1, createdAt: -1 });
 orderSchema.index({ area: 1, status: 1 });
 orderSchema.index({ governorate: 1, status: 1, governorateLevel: 1 });
 orderSchema.index({ customerId: 1, createdAt: -1 });
+orderSchema.index({ targetProviderIds: 1, status: 1 }, { partialFilterExpression: { crossGovernorate: true } });
 
 module.exports = mongoose.model('Order', orderSchema);

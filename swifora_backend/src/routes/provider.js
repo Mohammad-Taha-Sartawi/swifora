@@ -124,6 +124,7 @@ router.get('/stats', async (req, res) => {
       offerSuspendedUntil: null,
     };
     const visibility = providerVisibilityFilter({
+      _id: user._id,
       area: qArea,
       governorate: user.governorate,
       governorateLevel: user.governorateLevel === true,
@@ -265,6 +266,7 @@ router.get('/pending-orders', async (req, res) => {
       offerSuspendedUntil: null,
     };
     const visibility = providerVisibilityFilter({
+      _id: user._id,
       area: qArea,
       governorate: user.governorate,
       governorateLevel: user.governorateLevel === true,
@@ -331,7 +333,7 @@ router.post('/orders/:orderId/reject', async (req, res) => {
     const order = await Order.findOne({
       _id: req.params.orderId,
       status: { $in: ['pending', 'offered'] },
-    }).select('_id area governorate governorateLevel').lean();
+    }).select('_id area governorate governorateLevel crossGovernorate targetProviderIds crossGovernorateDispatchedAt').lean();
 
     if (!order) {
       return res.status(409).json({ error: 'Order is no longer available' });

@@ -56,6 +56,8 @@ function publicMobileUser(user) {
       user.role === 'provider' && Array.isArray(user.serviceTypes)
         ? [...user.serviceTypes]
         : [],
+    // The driver receives orders while in other governorates.
+    crossGovernorateOptIn: user.crossGovernorateOptIn === true,
   };
 }
 

@@ -96,6 +96,13 @@ const userSchema = new mongoose.Schema({
   // shown next to the user's name in the app and the dashboard.
   accountVerified: { type: Boolean, default: false },
   accountVerifiedAt: { type: Date, default: null },
+  // A driver who agreed to receive orders while in another governorate
+  // (sharing GPS every 10 minutes while the app runs, which uses battery).
+  crossGovernorateOptIn: { type: Boolean, default: false },
+  crossGovernorateConsentAt: { type: Date, default: null },
+  // Where the driver's last GPS fix is (canonical governorate key) and when.
+  currentGovernorate: { type: String, default: '' },
+  currentGovernorateAt: { type: Date, default: null },
   complaints: [{ type: String }],
   frequentItems: [{ type: String }],
   lastLatitude: { type: Number },

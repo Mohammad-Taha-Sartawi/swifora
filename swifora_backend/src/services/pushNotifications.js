@@ -124,6 +124,44 @@ async function sendPushBatch(tokens, { title, body, data = {} }) {
   }
 }
 
+/**
+ * A silent push: data only, nothing is shown. It wakes the app, even when
+ * closed, to do something in the background (e.g. send the location).
+ */
+async function sendDataPushToUsers(userIds, data = {}) {
+  const ids = [...new Set((userIds || []).map(String))].filter(Boolean);
+  if (ids.length === 0 || !getFirebaseApp() || !messagingClient) return;
+  const rows = await PushToken.find({ userId: { $in: ids } }).select('token').lean();
+  const tokens = rows.map((row) => row.token);
+  for (let start = 0; start < tokens.length; start += MAX_TOKENS_PER_CALL) {
+    const batch = tokens.slice(start, start + MAX_TOKENS_PER_CALL);
+    try {
+      const result = await messagingClient.sendEachForMulticast({
+        tokens: batch,
+        data: stringData(data),
+        android: { priority: 'high', ttl: 5 * 60 * 1000 },
+        apns: {
+          headers: { 'apns-push-type': 'background', 'apns-priority': '5' },
+          payload: { aps: { 'content-available': 1 } },
+        },
+      });
+      const invalid = [];
+      result.responses.forEach((response, index) => {
+        const code = response.success ? '' : response.error?.code || '';
+        if (
+          code === 'messaging/registration-token-not-registered'
+          || code === 'messaging/invalid-registration-token'
+        ) {
+          invalid.push(batch[index]);
+        }
+      });
+      if (invalid.length > 0) await PushToken.deleteMany({ token: { $in: invalid } });
+    } catch (error) {
+      console.error('Silent push failed:', String(error?.message || error).split('\n')[0]);
+    }
+  }
+}
+
 async function sendPushToUser(userId, payload) {
   if (!userId) return;
   const tokens = await PushToken.find({ userId }).select('token').lean();
@@ -160,6 +198,7 @@ function setMessagingClientForTesting(client) {
 module.exports = {
   sendPushToUser,
   sendPushToUsers,
+  sendDataPushToUsers,
   sendPushToTokens,
   supportReplyPush,
   setMessagingClientForTesting,

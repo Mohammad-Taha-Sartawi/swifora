@@ -34,6 +34,7 @@ import '../widgets/ui/broadcast_popup.dart';
 import '../widgets/ui/star_rating_dialog.dart';
 import '../widgets/brand/swifora_home_chrome.dart';
 import '../services/ad_repository.dart';
+import '../widgets/cross_governorate_card.dart';
 import '../widgets/governorate_scope_card.dart';
 import 'commission_payment_screen.dart';
 import 'login_screen.dart';
@@ -67,6 +68,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   Timer? _notifTimer;
   Timer? _dashboardRefreshTimer;
   Timer? _unblockTimer;
+  // Orders while in other governorates: the GPS fix every 10 minutes.
+  Timer? _crossGovTimer;
+  StreamSubscription? _locationRefreshSub;
+  late bool _crossGovOptIn = widget.user.crossGovernorateOptIn;
   StreamSubscription? _newOrderSub;
   StreamSubscription? _notifCountSub;
   StreamSubscription? _socketConnectedSub;
@@ -116,6 +121,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       setState(() {
         _user = updated;
         _governorateLevel = updated.governorateLevel;
+        _crossGovOptIn = updated.crossGovernorateOptIn;
       });
     } catch (_) {
       // The existing session failure listener handles definitive rejection.
@@ -276,6 +282,21 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       context.read<ProviderBloc>().add(LoadOfferedOrders(token: widget.token));
     });
 
+    // A driver who receives orders in other governorates shares a GPS fix
+    // every 10 minutes while the app runs, and at once when the server asks
+    // (an order from another governorate is about to go out).
+    _crossGovTimer = Timer.periodic(const Duration(minutes: 10), (_) {
+      if (mounted && _crossGovOptIn) {
+        LocationService.syncToBackend(widget.token);
+      }
+    });
+    _locationRefreshSub = SocketService.instance.onLocationRefreshRequested
+        .listen((_) {
+          if (mounted && _crossGovOptIn) {
+            LocationService.syncToBackend(widget.token);
+          }
+        });
+
     _newOrderSub = SocketService.instance.onNewOrder.listen((_) {
       if (!mounted) return;
       context.read<ProviderBloc>().add(LoadPendingOrders(token: widget.token));
@@ -368,6 +389,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
             setState(() {
               _user = updated;
               _governorateLevel = updated.governorateLevel;
+              _crossGovOptIn = updated.crossGovernorateOptIn;
             });
           }
 
@@ -567,6 +589,8 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     _notifTimer?.cancel();
     _dashboardRefreshTimer?.cancel();
     _unblockTimer?.cancel();
+    _crossGovTimer?.cancel();
+    _locationRefreshSub?.cancel();
     _newOrderSub?.cancel();
     _notifCountSub?.cancel();
     _socketConnectedSub?.cancel();
@@ -746,6 +770,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
             setState(() {
               _user = updated;
               _governorateLevel = updated.governorateLevel;
+              _crossGovOptIn = updated.crossGovernorateOptIn;
             });
             // Reconnect so the server joins the new village and
             // governorate socket rooms immediately.
@@ -1246,6 +1271,24 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                               context.read<ProviderBloc>().add(
                                 LoadProviderStats(token: widget.token),
                               );
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          CrossGovernorateCard(
+                            token: widget.token,
+                            initialEnabled: _crossGovOptIn,
+                            governorateName: LocationCatalog.localize(
+                              context,
+                              _user.governorate.trim().isNotEmpty
+                                  ? _user.governorate
+                                  : _user.area,
+                            ),
+                            onChanged: (enabled) {
+                              setState(() => _crossGovOptIn = enabled);
+                              // Say where the driver is right away.
+                              if (enabled) {
+                                LocationService.syncToBackend(widget.token);
+                              }
                             },
                           ),
                         ],
