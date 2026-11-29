@@ -200,3 +200,25 @@ test('the "carried out" tick: on, off, and as a filter', async () => {
   await request(app).put(`/admin/feedback/${first.id}/implemented`).send({ implemented: 'yes' }).expect(400);
   await request(app).put(`/admin/feedback/${new mongoose.Types.ObjectId()}/implemented`).send({ implemented: true }).expect(404);
 });
+
+test('the dashboard shows the sender\'s current ID; the saved one once deleted', async () => {
+  const driver = await account('provider');
+  await send(driver, { category: 'feedback', message: 'Works well, thanks' }).expect(201);
+  const savedId = (await Feedback.findOne().lean()).publicId;
+
+  // An admin gives the driver another ID afterwards.
+  await User.updateOne({ _id: driver.id }, { $set: { publicId: '81001', fullName: 'Renamed Driver' } });
+  const [item] = (await request(app).get('/admin/feedback').expect(200)).body.items;
+  assert.equal(item.publicId, '81001');
+  assert.equal(item.fullName, 'Renamed Driver');
+  // The details window gets the same after a tick or a read.
+  const ticked = (await request(app).put(`/admin/feedback/${item.id}/implemented`).send({ implemented: true }).expect(200)).body.item;
+  assert.equal(ticked.publicId, '81001');
+  const read = (await request(app).put(`/admin/feedback/${item.id}/read`).expect(200)).body.item;
+  assert.equal(read.publicId, '81001');
+
+  // The account is gone: the copy saved when it was sent.
+  await User.updateOne({ _id: driver.id }, { $set: { deleted: true } });
+  const [gone] = (await request(app).get('/admin/feedback').expect(200)).body.items;
+  assert.equal(gone.publicId, savedId);
+});
