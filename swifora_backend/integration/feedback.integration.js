@@ -172,3 +172,31 @@ test('the dashboard lists, filters and marks feedback read', async () => {
   assert.equal(all.updated, 1);
   assert.equal((await request(app).get('/admin/feedback').expect(200)).body.newCount, 0);
 });
+
+test('the "carried out" tick: on, off, and as a filter', async () => {
+  const customer = await account('customer');
+  await send(customer, { category: 'suggestion', message: 'Add card payments' }).expect(201);
+  await send(customer, { category: 'improvement', message: 'Bigger buttons' }).expect(201);
+  const [second, first] = (await request(app).get('/admin/feedback').expect(200)).body.items;
+  assert.equal(first.implemented, false);
+
+  const done = (await request(app).put(`/admin/feedback/${first.id}/implemented`).send({ implemented: true }).expect(200)).body.item;
+  assert.equal(done.implemented, true);
+  assert.ok(done.implementedAt);
+  // Carried out means read.
+  assert.equal(done.status, 'read');
+  assert.ok(done.readAt);
+
+  const onlyDone = (await request(app).get('/admin/feedback?implemented=true').expect(200)).body.items;
+  assert.deepEqual(onlyDone.map((i) => i.id), [first.id]);
+  const notDone = (await request(app).get('/admin/feedback?implemented=false').expect(200)).body.items;
+  assert.deepEqual(notDone.map((i) => i.id), [second.id]);
+
+  const undone = (await request(app).put(`/admin/feedback/${first.id}/implemented`).send({ implemented: false }).expect(200)).body.item;
+  assert.equal(undone.implemented, false);
+  assert.equal(undone.implementedAt, null);
+  assert.equal(undone.status, 'read', 'stays read');
+
+  await request(app).put(`/admin/feedback/${first.id}/implemented`).send({ implemented: 'yes' }).expect(400);
+  await request(app).put(`/admin/feedback/${new mongoose.Types.ObjectId()}/implemented`).send({ implemented: true }).expect(404);
+});

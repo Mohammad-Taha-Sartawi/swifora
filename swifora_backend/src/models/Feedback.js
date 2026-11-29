@@ -18,6 +18,9 @@ const feedbackSchema = new mongoose.Schema({
   message: { type: String, required: true, maxlength: FEEDBACK_MAX_LENGTH },
   status: { type: String, enum: FEEDBACK_STATUSES, default: 'new' },
   readAt: { type: Date, default: null },
+  // Ticked in the dashboard once the suggestion has been carried out.
+  implemented: { type: Boolean, default: false },
+  implementedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
 });
 
