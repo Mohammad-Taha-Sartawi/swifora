@@ -1169,7 +1169,9 @@ const adminActionHandlers = Object.freeze({
   rejectProvider,
   resolveReport,
   approveDeletionRequest,
-  markFeedbackRead,
+  openFeedbackDetail,
+  closeFeedbackDetail,
+  toggleFeedbackImplemented,
   markAllFeedbackRead,
   selectGovernorate,
   sendBroadcast,
@@ -3248,36 +3250,101 @@ function feedbackStatusBadge(status) {
     : '<span class="report-status-badge resolved">مقروء</span>';
 }
 
+let feedbackById = new Map();
+
+/** The "carried out" checkbox (in the list and in the details window). */
+function feedbackDoneCheckbox(item) {
+  return `<input type="checkbox" class="feedback-done-check" title="تم تنفيذ الاقتراح" aria-label="تم تنفيذ الاقتراح"${item.implemented ? ' checked' : ''} data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="toggleFeedbackImplemented" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(item.id)}" data-admin-arg-2="${item.implemented ? 'true' : 'false'}">`;
+}
+
 async function loadFeedback() {
   const container = document.getElementById('feedbackContent');
   if (!container) return;
   const params = new URLSearchParams();
   const status = document.getElementById('feedbackStatusFilter')?.value || '';
   const role = document.getElementById('feedbackRoleFilter')?.value || '';
+  const implemented = document.getElementById('feedbackImplementedFilter')?.value || '';
   if (status) params.set('status', status);
   if (role) params.set('role', role);
+  if (implemented) params.set('implemented', implemented);
   try {
     const res = await adminFetch(`/admin/feedback${params.toString() ? `?${params}` : ''}`);
     const data = await res.json();
     const items = Array.isArray(data.items) ? data.items : [];
+    feedbackById = new Map(items.map((item) => [item.id, item]));
     if (items.length === 0) {
       container.innerHTML = '<div class="commissions-table-container"><h3>لا توجد اقتراحات</h3></div>';
       return;
     }
     const rows = items.map((item) => {
       const role = item.role === 'provider' ? 'سائق' : 'زبون';
-      const action = item.status === 'new'
-        ? `<button class="action-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="markFeedbackRead" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(item.id)}">تعليم كمقروء</button>`
-        : '—';
-      return `<tr class="${item.status === 'new' ? 'feedback-new' : ''}"><td><strong>${escapeHtml(item.fullName || '')}</strong><br><small>ID ${escapeHtml(item.publicId || '')}</small></td><td>${role}</td><td>${escapeHtml(FEEDBACK_CATEGORY_LABELS[item.category] || item.category || '')}</td><td class="feedback-message">${escapeHtml(item.message || '')}</td><td>${escapeHtml(formatDisplayDate(item.createdAt))}</td>${timeCell(item.createdAt)}<td>${feedbackStatusBadge(item.status)}</td><td>${action}</td></tr>`;
+      const preview = String(item.message || '');
+      const short = preview.length > 90 ? `${preview.slice(0, 90)}…` : preview;
+      const classes = ['feedback-row'];
+      if (item.status === 'new') classes.push('feedback-new');
+      if (item.implemented) classes.push('feedback-implemented');
+      // The whole row opens the details; the checkbox only ticks.
+      return `<tr class="${classes.join(' ')}" tabindex="0" title="عرض تفاصيل الاقتراح" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openFeedbackDetail" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(item.id)}"><td class="feedback-done-cell">${feedbackDoneCheckbox(item)}</td><td><strong>${escapeHtml(item.fullName || '')}</strong><br><small>ID ${escapeHtml(item.publicId || '')}</small></td><td>${role}</td><td>${escapeHtml(FEEDBACK_CATEGORY_LABELS[item.category] || item.category || '')}</td><td class="feedback-message">${escapeHtml(short)}</td><td>${escapeHtml(formatDisplayDate(item.createdAt))}</td>${timeCell(item.createdAt)}<td>${feedbackStatusBadge(item.status)}</td></tr>`;
     }).join('');
-    container.innerHTML = `<div class="commissions-table-container"><h3>الاقتراحات (${escapeHtml(String(Number(data.newCount) || 0))} جديد)</h3><table class="commissions-table"><thead><tr><th>المرسل</th><th>النوع</th><th>التصنيف</th><th>النص</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    const doneCount = items.filter((item) => item.implemented).length;
+    container.innerHTML = `<div class="commissions-table-container"><h3>الاقتراحات (${escapeHtml(String(Number(data.newCount) || 0))} جديد · ${escapeHtml(String(doneCount))} منفّذ)</h3><p class="feedback-hint">اضغط على أي اقتراح لعرض تفاصيله، وعلّم مربع «تم التنفيذ» عند اكتمال تنفيذه.</p><table class="commissions-table"><thead><tr><th>تم التنفيذ</th><th>المرسل</th><th>النوع</th><th>التصنيف</th><th>النص</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   } catch (err) { console.error('Error loading feedback:', err); }
 }
 
-async function markFeedbackRead(id) {
+function renderFeedbackDetail(item) {
+  const role = item.role === 'provider' ? 'سائق' : 'زبون';
+  document.getElementById('feedbackDetailTitle').textContent =
+    `${FEEDBACK_CATEGORY_LABELS[item.category] || item.category || ''} من ${item.fullName || ''}`;
+  document.getElementById('feedbackDetailContent').innerHTML = `
+    <div class="row"><span class="label">المرسل</span><span class="value">${escapeHtml(item.fullName || '')} (${role})</span></div>
+    <div class="row"><span class="label">ID</span><span class="value">${escapeHtml(item.publicId || '')}</span></div>
+    <div class="row"><span class="label">التصنيف</span><span class="value">${escapeHtml(FEEDBACK_CATEGORY_LABELS[item.category] || item.category || '')}</span></div>
+    <div class="row"><span class="label">تاريخ الإرسال</span><span class="value">${escapeHtml(formatDisplayDateTime(item.createdAt))}</span></div>
+    <div class="row"><span class="label">الحالة</span><span class="value">${feedbackStatusBadge(item.status)}</span></div>
+    <div class="row"><span class="label">تم التنفيذ</span><span class="value feedback-done-detail">${feedbackDoneCheckbox(item)} ${item.implemented ? `<span class="report-status-badge resolved">منفّذ${item.implementedAt ? ` — ${escapeHtml(formatDisplayDateTime(item.implementedAt))}` : ''}</span>` : '<span class="report-status-badge in-review">لم يُنفّذ بعد</span>'}</span></div>
+    <div class="feedback-detail-message">${escapeHtml(item.message || '')}</div>`;
+}
+
+async function openFeedbackDetail(id) {
+  const item = feedbackById.get(id);
+  if (!item) return;
+  renderFeedbackDetail(item);
+  document.getElementById('feedbackDetailModal').classList.add('show');
+  // Opening it is reading it.
+  if (item.status === 'new') {
+    try {
+      const res = await adminFetch(`/admin/feedback/${encodeURIComponent(id)}/read`, { method: 'PUT' });
+      const data = await res.json();
+      if (data.success && data.item) {
+        feedbackById.set(id, data.item);
+        renderFeedbackDetail(data.item);
+        loadFeedback();
+        loadDashboardStats();
+      }
+    } catch (err) { /* stays new; nothing else to do */ }
+  }
+}
+
+function closeFeedbackDetail() {
+  document.getElementById('feedbackDetailModal').classList.remove('show');
+}
+
+async function toggleFeedbackImplemented(id, current) {
+  const next = String(current) !== 'true';
   try {
-    await adminFetch(`/admin/feedback/${encodeURIComponent(id)}/read`, { method: 'PUT' });
+    const res = await adminFetch(`/admin/feedback/${encodeURIComponent(id)}/implemented`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ implemented: next }),
+    });
+    const data = await res.json();
+    if (!data.success) {
+      adminAlert(data.message || 'تعذر تحديث الاقتراح');
+    } else if (data.item) {
+      feedbackById.set(id, data.item);
+      const modal = document.getElementById('feedbackDetailModal');
+      if (modal.classList.contains('show')) renderFeedbackDetail(data.item);
+    }
   } catch (err) {
     adminAlert('تعذر تحديث الاقتراح');
   }
@@ -3297,6 +3364,8 @@ async function markAllFeedbackRead() {
 
 document.getElementById('feedbackStatusFilter')?.addEventListener('change', loadFeedback);
 document.getElementById('feedbackRoleFilter')?.addEventListener('change', loadFeedback);
+document.getElementById('feedbackImplementedFilter')?.addEventListener('change', loadFeedback);
+document.getElementById('feedbackDetailModal')?.addEventListener('click', function (e) { if (e.target === this) closeFeedbackDetail(); });
 
 let deletionRequestsById = new Map();
 

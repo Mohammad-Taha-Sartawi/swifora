@@ -422,6 +422,15 @@ body { background: #0b0e14; color: #e5e9f0; display: flex; height: 100vh; overfl
 .feedback-toolbar select { padding: 8px 12px; border-radius: 10px; }
 .feedback-message { white-space: pre-wrap; max-width: 420px; text-align: start; line-height: 1.6; }
 tr.feedback-new td { font-weight: 600; }
+tr.feedback-row { cursor: pointer; }
+tr.feedback-row:hover td, tr.feedback-row:focus-visible td { background: rgba(11, 203, 208, 0.08); }
+tr.feedback-row:focus-visible { outline: 2px solid #0bcbd0; outline-offset: -2px; }
+tr.feedback-implemented .feedback-message { text-decoration: line-through; opacity: 0.7; }
+.feedback-done-cell { text-align: center; width: 72px; }
+.feedback-done-check { width: 22px; height: 22px; cursor: pointer; accent-color: #2ecc71; vertical-align: middle; }
+.feedback-done-detail { display: inline-flex; align-items: center; gap: 8px; }
+.feedback-hint { margin: 0 0 10px; opacity: 0.8; font-size: 13px; }
+.feedback-detail-message { margin-top: 14px; padding: 14px; border-radius: 12px; background: rgba(127, 127, 127, 0.08); white-space: pre-wrap; line-height: 1.7; text-align: start; max-height: 50vh; overflow-y: auto; }
 .verified-badge { color: #1d9bf0; font-size: 0.95em; margin-inline-start: 4px; vertical-align: middle; }
 .action-btn.verify { background: #1d9bf0; color: #fff; }
 .action-btn.unverify { background: #1d9bf033; color: #1d9bf0; }

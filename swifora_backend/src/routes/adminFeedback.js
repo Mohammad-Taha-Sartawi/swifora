@@ -1,6 +1,7 @@
 // The dashboard's "الاقتراحات" page: suggestions, improvement ideas and
-// feedback sent from the apps, newest first. An admin marks one (or all) as
-// read; the sidebar badge counts the new ones.
+// feedback sent from the apps, newest first. Opening one shows its details
+// and marks it read (or all at once); a tick marks it carried out. The
+// sidebar badge counts the new ones.
 const express = require('express');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
@@ -23,6 +24,8 @@ function feedbackView(item) {
     status: item.status,
     createdAt: item.createdAt,
     readAt: item.readAt || null,
+    implemented: item.implemented === true,
+    implementedAt: item.implementedAt || null,
   };
 }
 
@@ -31,6 +34,8 @@ router.get('/', async (req, res) => {
     const filter = {};
     if (['new', 'read'].includes(req.query.status)) filter.status = req.query.status;
     if (['customer', 'provider'].includes(req.query.role)) filter.role = req.query.role;
+    if (req.query.implemented === 'true') filter.implemented = true;
+    if (req.query.implemented === 'false') filter.implemented = { $ne: true };
     const [items, newCount] = await Promise.all([
       Feedback.find(filter).sort({ createdAt: -1 }).limit(LIST_LIMIT).lean(),
       Feedback.countDocuments({ status: 'new' }),
@@ -49,6 +54,36 @@ router.put('/:id/read', async (req, res) => {
       { new: true },
     ).lean();
     if (!item) return res.status(404).json({ success: false, message: 'الاقتراح غير موجود' });
+    res.json({ success: true, item: feedbackView(item) });
+  } catch (err) {
+    sendInternalServerFailure(res);
+  }
+});
+
+// The "carried out" tick: { implemented: true|false }.
+router.put('/:id/implemented', async (req, res) => {
+  try {
+    const implemented = req.body?.implemented;
+    if (typeof implemented !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'قيمة غير صالحة' });
+    }
+    const item = await Feedback.findOneAndUpdate(
+      { _id: req.params.id },
+      {
+        $set: {
+          implemented,
+          implementedAt: implemented ? new Date() : null,
+          // A suggestion carried out has been read.
+          ...(implemented ? { status: 'read' } : {}),
+        },
+      },
+      { new: true },
+    ).lean();
+    if (!item) return res.status(404).json({ success: false, message: 'الاقتراح غير موجود' });
+    if (implemented && !item.readAt) {
+      await Feedback.updateOne({ _id: item._id, readAt: null }, { $set: { readAt: item.implementedAt } });
+      item.readAt = item.implementedAt;
+    }
     res.json({ success: true, item: feedbackView(item) });
   } catch (err) {
     sendInternalServerFailure(res);
