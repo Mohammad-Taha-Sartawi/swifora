@@ -12,13 +12,22 @@ rejectInvalidObjectIdParams(router, ['id']);
 
 const LIST_LIMIT = 300;
 
+// The sender's account as it is now: the dashboard shows the current ID
+// (and name), e.g. after an admin changed the ID. The copy saved when the
+// suggestion was sent is shown only when the account is gone.
+const SENDER_FIELDS = 'fullName publicId deleted';
+
 function feedbackView(item) {
+  const sender = item.userId && typeof item.userId === 'object' && item.userId._id
+    ? item.userId
+    : null;
+  const current = sender && sender.deleted !== true ? sender : null;
   return {
     id: String(item._id),
-    userId: item.userId ? String(item.userId) : '',
+    userId: sender ? String(sender._id) : (item.userId ? String(item.userId) : ''),
     role: item.role,
-    fullName: item.fullName || '',
-    publicId: item.publicId || '',
+    fullName: current?.fullName || item.fullName || '',
+    publicId: current?.publicId || item.publicId || '',
     category: item.category,
     message: item.message,
     status: item.status,
@@ -37,7 +46,9 @@ router.get('/', async (req, res) => {
     if (req.query.implemented === 'true') filter.implemented = true;
     if (req.query.implemented === 'false') filter.implemented = { $ne: true };
     const [items, newCount] = await Promise.all([
-      Feedback.find(filter).sort({ createdAt: -1 }).limit(LIST_LIMIT).lean(),
+      Feedback.find(filter).sort({ createdAt: -1 }).limit(LIST_LIMIT)
+        .populate('userId', SENDER_FIELDS)
+        .lean(),
       Feedback.countDocuments({ status: 'new' }),
     ]);
     res.json({ items: items.map(feedbackView), newCount });
@@ -52,7 +63,7 @@ router.put('/:id/read', async (req, res) => {
       { _id: req.params.id },
       { $set: { status: 'read', readAt: new Date() } },
       { new: true },
-    ).lean();
+    ).populate('userId', SENDER_FIELDS).lean();
     if (!item) return res.status(404).json({ success: false, message: 'الاقتراح غير موجود' });
     res.json({ success: true, item: feedbackView(item) });
   } catch (err) {
@@ -78,7 +89,7 @@ router.put('/:id/implemented', async (req, res) => {
         },
       },
       { new: true },
-    ).lean();
+    ).populate('userId', SENDER_FIELDS).lean();
     if (!item) return res.status(404).json({ success: false, message: 'الاقتراح غير موجود' });
     if (implemented && !item.readAt) {
       await Feedback.updateOne({ _id: item._id, readAt: null }, { $set: { readAt: item.implementedAt } });
