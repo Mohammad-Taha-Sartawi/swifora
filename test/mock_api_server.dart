@@ -30,6 +30,12 @@ class MockApi {
   /// Bodies of `POST /api/orders` (new orders).
   final List<Map<String, dynamic>> createdOrders = [];
 
+  /// Bodies of `POST /api/feedback` (suggestions and feedback).
+  final List<Map<String, dynamic>> feedbackSent = [];
+
+  /// When true, sending feedback fails (500).
+  bool feedbackFails = false;
+
   /// `GET /api/users/away-drivers`: drivers of the customer's governorate
   /// in other governorates (null answers 404).
   Map<String, dynamic>? awayDrivers;
@@ -87,6 +93,8 @@ class MockApi {
     activeOrders = [];
     customerOrders = [];
     createdOrders.clear();
+    feedbackSent.clear();
+    feedbackFails = false;
     awayDrivers = null;
     tripUpdates.clear();
     withdrawnOffers.clear();
@@ -165,6 +173,15 @@ class _MockApiAdapter implements HttpClientAdapter {
           ...?decoded,
         };
         status = 201;
+      case '/api/feedback' when method == 'POST':
+        if (_api.feedbackFails) {
+          status = 500;
+          data = {'error': 'Server error'};
+        } else {
+          _api.feedbackSent.add(decoded ?? {});
+          status = 201;
+          data = {'success': true, 'id': 'fb-${_api.feedbackSent.length}'};
+        }
       case '/api/users/away-drivers' when _api.awayDrivers != null:
         data = _api.awayDrivers;
       case '/api/provider/stats':

@@ -311,6 +311,7 @@ const pages = {
   'driver-reports': document.getElementById('page-driver-reports'),
   'user-reports': document.getElementById('page-user-reports'),
   'deletion-requests': document.getElementById('page-deletion-requests'),
+  feedback: document.getElementById('page-feedback'),
   'support-chat': document.getElementById('page-support-chat'),
   'broadcast-drivers': document.getElementById('page-broadcast-drivers'),
   'broadcast-users': document.getElementById('page-broadcast-users'),
@@ -338,6 +339,7 @@ const ALERT_SOURCES = [
   { badge: 'driverReportsBadge', text: 'بلاغ جديد عن سائق', page: 'driver-reports' },
   { badge: 'userReportsBadge', text: 'بلاغ جديد عن زبون', page: 'user-reports' },
   { badge: 'deletionRequestsBadge', text: 'طلب حذف حساب جديد', page: 'deletion-requests' },
+  { badge: 'feedbackBadge', text: 'اقتراح جديد من مستخدم', page: 'feedback' },
 ];
 const ALERT_SETTINGS_KEY = 'swifora.admin.alerts';
 const ALERT_SOUND_GAP_MS = 3000;
@@ -928,6 +930,7 @@ function loadPageData(page) {
     if (page === 'driver-reports') loadDriverReports();
       if (page === 'user-reports') loadUserReports();
       if (page === 'deletion-requests') loadDeletionRequests();
+      if (page === 'feedback') loadFeedback();
       if (page === 'support-chat') initSupportChat();
       if (page === 'areas') loadAreas();
       if (page === 'ads') loadAds();
@@ -1031,7 +1034,7 @@ document.addEventListener('keydown', (event) => {
   const chatBadge = document.getElementById('chatBadge');
   const bottomChatBadge = document.getElementById('bottomChatBadge');
   const moreDot = document.getElementById('bottomMoreDot');
-  const otherBadges = ['pendingBadge', 'driverReportsBadge', 'userReportsBadge', 'deletionRequestsBadge']
+  const otherBadges = ['pendingBadge', 'driverReportsBadge', 'userReportsBadge', 'deletionRequestsBadge', 'feedbackBadge']
     .map((id) => document.getElementById(id))
     .filter(Boolean);
   const visible = (badge) => badge && !badge.classList.contains('csp-hidden')
@@ -1166,6 +1169,8 @@ const adminActionHandlers = Object.freeze({
   rejectProvider,
   resolveReport,
   approveDeletionRequest,
+  markFeedbackRead,
+  markAllFeedbackRead,
   selectGovernorate,
   sendBroadcast,
   sendChatMessage,
@@ -2355,6 +2360,13 @@ async function loadDashboardStats() {
     if (data.userReportsPending > 0) { userBadge.textContent = data.userReportsPending; setInlineDisplay(userBadge, true); }
     else { setInlineDisplay(userBadge, false); }
 
+    const feedbackBadge = document.getElementById('feedbackBadge');
+    if (feedbackBadge) {
+      const newFeedback = Number(data.feedbackNew) || 0;
+      feedbackBadge.textContent = newFeedback;
+      setInlineDisplay(feedbackBadge, newFeedback > 0);
+    }
+
     const deletionBadge = document.getElementById('deletionRequestsBadge');
     if (deletionBadge) {
       const pendingDeletions = Number(data.deletionRequestsPending) || 0;
@@ -3220,6 +3232,71 @@ function deletionCheckText(request) {
   if (open === 0 && inProgress === 0) parts.push('لا توجد طلبات جارية');
   return parts.map(escapeHtml).join('<br>');
 }
+
+// ================================================
+// الاقتراحات: suggestions, improvements and feedback sent from the apps.
+// ================================================
+const FEEDBACK_CATEGORY_LABELS = {
+  suggestion: 'اقتراح',
+  improvement: 'تحسين',
+  feedback: 'ملاحظة',
+};
+
+function feedbackStatusBadge(status) {
+  return status === 'new'
+    ? '<span class="report-status-badge in-review">جديد</span>'
+    : '<span class="report-status-badge resolved">مقروء</span>';
+}
+
+async function loadFeedback() {
+  const container = document.getElementById('feedbackContent');
+  if (!container) return;
+  const params = new URLSearchParams();
+  const status = document.getElementById('feedbackStatusFilter')?.value || '';
+  const role = document.getElementById('feedbackRoleFilter')?.value || '';
+  if (status) params.set('status', status);
+  if (role) params.set('role', role);
+  try {
+    const res = await adminFetch(`/admin/feedback${params.toString() ? `?${params}` : ''}`);
+    const data = await res.json();
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (items.length === 0) {
+      container.innerHTML = '<div class="commissions-table-container"><h3>لا توجد اقتراحات</h3></div>';
+      return;
+    }
+    const rows = items.map((item) => {
+      const role = item.role === 'provider' ? 'سائق' : 'زبون';
+      const action = item.status === 'new'
+        ? `<button class="action-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="markFeedbackRead" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(item.id)}">تعليم كمقروء</button>`
+        : '—';
+      return `<tr class="${item.status === 'new' ? 'feedback-new' : ''}"><td><strong>${escapeHtml(item.fullName || '')}</strong><br><small>ID ${escapeHtml(item.publicId || '')}</small></td><td>${role}</td><td>${escapeHtml(FEEDBACK_CATEGORY_LABELS[item.category] || item.category || '')}</td><td class="feedback-message">${escapeHtml(item.message || '')}</td><td>${escapeHtml(formatDisplayDate(item.createdAt))}</td>${timeCell(item.createdAt)}<td>${feedbackStatusBadge(item.status)}</td><td>${action}</td></tr>`;
+    }).join('');
+    container.innerHTML = `<div class="commissions-table-container"><h3>الاقتراحات (${escapeHtml(String(Number(data.newCount) || 0))} جديد)</h3><table class="commissions-table"><thead><tr><th>المرسل</th><th>النوع</th><th>التصنيف</th><th>النص</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  } catch (err) { console.error('Error loading feedback:', err); }
+}
+
+async function markFeedbackRead(id) {
+  try {
+    await adminFetch(`/admin/feedback/${encodeURIComponent(id)}/read`, { method: 'PUT' });
+  } catch (err) {
+    adminAlert('تعذر تحديث الاقتراح');
+  }
+  loadFeedback();
+  loadDashboardStats();
+}
+
+async function markAllFeedbackRead() {
+  try {
+    await adminFetch('/admin/feedback/read-all', { method: 'POST' });
+  } catch (err) {
+    adminAlert('تعذر تحديث الاقتراحات');
+  }
+  loadFeedback();
+  loadDashboardStats();
+}
+
+document.getElementById('feedbackStatusFilter')?.addEventListener('change', loadFeedback);
+document.getElementById('feedbackRoleFilter')?.addEventListener('change', loadFeedback);
 
 let deletionRequestsById = new Map();
 
@@ -5318,6 +5395,7 @@ const LIVE_PAGE_LOADERS = {
   'driver-reports': () => loadDriverReports(),
   'user-reports': () => loadUserReports(),
   'deletion-requests': () => loadDeletionRequests(),
+  feedback: () => loadFeedback(),
   areas: () => loadAreas(),
   'support-chat': () => loadConversations(),
   'broadcast-drivers': () => loadBroadcastArchive('drivers'),
@@ -5330,7 +5408,7 @@ const LIVE_PAGE_LOADERS = {
 };
 
 // Topics whose changes move the sidebar badges or the main counters.
-const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'driver-reports', 'user-reports', 'deletion-requests'];
+const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'driver-reports', 'user-reports', 'deletion-requests', 'feedback'];
 
 let liveTopics = new Set();
 let liveConnectedBefore = false;

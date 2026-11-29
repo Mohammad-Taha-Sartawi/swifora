@@ -49,6 +49,7 @@ import 'support_chat_screen.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/verified_badge.dart';
 import 'account_deletion_screen.dart';
+import 'feedback_screen.dart';
 
 class ProviderHomeScreen extends StatefulWidget {
   final UserModel user;
@@ -894,6 +895,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       fullName: _user.fullName,
       accountVerified: _user.accountVerified,
       onProfile: _openProfile,
+      onFeedback: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => FeedbackScreen(token: widget.token)),
+      ),
       onLogout: _logout,
       onDeleteAccount: () => Navigator.push(
         context,

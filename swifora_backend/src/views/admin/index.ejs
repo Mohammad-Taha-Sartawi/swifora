@@ -140,6 +140,25 @@
       <div id="deletionRequestsContent"></div>
     </div>
 
+    <!-- الاقتراحات -->
+    <div id="page-feedback" class="page-section">
+      <div class="top-header"><h1>الاقتراحات <small>اقتراحات وتحسينات وملاحظات السائقين والزبائن على التطبيق</small></h1></div>
+      <div class="feedback-toolbar">
+        <select id="feedbackStatusFilter" aria-label="الحالة">
+          <option value="">كل الاقتراحات</option>
+          <option value="new">الجديدة فقط</option>
+          <option value="read">المقروءة</option>
+        </select>
+        <select id="feedbackRoleFilter" aria-label="المرسل">
+          <option value="">السائقون والزبائن</option>
+          <option value="provider">السائقون</option>
+          <option value="customer">الزبائن</option>
+        </select>
+        <button class="action-btn" data-admin-action="markAllFeedbackRead" data-admin-arg-count="0"><i class="fas fa-check-double"></i> تعليم الكل كمقروء</button>
+      </div>
+      <div id="feedbackContent"></div>
+    </div>
+
     <!-- العمولات -->
     <div id="page-commissions" class="page-section">
       <div class="top-header"><h1>إدارة العمولات <small>أرباح المنصة من العمولات المستحقة</small></h1></div>

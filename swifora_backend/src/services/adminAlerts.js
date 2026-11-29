@@ -18,6 +18,7 @@ const KINDS = Object.freeze({
   'driver-report': { title: 'بلاغ جديد عن سائق', body: 'وصل بلاغ جديد عن سائق.', page: 'driver-reports' },
   'user-report': { title: 'بلاغ جديد عن زبون', body: 'وصل بلاغ جديد عن زبون.', page: 'user-reports' },
   'deletion-request': { title: 'طلب حذف حساب جديد', body: 'وصل طلب جديد لحذف حساب.', page: 'deletion-requests' },
+  feedback: { title: 'اقتراح جديد من مستخدم', body: 'وصل اقتراح أو ملاحظة جديدة على التطبيق.', page: 'feedback' },
   // "Try the alert" in the dashboard: only to the admin who pressed it.
   test: { title: 'تجربة تنبيه سويفورا', body: 'التنبيهات تعمل على هذا الجهاز.', page: 'dashboard' },
 });

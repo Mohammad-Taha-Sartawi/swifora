@@ -100,6 +100,7 @@ Future<void> showSwiforaAccountSheet(
   required VoidCallback onProfile,
   required Future<void> Function() onLogout,
   VoidCallback? onDeleteAccount,
+  VoidCallback? onFeedback,
   List<Widget> extraTiles = const [],
 }) {
   return showModalBottomSheet<void>(
@@ -170,6 +171,16 @@ Future<void> showSwiforaAccountSheet(
                 },
               ),
               ...extraTiles,
+              if (onFeedback != null)
+                tile(
+                  key: const Key('accountFeedback'),
+                  icon: Icons.lightbulb_outline,
+                  label: AppLocalization.get(sheetContext, 'feedback_title'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    onFeedback();
+                  },
+                ),
               // Language and appearance are changed in Settings only.
               tile(
                 key: const Key('accountSettings'),

@@ -42,6 +42,7 @@ import '../services/mobile_session_failure.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/verified_badge.dart';
 import 'account_deletion_screen.dart';
+import 'feedback_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final UserModel user;
@@ -857,6 +858,10 @@ class _HomeScreenState extends State<HomeScreen>
       fullName: _user.fullName,
       accountVerified: _user.accountVerified,
       onProfile: _openProfile,
+      onFeedback: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => FeedbackScreen(token: widget.token)),
+      ),
       onLogout: _logout,
       onDeleteAccount: () => Navigator.push(
         context,

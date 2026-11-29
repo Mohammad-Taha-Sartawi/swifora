@@ -418,6 +418,10 @@ body { background: #0b0e14; color: #e5e9f0; display: flex; height: 100vh; overfl
 .pay-btn:hover, .verify-btn:hover { background: #27ae60; transform: scale(1.02); }
 .pay-btn:disabled, .verify-btn:disabled { background: #2a3546; color: #8892a8; cursor: not-allowed; transform: none; }
 .paid-badge { background: #2ecc7133; color: #2ecc71; padding: 8px 20px; border-radius: 30px; font-weight: 700; display: inline-block; margin-top: 10px; }
+.feedback-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+.feedback-toolbar select { padding: 8px 12px; border-radius: 10px; }
+.feedback-message { white-space: pre-wrap; max-width: 420px; text-align: start; line-height: 1.6; }
+tr.feedback-new td { font-weight: 600; }
 .verified-badge { color: #1d9bf0; font-size: 0.95em; margin-inline-start: 4px; vertical-align: middle; }
 .action-btn.verify { background: #1d9bf0; color: #fff; }
 .action-btn.unverify { background: #1d9bf033; color: #1d9bf0; }
