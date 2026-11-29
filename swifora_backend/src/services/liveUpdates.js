@@ -27,6 +27,7 @@ const COLLECTION_TOPICS = Object.freeze({
   broadcastmessages: ['broadcast-drivers', 'broadcast-users'],
   ads: ['ads'],
   accountdeletionrequests: ['dashboard', 'deletion-requests'],
+  feedbacks: ['dashboard', 'feedback'],
   adstats: ['ads'],
 });
 

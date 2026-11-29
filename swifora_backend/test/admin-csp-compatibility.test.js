@@ -84,9 +84,10 @@ test('presentation tokens preserve all migrated inline styles externally', () =>
   // The per-page clocks were replaced by one clock in the app bar. The
   // support list has a "no conversation matches the search" note. The
   // account deletion requests have a sidebar badge and an approve button.
+  // The suggestions page has a sidebar badge.
   assert.equal(
     tokenMatches.length,
-    75,
+    76,
   );
 
   const tokens = new Set(
@@ -137,10 +138,11 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // can be undone. A search that finds several drivers or customers
   // lists them, each with a "view" action. An account deletion request
   // can be approved. Driver and customer cards grant or remove the blue
-  // "verified account" badge.
+  // "verified account" badge. Suggestions are marked read one by one or all
+  // at once.
   assert.equal(
     clickActions.length,
-    86,
+    88,
   );
 
   assert.equal(
@@ -195,12 +197,12 @@ test('delegated admin actions require the admin session capability', () => {
 
   assert.equal(
     generatedActions.length,
-    55,
+    56,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    55,
+    56,
   );
 
   const generatedActionLines = browserSource

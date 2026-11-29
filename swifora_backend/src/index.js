@@ -60,6 +60,8 @@ const adminBroadcastRoutes = require('./routes/adminBroadcast');
 const adminChatRoutes = require('./routes/adminChat');
 const adminOrderRoutes = require('./routes/adminOrders');
 const adminDeletionRequestRoutes = require('./routes/adminDeletionRequests');
+const adminFeedbackRoutes = require('./routes/adminFeedback');
+const feedbackRoutes = require('./routes/feedback');
 const adminPushRoutes = require('./routes/adminPush');
 const adminApiRoutes = require('./routes/adminApi');
 const legalRoutes = require('./routes/legal');
@@ -217,6 +219,7 @@ const AdEventUser = require('./models/AdEventUser');
 const { startLiveUpdates } = require('./services/liveUpdates');
 const { migrateAdminsFromUsers } = require('./services/adminMigration');
 const Ad = require('./models/Ad');
+const Feedback = require('./models/Feedback');
 const User = require('./models/User');
 
 const MONGO_RETRY_DELAYS_MS = Object.freeze([
@@ -249,6 +252,7 @@ async function ensureMongoIndexes() {
     AdStat.createIndexes(),
     AdEventUser.createIndexes(),
     Ad.createIndexes(),
+    Feedback.createIndexes(),
   ]);
   console.log('Indexes ready');
 }
@@ -564,6 +568,7 @@ app.use('/api/provider', providerRoutes);
 app.use('/api/offers', offerRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/feedback', feedbackRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/ads', adRoutes);
@@ -585,6 +590,7 @@ app.use('/admin/chat', requireAdminSession, adminCsrfProtection, adminChatRoutes
 app.use('/admin/orders', requireAdminSession, adminCsrfProtection, adminOrderRoutes);
 app.use('/admin/ads', requireAdminSession, adminCsrfProtection, adminAdRoutes);
 app.use('/admin/deletion-requests', requireAdminSession, adminCsrfProtection, adminDeletionRequestRoutes);
+app.use('/admin/feedback', requireAdminSession, adminCsrfProtection, adminFeedbackRoutes);
 app.use('/admin/push', requireAdminSession, adminCsrfProtection, adminPushRoutes);
 app.use('/admin/api', requireAdminSession, adminCsrfProtection, adminApiRoutes);
 

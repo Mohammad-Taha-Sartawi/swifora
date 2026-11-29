@@ -1516,6 +1516,39 @@ class AppLocalization {
       'en':
           'When enabled, your new orders can reach drivers across %s governorate who enabled this option.',
     },
+    // Suggestions and feedback about the app.
+    'feedback_title': {
+      'ar': 'اقتراحات وملاحظات',
+      'en': 'Suggestions and feedback',
+    },
+    'feedback_intro': {
+      'ar':
+          'نحب أن نسمع منك: اقترح ميزة، أو فكرة لتحسين التطبيق، أو أي ملاحظة على تجربتك. يقرأ فريق سويفورا كل رسالة.',
+      'en':
+          'We would love to hear from you: suggest a feature, an idea to improve the app, or any remark about your experience. The Swifora team reads every message.',
+    },
+    'feedback_category_label': {'ar': 'نوع الرسالة', 'en': 'Type'},
+    'feedback_category_suggestion': {'ar': 'اقتراح', 'en': 'Suggestion'},
+    'feedback_category_improvement': {'ar': 'تحسين', 'en': 'Improvement'},
+    'feedback_category_feedback': {'ar': 'ملاحظة', 'en': 'Feedback'},
+    'feedback_message_label': {'ar': 'رسالتك', 'en': 'Your message'},
+    'feedback_message_hint': {
+      'ar': 'اكتب اقتراحك أو ملاحظتك بالتفصيل…',
+      'en': 'Write your suggestion or remark in detail…',
+    },
+    'feedback_message_required': {
+      'ar': 'اكتب اقتراحك أو ملاحظتك (5 أحرف على الأقل).',
+      'en': 'Write your suggestion or remark (at least 5 characters).',
+    },
+    'feedback_send': {'ar': 'إرسال', 'en': 'Send'},
+    'feedback_sent': {
+      'ar': 'شكراً لك! وصلت رسالتك إلى فريق سويفورا.',
+      'en': 'Thank you! Your message reached the Swifora team.',
+    },
+    'feedback_failed': {
+      'ar': 'تعذر إرسال الرسالة. حاول مرة أخرى.',
+      'en': 'Could not send the message. Try again.',
+    },
     // Driver: receive orders while in other governorates.
     'cross_gov_title': {
       'ar': 'استقبال الطلبات أثناء تواجدي في محافظات أخرى',
