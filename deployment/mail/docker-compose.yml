@@ -1,0 +1,229 @@
+# Swifora self-hosted mail — Mailu 2024.06 (Postfix, Dovecot, Rspamd,
+# ClamAV, Roundcube), adapted from Mailu's own compose template for this
+# server:
+#
+#   * Mail ports (25, 465, 587, 993) are published on the public IPv4 only.
+#     Never publish them on 0.0.0.0 / [::] — Docker's userland proxy would
+#     hide the real client address and the internal subnet is a trusted
+#     relay network (open-relay risk). See README "Security".
+#   * Web (port 80 inside `front`) is published on 127.0.0.1 only; the host
+#     nginx terminates HTTPS for webmail/admin/autoconfig/autodiscover and
+#     proxies here (TLS_FLAVOR=mail).
+#   * Data lives under ${MAILU_ROOT} (default /mailu), config overrides
+#     under ${MAILU_ROOT}/overrides (synced from this repository by
+#     scripts/install.sh).
+#
+# Variables come from `.env` next to this file (see .env.example); the
+# containers read `mailu.env` (see mailu.env.example). Neither is in Git.
+
+name: swifora-mail
+
+services:
+
+  # External dependencies
+  redis:
+    image: redis:7-alpine
+    restart: always
+    logging:
+      driver: journald
+      options:
+        tag: mailu-redis
+    volumes:
+      - "${MAILU_ROOT:-/mailu}/redis:/data"
+    depends_on:
+      - resolver
+    dns:
+      - 192.168.203.254
+    mem_limit: 256m
+
+  # Core services
+  front:
+    image: ${DOCKER_ORG:-ghcr.io/mailu}/${DOCKER_PREFIX:-}nginx:${MAILU_VERSION:-2024.06}
+    restart: always
+    env_file: mailu.env
+    logging:
+      driver: journald
+      options:
+        tag: mailu-front
+    ports:
+      - "${PUBLIC_IP:?set PUBLIC_IP in .env}:25:25"
+      - "${PUBLIC_IP:?set PUBLIC_IP in .env}:465:465"
+      - "${PUBLIC_IP:?set PUBLIC_IP in .env}:587:587"
+      - "${PUBLIC_IP:?set PUBLIC_IP in .env}:993:993"
+      # Optional POP3S: also add 995 to PORTS in mailu.env and open it in
+      # the firewall.
+      # - "${PUBLIC_IP:?set PUBLIC_IP in .env}:995:995"
+      - "${HTTP_BIND:-127.0.0.1:8080}:80"
+    networks:
+      - default
+      - webmail
+    volumes:
+      - "${MAILU_ROOT:-/mailu}/certs:/certs"
+      - "${MAILU_ROOT:-/mailu}/overrides/nginx:/overrides:ro"
+    depends_on:
+      - resolver
+    dns:
+      - 192.168.203.254
+
+  resolver:
+    image: ${DOCKER_ORG:-ghcr.io/mailu}/${DOCKER_PREFIX:-}unbound:${MAILU_VERSION:-2024.06}
+    env_file: mailu.env
+    logging:
+      driver: journald
+      options:
+        tag: mailu-resolver
+    restart: always
+    networks:
+      default:
+        ipv4_address: 192.168.203.254
+
+  admin:
+    image: ${DOCKER_ORG:-ghcr.io/mailu}/${DOCKER_PREFIX:-}admin:${MAILU_VERSION:-2024.06}
+    restart: always
+    env_file: mailu.env
+    logging:
+      driver: journald
+      options:
+        tag: mailu-admin
+    volumes:
+      - "${MAILU_ROOT:-/mailu}/data:/data"
+      - "${MAILU_ROOT:-/mailu}/dkim:/dkim"
+    depends_on:
+      - redis
+      - resolver
+    dns:
+      - 192.168.203.254
+
+  imap:
+    image: ${DOCKER_ORG:-ghcr.io/mailu}/${DOCKER_PREFIX:-}dovecot:${MAILU_VERSION:-2024.06}
+    restart: always
+    env_file: mailu.env
+    logging:
+      driver: journald
+      options:
+        tag: mailu-imap
+    volumes:
+      - "${MAILU_ROOT:-/mailu}/mail:/mail"
+      - "${MAILU_ROOT:-/mailu}/overrides/dovecot:/overrides:ro"
+    networks:
+      - default
+    depends_on:
+      - front
+      - resolver
+    dns:
+      - 192.168.203.254
+
+  smtp:
+    image: ${DOCKER_ORG:-ghcr.io/mailu}/${DOCKER_PREFIX:-}postfix:${MAILU_VERSION:-2024.06}
+    restart: always
+    env_file: mailu.env
+    logging:
+      driver: journald
+      options:
+        tag: mailu-smtp
+    volumes:
+      - "${MAILU_ROOT:-/mailu}/mailqueue:/queue"
+      - "${MAILU_ROOT:-/mailu}/overrides/postfix:/overrides:ro"
+    depends_on:
+      - front
+      - resolver
+    dns:
+      - 192.168.203.254
+
+  # Office macro scanner, without internet access.
+  oletools:
+    image: ${DOCKER_ORG:-ghcr.io/mailu}/${DOCKER_PREFIX:-}oletools:${MAILU_VERSION:-2024.06}
+    hostname: oletools
+    logging:
+      driver: journald
+      options:
+        tag: mailu-oletools
+    restart: always
+    networks:
+      - oletools
+    depends_on:
+      - resolver
+    dns:
+      - 192.168.203.254
+
+  antispam:
+    image: ${DOCKER_ORG:-ghcr.io/mailu}/${DOCKER_PREFIX:-}rspamd:${MAILU_VERSION:-2024.06}
+    hostname: antispam
+    restart: always
+    env_file: mailu.env
+    logging:
+      driver: journald
+      options:
+        tag: mailu-antispam
+    networks:
+      - default
+      - oletools
+      - clamav
+    volumes:
+      - "${MAILU_ROOT:-/mailu}/filter:/var/lib/rspamd"
+      - "${MAILU_ROOT:-/mailu}/overrides/rspamd:/overrides:ro"
+    depends_on:
+      - front
+      - redis
+      - oletools
+      - antivirus
+      - resolver
+    dns:
+      - 192.168.203.254
+
+  # Malware scanning. ClamAV is the largest memory user (~1.2 GB): the
+  # entrypoint turns off the double-memory database reload and freshclam's
+  # test load, and mem_limit keeps it from starving the rest of the server.
+  antivirus:
+    image: ${CLAMAV_IMAGE:-clamav/clamav-debian:stable}
+    restart: always
+    logging:
+      driver: journald
+      options:
+        tag: mailu-antivirus
+    networks:
+      - clamav
+    volumes:
+      - "${MAILU_ROOT:-/mailu}/clamav:/var/lib/clamav"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        grep -q '^ConcurrentDatabaseReload' /etc/clamav/clamd.conf ||
+        echo 'ConcurrentDatabaseReload no' >> /etc/clamav/clamd.conf;
+        grep -q '^TestDatabases' /etc/clamav/freshclam.conf ||
+        echo 'TestDatabases no' >> /etc/clamav/freshclam.conf;
+        exec /init
+    mem_limit: ${CLAMAV_MEM_LIMIT:-1800m}
+
+  # Webmail (Roundcube; the image is chosen by WEBMAIL in mailu.env)
+  webmail:
+    image: ${DOCKER_ORG:-ghcr.io/mailu}/${DOCKER_PREFIX:-}webmail:${MAILU_VERSION:-2024.06}
+    restart: always
+    env_file: mailu.env
+    logging:
+      driver: journald
+      options:
+        tag: mailu-webmail
+    volumes:
+      - "${MAILU_ROOT:-/mailu}/webmail:/data"
+      - "${MAILU_ROOT:-/mailu}/overrides/roundcube:/overrides:ro"
+    networks:
+      - webmail
+    depends_on:
+      - front
+
+networks:
+  default:
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 192.168.203.0/24
+  webmail:
+    driver: bridge
+  clamav:
+    driver: bridge
+  oletools:
+    driver: bridge
+    internal: true

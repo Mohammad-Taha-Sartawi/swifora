@@ -234,6 +234,16 @@ Before public launch, exercise the password-recovery flow with a controlled test
 
 Do not store SMTP credentials in Git.
 
+The self-hosted Swifora mail server (`mail.swifora.com`) can be this SMTP
+provider once it is deployed; see [mail/README.md](mail/README.md), section
+"Sending the app's emails through Swifora Mail".
+
+## Self-hosted email (swifora.com)
+
+The Mailu-based mail server for `@swifora.com` mailboxes, webmail and the
+mail admin console lives in [mail/](mail/README.md): Docker Compose stack,
+host nginx site, installer, DNS records, backups and acceptance tests.
+
 ## Backup and restore
 
 MongoDB Database Tools must be installed on the operations host.

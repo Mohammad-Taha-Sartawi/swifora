@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh the Swifora mail status dashboard
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/swifora-mail/scripts/status.sh --html /var/www/swifora-mail-status/index.html --quiet
+Nice=10

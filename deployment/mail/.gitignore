@@ -1,0 +1,6 @@
+# Real configuration holds secrets; only the *.example files are tracked.
+.env
+mailu.env
+backup.env
+*.htpasswd
+*credentials*.txt
