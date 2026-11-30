@@ -880,6 +880,7 @@ function markActiveNavigation(pageId) {
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
+  unfoldNavGroupOf(pageId);
 }
 
 /**
@@ -1050,6 +1051,104 @@ document.addEventListener('keydown', (event) => {
   }
   const observer = new MutationObserver(sync);
   [chatBadge, ...otherBadges].filter(Boolean).forEach((badge) => {
+    observer.observe(badge, { attributes: true, childList: true, characterData: true, subtree: true });
+  });
+  sync();
+})();
+
+/** The number a sidebar badge shows, or 0 while it is hidden. */
+function visibleBadgeCount(badge) {
+  if (!badge || badge.classList.contains('csp-hidden')) return 0;
+  const count = Number(badge.textContent || 0);
+  return Number.isFinite(count) && count > 0 ? count : 0;
+}
+
+// Home page links and the "needs attention" cards open their page.
+document.addEventListener('click', (event) => {
+  const target = event.target instanceof Element ? event.target.closest('[data-goto-page]') : null;
+  if (target) navigateTo(target.dataset.gotoPage);
+});
+
+// Menu groups fold from their title. Folded groups are remembered on this
+// device; the group of the open page is always unfolded, and a folded group
+// shows the total of its badges so nothing waiting is hidden.
+const NAV_FOLDED_KEY = 'swifora-admin-nav-folded';
+
+function readFoldedNavGroups() {
+  try {
+    const value = JSON.parse(localStorage.getItem(NAV_FOLDED_KEY) || '[]');
+    return new Set(Array.isArray(value) ? value : []);
+  } catch (_) {
+    return new Set();
+  }
+}
+
+function setNavGroupFolded(group, folded, { remember = true } = {}) {
+  group.classList.toggle('folded', folded);
+  const toggle = group.querySelector('.nav-group-toggle');
+  if (toggle) toggle.setAttribute('aria-expanded', String(!folded));
+  if (!remember) return;
+  const foldedGroups = readFoldedNavGroups();
+  if (folded) foldedGroups.add(group.dataset.navGroup);
+  else foldedGroups.delete(group.dataset.navGroup);
+  try { localStorage.setItem(NAV_FOLDED_KEY, JSON.stringify([...foldedGroups])); } catch (_) {}
+}
+
+function unfoldNavGroupOf(pageId) {
+  const item = document.querySelector(`.sidebar li[data-page="${CSS.escape(pageId)}"]`);
+  const group = item ? item.closest('.nav-group[data-nav-group]') : null;
+  if (group && group.classList.contains('folded')) setNavGroupFolded(group, false, { remember: false });
+}
+
+(function setUpNavGroups() {
+  const groups = [...document.querySelectorAll('.sidebar .nav-group[data-nav-group]')];
+  const folded = readFoldedNavGroups();
+  groups.forEach((group) => {
+    if (folded.has(group.dataset.navGroup) && !group.querySelector('li.active')) {
+      setNavGroupFolded(group, true, { remember: false });
+    }
+    const toggle = group.querySelector('.nav-group-toggle');
+    if (toggle) {
+      toggle.addEventListener('click', () => setNavGroupFolded(group, !group.classList.contains('folded')));
+    }
+  });
+
+  function syncGroupCounts() {
+    groups.forEach((group) => {
+      const counter = group.querySelector('.nav-group-count');
+      if (!counter) return;
+      const total = [...group.querySelectorAll('.badge-counter')].reduce((sum, badge) => sum + visibleBadgeCount(badge), 0);
+      counter.textContent = total > 99 ? '99+' : String(total);
+      counter.hidden = total === 0;
+    });
+  }
+  const observer = new MutationObserver(syncGroupCounts);
+  document.querySelectorAll('.sidebar .badge-counter').forEach((badge) => {
+    observer.observe(badge, { attributes: true, childList: true, characterData: true, subtree: true });
+  });
+  syncGroupCounts();
+})();
+
+// Home page "needs attention" cards mirror the sidebar badges.
+(function setUpAttentionCards() {
+  const cards = [...document.querySelectorAll('.attention-card[data-attention-source]')];
+  const summary = document.getElementById('attentionSummary');
+  if (!cards.length) return;
+  const sources = cards.map((card) => document.getElementById(card.dataset.attentionSource));
+
+  function sync() {
+    let total = 0;
+    cards.forEach((card, index) => {
+      const count = visibleBadgeCount(sources[index]);
+      total += count;
+      const value = card.querySelector('.attention-count');
+      if (value) value.textContent = String(count);
+      card.classList.toggle('has-items', count > 0);
+    });
+    if (summary) summary.textContent = total > 0 ? `${total} بانتظار المتابعة` : 'لا شيء بانتظارك الآن';
+  }
+  const observer = new MutationObserver(sync);
+  sources.filter(Boolean).forEach((badge) => {
     observer.observe(badge, { attributes: true, childList: true, characterData: true, subtree: true });
   });
   sync();
