@@ -1,0 +1,22 @@
+# Swifora additions to Mailu's Postfix main.cf (appended last, so these
+# values win). Mailu already provides: no open relay
+# (reject_unauth_destination), HELO required, SPF/DKIM/DMARC through Rspamd,
+# per-user sending limits (MESSAGE_RATELIMIT) and opportunistic/DANE TLS.
+
+# Bounce handling and retries: a message that cannot be delivered is retried
+# with back-off for up to 5 days, the sender is warned after 4 hours of
+# delay, and then gets a bounce (non-delivery report).
+maximal_queue_lifetime = 5d
+bounce_queue_lifetime = 5d
+delay_warning_time = 4h
+minimal_backoff_time = 300s
+maximal_backoff_time = 3600s
+queue_run_delay = 300s
+
+# Gentle outgoing pacing so large receivers (Gmail, Outlook) do not see
+# bursts from a new IP: at most 5 parallel connections per destination.
+smtp_destination_concurrency_limit = 5
+default_destination_concurrency_limit = 5
+
+# No address probing.
+disable_vrfy_command = yes
