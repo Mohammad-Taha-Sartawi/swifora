@@ -33,7 +33,7 @@ records=(
   "_imap._tcp.$D|SRV|0 0 0 .|3600|DNS (GoDaddy) — says: no plain IMAP"
   "_pop3._tcp.$D|SRV|0 0 0 .|3600|DNS (GoDaddy) — says: no plain POP3"
   "_autodiscover._tcp.$D|SRV|0 1 443 $AUTODISCOVER_HOSTNAME.|3600|DNS (GoDaddy)"
-  "$PUBLIC_IP|PTR|$H|—|Hosting provider (GoDaddy VPS support), not DNS"
+  "$PUBLIC_IP|PTR|$H|—|Hosting provider (InterServer panel: Reverse DNS), not DNS"
 )
 
 current() {
