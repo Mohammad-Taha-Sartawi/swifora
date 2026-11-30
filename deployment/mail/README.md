@@ -270,7 +270,10 @@ without your decision.
 
 InterServer lifts the block on request when the server has a host name that
 points at its main IP, a matching reverse DNS, and the ticket explains how
-the account avoids sending unwanted mail. Servers whose main purpose is
+the account avoids sending unwanted mail. **The account must be at least one
+month old with no unpaid invoice** before they accept the request: this VPS
+was ordered on 2026-11-30, so the ticket can go in after the first renewal is
+paid (from 2026-12-31). Their first answer (ticket JUF-760-10672) said so. Servers whose main purpose is
 sending mail, and non-double-opt-in mailing lists, are not allowed on their
 network.
 
