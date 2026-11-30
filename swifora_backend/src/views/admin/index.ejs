@@ -6,8 +6,8 @@
   <meta name="csrf-token" content="<%= csrfToken %>">
   <meta name="admin-time-format" content="<%= typeof adminTimeFormat === 'string' && adminTimeFormat === '24h' ? '24h' : '12h' %>">
   <title>سويفورا — لوحة التحكم</title>
-  <meta name="theme-color" content="#0b0e14">
-  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#061624">
+  <meta name="color-scheme" content="dark light">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,9 +15,10 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
   <link rel="stylesheet" href="/css/style.css?v=<%= assetVersion %>">
+  <script src="/js/theme.js?v=<%= assetVersion %>"></script>
 </head>
 <body>
   <a class="skip-link" href="#mainContent">تخطي إلى المحتوى</a>
@@ -25,7 +26,8 @@
   <%- include('partials/sidebar') %>
 
   <main class="main-content" id="mainContent" tabindex="-1">
-    <!-- One app bar for every page: menu (phones/tablets), page title, clock. -->
+    <!-- One app bar for every page: menu (phones/tablets), page title, clock,
+         day/dark switch and alerts. -->
     <header class="app-topbar">
       <button type="button" class="nav-toggle" id="navToggle" aria-label="فتح القائمة" aria-controls="adminSidebar" aria-expanded="false"><i class="fas fa-bars"></i></button>
       <div class="app-topbar-titles">
@@ -33,6 +35,7 @@
         <p id="pageSubtitle">التحكم بالعمولات والإحصائيات</p>
       </div>
       <div class="live-clock" aria-hidden="true"><i class="fas fa-clock"></i> <span id="clockDisplay">--:--</span></div>
+      <button type="button" class="theme-toggle" data-theme-toggle aria-pressed="false" aria-label="التبديل إلى الوضع النهاري" title="الوضع النهاري"><i class="fas fa-sun" aria-hidden="true"></i></button>
       <div class="alerts-control">
         <button type="button" class="alerts-toggle" id="alertsToggle" aria-haspopup="dialog" aria-expanded="false" aria-controls="alertsPanel" aria-label="التنبيهات"><i class="fas fa-bell" aria-hidden="true"></i><span class="alerts-toggle-count" id="alertsToggleCount" hidden>0</span></button>
         <div class="alerts-panel" id="alertsPanel" role="dialog" aria-labelledby="alertsPanelTitle" tabindex="-1" hidden>
@@ -46,27 +49,55 @@
       </div>
     </header>
 
-    <!-- الرئيسية - Dashboard -->
+    <!-- الرئيسية - Dashboard: what needs action first, then the figures,
+         then every service grouped as in the menu. -->
     <div id="page-dashboard" class="page-section active-page">
       <div class="top-header">
-        <h1>لوحة القيادة <small>التحكم بالعمولات والإحصائيات</small></h1>
+        <h1>لوحة القيادة <small>نظرة عامة على المنصة وما يحتاج متابعتك</small></h1>
       </div>
-      <div class="stats-row">
-        <div class="stat-card blue" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="drivers" data-admin-arg-2="all" data-admin-arg-3="جميع السائقين"><span class="icon"><i class="fas fa-users"></i></span><div class="number" id="totalDrivers">0</div><div class="label">إجمالي السائقين</div></div>
-        <div class="stat-card green" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="drivers" data-admin-arg-2="active" data-admin-arg-3="السائقين النشطين"><span class="icon"><i class="fas fa-check-circle"></i></span><div class="number" id="activeDrivers">0</div><div class="label">نشطون (سائقين)</div></div>
-        <div class="stat-card red" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="drivers" data-admin-arg-2="inactive" data-admin-arg-3="السائقين غير النشطين"><span class="icon"><i class="fas fa-times-circle"></i></span><div class="number" id="inactiveDrivers">0</div><div class="label">غير نشطين (سائقين)</div></div>
-        <div class="stat-card blue" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="users" data-admin-arg-2="all" data-admin-arg-3="جميع المستخدمين"><span class="icon"><i class="fas fa-user-friends"></i></span><div class="number" id="totalUsers">0</div><div class="label">إجمالي المستخدمين</div></div>
-        <div class="stat-card green" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="users" data-admin-arg-2="active" data-admin-arg-3="المستخدمين النشطين"><span class="icon"><i class="fas fa-check-circle"></i></span><div class="number" id="activeUsers">0</div><div class="label">نشطون (مستخدمين)</div></div>
-        <div class="stat-card red" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="users" data-admin-arg-2="inactive" data-admin-arg-3="المستخدمين غير النشطين"><span class="icon"><i class="fas fa-times-circle"></i></span><div class="number" id="inactiveUsers">0</div><div class="label">غير نشطين (مستخدمين)</div></div>
-      </div>
-      <div class="triple-metrics">
-        <div class="metric-card card-products"><div class="label"><span><i class="fas fa-shopping-bag"></i> طلبات المنتجات</span><span>هذا الشهر</span></div><div class="metric-split"><div class="split-item accepted"><span class="split-label">مقبولة</span><span class="split-value" id="prodAccepted">0</span></div><div class="split-item not-accepted"><span class="split-label">غير مقبولة</span><span class="split-value" id="prodNotAccepted">0</span></div></div></div>
-        <div class="metric-card card-passengers"><div class="label"><span><i class="fas fa-user-friends"></i> طلبات الركاب</span><span>هذا الشهر</span></div><div class="metric-split"><div class="split-item accepted"><span class="split-label">مقبولة</span><span class="split-value" id="passAccepted">0</span></div><div class="split-item not-accepted"><span class="split-label">غير مقبولة</span><span class="split-value" id="passNotAccepted">0</span></div></div></div>
-        <div class="metric-card card-cargo"><div class="label"><span><i class="fas fa-truck"></i> طلبات البضائع</span><span>هذا الشهر</span></div><div class="metric-split"><div class="split-item accepted"><span class="split-label">مقبولة</span><span class="split-value" id="cargoAccepted">0</span></div><div class="split-item not-accepted"><span class="split-label">غير مقبولة</span><span class="split-value" id="cargoNotAccepted">0</span></div></div></div>
-      </div>
-      <div class="bottom-grid">
-        <div class="panel-box">
-          <h3><i class="fas fa-hand-holding-usd"></i> ملخص العمولات والإيرادات</h3>
+
+      <section class="dash-section" aria-labelledby="dashAttentionTitle">
+        <div class="dash-section-head">
+          <h2 id="dashAttentionTitle"><i class="fas fa-bell" aria-hidden="true"></i> يحتاج إلى متابعة</h2>
+          <span class="dash-section-note" id="attentionSummary" role="status" aria-live="polite">لا شيء بانتظارك الآن</span>
+        </div>
+        <div class="attention-grid">
+          <button type="button" class="attention-card tone-warning" data-goto-page="pending-providers" data-attention-source="pendingBadge"><span class="attention-icon"><i class="fas fa-user-clock" aria-hidden="true"></i></span><span class="attention-text"><strong>طلبات تسجيل السائقين</strong><small>بانتظار المراجعة والقبول</small></span><span class="attention-count">0</span></button>
+          <button type="button" class="attention-card tone-primary" data-goto-page="support-chat" data-attention-source="chatBadge"><span class="attention-icon"><i class="fas fa-comments" aria-hidden="true"></i></span><span class="attention-text"><strong>محادثات الدعم</strong><small>رسائل لم تُقرأ بعد</small></span><span class="attention-count">0</span></button>
+          <button type="button" class="attention-card tone-danger" data-goto-page="driver-reports" data-attention-source="driverReportsBadge"><span class="attention-icon"><i class="fas fa-flag" aria-hidden="true"></i></span><span class="attention-text"><strong>إبلاغات السائقين</strong><small>بانتظار المعالجة</small></span><span class="attention-count">0</span></button>
+          <button type="button" class="attention-card tone-danger" data-goto-page="user-reports" data-attention-source="userReportsBadge"><span class="attention-icon"><i class="fas fa-flag" aria-hidden="true"></i></span><span class="attention-text"><strong>إبلاغات المستخدمين</strong><small>بانتظار المعالجة</small></span><span class="attention-count">0</span></button>
+          <button type="button" class="attention-card tone-warning" data-goto-page="deletion-requests" data-attention-source="deletionRequestsBadge"><span class="attention-icon"><i class="fas fa-user-slash" aria-hidden="true"></i></span><span class="attention-text"><strong>طلبات حذف الحسابات</strong><small>راجع المستحقات قبل الموافقة</small></span><span class="attention-count">0</span></button>
+          <button type="button" class="attention-card tone-gold" data-goto-page="feedback" data-attention-source="feedbackBadge"><span class="attention-icon"><i class="fas fa-lightbulb" aria-hidden="true"></i></span><span class="attention-text"><strong>الاقتراحات الجديدة</strong><small>لم تُراجع بعد</small></span><span class="attention-count">0</span></button>
+        </div>
+      </section>
+
+      <section class="dash-section" aria-labelledby="dashAccountsTitle">
+        <div class="dash-section-head"><h2 id="dashAccountsTitle"><i class="fas fa-users" aria-hidden="true"></i> الحسابات</h2><span class="dash-section-note">اضغط على أي رقم لعرض القائمة</span></div>
+        <div class="stats-row">
+          <div class="stat-card blue" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="drivers" data-admin-arg-2="all" data-admin-arg-3="جميع السائقين"><span class="icon"><i class="fas fa-users"></i></span><div class="number" id="totalDrivers">0</div><div class="label">إجمالي السائقين</div></div>
+          <div class="stat-card green" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="drivers" data-admin-arg-2="active" data-admin-arg-3="السائقين النشطين"><span class="icon"><i class="fas fa-check-circle"></i></span><div class="number" id="activeDrivers">0</div><div class="label">نشطون (سائقين)</div></div>
+          <div class="stat-card red" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="drivers" data-admin-arg-2="inactive" data-admin-arg-3="السائقين غير النشطين"><span class="icon"><i class="fas fa-times-circle"></i></span><div class="number" id="inactiveDrivers">0</div><div class="label">غير نشطين (سائقين)</div></div>
+        </div>
+        <div class="stats-row">
+          <div class="stat-card blue" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="users" data-admin-arg-2="all" data-admin-arg-3="جميع المستخدمين"><span class="icon"><i class="fas fa-user-friends"></i></span><div class="number" id="totalUsers">0</div><div class="label">إجمالي المستخدمين</div></div>
+          <div class="stat-card green" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="users" data-admin-arg-2="active" data-admin-arg-3="المستخدمين النشطين"><span class="icon"><i class="fas fa-check-circle"></i></span><div class="number" id="activeUsers">0</div><div class="label">نشطون (مستخدمين)</div></div>
+          <div class="stat-card red" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="users" data-admin-arg-2="inactive" data-admin-arg-3="المستخدمين غير النشطين"><span class="icon"><i class="fas fa-times-circle"></i></span><div class="number" id="inactiveUsers">0</div><div class="label">غير نشطين (مستخدمين)</div></div>
+        </div>
+      </section>
+
+      <section class="dash-section" aria-labelledby="dashOrdersTitle">
+        <div class="dash-section-head"><h2 id="dashOrdersTitle"><i class="fas fa-box" aria-hidden="true"></i> طلبات هذا الشهر</h2></div>
+        <div class="triple-metrics">
+          <div class="metric-card card-products"><div class="label"><span><i class="fas fa-shopping-bag"></i> طلبات المنتجات</span><span>هذا الشهر</span></div><div class="metric-split"><div class="split-item accepted"><span class="split-label">مقبولة</span><span class="split-value" id="prodAccepted">0</span></div><div class="split-item not-accepted"><span class="split-label">غير مقبولة</span><span class="split-value" id="prodNotAccepted">0</span></div></div></div>
+          <div class="metric-card card-passengers"><div class="label"><span><i class="fas fa-user-friends"></i> طلبات الركاب</span><span>هذا الشهر</span></div><div class="metric-split"><div class="split-item accepted"><span class="split-label">مقبولة</span><span class="split-value" id="passAccepted">0</span></div><div class="split-item not-accepted"><span class="split-label">غير مقبولة</span><span class="split-value" id="passNotAccepted">0</span></div></div></div>
+          <div class="metric-card card-cargo"><div class="label"><span><i class="fas fa-truck"></i> طلبات البضائع</span><span>هذا الشهر</span></div><div class="metric-split"><div class="split-item accepted"><span class="split-label">مقبولة</span><span class="split-value" id="cargoAccepted">0</span></div><div class="split-item not-accepted"><span class="split-label">غير مقبولة</span><span class="split-value" id="cargoNotAccepted">0</span></div></div></div>
+        </div>
+      </section>
+
+      <section class="dash-section" aria-labelledby="dashMoneyTitle">
+        <div class="dash-section-head"><h2 id="dashMoneyTitle"><i class="fas fa-hand-holding-usd" aria-hidden="true"></i> العمولات والإيرادات</h2></div>
+        <div class="bottom-grid">
+          <div class="panel-box">
           <div class="commission-stats">
             <div class="commission-period-row">
             <div class="commission-item total-commission"><div class="info commission-report-link" role="button" tabindex="0" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="commissionReport" data-admin-arg-2="today" data-admin-arg-3="تقرير عمولة المنصة — اليوم"><span class="title"><i class="fas fa-coins"></i> عمولة المنصة اليوم</span><span class="commission-date" id="commissionTodayDate">---</span><span class="number"><span id="totalCommission">0</span><span class="currency">شيكل</span></span><span class="report-hint"><i class="fas fa-list"></i> اضغط لعرض التقرير حسب السائق</span></div></div>
@@ -76,7 +107,54 @@
             <div class="commission-item pending-payout" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="payouts" data-admin-arg-2="unpaid" data-admin-arg-3="السائقون المستحقون للدفع" data-presentation="p005"><div class="info"><span class="title"><i class="fas fa-hand-holding-usd"></i> السائقون المستحقون للدفع</span><span class="payout-count" id="pendingDrivers">0</span><span class="payout-amount">المبلغ المستحق: <span id="pendingAmount">0</span> شيكل</span><button class="payout-reset-btn" data-admin-action="resetAllCommissions" data-admin-arg-count="0">تصفير عدادات العمولات للجميع</button></div></div>
           </div>
         </div>
-      </div>
+      </section>
+
+      <section class="dash-section" aria-labelledby="dashQuickTitle">
+        <div class="dash-section-head"><h2 id="dashQuickTitle"><i class="fas fa-grip" aria-hidden="true"></i> جميع الخدمات</h2></div>
+        <div class="quick-grid">
+          <div class="quick-group">
+            <h3><i class="fas fa-receipt" aria-hidden="true"></i> الطلبات والمالية</h3>
+            <div class="quick-links">
+              <button type="button" class="quick-link" data-goto-page="orders"><i class="fas fa-box" aria-hidden="true"></i><span>الطلبات</span></button>
+              <button type="button" class="quick-link" data-goto-page="commissions"><i class="fas fa-coins" aria-hidden="true"></i><span>العمولات</span></button>
+            </div>
+          </div>
+          <div class="quick-group">
+            <h3><i class="fas fa-car-side" aria-hidden="true"></i> السائقون</h3>
+            <div class="quick-links">
+              <button type="button" class="quick-link" data-goto-page="drivers"><i class="fas fa-id-card" aria-hidden="true"></i><span>السائقون</span></button>
+              <button type="button" class="quick-link" data-goto-page="pending-providers"><i class="fas fa-user-clock" aria-hidden="true"></i><span>طلبات التسجيل</span></button>
+              <button type="button" class="quick-link" data-goto-page="add-driver"><i class="fas fa-user-plus" aria-hidden="true"></i><span>إضافة سائق</span></button>
+              <button type="button" class="quick-link" data-goto-page="driver-reports"><i class="fas fa-flag" aria-hidden="true"></i><span>الإبلاغات</span></button>
+              <button type="button" class="quick-link" data-goto-page="broadcast-drivers"><i class="fas fa-bullhorn" aria-hidden="true"></i><span>رسالة جماعية</span></button>
+            </div>
+          </div>
+          <div class="quick-group">
+            <h3><i class="fas fa-user-group" aria-hidden="true"></i> المستخدمون</h3>
+            <div class="quick-links">
+              <button type="button" class="quick-link" data-goto-page="users"><i class="fas fa-user-group" aria-hidden="true"></i><span>المستخدمون</span></button>
+              <button type="button" class="quick-link" data-goto-page="user-reports"><i class="fas fa-flag" aria-hidden="true"></i><span>الإبلاغات</span></button>
+              <button type="button" class="quick-link" data-goto-page="broadcast-users"><i class="fas fa-bullhorn" aria-hidden="true"></i><span>رسالة جماعية</span></button>
+            </div>
+          </div>
+          <div class="quick-group">
+            <h3><i class="fas fa-headset" aria-hidden="true"></i> الدعم والتواصل</h3>
+            <div class="quick-links">
+              <button type="button" class="quick-link" data-goto-page="support-chat"><i class="fas fa-comments" aria-hidden="true"></i><span>محادثات الدعم</span></button>
+              <button type="button" class="quick-link" data-goto-page="feedback"><i class="fas fa-lightbulb" aria-hidden="true"></i><span>الاقتراحات</span></button>
+              <button type="button" class="quick-link" data-goto-page="deletion-requests"><i class="fas fa-user-slash" aria-hidden="true"></i><span>طلبات الحذف</span></button>
+            </div>
+          </div>
+          <div class="quick-group">
+            <h3><i class="fas fa-sliders" aria-hidden="true"></i> المحتوى والإعدادات</h3>
+            <div class="quick-links">
+              <button type="button" class="quick-link" data-goto-page="ads"><i class="fas fa-rectangle-ad" aria-hidden="true"></i><span>الإعلانات</span></button>
+              <button type="button" class="quick-link" data-goto-page="areas"><i class="fas fa-map-location-dot" aria-hidden="true"></i><span>المناطق</span></button>
+              <button type="button" class="quick-link" data-goto-page="settings"><i class="fas fa-gear" aria-hidden="true"></i><span>الإعدادات</span></button>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
 
     <!-- الطلبات -->
