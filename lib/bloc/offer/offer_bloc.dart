@@ -30,6 +30,10 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
         emit(OfferProviderUnavailable());
         return;
       }
+      if (ex.code == 'COMMISSION_FROZEN') {
+        emit(OfferCommissionFrozen());
+        return;
+      }
       if (ex.code == 'OFFER_COOLDOWN') {
         emit(OfferCooldown(seconds: ex.retryAfterSeconds ?? 60));
         return;

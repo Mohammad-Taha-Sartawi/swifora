@@ -18,6 +18,9 @@ class OfferProviderBusy extends OfferState {}
 
 class OfferProviderUnavailable extends OfferState {}
 
+/// The service is frozen for unpaid platform commission.
+class OfferCommissionFrozen extends OfferState {}
+
 class OfferCooldown extends OfferState {
   final int seconds;
   OfferCooldown({required this.seconds});

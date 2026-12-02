@@ -996,10 +996,86 @@ class AppLocalization {
     },
     'payment_follow_up_note': {
       'ar':
-          'بعد ترتيب الدفع، ستؤكد الإدارة استلام المبلغ ويُحدَّث عداد المستحقات تلقائياً.',
+          'بعد ترتيب الدفع، يرسل لك فريق المبيعات رمز تأكيد خاصاً بحسابك تُدخله في «تأكيد الدفع» أدناه، فيُحدَّث عداد المستحقات فوراً.',
       'en':
-          'After arranging payment, an admin will confirm receipt and update the due commission.',
+          'After arranging payment, the sales team sends you a confirmation code for your account. Enter it in "Confirm payment" below and the due commission updates at once.',
     },
+    'payment_code_section_title': {'ar': 'تأكيد الدفع', 'en': 'Confirm payment'},
+    'payment_code_instructions': {
+      'ar': 'أدخل رمز تأكيد الدفع المكوّن من 8 أرقام كما وصلك من فريق المبيعات.',
+      'en': 'Enter the 8-digit payment confirmation code the sales team sent you.',
+    },
+    'payment_code_label': {
+      'ar': 'رمز تأكيد الدفع',
+      'en': 'Payment confirmation code',
+    },
+    'payment_code_hint': {'ar': '8 أرقام', 'en': '8 digits'},
+    'payment_code_submit': {'ar': 'تأكيد الدفع', 'en': 'Confirm payment'},
+    'payment_code_format_error': {
+      'ar': 'أدخل رمز التأكيد المكوّن من 8 أرقام.',
+      'en': 'Enter the 8-digit confirmation code.',
+    },
+    'payment_code_invalid': {
+      'ar': 'رمز التأكيد غير صحيح.',
+      'en': 'The confirmation code is incorrect.',
+    },
+    'payment_code_attempts_left': {
+      'ar': 'المحاولات المتبقية: {count}',
+      'en': 'Attempts left: {count}',
+    },
+    'payment_code_expired': {
+      'ar': 'انتهت صلاحية رمز التأكيد. اطلب رمزاً جديداً من فريق المبيعات.',
+      'en': 'The confirmation code has expired. Ask the sales team for a new one.',
+    },
+    'payment_code_used': {
+      'ar': 'تم استخدام رمز التأكيد هذا مسبقاً.',
+      'en': 'This confirmation code has already been used.',
+    },
+    'payment_code_locked': {
+      'ar':
+          'تم إيقاف إدخال الرمز مؤقتاً بسبب محاولات خاطئة متكررة. حاول بعد ساعة أو تواصل مع الدعم.',
+      'en':
+          'Code entry is paused after repeated wrong attempts. Try again in an hour or contact support.',
+    },
+    'payment_code_network': {
+      'ar': 'تعذر الاتصال بالخادم. تحقق من الإنترنت وحاول مجدداً.',
+      'en': 'Could not reach the server. Check your connection and try again.',
+    },
+    'payment_code_success': {
+      'ar': 'تم تأكيد دفع المستحقات',
+      'en': 'Payment confirmed',
+    },
+    'payment_code_success_unfrozen': {
+      'ar': 'تم تأكيد دفع المستحقات وإعادة تفعيل حسابك',
+      'en': 'Payment confirmed and your account is active again',
+    },
+    'commission_grace_title': {
+      'ar': 'عمولة المنصة مستحقة',
+      'en': 'Platform commission due',
+    },
+    'commission_grace_message': {
+      'ar':
+          'عليك دفع عمولة المنصة المستحقة ({amount} شيكل) خلال {days} أيام، قبل {deadline}، وإلا سيتم تجميد الخدمة لديك.',
+      'en':
+          'Pay the platform commission due ({amount} ILS) within {days} days, before {deadline}, or your service will be frozen.',
+    },
+    'commission_frozen_title': {
+      'ar': 'تم تجميد الحساب',
+      'en': 'Account frozen',
+    },
+    'commission_frozen_message': {
+      'ar':
+          'تم تجميد حسابك لعدم دفع عمولة المنصة المستحقة ({amount} شيكل). تواصل مع الدعم، وبعد الدفع أدخل رمز تأكيد الدفع لإعادة تفعيل حسابك.',
+      'en':
+          'Your account is frozen because the platform commission due ({amount} ILS) was not paid. Contact support, then enter the payment confirmation code to reactivate your account.',
+    },
+    'commission_frozen_offer': {
+      'ar':
+          'الخدمة مجمّدة لعدم دفع عمولة المنصة المستحقة. أكّد الدفع من «ادفع الآن» لإعادة تفعيلها.',
+      'en':
+          'Your service is frozen until the due platform commission is paid. Confirm the payment from "Pay now" to reactivate it.',
+    },
+    'commission_pay_later': {'ar': 'لاحقاً', 'en': 'Later'},
     'commission_body': {
       'ar': ' شيكل بناء على الطلبات الناجحة',
       'en': ' ILS based on successful orders',

@@ -324,6 +324,15 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
                               ),
                             );
                           }
+                          if (state is OfferCommissionFrozen) {
+                            AppFeedback.error(
+                              context,
+                              AppLocalization.get(
+                                context,
+                                'commission_frozen_offer',
+                              ),
+                            );
+                          }
                           if (state is OfferAlreadySubmitted) {
                             AppFeedback.warning(
                               context,

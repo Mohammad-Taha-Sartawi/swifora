@@ -163,8 +163,23 @@ const pushTokenIpLimiter = createIpActionLimiter({
   limit: PUSH_TOKEN_IP_LIMIT,
 });
 
+// Payment confirmation codes (8 digits): each account locks itself after
+// a few wrong codes (services/commissionBilling.js); this also caps one
+// address trying codes across many accounts.
+const PAYMENT_CODE_WINDOW_MS = 60 * 60 * 1000;
+const PAYMENT_CODE_IP_LIMIT = 30;
+
+const paymentCodeIpLimiter = createIpActionLimiter({
+  prefix: 'payment-code',
+  windowMs: PAYMENT_CODE_WINDOW_MS,
+  limit: PAYMENT_CODE_IP_LIMIT,
+});
+
 module.exports = {
   ACTION_RATE_LIMIT_RESPONSE,
+  PAYMENT_CODE_WINDOW_MS,
+  PAYMENT_CODE_IP_LIMIT,
+  paymentCodeIpLimiter,
   ORDER_CREATE_WINDOW_MS,
   ORDER_CREATE_LIMIT,
   ORDER_CREATE_IP_LIMIT,

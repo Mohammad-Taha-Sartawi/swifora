@@ -83,6 +83,7 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
     status: 'active',
     deleted: { $ne: true },
     isAvailable: { $ne: false },
+    'commissionBilling.frozenAt': null,
     $and: pushAnd,
   })
     .select('_id')

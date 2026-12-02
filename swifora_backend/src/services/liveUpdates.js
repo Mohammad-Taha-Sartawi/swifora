@@ -99,6 +99,13 @@ function planLiveEffects(change) {
     appEvents.push({ room: 'role:provider', event: 'earnings_changed' });
   }
 
+  // Commission collection changed (notice, freeze, new cycle): the
+  // driver's home reloads its figures and banners.
+  if (collection === 'users' && id && change.operationType === 'update'
+    && touches(change, ['commissionBilling'])) {
+    appEvents.push({ room: `user:${id}`, event: 'earnings_changed' });
+  }
+
   if (collection === 'commissionpayments') {
     const driverId = change.fullDocument?.driverId?.toString?.();
     if (driverId) {

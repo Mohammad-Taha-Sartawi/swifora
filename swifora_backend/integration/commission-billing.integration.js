@@ -1,0 +1,418 @@
+// Periodic commission collection per driver and the payment codes that
+// confirm a payment from the app: cycle -> notice (3 days) -> freeze ->
+// code -> unfrozen with a new cycle. Real HTTP, real routes and lifecycle
+// service, in-memory MongoDB replica set.
+const { after, afterEach, before, test } = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = 'swifora-integration-jwt-secret-2026-12-billing';
+process.env.SESSION_SECRET = 'swifora-integration-session-secret-2026-12-billing';
+process.env.PASSWORD_RECOVERY_SECRET = 'swifora-integration-recovery-secret-2026-12-billing';
+
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
+const request = require('supertest');
+const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
+
+const User = require('../src/models/User');
+const Order = require('../src/models/Order');
+const Offer = require('../src/models/Offer');
+const Notification = require('../src/models/Notification');
+const PaymentCode = require('../src/models/PaymentCode');
+const CommissionPayment = require('../src/models/CommissionPayment');
+const CommissionAction = require('../src/models/CommissionAction');
+const lifecycle = require('../src/services/orderLifecycle');
+const billing = require('../src/services/commissionBilling');
+const { planLiveEffects } = require('../src/services/liveUpdates');
+
+const PASSWORD = 'Cedar!River2026#Strong';
+const AREA = 'Al-Bireh';
+const GOVERNORATE = 'رام الله والبيرة';
+const DAY = 24 * 60 * 60 * 1000;
+
+let replSet;
+let app;
+let ip = 0;
+const from = () => { ip += 1; return `198.51.100.${ip % 250}`; };
+const adminId = new mongoose.Types.ObjectId().toString();
+
+before(async () => {
+  replSet = await MongoMemoryReplSet.create({
+    replSet: { count: 1, storageEngine: 'wiredTiger' },
+    binary: { version: '8.2.6', downloadDir: path.join(os.tmpdir(), 'swifora-mongodb-binaries') },
+  });
+  await mongoose.connect(replSet.getUri('swifora_commission_billing'));
+  await Promise.all([User.createIndexes(), Order.createIndexes(), Offer.createIndexes()]);
+
+  app = express();
+  app.set('trust proxy', 'loopback');
+  app.set('io', {
+    to: () => ({ emit: () => {} }),
+    in: () => ({ disconnectSockets: () => {} }),
+    sockets: { adapter: { rooms: new Map() } },
+  });
+  app.use(express.json());
+  app.use('/api/auth', require('../src/routes/auth'));
+  app.use('/api/offers', require('../src/routes/offers'));
+  app.use('/api/provider', require('../src/routes/provider'));
+  // Stand-in for the admin session (the real app checks it before these).
+  const admin = express.Router();
+  admin.use((req, res, next) => {
+    req.session = { admin: { id: adminId, role: 'admin' } };
+    next();
+  });
+  admin.use('/drivers', require('../src/routes/adminDrivers'));
+  admin.use('/commissions', require('../src/routes/adminCommissions'));
+  admin.use('/payment-confirmation', require('../src/routes/adminPaymentConfirmation'));
+  app.use('/admin', admin);
+});
+
+afterEach(async () => {
+  await Promise.all([
+    User.deleteMany({}),
+    Order.deleteMany({}),
+    Offer.deleteMany({}),
+    Notification.deleteMany({}),
+    PaymentCode.deleteMany({}),
+    CommissionPayment.deleteMany({}),
+    CommissionAction.deleteMany({}),
+  ]);
+});
+
+after(async () => {
+  if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+  if (replSet) await replSet.stop();
+});
+
+let n = 0;
+async function account(role) {
+  n += 1;
+  const email = `${role}${n}@example.test`;
+  const user = await User.create({
+    fullName: `${role} ${n}`,
+    email,
+    password: await bcrypt.hash(PASSWORD, 4),
+    role,
+    status: 'active',
+    area: AREA,
+    governorate: GOVERNORATE,
+    publicId: String(70000 + n),
+    phoneNumbers: [{ number: `05993000${String(n).padStart(2, '0')}`, primary: true }],
+    ...(role === 'provider' ? { serviceTypes: ['product'], isAvailable: true } : {}),
+  });
+  const login = await request(app).post('/api/auth/login').set('X-Forwarded-For', from())
+    .send({ email, password: PASSWORD, role });
+  assert.equal(login.status, 200, JSON.stringify(login.body));
+  const as = (req) => req.set('Authorization', `Bearer ${login.body.token}`).set('X-Forwarded-For', from());
+  return { id: user._id, publicId: user.publicId, as };
+}
+
+async function commissionOrder(customer, driver, commission, acceptedAt) {
+  return Order.create({
+    customerId: customer.id,
+    providerId: driver.id,
+    type: 'product',
+    description: 'Bread',
+    phone: '0590000011',
+    location: 'Main street',
+    area: AREA,
+    governorate: GOVERNORATE,
+    status: 'completed',
+    price: 20,
+    platformCommission: commission,
+    providerEarning: 20 - commission,
+    acceptedAt,
+  });
+}
+
+const fresh = (id) => User.findById(id).lean();
+
+test('turning collection on starts a cycle; the length is per driver and validated', async () => {
+  const driver = await account('provider');
+
+  const bad = await request(app).put(`/admin/drivers/${driver.id}/commission-billing`)
+    .send({ enabled: true, cycleDays: 0 }).expect(400);
+  assert.match(bad.body.error, /مدة التحصيل/);
+
+  const on = await request(app).put(`/admin/drivers/${driver.id}/commission-billing`)
+    .send({ enabled: true, cycleDays: 10 }).expect(200);
+  assert.equal(on.body.billing.enabled, true);
+  assert.equal(on.body.billing.stage, 'cycle');
+  assert.equal(on.body.billing.cycleDays, 10);
+  const started = new Date(on.body.billing.cycleStartedAt);
+  assert.equal(new Date(on.body.billing.cycleEndsAt) - started, 10 * DAY);
+
+  // A new length keeps the start date.
+  const longer = await request(app).put(`/admin/drivers/${driver.id}/commission-billing`)
+    .send({ enabled: true, cycleDays: 180 }).expect(200);
+  assert.equal(new Date(longer.body.billing.cycleStartedAt).getTime(), started.getTime());
+  assert.equal(new Date(longer.body.billing.cycleEndsAt) - started, 180 * DAY);
+
+  // The driver's dashboard record and the app's stats carry the state.
+  const search = await request(app).get('/admin/drivers/search').query({ id: driver.publicId }).expect(200);
+  assert.equal(search.body.driver.commissionBilling.cycleDays, 180);
+  const stats = await driver.as(request(app).get('/api/provider/stats')).expect(200);
+  assert.equal(stats.body.commissionBilling.enabled, true);
+  assert.equal(stats.body.commissionBilling.stage, 'cycle');
+
+  const off = await request(app).put(`/admin/drivers/${driver.id}/commission-billing`)
+    .send({ enabled: false, cycleDays: 180 }).expect(200);
+  assert.equal(off.body.billing.stage, 'off');
+  assert.equal(off.body.billing.cycleEndsAt, null);
+});
+
+test('cycle end with commission due -> 3-day notice -> daily reminder -> freeze', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const t0 = new Date();
+  await commissionOrder(customer, driver, 4, new Date(t0 - DAY));
+  await billing.configureBilling(driver.id, { enabled: true, cycleDays: 10 }, t0);
+
+  // Mid-cycle: nothing happens.
+  await billing.runBillingSweep({ now: new Date(t0.getTime() + 5 * DAY) });
+  assert.equal((await fresh(driver.id)).commissionBilling.graceEndsAt, null);
+
+  // Cycle over: notice, 3 calendar days to pay.
+  const t1 = new Date(t0.getTime() + 10 * DAY + 1000);
+  const first = await billing.runBillingSweep({ now: t1 });
+  assert.equal(first.noticed, 1);
+  let state = (await fresh(driver.id)).commissionBilling;
+  assert.equal(new Date(state.graceEndsAt) - t1, 3 * DAY);
+  const notices = await Notification.find({ userId: driver.id, type: 'commission_due' }).lean();
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].body, /4 شيكل/);
+  assert.match(notices[0].body, /خلال 3 أيام/);
+  assert.match(notices[0].body, /تجميد الخدمة/);
+  assert.equal(notices[0].pinned, true);
+
+  // Same day: no second notice; next day: one reminder.
+  assert.equal((await billing.runBillingSweep({ now: new Date(t1.getTime() + 60 * 60 * 1000) })).reminded, 0);
+  assert.equal((await billing.runBillingSweep({ now: new Date(t1.getTime() + DAY) })).reminded, 1);
+
+  const inGrace = await driver.as(request(app).get('/api/provider/stats')).expect(200);
+  assert.equal(inGrace.body.commissionBilling.stage, 'grace');
+
+  // Grace over, still unpaid: frozen and unavailable.
+  const frozen = await billing.runBillingSweep({ now: new Date(t1.getTime() + 3 * DAY + 1000) });
+  assert.equal(frozen.frozen, 1);
+  const user = await fresh(driver.id);
+  assert.ok(user.commissionBilling.frozenAt);
+  assert.equal(user.commissionBilling.availableAtFreeze, true);
+  assert.equal(user.isAvailable, false);
+  const frozenNotice = await Notification.findOne({ userId: driver.id, type: 'commission_frozen' }).lean();
+  assert.match(frozenNotice.body, /تم تجميد حسابك/);
+  assert.match(frozenNotice.body, /تواصل مع الدعم/);
+  state = (await driver.as(request(app).get('/api/provider/stats')).expect(200)).body.commissionBilling;
+  assert.equal(state.stage, 'frozen');
+  assert.equal(state.frozen, true);
+});
+
+test('nothing due when the cycle ends: a new cycle starts with no notice', async () => {
+  const driver = await account('provider');
+  const t0 = new Date();
+  await billing.configureBilling(driver.id, { enabled: true, cycleDays: 30 }, t0);
+  const t1 = new Date(t0.getTime() + 30 * DAY + 1000);
+  await billing.runBillingSweep({ now: t1 });
+  const state = (await fresh(driver.id)).commissionBilling;
+  assert.equal(state.graceEndsAt, null);
+  assert.equal(new Date(state.cycleStartedAt).getTime(), t1.getTime());
+  assert.equal(await Notification.countDocuments({ userId: driver.id }), 0);
+});
+
+async function frozenDriverWithDue(commission) {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const t0 = new Date(Date.now() - 20 * DAY);
+  await commissionOrder(customer, driver, commission, new Date(t0 - DAY));
+  await billing.configureBilling(driver.id, { enabled: true, cycleDays: 10 }, t0);
+  await billing.runBillingSweep({ now: new Date(t0.getTime() + 10 * DAY + 1000) });
+  await billing.runBillingSweep({ now: new Date(t0.getTime() + 14 * DAY) });
+  assert.ok((await fresh(driver.id)).commissionBilling.frozenAt);
+  return { customer, driver };
+}
+
+test('a frozen driver cannot become available, see or offer on orders', async () => {
+  const { customer, driver } = await frozenDriverWithDue(3);
+
+  const toggle = await driver.as(request(app).put('/api/provider/availability'))
+    .send({ available: true }).expect(403);
+  assert.equal(toggle.body.code, 'COMMISSION_FROZEN');
+
+  // Even if an admin marks them available, orders stay out of reach.
+  await User.updateOne({ _id: driver.id }, { $set: { isAvailable: true } });
+  const order = await Order.create({
+    customerId: customer.id,
+    type: 'product',
+    description: 'Milk',
+    phone: '0590000012',
+    location: 'Main street',
+    area: AREA,
+    governorate: GOVERNORATE,
+    status: 'pending',
+  });
+  const pending = await driver.as(request(app).get('/api/provider/pending-orders')).expect(200);
+  assert.deepEqual(pending.body, []);
+  await assert.rejects(
+    lifecycle.submitOffer({ orderId: order._id, providerId: driver.id, price: 20, estimatedTime: 15 }),
+    (err) => err.code === 'COMMISSION_FROZEN',
+  );
+  const offer = await driver.as(request(app).post('/api/offers'))
+    .send({ orderId: order._id.toString(), price: 20, estimatedTime: 15 }).expect(409);
+  assert.equal(offer.body.code, 'COMMISSION_FROZEN');
+});
+
+test('the dashboard finds the driver by ID and generates a code for them only', async () => {
+  const { driver } = await frozenDriverWithDue(5);
+  const other = await account('provider');
+
+  const found = await request(app).get('/admin/payment-confirmation/driver')
+    .query({ id: driver.publicId }).expect(200);
+  assert.equal(found.body.driver.publicId, driver.publicId);
+  assert.equal(found.body.driver.commissionDue, 5);
+  assert.equal(found.body.driver.billing.stage, 'frozen');
+  assert.equal(found.body.driver.activeCode, null);
+
+  const missing = await request(app).get('/admin/payment-confirmation/driver')
+    .query({ id: '99999999' }).expect(200);
+  assert.match(missing.body.error, /لم يتم العثور/);
+
+  const generated = await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200);
+  assert.match(generated.body.code, /^\d{8}$/);
+  assert.equal(generated.body.amount, 5);
+  assert.equal(new Date(generated.body.expiresAt) - Date.now() > 23 * 60 * 60 * 1000, true);
+  // Only a hash is stored.
+  const stored = await PaymentCode.findOne({ driverId: driver.id }).lean();
+  assert.notEqual(stored.codeHash, generated.body.code);
+  assert.equal(stored.codeHash.includes(generated.body.code), false);
+
+  const shown = await request(app).get('/admin/payment-confirmation/driver')
+    .query({ id: driver.publicId }).expect(200);
+  assert.equal(shown.body.driver.activeCode.amount, 5);
+
+  // Another driver cannot use it.
+  const stolen = await other.as(request(app).post('/api/provider/commission/confirm-code'))
+    .send({ code: generated.body.code }).expect(400);
+  assert.equal(stolen.body.code, 'CODE_INVALID');
+
+  // A driver with nothing due gets no code.
+  const none = await request(app).post(`/admin/payment-confirmation/${other.id}/code`).expect(409);
+  assert.match(none.body.error, /لا توجد مستحقات/);
+});
+
+test('the right code settles the dues of its time, unfreezes and starts a new cycle', async () => {
+  const { customer, driver } = await frozenDriverWithDue(5);
+  const generated = await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200);
+
+  // Commission accepted after the code was generated stays due.
+  await commissionOrder(customer, driver, 2, new Date(Date.now() + 1000));
+
+  const bad = await driver.as(request(app).post('/api/provider/commission/confirm-code'))
+    .send({ code: '1234567' }).expect(400);
+  assert.equal(bad.body.code, 'CODE_FORMAT');
+
+  const ok = await driver.as(request(app).post('/api/provider/commission/confirm-code'))
+    .send({ code: generated.body.code }).expect(200);
+  assert.equal(ok.body.success, true);
+  assert.equal(ok.body.amount, 5);
+  assert.equal(ok.body.remaining, 2);
+  assert.equal(ok.body.unfrozen, true);
+  assert.equal(ok.body.billing.stage, 'cycle');
+
+  const user = await fresh(driver.id);
+  assert.equal(user.commissionBilling.frozenAt, null);
+  assert.equal(user.commissionBilling.graceEndsAt, null);
+  assert.equal(user.isAvailable, true);
+  assert.equal(new Date(user.commissionBilling.cycleEndsAt) - new Date(user.commissionBilling.cycleStartedAt), 10 * DAY);
+  const payment = await CommissionPayment.findOne({ driverId: driver.id }).lean();
+  assert.equal(payment.amount, 5);
+  assert.equal(payment.method, 'driver_code');
+  assert.ok(await Notification.findOne({ userId: driver.id, type: 'commission_confirmed' }));
+
+  // Once only.
+  const again = await driver.as(request(app).post('/api/provider/commission/confirm-code'))
+    .send({ code: generated.body.code }).expect(400);
+  assert.equal(again.body.code, 'CODE_INVALID');
+
+  // The payment can be undone from the commissions page like any other.
+  const record = await PaymentCode.findOne({ driverId: driver.id }).lean();
+  assert.ok(record.usedAt);
+  assert.equal(record.paidAmount, 5);
+  const undo = await request(app).post(`/admin/commissions/undo/${record.actionId}`).expect(200);
+  assert.equal(undo.body.amount, 5);
+});
+
+test('a new code replaces the old one; expired codes are refused', async () => {
+  const { driver } = await frozenDriverWithDue(4);
+  const firstCode = (await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200)).body.code;
+  const secondCode = (await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200)).body.code;
+  if (firstCode !== secondCode) {
+    const old = await driver.as(request(app).post('/api/provider/commission/confirm-code'))
+      .send({ code: firstCode }).expect(400);
+    assert.equal(old.body.code, 'CODE_INVALID');
+  }
+
+  await PaymentCode.updateMany({ driverId: driver.id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+  const expired = await driver.as(request(app).post('/api/provider/commission/confirm-code'))
+    .send({ code: secondCode }).expect(410);
+  assert.equal(expired.body.code, 'CODE_EXPIRED');
+  assert.ok((await fresh(driver.id)).commissionBilling.frozenAt);
+});
+
+test('five wrong codes lock the box for an hour', async () => {
+  const { driver } = await frozenDriverWithDue(4);
+  const { code } = (await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200)).body;
+  const wrong = code === '00000000' ? '00000001' : '00000000';
+
+  for (let i = 1; i <= 4; i += 1) {
+    const res = await driver.as(request(app).post('/api/provider/commission/confirm-code'))
+      .send({ code: wrong }).expect(400);
+    assert.equal(res.body.attemptsLeft, 5 - i);
+  }
+  const locked = await driver.as(request(app).post('/api/provider/commission/confirm-code'))
+    .send({ code: wrong }).expect(429);
+  assert.equal(locked.body.code, 'CODE_LOCKED');
+  // Even the right code waits for the lock to end.
+  await driver.as(request(app).post('/api/provider/commission/confirm-code'))
+    .send({ code }).expect(429);
+  const stats = await driver.as(request(app).get('/api/provider/stats')).expect(200);
+  assert.ok(stats.body.commissionBilling.codeLockedUntil);
+});
+
+test('"paid" from the dashboard also unfreezes, restarts the cycle and cancels codes', async () => {
+  const { driver } = await frozenDriverWithDue(6);
+  const { code } = (await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200)).body;
+
+  await request(app).put(`/admin/commissions/pay/${driver.id}`).expect(200);
+  const user = await fresh(driver.id);
+  assert.equal(user.commissionBilling.frozenAt, null);
+  assert.equal(user.isAvailable, true);
+  assert.ok(new Date(user.commissionBilling.cycleEndsAt) > new Date());
+  assert.ok((await PaymentCode.findOne({ driverId: driver.id }).lean()).cancelledAt);
+
+  const late = await driver.as(request(app).post('/api/provider/commission/confirm-code'))
+    .send({ code }).expect(400);
+  assert.equal(late.body.code, 'CODE_INVALID');
+});
+
+test('turning collection off lifts a freeze', async () => {
+  const { driver } = await frozenDriverWithDue(2);
+  await request(app).put(`/admin/drivers/${driver.id}/commission-billing`)
+    .send({ enabled: false, cycleDays: 10 }).expect(200);
+  const user = await fresh(driver.id);
+  assert.equal(user.commissionBilling.frozenAt, null);
+  assert.equal(user.isAvailable, true);
+});
+
+test('billing changes reload the driver\'s home', () => {
+  const { appEvents } = planLiveEffects({
+    ns: { coll: 'users' },
+    operationType: 'update',
+    documentKey: { _id: 'abc' },
+    updateDescription: { updatedFields: { 'commissionBilling.frozenAt': new Date() } },
+  });
+  assert.ok(appEvents.some((e) => e.room === 'user:abc' && e.event === 'earnings_changed'));
+});

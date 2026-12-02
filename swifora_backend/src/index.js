@@ -66,6 +66,8 @@ const adminPushRoutes = require('./routes/adminPush');
 const adminApiRoutes = require('./routes/adminApi');
 const legalRoutes = require('./routes/legal');
 const adminAdRoutes = require('./routes/adminAds');
+const adminPaymentConfirmationRoutes = require('./routes/adminPaymentConfirmation');
+const { startBillingSweep } = require('./services/commissionBilling');
 
 const app = express();
 // Gzip/deflate responses (dashboard JS/CSS/HTML and JSON): several times
@@ -309,6 +311,11 @@ async function connectMongo() {
   // Drivers in other governorates: wake their apps for a location every 10
   // minutes, also when closed.
   startLocationRefreshSchedule(() => mongoose.connection.readyState === 1);
+  // Periodic commission collection: notices, grace deadlines and freezes.
+  startBillingSweep({
+    getIo: () => app.get('io') || null,
+    isConnected: () => mongoose.connection.readyState === 1,
+  });
 
   try {
     await ensureMongoIndexes();
@@ -584,6 +591,7 @@ app.use('/admin/drivers', requireAdminSession, adminCsrfProtection, adminDriverR
 app.use('/admin/users', requireAdminSession, adminCsrfProtection, adminUserRoutes);
 app.use('/admin/reports', requireAdminSession, adminCsrfProtection, adminReportRoutes);
 app.use('/admin/commissions', requireAdminSession, adminCsrfProtection, adminCommissionRoutes);
+app.use('/admin/payment-confirmation', requireAdminSession, adminCsrfProtection, adminPaymentConfirmationRoutes);
 app.use('/admin/areas', requireAdminSession, adminCsrfProtection, adminAreaRoutes);
 app.use('/admin/broadcast', requireAdminSession, adminCsrfProtection, adminBroadcastRoutes);
 app.use('/admin/chat', requireAdminSession, adminCsrfProtection, adminChatRoutes);

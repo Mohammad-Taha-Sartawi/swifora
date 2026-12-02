@@ -20,6 +20,9 @@ class ProviderStats {
   /// Dashboard setting: show the "commission due" card on the home screen.
   final bool showCommissionCard;
 
+  /// Periodic commission collection set for this driver from the dashboard.
+  final CommissionBilling commissionBilling;
+
   ProviderStats({
     required this.dailyEarnings,
     required this.monthlyEarnings,
@@ -39,6 +42,7 @@ class ProviderStats {
     this.offerCooldownUntil,
     this.isAvailable = true,
     this.showCommissionCard = true,
+    this.commissionBilling = const CommissionBilling(),
   });
 
   factory ProviderStats.fromJson(Map<String, dynamic> json) {
@@ -62,6 +66,85 @@ class ProviderStats {
       isAvailable: json['isAvailable'] != false,
       // Older servers do not send it: keep showing the card.
       showCommissionCard: json['showCommissionCard'] != false,
+      commissionBilling: CommissionBilling.fromJson(json['commissionBilling']),
+    );
+  }
+}
+
+/// Where the driver stands in the periodic commission collection.
+enum CommissionBillingStage {
+  /// Collection is not turned on for this driver.
+  off,
+
+  /// Counting down to the end of the current cycle.
+  cycle,
+
+  /// The cycle ended with commission due: pay before [CommissionBilling.graceEndsAt].
+  grace,
+
+  /// Not paid in time: no availability, offers or new orders until the
+  /// payment is confirmed with a code.
+  frozen,
+}
+
+class CommissionBilling {
+  final bool enabled;
+  final CommissionBillingStage stage;
+  final int cycleDays;
+  final int graceDays;
+  final DateTime? cycleEndsAt;
+  final DateTime? graceEndsAt;
+  final DateTime? frozenAt;
+
+  /// Set while the payment code box is locked after too many wrong codes.
+  final DateTime? codeLockedUntil;
+
+  const CommissionBilling({
+    this.enabled = false,
+    this.stage = CommissionBillingStage.off,
+    this.cycleDays = 30,
+    this.graceDays = 3,
+    this.cycleEndsAt,
+    this.graceEndsAt,
+    this.frozenAt,
+    this.codeLockedUntil,
+  });
+
+  bool get isFrozen => stage == CommissionBillingStage.frozen;
+  bool get isInGrace => stage == CommissionBillingStage.grace;
+
+  /// The driver must act now: pay before the deadline, or pay to unfreeze.
+  bool get needsAttention => isFrozen || isInGrace;
+
+  static DateTime? _date(Object? value) =>
+      value == null ? null : DateTime.tryParse(value.toString())?.toLocal();
+
+  static CommissionBillingStage _stage(Object? value) {
+    switch (value) {
+      case 'cycle':
+        return CommissionBillingStage.cycle;
+      case 'grace':
+        return CommissionBillingStage.grace;
+      case 'frozen':
+        return CommissionBillingStage.frozen;
+      default:
+        return CommissionBillingStage.off;
+    }
+  }
+
+  /// Older servers do not send it: collection is then off.
+  factory CommissionBilling.fromJson(Object? raw) {
+    if (raw is! Map) return const CommissionBilling();
+    final json = Map<String, dynamic>.from(raw);
+    return CommissionBilling(
+      enabled: json['enabled'] == true,
+      stage: _stage(json['stage']),
+      cycleDays: (json['cycleDays'] as num?)?.toInt() ?? 30,
+      graceDays: (json['graceDays'] as num?)?.toInt() ?? 3,
+      cycleEndsAt: _date(json['cycleEndsAt']),
+      graceEndsAt: _date(json['graceEndsAt']),
+      frozenAt: _date(json['frozenAt']),
+      codeLockedUntil: _date(json['codeLockedUntil']),
     );
   }
 }

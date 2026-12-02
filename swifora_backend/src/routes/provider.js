@@ -20,6 +20,12 @@ const {
 } = require('../services/orderVisibility');
 
 const { getDriverDisplaySettings } = require('../services/commissionSettings');
+const {
+  billingState,
+  isCommissionFrozen,
+  confirmPaymentCode,
+} = require('../services/commissionBilling');
+const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['orderId']);
 router.use(auth, requireRole('provider'));
@@ -32,6 +38,20 @@ router.put('/availability', async (req, res) => {
       return res.status(400).json({
         error: 'available must be a boolean',
       });
+    }
+
+    // Frozen for unpaid commission: cannot become available until the
+    // payment is confirmed.
+    if (available) {
+      const current = await User.findById(req.userId)
+        .select('commissionBilling.frozenAt')
+        .lean();
+      if (isCommissionFrozen(current)) {
+        return res.status(403).json({
+          error: 'تم تجميد الخدمة لعدم دفع عمولة المنصة المستحقة. أكّد الدفع من شاشة «ادفع الآن».',
+          code: 'COMMISSION_FROZEN',
+        });
+      }
     }
 
     const provider = await User.findOneAndUpdate(
@@ -54,6 +74,26 @@ router.put('/availability', async (req, res) => {
       success: true,
       isAvailable: provider.isAvailable !== false,
     });
+  } catch (err) {
+    sendInternalServerError(res);
+  }
+});
+
+// The driver confirms a commission payment with the 8-digit code the
+// sales team gave them (generated for this driver from the dashboard).
+router.post('/commission/confirm-code', paymentCodeIpLimiter, async (req, res) => {
+  try {
+    const result = await confirmPaymentCode({
+      driverId: req.userId,
+      code: req.body?.code,
+      io: req.app.get('io'),
+    });
+    if (!result.ok) {
+      const { ok, status, ...body } = result;
+      return res.status(status).json(body);
+    }
+    const { ok, status, ...body } = result;
+    return res.json({ success: true, ...body });
   } catch (err) {
     sendInternalServerError(res);
   }
@@ -239,6 +279,8 @@ router.get('/stats', async (req, res) => {
       isAvailable: user.isAvailable !== false,
       // Dashboard setting: show the "commission due" card in the app.
       showCommissionCard: (await getDriverDisplaySettings()).showCommissionCard,
+      // Periodic collection: notice, grace deadline and freeze.
+      commissionBilling: billingState(user, now),
     });
   } catch (err) {
     console.error('Stats error:', err.message);
@@ -254,7 +296,7 @@ router.get('/pending-orders', async (req, res) => {
       return res.json([]);
     }
 
-    if (user.isAvailable === false) {
+    if (user.isAvailable === false || isCommissionFrozen(user)) {
       return res.json([]);
     }
 

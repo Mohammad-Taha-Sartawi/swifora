@@ -186,6 +186,16 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .driver-inline-editor label { font-size: 13px; font-weight: 700; color: var(--text-label); }
 .driver-inline-editor input:not([type="checkbox"]), .driver-inline-editor select { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font-size: 14px; outline: none; }
 .driver-inline-editor input:focus, .driver-inline-editor select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent); }
+.driver-inline-editor .form-group[hidden] { display: none; }
+.driver-inline-editor .billing-settings small { line-height: 1.7; }
+
+/* Payment confirmation page: the 8-digit code for one driver. */
+.payment-driver-title { color: var(--primary-text); margin-bottom: 15px; }
+.payment-code-hint { color: var(--text-muted); font-size: 13px; line-height: 1.7; margin: 10px 2px 14px; }
+.payment-code-box { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 18px 0 6px; padding: 18px 16px; border: 2px dashed var(--primary); border-radius: 14px; background: var(--bg-sunken); text-align: center; }
+.payment-code-label { font-size: 13px; font-weight: 700; color: var(--text-label); }
+.payment-code-value { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: clamp(28px, 8vw, 40px); font-weight: 800; letter-spacing: 0.18em; color: var(--primary-text); user-select: all; }
+.payment-code-meta { font-size: 13px; color: var(--text-muted); }
 .driver-inline-editor .checkbox-line { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text-label); }
 .driver-inline-editor .checkbox-line input { width: auto; }
 .driver-inline-editor .service-checkboxes { display: flex; flex-wrap: wrap; gap: 14px; padding: 8px 0; }
