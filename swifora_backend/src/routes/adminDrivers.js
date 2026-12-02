@@ -67,6 +67,7 @@ const {
   isValidMobileEmail,
 } = require('../security/mobileEmail');
 const { findAccounts, accountSummary } = require('../services/accountSearch');
+const { billingState, configureBilling } = require('../services/commissionBilling');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
 
@@ -100,6 +101,20 @@ router.put('/:id/availability', async (req, res) => {
       success: true,
       isAvailable: driver.isAvailable !== false,
     });
+  } catch (err) {
+    sendInternalServerFailure(res);
+  }
+});
+
+// Periodic commission collection: { enabled, cycleDays }.
+router.put('/:id/commission-billing', async (req, res) => {
+  try {
+    const result = await configureBilling(req.params.id, {
+      enabled: req.body?.enabled === true,
+      cycleDays: req.body?.cycleDays,
+    });
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    res.json({ success: true, billing: result.billing });
   } catch (err) {
     sendInternalServerFailure(res);
   }
@@ -329,6 +344,8 @@ router.get('/search', async (req, res) => {
       profileStatus: await profileReportStatus(match),
       // The latest "paid"/"reset" that can be undone.
       lastCommissionAction: actionSummary(await latestUndoableAction(match._id)),
+      // Periodic commission collection (cycle, grace, freeze).
+      commissionBilling: billingState(match),
       financial: {
         paymentStatus,
         payments: commissionPayments.map((payment) => ({

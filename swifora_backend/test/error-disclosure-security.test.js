@@ -22,7 +22,8 @@ const protectedFiles = new Map([
   ['src/routes/offers.js', 6],
   ['src/routes/orders.js', 9],
   // +1: the driver withdraws a price offer.
-  ['src/routes/provider.js', 8],
+  // +1: the driver confirms a commission payment with a code.
+  ['src/routes/provider.js', 9],
   ['src/routes/reports.js', 2],
   // +3: the account deletion request (status, send, withdraw).
   // +2: drivers in other governorates (opt-in, the customer's counts).
@@ -106,7 +107,7 @@ test('all STARS-009A HTTP 500 sites use the safe helper', () => {
     total += calls.length;
   }
 
-  assert.equal(total, 74);
+  assert.equal(total, 75);
 });
 
 test('controlled non-500 application errors remain intact', () => {
@@ -289,7 +290,13 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
     [
       'src/routes/adminDrivers.js',
       // +1: clear reports from the driver's profile.
-      { error: 8, failure: 9 },
+      // +1: periodic commission collection on/off and cycle length.
+      { error: 8, failure: 10 },
+    ],
+    [
+      'src/routes/adminPaymentConfirmation.js',
+      // Find a driver by ID, generate their payment confirmation code.
+      { error: 0, failure: 2 },
     ],
     [
       'src/routes/adminOrders.js',
@@ -348,10 +355,10 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   }
 
   assert.equal(errorTotal, 29);
-  assert.equal(failureTotal, 27);
+  assert.equal(failureTotal, 30);
   assert.equal(
     errorTotal + failureTotal,
-    56,
+    59,
   );
 });
 

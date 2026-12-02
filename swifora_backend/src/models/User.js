@@ -85,6 +85,25 @@ const userSchema = new mongoose.Schema({
   commissionPaidAt: { type: Date, default: null },
   commissionResetAt: { type: Date, default: null },
   commissionAdjustment: { type: Number, default: 0 },
+  // Periodic commission collection, set per driver from the dashboard
+  // (services/commissionBilling.js). When a cycle ends with commission due,
+  // the driver has a grace period to pay; after it the service is frozen
+  // (no availability, offers or new orders) until the payment is confirmed
+  // with a code generated for this driver.
+  commissionBilling: {
+    enabled: { type: Boolean, default: false },
+    cycleDays: { type: Number, default: 30, min: 1, max: 365 },
+    cycleStartedAt: { type: Date, default: null },
+    cycleEndsAt: { type: Date, default: null },
+    graceEndsAt: { type: Date, default: null },
+    frozenAt: { type: Date, default: null },
+    lastReminderAt: { type: Date, default: null },
+    // Whether the driver was available when frozen (restored on unfreeze).
+    availableAtFreeze: { type: Boolean, default: false },
+    // Wrong payment codes in a row; the code box locks after too many.
+    codeFailures: { type: Number, default: 0 },
+    codeLockedUntil: { type: Date, default: null },
+  },
   blockedUntil: { type: Date, default: null },
   offerCooldownUntil: { type: Date, default: null },
   offerSequence: { type: Number, default: 0 },

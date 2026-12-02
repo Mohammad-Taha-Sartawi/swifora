@@ -1,0 +1,608 @@
+// Periodic commission collection per driver, and the payment codes that
+// confirm a payment from the app.
+//
+// - From the dashboard each driver can have collection turned on, with its
+//   own cycle (10 days, a month, 6 months...).
+// - When a cycle ends with commission due, the driver gets a notice: pay
+//   within GRACE_DAYS (calendar days) or the service is frozen.
+// - After the grace period an unpaid driver is frozen: they can still open
+//   the app and confirm the payment, but cannot become available, receive
+//   new orders or send offers. Orders already accepted can be finished.
+// - The payment is confirmed with an 8-digit code generated from the
+//   dashboard for that driver only. It settles the commission due when it
+//   was generated, unfreezes the driver and starts a new cycle.
+// - A payment or reset recorded from the dashboard does the same.
+const crypto = require('crypto');
+const mongoose = require('mongoose');
+const User = require('../models/User');
+const Order = require('../models/Order');
+const PaymentCode = require('../models/PaymentCode');
+const CommissionPayment = require('../models/CommissionPayment');
+const { splitCommission, commissionCutoff } = require('./commissionLedger');
+const { snapshot, recordAction } = require('./commissionActions');
+const { createUserNotification } = require('./mobileNotifications');
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const GRACE_DAYS = 3;
+const DEFAULT_CYCLE_DAYS = 30;
+const MIN_CYCLE_DAYS = 1;
+const MAX_CYCLE_DAYS = 365;
+const CODE_LENGTH = 8;
+const CODE_TTL_MS = DAY_MS;
+const MAX_CODE_FAILURES = 5;
+const CODE_LOCK_MS = 60 * 60 * 1000;
+const REMINDER_INTERVAL_MS = DAY_MS;
+const SWEEP_INTERVAL_MS = 10 * 60 * 1000;
+
+const COMMISSION_ORDER_STATUSES = ['accepted', 'fulfilling', 'completed'];
+
+function round2(value) {
+  return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+/** A whole number of days in range, or null. */
+function normalizeCycleDays(value) {
+  const days = Number(value);
+  if (!Number.isInteger(days) || days < MIN_CYCLE_DAYS || days > MAX_CYCLE_DAYS) {
+    return null;
+  }
+  return days;
+}
+
+function addDays(date, days) {
+  return new Date(new Date(date).getTime() + days * DAY_MS);
+}
+
+function isCommissionFrozen(user) {
+  return Boolean(user?.commissionBilling?.frozenAt);
+}
+
+/**
+ * Where the driver stands: 'off', 'cycle' (counting down), 'grace' (must
+ * pay before graceEndsAt) or 'frozen'.
+ */
+function billingStage(user) {
+  const billing = user?.commissionBilling || {};
+  if (billing.frozenAt) return 'frozen';
+  if (!billing.enabled) return 'off';
+  if (billing.graceEndsAt) return 'grace';
+  return 'cycle';
+}
+
+/** The shape the app and the dashboard read. */
+function billingState(user, now = new Date()) {
+  const billing = user?.commissionBilling || {};
+  const lockedUntil =
+    billing.codeLockedUntil && new Date(billing.codeLockedUntil) > now
+      ? billing.codeLockedUntil
+      : null;
+  return {
+    enabled: billing.enabled === true,
+    stage: billingStage(user),
+    cycleDays: normalizeCycleDays(billing.cycleDays) || DEFAULT_CYCLE_DAYS,
+    cycleStartedAt: billing.cycleStartedAt || null,
+    cycleEndsAt: billing.cycleEndsAt || null,
+    graceEndsAt: billing.graceEndsAt || null,
+    graceDays: GRACE_DAYS,
+    frozen: Boolean(billing.frozenAt),
+    frozenAt: billing.frozenAt || null,
+    codeLockedUntil: lockedUntil,
+  };
+}
+
+/** $set fields that start a new cycle now (or turn collection off). */
+function freshCycleFields(user, now = new Date()) {
+  const billing = user?.commissionBilling || {};
+  const days = normalizeCycleDays(billing.cycleDays) || DEFAULT_CYCLE_DAYS;
+  const enabled = billing.enabled === true;
+  return {
+    'commissionBilling.cycleStartedAt': enabled ? now : null,
+    'commissionBilling.cycleEndsAt': enabled ? addDays(now, days) : null,
+    'commissionBilling.graceEndsAt': null,
+    'commissionBilling.frozenAt': null,
+    'commissionBilling.lastReminderAt': null,
+  };
+}
+
+/** $set fields that lift a freeze: availability comes back as it was. */
+function unfreezeFields(user) {
+  const billing = user?.commissionBilling || {};
+  if (!billing.frozenAt) return {};
+  return billing.availableAtFreeze === true ? { isAvailable: true } : {};
+}
+
+async function commissionOrders(driverId) {
+  return Order.find({
+    providerId: driverId,
+    status: { $in: COMMISSION_ORDER_STATUSES },
+  })
+    .select('platformCommission acceptedAt completedAt createdAt')
+    .lean();
+}
+
+async function unpaidCommission(driver) {
+  const orders = await commissionOrders(driver._id);
+  return splitCommission(orders, driver).unpaid;
+}
+
+/** Cancels the driver's codes that are not used yet. */
+async function cancelActiveCodes(driverId, now = new Date()) {
+  if (!mongoose.isValidObjectId(driverId)) return 0;
+  const result = await PaymentCode.updateMany(
+    { driverId, usedAt: null, cancelledAt: null },
+    { $set: { cancelledAt: now } },
+  );
+  return result.modifiedCount || 0;
+}
+
+/**
+ * After a payment or reset recorded from the dashboard: the driver owes
+ * nothing up to now, so a new cycle starts, a freeze is lifted and codes
+ * not used yet are cancelled.
+ */
+async function settleBilling(driverId, now = new Date()) {
+  const driver = await User.findById(driverId)
+    .select('commissionBilling isAvailable')
+    .lean();
+  if (!driver) return;
+  await cancelActiveCodes(driverId, now);
+  await User.updateOne(
+    { _id: driverId },
+    { $set: { ...freshCycleFields(driver, now), ...unfreezeFields(driver) } },
+  );
+}
+
+/**
+ * Turns collection on or off for one driver, or changes the cycle.
+ * Turning it on starts a cycle now; changing the length keeps the start
+ * date; turning it off lifts any notice or freeze.
+ */
+async function configureBilling(driverId, { enabled, cycleDays }, now = new Date()) {
+  const driver = await User.findOne({ _id: driverId, role: 'provider' })
+    .select('commissionBilling isAvailable')
+    .lean();
+  if (!driver) return { ok: false, status: 404, error: 'السائق غير موجود' };
+
+  const days = normalizeCycleDays(cycleDays);
+  if (days === null) {
+    return {
+      ok: false,
+      status: 400,
+      error: `مدة التحصيل يجب أن تكون عدداً صحيحاً من الأيام بين ${MIN_CYCLE_DAYS} و ${MAX_CYCLE_DAYS}.`,
+    };
+  }
+
+  const billing = driver.commissionBilling || {};
+  const wasEnabled = billing.enabled === true;
+  const turnOn = enabled === true;
+  const set = { 'commissionBilling.enabled': turnOn, 'commissionBilling.cycleDays': days };
+
+  if (turnOn && !wasEnabled) {
+    Object.assign(set, freshCycleFields({ commissionBilling: { enabled: true, cycleDays: days } }, now));
+  } else if (turnOn) {
+    const start = billing.cycleStartedAt || now;
+    set['commissionBilling.cycleStartedAt'] = start;
+    set['commissionBilling.cycleEndsAt'] = addDays(start, days);
+  } else {
+    Object.assign(set, freshCycleFields({ commissionBilling: { enabled: false } }, now));
+    Object.assign(set, unfreezeFields(driver));
+  }
+
+  const updated = await User.findByIdAndUpdate(driverId, { $set: set }, { new: true })
+    .select('commissionBilling')
+    .lean();
+  return { ok: true, billing: billingState(updated, now) };
+}
+
+function codeSecret() {
+  // Required at startup (config.js), so it is always set here.
+  const { loadSecurityConfig } = require('../config');
+  return loadSecurityConfig().jwtSecret;
+}
+
+function hashCode(driverId, code) {
+  return crypto
+    .createHmac('sha256', codeSecret())
+    .update(`payment-code:${driverId}:${code}`)
+    .digest('hex');
+}
+
+function sameHash(a, b) {
+  const left = Buffer.from(String(a), 'hex');
+  const right = Buffer.from(String(b), 'hex');
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+
+function newCode() {
+  return String(crypto.randomInt(0, 10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0');
+}
+
+/**
+ * Generates a payment code for one driver (dashboard). Older codes of the
+ * driver stop working. Returns the code itself once; only its hash is kept.
+ */
+async function generatePaymentCode(driverId, { adminId = null, now = new Date() } = {}) {
+  const driver = await User.findOne({
+    _id: driverId,
+    role: 'provider',
+    deleted: { $ne: true },
+  })
+    .select('commissionPaid commissionPaidAt commissionAdjustment commissionBilling')
+    .lean();
+  if (!driver) return { ok: false, status: 404, error: 'السائق غير موجود' };
+
+  const amount = await unpaidCommission(driver);
+  if (amount <= 0) {
+    return { ok: false, status: 409, error: 'لا توجد مستحقات على هذا السائق حالياً.' };
+  }
+
+  await cancelActiveCodes(driver._id, now);
+  const code = newCode();
+  const record = await PaymentCode.create({
+    driverId: driver._id,
+    codeHash: hashCode(driver._id.toString(), code),
+    amount,
+    cutoffAt: now,
+    expiresAt: new Date(now.getTime() + CODE_TTL_MS),
+    createdBy: mongoose.isValidObjectId(adminId) ? adminId : null,
+    createdAt: now,
+  });
+  return { ok: true, code, amount, expiresAt: record.expiresAt };
+}
+
+/** The driver's code that can still be used, without the code itself. */
+async function activeCodeSummary(driverId, now = new Date()) {
+  const active = await PaymentCode.findOne({
+    driverId,
+    usedAt: null,
+    cancelledAt: null,
+    expiresAt: { $gt: now },
+  })
+    .sort({ createdAt: -1 })
+    .lean();
+  if (!active) return null;
+  return { amount: active.amount, createdAt: active.createdAt, expiresAt: active.expiresAt };
+}
+
+/** The driver's latest codes, for the dashboard's record. */
+async function recentCodes(driverId, limit = 5) {
+  const rows = await PaymentCode.find({ driverId })
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .lean();
+  return rows.map((row) => ({
+    amount: row.amount,
+    createdAt: row.createdAt,
+    expiresAt: row.expiresAt,
+    usedAt: row.usedAt,
+    cancelledAt: row.cancelledAt,
+    paidAmount: row.paidAmount || 0,
+  }));
+}
+
+function failure(status, code, error, extra = {}) {
+  return { ok: false, status, code, error, ...extra };
+}
+
+/**
+ * The driver enters a payment code in the app. On a match it settles the
+ * commission due when the code was generated, lifts a freeze and starts a
+ * new cycle. Wrong codes count; too many lock the box for an hour.
+ */
+async function confirmPaymentCode({ driverId, code, io = null, now = new Date() }) {
+  const value = typeof code === 'string' ? code.trim() : '';
+  if (!new RegExp(`^\\d{${CODE_LENGTH}}$`).test(value)) {
+    return failure(400, 'CODE_FORMAT', 'أدخل رمز التأكيد المكوّن من 8 أرقام.');
+  }
+
+  const driver = await User.findOne({
+    _id: driverId,
+    role: 'provider',
+    deleted: { $ne: true },
+  });
+  if (!driver) return failure(404, 'NOT_FOUND', 'الحساب غير موجود.');
+
+  const billing = driver.commissionBilling || {};
+  if (billing.codeLockedUntil && billing.codeLockedUntil > now) {
+    return failure(
+      429,
+      'CODE_LOCKED',
+      'تم إيقاف إدخال الرمز مؤقتاً بسبب محاولات خاطئة متكررة. حاول بعد ساعة أو تواصل مع الدعم.',
+      { lockedUntil: billing.codeLockedUntil },
+    );
+  }
+
+  const active = await PaymentCode.findOne({
+    driverId: driver._id,
+    usedAt: null,
+    cancelledAt: null,
+  }).sort({ createdAt: -1 });
+  const matches = Boolean(active) && sameHash(hashCode(driver._id.toString(), value), active.codeHash);
+
+  if (!matches) {
+    const failures = (Number(billing.codeFailures) || 0) + 1;
+    const lock = failures >= MAX_CODE_FAILURES;
+    await User.updateOne(
+      { _id: driver._id },
+      {
+        $set: {
+          'commissionBilling.codeFailures': lock ? 0 : failures,
+          'commissionBilling.codeLockedUntil': lock ? new Date(now.getTime() + CODE_LOCK_MS) : null,
+        },
+      },
+    );
+    if (lock) {
+      return failure(
+        429,
+        'CODE_LOCKED',
+        'تم إيقاف إدخال الرمز مؤقتاً بسبب محاولات خاطئة متكررة. حاول بعد ساعة أو تواصل مع الدعم.',
+        { lockedUntil: new Date(now.getTime() + CODE_LOCK_MS) },
+      );
+    }
+    return failure(400, 'CODE_INVALID', 'رمز التأكيد غير صحيح.', {
+      attemptsLeft: MAX_CODE_FAILURES - failures,
+    });
+  }
+
+  if (active.expiresAt <= now) {
+    return failure(410, 'CODE_EXPIRED', 'انتهت صلاحية رمز التأكيد. اطلب رمزاً جديداً من فريق المبيعات.');
+  }
+
+  // Claim it first, so the same code cannot be used twice.
+  const claimed = await PaymentCode.findOneAndUpdate(
+    { _id: active._id, usedAt: null, cancelledAt: null },
+    { $set: { usedAt: now } },
+    { new: true },
+  );
+  if (!claimed) {
+    return failure(409, 'CODE_USED', 'تم استخدام رمز التأكيد هذا مسبقاً.');
+  }
+
+  const orders = await commissionOrders(driver._id);
+  const before = splitCommission(orders, driver).unpaid;
+  const previous = snapshot(driver);
+  let paid = 0;
+  let actionId = null;
+
+  // A payment recorded from the dashboard after the code was generated
+  // already covers it; then the code only lifts the freeze.
+  if (commissionCutoff(driver) < claimed.cutoffAt) {
+    driver.commissionPaid = true;
+    driver.commissionPaidAt = claimed.cutoffAt;
+    driver.commissionResetAt = null;
+    driver.commissionAdjustment = 0;
+    paid = round2(before - splitCommission(orders, driver).unpaid);
+  }
+
+  const wasFrozen = Boolean(billing.frozenAt);
+  const fresh = freshCycleFields(driver, now);
+  driver.set('commissionBilling.cycleStartedAt', fresh['commissionBilling.cycleStartedAt']);
+  driver.set('commissionBilling.cycleEndsAt', fresh['commissionBilling.cycleEndsAt']);
+  driver.set('commissionBilling.graceEndsAt', null);
+  driver.set('commissionBilling.frozenAt', null);
+  driver.set('commissionBilling.lastReminderAt', null);
+  driver.set('commissionBilling.codeFailures', 0);
+  driver.set('commissionBilling.codeLockedUntil', null);
+  if (wasFrozen && billing.availableAtFreeze === true) driver.isAvailable = true;
+  await driver.save();
+
+  if (paid > 0) {
+    const payment = await CommissionPayment.create({
+      driverId: driver._id,
+      amount: paid,
+      method: 'driver_code',
+      note: 'تأكيد الدفع برمز من التطبيق',
+      paidAt: now,
+    });
+    const action = await recordAction({
+      driverId: driver._id,
+      type: 'payment',
+      at: now,
+      amount: paid,
+      previous,
+      paymentId: payment._id,
+      createdBy: claimed.createdBy,
+    });
+    actionId = action._id;
+  }
+  await PaymentCode.updateOne(
+    { _id: claimed._id },
+    { $set: { actionId, paidAmount: paid } },
+  );
+
+  await createUserNotification({
+    io,
+    userId: driver._id,
+    type: 'commission_confirmed',
+    title: 'تم تأكيد دفع المستحقات',
+    body: wasFrozen
+      ? 'تم تأكيد دفع عمولة المنصة وإعادة تفعيل حسابك. شكراً لك.'
+      : 'تم تأكيد دفع عمولة المنصة. شكراً لك.',
+    push: false,
+  }).catch(() => {});
+
+  const remaining = splitCommission(orders, driver).unpaid;
+  return {
+    ok: true,
+    status: 200,
+    amount: paid,
+    remaining,
+    unfrozen: wasFrozen,
+    billing: billingState(driver, now),
+  };
+}
+
+const deadlineFormat = new Intl.DateTimeFormat('ar-u-nu-latn', {
+  timeZone: 'Asia/Hebron',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
+function formatDeadline(date) {
+  try {
+    return deadlineFormat.format(new Date(date));
+  } catch (_) {
+    return new Date(date).toISOString().slice(0, 16).replace('T', ' ');
+  }
+}
+
+function dueNotice(amount, graceEndsAt) {
+  return {
+    type: 'commission_due',
+    title: 'عمولة المنصة مستحقة',
+    body: `عليك دفع عمولة المنصة المستحقة (${round2(amount)} شيكل) خلال ${GRACE_DAYS} أيام، قبل ${formatDeadline(graceEndsAt)}، وإلا سيتم تجميد الخدمة لديك.`,
+  };
+}
+
+function frozenNotice(amount) {
+  return {
+    type: 'commission_frozen',
+    title: 'تم تجميد الحساب',
+    body: `تم تجميد حسابك لعدم دفع عمولة المنصة المستحقة (${round2(amount)} شيكل). تواصل مع الدعم، وبعد الدفع أدخل رمز تأكيد الدفع من شاشة «ادفع الآن».`,
+  };
+}
+
+async function notify(io, driverId, notice, expireAt) {
+  await createUserNotification({
+    io,
+    userId: driverId,
+    ...notice,
+    pinned: true,
+    ...(expireAt ? { expireAt } : {}),
+  }).catch(() => {});
+}
+
+/**
+ * One pass over the drivers whose cycle ended, who are in a grace period or
+ * frozen. Safe to run often: every step is guarded on the state it read.
+ */
+async function runBillingSweep({ io = null, now = new Date() } = {}) {
+  const drivers = await User.find({
+    role: 'provider',
+    deleted: { $ne: true },
+    $or: [
+      { 'commissionBilling.enabled': true, 'commissionBilling.cycleEndsAt': { $lte: now } },
+      { 'commissionBilling.graceEndsAt': { $ne: null } },
+      { 'commissionBilling.frozenAt': { $ne: null } },
+    ],
+  })
+    .select('commissionPaid commissionPaidAt commissionAdjustment commissionBilling isAvailable')
+    .lean();
+
+  const summary = { checked: drivers.length, noticed: 0, reminded: 0, frozen: 0, cleared: 0 };
+
+  for (const driver of drivers) {
+    const billing = driver.commissionBilling || {};
+    const guard = {
+      _id: driver._id,
+      'commissionBilling.graceEndsAt': billing.graceEndsAt || null,
+      'commissionBilling.frozenAt': billing.frozenAt || null,
+    };
+    const unpaid = await unpaidCommission(driver);
+
+    // Turned off, or nothing due: start over (lifting any notice or freeze).
+    if (!billing.enabled || unpaid <= 0) {
+      const result = await User.updateOne(guard, {
+        $set: { ...freshCycleFields(driver, now), ...unfreezeFields(driver) },
+      });
+      if (result.modifiedCount && (billing.graceEndsAt || billing.frozenAt)) summary.cleared += 1;
+      continue;
+    }
+
+    if (billing.frozenAt) continue;
+
+    if (billing.graceEndsAt) {
+      if (new Date(billing.graceEndsAt) <= now) {
+        const result = await User.updateOne(guard, {
+          $set: {
+            'commissionBilling.frozenAt': now,
+            'commissionBilling.availableAtFreeze': driver.isAvailable !== false,
+            isAvailable: false,
+          },
+        });
+        if (result.modifiedCount) {
+          summary.frozen += 1;
+          await notify(io, driver._id, frozenNotice(unpaid));
+        }
+      } else if (
+        !billing.lastReminderAt
+        || now - new Date(billing.lastReminderAt) >= REMINDER_INTERVAL_MS
+      ) {
+        const result = await User.updateOne(guard, {
+          $set: { 'commissionBilling.lastReminderAt': now },
+        });
+        if (result.modifiedCount) {
+          summary.reminded += 1;
+          await notify(io, driver._id, dueNotice(unpaid, billing.graceEndsAt), new Date(billing.graceEndsAt));
+        }
+      }
+      continue;
+    }
+
+    // The cycle ended with commission due: the grace period starts.
+    const graceEndsAt = addDays(now, GRACE_DAYS);
+    const result = await User.updateOne(guard, {
+      $set: {
+        'commissionBilling.graceEndsAt': graceEndsAt,
+        'commissionBilling.lastReminderAt': now,
+      },
+    });
+    if (result.modifiedCount) {
+      summary.noticed += 1;
+      await notify(io, driver._id, dueNotice(unpaid, graceEndsAt), graceEndsAt);
+    }
+  }
+
+  return summary;
+}
+
+let sweepTimer = null;
+
+/** Runs the sweep now and every SWEEP_INTERVAL_MS while connected. */
+function startBillingSweep({ getIo = () => null, isConnected = () => true } = {}) {
+  if (sweepTimer) return sweepTimer;
+  const tick = async () => {
+    if (!isConnected()) return;
+    try {
+      await runBillingSweep({ io: getIo() });
+    } catch (err) {
+      console.error('Commission billing sweep failed:', String(err?.message || err).split('\n')[0]);
+    }
+  };
+  setTimeout(tick, 15 * 1000).unref?.();
+  sweepTimer = setInterval(tick, SWEEP_INTERVAL_MS);
+  sweepTimer.unref?.();
+  return sweepTimer;
+}
+
+module.exports = {
+  GRACE_DAYS,
+  DEFAULT_CYCLE_DAYS,
+  MIN_CYCLE_DAYS,
+  MAX_CYCLE_DAYS,
+  CODE_LENGTH,
+  CODE_TTL_MS,
+  MAX_CODE_FAILURES,
+  CODE_LOCK_MS,
+  normalizeCycleDays,
+  isCommissionFrozen,
+  billingStage,
+  billingState,
+  freshCycleFields,
+  unfreezeFields,
+  cancelActiveCodes,
+  settleBilling,
+  configureBilling,
+  generatePaymentCode,
+  activeCodeSummary,
+  recentCodes,
+  confirmPaymentCode,
+  runBillingSweep,
+  startBillingSweep,
+  hashCode,
+  dueNotice,
+  frozenNotice,
+};

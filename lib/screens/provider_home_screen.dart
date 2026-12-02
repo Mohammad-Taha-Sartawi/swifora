@@ -33,6 +33,7 @@ import '../widgets/brand/swifora_brand.dart';
 import '../widgets/ui/broadcast_popup.dart';
 import '../widgets/ui/star_rating_dialog.dart';
 import '../widgets/brand/swifora_home_chrome.dart';
+import '../widgets/commission_billing_notice.dart';
 import '../services/ad_repository.dart';
 import '../widgets/cross_governorate_card.dart';
 import '../widgets/governorate_scope_card.dart';
@@ -89,6 +90,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   StreamSubscription? _supportReplySub;
   bool _sessionExitStarted = false;
   bool _updatingAvailability = false;
+
+  /// The due notice / freeze the pop-up was last shown for (once each).
+  String? _billingNoticeShownFor;
+  bool _billingNoticeOpen = false;
   late UserModel _user = widget.user;
   late bool _governorateLevel = _user.governorateLevel;
   String? _openingAcceptedOrderId;
@@ -479,6 +484,57 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     });
   }
 
+  /// "Pay now": opens the payment screen; reloads the figures when a
+  /// payment code was accepted there.
+  Future<void> _openCommissionPayment(ProviderStats s) async {
+    final paid = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CommissionPaymentScreen(
+          dueAmount: s.totalCommissionDue,
+          token: widget.token,
+          billing: s.commissionBilling,
+        ),
+      ),
+    );
+    if (paid == true && mounted) {
+      context.read<ProviderBloc>().add(LoadProviderStats(token: widget.token));
+      context.read<ProviderBloc>().add(LoadPendingOrders(token: widget.token));
+    }
+  }
+
+  /// Pops up once when a payment becomes due (grace period) and once when
+  /// the service is frozen; the banner stays on the home screen meanwhile.
+  void _maybeShowBillingNotice(ProviderStats s) {
+    final billing = s.commissionBilling;
+    if (!billing.needsAttention) {
+      _billingNoticeShownFor = null;
+      return;
+    }
+    final key = billing.isFrozen
+        ? 'frozen:${billing.frozenAt?.toIso8601String()}'
+        : 'grace:${billing.graceEndsAt?.toIso8601String()}';
+    if (key == _billingNoticeShownFor || _billingNoticeOpen) return;
+    _billingNoticeShownFor = key;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) {
+        // Another screen is on top: show it when the driver is back.
+        _billingNoticeShownFor = null;
+        return;
+      }
+      _billingNoticeOpen = true;
+      final pay = await showCommissionBillingNotice(
+        context,
+        billing,
+        s.totalCommissionDue,
+      );
+      _billingNoticeOpen = false;
+      if (pay && mounted) await _openCommissionPayment(s);
+    });
+  }
+
   void _scheduleUnblockRefresh(String? blockedUntil) {
     _unblockTimer?.cancel();
 
@@ -682,6 +738,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                   listener: (context, state) {
                     if (state is ProviderStatsLoaded) {
                       _scheduleUnblockRefresh(state.stats.blockedUntil);
+                      _maybeShowBillingNotice(state.stats);
                     }
                   },
                   child: BlocListener<ProviderBloc, ProviderState>(
@@ -1131,6 +1188,17 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          // A payment is due or the service is frozen:
+                          // always shown, whatever the commission-card
+                          // setting is.
+                          if (s.commissionBilling.needsAttention) ...[
+                            CommissionBillingBanner(
+                              billing: s.commissionBilling,
+                              dueAmount: s.totalCommissionDue,
+                              onPay: () => _openCommissionPayment(s),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                          ],
                           if (pendingWorkCount > 0) ...[
                             _buildPendingWorkBanner(context, pendingWorkCount),
                             const SizedBox(height: AppSpacing.md),
@@ -1841,16 +1909,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                 width: double.infinity,
                 child: FilledButton.icon(
                   key: const Key('payCommissionButton'),
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => CommissionPaymentScreen(
-                          dueAmount: s.totalCommissionDue,
-                        ),
-                      ),
-                    );
-                  },
+                  onPressed: () => _openCommissionPayment(s),
                   icon: const Icon(Icons.payments_outlined, size: 20),
                   label: Text(AppLocalization.get(context, 'pay_now')),
                   style: FilledButton.styleFrom(

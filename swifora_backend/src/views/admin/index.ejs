@@ -117,6 +117,7 @@
             <div class="quick-links">
               <button type="button" class="quick-link" data-goto-page="orders"><i class="fas fa-box" aria-hidden="true"></i><span>الطلبات</span></button>
               <button type="button" class="quick-link" data-goto-page="commissions"><i class="fas fa-coins" aria-hidden="true"></i><span>العمولات</span></button>
+              <button type="button" class="quick-link" data-goto-page="payment-confirmation"><i class="fas fa-key" aria-hidden="true"></i><span>تأكيد الدفع</span></button>
             </div>
           </div>
           <div class="quick-group">
@@ -252,6 +253,19 @@
         <p id="commissionSearchStatus" class="search-status" role="status"></p>
       </div>
       <div id="commissionsContent"></div>
+    </div>
+
+    <!-- تأكيد الدفع: رمز من 8 أرقام لسائق واحد -->
+    <div id="page-payment-confirmation" class="page-section">
+      <div class="top-header"><h1>تأكيد الدفع <small>رمز تأكيد دفع المستحقات لسائق محدد</small></h1></div>
+      <div class="search-container">
+        <div class="search-box">
+          <input type="search" dir="auto" id="paymentDriverSearchInput" placeholder="أدخل ID السائق" aria-label="ID السائق لتأكيد الدفع" autocomplete="off">
+          <button id="paymentDriverSearchBtn" type="button"><i class="fas fa-search"></i> بحث</button>
+        </div>
+        <p class="payment-code-hint">بعد استلام المبلغ من السائق، ابحث عنه بالـ ID ثم اضغط «توليد رمز تأكيد الدفع» وأرسل له الرمز. الرمز يعمل لهذا السائق فقط، مرة واحدة، لمدة 24 ساعة، ويسدّد المستحقات الظاهرة لحظة توليده.</p>
+        <div id="paymentDriverResult" class="result-card"></div>
+      </div>
     </div>
 
     <!-- إضافة سائق جديد -->

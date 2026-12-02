@@ -19,6 +19,7 @@ const {
   latestUndoableBatch,
   CommissionUndoError,
 } = require('../services/commissionActions');
+const { settleBilling } = require('../services/commissionBilling');
 
 function adminIdOf(req) {
   return req.session?.admin?.id || null;
@@ -156,6 +157,8 @@ async function resetDriverCommissionById(driverId, { batchId = null, adminId = n
   driver.commissionResetAt = now;
   driver.commissionAdjustment = 0;
   await driver.save();
+  // Nothing is due any more: new collection cycle, freeze lifted.
+  await settleBilling(driver._id, now);
 
   const amount = Math.max(
     0,
@@ -262,6 +265,8 @@ router.put('/pay/:id', async (req, res) => {
     driver.commissionResetAt = null;
     driver.commissionAdjustment = 0;
     await driver.save();
+    // Paid up to now: new collection cycle, freeze lifted, codes cancelled.
+    await settleBilling(driver._id, now);
 
     // Kept so the payment can be undone.
     const action = payment

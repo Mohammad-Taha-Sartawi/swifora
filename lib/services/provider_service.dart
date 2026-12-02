@@ -17,14 +17,17 @@ class ProviderService {
 
   Future<ProviderStats> getStats(String token) async {
     try {
-      final response = await _dio.get('/provider/stats',
-        options: Options(headers: { 'Authorization': 'Bearer $token' }),
+      final response = await _dio.get(
+        '/provider/stats',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
         queryParameters: ApiConfig.detectedArea != null
-            ? {'area': ApiConfig.detectedArea} : null,
+            ? {'area': ApiConfig.detectedArea}
+            : null,
       );
       return ProviderStats.fromJson(response.data);
     } on DioException catch (e) {
-      final msg = e.response?.data?['error']?.toString() ??
+      final msg =
+          e.response?.data?['error']?.toString() ??
           e.response?.statusMessage ??
           'Failed to load stats';
       throw Exception('$msg (${e.type.name})');
@@ -33,14 +36,17 @@ class ProviderService {
 
   Future<List<Map<String, dynamic>>> getPendingOrders(String token) async {
     try {
-      final response = await _dio.get('/provider/pending-orders',
-        options: Options(headers: { 'Authorization': 'Bearer $token' }),
+      final response = await _dio.get(
+        '/provider/pending-orders',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
         queryParameters: ApiConfig.detectedArea != null
-            ? {'area': ApiConfig.detectedArea} : null,
+            ? {'area': ApiConfig.detectedArea}
+            : null,
       );
       return List<Map<String, dynamic>>.from(response.data);
     } on DioException catch (e) {
-      final msg = e.response?.data?['error']?.toString() ??
+      final msg =
+          e.response?.data?['error']?.toString() ??
           'Failed to load pending orders';
       throw Exception(msg);
     }
@@ -48,8 +54,9 @@ class ProviderService {
 
   Future<List<Map<String, dynamic>>> getMyOrders(String token) async {
     try {
-      final response = await _dio.get('/provider/orders',
-        options: Options(headers: { 'Authorization': 'Bearer $token' }),
+      final response = await _dio.get(
+        '/provider/orders',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
       return List<Map<String, dynamic>>.from(response.data);
     } on DioException catch (e) {
@@ -59,19 +66,23 @@ class ProviderService {
 
   Future<List<Map<String, dynamic>>> getOfferedOrders(String token) async {
     try {
-      final response = await _dio.get('/provider/offered-orders',
-        options: Options(headers: { 'Authorization': 'Bearer $token' }),
+      final response = await _dio.get(
+        '/provider/offered-orders',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
       return List<Map<String, dynamic>>.from(response.data);
     } on DioException catch (e) {
-      throw Exception(e.response?.data?['error'] ?? 'Failed to load offered orders');
+      throw Exception(
+        e.response?.data?['error'] ?? 'Failed to load offered orders',
+      );
     }
   }
 
   Future<void> rejectOrder(String token, String orderId) async {
     try {
-      await _dio.post('/provider/orders/$orderId/reject',
-        options: Options(headers: { 'Authorization': 'Bearer $token' }),
+      await _dio.post(
+        '/provider/orders/$orderId/reject',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
     } on DioException catch (e) {
       throw Exception(e.response?.data?['error'] ?? 'Failed to reject order');
@@ -101,12 +112,15 @@ class ProviderService {
 
   Future<List<Map<String, dynamic>>> getRejectedOrders(String token) async {
     try {
-      final response = await _dio.get('/provider/rejected-orders',
-        options: Options(headers: { 'Authorization': 'Bearer $token' }),
+      final response = await _dio.get(
+        '/provider/rejected-orders',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
       return List<Map<String, dynamic>>.from(response.data);
     } on DioException catch (e) {
-      throw Exception(e.response?.data?['error'] ?? 'Failed to load rejected orders');
+      throw Exception(
+        e.response?.data?['error'] ?? 'Failed to load rejected orders',
+      );
     }
   }
 
@@ -126,11 +140,47 @@ class ProviderService {
     }
   }
 
+  /// Confirms a commission payment with the 8-digit code the sales team
+  /// gave the driver (generated for this driver from the dashboard).
+  Future<PaymentCodeResult> confirmPaymentCode(
+    String token,
+    String code,
+  ) async {
+    try {
+      final response = await _dio.post(
+        '/provider/commission/confirm-code',
+        data: {'code': code},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final data = response.data is Map
+          ? Map<String, dynamic>.from(response.data as Map)
+          : <String, dynamic>{};
+      return PaymentCodeResult(
+        success: true,
+        amount: (data['amount'] as num?)?.toDouble() ?? 0,
+        remaining: (data['remaining'] as num?)?.toDouble() ?? 0,
+        unfrozen: data['unfrozen'] == true,
+      );
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final body = data is Map ? Map<String, dynamic>.from(data) : const {};
+      return PaymentCodeResult(
+        success: false,
+        errorCode:
+            body['code']?.toString() ??
+            (e.response == null ? 'NETWORK' : 'ERROR'),
+        message: body['error']?.toString(),
+        attemptsLeft: (body['attemptsLeft'] as num?)?.toInt(),
+      );
+    }
+  }
+
   Future<void> setAvailability(String token, bool available) async {
     try {
-      await _dio.put('/provider/availability',
+      await _dio.put(
+        '/provider/availability',
         data: {'available': available},
-        options: Options(headers: { 'Authorization': 'Bearer $token' }),
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
     } on DioException catch (e) {
       throw Exception(
@@ -141,8 +191,9 @@ class ProviderService {
 
   Future<void> markFulfilling(String token, String orderId) async {
     try {
-      await _dio.put('/orders/$orderId/fulfilling',
-        options: Options(headers: { 'Authorization': 'Bearer $token' }),
+      await _dio.put(
+        '/orders/$orderId/fulfilling',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
     } on DioException catch (e) {
       throw Exception(e.response?.data?['error'] ?? 'Failed to update');
@@ -151,8 +202,9 @@ class ProviderService {
 
   Future<void> markComplete(String token, String orderId) async {
     try {
-      await _dio.put('/orders/$orderId/complete',
-        options: Options(headers: { 'Authorization': 'Bearer $token' }),
+      await _dio.put(
+        '/orders/$orderId/complete',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
     } on DioException catch (e) {
       throw Exception(e.response?.data?['error'] ?? 'Failed to complete');
@@ -163,4 +215,27 @@ class ProviderService {
 /// The offer was already accepted, expired or withdrawn.
 class OfferNoLongerOpen implements Exception {
   const OfferNoLongerOpen();
+}
+
+/// The answer to a payment code: settled, or why not ([errorCode] is the
+/// server's code: CODE_FORMAT, CODE_INVALID, CODE_EXPIRED, CODE_USED,
+/// CODE_LOCKED, RATE_LIMITED, or NETWORK when the server was not reached).
+class PaymentCodeResult {
+  final bool success;
+  final double amount;
+  final double remaining;
+  final bool unfrozen;
+  final String? errorCode;
+  final String? message;
+  final int? attemptsLeft;
+
+  const PaymentCodeResult({
+    required this.success,
+    this.amount = 0,
+    this.remaining = 0,
+    this.unfrozen = false,
+    this.errorCode,
+    this.message,
+    this.attemptsLeft,
+  });
 }

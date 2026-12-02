@@ -306,6 +306,7 @@ const pages = {
   drivers: document.getElementById('page-drivers'),
   users: document.getElementById('page-users'),
   commissions: document.getElementById('page-commissions'),
+  'payment-confirmation': document.getElementById('page-payment-confirmation'),
   'add-driver': document.getElementById('page-add-driver'),
   'pending-providers': document.getElementById('page-pending-providers'),
   'driver-reports': document.getElementById('page-driver-reports'),
@@ -922,6 +923,11 @@ function loadPageData(page) {
     if (page === 'drivers') loadDriversList();
     if (page === 'users') loadUsersList();
     if (page === 'commissions') loadCommissions();
+    if (page === 'payment-confirmation') {
+      const current = document.getElementById('paymentDriverResult').dataset.driverId;
+      if (current) searchPaymentDriver(document.getElementById('paymentDriverSearchInput').value);
+      else document.getElementById('paymentDriverSearchInput').focus();
+    }
     if (page === 'settings') {
       renderTimeFormatSettings();
       loadCommissionSettings();
@@ -1884,6 +1890,7 @@ function renderInlineDriverEditor(driver, commission) {
             <label class="checkbox-line"><input id="inlineDriverAvailable" type="checkbox"${driver.isAvailable !== false ? ' checked' : ''}> متاح لاستقبال الطلبات الآن</label>
             <label class="checkbox-line"><input id="inlineDriverGovernorateLevel" type="checkbox"${driver.governorateLevel === true ? ' checked' : ''}> استقبال طلبات على مستوى المحافظة</label>
           </div>
+          ${billingFormFields(driver.commissionBilling)}
         </div>
         <div id="inlineDriverMsg" class="msg"></div>
         <button type="submit" class="btn-submit-driver"><i class="fas fa-save"></i> حفظ التغييرات</button>
@@ -1894,6 +1901,7 @@ function renderInlineDriverEditor(driver, commission) {
 
   const form = document.getElementById('inlineDriverForm');
   if (form) form.addEventListener('submit', saveInlineDriverEdits);
+  bindBillingFormFields();
 
   const governorate = document.getElementById('inlineDriverGovernorate');
   if (governorate) {
@@ -1956,6 +1964,14 @@ async function saveInlineDriverEdits(event) {
     payload.commissionDue = commissionDue;
   }
 
+  const billing = readBillingFormFields();
+  if (billing && billing.changed
+    && (!Number.isInteger(billing.cycleDays) || billing.cycleDays < 1 || billing.cycleDays > 365)) {
+    msg.textContent = 'مدة التحصيل يجب أن تكون عدداً صحيحاً من الأيام بين 1 و 365.';
+    msg.className = 'msg error';
+    return;
+  }
+
   try {
     const res = await adminFetch(
       `/admin/drivers/${encodeURIComponent(id)}/profile`,
@@ -1971,6 +1987,23 @@ async function saveInlineDriverEdits(event) {
       msg.textContent = data.message || 'تعذر حفظ التعديلات.';
       msg.className = 'msg error';
       return;
+    }
+
+    if (billing && billing.changed) {
+      const billingRes = await adminFetch(
+        `/admin/drivers/${encodeURIComponent(id)}/commission-billing`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: billing.enabled, cycleDays: billing.cycleDays }),
+        },
+      );
+      const billingData = await billingRes.json();
+      if (!billingRes.ok || !billingData.success) {
+        msg.textContent = billingData.error || 'حُفظت البيانات، لكن تعذر حفظ إعداد استحقاق العمولة.';
+        msg.className = 'msg error';
+        return;
+      }
     }
 
     msg.textContent = data.message || 'تم تحديث بيانات السائق بنجاح.';
@@ -2201,6 +2234,7 @@ function renderDriverResultFromDB(data) {
     <div class="row"><span class="label">إجمالي الأرباح (صافي)</span><span class="value" data-presentation="p002">${escapeHtml(netProfit)} </div>
     <div class="row"><span class="label">أرباح آخر 30 يوم (صافي)</span><span class="value" data-presentation="p018">${escapeHtml(last30Profit)} </div>
     <div class="row"><span class="label">عمولة المنصة المستحقة</span><span class="value" data-presentation="p019">${escapeHtml(commission)} </div>
+    <div class="row"><span class="label">استحقاق العمولة</span><span class="value">${billingStatusHtml(driver.commissionBilling)}</span></div>
     ${driver.lastCommissionAction ? `<div class="row commission-last-action"><span class="label">آخر عملية على العمولة</span><span class="value">${commissionActionLabel(driver.lastCommissionAction)} ${commissionUndoButton(driver.lastCommissionAction, driver._id)}</span></div>` : ''}
     ${profileStatusSection(driver.profileStatus, 'driver', driver._id)}
     <div class="action-buttons">
@@ -2224,6 +2258,232 @@ function renderDriverResultFromDB(data) {
     </div>
   `;
   container.classList.add('show');
+}
+
+// ================================================
+// تأكيد الدفع: رمز من 8 أرقام لسائق محدد. يعمل لهذا السائق فقط، مرة واحدة،
+// لمدة 24 ساعة، ويسدّد المستحقات الظاهرة لحظة توليده. يُعرض الرمز مرة
+// واحدة عند توليده (الخادم يحفظه مشفّراً).
+// ================================================
+const BILLING_PRESET_DAYS = [10, 15, 30, 60, 90, 180, 365];
+let paymentGeneratedCode = null;
+
+function billingCycleLabel(days) {
+  const n = Number(days) || 30;
+  if (n === 30) return 'كل شهر (30 يوماً)';
+  if (n === 60) return 'كل شهرين (60 يوماً)';
+  if (n === 90) return 'كل 3 أشهر (90 يوماً)';
+  if (n === 180) return 'كل 6 أشهر (180 يوماً)';
+  if (n === 365) return 'كل سنة (365 يوماً)';
+  return `كل ${n} ${n >= 3 && n <= 10 ? 'أيام' : 'يوماً'}`;
+}
+
+/** The driver's collection state as a short badge and sentence. */
+function billingStatusHtml(billing) {
+  const state = billing || {};
+  if (state.stage === 'frozen') {
+    return `<span class="order-status-badge cancelled">مجمّد لعدم الدفع</span> منذ ${escapeHtml(formatDisplayDateTime(state.frozenAt))}`;
+  }
+  if (!state.enabled) return '<span class="order-status-badge pending">غير مفعّل</span>';
+  if (state.stage === 'grace') {
+    return `<span class="order-status-badge pending">مهلة الدفع</span> تنتهي ${escapeHtml(formatDisplayDateTime(state.graceEndsAt))}، ثم تُجمَّد الخدمة`;
+  }
+  return `<span class="order-status-badge completed">مفعّل</span> ${escapeHtml(billingCycleLabel(state.cycleDays))} — تنتهي الدورة ${escapeHtml(formatDisplayDateTime(state.cycleEndsAt))}`;
+}
+
+function paymentCodeStatus(code) {
+  if (code.usedAt) return `<span class="order-status-badge completed">مستخدم</span> ${escapeHtml(formatDisplayDateTime(code.usedAt))}`;
+  if (code.cancelledAt) return '<span class="order-status-badge cancelled">ملغى</span>';
+  if (new Date(code.expiresAt) <= new Date()) return '<span class="order-status-badge cancelled">منتهي</span>';
+  return '<span class="order-status-badge pending">فعّال</span>';
+}
+
+document.getElementById('paymentDriverSearchBtn').addEventListener('click', () => searchPaymentDriver());
+document.getElementById('paymentDriverSearchInput').addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') searchPaymentDriver();
+});
+
+async function searchPaymentDriver(query) {
+  const input = document.getElementById('paymentDriverSearchInput');
+  const raw = String(query ?? input.value).trim();
+  const container = document.getElementById('paymentDriverResult');
+  if (!raw) {
+    adminAlert('أدخل ID السائق.');
+    return;
+  }
+  try {
+    const res = await adminFetch(`/admin/payment-confirmation/driver?id=${encodeURIComponent(raw)}`);
+    const data = await res.json();
+    if (data.error) {
+      delete container.dataset.driverId;
+      container.innerHTML = `<div class="not-found">${escapeHtml(data.error)}</div>`;
+      container.classList.add('show');
+      return;
+    }
+    if (Array.isArray(data.matches)) {
+      renderPaymentDriverMatches(container, data.matches, data.more);
+      return;
+    }
+    renderPaymentDriver(data.driver);
+  } catch (err) {
+    container.innerHTML = '<div class="not-found">حدث خطأ في البحث</div>';
+    container.classList.add('show');
+  }
+}
+
+function renderPaymentDriverMatches(container, matches, more) {
+  delete container.dataset.driverId;
+  const rows = matches.map((account) => `<tr>
+      <td><strong>${escapeHtml(account.fullName || 'غير محدد')}</strong>${verifiedBadge(account)}</td>
+      <td>${escapeHtml(account.publicId || '')}</td>
+      <td dir="ltr">${escapeHtml(account.phone || '')}</td>
+      <td><button type="button" class="order-action-btn details" data-payment-driver="${escapeHtml(account.publicId || account.email || '')}"><i class="fas fa-eye"></i> اختيار</button></td>
+    </tr>`).join('');
+  container.innerHTML = `<div class="search-matches">
+    <h4>${escapeHtml(matches.length)} سائقين يطابقون البحث — اختر السائق</h4>
+    <table class="orders-table"><thead><tr><th>الاسم</th><th>ID</th><th>الجوال</th><th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>
+    ${more ? '<p class="more-matches">توجد نتائج أخرى. اكتب الـ ID كاملاً.</p>' : ''}
+  </div>`;
+  container.classList.add('show');
+  container.querySelectorAll('[data-payment-driver]').forEach((button) => {
+    button.addEventListener('click', () => {
+      document.getElementById('paymentDriverSearchInput').value = button.dataset.paymentDriver;
+      searchPaymentDriver(button.dataset.paymentDriver);
+    });
+  });
+}
+
+function renderPaymentDriver(driver) {
+  const container = document.getElementById('paymentDriverResult');
+  container.dataset.driverId = driver._id;
+  const due = Number(driver.commissionDue) || 0;
+  const generated = paymentGeneratedCode
+    && paymentGeneratedCode.driverId === driver._id
+    && new Date(paymentGeneratedCode.expiresAt) > new Date()
+    && driver.activeCode
+    && new Date(driver.activeCode.expiresAt).getTime() === new Date(paymentGeneratedCode.expiresAt).getTime()
+    ? paymentGeneratedCode
+    : null;
+  const codes = Array.isArray(driver.codes) ? driver.codes : [];
+  const place = [driver.governorate, driver.area].filter(Boolean).join(' / ');
+
+  container.innerHTML = `
+    <h4 class="payment-driver-title">بيانات السائق</h4>
+    <div class="row"><span class="label">ID السائق</span><span class="value">${escapeHtml(driver.publicId || '')}</span></div>
+    <div class="row"><span class="label">الاسم الكامل</span><span class="value">${escapeHtml(driver.name)}${verifiedBadge(driver)}</span></div>
+    <div class="row"><span class="label">رقم الجوال</span><span class="value" dir="ltr">${escapeHtml(driver.phone || '')}</span></div>
+    <div class="row"><span class="label">البريد الإلكتروني</span><span class="value" dir="ltr">${escapeHtml(driver.email || '')}</span></div>
+    <div class="row"><span class="label">المحافظة / المدينة</span><span class="value">${escapeHtml(place || 'غير محدد')}</span></div>
+    <div class="row"><span class="label">نوع الخدمة</span><span class="value">${escapeHtml(driver.serviceType || 'غير محدد')}</span></div>
+    <div class="row"><span class="label">حالة الحساب</span><span class="value">${getStatusBadge(driver.status)}</span></div>
+    <div class="row"><span class="label">استحقاق العمولة</span><span class="value">${billingStatusHtml(driver.billing)}</span></div>
+    <div class="row"><span class="label">عمولة المنصة المستحقة</span><span class="value"><strong>${escapeHtml(due.toFixed(2))} شيكل</strong></span></div>
+    ${driver.commissionPaidAt ? `<div class="row"><span class="label">آخر تأكيد دفع</span><span class="value">${escapeHtml(formatDisplayDateTime(driver.commissionPaidAt))}</span></div>` : ''}
+    ${generated ? `
+      <div class="payment-code-box" role="status">
+        <span class="payment-code-label">رمز تأكيد الدفع</span>
+        <span class="payment-code-value" dir="ltr">${escapeHtml(generated.code)}</span>
+        <span class="payment-code-meta">يسدّد ${escapeHtml(Number(generated.amount).toFixed(2))} شيكل — صالح حتى ${escapeHtml(formatDisplayDateTime(generated.expiresAt))}</span>
+        <button type="button" class="action-btn change-password" id="paymentCodeCopy"><i class="fas fa-copy"></i> نسخ الرمز</button>
+      </div>` : driver.activeCode ? `
+      <div class="row"><span class="label">رمز فعّال</span><span class="value">بقيمة ${escapeHtml(Number(driver.activeCode.amount).toFixed(2))} شيكل، صالح حتى ${escapeHtml(formatDisplayDateTime(driver.activeCode.expiresAt))}. لا يمكن عرضه مرة أخرى؛ ولّد رمزاً جديداً إن لزم.</span></div>` : ''}
+    <div class="action-buttons">
+      ${due > 0
+        ? '<button type="button" class="action-btn pay-now" id="paymentCodeGenerate"><i class="fas fa-key"></i> توليد رمز تأكيد الدفع</button>'
+        : '<button type="button" class="action-btn paid" disabled>لا توجد مستحقات</button>'}
+    </div>
+    ${codes.length > 0 ? `
+      <div class="commissions-table-container">
+        <h3>آخر رموز الدفع لهذا السائق</h3>
+        <table class="commissions-table"><thead><tr><th>تاريخ التوليد</th><th>المبلغ</th><th>الحالة</th><th>المبلغ المسدّد</th></tr></thead><tbody>
+          ${codes.map((code) => `<tr><td>${escapeHtml(formatDisplayDateTime(code.createdAt))}</td><td>${escapeHtml(Number(code.amount).toFixed(2))} شيكل</td><td>${paymentCodeStatus(code)}</td><td>${code.usedAt ? `${escapeHtml(Number(code.paidAmount).toFixed(2))} شيكل` : '—'}</td></tr>`).join('')}
+        </tbody></table>
+      </div>` : ''}
+  `;
+  container.classList.add('show');
+
+  const generate = document.getElementById('paymentCodeGenerate');
+  if (generate) generate.addEventListener('click', () => generatePaymentCode(driver));
+  const copy = document.getElementById('paymentCodeCopy');
+  if (copy && generated) {
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(generated.code);
+        copy.innerHTML = '<i class="fas fa-check"></i> تم النسخ';
+      } catch (_) {
+        adminAlert(`الرمز: ${generated.code}`);
+      }
+    });
+  }
+}
+
+async function generatePaymentCode(driver) {
+  if (driver.activeCode) {
+    const ok = await adminConfirm('لدى السائق رمز فعّال. توليد رمز جديد يلغي الرمز السابق. متابعة؟');
+    if (!ok) return;
+  }
+  try {
+    const res = await adminFetch(`/admin/payment-confirmation/${encodeURIComponent(driver._id)}/code`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      adminAlert(data.error || 'تعذر توليد الرمز.');
+      return;
+    }
+    paymentGeneratedCode = {
+      driverId: driver._id,
+      code: data.code,
+      amount: data.amount,
+      expiresAt: data.expiresAt,
+    };
+    await searchPaymentDriver(driver.publicId || driver.email);
+  } catch (err) {
+    adminAlert('تعذر توليد الرمز.');
+  }
+}
+
+/** Collection fields of the driver's edit form. */
+function billingFormFields(billing) {
+  const state = billing || {};
+  const days = Number(state.cycleDays) || 30;
+  const preset = BILLING_PRESET_DAYS.includes(days) ? String(days) : 'custom';
+  const options = BILLING_PRESET_DAYS
+    .map((value) => `<option value="${value}"${preset === String(value) ? ' selected' : ''}>${escapeHtml(billingCycleLabel(value))}</option>`)
+    .join('');
+  return `
+    <div class="form-group full-width billing-settings">
+      <label class="checkbox-line"><input id="inlineDriverBillingEnabled" type="checkbox"${state.enabled ? ' checked' : ''}> تفعيل استحقاق العمولة</label>
+      <small>عند انتهاء كل مدة تظهر للسائق رسائل بدفع العمولة المستحقة خلال 3 أيام، وإلا تُجمَّد الخدمة لديه حتى يؤكد الدفع برمز من صفحة «تأكيد الدفع». الحالة الآن: ${billingStatusHtml(state)}</small>
+    </div>
+    <div class="form-group"><label for="inlineDriverBillingPreset">مدة التحصيل</label>
+      <select id="inlineDriverBillingPreset">${options}<option value="custom"${preset === 'custom' ? ' selected' : ''}>مدة أخرى (بالأيام)</option></select>
+    </div>
+    <div class="form-group" id="inlineDriverBillingDaysGroup"${preset === 'custom' ? '' : ' hidden'}><label for="inlineDriverBillingDays">عدد الأيام (1–365)</label>
+      <input id="inlineDriverBillingDays" type="number" min="1" max="365" step="1" value="${escapeHtml(String(days))}">
+    </div>
+    <input type="hidden" id="inlineDriverBillingOriginal" value="${escapeHtml(`${state.enabled ? 1 : 0}:${days}`)}">`;
+}
+
+function readBillingFormFields() {
+  const enabled = document.getElementById('inlineDriverBillingEnabled');
+  if (!enabled) return null;
+  const preset = document.getElementById('inlineDriverBillingPreset').value;
+  const cycleDays = preset === 'custom'
+    ? Number(document.getElementById('inlineDriverBillingDays').value)
+    : Number(preset);
+  const original = document.getElementById('inlineDriverBillingOriginal').value;
+  return {
+    enabled: enabled.checked,
+    cycleDays,
+    changed: original !== `${enabled.checked ? 1 : 0}:${cycleDays}`,
+  };
+}
+
+function bindBillingFormFields() {
+  const preset = document.getElementById('inlineDriverBillingPreset');
+  if (!preset) return;
+  preset.addEventListener('change', () => {
+    document.getElementById('inlineDriverBillingDaysGroup').hidden = preset.value !== 'custom';
+  });
 }
 
 // ================================================

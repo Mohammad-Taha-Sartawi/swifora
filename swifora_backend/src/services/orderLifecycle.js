@@ -32,6 +32,7 @@ const CONFLICT_MESSAGES = {
   PROVIDER_BUSY: 'The provider is not currently available.',
   PROVIDER_TAKEN: 'The provider accepted another order and is no longer available. The offer has been cancelled.',
   PROVIDER_UNAVAILABLE: 'The provider is not receiving orders right now.',
+  COMMISSION_FROZEN: 'The service is frozen until the due platform commission is paid.',
   OFFER_COOLDOWN: 'You cannot submit another offer yet.',
   INVALID_TRANSITION: 'The order cannot move to that status.',
   DELIVERY_STARTED: 'The driver has already started the delivery.',
@@ -510,6 +511,8 @@ async function submitOffer({ orderId, providerId, price, estimatedTime }) {
       status: 'active',
       deleted: { $ne: true },
       isAvailable: { $ne: false },
+      // Frozen for unpaid commission (services/commissionBilling.js).
+      'commissionBilling.frozenAt': null,
       $or: [{ blockedUntil: null }, { blockedUntil: { $exists: false } }, { blockedUntil: { $lte: now } }],
       $and: [{
         $or: [
@@ -525,9 +528,13 @@ async function submitOffer({ orderId, providerId, price, estimatedTime }) {
 
     if (!provider) {
       const current = await User.findById(providerId)
-        .select('offerCooldownUntil blockedUntil isAvailable')
+        .select('offerCooldownUntil blockedUntil isAvailable commissionBilling.frozenAt')
         .session(session)
         .lean();
+
+      if (current?.commissionBilling?.frozenAt) {
+        throw new LifecycleConflict('COMMISSION_FROZEN', orderId);
+      }
 
       if (current?.blockedUntil && current.blockedUntil > now) {
         throw new LifecycleConflict('PROVIDER_BUSY', orderId);

@@ -27,7 +27,7 @@ test('the menu groups similar services; every page appears once', () => {
     }));
   const byId = Object.fromEntries(groups.map((group) => [group.id, group.pages]));
 
-  assert.deepEqual(byId.orders, ['orders', 'commissions']);
+  assert.deepEqual(byId.orders, ['orders', 'commissions', 'payment-confirmation']);
   assert.deepEqual(byId.drivers, ['drivers', 'pending-providers', 'add-driver', 'driver-reports', 'broadcast-drivers']);
   assert.deepEqual(byId.users, ['users', 'user-reports', 'broadcast-users']);
   assert.deepEqual(byId.support, ['support-chat', 'feedback', 'deletion-requests']);
