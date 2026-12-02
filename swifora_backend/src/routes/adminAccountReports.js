@@ -9,6 +9,7 @@ const DriverInvoice = require('../models/DriverInvoice');
 const { buildStatement } = require('../services/accountStatement');
 const { invoiceView, invoiceListItem, SUMMARY_LABELS } = require('../services/driverInvoices');
 const time = require('../services/displayTime');
+const { adminCan } = require('../services/adminPermissions');
 
 const router = express.Router();
 
@@ -91,6 +92,8 @@ router.get('/:kind/:id', async (req, res) => {
       range,
       time,
       timeFormat: timeFormatOf(req),
+      canExport: adminCan(req.adminUser, 'statements.export'),
+      canOpenInvoices: adminCan(req.adminUser, 'invoices.view'),
     });
   } catch (err) {
     sendInternalServerFailure(res);

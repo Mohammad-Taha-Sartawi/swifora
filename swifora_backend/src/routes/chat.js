@@ -11,6 +11,7 @@ const { alertAdmins } = require('../services/adminAlerts');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const requireAdminSession = require('../middleware/requireAdminSession');
+const requireAdminPermission = require('../middleware/requireAdminPermission');
 const { adminCsrfProtection } = require('../security/adminCsrf');
 const {
   chatSendLimiter,
@@ -188,11 +189,13 @@ router.put('/read', auth, requireRole('customer', 'provider'), async (req, res) 
   }
 });
 
-// All /admin routes below require the hardened administrator session.
+// All /admin routes below require the hardened administrator session and
+// the account's permission (services/adminPermissions.js), and are logged.
 router.use(
   '/admin',
   requireAdminSession,
   adminCsrfProtection,
+  requireAdminPermission,
 );
 
 router.get('/admin/conversations', async (req, res) => {

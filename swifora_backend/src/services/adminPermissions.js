@@ -1,0 +1,369 @@
+// Dashboard staff permissions. The owner (Admin.isOwner) can do everything
+// and is the only one who manages staff accounts and reads their activity
+// log. Every other account can do exactly what its permissions list allows.
+//
+// ROUTE_RULES maps every dashboard request to the permission it needs.
+// A request with no rule is refused to everyone but the owner, so a new
+// route stays closed until it is added here (test/admin-permissions.test.js
+// checks that every route has a rule).
+
+const PERMISSION_GROUPS = Object.freeze([
+  {
+    key: 'dashboard',
+    label: 'الرئيسية',
+    permissions: [
+      ['dashboard.view', 'عرض أعداد الحسابات والطلبات في الرئيسية'],
+      ['dashboard.money', 'عرض العمولات والإيرادات وأفضل سائق في الرئيسية'],
+    ],
+  },
+  {
+    key: 'orders',
+    label: 'الطلبات',
+    permissions: [
+      ['orders.view', 'عرض الطلبات وتفاصيلها (ومنها طلبات كل سائق وكل زبون)'],
+      ['orders.cancel', 'إلغاء طلب'],
+      ['orders.resend', 'إعادة إرسال طلب'],
+      ['orders.endSuspension', 'إنهاء إيقاف طلب'],
+      ['orders.rejectOffer', 'رفض عرض سعر من سائق'],
+    ],
+  },
+  {
+    key: 'drivers',
+    label: 'السائقون',
+    permissions: [
+      ['drivers.view', 'عرض قائمة السائقين والبحث فيها'],
+      ['drivers.add', 'إضافة سائق'],
+      ['drivers.edit', 'تعديل بيانات السائق (الاسم، الهاتف، البريد، المنطقة، الخدمات، الرخصة، ID)'],
+      ['drivers.status', 'تجميد وتفعيل السائقين'],
+      ['drivers.availability', 'تغيير حالة توفر السائق (متاح / غير متاح)'],
+      ['drivers.verify', 'منح أو إزالة شارة الحساب الموثّق للسائق'],
+      ['drivers.password', 'تغيير كلمة مرور سائق'],
+      ['drivers.documents', 'عرض وثائق السائقين وطلبات التسجيل (الهوية والرخصة والصور)'],
+      ['drivers.clearReports', 'مسح الإبلاغات من ملف السائق'],
+      ['drivers.delete', 'حذف سائق'],
+    ],
+  },
+  {
+    key: 'registrations',
+    label: 'طلبات تسجيل السائقين',
+    permissions: [
+      ['registrations.view', 'عرض طلبات التسجيل الجديدة'],
+      ['registrations.approve', 'قبول طلب تسجيل سائق'],
+      ['registrations.reject', 'رفض طلب تسجيل سائق'],
+    ],
+  },
+  {
+    key: 'users',
+    label: 'المستخدمون (الزبائن)',
+    permissions: [
+      ['users.view', 'عرض قائمة المستخدمين والبحث فيها'],
+      ['users.edit', 'تعديل بيانات المستخدم'],
+      ['users.status', 'تجميد وتفعيل المستخدمين'],
+      ['users.verify', 'منح أو إزالة شارة الحساب الموثّق للمستخدم'],
+      ['users.password', 'تغيير كلمة مرور مستخدم'],
+      ['users.clearReports', 'مسح الإبلاغات من ملف المستخدم'],
+      ['users.delete', 'حذف مستخدم'],
+    ],
+  },
+  {
+    key: 'deletionRequests',
+    label: 'طلبات حذف الحسابات',
+    permissions: [
+      ['deletionRequests.view', 'عرض طلبات حذف الحسابات'],
+      ['deletionRequests.approve', 'الموافقة على طلب حذف حساب'],
+    ],
+  },
+  {
+    key: 'commissions',
+    label: 'العمولات والمدفوعات',
+    permissions: [
+      ['commissions.view', 'عرض صفحة العمولات ومستحقات السائقين'],
+      ['commissions.pay', 'تسجيل دفع المستحقات (تصدر الفاتورة)'],
+      ['commissions.reset', 'تصفير عمولة سائق'],
+      ['commissions.resetAll', 'تصفير عمولات كل السائقين'],
+      ['commissions.undo', 'التراجع عن دفع أو تصفير'],
+      ['commissions.adjustDue', 'تعديل المبلغ المستحق على سائق يدوياً'],
+      ['commissions.billing', 'تشغيل التحصيل الدوري لسائق وتحديد دورته'],
+      ['commissions.settings', 'تغيير نسبة أو مبلغ عمولة المنصة'],
+      ['paymentCodes.generate', 'توليد رموز تأكيد الدفع للسائقين'],
+    ],
+  },
+  {
+    key: 'statements',
+    label: 'كشوف الحساب والفواتير',
+    permissions: [
+      ['statements.view', 'عرض كشف حساب سائق أو مستخدم وطباعته'],
+      ['statements.export', 'تنزيل كشف الحساب Excel'],
+      ['invoices.view', 'عرض فواتير السائقين وطباعتها'],
+    ],
+  },
+  {
+    key: 'reports',
+    label: 'الإبلاغات',
+    permissions: [
+      ['reports.view', 'عرض الإبلاغات عن السائقين والمستخدمين'],
+      ['reports.reply', 'الرد على بلاغ'],
+      ['reports.status', 'تغيير حالة بلاغ'],
+      ['reports.delete', 'حذف بلاغ'],
+    ],
+  },
+  {
+    key: 'communication',
+    label: 'الدعم والتواصل',
+    permissions: [
+      ['chat.view', 'قراءة محادثات الدعم'],
+      ['chat.send', 'الرد في محادثات الدعم'],
+      ['chat.resolve', 'إنهاء محادثة دعم (تُحذف رسائلها)'],
+      ['broadcast.view', 'عرض أرشيف الرسائل الجماعية'],
+      ['broadcast.drivers', 'إرسال رسالة جماعية لكل السائقين'],
+      ['broadcast.users', 'إرسال رسالة جماعية لكل المستخدمين'],
+      ['feedback.view', 'قراءة الاقتراحات'],
+      ['feedback.manage', 'تعليم الاقتراحات كمقروءة أو منفّذة'],
+    ],
+  },
+  {
+    key: 'ads',
+    label: 'الإعلانات',
+    permissions: [
+      ['ads.view', 'عرض الإعلانات وإحصائياتها'],
+      ['ads.create', 'إضافة إعلان'],
+      ['ads.edit', 'تعديل إعلان ومؤقّته'],
+      ['ads.toggle', 'تشغيل أو إيقاف إعلان'],
+      ['ads.delete', 'حذف إعلان'],
+    ],
+  },
+  {
+    key: 'areas',
+    label: 'المناطق',
+    permissions: [
+      ['areas.view', 'عرض صفحة المناطق وأسماء المسجلين في كل محافظة والبحث فيها'],
+    ],
+  },
+  {
+    key: 'settings',
+    label: 'إعدادات المنصة',
+    permissions: [
+      ['settings.view', 'عرض إعدادات المنصة (العمولة، مربع العمولة عند السائق، النصوص القانونية)'],
+      ['settings.driverDisplay', 'إظهار أو إخفاء مربع العمولة المستحقة في تطبيق السائق'],
+      ['settings.legal', 'تعديل سياسة الخصوصية وشروط الاستخدام'],
+    ],
+  },
+].map((group) => Object.freeze({
+  key: group.key,
+  label: group.label,
+  permissions: Object.freeze(group.permissions.map(([key, label]) => Object.freeze({ key, label }))),
+})));
+
+const PERMISSION_LABELS = new Map(
+  PERMISSION_GROUPS.flatMap((group) => group.permissions.map((p) => [p.key, p.label])),
+);
+const ALL_PERMISSIONS = Object.freeze([...PERMISSION_LABELS.keys()]);
+
+/** Known permissions only, each once, in catalog order. */
+function normalizePermissions(list) {
+  const wanted = new Set((Array.isArray(list) ? list : []).map((key) => String(key)));
+  return ALL_PERMISSIONS.filter((key) => wanted.has(key));
+}
+
+// `permission`:
+//   'self'   - any signed-in account (its own settings, the page itself)
+//   'always' - like 'self', and also before a new account changed its
+//              temporary password
+//   'owner'  - the owner only
+//   a key    - that permission (or a function of the path params)
+// `target`: [kind, param] - the record the request acts on, for the log.
+// `log`: also log this GET (documents, statements, exports).
+// `quiet`: a change not worth a line in the log (marking a chat read).
+const R = (method, path, permission, action, extra = {}) => ({ method, path, permission, action, ...extra });
+
+const ROUTE_RULES = Object.freeze([
+  // The dashboard page and the account's own settings.
+  R('GET', '/admin', 'always', 'فتح لوحة التحكم'),
+  R('GET', '/admin/api/preferences', 'always', 'قراءة إعدادات العرض'),
+  R('PUT', '/admin/api/preferences', 'self', 'تغيير طريقة عرض الوقت'),
+  R('GET', '/admin/push/config', 'self', 'إعداد التنبيهات'),
+  R('POST', '/admin/push/subscriptions', 'self', 'تفعيل التنبيهات على جهاز'),
+  R('DELETE', '/admin/push/subscriptions', 'self', 'إيقاف التنبيهات على جهاز'),
+  R('POST', '/admin/push/test', 'self', 'تجربة التنبيهات'),
+  // The areas page: who is registered in each governorate.
+  R('GET', '/admin/areas', 'areas.view', 'عرض المناطق'),
+
+  // Home page. The counters on it are filtered by permission in the route.
+  R('GET', '/admin/api/stats', 'self', 'عرض الإحصائيات'),
+  R('GET', '/admin/api/commission-report', 'dashboard.money', 'عرض تقرير العمولة'),
+  R('GET', '/admin/api/top-driver', 'dashboard.money', 'عرض أفضل سائق'),
+
+  // Platform settings.
+  R('GET', '/admin/api/driver-display-settings', 'settings.view', 'عرض إعداد مربع العمولة'),
+  R('PUT', '/admin/api/driver-display-settings', 'settings.driverDisplay', 'تغيير إظهار مربع العمولة عند السائق'),
+  R('GET', '/admin/api/commission-settings', 'settings.view', 'عرض إعداد العمولة'),
+  R('PUT', '/admin/api/commission-settings', 'commissions.settings', 'تغيير عمولة المنصة'),
+  R('GET', '/admin/api/legal/:key', 'settings.view', 'عرض نص قانوني'),
+  R('PUT', '/admin/api/legal/:key', 'settings.legal', 'تعديل نص قانوني'),
+
+  // Account statements and invoices.
+  R('GET', '/admin/account-reports/invoices', 'invoices.view', 'عرض فواتير سائق'),
+  R('GET', '/admin/account-reports/invoices/:id', 'invoices.view', 'فتح فاتورة', { log: true, target: ['invoice', 'id'] }),
+  R('GET', '/admin/account-reports/:kind/:id', 'statements.view', 'فتح كشف حساب', { log: true, target: ['account', 'id'] }),
+  R('GET', '/admin/account-reports/:kind/:id/export.csv', 'statements.export', 'تنزيل كشف حساب Excel', { log: true, target: ['account', 'id'] }),
+
+  // Ads.
+  R('GET', '/admin/ads/stats', 'ads.view', 'عرض إحصائيات الإعلانات'),
+  R('GET', '/admin/ads/stats/:id', 'ads.view', 'عرض إحصائيات إعلان'),
+  R('GET', '/admin/ads', 'ads.view', 'عرض الإعلانات'),
+  R('POST', '/admin/ads', 'ads.create', 'إضافة إعلان'),
+  R('PUT', '/admin/ads/:id', 'ads.edit', 'تعديل إعلان', { target: ['ad', 'id'] }),
+  R('PUT', '/admin/ads/:id/countdown', 'ads.edit', 'تعديل مؤقّت إعلان', { target: ['ad', 'id'] }),
+  R('PUT', '/admin/ads/:id/status', 'ads.toggle', 'تشغيل أو إيقاف إعلان', { target: ['ad', 'id'] }),
+  R('DELETE', '/admin/ads/:id', 'ads.delete', 'حذف إعلان', { target: ['ad', 'id'] }),
+
+  // Broadcast messages.
+  R('POST', '/admin/broadcast/:target', (params) => (params.target === 'drivers' ? 'broadcast.drivers' : 'broadcast.users'), 'إرسال رسالة جماعية'),
+  R('GET', '/admin/broadcast/archive/:target', 'broadcast.view', 'عرض أرشيف الرسائل الجماعية'),
+
+  // Support chat.
+  R('GET', '/admin/chat/messages/:type/:id', 'chat.view', 'قراءة محادثة دعم'),
+  // The support inbox lives under /api/chat/admin (routes/chat.js).
+  R('GET', '/api/chat/admin/conversations', 'chat.view', 'عرض محادثات الدعم'),
+  R('GET', '/api/chat/admin/messages/:userId', 'chat.view', 'قراءة محادثة دعم'),
+  R('POST', '/api/chat/admin/messages/:userId/read', 'chat.view', 'تعليم محادثة كمقروءة', { quiet: true }),
+  R('POST', '/api/chat/admin/reply/:userId', 'chat.send', 'رد في محادثة دعم', { target: ['account', 'userId'] }),
+  R('DELETE', '/api/chat/admin/resolve/:userId', 'chat.resolve', 'إنهاء محادثة دعم وحذف رسائلها', { target: ['account', 'userId'] }),
+  R('POST', '/admin/chat/send/:type/:id', 'chat.send', 'رد في محادثة دعم', { target: ['account', 'id'] }),
+
+  // Commissions.
+  R('GET', '/admin/commissions', 'commissions.view', 'عرض العمولات'),
+  R('PUT', '/admin/commissions/reset-all', 'commissions.resetAll', 'تصفير عمولات كل السائقين'),
+  R('PUT', '/admin/commissions/reset/:id', 'commissions.reset', 'تصفير عمولة سائق', { target: ['driver', 'id'] }),
+  R('PUT', '/admin/commissions/pay/:id', 'commissions.pay', 'تسجيل دفع مستحقات سائق', { target: ['driver', 'id'] }),
+  R('POST', '/admin/commissions/undo/:actionId', 'commissions.undo', 'التراجع عن دفع أو تصفير'),
+  R('POST', '/admin/commissions/undo-batch/:batchId', 'commissions.undo', 'التراجع عن تصفير كل السائقين'),
+
+  // Payment confirmation codes.
+  R('GET', '/admin/payment-confirmation/driver', 'paymentCodes.generate', 'البحث عن سائق لتأكيد الدفع'),
+  R('POST', '/admin/payment-confirmation/:id/code', 'paymentCodes.generate', 'توليد رمز تأكيد دفع', { target: ['driver', 'id'] }),
+
+  // Account deletion requests.
+  R('GET', '/admin/deletion-requests', 'deletionRequests.view', 'عرض طلبات حذف الحسابات'),
+  R('POST', '/admin/deletion-requests/:id/approve', 'deletionRequests.approve', 'الموافقة على حذف حساب', { target: ['deletionRequest', 'id'] }),
+
+  // Drivers (same order as routes/adminDrivers.js).
+  R('PUT', '/admin/drivers/:id/availability', 'drivers.availability', 'تغيير توفر سائق', { target: ['driver', 'id'] }),
+  R('PUT', '/admin/drivers/:id/commission-billing', 'commissions.billing', 'تغيير التحصيل الدوري لسائق', { target: ['driver', 'id'] }),
+  R('PUT', '/admin/drivers/:id/account-verified', 'drivers.verify', 'تغيير شارة توثيق سائق', { target: ['driver', 'id'] }),
+  R('GET', '/admin/drivers/:id/reports', 'reports.view', 'عرض إبلاغات سائق'),
+  R('GET', '/admin/drivers', 'drivers.view', 'عرض السائقين'),
+  R('GET', '/admin/drivers/search', 'drivers.view', 'البحث عن سائق'),
+  R('POST', '/admin/drivers/:id/profile-reports/clear', 'drivers.clearReports', 'مسح إبلاغات ملف سائق', { target: ['driver', 'id'] }),
+  R('POST', '/admin/drivers', 'drivers.add', 'إضافة سائق', { target: ['driver', 'created'] }),
+  R('PUT', '/admin/drivers/:id/profile', 'drivers.edit', 'تعديل بيانات سائق', { target: ['driver', 'id'] }),
+  R('PUT', '/admin/drivers/:id/status', 'drivers.status', 'تجميد أو تفعيل سائق', { target: ['driver', 'id'] }),
+  R('PUT', '/admin/drivers/:id/password', 'drivers.password', 'تغيير كلمة مرور سائق', { target: ['driver', 'id'] }),
+  R('DELETE', '/admin/drivers/:id', 'drivers.delete', 'حذف سائق', { target: ['driver', 'id'] }),
+  R('GET', '/admin/drivers/pending/:id/documents', 'drivers.documents', 'فتح وثائق طلب تسجيل', { log: true, target: ['pendingProvider', 'id'] }),
+  R('GET', '/admin/drivers/pending/:id/documents/:kind', 'drivers.documents', 'فتح وثيقة طلب تسجيل', { log: true, target: ['pendingProvider', 'id'] }),
+  R('GET', '/admin/drivers/documents/:id', 'drivers.documents', 'فتح وثائق سائق', { log: true, target: ['driver', 'id'] }),
+  R('GET', '/admin/drivers/documents/:id/:kind', 'drivers.documents', 'فتح وثيقة سائق', { log: true, target: ['driver', 'id'] }),
+  R('GET', '/admin/drivers/pending', 'registrations.view', 'عرض طلبات التسجيل'),
+  R('POST', '/admin/drivers/pending/:id', 'registrations.approve', 'إدخال وثائق طلب تسجيل (متوقف)'),
+  R('POST', '/admin/drivers/pending/:id/approve', 'registrations.approve', 'قبول طلب تسجيل سائق', { target: ['pendingProvider', 'id'] }),
+  R('DELETE', '/admin/drivers/pending/:id/reject', 'registrations.reject', 'رفض طلب تسجيل سائق', { target: ['pendingProvider', 'id'] }),
+
+  // Feedback.
+  R('GET', '/admin/feedback', 'feedback.view', 'عرض الاقتراحات'),
+  R('PUT', '/admin/feedback/:id/read', 'feedback.manage', 'تعليم اقتراح كمقروء', { target: ['feedback', 'id'] }),
+  R('PUT', '/admin/feedback/:id/implemented', 'feedback.manage', 'تعليم اقتراح كمنفّذ', { target: ['feedback', 'id'] }),
+  R('POST', '/admin/feedback/read-all', 'feedback.manage', 'تعليم كل الاقتراحات كمقروءة'),
+
+  // Orders.
+  R('GET', '/admin/orders', 'orders.view', 'عرض الطلبات'),
+  R('GET', '/admin/orders/:id', 'orders.view', 'عرض تفاصيل طلب'),
+  R('POST', '/admin/orders/:id/cancel', 'orders.cancel', 'إلغاء طلب', { target: ['order', 'id'] }),
+  R('POST', '/admin/orders/:id/resend', 'orders.resend', 'إعادة إرسال طلب', { target: ['order', 'id'] }),
+  R('POST', '/admin/orders/:id/end-suspension', 'orders.endSuspension', 'إنهاء إيقاف طلب', { target: ['order', 'id'] }),
+  R('POST', '/admin/orders/:id/offers/:offerId/reject', 'orders.rejectOffer', 'رفض عرض سعر', { target: ['order', 'id'] }),
+
+  // Reports.
+  R('GET', '/admin/reports/:type', 'reports.view', 'عرض الإبلاغات'),
+  R('GET', '/admin/reports/detail/:id', 'reports.view', 'عرض تفاصيل بلاغ'),
+  R('POST', '/admin/reports/reply/:id', 'reports.reply', 'رد على بلاغ', { target: ['report', 'id'] }),
+  R('PUT', '/admin/reports/:id/status', 'reports.status', 'تغيير حالة بلاغ', { target: ['report', 'id'] }),
+  R('DELETE', '/admin/reports/:id', 'reports.delete', 'حذف بلاغ', { target: ['report', 'id'] }),
+
+  // Users (customers).
+  R('GET', '/admin/users', 'users.view', 'عرض المستخدمين'),
+  R('GET', '/admin/users/search', 'users.view', 'البحث عن مستخدم'),
+  R('POST', '/admin/users/:id/profile-reports/clear', 'users.clearReports', 'مسح إبلاغات ملف مستخدم', { target: ['user', 'id'] }),
+  R('PUT', '/admin/users/:id/profile', 'users.edit', 'تعديل بيانات مستخدم', { target: ['user', 'id'] }),
+  R('PUT', '/admin/users/:id/account-verified', 'users.verify', 'تغيير شارة توثيق مستخدم', { target: ['user', 'id'] }),
+  R('PUT', '/admin/users/:id/status', 'users.status', 'تجميد أو تفعيل مستخدم', { target: ['user', 'id'] }),
+  R('PUT', '/admin/users/:id/password', 'users.password', 'تغيير كلمة مرور مستخدم', { target: ['user', 'id'] }),
+  R('DELETE', '/admin/users/:id', 'users.delete', 'حذف مستخدم', { target: ['user', 'id'] }),
+
+  // Staff accounts and their activity log: the owner only.
+  R('GET', '/admin/staff', 'owner', 'عرض حسابات الموظفين'),
+  R('GET', '/admin/staff/activity', 'owner', 'عرض سجل الحركات'),
+  R('POST', '/admin/staff', 'owner', 'إنشاء حساب موظف', { target: ['staff', 'created'] }),
+  R('PUT', '/admin/staff/:id', 'owner', 'تعديل حساب موظف وصلاحياته', { target: ['staff', 'id'] }),
+  R('POST', '/admin/staff/:id/freeze', 'owner', 'تجميد حساب موظف', { target: ['staff', 'id'] }),
+  R('POST', '/admin/staff/:id/unfreeze', 'owner', 'إلغاء تجميد حساب موظف', { target: ['staff', 'id'] }),
+  R('POST', '/admin/staff/:id/reset-password', 'owner', 'إعادة تعيين كلمة مرور موظف', { target: ['staff', 'id'] }),
+  R('DELETE', '/admin/staff/:id', 'owner', 'حذف حساب موظف', { target: ['staff', 'id'] }),
+].map((rule) => {
+  const names = [];
+  const pattern = rule.path
+    .replace(/[.]/g, '\\.')
+    .replace(/:([A-Za-z]+)/g, (_, name) => {
+      names.push(name);
+      return '([^/]+)';
+    });
+  return Object.freeze({ ...rule, regex: new RegExp(`^${pattern}/?$`), names });
+}));
+
+/** The first rule for this request (method + full path), with its params. */
+function ruleFor(method, fullPath) {
+  const verb = String(method || '').toUpperCase() === 'HEAD' ? 'GET' : String(method || '').toUpperCase();
+  const path = String(fullPath || '').split('?')[0];
+  for (const rule of ROUTE_RULES) {
+    if (rule.method !== verb) continue;
+    const match = rule.regex.exec(path);
+    if (!match) continue;
+    const params = {};
+    rule.names.forEach((name, index) => {
+      try {
+        params[name] = decodeURIComponent(match[index + 1]);
+      } catch {
+        params[name] = match[index + 1];
+      }
+    });
+    return { rule, params };
+  }
+  return null;
+}
+
+/** The permission a matched rule asks for ('self', 'owner', a key...). */
+function requiredPermission(matched) {
+  if (!matched) return 'owner';
+  const { permission } = matched.rule;
+  return typeof permission === 'function' ? permission(matched.params) : permission;
+}
+
+/** Whether this admin (req.adminUser) holds [permission]. */
+function adminCan(adminUser, permission) {
+  if (!adminUser) return false;
+  if (adminUser.isOwner === true) return true;
+  if (permission === 'self' || permission === 'always') return true;
+  if (permission === 'owner') return false;
+  return Array.isArray(adminUser.permissions) && adminUser.permissions.includes(permission);
+}
+
+module.exports = {
+  ALL_PERMISSIONS,
+  PERMISSION_GROUPS,
+  PERMISSION_LABELS,
+  ROUTE_RULES,
+  adminCan,
+  normalizePermissions,
+  requiredPermission,
+  ruleFor,
+};

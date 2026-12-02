@@ -20,7 +20,13 @@
   <link rel="stylesheet" href="/css/style.css?v=<%= assetVersion %>">
   <script src="/js/theme.js?v=<%= assetVersion %>"></script>
 </head>
-<body>
+<%
+  // What this account may see. The server checks every request again; this
+  // only hides what the account cannot use.
+  const account = typeof adminAccount === 'object' && adminAccount ? adminAccount : { isOwner: true, permissions: [] };
+  const isOwner = account.isOwner === true;
+%>
+<body data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>">
   <a class="skip-link" href="#mainContent">تخطي إلى المحتوى</a>
   <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
   <%- include('partials/sidebar') %>
@@ -56,7 +62,13 @@
         <h1>لوحة القيادة <small>نظرة عامة على المنصة وما يحتاج متابعتك</small></h1>
       </div>
 
-      <section class="dash-section" aria-labelledby="dashAttentionTitle">
+      <% if (!isOwner) { %>
+      <section class="dash-section staff-welcome" aria-label="ترحيب">
+        <p><i class="fas fa-user-shield" aria-hidden="true"></i> مرحباً <strong><%= account.fullName || '' %></strong>. تظهر لك في القائمة الأقسام المسموحة لحسابك فقط.</p>
+      </section>
+      <% } %>
+
+      <section class="dash-section" aria-labelledby="dashAttentionTitle" data-perm-any="registrations.view chat.view reports.view deletionRequests.view feedback.view">
         <div class="dash-section-head">
           <h2 id="dashAttentionTitle"><i class="fas fa-bell" aria-hidden="true"></i> يحتاج إلى متابعة</h2>
           <span class="dash-section-note" id="attentionSummary" role="status" aria-live="polite">لا شيء بانتظارك الآن</span>
@@ -71,7 +83,7 @@
         </div>
       </section>
 
-      <section class="dash-section" aria-labelledby="dashAccountsTitle">
+      <section class="dash-section" aria-labelledby="dashAccountsTitle" data-perm="dashboard.view">
         <div class="dash-section-head"><h2 id="dashAccountsTitle"><i class="fas fa-users" aria-hidden="true"></i> الحسابات</h2><span class="dash-section-note">اضغط على أي رقم لعرض القائمة</span></div>
         <div class="stats-row">
           <div class="stat-card blue" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="drivers" data-admin-arg-2="all" data-admin-arg-3="جميع السائقين"><span class="icon"><i class="fas fa-users"></i></span><div class="number" id="totalDrivers">0</div><div class="label">إجمالي السائقين</div></div>
@@ -85,7 +97,7 @@
         </div>
       </section>
 
-      <section class="dash-section" aria-labelledby="dashOrdersTitle">
+      <section class="dash-section" aria-labelledby="dashOrdersTitle" data-perm="dashboard.view">
         <div class="dash-section-head"><h2 id="dashOrdersTitle"><i class="fas fa-box" aria-hidden="true"></i> طلبات هذا الشهر</h2></div>
         <div class="triple-metrics">
           <div class="metric-card card-products"><div class="label"><span><i class="fas fa-shopping-bag"></i> طلبات المنتجات</span><span>هذا الشهر</span></div><div class="metric-split"><div class="split-item accepted"><span class="split-label">مقبولة</span><span class="split-value" id="prodAccepted">0</span></div><div class="split-item not-accepted"><span class="split-label">غير مقبولة</span><span class="split-value" id="prodNotAccepted">0</span></div></div></div>
@@ -94,7 +106,7 @@
         </div>
       </section>
 
-      <section class="dash-section" aria-labelledby="dashMoneyTitle">
+      <section class="dash-section" aria-labelledby="dashMoneyTitle" data-perm="dashboard.money">
         <div class="dash-section-head"><h2 id="dashMoneyTitle"><i class="fas fa-hand-holding-usd" aria-hidden="true"></i> العمولات والإيرادات</h2></div>
         <div class="bottom-grid">
           <div class="panel-box">
@@ -154,6 +166,15 @@
               <button type="button" class="quick-link" data-goto-page="settings"><i class="fas fa-gear" aria-hidden="true"></i><span>الإعدادات</span></button>
             </div>
           </div>
+          <% if (isOwner) { %>
+          <div class="quick-group">
+            <h3><i class="fas fa-user-shield" aria-hidden="true"></i> الإدارة</h3>
+            <div class="quick-links">
+              <button type="button" class="quick-link" data-goto-page="staff"><i class="fas fa-users-gear" aria-hidden="true"></i><span>حسابات الموظفين</span></button>
+              <button type="button" class="quick-link" data-goto-page="staff-activity"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span>سجل الحركات</span></button>
+            </div>
+          </div>
+          <% } %>
         </div>
       </section>
     </div>
@@ -500,30 +521,30 @@
           <p id="timeFormatPreview" class="settings-message" aria-live="polite"></p>
           <p id="timeFormatMessage" class="settings-message" role="status"></p>
         </div>
-        <div class="settings-card">
+        <div class="settings-card" data-perm="settings.view">
           <div class="icon"><i class="fas fa-percent"></i></div>
           <h3>عمولة المنصة</h3>
           <p>حدد مبلغاً ثابتاً لكل طلب أو نسبة مئوية من سعر الطلب. تُطبق على الطلبات الجديدة فقط.</p>
           <form id="commissionSettingsForm">
-            <select id="commissionType" aria-label="نوع العمولة">
+            <select id="commissionType" aria-label="نوع العمولة" data-perm-disable="commissions.settings">
               <option value="fixed">مبلغ ثابت (شيكل)</option>
               <option value="percent">نسبة مئوية (%)</option>
             </select>
-            <input id="commissionValue" type="number" min="0" step="0.01" required aria-label="قيمة العمولة">
-            <button type="submit" class="btn-action reset"><i class="fas fa-save"></i> حفظ إعدادات العمولة</button>
+            <input id="commissionValue" type="number" min="0" step="0.01" required aria-label="قيمة العمولة" data-perm-disable="commissions.settings">
+            <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ إعدادات العمولة</button>
           </form>
           <p id="commissionSettingsMessage" class="settings-message" role="status"></p>
         </div>
-        <div class="settings-card">
+        <div class="settings-card" data-perm="settings.view">
           <div class="icon"><i class="fas fa-mobile-screen"></i></div>
           <h3>مربع العمولة المستحقة عند السائق</h3>
           <p>إظهار أو إخفاء مربع «العمولة المستحقة» وزر «ادفع الآن» في الشاشة الرئيسية لتطبيق السائق. يُطبق على جميع السائقين فوراً.</p>
           <form id="driverDisplaySettingsForm">
-            <select id="driverCommissionCardVisible" aria-label="مربع العمولة في تطبيق السائق">
+            <select id="driverCommissionCardVisible" aria-label="مربع العمولة في تطبيق السائق" data-perm-disable="settings.driverDisplay">
               <option value="true">ظاهر للسائقين</option>
               <option value="false">مخفي عن السائقين</option>
             </select>
-            <button type="submit" class="btn-action reset"><i class="fas fa-save"></i> حفظ</button>
+            <button type="submit" class="btn-action reset" data-perm-disable="settings.driverDisplay"><i class="fas fa-save"></i> حفظ</button>
           </form>
           <p id="driverDisplaySettingsMessage" class="settings-message" role="status"></p>
         </div>
@@ -531,7 +552,7 @@
           { key: 'privacy', icon: 'fa-user-shield', title: 'سياسة الخصوصية', hint: 'النص المحفوظ يظهر هنا في كل مرة؛ عدّل عليه أو امسحه واكتب نصاً جديداً، ثم اضغط حفظ.' },
           { key: 'terms', icon: 'fa-file-contract', title: 'شروط الاستخدام', hint: 'النص المحفوظ يظهر هنا في كل مرة؛ عدّل عليه أو امسحه واكتب نصاً جديداً، ثم اضغط حفظ.' },
         ].forEach(function (doc) { %>
-        <div class="settings-card legal-card">
+        <div class="settings-card legal-card" data-perm="settings.view">
           <div class="legal-card-head">
             <div class="icon"><i class="fas <%= doc.icon %>"></i></div>
             <div>
@@ -540,14 +561,14 @@
             </div>
           </div>
           <form class="legal-form" data-legal-key="<%= doc.key %>">
-            <textarea id="legal-<%= doc.key %>-content" class="legal-editor" rows="12" maxlength="50000" dir="auto" aria-labelledby="legal-<%= doc.key %>-title" placeholder="اكتب النص هنا…"></textarea>
+            <textarea data-perm-disable="settings.legal" id="legal-<%= doc.key %>-content" class="legal-editor" rows="12" maxlength="50000" dir="auto" aria-labelledby="legal-<%= doc.key %>-title" placeholder="اكتب النص هنا…"></textarea>
             <div class="legal-meta">
               <span id="legal-<%= doc.key %>-updated">لم يُحفظ نص بعد.</span>
               <span id="legal-<%= doc.key %>-count" dir="ltr">0 / 50000</span>
             </div>
             <div class="legal-actions">
-              <button type="submit" class="btn-action reset"><i class="fas fa-save"></i> حفظ</button>
-              <button type="button" class="btn-action legal-clear" data-legal-clear="<%= doc.key %>"><i class="fas fa-eraser"></i> مسح النص</button>
+              <button type="submit" class="btn-action reset" data-perm-disable="settings.legal"><i class="fas fa-save"></i> حفظ</button>
+              <button type="button" class="btn-action legal-clear" data-perm-disable="settings.legal" data-legal-clear="<%= doc.key %>"><i class="fas fa-eraser"></i> مسح النص</button>
             </div>
           </form>
           <p id="legal-<%= doc.key %>-message" class="settings-message" role="status"></p>
@@ -555,6 +576,84 @@
         <% }); %>
       </div>
     </div>
+
+    <% if (isOwner) { %>
+    <!-- حسابات الموظفين (المدير فقط) -->
+    <div id="page-staff" class="page-section">
+      <div class="top-header"><h1>حسابات الموظفين <small>أنشئ حسابات دخول وحدد ما يستطيع كل حساب فعله</small></h1></div>
+      <div class="staff-toolbar">
+        <button type="button" class="staff-btn staff-btn-primary" data-staff-action="new"><i class="fas fa-user-plus" aria-hidden="true"></i> إنشاء حساب جديد</button>
+        <p class="staff-note"><i class="fas fa-crown" aria-hidden="true"></i> حسابك هو حساب المدير: كل الصلاحيات، وأنت وحدك تنشئ الحسابات وتوزع الصلاحيات وترى سجل الحركات.</p>
+      </div>
+      <p id="staffStatus" class="staff-status" role="status" aria-live="polite"></p>
+      <div id="staffList" class="staff-list"></div>
+
+      <div id="staffEditor" class="modal-overlay staff-modal" role="dialog" aria-modal="true" aria-labelledby="staffEditorTitle">
+        <div class="modal-box">
+          <h2 id="staffEditorTitle"><i class="fas fa-user-plus" aria-hidden="true"></i> <span id="staffEditorTitleText">حساب جديد</span></h2>
+          <form id="staffEditorForm" novalidate>
+            <div class="staff-fields">
+              <label for="staffName">الاسم الكامل</label>
+              <input id="staffName" type="text" maxlength="120" autocomplete="off" required>
+              <label for="staffEmail">البريد الإلكتروني (يستخدمه للدخول)</label>
+              <input id="staffEmail" type="email" maxlength="254" autocomplete="off" dir="ltr" required>
+            </div>
+            <div class="staff-perm-head">
+              <h3>الصلاحيات <small id="staffPermCount"></small></h3>
+              <label class="staff-check"><input type="checkbox" id="staffAllPerms"> تحديد كل الصلاحيات</label>
+            </div>
+            <p class="staff-hint">حدد ما يستطيع صاحب الحساب فعله. ما لا تحدده لا يظهر له، والسيرفر يرفضه حتى لو حاول.</p>
+            <div id="staffPermGroups" class="staff-perm-groups"></div>
+            <p id="staffEditorMsg" class="msg" role="alert"></p>
+            <div class="staff-modal-actions">
+              <button type="submit" class="staff-btn staff-btn-primary" id="staffEditorSave"><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+              <button type="button" class="staff-btn" data-staff-action="close-editor">إلغاء</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div id="staffPasswordModal" class="modal-overlay staff-modal" role="dialog" aria-modal="true" aria-labelledby="staffPasswordTitle">
+        <div class="modal-box staff-password-box">
+          <h2 id="staffPasswordTitle"><i class="fas fa-key" aria-hidden="true"></i> كلمة المرور المؤقتة</h2>
+          <p class="sub" id="staffPasswordFor"></p>
+          <div class="staff-temp-password">
+            <code id="staffTempPassword" dir="ltr"></code>
+            <button type="button" class="staff-btn" data-staff-action="copy-password"><i class="fas fa-copy" aria-hidden="true"></i> نسخ</button>
+          </div>
+          <p class="staff-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> تظهر هذه الكلمة مرة واحدة فقط. أرسلها لصاحب الحساب بطريقة آمنة؛ سيُطلب منه اختيار كلمة مرور خاصة به عند أول دخول.</p>
+          <p class="staff-login-url">رابط الدخول: <span dir="ltr" id="staffLoginUrl"></span></p>
+          <button type="button" class="staff-btn staff-btn-primary staff-btn-block" data-staff-action="close-password">تم</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- سجل الحركات (المدير فقط) -->
+    <div id="page-staff-activity" class="page-section">
+      <div class="top-header"><h1>سجل الحركات <small>كل ما فعلته الحسابات، ومنها حسابك. يُحفظ سنتين</small></h1></div>
+      <form id="activityFilters" class="staff-filters">
+        <label>الحساب <select id="activityActor"><option value="">كل الحسابات</option></select></label>
+        <label>من <input type="date" id="activityFrom"></label>
+        <label>إلى <input type="date" id="activityTo"></label>
+        <label>النتيجة
+          <select id="activityResult">
+            <option value="">الكل</option>
+            <option value="denied">محاولات بدون صلاحية</option>
+            <option value="failed">غير الناجحة</option>
+          </select>
+        </label>
+        <label class="staff-filter-grow">بحث <input type="search" id="activityQuery" maxlength="100" placeholder="الإجراء أو اسم الحساب أو السائق أو الزبون"></label>
+        <button type="submit" class="staff-btn staff-btn-primary"><i class="fas fa-filter" aria-hidden="true"></i> عرض</button>
+      </form>
+      <p id="activityStatus" class="staff-status" role="status" aria-live="polite"></p>
+      <div id="activityList" class="activity-list"></div>
+      <div class="activity-pager">
+        <button type="button" class="staff-btn" data-staff-action="activity-newer" id="activityNewer"><i class="fas fa-chevron-right" aria-hidden="true"></i> الأحدث</button>
+        <span id="activityPage"></span>
+        <button type="button" class="staff-btn" data-staff-action="activity-older" id="activityOlder">الأقدم <i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+      </div>
+    </div>
+    <% } %>
 
   </main>
 
@@ -571,5 +670,6 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/main.js?v=<%= assetVersion %>"></script>
+  <% if (isOwner) { %><script src="/js/staff.js?v=<%= assetVersion %>"></script><% } %>
 </body>
 </html>

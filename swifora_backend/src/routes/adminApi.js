@@ -11,6 +11,7 @@ const CommissionSetting = require('../models/CommissionSetting');
 const mongoose = require('mongoose');
 const LegalDocument = require('../models/LegalDocument');
 const { DEFAULT_LEGAL_TEXT } = require('../services/legalDefaults');
+const { adminCan } = require('../services/adminPermissions');
 
 const { LEGAL_DOCUMENT_KEYS, LEGAL_DOCUMENT_MAX_LENGTH } = LegalDocument;
 const {
@@ -185,21 +186,29 @@ router.get('/stats', async (req, res) => {
     const deletionRequestsPending = await AccountDeletionRequest.countDocuments({ status: 'pending' });
     const feedbackNew = await Feedback.countDocuments({ status: 'new' });
 
+    // Each part only for an account allowed to see it.
+    const can = (permission) => adminCan(req.adminUser, permission);
     res.json({
-      totalDrivers, activeDrivers, inactiveDrivers,
-      totalUsers, activeUsers, inactiveUsers,
-      totalCommission, pendingAmount, pendingDrivers,
-      monthCommission: monthCommission.total,
-      commissionOrdersToday: todayCommission.orders,
-      commissionOrdersMonth: monthCommission.orders,
-      commissionDate: {
-        year: commissionToday.year,
-        month: commissionToday.month,
-        day: commissionToday.day,
-        timeZone: commissionToday.timeZone,
-      },
-      driverReportsPending, userReportsPending, deletionRequestsPending, feedbackNew,
-      orderTypeCounts,
+      ...(can('dashboard.view') ? {
+        totalDrivers, activeDrivers, inactiveDrivers,
+        totalUsers, activeUsers, inactiveUsers,
+        orderTypeCounts,
+      } : {}),
+      ...(can('dashboard.money') ? {
+        totalCommission, pendingAmount, pendingDrivers,
+        monthCommission: monthCommission.total,
+        commissionOrdersToday: todayCommission.orders,
+        commissionOrdersMonth: monthCommission.orders,
+        commissionDate: {
+          year: commissionToday.year,
+          month: commissionToday.month,
+          day: commissionToday.day,
+          timeZone: commissionToday.timeZone,
+        },
+      } : {}),
+      ...(can('reports.view') ? { driverReportsPending, userReportsPending } : {}),
+      ...(can('deletionRequests.view') ? { deletionRequestsPending } : {}),
+      ...(can('feedback.view') ? { feedbackNew } : {}),
     });
   } catch (err) {
     sendInternalServerError(res);

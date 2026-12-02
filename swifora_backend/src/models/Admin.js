@@ -35,6 +35,23 @@ const adminSchema = new mongoose.Schema(
     // How this admin reads times in the dashboard: 12-hour with AM/PM, or
     // 24-hour. Always in Palestine time.
     timeFormat: { type: String, enum: ['12h', '24h'], default: '12h' },
+    // The owner can do everything, and is the only one who manages staff
+    // accounts and reads their activity log. Every other account can do
+    // what [permissions] lists (services/adminPermissions.js).
+    isOwner: { type: Boolean, default: false },
+    permissions: { type: [String], default: [] },
+    // A staff account starts with a temporary password it must replace.
+    mustChangePassword: { type: Boolean, default: false },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+    // Frozen by the owner (status "inactive"): sign-in is refused with a
+    // message saying so.
+    frozenAt: { type: Date, default: null },
+    frozenBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+    // Deleted staff stay as records (their name stays in the activity log);
+    // the email is freed for a new account and kept here.
+    deletedAt: { type: Date, default: null },
+    deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+    originalEmail: { type: String, default: '' },
   },
   {
     collection: 'admins',

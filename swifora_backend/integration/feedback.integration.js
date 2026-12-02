@@ -101,7 +101,7 @@ async function waitForPush(kind) {
 }
 
 test('a customer and a driver send feedback; the admins are alerted', async () => {
-  const admin = await Admin.create({ fullName: 'Admin', email: 'admin@example.test', password: 'x' });
+  const admin = await Admin.create({ fullName: 'Admin', email: 'admin@example.test', password: 'x', permissions: ['feedback.view'] });
   await AdminPushSubscription.create({
     adminId: admin._id,
     endpoint: 'https://fcm.googleapis.com/fcm/send/admin-device',

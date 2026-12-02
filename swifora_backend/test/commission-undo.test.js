@@ -14,7 +14,7 @@ test('undo routes sit behind the admin session and CSRF checks', () => {
   assert.match(routes, /router\.post\('\/undo-batch\/:batchId'/);
   assert.match(
     read('src/index.js'),
-    /app\.use\('\/admin\/commissions', requireAdminSession, adminCsrfProtection, adminCommissionRoutes\)/,
+    /app\.use\('\/admin\/commissions', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminCommissionRoutes\)/,
   );
   // Paid and reset both record what they changed.
   assert.match(routes, /type: 'payment',[\s\S]*?paymentId: payment\._id/);

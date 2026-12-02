@@ -318,13 +318,226 @@ const pages = {
   'broadcast-users': document.getElementById('page-broadcast-users'),
   ads: document.getElementById('page-ads'),
   areas: document.getElementById('page-areas'),
-  settings: document.getElementById('page-settings')
+  settings: document.getElementById('page-settings'),
+  // The owner's pages (not on the page for other accounts).
+  staff: document.getElementById('page-staff'),
+  'staff-activity': document.getElementById('page-staff-activity'),
 };
 
 function switchPage(pageId) {
   document.querySelectorAll('.page-section').forEach(p => p.classList.remove('active-page'));
   if (pages[pageId]) pages[pageId].classList.add('active-page');
   else pages.dashboard.classList.add('active-page');
+}
+
+// ================================================
+// Staff permissions. The owner sees everything; any other account sees
+// only what its permissions allow (set by the owner on the staff page).
+// The server checks every request again (middleware/requireAdminPermission
+// and services/adminPermissions.js); this only hides what cannot be used.
+// ================================================
+const adminAccount = Object.freeze({
+  isOwner: document.body.dataset.adminOwner !== '0',
+  permissions: new Set((document.body.dataset.adminPermissions || '').split(/\s+/).filter(Boolean)),
+  mustChangePassword: document.body.dataset.mustChangePassword === '1',
+});
+
+const PERMISSION_DENIED_MESSAGE = 'ليس لديك صلاحية لهذا الإجراء.';
+
+/** Whether this account has [permission] ('owner' = the owner only). */
+function adminCan(permission) {
+  if (adminAccount.isOwner || !permission) return true;
+  if (permission === 'owner') return false;
+  return adminAccount.permissions.has(permission);
+}
+
+function adminCanAny(list) {
+  return list.some((permission) => adminCan(permission));
+}
+
+// Any one of the listed permissions opens the page. Pages not listed
+// (home, settings with the account's own password) are open to everyone.
+const PAGE_PERMISSIONS = Object.freeze({
+  orders: ['orders.view'],
+  commissions: ['commissions.view'],
+  'payment-confirmation': ['paymentCodes.generate'],
+  drivers: ['drivers.view'],
+  'pending-providers': ['registrations.view'],
+  'add-driver': ['drivers.add'],
+  'driver-reports': ['reports.view'],
+  'user-reports': ['reports.view'],
+  'broadcast-drivers': ['broadcast.drivers', 'broadcast.view'],
+  users: ['users.view'],
+  'broadcast-users': ['broadcast.users', 'broadcast.view'],
+  'support-chat': ['chat.view'],
+  feedback: ['feedback.view'],
+  'deletion-requests': ['deletionRequests.view'],
+  ads: ['ads.view'],
+  areas: ['areas.view'],
+  staff: ['owner'],
+  'staff-activity': ['owner'],
+});
+
+function adminCanOpenPage(page) {
+  const needed = PAGE_PERMISSIONS[page];
+  return !needed || adminCanAny(needed);
+}
+
+const LIST_MODAL_PERMISSIONS = Object.freeze({
+  drivers: 'drivers.view',
+  users: 'users.view',
+  commissionReport: 'dashboard.money',
+  payouts: 'commissions.view',
+});
+
+// The permission each button (data-admin-action) needs; a function gets
+// the button's arguments. Buttons not listed (close, tabs...) are open.
+const ACTION_PERMISSIONS = Object.freeze({
+  activateDriver: 'drivers.status',
+  freezeDriver: 'drivers.status',
+  activateUser: 'users.status',
+  freezeUser: 'users.status',
+  approveProvider: 'registrations.approve',
+  rejectProvider: 'registrations.reject',
+  changeDriverPassword: 'drivers.password',
+  changeUserPassword: 'users.password',
+  deleteDriver: 'drivers.delete',
+  deleteUser: 'users.delete',
+  deleteReport: 'reports.delete',
+  deleteAd: 'ads.delete',
+  editAd: 'ads.edit',
+  toggleAdCountdown: 'ads.edit',
+  toggleAd: 'ads.toggle',
+  loadAdStats: 'ads.view',
+  showAdDaily: 'ads.view',
+  markPaid: 'commissions.pay',
+  resetAllCommissions: 'commissions.resetAll',
+  resetDriverCommission: 'commissions.reset',
+  undoCommissionAction: 'commissions.undo',
+  undoResetAll: 'commissions.undo',
+  openChat: 'chat.view',
+  sendChatMessage: 'chat.send',
+  openAccountStatement: 'statements.view',
+  openDriverInvoices: 'invoices.view',
+  openDriverReports: 'reports.view',
+  viewReportDetail: 'reports.view',
+  openInlineDriverEdit: 'drivers.edit',
+  openEditUser: 'users.edit',
+  openOrderDetails: 'orders.view',
+  viewDriverOrdersViaDB: 'orders.view',
+  viewUserOrdersViaDB: 'orders.view',
+  openReplyModal: 'reports.reply',
+  sendReply: 'reports.reply',
+  resolveReport: 'reports.status',
+  approveDeletionRequest: 'deletionRequests.approve',
+  openFeedbackDetail: 'feedback.view',
+  toggleFeedbackImplemented: 'feedback.manage',
+  markAllFeedbackRead: 'feedback.manage',
+  adminCancelOrder: 'orders.cancel',
+  adminEndSuspension: 'orders.endSuspension',
+  adminRejectOffer: 'orders.rejectOffer',
+  adminResendOrder: 'orders.resend',
+  toggleDriverAvailability: 'drivers.availability',
+  viewDocuments: 'drivers.documents',
+  viewPendingProviderDocuments: 'drivers.documents',
+  selectDriverFromList: 'drivers.view',
+  selectUserFromList: 'users.view',
+  selectGovernorate: 'areas.view',
+  clearProfileReports: (role) => (role === 'user' ? 'users.clearReports' : 'drivers.clearReports'),
+  toggleAccountVerified: (kind) => (kind === 'user' ? 'users.verify' : 'drivers.verify'),
+  sendBroadcast: (target) => (target === 'users' ? 'broadcast.users' : 'broadcast.drivers'),
+  openListModal: (kind) => LIST_MODAL_PERMISSIONS[kind] || 'owner',
+});
+
+// Fields of the driver editor that need more than drivers.edit. They stay
+// visible, locked.
+const FIELD_PERMISSIONS = Object.freeze({
+  inlineDriverStatus: 'drivers.status',
+  inlineDriverAvailable: 'drivers.availability',
+  inlineDriverCommissionDue: 'commissions.adjustDue',
+  inlineDriverBillingEnabled: 'commissions.billing',
+  inlineDriverBillingPreset: 'commissions.billing',
+  inlineDriverBillingDays: 'commissions.billing',
+  adminChatInput: 'chat.send',
+  adminChatSendButton: 'chat.send',
+  resolveChatButton: 'chat.resolve',
+});
+
+function adminActionArgs(element) {
+  const count = Number(element.getAttribute('data-admin-arg-count') || '0');
+  const args = [];
+  for (let index = 1; index <= count; index += 1) {
+    args.push(element.getAttribute(`data-admin-arg-${index}`) ?? '');
+  }
+  return args;
+}
+
+function adminActionAllowed(action, args = []) {
+  const rule = ACTION_PERMISSIONS[action];
+  if (!rule) return true;
+  return adminCan(typeof rule === 'function' ? rule(...args) : rule);
+}
+
+function lockField(element) {
+  if (element.tagName === 'TEXTAREA' || (element.tagName === 'INPUT' && !['checkbox', 'radio'].includes(element.type))) {
+    element.readOnly = true;
+  } else {
+    element.disabled = true;
+  }
+  element.setAttribute('aria-disabled', 'true');
+  element.title = 'ليس لديك صلاحية لتعديل هذا';
+  element.classList.add('perm-locked');
+}
+
+/** Hides (or locks) inside [root] what this account cannot use. */
+function applyPermissionVisibility(root = document) {
+  if (adminAccount.isOwner) return;
+  const each = (selector, apply) => {
+    if (root instanceof Element && root.matches(selector)) apply(root);
+    root.querySelectorAll(selector).forEach(apply);
+  };
+  const hide = (element) => element.classList.add('perm-hidden');
+  each('[data-admin-action]', (element) => {
+    if (!adminActionAllowed(element.getAttribute('data-admin-action'), adminActionArgs(element))) hide(element);
+  });
+  each('[data-perm]', (element) => { if (!adminCan(element.dataset.perm)) hide(element); });
+  each('[data-perm-any]', (element) => {
+    if (!adminCanAny(element.dataset.permAny.split(/\s+/).filter(Boolean))) hide(element);
+  });
+  each('[data-perm-disable]', (element) => { if (!adminCan(element.dataset.permDisable)) lockField(element); });
+  each('li[data-page]', (element) => { if (!adminCanOpenPage(element.dataset.page)) hide(element); });
+  each('[data-nav-page]', (element) => { if (!adminCanOpenPage(element.dataset.navPage)) hide(element); });
+  each('[data-goto-page]', (element) => { if (!adminCanOpenPage(element.dataset.gotoPage)) hide(element); });
+  Object.entries(FIELD_PERMISSIONS).forEach(([id, permission]) => {
+    const element = document.getElementById(id);
+    if (element && !adminCan(permission) && !element.classList.contains('perm-locked')) lockField(element);
+  });
+}
+
+/** Menu groups and shortcut groups with nothing left in them disappear. */
+function hideEmptyPermissionGroups() {
+  if (adminAccount.isOwner) return;
+  document.querySelectorAll('.sidebar .nav-group[data-nav-group]').forEach((group) => {
+    const items = [...group.querySelectorAll('li[data-page]')];
+    group.classList.toggle('perm-hidden', items.length > 0 && items.every((li) => li.classList.contains('perm-hidden')));
+  });
+  document.querySelectorAll('.quick-group').forEach((group) => {
+    const links = [...group.querySelectorAll('[data-goto-page]')];
+    group.classList.toggle('perm-hidden', links.length > 0 && links.every((link) => link.classList.contains('perm-hidden')));
+  });
+}
+
+if (!adminAccount.isOwner) {
+  applyPermissionVisibility(document);
+  hideEmptyPermissionGroups();
+  // Lists and dialogs are built later: check what they add too.
+  new MutationObserver((mutations) => {
+    mutations.forEach((mutation) => {
+      mutation.addedNodes.forEach((node) => {
+        if (node instanceof Element) applyPermissionVisibility(node);
+      });
+    });
+  }).observe(document.body, { childList: true, subtree: true });
 }
 
 // ================================================
@@ -890,7 +1103,7 @@ function markActiveNavigation(pageId) {
  * return to it.
  */
 function navigateTo(pageId, { push = true } = {}) {
-  const page = pages[pageId] ? pageId : 'dashboard';
+  const page = pages[pageId] && adminCanOpenPage(pageId) ? pageId : 'dashboard';
   switchPage(page);
   markActiveNavigation(page);
   updatePageTitle(page);
@@ -918,6 +1131,9 @@ document.querySelectorAll('.bottom-nav-item[data-nav-page]').forEach((button) =>
 });
 
 function loadPageData(page) {
+    if (adminAccount.mustChangePassword) return;
+    // Pages that live in other scripts (staff.js) load on this event.
+    document.dispatchEvent(new CustomEvent('admin:page-open', { detail: { page } }));
     if (page === 'dashboard') loadDashboardStats();
     if (page === 'orders') loadOrders();
     if (page === 'drivers') loadDriversList();
@@ -930,9 +1146,11 @@ function loadPageData(page) {
     }
     if (page === 'settings') {
       renderTimeFormatSettings();
-      loadCommissionSettings();
-      loadDriverDisplaySettings();
-      loadLegalDocuments();
+      if (adminCan('settings.view')) {
+        loadCommissionSettings();
+        loadDriverDisplaySettings();
+        loadLegalDocuments();
+      }
     }
     if (page === 'driver-reports') loadDriverReports();
       if (page === 'user-reports') loadUserReports();
@@ -950,15 +1168,19 @@ function loadPageData(page) {
       const el = document.getElementById(page === 'broadcast-drivers' ? 'driverBroadcastResult' : 'userBroadcastResult');
       el.className = 'broadcast-result';
       el.textContent = '';
-      loadBroadcastArchive(page === 'broadcast-drivers' ? 'drivers' : 'users');
+      if (adminCan('broadcast.view')) loadBroadcastArchive(page === 'broadcast-drivers' ? 'drivers' : 'users');
     }
 }
 
 // Open the page named in the address on first load (e.g. /admin#ads), once
 // the whole script has run (the loaders use state declared further down).
 document.addEventListener('DOMContentLoaded', function openInitialPage() {
+  if (adminAccount.mustChangePassword) {
+    requirePasswordChange();
+    return;
+  }
   const initial = (location.hash || '').slice(1);
-  if (initial && initial !== 'dashboard' && pages[initial]) {
+  if (initial && initial !== 'dashboard' && pages[initial] && adminCanOpenPage(initial)) {
     history.replaceState({ page: initial }, '', `#${initial}`);
     navigateTo(initial, { push: false });
   } else {
@@ -1388,6 +1610,11 @@ document.addEventListener(
         )
         ?? '',
       );
+    }
+
+    if (!adminActionAllowed(action, args)) {
+      adminAlert(PERMISSION_DENIED_MESSAGE);
+      return;
     }
 
     handler(...args);
@@ -2501,15 +2728,14 @@ document.getElementById('chatInput').addEventListener('keypress', function (e) {
 // 9. لوحة القيادة - تحميل الإحصائيات
 // ================================================
 async function loadDashboardStats() {
+  if (adminAccount.mustChangePassword) return;
   try {
     const res = await adminFetch('/admin/api/stats');
     const data = await res.json();
-    document.getElementById('totalDrivers').textContent = data.totalDrivers;
-    document.getElementById('activeDrivers').textContent = data.activeDrivers;
-    document.getElementById('inactiveDrivers').textContent = data.inactiveDrivers;
-    document.getElementById('totalUsers').textContent = data.totalUsers;
-    document.getElementById('activeUsers').textContent = data.activeUsers;
-    document.getElementById('inactiveUsers').textContent = data.inactiveUsers;
+    // A part this account may not see is missing from the answer.
+    ['totalDrivers', 'activeDrivers', 'inactiveDrivers', 'totalUsers', 'activeUsers', 'inactiveUsers'].forEach((key) => {
+      document.getElementById(key).textContent = Number(data[key]) || 0;
+    });
     const orderCounts = data.orderTypeCounts || {};
     const productOrders = orderCounts.product || {};
     const peopleOrders = orderCounts.people || {};
@@ -2540,7 +2766,7 @@ async function loadDashboardStats() {
     if (monthLabelEl && commissionDate.year) {
       monthLabelEl.textContent = commissionMonthLabel(commissionDate);
     }
-    document.getElementById('pendingDrivers').textContent = data.pendingDrivers;
+    document.getElementById('pendingDrivers').textContent = Number(data.pendingDrivers) || 0;
     document.getElementById('pendingAmount').textContent =
       (Number(data.pendingAmount) || 0).toLocaleString('en-US');
 
@@ -2567,15 +2793,19 @@ async function loadDashboardStats() {
     }
 
     // Load pending provider count
-    try {
-      const pendingRes = await adminFetch('/admin/drivers/pending');
-      const pendingData = await pendingRes.json();
-      const pendingBadge = document.getElementById('pendingBadge');
-      pendingBadge.textContent = pendingData.length;
-      setInlineDisplay(pendingBadge, pendingData.length > 0);
-    } catch (_) {}
+    if (adminCan('registrations.view')) {
+      try {
+        const pendingRes = await adminFetch('/admin/drivers/pending');
+        const pendingData = await pendingRes.json();
+        const pendingCount = Array.isArray(pendingData) ? pendingData.length : 0;
+        const pendingBadge = document.getElementById('pendingBadge');
+        pendingBadge.textContent = pendingCount;
+        setInlineDisplay(pendingBadge, pendingCount > 0);
+      } catch (_) {}
+    }
     adminAlertsReady('stats');
 
+    if (!adminCan('dashboard.money')) return;
     const topRes = await adminFetch('/admin/api/top-driver');
     const topData = await topRes.json();
     document.getElementById('topDriver').textContent = topData.name;
@@ -2868,6 +3098,7 @@ document.querySelectorAll('[data-legal-clear]').forEach((button) => {
 let commissionRowsForSearch = [];
 
 async function loadCommissions() {
+  if (adminAccount.mustChangePassword || !adminCan('commissions.view')) return;
   try {
     const res = await adminFetch('/admin/commissions');
     const data = await res.json();
@@ -5004,7 +5235,26 @@ function openResetPassword() {
 }
 
 function closeResetPassword() {
+  // A temporary password has to be replaced before anything else.
+  if (adminAccount.mustChangePassword) return;
   document.getElementById('resetPasswordModal').classList.remove('show');
+}
+
+/** A new account (or one the owner reset) chooses its own password first. */
+function requirePasswordChange() {
+  const modal = document.getElementById('resetPasswordModal');
+  if (!modal) return;
+  openResetPassword();
+  modal.classList.add('must-change');
+  const title = modal.querySelector('h2');
+  if (title && title.lastChild) title.lastChild.textContent = ' اختر كلمة مرور جديدة';
+  const sub = modal.querySelector('.sub');
+  if (sub) sub.textContent = 'هذه كلمة مرور مؤقتة من المسؤول. اكتبها في الخانة الأولى، ثم اختر كلمة مرور خاصة بك (12 حرفاً على الأقل) للمتابعة.';
+  const current = document.getElementById('currentPassword');
+  if (current) {
+    current.placeholder = 'كلمة المرور المؤقتة';
+    current.focus();
+  }
 }
 document.getElementById('resetPasswordModal').addEventListener('click', function (e) {
   if (e.target === this) closeResetPassword();
@@ -5042,6 +5292,10 @@ async function handleResetPassword() {
     if (data.success) {
       msgEl.className = 'msg success';
       msgEl.textContent = 'تم تغيير كلمة المرور بنجاح!';
+      if (adminAccount.mustChangePassword) {
+        setTimeout(() => { location.reload(); }, 1200);
+        return;
+      }
       setTimeout(() => { closeResetPassword(); }, 2000);
     } else {
       msgEl.className = 'msg error';
@@ -5773,6 +6027,8 @@ function connectSupportSocket() {
   supportSocket.on('disconnect', () => setLiveStatus(false));
   supportSocket.on('connect_error', () => setLiveStatus(false));
   supportSocket.on('admin_update', onAdminUpdate);
+  // The owner changed this account's permissions: show the new menus.
+  supportSocket.on('admin_permissions_changed', () => { location.reload(); });
   supportSocket.on('support_message', (data) => {
     const badge = document.getElementById('chatBadge');
     if (badge) {
@@ -5793,6 +6049,10 @@ function connectSupportSocket() {
 document.getElementById('conversationSearchInput')?.addEventListener('input', () => renderConversations());
 
 async function loadConversations() {
+  if (adminAccount.mustChangePassword || !adminCan('chat.view')) {
+    adminAlertsReady('chat');
+    return;
+  }
   try {
     const res = await adminFetch('/api/chat/admin/conversations');
     conversations = await res.json();
@@ -6100,6 +6360,10 @@ async function sendAdminReply() {
 }
 
 async function resolveChat(userId) {
+  if (!adminCan('chat.resolve')) {
+    adminAlert(PERMISSION_DENIED_MESSAGE);
+    return;
+  }
   if (!await adminConfirm('هل أنت متأكد من حل هذه المشكلة؟ سيتم حذف جميع رسائل هذه المحادثة.')) return;
   try {
     await adminFetch(`/api/chat/admin/resolve/${userId}`, { method: 'DELETE' });

@@ -110,7 +110,7 @@ test('dashboard exposes orders, driver availability and driver reports', () => {
 
   assert.match(
     index,
-    /app\.use\('\/admin\/orders', requireAdminSession, adminCsrfProtection, adminOrderRoutes\)/,
+    /app\.use\('\/admin\/orders', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminOrderRoutes\)/,
   );
 
   assert.match(adminDrivers, /router\.put\('\/:id\/availability'/);

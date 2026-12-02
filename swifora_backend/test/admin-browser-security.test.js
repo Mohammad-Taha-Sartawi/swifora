@@ -661,15 +661,15 @@ test('all admin mutation boundaries are wired through CSRF protection', () => {
   );
 
   for (const marker of [
-    "app.use('/admin/drivers', requireAdminSession, adminCsrfProtection, adminDriverRoutes);",
-    "app.use('/admin/users', requireAdminSession, adminCsrfProtection, adminUserRoutes);",
-    "app.use('/admin/reports', requireAdminSession, adminCsrfProtection, adminReportRoutes);",
-    "app.use('/admin/commissions', requireAdminSession, adminCsrfProtection, adminCommissionRoutes);",
-    "app.use('/admin/areas', requireAdminSession, adminCsrfProtection, adminAreaRoutes);",
-    "app.use('/admin/broadcast', requireAdminSession, adminCsrfProtection, adminBroadcastRoutes);",
-    "app.use('/admin/chat', requireAdminSession, adminCsrfProtection, adminChatRoutes);",
-    "app.use('/admin/api', requireAdminSession, adminCsrfProtection, adminApiRoutes);",
-    "app.get('/admin', requireAdminSession, adminCsrfProtection, (req, res) => {",
+    "app.use('/admin/drivers', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDriverRoutes);",
+    "app.use('/admin/users', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminUserRoutes);",
+    "app.use('/admin/reports', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminReportRoutes);",
+    "app.use('/admin/commissions', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminCommissionRoutes);",
+    "app.use('/admin/areas', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminAreaRoutes);",
+    "app.use('/admin/broadcast', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminBroadcastRoutes);",
+    "app.use('/admin/chat', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminChatRoutes);",
+    "app.use('/admin/api', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminApiRoutes);",
+    "app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, (req, res) => {",
   ]) {
     assert.ok(
       index.includes(marker),
@@ -683,7 +683,7 @@ test('all admin mutation boundaries are wired through CSRF protection', () => {
 
   assert.match(
     chat,
-    /router\.use\(\s*'\/admin',\s*requireAdminSession,\s*adminCsrfProtection,\s*\);/s,
+    /router\.use\(\s*'\/admin',\s*requireAdminSession,\s*adminCsrfProtection,\s*requireAdminPermission,\s*\);/s,
   );
 
   const auth = read(

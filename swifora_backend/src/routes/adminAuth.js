@@ -16,10 +16,32 @@ const {
 } = require('../security/totp');
 
 const { adminPasswordMatches } = require('../security/adminPassword');
+const { actorFields, recordStaffActivity, requestFields } = require('../services/staffActivity');
 
 const router = express.Router();
 
 const invalidCredentialsMessage = 'اسم المستخدم أو كلمة المرور غير صحيحة';
+// Shown only after the right password, so it does not reveal which emails
+// have an account.
+const frozenAccountMessage = 'تم تجميد حسابك من قبل المسؤول.';
+
+/** One line in the staff activity log about this account's own session. */
+function logAccountEvent(req, admin, action, { success = true, message = '' } = {}) {
+  if (!admin) return;
+  recordStaffActivity({
+    ...actorFields({
+      id: String(admin._id || admin.id || ''),
+      fullName: admin.fullName,
+      email: admin.email,
+      isOwner: admin.isOwner === true,
+    }),
+    ...requestFields(req),
+    at: new Date(),
+    action,
+    success,
+    message,
+  }).catch(() => {});
+}
 // Shown once sign-in is locked for too many failed attempts, so a correct
 // password typed during the lockout is not mistaken for a wrong one.
 const tooManyAttemptsMessage =
@@ -112,7 +134,7 @@ router.post('/login', adminCsrfProtection, adminLoginLimiter, adminLoginAccountL
     const identifier = String(req.body.identifier || '').trim().toLowerCase();
     const password = typeof req.body.password === 'string' ? req.body.password : '';
     const admin = identifier
-      ? await Admin.findOne({ email: identifier, role: 'admin', deleted: { $ne: true }, status: 'active' }).select('+password +adminTotpSecret +adminTotpRecoveryCodeHashes')
+      ? await Admin.findOne({ email: identifier, role: 'admin', deleted: { $ne: true } }).select('+password +adminTotpSecret +adminTotpRecoveryCodeHashes')
       : null;
 
     const passwordMatches = await adminPasswordMatches(
@@ -121,7 +143,13 @@ router.post('/login', adminCsrfProtection, adminLoginLimiter, adminLoginAccountL
     );
 
     if (!admin || !passwordMatches) {
+      if (admin) logAccountEvent(req, admin, 'محاولة دخول بكلمة مرور خاطئة', { success: false });
       return res.status(401).render('login', { error: invalidCredentialsMessage });
+    }
+
+    if (admin.status !== 'active') {
+      logAccountEvent(req, admin, 'محاولة دخول لحساب مجمّد', { success: false, message: frozenAccountMessage });
+      return res.status(403).render('login', { error: frozenAccountMessage });
     }
 
     if (admin.adminTotpEnabled === true) {
@@ -141,6 +169,7 @@ router.post('/login', adminCsrfProtection, adminLoginLimiter, adminLoginAccountL
           .indexOf(recoveryDigest);
 
       if (!validTotp && recoveryIndex === -1) {
+        logAccountEvent(req, admin, 'محاولة دخول برمز تحقق خاطئ', { success: false });
         return res.status(401).render('login', { error: invalidCredentialsMessage });
       }
 
@@ -166,6 +195,8 @@ router.post('/login', adminCsrfProtection, adminLoginLimiter, adminLoginAccountL
       };
       req.session.save((saveErr) => {
         if (saveErr) return res.status(500).render('login', { error: 'حدث خطأ. يرجى المحاولة مرة أخرى.' });
+        Admin.updateOne({ _id: admin._id }, { $set: { lastLoginAt: new Date() } }).catch(() => {});
+        logAccountEvent(req, admin, 'تسجيل دخول');
         return res.redirect('/admin');
       });
     });
@@ -196,7 +227,13 @@ router.post('/reset-password', requireAdminSession, adminCsrfProtection, async (
       return res.json({ success: false, message: 'كلمة المرور وتأكيدها غير متطابقين' });
     }
 
+    if (await adminPasswordMatches(newPassword, admin.password)) {
+      return res.json({ success: false, message: 'اختر كلمة مرور جديدة تختلف عن الحالية.' });
+    }
+
     admin.password = await bcrypt.hash(newPassword, 12);
+    // A temporary password from the owner is replaced now.
+    admin.mustChangePassword = false;
     admin.sessionVersion =
       (Number.isSafeInteger(admin.sessionVersion)
         ? admin.sessionVersion
@@ -209,6 +246,7 @@ router.post('/reset-password', requireAdminSession, adminCsrfProtection, async (
       req,
       admin.sessionVersion,
     );
+    logAccountEvent(req, admin, 'تغيير كلمة المرور الخاصة');
 
     return res.json({ success: true, message: 'تم تغيير كلمة المرور بنجاح' });
   } catch {
@@ -338,6 +376,7 @@ router.post('/2fa/enable', requireAdminSession, adminCsrfProtection, async (req,
       admin.sessionVersion,
     );
 
+    logAccountEvent(req, admin, 'تفعيل المصادقة الثنائية');
     return res.json({
       success: true,
       message: 'تم تفعيل المصادقة الثنائية.',
@@ -406,6 +445,7 @@ router.post('/2fa/disable', requireAdminSession, adminCsrfProtection, async (req
       admin.sessionVersion,
     );
 
+    logAccountEvent(req, admin, 'تعطيل المصادقة الثنائية');
     return res.json({
       success: true,
       message: 'تم تعطيل المصادقة الثنائية.',
@@ -421,6 +461,7 @@ router.post('/2fa/disable', requireAdminSession, adminCsrfProtection, async (req
 router.post('/logout', requireAdminSession, adminCsrfProtection, (req, res) => {
   const adminId = req.session?.admin?.id;
   const io = req.app?.get?.('io');
+  logAccountEvent(req, { ...req.adminUser, _id: adminId }, 'تسجيل خروج');
 
   req.session.destroy(() => {
     if (io && adminId) {
