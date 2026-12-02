@@ -42,7 +42,32 @@ function sameHostSocketSource(scheme) {
   };
 }
 
+// Browser features the dashboard never uses are switched off.
+const PERMISSIONS_POLICY = [
+  'camera=()',
+  'microphone=()',
+  'geolocation=()',
+  'payment=()',
+  'usb=()',
+  'serial=()',
+  'bluetooth=()',
+  'hid=()',
+  'midi=()',
+  'display-capture=()',
+  'interest-cohort=()',
+].join(', ');
+
 function createAdminBrowserHeaders() {
+  const helmetHeaders = createHelmetHeaders();
+  return function adminBrowserHeaders(req, res, next) {
+    res.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
+    // The dashboard is never listed by search engines.
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    return helmetHeaders(req, res, next);
+  };
+}
+
+function createHelmetHeaders() {
   return helmet({
     contentSecurityPolicy: {
       useDefaults: false,
@@ -109,5 +134,6 @@ function createAdminBrowserHeaders() {
 }
 
 module.exports = {
+  PERMISSIONS_POLICY,
   createAdminBrowserHeaders,
 };

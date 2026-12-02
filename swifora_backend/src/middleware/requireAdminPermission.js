@@ -10,6 +10,7 @@ const { logOnFinish, snapshot } = require('../services/staffActivity');
 
 const DENIED_MESSAGE = 'ليس لديك صلاحية لهذا الإجراء.';
 const PASSWORD_CHANGE_MESSAGE = 'يجب تغيير كلمة المرور المؤقتة أولاً.';
+const TWO_FACTOR_MESSAGE = 'يجب تفعيل المصادقة الثنائية أولاً.';
 
 function fullPathOf(req) {
   const path = `${req.baseUrl || ''}${req.path || ''}`.replace(/\/+$/, '');
@@ -43,6 +44,11 @@ async function requireAdminPermission(req, res, next) {
       return refuse(req, res, 403, PASSWORD_CHANGE_MESSAGE, 'ADMIN_PASSWORD_CHANGE_REQUIRED');
     }
 
+    // Two-factor sign-in is required: nothing else until it is turned on.
+    if (admin.mustSetupTwoFactor && permission !== 'always') {
+      return refuse(req, res, 403, TWO_FACTOR_MESSAGE, 'ADMIN_TWO_FACTOR_REQUIRED');
+    }
+
     if (!adminCan(admin, permission)) {
       // A refused change is worth knowing about.
       if (changes) logOnFinish(req, res, { matched, permission, before: null, denied: true });
@@ -66,6 +72,7 @@ async function requireAdminPermission(req, res, next) {
 
 requireAdminPermission.DENIED_MESSAGE = DENIED_MESSAGE;
 requireAdminPermission.PASSWORD_CHANGE_MESSAGE = PASSWORD_CHANGE_MESSAGE;
+requireAdminPermission.TWO_FACTOR_MESSAGE = TWO_FACTOR_MESSAGE;
 requireAdminPermission.fullPathOf = fullPathOf;
 
 module.exports = requireAdminPermission;

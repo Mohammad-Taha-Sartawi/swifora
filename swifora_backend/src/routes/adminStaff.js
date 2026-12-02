@@ -229,12 +229,21 @@ router.post('/:id/reset-password', async (req, res) => {
     const password = temporaryPassword();
     admin.password = await bcrypt.hash(password, 12);
     admin.mustChangePassword = true;
+    // A member who lost the phone with the authenticator gets in again
+    // this way: the two-factor setup starts over at the next sign-in.
+    const hadTwoFactor = admin.adminTotpEnabled === true;
+    admin.adminTotpEnabled = false;
+    admin.adminTotpEnabledAt = null;
+    admin.adminTotpSecret = '';
+    admin.adminTotpRecoveryCodeHashes = [];
     admin.sessionVersion = (Number(admin.sessionVersion) || 0) + 1;
     await admin.save();
     disconnect(req, admin._id);
     return res.json({
       success: true,
-      message: `تم إنشاء كلمة مرور مؤقتة جديدة لحساب ${admin.fullName}.`,
+      message: hadTwoFactor
+        ? `تم إنشاء كلمة مرور مؤقتة جديدة لحساب ${admin.fullName}، وأُلغيت مصادقته الثنائية ليعيد إعدادها عند الدخول.`
+        : `تم إنشاء كلمة مرور مؤقتة جديدة لحساب ${admin.fullName}.`,
       account: accountView(admin.toObject()),
       temporaryPassword: password,
     });

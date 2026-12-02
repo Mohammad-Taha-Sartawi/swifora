@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="csrf-token" content="<%= csrfToken %>">
+  <meta name="robots" content="noindex, nofollow">
   <meta name="admin-time-format" content="<%= typeof adminTimeFormat === 'string' && adminTimeFormat === '24h' ? '24h' : '12h' %>">
   <title>سويفورا — لوحة التحكم</title>
   <meta name="theme-color" content="#061624">
@@ -26,7 +27,8 @@
   const account = typeof adminAccount === 'object' && adminAccount ? adminAccount : { isOwner: true, permissions: [] };
   const isOwner = account.isOwner === true;
 %>
-<body data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>">
+<body data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
+  <div id="idleWarning" class="idle-warning" role="alert" hidden><i class="fas fa-clock"></i> سيتم تسجيل خروجك خلال دقيقتين لعدم الاستخدام. حرّك الفأرة أو اضغط أي زر للبقاء.</div>
   <a class="skip-link" href="#mainContent">تخطي إلى المحتوى</a>
   <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
   <%- include('partials/sidebar') %>

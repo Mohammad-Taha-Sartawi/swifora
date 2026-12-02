@@ -381,7 +381,7 @@ test('the activity log records who changed what, before and after, and only the 
 
   const entries = await activityOf(id, (entry) => entry.denied === true);
   const actions = entries.map((entry) => entry.action);
-  assert.ok(actions.includes('تسجيل دخول'), actions.join(' | '));
+  assert.ok(actions.includes('تسجيل دخول من جهاز جديد'), actions.join(' | '));
   assert.ok(actions.includes('تغيير كلمة المرور الخاصة'), actions.join(' | '));
 
   const statusEntry = entries.find((entry) => entry.action === 'تجميد أو تفعيل سائق');

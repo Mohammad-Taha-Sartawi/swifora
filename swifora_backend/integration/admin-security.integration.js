@@ -1,0 +1,358 @@
+// Dashboard sign-in protections: two-factor sign-in required on every
+// account, sign-out after 30 minutes without use, an alert to the owner on
+// a sign-in from a new browser or a locked account, and recovery codes that
+// work once. Real routes (sign-in form, session cookie, CSRF token,
+// permission check) on a real MongoDB (in-memory).
+const { after, afterEach, before, beforeEach, test } = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = 'swifora-integration-jwt-secret-2026-12-security';
+process.env.SESSION_SECRET = 'swifora-integration-session-secret-2026-12-security';
+
+const bcrypt = require('bcryptjs');
+const express = require('express');
+const cookieParser = require('cookie-parser');
+const session = require('express-session');
+const mongoose = require('mongoose');
+const request = require('supertest');
+const { MongoMemoryServer } = require('mongodb-memory-server-core');
+
+const Admin = require('../src/models/Admin');
+const AdminPushSubscription = require('../src/models/AdminPushSubscription');
+const StaffActivity = require('../src/models/StaffActivity');
+const requireAdminSession = require('../src/middleware/requireAdminSession');
+const requireAdminPermission = require('../src/middleware/requireAdminPermission');
+const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
+const { createAdminBrowserHeaders } = require('../src/security/adminBrowserHeaders');
+const { adminCsrfProtection } = require('../src/security/adminCsrf');
+const { ensureAdminOwner } = require('../src/services/adminOwner');
+const { generateTotpCode } = require('../src/security/totp');
+const alerts = require('../src/services/adminAlerts');
+
+const OWNER_EMAIL = 'owner@example.test';
+const OWNER_PASSWORD = 'Cedar!River2026#Owner';
+const STAFF_EMAIL = 'staff@example.test';
+const STAFF_PASSWORD = 'Maple!Stone2026#Staff';
+const MINUTE = 60 * 1000;
+
+let mongoServer;
+let app;
+// The clock of the session check on /probe (sign-out after idle time).
+let clockOffset = 0;
+let pushes = [];
+
+before(async () => {
+  mongoServer = await MongoMemoryServer.create({
+    binary: { version: '8.2.6', downloadDir: path.join(os.tmpdir(), 'swifora-mongodb-binaries') },
+  });
+  await mongoose.connect(mongoServer.getUri('swifora_admin_security'));
+  await Promise.all([Admin.createIndexes(), AdminPushSubscription.createIndexes(), StaffActivity.createIndexes()]);
+
+  app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'src', 'views', 'admin'));
+  app.locals.assetVersion = 'test';
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: false }));
+  app.use(cookieParser());
+  app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));
+  app.use('/admin', createAdminBrowserHeaders());
+  app.use('/admin', require('../src/routes/adminAuth'));
+  const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
+  app.use('/admin/api', ...gate, require('../src/routes/adminApi'));
+  app.use('/admin/staff', ...gate, require('../src/routes/adminStaff'));
+  const clockGate = requireAdminSession.createRequireAdminSession({ clock: () => Date.now() + clockOffset });
+  app.get('/admin/api/probe', clockGate, (req, res) => res.json({ success: true }));
+  app.get('/admin', ...gate, (req, res) => {
+    res.render('index', {
+      page: 'dashboard',
+      adminTimeFormat: '12h',
+      adminAccount: {
+        fullName: req.adminUser.fullName,
+        isOwner: req.adminUser.isOwner === true,
+        permissions: req.adminUser.permissions,
+        mustChangePassword: req.adminUser.mustChangePassword === true,
+        mustSetupTwoFactor: req.adminUser.mustSetupTwoFactor === true,
+      },
+    });
+  });
+});
+
+after(async () => {
+  if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+  if (mongoServer) await mongoServer.stop();
+});
+
+beforeEach(async () => {
+  clockOffset = 0;
+  pushes = [];
+  alerts.resetForTesting();
+  alerts.setSenderForTesting(async (subscription, payload) => {
+    pushes.push({ endpoint: subscription.endpoint, ...JSON.parse(payload) });
+  });
+  process.env.ADMIN_REQUIRE_2FA = 'off';
+  await Promise.all([
+    Admin.collection.deleteMany({}),
+    AdminPushSubscription.collection.deleteMany({}),
+    StaffActivity.collection.deleteMany({}),
+  ]);
+});
+
+afterEach(() => {
+  alerts.resetForTesting();
+  delete process.env.ADMIN_REQUIRE_2FA;
+});
+
+// ------------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------------
+async function seedOwner() {
+  const owner = await Admin.create({ fullName: 'صاحب المنصة', email: OWNER_EMAIL, password: await bcrypt.hash(OWNER_PASSWORD, 4) });
+  await ensureAdminOwner({ env: {} });
+  return owner;
+}
+
+async function seedStaff(extra = {}) {
+  return Admin.create({
+    fullName: 'موظف الدعم',
+    email: STAFF_EMAIL,
+    password: await bcrypt.hash(STAFF_PASSWORD, 4),
+    permissions: ['drivers.view'],
+    ...extra,
+  });
+}
+
+/** Signs in through the login form with [agent] (a browser). */
+async function signIn(agent, email, password, twoFactorCode = '') {
+  const page = await agent.get('/admin/login').expect(200);
+  const csrf = page.text.match(/name="_csrf" value="([^"]+)"/)[1];
+  return agent.post('/admin/login').type('form').send({ identifier: email, password, twoFactorCode, _csrf: csrf });
+}
+
+/** A signed-in browser that calls the dashboard API like main.js does. */
+async function browser(email, password, { agent = request.agent(app), twoFactorCode = '' } = {}) {
+  const res = await signIn(agent, email, password, twoFactorCode);
+  assert.equal(res.status, 302, res.text);
+  assert.equal(res.headers.location, '/admin');
+  const page = await agent.get('/admin').expect(200);
+  const token = page.text.match(/<meta name="csrf-token" content="([^"]+)">/)[1];
+  const call = (method, url, body, idleSeconds) => {
+    let req = agent[method](url).set('Accept', 'application/json').set('x-csrf-token', token);
+    if (idleSeconds !== undefined) req = req.set('x-admin-idle-seconds', String(idleSeconds));
+    if (body !== undefined) req = req.send(body);
+    return req;
+  };
+  return {
+    agent,
+    html: page.text,
+    get: (url, { idle } = {}) => call('get', url, undefined, idle),
+    post: (url, body = {}) => call('post', url, body),
+  };
+}
+
+/** Turns on two-factor sign-in for the signed-in [b]; returns its secret. */
+async function enableTwoFactor(b) {
+  const setup = await b.post('/admin/2fa/setup');
+  assert.equal(setup.status, 200, setup.text);
+  assert.match(setup.body.qrSvg, /^<svg[\s\S]*<\/svg>\s*$/);
+  assert.match(setup.body.otpauthUri, /^otpauth:\/\/totp\//);
+  const enabled = await b.post('/admin/2fa/enable', { code: generateTotpCode(setup.body.secret) });
+  assert.equal(enabled.status, 200, enabled.text);
+  assert.equal(enabled.body.recoveryCodes.length > 0, true);
+  return { secret: setup.body.secret, recoveryCodes: enabled.body.recoveryCodes };
+}
+
+async function waitForActivity(predicate) {
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const entries = await StaffActivity.find({}).sort({ at: 1, _id: 1 }).lean();
+    if (entries.some(predicate)) return entries;
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+  }
+  return StaffActivity.find({}).sort({ at: 1, _id: 1 }).lean();
+}
+
+async function waitForPushes(count) {
+  for (let attempt = 0; attempt < 50 && pushes.length < count; attempt += 1) {
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+  }
+  return pushes;
+}
+
+async function subscribe(admin, endpoint) {
+  const fresh = await Admin.findById(admin._id).lean();
+  await AdminPushSubscription.create({
+    adminId: admin._id,
+    endpoint,
+    keys: { p256dh: 'p'.repeat(20), auth: 'a'.repeat(16) },
+    sessionVersion: fresh.sessionVersion || 0,
+  });
+}
+
+// ------------------------------------------------------------------
+// Tests
+// ------------------------------------------------------------------
+test('with two-factor sign-in required, an account without it can do nothing until it turns it on', async () => {
+  process.env.ADMIN_REQUIRE_2FA = 'on';
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+
+  // The page opens, says so, and everything else is refused.
+  assert.match(owner.html, /data-must-setup-two-factor="1"/);
+  assert.match(owner.html, /id="twoFactorModal"/);
+  const refused = await owner.get('/admin/staff');
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.code, 'ADMIN_TWO_FACTOR_REQUIRED');
+
+  const { secret, recoveryCodes } = await enableTwoFactor(owner);
+
+  // Turning it on renewed the session: the page opens normally now.
+  const page = await owner.agent.get('/admin').expect(200);
+  assert.match(page.text, /data-must-setup-two-factor="0"/);
+  const token = page.text.match(/<meta name="csrf-token" content="([^"]+)">/)[1];
+  const allowed = await owner.agent.get('/admin/staff').set('Accept', 'application/json').set('x-csrf-token', token);
+  assert.equal(allowed.status, 200, allowed.text);
+
+  // It cannot be turned off while it is required.
+  const status = await owner.agent.get('/admin/2fa/status').set('Accept', 'application/json').set('x-csrf-token', token);
+  assert.equal(status.body.enabled, true);
+  assert.equal(status.body.required, true);
+  const disable = await owner.agent.post('/admin/2fa/disable').set('x-csrf-token', token)
+    .send({ password: OWNER_PASSWORD, code: recoveryCodes[0] });
+  assert.equal(disable.status, 409);
+  assert.equal((await Admin.findOne({ email: OWNER_EMAIL }).lean()).adminTotpEnabled, true);
+
+  // Signing in now needs the code.
+  const withoutCode = await signIn(request.agent(app), OWNER_EMAIL, OWNER_PASSWORD);
+  assert.equal(withoutCode.status, 401);
+  // A fresh code (the setup's code was already used in this time step).
+  const later = generateTotpCode(secret, Date.now() + 30 * 1000);
+  const withCode = await signIn(request.agent(app), OWNER_EMAIL, OWNER_PASSWORD, later);
+  assert.equal(withCode.status, 302);
+});
+
+test('the owner resetting a staff password also restarts its two-factor setup', async () => {
+  process.env.ADMIN_REQUIRE_2FA = 'on';
+  const ownerAccount = await seedOwner();
+  await Admin.updateOne({ _id: ownerAccount._id }, { $set: { adminTotpEnabled: true, adminTotpSecret: 'JBSWY3DPEHPK3PXP' } });
+  const staff = await seedStaff({ adminTotpEnabled: true, adminTotpSecret: 'JBSWY3DPEHPK3PXP', adminTotpRecoveryCodeHashes: ['x'] });
+  process.env.ADMIN_REQUIRE_2FA = 'off';
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD, {
+    twoFactorCode: generateTotpCode('JBSWY3DPEHPK3PXP'),
+  });
+
+  const reset = await owner.post(`/admin/staff/${staff._id}/reset-password`);
+  assert.equal(reset.status, 200, reset.text);
+  assert.match(reset.body.message, /أُلغيت مصادقته الثنائية/);
+  const after = await Admin.findById(staff._id).select('+adminTotpSecret +adminTotpRecoveryCodeHashes').lean();
+  assert.equal(after.adminTotpEnabled, false);
+  assert.equal(after.adminTotpSecret, '');
+  assert.deepEqual(after.adminTotpRecoveryCodeHashes, []);
+  assert.equal(after.mustChangePassword, true);
+});
+
+test('a recovery code signs in once; the same code is refused afterwards', async () => {
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const { recoveryCodes } = await enableTwoFactor(owner);
+
+  const first = await signIn(request.agent(app), OWNER_EMAIL, OWNER_PASSWORD, recoveryCodes[1]);
+  assert.equal(first.status, 302, first.text);
+  const again = await signIn(request.agent(app), OWNER_EMAIL, OWNER_PASSWORD, recoveryCodes[1]);
+  assert.equal(again.status, 401);
+
+  const left = await Admin.findOne({ email: OWNER_EMAIL }).select('+adminTotpRecoveryCodeHashes').lean();
+  assert.equal(left.adminTotpRecoveryCodeHashes.length, recoveryCodes.length - 1);
+  const entries = await waitForActivity((entry) => entry.action === 'دخول برمز استرداد للمصادقة الثنائية');
+  assert.ok(entries.some((entry) => entry.action === 'دخول برمز استرداد للمصادقة الثنائية'));
+});
+
+test('30 minutes without use signs the session out; background refreshes do not keep it alive', async () => {
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+
+  // Used now and then: stays signed in, well past 30 minutes in total.
+  clockOffset = 20 * MINUTE;
+  assert.equal((await owner.get('/admin/api/probe', { idle: 0 })).status, 200);
+  clockOffset = 40 * MINUTE;
+  assert.equal((await owner.get('/admin/api/probe', { idle: 5 })).status, 200);
+
+  // Then only background refreshes, reporting the person away.
+  clockOffset = 60 * MINUTE;
+  assert.equal((await owner.get('/admin/api/probe', { idle: 20 * 60 })).status, 200);
+  clockOffset = 71 * MINUTE;
+  const idle = await owner.get('/admin/api/probe', { idle: 31 * 60 });
+  assert.equal(idle.status, 401);
+  assert.equal(idle.body.code, 'ADMIN_SESSION_IDLE');
+
+  // The session is gone, and the sign-in page says why.
+  clockOffset = 0;
+  const gone = await owner.get('/admin/api/probe', { idle: 0 });
+  assert.equal(gone.status, 401);
+  const login = await request(app).get('/admin/login?reason=idle').expect(200);
+  assert.match(login.text, /تم تسجيل خروجك تلقائياً بعد 30 دقيقة/);
+});
+
+test('a sign-in from a new browser alerts the owner; the same browser again does not', async () => {
+  const ownerAccount = await seedOwner();
+  const staff = await seedStaff();
+  await subscribe(ownerAccount, 'https://fcm.googleapis.com/fcm/send/owner-device');
+  await subscribe(staff, 'https://fcm.googleapis.com/fcm/send/staff-device');
+
+  const staffBrowser = request.agent(app);
+  const firstVisit = await browser(STAFF_EMAIL, STAFF_PASSWORD, { agent: staffBrowser });
+  const sent = await waitForPushes(2);
+  assert.deepEqual(
+    sent.map((push) => `${push.kind}@${push.endpoint.split('/').pop()}`).sort(),
+    ['new-device-self@staff-device', 'new-device@owner-device'],
+  );
+  assert.ok(!JSON.stringify(sent).includes(STAFF_EMAIL), 'no personal data in the alert');
+  const entries = await waitForActivity((entry) => entry.action === 'تسجيل دخول من جهاز جديد');
+  assert.ok(entries.some((entry) => entry.action === 'تسجيل دخول من جهاز جديد'));
+
+  // The same browser (it keeps its device cookie): an ordinary sign-in.
+  assert.equal((await firstVisit.post('/admin/logout')).status, 302);
+  pushes = [];
+  alerts.resetForTesting();
+  alerts.setSenderForTesting(async (subscription, payload) => {
+    pushes.push({ endpoint: subscription.endpoint, ...JSON.parse(payload) });
+  });
+  await browser(STAFF_EMAIL, STAFF_PASSWORD, { agent: staffBrowser });
+  await new Promise((resolve) => { setTimeout(resolve, 150); });
+  assert.deepEqual(pushes, []);
+  const devices = await Admin.findById(staff._id).select('+knownDevices').lean();
+  assert.equal(devices.knownDevices.length, 1);
+  assert.match(devices.knownDevices[0].hash, /^[a-f0-9]{64}$/);
+});
+
+test('repeated wrong passwords lock the account, log it, and alert the owner once', async () => {
+  const ownerAccount = await seedOwner();
+  const staff = await seedStaff();
+  await subscribe(ownerAccount, 'https://fcm.googleapis.com/fcm/send/owner-lockout');
+  await subscribe(staff, 'https://fcm.googleapis.com/fcm/send/staff-lockout');
+
+  const attacker = request.agent(app);
+  let last;
+  for (let attempt = 0; attempt < 7; attempt += 1) {
+    last = await signIn(attacker, STAFF_EMAIL, 'Wrong!Password2026#');
+  }
+  assert.equal(last.status, 429);
+  const sent = await waitForPushes(2);
+  assert.deepEqual(
+    sent.map((push) => `${push.kind}@${push.endpoint.split('/').pop()}`).sort(),
+    ['login-lockout-self@staff-lockout', 'login-lockout@owner-lockout'],
+  );
+  const entries = await waitForActivity((entry) => entry.action === 'إيقاف الدخول مؤقتاً بعد محاولات خاطئة متكررة');
+  assert.equal(entries.filter((entry) => entry.action === 'إيقاف الدخول مؤقتاً بعد محاولات خاطئة متكررة').length, 1);
+});
+
+test('the dashboard asks browsers to switch off unused features and search engines to stay away', async () => {
+  const login = await request(app).get('/admin/login').expect(200);
+  assert.match(login.headers['permissions-policy'], /camera=\(\)/);
+  assert.match(login.headers['permissions-policy'], /geolocation=\(\)/);
+  assert.equal(login.headers['x-robots-tag'], 'noindex, nofollow, noarchive');
+  assert.match(login.headers['content-security-policy'], /script-src 'self'/);
+  assert.match(login.text, /<meta name="robots" content="noindex, nofollow">/);
+});

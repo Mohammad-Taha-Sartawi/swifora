@@ -27,6 +27,7 @@ const requireAdminPermission = require('./middleware/requireAdminPermission');
 const authenticateSocket = require('./socket/authenticateSocket');
 const {
   isActiveAdminAccount,
+  mustSetupTwoFactor,
   adminSessionVersionMatches,
 } = require('./services/adminAccounts');
 const {
@@ -424,7 +425,7 @@ io.use(async (socket, next) => {
       const admin =
         await Admin.findById(
           identity.id,
-          'role status deleted sessionVersion isOwner permissions',
+          'role status deleted sessionVersion isOwner permissions mustChangePassword adminTotpEnabled',
         );
 
       if (
@@ -439,8 +440,11 @@ io.use(async (socket, next) => {
         );
       }
 
-      // Support messages reach only accounts allowed to read the chats.
-      socket.adminCanReadChat = adminCan(
+      // Support messages reach only accounts allowed to read the chats,
+      // once a new password and two-factor sign-in are set up.
+      socket.adminCanReadChat = admin.mustChangePassword !== true
+        && !mustSetupTwoFactor(admin)
+        && adminCan(
         {
           isOwner: admin.isOwner === true,
           permissions: Array.isArray(admin.permissions) ? admin.permissions : [],
@@ -652,6 +656,7 @@ app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermissi
       isOwner: req.adminUser?.isOwner === true,
       permissions: req.adminUser?.permissions || [],
       mustChangePassword: req.adminUser?.mustChangePassword === true,
+      mustSetupTwoFactor: req.adminUser?.mustSetupTwoFactor === true,
     },
   });
 });
