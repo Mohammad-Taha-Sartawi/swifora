@@ -797,12 +797,26 @@ test('resetOrder enforces customer ownership and pre-acceptance states in one tr
     startSession: mongoose.startSession,
     orderFindOneAndUpdate: Order.findOneAndUpdate,
     offerUpdateMany: Offer.updateMany,
+    offerFind: Offer.find,
   };
 
   let offerUpdateSession;
 
   try {
     mongoose.startSession = async () => session;
+
+    // The open offers are read first, for the account activity log.
+    Offer.find = (filter) => {
+      const chain = {
+        select: () => chain,
+        session: () => chain,
+        lean: async () => {
+          assert.equal(filter.status, 'pending');
+          return [];
+        },
+      };
+      return chain;
+    };
 
     Order.findOneAndUpdate = (filter, update, options) => {
       assert.equal(filter._id, 'order-reset');
@@ -854,6 +868,7 @@ test('resetOrder enforces customer ownership and pre-acceptance states in one tr
     mongoose.startSession = original.startSession;
     Order.findOneAndUpdate = original.orderFindOneAndUpdate;
     Offer.updateMany = original.offerUpdateMany;
+    Offer.find = original.offerFind;
   }
 });
 
@@ -867,12 +882,26 @@ test('cancelOrder enforces customer ownership and pre-acceptance states in one t
     startSession: mongoose.startSession,
     orderFindOneAndUpdate: Order.findOneAndUpdate,
     offerUpdateMany: Offer.updateMany,
+    offerFind: Offer.find,
   };
 
   let offerUpdateSession;
 
   try {
     mongoose.startSession = async () => session;
+
+    // The open offers are read first, for the account activity log.
+    Offer.find = (filter) => {
+      const chain = {
+        select: () => chain,
+        session: () => chain,
+        lean: async () => {
+          assert.equal(filter.status, 'pending');
+          return [];
+        },
+      };
+      return chain;
+    };
 
     Order.findOneAndUpdate = (filter, update, options) => {
       assert.equal(filter._id, 'order-cancel');
@@ -917,6 +946,7 @@ test('cancelOrder enforces customer ownership and pre-acceptance states in one t
     mongoose.startSession = original.startSession;
     Order.findOneAndUpdate = original.orderFindOneAndUpdate;
     Offer.updateMany = original.offerUpdateMany;
+    Offer.find = original.offerFind;
   }
 });
 

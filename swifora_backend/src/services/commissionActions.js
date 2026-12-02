@@ -10,6 +10,8 @@ const User = require('../models/User');
 const Order = require('../models/Order');
 const CommissionPayment = require('../models/CommissionPayment');
 const CommissionAction = require('../models/CommissionAction');
+const { recordActivity } = require('./accountActivity');
+const { voidInvoiceForAction } = require('./driverInvoices');
 
 function snapshot(driver) {
   return {
@@ -64,6 +66,22 @@ class CommissionUndoError extends Error {
  * driver's latest operation or was already undone.
  */
 async function undoCommissionAction(actionId, adminId) {
+  const result = await undoCommissionActionOnly(actionId, adminId);
+  // The payment's invoice no longer stands; the statement keeps both moves.
+  if (result.type === 'payment') await voidInvoiceForAction(actionId, adminId);
+  await recordActivity({
+    type: 'commission_undone',
+    by: 'admin',
+    adminId,
+    providerId: result.driverId,
+    amount: result.amount,
+    reason: result.type,
+    refId: actionId,
+  });
+  return result;
+}
+
+async function undoCommissionActionOnly(actionId, adminId) {
   if (!mongoose.isValidObjectId(actionId)) {
     throw new CommissionUndoError('العملية غير موجودة', 404);
   }

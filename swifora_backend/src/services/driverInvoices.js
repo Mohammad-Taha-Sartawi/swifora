@@ -1,0 +1,238 @@
+// Driver sales invoices: issued on every commission payment (dashboard
+// "paid" or the in-app payment code) for the period since the driver's
+// previous payment. See models/DriverInvoice.js.
+const DriverInvoice = require('../models/DriverInvoice');
+const Counter = require('../models/Counter');
+const User = require('../models/User');
+const { LEGACY_SETTLED_CUTOFF } = require('./commissionLedger');
+const {
+  accountEntries,
+  activityLogStartedAt,
+  driverActivitySummary,
+  driverOrdersMoney,
+  inRange,
+  orderView,
+  round2,
+  shortOrderNumber,
+} = require('./accountStatement');
+
+async function nextInvoiceNumber() {
+  const counter = await Counter.findOneAndUpdate(
+    { _id: 'driverInvoice' },
+    { $inc: { seq: 1 } },
+    { upsert: true, new: true },
+  ).lean();
+  return counter.seq;
+}
+
+function invoiceCode(number) {
+  return `INV-${String(number).padStart(6, '0')}`;
+}
+
+/**
+ * Where the paid period starts: the previous payment or reset (from the
+ * driver's state before this payment), or the previous invoice, or the
+ * account's creation.
+ */
+async function periodStart(driver, previous) {
+  const candidates = [];
+  const paidAt = previous?.commissionPaidAt ? new Date(previous.commissionPaidAt) : null;
+  if (paidAt && paidAt < LEGACY_SETTLED_CUTOFF) candidates.push(paidAt);
+  if (previous?.commissionResetAt) candidates.push(new Date(previous.commissionResetAt));
+  const last = await DriverInvoice.findOne({ driverId: driver._id, voidedAt: null })
+    .sort({ periodTo: -1 })
+    .select('periodTo')
+    .lean();
+  if (last?.periodTo) candidates.push(new Date(last.periodTo));
+  if (candidates.length === 0) return driver.createdAt ? new Date(driver.createdAt) : null;
+  return new Date(Math.max(...candidates.map((date) => date.getTime())));
+}
+
+/**
+ * Issues the invoice for a payment. [previous] is the driver's commission
+ * state before it (commissionActions.snapshot), [periodTo] the moment the
+ * payment settles up to. Never throws: a payment must not fail because its
+ * invoice could not be written.
+ */
+async function issueDriverInvoice({
+  driverId,
+  previous,
+  periodTo,
+  paidAmount,
+  remaining = 0,
+  method = 'manual_admin',
+  paymentId = null,
+  actionId = null,
+  adminId = null,
+  now = new Date(),
+}) {
+  try {
+    const driver = await User.findById(driverId)
+      .select('fullName name publicId phone phoneNumbers governorate area createdAt role')
+      .lean();
+    if (!driver) return null;
+
+    const from = await periodStart(driver, previous);
+    const to = new Date(periodTo || now);
+    // (from, to]: inRange takes [from, to), so shift both ends by 1 ms.
+    const range = {
+      from: from ? new Date(from.getTime() + 1) : null,
+      to: new Date(to.getTime() + 1),
+    };
+
+    const { entries, orders } = await accountEntries(driver);
+    const period = entries.filter((entry) => inRange(entry.at, range));
+    const money = driverOrdersMoney(orders, driver._id, range);
+    const customerIds = money.orders.map((order) => order.customerId).filter(Boolean);
+    const customers = new Map(
+      (await User.find({ _id: { $in: customerIds } }).select('fullName name').lean())
+        .map((user) => [String(user._id), user.fullName || user.name || '']),
+    );
+    const adjustment = round2(previous?.commissionAdjustment);
+    const logStartedAt = await activityLogStartedAt();
+    const phones = Array.isArray(driver.phoneNumbers) ? driver.phoneNumbers : [];
+
+    const number = await nextInvoiceNumber();
+    const invoice = await DriverInvoice.create({
+      number,
+      code: invoiceCode(number),
+      driverId: driver._id,
+      driver: {
+        name: driver.fullName || driver.name || '',
+        publicId: driver.publicId || '',
+        phone: phones.find((phone) => phone.primary)?.number || phones[0]?.number || driver.phone || '',
+        governorate: driver.governorate || '',
+        area: driver.area || '',
+      },
+      issuedAt: now,
+      periodFrom: from,
+      periodTo: to,
+      method,
+      paymentId,
+      actionId,
+      createdBy: adminId || null,
+      summary: driverActivitySummary(period, driver._id),
+      partialBefore: !logStartedAt || !from || from < logStartedAt ? (logStartedAt || now) : null,
+      orders: money.orders.map((order) => {
+        const view = orderView(order);
+        return {
+          orderId: order._id,
+          orderNumber: shortOrderNumber(order._id),
+          type: view.type,
+          typeKey: order.type || '',
+          description: view.description.slice(0, 120),
+          customerName: customers.get(String(order.customerId)) || '',
+          acceptedAt: order.acceptedAt || order.completedAt || order.createdAt,
+          status: view.status,
+          statusKey: order.status || '',
+          price: round2(order.price),
+          commission: round2(order.platformCommission),
+        };
+      }),
+      gross: money.gross,
+      commission: money.commission,
+      adjustment,
+      totalDue: round2(money.commission + adjustment),
+      net: money.net,
+      paidAmount: round2(paidAmount),
+      remaining: round2(remaining),
+    });
+    return invoice.toObject();
+  } catch (error) {
+    console.error('Driver invoice failed:', String(error?.message || error).split('\n')[0]);
+    return null;
+  }
+}
+
+/** Voids the invoice of an undone payment. */
+async function voidInvoiceForAction(actionId, adminId = null) {
+  if (!actionId) return;
+  await DriverInvoice.updateMany(
+    { actionId, voidedAt: null },
+    { $set: { voidedAt: new Date(), voidedBy: adminId || null } },
+  );
+}
+
+const SUMMARY_LABELS = [
+  ['received', 'طلبات وصلت إليه'],
+  ['offersSent', 'عروض أسعار أرسلها'],
+  ['accepted', 'طلبات قُبل عرضه فيها (استلمها)'],
+  ['completed', 'طلبات أكمل توصيلها'],
+  ['rejectedByDriver', 'طلبات رفضها'],
+  ['notSelected', 'عروض لم تُقبل (اختار الزبون غيره)'],
+  ['offersExpired', 'عروض انتهت مدة قبولها'],
+  ['offersWithdrawn', 'عروض سحبها'],
+  ['offersCancelled', 'عروض أُلغيت (إلغاء الطلب أو إعادة إرساله)'],
+  ['revoked', 'طلبات ألغى الزبون قبولها'],
+  ['cancelledAfterAcceptance', 'طلبات أُلغيت بعد قبولها'],
+];
+
+/** The invoice as the app and the printable page show it. */
+function invoiceView(invoice) {
+  return {
+    id: String(invoice._id),
+    number: invoice.number,
+    code: invoice.code,
+    issuedAt: invoice.issuedAt,
+    periodFrom: invoice.periodFrom,
+    periodTo: invoice.periodTo,
+    method: invoice.method,
+    driver: invoice.driver,
+    summary: invoice.summary,
+    summaryRows: SUMMARY_LABELS.map(([key, label]) => ({
+      key,
+      label,
+      value: Number(invoice.summary?.[key]) || 0,
+    })),
+    partialBefore: invoice.partialBefore,
+    orders: (invoice.orders || []).map((order) => ({
+      orderId: order.orderId ? String(order.orderId) : '',
+      orderNumber: order.orderNumber,
+      type: order.type,
+      typeKey: order.typeKey || '',
+      description: order.description,
+      customerName: order.customerName,
+      acceptedAt: order.acceptedAt,
+      status: order.status,
+      statusKey: order.statusKey || '',
+      price: order.price,
+      commission: order.commission,
+      net: round2(order.price - order.commission),
+    })),
+    gross: invoice.gross,
+    commission: invoice.commission,
+    adjustment: invoice.adjustment,
+    totalDue: invoice.totalDue,
+    net: invoice.net,
+    paidAmount: invoice.paidAmount,
+    remaining: invoice.remaining,
+    voided: Boolean(invoice.voidedAt),
+    voidedAt: invoice.voidedAt,
+  };
+}
+
+/** A line of an invoice list. */
+function invoiceListItem(invoice) {
+  return {
+    id: String(invoice._id),
+    code: invoice.code,
+    issuedAt: invoice.issuedAt,
+    periodFrom: invoice.periodFrom,
+    periodTo: invoice.periodTo,
+    ordersCount: Array.isArray(invoice.orders) ? invoice.orders.length : 0,
+    gross: invoice.gross,
+    commission: invoice.commission,
+    paidAmount: invoice.paidAmount,
+    method: invoice.method,
+    voided: Boolean(invoice.voidedAt),
+  };
+}
+
+module.exports = {
+  SUMMARY_LABELS,
+  invoiceCode,
+  issueDriverInvoice,
+  voidInvoiceForAction,
+  invoiceView,
+  invoiceListItem,
+};

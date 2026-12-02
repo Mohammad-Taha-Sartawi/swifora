@@ -10,11 +10,16 @@ const Offer = require('../models/Offer');
 const RejectedOrder = require('../models/RejectedOrder');
 const User = require('../models/User');
 const lifecycle = require('../services/orderLifecycle');
+const { recordActivity } = require('../services/accountActivity');
 const { escapeRegex } = require('../services/accountSearch');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const { createUserNotification } = require('../services/mobileNotifications');
 
 const router = express.Router();
+
+function adminIdOf(req) {
+  return req.session?.admin?.id || null;
+}
 rejectInvalidObjectIdParams(router, ['id', 'offerId']);
 
 function activeOfferFilter(orderId, now = new Date()) {
@@ -114,7 +119,7 @@ router.post('/:id/cancel', async (req, res) => {
     }
 
     const order = await Order.findById(req.params.id)
-      .select('status providerId customerId description')
+      .select('status providerId customerId description price platformCommission')
       .lean();
 
     if (!order) {
@@ -128,7 +133,7 @@ router.post('/:id/cancel', async (req, res) => {
       });
     }
 
-    await Order.updateOne(
+    const cancelled = await Order.updateOne(
       { _id: order._id },
       {
         $set: {
@@ -139,10 +144,42 @@ router.post('/:id/cancel', async (req, res) => {
       },
     );
 
+    const openOffers = await Offer.find({ orderId: order._id, status: 'pending' })
+      .select('_id providerId price')
+      .lean();
     await Offer.updateMany(
       { orderId: order._id, status: 'pending' },
       { $set: { status: 'rejected' } },
     );
+
+    if (cancelled.modifiedCount === 1) {
+      const at = new Date();
+      await recordActivity([
+        {
+          type: 'order_cancelled',
+          at,
+          by: 'admin',
+          adminId: adminIdOf(req),
+          orderId: order._id,
+          customerId: order.customerId,
+          providerId: order.providerId,
+          amount: order.providerId ? order.price : null,
+          commission: order.providerId ? order.platformCommission : null,
+        },
+        ...openOffers.map((offer) => ({
+          type: 'offer_cancelled',
+          at,
+          by: 'admin',
+          adminId: adminIdOf(req),
+          reason: 'order_cancelled',
+          orderId: order._id,
+          offerId: offer._id,
+          customerId: order.customerId,
+          providerId: offer.providerId,
+          amount: offer.price,
+        })),
+      ]);
+    }
 
     if (order.providerId) {
       await User.updateOne(
@@ -199,6 +236,8 @@ router.post('/:id/resend', async (req, res) => {
     const resent = await lifecycle.resetOrder({
       orderId: order._id,
       customerId: order.customerId,
+      by: 'admin',
+      adminId: adminIdOf(req),
     });
 
     // Same as a new order: live in open apps, push to closed ones.
@@ -223,16 +262,27 @@ router.post('/:id/end-suspension', async (req, res) => {
       return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
     }
 
-    const update = await Order.updateOne(
+    const ended = await Order.findOneAndUpdate(
       {
         _id: req.params.id,
         status: 'pending',
         offerSuspendedUntil: { $ne: null },
       },
       { $set: { status: 'expired' } },
-    );
+      { new: true },
+    ).select('_id customerId').lean();
 
-    if (update.modifiedCount !== 1) {
+    if (ended) {
+      await recordActivity({
+        type: 'order_expired',
+        by: 'admin',
+        adminId: adminIdOf(req),
+        orderId: ended._id,
+        customerId: ended.customerId,
+      });
+    }
+
+    if (!ended) {
       return res.status(400).json({
         success: false,
         message: 'لا يوجد تعليق نشط لهذا الطلب',
@@ -273,6 +323,18 @@ router.post('/:id/offers/:offerId/reject', async (req, res) => {
         message: 'العرض غير موجود أو لم يعد قابلاً للرفض',
       });
     }
+
+    const offerOrder = await Order.findById(offer.orderId).select('customerId').lean();
+    await recordActivity({
+      type: 'offer_rejected_by_admin',
+      by: 'admin',
+      adminId: adminIdOf(req),
+      orderId: offer.orderId,
+      offerId: offer._id,
+      customerId: offerOrder?.customerId,
+      providerId: offer.providerId,
+      amount: offer.price,
+    });
 
     const remainingOffer = await Offer.exists(
       activeOfferFilter(offer.orderId),

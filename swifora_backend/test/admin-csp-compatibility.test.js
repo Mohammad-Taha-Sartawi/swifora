@@ -140,10 +140,13 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // can be approved. Driver and customer cards grant or remove the blue
   // "verified account" badge. Suggestions: all can be marked read at once;
   // each row opens its details window (with a close button) and has a
-  // "carried out" checkbox.
+  // "carried out" checkbox. Freeze/activate is one button that matches
+  // the account status; the old (unreachable) driver edit modal is gone.
+  // Driver and customer cards open the account statement; driver cards
+  // also list the driver's invoices.
   assert.equal(
     clickActions.length,
-    90,
+    89,
   );
 
   assert.equal(
@@ -196,6 +199,8 @@ test('delegated admin actions require the admin session capability', () => {
     /data-admin-capability="\$\{escapeHtml\(adminActionCapability \|\| ''\)\}"/g,
   ) || [];
 
+  // Freeze/activate is one generated button per account (accountStatusButton).
+  // +3: account statement (driver, customer) and driver invoices.
   assert.equal(
     generatedActions.length,
     57,

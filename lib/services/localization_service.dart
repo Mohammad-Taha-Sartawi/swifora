@@ -1000,16 +1000,128 @@ class AppLocalization {
       'en':
           'After arranging payment, the sales team sends you a confirmation code for your account. Enter it in "Confirm payment" below and the due commission updates at once.',
     },
-    'payment_code_section_title': {'ar': 'تأكيد الدفع', 'en': 'Confirm payment'},
+    'payment_code_section_title': {
+      'ar': 'تأكيد الدفع',
+      'en': 'Confirm payment',
+    },
     'payment_code_instructions': {
-      'ar': 'أدخل رمز تأكيد الدفع المكوّن من 8 أرقام كما وصلك من فريق المبيعات.',
-      'en': 'Enter the 8-digit payment confirmation code the sales team sent you.',
+      'ar':
+          'أدخل رمز تأكيد الدفع المكوّن من 8 أرقام كما وصلك من فريق المبيعات.',
+      'en':
+          'Enter the 8-digit payment confirmation code the sales team sent you.',
     },
     'payment_code_label': {
       'ar': 'رمز تأكيد الدفع',
       'en': 'Payment confirmation code',
     },
     'payment_code_hint': {'ar': '8 أرقام', 'en': '8 digits'},
+
+    // Driver sales invoices (one per confirmed commission payment)
+    'my_invoices': {'ar': 'فواتيري', 'en': 'My invoices'},
+    'invoices_empty_title': {
+      'ar': 'لا توجد فواتير بعد',
+      'en': 'No invoices yet',
+    },
+    'invoices_empty_message': {
+      'ar': 'تصدر فاتورة تلقائياً عند كل دفعة عمولة مؤكدة.',
+      'en':
+          'An invoice is issued automatically for every confirmed commission payment.',
+    },
+    'invoices_load_error': {
+      'ar': 'تعذّر تحميل الفواتير.',
+      'en': "Couldn't load your invoices.",
+    },
+    'invoice_load_error': {
+      'ar': 'تعذّر تحميل الفاتورة.',
+      'en': "Couldn't load the invoice.",
+    },
+    'invoice_voided': {'ar': 'ملغاة', 'en': 'Voided'},
+    'invoice_voided_banner': {
+      'ar': 'أُلغيت هذه الفاتورة لأن الدفعة التي صدرت عنها أُلغيت.',
+      'en': 'This invoice was voided because its payment was undone.',
+    },
+    'invoice_orders_count': {'ar': '{count} طلب', 'en': '{count} orders'},
+    'invoice_details': {'ar': 'فاتورة مبيعات', 'en': 'Sales invoice'},
+    'invoice_number': {'ar': 'رقم الفاتورة', 'en': 'Invoice number'},
+    'invoice_issued_at': {'ar': 'تاريخ الإصدار', 'en': 'Issued on'},
+    'invoice_period': {'ar': 'الفترة', 'en': 'Period'},
+    'invoice_method': {'ar': 'طريقة الدفع', 'en': 'Payment method'},
+    'invoice_method_manual_admin': {
+      'ar': 'عبر فريق المبيعات',
+      'en': 'Via the sales team',
+    },
+    'invoice_method_driver_code': {
+      'ar': 'رمز تأكيد في التطبيق',
+      'en': 'Confirmation code in the app',
+    },
+    'invoice_activity': {'ar': 'ملخص النشاط', 'en': 'Activity summary'},
+    'invoice_partial_note': {
+      'ar':
+          'جزء من هذه الفترة قبل بدء السجل التفصيلي، فقد تكون بعض الأعداد أقل من الواقع.',
+      'en':
+          'Part of this period is before detailed logging began, so some counts may be lower than actual.',
+    },
+    'invoice_summary_received': {'ar': 'طلبات وصلتك', 'en': 'Orders received'},
+    'invoice_summary_offersSent': {
+      'ar': 'عروض أسعار أرسلتها',
+      'en': 'Price offers sent',
+    },
+    'invoice_summary_accepted': {
+      'ar': 'طلبات قُبل عرضك فيها',
+      'en': 'Orders where your offer was accepted',
+    },
+    'invoice_summary_completed': {
+      'ar': 'طلبات أكملت توصيلها',
+      'en': 'Orders delivered',
+    },
+    'invoice_summary_rejectedByDriver': {
+      'ar': 'طلبات رفضتها',
+      'en': 'Orders you rejected',
+    },
+    'invoice_summary_notSelected': {
+      'ar': 'عروض لم تُقبل (اختار الزبون غيرك)',
+      'en': 'Offers not accepted (customer chose another driver)',
+    },
+    'invoice_summary_offersExpired': {
+      'ar': 'عروض انتهت مدة قبولها',
+      'en': 'Offers whose acceptance window expired',
+    },
+    'invoice_summary_offersWithdrawn': {
+      'ar': 'عروض سحبتها',
+      'en': 'Offers you withdrew',
+    },
+    'invoice_summary_offersCancelled': {
+      'ar': 'عروض أُلغيت (إلغاء الطلب أو إعادة إرساله)',
+      'en': 'Offers cancelled (order cancelled or resent)',
+    },
+    'invoice_summary_revoked': {
+      'ar': 'طلبات ألغى الزبون قبولها',
+      'en': 'Acceptances the customer revoked',
+    },
+    'invoice_summary_cancelledAfterAcceptance': {
+      'ar': 'طلبات أُلغيت بعد قبولها',
+      'en': 'Orders cancelled after acceptance',
+    },
+    'invoice_orders': {'ar': 'الطلبات المشمولة', 'en': 'Orders covered'},
+    'invoice_no_orders': {
+      'ar': 'لا توجد طلبات مقبولة في هذه الفترة.',
+      'en': 'No accepted orders in this period.',
+    },
+    'invoice_order_price': {'ar': 'السعر', 'en': 'Price'},
+    'invoice_order_commission': {'ar': 'العمولة', 'en': 'Commission'},
+    'invoice_order_net': {'ar': 'الصافي', 'en': 'Net'},
+    'invoice_totals': {'ar': 'الحساب', 'en': 'Totals'},
+    'invoice_gross': {'ar': 'قيمة الطلبات', 'en': 'Orders value'},
+    'invoice_commission': {'ar': 'عمولة المنصة', 'en': 'Platform commission'},
+    'invoice_adjustment': {'ar': 'تعديل من الإدارة', 'en': 'Admin adjustment'},
+    'invoice_total_due': {'ar': 'إجمالي المستحق', 'en': 'Total due'},
+    'invoice_paid': {'ar': 'المدفوع', 'en': 'Paid'},
+    'invoice_remaining': {'ar': 'المتبقي', 'en': 'Remaining'},
+    'invoice_net': {'ar': 'صافي ربحك', 'en': 'Your net earnings'},
+    'invoice_footer': {
+      'ar': 'Swifora Delivery — فاتورة صادرة إلكترونياً',
+      'en': 'Swifora Delivery — electronically issued invoice',
+    },
     'payment_code_submit': {'ar': 'تأكيد الدفع', 'en': 'Confirm payment'},
     'payment_code_format_error': {
       'ar': 'أدخل رمز التأكيد المكوّن من 8 أرقام.',
@@ -1025,7 +1137,8 @@ class AppLocalization {
     },
     'payment_code_expired': {
       'ar': 'انتهت صلاحية رمز التأكيد. اطلب رمزاً جديداً من فريق المبيعات.',
-      'en': 'The confirmation code has expired. Ask the sales team for a new one.',
+      'en':
+          'The confirmation code has expired. Ask the sales team for a new one.',
     },
     'payment_code_used': {
       'ar': 'تم استخدام رمز التأكيد هذا مسبقاً.',

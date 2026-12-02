@@ -7,6 +7,7 @@ const { executeTransaction } = require('./transaction');
 const { ACCEPTABLE_OFFER_ORDER_STATES, canAcceptOfferRecord, nextProviderStatus } = require('./orderState');
 const { normalizeServiceTypes } = require('./providerServiceTypes');
 const { calculateCommission } = require('./commissionSettings');
+const { recordActivity } = require('./accountActivity');
 const {
   providerVisibilityFilter,
   orderResponderFilter,
@@ -206,7 +207,7 @@ async function expireStaleOffers({ orderId } = {}) {
   }
 
   const expired = await Offer.find(filter)
-    .select('orderId providerId expiresAt')
+    .select('orderId providerId expiresAt price estimatedTime')
     .lean();
   const orderIds = [
     ...new Set(expired.map((offer) => offer.orderId.toString())),
@@ -216,9 +217,10 @@ async function expireStaleOffers({ orderId } = {}) {
     return [];
   }
 
+  const expiredLog = [];
   for (const offer of expired) {
     try {
-      await RejectedOrder.updateOne(
+      const recorded = await RejectedOrder.updateOne(
         { providerId: offer.providerId, orderId: offer.orderId },
         {
           $setOnInsert: {
@@ -228,6 +230,19 @@ async function expireStaleOffers({ orderId } = {}) {
         },
         { upsert: true },
       );
+      // Inserted now: this expiry is new (two sweeps at once log it once).
+      if (recorded?.upsertedCount === 1) {
+        expiredLog.push({
+          type: 'offer_expired',
+          at: offer.expiresAt || now,
+          by: 'system',
+          orderId: offer.orderId,
+          offerId: offer._id,
+          providerId: offer.providerId,
+          amount: offer.price,
+          estimatedTime: offer.estimatedTime,
+        });
+      }
     } catch (error) {
       if (error?.code !== 11000) {
         throw error;
@@ -236,6 +251,7 @@ async function expireStaleOffers({ orderId } = {}) {
   }
 
   await Offer.deleteMany(filter);
+  await recordActivity(expiredLog);
 
   for (const id of orderIds) {
     const active = await Offer.exists({
@@ -285,17 +301,73 @@ async function finalizeExpiredOrders({ orderId } = {}) {
     filter._id = orderId;
   }
 
-  const result = await Order.updateMany(
-    filter,
-    { $set: { status: 'expired' } },
-  );
+  // One by one, so each expired order is logged exactly once.
+  const candidates = await Order.find(filter).select('_id').lean();
+  const expiredLog = [];
+  for (const candidate of candidates) {
+    const updated = await Order.findOneAndUpdate(
+      { ...filter, _id: candidate._id },
+      { $set: { status: 'expired' } },
+      { new: true },
+    ).select('_id customerId offerSuspendedUntil').lean();
+    if (!updated) continue;
+    expiredLog.push({
+      type: 'order_expired',
+      at: updated.offerSuspendedUntil || now,
+      by: 'system',
+      orderId: updated._id,
+      customerId: updated.customerId,
+    });
+  }
+  await recordActivity(expiredLog);
 
-  return result.modifiedCount || 0;
+  return expiredLog.length;
+}
+
+async function logAcceptance(result) {
+  const at = result.acceptedAt || new Date();
+  await recordActivity([
+    {
+      type: 'offer_accepted',
+      at,
+      by: 'customer',
+      orderId: result.orderId,
+      offerId: result.offerId,
+      customerId: result.customerId,
+      providerId: result.providerId,
+      amount: result.price,
+      commission: result.platformCommission,
+      estimatedTime: result.estimatedTime,
+    },
+    ...(result.competingOffers || []).map((competing) => ({
+      type: 'offer_not_selected',
+      at,
+      by: 'customer',
+      reason: 'another_driver_selected',
+      orderId: result.orderId,
+      offerId: competing.offerId,
+      customerId: result.customerId,
+      providerId: competing.providerId,
+      amount: competing.price,
+      meta: { chosenPrice: result.price },
+    })),
+    ...(result.unavailableOffers || []).map((affected) => ({
+      type: 'offer_cancelled',
+      at,
+      by: 'system',
+      reason: 'provider_unavailable',
+      orderId: affected.orderId,
+      offerId: affected.offerId,
+      customerId: affected.customerId,
+      providerId: result.providerId,
+      amount: affected.price,
+    })),
+  ]);
 }
 
 async function acceptOffer({ offerId, customerId, commissionConfig }) {
   try {
-    return await inTransaction(async (session) => {
+    const result = await inTransaction(async (session) => {
       const offer = await Offer.findOne({ _id: offerId })
         .populate('orderId')
         .session(session)
@@ -342,7 +414,7 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
         _id: { $ne: offer._id },
         status: 'pending',
       })
-        .select('_id providerId')
+        .select('_id providerId price')
         .session(session)
         .lean();
 
@@ -365,6 +437,7 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
           Math.max(0, Number(offer.price) - platformCommission) * 100,
         ) / 100;
 
+      const acceptedAt = new Date();
       const orderUpdate = await Order.updateOne({
         _id: order._id,
         customerId,
@@ -377,7 +450,7 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
           providerEarning,
           platformCommission,
           estimatedTime: offer.estimatedTime || 0,
-          acceptedAt: new Date(),
+          acceptedAt,
           offerWindowExpiredAt: null,
           offerSuspendedUntil: null,
         },
@@ -437,23 +510,35 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
           orderId: otherOrder._id,
           customerId: otherOrder.customerId,
           offerId: otherOffer._id,
+          price: otherOffer.price,
         });
       }
 
       return {
         orderId: order._id,
+        offerId: offer._id,
         providerId: offer.providerId,
         customerId: order.customerId,
         price: offer.price,
+        platformCommission,
+        estimatedTime: offer.estimatedTime || 0,
+        acceptedAt,
         event: { orderId: order._id, price: offer.price },
         competingProviderIds: [
           ...new Set(
             competingOffers.map((competing) => competing.providerId.toString()),
           ),
         ],
+        competingOffers: competingOffers.map((competing) => ({
+          offerId: competing._id,
+          providerId: competing.providerId,
+          price: competing.price,
+        })),
         unavailableOffers,
       };
     });
+    await logAcceptance(result);
+    return result;
   } catch (error) {
     if (error instanceof LifecycleConflict && error.code === 'PROVIDER_BUSY') {
       const currentOffer = await Offer.findOne({ _id: offerId }).lean();
@@ -483,6 +568,15 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
           );
 
           if (rejection.modifiedCount === 1) {
+            await recordActivity({
+              type: 'offer_cancelled',
+              by: 'system',
+              reason: 'provider_unavailable',
+              orderId: currentOffer.orderId,
+              offerId: currentOffer._id,
+              providerId: currentOffer.providerId,
+              amount: currentOffer.price,
+            });
             const conflict = new LifecycleConflict(
               'PROVIDER_TAKEN',
               currentOffer.orderId,
@@ -501,6 +595,22 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
 }
 
 async function submitOffer({ orderId, providerId, price, estimatedTime }) {
+  const result = await submitOfferTransaction({ orderId, providerId, price, estimatedTime });
+  await recordActivity({
+    type: 'offer_sent',
+    at: result.offer.createdAt,
+    by: 'driver',
+    orderId,
+    offerId: result.offer._id,
+    customerId: result.customerId,
+    providerId,
+    amount: result.offer.price,
+    estimatedTime: result.offer.estimatedTime,
+  });
+  return result;
+}
+
+async function submitOfferTransaction({ orderId, providerId, price, estimatedTime }) {
   return inTransaction(async (session) => {
     const now = new Date();
     const cooldownUntil = new Date(now.getTime() + OFFER_COOLDOWN_MS);
@@ -644,6 +754,20 @@ async function submitOffer({ orderId, providerId, price, estimatedTime }) {
  * live offer left, the order returns to "pending" for the customer.
  */
 async function withdrawOffer({ orderId, providerId }) {
+  const result = await withdrawOfferTransaction({ orderId, providerId });
+  await recordActivity({
+    type: 'offer_withdrawn',
+    by: 'driver',
+    orderId: result.orderId,
+    offerId: result.offerId,
+    customerId: result.customerId,
+    providerId,
+    amount: result.price,
+  });
+  return result;
+}
+
+async function withdrawOfferTransaction({ orderId, providerId }) {
   return inTransaction(async (session) => {
     const now = new Date();
     const live = {
@@ -651,7 +775,7 @@ async function withdrawOffer({ orderId, providerId }) {
       $or: [{ expiresAt: { $gt: now } }, { expiresAt: null }, { expiresAt: { $exists: false } }],
     };
     const offer = await Offer.findOne({ orderId, providerId, ...live })
-      .select('_id')
+      .select('_id price')
       .session(session)
       .lean();
     if (!offer) throw new LifecycleConflict('OFFER_NOT_AVAILABLE', orderId);
@@ -677,6 +801,7 @@ async function withdrawOffer({ orderId, providerId }) {
       orderId: order._id,
       customerId: order.customerId,
       offerId: offer._id,
+      price: offer.price,
       orderStatus: otherOffer ? 'offered' : 'pending',
     };
   });
@@ -691,6 +816,20 @@ async function withdrawOffer({ orderId, providerId }) {
  * driver, the same one included, may offer again.
  */
 async function revokeAcceptance({ orderId, customerId }) {
+  const result = await revokeAcceptanceTransaction({ orderId, customerId });
+  await recordActivity({
+    type: 'acceptance_revoked',
+    by: 'customer',
+    orderId: result.orderId,
+    customerId,
+    providerId: result.providerId,
+    amount: result.price,
+    commission: result.platformCommission,
+  });
+  return result;
+}
+
+async function revokeAcceptanceTransaction({ orderId, customerId }) {
   return inTransaction(async (session) => {
     const before = await Order.findOneAndUpdate(
       { _id: orderId, customerId, status: 'accepted' },
@@ -731,69 +870,145 @@ async function revokeAcceptance({ orderId, customerId }) {
       orderId: before._id,
       providerId: before.providerId,
       price: before.price,
+      platformCommission: before.platformCommission,
       order: { ...before, status: 'pending', providerId: null },
     };
   });
 }
 
-async function resetOrder({ orderId, customerId }) {
-  return inTransaction(async (session) => {
-    const updated = await Order.findOneAndUpdate({ _id: orderId, customerId, status: { $in: ACCEPTABLE_ORDER_STATUSES } }, {
-      $set: {
-        status: 'pending',
-        providerId: null,
-        price: 0,
-        providerEarning: 0,
-        platformCommission: 0,
-        estimatedTime: 0,
-        acceptedAt: null,
-        offerWindowExpiredAt: null,
-        offerSuspendedUntil: null,
-      },
-    }, { new: true, session }).lean();
-    if (!updated) throw new LifecycleConflict('ORDER_NOT_AVAILABLE', orderId);
-    const resetAt = new Date();
-    await Offer.updateMany(
-      { orderId, status: 'pending' },
-      {
-        $set: {
-          status: 'rejected',
-          rejectionReason: 'order_reset',
-          rejectedAt: resetAt,
-        },
-      },
-      { session },
-    );
-    await Offer.updateMany(
-      { orderId, rejectionReason: 'provider_unavailable' },
-      { $set: { rejectionReason: 'order_reset' } },
-      { session },
-    );
-    return updated;
+/** The movements for an order sent out again or cancelled, and its open offers. */
+function closedOrderLog(type, order, offers, { by, adminId, reason }) {
+  const at = new Date();
+  return [
+    {
+      type,
+      at,
+      by,
+      adminId,
+      orderId: order._id,
+      customerId: order.customerId,
+      providerId: order.providerId,
+      amount: order.providerId ? order.price : null,
+      commission: order.providerId ? order.platformCommission : null,
+    },
+    ...offers.map((offer) => ({
+      type: 'offer_cancelled',
+      at,
+      by,
+      adminId,
+      reason,
+      orderId: order._id,
+      offerId: offer._id,
+      customerId: order.customerId,
+      providerId: offer.providerId,
+      amount: offer.price,
+    })),
+  ];
+}
+
+/** The order's pending offers, read inside the transaction before they close. */
+async function pendingOffersOf(orderId, session) {
+  return Offer.find({ orderId, status: 'pending' })
+    .select('_id providerId price')
+    .session(session)
+    .lean();
+}
+
+async function resetOrder({ orderId, customerId, by = 'customer', adminId = null }) {
+  let offers = [];
+  const updated = await inTransaction(async (session) => {
+    offers = await pendingOffersOf(orderId, session);
+    return resetOrderInSession({ orderId, customerId, session });
   });
+  await recordActivity(closedOrderLog('order_resent', { ...updated, providerId: null }, offers, {
+    by,
+    adminId,
+    reason: 'order_reset',
+  }));
+  return updated;
+}
+
+async function resetOrderInSession({ orderId, customerId, session }) {
+  const updated = await Order.findOneAndUpdate({ _id: orderId, customerId, status: { $in: ACCEPTABLE_ORDER_STATUSES } }, {
+    $set: {
+      status: 'pending',
+      providerId: null,
+      price: 0,
+      providerEarning: 0,
+      platformCommission: 0,
+      estimatedTime: 0,
+      acceptedAt: null,
+      offerWindowExpiredAt: null,
+      offerSuspendedUntil: null,
+    },
+  }, { new: true, session }).lean();
+  if (!updated) throw new LifecycleConflict('ORDER_NOT_AVAILABLE', orderId);
+  const resetAt = new Date();
+  await Offer.updateMany(
+    { orderId, status: 'pending' },
+    {
+      $set: {
+        status: 'rejected',
+        rejectionReason: 'order_reset',
+        rejectedAt: resetAt,
+      },
+    },
+    { session },
+  );
+  await Offer.updateMany(
+    { orderId, rejectionReason: 'provider_unavailable' },
+    { $set: { rejectionReason: 'order_reset' } },
+    { session },
+  );
+  return updated;
 }
 
 async function cancelOrder({ orderId, customerId }) {
-  return inTransaction(async (session) => {
-    const updated = await Order.findOneAndUpdate({ _id: orderId, customerId, status: { $in: ACCEPTABLE_ORDER_STATUSES } }, { $set: { status: 'cancelled' } }, { new: true, session }).lean();
-    if (!updated) throw new LifecycleConflict('ORDER_NOT_AVAILABLE', orderId);
-    await Offer.updateMany(
-      { orderId, status: 'pending' },
-      {
-        $set: {
-          status: 'rejected',
-          rejectionReason: 'order_cancelled',
-          rejectedAt: new Date(),
-        },
-      },
-      { session },
-    );
-    return updated;
+  let offers = [];
+  const updated = await inTransaction(async (session) => {
+    offers = await pendingOffersOf(orderId, session);
+    return cancelOrderInSession({ orderId, customerId, session });
   });
+  await recordActivity(closedOrderLog('order_cancelled', updated, offers, {
+    by: 'customer',
+    reason: 'order_cancelled',
+  }));
+  return updated;
+}
+
+async function cancelOrderInSession({ orderId, customerId, session }) {
+  const updated = await Order.findOneAndUpdate({ _id: orderId, customerId, status: { $in: ACCEPTABLE_ORDER_STATUSES } }, { $set: { status: 'cancelled' } }, { new: true, session }).lean();
+  if (!updated) throw new LifecycleConflict('ORDER_NOT_AVAILABLE', orderId);
+  await Offer.updateMany(
+    { orderId, status: 'pending' },
+    {
+      $set: {
+        status: 'rejected',
+        rejectionReason: 'order_cancelled',
+        rejectedAt: new Date(),
+      },
+    },
+    { session },
+  );
+  return updated;
 }
 
 async function transitionOrder({ orderId, providerId, from, to }) {
   if (nextProviderStatus(from) !== to) throw new LifecycleConflict('INVALID_TRANSITION', orderId);
+  const updated = await transitionOrderTransaction({ orderId, providerId, from, to });
+  await recordActivity({
+    type: to === 'completed' ? 'order_completed' : 'delivery_started',
+    by: 'driver',
+    orderId: updated._id,
+    customerId: updated.customerId,
+    providerId: updated.providerId,
+    amount: updated.price,
+    commission: updated.platformCommission,
+  });
+  return updated;
+}
+
+async function transitionOrderTransaction({ orderId, providerId, from, to }) {
   return inTransaction(async (session) => {
     const updates = to === 'completed'
       ? { status: to, completedAt: new Date() }
@@ -811,6 +1026,20 @@ async function transitionOrder({ orderId, providerId, from, to }) {
 }
 
 async function requestDeliveryConfirmation({ orderId, providerId }) {
+  const updated = await requestDeliveryConfirmationTransaction({ orderId, providerId });
+  await recordActivity({
+    type: 'completion_requested',
+    by: 'driver',
+    orderId: updated._id,
+    customerId: updated.customerId,
+    providerId: updated.providerId,
+    amount: updated.price,
+    commission: updated.platformCommission,
+  });
+  return updated;
+}
+
+async function requestDeliveryConfirmationTransaction({ orderId, providerId }) {
   return inTransaction(async (session) => {
     const now = new Date();
     const updated = await Order.findOneAndUpdate(
@@ -839,6 +1068,20 @@ async function requestDeliveryConfirmation({ orderId, providerId }) {
 }
 
 async function confirmDelivery({ orderId, customerId }) {
+  const updated = await confirmDeliveryTransaction({ orderId, customerId });
+  await recordActivity({
+    type: 'delivery_confirmed',
+    by: 'customer',
+    orderId: updated._id,
+    customerId: updated.customerId,
+    providerId: updated.providerId,
+    amount: updated.price,
+    commission: updated.platformCommission,
+  });
+  return updated;
+}
+
+async function confirmDeliveryTransaction({ orderId, customerId }) {
   return inTransaction(async (session) => {
     const now = new Date();
     const updated = await Order.findOneAndUpdate(
@@ -868,6 +1111,21 @@ async function confirmDelivery({ orderId, customerId }) {
 }
 
 async function rejectDelivery({ orderId, customerId, reason = '' }) {
+  const updated = await rejectDeliveryTransaction({ orderId, customerId, reason });
+  await recordActivity({
+    type: 'delivery_rejected',
+    by: 'customer',
+    orderId: updated._id,
+    customerId: updated.customerId,
+    providerId: updated.providerId,
+    amount: updated.price,
+    commission: updated.platformCommission,
+    note: updated.deliveryRejectionReason,
+  });
+  return updated;
+}
+
+async function rejectDeliveryTransaction({ orderId, customerId, reason = '' }) {
   return inTransaction(async (session) => {
     const now = new Date();
     const updated = await Order.findOneAndUpdate(

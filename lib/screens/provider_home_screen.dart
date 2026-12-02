@@ -38,6 +38,7 @@ import '../services/ad_repository.dart';
 import '../widgets/cross_governorate_card.dart';
 import '../widgets/governorate_scope_card.dart';
 import 'commission_payment_screen.dart';
+import 'driver_invoices_screen.dart';
 import 'login_screen.dart';
 import 'pending_orders_screen.dart';
 import 'provider_active_orders_screen.dart';
@@ -1922,6 +1923,34 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                 ),
               ),
             ],
+            const SizedBox(height: AppSpacing.xs),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: const Key('driverInvoicesButton'),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => DriverInvoicesScreen(token: widget.token),
+                  ),
+                ),
+                icon: Icon(
+                  Icons.receipt_long_outlined,
+                  size: AppSizes.iconSm,
+                  color: tone.foreground,
+                ),
+                label: Text(
+                  AppLocalization.get(context, 'my_invoices'),
+                  style: TextStyle(
+                    color: tone.foreground,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, AppSizes.minTouchTarget),
+                ),
+              ),
+            ),
             const SizedBox(height: AppSpacing.md),
             Divider(height: 1, color: tone.border),
             const SizedBox(height: AppSpacing.sm),

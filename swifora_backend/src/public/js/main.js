@@ -1189,17 +1189,18 @@ const citiesMap = {
 // ================================================
 // 4. دوال مساعدة
 // ================================================
-function randomItem(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
-function extractNumberFromId(id) { return parseInt(id.replace(/\D/g, ''), 10); }
-
 function getStatusBadge(status) {
-  const map = { active: '<span class="status-badge-user active">نشط</span>', inactive: '<span class="status-badge-user inactive">غير نشط</span>', pending: '<span class="status-badge-user pending">قيد المراجعة</span>' };
+  const map = { active: '<span class="status-badge-user active">نشط</span>', inactive: '<span class="status-badge-user inactive">مجمّد</span>', blocked: '<span class="status-badge-user inactive">مجمّد</span>', pending: '<span class="status-badge-user pending">قيد المراجعة</span>' };
   return map[status] || escapeHtml(status);
 }
 
-function getOrderStatusBadge(status) {
-  const map = { 'completed': '<span class="order-status completed">مكتمل</span>', 'in-progress': '<span class="order-status in-progress">قيد التنفيذ</span>', 'pending': '<span class="order-status pending">قيد الانتظار</span>', 'cancelled': '<span class="order-status cancelled">ملغي</span>' };
-  return map[status] || escapeHtml(status);
+// One button that matches the account status: "تجميد" for an active
+// account, "تفعيل" for a frozen one.
+function accountStatusButton(kind, account) {
+  const active = account.status === 'active';
+  const Kind = kind === 'driver' ? 'Driver' : 'User';
+  const action = active ? `freeze${Kind}` : `activate${Kind}`;
+  return `<button class="action-btn ${active ? 'freeze' : 'activate'}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(account._id))}">${active ? 'تجميد' : 'تفعيل'}</button>`;
 }
 
 function getReportStatusBadge(status) {
@@ -1256,10 +1257,10 @@ const adminActionHandlers = Object.freeze({
   resetAllCommissions,
   resetDriverCommission,
   openChat,
+  openAccountStatement,
+  openDriverInvoices,
   openDriverReports,
-  openEditDriver,
   openInlineDriverEdit,
-  closeDriverEdit,
   clearProfileReports,
   undoCommissionAction,
   undoResetAll,
@@ -1675,7 +1676,7 @@ async function ensureAdminAreasLoaded() {
   await loadAreasForDropdown();
 }
 
-function fillEditGovernorateSelect(selected, selectId = 'driverEditGovernorate') {
+function fillEditGovernorateSelect(selected, selectId) {
   const select = document.getElementById(selectId);
   if (!select) return;
   select.innerHTML = '<option value="">اختر المحافظة...</option>';
@@ -1688,7 +1689,7 @@ function fillEditGovernorateSelect(selected, selectId = 'driverEditGovernorate')
   select.value = selected || '';
 }
 
-function fillEditAreaSelect(governorate, selected, selectId = 'driverEditArea') {
+function fillEditAreaSelect(governorate, selected, selectId) {
   const select = document.getElementById(selectId);
   if (!select) return;
   select.innerHTML = '<option value="">اختر القرية أو المدينة...</option>';
@@ -1722,77 +1723,6 @@ function fillEditAreaSelect(governorate, selected, selectId = 'driverEditArea') 
   }
 
   select.value = selected || '';
-}
-
-async function openEditDriver(driverId) {
-  try {
-    const res = await adminFetch(
-      `/admin/drivers/search?id=${encodeURIComponent(driverId)}`,
-    );
-    const data = await res.json();
-    if (data.error || !data.driver) {
-      adminAlert(data.error || 'تعذر تحميل بيانات السائق.');
-      return;
-    }
-
-    await ensureAdminAreasLoaded();
-    const driver = data.driver;
-
-    document.getElementById('driverEditId').value = driver._id;
-    document.getElementById('driverEditSub').textContent =
-      `${driver.name} — ${driver.driverId}`;
-    document.getElementById('driverEditName').value = driver.name || '';
-    document.getElementById('driverEditEmail').value = driver.email || '';
-    document.getElementById('driverEditPhone').value = driver.phone || '';
-    document.getElementById('driverEditPublicId').value = driver.publicId || '';
-    const commissionDueInput = document.getElementById(
-      'driverEditCommissionDue',
-    );
-    const commissionDue = Number(
-      driver.commissionDue ?? data.commission ?? 0,
-    );
-    commissionDueInput.value = commissionDue.toFixed(2);
-    commissionDueInput.dataset.original = commissionDue.toFixed(2);
-    document.getElementById('driverEditLicenseType').value =
-      driver.licenseType === 'غير محدد' ? '' : (driver.licenseType || '');
-    document.getElementById('driverEditStatus').value =
-      ['active', 'inactive', 'blocked'].includes(driver.status)
-        ? driver.status
-        : 'active';
-    document.getElementById('driverEditLicenseNotAvailable').checked =
-      driver.licenseNotAvailable === true;
-    document.getElementById('driverEditAvailable').checked =
-      driver.isAvailable !== false;
-    document.getElementById('driverEditGovernorateLevel').checked =
-      driver.governorateLevel === true;
-
-    const serviceTypes = Array.isArray(driver.serviceTypes)
-      ? driver.serviceTypes
-      : [];
-    document.getElementById('driverEditServiceProduct').checked =
-      serviceTypes.includes('product');
-    document.getElementById('driverEditServicePeople').checked =
-      serviceTypes.includes('people');
-    document.getElementById('driverEditServiceGoods').checked =
-      serviceTypes.includes('goods');
-
-    fillEditGovernorateSelect(driver.governorate || '');
-    fillEditAreaSelect(
-      driver.governorate || '',
-      driver.area === 'غير محدد' ? '' : (driver.area || ''),
-    );
-
-    const msg = document.getElementById('driverEditMsg');
-    msg.textContent = '';
-    msg.className = 'msg';
-    document.getElementById('driverEditModal').classList.add('show');
-  } catch (err) {
-    adminAlert('تعذر تحميل بيانات السائق.');
-  }
-}
-
-function closeDriverEdit() {
-  document.getElementById('driverEditModal').classList.remove('show');
 }
 
 function inlineOption(value, label, selected) {
@@ -1856,8 +1786,9 @@ function renderInlineDriverEditor(driver, commission) {
     ? driver.serviceTypes
     : [];
   const due = Number(driver.commissionDue ?? commission ?? 0);
-  const status = ['active', 'inactive', 'blocked'].includes(driver.status)
-    ? driver.status
+  // "inactive" (old) and "blocked" both lock the account: shown as one.
+  const status = ['inactive', 'blocked'].includes(driver.status)
+    ? 'blocked'
     : 'active';
 
   container.innerHTML = `
@@ -1874,7 +1805,7 @@ function renderInlineDriverEditor(driver, commission) {
           <div class="form-group"><label>رقم الجوال</label><input id="inlineDriverPhone" type="text" maxlength="30" value="${escapeHtml(driver.phone || '')}" required></div>
           <div class="form-group"><label>المحافظة</label><select id="inlineDriverGovernorate" required>${inlineGovernorateOptions(driver.governorate || '')}</select></div>
           <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(driver.governorate || '', driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
-          <div class="form-group"><label>حالة الحساب</label><select id="inlineDriverStatus">${inlineOption('active', 'نشط', status)}${inlineOption('inactive', 'موقوف', status)}${inlineOption('blocked', 'محظور', status)}</select></div>
+          <div class="form-group"><label>حالة الحساب</label><select id="inlineDriverStatus">${inlineOption('active', 'نشط', status)}${inlineOption('blocked', 'مجمّد', status)}</select></div>
           <div class="form-group"><label>نوع الرخصة</label><input id="inlineDriverLicenseType" type="text" maxlength="120" value="${escapeHtml(driver.licenseType === 'غير محدد' ? '' : (driver.licenseType || ''))}"></div>
           <div class="form-group"><label>عمولة المنصة المستحقة (شيكل)</label><input id="inlineDriverCommissionDue" type="number" min="0" step="0.01" value="${escapeHtml(due.toFixed(2))}" required><small>تعديلها يسجّل تسوية على حساب السائق.</small></div>
           <div class="form-group"><label>أنواع الخدمات</label>
@@ -2022,107 +1953,6 @@ async function saveInlineDriverEdits(event) {
   }
 }
 
-async function saveDriverEdits(event) {
-  event.preventDefault();
-  const id = document.getElementById('driverEditId').value;
-  const msg = document.getElementById('driverEditMsg');
-  const serviceTypes = [];
-  if (document.getElementById('driverEditServiceProduct').checked) {
-    serviceTypes.push('product');
-  }
-  if (document.getElementById('driverEditServicePeople').checked) {
-    serviceTypes.push('people');
-  }
-  if (document.getElementById('driverEditServiceGoods').checked) {
-    serviceTypes.push('goods');
-  }
-
-  const payload = {
-    fullName: document.getElementById('driverEditName').value.trim(),
-    email: document.getElementById('driverEditEmail').value.trim(),
-    phone: document.getElementById('driverEditPhone').value.trim(),
-    publicId: document.getElementById('driverEditPublicId').value.trim(),
-    governorate: document.getElementById('driverEditGovernorate').value,
-    area: document.getElementById('driverEditArea').value,
-    status: document.getElementById('driverEditStatus').value,
-    licenseType: document.getElementById('driverEditLicenseType').value.trim(),
-    licenseNotAvailable:
-      document.getElementById('driverEditLicenseNotAvailable').checked,
-    isAvailable: document.getElementById('driverEditAvailable').checked,
-    governorateLevel:
-      document.getElementById('driverEditGovernorateLevel').checked,
-    serviceTypes,
-  };
-
-  const commissionDueInput = document.getElementById(
-    'driverEditCommissionDue',
-  );
-  const originalCommissionDue = Number(
-    commissionDueInput.dataset.original,
-  );
-  const commissionDue = Number(commissionDueInput.value);
-
-  // Only send the commission when the admin actually changed it. Otherwise a
-  // new order arriving while the modal is open could be overwritten by the
-  // stale value loaded when the modal opened.
-  if (
-    !Number.isFinite(originalCommissionDue)
-    || commissionDue !== originalCommissionDue
-  ) {
-    payload.commissionDue = commissionDue;
-  }
-
-  try {
-    const res = await adminFetch(
-      `/admin/drivers/${encodeURIComponent(id)}/profile`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      },
-    );
-    const data = await res.json();
-
-    if (!data.success) {
-      msg.textContent = data.message || 'تعذر حفظ التعديلات.';
-      msg.className = 'msg error';
-      return;
-    }
-
-    msg.textContent = data.message || 'تم تحديث بيانات السائق بنجاح.';
-    msg.className = 'msg success';
-
-    setTimeout(() => {
-      closeDriverEdit();
-      searchDriverById(id);
-      loadDriversList();
-      loadDashboardStats();
-    }, 600);
-  } catch (err) {
-    msg.textContent = 'تعذر حفظ التعديلات.';
-    msg.className = 'msg error';
-  }
-}
-
-const driverEditGovernorate = document.getElementById('driverEditGovernorate');
-if (driverEditGovernorate) {
-  driverEditGovernorate.addEventListener('change', () => {
-    fillEditAreaSelect(driverEditGovernorate.value, '');
-  });
-}
-
-const driverEditForm = document.getElementById('driverEditForm');
-if (driverEditForm) {
-  driverEditForm.addEventListener('submit', saveDriverEdits);
-}
-
-const driverEditModal = document.getElementById('driverEditModal');
-if (driverEditModal) {
-  driverEditModal.addEventListener('click', function (event) {
-    if (event.target === this) closeDriverEdit();
-  });
-}
-
 const driverResultElement = document.getElementById('driverResult');
 if (driverResultElement) {
   driverResultElement.addEventListener('click', function (event) {
@@ -2252,8 +2082,9 @@ function renderDriverResultFromDB(data) {
           : '<button class="action-btn paid" disabled>لا توجد مستحقات</button>'}
       <button class="action-btn reset-commissions" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resetDriverCommission" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تصفير عداد العمولة</button>
       <button class="action-btn docs" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewDocuments" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-admin-arg-2="${escapeHtml(String(driver.name || ''))}">الوثائق</button>
-      <button class="action-btn freeze" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="freezeDriver" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تجميد</button>
-      <button class="action-btn activate" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="activateDriver" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تفعيل</button>
+      <button class="action-btn report" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openAccountStatement" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(driver._id))}">كشف الحساب</button>
+      <button class="action-btn docs" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openDriverInvoices" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">الفواتير</button>
+      ${accountStatusButton('driver', driver)}
       <button class="action-btn delete" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteDriver" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">حذف نهائي</button>
     </div>
   `;
@@ -2538,9 +2369,9 @@ function renderUserResultFromDB(user) {
       <button class="action-btn edit" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openEditUser" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(user._id))}">تعديل البيانات</button>
       ${accountVerifiedButton('user', user)}
       <button class="action-btn orders-report" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewUserOrdersViaDB" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(user._id))}">تقرير الطلبات</button>
+      <button class="action-btn report" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openAccountStatement" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(user._id))}">كشف الحساب</button>
       <button class="action-btn change-password" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="changeUserPassword" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(user._id))}" data-presentation="p020">تغيير كلمة المرور</button>
-      <button class="action-btn freeze" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="freezeUser" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(user._id))}">تجميد</button>
-      <button class="action-btn activate" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="activateUser" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(user._id))}">تفعيل</button>
+      ${accountStatusButton('user', user)}
       <button class="action-btn delete" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteUser" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(user._id))}">حذف نهائي</button>
     </div>
   `;
@@ -3198,8 +3029,9 @@ async function markPaid(driverId) {
     const res = await adminFetch(`/admin/commissions/pay/${driverId}`, { method: 'PUT' });
     const data = await res.json();
     if (data.success) {
+      const invoiceNote = data.invoice?.code ? ` صدرت الفاتورة ${data.invoice.code}.` : '';
       adminAlert(data.action
-        ? `${data.message}. يمكنك التراجع من بطاقة السائق أو صفحة العمولات.`
+        ? `${data.message}.${invoiceNote} يمكنك التراجع من بطاقة السائق أو صفحة العمولات.`
         : data.message);
       loadCommissions();
       loadDashboardStats();
@@ -5110,6 +4942,53 @@ async function openListModal(type, filter, title) {
 }
 
 function closeListModal() { document.getElementById('listModal').classList.remove('show'); }
+
+// ================================================
+// كشف الحساب والفواتير
+// ================================================
+// The account statement opens in its own tab (printable, with a period
+// filter and an Excel download).
+function openAccountStatement(kind, accountId) {
+  if (!['driver', 'user'].includes(kind) || !/^[a-f0-9]{24}$/i.test(String(accountId))) return;
+  window.open(`/admin/account-reports/${kind}/${encodeURIComponent(accountId)}`, '_blank', 'noopener');
+}
+
+const INVOICE_METHOD_LABELS = {
+  manual_admin: 'لوحة التحكم',
+  driver_code: 'رمز في التطبيق',
+};
+
+// The driver's invoices (one per commission payment) in the list window.
+async function openDriverInvoices(driverId) {
+  const modal = document.getElementById('listModal');
+  const content = document.getElementById('listModalContent');
+  document.getElementById('listModalTitle').textContent = 'فواتير السائق';
+  document.getElementById('listModalSub').textContent = 'فاتورة لكل دفعة عمولة، تصدر تلقائياً عند تأكيد الدفع';
+  content.innerHTML = '<p class="loading">جاري التحميل...</p>';
+  modal.classList.add('show');
+  try {
+    const res = await adminFetch(`/admin/account-reports/invoices?driverId=${encodeURIComponent(driverId)}`);
+    const data = await res.json();
+    const invoices = Array.isArray(data.invoices) ? data.invoices : [];
+    if (invoices.length === 0) {
+      content.innerHTML = '<p class="not-found">لا توجد فواتير لهذا السائق بعد. تصدر الفاتورة عند تأكيد دفع العمولة.</p>';
+      return;
+    }
+    const rows = invoices.map((invoice) => `<tr${invoice.voided ? ' class="row-muted"' : ''}>
+        <td dir="ltr">${escapeHtml(invoice.code)}</td>
+        <td>${escapeHtml(formatDisplayDateTime(invoice.issuedAt))}</td>
+        <td>${escapeHtml(invoice.ordersCount)}</td>
+        <td class="amount">${escapeHtml(Number(invoice.gross || 0).toFixed(2))}</td>
+        <td class="amount">${escapeHtml(Number(invoice.paidAmount || 0).toFixed(2))}</td>
+        <td>${escapeHtml(INVOICE_METHOD_LABELS[invoice.method] || invoice.method || '')}</td>
+        <td>${invoice.voided ? 'ملغاة' : 'صالحة'}</td>
+        <td><a class="order-action-btn details" href="/admin/account-reports/invoices/${encodeURIComponent(invoice.id)}" target="_blank" rel="noopener">عرض / طباعة</a></td>
+      </tr>`).join('');
+    content.innerHTML = `<table class="orders-table"><thead><tr><th>رقم الفاتورة</th><th>تاريخ الإصدار</th><th>الطلبات</th><th>قيمة الطلبات</th><th>المدفوع</th><th>طريقة الدفع</th><th>الحالة</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+  } catch (err) {
+    content.innerHTML = '<p class="not-found">تعذر تحميل الفواتير.</p>';
+  }
+}
 document.getElementById('listModal').addEventListener('click', function (e) { if (e.target === this) closeListModal(); });
 
 // ================================================

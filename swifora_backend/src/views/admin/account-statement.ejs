@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= title %> — <%= statement.account.name %></title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/css/account-report.css">
+  <script src="/js/account-report.js" defer></script>
+</head>
+<body>
+<%
+  const fmtDate = (v) => time.formatDate(v);
+  const fmtDateTime = (v) => time.formatDateTime(v, timeFormat);
+  const money = (v) => (v === null || v === undefined) ? '—' : time.money(v);
+  const acc = statement.account;
+  const isDriver = statement.perspective === 'driver';
+  const otherLabel = isDriver ? 'الزبون' : 'السائق';
+  const exportQuery = [range.fromDay && ('from=' + encodeURIComponent(range.fromDay)), range.toDay && ('to=' + encodeURIComponent(range.toDay))].filter(Boolean).join('&');
+%>
+<main class="doc">
+  <form class="toolbar no-print" method="get" action="">
+    <label>من <input type="date" name="from" value="<%= range.fromDay %>"></label>
+    <label>إلى <input type="date" name="to" value="<%= range.toDay %>"></label>
+    <button type="submit" class="btn">عرض الفترة</button>
+    <a class="btn btn-soft" href="?">كل الفترات</a>
+    <span class="toolbar-spacer"></span>
+    <button type="button" class="btn btn-primary" data-print>طباعة / حفظ PDF</button>
+    <a class="btn btn-soft" href="/admin/account-reports/<%= kind %>/<%= acc.id %>/export.csv<%= exportQuery ? '?' + exportQuery : '' %>">تنزيل Excel</a>
+  </form>
+
+  <header class="doc-head">
+    <div>
+      <p class="brand">سويفورا دليفري <span dir="ltr">Swifora Delivery</span></p>
+      <h1><%= title %></h1>
+      <p class="muted">
+        الفترة:
+        <% if (statement.range.from || statement.range.to) { %>
+          من <span dir="ltr"><%= statement.range.from ? fmtDate(statement.range.from) : 'البداية' %></span>
+          إلى <span dir="ltr"><%= statement.range.to ? fmtDate(new Date(statement.range.to.getTime() - 1)) : 'اليوم' %></span>
+        <% } else { %>
+          كل الفترات
+        <% } %>
+        · صدر في <span dir="ltr"><%= fmtDateTime(statement.generatedAt) %></span>
+      </p>
+    </div>
+    <dl class="account-grid">
+      <div><dt>الاسم</dt><dd><%= acc.name || '—' %></dd></div>
+      <div><dt>ID</dt><dd dir="ltr"><%= acc.publicId || '—' %></dd></div>
+      <div><dt>الجوال</dt><dd dir="ltr"><%= acc.phone || '—' %></dd></div>
+      <div><dt>البريد</dt><dd dir="ltr"><%= acc.email || '—' %></dd></div>
+      <div><dt>المنطقة</dt><dd><%= [acc.governorate, acc.area].filter(Boolean).join(' — ') || '—' %></dd></div>
+      <div><dt>تاريخ إنشاء الحساب</dt><dd dir="ltr"><%= acc.createdAt ? fmtDate(acc.createdAt) : '—' %></dd></div>
+    </dl>
+  </header>
+
+  <% if (statement.partial) { %>
+    <p class="notice">
+      السجل التفصيلي للحركات بدأ
+      <% if (statement.logStartedAt) { %>في <span dir="ltr"><%= fmtDateTime(statement.logStartedAt) %></span><% } else { %>مع هذا التحديث<% } %>.
+      الحركات قبل ذلك أعيد بناؤها من السجلات المتوفرة: لا تتضمن الطلبات التي وصلت للسائقين، ولا من ألغى الطلب ومتى، ولا أسعار العروض المنتهية أو المسحوبة.
+      الحركات المعاد بناؤها معلّمة بـ «*».
+    </p>
+  <% } %>
+
+  <section>
+    <h2>الملخص</h2>
+    <div class="summary-grid">
+      <% if (isDriver) { %>
+        <% summaryLabels.forEach(function (row) { %>
+          <div class="stat"><span class="stat-value"><%= statement.summary[row[0]] %></span><span class="stat-label"><%= row[1] %></span></div>
+        <% }); %>
+      <% } else { %>
+        <% [
+          ['ordersCreated', 'طلبات أنشأها'],
+          ['offersReceived', 'عروض أسعار وصلته'],
+          ['accepted', 'عروض قبلها'],
+          ['completed', 'طلبات اكتملت'],
+          ['revoked', 'قبول عروض ألغاه'],
+          ['cancelledByCustomer', 'طلبات ألغاها بنفسه'],
+          ['cancelledByAdmin', 'طلبات ألغتها الإدارة'],
+          ['cancelledUnknown', 'طلبات ملغاة (الجهة غير مسجلة)'],
+          ['expired', 'طلبات انتهت دون قبول'],
+        ].forEach(function (row) { %>
+          <div class="stat"><span class="stat-value"><%= statement.summary[row[0]] %></span><span class="stat-label"><%= row[1] %></span></div>
+        <% }); %>
+      <% } %>
+    </div>
+
+    <div class="money-grid">
+      <% if (isDriver) { %>
+        <div class="money"><span>قيمة الطلبات المقبولة في الفترة</span><strong><%= money(statement.money.gross) %> شيكل</strong></div>
+        <div class="money"><span>عمولة المنصة عليها</span><strong><%= money(statement.money.commission) %> شيكل</strong></div>
+        <div class="money"><span>صافي ربح السائق</span><strong><%= money(statement.money.net) %> شيكل</strong></div>
+        <div class="money"><span>دفعات للمنصة في الفترة</span><strong><%= money(statement.money.paid) %> شيكل</strong></div>
+        <div class="money money-due"><span>العمولة المستحقة عليه الآن</span><strong><%= money(statement.money.currentDue) %> شيكل</strong></div>
+      <% } else { %>
+        <div class="money"><span>طلبات مكتملة في الفترة</span><strong><%= statement.money.completedOrders %></strong></div>
+        <div class="money"><span>ما دفعه للسائقين عليها (نقداً)</span><strong><%= money(statement.money.spent) %> شيكل</strong></div>
+      <% } %>
+    </div>
+  </section>
+
+  <section>
+    <h2>تفاصيل الطلبات (<%= statement.orders.length %>)</h2>
+    <% if (statement.orders.length === 0) { %>
+      <p class="muted">لا توجد طلبات في هذه الفترة.</p>
+    <% } %>
+    <% statement.orders.forEach(function (block) { const o = block.order; %>
+      <article class="order">
+        <header class="order-head">
+          <strong dir="ltr"><%= o.orderNumber %></strong>
+          <% if (o.type) { %><span class="tag"><%= o.type %></span><% } %>
+          <% if (o.status) { %><span class="tag tag-<%= o.statusKey %>"><%= o.status %></span><% } %>
+          <% if (o.createdAt) { %><span class="muted">أُنشئ <span dir="ltr"><%= fmtDateTime(o.createdAt) %></span></span><% } %>
+          <% if (o.area) { %><span class="muted"><%= [o.governorate, o.area].filter(Boolean).join(' — ') %></span><% } %>
+          <% if (o.price !== null && o.price !== undefined) { %>
+            <span class="order-price">السعر النهائي: <strong><%= money(o.price) %></strong> شيكل · العمولة: <%= money(o.commission) %></span>
+          <% } %>
+        </header>
+        <% if (o.description) { %><p class="order-desc" dir="auto"><%= o.description %></p><% } %>
+        <table>
+          <thead><tr><th>التاريخ والوقت</th><th>الحركة</th><th><%= otherLabel %></th><th>المبلغ</th><th>بواسطة</th><th>تفاصيل</th></tr></thead>
+          <tbody>
+          <% block.entries.forEach(function (e) { %>
+            <tr>
+              <td dir="ltr" class="nowrap"><%= fmtDateTime(e.at) %><%= e.rebuilt ? ' *' : '' %></td>
+              <td><%= e.label %></td>
+              <td><%= e.other || '—' %></td>
+              <td class="num"><%= e.amount === null ? '—' : money(e.amount) %></td>
+              <td><%= e.by %></td>
+              <td class="details"><%= e.details %></td>
+            </tr>
+          <% }); %>
+          </tbody>
+        </table>
+      </article>
+    <% }); %>
+  </section>
+
+  <% if (statement.financial.length > 0) { %>
+    <section>
+      <h2><%= isDriver ? 'الحركات المالية والحساب' : 'حركات الحساب' %></h2>
+      <table>
+        <thead><tr><th>التاريخ والوقت</th><th>الحركة</th><th>المبلغ</th><th>بواسطة</th><th>تفاصيل</th></tr></thead>
+        <tbody>
+        <% statement.financial.forEach(function (e) { %>
+          <tr>
+            <td dir="ltr" class="nowrap"><%= fmtDateTime(e.at) %><%= e.rebuilt ? ' *' : '' %></td>
+            <td><%= e.label %></td>
+            <td class="num"><%= e.amount === null ? '—' : money(e.amount) %></td>
+            <td><%= e.by %></td>
+            <td class="details"><%= e.details %></td>
+          </tr>
+        <% }); %>
+        </tbody>
+      </table>
+    </section>
+  <% } %>
+
+  <% if (isDriver && statement.invoices && statement.invoices.length > 0) { %>
+    <section>
+      <h2>الفواتير الصادرة في الفترة</h2>
+      <table>
+        <thead><tr><th>رقم الفاتورة</th><th>تاريخ الإصدار</th><th>المبلغ المدفوع</th><th>الحالة</th><th class="no-print"></th></tr></thead>
+        <tbody>
+        <% statement.invoices.forEach(function (inv) { %>
+          <tr>
+            <td dir="ltr"><%= inv.code %></td>
+            <td dir="ltr"><%= fmtDateTime(inv.issuedAt) %></td>
+            <td class="num"><%= money(inv.paidAmount) %></td>
+            <td><%= inv.voided ? 'ملغاة (تم التراجع عن الدفعة)' : 'صالحة' %></td>
+            <td class="no-print"><a href="/admin/account-reports/invoices/<%= inv.id %>" target="_blank" rel="noopener">عرض</a></td>
+          </tr>
+        <% }); %>
+        </tbody>
+      </table>
+    </section>
+  <% } %>
+
+  <footer class="doc-foot muted">كشف صادر إلكترونياً من نظام سويفورا دليفري. الأوقات بتوقيت فلسطين.</footer>
+</main>
+</body>
+</html>

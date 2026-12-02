@@ -8,6 +8,7 @@ import '../services/theme_service.dart';
 import '../widgets/commission_billing_notice.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
+import 'driver_invoices_screen.dart';
 
 /// Sends a payment confirmation code to the server.
 typedef PaymentCodeConfirmer = Future<PaymentCodeResult> Function(String code);
@@ -29,13 +30,22 @@ class CommissionPaymentScreen extends StatelessWidget {
   /// Replaces the server call (tests).
   final PaymentCodeConfirmer? confirmCode;
 
+  /// Replace the invoice calls of "My invoices" (tests).
+  final DriverInvoiceListLoader? loadInvoices;
+  final DriverInvoiceLoader? loadInvoice;
+
   const CommissionPaymentScreen({
     super.key,
     required this.dueAmount,
     this.token,
     this.billing = const CommissionBilling(),
     this.confirmCode,
+    this.loadInvoices,
+    this.loadInvoice,
   });
+
+  bool get _hasInvoices =>
+      loadInvoices != null || (token != null && token!.isNotEmpty);
 
   PaymentCodeConfirmer? get _confirmer {
     if (confirmCode != null) return confirmCode;
@@ -215,6 +225,29 @@ class CommissionPaymentScreen extends StatelessWidget {
                     PaymentCodeCard(
                       confirmCode: _confirmer!,
                       lockedUntil: billing.codeLockedUntil,
+                    ),
+                  ],
+                  if (_hasInvoices) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    OutlinedButton.icon(
+                      key: const Key('paymentInvoicesButton'),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => DriverInvoicesScreen(
+                            token: token,
+                            loadInvoices: loadInvoices,
+                            loadInvoice: loadInvoice,
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.receipt_long_outlined, size: 20),
+                      label: Text(AppLocalization.get(context, 'my_invoices')),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(
+                          AppSizes.minTouchTarget,
+                        ),
+                      ),
                     ),
                   ],
                 ],

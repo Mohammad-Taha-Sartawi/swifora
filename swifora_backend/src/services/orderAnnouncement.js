@@ -2,6 +2,7 @@ const User = require('../models/User');
 const { orderResponderFilter } = require('./orderVisibility');
 const { arabicAreaName } = require('./locationCatalog');
 const { sendPushToUsers } = require('./pushNotifications');
+const { recordActivity } = require('./accountActivity');
 
 function maskedPhone(phone) {
   const value = String(phone || '');
@@ -88,6 +89,17 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
   })
     .select('_id')
     .lean();
+
+  // The order reached these drivers (counted on their statements and invoices).
+  const receivedAt = new Date();
+  await recordActivity(eligibleDrivers.map((driver) => ({
+    type: 'order_received',
+    at: receivedAt,
+    by: 'system',
+    orderId: value._id,
+    customerId: value.customerId,
+    providerId: driver._id,
+  })));
 
   await sendPushToUsers(
     eligibleDrivers.map((driver) => driver._id),

@@ -67,6 +67,7 @@ const adminApiRoutes = require('./routes/adminApi');
 const legalRoutes = require('./routes/legal');
 const adminAdRoutes = require('./routes/adminAds');
 const adminPaymentConfirmationRoutes = require('./routes/adminPaymentConfirmation');
+const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const { startBillingSweep } = require('./services/commissionBilling');
 
 const app = express();
@@ -592,6 +593,7 @@ app.use('/admin/users', requireAdminSession, adminCsrfProtection, adminUserRoute
 app.use('/admin/reports', requireAdminSession, adminCsrfProtection, adminReportRoutes);
 app.use('/admin/commissions', requireAdminSession, adminCsrfProtection, adminCommissionRoutes);
 app.use('/admin/payment-confirmation', requireAdminSession, adminCsrfProtection, adminPaymentConfirmationRoutes);
+app.use('/admin/account-reports', requireAdminSession, adminCsrfProtection, adminAccountReportRoutes);
 app.use('/admin/areas', requireAdminSession, adminCsrfProtection, adminAreaRoutes);
 app.use('/admin/broadcast', requireAdminSession, adminCsrfProtection, adminBroadcastRoutes);
 app.use('/admin/chat', requireAdminSession, adminCsrfProtection, adminChatRoutes);

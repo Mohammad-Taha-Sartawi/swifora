@@ -41,23 +41,17 @@ test('admin profile updates synchronize socket rooms and notify the app', () => 
   assert.match(route, /publicMobileUser\(updated\)/);
 });
 
-test('driver edit modal exposes editable fields and save flow', () => {
+test('inline driver editor exposes editable fields and save flow', () => {
   const modal = source('src/views/admin/partials/modals.ejs');
   const script = source('src/public/js/main.js');
 
-  assert.match(modal, /id="driverEditModal"/);
-  assert.match(modal, /id="driverEditName"/);
-  assert.match(modal, /id="driverEditEmail"/);
-  assert.match(modal, /id="driverEditPhone"/);
-  assert.match(modal, /id="driverEditGovernorate"/);
-  assert.match(modal, /id="driverEditArea"/);
-  assert.match(modal, /id="driverEditServiceProduct"/);
-  assert.match(modal, /id="driverEditStatus"/);
-  assert.match(modal, /id="driverEditCommissionDue"/);
-  assert.match(script, /openEditDriver/);
-  assert.match(script, /saveDriverEdits/);
+  // The old modal editor was unreachable and is gone; editing is inline.
+  assert.doesNotMatch(modal, /driverEditModal/);
+  assert.doesNotMatch(script, /openEditDriver|saveDriverEdits|driverEdit[A-Z]/);
+  assert.match(script, /inlineDriverName/);
+  assert.match(script, /inlineDriverStatus/);
+  assert.match(script, /inlineDriverCommissionDue/);
   assert.match(script, /\/profile/);
-  assert.match(script, /driverEditForm/);
   assert.match(script, /openInlineDriverEdit/);
   assert.match(script, /inlineDriverForm/);
   assert.match(script, /inlineDriverPublicId/);
