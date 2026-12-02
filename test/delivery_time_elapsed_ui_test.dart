@@ -48,7 +48,8 @@ void main() {
         'swifora_backend/src/services/orderLifecycle.js',
       ).readAsStringSync();
 
-      expect(source, contains('acceptedAt: new Date()'));
+      // One acceptance moment, shared by the order and its activity log.
+      expect(source, contains('const acceptedAt = new Date();'));
 
       expect(source, contains('fulfillingAt: new Date()'));
 

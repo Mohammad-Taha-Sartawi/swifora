@@ -74,8 +74,9 @@ test('status badge fallbacks encode unknown status values', () => {
       )
       || []
     ).length,
-    // The three earlier status badges plus the account-deletion one.
-    4,
+    // Account, report and account-deletion status badges (the unused
+    // order badge was removed).
+    3,
   );
 
   assert.doesNotMatch(

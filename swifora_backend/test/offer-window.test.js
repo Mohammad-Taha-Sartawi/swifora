@@ -295,18 +295,34 @@ test(
   async () => {
     assert.equal(lifecycle.OFFER_SUSPENSION_MS, 300 * 1000);
 
-    const original = Order.updateMany;
+    const original = {
+      find: Order.find,
+      findOneAndUpdate: Order.findOneAndUpdate,
+    };
     let captured;
 
     try {
-      Order.updateMany = (filter, update) => {
+      // Each suspended order is expired on its own, so it is logged once.
+      Order.find = (filter) => ({
+        select() { return this; },
+        lean: async () => {
+          assert.equal(filter.status, 'pending');
+          assert.ok(filter.offerSuspendedUntil.$lte instanceof Date);
+          return [{ _id: 'order-1' }];
+        },
+      });
+      Order.findOneAndUpdate = (filter, update) => {
         captured = { filter, update };
-        return Promise.resolve({ modifiedCount: 1 });
+        return {
+          select() { return this; },
+          lean: async () => ({ _id: 'order-1', customerId: 'customer-1' }),
+        };
       };
 
       const modified = await lifecycle.finalizeExpiredOrders();
 
       assert.equal(modified, 1);
+      assert.equal(captured.filter._id, 'order-1');
       assert.equal(captured.filter.status, 'pending');
       assert.ok(
         captured.filter.offerSuspendedUntil.$lte instanceof Date,
@@ -315,7 +331,8 @@ test(
         $set: { status: 'expired' },
       });
     } finally {
-      Order.updateMany = original;
+      Order.find = original.find;
+      Order.findOneAndUpdate = original.findOneAndUpdate;
     }
   },
 );

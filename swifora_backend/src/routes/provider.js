@@ -12,6 +12,9 @@ const { attachCustomerRatings } = require('../services/customerRatings');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
+const { recordActivity } = require('../services/accountActivity');
+const DriverInvoice = require('../models/DriverInvoice');
+const { invoiceView, invoiceListItem } = require('../services/driverInvoices');
 const { normalizeServiceTypes } = require('../services/providerServiceTypes');
 const { splitCommission } = require('../services/commissionLedger');
 const {
@@ -94,6 +97,35 @@ router.post('/commission/confirm-code', paymentCodeIpLimiter, async (req, res) =
     }
     const { ok, status, ...body } = result;
     return res.json({ success: true, ...body });
+  } catch (err) {
+    sendInternalServerError(res);
+  }
+});
+
+// The driver's own sales invoices (one per commission payment), newest first.
+router.get('/invoices', async (req, res) => {
+  try {
+    const invoices = await DriverInvoice.find({ driverId: req.userId })
+      .sort({ issuedAt: -1 })
+      .limit(100)
+      .lean();
+    res.json({ invoices: invoices.map(invoiceListItem) });
+  } catch (err) {
+    sendInternalServerError(res);
+  }
+});
+
+router.get('/invoices/:invoiceId', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.invoiceId)) {
+      return res.status(404).json({ error: 'Invoice not found' });
+    }
+    const invoice = await DriverInvoice.findOne({
+      _id: req.params.invoiceId,
+      driverId: req.userId,
+    }).lean();
+    if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
+    res.json({ invoice: invoiceView(invoice) });
   } catch (err) {
     sendInternalServerError(res);
   }
@@ -375,7 +407,7 @@ router.post('/orders/:orderId/reject', async (req, res) => {
     const order = await Order.findOne({
       _id: req.params.orderId,
       status: { $in: ['pending', 'offered'] },
-    }).select('_id area governorate governorateLevel crossGovernorate targetProviderIds crossGovernorateDispatchedAt').lean();
+    }).select('_id customerId area governorate governorateLevel crossGovernorate targetProviderIds crossGovernorateDispatchedAt').lean();
 
     if (!order) {
       return res.status(409).json({ error: 'Order is no longer available' });
@@ -412,6 +444,14 @@ router.post('/orders/:orderId/reject', async (req, res) => {
         throw error;
       }
     }
+
+    await recordActivity({
+      type: 'order_rejected_by_driver',
+      by: 'driver',
+      orderId: order._id,
+      customerId: order.customerId,
+      providerId: req.userId,
+    });
 
     await lifecycle.suspendIfUnanswered(order);
 

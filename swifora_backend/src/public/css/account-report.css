@@ -1,0 +1,77 @@
+/* Account statements and driver invoices (printable pages). Always light,
+   like paper. */
+:root {
+  color-scheme: light;
+  --bg: #f4f6f7;
+  --paper: #ffffff;
+  --text: #10273b;
+  --muted: #526b7b;
+  --accent: #007d89;
+  --accent-text: #ffffff;
+  --border: #d7e2e6;
+  --soft: #eef4f6;
+  --warn-bg: #fff6e0;
+  --warn-text: #6b4b00;
+  --danger: #b42318;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, "Segoe UI", Tahoma, Arial, sans-serif; font-size: 14px; line-height: 1.6; }
+.doc { max-width: 1100px; margin: 16px auto; padding: 24px; background: var(--paper); border: 1px solid var(--border); border-radius: 12px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+.toolbar label { display: flex; gap: 6px; align-items: center; font-weight: 600; }
+.toolbar input { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+.toolbar-spacer { flex: 1; }
+.btn { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--paper); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; text-decoration: none; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.btn-soft { background: var(--soft); }
+.doc-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding-bottom: 12px; margin-bottom: 16px; border-bottom: 2px solid var(--accent); }
+.brand { margin: 0; color: var(--accent); font-weight: 800; }
+h1 { margin: 2px 0 4px; font-size: 24px; }
+h2 { margin: 20px 0 8px; font-size: 17px; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+dl { margin: 0; }
+dt { color: var(--muted); font-size: 12px; }
+dd { margin: 0 0 4px; font-weight: 600; }
+.account-grid { display: grid; grid-template-columns: repeat(3, minmax(140px, 1fr)); gap: 4px 20px; }
+.invoice-meta { display: grid; gap: 4px; min-width: 220px; }
+.notice { background: var(--warn-bg); color: var(--warn-text); border-radius: 8px; padding: 10px 12px; }
+.summary-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.stat { display: flex; flex-direction: column; gap: 2px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--soft); }
+.stat-value { font-size: 22px; font-weight: 800; }
+.stat-label { color: var(--muted); font-size: 12px; }
+.money-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 10px; }
+.money { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.money-due { border-color: var(--danger); }
+table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; vertical-align: top; }
+th { background: var(--soft); font-size: 12px; color: var(--muted); }
+.num { text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nowrap { white-space: nowrap; }
+.details { color: var(--muted); font-size: 12px; }
+.order { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; break-inside: avoid; }
+.order-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.order-price { margin-inline-start: auto; }
+.order-desc { margin: 6px 0; overflow-wrap: anywhere; }
+.tag { padding: 1px 8px; border-radius: 999px; background: var(--soft); font-size: 12px; font-weight: 700; }
+.tag-completed { background: #e3f6ea; }
+.tag-cancelled, .tag-expired { background: #fde8e6; }
+.parties { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.parties p { margin: 2px 0; }
+.summary-table { max-width: 520px; }
+.totals table { max-width: 520px; margin-inline-start: auto; }
+.total-row td { font-weight: 800; border-top: 2px solid var(--text); }
+.paid-row td { color: var(--accent); }
+.void-stamp { text-align: center; font-weight: 800; color: var(--danger); border: 2px dashed var(--danger); border-radius: 8px; padding: 8px; }
+.doc-foot { margin-top: 24px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12px; }
+@media (max-width: 700px) {
+  .doc { margin: 0; padding: 16px; border-radius: 0; border: none; }
+  .account-grid, .parties { grid-template-columns: 1fr; }
+  table { display: block; overflow-x: auto; }
+}
+@media print {
+  body { background: #ffffff; font-size: 12px; }
+  .doc { margin: 0; padding: 0; border: none; max-width: none; }
+  .no-print { display: none !important; }
+  a { color: inherit; text-decoration: none; }
+}

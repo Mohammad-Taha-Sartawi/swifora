@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>فاتورة <%= invoice.code %> — <%= invoice.driver.name %></title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/css/account-report.css">
+  <script src="/js/account-report.js" defer></script>
+</head>
+<body>
+<%
+  const fmtDate = (v) => time.formatDate(v);
+  const fmtDateTime = (v) => time.formatDateTime(v, timeFormat);
+  const money = (v) => time.money(v);
+%>
+<main class="doc invoice">
+  <div class="toolbar no-print">
+    <span class="toolbar-spacer"></span>
+    <button type="button" class="btn btn-primary" data-print>طباعة / حفظ PDF</button>
+  </div>
+
+  <% if (invoice.voided) { %>
+    <p class="void-stamp">فاتورة ملغاة — تم التراجع عن الدفعة في <span dir="ltr"><%= fmtDateTime(invoice.voidedAt) %></span></p>
+  <% } %>
+
+  <header class="doc-head invoice-head">
+    <div>
+      <p class="brand">سويفورا دليفري <span dir="ltr">Swifora Delivery</span></p>
+      <h1>فاتورة مبيعات سائق</h1>
+      <p class="muted">كشف أعمال السائق ومبيعاته وعمولة المنصة عن الفترة المدفوعة</p>
+    </div>
+    <dl class="invoice-meta">
+      <div><dt>رقم الفاتورة</dt><dd dir="ltr"><strong><%= invoice.code %></strong></dd></div>
+      <div><dt>تاريخ الإصدار</dt><dd dir="ltr"><%= fmtDateTime(invoice.issuedAt) %></dd></div>
+      <div><dt>طريقة الدفع</dt><dd><%= methodLabel %></dd></div>
+    </dl>
+  </header>
+
+  <section class="parties">
+    <div>
+      <h2>السائق</h2>
+      <p><strong><%= invoice.driver.name || '—' %></strong></p>
+      <p>ID: <span dir="ltr"><%= invoice.driver.publicId || '—' %></span></p>
+      <p>الجوال: <span dir="ltr"><%= invoice.driver.phone || '—' %></span></p>
+      <p><%= [invoice.driver.governorate, invoice.driver.area].filter(Boolean).join(' — ') %></p>
+    </div>
+    <div>
+      <h2>الفترة</h2>
+      <p>من: <span dir="ltr"><%= invoice.periodFrom ? fmtDateTime(invoice.periodFrom) : 'بداية الحساب' %></span></p>
+      <p>إلى: <span dir="ltr"><%= fmtDateTime(invoice.periodTo) %></span></p>
+    </div>
+  </section>
+
+  <section>
+    <h2>نشاط السائق في الفترة</h2>
+    <table class="summary-table">
+      <tbody>
+      <% invoice.summaryRows.forEach(function (row) { %>
+        <tr><td><%= row.label %></td><td class="num"><strong><%= row.value %></strong></td></tr>
+      <% }); %>
+      </tbody>
+    </table>
+    <% if (invoice.partialBefore) { %>
+      <p class="notice small">جزء من هذه الفترة قبل بدء السجل التفصيلي (<span dir="ltr"><%= fmtDate(invoice.partialBefore) %></span>)، فقد تكون أعداد الطلبات التي وصلته والعروض المنتهية أو المسحوبة ناقصة لما قبل هذا التاريخ.</p>
+    <% } %>
+  </section>
+
+  <section>
+    <h2>الطلبات المقبولة (<%= invoice.orders.length %>)</h2>
+    <% if (invoice.orders.length === 0) { %>
+      <p class="muted">لا توجد طلبات مقبولة في هذه الفترة.</p>
+    <% } else { %>
+      <table>
+        <thead><tr><th>#</th><th>رقم الطلب</th><th>تاريخ القبول</th><th>النوع</th><th>الزبون</th><th>الحالة</th><th>سعر الطلب</th><th>عمولة المنصة</th><th>صافي السائق</th></tr></thead>
+        <tbody>
+        <% invoice.orders.forEach(function (o, i) { %>
+          <tr>
+            <td class="num"><%= i + 1 %></td>
+            <td dir="ltr"><%= o.orderNumber %></td>
+            <td dir="ltr" class="nowrap"><%= fmtDateTime(o.acceptedAt) %></td>
+            <td><%= o.type %></td>
+            <td><%= o.customerName || '—' %></td>
+            <td><%= o.status %></td>
+            <td class="num"><%= money(o.price) %></td>
+            <td class="num"><%= money(o.commission) %></td>
+            <td class="num"><%= money(o.net) %></td>
+          </tr>
+        <% }); %>
+        </tbody>
+      </table>
+    <% } %>
+  </section>
+
+  <section class="totals">
+    <table>
+      <tbody>
+        <tr><td>إجمالي قيمة الطلبات (ما حصّله السائق)</td><td class="num"><%= money(invoice.gross) %> شيكل</td></tr>
+        <tr><td>عمولة المنصة على الطلبات</td><td class="num"><%= money(invoice.commission) %> شيكل</td></tr>
+        <% if (invoice.adjustment) { %>
+          <tr><td>تعديل يدوي على المستحقات</td><td class="num"><%= money(invoice.adjustment) %> شيكل</td></tr>
+        <% } %>
+        <tr><td>صافي ربح السائق</td><td class="num"><%= money(invoice.net) %> شيكل</td></tr>
+        <tr class="total-row"><td>إجمالي المستحق للمنصة</td><td class="num"><%= money(invoice.totalDue) %> شيكل</td></tr>
+        <tr class="total-row paid-row"><td>المبلغ المدفوع للمنصة</td><td class="num"><%= money(invoice.paidAmount) %> شيكل</td></tr>
+        <tr><td>المتبقي على السائق بعد الدفع</td><td class="num"><%= money(invoice.remaining) %> شيكل</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <footer class="doc-foot muted">
+    فاتورة صادرة إلكترونياً من نظام سويفورا دليفري عند تأكيد الدفع. الأوقات بتوقيت فلسطين.
+    تُحسب الطلبات والعمولة عند قبول الزبون لعرض السعر.
+  </footer>
+</main>
+</body>
+</html>

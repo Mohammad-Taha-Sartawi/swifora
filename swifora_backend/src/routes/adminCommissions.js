@@ -20,6 +20,8 @@ const {
   CommissionUndoError,
 } = require('../services/commissionActions');
 const { settleBilling } = require('../services/commissionBilling');
+const { recordActivity } = require('../services/accountActivity');
+const { issueDriverInvoice } = require('../services/driverInvoices');
 
 function adminIdOf(req) {
   return req.session?.admin?.id || null;
@@ -158,7 +160,7 @@ async function resetDriverCommissionById(driverId, { batchId = null, adminId = n
   driver.commissionAdjustment = 0;
   await driver.save();
   // Nothing is due any more: new collection cycle, freeze lifted.
-  await settleBilling(driver._id, now);
+  await settleBilling(driver._id, now, { adminId });
 
   const amount = Math.max(
     0,
@@ -183,6 +185,16 @@ async function resetDriverCommissionById(driverId, { batchId = null, adminId = n
         amount: order.platformCommission || 0,
       })),
       createdBy: adminId,
+    });
+    await recordActivity({
+      type: 'commission_reset',
+      at: now,
+      by: 'admin',
+      adminId,
+      providerId: driver._id,
+      amount,
+      refId: action._id,
+      meta: { orders: dueOrders.length },
     });
   }
 
@@ -266,7 +278,7 @@ router.put('/pay/:id', async (req, res) => {
     driver.commissionAdjustment = 0;
     await driver.save();
     // Paid up to now: new collection cycle, freeze lifted, codes cancelled.
-    await settleBilling(driver._id, now);
+    await settleBilling(driver._id, now, { adminId: adminIdOf(req) });
 
     // Kept so the payment can be undone.
     const action = payment
@@ -281,10 +293,40 @@ router.put('/pay/:id', async (req, res) => {
       })
       : null;
 
+    // The driver's sales invoice for the paid period, and the statement line.
+    const invoice = payment
+      ? await issueDriverInvoice({
+        driverId: driver._id,
+        previous,
+        periodTo: now,
+        paidAmount: unpaid,
+        remaining: 0,
+        method: 'manual_admin',
+        paymentId: payment._id,
+        actionId: action?._id,
+        adminId: adminIdOf(req),
+        now,
+      })
+      : null;
+    if (payment) {
+      await recordActivity({
+        type: 'commission_paid',
+        at: now,
+        by: 'admin',
+        adminId: adminIdOf(req),
+        providerId: driver._id,
+        amount: unpaid,
+        reason: 'manual_admin',
+        refId: payment._id,
+        meta: { invoiceId: invoice?._id || null, invoiceCode: invoice?.code || null },
+      });
+    }
+
     res.json({
       success: true,
       amount: unpaid,
       action: actionSummary(action),
+      invoice: invoice ? { id: String(invoice._id), code: invoice.code } : null,
       message: `تم تحديث حالة السائق (${driver.fullName}) إلى مدفوع`,
     });
   } catch (err) {

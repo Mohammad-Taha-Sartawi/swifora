@@ -22,6 +22,7 @@ const { sendInternalServerError, sendInternalServerFailure } = require('../secur
 const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const router = express.Router();
+const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
 rejectInvalidObjectIdParams(router, ['id']);
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
@@ -699,6 +700,8 @@ router.put('/:id/profile', async (req, res) => {
 
     let commissionAdjustment =
       Number(driver.commissionAdjustment) || 0;
+    // The due amount before and after a manual change (statement line).
+    let dueChange = null;
 
     if (body.commissionDue !== undefined) {
       const targetDue = Number(body.commissionDue);
@@ -718,6 +721,9 @@ router.put('/:id/profile', async (req, res) => {
       const baseDue = unpaid - commissionAdjustment;
       const adjustment = Math.max(targetDue - baseDue, -baseDue);
       commissionAdjustment = Math.round(adjustment * 100) / 100;
+      if (Math.round(targetDue * 100) !== Math.round(unpaid * 100)) {
+        dueChange = { from: unpaid, to: Math.max(0, targetDue) };
+      }
     }
 
     const updates = {
@@ -762,6 +768,24 @@ router.put('/:id/profile', async (req, res) => {
         message: 'السائق غير موجود',
       });
     }
+
+    await recordActivity([
+      dueChange && {
+        type: 'commission_adjusted',
+        by: 'admin',
+        adminId: req.session?.admin?.id,
+        providerId: driver._id,
+        amount: dueChange.to,
+        meta: dueChange,
+      },
+      accountStatusLabel(driver.status) !== accountStatusLabel(status) && {
+        type: 'account_status_changed',
+        by: 'admin',
+        adminId: req.session?.admin?.id,
+        providerId: driver._id,
+        meta: { from: accountStatusLabel(driver.status), to: accountStatusLabel(status) },
+      },
+    ]);
 
     const io = req.app.get('io');
 
@@ -874,6 +898,13 @@ router.put('/:id/status', async (req, res) => {
           'Concurrent account-state rotation',
         );
       }
+      await recordActivity({
+        type: 'account_status_changed',
+        by: 'admin',
+        adminId: req.session?.admin?.id,
+        providerId: driver._id,
+        meta: { from: accountStatusLabel(driver.status), to: accountStatusLabel(newStatus) },
+      });
     }
 
     const io = req.app.get('io');

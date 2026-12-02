@@ -21,6 +21,8 @@ const CommissionPayment = require('../models/CommissionPayment');
 const { splitCommission, commissionCutoff } = require('./commissionLedger');
 const { snapshot, recordAction } = require('./commissionActions');
 const { createUserNotification } = require('./mobileNotifications');
+const { recordActivity } = require('./accountActivity');
+const { issueDriverInvoice } = require('./driverInvoices');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = 3;
@@ -140,7 +142,7 @@ async function cancelActiveCodes(driverId, now = new Date()) {
  * nothing up to now, so a new cycle starts, a freeze is lifted and codes
  * not used yet are cancelled.
  */
-async function settleBilling(driverId, now = new Date()) {
+async function settleBilling(driverId, now = new Date(), { adminId = null } = {}) {
   const driver = await User.findById(driverId)
     .select('commissionBilling isAvailable')
     .lean();
@@ -150,6 +152,15 @@ async function settleBilling(driverId, now = new Date()) {
     { _id: driverId },
     { $set: { ...freshCycleFields(driver, now), ...unfreezeFields(driver) } },
   );
+  if (driver.commissionBilling?.frozenAt) {
+    await recordActivity({
+      type: 'billing_unfrozen',
+      at: now,
+      by: 'admin',
+      adminId,
+      providerId: driverId,
+    });
+  }
 }
 
 /**
@@ -246,6 +257,16 @@ async function generatePaymentCode(driverId, { adminId = null, now = new Date() 
     expiresAt: new Date(now.getTime() + CODE_TTL_MS),
     createdBy: mongoose.isValidObjectId(adminId) ? adminId : null,
     createdAt: now,
+  });
+  await recordActivity({
+    type: 'payment_code_generated',
+    at: now,
+    by: 'admin',
+    adminId,
+    providerId: driver._id,
+    amount,
+    refId: record._id,
+    meta: { expiresAt: record.expiresAt },
   });
   return { ok: true, code, amount, expiresAt: record.expiresAt };
 }
@@ -363,6 +384,7 @@ async function confirmPaymentCode({ driverId, code, io = null, now = new Date() 
   const previous = snapshot(driver);
   let paid = 0;
   let actionId = null;
+  let paymentId = null;
 
   // A payment recorded from the dashboard after the code was generated
   // already covers it; then the code only lifts the freeze.
@@ -404,11 +426,48 @@ async function confirmPaymentCode({ driverId, code, io = null, now = new Date() 
       createdBy: claimed.createdBy,
     });
     actionId = action._id;
+    paymentId = payment._id;
   }
   await PaymentCode.updateOne(
     { _id: claimed._id },
     { $set: { actionId, paidAmount: paid } },
   );
+
+  // The sales invoice for the paid period, and the statement lines.
+  const remaining = splitCommission(orders, driver).unpaid;
+  const invoice = paid > 0
+    ? await issueDriverInvoice({
+      driverId: driver._id,
+      previous,
+      periodTo: claimed.cutoffAt,
+      paidAmount: paid,
+      remaining,
+      method: 'driver_code',
+      paymentId,
+      actionId,
+      adminId: claimed.createdBy,
+      now,
+    })
+    : null;
+  await recordActivity([
+    paid > 0 && {
+      type: 'commission_paid',
+      at: now,
+      by: 'driver',
+      providerId: driver._id,
+      amount: paid,
+      reason: 'driver_code',
+      refId: paymentId,
+      meta: { invoiceId: invoice?._id || null, invoiceCode: invoice?.code || null },
+    },
+    wasFrozen && {
+      type: 'billing_unfrozen',
+      at: now,
+      by: 'driver',
+      providerId: driver._id,
+      reason: 'driver_code',
+    },
+  ]);
 
   await createUserNotification({
     io,
@@ -421,12 +480,12 @@ async function confirmPaymentCode({ driverId, code, io = null, now = new Date() 
     push: false,
   }).catch(() => {});
 
-  const remaining = splitCommission(orders, driver).unpaid;
   return {
     ok: true,
     status: 200,
     amount: paid,
     remaining,
+    invoice: invoice ? { id: String(invoice._id), code: invoice.code } : null,
     unfrozen: wasFrozen,
     billing: billingState(driver, now),
   };
@@ -525,6 +584,13 @@ async function runBillingSweep({ io = null, now = new Date() } = {}) {
         });
         if (result.modifiedCount) {
           summary.frozen += 1;
+          await recordActivity({
+            type: 'billing_frozen',
+            at: now,
+            by: 'system',
+            providerId: driver._id,
+            amount: unpaid,
+          });
           await notify(io, driver._id, frozenNotice(unpaid));
         }
       } else if (

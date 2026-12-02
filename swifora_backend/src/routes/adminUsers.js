@@ -3,6 +3,7 @@ const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const mongoose = require('mongoose');
 const router = express.Router();
+const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
 rejectInvalidObjectIdParams(router, ['id']);
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
@@ -325,6 +326,13 @@ router.put('/:id/status', async (req, res) => {
           'Concurrent account-state rotation',
         );
       }
+      await recordActivity({
+        type: 'account_status_changed',
+        by: 'admin',
+        adminId: req.session?.admin?.id,
+        customerId: user._id,
+        meta: { from: accountStatusLabel(user.status), to: accountStatusLabel(newStatus) },
+      });
     }
 
     const io = req.app.get('io');

@@ -11,6 +11,7 @@ const User = require('../models/User');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
+const { recordActivity } = require('../services/accountActivity');
 const {
   orderCreateLimiter,
   orderCreateIpLimiter,
@@ -151,6 +152,14 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
       customerGovernorate: orderGovernorate,
     });
     console.log(`[CREATE] saved order=${order._id} status=${order.status}`);
+    await recordActivity({
+      type: 'order_created',
+      at: order.createdAt,
+      by: 'customer',
+      orderId: order._id,
+      customerId: req.userId,
+      meta: { orderType: type, area: order.area, governorate: order.governorate },
+    });
 
     // Live event for open apps and a push for closed ones.
     announceOrderToDrivers(req.app.get('io'), order).catch(() => {});

@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import '../models/driver_invoice.dart';
 import '../models/provider_stats.dart';
 import 'api_config.dart';
 import 'mobile_api_client.dart';
@@ -160,6 +161,9 @@ class ProviderService {
         amount: (data['amount'] as num?)?.toDouble() ?? 0,
         remaining: (data['remaining'] as num?)?.toDouble() ?? 0,
         unfrozen: data['unfrozen'] == true,
+        invoiceId: data['invoice'] is Map
+            ? (data['invoice'] as Map)['id']?.toString()
+            : null,
       );
     } on DioException catch (e) {
       final data = e.response?.data;
@@ -171,6 +175,51 @@ class ProviderService {
             (e.response == null ? 'NETWORK' : 'ERROR'),
         message: body['error']?.toString(),
         attemptsLeft: (body['attemptsLeft'] as num?)?.toInt(),
+      );
+    }
+  }
+
+  /// The driver's sales invoices (one per commission payment), newest first.
+  Future<List<DriverInvoiceSummary>> getInvoices(String token) async {
+    try {
+      final response = await _dio.get(
+        '/provider/invoices',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final data = response.data is Map ? response.data as Map : const {};
+      final list = data['invoices'] is List ? data['invoices'] as List : [];
+      return list
+          .whereType<Map>()
+          .map(
+            (item) =>
+                DriverInvoiceSummary.fromJson(Map<String, dynamic>.from(item)),
+          )
+          .toList();
+    } on DioException catch (e) {
+      throw Exception(
+        e.response?.data is Map
+            ? (e.response?.data['error'] ?? 'Failed to load invoices')
+            : 'Failed to load invoices',
+      );
+    }
+  }
+
+  /// One of the driver's invoices, in full.
+  Future<DriverInvoice> getInvoice(String token, String invoiceId) async {
+    try {
+      final response = await _dio.get(
+        '/provider/invoices/${Uri.encodeComponent(invoiceId)}',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final data = response.data is Map ? response.data as Map : const {};
+      final invoice = data['invoice'];
+      if (invoice is! Map) throw Exception('Invoice not found');
+      return DriverInvoice.fromJson(Map<String, dynamic>.from(invoice));
+    } on DioException catch (e) {
+      throw Exception(
+        e.response?.data is Map
+            ? (e.response?.data['error'] ?? 'Failed to load invoice')
+            : 'Failed to load invoice',
       );
     }
   }
@@ -229,6 +278,9 @@ class PaymentCodeResult {
   final String? message;
   final int? attemptsLeft;
 
+  /// The sales invoice issued for this payment.
+  final String? invoiceId;
+
   const PaymentCodeResult({
     required this.success,
     this.amount = 0,
@@ -237,5 +289,6 @@ class PaymentCodeResult {
     this.errorCode,
     this.message,
     this.attemptsLeft,
+    this.invoiceId,
   });
 }
