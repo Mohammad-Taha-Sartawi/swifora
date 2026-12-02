@@ -113,7 +113,7 @@ const PERMISSION_GROUPS = Object.freeze([
     permissions: [
       ['chat.view', 'قراءة محادثات الدعم'],
       ['chat.send', 'الرد في محادثات الدعم'],
-      ['chat.resolve', 'إنهاء محادثة دعم (تُحذف رسائلها)'],
+      ['chat.resolve', 'حل مشكلة في محادثة دعم (تُنقل المحادثة إلى الأرشيف)'],
       ['broadcast.view', 'عرض أرشيف الرسائل الجماعية'],
       ['broadcast.drivers', 'إرسال رسالة جماعية لكل السائقين'],
       ['broadcast.users', 'إرسال رسالة جماعية لكل المستخدمين'],
@@ -228,7 +228,9 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/api/chat/admin/messages/:userId', 'chat.view', 'قراءة محادثة دعم'),
   R('POST', '/api/chat/admin/messages/:userId/read', 'chat.view', 'تعليم محادثة كمقروءة', { quiet: true }),
   R('POST', '/api/chat/admin/reply/:userId', 'chat.send', 'رد في محادثة دعم', { target: ['account', 'userId'] }),
-  R('DELETE', '/api/chat/admin/resolve/:userId', 'chat.resolve', 'إنهاء محادثة دعم وحذف رسائلها', { target: ['account', 'userId'] }),
+  R('DELETE', '/api/chat/admin/resolve/:userId', 'chat.resolve', 'حل مشكلة ونقل المحادثة إلى الأرشيف', { target: ['account', 'userId'] }),
+  R('GET', '/api/chat/admin/archive', 'chat.view', 'عرض أرشيف محادثات الدعم'),
+  R('GET', '/api/chat/admin/archive/:key', 'chat.view', 'فتح محادثة مؤرشفة'),
   R('POST', '/admin/chat/send/:type/:id', 'chat.send', 'رد في محادثة دعم', { target: ['account', 'id'] }),
 
   // Commissions.

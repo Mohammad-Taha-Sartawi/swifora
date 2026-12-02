@@ -229,6 +229,8 @@ const StaffActivity = require('./models/StaffActivity');
 const Ad = require('./models/Ad');
 const Feedback = require('./models/Feedback');
 const User = require('./models/User');
+const Report = require('./models/Report');
+const { applyRetentionPolicies } = require('./services/dataRetention');
 
 const MONGO_RETRY_DELAYS_MS = Object.freeze([
   5000,
@@ -250,6 +252,7 @@ async function ensureMongoIndexes() {
     ChatMessage.createIndexes(),
     ContactRequest.createIndexes(),
     BroadcastMessage.createIndexes(),
+    Report.createIndexes(),
     CommissionPayment.createIndexes(),
     Rating.createIndexes(),
     CustomerRating.createIndexes(),
@@ -264,6 +267,15 @@ async function ensureMongoIndexes() {
     Feedback.createIndexes(),
   ]);
   console.log('Indexes ready');
+  // Older records get the one-year keep-then-delete dates too.
+  try {
+    const retention = await applyRetentionPolicies();
+    if (retention.broadcasts || retention.contacts || retention.reports) {
+      console.log(`Retention dates set: ${retention.broadcasts} broadcasts, ${retention.contacts} guest conversations, ${retention.reports} reports`);
+    }
+  } catch (error) {
+    console.error('Retention dates not set:', error.message);
+  }
 }
 
 function startOfferCleanup() {

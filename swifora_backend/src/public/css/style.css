@@ -478,6 +478,9 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .action-btn.change-password { background: var(--gold); color: var(--on-gold); }
 .action-btn.chat { background: var(--primary); color: var(--on-primary); }
 .action-btn.edit { background: var(--info); color: var(--on-info); }
+.support-archive-note { margin: -8px 0 14px; font-size: 13px; color: var(--text-muted); }
+.archive-meta { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.archive-readonly-note { margin: 0; padding: 10px 14px; font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--border-subtle); }
 .guest-reply-note { margin: 0; padding: 8px 14px; font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--border-subtle); }
 .action-btn.pay-now { background: var(--success); color: var(--on-success); }
 .action-btn.reset-commissions { background: var(--warning); color: var(--on-warning); }

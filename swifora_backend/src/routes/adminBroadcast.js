@@ -105,13 +105,13 @@ router.get('/archive/:target', async (req, res) => {
       return res.status(400).json({ error: 'Invalid broadcast target' });
     }
 
-    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const since = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
     const messages = await BroadcastMessage.find({
       target,
       sentAt: { $gte: since },
     })
       .sort({ sentAt: -1 })
-      .limit(100)
+      .limit(500)
       .lean();
 
     res.json(

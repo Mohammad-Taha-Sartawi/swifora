@@ -345,19 +345,24 @@
 
     <!-- إبلاغات السائقين -->
     <div id="page-driver-reports" class="page-section">
-      <div class="top-header"><h1>إبلاغات السائقين <small>الشكاوى والملاحظات المقدمة من السائقين</small></h1></div>
+      <div class="top-header"><h1>إبلاغات السائقين <small>الشكاوى والملاحظات المقدمة من السائقين — البلاغ المغلق (تم الحل أو مرفوض) يُحذف تلقائياً بعد سنة من إغلاقه</small></h1></div>
       <div id="driverReportsContent"></div>
     </div>
 
     <!-- إبلاغات المستخدمين -->
     <div id="page-user-reports" class="page-section">
-      <div class="top-header"><h1>إبلاغات المستخدمين <small>الشكاوى والملاحظات المقدمة من المستخدمين</small></h1></div>
+      <div class="top-header"><h1>إبلاغات المستخدمين <small>الشكاوى والملاحظات المقدمة من المستخدمين — البلاغ المغلق (تم الحل أو مرفوض) يُحذف تلقائياً بعد سنة من إغلاقه</small></h1></div>
       <div id="userReportsContent"></div>
     </div>
 
     <!-- محادثات الدعم -->
     <div id="page-support-chat" class="page-section">
-      <div class="top-header"><h1>محادثات الدعم <small>الدردشة المباشرة مع المستخدمين والسائقين</small></h1></div>
+      <div class="top-header"><h1>محادثات الدعم <small>الدردشة المباشرة مع المستخدمين والسائقين — المحادثة المحلولة تُحفظ في الأرشيف سنة ثم تُحذف تلقائياً</small></h1></div>
+      <div class="ad-tabs" role="tablist" aria-label="محادثات الدعم">
+        <button type="button" class="ad-tab active" role="tab" id="supportTabOpen" aria-selected="true" aria-controls="chatConversations"><i class="fas fa-comments"></i> المحادثات الحالية</button>
+        <button type="button" class="ad-tab" role="tab" id="supportTabArchive" aria-selected="false" aria-controls="chatConversations"><i class="fas fa-box-archive"></i> الأرشيف</button>
+      </div>
+      <p id="supportArchiveNote" class="support-archive-note" hidden>المحادثات التي ضُغط فيها «حل المشكلة» — تُحفظ هنا للقراءة فقط مدة سنة من تاريخ الحل، ثم تُحذف تلقائياً من السيرفر.</p>
       <div class="search-container compact-search">
         <div class="search-box">
           <input type="search" dir="auto" id="conversationSearchInput" placeholder="ابحث بالـ ID أو رقم الهاتف أو البريد الإلكتروني أو الاسم" aria-label="بحث في محادثات الدعم" autocomplete="off">
@@ -387,7 +392,7 @@
         <div id="driverBroadcastResult" class="broadcast-result"></div>
       </div>
       <div class="broadcast-archive">
-        <div class="archive-header"><h3><i class="fas fa-box-archive"></i> أرشيف الرسائل المرسلة</h3><span>يُحذف تلقائياً بعد 30 يوماً</span></div>
+        <div class="archive-header"><h3><i class="fas fa-box-archive"></i> أرشيف الرسائل المرسلة</h3><span>يُحذف تلقائياً بعد سنة من الإرسال</span></div>
         <div id="driverBroadcastArchive" class="archive-list"><p>جاري التحميل...</p></div>
       </div>
     </div>
@@ -402,7 +407,7 @@
         <div id="userBroadcastResult" class="broadcast-result"></div>
       </div>
       <div class="broadcast-archive">
-        <div class="archive-header"><h3><i class="fas fa-box-archive"></i> أرشيف الرسائل المرسلة</h3><span>يُحذف تلقائياً بعد 30 يوماً</span></div>
+        <div class="archive-header"><h3><i class="fas fa-box-archive"></i> أرشيف الرسائل المرسلة</h3><span>يُحذف تلقائياً بعد سنة من الإرسال</span></div>
         <div id="userBroadcastArchive" class="archive-list"><p>جاري التحميل...</p></div>
       </div>
     </div>

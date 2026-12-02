@@ -45,7 +45,8 @@ test('legacy dashboard user/driver messaging uses the app support chat store', (
 
   assert.match(adminChat, /ChatMessage\.create\(/);
 
-  assert.match(adminChat, /ChatMessage\.find\(\{ userId \}\)/);
+  // The open conversation; resolved ones are in the support archive.
+  assert.match(adminChat, /ChatMessage\.find\(\{ userId, resolvedAt: null \}\)/);
 
   assert.match(adminChat, /sender: 'admin'/);
 

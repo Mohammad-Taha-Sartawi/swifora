@@ -3883,7 +3883,7 @@ async function loadBroadcastArchive(target) {
 
     if (!Array.isArray(messages) || messages.length === 0) {
       container.innerHTML =
-        '<p>لا توجد رسائل مرسلة خلال آخر 30 يوماً.</p>';
+        '<p>لا توجد رسائل مرسلة خلال آخر سنة.</p>';
       return;
     }
 
@@ -5935,6 +5935,10 @@ if (adCancelEdit) {
 // ================================================
 let supportSocket = null;
 let activeChatUserId = null;
+// 'open' (current conversations) or 'archive' (resolved, read only).
+let supportChatView = 'open';
+let archivedConversations = null;
+let activeArchiveKey = null;
 let conversations = [];
 
 function initSupportChat() {
@@ -6079,6 +6083,10 @@ function updateSupportBadge() {
 }
 
 function renderConversations() {
+  if (supportChatView === 'archive') {
+    renderArchivedConversations();
+    return;
+  }
   const container = document.getElementById('chatConversations');
   const status = document.getElementById('conversationSearchStatus');
   const query = document.getElementById('conversationSearchInput')?.value || '';
@@ -6359,16 +6367,180 @@ async function sendAdminReply() {
   }
 }
 
+// ---- Support chat archive: resolved conversations, read only ----
+
+function supportChatEmptyState() {
+  return '<div class="chat-empty-state"><i class="fas fa-comments" data-presentation="p007"></i><p data-presentation="p008">اختر محادثة من القائمة لعرضها</p></div>';
+}
+
+function showSupportChatView(view) {
+  supportChatView = view === 'archive' ? 'archive' : 'open';
+  const archive = supportChatView === 'archive';
+  const openTab = document.getElementById('supportTabOpen');
+  const archiveTab = document.getElementById('supportTabArchive');
+  openTab.classList.toggle('active', !archive);
+  archiveTab.classList.toggle('active', archive);
+  openTab.setAttribute('aria-selected', String(!archive));
+  archiveTab.setAttribute('aria-selected', String(archive));
+  document.getElementById('supportArchiveNote').hidden = !archive;
+  activeChatUserId = null;
+  activeArchiveKey = null;
+  document.getElementById('chatWindow').innerHTML = supportChatEmptyState();
+  if (archive) {
+    loadArchivedConversations();
+  } else {
+    renderConversations();
+  }
+}
+
+document.getElementById('supportTabOpen')?.addEventListener('click', () => showSupportChatView('open'));
+document.getElementById('supportTabArchive')?.addEventListener('click', () => showSupportChatView('archive'));
+
+async function loadArchivedConversations() {
+  const container = document.getElementById('chatConversations');
+  container.innerHTML = '<p data-presentation="p006">جاري تحميل الأرشيف...</p>';
+  try {
+    const res = await adminFetch('/api/chat/admin/archive');
+    if (!res.ok) throw new Error(`Archive failed with HTTP ${res.status}`);
+    archivedConversations = await res.json();
+  } catch (err) {
+    console.error('Load archive:', err);
+    archivedConversations = null;
+    if (supportChatView === 'archive') {
+      container.innerHTML = '<p data-presentation="p006">تعذّر تحميل الأرشيف. حاول مرة أخرى.</p>';
+    }
+    return;
+  }
+  if (supportChatView === 'archive') renderArchivedConversations();
+}
+
+function supportRoleLabel(role) {
+  if (role === 'provider') return 'سائق';
+  if (role === 'guest') return 'زائر';
+  return 'مستخدم';
+}
+
+function renderArchivedConversations() {
+  const container = document.getElementById('chatConversations');
+  const status = document.getElementById('conversationSearchStatus');
+  const query = document.getElementById('conversationSearchInput')?.value || '';
+  const list = archivedConversations || [];
+
+  if (list.length === 0) {
+    container.innerHTML = '<p data-presentation="p006">لا توجد محادثات في الأرشيف.</p>';
+    if (status) status.textContent = '';
+    return;
+  }
+
+  const shown = list.filter((conversation) => accountMatches({
+    name: conversation.userName,
+    publicId: conversation.userPublicId,
+    email: conversation.userEmail,
+    phones: conversation.userPhones,
+  }, query));
+  if (status) {
+    status.textContent = query.trim()
+      ? `${shown.length} من ${list.length} محادثة مؤرشفة تطابق البحث.`
+      : '';
+  }
+
+  container.innerHTML = '';
+  if (shown.length === 0) {
+    container.innerHTML = '<p data-presentation="p006">لا توجد محادثة مؤرشفة تطابق البحث.</p>';
+    return;
+  }
+
+  shown.forEach((conversation) => {
+    const key = String(conversation.key || '');
+    const userName = conversation.userName || 'Unknown';
+
+    const item = document.createElement('div');
+    item.className = `conv-item ${activeArchiveKey === key ? 'active' : ''}`;
+
+    const avatar = document.createElement('div');
+    avatar.className = 'conv-avatar';
+    avatar.textContent = (userName || 'U')[0].toUpperCase();
+
+    const info = document.createElement('div');
+    info.className = 'conv-info';
+
+    const name = document.createElement('div');
+    name.className = 'conv-name';
+    name.textContent = `${userName} (${supportRoleLabel(conversation.userRole)})`;
+
+    const preview = document.createElement('div');
+    preview.className = 'conv-preview';
+    preview.textContent = conversation.lastMessage || '';
+
+    const meta = document.createElement('div');
+    meta.className = 'archive-meta';
+    meta.textContent = `حُلّت ${formatDisplayDateTime(conversation.resolvedAt)}`;
+
+    info.appendChild(name);
+    info.appendChild(preview);
+    info.appendChild(meta);
+    item.appendChild(avatar);
+    item.appendChild(info);
+
+    item.addEventListener('click', () => openArchivedConversation(conversation));
+    container.appendChild(item);
+  });
+}
+
+async function openArchivedConversation(conversation) {
+  activeArchiveKey = String(conversation.key || '');
+  renderArchivedConversations();
+
+  const windowEl = document.getElementById('chatWindow');
+  windowEl.innerHTML = `
+    <div class="chat-header">
+      <i class="fas fa-box-archive"></i>
+      <span id="chatHeaderIdentity"></span>
+    </div>
+    <div class="chat-messages" id="chatMessagesArea">
+      <p data-presentation="p006">جاري التحميل...</p>
+    </div>
+    <p class="archive-readonly-note" id="archiveReadonlyNote"></p>
+  `;
+
+  const publicIdText = conversation.userPublicId ? ` ID ${conversation.userPublicId}` : '';
+  document.getElementById('chatHeaderIdentity').textContent =
+    `${conversation.userName || 'Unknown'}${publicIdText} (${supportRoleLabel(conversation.userRole)})`;
+  document.getElementById('archiveReadonlyNote').textContent = [
+    `محادثة مؤرشفة للقراءة فقط — حُلّت ${formatDisplayDateTime(conversation.resolvedAt)}`,
+    conversation.expiresAt ? `تُحذف تلقائياً في ${formatDisplayDate(conversation.expiresAt)}` : '',
+  ].filter(Boolean).join(' — ');
+
+  const key = activeArchiveKey;
+  try {
+    const res = await adminFetch(`/api/chat/admin/archive/${encodeURIComponent(key)}`);
+    if (!res.ok) throw new Error(`Archive conversation failed with HTTP ${res.status}`);
+    const messages = await res.json();
+    if (activeArchiveKey !== key) return;
+    const area = document.getElementById('chatMessagesArea');
+    area.innerHTML = '';
+    messages.forEach((m) => appendChatMessage(m.sender, m.text, m.createdAt));
+    area.scrollTop = area.scrollHeight;
+  } catch (err) {
+    console.error(err);
+    if (activeArchiveKey !== key) return;
+    const area = document.getElementById('chatMessagesArea');
+    if (area) area.innerHTML = '<p data-presentation="p006">تعذّر فتح المحادثة. ربما حُذفت بعد انتهاء مدة الحفظ.</p>';
+  }
+}
+
 async function resolveChat(userId) {
   if (!adminCan('chat.resolve')) {
     adminAlert(PERMISSION_DENIED_MESSAGE);
     return;
   }
-  if (!await adminConfirm('هل أنت متأكد من حل هذه المشكلة؟ سيتم حذف جميع رسائل هذه المحادثة.')) return;
+  if (!await adminConfirm('هل أنت متأكد من حل هذه المشكلة؟ ستُنقل المحادثة إلى الأرشيف وتبقى محفوظة سنة كاملة، ثم تُحذف تلقائياً.')) return;
   try {
-    await adminFetch(`/api/chat/admin/resolve/${userId}`, { method: 'DELETE' });
+    const res = await adminFetch(`/api/chat/admin/resolve/${userId}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error(`Resolve failed with HTTP ${res.status}`);
     activeChatUserId = null;
-    document.getElementById('chatWindow').innerHTML = '<div class="chat-empty-state"><i class="fas fa-check-circle" data-presentation="p033"></i><p data-presentation="p008">تم حل المشكلة بنجاح</p></div>';
+    archivedConversations = null;
+    document.getElementById('chatWindow').innerHTML = '<div class="chat-empty-state"><i class="fas fa-check-circle" data-presentation="p033"></i><p data-presentation="p008">تم حل المشكلة، ونُقلت المحادثة إلى الأرشيف لمدة سنة.</p></div>';
     loadConversations();
     setInlineDisplay(document.getElementById('chatBadge'), false);
     document.getElementById('chatBadge').textContent = '0';
