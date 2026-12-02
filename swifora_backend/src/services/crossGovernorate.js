@@ -174,6 +174,12 @@ function startLocationRefreshSchedule(isReady = () => true) {
   refreshTimer.unref?.();
 }
 
+/** Stops the round (server shutdown). */
+function stopLocationRefreshSchedule() {
+  clearInterval(refreshTimer);
+  refreshTimer = null;
+}
+
 /** Drivers who should get the cross-governorate [order], from fresh data. */
 async function chooseTargets(order, now = new Date()) {
   const drivers = await User.find({
@@ -226,6 +232,7 @@ module.exports = {
   LOCATION_REFRESH_INTERVAL_MS,
   refreshStaleDriverLocations,
   startLocationRefreshSchedule,
+  stopLocationRefreshSchedule,
   setRefreshWaitMs,
   governorateAt,
   awayDriversFilter,

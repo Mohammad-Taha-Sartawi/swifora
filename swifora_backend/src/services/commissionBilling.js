@@ -626,6 +626,7 @@ async function runBillingSweep({ io = null, now = new Date() } = {}) {
 }
 
 let sweepTimer = null;
+let firstSweepTimer = null;
 
 /** Runs the sweep now and every SWEEP_INTERVAL_MS while connected. */
 function startBillingSweep({ getIo = () => null, isConnected = () => true } = {}) {
@@ -638,10 +639,19 @@ function startBillingSweep({ getIo = () => null, isConnected = () => true } = {}
       console.error('Commission billing sweep failed:', String(err?.message || err).split('\n')[0]);
     }
   };
-  setTimeout(tick, 15 * 1000).unref?.();
+  firstSweepTimer = setTimeout(tick, 15 * 1000);
+  firstSweepTimer.unref?.();
   sweepTimer = setInterval(tick, SWEEP_INTERVAL_MS);
   sweepTimer.unref?.();
   return sweepTimer;
+}
+
+/** Stops the periodic sweep (server shutdown). */
+function stopBillingSweep() {
+  clearTimeout(firstSweepTimer);
+  clearInterval(sweepTimer);
+  firstSweepTimer = null;
+  sweepTimer = null;
 }
 
 module.exports = {
@@ -668,6 +678,7 @@ module.exports = {
   confirmPaymentCode,
   runBillingSweep,
   startBillingSweep,
+  stopBillingSweep,
   hashCode,
   dueNotice,
   frozenNotice,
