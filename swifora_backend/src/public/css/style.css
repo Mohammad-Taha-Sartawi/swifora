@@ -1208,6 +1208,15 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .staff-card-title h3 { font-size: 17px; color: var(--text-strong); margin: 0; }
 .staff-email { color: var(--text-muted); font-size: 13px; text-align: start; overflow-wrap: anywhere; margin: 2px 0 0; }
 .staff-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.staff-presence { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 13px; color: var(--text); }
+.staff-presence-since { color: var(--text-muted); font-size: 12px; }
+.staff-presence-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--text-faint); flex-shrink: 0; }
+[data-state="active"] > .staff-presence-dot { background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 25%, transparent); }
+[data-state="idle"] > .staff-presence-dot { background: var(--warning); }
+[data-state="hidden"] > .staff-presence-dot { background: var(--info); }
+.staff-presence-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 14px; }
+.staff-presence-summary:empty { display: none; }
+.staff-presence-count { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
 .staff-chip { display: inline-flex; align-items: center; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; border: 1px solid var(--border); color: var(--text); }
 .staff-chip[data-tone="success"] { color: var(--success-text); border-color: color-mix(in srgb, var(--success) 45%, transparent); }
 .staff-chip[data-tone="danger"] { color: var(--danger-text); border-color: var(--danger-border); }

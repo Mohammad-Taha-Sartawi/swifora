@@ -32,6 +32,11 @@ const adminSchema = new mongoose.Schema(
     // Last accepted authenticator time step: each code works only once.
     adminTotpLastStep: { type: Number, default: null, select: false },
     lastLoginAt: { type: Date, default: null },
+    // Last time a dashboard of this account was open (services/adminPresence.js).
+    lastSeenAt: { type: Date, default: null },
+    // The owner: staff activity after this time counts as new (the badge
+    // on "سجل الحركات"). Set when the owner opens the log.
+    staffActivitySeenAt: { type: Date, default: null },
     // Browsers this account signed in from (a hash of a random cookie):
     // a sign-in from any other one alerts the owner.
     knownDevices: {

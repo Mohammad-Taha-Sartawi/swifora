@@ -81,6 +81,7 @@
           <button type="button" class="attention-card tone-danger" data-goto-page="driver-reports" data-attention-source="driverReportsBadge"><span class="attention-icon"><i class="fas fa-flag" aria-hidden="true"></i></span><span class="attention-text"><strong>إبلاغات السائقين</strong><small>بانتظار المعالجة</small></span><span class="attention-count">0</span></button>
           <button type="button" class="attention-card tone-danger" data-goto-page="user-reports" data-attention-source="userReportsBadge"><span class="attention-icon"><i class="fas fa-flag" aria-hidden="true"></i></span><span class="attention-text"><strong>إبلاغات المستخدمين</strong><small>بانتظار المعالجة</small></span><span class="attention-count">0</span></button>
           <button type="button" class="attention-card tone-warning" data-goto-page="deletion-requests" data-attention-source="deletionRequestsBadge"><span class="attention-icon"><i class="fas fa-user-slash" aria-hidden="true"></i></span><span class="attention-text"><strong>طلبات حذف الحسابات</strong><small>راجع المستحقات قبل الموافقة</small></span><span class="attention-count">0</span></button>
+          <% if (isOwner) { %><button type="button" class="attention-card tone-primary" data-goto-page="staff-activity" data-attention-source="staffActivityBadge"><span class="attention-icon"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i></span><span class="attention-text"><strong>حركات الموظفين الجديدة</strong><small>لم تراجعها بعد في سجل الحركات</small></span><span class="attention-count">0</span></button><% } %>
           <button type="button" class="attention-card tone-gold" data-goto-page="feedback" data-attention-source="feedbackBadge"><span class="attention-icon"><i class="fas fa-lightbulb" aria-hidden="true"></i></span><span class="attention-text"><strong>الاقتراحات الجديدة</strong><small>لم تُراجع بعد</small></span><span class="attention-count">0</span></button>
         </div>
       </section>
@@ -593,6 +594,7 @@
         <p class="staff-note"><i class="fas fa-crown" aria-hidden="true"></i> حسابك هو حساب المدير: كل الصلاحيات، وأنت وحدك تنشئ الحسابات وتوزع الصلاحيات وترى سجل الحركات.</p>
       </div>
       <p id="staffStatus" class="staff-status" role="status" aria-live="polite"></p>
+      <div id="staffPresenceSummary" class="staff-presence-summary" aria-live="polite"></div>
       <div id="staffList" class="staff-list"></div>
 
       <div id="staffEditor" class="modal-overlay staff-modal" role="dialog" aria-modal="true" aria-labelledby="staffEditorTitle">

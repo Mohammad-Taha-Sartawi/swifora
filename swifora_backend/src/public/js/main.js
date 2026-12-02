@@ -156,6 +156,7 @@ function noteAdminActivity() {
   }
   const warning = document.getElementById('idleWarning');
   if (warning) warning.hidden = true;
+  if (typeof reportPresence === 'function') reportPresence();
 }
 
 ['pointerdown', 'keydown', 'wheel', 'touchstart', 'mousemove'].forEach((type) => {
@@ -639,6 +640,7 @@ const ALERT_SOURCES = [
   { badge: 'userReportsBadge', text: 'بلاغ جديد عن زبون', page: 'user-reports' },
   { badge: 'deletionRequestsBadge', text: 'طلب حذف حساب جديد', page: 'deletion-requests' },
   { badge: 'feedbackBadge', text: 'اقتراح جديد من مستخدم', page: 'feedback' },
+  { badge: 'staffActivityBadge', text: 'حركة جديدة لموظف', page: 'staff-activity' },
 ];
 const ALERT_SETTINGS_KEY = 'swifora.admin.alerts';
 const ALERT_SOUND_GAP_MS = 3000;
@@ -870,10 +872,13 @@ function scheduleAlertCheck() {
   setTimeout(checkAlertBadges, 60);
 }
 
-/** Called once the first stats ('stats') and chat ('chat') loads are done. */
+/**
+ * Called once the first stats ('stats'), chat ('chat') and staff activity
+ * ('staff') loads are done.
+ */
 function adminAlertsReady(part) {
   adminAlertState.ready.add(part);
-  if (adminAlertState.ready.has('stats') && adminAlertState.ready.has('chat')) {
+  if (adminAlertState.ready.has('stats') && adminAlertState.ready.has('chat') && adminAlertState.ready.has('staff')) {
     setTimeout(() => {
       checkAlertBadges();
       adminAlertState.armed = true;
@@ -1097,6 +1102,7 @@ function setUpAlertsPanel() {
   setTimeout(() => {
     adminAlertsReady('stats');
     adminAlertsReady('chat');
+    adminAlertsReady('staff');
   }, ALERT_ARM_FALLBACK_MS);
 
   // Browsers allow sound only after the first click or key press.
@@ -1352,7 +1358,7 @@ document.addEventListener('keydown', (event) => {
   const chatBadge = document.getElementById('chatBadge');
   const bottomChatBadge = document.getElementById('bottomChatBadge');
   const moreDot = document.getElementById('bottomMoreDot');
-  const otherBadges = ['pendingBadge', 'driverReportsBadge', 'userReportsBadge', 'deletionRequestsBadge', 'feedbackBadge']
+  const otherBadges = ['pendingBadge', 'driverReportsBadge', 'userReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge']
     .map((id) => document.getElementById(id))
     .filter(Boolean);
   const visible = (badge) => badge && !badge.classList.contains('csp-hidden')
@@ -6177,6 +6183,87 @@ function onAdminUpdate(data) {
   }, 300);
 }
 
+// ================================================
+// Presence: tells the server whether this tab is on screen and in use (for
+// the owner's staff page, services/adminPresence.js). In use = touched in
+// the last two minutes.
+// ================================================
+const PRESENCE_ACTIVE_MS = 2 * 60 * 1000;
+let lastPresenceReport = '';
+
+function reportPresence(force = false) {
+  try {
+    if (!supportSocket || !supportSocket.connected) return;
+    const presence = {
+      visible: document.visibilityState === 'visible',
+      active: Date.now() - adminLastActivity() < PRESENCE_ACTIVE_MS,
+    };
+    const key = `${presence.visible}|${presence.active}`;
+    if (!force && key === lastPresenceReport) return;
+    lastPresenceReport = key;
+    supportSocket.emit('admin_presence', presence);
+  } catch (_) {
+    // Presence is informative only.
+  }
+}
+
+document.addEventListener('visibilitychange', () => reportPresence());
+setInterval(() => reportPresence(), 15 * 1000);
+
+// ================================================
+// The owner: new staff activity (the badge on "سجل الحركات").
+// ================================================
+function setStaffActivityBadge(count) {
+  const badge = document.getElementById('staffActivityBadge');
+  if (!badge) return;
+  const value = Math.max(0, Number(count) || 0);
+  badge.textContent = String(value);
+  setInlineDisplay(badge, value > 0);
+}
+
+async function loadStaffActivityBadge() {
+  if (!adminAccount.isOwner || adminAccountRestricted()) {
+    adminAlertsReady('staff');
+    return;
+  }
+  try {
+    const response = await adminFetch('/admin/staff/activity/unseen');
+    if (response.ok) {
+      const data = await response.json();
+      setStaffActivityBadge(data.count);
+    }
+  } catch (_) {
+    // The badge waits for the next update.
+  }
+  adminAlertsReady('staff');
+}
+
+/** The owner opened the log: everything up to now counts as seen. */
+async function markStaffActivitySeen() {
+  if (!adminAccount.isOwner) return;
+  try {
+    const response = await adminFetch('/admin/staff/activity/seen', { method: 'POST' });
+    if (response.ok) setStaffActivityBadge(0);
+  } catch (_) {
+    // Stays as it was; the next visit tries again.
+  }
+}
+
+let staffActivityTimer = null;
+function onStaffActivity() {
+  clearTimeout(staffActivityTimer);
+  staffActivityTimer = setTimeout(() => {
+    const open = document.getElementById('page-staff-activity')?.classList.contains('active-page');
+    if (open && !document.hidden) {
+      document.dispatchEvent(new CustomEvent('admin:staff-activity-new'));
+    } else {
+      loadStaffActivityBadge();
+    }
+  }, 800);
+}
+
+document.addEventListener('DOMContentLoaded', () => loadStaffActivityBadge());
+
 function connectSupportSocket() {
   if (supportSocket) {
     if (!supportSocket.connected) supportSocket.connect();
@@ -6186,6 +6273,7 @@ function connectSupportSocket() {
   supportSocket = io({ transports: ['websocket'], withCredentials: true });
   supportSocket.on('connect', () => {
     setLiveStatus(true);
+    reportPresence(true);
     // After a reconnect, catch up on anything that changed meanwhile (the
     // first connection follows the page's own initial load).
     if (liveConnectedBefore) applyLiveTopics(new Set(Object.keys(LIVE_PAGE_LOADERS)));
@@ -6196,6 +6284,11 @@ function connectSupportSocket() {
   supportSocket.on('admin_update', onAdminUpdate);
   // The owner changed this account's permissions: show the new menus.
   supportSocket.on('admin_permissions_changed', () => { location.reload(); });
+  // The owner: staff activity and who is in the dashboard, live.
+  supportSocket.on('staff_activity', onStaffActivity);
+  supportSocket.on('staff_presence', (presence) => {
+    document.dispatchEvent(new CustomEvent('admin:staff-presence', { detail: presence }));
+  });
   supportSocket.on('support_message', (data) => {
     const badge = document.getElementById('chatBadge');
     if (badge) {
