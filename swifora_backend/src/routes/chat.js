@@ -8,9 +8,11 @@ const ContactRequest = require('../models/ContactRequest');
 const User = require('../models/User');
 const { sendPushToUser, supportReplyPush } = require('../services/pushNotifications');
 const { alertAdmins } = require('../services/adminAlerts');
+const { retentionEnd } = require('../services/dataRetention');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const requireAdminSession = require('../middleware/requireAdminSession');
+const requireAdminPermission = require('../middleware/requireAdminPermission');
 const { adminCsrfProtection } = require('../security/adminCsrf');
 const {
   chatSendLimiter,
@@ -88,7 +90,7 @@ const publicContactLimiter = rateLimit({
 
 router.get('/history', auth, requireRole('customer', 'provider'), async (req, res) => {
   try {
-    const messages = await ChatMessage.find({ userId: req.userId })
+    const messages = await ChatMessage.find({ userId: req.userId, resolvedAt: null })
       .sort({ createdAt: 1 })
       .limit(200)
       .lean();
@@ -163,6 +165,7 @@ router.get('/unread-count', auth, requireRole('customer', 'provider'), async (re
       userId: req.userId,
       sender: 'admin',
       read: false,
+      resolvedAt: null,
     });
 
     res.json({ count });
@@ -188,16 +191,20 @@ router.put('/read', auth, requireRole('customer', 'provider'), async (req, res) 
   }
 });
 
-// All /admin routes below require the hardened administrator session.
+// All /admin routes below require the hardened administrator session and
+// the account's permission (services/adminPermissions.js), and are logged.
 router.use(
   '/admin',
   requireAdminSession,
   adminCsrfProtection,
+  requireAdminPermission,
 );
 
 router.get('/admin/conversations', async (req, res) => {
   try {
     const conversations = await ChatMessage.aggregate([
+      // Open conversations; resolved ones are in the archive.
+      { $match: { resolvedAt: null } },
       { $sort: { createdAt: -1 } },
       {
         $group: {
@@ -320,6 +327,7 @@ router.get('/admin/messages/:userId', async (req, res) => {
 
     const messages = await ChatMessage.find({
       userId: rawConversationId,
+      resolvedAt: null,
     })
       .sort({ createdAt: 1 })
       .limit(200)
@@ -580,6 +588,7 @@ router.post('/contact/:id/messages', guestFollowUpLimiter, async (req, res) => {
     contact.read = false;
     contact.resolved = false;
     contact.resolvedAt = null;
+    contact.expiresAt = null;
     await contact.save();
     const saved = contact.messages[contact.messages.length - 1];
     alertAdmins('support');
@@ -618,6 +627,7 @@ router.delete('/admin/resolve/:userId', async (req, res) => {
           $set: {
             resolved: true,
             resolvedAt: new Date(),
+            expiresAt: retentionEnd(),
             read: true,
           },
         },
@@ -629,7 +639,7 @@ router.delete('/admin/resolve/:userId', async (req, res) => {
 
       return res.json({
         success: true,
-        message: 'تم حل طلب التواصل بنجاح',
+        message: 'تم حل طلب التواصل، ونُقل إلى الأرشيف لمدة سنة.',
       });
     }
 
@@ -640,14 +650,142 @@ router.delete('/admin/resolve/:userId', async (req, res) => {
       return res.status(400).json({ error: 'Invalid conversation id' });
     }
 
-    await ChatMessage.deleteMany({ userId: rawConversationId });
+    // Kept in the archive for a year, then removed by MongoDB
+    // (services/dataRetention.js).
+    const resolvedAt = new Date();
+    await ChatMessage.updateMany(
+      { userId: rawConversationId, resolvedAt: null },
+      { $set: { resolvedAt, expiresAt: retentionEnd(resolvedAt), read: true } },
+    );
 
     res.json({
       success: true,
-      message: 'تم حذف المحادثة بنجاح',
+      message: 'تم حل المشكلة، ونُقلت المحادثة إلى الأرشيف لمدة سنة.',
     });
   } catch (err) {
     sendInternalServerError(res);
+  }
+});
+
+// ------------------------------------------------------------------
+// Archive: resolved conversations, kept a year (services/dataRetention.js)
+// and then removed by MongoDB. Read only.
+// ------------------------------------------------------------------
+const ARCHIVE_LIMIT = 500;
+
+function userConversationKey(userId, resolvedAt) {
+  return `${userId}:${new Date(resolvedAt).getTime()}`;
+}
+
+function parseUserConversationKey(key) {
+  const match = /^([a-f0-9]{24}):(\d{1,15})$/i.exec(String(key || ''));
+  if (!match || !mongoose.isValidObjectId(match[1])) return null;
+  const resolvedAt = new Date(Number(match[2]));
+  return Number.isNaN(resolvedAt.getTime()) ? null : { userId: match[1], resolvedAt };
+}
+
+router.get('/admin/archive', async (req, res) => {
+  try {
+    const [groups, contacts] = await Promise.all([
+      ChatMessage.aggregate([
+        { $match: { resolvedAt: { $ne: null } } },
+        { $sort: { createdAt: -1 } },
+        {
+          $group: {
+            _id: { userId: '$userId', resolvedAt: '$resolvedAt' },
+            lastMessage: { $first: '$text' },
+            lastTime: { $first: '$createdAt' },
+            messageCount: { $sum: 1 },
+            expiresAt: { $first: '$expiresAt' },
+          },
+        },
+        { $sort: { '_id.resolvedAt': -1 } },
+        { $limit: ARCHIVE_LIMIT },
+      ]),
+      ContactRequest.find({ resolved: true })
+        .sort({ resolvedAt: -1 })
+        .limit(ARCHIVE_LIMIT)
+        .lean(),
+    ]);
+
+    const users = await User.find(
+      { _id: { $in: groups.map((group) => group._id.userId) } },
+      'fullName publicId role email phoneNumbers phone',
+    ).lean();
+    const userMap = new Map(users.map((user) => [user._id.toString(), user]));
+
+    const registered = groups.map((group) => {
+      const user = userMap.get(group._id.userId.toString());
+      return {
+        key: userConversationKey(group._id.userId, group._id.resolvedAt),
+        userName: user?.fullName || 'Unknown',
+        userPublicId: user?.publicId || '',
+        userRole: user?.role || '',
+        userEmail: user?.email || '',
+        userPhones: [
+          ...(user?.phoneNumbers || []).map((entry) => entry && entry.number),
+          user?.phone,
+        ].filter(Boolean),
+        lastMessage: group.lastMessage,
+        lastTime: group.lastTime,
+        messageCount: group.messageCount,
+        resolvedAt: group._id.resolvedAt,
+        expiresAt: group.expiresAt,
+      };
+    });
+
+    const guests = contacts.map((contact) => {
+      const thread = contactThread(contact);
+      const last = thread[thread.length - 1];
+      return {
+        key: contactConversationId(contact._id),
+        userName: contact.name || 'Guest',
+        userPublicId: '',
+        userRole: 'guest',
+        userEmail: contact.email || '',
+        userPhones: contact.phone ? [contact.phone] : [],
+        lastMessage: last ? last.text : contact.text,
+        lastTime: last ? last.createdAt : contact.createdAt,
+        messageCount: thread.length,
+        resolvedAt: contact.resolvedAt || contact.lastMessageAt || contact.createdAt,
+        expiresAt: contact.expiresAt || null,
+      };
+    });
+
+    res.json(
+      [...registered, ...guests]
+        .sort((a, b) => new Date(b.resolvedAt).getTime() - new Date(a.resolvedAt).getTime())
+        .slice(0, ARCHIVE_LIMIT),
+    );
+  } catch (err) {
+    sendInternalServerError(res);
+  }
+});
+
+router.get('/admin/archive/:key', async (req, res) => {
+  try {
+    const contactId = parseContactConversationId(req.params.key);
+    if (contactId) {
+      const contact = await ContactRequest.findOne({ _id: contactId, resolved: true }).lean();
+      if (!contact) return res.status(404).json({ error: 'Conversation not found' });
+      return res.json(contactThread(contact).map((message, index) => ({
+        _id: message._id,
+        sender: message.sender === 'admin' ? 'admin' : 'user',
+        text: index === 0 ? formatContactMessage(contact) : message.text,
+        createdAt: message.createdAt,
+      })));
+    }
+
+    const parsed = parseUserConversationKey(req.params.key);
+    if (!parsed) return res.status(400).json({ error: 'Invalid conversation id' });
+    const messages = await ChatMessage.find({ userId: parsed.userId, resolvedAt: parsed.resolvedAt })
+      .sort({ createdAt: 1 })
+      .limit(1000)
+      .lean();
+    if (!messages.length) return res.status(404).json({ error: 'Conversation not found' });
+    return res.json(messages);
+  } catch (err) {
+    return sendInternalServerError(res);
   }
 });
 

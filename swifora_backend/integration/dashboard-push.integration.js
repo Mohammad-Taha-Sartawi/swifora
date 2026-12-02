@@ -18,7 +18,12 @@ function stubModule(relativePath, exports) {
   const resolved = require.resolve(relativePath);
   require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
 }
-stubModule('../src/middleware/requireAdminSession', (req, res, next) => next());
+// The stand-in is the owner, who may do everything (the permission check
+// has its own tests: test/admin-permissions, integration/staff-accounts).
+stubModule('../src/middleware/requireAdminSession', (req, res, next) => {
+  req.adminUser = req.adminUser || { id: '507f1f77bcf86cd799439011', isOwner: true, permissions: [] };
+  next();
+});
 stubModule('../src/security/adminCsrf', { adminCsrfProtection: (req, res, next) => next() });
 
 const express = require('express');

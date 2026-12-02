@@ -26,7 +26,7 @@
     <a class="btn btn-soft" href="?">كل الفترات</a>
     <span class="toolbar-spacer"></span>
     <button type="button" class="btn btn-primary" data-print>طباعة / حفظ PDF</button>
-    <a class="btn btn-soft" href="/admin/account-reports/<%= kind %>/<%= acc.id %>/export.csv<%= exportQuery ? '?' + exportQuery : '' %>">تنزيل Excel</a>
+    <% if (typeof canExport === 'undefined' || canExport) { %><a class="btn btn-soft" href="/admin/account-reports/<%= kind %>/<%= acc.id %>/export.csv<%= exportQuery ? '?' + exportQuery : '' %>">تنزيل Excel</a><% } %>
   </form>
 
   <header class="doc-head">
@@ -170,7 +170,7 @@
             <td dir="ltr"><%= fmtDateTime(inv.issuedAt) %></td>
             <td class="num"><%= money(inv.paidAmount) %></td>
             <td><%= inv.voided ? 'ملغاة (تم التراجع عن الدفعة)' : 'صالحة' %></td>
-            <td class="no-print"><a href="/admin/account-reports/invoices/<%= inv.id %>" target="_blank" rel="noopener">عرض</a></td>
+            <td class="no-print"><% if (typeof canOpenInvoices === 'undefined' || canOpenInvoices) { %><a href="/admin/account-reports/invoices/<%= inv.id %>" target="_blank" rel="noopener">عرض</a><% } %></td>
           </tr>
         <% }); %>
         </tbody>

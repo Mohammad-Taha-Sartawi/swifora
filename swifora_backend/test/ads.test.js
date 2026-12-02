@@ -188,7 +188,7 @@ test('ad model and routes keep public previews limited to active ads', () => {
   assert.match(index, /app\.use\('\/api\/ads', adRoutes\)/);
   assert.match(
     index,
-    /app\.use\('\/admin\/ads', requireAdminSession, adminCsrfProtection, adminAdRoutes\)/,
+    /app\.use\('\/admin\/ads', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminAdRoutes\)/,
   );
   assert.match(index, /Ad\.createIndexes\(\)/);
 });

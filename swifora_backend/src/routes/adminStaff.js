@@ -1,0 +1,270 @@
+// Staff accounts and their activity log. The owner only: the permission
+// check in front of this router (middleware/requireAdminPermission.js)
+// refuses every other account.
+const crypto = require('crypto');
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
+const Admin = require('../models/Admin');
+const AdminPushSubscription = require('../models/AdminPushSubscription');
+const StaffActivity = require('../models/StaffActivity');
+const { sendInternalServerFailure } = require('../security/errorResponse');
+const { PERMISSION_GROUPS, normalizePermissions } = require('../services/adminPermissions');
+const { dayStart, dayEnd } = require('../services/displayTime');
+
+const router = express.Router();
+
+const PAGE_SIZE = 100;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** A random temporary password (18 characters), shown to the owner once. */
+function temporaryPassword() {
+  return crypto.randomBytes(14).toString('base64url').slice(0, 18);
+}
+
+function accountView(admin) {
+  return {
+    id: String(admin._id),
+    fullName: admin.fullName || '',
+    email: admin.email || '',
+    isOwner: admin.isOwner === true,
+    status: admin.status === 'active' ? 'active' : 'frozen',
+    permissions: normalizePermissions(admin.permissions),
+    mustChangePassword: admin.mustChangePassword === true,
+    twoFactor: admin.adminTotpEnabled === true,
+    lastLoginAt: admin.lastLoginAt || null,
+    frozenAt: admin.frozenAt || null,
+    createdAt: admin.createdAt || null,
+  };
+}
+
+/** A staff account the owner may change: never the owner, never deleted. */
+async function findStaff(id) {
+  if (!mongoose.isValidObjectId(id)) return null;
+  return Admin.findOne({ _id: id, deleted: { $ne: true }, isOwner: { $ne: true } });
+}
+
+/** Signs the account out everywhere, now. */
+function disconnect(req, adminId) {
+  const io = req.app?.get?.('io');
+  if (io) io.in(`admin:${adminId}`).disconnectSockets(true);
+}
+
+function notFound(res) {
+  return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
+}
+
+function validName(value) {
+  const name = String(value || '').trim();
+  return name.length >= 2 && name.length <= 120 ? name : '';
+}
+
+router.get('/', async (req, res) => {
+  try {
+    const admins = await Admin.find({ deleted: { $ne: true } })
+      .sort({ isOwner: -1, createdAt: 1 })
+      .lean();
+    res.json({ accounts: admins.map(accountView), groups: PERMISSION_GROUPS });
+  } catch {
+    sendInternalServerFailure(res);
+  }
+});
+
+function escapeRegex(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+router.get('/activity', async (req, res) => {
+  try {
+    const filter = {};
+    const actor = String(req.query.actor || '');
+    if (actor && mongoose.isValidObjectId(actor)) filter.actorId = actor;
+    const from = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from || '')) ? dayStart(req.query.from) : null;
+    const to = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.to || '')) ? dayEnd(req.query.to) : null;
+    if (from || to) {
+      filter.at = {};
+      if (from) filter.at.$gte = from;
+      if (to) filter.at.$lt = to;
+    }
+    const q = String(req.query.q || '').trim().slice(0, 100);
+    if (q) {
+      const pattern = new RegExp(escapeRegex(q), 'i');
+      filter.$or = [{ action: pattern }, { 'target.label': pattern }, { actorName: pattern }, { message: pattern }];
+    }
+    if (req.query.result === 'denied') filter.denied = true;
+    if (req.query.result === 'failed') filter.success = false;
+
+    const page = Math.max(1, Math.min(10000, Number.parseInt(req.query.page, 10) || 1));
+    const [entries, total, actors] = await Promise.all([
+      StaffActivity.find(filter).sort({ at: -1, _id: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).lean(),
+      StaffActivity.countDocuments(filter),
+      Admin.find({}).select('fullName email originalEmail deleted isOwner').sort({ isOwner: -1, createdAt: 1 }).lean(),
+    ]);
+
+    res.json({
+      entries: entries.map((entry) => ({
+        id: String(entry._id),
+        at: entry.at,
+        actorId: entry.actorId ? String(entry.actorId) : '',
+        actorName: entry.actorName,
+        actorEmail: entry.actorEmail,
+        actorIsOwner: entry.actorIsOwner === true,
+        action: entry.action,
+        target: entry.target || {},
+        changes: entry.changes || [],
+        details: entry.details || [],
+        success: entry.success !== false,
+        denied: entry.denied === true,
+        message: entry.message || '',
+        statusCode: entry.statusCode,
+        ip: entry.ip || '',
+      })),
+      total,
+      page,
+      pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+      actors: actors.map((admin) => ({
+        id: String(admin._id),
+        fullName: admin.fullName || '',
+        email: admin.deleted ? admin.originalEmail || '' : admin.email || '',
+        deleted: admin.deleted === true,
+        isOwner: admin.isOwner === true,
+      })),
+    });
+  } catch {
+    sendInternalServerFailure(res);
+  }
+});
+
+router.post('/', async (req, res) => {
+  try {
+    const fullName = validName(req.body?.fullName);
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!fullName) return res.json({ success: false, message: 'الاسم يجب أن يكون بين حرفين و120 حرفاً.' });
+    if (!EMAIL_PATTERN.test(email) || email.length > 254) {
+      return res.json({ success: false, message: 'البريد الإلكتروني غير صالح.' });
+    }
+    if (await Admin.exists({ email })) {
+      return res.json({ success: false, message: 'يوجد حساب بهذا البريد الإلكتروني.' });
+    }
+    const password = temporaryPassword();
+    const admin = await Admin.create({
+      fullName,
+      email,
+      password: await bcrypt.hash(password, 12),
+      status: 'active',
+      isOwner: false,
+      permissions: normalizePermissions(req.body?.permissions),
+      mustChangePassword: true,
+      createdBy: req.adminUser.id,
+    });
+    return res.json({
+      success: true,
+      message: `تم إنشاء حساب ${fullName}.`,
+      account: accountView(admin.toObject()),
+      temporaryPassword: password,
+    });
+  } catch (error) {
+    if (error?.code === 11000) return res.json({ success: false, message: 'يوجد حساب بهذا البريد الإلكتروني.' });
+    return sendInternalServerFailure(res);
+  }
+});
+
+router.put('/:id', async (req, res) => {
+  try {
+    const admin = await findStaff(req.params.id);
+    if (!admin) return notFound(res);
+    if (req.body?.fullName !== undefined) {
+      const fullName = validName(req.body.fullName);
+      if (!fullName) return res.json({ success: false, message: 'الاسم يجب أن يكون بين حرفين و120 حرفاً.' });
+      admin.fullName = fullName;
+    }
+    if (req.body?.permissions !== undefined) {
+      admin.permissions = normalizePermissions(req.body.permissions);
+    }
+    await admin.save();
+    // Permissions are read on every request: the change applies at once.
+    // The open dashboard reloads to show the new menus.
+    const io = req.app?.get?.('io');
+    if (io) io.to(`admin:${admin._id}`).emit('admin_permissions_changed', { at: new Date().toISOString() });
+    return res.json({ success: true, message: 'تم حفظ الحساب والصلاحيات.', account: accountView(admin.toObject()) });
+  } catch {
+    return sendInternalServerFailure(res);
+  }
+});
+
+router.post('/:id/freeze', async (req, res) => {
+  try {
+    const admin = await findStaff(req.params.id);
+    if (!admin) return notFound(res);
+    admin.status = 'inactive';
+    admin.frozenAt = new Date();
+    admin.frozenBy = req.adminUser.id;
+    admin.sessionVersion = (Number(admin.sessionVersion) || 0) + 1;
+    await admin.save();
+    disconnect(req, admin._id);
+    return res.json({ success: true, message: `تم تجميد حساب ${admin.fullName}.`, account: accountView(admin.toObject()) });
+  } catch {
+    return sendInternalServerFailure(res);
+  }
+});
+
+router.post('/:id/unfreeze', async (req, res) => {
+  try {
+    const admin = await findStaff(req.params.id);
+    if (!admin) return notFound(res);
+    admin.status = 'active';
+    admin.frozenAt = null;
+    admin.frozenBy = null;
+    await admin.save();
+    return res.json({ success: true, message: `تم إلغاء تجميد حساب ${admin.fullName}.`, account: accountView(admin.toObject()) });
+  } catch {
+    return sendInternalServerFailure(res);
+  }
+});
+
+router.post('/:id/reset-password', async (req, res) => {
+  try {
+    const admin = await findStaff(req.params.id);
+    if (!admin) return notFound(res);
+    const password = temporaryPassword();
+    admin.password = await bcrypt.hash(password, 12);
+    admin.mustChangePassword = true;
+    admin.sessionVersion = (Number(admin.sessionVersion) || 0) + 1;
+    await admin.save();
+    disconnect(req, admin._id);
+    return res.json({
+      success: true,
+      message: `تم إنشاء كلمة مرور مؤقتة جديدة لحساب ${admin.fullName}.`,
+      account: accountView(admin.toObject()),
+      temporaryPassword: password,
+    });
+  } catch {
+    return sendInternalServerFailure(res);
+  }
+});
+
+router.delete('/:id', async (req, res) => {
+  try {
+    const admin = await findStaff(req.params.id);
+    if (!admin) return notFound(res);
+    const name = admin.fullName;
+    admin.originalEmail = admin.email;
+    // Frees the email for a new account; the record (and its name in the
+    // activity log) stays.
+    admin.email = `deleted.${admin._id}.${admin.email}`.slice(0, 254);
+    admin.deleted = true;
+    admin.deletedAt = new Date();
+    admin.deletedBy = req.adminUser.id;
+    admin.status = 'inactive';
+    admin.permissions = [];
+    admin.sessionVersion = (Number(admin.sessionVersion) || 0) + 1;
+    await admin.save();
+    await AdminPushSubscription.deleteMany({ adminId: admin._id });
+    disconnect(req, admin._id);
+    return res.json({ success: true, message: `تم حذف حساب ${name}.` });
+  } catch {
+    return sendInternalServerFailure(res);
+  }
+});
+
+module.exports = router;

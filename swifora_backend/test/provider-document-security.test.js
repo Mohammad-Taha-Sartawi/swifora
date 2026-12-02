@@ -547,7 +547,7 @@ test(
 
     assert.match(
       index,
-      /app\.use\(\s*['"]\/admin\/drivers['"]\s*,\s*requireAdminSession\s*,\s*adminCsrfProtection\s*,\s*adminDriverRoutes\s*\)/s,
+      /app\.use\(\s*['"]\/admin\/drivers['"]\s*,\s*requireAdminSession\s*,\s*adminCsrfProtection\s*,\s*requireAdminPermission\s*,\s*adminDriverRoutes\s*\)/s,
     );
 
     assert.match(

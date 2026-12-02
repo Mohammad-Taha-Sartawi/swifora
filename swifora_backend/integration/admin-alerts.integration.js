@@ -28,6 +28,7 @@ const Admin = require('../src/models/Admin');
 const User = require('../src/models/User');
 const AdminPushSubscription = require('../src/models/AdminPushSubscription');
 const alerts = require('../src/services/adminAlerts');
+const { ALL_PERMISSIONS } = require('../src/services/adminPermissions');
 
 const PASSWORD = 'Cedar!River2026#Strong';
 const P256DH = 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM';
@@ -86,12 +87,14 @@ beforeEach(async () => {
 });
 
 let adminNo = 0;
+// An account with every permission (alerts follow the permissions).
 async function admin(extra = {}) {
   adminNo += 1;
   return Admin.create({
     fullName: `Admin ${adminNo}`,
     email: `admin${adminNo}@example.test`,
     password: 'x',
+    permissions: ALL_PERMISSIONS,
     ...extra,
   });
 }
@@ -244,6 +247,23 @@ test('a guest contact, a driver sign-up, a report and a deletion request each al
     sent.map((p) => p.payload.kind).sort(),
     ['deletion-request', 'driver-report', 'pending-driver', 'support'],
   );
+});
+
+test('an account is alerted only about what its permissions let it open', async () => {
+  const owner = await admin({ isOwner: true, permissions: [] });
+  const chat = await admin({ permissions: ['chat.view'] });
+  const drivers = await admin({ permissions: ['drivers.view', 'drivers.edit'] });
+  await subscribe(owner, 'owner-phone').expect(201);
+  await subscribe(chat, 'chat-phone').expect(201);
+  await subscribe(drivers, 'drivers-phone').expect(201);
+
+  await alerts.notifyAdmins('support');
+  const support = (await waitForPushes(2)).map((push) => push.endpoint).sort();
+  assert.deepEqual(support, [endpoint('chat-phone'), endpoint('owner-phone')]);
+
+  await alerts.notifyAdmins('pending-driver');
+  const pending = (await waitForPushes(3)).slice(2).map((push) => push.endpoint);
+  assert.deepEqual(pending, [endpoint('owner-phone')]);
 });
 
 test('a subscription the browser dropped is removed', async () => {

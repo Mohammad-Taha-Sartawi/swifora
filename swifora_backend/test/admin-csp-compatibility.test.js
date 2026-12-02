@@ -84,10 +84,11 @@ test('presentation tokens preserve all migrated inline styles externally', () =>
   // The per-page clocks were replaced by one clock in the app bar. The
   // support list has a "no conversation matches the search" note. The
   // account deletion requests have a sidebar badge and an approve button.
-  // The suggestions page has a sidebar badge.
+  // The suggestions page has a sidebar badge. The support archive has its
+  // loading, empty, error and read-only states.
   assert.equal(
     tokenMatches.length,
-    76,
+    84,
   );
 
   const tokens = new Set(

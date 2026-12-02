@@ -10,10 +10,10 @@ const broadcastMessageSchema = new mongoose.Schema({
   body: { type: String, required: true, maxlength: 2000 },
   recipientCount: { type: Number, default: 0 },
   sentAt: { type: Date, default: Date.now },
-  // The archive keeps broadcast history for one month.
+  // The archive keeps broadcast history for one year (services/dataRetention.js).
   expireAt: {
     type: Date,
-    default: () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    default: () => new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
   },
 });
 

@@ -3,6 +3,7 @@ const express = require('express');
 const { notificationExpiry } = require('../services/notificationWindow');
 const router = express.Router();
 const Report = require('../models/Report');
+const { CLOSED_REPORT_STATUSES, retentionEnd } = require('../services/dataRetention');
 const {
   createUserNotification,
 } = require('../services/mobileNotifications');
@@ -85,6 +86,16 @@ router.put('/:id/status', async (req, res) => {
     const report = await Report.findOne({ reportId: req.params.id });
     if (!report) return res.json({ success: false, message: 'الإبلاغ غير موجود' });
     report.status = req.body.status;
+    // A closed report is kept a year from closing; reopened, it stays.
+    if (CLOSED_REPORT_STATUSES.includes(report.status)) {
+      if (!report.closedAt) {
+        report.closedAt = new Date();
+        report.expiresAt = retentionEnd(report.closedAt);
+      }
+    } else {
+      report.closedAt = null;
+      report.expiresAt = null;
+    }
     await report.save();
 
     const io = req.app.get('io');

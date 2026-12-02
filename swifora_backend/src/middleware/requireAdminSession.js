@@ -23,7 +23,7 @@ async function loadAdminById(id) {
     status: 'active',
     deleted: { $ne: true },
   })
-    .select('_id email fullName role status deleted sessionVersion timeFormat')
+    .select('_id email fullName role status deleted sessionVersion timeFormat isOwner permissions mustChangePassword')
     .lean();
 }
 
@@ -108,6 +108,9 @@ function createRequireAdminSession({
         role: 'admin',
         sessionVersion: admin.sessionVersion,
         timeFormat: admin.timeFormat === '24h' ? '24h' : '12h',
+        isOwner: admin.isOwner === true,
+        permissions: Array.isArray(admin.permissions) ? admin.permissions : [],
+        mustChangePassword: admin.mustChangePassword === true,
       };
 
       return next();

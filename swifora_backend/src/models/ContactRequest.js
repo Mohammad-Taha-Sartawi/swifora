@@ -19,8 +19,12 @@ const contactRequestSchema = new mongoose.Schema({
   read: { type: Boolean, default: false },
   resolved: { type: Boolean, default: false },
   resolvedAt: { type: Date, default: null },
+  // Removed by MongoDB a year after it was resolved (services/dataRetention.js).
+  expiresAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
 });
+
+contactRequestSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 contactRequestSchema.index({ resolved: 1, createdAt: -1 });
 contactRequestSchema.index({ read: 1, resolved: 1 });

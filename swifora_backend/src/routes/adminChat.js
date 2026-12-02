@@ -41,7 +41,7 @@ async function findTarget(type, id) {
 }
 
 async function loadMessages(userId) {
-  return ChatMessage.find({ userId })
+  return ChatMessage.find({ userId, resolvedAt: null })
     .sort({ createdAt: 1 })
     .limit(200)
     .lean();

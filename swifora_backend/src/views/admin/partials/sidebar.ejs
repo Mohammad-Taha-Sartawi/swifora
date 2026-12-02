@@ -62,7 +62,21 @@
     </ul>
   </div>
 
+  <% if (typeof adminAccount !== 'object' || !adminAccount || adminAccount.isOwner === true) { %>
+  <!-- The owner only: staff accounts and their activity log. -->
+  <div class="nav-group" data-nav-group="owner">
+    <p class="nav-group-title"><button type="button" class="nav-group-toggle" aria-expanded="true" aria-controls="navGroup-owner"><i class="fas fa-user-shield" aria-hidden="true"></i><span class="nav-group-name">الإدارة</span><span class="nav-group-count" hidden></span><i class="fas fa-chevron-down nav-group-chevron" aria-hidden="true"></i></button></p>
+    <ul id="navGroup-owner">
+      <li data-page="staff"><span><i class="fas fa-users-gear"></i> حسابات الموظفين</span></li>
+      <li data-page="staff-activity"><span><i class="fas fa-clock-rotate-left"></i> سجل الحركات</span></li>
+    </ul>
+  </div>
+  <% } %>
+
   <div class="sidebar-footer">
+    <% if (typeof adminAccount === 'object' && adminAccount && adminAccount.fullName) { %>
+    <p class="sidebar-account"><i class="fas fa-circle-user" aria-hidden="true"></i> <span><%= adminAccount.fullName %></span><% if (adminAccount.isOwner) { %> <small>المدير</small><% } %></p>
+    <% } %>
     <div class="status-badge" id="liveStatus" role="status" aria-live="polite">
       <i class="fas fa-circle" data-presentation="p016"></i> <span id="liveStatusText">جاري الاتصال…</span>
     </div>

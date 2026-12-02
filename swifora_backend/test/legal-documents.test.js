@@ -31,7 +31,7 @@ test('admin routes read and save the text as written', () => {
   // The admin routes sit behind the admin session and CSRF checks.
   assert.match(
     read('src/index.js'),
-    /app\.use\('\/admin\/api', requireAdminSession, adminCsrfProtection, adminApiRoutes\)/,
+    /app\.use\('\/admin\/api', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminApiRoutes\)/,
   );
 });
 

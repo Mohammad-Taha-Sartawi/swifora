@@ -1,0 +1,71 @@
+// Runs after requireAdminSession on every dashboard request: refuses what
+// the account's permissions do not allow (services/adminPermissions.js) and
+// logs every change, and a few sensitive reads, to the staff activity log.
+const {
+  adminCan,
+  requiredPermission,
+  ruleFor,
+} = require('../services/adminPermissions');
+const { logOnFinish, snapshot } = require('../services/staffActivity');
+
+const DENIED_MESSAGE = 'ليس لديك صلاحية لهذا الإجراء.';
+const PASSWORD_CHANGE_MESSAGE = 'يجب تغيير كلمة المرور المؤقتة أولاً.';
+
+function fullPathOf(req) {
+  const path = `${req.baseUrl || ''}${req.path || ''}`.replace(/\/+$/, '');
+  return path || '/';
+}
+
+function refuse(req, res, status, message, code) {
+  res.set('Cache-Control', 'no-store');
+  const wantsPage = req.method === 'GET'
+    && typeof req.accepts === 'function'
+    && req.accepts(['json', 'html']) === 'html';
+  if (wantsPage) {
+    return res
+      .status(status)
+      .type('html')
+      .send(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>غير مسموح</title><body><p>${message}</p></body></html>`);
+  }
+  return res.status(status).json({ success: false, message, code });
+}
+
+async function requireAdminPermission(req, res, next) {
+  try {
+    const admin = req.adminUser;
+    if (!admin) return refuse(req, res, 403, DENIED_MESSAGE, 'ADMIN_PERMISSION_DENIED');
+
+    const matched = ruleFor(req.method, fullPathOf(req));
+    const permission = requiredPermission(matched);
+    const changes = req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
+
+    if (admin.mustChangePassword && permission !== 'always') {
+      return refuse(req, res, 403, PASSWORD_CHANGE_MESSAGE, 'ADMIN_PASSWORD_CHANGE_REQUIRED');
+    }
+
+    if (!adminCan(admin, permission)) {
+      // A refused change is worth knowing about.
+      if (changes) logOnFinish(req, res, { matched, permission, before: null, denied: true });
+      return refuse(req, res, 403, DENIED_MESSAGE, 'ADMIN_PERMISSION_DENIED');
+    }
+
+    req.adminPermission = { matched, permission };
+
+    if ((changes && !matched?.rule?.quiet) || matched?.rule?.log) {
+      const [kind, param] = matched?.rule?.target || [];
+      const id = kind && param !== 'created' ? matched.params[param] : '';
+      const before = changes && id ? await snapshot(kind, id) : null;
+      logOnFinish(req, res, { matched, permission, before });
+    }
+
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+requireAdminPermission.DENIED_MESSAGE = DENIED_MESSAGE;
+requireAdminPermission.PASSWORD_CHANGE_MESSAGE = PASSWORD_CHANGE_MESSAGE;
+requireAdminPermission.fullPathOf = fullPathOf;
+
+module.exports = requireAdminPermission;

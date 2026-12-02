@@ -11,6 +11,7 @@
 const webPush = require('web-push');
 const Admin = require('../models/Admin');
 const AdminPushSubscription = require('../models/AdminPushSubscription');
+const { adminCan } = require('./adminPermissions');
 
 const KINDS = Object.freeze({
   support: { title: 'رسالة دعم جديدة', body: 'وصلت رسالة جديدة إلى محادثات الدعم.', page: 'support-chat' },
@@ -21,6 +22,17 @@ const KINDS = Object.freeze({
   feedback: { title: 'اقتراح جديد من مستخدم', body: 'وصل اقتراح أو ملاحظة جديدة على التطبيق.', page: 'feedback' },
   // "Try the alert" in the dashboard: only to the admin who pressed it.
   test: { title: 'تجربة تنبيه سويفورا', body: 'التنبيهات تعمل على هذا الجهاز.', page: 'dashboard' },
+});
+
+// Who is told: only accounts allowed to see that section.
+const KIND_PERMISSIONS = Object.freeze({
+  support: 'chat.view',
+  'pending-driver': 'registrations.view',
+  'driver-report': 'reports.view',
+  'user-report': 'reports.view',
+  'deletion-request': 'deletionRequests.view',
+  feedback: 'feedback.view',
+  test: 'self',
 });
 
 // One alert of a kind at most this often: a burst of chat messages makes
@@ -102,9 +114,13 @@ async function notifyAdmins(kind, { now = Date.now(), adminId = null } = {}) {
   try {
     const who = { role: 'admin', status: 'active', deleted: { $ne: true } };
     if (adminId) who._id = adminId;
-    const admins = await Admin.find(who)
-      .select('_id sessionVersion')
-      .lean();
+    const admins = (await Admin.find(who)
+      .select('_id sessionVersion isOwner permissions')
+      .lean())
+      .filter((admin) => adminCan(
+        { isOwner: admin.isOwner === true, permissions: admin.permissions || [] },
+        KIND_PERMISSIONS[kind] || 'owner',
+      ));
     const versions = new Map(admins.map((admin) => [String(admin._id), Number(admin.sessionVersion) || 0]));
     const subscriptions = await AdminPushSubscription.find({ adminId: { $in: [...versions.keys()] } }).lean();
     const current = subscriptions.filter(

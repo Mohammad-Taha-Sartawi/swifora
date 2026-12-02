@@ -24,7 +24,13 @@ const reportSchema = new mongoose.Schema({
   // the profile.
   clearedFromProfileAt: { type: Date, default: null },
   clearedBy: { type: mongoose.Schema.Types.ObjectId, default: null },
+  // Closed ("تم الحل" or "مرفوض"): kept a year from closing, then removed
+  // by MongoDB (services/dataRetention.js). Reopening clears both.
+  closedAt: { type: Date, default: null },
+  expiresAt: { type: Date, default: null },
 }, { timestamps: true });
+
+reportSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 reportSchema.index({ reportType: 1, status: 1 });
 reportSchema.index({ reportedUserId: 1, clearedFromProfileAt: 1 });

@@ -23,6 +23,7 @@ const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const router = express.Router();
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
+const { adminCan } = require('../services/adminPermissions');
 rejectInvalidObjectIdParams(router, ['id']);
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
@@ -724,6 +725,33 @@ router.put('/:id/profile', async (req, res) => {
       if (Math.round(targetDue * 100) !== Math.round(unpaid * 100)) {
         dueChange = { from: unpaid, to: Math.max(0, targetDue) };
       }
+    }
+
+    // The profile form also changes the status, the availability and the
+    // amount due: each of those needs its own permission.
+    // (req.adminPermission: the permission check ran for this request.)
+    const availabilityChanged = status === 'active'
+      && body.isAvailable !== undefined
+      && isAvailableRequested !== (driver.isAvailable !== false);
+    const needed = [
+      status !== driver.status && 'drivers.status',
+      availabilityChanged && 'drivers.availability',
+      dueChange && 'commissions.adjustDue',
+    ].filter(Boolean);
+    const missing = req.adminPermission
+      ? needed.find((permission) => !adminCan(req.adminUser, permission))
+      : null;
+    if (missing) {
+      const what = {
+        'drivers.status': 'تجميد السائق أو تفعيله',
+        'drivers.availability': 'تغيير توفر السائق',
+        'commissions.adjustDue': 'تعديل المبلغ المستحق',
+      }[missing];
+      return res.status(403).json({
+        success: false,
+        message: `ليس لديك صلاحية ${what}.`,
+        code: 'ADMIN_PERMISSION_DENIED',
+      });
     }
 
     const updates = {

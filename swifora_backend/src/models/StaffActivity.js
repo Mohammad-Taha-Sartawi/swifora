@@ -1,0 +1,60 @@
+const mongoose = require('mongoose');
+
+// What every dashboard account did: one line per action, readable by the
+// owner only (routes/adminStaff.js). Written by services/staffActivity.js.
+const changeSchema = new mongoose.Schema(
+  {
+    field: { type: String, default: '' },
+    label: { type: String, default: '' },
+    from: { type: String, default: '' },
+    to: { type: String, default: '' },
+  },
+  { _id: false },
+);
+
+const detailSchema = new mongoose.Schema(
+  {
+    key: { type: String, default: '' },
+    label: { type: String, default: '' },
+    value: { type: String, default: '' },
+  },
+  { _id: false },
+);
+
+const staffActivitySchema = new mongoose.Schema(
+  {
+    at: { type: Date, default: Date.now },
+    actorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+    actorName: { type: String, default: '' },
+    actorEmail: { type: String, default: '' },
+    actorIsOwner: { type: Boolean, default: false },
+    // Readable action ("تجميد أو تفعيل سائق") and the permission it used.
+    action: { type: String, default: '' },
+    permission: { type: String, default: '' },
+    method: { type: String, default: '' },
+    path: { type: String, default: '' },
+    target: {
+      kind: { type: String, default: '' },
+      id: { type: String, default: '' },
+      label: { type: String, default: '' },
+    },
+    // Fields of the record before and after the action.
+    changes: { type: [changeSchema], default: [] },
+    // What was sent with the action (no passwords or codes).
+    details: { type: [detailSchema], default: [] },
+    statusCode: { type: Number, default: null },
+    success: { type: Boolean, default: true },
+    // Refused because the account lacks the permission.
+    denied: { type: Boolean, default: false },
+    message: { type: String, default: '' },
+    ip: { type: String, default: '' },
+    userAgent: { type: String, default: '' },
+  },
+  { versionKey: false },
+);
+
+// Kept for two years.
+staffActivitySchema.index({ at: -1 }, { expireAfterSeconds: 2 * 365 * 24 * 60 * 60 });
+staffActivitySchema.index({ actorId: 1, at: -1 });
+
+module.exports = mongoose.model('StaffActivity', staffActivitySchema);

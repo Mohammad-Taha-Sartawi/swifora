@@ -1,0 +1,432 @@
+// Staff accounts and their activity log: the owner's pages of the
+// dashboard. Loaded for the owner only (views/admin/index.ejs); the server
+// refuses /admin/staff to every other account anyway.
+// Uses main.js: adminFetch, adminConfirm, adminAlert, escapeHtml,
+// formatDisplayDateTime, navigateTo.
+(function staffPages() {
+  const list = document.getElementById('staffList');
+  if (!list) return;
+
+  const editor = document.getElementById('staffEditor');
+  const editorForm = document.getElementById('staffEditorForm');
+  const editorTitle = document.getElementById('staffEditorTitleText');
+  const nameInput = document.getElementById('staffName');
+  const emailInput = document.getElementById('staffEmail');
+  const groupsBox = document.getElementById('staffPermGroups');
+  const allBox = document.getElementById('staffAllPerms');
+  const countLabel = document.getElementById('staffPermCount');
+  const editorMsg = document.getElementById('staffEditorMsg');
+  const saveButton = document.getElementById('staffEditorSave');
+  const passwordModal = document.getElementById('staffPasswordModal');
+  const passwordCode = document.getElementById('staffTempPassword');
+
+  const state = {
+    accounts: [],
+    groups: [],
+    editingId: null,
+    presetActor: '',
+    activityPage: 1,
+    activityPages: 1,
+  };
+
+  const permissionTotal = () => state.groups.reduce((sum, group) => sum + group.permissions.length, 0);
+  const when = (value) => (value ? formatDisplayDateTime(value) : '—');
+
+  function setStatus(id, text, tone = '') {
+    const element = document.getElementById(id);
+    if (!element) return;
+    element.textContent = text;
+    element.dataset.tone = tone;
+  }
+
+  function chip(text, tone) {
+    return `<span class="staff-chip" data-tone="${tone}">${escapeHtml(text)}</span>`;
+  }
+
+  async function readJson(response) {
+    try {
+      return await response.json();
+    } catch {
+      return {};
+    }
+  }
+
+  // ------------------------------------------------
+  // Accounts
+  // ------------------------------------------------
+  async function loadStaff() {
+    setStatus('staffStatus', 'جاري تحميل الحسابات…');
+    try {
+      const response = await adminFetch('/admin/staff');
+      if (!response.ok) throw new Error('staff');
+      const data = await response.json();
+      state.accounts = Array.isArray(data.accounts) ? data.accounts : [];
+      state.groups = Array.isArray(data.groups) ? data.groups : [];
+      renderAccounts();
+      setStatus('staffStatus', '');
+    } catch {
+      setStatus('staffStatus', 'تعذر تحميل الحسابات. حاول مرة أخرى.', 'error');
+    }
+  }
+
+  function permissionSummary(account) {
+    const owned = new Set(account.permissions || []);
+    const parts = state.groups
+      .map((group) => {
+        const count = group.permissions.filter((permission) => owned.has(permission.key)).length;
+        if (!count) return '';
+        const full = count === group.permissions.length;
+        return `<span class="staff-perm-chip${full ? ' is-full' : ''}">${escapeHtml(group.label)} <b>${count}/${group.permissions.length}</b></span>`;
+      })
+      .filter(Boolean);
+    return parts.length
+      ? `<div class="staff-perm-chips">${parts.join('')}</div>`
+      : '<p class="staff-muted">بلا صلاحيات: يرى الرئيسية وإعدادات حسابه فقط.</p>';
+  }
+
+  function accountCard(account) {
+    const name = escapeHtml(account.fullName || '—');
+    const id = escapeHtml(account.id);
+    const chips = [];
+    if (account.isOwner) chips.push(chip('المدير — كل الصلاحيات', 'gold'));
+    else chips.push(account.status === 'active' ? chip('نشط', 'success') : chip('مجمّد', 'danger'));
+    if (account.mustChangePassword) chips.push(chip('لم يغيّر كلمة المرور المؤقتة بعد', 'warning'));
+    if (account.twoFactor) chips.push(chip('المصادقة الثنائية مفعّلة', 'info'));
+
+    const facts = [
+      `<span><i class="fas fa-right-to-bracket" aria-hidden="true"></i> آخر دخول: ${escapeHtml(when(account.lastLoginAt))}</span>`,
+      `<span><i class="fas fa-calendar-plus" aria-hidden="true"></i> أُنشئ: ${escapeHtml(when(account.createdAt))}</span>`,
+    ];
+    if (account.status !== 'active' && account.frozenAt) {
+      facts.push(`<span><i class="fas fa-snowflake" aria-hidden="true"></i> جُمّد: ${escapeHtml(when(account.frozenAt))}</span>`);
+    }
+
+    const actions = [
+      `<button type="button" class="staff-btn" data-staff-action="activity" data-id="${id}"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> سجل حركاته</button>`,
+    ];
+    if (!account.isOwner) {
+      actions.unshift(`<button type="button" class="staff-btn staff-btn-primary" data-staff-action="edit" data-id="${id}"><i class="fas fa-user-pen" aria-hidden="true"></i> الصلاحيات والاسم</button>`);
+      actions.push(account.status === 'active'
+        ? `<button type="button" class="staff-btn staff-btn-warning" data-staff-action="freeze" data-id="${id}"><i class="fas fa-snowflake" aria-hidden="true"></i> تجميد الدخول</button>`
+        : `<button type="button" class="staff-btn staff-btn-success" data-staff-action="unfreeze" data-id="${id}"><i class="fas fa-unlock" aria-hidden="true"></i> إلغاء التجميد</button>`);
+      actions.push(`<button type="button" class="staff-btn" data-staff-action="reset-password" data-id="${id}"><i class="fas fa-key" aria-hidden="true"></i> كلمة مرور مؤقتة جديدة</button>`);
+      actions.push(`<button type="button" class="staff-btn staff-btn-danger" data-staff-action="delete" data-id="${id}"><i class="fas fa-trash" aria-hidden="true"></i> حذف الحساب</button>`);
+    }
+
+    return `
+      <article class="staff-card${account.status !== 'active' ? ' is-frozen' : ''}${account.isOwner ? ' is-owner' : ''}">
+        <header class="staff-card-head">
+          <span class="staff-avatar" aria-hidden="true"><i class="fas ${account.isOwner ? 'fa-crown' : 'fa-user'}"></i></span>
+          <div class="staff-card-title">
+            <h3>${name}</h3>
+            <p dir="ltr" class="staff-email">${escapeHtml(account.email)}</p>
+          </div>
+          <div class="staff-chips">${chips.join('')}</div>
+        </header>
+        <div class="staff-facts">${facts.join('')}</div>
+        ${account.isOwner ? '' : `<div class="staff-card-perms"><p class="staff-perm-total">${(account.permissions || []).length} من ${permissionTotal()} صلاحية</p>${permissionSummary(account)}</div>`}
+        <div class="staff-actions">${actions.join('')}</div>
+      </article>`;
+  }
+
+  function renderAccounts() {
+    const staffCount = state.accounts.filter((account) => !account.isOwner).length;
+    list.innerHTML = state.accounts.map(accountCard).join('')
+      + (staffCount ? '' : '<p class="staff-empty">لا توجد حسابات موظفين بعد. اضغط «إنشاء حساب جديد» وحدد صلاحياته.</p>');
+  }
+
+  const accountById = (id) => state.accounts.find((account) => account.id === id);
+
+  // ------------------------------------------------
+  // Create / edit
+  // ------------------------------------------------
+  function renderPermissionGroups(selected) {
+    const owned = new Set(selected);
+    groupsBox.innerHTML = state.groups.map((group) => `
+      <fieldset class="staff-perm-group">
+        <legend>
+          <label class="staff-check staff-check-group"><input type="checkbox" data-staff-group="${escapeHtml(group.key)}"> <span>${escapeHtml(group.label)}</span> <small class="staff-group-count"></small></label>
+        </legend>
+        ${group.permissions.map((permission) => `
+          <label class="staff-check"><input type="checkbox" name="staffPermission" value="${escapeHtml(permission.key)}" data-group="${escapeHtml(group.key)}"${owned.has(permission.key) ? ' checked' : ''}> <span>${escapeHtml(permission.label)}</span></label>`).join('')}
+      </fieldset>`).join('');
+    syncGroupBoxes();
+  }
+
+  const permissionBoxes = (groupKey) => [...groupsBox.querySelectorAll(
+    groupKey ? `input[name="staffPermission"][data-group="${CSS.escape(groupKey)}"]` : 'input[name="staffPermission"]',
+  )];
+
+  function syncGroupBoxes() {
+    groupsBox.querySelectorAll('input[data-staff-group]').forEach((box) => {
+      const boxes = permissionBoxes(box.dataset.staffGroup);
+      const checked = boxes.filter((input) => input.checked).length;
+      box.checked = checked === boxes.length;
+      box.indeterminate = checked > 0 && checked < boxes.length;
+      const count = box.closest('label').querySelector('.staff-group-count');
+      if (count) count.textContent = `(${checked}/${boxes.length})`;
+    });
+    const all = permissionBoxes();
+    const checked = all.filter((input) => input.checked).length;
+    allBox.checked = checked === all.length;
+    allBox.indeterminate = checked > 0 && checked < all.length;
+    countLabel.textContent = `${checked} من ${all.length} محددة`;
+  }
+
+  groupsBox.addEventListener('change', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) return;
+    if (target.dataset.staffGroup) {
+      permissionBoxes(target.dataset.staffGroup).forEach((input) => { input.checked = target.checked; });
+    }
+    syncGroupBoxes();
+  });
+
+  allBox.addEventListener('change', () => {
+    permissionBoxes().forEach((input) => { input.checked = allBox.checked; });
+    syncGroupBoxes();
+  });
+
+  function openEditor(account) {
+    state.editingId = account ? account.id : null;
+    editorTitle.textContent = account ? `تعديل حساب ${account.fullName}` : 'حساب جديد';
+    nameInput.value = account ? account.fullName : '';
+    emailInput.value = account ? account.email : '';
+    emailInput.readOnly = Boolean(account);
+    emailInput.title = account ? 'لا يتغير البريد. لبريد آخر: احذف الحساب وأنشئ حساباً جديداً.' : '';
+    editorMsg.className = 'msg';
+    editorMsg.textContent = '';
+    renderPermissionGroups(account ? account.permissions : []);
+    editor.classList.add('show');
+    nameInput.focus();
+  }
+
+  function closeEditor() {
+    editor.classList.remove('show');
+    state.editingId = null;
+  }
+
+  function editorError(text) {
+    editorMsg.className = 'msg error';
+    editorMsg.textContent = text;
+  }
+
+  editorForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const fullName = nameInput.value.trim();
+    const email = emailInput.value.trim().toLowerCase();
+    const permissions = permissionBoxes().filter((input) => input.checked).map((input) => input.value);
+    if (fullName.length < 2) return editorError('اكتب اسم صاحب الحساب (حرفان على الأقل).');
+    if (!state.editingId && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return editorError('اكتب بريداً إلكترونياً صحيحاً.');
+    if (!permissions.length
+      && !(await adminConfirm('لم تحدد أي صلاحية: سيرى صاحب الحساب الرئيسية وإعدادات حسابه فقط. متابعة؟'))) return undefined;
+
+    const editing = state.editingId;
+    saveButton.disabled = true;
+    try {
+      const response = await adminFetch(editing ? `/admin/staff/${encodeURIComponent(editing)}` : '/admin/staff', {
+        method: editing ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editing ? { fullName, permissions } : { fullName, email, permissions }),
+      });
+      const data = await readJson(response);
+      if (!response.ok || !data.success) return editorError(data.message || 'تعذر حفظ الحساب.');
+      closeEditor();
+      await loadStaff();
+      setStatus('staffStatus', data.message || 'تم الحفظ.', 'success');
+      if (data.temporaryPassword && data.account) showPassword(data.account, data.temporaryPassword);
+    } catch {
+      editorError('حدث خطأ في الاتصال. حاول مرة أخرى.');
+    } finally {
+      saveButton.disabled = false;
+    }
+    return undefined;
+  });
+
+  editor.addEventListener('click', (event) => {
+    if (event.target === editor) closeEditor();
+  });
+
+  // ------------------------------------------------
+  // Temporary password (shown once)
+  // ------------------------------------------------
+  function showPassword(account, password) {
+    document.getElementById('staffPasswordFor').textContent = `الحساب: ${account.fullName} — ${account.email}`;
+    document.getElementById('staffLoginUrl').textContent = `${location.origin}/admin/login`;
+    passwordCode.textContent = password;
+    passwordModal.classList.add('show');
+    passwordModal.querySelector('[data-staff-action="copy-password"]').focus();
+  }
+
+  function closePassword() {
+    passwordModal.classList.remove('show');
+    passwordCode.textContent = '';
+  }
+
+  async function copyPassword() {
+    try {
+      await navigator.clipboard.writeText(passwordCode.textContent);
+      setStatus('staffStatus', 'تم نسخ كلمة المرور المؤقتة.', 'success');
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(passwordCode);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      adminAlert('لم يسمح المتصفح بالنسخ التلقائي. الكلمة محددة الآن: انسخها يدوياً.');
+    }
+  }
+
+  // ------------------------------------------------
+  // Freeze, unfreeze, new password, delete
+  // ------------------------------------------------
+  async function accountAction(id, path, method, confirmText) {
+    const account = accountById(id);
+    if (!account) return;
+    if (confirmText && !(await adminConfirm(confirmText(account)))) return;
+    try {
+      const response = await adminFetch(`/admin/staff/${encodeURIComponent(id)}${path}`, { method });
+      const data = await readJson(response);
+      if (!response.ok || !data.success) {
+        adminAlert(data.message || 'تعذر تنفيذ العملية.');
+        return;
+      }
+      await loadStaff();
+      setStatus('staffStatus', data.message || 'تم.', 'success');
+      if (data.temporaryPassword) showPassword(data.account || account, data.temporaryPassword);
+    } catch {
+      adminAlert('حدث خطأ في الاتصال. حاول مرة أخرى.');
+    }
+  }
+
+  const ACCOUNT_ACTIONS = {
+    freeze: (id) => accountAction(id, '/freeze', 'POST', (account) => `تجميد دخول ${account.fullName}؟ يخرج من اللوحة فوراً، وتظهر له عند الدخول رسالة «تم تجميد حسابك من قبل المسؤول» حتى تلغي التجميد.`),
+    unfreeze: (id) => accountAction(id, '/unfreeze', 'POST'),
+    'reset-password': (id) => accountAction(id, '/reset-password', 'POST', (account) => `إنشاء كلمة مرور مؤقتة جديدة لـ ${account.fullName}؟ تتوقف كلمة مروره الحالية ويخرج من اللوحة.`),
+    delete: (id) => accountAction(id, '', 'DELETE', (account) => `حذف حساب ${account.fullName} نهائياً؟ لن يستطيع الدخول أبداً، ويبقى اسمه وحركاته في سجل الحركات. يصبح بريده متاحاً لحساب جديد.`),
+    edit: (id) => { const account = accountById(id); if (account) openEditor(account); },
+    activity: (id) => {
+      state.presetActor = id;
+      navigateTo('staff-activity');
+    },
+  };
+
+  // ------------------------------------------------
+  // Activity log
+  // ------------------------------------------------
+  const actorSelect = document.getElementById('activityActor');
+  const activityList = document.getElementById('activityList');
+
+  function fillActors(actors) {
+    const current = state.presetActor || actorSelect.value;
+    actorSelect.innerHTML = '<option value="">كل الحسابات</option>' + actors.map((actor) => {
+      const suffix = actor.isOwner ? ' (المدير)' : actor.deleted ? ' (محذوف)' : '';
+      return `<option value="${escapeHtml(actor.id)}">${escapeHtml(`${actor.fullName || actor.email}${suffix}`)}</option>`;
+    }).join('');
+    actorSelect.value = actors.some((actor) => actor.id === current) ? current : '';
+  }
+
+  function resultChip(entry) {
+    if (entry.denied) return chip('بدون صلاحية — رُفض', 'danger');
+    if (!entry.success) return chip('لم ينجح', 'warning');
+    return chip('تم', 'success');
+  }
+
+  const shown = (value) => (value === null || value === undefined || value === '' ? '—' : String(value));
+
+  function activityEntry(entry) {
+    const target = entry.target && (entry.target.label || entry.target.id)
+      ? `<p class="activity-target"><i class="fas fa-crosshairs" aria-hidden="true"></i> على: ${escapeHtml(entry.target.label || entry.target.id)}</p>`
+      : '';
+    const changes = (entry.changes || []).length
+      ? `<ul class="activity-changes">${entry.changes.map((change) => `
+          <li><span class="activity-field">${escapeHtml(change.label || change.field)}</span>
+            ${shown(change.from) === '—' ? '' : `<span class="activity-from">${escapeHtml(shown(change.from))}</span>
+            <i class="fas fa-arrow-left" aria-label="أصبح"></i>`}
+            <span class="activity-to">${escapeHtml(shown(change.to))}</span></li>`).join('')}</ul>`
+      : '';
+    const details = (entry.details || []).length
+      ? `<dl class="activity-details">${entry.details.map((detail) => `<div><dt>${escapeHtml(detail.label || detail.key)}</dt><dd>${escapeHtml(shown(detail.value))}</dd></div>`).join('')}</dl>`
+      : '';
+    const message = entry.message ? `<p class="activity-message">${escapeHtml(entry.message)}</p>` : '';
+    const result = entry.denied ? 'denied' : entry.success ? 'ok' : 'failed';
+    return `
+      <article class="activity-entry" data-result="${result}">
+        <header class="activity-head">
+          <time class="activity-time">${escapeHtml(when(entry.at))}</time>
+          <strong class="activity-actor">${escapeHtml(entry.actorName || entry.actorEmail || '—')}${entry.actorIsOwner ? ' <small>(المدير)</small>' : ''}</strong>
+          <span class="activity-action">${escapeHtml(entry.action || '')}</span>
+          ${resultChip(entry)}
+        </header>
+        ${target}${changes}${details}${message}
+        ${entry.ip ? `<p class="activity-ip">IP: <span dir="ltr">${escapeHtml(entry.ip)}</span></p>` : ''}
+      </article>`;
+  }
+
+  async function loadActivity(page = 1) {
+    const params = new URLSearchParams();
+    const actor = state.presetActor || actorSelect.value;
+    if (actor) params.set('actor', actor);
+    const from = document.getElementById('activityFrom').value;
+    const to = document.getElementById('activityTo').value;
+    const result = document.getElementById('activityResult').value;
+    const query = document.getElementById('activityQuery').value.trim();
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    if (result) params.set('result', result);
+    if (query) params.set('q', query);
+    params.set('page', String(page));
+    setStatus('activityStatus', 'جاري تحميل السجل…');
+    try {
+      const response = await adminFetch(`/admin/staff/activity?${params}`);
+      if (!response.ok) throw new Error('activity');
+      const data = await response.json();
+      fillActors(Array.isArray(data.actors) ? data.actors : []);
+      state.presetActor = '';
+      state.activityPage = data.page || 1;
+      state.activityPages = data.pages || 1;
+      const entries = Array.isArray(data.entries) ? data.entries : [];
+      activityList.innerHTML = entries.length
+        ? entries.map(activityEntry).join('')
+        : '<p class="staff-empty">لا توجد حركات مطابقة.</p>';
+      document.getElementById('activityPage').textContent = `صفحة ${state.activityPage} من ${state.activityPages}`;
+      document.getElementById('activityNewer').disabled = state.activityPage <= 1;
+      document.getElementById('activityOlder').disabled = state.activityPage >= state.activityPages;
+      setStatus('activityStatus', `${Number(data.total) || 0} حركة`);
+    } catch {
+      state.presetActor = '';
+      setStatus('activityStatus', 'تعذر تحميل السجل. حاول مرة أخرى.', 'error');
+    }
+  }
+
+  document.getElementById('activityFilters').addEventListener('submit', (event) => {
+    event.preventDefault();
+    loadActivity(1);
+  });
+
+  // ------------------------------------------------
+  // Buttons and page loading
+  // ------------------------------------------------
+  document.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-staff-action]') : null;
+    if (!button) return;
+    const action = button.dataset.staffAction;
+    if (action === 'new') openEditor(null);
+    else if (action === 'close-editor') closeEditor();
+    else if (action === 'copy-password') copyPassword();
+    else if (action === 'close-password') closePassword();
+    else if (action === 'activity-newer') loadActivity(Math.max(1, state.activityPage - 1));
+    else if (action === 'activity-older') loadActivity(Math.min(state.activityPages, state.activityPage + 1));
+    else if (ACCOUNT_ACTIONS[action]) ACCOUNT_ACTIONS[action](button.dataset.id);
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && editor.classList.contains('show')) closeEditor();
+  });
+
+  document.addEventListener('admin:page-open', (event) => {
+    const page = event.detail && event.detail.page;
+    if (page === 'staff') loadStaff();
+    if (page === 'staff-activity') loadActivity(1);
+  });
+})();

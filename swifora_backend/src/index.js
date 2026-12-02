@@ -23,6 +23,7 @@ const { loadAppConfig } = require('./config');
 const { expireStaleOffers, finalizeExpiredOrders } = require('./services/orderLifecycle');
 const { createAdminSessionMiddleware } = require('./middleware/adminSession');
 const requireAdminSession = require('./middleware/requireAdminSession');
+const requireAdminPermission = require('./middleware/requireAdminPermission');
 const authenticateSocket = require('./socket/authenticateSocket');
 const {
   isActiveAdminAccount,
@@ -68,6 +69,7 @@ const legalRoutes = require('./routes/legal');
 const adminAdRoutes = require('./routes/adminAds');
 const adminPaymentConfirmationRoutes = require('./routes/adminPaymentConfirmation');
 const adminAccountReportRoutes = require('./routes/adminAccountReports');
+const adminStaffRoutes = require('./routes/adminStaff');
 const { startBillingSweep } = require('./services/commissionBilling');
 
 const app = express();
@@ -221,9 +223,14 @@ const AdStat = require('./models/AdStat');
 const AdEventUser = require('./models/AdEventUser');
 const { startLiveUpdates } = require('./services/liveUpdates');
 const { migrateAdminsFromUsers } = require('./services/adminMigration');
+const { ensureAdminOwner } = require('./services/adminOwner');
+const { adminCan } = require('./services/adminPermissions');
+const StaffActivity = require('./models/StaffActivity');
 const Ad = require('./models/Ad');
 const Feedback = require('./models/Feedback');
 const User = require('./models/User');
+const Report = require('./models/Report');
+const { applyRetentionPolicies } = require('./services/dataRetention');
 
 const MONGO_RETRY_DELAYS_MS = Object.freeze([
   5000,
@@ -245,12 +252,14 @@ async function ensureMongoIndexes() {
     ChatMessage.createIndexes(),
     ContactRequest.createIndexes(),
     BroadcastMessage.createIndexes(),
+    Report.createIndexes(),
     CommissionPayment.createIndexes(),
     Rating.createIndexes(),
     CustomerRating.createIndexes(),
     CommissionSetting.createIndexes(),
     PushToken.createIndexes(),
     AdminAuditLog.createIndexes(),
+    StaffActivity.createIndexes(),
     Admin.createIndexes(),
     AdStat.createIndexes(),
     AdEventUser.createIndexes(),
@@ -258,6 +267,15 @@ async function ensureMongoIndexes() {
     Feedback.createIndexes(),
   ]);
   console.log('Indexes ready');
+  // Older records get the one-year keep-then-delete dates too.
+  try {
+    const retention = await applyRetentionPolicies();
+    if (retention.broadcasts || retention.contacts || retention.reports) {
+      console.log(`Retention dates set: ${retention.broadcasts} broadcasts, ${retention.contacts} guest conversations, ${retention.reports} reports`);
+    }
+  } catch (error) {
+    console.error('Retention dates not set:', error.message);
+  }
 }
 
 function startOfferCleanup() {
@@ -332,6 +350,14 @@ async function connectMongo() {
     console.error('Admin account migration failed:', String(err?.message || err).split('\n')[0]);
   }
 
+  // The dashboard owner (every permission, manages staff accounts).
+  try {
+    const owner = await ensureAdminOwner();
+    if (owner) console.log('Dashboard owner set');
+  } catch (err) {
+    console.error('Dashboard owner setup failed:', String(err?.message || err).split('\n')[0]);
+  }
+
   try {
     const { seeded, count } = await seedLocationCatalog();
     console.log(`Location catalog ${seeded ? 'seeded' : 'up to date'} (${count} governorates)`);
@@ -398,7 +424,7 @@ io.use(async (socket, next) => {
       const admin =
         await Admin.findById(
           identity.id,
-          'role status deleted sessionVersion',
+          'role status deleted sessionVersion isOwner permissions',
         );
 
       if (
@@ -412,6 +438,15 @@ io.use(async (socket, next) => {
           'Invalid authentication',
         );
       }
+
+      // Support messages reach only accounts allowed to read the chats.
+      socket.adminCanReadChat = adminCan(
+        {
+          isOwner: admin.isOwner === true,
+          permissions: Array.isArray(admin.permissions) ? admin.permissions : [],
+        },
+        'chat.view',
+      );
     } else {
       const user =
         await User.findById(
@@ -487,7 +522,7 @@ io.on('connection', async (socket) => {
   });
 
   if (socket.userRole === 'admin') {
-    socket.join('support');
+    if (socket.adminCanReadChat) socket.join('support');
     socket.join('admins');
     socket.join(`admin:${socket.userId}`);
     console.log('Admin socket connected (support room)');
@@ -588,26 +623,36 @@ app.get('/terms', legalRoutes.legalPage('terms'));
 
 app.use('/admin', adminAuthRoutes);
 
-app.use('/admin/drivers', requireAdminSession, adminCsrfProtection, adminDriverRoutes);
-app.use('/admin/users', requireAdminSession, adminCsrfProtection, adminUserRoutes);
-app.use('/admin/reports', requireAdminSession, adminCsrfProtection, adminReportRoutes);
-app.use('/admin/commissions', requireAdminSession, adminCsrfProtection, adminCommissionRoutes);
-app.use('/admin/payment-confirmation', requireAdminSession, adminCsrfProtection, adminPaymentConfirmationRoutes);
-app.use('/admin/account-reports', requireAdminSession, adminCsrfProtection, adminAccountReportRoutes);
-app.use('/admin/areas', requireAdminSession, adminCsrfProtection, adminAreaRoutes);
-app.use('/admin/broadcast', requireAdminSession, adminCsrfProtection, adminBroadcastRoutes);
-app.use('/admin/chat', requireAdminSession, adminCsrfProtection, adminChatRoutes);
-app.use('/admin/orders', requireAdminSession, adminCsrfProtection, adminOrderRoutes);
-app.use('/admin/ads', requireAdminSession, adminCsrfProtection, adminAdRoutes);
-app.use('/admin/deletion-requests', requireAdminSession, adminCsrfProtection, adminDeletionRequestRoutes);
-app.use('/admin/feedback', requireAdminSession, adminCsrfProtection, adminFeedbackRoutes);
-app.use('/admin/push', requireAdminSession, adminCsrfProtection, adminPushRoutes);
-app.use('/admin/api', requireAdminSession, adminCsrfProtection, adminApiRoutes);
+app.use('/admin/drivers', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDriverRoutes);
+app.use('/admin/users', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminUserRoutes);
+app.use('/admin/reports', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminReportRoutes);
+app.use('/admin/commissions', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminCommissionRoutes);
+app.use('/admin/payment-confirmation', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminPaymentConfirmationRoutes);
+app.use('/admin/account-reports', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminAccountReportRoutes);
+app.use('/admin/areas', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminAreaRoutes);
+app.use('/admin/broadcast', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminBroadcastRoutes);
+app.use('/admin/chat', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminChatRoutes);
+app.use('/admin/orders', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminOrderRoutes);
+app.use('/admin/ads', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminAdRoutes);
+app.use('/admin/deletion-requests', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDeletionRequestRoutes);
+app.use('/admin/feedback', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminFeedbackRoutes);
+app.use('/admin/push', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminPushRoutes);
+app.use('/admin/api', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminApiRoutes);
+// Staff accounts and their activity log (the owner only).
+app.use('/admin/staff', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRoutes);
 
-app.get('/admin', requireAdminSession, adminCsrfProtection, (req, res) => {
+app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, (req, res) => {
   res.render('index', {
     page: 'dashboard',
     adminTimeFormat: req.adminUser?.timeFormat === '24h' ? '24h' : '12h',
+    // What this account may see and do: the page hides the rest (the
+    // server refuses it anyway, middleware/requireAdminPermission.js).
+    adminAccount: {
+      fullName: req.adminUser?.fullName || '',
+      isOwner: req.adminUser?.isOwner === true,
+      permissions: req.adminUser?.permissions || [],
+      mustChangePassword: req.adminUser?.mustChangePassword === true,
+    },
   });
 });
 
