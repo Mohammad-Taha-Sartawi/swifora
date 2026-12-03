@@ -155,6 +155,64 @@ class AppLocalization {
       'en':
           'The customer will see that you\'re on your way, and you can\'t take another order until this one is done.',
     },
+    'cannot_deliver': {'ar': 'لا أستطيع التوصيل', 'en': "I can't deliver"},
+    'delivery_problem': {'ar': 'مشكلة في التوصيل', 'en': 'Delivery problem'},
+    'cannot_deliver_message': {
+      'ar':
+          'سيعود الطلب للزبون ليختار سائقاً آخر، ولن يظهر لك مرة أخرى. يُسأل الزبون إن كان الطلب قد وصله. يمكنك استخدام هذا الخيار 3 مرات في الأسبوع.',
+      'en':
+          'The order goes back to the customer to choose another driver, and you will not see it again. The customer is asked whether it arrived. You can use this 3 times a week.',
+    },
+    'delivery_problem_message': {
+      'ar':
+          'يصل بلاغك للإدارة لتتواصل معك ومع الزبون، ويبقى الطلب قيد التوصيل حتى تقرر. يُحسب ضمن 3 مرات في الأسبوع.',
+      'en':
+          'Your report reaches the team, who contact you and the customer; the order stays in delivery until they decide. It counts toward 3 times a week.',
+    },
+    'return_reason_title': {'ar': 'السبب', 'en': 'Reason'},
+    'return_reason_customer_unreachable': {
+      'ar': 'الزبون لا يرد',
+      'en': 'The customer does not answer',
+    },
+    'return_reason_item_unavailable': {
+      'ar': 'الغرض غير متوفر',
+      'en': 'The item is not available',
+    },
+    'return_reason_vehicle_breakdown': {
+      'ar': 'عطل في المركبة',
+      'en': 'Vehicle breakdown',
+    },
+    'return_reason_other': {'ar': 'سبب آخر', 'en': 'Another reason'},
+    'cannot_deliver_limit_note': {
+      'ar':
+          'استخدمت خيار «لا أستطيع التوصيل» 3 مرات هذا الأسبوع. لأي مشكلة في هذا الطلب تواصل مع الدعم.',
+      'en':
+          "You used \"I can't deliver\" 3 times this week. For a problem with this order, contact support.",
+    },
+    'delivery_return_question': {
+      'ar': 'أبلغ السائق أنه لا يستطيع توصيل طلبك (%s). هل وصلك الطلب؟',
+      'en':
+          'The driver said they cannot deliver your order (%s). Did it arrive?',
+    },
+    'thanks_for_answer': {
+      'ar': 'شكراً، وصلنا ردك',
+      'en': 'Thanks, we got your answer',
+    },
+    'delivery_return_received': {'ar': 'وصلني', 'en': 'It arrived'},
+    'delivery_return_not_received': {
+      'ar': 'لم يصلني',
+      'en': "It didn't arrive",
+    },
+    'delivery_return_received_confirm_title': {
+      'ar': 'هل وصلك الطلب فعلاً؟',
+      'en': 'Did the order really arrive?',
+    },
+    'delivery_return_received_confirm_message': {
+      'ar':
+          'سيكتمل الطلب باسم السائق الذي أعاده وتُبلَّغ الإدارة. اختر هذا فقط إذا استلمت الطلب.',
+      'en':
+          'The order is completed under the driver who returned it and the team is told. Choose this only if you received the order.',
+    },
     'complete_delivery_confirm_title': {
       'ar': 'هل سلّمت الطلب؟',
       'en': 'Did you hand over the order?',

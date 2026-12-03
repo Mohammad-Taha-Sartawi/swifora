@@ -35,6 +35,7 @@ const {
   createUserNotification,
 } = require('../services/mobileNotifications');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
+const deliveryReturns = require('../services/deliveryReturns');
 
 const {
   INVALID_PHONE_MESSAGE,
@@ -214,6 +215,15 @@ router.get('/', auth, requireRole('customer'), async (req, res) => {
             }
           : null;
       }
+    }
+
+    // A driver returned the order: the customer is asked whether it arrived.
+    const questions = await deliveryReturns.openQuestionsFor(
+      req.userId,
+      orders.map((order) => order._id),
+    );
+    for (const order of orders) {
+      order.deliveryReturnQuestion = questions.get(order._id.toString()) || null;
     }
 
     res.json(orders);
@@ -634,6 +644,64 @@ router.put('/:id/reject-delivery', auth, requireRole('customer'), async (req, re
     if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
     sendInternalServerError(res);
+  }
+});
+
+function sendDeliveryReturnError(res, err) {
+  if (err instanceof deliveryReturns.DeliveryReturnError) {
+    return res.status(err.status).json({ conflict: err.status === 409, code: err.code, message: err.message });
+  }
+  if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
+  return sendInternalServerError(res);
+}
+
+// The driver cannot deliver an order they have, with a reason. Before the
+// start the order goes back to the customer for new offers; after it the
+// team gets a report. Limited per week (services/deliveryReturns.js).
+router.post('/:id/cannot-deliver', auth, requireRole('provider'), async (req, res) => {
+  try {
+    const result = await deliveryReturns.cannotDeliver({
+      io: req.app.get('io'),
+      orderId: req.params.id,
+      providerId: req.userId,
+      reason: req.body?.reason,
+    });
+    res.json({
+      success: true,
+      stage: result.stage,
+      cannotDeliverAllowed: !result.limitReached,
+      message: result.stage === 'before_start'
+        ? 'أُعيد الطلب للزبون ليختار سائقاً آخر. لم يعد الطلب مسنداً إليك.'
+        : 'وصل بلاغك للإدارة وستتواصل معك ومع الزبون. الطلب ما زال قيد التوصيل حتى تقرر الإدارة.',
+    });
+  } catch (err) {
+    sendDeliveryReturnError(res, err);
+  }
+});
+
+// The customer answers "did the order arrive?" after a driver returned it.
+router.put('/:id/delivery-return', auth, requireRole('customer'), async (req, res) => {
+  try {
+    if (typeof req.body?.received !== 'boolean') {
+      return res.status(400).json({ code: 'ANSWER_REQUIRED', message: 'اختر: وصلني الطلب أو لم يصلني.' });
+    }
+    const result = await deliveryReturns.answerReturn({
+      io: req.app.get('io'),
+      orderId: req.params.id,
+      customerId: req.userId,
+      received: req.body.received,
+    });
+    res.json({
+      success: true,
+      completed: result.completed,
+      message: req.body.received
+        ? (result.completed
+          ? 'شكراً لك. اكتمل الطلب وأُبلغت الإدارة.'
+          : 'شكراً لك. أُبلغت الإدارة لمراجعة الطلب.')
+        : 'شكراً لك. طلبك مفتوح لعروض جديدة.',
+    });
+  } catch (err) {
+    sendDeliveryReturnError(res, err);
   }
 });
 

@@ -13,6 +13,7 @@ import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
+import '../widgets/ui/cannot_deliver_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_phone_link.dart';
 import '../widgets/ui/app_state_views.dart';
@@ -38,11 +39,14 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
   String? _error;
   final List<StreamSubscription> _socketSubs = [];
   Timer? _locationTimer;
+  // "I can't deliver" is limited per week; once used up it is hidden.
+  bool _cannotDeliverAllowed = true;
 
   @override
   void initState() {
     super.initState();
     _loadOrders();
+    _loadCannotDeliverStatus();
     _locationTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && (_orders?.isNotEmpty ?? false)) {
         LocationService.syncToBackend(widget.token);
@@ -260,6 +264,88 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
           e.toString().replaceFirst('Exception: ', ''),
         );
     }
+  }
+
+  Future<void> _loadCannotDeliverStatus() async {
+    try {
+      final allowed = await _service.cannotDeliverAllowed(widget.token);
+      if (mounted) setState(() => _cannotDeliverAllowed = allowed);
+    } catch (_) {}
+  }
+
+  Future<void> _cannotDeliver(String orderId, {required bool started}) async {
+    final reason = await showCannotDeliverDialog(context, started: started);
+    if (reason == null || !mounted) return;
+    await runBusyAction('trip:$orderId', () async {
+      try {
+        final message = await _service.cannotDeliver(
+          widget.token,
+          orderId,
+          reason,
+        );
+        if (!mounted) return;
+        context.read<ProviderBloc>().add(
+          LoadProviderStats(token: widget.token),
+        );
+        AppFeedback.info(context, message);
+      } catch (e) {
+        if (mounted) {
+          AppFeedback.error(
+            context,
+            e.toString().replaceFirst('Exception: ', ''),
+          );
+        }
+      }
+      await _loadOrders();
+      await _loadCannotDeliverStatus();
+    });
+  }
+
+  Widget _buildCannotDeliver(BuildContext context, Map<String, dynamic> o) {
+    final error = Theme.of(context).colorScheme.error;
+    final started = o['status'] == 'fulfilling';
+    if (!_cannotDeliverAllowed) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          AppLocalization.get(context, 'cannot_deliver_limit_note'),
+          key: Key('cannotDeliverLimit:${o['_id']}'),
+          style: TextStyle(
+            fontSize: 12,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: SizedBox(
+        width: double.infinity,
+        child: TextButton.icon(
+          key: Key('cannotDeliver:${o['_id']}'),
+          onPressed: isActionBusy('trip:${o['_id']}')
+              ? null
+              : () => _cannotDeliver(
+                  o['_id']?.toString() ?? '',
+                  started: started,
+                ),
+          style: TextButton.styleFrom(
+            foregroundColor: error,
+            minimumSize: const Size.fromHeight(48),
+          ),
+          icon: Icon(
+            started ? Icons.report_problem_outlined : Icons.undo_rounded,
+            size: 18,
+          ),
+          label: Text(
+            AppLocalization.get(
+              context,
+              started ? 'delivery_problem' : 'cannot_deliver',
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -517,6 +603,13 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                         ),
                                       ),
                                   ],
+                                  // Before the start the order can be given
+                                  // back; after it, a problem reported. Not
+                                  // once the customer is asked to confirm.
+                                  if (o['status'] == 'accepted' ||
+                                      (o['status'] == 'fulfilling' &&
+                                          !completionRequested))
+                                    _buildCannotDeliver(context, o),
                                 ],
                               ),
                             ),

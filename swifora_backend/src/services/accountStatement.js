@@ -43,6 +43,11 @@ const ACTOR_LABELS = {
 };
 
 const REASON_LABELS = {
+  // Why a driver could not deliver (services/deliveryReturns.js).
+  customer_unreachable: 'الزبون لا يرد',
+  item_unavailable: 'الغرض غير متوفر',
+  vehicle_breakdown: 'عطل في المركبة',
+  other: 'سبب آخر',
   another_driver_selected: 'اختار الزبون سائقاً آخر',
   provider_unavailable: 'قَبِل السائق طلباً آخر',
   order_cancelled: 'أُلغي الطلب',
@@ -74,6 +79,8 @@ const TYPE_LABELS = {
   offer_rejected_by_admin: { customer: 'رفضت الإدارة عرض سائق', driver: 'رفضت الإدارة عرض السعر' },
   order_rejected_by_driver: { customer: 'رفض سائق الطلب', driver: 'رفض الطلب' },
   acceptance_revoked: { customer: 'إلغاء قبول العرض', driver: 'ألغى الزبون قبول العرض' },
+  delivery_returned: { customer: 'أعاد السائق الطلب لعدم قدرته على التوصيل', driver: 'إعادة الطلب: لا أستطيع التوصيل' },
+  delivery_issue_reported: { customer: 'أبلغ السائق عن مشكلة في التوصيل', driver: 'الإبلاغ عن مشكلة في التوصيل' },
   delivery_started: { customer: 'بدأ السائق التوصيل', driver: 'بدء التوصيل' },
   completion_requested: { customer: 'طلب السائق تأكيد الاستلام', driver: 'طلب تأكيد الاستلام' },
   delivery_confirmed: { customer: 'تأكيد الاستلام', driver: 'أكد الزبون الاستلام' },
