@@ -247,7 +247,7 @@ test('rejections, expired and withdrawn offers, revoked acceptance and dashboard
   // Accepted again, then cancelled from the dashboard.
   const again = await offer(driver, revoked, 18);
   await customer.as(request(app).post(`/api/offers/${again}/accept`)).expect(200);
-  await request(app).post(`/admin/orders/${revoked}/cancel`).expect(200);
+  await request(app).post(`/admin/orders/${revoked}/cancel`).send({ reason: 'طلب الزبون بالهاتف' }).expect(200);
 
   const log = await AccountActivity.find({ providerId: driver.id }).lean();
   const count = (type) => log.filter((entry) => entry.type === type).length;
