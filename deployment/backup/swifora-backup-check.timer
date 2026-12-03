@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily check that the Swifora backup ran
+
+[Timer]
+# 06:00 UTC (08:00 or 09:00 in Palestine). Also catches a backup timer that
+# never ran (server off, timer disabled), which OnFailure cannot.
+OnCalendar=*-*-* 06:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

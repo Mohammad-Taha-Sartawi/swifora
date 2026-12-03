@@ -27,6 +27,7 @@ Stored data (MongoDB) is not affected. Take a backup first (see below).
 6. Install the new unit and nginx site, then remove the old ones:
    - `sudo cp deployment/systemd/swifora.service /etc/systemd/system/`
    - `sudo systemctl disable stars-delivery && sudo rm /etc/systemd/system/stars-delivery.service`
+   - `sudo rm -r /etc/systemd/system/stars-delivery.service.d` (its MongoDB ordering is now in the new unit)
    - replace the nginx site `stars-delivery.conf` with `deployment/nginx/swifora.conf`
    - `sudo systemctl daemon-reload && sudo systemctl enable --now swifora && sudo nginx -t && sudo systemctl reload nginx`
 7. Admins sign in again once (the session cookie is now `swifora_admin.sid`).
@@ -260,6 +261,14 @@ mail admin console lives in [mail/](mail/README.md): Docker Compose stack,
 host nginx site, installer, DNS records, backups and acceptance tests.
 
 ## Backup and restore
+
+Scheduled backups: install `deployment/backup` (see its README). It backs
+up the database, provider documents, uploads and the server's
+configuration every night with restic, encrypted, to off-server storage once
+configured, and emails the owner when a backup fails or is late.
+
+The commands below make a one-off copy by hand (for example before a
+migration).
 
 MongoDB Database Tools must be installed on the operations host.
 

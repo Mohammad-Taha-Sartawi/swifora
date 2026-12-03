@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly Swifora data backup
+
+[Timer]
+# 00:30 UTC (02:30 or 03:30 in Palestine), an hour before the mail backup.
+OnCalendar=*-*-* 00:30:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

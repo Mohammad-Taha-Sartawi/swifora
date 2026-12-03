@@ -1,0 +1,12 @@
+[Unit]
+Description=Swifora data backup: database, drivers' documents, uploads (restic)
+Wants=network-online.target
+After=network-online.target mongod.service
+# Emails the owner when a run fails (swifora-backup --alert-failed).
+OnFailure=swifora-backup-alert.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/swifora-backup
+Nice=10
+IOSchedulingClass=idle
