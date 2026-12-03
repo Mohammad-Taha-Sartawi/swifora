@@ -3837,7 +3837,22 @@ async function approveDeletionRequest(requestId) {
 // ================================================
 // 13. الإرسال الجماعي
 // ================================================
+// Audiences with a broadcast on its way: a second click does not send it again.
+const broadcastsSending = new Set();
+
+function setBroadcastButtonBusy(target, busy) {
+  document.querySelectorAll('button.btn-send').forEach((button) => {
+    if (
+      button.getAttribute('data-admin-action') === 'sendBroadcast'
+      && button.getAttribute('data-admin-arg-1') === target
+    ) {
+      button.disabled = busy;
+    }
+  });
+}
+
 async function sendBroadcast(target) {
+  if (broadcastsSending.has(target)) return;
   const titleInput = document.getElementById(target === 'drivers' ? 'driverBroadcastTitle' : 'userBroadcastTitle');
   const bodyInput = document.getElementById(target === 'drivers' ? 'driverBroadcastBody' : 'userBroadcastBody');
   const resultDiv = document.getElementById(target === 'drivers' ? 'driverBroadcastResult' : 'userBroadcastResult');
@@ -3850,6 +3865,8 @@ async function sendBroadcast(target) {
     return;
   }
 
+  broadcastsSending.add(target);
+  setBroadcastButtonBusy(target, true);
   try {
     const res = await adminFetch(`/admin/broadcast/${target}`, {
       method: 'POST',
@@ -3868,6 +3885,9 @@ async function sendBroadcast(target) {
   } catch (err) {
     resultDiv.className = 'broadcast-result error';
     resultDiv.textContent = 'حدث خطأ في الإرسال';
+  } finally {
+    broadcastsSending.delete(target);
+    setBroadcastButtonBusy(target, false);
   }
 }
 

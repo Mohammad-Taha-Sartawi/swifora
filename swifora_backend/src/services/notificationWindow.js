@@ -53,6 +53,34 @@ async function visibleUnreadCount(userId, { now = new Date() } = {}) {
   return latest.filter((notification) => notification.read !== true).length;
 }
 
+/**
+ * visibleUnreadCount for many users in one query: a Map of userId (string)
+ * to the badge number. Users with no notifications are 0.
+ */
+async function visibleUnreadCounts(userIds, { now = new Date() } = {}) {
+  const counts = new Map(userIds.map((id) => [String(id), 0]));
+  if (userIds.length === 0) return counts;
+  const rows = await Notification.aggregate([
+    { $match: { userId: { $in: userIds }, createdAt: { $gte: notificationCutoff(now) } } },
+    {
+      $group: {
+        _id: '$userId',
+        shown: {
+          $topN: {
+            n: NOTIFICATION_LIST_LIMIT,
+            sortBy: { createdAt: -1, _id: -1 },
+            output: '$read',
+          },
+        },
+      },
+    },
+  ]);
+  for (const row of rows) {
+    counts.set(String(row._id), row.shown.filter((read) => read !== true).length);
+  }
+  return counts;
+}
+
 module.exports = {
   NOTIFICATION_MAX_AGE_DAYS,
   NOTIFICATION_LIST_LIMIT,
@@ -60,4 +88,5 @@ module.exports = {
   notificationExpiry,
   visibleNotifications,
   visibleUnreadCount,
+  visibleUnreadCounts,
 };

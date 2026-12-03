@@ -5,7 +5,7 @@ const User = require('../models/User');
 const Notification = require('../models/Notification');
 const BroadcastMessage = require('../models/BroadcastMessage');
 const { sendPushToUsers } = require('../services/pushNotifications');
-const { visibleUnreadCount } = require('../services/notificationWindow');
+const { visibleUnreadCounts } = require('../services/notificationWindow');
 
 // Broadcast messages stay pinned in the apps' notifications for 72 hours.
 const BROADCAST_PIN_MS = 72 * 60 * 60 * 1000;
@@ -43,7 +43,12 @@ router.post('/:target', async (req, res) => {
     const role = req.params.target === 'drivers' ? 'provider' : 'customer';
     const label = req.params.target === 'drivers' ? 'سائق' : 'مستخدم';
 
-    const users = await User.find({ role }).lean();
+    // Active accounts only: not deleted, and not frozen from the dashboard
+    // (they cannot open the app). A driver frozen for unpaid commission
+    // keeps an active account and is included.
+    const users = await User.find({ role, deleted: { $ne: true }, status: 'active' })
+      .select('_id')
+      .lean();
 
     const archiveEntry = await BroadcastMessage.create({
       target: req.params.target,
@@ -71,8 +76,9 @@ router.post('/:target', async (req, res) => {
     // through the support chat.
     const io = req.app.get('io');
     if (io) {
+      const unread = await visibleUnreadCounts(users.map((u) => u._id));
       for (const u of users) {
-        const unreadCount = await visibleUnreadCount(u._id);
+        const unreadCount = unread.get(String(u._id)) || 0;
         io.to(`user:${u._id}`).emit('notification_count', { unreadCount });
         io.to(`user:${u._id}`).emit('broadcast', { title: normalizedTitle, body: normalizedBody });
       }
