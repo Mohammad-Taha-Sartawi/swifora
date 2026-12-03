@@ -15,6 +15,7 @@ const { returnsOfOrder } = require('../services/deliveryReturns');
 const orderChat = require('../services/orderChat');
 const { recordActivity } = require('../services/accountActivity');
 const { escapeRegex } = require('../services/accountSearch');
+const { pageRequest, pageInfo } = require('../services/listPage');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const { createUserNotification } = require('../services/mobileNotifications');
 const { notifyOrderCompleted } = require('../services/deliveryCompletion');
@@ -76,14 +77,19 @@ router.get('/', async (req, res) => {
       }
     }
 
-    const orders = await Order.find(filter)
-      .populate('customerId', 'fullName publicId accountVerified')
-      .populate('providerId', 'fullName publicId accountVerified')
-      .sort({ createdAt: -1 })
-      .limit(200)
-      .lean();
+    const paging = pageRequest(req.query);
+    const [orders, total] = await Promise.all([
+      Order.find(filter)
+        .populate('customerId', 'fullName publicId accountVerified')
+        .populate('providerId', 'fullName publicId accountVerified')
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(paging.skip)
+        .limit(paging.pageSize)
+        .lean(),
+      Order.countDocuments(filter),
+    ]);
 
-    res.json(orders);
+    res.json({ orders, ...pageInfo(total, paging) });
   } catch (err) {
     sendInternalServerError(res, err);
   }

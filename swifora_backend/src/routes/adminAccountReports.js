@@ -10,6 +10,7 @@ const { buildStatement } = require('../services/accountStatement');
 const { invoiceView, invoiceListItem, SUMMARY_LABELS } = require('../services/driverInvoices');
 const time = require('../services/displayTime');
 const { adminCan } = require('../services/adminPermissions');
+const { pageRequest, pageInfo } = require('../services/listPage');
 
 const router = express.Router();
 
@@ -50,11 +51,16 @@ router.get('/invoices', async (req, res) => {
   try {
     const driverId = typeof req.query.driverId === 'string' ? req.query.driverId : '';
     if (!mongoose.isValidObjectId(driverId)) return res.status(400).json({ error: 'السائق غير صحيح' });
-    const invoices = await DriverInvoice.find({ driverId })
-      .sort({ issuedAt: -1 })
-      .limit(200)
-      .lean();
-    res.json({ invoices: invoices.map(invoiceListItem) });
+    const paging = pageRequest(req.query);
+    const [invoices, total] = await Promise.all([
+      DriverInvoice.find({ driverId })
+        .sort({ issuedAt: -1, _id: -1 })
+        .skip(paging.skip)
+        .limit(paging.pageSize)
+        .lean(),
+      DriverInvoice.countDocuments({ driverId }),
+    ]);
+    res.json({ invoices: invoices.map(invoiceListItem), ...pageInfo(total, paging) });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }

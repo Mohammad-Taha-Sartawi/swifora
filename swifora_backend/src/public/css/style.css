@@ -1293,6 +1293,14 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .activity-details dt { color: var(--text-muted); }
 .activity-details dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .activity-pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 16px 0; color: var(--text-muted); font-size: 14px; }
+/* Pager under the long lists (orders, drivers, customers, invoices...). */
+.list-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; margin: 14px 0 4px; color: var(--text-muted); font-size: 14px; }
+.list-pager-info { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; font-weight: 700; color: var(--text-strong); }
+.list-pager-info small { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+.list-pager-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-strong); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.list-pager-btn:hover:not(:disabled) { background: var(--surface-3); border-color: var(--border-strong); }
+.list-pager-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.list-pager-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 @media (max-width: 600px) {
   .staff-card { padding: 14px; }
   .staff-actions .staff-btn { flex: 1 1 100%; }

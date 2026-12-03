@@ -21,7 +21,7 @@ const {
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
 
-const LIST_LIMIT = 200;
+const { pageRequest, pageInfo } = require('../services/listPage');
 
 /** What the admins need to decide on [request]'s account. */
 async function accountCheck(request) {
@@ -46,12 +46,18 @@ async function accountCheck(request) {
 
 router.get('/', async (req, res) => {
   try {
-    const requests = await AccountDeletionRequest.find()
-      .sort({ requestedAt: -1 })
-      .limit(LIST_LIMIT)
-      .lean();
-    // Open requests first, newest first within each group.
-    requests.sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending'));
+    // Open requests first, newest first within each group, one page at a
+    // time (the order is decided in the database so every page follows it).
+    const paging = pageRequest(req.query);
+    const [requests, total] = await Promise.all([
+      AccountDeletionRequest.aggregate([
+        { $addFields: { openFirst: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] } } },
+        { $sort: { openFirst: -1, requestedAt: -1, _id: -1 } },
+        { $skip: paging.skip },
+        { $limit: paging.pageSize },
+      ]),
+      AccountDeletionRequest.countDocuments({}),
+    ]);
     const rows = await Promise.all(requests.map(async (request) => ({
       id: request._id.toString(),
       role: request.role,
@@ -64,7 +70,7 @@ router.get('/', async (req, res) => {
       approvedAt: request.approvedAt,
       ...(request.status === 'pending' ? await accountCheck(request) : {}),
     })));
-    res.json({ success: true, requests: rows });
+    res.json({ success: true, requests: rows, ...pageInfo(total, paging) });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }

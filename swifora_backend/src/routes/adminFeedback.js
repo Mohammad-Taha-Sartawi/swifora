@@ -10,7 +10,7 @@ const Feedback = require('../models/Feedback');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
 
-const LIST_LIMIT = 300;
+const { pageRequest, pageInfo } = require('../services/listPage');
 
 // The sender's account as it is now: the dashboard shows the current ID
 // (and name), e.g. after an admin changed the ID. The copy saved when the
@@ -45,13 +45,17 @@ router.get('/', async (req, res) => {
     if (['customer', 'provider'].includes(req.query.role)) filter.role = req.query.role;
     if (req.query.implemented === 'true') filter.implemented = true;
     if (req.query.implemented === 'false') filter.implemented = { $ne: true };
-    const [items, newCount] = await Promise.all([
-      Feedback.find(filter).sort({ createdAt: -1 }).limit(LIST_LIMIT)
+    const paging = pageRequest(req.query);
+    const [items, newCount, total, implementedCount] = await Promise.all([
+      Feedback.find(filter).sort({ createdAt: -1, _id: -1 }).skip(paging.skip).limit(paging.pageSize)
         .populate('userId', SENDER_FIELDS)
         .lean(),
       Feedback.countDocuments({ status: 'new' }),
+      Feedback.countDocuments(filter),
+      // Carried out among the ones this filter matches (on every page).
+      Feedback.countDocuments({ $and: [filter, { implemented: true }] }),
     ]);
-    res.json({ items: items.map(feedbackView), newCount });
+    res.json({ items: items.map(feedbackView), newCount, implementedCount, ...pageInfo(total, paging) });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }

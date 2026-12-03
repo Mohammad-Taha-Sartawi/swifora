@@ -6,6 +6,7 @@ const Notification = require('../models/Notification');
 const BroadcastMessage = require('../models/BroadcastMessage');
 const { sendPushToUsers } = require('../services/pushNotifications');
 const { visibleUnreadCounts } = require('../services/notificationWindow');
+const { pageRequest, pageInfo } = require('../services/listPage');
 
 // Broadcast messages stay pinned in the apps' notifications for 72 hours.
 const BROADCAST_PIN_MS = 72 * 60 * 60 * 1000;
@@ -112,23 +113,30 @@ router.get('/archive/:target', async (req, res) => {
     }
 
     const since = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
-    const messages = await BroadcastMessage.find({
+    const filter = {
       target,
       sentAt: { $gte: since },
-    })
-      .sort({ sentAt: -1 })
-      .limit(500)
-      .lean();
+    };
+    const paging = pageRequest(req.query);
+    const [messages, total] = await Promise.all([
+      BroadcastMessage.find(filter)
+        .sort({ sentAt: -1, _id: -1 })
+        .skip(paging.skip)
+        .limit(paging.pageSize)
+        .lean(),
+      BroadcastMessage.countDocuments(filter),
+    ]);
 
-    res.json(
-      messages.map((message) => ({
+    res.json({
+      messages: messages.map((message) => ({
         _id: message._id.toString(),
         title: message.title,
         body: message.body,
         recipientCount: message.recipientCount || 0,
         sentAt: message.sentAt,
       })),
-    );
+      ...pageInfo(total, paging),
+    });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }

@@ -34,6 +34,7 @@ const {
   isValidMobileEmail,
 } = require('../security/mobileEmail');
 const { findAccounts, accountSummary } = require('../services/accountSearch');
+const { pageRequest, pageInfo } = require('../services/listPage');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
 const {
@@ -52,16 +53,22 @@ const {
 
 router.get('/', async (req, res) => {
   try {
-    const users = await User.find({
+    const filter = {
       role: 'customer',
       deleted: { $ne: true },
-    })
-      .select('fullName publicId email phoneNumbers area governorate status createdAt deleted accountVerified')
-      .sort({ createdAt: -1 })
-      .limit(200)
-      .lean();
+    };
+    const paging = pageRequest(req.query);
+    const [users, total] = await Promise.all([
+      User.find(filter)
+        .select('fullName publicId email phoneNumbers area governorate status createdAt deleted accountVerified')
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(paging.skip)
+        .limit(paging.pageSize)
+        .lean(),
+      User.countDocuments(filter),
+    ]);
 
-    res.json(users.map((user) => {
+    res.json({ ...pageInfo(total, paging), users: users.map((user) => {
       const location = resolveRegistrationLocation(user);
       return {
         _id: user._id.toString(),
@@ -79,7 +86,7 @@ router.get('/', async (req, res) => {
         createdAt: user.createdAt,
         accountVerified: user.accountVerified === true,
       };
-    }));
+    }) });
   } catch (err) {
     sendInternalServerError(res, err);
   }
