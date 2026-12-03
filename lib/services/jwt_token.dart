@@ -26,6 +26,13 @@ class JwtToken {
     return DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000, isUtc: true);
   }
 
+  /// When the server issued [token] (its `iat`), or null.
+  static DateTime? issuedAt(String token) {
+    final iat = _payload(token)?['iat'];
+    if (iat is! num) return null;
+    return DateTime.fromMillisecondsSinceEpoch(iat.toInt() * 1000, isUtc: true);
+  }
+
   static bool isRestorable(
     String token, {
     DateTime? now,

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 
+import 'session_token.dart';
+
 class MobileSessionFailureEvent {
   final int statusCode;
   final String code;
@@ -13,7 +15,10 @@ class MobileSessionFailureEvent {
     required this._bearerToken,
   });
 
-  bool belongsTo(String token) => _bearerToken == token;
+  /// Whether the rejected request was sent with [token], or with a later
+  /// token of the same session (renewed in the background).
+  bool belongsTo(String token) =>
+      _bearerToken == token || _bearerToken == SessionToken.resolve(token);
 }
 
 class MobileSessionFailure {

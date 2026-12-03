@@ -1,14 +1,36 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'api_config.dart';
 import 'mobile_session_failure.dart';
+import 'session_token.dart';
 
 class MobileSessionInterceptor extends Interceptor {
   final MobileSessionFailure _sessionFailure;
 
   MobileSessionInterceptor({MobileSessionFailure? sessionFailure})
     : _sessionFailure = sessionFailure ?? MobileSessionFailure.instance;
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    final header = options.headers['Authorization'];
+    if (header is String && header.startsWith('Bearer ')) {
+      final token = header.substring('Bearer '.length);
+      // A screen opened before the session was renewed still holds the
+      // earlier token: send the current one.
+      final current = SessionToken.resolve(token);
+      if (current != token) {
+        options.headers['Authorization'] = 'Bearer $current';
+      }
+      if (SessionToken.isSession(token) &&
+          options.extra[SessionToken.skipRenewalKey] != true) {
+        unawaited(SessionToken.renewIfDue());
+      }
+    }
+    handler.next(options);
+  }
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {

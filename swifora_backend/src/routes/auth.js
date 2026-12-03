@@ -624,6 +624,30 @@ router.post(
   },
 );
 
+// A fresh 7-day session for the signed-in user (owner decision, 2026-12):
+// the app asks for one in the background about once a day while it is
+// used, so a driver or customer who opens the app is never signed out
+// mid-delivery; one not opened for 7 days is. Signing out, a password
+// change or a suspension still end every session at once: the new token
+// carries the same session version, checked on every request.
+router.post(
+  '/renew',
+  auth,
+  requireRole('customer', 'provider'),
+  (req, res) => {
+    let session;
+    try {
+      session = issueMobileSession(req.authUser);
+    } catch (_err) {
+      return res.status(401).json({
+        error: 'Invalid session',
+        code: 'SESSION_INVALID',
+      });
+    }
+    return res.json({ token: session.token });
+  },
+);
+
 router.get(
   '/me',
   auth,
