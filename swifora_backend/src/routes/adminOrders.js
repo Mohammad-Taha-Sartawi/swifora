@@ -14,7 +14,8 @@ const lifecycle = require('../services/orderLifecycle');
 const { returnsOfOrder } = require('../services/deliveryReturns');
 const orderChat = require('../services/orderChat');
 const { recordActivity } = require('../services/accountActivity');
-const { escapeRegex } = require('../services/accountSearch');
+const { orderSearchFilter } = require('../services/orderSearch');
+const { pageRequest, pageInfo } = require('../services/listPage');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const { createUserNotification } = require('../services/mobileNotifications');
 const { notifyOrderCompleted } = require('../services/deliveryCompletion');
@@ -66,24 +67,24 @@ router.get('/', async (req, res) => {
       filter.area = area;
     }
 
-    if (q) {
-      if (mongoose.isValidObjectId(q)) {
-        filter._id = q;
-      } else {
-        // The text is matched literally: "(a+)+$" or "(" must not become a
-        // slow or broken regular expression in the database.
-        filter.description = { $regex: escapeRegex(q), $options: 'i' };
-      }
-    }
+    // Full or short order number, the customer's or driver's ID, a phone
+    // number or text in the description (services/orderSearch.js).
+    const search = await orderSearchFilter(q);
+    if (search) Object.assign(filter, search);
 
-    const orders = await Order.find(filter)
-      .populate('customerId', 'fullName publicId accountVerified')
-      .populate('providerId', 'fullName publicId accountVerified')
-      .sort({ createdAt: -1 })
-      .limit(200)
-      .lean();
+    const paging = pageRequest(req.query);
+    const [orders, total] = await Promise.all([
+      Order.find(filter)
+        .populate('customerId', 'fullName publicId accountVerified')
+        .populate('providerId', 'fullName publicId accountVerified')
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(paging.skip)
+        .limit(paging.pageSize)
+        .lean(),
+      Order.countDocuments(filter),
+    ]);
 
-    res.json(orders);
+    res.json({ orders, ...pageInfo(total, paging) });
   } catch (err) {
     sendInternalServerError(res, err);
   }

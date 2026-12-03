@@ -28,8 +28,10 @@ test('dashboard uses the existing inactive card for unavailable drivers', () => 
   assert.doesNotMatch(main, /getElementById\('availableDrivers'\)/);
 
   // Clicking the inactive card loads the real driver list and filters by
-  // self-set availability rather than a stub alert.
-  assert.match(main, /adminFetch\('\/admin\/drivers'\)/);
+  // self-set availability rather than a stub alert. The list comes one
+  // page at a time, filtered by the server as the counters count.
+  assert.match(main, /adminFetch\(`\/admin\/drivers\?\$\{params\.toString\(\)\}`\)/);
+  assert.match(main, /params\.set\('availability', 'unavailable'\)/);
   assert.match(main, /isAvailable !== false/);
   assert.doesNotMatch(main, /alert\('انقر على أيقونة/);
 });
@@ -46,4 +48,7 @@ test('driver stats split active accounts by availability', () => {
   // The list endpoint exposes the deleted flag so the modal can match the
   // dashboard count (which excludes deleted drivers).
   assert.match(adminDrivers, /deleted: driver\.deleted === true/);
+  // ?availability= filters the list as the active / inactive counters count.
+  assert.match(adminDrivers, /filter\.isAvailable = false;/);
+  assert.match(adminDrivers, /filter\.isAvailable = \{ \$ne: false \};/);
 });

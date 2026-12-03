@@ -445,6 +445,7 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .search-box { display: flex; gap: 15px; align-items: center; flex-wrap: wrap; }
 .search-box input { flex: 1; min-width: 250px; padding: 14px 20px; border-radius: 14px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font-size: 16px; transition: 0.3s; outline: none; }
 .search-box input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent); }
+.search-help { margin: 10px 4px 0; font-size: 13px; line-height: 1.7; color: var(--text-muted); }
 .search-box input::placeholder { color: var(--text-faint); }
 .search-box button { padding: 14px 35px; border-radius: 14px; border: none; background: var(--primary); color: var(--on-primary); font-weight: 800; font-size: 16px; cursor: pointer; transition: 0.3s; display: flex; align-items: center; gap: 10px; }
 .search-box button:hover { background: var(--primary-hover); transform: scale(1.02); }
@@ -1096,6 +1097,47 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .dash-section .triple-metrics { display: flex; flex-wrap: wrap; gap: 12px; }
 .dash-section .triple-metrics > .metric-card { flex: 1 1 260px; min-width: 0; }
 
+/* The home "needs attention" box links to the full page. */
+.dash-section-link { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border-subtle); background: var(--surface-2); color: var(--primary-text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.dash-section-link:hover { border-color: var(--primary); }
+.dash-section-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* "تحتاج متابعة": one card per kind, with its newest items. */
+.follow-up-summary { margin: 0 0 14px; font-size: 14px; font-weight: 700; color: var(--text-muted); }
+.follow-up-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; align-items: start; }
+.follow-up-group {
+  --tone: var(--primary); --tone-text: var(--primary-text);
+  display: flex; flex-direction: column; gap: 10px; padding: 14px 16px;
+  border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--surface); box-shadow: var(--shadow-card);
+}
+.follow-up-group.tone-warning { --tone: var(--warning); --tone-text: var(--warning-text); }
+.follow-up-group.tone-danger { --tone: var(--danger); --tone-text: var(--danger-text); }
+.follow-up-group.tone-gold { --tone: var(--gold); --tone-text: var(--gold-text); }
+.follow-up-group.has-items { border-color: color-mix(in srgb, var(--tone) 45%, transparent); }
+.follow-up-head { display: flex; align-items: center; gap: 12px; }
+.follow-up-icon { width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--text-muted); }
+.follow-up-group.has-items .follow-up-icon { background: color-mix(in srgb, var(--tone) 18%, transparent); color: var(--tone-text); }
+.follow-up-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.follow-up-title strong { font-size: 15px; color: var(--text-strong); }
+.follow-up-title small { font-size: 12px; color: var(--text-muted); }
+.follow-up-count { min-width: 40px; padding: 2px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-muted); font-size: 18px; font-weight: 800; text-align: center; }
+.follow-up-group.has-items .follow-up-count { background: var(--tone); color: var(--surface); }
+.follow-up-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.follow-up-items li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--bg-sunken); }
+.follow-up-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.follow-up-item-text strong { font-size: 13.5px; color: var(--text-strong); overflow-wrap: anywhere; }
+.follow-up-item-text small { font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+.follow-up-item-time { flex-shrink: 0; font-size: 11.5px; color: var(--text-muted); }
+.follow-up-open { flex-shrink: 0; padding: 6px 12px; border-radius: 8px; border: none; background: var(--info); color: var(--on-info); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.follow-up-empty, .follow-up-more { margin: 0; font-size: 13px; color: var(--text-muted); }
+.follow-up-all { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--primary-text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.follow-up-all:hover { border-color: var(--primary); }
+.follow-up-open:focus-visible, .follow-up-all:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (max-width: 600px) {
+  .follow-up-grid { grid-template-columns: minmax(0, 1fr); }
+  .follow-up-items li { flex-wrap: wrap; }
+}
+
 /* Needs attention: one card per inbox, emphasised only when something waits. */
 .attention-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
 .attention-card {
@@ -1293,6 +1335,14 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .activity-details dt { color: var(--text-muted); }
 .activity-details dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .activity-pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 16px 0; color: var(--text-muted); font-size: 14px; }
+/* Pager under the long lists (orders, drivers, customers, invoices...). */
+.list-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; margin: 14px 0 4px; color: var(--text-muted); font-size: 14px; }
+.list-pager-info { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; font-weight: 700; color: var(--text-strong); }
+.list-pager-info small { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+.list-pager-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-strong); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.list-pager-btn:hover:not(:disabled) { background: var(--surface-3); border-color: var(--border-strong); }
+.list-pager-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.list-pager-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 @media (max-width: 600px) {
   .staff-card { padding: 14px; }
   .staff-actions .staff-btn { flex: 1 1 100%; }

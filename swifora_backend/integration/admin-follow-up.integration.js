@@ -1,0 +1,285 @@
+// The dashboard's "تحتاج متابعة" page (GET /admin/api/attention): what
+// waits for an admin's action, grouped by kind and counted as the home page
+// cards and sidebar badges count it, each kind only for an account allowed
+// to see it. A real sign-in (session cookie, CSRF token, the permission
+// check) against the real routes, on a real MongoDB (in-memory).
+const { after, before, beforeEach, test } = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = 'swifora-integration-jwt-secret-2026-12-follow-up';
+process.env.SESSION_SECRET = 'swifora-integration-session-secret-2026-12-follow-up';
+
+const bcrypt = require('bcryptjs');
+const express = require('express');
+const cookieParser = require('cookie-parser');
+const session = require('express-session');
+const mongoose = require('mongoose');
+const request = require('supertest');
+const { MongoMemoryServer } = require('mongodb-memory-server-core');
+
+const Admin = require('../src/models/Admin');
+const User = require('../src/models/User');
+const PendingProvider = require('../src/models/PendingProvider');
+const ChatMessage = require('../src/models/ChatMessage');
+const ContactRequest = require('../src/models/ContactRequest');
+const Report = require('../src/models/Report');
+const AccountDeletionRequest = require('../src/models/AccountDeletionRequest');
+const Feedback = require('../src/models/Feedback');
+const StaffActivity = require('../src/models/StaffActivity');
+const requireAdminSession = require('../src/middleware/requireAdminSession');
+const requireAdminPermission = require('../src/middleware/requireAdminPermission');
+const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
+const { adminCsrfProtection } = require('../src/security/adminCsrf');
+const { ensureAdminOwner } = require('../src/services/adminOwner');
+
+const OWNER_EMAIL = 'owner@example.test';
+const OWNER_PASSWORD = 'Cedar!River2026#Owner';
+const STAFF_PASSWORD = 'Maple!Stone2026#Staff';
+const ALL_KINDS = ['registrations', 'support', 'driver-reports', 'user-reports', 'deletion-requests', 'staff-activity', 'feedback'];
+
+let mongoServer;
+let app;
+
+before(async () => {
+  mongoServer = await MongoMemoryServer.create({
+    binary: { version: '8.2.6', downloadDir: path.join(os.tmpdir(), 'swifora-mongodb-binaries') },
+  });
+  await mongoose.connect(mongoServer.getUri('swifora_follow_up'));
+  await Promise.all([
+    Admin.createIndexes(), User.createIndexes(), PendingProvider.createIndexes(), Report.createIndexes(),
+    AccountDeletionRequest.createIndexes(), StaffActivity.createIndexes(),
+  ]);
+
+  // The dashboard as src/index.js mounts it.
+  app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'src', 'views', 'admin'));
+  app.locals.assetVersion = 'test';
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: false }));
+  app.use(cookieParser());
+  app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));
+  app.use('/admin', require('../src/routes/adminAuth'));
+  const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
+  app.use('/admin/drivers', ...gate, require('../src/routes/adminDrivers'));
+  app.use('/admin/api', ...gate, require('../src/routes/adminApi'));
+  app.use('/admin/staff', ...gate, require('../src/routes/adminStaff'));
+  app.get('/admin', ...gate, (req, res) => {
+    res.render('index', {
+      page: 'dashboard',
+      adminTimeFormat: '12h',
+      adminAccount: {
+        fullName: req.adminUser.fullName,
+        isOwner: req.adminUser.isOwner === true,
+        permissions: req.adminUser.permissions,
+        mustChangePassword: req.adminUser.mustChangePassword === true,
+      },
+    });
+  });
+});
+
+after(async () => {
+  if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+  if (mongoServer) await mongoServer.stop();
+});
+
+beforeEach(async () => {
+  await Promise.all([
+    Admin.collection.deleteMany({}), User.collection.deleteMany({}), PendingProvider.collection.deleteMany({}),
+    ChatMessage.collection.deleteMany({}), ContactRequest.collection.deleteMany({}), Report.collection.deleteMany({}),
+    AccountDeletionRequest.collection.deleteMany({}), Feedback.collection.deleteMany({}),
+    StaffActivity.collection.deleteMany({}),
+  ]);
+});
+
+// ------------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------------
+async function seedOwner() {
+  await Admin.create({ fullName: 'صاحب المنصة', email: OWNER_EMAIL, password: await bcrypt.hash(OWNER_PASSWORD, 4) });
+  assert.equal(await ensureAdminOwner({ env: {} }), OWNER_EMAIL);
+}
+
+async function browser(email, password) {
+  const agent = request.agent(app);
+  const login = await agent.get('/admin/login').expect(200);
+  const csrf = login.text.match(/name="_csrf" value="([^"]+)"/)[1];
+  const res = await agent.post('/admin/login').type('form').send({ identifier: email, password, _csrf: csrf });
+  assert.equal(res.status, 302, res.text);
+  const page = await agent.get('/admin').expect(200);
+  const token = page.text.match(/<meta name="csrf-token" content="([^"]+)">/)[1];
+  const call = (method, url, body) => {
+    let req = agent[method](url).set('Accept', 'application/json').set('x-csrf-token', token);
+    if (body !== undefined) req = req.send(body);
+    return req;
+  };
+  return {
+    html: page.text,
+    get: (url) => call('get', url),
+    post: (url, body = {}) => call('post', url, body),
+  };
+}
+
+let staffCount = 0;
+async function staffWith(owner, permissions) {
+  staffCount += 1;
+  const email = `staff${staffCount}@example.test`;
+  const created = await owner.post('/admin/staff', { fullName: `موظف ${staffCount}`, email, permissions });
+  assert.equal(created.body.success, true, created.text);
+  const temporary = created.body.temporaryPassword;
+  const first = await browser(email, temporary);
+  const changed = await first.post('/admin/reset-password', {
+    currentPassword: temporary, newPassword: STAFF_PASSWORD, confirmPassword: STAFF_PASSWORD,
+  });
+  assert.equal(changed.body.success, true, changed.text);
+  return browser(email, STAFF_PASSWORD);
+}
+
+const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60000);
+
+/** Something waiting in every section, and things that no longer wait. */
+async function seedWaitingItems() {
+  const [customer, driver] = await User.insertMany([
+    { fullName: 'زبون المتابعة', email: 'c@example.test', password: 'x', role: 'customer', status: 'active', publicId: '61001' },
+    { fullName: 'سائق المتابعة', email: 'd@example.test', password: 'x', role: 'provider', status: 'active', publicId: '62001' },
+  ]);
+
+  await PendingProvider.insertMany([
+    { fullName: 'سائق جديد 1', email: 'p1@example.test', phone: '0599000001', password: 'x', area: 'البيرة', createdAt: minutesAgo(30) },
+    { fullName: 'سائق جديد 2', email: 'p2@example.test', phone: '0599000002', password: 'x', createdAt: minutesAgo(5) },
+  ]);
+
+  await ChatMessage.insertMany([
+    { userId: customer._id, sender: 'user', text: 'مرحبا', read: false, createdAt: minutesAgo(9) },
+    { userId: customer._id, sender: 'user', text: 'هل من رد؟', read: false, createdAt: minutesAgo(8) },
+    { userId: customer._id, sender: 'admin', text: 'أهلاً', read: false, createdAt: minutesAgo(7) },
+    { userId: driver._id, sender: 'user', text: 'قرأها المدير', read: true, createdAt: minutesAgo(6) },
+    // Resolved conversations are in the archive, not waiting.
+    { userId: driver._id, sender: 'user', text: 'محلولة', read: false, resolvedAt: minutesAgo(1), createdAt: minutesAgo(4) },
+  ]);
+  await ContactRequest.insertMany([
+    { name: 'زائر جديد', text: 'سؤال من زائر', read: false, createdAt: minutesAgo(3), lastMessageAt: minutesAgo(3) },
+    { name: 'زائر مقروء', text: 'قديم', read: true },
+    { name: 'زائر محلول', text: 'انتهى', read: false, resolved: true },
+  ]);
+
+  const report = (n, reportType, status) => ({
+    reportId: `R-${n}`, reportType, reporter: 'مبلّغ', reportedPublicId: reportType === 'driver' ? '62001' : '61001',
+    category: 'سلوك', content: `بلاغ رقم ${n}`, status,
+  });
+  await Report.insertMany([
+    report(1, 'driver', 'in-review'), report(2, 'driver', 'in-progress'), report(3, 'driver', 'resolved'),
+    report(4, 'user', 'in-review'), report(5, 'user', 'rejected'),
+  ]);
+
+  await AccountDeletionRequest.insertMany([
+    { userId: customer._id, role: 'customer', fullName: customer.fullName, publicId: '61001', status: 'pending' },
+    { userId: driver._id, role: 'provider', fullName: driver.fullName, publicId: '62001', status: 'cancelled' },
+  ]);
+
+  await Feedback.insertMany([
+    { userId: customer._id, role: 'customer', fullName: customer.fullName, category: 'suggestion', message: 'فكرة جديدة', status: 'new' },
+    { userId: driver._id, role: 'provider', fullName: driver.fullName, category: 'improvement', message: 'تحسين', status: 'new' },
+    { userId: driver._id, role: 'provider', fullName: driver.fullName, category: 'feedback', message: 'قديمة', status: 'read' },
+  ]);
+
+  await StaffActivity.insertMany([
+    { actorName: 'موظف سابق', actorIsOwner: false, action: 'تجميد أو تفعيل سائق', at: minutesAgo(2) },
+    { actorName: 'صاحب المنصة', actorIsOwner: true, action: 'فتح لوحة التحكم', at: minutesAgo(2) },
+  ]);
+  return { customer, driver };
+}
+
+const groupsOf = (body) => Object.fromEntries(body.groups.map((group) => [group.key, group]));
+
+// ------------------------------------------------------------------
+// Tests
+// ------------------------------------------------------------------
+test('the owner sees every kind, counted as the home page cards count it', async () => {
+  await seedOwner();
+  const { customer } = await seedWaitingItems();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+
+  const res = await owner.get('/admin/api/attention').expect(200);
+  assert.equal(res.headers['cache-control'], 'no-store');
+  assert.deepEqual(res.body.groups.map((group) => group.key), ALL_KINDS, 'in the home page order');
+  const groups = groupsOf(res.body);
+  assert.equal(groups.registrations.count, 2);
+  assert.equal(groups.support.count, 3, 'two unread messages and one unread guest request');
+  assert.equal(groups['driver-reports'].count, 2);
+  assert.equal(groups['user-reports'].count, 1);
+  assert.equal(groups['deletion-requests'].count, 1);
+  assert.equal(groups['staff-activity'].count, 1, 'the staff, not the owner');
+  assert.equal(groups.feedback.count, 2);
+  assert.equal(res.body.total, 12);
+
+  // The same numbers as the badges' own sources.
+  const stats = (await owner.get('/admin/api/stats').expect(200)).body;
+  assert.equal(groups['driver-reports'].count, stats.driverReportsPending);
+  assert.equal(groups['user-reports'].count, stats.userReportsPending);
+  assert.equal(groups['deletion-requests'].count, stats.deletionRequestsPending);
+  assert.equal(groups.feedback.count, stats.feedbackNew);
+  const pending = (await owner.get('/admin/drivers/pending').expect(200)).body;
+  assert.equal(groups.registrations.count, pending.length);
+  const unseen = (await owner.get('/admin/staff/activity/unseen').expect(200)).body;
+  assert.equal(groups['staff-activity'].count, unseen.count);
+
+  // The newest items, with what the page needs to open them.
+  assert.deepEqual(groups.registrations.items.map((item) => item.title), ['سائق جديد 2', 'سائق جديد 1']);
+  const [guest, conversation] = groups.support.items;
+  assert.equal(guest.id.startsWith('contact:'), true);
+  assert.equal(guest.title, 'زائر جديد');
+  assert.equal(conversation.id, String(customer._id));
+  assert.equal(conversation.publicId, '61001');
+  assert.equal(conversation.role, 'customer');
+  assert.match(conversation.detail, /2 رسالة غير مقروءة/);
+  assert.deepEqual(groups['driver-reports'].items.map((item) => item.id).sort(), ['R-1', 'R-2']);
+  assert.equal(groups['deletion-requests'].items[0].title, customer.fullName);
+  assert.equal(groups.feedback.items.length, 2);
+
+  // After the owner reviews the activity log, it no longer waits.
+  await owner.post('/admin/staff/activity/seen').expect(200);
+  const later = groupsOf((await owner.get('/admin/api/attention').expect(200)).body);
+  assert.equal(later['staff-activity'].count, 0);
+});
+
+test('a staff account gets only the kinds it may see; nothing else is counted', async () => {
+  await seedOwner();
+  await seedWaitingItems();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+
+  const reports = await staffWith(owner, ['reports.view']);
+  const body = (await reports.get('/admin/api/attention').expect(200)).body;
+  assert.deepEqual(body.groups.map((group) => group.key), ['driver-reports', 'user-reports']);
+  assert.equal(body.total, 3);
+  const text = JSON.stringify(body);
+  for (const hidden of ['سائق جديد', 'زائر جديد', 'فكرة جديدة', 'موظف سابق', 'registrations', 'support', 'feedback', 'staff-activity', 'deletion-requests']) {
+    assert.equal(text.includes(hidden), false, hidden);
+  }
+
+  const inbox = await staffWith(owner, ['chat.view', 'feedback.view', 'deletionRequests.view', 'registrations.view']);
+  const inboxBody = (await inbox.get('/admin/api/attention').expect(200)).body;
+  assert.deepEqual(inboxBody.groups.map((group) => group.key), ['registrations', 'support', 'deletion-requests', 'feedback']);
+  assert.equal(inboxBody.total, 2 + 3 + 1 + 2);
+
+  // No section with waiting items: an empty page, no counts at all.
+  const drivers = await staffWith(owner, ['drivers.view']);
+  assert.deepEqual((await drivers.get('/admin/api/attention').expect(200)).body, { groups: [], total: 0 });
+});
+
+test('the page is in the menu and the home box links to it; signed out, nothing is told', async () => {
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  assert.match(owner.html, /<li data-page="follow-up"><span><i class="fas fa-list-check"><\/i> تحتاج متابعة<\/span><\/li>/);
+  assert.match(owner.html, /id="page-follow-up" class="page-section"/);
+  assert.match(owner.html, /<h1>تحتاج متابعة <small>/);
+  assert.match(owner.html, /aria-labelledby="dashAttentionTitle"[\s\S]*?class="dash-section-link" data-goto-page="follow-up"/);
+  assert.match(owner.html, /class="quick-link" data-goto-page="follow-up"/);
+
+  const res = await request(app).get('/admin/api/attention').set('Accept', 'application/json');
+  assert.ok([401, 302, 403].includes(res.status), String(res.status));
+  assert.equal(JSON.stringify(res.body || {}).includes('groups'), false);
+});

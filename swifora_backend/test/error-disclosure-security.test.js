@@ -272,7 +272,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
       // +2: driver display settings (commission card) get/put.
       // +2: privacy policy / terms of use get/put.
       // +1: the admin's own time format (12/24-hour).
-      { error: 10, failure: 0 },
+      // +1: the "تحتاج متابعة" page (what waits for an admin's action).
+      { error: 11, failure: 0 },
     ],
     [
       'src/routes/adminAreas.js',
@@ -364,11 +365,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
     failureTotal += failureCalls.length;
   }
 
-  assert.equal(errorTotal, 29);
+  // +1 error: the "تحتاج متابعة" page (adminApi.js).
+  assert.equal(errorTotal, 30);
   assert.equal(failureTotal, 35);
   assert.equal(
     errorTotal + failureTotal,
-    64,
+    65,
   );
 });
 

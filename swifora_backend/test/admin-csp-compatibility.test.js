@@ -146,10 +146,12 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // the account status; the old (unreachable) driver edit modal is gone.
   // Driver and customer cards open the account statement; driver cards
   // also list the driver's invoices. Orders the customer did not confirm
-  // can be completed from the orders list.
+  // can be completed from the orders list. +1: the pager (previous/next)
+  // under the long lists. +2: the "تحتاج متابعة" page opens an item and
+  // the full list of each kind.
   assert.equal(
     clickActions.length,
-    90,
+    93,
   );
 
   assert.equal(
@@ -205,14 +207,16 @@ test('delegated admin actions require the admin session capability', () => {
   // Freeze/activate is one generated button per account (accountStatusButton).
   // +3: account statement (driver, customer) and driver invoices.
   // +1: complete an order the customer did not confirm.
+  // +1: the pager button (previous/next) under the long lists.
+  // +2: "تحتاج متابعة": open an item, open the full list of a kind.
   assert.equal(
     generatedActions.length,
-    58,
+    61,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    58,
+    61,
   );
 
   const generatedActionLines = browserSource

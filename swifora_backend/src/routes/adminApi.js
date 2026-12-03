@@ -12,6 +12,7 @@ const mongoose = require('mongoose');
 const LegalDocument = require('../models/LegalDocument');
 const { DEFAULT_LEGAL_TEXT } = require('../services/legalDefaults');
 const { adminCan } = require('../services/adminPermissions');
+const { attentionSummary } = require('../services/adminAttention');
 
 const { LEGAL_DOCUMENT_KEYS, LEGAL_DOCUMENT_MAX_LENGTH } = LegalDocument;
 const {
@@ -210,6 +211,19 @@ router.get('/stats', async (req, res) => {
       ...(can('deletionRequests.view') ? { deletionRequestsPending } : {}),
       ...(can('feedback.view') ? { feedbackNew } : {}),
     });
+  } catch (err) {
+    sendInternalServerError(res, err);
+  }
+});
+
+// The "تحتاج متابعة" page: what waits for an admin's action, grouped by
+// kind, each counted as its sidebar badge counts and only for an account
+// allowed to see it (services/adminAttention.js).
+router.get('/attention', async (req, res) => {
+  try {
+    const summary = await attentionSummary(req.adminUser);
+    res.set('Cache-Control', 'no-store');
+    res.json(summary);
   } catch (err) {
     sendInternalServerError(res, err);
   }

@@ -1,0 +1,231 @@
+// What waits for an admin's action: the dashboard's "تحتاج متابعة" page
+// (GET /admin/api/attention) and the "يحتاج إلى متابعة" box on the home
+// page. Each kind counts exactly what its sidebar badge counts:
+//
+//   registrations     drivers' sign-ups not approved or rejected yet
+//                     (the "طلبات التسجيل" list, /admin/drivers/pending)
+//   support           support messages not read yet: unread messages of
+//                     open conversations, and unread guest requests
+//                     (the support inbox, /api/chat/admin/conversations)
+//   driver-reports    reports about drivers still in review or in progress
+//   user-reports      reports about customers, the same (/admin/api/stats)
+//   deletion-requests account deletion requests waiting for a decision
+//   staff-activity    the owner only: staff activity not reviewed yet
+//                     (/admin/staff/activity/unseen)
+//   feedback          suggestions not read yet
+//
+// A kind is counted only for an account allowed to see it, so the answer
+// never tells anyone how many items wait in a section they may not open.
+const PendingProvider = require('../models/PendingProvider');
+const ChatMessage = require('../models/ChatMessage');
+const ContactRequest = require('../models/ContactRequest');
+const User = require('../models/User');
+const Report = require('../models/Report');
+const AccountDeletionRequest = require('../models/AccountDeletionRequest');
+const Feedback = require('../models/Feedback');
+const StaffActivity = require('../models/StaffActivity');
+const Admin = require('../models/Admin');
+const { adminCan } = require('./adminPermissions');
+
+// The newest items shown under each kind; the full list is on its page.
+const ITEMS_PER_GROUP = 5;
+const PREVIEW_LENGTH = 80;
+const OPEN_REPORT_STATUSES = Object.freeze(['in-review', 'in-progress']);
+
+/** Staff activity the owner has not reviewed yet (since [seenAt]). */
+function unseenStaffActivityFilter(seenAt) {
+  const filter = { actorIsOwner: { $ne: true } };
+  if (seenAt) filter.at = { $gt: seenAt };
+  return filter;
+}
+
+function preview(text) {
+  const value = String(text || '').replace(/\s+/g, ' ').trim();
+  return value.length > PREVIEW_LENGTH ? `${value.slice(0, PREVIEW_LENGTH)}…` : value;
+}
+
+const roleLabel = (role) => (role === 'provider' ? 'سائق' : role === 'customer' ? 'زبون' : 'زائر');
+
+async function registrations() {
+  const [count, items] = await Promise.all([
+    PendingProvider.countDocuments({}),
+    PendingProvider.find({}).sort({ createdAt: -1 }).limit(ITEMS_PER_GROUP)
+      .select('fullName governorate area createdAt').lean(),
+  ]);
+  return {
+    count,
+    items: items.map((item) => ({
+      id: String(item._id),
+      title: item.fullName || '',
+      detail: [item.governorate, item.area].filter(Boolean).join(' - '),
+      at: item.createdAt || null,
+    })),
+  };
+}
+
+async function support() {
+  const unreadFilter = { resolvedAt: null, sender: 'user', read: false };
+  const guestFilter = { resolved: false, read: { $ne: true } };
+  const [messages, guests, conversations, guestItems] = await Promise.all([
+    ChatMessage.countDocuments(unreadFilter),
+    ContactRequest.countDocuments(guestFilter),
+    ChatMessage.aggregate([
+      { $match: unreadFilter },
+      { $sort: { createdAt: -1 } },
+      {
+        $group: {
+          _id: '$userId',
+          unread: { $sum: 1 },
+          lastText: { $first: '$text' },
+          lastTime: { $first: '$createdAt' },
+        },
+      },
+      { $sort: { lastTime: -1 } },
+      { $limit: ITEMS_PER_GROUP },
+    ]),
+    ContactRequest.find(guestFilter).sort({ lastMessageAt: -1, createdAt: -1 }).limit(ITEMS_PER_GROUP)
+      .select('name text messages lastMessageAt createdAt').lean(),
+  ]);
+  const people = await User.find({ _id: { $in: conversations.map((c) => c._id) } })
+    .select('fullName publicId role').lean();
+  const byId = new Map(people.map((user) => [String(user._id), user]));
+  const items = [
+    ...conversations.map((conversation) => {
+      const user = byId.get(String(conversation._id));
+      return {
+        id: String(conversation._id),
+        title: user?.fullName || 'حساب غير معروف',
+        publicId: user?.publicId || '',
+        role: user?.role || '',
+        detail: `${roleLabel(user?.role)} · ${conversation.unread} رسالة غير مقروءة: ${preview(conversation.lastText)}`,
+        at: conversation.lastTime,
+      };
+    }),
+    ...guestItems.map((contact) => {
+      const last = (contact.messages || [])[(contact.messages || []).length - 1];
+      return {
+        id: `contact:${contact._id}`,
+        title: contact.name || 'زائر',
+        publicId: '',
+        role: 'guest',
+        detail: `زائر · ${preview(last ? last.text : contact.text)}`,
+        at: contact.lastMessageAt || last?.createdAt || contact.createdAt,
+      };
+    }),
+  ]
+    .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+    .slice(0, ITEMS_PER_GROUP);
+  return { count: messages + guests, items };
+}
+
+function reports(reportType) {
+  return async () => {
+    const filter = { reportType, status: { $in: OPEN_REPORT_STATUSES } };
+    const [count, items] = await Promise.all([
+      Report.countDocuments(filter),
+      Report.find(filter).sort({ createdAt: -1 }).limit(ITEMS_PER_GROUP)
+        .select('reportId reporter reportedPublicId category content createdAt').lean(),
+    ]);
+    return {
+      count,
+      items: items.map((report) => ({
+        id: String(report.reportId),
+        title: `${report.category || 'بلاغ'} — ID ${report.reportedPublicId || ''}`,
+        detail: `من ${report.reporter || ''}: ${preview(report.content)}`,
+        at: report.createdAt || null,
+      })),
+    };
+  };
+}
+
+async function deletionRequests() {
+  const filter = { status: 'pending' };
+  const [count, items] = await Promise.all([
+    AccountDeletionRequest.countDocuments(filter),
+    AccountDeletionRequest.find(filter).sort({ requestedAt: -1 }).limit(ITEMS_PER_GROUP)
+      .select('fullName role publicId requestedAt').lean(),
+  ]);
+  return {
+    count,
+    items: items.map((request) => ({
+      id: String(request._id),
+      title: request.fullName || '',
+      detail: `${roleLabel(request.role)}${request.publicId ? ` · ID ${request.publicId}` : ''}`,
+      at: request.requestedAt || null,
+    })),
+  };
+}
+
+async function staffActivity(adminUser) {
+  const owner = await Admin.findById(adminUser.id).select('staffActivitySeenAt').lean();
+  const filter = unseenStaffActivityFilter(owner?.staffActivitySeenAt || null);
+  const [count, items] = await Promise.all([
+    StaffActivity.countDocuments(filter),
+    StaffActivity.find(filter).sort({ at: -1, _id: -1 }).limit(ITEMS_PER_GROUP)
+      .select('actorName action target at denied success').lean(),
+  ]);
+  return {
+    count,
+    items: items.map((entry) => ({
+      id: String(entry._id),
+      title: entry.actorName || '',
+      detail: [entry.action, entry.target?.label].filter(Boolean).join(': '),
+      at: entry.at || null,
+    })),
+  };
+}
+
+const FEEDBACK_CATEGORY_LABELS = Object.freeze({ suggestion: 'اقتراح', improvement: 'تحسين', feedback: 'ملاحظة' });
+
+async function feedback() {
+  const filter = { status: 'new' };
+  const [count, items] = await Promise.all([
+    Feedback.countDocuments(filter),
+    Feedback.find(filter).sort({ createdAt: -1 }).limit(ITEMS_PER_GROUP)
+      .select('fullName role category message createdAt').lean(),
+  ]);
+  return {
+    count,
+    items: items.map((item) => ({
+      id: String(item._id),
+      title: item.fullName || '',
+      detail: `${roleLabel(item.role)} · ${FEEDBACK_CATEGORY_LABELS[item.category] || ''}: ${preview(item.message)}`,
+      at: item.createdAt || null,
+    })),
+  };
+}
+
+// The kinds in the order of the home page cards, with the permission that
+// opens each one's page.
+const ATTENTION_GROUPS = Object.freeze([
+  { key: 'registrations', permission: 'registrations.view', load: registrations },
+  { key: 'support', permission: 'chat.view', load: support },
+  { key: 'driver-reports', permission: 'reports.view', load: reports('driver') },
+  { key: 'user-reports', permission: 'reports.view', load: reports('user') },
+  { key: 'deletion-requests', permission: 'deletionRequests.view', load: deletionRequests },
+  { key: 'staff-activity', permission: 'owner', load: staffActivity },
+  { key: 'feedback', permission: 'feedback.view', load: feedback },
+].map((group) => Object.freeze(group)));
+
+/**
+ * { groups: [{ key, count, items }], total } for [adminUser]: only the
+ * kinds this account may see are counted (the others are not even read).
+ */
+async function attentionSummary(adminUser) {
+  const allowed = ATTENTION_GROUPS.filter((group) => adminCan(adminUser, group.permission));
+  const groups = await Promise.all(allowed.map(async (group) => {
+    const { count, items } = await group.load(adminUser);
+    return { key: group.key, count, items };
+  }));
+  return {
+    groups,
+    total: groups.reduce((sum, group) => sum + group.count, 0),
+  };
+}
+
+module.exports = {
+  ATTENTION_GROUPS,
+  ITEMS_PER_GROUP,
+  attentionSummary,
+  unseenStaffActivityFilter,
+};

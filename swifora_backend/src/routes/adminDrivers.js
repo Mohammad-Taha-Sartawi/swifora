@@ -23,6 +23,7 @@ const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const router = express.Router();
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
+const { pageRequest, pageInfo } = require('../services/listPage');
 const { adminCan } = require('../services/adminPermissions');
 rejectInvalidObjectIdParams(router, ['id']);
 const bcrypt = require('bcryptjs');
@@ -202,16 +203,35 @@ router.get('/:id/reports', async (req, res) => {
 
 router.get('/', async (req, res) => {
   try {
-    const drivers = await User.find({
+    const filter = {
       role: 'provider',
       deleted: { $ne: true },
-    })
-      .select('fullName publicId email phoneNumbers area governorate status isAvailable serviceTypes licenseType licenseNotAvailable blockedUntil offerCooldownUntil createdAt deleted accountVerified')
-      .sort({ createdAt: -1 })
-      .limit(200)
-      .lean();
+    };
+    // The home page counters of active / inactive drivers open this list
+    // filtered as they count (adminApi.js /stats): active accounts that keep
+    // receiving orders, or that switched themselves unavailable.
+    const availability = String(
+      (Array.isArray(req.query.availability) ? req.query.availability[0] : req.query.availability) || '',
+    );
+    if (availability === 'available') {
+      filter.status = 'active';
+      filter.isAvailable = { $ne: false };
+    } else if (availability === 'unavailable') {
+      filter.status = 'active';
+      filter.isAvailable = false;
+    }
+    const paging = pageRequest(req.query);
+    const [drivers, total] = await Promise.all([
+      User.find(filter)
+        .select('fullName publicId email phoneNumbers area governorate status isAvailable serviceTypes licenseType licenseNotAvailable blockedUntil offerCooldownUntil createdAt deleted accountVerified')
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(paging.skip)
+        .limit(paging.pageSize)
+        .lean(),
+      User.countDocuments(filter),
+    ]);
 
-    res.json(drivers.map((driver) => {
+    res.json({ ...pageInfo(total, paging), drivers: drivers.map((driver) => {
       const location = resolveRegistrationLocation(driver);
       return {
         _id: driver._id.toString(),
@@ -236,7 +256,7 @@ router.get('/', async (req, res) => {
         deleted: driver.deleted === true,
         accountVerified: driver.accountVerified === true,
       };
-    }));
+    }) });
   } catch (err) {
     sendInternalServerError(res, err);
   }

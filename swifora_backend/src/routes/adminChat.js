@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const ChatMessage = require('../models/ChatMessage');
 const User = require('../models/User');
 const { sendPushToUser, supportReplyPush } = require('../services/pushNotifications');
+const { pageRequest, pageInfo } = require('../services/listPage');
 
 const router = express.Router();
 
@@ -40,11 +41,18 @@ async function findTarget(type, id) {
   ).lean();
 }
 
-async function loadMessages(userId) {
-  return ChatMessage.find({ userId, resolvedAt: null })
-    .sort({ createdAt: 1 })
-    .limit(200)
-    .lean();
+// Page 1 holds the newest messages, page 2 the ones before them...; each
+// page reads oldest first, like a chat.
+async function loadMessages(userId, paging) {
+  const [newestFirst, total] = await Promise.all([
+    ChatMessage.find({ userId, resolvedAt: null })
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(paging.skip)
+      .limit(paging.pageSize)
+      .lean(),
+    ChatMessage.countDocuments({ userId, resolvedAt: null }),
+  ]);
+  return { messages: newestFirst.reverse(), total };
 }
 
 router.get('/messages/:type/:id', async (req, res) => {
@@ -61,12 +69,14 @@ router.get('/messages/:type/:id', async (req, res) => {
       return res.status(404).json({ error: 'الطرف غير موجود' });
     }
 
-    const messages = await loadMessages(target._id);
+    const paging = pageRequest(req.query);
+    const { messages, total } = await loadMessages(target._id, paging);
 
     return res.json({
       messages: messages.map(formatMessage),
       name: target.fullName || target.name || '',
       type,
+      ...pageInfo(total, paging),
     });
   } catch (err) {
     return sendInternalServerError(res, err);
@@ -122,12 +132,15 @@ router.post('/send/:type/:id', async (req, res) => {
 
     sendPushToUser(target._id, supportReplyPush(text)).catch(() => {});
 
-    const messages = await loadMessages(target._id);
+    // After sending, the conversation shows its newest page again.
+    const paging = pageRequest({});
+    const { messages, total } = await loadMessages(target._id, paging);
 
     return res.json({
       success: true,
       name: target.fullName || target.name || '',
       messages: messages.map(formatMessage),
+      ...pageInfo(total, paging),
     });
   } catch (err) {
     return sendInternalServerError(res, err);

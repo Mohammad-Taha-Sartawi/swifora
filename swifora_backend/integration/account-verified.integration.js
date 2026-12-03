@@ -109,7 +109,7 @@ test('an admin verifies a driver; the driver\'s app gets the badge and the servi
   assert.equal(account1.accountVerified, true);
   assert.deepEqual(account1.serviceTypes, ['product', 'people']);
   // The dashboard list and search show it too.
-  const list = (await request(app).get('/admin/drivers').expect(200)).body;
+  const list = (await request(app).get('/admin/drivers').expect(200)).body.drivers;
   assert.equal(list.find((d) => d._id === String(driver.id)).accountVerified, true);
   const found = (await request(app).get('/admin/drivers/search').query({ id: '80001' }).expect(200)).body;
   assert.equal(found.driver.accountVerified, true);
@@ -129,7 +129,7 @@ test('a verified customer: the badge reaches the customer and the driver', async
   assert.equal(own.accountVerified, true);
   assert.deepEqual(own.serviceTypes, [], 'customers have no service types');
   assert.equal(
-    (await request(app).get('/admin/users').expect(200)).body
+    (await request(app).get('/admin/users').expect(200)).body.users
       .find((u) => u._id === String(customer.id)).accountVerified,
     true,
   );

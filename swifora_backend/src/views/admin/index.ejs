@@ -74,6 +74,7 @@
         <div class="dash-section-head">
           <h2 id="dashAttentionTitle"><i class="fas fa-bell" aria-hidden="true"></i> يحتاج إلى متابعة</h2>
           <span class="dash-section-note" id="attentionSummary" role="status" aria-live="polite">لا شيء بانتظارك الآن</span>
+          <button type="button" class="dash-section-link" data-goto-page="follow-up"><span>عرض كل ما يحتاج متابعة</span> <i class="fas fa-arrow-left" aria-hidden="true"></i></button>
         </div>
         <div class="attention-grid">
           <button type="button" class="attention-card tone-warning" data-goto-page="pending-providers" data-attention-source="pendingBadge"><span class="attention-icon"><i class="fas fa-user-clock" aria-hidden="true"></i></span><span class="attention-text"><strong>طلبات تسجيل السائقين</strong><small>بانتظار المراجعة والقبول</small></span><span class="attention-count">0</span></button>
@@ -156,6 +157,7 @@
           <div class="quick-group">
             <h3><i class="fas fa-headset" aria-hidden="true"></i> الدعم والتواصل</h3>
             <div class="quick-links">
+              <button type="button" class="quick-link" data-goto-page="follow-up"><i class="fas fa-list-check" aria-hidden="true"></i><span>تحتاج متابعة</span></button>
               <button type="button" class="quick-link" data-goto-page="support-chat"><i class="fas fa-comments" aria-hidden="true"></i><span>محادثات الدعم</span></button>
               <button type="button" class="quick-link" data-goto-page="feedback"><i class="fas fa-lightbulb" aria-hidden="true"></i><span>الاقتراحات</span></button>
               <button type="button" class="quick-link" data-goto-page="deletion-requests"><i class="fas fa-user-slash" aria-hidden="true"></i><span>طلبات الحذف</span></button>
@@ -182,12 +184,21 @@
       </section>
     </div>
 
+    <!-- تحتاج متابعة: everything waiting for an admin's action, grouped by
+         kind (filled by main.js from /admin/api/attention; each kind only
+         for an account allowed to see it). -->
+    <div id="page-follow-up" class="page-section">
+      <div class="top-header"><h1>تحتاج متابعة <small>كل ما ينتظر إجراءً من الإدارة، مجمّعاً حسب النوع</small></h1></div>
+      <p class="follow-up-summary" id="followUpSummary" role="status" aria-live="polite">جاري التحميل...</p>
+      <div id="followUpContent" class="follow-up-grid"></div>
+    </div>
+
     <!-- الطلبات -->
     <div id="page-orders" class="page-section">
       <div class="top-header"><h1>الطلبات <small>جميع طلبات التوصيل والنقل</small></h1></div>
       <div class="search-container">
         <div class="search-box">
-          <input id="orderSearchInput" type="text" placeholder="رقم الطلب أو وصف الطلب...">
+          <input id="orderSearchInput" type="search" dir="auto" placeholder="رقم الطلب، أو ID الزبون أو السائق، أو رقم الهاتف، أو وصف الطلب" aria-label="بحث في الطلبات" aria-describedby="orderSearchHelp">
           <select id="orderStatusFilter">
             <option value="all">كل الحالات</option>
             <option value="pending">قيد الانتظار</option>
@@ -207,6 +218,7 @@
           <input id="orderAreaFilter" type="text" placeholder="المنطقة (اختياري)">
           <button id="orderSearchBtn"><i class="fas fa-search"></i> بحث</button>
         </div>
+        <p class="search-help" id="orderSearchHelp">ابحث برقم الطلب كما يظهر في القائمة (آخر 8 خانات، مثل 1a2b3c4d) أو برقمه الكامل، أو برقم الحساب (ID) للزبون أو السائق، أو برقم هاتف الطلب أو هاتف الزبون أو السائق بأي صيغة (0599123456 أو ‎+970599123456)، أو بكلمة من وصف الطلب.</p>
       </div>
       <div id="ordersContent" class="result-card"></div>
     </div>

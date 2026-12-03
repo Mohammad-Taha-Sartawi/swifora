@@ -375,6 +375,10 @@ setInterval(() => {
   if (dashboard && dashboard.classList.contains('active-page')) {
     loadDashboardStats();
   }
+  const followUp = document.getElementById('page-follow-up');
+  if (followUp && followUp.classList.contains('active-page') && !adminAccountRestricted()) {
+    loadFollowUp();
+  }
 }, 30000);
 
 // ================================================
@@ -382,6 +386,7 @@ setInterval(() => {
 // ================================================
 const pages = {
   dashboard: document.getElementById('page-dashboard'),
+  'follow-up': document.getElementById('page-follow-up'),
   orders: document.getElementById('page-orders'),
   drivers: document.getElementById('page-drivers'),
   users: document.getElementById('page-users'),
@@ -444,6 +449,9 @@ function adminCanAny(list) {
 // Any one of the listed permissions opens the page. Pages not listed
 // (home, settings with the account's own password) are open to everyone.
 const PAGE_PERMISSIONS = Object.freeze({
+  // Any section that has waiting items (as the home page "needs attention"
+  // box); the server sends only the kinds the account may see.
+  'follow-up': ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view'],
   orders: ['orders.view'],
   commissions: ['commissions.view'],
   'payment-confirmation': ['paymentCodes.generate'],
@@ -474,6 +482,31 @@ const LIST_MODAL_PERMISSIONS = Object.freeze({
   users: 'users.view',
   commissionReport: 'dashboard.money',
   payouts: 'commissions.view',
+});
+
+// "تحتاج متابعة": opening the list of a kind needs what its page needs.
+const FOLLOW_UP_PERMISSIONS = Object.freeze({
+  registrations: 'registrations.view',
+  support: 'chat.view',
+  'driver-reports': 'reports.view',
+  'user-reports': 'reports.view',
+  'deletion-requests': 'deletionRequests.view',
+  'staff-activity': 'owner',
+  feedback: 'feedback.view',
+});
+
+// The pager of each paged list needs what the list itself needs.
+const LIST_PAGER_PERMISSIONS = Object.freeze({
+  orders: 'orders.view',
+  drivers: 'drivers.view',
+  users: 'users.view',
+  driversModal: 'drivers.view',
+  invoices: 'invoices.view',
+  feedback: 'feedback.view',
+  'deletion-requests': 'deletionRequests.view',
+  'broadcast-drivers': 'broadcast.view',
+  'broadcast-users': 'broadcast.view',
+  chat: 'chat.view',
 });
 
 // The permission each button (data-admin-action) needs; a function gets
@@ -534,6 +567,9 @@ const ACTION_PERMISSIONS = Object.freeze({
   toggleAccountVerified: (kind) => (kind === 'user' ? 'users.verify' : 'drivers.verify'),
   sendBroadcast: (target) => (target === 'users' ? 'broadcast.users' : 'broadcast.drivers'),
   openListModal: (kind) => LIST_MODAL_PERMISSIONS[kind] || 'owner',
+  goToListPage: (list) => LIST_PAGER_PERMISSIONS[list] || 'owner',
+  openFollowUpList: (key) => FOLLOW_UP_PERMISSIONS[key] || 'owner',
+  openFollowUpChat: 'chat.view',
 });
 
 // Fields of the driver editor that need more than drivers.edit. They stay
@@ -1227,6 +1263,7 @@ function loadPageData(page) {
     // Pages that live in other scripts (staff.js) load on this event.
     document.dispatchEvent(new CustomEvent('admin:page-open', { detail: { page } }));
     if (page === 'dashboard') loadDashboardStats();
+    if (page === 'follow-up') loadFollowUp();
     if (page === 'orders') loadOrders();
     if (page === 'drivers') loadDriversList();
     if (page === 'users') loadUsersList();
@@ -1569,6 +1606,7 @@ const adminActionHandlers = Object.freeze({
   showAdDaily,
   freezeDriver,
   freezeUser,
+  goToListPage,
   handleResetPassword,
   manageTwoFactor,
   markPaid,
@@ -1584,6 +1622,8 @@ const adminActionHandlers = Object.freeze({
   undoResetAll,
   openEditUser,
   closeUserEdit,
+  openFollowUpChat,
+  openFollowUpList,
   openListModal,
   openOrderDetails,
   selectDriverFromList,
@@ -2718,14 +2758,15 @@ async function openChat(type, id) {
   }
 
   try {
-    const res = await adminFetch(`/admin/chat/messages/${type}/${id}`);
+    // A conversation opens on its newest messages (page 1).
+    const res = await adminFetch(`/admin/chat/messages/${type}/${id}?page=1`);
     const data = await res.json();
     if (data.error) { adminAlert(data.error); return; }
 
     currentChatName = data.name || '';
     document.getElementById('chatTitle').textContent = `محادثة مع ${data.name}`;
     document.getElementById('chatSub').textContent = `مراسلة ${data.name} (${type === 'driver' ? 'سائق' : 'مستخدم'})`;
-    renderChatMessages(data.messages, data.name);
+    renderChatMessages(data.messages, data.name, data);
     document.getElementById('chatModal').classList.add('show');
     document.getElementById('chatInput').value = '';
     document.getElementById('chatInput').focus();
@@ -2747,7 +2788,8 @@ function stopLegacyChatPolling() {
   }
 }
 
-async function refreshLegacyChat() {
+// Reloads the open conversation on [page] (default: the page on screen).
+async function refreshLegacyChat(page) {
   if (
     !currentChatTarget
     || !document.getElementById('chatModal').classList.contains('show')
@@ -2757,19 +2799,24 @@ async function refreshLegacyChat() {
 
   try {
     const res = await adminFetch(
-      `/admin/chat/messages/${currentChatTarget.type}/${currentChatTarget.id}`,
+      `/admin/chat/messages/${currentChatTarget.type}/${currentChatTarget.id}?page=${listPageToLoad('chat', page)}`,
     );
     const data = await res.json();
     if (data.error) return;
+    if (listPagePastEnd(data, data.messages || [])) {
+      await refreshLegacyChat(data.pages);
+      return;
+    }
     currentChatName = data.name || currentChatName;
-    renderChatMessages(data.messages, currentChatName);
+    renderChatMessages(data.messages, currentChatName, data);
   } catch (err) {
     console.error('Refresh chat:', err);
   }
 }
 
-function renderChatMessages(messages, name) {
+function renderChatMessages(messages, name, paging = null) {
   const container = document.getElementById('chatMessages');
+  if (paging) rememberListPage('chat', paging);
   container.innerHTML = '';
   if (!messages || messages.length === 0) {
     container.innerHTML = '<div class="chat-empty">لا توجد رسائل بعد. ابدأ المحادثة!</div>';
@@ -2782,6 +2829,14 @@ function renderChatMessages(messages, name) {
     div.innerHTML = `<div class="sender-name">${escapeHtml(senderName)}</div>${escapeHtml(msg.text)}<span class="time">${escapeHtml(msg.at ? formatDisplayDateTime(msg.at) : msg.time)}</span>`;
     container.appendChild(div);
   });
+  // Older and newer messages, above the conversation (only when it is long).
+  const pagerHtml = paging ? listPagerHtml('chat', paging, { labels: LIST_PAGER_LABELS.chat, onlyWhenSeveral: true }) : '';
+  if (pagerHtml) {
+    const pager = document.createElement('div');
+    pager.className = 'chat-pager';
+    pager.innerHTML = pagerHtml;
+    container.prepend(pager);
+  }
   container.scrollTop = container.scrollHeight;
 }
 
@@ -2800,7 +2855,8 @@ async function sendChatMessage() {
     const data = await res.json();
     if (data.success) {
       currentChatName = data.name || currentChatName;
-      renderChatMessages(data.messages, currentChatName);
+      // The answer holds the newest page, with the message just sent.
+      renderChatMessages(data.messages, currentChatName, data);
       input.value = '';
     } else {
       adminAlert(data.message);
@@ -2912,6 +2968,110 @@ async function loadDashboardStats() {
     adminAlertsReady('stats');
     console.error('Error loading stats:', err);
   }
+}
+
+// ================================================
+// "تحتاج متابعة": everything waiting for an admin's action, grouped by
+// kind as on the home page cards (same definitions, server side in
+// services/adminAttention.js). The server sends only the kinds this
+// account may see, each with its count and newest items.
+// ================================================
+const FOLLOW_UP_GROUPS = Object.freeze({
+  registrations: { title: 'طلبات تسجيل السائقين', hint: 'بانتظار المراجعة والقبول', icon: 'fa-user-clock', tone: 'warning', page: 'pending-providers' },
+  support: { title: 'محادثات الدعم', hint: 'رسائل لم تُقرأ بعد', icon: 'fa-comments', tone: 'primary', page: 'support-chat' },
+  'driver-reports': { title: 'إبلاغات السائقين', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'driver-reports', reportType: 'driver' },
+  'user-reports': { title: 'إبلاغات المستخدمين', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'user-reports', reportType: 'user' },
+  'deletion-requests': { title: 'طلبات حذف الحسابات', hint: 'راجع المستحقات قبل الموافقة', icon: 'fa-user-slash', tone: 'warning', page: 'deletion-requests' },
+  'staff-activity': { title: 'حركات الموظفين الجديدة', hint: 'لم تراجعها بعد في سجل الحركات', icon: 'fa-clock-rotate-left', tone: 'primary', page: 'staff-activity' },
+  feedback: { title: 'الاقتراحات الجديدة', hint: 'لم تُراجع بعد', icon: 'fa-lightbulb', tone: 'gold', page: 'feedback' },
+});
+
+/** The button that opens one waiting item where it can be handled. */
+function followUpItemAction(key, item) {
+  const group = FOLLOW_UP_GROUPS[key];
+  let action = '';
+  let args = [];
+  if (group.reportType) {
+    action = 'viewReportDetail';
+    args = [group.reportType, item.id];
+  } else if (key === 'support') {
+    action = 'openFollowUpChat';
+    args = [item.id, item.title || '', item.publicId || '', item.role || ''];
+  }
+  if (!action) return '';
+  const argAttributes = args.map((arg, index) => ` data-admin-arg-${index + 1}="${escapeHtml(String(arg))}"`).join('');
+  return `<button type="button" class="follow-up-open" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${escapeHtml(action)}" data-admin-arg-count="${args.length}"${argAttributes}>فتح</button>`;
+}
+
+function followUpGroupHtml(group) {
+  const config = FOLLOW_UP_GROUPS[group.key];
+  if (!config) return '';
+  const count = Math.max(0, Number(group.count) || 0);
+  const items = Array.isArray(group.items) ? group.items : [];
+  const list = items.length
+    ? `<ul class="follow-up-items">${items.map((item) => `<li>
+        <div class="follow-up-item-text"><strong>${escapeHtml(item.title || '')}</strong><small>${escapeHtml(item.detail || '')}</small></div>
+        <span class="follow-up-item-time">${escapeHtml(item.at ? formatDisplayDateTime(item.at) : '')}</span>
+        ${followUpItemAction(group.key, item)}
+      </li>`).join('')}</ul>${count > items.length ? `<p class="follow-up-more">والمزيد: ${escapeHtml(String(count - items.length))} غيرها في القائمة.</p>` : ''}`
+    : '<p class="follow-up-empty">لا شيء بانتظارك هنا الآن.</p>';
+  return `<section class="follow-up-group tone-${escapeHtml(config.tone)}${count > 0 ? ' has-items' : ''}" aria-labelledby="followUp-${escapeHtml(group.key)}">
+    <header class="follow-up-head">
+      <span class="follow-up-icon"><i class="fas ${escapeHtml(config.icon)}" aria-hidden="true"></i></span>
+      <span class="follow-up-title"><strong id="followUp-${escapeHtml(group.key)}">${escapeHtml(config.title)}</strong><small>${escapeHtml(config.hint)}</small></span>
+      <span class="follow-up-count" aria-label="العدد">${escapeHtml(String(count))}</span>
+    </header>
+    ${list}
+    <button type="button" class="follow-up-all" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openFollowUpList" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(group.key)}">عرض القائمة كاملة <i class="fas fa-arrow-left" aria-hidden="true"></i></button>
+  </section>`;
+}
+
+async function loadFollowUp() {
+  const container = document.getElementById('followUpContent');
+  const summary = document.getElementById('followUpSummary');
+  if (!container || !summary) return;
+  try {
+    const res = await adminFetch('/admin/api/attention');
+    const data = await res.json();
+    const groups = Array.isArray(data.groups) ? data.groups.filter((group) => FOLLOW_UP_GROUPS[group.key]) : [];
+    if (groups.length === 0) {
+      summary.textContent = 'لا توجد أقسام متابعة مسموحة لحسابك.';
+      container.innerHTML = '';
+      return;
+    }
+    // The kinds with something waiting first, in the home page order.
+    const ordered = [...groups.filter((g) => Number(g.count) > 0), ...groups.filter((g) => !(Number(g.count) > 0))];
+    const total = Number(data.total) || 0;
+    summary.textContent = total > 0 ? `${total} بانتظار المتابعة` : 'لا شيء بانتظارك الآن';
+    container.innerHTML = ordered.map(followUpGroupHtml).join('');
+  } catch (err) {
+    summary.textContent = 'تعذر تحميل ما يحتاج متابعة.';
+  }
+}
+
+/** Opens the full list of one kind (the suggestions page shows the new ones). */
+function openFollowUpList(key) {
+  const config = FOLLOW_UP_GROUPS[key];
+  if (!config) return;
+  if (key === 'feedback') {
+    const status = document.getElementById('feedbackStatusFilter');
+    const role = document.getElementById('feedbackRoleFilter');
+    const implemented = document.getElementById('feedbackImplementedFilter');
+    if (status) status.value = 'new';
+    if (role) role.value = '';
+    if (implemented) implemented.value = '';
+    listPageState.feedback = 1;
+  }
+  navigateTo(config.page);
+}
+
+/** Opens one support conversation in the support page. */
+function openFollowUpChat(userId, userName, userPublicId, role) {
+  navigateTo('support-chat');
+  // Waiting conversations are in the open ones, not the archive.
+  if (supportChatView !== 'open') showSupportChatView('open');
+  const label = role === 'provider' ? 'سائق' : (role === 'guest' ? 'زائر' : 'مستخدم');
+  openSupportChat(String(userId || ''), userName || '', userPublicId || '', label);
 }
 
 // ================================================
@@ -3802,7 +3962,7 @@ function feedbackDoneCheckbox(item) {
   return `<input type="checkbox" class="feedback-done-check" title="تم تنفيذ الاقتراح" aria-label="تم تنفيذ الاقتراح"${item.implemented ? ' checked' : ''} data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="toggleFeedbackImplemented" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(item.id)}" data-admin-arg-2="${item.implemented ? 'true' : 'false'}">`;
 }
 
-async function loadFeedback() {
+async function loadFeedback(page) {
   const container = document.getElementById('feedbackContent');
   if (!container) return;
   const params = new URLSearchParams();
@@ -3812,10 +3972,15 @@ async function loadFeedback() {
   if (status) params.set('status', status);
   if (role) params.set('role', role);
   if (implemented) params.set('implemented', implemented);
+  params.set('page', String(listPageToLoad('feedback', page)));
   try {
-    const res = await adminFetch(`/admin/feedback${params.toString() ? `?${params}` : ''}`);
+    const res = await adminFetch(`/admin/feedback?${params}`);
     const data = await res.json();
     const items = Array.isArray(data.items) ? data.items : [];
+    if (listPagePastEnd(data, items)) {
+      await loadFeedback(data.pages);
+      return;
+    }
     feedbackById = new Map(items.map((item) => [item.id, item]));
     if (items.length === 0) {
       container.innerHTML = '<div class="commissions-table-container"><h3>لا توجد اقتراحات</h3></div>';
@@ -3831,8 +3996,9 @@ async function loadFeedback() {
       // The whole row opens the details; the checkbox only ticks.
       return `<tr class="${classes.join(' ')}" tabindex="0" title="عرض تفاصيل الاقتراح" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openFeedbackDetail" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(item.id)}"><td class="feedback-done-cell">${feedbackDoneCheckbox(item)}</td><td><strong>${escapeHtml(item.fullName || '')}</strong><br><small>ID ${escapeHtml(item.publicId || '')}</small></td><td>${role}</td><td>${escapeHtml(FEEDBACK_CATEGORY_LABELS[item.category] || item.category || '')}</td><td class="feedback-message">${escapeHtml(short)}</td><td>${escapeHtml(formatDisplayDate(item.createdAt))}</td>${timeCell(item.createdAt)}<td>${feedbackStatusBadge(item.status)}</td></tr>`;
     }).join('');
-    const doneCount = items.filter((item) => item.implemented).length;
-    container.innerHTML = `<div class="commissions-table-container"><h3>الاقتراحات (${escapeHtml(String(Number(data.newCount) || 0))} جديد · ${escapeHtml(String(doneCount))} منفّذ)</h3><p class="feedback-hint">اضغط على أي اقتراح لعرض تفاصيله، وعلّم مربع «تم التنفيذ» عند اكتمال تنفيذه.</p><table class="commissions-table"><thead><tr><th>تم التنفيذ</th><th>المرسل</th><th>النوع</th><th>التصنيف</th><th>النص</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    // Carried out among all the suggestions this filter matches (every page).
+    const doneCount = Number(data.implementedCount) || 0;
+    container.innerHTML = `<div class="commissions-table-container"><h3>الاقتراحات (${escapeHtml(String(Number(data.newCount) || 0))} جديد · ${escapeHtml(String(doneCount))} منفّذ)</h3><p class="feedback-hint">اضغط على أي اقتراح لعرض تفاصيله، وعلّم مربع «تم التنفيذ» عند اكتمال تنفيذه.</p><table class="commissions-table"><thead><tr><th>تم التنفيذ</th><th>المرسل</th><th>النوع</th><th>التصنيف</th><th>النص</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('feedback', data)}</div>`;
   } catch (err) { console.error('Error loading feedback:', err); }
 }
 
@@ -3907,20 +4073,25 @@ async function markAllFeedbackRead() {
   loadDashboardStats();
 }
 
-document.getElementById('feedbackStatusFilter')?.addEventListener('change', loadFeedback);
-document.getElementById('feedbackRoleFilter')?.addEventListener('change', loadFeedback);
-document.getElementById('feedbackImplementedFilter')?.addEventListener('change', loadFeedback);
+// A new filter starts from the first page.
+document.getElementById('feedbackStatusFilter')?.addEventListener('change', () => loadFeedback(1));
+document.getElementById('feedbackRoleFilter')?.addEventListener('change', () => loadFeedback(1));
+document.getElementById('feedbackImplementedFilter')?.addEventListener('change', () => loadFeedback(1));
 document.getElementById('feedbackDetailModal')?.addEventListener('click', function (e) { if (e.target === this) closeFeedbackDetail(); });
 
 let deletionRequestsById = new Map();
 
-async function loadDeletionRequests() {
+async function loadDeletionRequests(page) {
   const container = document.getElementById('deletionRequestsContent');
   if (!container) return;
   try {
-    const res = await adminFetch('/admin/deletion-requests');
+    const res = await adminFetch(`/admin/deletion-requests?page=${listPageToLoad('deletion-requests', page)}`);
     const data = await res.json();
     const requests = Array.isArray(data.requests) ? data.requests : [];
+    if (listPagePastEnd(data, requests)) {
+      await loadDeletionRequests(data.pages);
+      return;
+    }
     deletionRequestsById = new Map(requests.map((request) => [request.id, request]));
     if (requests.length === 0) {
       container.innerHTML = '<div class="commissions-table-container"><h3>لا توجد طلبات حذف حسابات</h3></div>';
@@ -3933,7 +4104,7 @@ async function loadDeletionRequests() {
         : deletionStatusBadge(request.status);
       return `<tr><td><strong>${escapeHtml(request.fullName || '')}</strong><br><small>${escapeHtml(request.email || '')}</small></td><td>${role}</td><td>ID ${escapeHtml(request.publicId || '')}</td><td>${escapeHtml(formatDisplayDate(request.requestedAt))}</td>${timeCell(request.requestedAt)}<td>${deletionStatusBadge(request.status)}</td><td>${deletionCheckText(request)}</td><td>${action}</td></tr>`;
     }).join('');
-    container.innerHTML = `<div class="commissions-table-container"><h3>قائمة طلبات حذف الحسابات</h3><table class="commissions-table"><thead><tr><th>صاحب الحساب</th><th>النوع</th><th>ID</th><th>تاريخ الطلب</th><th>وقت الطلب</th><th>الحالة</th><th>قبل الموافقة</th><th>الإجراء</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    container.innerHTML = `<div class="commissions-table-container"><h3>قائمة طلبات حذف الحسابات</h3><table class="commissions-table"><thead><tr><th>صاحب الحساب</th><th>النوع</th><th>ID</th><th>تاريخ الطلب</th><th>وقت الطلب</th><th>الحالة</th><th>قبل الموافقة</th><th>الإجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('deletion-requests', data)}</div>`;
   } catch (err) { console.error('Error loading deletion requests:', err); }
 }
 
@@ -4000,7 +4171,8 @@ async function sendBroadcast(target) {
     if (data.success) {
       resultDiv.className = 'broadcast-result success';
       resultDiv.innerHTML = `تم إرسال الرسالة بنجاح إلى <strong>${escapeHtml(data.count)}</strong> ${target === 'drivers' ? 'سائق' : 'مستخدم'}.<br><span data-presentation="p028">العنوان: ${escapeHtml(title)}</span><br><span data-presentation="p028">تم الإرسال في: ${escapeHtml(formatDisplayDateTime(data.sentAt))}</span>`;
-      loadBroadcastArchive(target);
+      // The new message is at the top of the first page.
+      loadBroadcastArchive(target, 1);
     } else {
       resultDiv.className = 'broadcast-result error';
       resultDiv.textContent = data.message;
@@ -4014,17 +4186,24 @@ async function sendBroadcast(target) {
   }
 }
 
-async function loadBroadcastArchive(target) {
+async function loadBroadcastArchive(target, page) {
   const container = document.getElementById(
     target === 'drivers' ? 'driverBroadcastArchive' : 'userBroadcastArchive',
   );
   if (!container) return;
+  const list = `broadcast-${target === 'drivers' ? 'drivers' : 'users'}`;
 
   try {
-    const res = await adminFetch(`/admin/broadcast/archive/${target}`);
-    const messages = await res.json();
+    const res = await adminFetch(`/admin/broadcast/archive/${target}?page=${listPageToLoad(list, page)}`);
+    const data = await res.json();
+    const messages = data && Array.isArray(data.messages) ? data.messages : [];
 
-    if (!Array.isArray(messages) || messages.length === 0) {
+    if (listPagePastEnd(data, messages)) {
+      await loadBroadcastArchive(target, data.pages);
+      return;
+    }
+
+    if (messages.length === 0) {
       container.innerHTML =
         '<p>لا توجد رسائل مرسلة خلال آخر سنة.</p>';
       return;
@@ -4045,7 +4224,7 @@ async function loadBroadcastArchive(target) {
           </div>
         </div>`;
       })
-      .join('');
+      .join('') + listPagerHtml(list, data);
   } catch (err) {
     container.innerHTML = '<p>تعذر تحميل أرشيف الرسائل.</p>';
   }
@@ -4666,7 +4845,77 @@ function adminOrderDate(value) {
   return Number.isNaN(date.getTime()) ? '' : formatDisplayDateTime(date);
 }
 
-async function loadOrders() {
+// ================================================
+// Pages of the long lists (orders, drivers, customers, invoices...). The
+// server sends one page with { total, page, pages }; the pager under the
+// list moves between pages. A list reloaded without a page number (live
+// updates, after an action) stays on the page on screen; a new search or
+// filter starts again from page 1.
+// ================================================
+const listPageState = Object.create(null);
+
+/** The page a list loader fetches: [page] when given, else the one on screen. */
+function listPageToLoad(list, page) {
+  const wanted = Number.parseInt(page, 10);
+  return Number.isFinite(wanted) && wanted >= 1 ? wanted : (listPageState[list] || 1);
+}
+
+/** Remembers the page the server answered; returns its { total, page, pages }. */
+function rememberListPage(list, data) {
+  const pages = Math.max(1, Number(data?.pages) || 1);
+  const page = Math.max(1, Number(data?.page) || 1);
+  listPageState[list] = Math.min(page, pages);
+  return { total: Math.max(0, Number(data?.total) || 0), page, pages };
+}
+
+/** The page asked for is past the end (rows were removed meanwhile). */
+function listPagePastEnd(data, rows) {
+  return rows.length === 0 && Number(data?.page) > 1 && Number(data?.page) > Number(data?.pages || 1);
+}
+
+const LIST_PAGER_LABELS = Object.freeze({
+  standard: Object.freeze({ previous: 'السابق', next: 'التالي' }),
+  // A conversation: page 1 holds the newest messages.
+  chat: Object.freeze({ previous: 'رسائل أحدث', next: 'رسائل أقدم' }),
+});
+
+/** Previous / next, "صفحة X من Y" and the total count, under a list. */
+function listPagerHtml(list, data, { labels = LIST_PAGER_LABELS.standard, onlyWhenSeveral = false } = {}) {
+  const { total, pages } = rememberListPage(list, data);
+  const page = Math.min(Math.max(1, Number(data?.page) || 1), pages);
+  if (onlyWhenSeveral && pages <= 1) return '';
+  const button = (target, label, disabled) => `<button type="button" class="list-pager-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="goToListPage" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(list)}" data-admin-arg-2="${escapeHtml(String(target))}"${disabled ? ' disabled' : ''}>${label}</button>`;
+  return `<nav class="list-pager" data-list="${escapeHtml(list)}" aria-label="صفحات القائمة">
+    ${button(page - 1, `<i class="fas fa-chevron-right" aria-hidden="true"></i> ${escapeHtml(labels.previous)}`, page <= 1)}
+    <span class="list-pager-info">صفحة ${escapeHtml(page)} من ${escapeHtml(pages)}<small>العدد الكلي: ${escapeHtml(total.toLocaleString('en-US'))}</small></span>
+    ${button(page + 1, `${escapeHtml(labels.next)} <i class="fas fa-chevron-left" aria-hidden="true"></i>`, page >= pages)}
+  </nav>`;
+}
+
+// The loader of each paged list, by the name its pager carries.
+const LIST_PAGER_LOADERS = Object.freeze({
+  orders: (page) => loadOrders(page),
+  drivers: (page) => loadDriversList(page),
+  users: (page) => loadUsersList(page),
+  driversModal: (page) => loadDriversModalPage(page),
+  invoices: (page) => loadDriverInvoicesPage(page),
+  feedback: (page) => loadFeedback(page),
+  'deletion-requests': (page) => loadDeletionRequests(page),
+  'broadcast-drivers': (page) => loadBroadcastArchive('drivers', page),
+  'broadcast-users': (page) => loadBroadcastArchive('users', page),
+  chat: (page) => refreshLegacyChat(page),
+});
+
+async function goToListPage(list, page) {
+  const loader = LIST_PAGER_LOADERS[list];
+  if (typeof loader !== 'function') return;
+  await loader(Math.max(1, Number.parseInt(page, 10) || 1));
+  // Back to the top of the list that changed.
+  const pager = document.querySelector(`.list-pager[data-list="${CSS.escape(list)}"]`);
+  if (pager && pager.parentElement) pager.parentElement.scrollIntoView({ block: 'start' });
+}
+
+async function loadOrders(page) {
   const search = (document.getElementById('orderSearchInput')?.value || '').trim();
   const status = document.getElementById('orderStatusFilter')?.value || 'all';
   const type = document.getElementById('orderTypeFilter')?.value || 'all';
@@ -4676,17 +4925,24 @@ async function loadOrders() {
   if (status && status !== 'all') params.set('status', status);
   if (type && type !== 'all') params.set('type', type);
   if (area) params.set('area', area);
+  params.set('page', String(listPageToLoad('orders', page)));
 
   const container = document.getElementById('ordersContent');
   if (!container) return;
 
   try {
     const res = await adminFetch(`/admin/orders?${params.toString()}`);
-    const orders = await res.json();
+    const data = await res.json();
+    const orders = data && Array.isArray(data.orders) ? data.orders : null;
 
-    if (!Array.isArray(orders)) {
-      container.innerHTML = `<p data-presentation="p030">${escapeHtml(orders.error || 'تعذر تحميل الطلبات')}</p>`;
+    if (!orders) {
+      container.innerHTML = `<p data-presentation="p030">${escapeHtml(data?.error || 'تعذر تحميل الطلبات')}</p>`;
       container.classList.add('show');
+      return;
+    }
+
+    if (listPagePastEnd(data, orders)) {
+      await loadOrders(data.pages);
       return;
     }
 
@@ -4732,7 +4988,7 @@ async function loadOrders() {
       </tr>`;
     }).join('');
 
-    container.innerHTML = `<div data-presentation="p002"><table class="orders-table"><thead><tr><th>الطلب</th><th>النوع</th><th>الزبون</th><th>السائق</th><th>المنطقة</th><th>الحالة</th><th>السعر</th><th>التاريخ</th><th>الوقت</th><th>إجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    container.innerHTML = `<div data-presentation="p002"><table class="orders-table"><thead><tr><th>الطلب</th><th>النوع</th><th>الزبون</th><th>السائق</th><th>المنطقة</th><th>الحالة</th><th>السعر</th><th>التاريخ</th><th>الوقت</th><th>إجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>${listPagerHtml('orders', data)}`;
     container.classList.add('show');
   } catch (err) {
     container.innerHTML = '<p data-presentation="p030">حدث خطأ في تحميل الطلبات.</p>';
@@ -5016,11 +5272,12 @@ async function toggleDriverAvailability(driverId, currentAvailability) {
   }
 }
 
-document.getElementById('orderSearchBtn').addEventListener('click', loadOrders);
-document.getElementById('orderSearchInput').addEventListener('keypress', e => { if (e.key === 'Enter') loadOrders(); });
-document.getElementById('orderAreaFilter').addEventListener('keypress', e => { if (e.key === 'Enter') loadOrders(); });
-document.getElementById('orderStatusFilter').addEventListener('change', loadOrders);
-document.getElementById('orderTypeFilter').addEventListener('change', loadOrders);
+// A new search or filter starts from the first page.
+document.getElementById('orderSearchBtn').addEventListener('click', () => loadOrders(1));
+document.getElementById('orderSearchInput').addEventListener('keypress', e => { if (e.key === 'Enter') loadOrders(1); });
+document.getElementById('orderAreaFilter').addEventListener('keypress', e => { if (e.key === 'Enter') loadOrders(1); });
+document.getElementById('orderStatusFilter').addEventListener('change', () => loadOrders(1));
+document.getElementById('orderTypeFilter').addEventListener('change', () => loadOrders(1));
 
 
 // ================================================
@@ -5041,17 +5298,23 @@ function adminAccountStatusBadge(status) {
   return `<span class="order-status-badge ${normalized}">${escapeHtml(adminAccountStatusLabel(status))}</span>`;
 }
 
-async function loadDriversList() {
+async function loadDriversList(page) {
   const container = document.getElementById('driversList');
   if (!container) return;
 
   try {
-    const res = await adminFetch('/admin/drivers');
-    const drivers = await res.json();
+    const res = await adminFetch(`/admin/drivers?page=${listPageToLoad('drivers', page)}`);
+    const data = await res.json();
+    const drivers = data && Array.isArray(data.drivers) ? data.drivers : null;
 
-    if (!Array.isArray(drivers)) {
-      container.innerHTML = `<p data-presentation="p030">${escapeHtml(drivers.error || 'تعذر تحميل السائقين')}</p>`;
+    if (!drivers) {
+      container.innerHTML = `<p data-presentation="p030">${escapeHtml(data?.error || 'تعذر تحميل السائقين')}</p>`;
       container.classList.add('show');
+      return;
+    }
+
+    if (listPagePastEnd(data, drivers)) {
+      await loadDriversList(data.pages);
       return;
     }
 
@@ -5080,7 +5343,7 @@ async function loadDriversList() {
     }).join('');
 
     container.innerHTML = `<h4 data-presentation="p017">قائمة السائقين</h4>
-      <table class="orders-table"><thead><tr><th>السائق</th><th>الجوال</th><th>المحافظة</th><th>المدينة / القرية</th><th>نوع الخدمة</th><th>الحالة</th><th>التوفر</th><th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>`;
+      <table class="orders-table"><thead><tr><th>السائق</th><th>الجوال</th><th>المحافظة</th><th>المدينة / القرية</th><th>نوع الخدمة</th><th>الحالة</th><th>التوفر</th><th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('drivers', data)}`;
     container.classList.add('show');
   } catch (err) {
     container.innerHTML = '<p data-presentation="p030">حدث خطأ في تحميل السائقين.</p>';
@@ -5088,17 +5351,23 @@ async function loadDriversList() {
   }
 }
 
-async function loadUsersList() {
+async function loadUsersList(page) {
   const container = document.getElementById('usersList');
   if (!container) return;
 
   try {
-    const res = await adminFetch('/admin/users');
-    const users = await res.json();
+    const res = await adminFetch(`/admin/users?page=${listPageToLoad('users', page)}`);
+    const data = await res.json();
+    const users = data && Array.isArray(data.users) ? data.users : null;
 
-    if (!Array.isArray(users)) {
-      container.innerHTML = `<p data-presentation="p030">${escapeHtml(users.error || 'تعذر تحميل المستخدمين')}</p>`;
+    if (!users) {
+      container.innerHTML = `<p data-presentation="p030">${escapeHtml(data?.error || 'تعذر تحميل المستخدمين')}</p>`;
       container.classList.add('show');
+      return;
+    }
+
+    if (listPagePastEnd(data, users)) {
+      await loadUsersList(data.pages);
       return;
     }
 
@@ -5122,7 +5391,7 @@ async function loadUsersList() {
     }).join('');
 
     container.innerHTML = `<h4 data-presentation="p017">قائمة المستخدمين</h4>
-      <table class="orders-table"><thead><tr><th>المستخدم</th><th>البريد</th><th>الجوال</th><th>المحافظة</th><th>المدينة / القرية</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>`;
+      <table class="orders-table"><thead><tr><th>المستخدم</th><th>البريد</th><th>الجوال</th><th>المحافظة</th><th>المدينة / القرية</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('users', data)}`;
     container.classList.add('show');
   } catch (err) {
     container.innerHTML = '<p data-presentation="p030">حدث خطأ في تحميل المستخدمين.</p>';
@@ -5336,25 +5605,41 @@ async function openListModal(type, filter, title) {
 
   content.innerHTML = '<p>جاري التحميل...</p>';
   modal.classList.add('show');
+  driversModalFilter = isInactive ? 'inactive' : (isActive ? 'active' : 'all');
+  await loadDriversModalPage(1);
+}
+
+// The drivers behind a home page counter (all / active / inactive), one
+// page at a time. The server filters as the counters count.
+let driversModalFilter = 'all';
+
+async function loadDriversModalPage(page) {
+  const content = document.getElementById('listModalContent');
+  if (!content) return;
+  const filter = driversModalFilter;
+  const isInactive = filter === 'inactive';
+  const params = new URLSearchParams({ page: String(listPageToLoad('driversModal', page)) });
+  if (filter === 'active') params.set('availability', 'available');
+  if (isInactive) params.set('availability', 'unavailable');
 
   try {
-    const res = await adminFetch('/admin/drivers');
-    const drivers = await res.json();
+    const res = await adminFetch(`/admin/drivers?${params.toString()}`);
+    const data = await res.json();
+    const drivers = data && Array.isArray(data.drivers) ? data.drivers : null;
 
-    if (!Array.isArray(drivers)) {
+    if (!drivers) {
       content.innerHTML = '<p>تعذر تحميل قائمة السائقين.</p>';
       return;
     }
 
-    const filtered = drivers.filter((driver) => {
-      if (driver.deleted === true) return false;
-      if (filter === 'all') return true;
-      if (String(driver.status) !== 'active') return false;
-      const available = driver.isAvailable !== false;
-      return filter === 'active' ? available : !available;
-    });
+    // The list also says whether each driver keeps receiving orders.
+    const filtered = drivers.filter((driver) => driver.deleted !== true);
 
     if (filtered.length === 0) {
+      if (listPagePastEnd(data, filtered)) {
+        await loadDriversModalPage(data.pages);
+        return;
+      }
       content.innerHTML = isInactive
         ? '<p>لا يوجد سائقون أوقفوا استقبال الطلبات حالياً.</p>'
         : '<p>لا يوجد سائقون في هذه القائمة.</p>';
@@ -5387,7 +5672,7 @@ async function openListModal(type, filter, title) {
           </tr>
         </thead>
         <tbody>${rows}</tbody>
-      </table>`;
+      </table>${listPagerHtml('driversModal', data)}`;
   } catch (err) {
     content.innerHTML = '<p>حدث خطأ في تحميل القائمة.</p>';
   }
@@ -5418,10 +5703,23 @@ async function openDriverInvoices(driverId) {
   document.getElementById('listModalSub').textContent = 'فاتورة لكل دفعة عمولة، تصدر تلقائياً عند تأكيد الدفع';
   content.innerHTML = '<p class="loading">جاري التحميل...</p>';
   modal.classList.add('show');
+  invoicesDriverId = driverId;
+  await loadDriverInvoicesPage(1);
+}
+
+let invoicesDriverId = '';
+
+async function loadDriverInvoicesPage(page) {
+  const content = document.getElementById('listModalContent');
+  if (!content || !invoicesDriverId) return;
   try {
-    const res = await adminFetch(`/admin/account-reports/invoices?driverId=${encodeURIComponent(driverId)}`);
+    const res = await adminFetch(`/admin/account-reports/invoices?driverId=${encodeURIComponent(invoicesDriverId)}&page=${listPageToLoad('invoices', page)}`);
     const data = await res.json();
     const invoices = Array.isArray(data.invoices) ? data.invoices : [];
+    if (listPagePastEnd(data, invoices)) {
+      await loadDriverInvoicesPage(data.pages);
+      return;
+    }
     if (invoices.length === 0) {
       content.innerHTML = '<p class="not-found">لا توجد فواتير لهذا السائق بعد. تصدر الفاتورة عند تأكيد دفع العمولة.</p>';
       return;
@@ -5436,7 +5734,7 @@ async function openDriverInvoices(driverId) {
         <td>${invoice.voided ? 'ملغاة' : 'صالحة'}</td>
         <td><a class="order-action-btn details" href="/admin/account-reports/invoices/${encodeURIComponent(invoice.id)}" target="_blank" rel="noopener">عرض / طباعة</a></td>
       </tr>`).join('');
-    content.innerHTML = `<table class="orders-table"><thead><tr><th>رقم الفاتورة</th><th>تاريخ الإصدار</th><th>الطلبات</th><th>قيمة الطلبات</th><th>المدفوع</th><th>طريقة الدفع</th><th>الحالة</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+    content.innerHTML = `<table class="orders-table"><thead><tr><th>رقم الفاتورة</th><th>تاريخ الإصدار</th><th>الطلبات</th><th>قيمة الطلبات</th><th>المدفوع</th><th>طريقة الدفع</th><th>الحالة</th><th></th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('invoices', data)}`;
   } catch (err) {
     content.innerHTML = '<p class="not-found">تعذر تحميل الفواتير.</p>';
   }
@@ -6247,6 +6545,7 @@ function initSupportChat() {
 // ================================================
 const LIVE_PAGE_LOADERS = {
   dashboard: () => loadDashboardStats(),
+  'follow-up': () => loadFollowUp(),
   orders: () => loadOrders(),
   drivers: () => loadDriversList(),
   users: () => loadUsersList(),
@@ -6294,6 +6593,9 @@ function applyLiveTopics(topics) {
   const page = activePageKey();
   if (page !== 'dashboard' && topics.has(page)) {
     LIVE_PAGE_LOADERS[page]?.();
+  } else if (page === 'follow-up' && [...LIVE_BADGE_TOPICS, 'support-chat'].some((topic) => topics.has(topic))) {
+    // "تحتاج متابعة" follows every section it counts.
+    loadFollowUp();
   }
 }
 
@@ -6385,6 +6687,7 @@ function onStaffActivity() {
     } else {
       loadStaffActivityBadge();
     }
+    if (document.getElementById('page-follow-up')?.classList.contains('active-page')) loadFollowUp();
   }, 800);
 }
 
@@ -6425,6 +6728,7 @@ function connectSupportSocket() {
     if (currentChatTarget && String(currentChatTarget.id) === String(data.userId)) {
       refreshLegacyChat();
     }
+    if (document.getElementById('page-follow-up')?.classList.contains('active-page')) loadFollowUp();
     if (document.getElementById('page-support-chat').classList.contains('active-page')) {
       loadConversations();
       if (activeChatUserId === data.userId) appendChatMessage('user', data.text, data.createdAt);

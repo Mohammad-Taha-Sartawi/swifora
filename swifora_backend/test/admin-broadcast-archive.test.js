@@ -38,6 +38,7 @@ test('the dashboard shows the archive for drivers and users', () => {
   assert.match(index, /id="userBroadcastArchive"/);
   assert.match(index, /يُحذف تلقائياً بعد سنة من الإرسال/);
   assert.match(main, /loadBroadcastArchive\(/);
-  assert.match(main, /adminFetch\(`\/admin\/broadcast\/archive\/\$\{target\}`\)/);
+  // One page of the archive at a time (?page=).
+  assert.match(main, /adminFetch\(`\/admin\/broadcast\/archive\/\$\{target\}\?page=/);
   assert.match(main, /archive-item/);
 });
