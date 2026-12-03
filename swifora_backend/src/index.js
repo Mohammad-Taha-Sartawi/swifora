@@ -49,7 +49,7 @@ const userRoutes = require('./routes/users');
 const adRoutes = require('./routes/ads');
 const locationRoutes = require('./routes/locations');
 const { seedLocationCatalog } = require('./services/locationCatalog');
-const { startLocationRefreshSchedule } = require('./services/crossGovernorate');
+const { startLocationRefreshSchedule, stopLocationRefreshSchedule } = require('./services/crossGovernorate');
 
 const adminAuthRoutes = require('./routes/adminAuth');
 const adminDriverRoutes = require('./routes/adminDrivers');
@@ -70,7 +70,8 @@ const adminAdRoutes = require('./routes/adminAds');
 const adminPaymentConfirmationRoutes = require('./routes/adminPaymentConfirmation');
 const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
-const { startBillingSweep } = require('./services/commissionBilling');
+const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
+const { createGracefulShutdown } = require('./services/gracefulShutdown');
 
 const app = express();
 // Gzip/deflate responses (dashboard JS/CSS/HTML and JSON): several times
@@ -166,6 +167,9 @@ app.use('/api', (req, res, next) => {
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views', 'admin'));
 
+// Set once SIGTERM/SIGINT arrives: no reconnects or new background work.
+let shuttingDown = false;
+
 const mongoClientPromise = new Promise((resolve) => {
   const resolveWhenConnected = () => {
     if (mongoose.connection.readyState === 1) {
@@ -175,7 +179,8 @@ const mongoClientPromise = new Promise((resolve) => {
       } catch (_) {}
     }
 
-    setTimeout(resolveWhenConnected, 1000);
+    if (shuttingDown) return;
+    setTimeout(resolveWhenConnected, 1000).unref();
   };
 
   resolveWhenConnected();
@@ -241,6 +246,7 @@ const MONGO_RETRY_DELAYS_MS = Object.freeze([
 
 let mongoRetryIndex = 0;
 let mongoConnecting = false;
+let mongoRetryTimer = null;
 let offerCleanupTimer = null;
 
 async function ensureMongoIndexes() {
@@ -295,8 +301,14 @@ function startOfferCleanup() {
   }, 30000);
 }
 
+function stopOfferCleanup() {
+  clearInterval(offerCleanupTimer);
+  offerCleanupTimer = null;
+}
+
 async function connectMongo() {
-  if (mongoConnecting) {
+  mongoRetryTimer = null;
+  if (mongoConnecting || shuttingDown) {
     return;
   }
 
@@ -318,12 +330,13 @@ async function connectMongo() {
       console.error('Atlas rejected the TLS handshake; add this machine public IP to Atlas Network Access or resume the cluster.');
     }
 
-    setTimeout(connectMongo, delay);
+    if (!shuttingDown) mongoRetryTimer = setTimeout(connectMongo, delay);
     return;
   } finally {
     mongoConnecting = false;
   }
 
+  if (shuttingDown) return;
   console.log('MongoDB connected');
   mongoRetryIndex = 0;
   startOfferCleanup();
@@ -372,7 +385,7 @@ async function connectMongo() {
 // Starts once both the database and the socket server are up.
 let liveUpdates = null;
 function ensureLiveUpdates() {
-  if (liveUpdates || !io || mongoose.connection.readyState !== 1) return;
+  if (shuttingDown || liveUpdates || !io || mongoose.connection.readyState !== 1) return;
   liveUpdates = startLiveUpdates({ io, db: mongoose.connection.db });
   console.log('Live updates started');
 }
@@ -380,6 +393,7 @@ function ensureLiveUpdates() {
 connectMongo();
 
 mongoose.connection.on('disconnected', () => {
+  if (shuttingDown) return;
   console.error('MongoDB disconnected; waiting for automatic reconnect');
 });
 
@@ -727,7 +741,35 @@ const startServer = (retries = 3) => {
   attemptListen();
 };
 
-process.on('SIGTERM', () => server.close(() => process.exit(0)));
-process.on('SIGINT', () => server.close(() => process.exit(0)));
+// systemd restart/stop (SIGTERM) and Ctrl+C (SIGINT): close everything and
+// exit within seconds (services/gracefulShutdown.js).
+const shutdown = createGracefulShutdown({
+  getServer: () => server,
+  getIo: () => io,
+  tasks: [
+    {
+      name: 'startup',
+      stop: () => {
+        shuttingDown = true;
+        clearTimeout(mongoRetryTimer);
+        mongoRetryTimer = null;
+      },
+    },
+    { name: 'offer cleanup', stop: stopOfferCleanup },
+    { name: 'location refresh', stop: stopLocationRefreshSchedule },
+    { name: 'commission billing sweep', stop: stopBillingSweep },
+    {
+      name: 'live updates',
+      stop: async () => {
+        const running = liveUpdates;
+        liveUpdates = null;
+        if (running) await running.stop();
+      },
+    },
+  ],
+  closeDatabase: () => mongoose.disconnect(),
+});
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
 startServer();
