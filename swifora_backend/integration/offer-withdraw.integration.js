@@ -103,6 +103,47 @@ const offerOn = (driver, orderId, price = 15) =>
   lifecycle.submitOffer({ orderId, providerId: driver.id, price, estimatedTime: 20 });
 const ids = (res) => res.body.map((o) => String(o._id));
 
+test('today\'s and this month\'s earnings follow Palestine days and acceptance time', async () => {
+  const { reportPeriod } = require('../src/services/commissionReport');
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const today = reportPeriod('today');
+  const month = reportPeriod('month');
+  const midnight = today.from.getTime();
+  const at = (ms) => new Date(midnight + ms);
+  const MIN = 60 * 1000;
+  const make = (earning, { createdAt, acceptedAt }) => Order.create({
+    customerId: customer.id,
+    providerId: driver.id,
+    type: 'product',
+    description: `Earning ${earning}`,
+    phone: '0590000011',
+    location: 'Main street',
+    area: AREA,
+    governorate: GOVERNORATE,
+    status: 'completed',
+    price: earning + 1,
+    providerEarning: earning,
+    platformCommission: 1,
+    createdAt,
+    acceptedAt,
+  });
+
+  // Created before Palestine midnight, accepted just after: today.
+  await make(10, { createdAt: at(-10 * MIN), acceptedAt: at(1000) });
+  // Accepted a minute before Palestine midnight: yesterday.
+  await make(20, { createdAt: at(-60 * MIN), acceptedAt: at(-MIN) });
+  // An older order without acceptedAt counts by when it was created.
+  await make(40, { createdAt: at(1000), acceptedAt: null });
+
+  const stats = await driver.as(request(app).get('/api/provider/stats')).expect(200);
+  assert.equal(stats.body.dailyOrderCount, 2);
+  assert.equal(stats.body.dailyEarnings, 50);
+  // Yesterday is still this month, except on the 1st.
+  const yesterdayInMonth = midnight - MIN >= month.from.getTime();
+  assert.equal(stats.body.monthlyEarnings, yesterdayInMonth ? 70 : 50);
+});
+
 test('withdrawing puts the order back in the driver\'s open orders and makes it pending', async () => {
   const customer = await account('customer');
   const driver = await account('provider');

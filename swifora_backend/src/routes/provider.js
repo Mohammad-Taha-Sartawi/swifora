@@ -17,6 +17,7 @@ const DriverInvoice = require('../models/DriverInvoice');
 const { invoiceView, invoiceListItem } = require('../services/driverInvoices');
 const { normalizeServiceTypes } = require('../services/providerServiceTypes');
 const { splitCommission } = require('../services/commissionLedger');
+const { reportPeriod, bookedInPeriodFilter } = require('../services/commissionReport');
 const {
   providerVisibilityFilter,
   canProviderSeeOrder,
@@ -160,15 +161,18 @@ router.get('/stats', async (req, res) => {
   const t0 = Date.now();
   try {
     const now = new Date();
-    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    // Today and this month in Palestine time, counted by when the customer
+    // accepted the offer (when earnings and commission are booked), exactly
+    // like the dashboard's figures.
+    const today = reportPeriod('today', now);
+    const thisMonth = reportPeriod('month', now);
 
     const match = { providerId: req.userId, status: { $in: ['accepted', 'fulfilling', 'completed'] } };
 
     const t1 = Date.now();
     const [dailyOrders, monthlyOrders, allCommissionOrders, user, ratingSummary] = await Promise.all([
-      Order.find({ ...match, createdAt: { $gte: startOfDay } }).lean(),
-      Order.find({ ...match, createdAt: { $gte: startOfMonth } }).lean(),
+      Order.find({ ...match, ...bookedInPeriodFilter(today) }).lean(),
+      Order.find({ ...match, ...bookedInPeriodFilter(thisMonth) }).lean(),
       Order.find(match)
         .select('platformCommission acceptedAt completedAt createdAt')
         .lean(),

@@ -101,6 +101,20 @@ function roundMoney(value) {
   return Math.round((Number(value) || 0) * 100) / 100;
 }
 
+/**
+ * A find() filter for orders booked in [from, to): accepted then, or, for
+ * older orders without acceptedAt, created then. Same rule as the pipeline
+ * below, so the driver's app and the dashboard count the same orders.
+ */
+function bookedInPeriodFilter({ from, to }) {
+  return {
+    $or: [
+      { acceptedAt: { $gte: from, $lt: to } },
+      { acceptedAt: null, createdAt: { $gte: from, $lt: to } },
+    ],
+  };
+}
+
 function bookedInPeriodPipeline({ from, to }) {
   return [
     {
@@ -181,6 +195,7 @@ async function commissionReport(period, now = new Date()) {
 module.exports = {
   reportTimeZone,
   reportPeriod,
+  bookedInPeriodFilter,
   zonedMidnight,
   commissionTotal,
   commissionReport,
