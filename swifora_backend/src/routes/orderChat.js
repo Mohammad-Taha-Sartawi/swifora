@@ -20,7 +20,7 @@ function sendChatError(res, err) {
   if (err instanceof orderChat.OrderChatError) {
     return res.status(err.status).json({ code: err.code, message: err.message });
   }
-  return sendInternalServerError(res);
+  return sendInternalServerError(res, err);
 }
 
 router.use(auth, requireRole('customer', 'provider'));

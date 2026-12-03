@@ -652,7 +652,7 @@ function sendDeliveryReturnError(res, err) {
     return res.status(err.status).json({ conflict: err.status === 409, code: err.code, message: err.message });
   }
   if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
-  return sendInternalServerError(res);
+  return sendInternalServerError(res, err);
 }
 
 // The driver cannot deliver an order they have, with a reason. Before the

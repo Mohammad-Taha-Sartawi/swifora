@@ -398,7 +398,7 @@ router.post('/:id/complete', async (req, res) => {
     if (lifecycle.isTransactionUnavailable(err)) {
       return res.status(503).json({ success: false, message: 'خدمة الطلبات غير متاحة مؤقتاً' });
     }
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 

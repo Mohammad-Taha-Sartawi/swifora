@@ -96,8 +96,8 @@ router.get('/activity/unseen', async (req, res) => {
     const count = await StaffActivity.countDocuments(unseenFilter(owner?.staffActivitySeenAt || null));
     res.set('Cache-Control', 'no-store');
     res.json({ count });
-  } catch {
-    sendInternalServerFailure(res);
+  } catch (err) {
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -105,8 +105,8 @@ router.post('/activity/seen', async (req, res) => {
   try {
     await Admin.updateOne({ _id: req.adminUser.id }, { $set: { staffActivitySeenAt: new Date() } });
     res.json({ success: true, count: 0 });
-  } catch {
-    sendInternalServerFailure(res);
+  } catch (err) {
+    sendInternalServerFailure(res, err);
   }
 });
 

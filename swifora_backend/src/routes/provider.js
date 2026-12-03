@@ -499,7 +499,7 @@ router.get('/cannot-deliver-status', async (req, res) => {
       limit: deliveryReturns.RETURN_LIMIT,
     });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
