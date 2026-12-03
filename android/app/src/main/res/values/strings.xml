@@ -2,4 +2,6 @@
 <resources>
     <string name="order_notifications_channel_name">Order updates</string>
     <string name="order_notifications_channel_description">New orders, offers, acceptance and delivery updates</string>
+    <string name="new_order_notifications_channel_name">New orders</string>
+    <string name="new_order_notifications_channel_description">A new order you can take, with its own sound</string>
 </resources>

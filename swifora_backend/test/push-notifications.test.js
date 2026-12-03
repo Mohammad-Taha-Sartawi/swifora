@@ -57,7 +57,38 @@ test('sends a visible, high-priority message and drops dead tokens', async (t) =
   // Data values must be strings for FCM; null values are dropped.
   assert.deepEqual(message.data, { type: 'new_order', orderId: '123' });
   assert.equal(message.android.priority, 'high');
-  assert.equal(message.android.notification.channelId, 'swifora_default');
+  // A new order has its own channel and sound on Android.
+  assert.deepEqual(message.android.notification, {
+    channelId: 'swifora_new_order',
+    sound: 'new_order',
+  });
   // Only the unregistered token is removed, not transient failures.
   assert.deepEqual(deleted, [{ token: { $in: ['gone'] } }]);
+});
+
+test('other pushes use the default channel and sound', async (t) => {
+  const sent = [];
+  push.setMessagingClientForTesting({
+    sendEachForMulticast: async (message) => {
+      sent.push(message);
+      return { responses: [{ success: true }] };
+    },
+  });
+  t.after(() => push.setMessagingClientForTesting(null));
+
+  for (const type of ['new_offer', 'offer_accepted', 'order_chat', undefined]) {
+    await push.sendPushToTokens(['ok'], {
+      title: 'عرض جديد',
+      body: '15',
+      data: { type, orderId: 'o1' },
+    });
+  }
+  assert.equal(sent.length, 4);
+  for (const message of sent) {
+    assert.deepEqual(message.android.notification, {
+      channelId: 'swifora_default',
+      sound: 'default',
+    });
+    assert.equal(message.apns.payload.aps.sound, 'default');
+  }
 });

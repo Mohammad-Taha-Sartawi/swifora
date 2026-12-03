@@ -9,16 +9,21 @@ import 'api_config.dart';
 import 'firebase_bootstrap.dart';
 import 'location_service.dart';
 import 'mobile_api_client.dart';
+import 'new_order_sound.dart';
 import 'order_chat_service.dart';
 
 /// A silent push: the server wants this driver's location (orders while in
 /// other governorates). Nothing is shown.
 const locationRefreshPushType = 'location_refresh';
 
+/// A new order a driver can take; it has its own sound.
+const newOrderPushType = 'new_order';
+
 /// Runs in a background isolate when a push arrives while the app is in the
 /// background or closed. The system tray shows the notification by itself
 /// (the server sends a `notification` block on the `swifora_default`
-/// channel); a silent location request sends the location.
+/// channel, or `swifora_new_order` with its own sound for a new order); a
+/// silent location request sends the location.
 @pragma('vm:entry-point')
 Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
   await FirebaseBootstrap.initialize();
@@ -96,6 +101,10 @@ class PushNotificationService {
       return;
     }
     if (shownByLiveConnection.contains(push.data['type']?.toString())) return;
+    // A new order sounds the same as when the app is closed.
+    if (push.data['type']?.toString() == newOrderPushType) {
+      unawaited(NewOrderSound.play());
+    }
     // A message in the chat that is open on screen is already shown there.
     if (push.data['type']?.toString() == 'order_chat' &&
         push.data['orderId']?.toString() == OrderChatPresence.openOrderId) {

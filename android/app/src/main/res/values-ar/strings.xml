@@ -2,4 +2,6 @@
 <resources>
     <string name="order_notifications_channel_name">تحديثات الطلبات</string>
     <string name="order_notifications_channel_description">الطلبات الجديدة وعروض الأسعار والقبول وتحديثات التوصيل</string>
+    <string name="new_order_notifications_channel_name">طلبات جديدة</string>
+    <string name="new_order_notifications_channel_description">طلب جديد يمكنك أخذه، بصوت خاص به</string>
 </resources>

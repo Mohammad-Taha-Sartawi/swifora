@@ -2,14 +2,48 @@ package com.swifora.app
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ContentResolver
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         createOrderNotificationChannel()
+        createNewOrderNotificationChannel()
+    }
+
+    /**
+     * While the app is open Android shows no notification for a push, so a
+     * new order's sound is played from here when the app asks for it.
+     */
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SOUND_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "playNewOrder") {
+                    result.success(playNewOrderSound())
+                } else {
+                    result.notImplemented()
+                }
+            }
+    }
+
+    private fun newOrderSoundUri(): Uri = Uri.parse(
+        "${ContentResolver.SCHEME_ANDROID_RESOURCE}://$packageName/${R.raw.new_order}",
+    )
+
+    private fun playNewOrderSound(): Boolean = try {
+        RingtoneManager.getRingtone(applicationContext, newOrderSoundUri())
+            ?.apply { play() } != null
+    } catch (error: Exception) {
+        false
     }
 
     /**
@@ -34,7 +68,34 @@ class MainActivity : FlutterActivity() {
             ?.createNotificationChannel(channel)
     }
 
+    /**
+     * A new order a driver can take arrives on its own channel with its own
+     * sound (res/raw/new_order.wav), so it is told apart from other updates.
+     * A channel's sound cannot change once created: a different sound needs
+     * a new channel id, here and in the server's push (pushNotifications.js).
+     */
+    private fun createNewOrderNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val audio = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val channel = NotificationChannel(
+            NEW_ORDER_CHANNEL_ID,
+            getString(R.string.new_order_notifications_channel_name),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = getString(R.string.new_order_notifications_channel_description)
+            enableVibration(true)
+            setSound(newOrderSoundUri(), audio)
+        }
+        getSystemService(NotificationManager::class.java)
+            ?.createNotificationChannel(channel)
+    }
+
     companion object {
         const val ORDER_CHANNEL_ID = "swifora_default"
+        const val NEW_ORDER_CHANNEL_ID = "swifora_new_order"
+        const val SOUND_CHANNEL = "swifora/sound"
     }
 }
