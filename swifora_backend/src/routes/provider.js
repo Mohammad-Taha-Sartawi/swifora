@@ -572,9 +572,14 @@ router.get('/rejected-orders', async (req, res) => {
   }
 });
 
+// The driver's orders under way (the "active orders" screen): accepted or
+// being delivered. Finished and cancelled ones are in the orders report.
 router.get('/orders', async (req, res) => {
   try {
-    const orders = await Order.find({ providerId: req.userId }).sort({ createdAt: -1 })
+    const orders = await Order.find({
+      providerId: req.userId,
+      status: { $in: ['accepted', 'fulfilling'] },
+    }).sort({ createdAt: -1 })
       .populate('customerId', 'fullName publicId accountVerified')
       .lean();
     res.json(orders);
