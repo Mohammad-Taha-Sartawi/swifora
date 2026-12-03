@@ -85,7 +85,7 @@ router.get('/', async (req, res) => {
 
     res.json(orders);
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -124,7 +124,7 @@ router.get('/:id', async (req, res) => {
     const chat = await orderChat.chatOfOrder(order._id);
     res.json({ order, offers, rejections, deliveryReturns, chat });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -281,7 +281,7 @@ router.post('/:id/cancel', async (req, res) => {
 
     res.json({ success: true, message: 'تم إلغاء الطلب' });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -318,7 +318,7 @@ router.post('/:id/resend', async (req, res) => {
       });
     }
 
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -360,7 +360,7 @@ router.post('/:id/end-suspension', async (req, res) => {
       message: 'تم إنهاء التعليق ونقل الطلب إلى التقارير',
     });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -453,7 +453,7 @@ router.post('/:id/offers/:offerId/reject', async (req, res) => {
 
     res.json({ success: true, message: 'تم رفض عرض السعر' });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 

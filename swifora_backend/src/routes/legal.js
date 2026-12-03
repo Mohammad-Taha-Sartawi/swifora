@@ -46,7 +46,7 @@ router.get('/:key', async (req, res) => {
     res.set('Cache-Control', 'no-cache');
     return res.json(await loadLegalDocument(key));
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 

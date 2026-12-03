@@ -83,7 +83,7 @@ router.get('/stats', async (req, res) => {
       ...(await adTrackingReport({ days: reportDays(req.query.days) })),
     });
   } catch (err) {
-    return sendInternalServerFailure(res);
+    return sendInternalServerFailure(res, err);
   }
 });
 
@@ -98,7 +98,7 @@ router.get('/stats/:id', async (req, res) => {
     });
     return res.json({ success: true, days });
   } catch (err) {
-    return sendInternalServerFailure(res);
+    return sendInternalServerFailure(res, err);
   }
 });
 
@@ -110,7 +110,7 @@ router.get('/', async (req, res) => {
 
     return res.json(ads.map(serializeAd));
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -143,7 +143,7 @@ router.post('/', uploadMiddleware, async (req, res) => {
     });
   } catch (err) {
     await cleanupRequestFiles(req);
-    return sendInternalServerFailure(res);
+    return sendInternalServerFailure(res, err);
   }
 });
 
@@ -222,7 +222,7 @@ router.put('/:id', uploadMiddleware, async (req, res) => {
     });
   } catch (err) {
     await cleanupRequestFiles(req);
-    return sendInternalServerFailure(res);
+    return sendInternalServerFailure(res, err);
   }
 });
 
@@ -250,7 +250,7 @@ router.put('/:id/countdown', async (req, res) => {
       ad: serializeAd(ad),
     });
   } catch (err) {
-    return sendInternalServerFailure(res);
+    return sendInternalServerFailure(res, err);
   }
 });
 
@@ -290,7 +290,7 @@ router.put('/:id/status', async (req, res) => {
       ad: serializeAd(ad),
     });
   } catch (err) {
-    return sendInternalServerFailure(res);
+    return sendInternalServerFailure(res, err);
   }
 });
 
@@ -325,7 +325,7 @@ router.delete('/:id', async (req, res) => {
       message: 'تم حذف الإعلان.',
     });
   } catch (err) {
-    return sendInternalServerFailure(res);
+    return sendInternalServerFailure(res, err);
   }
 });
 

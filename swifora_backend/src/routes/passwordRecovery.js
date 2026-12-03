@@ -680,6 +680,7 @@ router.post(
     } catch (_err) {
       return sendInternalServerError(
         res,
+        _err,
       );
     }
   },

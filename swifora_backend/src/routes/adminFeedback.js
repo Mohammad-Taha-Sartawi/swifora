@@ -53,7 +53,7 @@ router.get('/', async (req, res) => {
     ]);
     res.json({ items: items.map(feedbackView), newCount });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -67,7 +67,7 @@ router.put('/:id/read', async (req, res) => {
     if (!item) return res.status(404).json({ success: false, message: 'الاقتراح غير موجود' });
     res.json({ success: true, item: feedbackView(item) });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -97,7 +97,7 @@ router.put('/:id/implemented', async (req, res) => {
     }
     res.json({ success: true, item: feedbackView(item) });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -109,7 +109,7 @@ router.post('/read-all', async (req, res) => {
     );
     res.json({ success: true, updated: result.modifiedCount });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 

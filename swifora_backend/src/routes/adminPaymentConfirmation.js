@@ -73,7 +73,7 @@ router.get('/driver', async (req, res) => {
     }
     res.json({ driver: await driverDetails(found.accounts[0]) });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -89,7 +89,7 @@ router.post('/:id/code', async (req, res) => {
       expiresAt: result.expiresAt,
     });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 

@@ -99,7 +99,7 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
 
     res.json({ success: true });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -120,7 +120,7 @@ router.delete('/push-token', async (req, res) => {
 
     res.json({ success: true });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -165,7 +165,7 @@ router.get('/available-providers', requireRole('customer'), async (req, res) => 
     const count = await User.countDocuments(filter);
     res.json({ count, area });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -222,7 +222,7 @@ router.put('/location', locationUpdateLimiter, locationUpdateIpLimiter, async (r
     res.json({ message: 'Location updated', area: user.area });
   } catch (err) {
     console.error('Update location error:', err.message);
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -232,7 +232,7 @@ router.get('/location', async (req, res) => {
     if (!user) return res.status(404).json({ error: 'User not found' });
     res.json(user);
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -268,7 +268,7 @@ router.put('/cross-governorate', async (req, res) => {
 
     res.json({ success: true, enabled: user.crossGovernorateOptIn === true });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -278,7 +278,7 @@ router.get('/away-drivers', requireRole('customer'), async (req, res) => {
   try {
     res.json(await awayDriversSummary(governorateKey(req.authUser || {})));
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -307,7 +307,7 @@ router.put('/governorate-level', async (req, res) => {
       enabled: user.governorateLevel === true,
     });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -344,7 +344,7 @@ router.put('/area', async (req, res) => {
       user: publicMobileUser(user),
     });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -474,7 +474,7 @@ router.put('/password', async (req, res) => {
       message: 'Password updated',
     });
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -654,7 +654,7 @@ router.put('/email', async (req, res) => {
       });
     }
 
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -726,7 +726,7 @@ router.put('/profile', async (req, res) => {
       message: 'Profile updated',
     });
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -736,7 +736,7 @@ router.get('/frequent-items', async (req, res) => {
     const user = await User.findById(req.userId, 'frequentItems');
     res.json({ items: user?.frequentItems || [] });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -766,7 +766,7 @@ router.post('/frequent-items', async (req, res) => {
     }
     res.json({ items: user.frequentItems });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -778,7 +778,7 @@ router.delete('/frequent-items', async (req, res) => {
     await user.save();
     res.json({ items: user.frequentItems });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -788,7 +788,7 @@ router.get('/phones', async (req, res) => {
     const user = await User.findById(req.userId, 'phoneNumbers');
     res.json({ phones: user.phoneNumbers || [] });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -806,7 +806,7 @@ router.post('/phones', async (req, res) => {
     }
     res.json({ phones: user.phoneNumbers });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -834,7 +834,7 @@ router.put('/phones', async (req, res) => {
     await user.save();
     res.json({ phones: user.phoneNumbers });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -848,7 +848,7 @@ router.delete('/phones', async (req, res) => {
     await user.save();
     res.json({ phones: user.phoneNumbers });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -864,7 +864,7 @@ router.put('/phones/primary', async (req, res) => {
     await user.save();
     res.json({ phones: user.phoneNumbers });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -880,7 +880,7 @@ router.get('/deletion-request', async (req, res) => {
     const request = await AccountDeletionRequest.findOne({ userId: req.userId, status: 'pending' }).lean();
     res.json({ request: deletionRequestView(request) });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -909,7 +909,7 @@ router.post('/deletion-request', deletionRequestLimiter, async (req, res) => {
     }
     res.status(201).json({ request: deletionRequestView(request) });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -926,7 +926,7 @@ router.delete('/deletion-request', deletionRequestLimiter, async (req, res) => {
     }
     res.json({ request: null });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 

@@ -69,7 +69,7 @@ router.get('/messages/:type/:id', async (req, res) => {
       type,
     });
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -130,7 +130,7 @@ router.post('/send/:type/:id', async (req, res) => {
       messages: messages.map(formatMessage),
     });
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 

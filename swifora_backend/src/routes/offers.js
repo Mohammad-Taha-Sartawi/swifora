@@ -160,7 +160,7 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
     if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
     console.error('Create offer error:', err.message);
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -177,7 +177,7 @@ router.post('/:orderId/resend', auth, requireRole('customer'), orderCreateLimite
   } catch (err) {
     if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -217,7 +217,7 @@ router.post('/:orderId/revoke-acceptance', auth, requireRole('customer'), async 
       return res.status(409).json(body);
     }
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -281,7 +281,7 @@ router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) 
       return res.status(409).json(body);
     }
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -372,7 +372,7 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
       };
     }));
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -445,7 +445,7 @@ router.post('/:id/accept', auth, requireRole('customer'), async (req, res) => {
     }
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
     console.error('Accept offer error:', err.message);
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 

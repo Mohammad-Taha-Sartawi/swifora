@@ -111,7 +111,7 @@ router.get('/', async (req, res) => {
       lastResetAll: await latestUndoableBatch(),
     });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -236,7 +236,7 @@ router.put('/reset-all', async (req, res) => {
 
     res.json({ success: true, drivers, orders, amount, batchId });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -250,7 +250,7 @@ router.put('/reset/:id', async (req, res) => {
     }
     res.json(result);
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -362,7 +362,7 @@ router.put('/pay/:id', async (req, res) => {
       message: `تم تحديث حالة السائق (${driver.fullName}) إلى مدفوع`,
     });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -375,7 +375,7 @@ router.post('/undo/:actionId', async (req, res) => {
     if (err instanceof CommissionUndoError) {
       return res.status(err.status).json({ success: false, message: err.message });
     }
-    return sendInternalServerFailure(res);
+    return sendInternalServerFailure(res, err);
   }
 });
 
@@ -388,7 +388,7 @@ router.post('/undo-batch/:batchId', async (req, res) => {
     if (err instanceof CommissionUndoError) {
       return res.status(err.status).json({ success: false, message: err.message });
     }
-    return sendInternalServerFailure(res);
+    return sendInternalServerFailure(res, err);
   }
 });
 

@@ -8,6 +8,8 @@ const { createAdminBrowserHeaders } = require('./security/adminBrowserHeaders');
 const { adminCsrfProtection } = require('./security/adminCsrf');
 const adminAuditLogger = require('./middleware/adminAuditLog');
 require('dotenv').config();
+// Errors that escape every request handler go to the log too.
+require('./services/errorLog').installProcessErrorHandlers();
 const express = require('express');
 const compression = require('compression');
 const { computeAssetVersion, staticCacheHeaders } = require('./services/staticAssets');
@@ -739,8 +741,7 @@ app.use((err, req, res, next) => {
     return res.status(clientError.status).json(clientError.body);
   }
 
-  console.error('Unhandled error:', err);
-  sendInternalServerError(res);
+  sendInternalServerError(res, err);
 });
 
 const PORT = process.env.PORT || 3000;

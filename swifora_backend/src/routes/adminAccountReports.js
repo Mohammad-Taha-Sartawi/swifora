@@ -56,7 +56,7 @@ router.get('/invoices', async (req, res) => {
       .lean();
     res.json({ invoices: invoices.map(invoiceListItem) });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -73,7 +73,7 @@ router.get('/invoices/:id', async (req, res) => {
       methodLabel: invoice.method === 'driver_code' ? 'رمز تأكيد الدفع في التطبيق' : 'تأكيد من لوحة التحكم',
     });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -96,7 +96,7 @@ router.get('/:kind/:id', async (req, res) => {
       canOpenInvoices: adminCan(req.adminUser, 'invoices.view'),
     });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -136,7 +136,7 @@ router.get('/:kind/:id/export.csv', async (req, res) => {
     res.set('Content-Disposition', `attachment; filename="${name}"`);
     res.type('text/csv; charset=utf-8').send(body);
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 

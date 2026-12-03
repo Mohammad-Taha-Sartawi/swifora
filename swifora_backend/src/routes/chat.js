@@ -97,7 +97,7 @@ router.get('/history', auth, requireRole('customer', 'provider'), async (req, re
 
     res.json(messages);
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -155,7 +155,7 @@ router.post('/send', auth, requireRole('customer', 'provider'), chatSendLimiter,
 
     res.status(201).json(msg.toObject());
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -170,7 +170,7 @@ router.get('/unread-count', auth, requireRole('customer', 'provider'), async (re
 
     res.json({ count });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -187,7 +187,7 @@ router.put('/read', auth, requireRole('customer', 'provider'), async (req, res) 
 
     res.json({ success: true });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -289,7 +289,7 @@ router.get('/admin/conversations', async (req, res) => {
 
     res.json(result);
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -335,7 +335,7 @@ router.get('/admin/messages/:userId', async (req, res) => {
 
     res.json(messages);
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -406,7 +406,7 @@ router.post('/admin/messages/:userId/read', async (req, res) => {
       success: true,
     });
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -500,7 +500,7 @@ router.post('/admin/reply/:userId', async (req, res) => {
 
     res.status(201).json(msg.toObject());
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -547,7 +547,7 @@ router.post('/contact', publicContactLimiter, async (req, res) => {
       });
     }
 
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -571,7 +571,7 @@ router.get('/contact/:id/messages', async (req, res) => {
     if (!contact) return;
     res.json({ resolved: contact.resolved === true, messages: contactThread(contact) });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -608,7 +608,7 @@ router.post('/contact/:id/messages', guestFollowUpLimiter, async (req, res) => {
 
     res.status(201).json({ _id: saved._id, sender: 'guest', text: saved.text, createdAt: saved.createdAt });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -663,7 +663,7 @@ router.delete('/admin/resolve/:userId', async (req, res) => {
       message: 'تم حل المشكلة، ونُقلت المحادثة إلى الأرشيف لمدة سنة.',
     });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -758,7 +758,7 @@ router.get('/admin/archive', async (req, res) => {
         .slice(0, ARCHIVE_LIMIT),
     );
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -785,7 +785,7 @@ router.get('/admin/archive/:key', async (req, res) => {
     if (!messages.length) return res.status(404).json({ error: 'Conversation not found' });
     return res.json(messages);
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 

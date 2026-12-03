@@ -104,7 +104,7 @@ router.put('/:id/availability', async (req, res) => {
       isAvailable: driver.isAvailable !== false,
     });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -118,7 +118,7 @@ router.put('/:id/commission-billing', async (req, res) => {
     if (!result.ok) return res.status(result.status).json({ error: result.error });
     res.json({ success: true, billing: result.billing });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -196,7 +196,7 @@ router.get('/:id/reports', async (req, res) => {
       ),
     });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -238,7 +238,7 @@ router.get('/', async (req, res) => {
       };
     }));
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -378,7 +378,7 @@ router.get('/search', async (req, res) => {
       totalCommission,
     });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -408,7 +408,7 @@ router.post('/:id/profile-reports/clear', async (req, res) => {
       profileStatus: await profileReportStatus(person),
     });
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -582,7 +582,7 @@ router.post('/', async (req, res) => {
         message: 'ID السائق أو البريد الإلكتروني مستخدم بالفعل.',
       });
     }
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -878,7 +878,7 @@ router.put('/:id/profile', async (req, res) => {
         message: 'البريد الإلكتروني أو المعرف العام مستخدم بالفعل.',
       });
     }
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -1004,7 +1004,7 @@ router.put('/:id/status', async (req, res) => {
 
     res.json({ success: true });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -1103,7 +1103,7 @@ router.put('/:id/password', async (req, res) => {
         'تم تغيير كلمة المرور بنجاح. سيُطلب من السائق تغييرها عند أول تسجيل دخول.',
     });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -1129,7 +1129,7 @@ router.delete('/:id', async (req, res) => {
     if (err instanceof AccountDeletionBlockedError) {
       return res.json({ success: false, code: err.code, message: err.message });
     }
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -1233,7 +1233,7 @@ router.get(
           ),
       });
     } catch (_) {
-      return sendInternalServerError(res);
+      return sendInternalServerError(res, _);
     }
   },
 );
@@ -1263,7 +1263,7 @@ router.get(
         req.params.kind,
       );
     } catch (_) {
-      return sendInternalServerError(res);
+      return sendInternalServerError(res, _);
     }
   },
 );
@@ -1305,7 +1305,7 @@ router.get(
           ),
       });
     } catch (_) {
-      return sendInternalServerError(res);
+      return sendInternalServerError(res, _);
     }
   },
 );
@@ -1338,7 +1338,7 @@ router.get(
         req.params.kind,
       );
     } catch (_) {
-      return sendInternalServerError(res);
+      return sendInternalServerError(res, _);
     }
   },
 );
@@ -1349,7 +1349,7 @@ router.get('/pending', async (req, res) => {
     const pending = await PendingProvider.find().sort({ createdAt: -1 }).lean();
     res.json(pending);
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -1500,7 +1500,7 @@ router.post('/pending/:id/approve', async (req, res) => {
         `تم قبول السائق (${approvalResult.fullName}) بنجاح`,
     });
   } catch (_) {
-    return sendInternalServerFailure(res);
+    return sendInternalServerFailure(res, _);
   }
 });
 
@@ -1539,7 +1539,7 @@ router.delete('/pending/:id/reject', async (req, res) => {
           `تم رفض طلب السائق (${pending.fullName})`,
       });
     } catch (_) {
-      return sendInternalServerFailure(res);
+      return sendInternalServerFailure(res, _);
     }
   },
 );

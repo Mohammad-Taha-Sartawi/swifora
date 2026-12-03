@@ -29,7 +29,7 @@ router.get('/', async (req, res) => {
       totalUsers: users.length,
     });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 

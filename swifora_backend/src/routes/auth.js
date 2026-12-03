@@ -195,7 +195,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       user: { id: user._id, fullName: user.fullName, email: user.email, phone, role: user.role, area: user.area, governorate: user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId, mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, serviceTypes: user.role === 'provider' ? [...(user.serviceTypes || [])] : [], crossGovernorateOptIn: user.crossGovernorateOptIn === true },
     });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -297,7 +297,7 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
       user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, serviceTypes: user.role === 'provider' ? [...(user.serviceTypes || [])] : [], crossGovernorateOptIn: user.crossGovernorateOptIn === true },
     });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -439,7 +439,7 @@ router.post('/google', mobileLoginLimiter, async (req, res) => {
       profile: { fullName: profile.name, email, role },
     });
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -561,7 +561,7 @@ router.post('/google/complete', mobileRegistrationLimiter, async (req, res) => {
         code: 'ACCOUNT_EXISTS',
       });
     }
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -630,7 +630,7 @@ router.post(
         message: 'Logged out',
       });
     } catch (_err) {
-      return sendInternalServerError(res);
+      return sendInternalServerError(res, _err);
     }
   },
 );

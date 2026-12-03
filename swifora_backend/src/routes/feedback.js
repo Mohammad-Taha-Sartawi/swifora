@@ -67,7 +67,7 @@ router.post('/', feedbackLimiter, feedbackIpLimiter, async (req, res) => {
 
     res.status(201).json({ success: true, id: String(feedback._id) });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 

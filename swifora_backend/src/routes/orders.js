@@ -168,7 +168,7 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
     res.status(201).json(order.toObject());
   } catch (err) {
     console.error('Create order error:', err.message);
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -228,7 +228,7 @@ router.get('/', auth, requireRole('customer'), async (req, res) => {
 
     res.json(orders);
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -355,7 +355,7 @@ router.get('/:id', auth, async (req, res) => {
 
     res.json(order);
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -443,7 +443,7 @@ router.post('/:id/rating', auth, requireRole('customer'), async (req, res) => {
       createdAt: created.createdAt,
     });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -515,7 +515,7 @@ router.post('/:id/customer-rating', auth, requireRole('provider'), async (req, r
       createdAt: created.createdAt,
     });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -540,7 +540,7 @@ router.put('/:id/fulfilling', auth, requireRole('provider'), async (req, res) =>
   } catch (err) {
     if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -569,7 +569,7 @@ router.put('/:id/complete', auth, requireRole('provider'), async (req, res) => {
   } catch (err) {
     if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -606,7 +606,7 @@ router.put('/:id/confirm-delivery', auth, requireRole('customer'), async (req, r
   } catch (err) {
     if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -643,7 +643,7 @@ router.put('/:id/reject-delivery', auth, requireRole('customer'), async (req, re
   } catch (err) {
     if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
