@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../services/poll_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/app/app_bloc.dart';
@@ -71,6 +72,8 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   final ProviderService _providerService = ProviderService();
   Timer? _notifTimer;
   Timer? _dashboardRefreshTimer;
+  final PollGate _notifPoll = PollGate();
+  final PollGate _dashboardPoll = PollGate();
   Timer? _unblockTimer;
   // Orders while in other governorates: the GPS fix every 10 minutes.
   Timer? _crossGovTimer;
@@ -274,6 +277,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     });
 
     _notifTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!_notifPoll.shouldRun(context)) return;
       context.read<NotificationBloc>().add(
         LoadNotifications(token: widget.token),
       );
@@ -285,10 +289,15 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     _dashboardRefreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!mounted) return;
       final providerState = context.read<ProviderBloc>().state;
+      // On a delivery the location goes out also in the background (the
+      // customer follows the driver), once for this and the active orders
+      // screen.
       if (providerState is ProviderStatsLoaded &&
-          providerState.stats.activeOrdersCount > 0) {
+          providerState.stats.activeOrdersCount > 0 &&
+          GpsSyncThrottle.take()) {
         LocationService.syncToBackend(widget.token);
       }
+      if (!_dashboardPoll.shouldRun(context)) return;
       context.read<ProviderBloc>().add(LoadProviderStats(token: widget.token));
       context.read<ProviderBloc>().add(LoadPendingOrders(token: widget.token));
       context.read<ProviderBloc>().add(LoadOfferedOrders(token: widget.token));

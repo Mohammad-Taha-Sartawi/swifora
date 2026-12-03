@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'api_config.dart';
 import 'mobile_api_client.dart';
 import 'session_storage.dart';
+import 'poll_gate.dart';
 
 /// What the app may do with the GPS right now. [foregroundOnly]: allowed
 /// only while the app is in use, when "all the time" was asked for.
@@ -117,6 +118,9 @@ class LocationService {
   /// (`GET /api/locations/nearest`). The lookup used to decode a 46.5 MB
   /// bundled JSON asset on the UI thread every time it ran.
   static Future<String?> _findNearestArea(double lat, double lng) async {
+    // Still near the last point looked up: same area, no request.
+    final known = NearestAreaCache.reuse(lat, lng);
+    if (known != null) return known;
     try {
       final dio = MobileApiClient.create(
         baseUrl: ApiConfig.apiUrl,
@@ -129,7 +133,9 @@ class LocationService {
       );
       final data = response.data;
       final area = data is Map ? data['area'] : null;
-      return area is String && area.trim().isNotEmpty ? area.trim() : null;
+      if (area is! String || area.trim().isEmpty) return null;
+      NearestAreaCache.remember(lat, lng, area.trim());
+      return area.trim();
     } catch (_) {
       return null;
     }

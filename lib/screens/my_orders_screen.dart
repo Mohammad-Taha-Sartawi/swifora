@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'dart:async';
+import '../services/poll_gate.dart';
 import '../bloc/offer/offer_bloc.dart';
 import 'order_offers_screen.dart';
 import 'order_report_screen.dart';
@@ -50,6 +51,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
   bool _loadFailed = false;
   Timer? _clockTimer;
   Timer? _refreshTimer;
+  final PollGate _poll = PollGate();
   final List<StreamSubscription> _socketSubs = [];
 
   @override
@@ -63,7 +65,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
     });
     // Reflect server-side deletions (reports) without closing the screen.
     _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) {
+      if (mounted && _poll.shouldRun(context)) {
         _loadOrders();
       }
     });

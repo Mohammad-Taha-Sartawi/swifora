@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../services/poll_gate.dart';
 
 import 'package:flutter/material.dart';
 
@@ -28,15 +29,15 @@ class _GuestSupportScreenState extends State<GuestSupportScreen> {
   bool _sending = false;
   bool _missing = false;
   Timer? _refreshTimer;
+  final PollGate _poll = PollGate();
 
   @override
   void initState() {
     super.initState();
     _load();
-    _refreshTimer = Timer.periodic(
-      const Duration(seconds: 15),
-      (_) => _load(quiet: true),
-    );
+    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (_poll.shouldRun(context)) _load(quiet: true);
+    });
   }
 
   @override

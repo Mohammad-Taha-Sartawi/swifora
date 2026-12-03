@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'dart:async';
+import '../services/poll_gate.dart';
 import '../bloc/offer/offer_bloc.dart';
 import '../bloc/app/app_bloc.dart';
 import '../services/responsive.dart';
@@ -48,6 +49,7 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
   StreamSubscription? _newOrderSub;
   Timer? _cooldownTimer;
   Timer? _refreshTimer;
+  final PollGate _poll = PollGate();
   bool _refreshing = false;
   DateTime? _cooldownUntil;
 
@@ -73,10 +75,9 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
 
     _loadCooldown();
     _refreshOrders();
-    _refreshTimer = Timer.periodic(
-      const Duration(seconds: 15),
-      (_) => _refreshOrders(),
-    );
+    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (_poll.shouldRun(context)) _refreshOrders();
+    });
     _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && _cooldownActive) {
         setState(() {});

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../services/poll_gate.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -33,6 +34,7 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
   bool _loading = true;
   String? _error;
   Timer? _refreshTimer;
+  final PollGate _poll = PollGate();
 
   @override
   void initState() {
@@ -40,7 +42,7 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
     _load();
     // Reflect server-side deletions (reports) without closing the screen.
     _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) {
+      if (mounted && _poll.shouldRun(context)) {
         _load(showLoading: false);
       }
     });
