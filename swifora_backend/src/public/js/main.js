@@ -375,6 +375,10 @@ setInterval(() => {
   if (dashboard && dashboard.classList.contains('active-page')) {
     loadDashboardStats();
   }
+  const followUp = document.getElementById('page-follow-up');
+  if (followUp && followUp.classList.contains('active-page') && !adminAccountRestricted()) {
+    loadFollowUp();
+  }
 }, 30000);
 
 // ================================================
@@ -382,6 +386,7 @@ setInterval(() => {
 // ================================================
 const pages = {
   dashboard: document.getElementById('page-dashboard'),
+  'follow-up': document.getElementById('page-follow-up'),
   orders: document.getElementById('page-orders'),
   drivers: document.getElementById('page-drivers'),
   users: document.getElementById('page-users'),
@@ -444,6 +449,9 @@ function adminCanAny(list) {
 // Any one of the listed permissions opens the page. Pages not listed
 // (home, settings with the account's own password) are open to everyone.
 const PAGE_PERMISSIONS = Object.freeze({
+  // Any section that has waiting items (as the home page "needs attention"
+  // box); the server sends only the kinds the account may see.
+  'follow-up': ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view'],
   orders: ['orders.view'],
   commissions: ['commissions.view'],
   'payment-confirmation': ['paymentCodes.generate'],
@@ -474,6 +482,17 @@ const LIST_MODAL_PERMISSIONS = Object.freeze({
   users: 'users.view',
   commissionReport: 'dashboard.money',
   payouts: 'commissions.view',
+});
+
+// "تحتاج متابعة": opening the list of a kind needs what its page needs.
+const FOLLOW_UP_PERMISSIONS = Object.freeze({
+  registrations: 'registrations.view',
+  support: 'chat.view',
+  'driver-reports': 'reports.view',
+  'user-reports': 'reports.view',
+  'deletion-requests': 'deletionRequests.view',
+  'staff-activity': 'owner',
+  feedback: 'feedback.view',
 });
 
 // The pager of each paged list needs what the list itself needs.
@@ -549,6 +568,8 @@ const ACTION_PERMISSIONS = Object.freeze({
   sendBroadcast: (target) => (target === 'users' ? 'broadcast.users' : 'broadcast.drivers'),
   openListModal: (kind) => LIST_MODAL_PERMISSIONS[kind] || 'owner',
   goToListPage: (list) => LIST_PAGER_PERMISSIONS[list] || 'owner',
+  openFollowUpList: (key) => FOLLOW_UP_PERMISSIONS[key] || 'owner',
+  openFollowUpChat: 'chat.view',
 });
 
 // Fields of the driver editor that need more than drivers.edit. They stay
@@ -1242,6 +1263,7 @@ function loadPageData(page) {
     // Pages that live in other scripts (staff.js) load on this event.
     document.dispatchEvent(new CustomEvent('admin:page-open', { detail: { page } }));
     if (page === 'dashboard') loadDashboardStats();
+    if (page === 'follow-up') loadFollowUp();
     if (page === 'orders') loadOrders();
     if (page === 'drivers') loadDriversList();
     if (page === 'users') loadUsersList();
@@ -1600,6 +1622,8 @@ const adminActionHandlers = Object.freeze({
   undoResetAll,
   openEditUser,
   closeUserEdit,
+  openFollowUpChat,
+  openFollowUpList,
   openListModal,
   openOrderDetails,
   selectDriverFromList,
@@ -2944,6 +2968,110 @@ async function loadDashboardStats() {
     adminAlertsReady('stats');
     console.error('Error loading stats:', err);
   }
+}
+
+// ================================================
+// "تحتاج متابعة": everything waiting for an admin's action, grouped by
+// kind as on the home page cards (same definitions, server side in
+// services/adminAttention.js). The server sends only the kinds this
+// account may see, each with its count and newest items.
+// ================================================
+const FOLLOW_UP_GROUPS = Object.freeze({
+  registrations: { title: 'طلبات تسجيل السائقين', hint: 'بانتظار المراجعة والقبول', icon: 'fa-user-clock', tone: 'warning', page: 'pending-providers' },
+  support: { title: 'محادثات الدعم', hint: 'رسائل لم تُقرأ بعد', icon: 'fa-comments', tone: 'primary', page: 'support-chat' },
+  'driver-reports': { title: 'إبلاغات السائقين', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'driver-reports', reportType: 'driver' },
+  'user-reports': { title: 'إبلاغات المستخدمين', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'user-reports', reportType: 'user' },
+  'deletion-requests': { title: 'طلبات حذف الحسابات', hint: 'راجع المستحقات قبل الموافقة', icon: 'fa-user-slash', tone: 'warning', page: 'deletion-requests' },
+  'staff-activity': { title: 'حركات الموظفين الجديدة', hint: 'لم تراجعها بعد في سجل الحركات', icon: 'fa-clock-rotate-left', tone: 'primary', page: 'staff-activity' },
+  feedback: { title: 'الاقتراحات الجديدة', hint: 'لم تُراجع بعد', icon: 'fa-lightbulb', tone: 'gold', page: 'feedback' },
+});
+
+/** The button that opens one waiting item where it can be handled. */
+function followUpItemAction(key, item) {
+  const group = FOLLOW_UP_GROUPS[key];
+  let action = '';
+  let args = [];
+  if (group.reportType) {
+    action = 'viewReportDetail';
+    args = [group.reportType, item.id];
+  } else if (key === 'support') {
+    action = 'openFollowUpChat';
+    args = [item.id, item.title || '', item.publicId || '', item.role || ''];
+  }
+  if (!action) return '';
+  const argAttributes = args.map((arg, index) => ` data-admin-arg-${index + 1}="${escapeHtml(String(arg))}"`).join('');
+  return `<button type="button" class="follow-up-open" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${escapeHtml(action)}" data-admin-arg-count="${args.length}"${argAttributes}>فتح</button>`;
+}
+
+function followUpGroupHtml(group) {
+  const config = FOLLOW_UP_GROUPS[group.key];
+  if (!config) return '';
+  const count = Math.max(0, Number(group.count) || 0);
+  const items = Array.isArray(group.items) ? group.items : [];
+  const list = items.length
+    ? `<ul class="follow-up-items">${items.map((item) => `<li>
+        <div class="follow-up-item-text"><strong>${escapeHtml(item.title || '')}</strong><small>${escapeHtml(item.detail || '')}</small></div>
+        <span class="follow-up-item-time">${escapeHtml(item.at ? formatDisplayDateTime(item.at) : '')}</span>
+        ${followUpItemAction(group.key, item)}
+      </li>`).join('')}</ul>${count > items.length ? `<p class="follow-up-more">والمزيد: ${escapeHtml(String(count - items.length))} غيرها في القائمة.</p>` : ''}`
+    : '<p class="follow-up-empty">لا شيء بانتظارك هنا الآن.</p>';
+  return `<section class="follow-up-group tone-${escapeHtml(config.tone)}${count > 0 ? ' has-items' : ''}" aria-labelledby="followUp-${escapeHtml(group.key)}">
+    <header class="follow-up-head">
+      <span class="follow-up-icon"><i class="fas ${escapeHtml(config.icon)}" aria-hidden="true"></i></span>
+      <span class="follow-up-title"><strong id="followUp-${escapeHtml(group.key)}">${escapeHtml(config.title)}</strong><small>${escapeHtml(config.hint)}</small></span>
+      <span class="follow-up-count" aria-label="العدد">${escapeHtml(String(count))}</span>
+    </header>
+    ${list}
+    <button type="button" class="follow-up-all" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openFollowUpList" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(group.key)}">عرض القائمة كاملة <i class="fas fa-arrow-left" aria-hidden="true"></i></button>
+  </section>`;
+}
+
+async function loadFollowUp() {
+  const container = document.getElementById('followUpContent');
+  const summary = document.getElementById('followUpSummary');
+  if (!container || !summary) return;
+  try {
+    const res = await adminFetch('/admin/api/attention');
+    const data = await res.json();
+    const groups = Array.isArray(data.groups) ? data.groups.filter((group) => FOLLOW_UP_GROUPS[group.key]) : [];
+    if (groups.length === 0) {
+      summary.textContent = 'لا توجد أقسام متابعة مسموحة لحسابك.';
+      container.innerHTML = '';
+      return;
+    }
+    // The kinds with something waiting first, in the home page order.
+    const ordered = [...groups.filter((g) => Number(g.count) > 0), ...groups.filter((g) => !(Number(g.count) > 0))];
+    const total = Number(data.total) || 0;
+    summary.textContent = total > 0 ? `${total} بانتظار المتابعة` : 'لا شيء بانتظارك الآن';
+    container.innerHTML = ordered.map(followUpGroupHtml).join('');
+  } catch (err) {
+    summary.textContent = 'تعذر تحميل ما يحتاج متابعة.';
+  }
+}
+
+/** Opens the full list of one kind (the suggestions page shows the new ones). */
+function openFollowUpList(key) {
+  const config = FOLLOW_UP_GROUPS[key];
+  if (!config) return;
+  if (key === 'feedback') {
+    const status = document.getElementById('feedbackStatusFilter');
+    const role = document.getElementById('feedbackRoleFilter');
+    const implemented = document.getElementById('feedbackImplementedFilter');
+    if (status) status.value = 'new';
+    if (role) role.value = '';
+    if (implemented) implemented.value = '';
+    listPageState.feedback = 1;
+  }
+  navigateTo(config.page);
+}
+
+/** Opens one support conversation in the support page. */
+function openFollowUpChat(userId, userName, userPublicId, role) {
+  navigateTo('support-chat');
+  // Waiting conversations are in the open ones, not the archive.
+  if (supportChatView !== 'open') showSupportChatView('open');
+  const label = role === 'provider' ? 'سائق' : (role === 'guest' ? 'زائر' : 'مستخدم');
+  openSupportChat(String(userId || ''), userName || '', userPublicId || '', label);
 }
 
 // ================================================
@@ -6417,6 +6545,7 @@ function initSupportChat() {
 // ================================================
 const LIVE_PAGE_LOADERS = {
   dashboard: () => loadDashboardStats(),
+  'follow-up': () => loadFollowUp(),
   orders: () => loadOrders(),
   drivers: () => loadDriversList(),
   users: () => loadUsersList(),
@@ -6464,6 +6593,9 @@ function applyLiveTopics(topics) {
   const page = activePageKey();
   if (page !== 'dashboard' && topics.has(page)) {
     LIVE_PAGE_LOADERS[page]?.();
+  } else if (page === 'follow-up' && [...LIVE_BADGE_TOPICS, 'support-chat'].some((topic) => topics.has(topic))) {
+    // "تحتاج متابعة" follows every section it counts.
+    loadFollowUp();
   }
 }
 
@@ -6555,6 +6687,7 @@ function onStaffActivity() {
     } else {
       loadStaffActivityBadge();
     }
+    if (document.getElementById('page-follow-up')?.classList.contains('active-page')) loadFollowUp();
   }, 800);
 }
 
@@ -6595,6 +6728,7 @@ function connectSupportSocket() {
     if (currentChatTarget && String(currentChatTarget.id) === String(data.userId)) {
       refreshLegacyChat();
     }
+    if (document.getElementById('page-follow-up')?.classList.contains('active-page')) loadFollowUp();
     if (document.getElementById('page-support-chat').classList.contains('active-page')) {
       loadConversations();
       if (activeChatUserId === data.userId) appendChatMessage('user', data.text, data.createdAt);

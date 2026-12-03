@@ -147,10 +147,11 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // Driver and customer cards open the account statement; driver cards
   // also list the driver's invoices. Orders the customer did not confirm
   // can be completed from the orders list. +1: the pager (previous/next)
-  // under the long lists.
+  // under the long lists. +2: the "تحتاج متابعة" page opens an item and
+  // the full list of each kind.
   assert.equal(
     clickActions.length,
-    91,
+    93,
   );
 
   assert.equal(
@@ -207,14 +208,15 @@ test('delegated admin actions require the admin session capability', () => {
   // +3: account statement (driver, customer) and driver invoices.
   // +1: complete an order the customer did not confirm.
   // +1: the pager button (previous/next) under the long lists.
+  // +2: "تحتاج متابعة": open an item, open the full list of a kind.
   assert.equal(
     generatedActions.length,
-    59,
+    61,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    59,
+    61,
   );
 
   const generatedActionLines = browserSource

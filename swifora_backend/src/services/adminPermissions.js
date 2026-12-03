@@ -191,6 +191,9 @@ const ROUTE_RULES = Object.freeze([
 
   // Home page. The counters on it are filtered by permission in the route.
   R('GET', '/admin/api/stats', 'self', 'عرض الإحصائيات'),
+  // "تحتاج متابعة": each kind is counted only for an account allowed to see
+  // it (services/adminAttention.js).
+  R('GET', '/admin/api/attention', 'self', 'عرض ما يحتاج متابعة'),
   R('GET', '/admin/api/commission-report', 'dashboard.money', 'عرض تقرير العمولة'),
   R('GET', '/admin/api/top-driver', 'dashboard.money', 'عرض أفضل سائق'),
 

@@ -12,6 +12,7 @@ const { sendInternalServerFailure } = require('../security/errorResponse');
 const { PERMISSION_GROUPS, normalizePermissions } = require('../services/adminPermissions');
 const { dayStart, dayEnd } = require('../services/displayTime');
 const adminPresence = require('../services/adminPresence');
+const { unseenStaffActivityFilter } = require('../services/adminAttention');
 
 const { applySupportChatAccess } = require('../socket/adminSocketSession');
 
@@ -83,12 +84,11 @@ function escapeRegex(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Staff entries the owner has not seen yet: activity after the last visit. */
-function unseenFilter(seenAt) {
-  const filter = { actorIsOwner: { $ne: true } };
-  if (seenAt) filter.at = { $gt: seenAt };
-  return filter;
-}
+/**
+ * Staff entries the owner has not seen yet: activity after the last visit
+ * (shared with the "تحتاج متابعة" page, services/adminAttention.js).
+ */
+const unseenFilter = unseenStaffActivityFilter;
 
 router.get('/activity/unseen', async (req, res) => {
   try {
