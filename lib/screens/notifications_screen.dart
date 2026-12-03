@@ -249,6 +249,8 @@ class _NotificationsScreenState extends State<NotificationsScreen>
         return Icons.campaign;
       case 'order_cancelled':
         return Icons.cancel_outlined;
+      case 'order_no_offers':
+        return Icons.hourglass_disabled_outlined;
       case 'acceptance_revoked':
         return Icons.remove_done_rounded;
       default:

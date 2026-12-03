@@ -21,6 +21,7 @@ const path = require('path');
 const { Server } = require('socket.io');
 const { loadAppConfig } = require('./config');
 const { expireStaleOffers, finalizeExpiredOrders } = require('./services/orderLifecycle');
+const { endUnansweredOrdersAndNotify } = require('./services/unansweredOrders');
 const { createAdminSessionMiddleware } = require('./middleware/adminSession');
 const requireAdminSession = require('./middleware/requireAdminSession');
 const requireAdminPermission = require('./middleware/requireAdminPermission');
@@ -300,6 +301,7 @@ function startOfferCleanup() {
 
     try {
       await expireStaleOffers();
+      await endUnansweredOrdersAndNotify({ io });
       await finalizeExpiredOrders();
     } catch (_) {}
   }, 30000);

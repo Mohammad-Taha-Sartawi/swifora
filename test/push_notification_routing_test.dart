@@ -36,6 +36,7 @@ void main() {
         'order_pending',
         'order_completed',
         'driver_taken',
+        'order_no_offers',
       ]) {
         expect(page(type), isA<BlocProvider>(), reason: type);
       }

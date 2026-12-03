@@ -27,6 +27,9 @@ const OFFER_VALIDITY_MS = 60 * 1000;
 // place, set to zero, so it can be brought back by changing this value.
 const OFFER_COOLDOWN_MS = 0;
 const OFFER_SUSPENSION_MS = 300 * 1000;
+// An order nobody offered on within this long of being sent to the drivers
+// ends its offer period (owner decision: 30 minutes).
+const UNANSWERED_ORDER_MS = 30 * 60 * 1000;
 const CONFLICT_MESSAGES = {
   ORDER_NOT_AVAILABLE: 'The order is no longer available for this action.',
   OFFER_NOT_AVAILABLE: 'The offer is no longer available.',
@@ -288,6 +291,51 @@ async function expireStaleOffers({ orderId } = {}) {
   }
 
   return orderIds;
+}
+
+// An order that got no offer within UNANSWERED_ORDER_MS of being sent to the
+// drivers ends its offer period, as when every driver turned it down: it
+// leaves the drivers' lists, the customer may resend it for
+// OFFER_SUSPENSION_MS, and then finalizeExpiredOrders closes it. Orders with
+// an open offer are left alone. Returns the orders it ended, each once.
+async function endUnansweredOrders({ now = new Date() } = {}) {
+  const sentBefore = new Date(now.getTime() - UNANSWERED_ORDER_MS);
+  const filter = {
+    status: 'pending',
+    offerSuspendedUntil: null,
+    $or: [
+      { sentToDriversAt: { $lte: sentBefore } },
+      { sentToDriversAt: null, createdAt: { $lte: sentBefore } },
+    ],
+  };
+  const candidates = await Order.find(filter).select('_id').lean();
+  const ended = [];
+  for (const candidate of candidates) {
+    const openOffer = await Offer.exists({
+      orderId: candidate._id,
+      status: 'pending',
+      $or: [
+        { expiresAt: { $gt: now } },
+        { expiresAt: null },
+        { expiresAt: { $exists: false } },
+      ],
+    });
+    if (openOffer) continue;
+    // Conditional: an offer arriving meanwhile moves the order to 'offered',
+    // and a suspended order takes no offers, so only one of them wins.
+    const updated = await Order.findOneAndUpdate(
+      { ...filter, _id: candidate._id },
+      {
+        $set: {
+          offerWindowExpiredAt: now,
+          offerSuspendedUntil: new Date(now.getTime() + OFFER_SUSPENSION_MS),
+        },
+      },
+      { new: true },
+    ).select('_id customerId description offerSuspendedUntil').lean();
+    if (updated) ended.push(updated);
+  }
+  return ended;
 }
 
 async function finalizeExpiredOrders({ orderId } = {}) {
@@ -844,6 +892,7 @@ async function revokeAcceptanceTransaction({ orderId, customerId }) {
           acceptedAt: null,
           offerWindowExpiredAt: null,
           offerSuspendedUntil: null,
+          sentToDriversAt: new Date(),
         },
       },
       { new: false, session },
@@ -941,6 +990,7 @@ async function resetOrderInSession({ orderId, customerId, session }) {
       acceptedAt: null,
       offerWindowExpiredAt: null,
       offerSuspendedUntil: null,
+      sentToDriversAt: new Date(),
     },
   }, { new: true, session }).lean();
   if (!updated) throw new LifecycleConflict('ORDER_NOT_AVAILABLE', orderId);
@@ -1202,6 +1252,7 @@ module.exports = {
   providerHoldUntil,
   OFFER_VALIDITY_MS,
   OFFER_SUSPENSION_MS,
+  UNANSWERED_ORDER_MS,
   OFFER_COOLDOWN_MS,
   LifecycleConflict,
   conflictResponse,
@@ -1212,6 +1263,7 @@ module.exports = {
   revokeAcceptance,
   expireStaleOffers,
   suspendIfUnanswered,
+  endUnansweredOrders,
   finalizeExpiredOrders,
   resetOrder,
   cancelOrder,
