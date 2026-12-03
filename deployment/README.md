@@ -219,6 +219,21 @@ A MongoDB-disconnected backend returns HTTP 503.
 
 Do not declare deployment healthy until the HTTPS health endpoint succeeds.
 
+## Server errors
+
+A request that fails inside the backend answers with a generic message and
+an `X-Error-Id` header. The backend writes the error to its log (the systemd
+journal) with that id on every line: the request's method and path, the
+signed-in account, and the cause with where it happened in the code.
+Request bodies, query strings, headers and cookies are never written.
+
+- All errors of the last day: `sudo journalctl -u swifora --since -1d | grep 'server error'`
+- One error: `sudo journalctl -u swifora | grep <error id>`
+
+Errors outside any request (a rejected promise nobody waited for, an
+uncaught exception) are written the same way; after an uncaught exception
+the process exits and systemd restarts it.
+
 ## SMTP verification
 
 Configure a real SMTP provider before launch.

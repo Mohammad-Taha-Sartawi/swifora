@@ -68,7 +68,7 @@ router.post('/', reportCreateLimiter, reportCreateIpLimiter, async (req, res) =>
 
     res.status(201).json({ success: true, report });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -80,7 +80,7 @@ router.get('/my', async (req, res) => {
       .lean();
     res.json(reports);
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 

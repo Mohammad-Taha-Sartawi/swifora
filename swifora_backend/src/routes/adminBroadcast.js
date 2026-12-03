@@ -94,7 +94,7 @@ router.post('/:target', async (req, res) => {
       archiveId: archiveEntry._id.toString(),
     });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -124,7 +124,7 @@ router.get('/archive/:target', async (req, res) => {
       })),
     );
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 

@@ -78,7 +78,7 @@ router.put('/availability', async (req, res) => {
       isAvailable: provider.isAvailable !== false,
     });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -98,7 +98,7 @@ router.post('/commission/confirm-code', paymentCodeIpLimiter, async (req, res) =
     const { ok, status, ...body } = result;
     return res.json({ success: true, ...body });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -111,7 +111,7 @@ router.get('/invoices', async (req, res) => {
       .lean();
     res.json({ invoices: invoices.map(invoiceListItem) });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -127,7 +127,7 @@ router.get('/invoices/:invoiceId', async (req, res) => {
     if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
     res.json({ invoice: invoiceView(invoice) });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -316,7 +316,7 @@ router.get('/stats', async (req, res) => {
     });
   } catch (err) {
     console.error('Stats error:', err.message);
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -364,7 +364,7 @@ router.get('/pending-orders', async (req, res) => {
     await attachCustomerRatings(orders);
     res.json(orders.map(maskedOrder));
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -394,7 +394,7 @@ router.get('/offered-orders', async (req, res) => {
     }));
     res.json(masked);
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -457,7 +457,7 @@ router.post('/orders/:orderId/reject', async (req, res) => {
 
     return res.json({ success: true, message: 'تم رفض الطلب' });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -478,7 +478,7 @@ router.post('/orders/:orderId/withdraw-offer', async (req, res) => {
   } catch (err) {
     if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -568,7 +568,7 @@ router.get('/rejected-orders', async (req, res) => {
 
     res.json(report);
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -579,7 +579,7 @@ router.get('/orders', async (req, res) => {
       .lean();
     res.json(orders);
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 

@@ -81,7 +81,7 @@ router.get('/', async (req, res) => {
       };
     }));
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -144,7 +144,7 @@ router.get('/search', async (req, res) => {
 
     res.json({ user: mappedUser });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -174,7 +174,7 @@ router.post('/:id/profile-reports/clear', async (req, res) => {
       profileStatus: await profileReportStatus(person),
     });
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -271,7 +271,7 @@ router.put('/:id/profile', async (req, res) => {
     if (err?.code === 11000) {
       return res.json({ success: false, message: 'البريد الإلكتروني أو الـ ID مستخدم بالفعل.' });
     }
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -404,7 +404,7 @@ router.put('/:id/status', async (req, res) => {
 
     res.json({ success: true });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -503,7 +503,7 @@ router.put('/:id/password', async (req, res) => {
         'تم تغيير كلمة المرور بنجاح. سيُطلب من المستخدم تغييرها عند أول تسجيل دخول.',
     });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -529,7 +529,7 @@ router.delete('/:id', async (req, res) => {
     if (err instanceof AccountDeletionBlockedError) {
       return res.json({ success: false, code: err.code, message: err.message });
     }
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 

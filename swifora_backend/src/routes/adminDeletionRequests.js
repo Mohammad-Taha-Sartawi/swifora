@@ -66,7 +66,7 @@ router.get('/', async (req, res) => {
     })));
     res.json({ success: true, requests: rows });
   } catch (err) {
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -108,7 +108,7 @@ router.post('/:id/approve', async (req, res) => {
     if (err instanceof AccountDeletionBlockedError) {
       return res.json({ success: false, code: err.code, message: err.message });
     }
-    sendInternalServerFailure(res);
+    sendInternalServerFailure(res, err);
   }
 });
 

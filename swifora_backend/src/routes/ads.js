@@ -40,7 +40,7 @@ router.get('/', auth, requireRole('customer', 'provider'), async (req, res) => {
 
     return res.json(ads.map(publicAd));
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -59,7 +59,7 @@ router.post('/events', auth, requireRole('customer', 'provider'), adEventLimiter
     if (err instanceof AdEventError) {
       return res.status(400).json({ error: err.message });
     }
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 

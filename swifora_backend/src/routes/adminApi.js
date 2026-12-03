@@ -211,7 +211,7 @@ router.get('/stats', async (req, res) => {
       ...(can('feedback.view') ? { feedbackNew } : {}),
     });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -221,7 +221,7 @@ router.get('/commission-report', async (req, res) => {
     const period = req.query.period === 'month' ? 'month' : 'today';
     res.json(await commissionReport(period));
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -241,7 +241,7 @@ router.get('/top-driver', async (req, res) => {
       res.json({ name: '---', earnings: 0 });
     }
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -261,7 +261,7 @@ router.put('/preferences', async (req, res) => {
     await Admin.updateOne({ _id: req.adminUser.id }, { $set: { timeFormat } });
     return res.json({ success: true, timeFormat });
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -269,7 +269,7 @@ router.get('/driver-display-settings', async (req, res) => {
   try {
     res.json(await getDriverDisplaySettings());
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -285,7 +285,7 @@ router.put('/driver-display-settings', async (req, res) => {
     const settings = await setDriverCommissionCardVisible(visible);
     return res.json({ success: true, ...settings });
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -293,7 +293,7 @@ router.get('/commission-settings', async (req, res) => {
   try {
     res.json(await getCommissionConfig());
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -351,7 +351,7 @@ router.put('/commission-settings', async (req, res) => {
       config: normalizeCommissionConfig(setting),
     });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -380,7 +380,7 @@ router.get('/legal/:key', async (req, res) => {
     const doc = await LegalDocument.findOne({ key }).lean();
     return res.json(legalDocumentPayload(key, doc));
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -417,7 +417,7 @@ router.put('/legal/:key', async (req, res) => {
     ).lean();
     return res.json({ success: true, ...legalDocumentPayload(key, doc) });
   } catch (err) {
-    return sendInternalServerError(res);
+    return sendInternalServerError(res, err);
   }
 });
 

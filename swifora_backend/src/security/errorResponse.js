@@ -1,13 +1,27 @@
+const { ERROR_ID_HEADER, logServerError } = require('../services/errorLog');
+
 const INTERNAL_SERVER_ERROR = 'Server error';
 const DATABASE_UNAVAILABLE = 'Database temporarily unavailable';
 
-function sendInternalServerError(res) {
+/**
+ * Writes [err] to the server log with the request it broke, and puts the
+ * log's error id on the response (header X-Error-Id) so a complaint can be
+ * matched to it. The body stays the fixed generic message.
+ */
+function logFailure(res, err) {
+  const id = logServerError(err, { req: res.req });
+  if (!res.headersSent && typeof res.setHeader === 'function') res.setHeader(ERROR_ID_HEADER, id);
+}
+
+function sendInternalServerError(res, err) {
+  logFailure(res, err);
   return res.status(500).json({
     error: INTERNAL_SERVER_ERROR,
   });
 }
 
-function sendInternalServerFailure(res) {
+function sendInternalServerFailure(res, err) {
+  logFailure(res, err);
   return res.status(500).json({
     success: false,
     message: INTERNAL_SERVER_ERROR,

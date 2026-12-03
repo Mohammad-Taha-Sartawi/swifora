@@ -91,7 +91,7 @@ test('all STARS-009A HTTP 500 sites use the safe helper', () => {
 
     const calls =
       source.match(
-        /\bsendInternalServerError\s*\(\s*res\s*,?\s*\)/g,
+        /\bsendInternalServerError\s*\(\s*res\s*(?:,\s*\w+\s*)?,?\s*\)/g,
       ) || [];
 
     assert.equal(
@@ -174,7 +174,8 @@ test('internal error logging remains distinct from client responses', () => {
   const expectedLogging = new Map([
     [
       'src/index.js',
-      /console\.error\('Unhandled error:', err\)/,
+      // The helper writes the error to the log (services/errorLog.js).
+      /sendInternalServerError\(res, err\)/,
     ],
     [
       'src/routes/offers.js',
@@ -331,12 +332,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
 
     const errorCalls =
       source.match(
-        /\bsendInternalServerError\s*\(\s*res\s*\)/g,
+        /\bsendInternalServerError\s*\(\s*res\s*(?:,\s*\w+\s*)?,?\s*\)/g,
       ) || [];
 
     const failureCalls =
       source.match(
-        /\bsendInternalServerFailure\s*\(\s*res\s*\)/g,
+        /\bsendInternalServerFailure\s*\(\s*res\s*(?:,\s*\w+\s*)?,?\s*\)/g,
       ) || [];
 
     assert.equal(

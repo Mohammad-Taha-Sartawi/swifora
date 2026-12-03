@@ -65,8 +65,8 @@ router.get('/', async (req, res) => {
       .sort({ isOwner: -1, createdAt: 1 })
       .lean();
     res.json({ accounts: admins.map(accountView), groups: PERMISSION_GROUPS });
-  } catch {
-    sendInternalServerFailure(res);
+  } catch (err) {
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -130,8 +130,8 @@ router.get('/activity', async (req, res) => {
         isOwner: admin.isOwner === true,
       })),
     });
-  } catch {
-    sendInternalServerFailure(res);
+  } catch (err) {
+    sendInternalServerFailure(res, err);
   }
 });
 
@@ -165,7 +165,7 @@ router.post('/', async (req, res) => {
     });
   } catch (error) {
     if (error?.code === 11000) return res.json({ success: false, message: 'يوجد حساب بهذا البريد الإلكتروني.' });
-    return sendInternalServerFailure(res);
+    return sendInternalServerFailure(res, error);
   }
 });
 
@@ -187,8 +187,8 @@ router.put('/:id', async (req, res) => {
     const io = req.app?.get?.('io');
     if (io) io.to(`admin:${admin._id}`).emit('admin_permissions_changed', { at: new Date().toISOString() });
     return res.json({ success: true, message: 'تم حفظ الحساب والصلاحيات.', account: accountView(admin.toObject()) });
-  } catch {
-    return sendInternalServerFailure(res);
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
   }
 });
 
@@ -203,8 +203,8 @@ router.post('/:id/freeze', async (req, res) => {
     await admin.save();
     disconnect(req, admin._id);
     return res.json({ success: true, message: `تم تجميد حساب ${admin.fullName}.`, account: accountView(admin.toObject()) });
-  } catch {
-    return sendInternalServerFailure(res);
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
   }
 });
 
@@ -217,8 +217,8 @@ router.post('/:id/unfreeze', async (req, res) => {
     admin.frozenBy = null;
     await admin.save();
     return res.json({ success: true, message: `تم إلغاء تجميد حساب ${admin.fullName}.`, account: accountView(admin.toObject()) });
-  } catch {
-    return sendInternalServerFailure(res);
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
   }
 });
 
@@ -238,8 +238,8 @@ router.post('/:id/reset-password', async (req, res) => {
       account: accountView(admin.toObject()),
       temporaryPassword: password,
     });
-  } catch {
-    return sendInternalServerFailure(res);
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
   }
 });
 
@@ -262,8 +262,8 @@ router.delete('/:id', async (req, res) => {
     await AdminPushSubscription.deleteMany({ adminId: admin._id });
     disconnect(req, admin._id);
     return res.json({ success: true, message: `تم حذف حساب ${name}.` });
-  } catch {
-    return sendInternalServerFailure(res);
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
   }
 });
 

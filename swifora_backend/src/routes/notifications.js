@@ -19,7 +19,7 @@ router.get('/', async (req, res) => {
     // The latest 30 from the last 30 days; older ones stay hidden.
     res.json(await visibleNotifications(req.userId));
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -39,7 +39,7 @@ router.put('/:id/read', async (req, res) => {
     }
     res.json({ message: 'Marked as read' });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -58,7 +58,7 @@ router.put('/:id/ack', async (req, res) => {
     if (!notif) return res.status(404).json({ error: 'Not found' });
     res.json({ acknowledgedAt: notif.acknowledgedAt });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -69,7 +69,7 @@ router.put('/read-all', async (req, res) => {
     await Notification.updateMany({ userId: req.userId, read: false }, { read: true });
     res.json({ message: 'All marked as read' });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 
@@ -79,7 +79,7 @@ router.get('/unread-count', async (req, res) => {
     // badge lit.
     res.json({ count: await visibleUnreadCount(req.userId) });
   } catch (err) {
-    sendInternalServerError(res);
+    sendInternalServerError(res, err);
   }
 });
 

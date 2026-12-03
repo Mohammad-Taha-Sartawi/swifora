@@ -57,7 +57,7 @@ router.post('/subscriptions', async (req, res) => {
     }
     return res.status(existed ? 200 : 201).json({ success: true });
   } catch (err) {
-    return sendInternalServerFailure(res);
+    return sendInternalServerFailure(res, err);
   }
 });
 
@@ -71,7 +71,7 @@ router.delete('/subscriptions', async (req, res) => {
     await AdminPushSubscription.deleteOne({ endpoint, adminId: req.adminUser.id });
     return res.json({ success: true });
   } catch (err) {
-    return sendInternalServerFailure(res);
+    return sendInternalServerFailure(res, err);
   }
 });
 
@@ -84,7 +84,7 @@ router.post('/test', async (req, res) => {
     const result = await notifyAdmins('test', { adminId: req.adminUser.id });
     return res.json({ success: true, sent: result.sent || 0, throttled: result.throttled === true });
   } catch (err) {
-    return sendInternalServerFailure(res);
+    return sendInternalServerFailure(res, err);
   }
 });
 
