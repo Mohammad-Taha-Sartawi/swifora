@@ -30,6 +30,14 @@ class MockApi {
   /// Bodies of `POST /api/orders` (new orders).
   final List<Map<String, dynamic>> createdOrders = [];
 
+  /// Ratings the customer sent: `POST /api/orders/<id>/rating` →
+  /// `{orderId, ...body}`.
+  final List<Map<String, dynamic>> ratingsSent = [];
+
+  /// Deliveries the customer did not confirm:
+  /// `PUT /api/orders/<id>/reject-delivery` → `{orderId, ...body}`.
+  final List<Map<String, dynamic>> rejectedDeliveries = [];
+
   /// Bodies of `POST /api/feedback` (suggestions and feedback).
   final List<Map<String, dynamic>> feedbackSent = [];
 
@@ -131,6 +139,8 @@ class MockApi {
     chatSummary = {};
     chatSent.clear();
     createdOrders.clear();
+    ratingsSent.clear();
+    rejectedDeliveries.clear();
     feedbackSent.clear();
     feedbackFails = false;
     awayDrivers = null;
@@ -394,6 +404,18 @@ class _MockApiAdapter implements HttpClientAdapter {
           when p.startsWith('/api/notifications/') && p.endsWith('/ack'):
         _api.acknowledgedNotifications.add(p.split('/')[3]);
         data = {'acknowledgedAt': DateTime.now().toIso8601String()};
+      case final p
+          when p.startsWith('/api/orders/') &&
+              p.endsWith('/rating') &&
+              method == 'POST':
+        _api.ratingsSent.add({'orderId': p.split('/')[3], ...?decoded});
+        data = {'success': true};
+      case final p
+          when p.startsWith('/api/orders/') &&
+              p.endsWith('/reject-delivery') &&
+              method == 'PUT':
+        _api.rejectedDeliveries.add({'orderId': p.split('/')[3], ...?decoded});
+        data = {'_id': p.split('/')[3], 'status': 'fulfilling'};
       case final p
           when p.startsWith('/api/orders/') &&
               (p.endsWith('/fulfilling') || p.endsWith('/complete')):
