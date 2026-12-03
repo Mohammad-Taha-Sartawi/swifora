@@ -1,6 +1,7 @@
 [Unit]
 Description=Swifora Backend
-After=network-online.target
+# The database runs on this server (deployment/mongodb): start after it.
+After=network-online.target mongod.service
 Wants=network-online.target
 
 [Service]

@@ -27,6 +27,7 @@ Stored data (MongoDB) is not affected. Take a backup first (see below).
 6. Install the new unit and nginx site, then remove the old ones:
    - `sudo cp deployment/systemd/swifora.service /etc/systemd/system/`
    - `sudo systemctl disable stars-delivery && sudo rm /etc/systemd/system/stars-delivery.service`
+   - `sudo rm -r /etc/systemd/system/stars-delivery.service.d` (its MongoDB ordering is now in the new unit)
    - replace the nginx site `stars-delivery.conf` with `deployment/nginx/swifora.conf`
    - `sudo systemctl daemon-reload && sudo systemctl enable --now swifora && sudo nginx -t && sudo systemctl reload nginx`
 7. Admins sign in again once (the session cookie is now `swifora_admin.sid`).

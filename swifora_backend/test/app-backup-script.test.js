@@ -208,3 +208,15 @@ test('systemd runs the backup nightly and the alert on failure', () => {
   assert.match(read('backup.env.example'), /^BACKUP_ALERT_TO=$/m);
   assert.doesNotMatch(read('backup.env.example'), /^(B2_ACCOUNT_KEY|AWS_SECRET_ACCESS_KEY)=\S/m);
 });
+
+test('the database setup works under either configuration folder', () => {
+  const root = path.resolve(__dirname, '..', '..', 'deployment');
+  const install = fs.readFileSync(path.join(root, 'mongodb', 'install-mongodb.sh'), 'utf8');
+  assert.match(install, /for dir in \/etc\/swifora \/etc\/stars-delivery; do/);
+  assert.doesNotMatch(install, /^SECRETS=\/etc\/stars-delivery/m, 'no fixed earlier path');
+  // The database-only copy is replaced by deployment/backup.
+  assert.equal(fs.existsSync(path.join(root, 'mongodb', 'swifora-mongo-backup')), false);
+  // The backend starts after the local database.
+  const unit = fs.readFileSync(path.join(root, 'systemd', 'swifora.service'), 'utf8');
+  assert.match(unit, /^After=network-online\.target mongod\.service\r?$/m);
+});
