@@ -1347,8 +1347,8 @@ class AppLocalization {
       'en': 'Order resent to drivers',
     },
     'offer_expires_in': {
-      'ar': 'ينتهي العرض خلال %d ثانية',
-      'en': 'Offer expires in %d seconds',
+      'ar': 'ينتهي العرض خلال %s',
+      'en': 'Offer expires in %s',
     },
     'offer_expired': {'ar': 'انتهت صلاحية العرض', 'en': 'Offer expired'},
     'offer_window_expired': {

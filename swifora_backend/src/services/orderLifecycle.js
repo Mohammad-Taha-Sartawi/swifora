@@ -21,7 +21,13 @@ const ACCEPTABLE_ORDER_STATUSES = ACCEPTABLE_OFFER_ORDER_STATES;
 // never-started order cannot lock a driver out for good.
 const PROVIDER_ACCEPTANCE_BLOCK_MS = 15 * 60 * 1000;
 const PROVIDER_ACCEPTED_HOLD_MS = 24 * 60 * 60 * 1000;
-const OFFER_VALIDITY_MS = 60 * 1000;
+// How long a price offer stays open for the customer (owner decision: three
+// minutes). When it runs out the driver may offer on the order again.
+const OFFER_VALIDITY_MS = 3 * 60 * 1000;
+// Rejections that keep a driver away from an order: their own "reject".
+// An offer that merely ran out (reason 'offer_expired') is kept for the
+// driver's report but does not stop them offering again.
+const BLOCKING_REJECTION = Object.freeze({ reason: { $ne: 'offer_expired' } });
 // No waiting between two offers: a driver may send a price offer on every
 // open order they see (owner decision). The cooldown mechanism stays in
 // place, set to zero, so it can be brought back by changing this value.
@@ -136,6 +142,7 @@ async function suspendIfUnanswered(order, now = new Date()) {
 
   const rejectedProviderIds = await RejectedOrder.find({
     orderId: order._id,
+    ...BLOCKING_REJECTION,
   }).distinct('providerId');
 
   // A driver in the 60-second gap between two offers still counts: they can
@@ -720,10 +727,15 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
       // This avoids automatically creating a unique index against unknown
       // existing production data before an explicit duplicate-data audit.
       const rejectedOrder = await RejectedOrder.findOne({ orderId, providerId })
-        .select('_id')
+        .select('_id reason')
         .session(session)
         .lean();
-      if (rejectedOrder) throw new LifecycleConflict('OFFER_NOT_AVAILABLE', orderId);
+      if (rejectedOrder && rejectedOrder.reason === 'offer_expired') {
+        // Their earlier offer ran out: this new one replaces that record.
+        await RejectedOrder.deleteOne({ _id: rejectedOrder._id }, { session });
+      } else if (rejectedOrder) {
+        throw new LifecycleConflict('OFFER_NOT_AVAILABLE', orderId);
+      }
 
       const existingOffer = await Offer.findOne({ orderId, providerId })
         .select('_id status expiresAt rejectionReason')
@@ -1251,6 +1263,7 @@ module.exports = {
   PROVIDER_ACCEPTED_HOLD_MS,
   providerHoldUntil,
   OFFER_VALIDITY_MS,
+  BLOCKING_REJECTION,
   OFFER_SUSPENSION_MS,
   UNANSWERED_ORDER_MS,
   OFFER_COOLDOWN_MS,

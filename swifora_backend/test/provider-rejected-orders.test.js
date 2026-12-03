@@ -75,7 +75,7 @@ test(
 
     assert.match(
       routes,
-      /RejectedOrder\.find\(\{\s*providerId\s*\}\)\.distinct\(\s*'orderId'\s*\)/,
+      /RejectedOrder\.find\(\{\s*providerId,\s*\.\.\.lifecycle\.BLOCKING_REJECTION\s*\}\)\.distinct\(\s*'orderId'\s*\)/,
     );
 
     assert.match(routes, /ordersReportCount/);

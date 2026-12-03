@@ -144,7 +144,8 @@ async function excludedOrderIds(providerId) {
         { status: 'pending', expiresAt: { $gt: now } },
       ],
     }).distinct('orderId'),
-    RejectedOrder.find({ providerId }).distinct('orderId'),
+    // An offer that ran out does not hide the order: the driver may offer again.
+    RejectedOrder.find({ providerId, ...lifecycle.BLOCKING_REJECTION }).distinct('orderId'),
   ]);
 
   return [...offeredIds, ...rejectedIds];
@@ -220,7 +221,7 @@ router.get('/stats', async (req, res) => {
           { status: 'pending', expiresAt: { $gt: now } },
         ],
       }).distinct('orderId'),
-      RejectedOrder.find({ providerId: req.userId }).distinct('orderId'),
+      RejectedOrder.find({ providerId: req.userId, ...lifecycle.BLOCKING_REJECTION }).distinct('orderId'),
       // Count only rejections whose order still exists, so deleting orders
       // removes them from the provider's report counter too.
       RejectedOrder.aggregate([

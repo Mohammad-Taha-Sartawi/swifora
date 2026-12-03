@@ -286,7 +286,7 @@ router.get('/:id', auth, async (req, res) => {
         Offer.findOne({ orderId: order._id, providerId: req.userId })
           .select('price estimatedTime status')
           .lean(),
-        RejectedOrder.exists({ orderId: order._id, providerId: req.userId }),
+        RejectedOrder.exists({ orderId: order._id, providerId: req.userId, ...lifecycle.BLOCKING_REJECTION }),
       ]);
 
       order.myOffer = offer || null;
