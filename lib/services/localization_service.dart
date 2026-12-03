@@ -19,6 +19,11 @@ class AppLocalization {
     return _strings[key]?[ar ? 'ar' : 'en'] ?? key;
   }
 
+  /// The text of [key] in [languageCode] ('ar' or 'en'), whatever the app's
+  /// language: for words sent to the server that others read.
+  static String getForLanguage(String languageCode, String key) =>
+      _strings[key]?[languageCode == 'ar' ? 'ar' : 'en'] ?? key;
+
   static final Map<String, Map<String, String>> _strings = {
     // Sign in with Google
     'continue_with_google': {
@@ -937,8 +942,9 @@ class AppLocalization {
       'en': "How was this driver's performance?",
     },
     'rating_prompt_body': {
-      'ar': 'اختر عدد النجوم المناسب، وسيتم إرسال التقييم فور اختيارك.',
-      'en': 'Choose a star rating; it will be sent as soon as you select it.',
+      'ar': 'اختر عدد النجوم، وأضف تعليقاً إن أردت، ثم اضغط إرسال التقييم.',
+      'en':
+          'Choose the stars, add a comment if you like, then send the rating.',
     },
     'rate_driver': {'ar': 'تقييم السائق', 'en': 'Rate the driver'},
     'order_again': {'ar': 'اطلب مرة ثانية', 'en': 'Order again'},
@@ -1594,6 +1600,24 @@ class AppLocalization {
           'The driver has not started the delivery yet. If you cancel, the driver is told and the order is not sent to other drivers.',
     },
     'cancel_reason_title': {'ar': 'سبب الإلغاء', 'en': 'Reason for cancelling'},
+    'reject_reason_title': {
+      'ar': 'لماذا لا توافق على التسليم؟',
+      'en': "Why don't you confirm the delivery?",
+    },
+    'reject_reason_not_received': {
+      'ar': 'لم يصلني الطلب',
+      'en': 'The order did not reach me',
+    },
+    'reject_reason_not_as_ordered': {
+      'ar': 'الطلب غير مطابق لما طلبته',
+      'en': 'It is not what I ordered',
+    },
+    'reject_reason_damaged_or_missing': {
+      'ar': 'وصل الطلب تالفاً أو ناقصاً',
+      'en': 'It arrived damaged or incomplete',
+    },
+    'reject_reason_other': {'ar': 'سبب آخر', 'en': 'Another reason'},
+    'reject_reason_other_label': {'ar': 'اكتب السبب', 'en': 'Write the reason'},
     'cancel_reason_changed_mind': {
       'ar': 'غيّرت رأيي',
       'en': 'I changed my mind',

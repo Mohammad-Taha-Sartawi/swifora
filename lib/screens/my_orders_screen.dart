@@ -21,6 +21,7 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/star_rating_dialog.dart';
+import '../widgets/ui/reject_delivery_reason_dialog.dart';
 import '../bloc/app/app_bloc.dart';
 import '../services/list_screen_navigation.dart';
 import '../services/order_chat_service.dart';
@@ -221,18 +222,24 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
     );
   }
 
-  /// The same clear, numbered rating window the driver uses for customers.
-  Future<int?> _showRatingPrompt() {
-    return showStarRatingDialog(
+  /// The same clear, numbered rating window the driver uses for customers,
+  /// with an optional comment.
+  Future<StarRatingResult?> _showRatingPrompt() {
+    return showStarRatingWithCommentDialog(
       context,
       title: AppLocalization.get(context, 'rating_prompt_title'),
       body: AppLocalization.get(context, 'rating_prompt_body'),
     );
   }
 
-  Future<void> _submitRating(String orderId, int rating) async {
+  Future<void> _submitRating(String orderId, StarRatingResult rating) async {
     try {
-      await _orderService.rateOrder(widget.token, orderId, rating: rating);
+      await _orderService.rateOrder(
+        widget.token,
+        orderId,
+        rating: rating.rating,
+        comment: rating.comment,
+      );
       await _loadOrders();
       if (!mounted) return;
       AppFeedback.success(
@@ -403,25 +410,20 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
     }
   }
 
+  /// The customer does not confirm the delivery: they say why (the driver
+  /// and the dashboard see the reason), then it is sent.
   Future<void> _rejectDelivery(String orderId) async {
-    final confirmed = await showAppConfirmDialog(
-      context,
-      title: AppLocalization.get(context, 'reject_delivery_confirm_title'),
-      message: AppLocalization.get(context, 'reject_delivery_confirm_message'),
-      confirmLabel: AppLocalization.get(context, 'reject_delivery'),
-      cancelLabel: AppLocalization.get(context, 'cancel'),
-    );
-
-    if (!confirmed || !mounted) return;
+    final reason = await showRejectDeliveryReasonDialog(context);
+    if (reason == null || !mounted) return;
     await runBusyAction(
       'delivery:$orderId',
-      () => _sendDeliveryRejection(orderId),
+      () => _sendDeliveryRejection(orderId, reason),
     );
   }
 
-  Future<void> _sendDeliveryRejection(String orderId) async {
+  Future<void> _sendDeliveryRejection(String orderId, String reason) async {
     try {
-      await _orderService.rejectDelivery(widget.token, orderId);
+      await _orderService.rejectDelivery(widget.token, orderId, reason: reason);
       await _loadOrders();
       if (!mounted) return;
       AppFeedback.warning(
