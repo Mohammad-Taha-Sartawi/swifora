@@ -81,6 +81,9 @@ const userSchema = new mongoose.Schema({
   serviceTypes: [{ type: String, enum: ['product', 'people', 'goods'] }],
   licenseType: { type: String, default: '' },
   isAvailable: { type: Boolean, default: true },
+  // When the driver last used the app (services/driverPresence.js): with
+  // isAvailable, a driver counts as available only if seen in 24 hours.
+  lastSeenAt: { type: Date, default: null },
   commissionPaid: { type: Boolean, default: false },
   commissionPaidAt: { type: Date, default: null },
   commissionResetAt: { type: Date, default: null },

@@ -3,6 +3,7 @@ const { orderResponderFilter } = require('./orderVisibility');
 const { arabicAreaName } = require('./locationCatalog');
 const { sendPushToUsers } = require('./pushNotifications');
 const { recordActivity } = require('./accountActivity');
+const { recentlySeenFilter } = require('./driverPresence');
 
 function maskedPhone(phone) {
   const value = String(phone || '');
@@ -84,6 +85,8 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
     status: 'active',
     deleted: { $ne: true },
     isAvailable: { $ne: false },
+    // Not drivers who have not used the app for 24 hours.
+    ...recentlySeenFilter(),
     'commissionBilling.frozenAt': null,
     $and: pushAnd,
   })

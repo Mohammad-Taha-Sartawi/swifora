@@ -101,7 +101,7 @@ beforeEach(async () => {
   emitted.length = 0;
   driver = await User.create({
     fullName: 'Driver One', email: 'driver@gmail.com', password: 'x', role: 'provider',
-    status: 'active', isAvailable: true, area: 'Al-Bireh', publicId: '11111',
+    status: 'active', isAvailable: true, lastSeenAt: new Date(), area: 'Al-Bireh', publicId: '11111',
     phoneNumbers: [{ number: '0599123456', primary: true }],
   });
   customer = await User.create({

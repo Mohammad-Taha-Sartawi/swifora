@@ -231,6 +231,7 @@ const Feedback = require('./models/Feedback');
 const User = require('./models/User');
 const Report = require('./models/Report');
 const { applyRetentionPolicies } = require('./services/dataRetention');
+const { backfillDriverLastSeen } = require('./services/driverPresence');
 
 const MONGO_RETRY_DELAYS_MS = Object.freeze([
   5000,
@@ -275,6 +276,13 @@ async function ensureMongoIndexes() {
     }
   } catch (error) {
     console.error('Retention dates not set:', error.message);
+  }
+  // Drivers from before "last seen" get it now (24 hours to open the app).
+  try {
+    const drivers = await backfillDriverLastSeen();
+    if (drivers) console.log(`Last seen set for ${drivers} drivers`);
+  } catch (error) {
+    console.error('Driver last seen not set:', error.message);
   }
 }
 
