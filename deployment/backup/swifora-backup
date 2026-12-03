@@ -1,0 +1,194 @@
+#!/usr/bin/env bash
+# Encrypted, deduplicated backup of Swifora's data with restic:
+#   - the database (mongodump of stars_delivery),
+#   - the drivers' verification documents (PROVIDER_DOCUMENTS_DIR),
+#   - uploaded images (the backend's uploads folder: ads),
+#   - the server's Swifora configuration (environment files, database
+#     passwords), so a new server can be set up from the backup alone.
+# Works on a server set up under either name: /etc/swifora or the earlier
+# /etc/stars-delivery (each file is looked for in both).
+#
+#   sudo swifora-backup                 back up now (swifora-backup.timer, nightly)
+#   sudo swifora-backup --init          create the repository if it does not exist
+#   sudo swifora-backup --list          list the backups
+#   sudo swifora-backup --check-age     email an alert when the last backup is too old
+#                                       (swifora-backup-check.timer, daily)
+#   sudo swifora-backup --alert-failed  email an alert that the last run failed
+#                                       (OnFailure of swifora-backup.service)
+#   sudo swifora-backup --alert-test    email a test alert
+#
+# Settings: backup.env next to the backend's environment file (see
+# backup.env.example).
+set -Eeuo pipefail
+
+ETC_DIRS=${SWIFORA_ETC_DIRS:-"/etc/swifora /etc/stars-delivery"}
+STATE_DIR=${SWIFORA_BACKUP_STATE_DIR:-/var/lib/swifora-backup}
+STAMP=$STATE_DIR/last-backup
+STAGING=$STATE_DIR/staging
+TAG=swifora-app
+
+log() { echo "swifora-backup: $*"; }
+warn() { echo "swifora-backup: WARNING: $*" >&2; }
+die() { echo "swifora-backup: ERROR: $*" >&2; exit 1; }
+
+# First existing file named one of "$@" in the configuration directories.
+find_config() {
+  local dir name
+  for dir in $ETC_DIRS; do
+    for name in "$@"; do
+      [[ -f $dir/$name ]] && { echo "$dir/$name"; return 0; }
+    done
+  done
+  return 1
+}
+
+# Value of NAME in an environment file without running it as a script (the
+# backend's file is systemd syntax: values may contain spaces, & or <>).
+env_value() {
+  local file=$1 name=$2 line value
+  line=$(grep -E "^[[:space:]]*(export[[:space:]]+)?$name=" "$file" | tail -n 1) || return 0
+  value=${line#*=}
+  value=${value%$'\r'}
+  if [[ $value == \"*\" ]]; then value=${value#\"}; value=${value%\"}
+  elif [[ $value == \'*\' ]]; then value=${value#\'}; value=${value%\'}; fi
+  printf '%s' "$value"
+}
+
+# Resolved path of the first existing directory among "$@".
+first_dir() {
+  local candidate
+  for candidate in "$@"; do
+    [[ -n $candidate && -d $candidate ]] && { readlink -f "$candidate"; return 0; }
+  done
+  return 1
+}
+
+BACKUP_ENV=$(find_config backup.env) || die "no backup.env in: $ETC_DIRS (copy backup.env.example there)"
+set -a; . "$BACKUP_ENV"; set +a
+APP_ENV=$(find_config swifora.env stars-delivery.env) || die "no backend environment file (swifora.env or stars-delivery.env) in: $ETC_DIRS"
+: "${RESTIC_REPOSITORY:?set in $BACKUP_ENV}" "${RESTIC_PASSWORD_FILE:?set in $BACKUP_ENV}"
+export RESTIC_REPOSITORY RESTIC_PASSWORD_FILE
+MAX_AGE_HOURS=${MAX_AGE_HOURS:-26}
+HOST=${HOSTNAME:-$(hostname)}; HOST=${HOST%%.*}
+
+# A folder on this server (as opposed to b2:, s3:, sftp:, rest: and the like).
+local_repository() {
+  case $RESTIC_REPOSITORY in /*|local:*|[A-Za-z]:/*) return 0 ;; *) return 1 ;; esac
+}
+
+app_dir() {
+  first_dir "${APP_DIR:-}" /opt/swifora/current/swifora_backend \
+    /opt/stars-delivery/current/swifora_backend /opt/stars-delivery/current/stars_delivery_backend
+}
+
+last_backup_time() {
+  if [[ -f $STAMP ]]; then date -u -r "$STAMP" +%Y-%m-%dT%H:%M:%SZ; else echo none; fi
+}
+
+# Emails the operator through the backend's SMTP settings (src/scripts/backupAlert.js).
+alert() {
+  local kind=$1 dir extra=()
+  dir=$(app_dir) || die "backend folder not found (set APP_DIR in $BACKUP_ENV); cannot send the $kind alert"
+  local_repository && extra+=(--local-repository)
+  BACKUP_ALERT_TO=${BACKUP_ALERT_TO:-} "${NODE_BIN:-/usr/bin/node}" "$dir/src/scripts/backupAlert.js" "$kind" \
+    --env-file "$APP_ENV" --last "$(last_backup_time)" --max-age-hours "$MAX_AGE_HOURS" --host "$HOST" "${extra[@]}"
+}
+
+repo_exists() { restic cat config >/dev/null 2>&1; }
+
+case ${1:-} in
+  --init)
+    local_repository && install -d -m 700 "${RESTIC_REPOSITORY#local:}"
+    if repo_exists; then log "repository $RESTIC_REPOSITORY already exists"
+    else restic init; log "repository $RESTIC_REPOSITORY created"; fi
+    exit 0 ;;
+  --list) restic snapshots --tag "$TAG"; exit 0 ;;
+  --alert-failed) alert failed; exit 0 ;;
+  --alert-test) alert test; exit 0 ;;
+  --check-age)
+    if [[ -f $STAMP ]] && [[ -n $(find "$STAMP" -mmin -$((MAX_AGE_HOURS * 60))) ]]; then
+      log "last backup $(last_backup_time), within $MAX_AGE_HOURS hours"
+    else
+      warn "no successful backup in the last $MAX_AGE_HOURS hours (last: $(last_backup_time))"
+      alert late
+    fi
+    exit 0 ;;
+  "") ;;
+  *) die "unknown option $1" ;;
+esac
+
+[[ -s $RESTIC_PASSWORD_FILE ]] || die "missing restic password file $RESTIC_PASSWORD_FILE"
+repo_exists || die "repository $RESTIC_REPOSITORY not created yet (run: swifora-backup --init)"
+
+umask 077   # everything below is created readable by root only
+rm -rf "$STAGING"
+mkdir -p "$STAGING"
+trap 'rm -rf "$STAGING"' EXIT
+
+# 1. The database. The server's own MongoDB root account when it is local
+#    (deployment/mongodb), otherwise the backend's MONGODB_URI.
+DB_NAME=${BACKUP_DB:-stars_delivery}
+MONGO_SECRETS=$(find_config mongodb-local.env) || MONGO_SECRETS=
+if [[ -n $MONGO_SECRETS ]]; then
+  ROOT_USER=$(env_value "$MONGO_SECRETS" MONGO_ROOT_USER)
+  ROOT_PASSWORD=$(env_value "$MONGO_SECRETS" MONGO_ROOT_PASSWORD)
+  [[ -n $ROOT_USER && -n $ROOT_PASSWORD ]] || die "MONGO_ROOT_USER/MONGO_ROOT_PASSWORD missing in $MONGO_SECRETS"
+  URI="mongodb://$ROOT_USER:$ROOT_PASSWORD@127.0.0.1:27017/?replicaSet=rs0&authSource=admin"
+else
+  URI=$(env_value "$APP_ENV" MONGODB_URI)
+  [[ -n $URI ]] || die "no database address: neither mongodb-local.env nor MONGODB_URI in $APP_ENV"
+fi
+# The address goes through a private file, never the command line.
+printf 'uri: "%s"\n' "$URI" > "$STAGING/mongodump.yaml"
+unset URI ROOT_PASSWORD
+log "dumping database $DB_NAME"
+mongodump --config="$STAGING/mongodump.yaml" --db="$DB_NAME" --archive="$STAGING/database.archive.gz" --gzip --quiet
+rm -f "$STAGING/mongodump.yaml"
+[[ -s $STAGING/database.archive.gz ]] || die "database dump is empty"
+
+# 2. Files kept outside the database.
+paths=("$STAGING")
+DOCS=$(env_value "$APP_ENV" PROVIDER_DOCUMENTS_DIR)
+if [[ -n $DOCS ]]; then
+  [[ -d $DOCS ]] || die "PROVIDER_DOCUMENTS_DIR $DOCS (from $APP_ENV) does not exist"
+  DOCS=$(readlink -f "$DOCS")
+else
+  DOCS=$(first_dir /var/lib/swifora/provider-documents /var/lib/stars-delivery/provider-documents) || DOCS=
+fi
+if [[ -n ${UPLOADS_DIR:-} ]]; then
+  [[ -d $UPLOADS_DIR ]] || die "UPLOADS_DIR $UPLOADS_DIR (from $BACKUP_ENV) does not exist"
+  UPLOADS=$(readlink -f "$UPLOADS_DIR")
+else
+  dir=$(app_dir) || dir=
+  UPLOADS=$(first_dir /var/lib/swifora/uploads /var/lib/stars-delivery/uploads ${dir:+"$dir/uploads"}) || UPLOADS=
+fi
+if [[ -n $DOCS ]]; then paths+=("$DOCS"); else warn "drivers' documents folder not found; set PROVIDER_DOCUMENTS_DIR in $APP_ENV"; fi
+if [[ -n $UPLOADS ]]; then paths+=("$UPLOADS"); else warn "uploads folder not found; set UPLOADS_DIR in $BACKUP_ENV"; fi
+
+# 3. Configuration (everything in the configuration directories except the
+#    backup's own password, which must be kept apart from the backups).
+for dir in $ETC_DIRS; do [[ -d $dir ]] && paths+=("$(readlink -f "$dir")"); done
+
+{
+  echo "database: $DB_NAME"
+  echo "drivers' documents: ${DOCS:-not found}"
+  echo "uploads: ${UPLOADS:-not found}"
+  echo "configuration: $ETC_DIRS"
+} > "$STAGING/contents.txt"
+
+log "backing up to $RESTIC_REPOSITORY: ${paths[*]}"
+restic backup --tag "$TAG" --host "$HOST" --exclude "$RESTIC_PASSWORD_FILE" "${paths[@]}"
+
+log "applying retention (daily ${KEEP_DAILY:-14}, weekly ${KEEP_WEEKLY:-8}, monthly ${KEEP_MONTHLY:-6})"
+restic forget --tag "$TAG" --prune \
+  --keep-daily "${KEEP_DAILY:-14}" --keep-weekly "${KEEP_WEEKLY:-8}" --keep-monthly "${KEEP_MONTHLY:-6}"
+
+if [[ $(date +%u) == 7 ]]; then
+  log "weekly repository check (${CHECK_SUBSET:-5%} of the data)"
+  restic check --read-data-subset="${CHECK_SUBSET:-5%}"
+fi
+
+touch "$STAMP"
+command -v logger >/dev/null && logger -t swifora-backup "backup finished to $RESTIC_REPOSITORY"
+local_repository && warn "backups are on this server's disk only; set an off-server RESTIC_REPOSITORY in $BACKUP_ENV"
+log "backup finished"

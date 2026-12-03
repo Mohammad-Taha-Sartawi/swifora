@@ -98,10 +98,25 @@ function createPasswordRecoveryMailer({
     });
   }
 
+  // Notices to whoever runs the server (for example a failed backup).
+  async function sendOperatorAlert({
+    to,
+    subject,
+    text,
+  }) {
+    return transporter.sendMail({
+      from: smtpFrom,
+      to,
+      subject,
+      text,
+    });
+  }
+
   return {
     sendRecoveryCode,
     sendPasswordChangedNotice,
     sendSupportReply,
+    sendOperatorAlert,
   };
 }
 

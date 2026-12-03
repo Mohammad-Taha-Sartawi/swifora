@@ -246,6 +246,14 @@ host nginx site, installer, DNS records, backups and acceptance tests.
 
 ## Backup and restore
 
+Scheduled backups: install `deployment/backup` (see its README). It backs
+up the database, provider documents, uploads and the server's
+configuration every night with restic, encrypted, to off-server storage once
+configured, and emails the owner when a backup fails or is late.
+
+The commands below make a one-off copy by hand (for example before a
+migration).
+
 MongoDB Database Tools must be installed on the operations host.
 
 The promoted application commands are:
