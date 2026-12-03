@@ -21,6 +21,7 @@ const {
 } = require('./registrationLocation');
 const { getGovernorates, nearestGovernorate } = require('./locationCatalog');
 const { sendDataPushToUsers } = require('./pushNotifications');
+const { recentlySeenFilter } = require('./driverPresence');
 
 // Opted-in drivers send their location every 10 minutes, also when their app
 // is closed: the server wakes the app with a silent push.
@@ -46,6 +47,26 @@ const notBlocked = (now) => ({
     { blockedUntil: { $lte: now } },
   ],
 });
+
+/**
+ * Opted-in drivers of [homeGovernorate] who are working now, the only ones
+ * whose phone is woken for a location (owner decision, 2026-12): "receiving
+ * orders" on, account not frozen for commission nor blocked, and the app
+ * used in the last 24 hours. A driver who is off duty is not located.
+ */
+function workingOptedInDrivers(now, homeGovernorate) {
+  return {
+    role: 'provider',
+    status: 'active',
+    deleted: { $ne: true },
+    isAvailable: { $ne: false },
+    'commissionBilling.frozenAt': null,
+    crossGovernorateOptIn: true,
+    ...(homeGovernorate ? { governorate: { $in: governorateAliases(homeGovernorate) } } : {}),
+    ...recentlySeenFilter(now),
+    $and: [notBlocked(now)],
+  };
+}
 
 /** The governorate (canonical key) a GPS point is in, or '' when unknown. */
 async function governorateAt(latitude, longitude) {
@@ -119,18 +140,14 @@ async function awayDriversSummary(homeGovernorate, now = new Date()) {
 }
 
 /**
- * Asks every opted-in driver of [homeGovernorate] for a fresh location: a
- * live event for open apps and a silent push that wakes closed ones.
+ * Asks the working opted-in drivers of [homeGovernorate] for a fresh
+ * location: a live event for open apps and a silent push that wakes closed
+ * ones.
  */
 async function requestLocationRefresh(io, homeGovernorate) {
   if (!homeGovernorate) return 0;
-  const drivers = await User.find({
-    role: 'provider',
-    status: 'active',
-    deleted: { $ne: true },
-    crossGovernorateOptIn: true,
-    governorate: { $in: governorateAliases(homeGovernorate) },
-  }).select('_id').lean();
+  const drivers = await User.find(workingOptedInDrivers(new Date(), homeGovernorate))
+    .select('_id').lean();
   if (io) {
     for (const driver of drivers) {
       io.to(`user:${driver._id}`).emit('location_refresh_requested', {});
@@ -142,20 +159,23 @@ async function requestLocationRefresh(io, homeGovernorate) {
 }
 
 /**
- * The 10-minute round: wakes every opted-in driver whose last location is
- * older than ~10 minutes (an open app already sends its own).
+ * The 10-minute round: wakes every working opted-in driver whose last
+ * location is older than ~10 minutes (an open app already sends its own).
  */
 async function refreshStaleDriverLocations(now = new Date()) {
   const due = new Date(now.getTime() - LOCATION_REFRESH_INTERVAL_MS + 60 * 1000);
+  const working = workingOptedInDrivers(now);
   const drivers = await User.find({
-    role: 'provider',
-    status: 'active',
-    deleted: { $ne: true },
-    crossGovernorateOptIn: true,
-    $or: [
-      { currentGovernorateAt: null },
-      { currentGovernorateAt: { $exists: false } },
-      { currentGovernorateAt: { $lte: due } },
+    ...working,
+    $and: [
+      ...working.$and,
+      {
+        $or: [
+          { currentGovernorateAt: null },
+          { currentGovernorateAt: { $exists: false } },
+          { currentGovernorateAt: { $lte: due } },
+        ],
+      },
     ],
   }).select('_id').lean();
   await sendDataPushToUsers(drivers.map((d) => d._id), { type: 'location_refresh' });
