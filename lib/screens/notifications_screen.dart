@@ -253,6 +253,8 @@ class _NotificationsScreenState extends State<NotificationsScreen>
         return Icons.hourglass_disabled_outlined;
       case 'acceptance_revoked':
         return Icons.remove_done_rounded;
+      case 'delivery_returned':
+        return Icons.assignment_return_outlined;
       default:
         return Icons.notifications;
     }

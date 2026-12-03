@@ -47,6 +47,13 @@ abstract final class NotificationRouter {
         titleKey: 'in_progress_orders_btn',
       );
     }
+    if (type == 'delivery_returned') {
+      return MyOrdersScreen(
+        token: token,
+        statuses: const {'pending', 'offered', 'expired'},
+        titleKey: 'offers_title',
+      );
+    }
     if (type == 'offer_not_selected') {
       return RejectedOrdersScreen(token: token);
     }

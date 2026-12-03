@@ -73,6 +73,18 @@ class MockApi {
 
   final List<Map<String, dynamic>> contactCalls = [];
 
+  /// "I can't deliver" sent by the driver (`orderId`, `reason`):
+  /// `/api/orders/<id>/cannot-deliver`.
+  final List<Map<String, dynamic>> cannotDeliverCalls = [];
+
+  /// Whether the driver may still use it this week
+  /// (`/api/provider/cannot-deliver-status`).
+  bool cannotDeliverAllowed = true;
+
+  /// The customer's answers to "did the order arrive?" (`orderId`,
+  /// `received`): `/api/orders/<id>/delivery-return`.
+  final List<Map<String, dynamic>> deliveryReturnAnswers = [];
+
   /// Artificial latency applied to the support-contact endpoint so tests can
   /// observe the dialog's in-flight loading state before it dismisses.
   Duration contactDelay = Duration.zero;
@@ -92,6 +104,9 @@ class MockApi {
     availabilityCalls.clear();
     activeOrders = [];
     customerOrders = [];
+    cannotDeliverCalls.clear();
+    cannotDeliverAllowed = true;
+    deliveryReturnAnswers.clear();
     createdOrders.clear();
     feedbackSent.clear();
     feedbackFails = false;
@@ -193,6 +208,47 @@ class _MockApiAdapter implements HttpClientAdapter {
         data = _api.offeredOrders;
       case '/api/provider/orders':
         data = _api.activeOrders;
+      case '/api/provider/cannot-deliver-status':
+        data = {
+          'allowed': _api.cannotDeliverAllowed,
+          'used': _api.cannotDeliverAllowed ? 0 : 3,
+          'limit': 3,
+        };
+      case final p
+          when p.startsWith('/api/orders/') && p.endsWith('/cannot-deliver'):
+        final orderId = p.split('/')[3];
+        _api.cannotDeliverCalls.add({
+          'orderId': orderId,
+          'reason': decoded?['reason'],
+        });
+        final order = _api.activeOrders.firstWhere(
+          (o) => o['_id'] == orderId,
+          orElse: () => const {},
+        );
+        final started = order['status'] == 'fulfilling';
+        // Before the start the order is no longer the driver's.
+        if (!started) _api.activeOrders.removeWhere((o) => o['_id'] == orderId);
+        data = {
+          'success': true,
+          'stage': started ? 'after_start' : 'before_start',
+          'message': started
+              ? 'Your report reached the team.'
+              : 'The order went back to the customer.',
+        };
+      case final p
+          when p.startsWith('/api/orders/') && p.endsWith('/delivery-return'):
+        final orderId = p.split('/')[3];
+        final received = decoded?['received'] == true;
+        _api.deliveryReturnAnswers.add({
+          'orderId': orderId,
+          'received': received,
+        });
+        for (final order in _api.customerOrders) {
+          if (order['_id'] != orderId) continue;
+          order['deliveryReturnQuestion'] = null;
+          if (received) order['status'] = 'completed';
+        }
+        data = {'success': true, 'completed': received, 'message': 'Thanks.'};
       case final p
           when p.startsWith('/api/offers/') && p.endsWith('/revoke-acceptance'):
         final orderId = p.split('/')[3];

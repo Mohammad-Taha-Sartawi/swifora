@@ -12,6 +12,7 @@ const { attachCustomerRatings } = require('../services/customerRatings');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
+const deliveryReturns = require('../services/deliveryReturns');
 const { recordActivity } = require('../services/accountActivity');
 const DriverInvoice = require('../models/DriverInvoice');
 const { invoiceView, invoiceListItem } = require('../services/driverInvoices');
@@ -479,6 +480,21 @@ router.post('/orders/:orderId/withdraw-offer', async (req, res) => {
     if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
     return sendInternalServerError(res);
+  }
+});
+
+// Whether the driver may still say "I cannot deliver" this week (the app
+// hides the button once the limit is used).
+router.get('/cannot-deliver-status', async (req, res) => {
+  try {
+    const used = await deliveryReturns.returnsInWindow(req.userId);
+    res.json({
+      allowed: used < deliveryReturns.RETURN_LIMIT,
+      used,
+      limit: deliveryReturns.RETURN_LIMIT,
+    });
+  } catch (err) {
+    sendInternalServerError(res);
   }
 });
 

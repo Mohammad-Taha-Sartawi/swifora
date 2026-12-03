@@ -87,6 +87,30 @@ class OrderService {
     }
   }
 
+  /// Answers "did the order arrive?" after the driver said they cannot
+  /// deliver it. Returns the server's message to show.
+  Future<String> answerDeliveryReturn(
+    String token,
+    String orderId, {
+    required bool received,
+  }) async {
+    try {
+      final response = await _dio.put(
+        '/orders/$orderId/delivery-return',
+        data: {'received': received},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final data = response.data;
+      return data is Map ? (data['message'] ?? '').toString() : '';
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(
+        (data is Map ? data['message'] ?? data['error'] : null)?.toString() ??
+            'Failed to send',
+      );
+    }
+  }
+
   Future<Map<String, dynamic>> rejectDelivery(
     String token,
     String orderId, {

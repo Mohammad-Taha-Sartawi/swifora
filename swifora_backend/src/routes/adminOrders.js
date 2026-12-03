@@ -10,6 +10,7 @@ const Offer = require('../models/Offer');
 const RejectedOrder = require('../models/RejectedOrder');
 const User = require('../models/User');
 const lifecycle = require('../services/orderLifecycle');
+const { returnsOfOrder } = require('../services/deliveryReturns');
 const { recordActivity } = require('../services/accountActivity');
 const { escapeRegex } = require('../services/accountSearch');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
@@ -106,7 +107,9 @@ router.get('/:id', async (req, res) => {
         .lean(),
     ]);
 
-    res.json({ order, offers, rejections });
+    // Times a driver said they could not deliver it, with the customer's answer.
+    const deliveryReturns = await returnsOfOrder(order._id);
+    res.json({ order, offers, rejections, deliveryReturns });
   } catch (err) {
     sendInternalServerError(res);
   }

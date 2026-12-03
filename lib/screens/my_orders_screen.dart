@@ -168,6 +168,125 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
     await _submitRating(orderId, rating);
   }
 
+  /// The driver said they cannot deliver; the customer says whether the
+  /// order arrived anyway. "It arrived" is confirmed first: it completes
+  /// the order under that driver.
+  Future<void> _answerDeliveryReturn(
+    String orderId, {
+    required bool received,
+  }) async {
+    if (received) {
+      final confirmed = await showAppConfirmDialog(
+        context,
+        title: AppLocalization.get(
+          context,
+          'delivery_return_received_confirm_title',
+        ),
+        message: AppLocalization.get(
+          context,
+          'delivery_return_received_confirm_message',
+        ),
+        confirmLabel: AppLocalization.get(context, 'delivery_return_received'),
+        cancelLabel: AppLocalization.get(context, 'back'),
+      );
+      if (!confirmed || !mounted) return;
+    }
+    await runBusyAction('return:$orderId', () async {
+      try {
+        final message = await _orderService.answerDeliveryReturn(
+          widget.token,
+          orderId,
+          received: received,
+        );
+        if (!mounted) return;
+        AppFeedback.success(
+          context,
+          message.isNotEmpty
+              ? message
+              : AppLocalization.get(context, 'thanks_for_answer'),
+        );
+      } catch (error) {
+        if (mounted) {
+          AppFeedback.error(
+            context,
+            error.toString().replaceFirst('Exception: ', ''),
+          );
+        }
+      }
+      await _loadOrders();
+    });
+  }
+
+  Widget _buildDeliveryReturnQuestion(
+    BuildContext context,
+    Map<String, dynamic> o,
+  ) {
+    final question = o['deliveryReturnQuestion'] as Map;
+    final id = o['_id']?.toString() ?? '';
+    final reasonCode = question['reason']?.toString() ?? 'other';
+    final tone = appToneStyle(context, AppTone.warning);
+    final busy = isActionBusy('return:$id');
+    return Container(
+      key: Key('deliveryReturnQuestion:$id'),
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadiusDirectional.circular(AppRadius.sm),
+        border: Border.all(color: tone.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            AppLocalization.get(
+              context,
+              'delivery_return_question',
+            ).replaceFirst(
+              '%s',
+              AppLocalization.get(context, 'return_reason_$reasonCode'),
+            ),
+            style: TextStyle(color: tone.foreground),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  key: Key('returnReceived:$id'),
+                  onPressed: busy
+                      ? null
+                      : () => _answerDeliveryReturn(id, received: true),
+                  child: Text(
+                    AppLocalization.get(context, 'delivery_return_received'),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ElevatedButton(
+                  key: Key('returnNotReceived:$id'),
+                  onPressed: busy
+                      ? null
+                      : () => _answerDeliveryReturn(id, received: false),
+                  child: Text(
+                    AppLocalization.get(
+                      context,
+                      'delivery_return_not_received',
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _confirmDelivery(String orderId) async {
     final confirmed = await showAppConfirmDialog(
       context,
@@ -563,6 +682,9 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                     ).then((_) => _loadOrders());
                                   },
                                 ),
+                                if (o['deliveryReturnQuestion'] is Map &&
+                                    !widget.readOnlyReport)
+                                  _buildDeliveryReturnQuestion(context, o),
                                 if ((o['status'] == 'accepted' ||
                                         o['status'] == 'fulfilling') &&
                                     !widget.readOnlyReport)

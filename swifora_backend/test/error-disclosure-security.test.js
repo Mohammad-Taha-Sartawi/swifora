@@ -21,11 +21,12 @@ const protectedFiles = new Map([
   ['src/routes/notifications.js', 5],
   // +1: the customer takes back an accepted offer.
   ['src/routes/offers.js', 6],
-  ['src/routes/orders.js', 9],
+  // +1 each: the driver cannot deliver (orders), its weekly status (provider).
+  ['src/routes/orders.js', 10],
   // +1: the driver withdraws a price offer.
   // +1: the driver confirms a commission payment with a code.
   // +2: the driver's invoices (list, one invoice).
-  ['src/routes/provider.js', 11],
+  ['src/routes/provider.js', 12],
   ['src/routes/reports.js', 2],
   // +3: the account deletion request (status, send, withdraw).
   // +2: drivers in other governorates (opt-in, the customer's counts).
@@ -109,7 +110,7 @@ test('all STARS-009A HTTP 500 sites use the safe helper', () => {
     total += calls.length;
   }
 
-  assert.equal(total, 79);
+  assert.equal(total, 81);
 });
 
 test('controlled non-500 application errors remain intact', () => {

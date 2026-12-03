@@ -259,6 +259,40 @@ class ProviderService {
       throw Exception(e.response?.data?['error'] ?? 'Failed to complete');
     }
   }
+
+  /// The driver cannot deliver [orderId] ([reason] is one of
+  /// `cannotDeliverReasons`). Returns the server's message to show.
+  Future<String> cannotDeliver(
+    String token,
+    String orderId,
+    String reason,
+  ) async {
+    try {
+      final response = await _dio.post(
+        '/orders/$orderId/cannot-deliver',
+        data: {'reason': reason},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final data = response.data;
+      return data is Map ? (data['message'] ?? '').toString() : '';
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(
+        (data is Map ? data['message'] ?? data['error'] : null)?.toString() ??
+            'Failed to send',
+      );
+    }
+  }
+
+  /// Whether the driver may still use "I cannot deliver" this week.
+  Future<bool> cannotDeliverAllowed(String token) async {
+    final response = await _dio.get(
+      '/provider/cannot-deliver-status',
+      options: Options(headers: {'Authorization': 'Bearer $token'}),
+    );
+    final data = response.data;
+    return data is! Map || data['allowed'] != false;
+  }
 }
 
 /// The offer was already accepted, expired or withdrawn.

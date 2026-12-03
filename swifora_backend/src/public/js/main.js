@@ -4635,6 +4635,28 @@ async function openOrderDetails(orderId) {
       });
     }
 
+    const returns = Array.isArray(data.deliveryReturns) ? data.deliveryReturns : [];
+    if (returns.length > 0) {
+      const returnReasons = {
+        customer_unreachable: 'الزبون لا يرد',
+        item_unavailable: 'الغرض غير متوفر',
+        vehicle_breakdown: 'عطل في المركبة',
+        other: 'سبب آخر',
+      };
+      const answers = { received: 'الزبون: وصلني الطلب', not_received: 'الزبون: لم يصلني' };
+      html += '<div class="order-section-title">أبلغ السائق أنه لا يستطيع التوصيل</div>';
+      returns.forEach((item) => {
+        const who = item.providerId && typeof item.providerId === 'object' ? item.providerId : {};
+        const stage = item.stage === 'after_start' ? 'بعد بدء التوصيل (بلاغ للإدارة)' : 'قبل بدء التوصيل (أُعيد الطلب للزبون)';
+        const answer = item.stage === 'after_start' ? '' : (answers[item.customerAnswer] || 'الزبون لم يجب بعد');
+        html += `<div class="order-offer-row">
+          <div class="line"><strong>${escapeHtml(who.fullName || 'غير محدد')}${who.publicId ? ` (ID ${escapeHtml(who.publicId)})` : ''}</strong><span class="muted">${escapeHtml(adminOrderDate(item.createdAt))}</span></div>
+          <div class="line"><span>${escapeHtml(returnReasons[item.reason] || item.reason || '')}</span><span class="muted">${escapeHtml(stage)}</span></div>
+          ${answer ? `<div class="line"><span class="muted">${escapeHtml(answer)}</span></div>` : ''}
+        </div>`;
+      });
+    }
+
     html += '<div class="order-section-title">سجل الرفض والانتهاء</div>';
     if (!rejections || rejections.length === 0) {
       html += '<p data-presentation="p030">لا يوجد سجل رفض.</p>';

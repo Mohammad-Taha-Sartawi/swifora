@@ -1,0 +1,379 @@
+// A driver who cannot deliver an order they have says so, with a reason.
+//
+//  * Before the delivery started the order goes back to the customer, open
+//    for new offers from other drivers (as when the customer takes an
+//    acceptance back): the driver is freed, the order's price and commission
+//    are dropped, and the driver will not see this order again.
+//  * After the start nothing changes on the order: the team gets a report
+//    about the delivery and decides (cancel, or complete it).
+//
+// Kept honest without anyone watching the dashboard (owner decision):
+//  1. The customer is asked whether the order arrived after all. "It did"
+//     completes the order on that driver with its commission, and the team
+//     gets a report about the driver.
+//  2. A driver may use it RETURN_LIMIT times in RETURN_WINDOW_MS; after that
+//     the button is gone and the driver must contact support.
+//  3. Reaching the limit also sends the team a report about the driver.
+const mongoose = require('mongoose');
+const Order = require('../models/Order');
+const Offer = require('../models/Offer');
+const RejectedOrder = require('../models/RejectedOrder');
+const User = require('../models/User');
+const Report = require('../models/Report');
+const DeliveryReturn = require('../models/DeliveryReturn');
+const lifecycle = require('./orderLifecycle');
+const { executeTransaction } = require('./transaction');
+const { recordActivity } = require('./accountActivity');
+const { alertAdmins } = require('./adminAlerts');
+const { createUserNotification } = require('./mobileNotifications');
+const { notificationExpiry } = require('./notificationWindow');
+const { announceOrderToDrivers } = require('./orderAnnouncement');
+
+const RETURN_LIMIT = 3;
+const RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+// How long the customer can still answer "did the order arrive?".
+const ANSWER_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+const RETURN_REASONS = Object.freeze({
+  customer_unreachable: 'الزبون لا يرد',
+  item_unavailable: 'الغرض غير متوفر',
+  vehicle_breakdown: 'عطل في المركبة',
+  other: 'سبب آخر',
+});
+
+class DeliveryReturnError extends Error {
+  constructor(code, status, message) {
+    super(message);
+    this.name = 'DeliveryReturnError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+function inTransaction(work) {
+  return executeTransaction({ startSession: () => mongoose.startSession(), work });
+}
+
+function orderLabel(order) {
+  return order?.description ? ` «${String(order.description).slice(0, 80)}»` : '';
+}
+
+/** How many returns the driver made in the window ending [now]. */
+function returnsInWindow(providerId, { now = new Date(), session = null } = {}) {
+  const query = DeliveryReturn.countDocuments({
+    providerId,
+    createdAt: { $gt: new Date(now.getTime() - RETURN_WINDOW_MS) },
+  });
+  return session ? query.session(session) : query;
+}
+
+/** Whether the driver may still say "I cannot deliver" now. */
+async function canReturn(providerId, { now = new Date() } = {}) {
+  return (await returnsInWindow(providerId, { now })) < RETURN_LIMIT;
+}
+
+async function systemReportAboutDriver(driverId, category, content) {
+  const driver = await User.findById(driverId).select('publicId').lean();
+  if (!driver?.publicId) return;
+  await Report.create({
+    reportId: `RPT-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    reportType: 'driver',
+    reporterId: null,
+    reporter: 'النظام (تلقائي)',
+    reportedPublicId: driver.publicId,
+    reportedUserId: driverId,
+    category,
+    content,
+  });
+  alertAdmins('driver-report');
+}
+
+/**
+ * The driver [providerId] cannot deliver [orderId]. Returns
+ * `{ stage, order, returnsUsed, limitReached }`.
+ */
+async function cannotDeliver({ io = null, orderId, providerId, reason, now = new Date() }) {
+  if (!Object.hasOwn(RETURN_REASONS, reason)) {
+    throw new DeliveryReturnError('RETURN_REASON_INVALID', 400, 'اختر سبباً من القائمة.');
+  }
+  if (!mongoose.isValidObjectId(orderId)) {
+    throw new DeliveryReturnError('ORDER_NOT_AVAILABLE', 404, 'الطلب غير موجود.');
+  }
+
+  const result = await inTransaction(async (session) => {
+    const used = await returnsInWindow(providerId, { now, session });
+    if (used >= RETURN_LIMIT) {
+      throw new DeliveryReturnError(
+        'RETURN_LIMIT_REACHED',
+        409,
+        'استخدمت خيار «لا أستطيع التوصيل» 3 مرات خلال 7 أيام. تواصل مع الدعم لحل مشكلة هذا الطلب.',
+      );
+    }
+
+    const order = await Order.findOne({
+      _id: orderId,
+      providerId,
+      status: { $in: ['accepted', 'fulfilling'] },
+    }).session(session).lean();
+    if (!order) {
+      throw new DeliveryReturnError('ORDER_NOT_AVAILABLE', 409, 'لم يعد هذا الطلب مسنداً إليك أو انتهى. حدّث الصفحة.');
+    }
+    const stage = order.status === 'accepted' ? 'before_start' : 'after_start';
+
+    if (stage === 'before_start') {
+      const reopened = await Order.findOneAndUpdate(
+        { _id: orderId, providerId, status: 'accepted' },
+        {
+          $set: {
+            status: 'pending',
+            providerId: null,
+            price: 0,
+            providerEarning: 0,
+            platformCommission: 0,
+            estimatedTime: 0,
+            acceptedAt: null,
+            offerWindowExpiredAt: null,
+            offerSuspendedUntil: null,
+            sentToDriversAt: now,
+          },
+        },
+        { new: true, session },
+      ).lean();
+      if (!reopened) {
+        throw new DeliveryReturnError('ORDER_NOT_AVAILABLE', 409, 'لم يعد هذا الطلب مسنداً إليك أو انتهى. حدّث الصفحة.');
+      }
+      await Offer.deleteMany({ orderId, $or: [{ status: 'accepted' }, { providerId }] }, { session });
+      // This driver does not get the order again.
+      await RejectedOrder.updateOne(
+        { providerId, orderId },
+        { $set: { reason: 'driver_rejected' }, $setOnInsert: { createdAt: now } },
+        { upsert: true, session },
+      );
+      await User.updateOne(
+        { _id: providerId },
+        { $set: { blockedUntil: await lifecycle.providerHoldUntil(providerId, session, now) } },
+        { session },
+      );
+      order.reopened = reopened;
+    }
+
+    await DeliveryReturn.create([{
+      orderId,
+      providerId,
+      customerId: order.customerId,
+      stage,
+      reason,
+      price: order.price,
+      providerEarning: order.providerEarning,
+      platformCommission: order.platformCommission,
+      estimatedTime: order.estimatedTime,
+      acceptedAt: order.acceptedAt,
+      createdAt: now,
+    }], { session });
+
+    return { stage, order, returnsUsed: used + 1 };
+  });
+
+  const { stage, order, returnsUsed } = result;
+  const reasonText = RETURN_REASONS[reason];
+  const what = orderLabel(order);
+  await recordActivity({
+    type: stage === 'before_start' ? 'delivery_returned' : 'delivery_issue_reported',
+    at: now,
+    by: 'driver',
+    reason,
+    orderId: order._id,
+    customerId: order.customerId,
+    providerId,
+    amount: order.price,
+    commission: order.platformCommission,
+  });
+
+  if (stage === 'before_start') {
+    const customerId = order.customerId.toString();
+    if (io) {
+      io.to(`user:${customerId}`).emit('order_status_changed', { orderId: order._id.toString(), status: 'pending' });
+      io.to(`user:${providerId}`).emit('earnings_changed', {});
+    }
+    await createUserNotification({
+      io,
+      userId: customerId,
+      orderId: order._id,
+      type: 'delivery_returned',
+      title: 'السائق لا يستطيع توصيل طلبك',
+      body: `أبلغ السائق أنه لا يستطيع توصيل طلبك${what} (${reasonText})، فعاد طلبك مفتوحاً لعروض جديدة من سائقين آخرين. هل وصلك الطلب رغم ذلك؟ أجب من «طلباتي».`,
+      expireAt: notificationExpiry(),
+    }).catch(() => {});
+    announceOrderToDrivers(io, order.reopened).catch(() => {});
+  } else {
+    // A report about the delivery, from the driver: the team can reply to
+    // the driver and cancel or complete the order.
+    const customer = await User.findById(order.customerId).select('publicId').lean();
+    if (customer?.publicId) {
+      await Report.create({
+        reportId: `RPT-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        reportType: 'user',
+        reporterId: providerId,
+        reporter: String(providerId),
+        reportedPublicId: customer.publicId,
+        reportedUserId: order.customerId,
+        category: 'مشكلة في التوصيل',
+        content: `بعد بدء التوصيل أبلغ السائق أنه لا يستطيع إكمال توصيل الطلب${what} (رقم ${order._id}). السبب: ${reasonText}. الطلب ما زال قيد التوصيل: ألغِه أو أكمله من صفحة الطلبات بعد التواصل مع الطرفين.`,
+      });
+      alertAdmins('user-report');
+    }
+  }
+
+  const limitReached = returnsUsed >= RETURN_LIMIT;
+  if (limitReached) {
+    await systemReportAboutDriver(
+      providerId,
+      'تكرار عدم التوصيل',
+      `استخدم السائق خيار «لا أستطيع التوصيل» ${RETURN_LIMIT} مرات خلال 7 أيام (آخرها للطلب رقم ${order._id}، السبب: ${reasonText}). لن يظهر له الخيار حتى تمرّ 7 أيام على أقدمها؛ راجع طلباته في تفاصيل الطلبات.`,
+    ).catch(() => {});
+  }
+
+  return { stage, order, returnsUsed, limitReached };
+}
+
+/** The customer's open "did the order arrive?" question for [orderId], if any. */
+function openQuestionFilter(orderId, customerId, now) {
+  return {
+    orderId,
+    customerId,
+    stage: 'before_start',
+    customerAnswer: null,
+    createdAt: { $gt: new Date(now.getTime() - ANSWER_WINDOW_MS) },
+  };
+}
+
+/** Open questions for the customer's orders, keyed by order id. */
+async function openQuestionsFor(customerId, orderIds, { now = new Date() } = {}) {
+  if (!orderIds.length) return new Map();
+  const open = await DeliveryReturn.find({
+    customerId,
+    orderId: { $in: orderIds },
+    stage: 'before_start',
+    customerAnswer: null,
+    createdAt: { $gt: new Date(now.getTime() - ANSWER_WINDOW_MS) },
+  }).sort({ createdAt: -1 }).select('orderId reason createdAt').lean();
+  const byOrder = new Map();
+  for (const item of open) {
+    const key = item.orderId.toString();
+    if (!byOrder.has(key)) {
+      byOrder.set(key, { reason: item.reason, reasonText: RETURN_REASONS[item.reason], at: item.createdAt });
+    }
+  }
+  return byOrder;
+}
+
+/**
+ * The customer says whether the order the driver returned arrived. "It did"
+ * ([received]) completes the order on that driver, with its price and
+ * commission, if it is still open; either way the team gets a report about
+ * the driver. Returns `{ completed }`.
+ */
+async function answerReturn({ io = null, orderId, customerId, received, now = new Date() }) {
+  if (!mongoose.isValidObjectId(orderId)) {
+    throw new DeliveryReturnError('QUESTION_NOT_OPEN', 404, 'لا يوجد سؤال مفتوح عن هذا الطلب.');
+  }
+  const answer = received ? 'received' : 'not_received';
+  const record = await DeliveryReturn.findOneAndUpdate(
+    openQuestionFilter(orderId, customerId, now),
+    { $set: { customerAnswer: answer, answeredAt: now } },
+    { new: true, sort: { createdAt: -1 } },
+  ).lean();
+  if (!record) {
+    throw new DeliveryReturnError('QUESTION_NOT_OPEN', 409, 'لا يوجد سؤال مفتوح عن هذا الطلب.');
+  }
+  if (!received) return { completed: false };
+
+  // Still open (no other driver took it): complete it on the driver who
+  // returned it, as a delivery the customer confirmed.
+  const completed = await inTransaction(async (session) => {
+    const order = await Order.findOneAndUpdate(
+      { _id: orderId, customerId, status: { $in: ['pending', 'offered', 'expired'] } },
+      {
+        $set: {
+          status: 'completed',
+          providerId: record.providerId,
+          price: record.price,
+          providerEarning: record.providerEarning,
+          platformCommission: record.platformCommission,
+          estimatedTime: record.estimatedTime,
+          acceptedAt: record.acceptedAt,
+          completedAt: now,
+          deliveryConfirmedAt: now,
+          offerWindowExpiredAt: null,
+          offerSuspendedUntil: null,
+        },
+      },
+      { new: true, session },
+    ).lean();
+    if (!order) return null;
+    await Offer.updateMany(
+      { orderId, status: 'pending' },
+      { $set: { status: 'rejected', rejectionReason: 'order_cancelled', rejectedAt: now } },
+      { session },
+    );
+    return order;
+  });
+
+  const what = orderLabel(completed || await Order.findById(orderId).select('description').lean());
+  if (completed) {
+    await recordActivity({
+      type: 'delivery_confirmed',
+      at: now,
+      by: 'customer',
+      orderId: completed._id,
+      customerId,
+      providerId: record.providerId,
+      amount: completed.price,
+      commission: completed.platformCommission,
+    });
+    const driverId = record.providerId.toString();
+    if (io) {
+      io.to(`user:${customerId}`).emit('order_status_changed', { orderId: String(orderId), status: 'completed' });
+      io.to(`user:${driverId}`).emit('earnings_changed', {});
+    }
+    await createUserNotification({
+      io,
+      userId: driverId,
+      orderId: completed._id,
+      type: 'delivery_confirmed',
+      title: 'أكد الزبون استلام الطلب',
+      body: `أكد الزبون أن الطلب${what} وصله رغم أنك أبلغت أنك لا تستطيع توصيله، فاكتمل الطلب باسمك وأُضيفت عمولته. تواصلت الإدارة بالأمر.`,
+      expireAt: notificationExpiry(),
+    }).catch(() => {});
+  }
+
+  await systemReportAboutDriver(
+    record.providerId,
+    'أبلغ أنه لا يستطيع التوصيل والزبون استلم الطلب',
+    `أبلغ السائق أنه لا يستطيع توصيل الطلب${what} (رقم ${orderId}، السبب: ${RETURN_REASONS[record.reason]})، ثم أكد الزبون أن الطلب وصله. ${completed ? 'اكتمل الطلب باسم السائق وأُضيفت عمولته.' : 'لم يكتمل الطلب تلقائياً لأن سائقاً آخر أخذه أو أُغلق؛ راجعه من صفحة الطلبات.'}`,
+  ).catch(() => {});
+
+  return { completed: Boolean(completed) };
+}
+
+/** The returns of an order, newest first, for the dashboard. */
+function returnsOfOrder(orderId) {
+  return DeliveryReturn.find({ orderId })
+    .sort({ createdAt: -1 })
+    .populate('providerId', 'fullName publicId')
+    .lean();
+}
+
+module.exports = {
+  RETURN_LIMIT,
+  RETURN_WINDOW_MS,
+  ANSWER_WINDOW_MS,
+  RETURN_REASONS,
+  DeliveryReturnError,
+  returnsInWindow,
+  canReturn,
+  cannotDeliver,
+  openQuestionsFor,
+  answerReturn,
+  returnsOfOrder,
+};
