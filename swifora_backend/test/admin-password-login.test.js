@@ -38,11 +38,13 @@ test('sign-in, password change and 2FA use the same password check', () => {
 
 test('a locked sign-in says so instead of "invalid credentials"', () => {
   const handlers = adminAuth.match(/res\.status\(429\)\.render\('login', \{ error: (\w+) \}\)/g) || [];
-  assert.equal(handlers.length, 2);
+  // Per network, per account and network, and per account overall.
+  assert.equal(handlers.length, 3);
   for (const handler of handlers) {
-    assert.match(handler, /tooManyAttemptsMessage/);
+    assert.match(handler, /tooMany(Account)?AttemptsMessage/);
   }
   assert.match(adminAuth, /انتظر 15 دقيقة/);
+  assert.match(adminAuth, /حاول مرة أخرى بعد ساعة/);
   // A locked account is also written in the activity log and alerts the owner.
   assert.match(adminAuth, /reportLockout\(req\)\.catch\(\(\) => \{\}\);/);
 });

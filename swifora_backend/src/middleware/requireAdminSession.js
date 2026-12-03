@@ -19,10 +19,30 @@ const ACTIVITY_SAVE_STEP_MS = 60 * 1000;
 // background refreshes therefore do not count as activity.
 const IDLE_HEADER = 'x-admin-idle-seconds';
 
-/** When the person last used the dashboard, as this request reports it. */
+/**
+ * A page the person opened in the browser (an address, a link, a form),
+ * as opposed to a request made by the page's own code.
+ */
+function isPageNavigation(req) {
+  const header = (name) => (typeof req.get === 'function' ? String(req.get(name) || '') : '');
+  const mode = header('sec-fetch-mode').toLowerCase();
+  if (mode) return mode === 'navigate';
+  // Browsers without Sec-Fetch-*: a GET for an HTML page.
+  return String(req.method || 'GET').toUpperCase() === 'GET'
+    && /text\/html/i.test(header('accept'));
+}
+
+/**
+ * When the person last used the dashboard, as this request reports it; 0
+ * when it says nothing about that. The dashboard's own requests report the
+ * idle time (main.js); opening a page is use. A request with neither (a
+ * script holding the cookie) does not keep the session alive.
+ */
 function reportedActivityAt(req, now) {
   const raw = typeof req.get === 'function' ? req.get(IDLE_HEADER) : undefined;
-  if (raw === undefined || raw === null || String(raw).trim() === '') return now;
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return isPageNavigation(req) ? now : 0;
+  }
   const seconds = Number(raw);
   if (!Number.isFinite(seconds) || seconds < 0) return now;
   return now - Math.min(seconds, ADMIN_SESSION_MAX_AGE_MS / 1000) * 1000;

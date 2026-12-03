@@ -52,6 +52,8 @@ before(async () => {
   await Promise.all([Admin.createIndexes(), AdminPushSubscription.createIndexes(), StaffActivity.createIndexes()]);
 
   app = express();
+  // Sign-in limits are per network: tests say which with X-Forwarded-For.
+  app.set('trust proxy', 'loopback');
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, '..', 'src', 'views', 'admin'));
   app.locals.assetVersion = 'test';
@@ -150,6 +152,7 @@ async function browser(email, password, { agent = request.agent(app), twoFactorC
     html: page.text,
     get: (url, { idle } = {}) => call('get', url, undefined, idle),
     post: (url, body = {}) => call('post', url, body),
+    put: (url, body = {}) => call('put', url, body),
   };
 }
 
@@ -355,4 +358,86 @@ test('the dashboard asks browsers to switch off unused features and search engin
   assert.equal(login.headers['x-robots-tag'], 'noindex, nofollow, noarchive');
   assert.match(login.headers['content-security-policy'], /script-src 'self'/);
   assert.match(login.text, /<meta name="robots" content="noindex, nofollow">/);
+});
+
+/** A sign-in attempt from the network [ip], in a fresh browser. */
+async function signInFrom(ip, email, password) {
+  const agent = request.agent(app);
+  const page = await agent.get('/admin/login').set('X-Forwarded-For', ip).expect(200);
+  const csrf = page.text.match(/name="_csrf" value="([^"]+)"/)[1];
+  return agent.post('/admin/login').set('X-Forwarded-For', ip).type('form')
+    .send({ identifier: email, password, twoFactorCode: '', _csrf: csrf });
+}
+
+test('wrong passwords lock that network only: the owner still signs in from elsewhere', async () => {
+  await seedOwner();
+  let last;
+  for (let attempt = 0; attempt < 7; attempt += 1) {
+    last = await signInFrom('203.0.113.7', OWNER_EMAIL, 'Wrong!Password2026#');
+  }
+  assert.equal(last.status, 429);
+  assert.match(last.text, /انتظر 15 دقيقة/);
+
+  const owner = await signInFrom('198.51.100.20', OWNER_EMAIL, OWNER_PASSWORD);
+  assert.equal(owner.status, 302);
+  assert.equal(owner.headers.location, '/admin');
+});
+
+test('wrong passwords from many networks lock the account for an hour', async () => {
+  // An account of its own: the hour-long lock outlives this test.
+  const target = 'target@example.test';
+  await seedStaff({ email: target });
+  // 4 tries from each of 8 networks: under every per-network limit.
+  for (let network = 1; network <= 8; network += 1) {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await signInFrom(`192.0.2.${network}`, target, 'Wrong!Password2026#');
+    }
+  }
+  const locked = await signInFrom('198.51.100.30', target, STAFF_PASSWORD);
+  assert.equal(locked.status, 429);
+  assert.match(locked.text, /حاول مرة أخرى بعد ساعة/);
+});
+
+test('a script holding the cookie does not keep the session alive; opening a page does', async () => {
+  await seedOwner();
+  const script = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const person = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+
+  clockOffset = 20 * MINUTE;
+  // A request that reports no idle time and is not a page: not use.
+  await script.agent.get('/admin/api/probe').set('Accept', 'application/json').expect(200);
+  // The person opens a page.
+  await person.agent.get('/admin/api/probe').set('Sec-Fetch-Mode', 'navigate').expect(200);
+
+  clockOffset = 31 * MINUTE;
+  const idle = await script.get('/admin/api/probe', { idle: 0 });
+  assert.equal(idle.status, 401);
+  assert.equal(idle.body.code, 'ADMIN_SESSION_IDLE');
+  assert.equal((await person.get('/admin/api/probe', { idle: 0 })).status, 200);
+});
+
+test('taking away the chat permission takes the open dashboard out of the support room at once', async () => {
+  await seedOwner();
+  const staff = await seedStaff({ permissions: ['chat.view', 'drivers.view'] });
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const calls = [];
+  app.set('io', {
+    to: (room) => ({ emit: (event) => calls.push(`${room} ${event}`) }),
+    in: (room) => ({
+      socketsJoin: (target) => calls.push(`${room} join ${target}`),
+      socketsLeave: (target) => calls.push(`${room} leave ${target}`),
+      disconnectSockets: () => calls.push(`${room} disconnect`),
+    }),
+  });
+  try {
+    const res = await owner.put(`/admin/staff/${staff._id}`, { permissions: ['drivers.view'] });
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.success, true);
+    assert.deepEqual(calls, [
+      `admin:${staff._id} admin_permissions_changed`,
+      `admin:${staff._id} leave support`,
+    ]);
+  } finally {
+    app.set('io', undefined);
+  }
 });

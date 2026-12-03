@@ -13,6 +13,8 @@ const { PERMISSION_GROUPS, normalizePermissions } = require('../services/adminPe
 const { dayStart, dayEnd } = require('../services/displayTime');
 const adminPresence = require('../services/adminPresence');
 
+const { applySupportChatAccess } = require('../socket/adminSocketSession');
+
 const router = express.Router();
 
 const PAGE_SIZE = 100;
@@ -220,6 +222,8 @@ router.put('/:id', async (req, res) => {
     // The open dashboard reloads to show the new menus.
     const io = req.app?.get?.('io');
     if (io) io.to(`admin:${admin._id}`).emit('admin_permissions_changed', { at: new Date().toISOString() });
+    // Support messages stop (or start) now, not when the page reloads.
+    applySupportChatAccess(io, admin);
     return res.json({ success: true, message: 'تم حفظ الحساب والصلاحيات.', account: accountView(admin.toObject()) });
   } catch {
     return sendInternalServerFailure(res);
