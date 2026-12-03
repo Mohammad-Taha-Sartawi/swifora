@@ -75,6 +75,18 @@ async function sendPushToTokens(tokens, payload) {
   }
 }
 
+// A new order a driver can take has its own Android channel and sound
+// (res/raw/new_order.wav, channel created in MainActivity.kt), so it is told
+// apart from other order updates. A channel's sound cannot change once a
+// phone has created it: a different sound needs a new channel id there and
+// here. Other pushes use the default channel and sound.
+const NEW_ORDER_ANDROID = { channelId: 'swifora_new_order', sound: 'new_order' };
+const DEFAULT_ANDROID = { channelId: 'swifora_default', sound: 'default' };
+
+function androidNotificationFor(data = {}) {
+  return data.type === 'new_order' ? NEW_ORDER_ANDROID : DEFAULT_ANDROID;
+}
+
 async function sendPushBatch(tokens, { title, body, data = {} }) {
   const message = {
     tokens,
@@ -82,10 +94,7 @@ async function sendPushBatch(tokens, { title, body, data = {} }) {
     data: stringData(data),
     android: {
       priority: 'high',
-      notification: {
-        channelId: 'swifora_default',
-        sound: 'default',
-      },
+      notification: { ...androidNotificationFor(data) },
     },
     apns: {
       payload: {
