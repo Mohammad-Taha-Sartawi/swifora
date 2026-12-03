@@ -167,3 +167,33 @@ test('an accepted offer, or one that does not exist, cannot be withdrawn', async
   await driver.as(request(app).post('/api/provider/orders/not-an-id/withdraw-offer')).expect(404);
   assert.equal(emitted.filter((e) => e.event === 'offer_withdrawn').length, 0);
 });
+
+test('the driver\'s active orders list holds only orders under way', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const other = await account('provider');
+  const make = (status, providerId = driver.id) => Order.create({
+    customerId: customer.id,
+    providerId,
+    type: 'product',
+    description: `Order ${status}`,
+    phone: '0590000011',
+    location: 'Main street',
+    area: AREA,
+    governorate: GOVERNORATE,
+    status,
+  });
+  const accepted = await make('accepted');
+  const fulfilling = await make('fulfilling');
+  await make('completed');
+  await make('cancelled');
+  await make('accepted', other.id);
+
+  const res = await driver.as(request(app).get('/api/provider/orders')).expect(200);
+  assert.deepEqual(new Set(ids(res)), new Set([String(accepted._id), String(fulfilling._id)]));
+
+  // A driver whose orders are all finished gets an empty list.
+  await Order.updateMany({ providerId: driver.id }, { $set: { status: 'completed' } });
+  const none = await driver.as(request(app).get('/api/provider/orders')).expect(200);
+  assert.deepEqual(none.body, []);
+});

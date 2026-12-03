@@ -97,7 +97,10 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
       final orders = await _service.getMyOrders(widget.token);
       if (!mounted) return;
       setState(() {
-        _orders = orders;
+        // Only orders under way. The server sends only these; older servers
+        // sent the whole history, which left the list blank instead of empty
+        // and kept location syncing with no delivery.
+        _orders = orders.where(_isActive).toList();
         _loading = false;
       });
     } catch (e) {
@@ -108,6 +111,9 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
       });
     }
   }
+
+  static bool _isActive(Map<String, dynamic> order) =>
+      order['status'] == 'accepted' || order['status'] == 'fulfilling';
 
   String _statusLabel(String? s) {
     switch (s) {
@@ -306,13 +312,9 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                             'people': AppLocalization.get(context, 'people'),
                             'goods': AppLocalization.get(context, 'goods'),
                           };
-                          final isActive =
-                              o['status'] == 'accepted' ||
-                              o['status'] == 'fulfilling';
                           final completionRequested =
                               o['completionRequestedAt'] != null &&
                               o['completionRequestedAt'].toString().isNotEmpty;
-                          if (!isActive) return const SizedBox.shrink();
                           return Card(
                             margin: const EdgeInsets.only(bottom: 12),
                             shape: RoundedRectangleBorder(
