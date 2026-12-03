@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { noteDriverSeen } = require('../services/driverPresence');
 const {
   loadSecurityConfig,
 } = require('../config');
@@ -75,7 +76,7 @@ function createAuthMiddleware({
     try {
       user = await UserModel.findById(
         decoded.id,
-        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil accountVerified serviceTypes crossGovernorateOptIn',
+        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil accountVerified serviceTypes crossGovernorateOptIn lastSeenAt',
       );
     } catch (err) {
       return next(err);
@@ -134,6 +135,8 @@ function createAuthMiddleware({
 
     req.userRole = user.role;
     req.authUser = user;
+    // A driver using the app is around (counts as available for 24 hours).
+    noteDriverSeen(user, { UserModel });
 
     return next();
   };

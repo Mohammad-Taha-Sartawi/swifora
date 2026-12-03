@@ -64,6 +64,8 @@ const mobileLoginAccountLimiter =
 const mobileRegistrationLimiter =
   createMobileRegistrationLimiter();
 
+const { noteDriverSeen } = require('../services/driverPresence');
+
 const router = express.Router();
 
 router.post('/register', mobileRegistrationLimiter, async (req, res) => {
@@ -287,6 +289,8 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
     );
 
     const primaryPhone = (user.phoneNumbers || []).find(p => p.primary)?.number || (user.phoneNumbers?.[0]?.number) || '';
+    // Signing in is using the app: the driver counts as around.
+    await noteDriverSeen(user);
 
     res.json({
       token,
@@ -402,6 +406,7 @@ router.post('/google', mobileLoginLimiter, async (req, res) => {
       if (!user.googleId) {
         await User.updateOne({ _id: user._id }, { $set: { googleId: profile.sub } });
       }
+      await noteDriverSeen(user);
       return res.json(issueMobileSession(user));
     }
 
@@ -547,6 +552,7 @@ router.post('/google/complete', mobileRegistrationLimiter, async (req, res) => {
       phoneNumbers: cleanPhone ? [{ number: cleanPhone, primary: true }] : [],
       privacyPolicy: true,
     });
+    await noteDriverSeen(user);
     return res.status(201).json(issueMobileSession(user));
   } catch (err) {
     if (err?.code === 11000) {
@@ -592,6 +598,11 @@ router.post(
             $inc: {
               sessionVersion: 1,
             },
+            // A driver who signs out stops receiving orders and no longer
+            // counts as available; they switch it on again after signing in.
+            ...(req.userRole === 'provider'
+              ? { $set: { isAvailable: false } }
+              : {}),
           },
         );
 

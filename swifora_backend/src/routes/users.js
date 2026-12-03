@@ -28,6 +28,7 @@ const {
 const { isReservedGuestEmail } = require('../services/contactRequest');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { alertAdmins } = require('../services/adminAlerts');
+const { recentlySeenFilter } = require('../services/driverPresence');
 const {
   normalizeMobileEmail,
   isValidMobileEmail,
@@ -132,6 +133,8 @@ router.get('/available-providers', requireRole('customer'), async (req, res) => 
       status: 'active',
       deleted: { $ne: true },
       isAvailable: { $ne: false },
+      // Used the app in the last 24 hours: not a driver who left it.
+      ...recentlySeenFilter(now),
       $and: [
         {
           $or: [
