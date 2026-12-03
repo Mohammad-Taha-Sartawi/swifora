@@ -28,10 +28,8 @@ class ProviderService {
       return ProviderStats.fromJson(response.data);
     } on DioException catch (e) {
       final msg =
-          e.response?.data?['error']?.toString() ??
-          e.response?.statusMessage ??
-          'Failed to load stats';
-      throw Exception('$msg (${e.type.name})');
+          e.response?.data?['error']?.toString() ?? 'Failed to load stats';
+      throw Exception(msg);
     }
   }
 

@@ -4,6 +4,7 @@ import 'provider_event.dart';
 import 'provider_state.dart';
 import '../../services/provider_service.dart';
 import '../../models/provider_stats.dart';
+import '../../services/error_text.dart';
 
 /// Driver dashboard state.
 ///
@@ -48,8 +49,7 @@ class ProviderBloc extends Bloc<ProviderEvent, ProviderState> {
     );
   }
 
-  static String _message(Object error) =>
-      error.toString().replaceFirst('Exception: ', '');
+  static String _message(Object error) => ErrorText.of(error);
 
   Future<void> _onLoadStats(
     LoadProviderStats event,

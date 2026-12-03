@@ -24,6 +24,7 @@ import '../widgets/ui/app_password_toggle.dart';
 import 'home_screen.dart';
 import 'login_screen.dart';
 import 'provider_home_screen.dart';
+import '../services/error_text.dart';
 
 class ForceChangePasswordScreen extends StatefulWidget {
   final UserModel user;
@@ -148,10 +149,7 @@ class _ForceChangePasswordScreenState extends State<ForceChangePasswordScreen> {
       AppFeedback.error(context, message);
     } catch (error) {
       if (!mounted) return;
-      AppFeedback.error(
-        context,
-        error.toString().replaceFirst('Exception: ', ''),
-      );
+      AppFeedback.error(context, ErrorText.of(error));
     } finally {
       if (mounted) {
         setState(() => _submitting = false);

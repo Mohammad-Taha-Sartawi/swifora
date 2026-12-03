@@ -9,6 +9,7 @@ import '../bloc/app/app_bloc.dart';
 import '../services/localization_service.dart';
 import '../services/order_service.dart';
 import '../widgets/ui/verified_badge.dart';
+import '../services/error_text.dart';
 
 class OrderTrackingScreen extends StatefulWidget {
   final String token;
@@ -100,7 +101,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = error.toString().replaceFirst('Exception: ', '');
+        _error = ErrorText.of(error);
         _loading = false;
       });
     }

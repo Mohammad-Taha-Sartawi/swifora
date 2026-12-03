@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../services/theme_preferences.dart';
 import '../../services/locale_preferences.dart';
+import '../../services/error_text.dart';
 import 'app_event.dart';
 import 'app_state.dart';
 
@@ -16,6 +17,7 @@ class AppBloc extends Bloc<AppEvent, AppState> {
     on<SetTheme>(_onSetTheme);
     on<ToggleLocale>(_onToggleLocale);
     on<SetLocale>(_onSetLocale);
+    ErrorText.languageCode = initialLocale.languageCode;
   }
 
   void _onToggleTheme(ToggleTheme event, Emitter<AppState> emit) {
@@ -50,6 +52,7 @@ class AppBloc extends Bloc<AppEvent, AppState> {
   }
 
   void _persistLocale(Locale locale) {
+    ErrorText.languageCode = locale.languageCode;
     unawaited(LocalePreferences.save(locale));
   }
 }

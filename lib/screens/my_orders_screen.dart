@@ -9,6 +9,7 @@ import '../services/order_service.dart';
 import '../services/offer_service.dart';
 import '../services/responsive.dart';
 import '../services/localization_service.dart';
+import '../services/error_text.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
@@ -208,10 +209,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
       );
     } catch (error) {
       if (!mounted) return;
-      AppFeedback.error(
-        context,
-        error.toString().replaceFirst('Exception: ', ''),
-      );
+      AppFeedback.error(context, ErrorText.of(error));
     }
   }
 
@@ -369,10 +367,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
       await _submitRating(orderId, rating);
     } catch (error) {
       if (!mounted) return;
-      AppFeedback.error(
-        context,
-        error.toString().replaceFirst('Exception: ', ''),
-      );
+      AppFeedback.error(context, ErrorText.of(error));
     }
   }
 
@@ -403,10 +398,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
       );
     } catch (error) {
       if (!mounted) return;
-      AppFeedback.error(
-        context,
-        error.toString().replaceFirst('Exception: ', ''),
-      );
+      AppFeedback.error(context, ErrorText.of(error));
     }
   }
 
@@ -443,10 +435,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
         return;
       }
 
-      AppFeedback.error(
-        context,
-        error.toString().replaceFirst('Exception: ', ''),
-      );
+      AppFeedback.error(context, ErrorText.of(error));
     }
   }
 
@@ -472,10 +461,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
       } catch (error) {
         await _loadOrders();
         if (!mounted) return;
-        AppFeedback.error(
-          context,
-          error.toString().replaceFirst('Exception: ', ''),
-        );
+        AppFeedback.error(context, ErrorText.of(error));
       }
     });
   }
@@ -498,10 +484,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
         return;
       }
 
-      AppFeedback.error(
-        context,
-        error.toString().replaceFirst('Exception: ', ''),
-      );
+      AppFeedback.error(context, ErrorText.of(error));
     }
   }
 

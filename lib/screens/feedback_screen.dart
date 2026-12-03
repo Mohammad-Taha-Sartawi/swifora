@@ -6,6 +6,7 @@ import '../services/responsive.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
+import '../services/error_text.dart';
 
 /// "Suggestions and feedback": a customer or driver sends an idea, an
 /// improvement or a remark about the app. The admins read it in the
@@ -53,7 +54,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _sending = false);
-      final message = error.toString().replaceFirst('Exception: ', '');
+      final message = ErrorText.of(error);
       AppFeedback.error(
         context,
         message.startsWith('Failed')

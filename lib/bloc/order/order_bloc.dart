@@ -3,6 +3,7 @@ import 'order_event.dart';
 import 'order_state.dart';
 import '../../services/order_service.dart';
 import '../../models/order_model.dart';
+import '../../services/error_text.dart';
 
 class OrderBloc extends Bloc<OrderEvent, OrderState> {
   final OrderService _orderService = OrderService();
@@ -29,7 +30,7 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
       );
       emit(OrderSuccess(order: OrderModel.fromJson(data)));
     } catch (e) {
-      emit(OrderError(message: e.toString().replaceFirst('Exception: ', '')));
+      emit(OrderError(message: ErrorText.of(e)));
     }
   }
 }

@@ -21,6 +21,7 @@ import '../widgets/ui/app_password_toggle.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/verified_badge.dart';
+import '../services/error_text.dart';
 
 class ProfileScreen extends StatefulWidget {
   final UserModel user;
@@ -186,7 +187,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      AppFeedback.error(context, e.toString().replaceFirst('Exception: ', ''));
+      AppFeedback.error(context, ErrorText.of(e));
     } finally {
       if (mounted) {
         setState(() => _savingLocation = false);
@@ -458,7 +459,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (e) {
       if (!mounted) return;
 
-      AppFeedback.error(context, e.toString());
+      AppFeedback.error(context, ErrorText.of(e));
     }
   }
 
@@ -519,7 +520,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (e) {
       if (!mounted) return;
 
-      AppFeedback.error(context, e.toString());
+      AppFeedback.error(context, ErrorText.of(e));
     }
   }
 
