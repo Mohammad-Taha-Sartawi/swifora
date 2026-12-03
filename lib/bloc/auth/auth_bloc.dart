@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'auth_event.dart';
 import 'auth_state.dart';
 import '../../services/auth_service.dart';
 import '../../services/jwt_token.dart';
 import '../../services/session_storage.dart';
+import '../../services/session_token.dart';
 import '../../services/socket_service.dart';
 import '../../services/push_notification_service.dart';
 import '../../models/user_model.dart';
@@ -29,6 +32,20 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
     if (checkOnStart) {
       add(CheckAuthEvent());
+    }
+  }
+
+  // The session's token for every request and the live connection: set on
+  // sign-in, renewed in the background, dropped on sign-out.
+  @override
+  void onChange(Change<AuthState> change) {
+    super.onChange(change);
+    final next = change.nextState;
+    if (next is AuthSuccess) {
+      SessionToken.start(next.token);
+      unawaited(SessionToken.renewIfDue());
+    } else if (next is AuthInitial) {
+      SessionToken.clear();
     }
   }
 

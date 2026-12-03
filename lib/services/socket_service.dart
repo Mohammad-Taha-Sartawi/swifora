@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'api_config.dart';
+import 'session_token.dart';
 
 class SocketService {
   static SocketService? _instance;
@@ -150,6 +151,10 @@ class SocketService {
           .enableAutoConnect()
           .build(),
     );
+    // Read on every (re)connect: after the session is renewed in the
+    // background a reconnect uses the fresh token, not the expired one.
+    _socket!.auth = (void Function(dynamic) send) =>
+        send({'token': SessionToken.resolve(token)});
 
     _socket!.onConnect((_) {
       print('Socket connected');
