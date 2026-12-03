@@ -75,6 +75,13 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   Timer? _crossGovTimer;
   StreamSubscription? _locationRefreshSub;
   late bool _crossGovOptIn = widget.user.crossGovernorateOptIn;
+
+  /// "Receiving orders" is on, as the server last said (false until known).
+  bool get _receivingOrders {
+    final state = context.read<ProviderBloc>().state;
+    return state is ProviderStatsLoaded && state.stats.isAvailable;
+  }
+
   StreamSubscription? _newOrderSub;
   StreamSubscription? _notifCountSub;
   StreamSubscription? _socketConnectedSub;
@@ -291,15 +298,16 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
 
     // A driver who receives orders in other governorates shares a GPS fix
     // every 10 minutes while the app runs, and at once when the server asks
-    // (an order from another governorate is about to go out).
+    // (an order from another governorate is about to go out). Only while
+    // "receiving orders" is on: a driver who is off duty is not located.
     _crossGovTimer = Timer.periodic(const Duration(minutes: 10), (_) {
-      if (mounted && _crossGovOptIn) {
+      if (mounted && _crossGovOptIn && _receivingOrders) {
         LocationService.syncToBackend(widget.token);
       }
     });
     _locationRefreshSub = SocketService.instance.onLocationRefreshRequested
         .listen((_) {
-          if (mounted && _crossGovOptIn) {
+          if (mounted && _crossGovOptIn && _receivingOrders) {
             LocationService.syncToBackend(widget.token);
           }
         });

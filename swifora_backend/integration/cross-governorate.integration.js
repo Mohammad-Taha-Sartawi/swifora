@@ -321,3 +321,40 @@ test('closed apps are woken by a silent push for the location', async () => {
   assert.ok(!woken.includes(await deviceOf(target)), 'fresh location: not woken');
   assert.ok(!woken.includes(await deviceOf(notOptedIn)));
 });
+
+test('only working drivers are woken for their location, not those off duty', async () => {
+  const deviceOf = async (who) => (await PushToken.findOne({ userId: who.id }).lean()).token;
+  const longAgo = new Date(Date.now() - 2 * crossGovernorate.LOCATION_REFRESH_INTERVAL_MS);
+  const optedInDriver = async (set = {}) => {
+    const driver = await account('provider');
+    await optIn(driver).expect(200);
+    await User.updateOne({ _id: driver.id }, { $set: { currentGovernorateAt: longAgo, ...set } });
+    return driver;
+  };
+  const working = await optedInDriver();
+  const offDuty = await optedInDriver({ isAvailable: false });
+  const frozen = await optedInDriver({ 'commissionBilling.frozenAt': new Date() });
+  const blocked = await optedInDriver({ blockedUntil: new Date(Date.now() + 60 * 60 * 1000) });
+  const away = await optedInDriver({ lastSeenAt: new Date(Date.now() - 25 * 60 * 60 * 1000) });
+  const notWoken = [offDuty, frozen, blocked, away];
+
+  // The 10-minute round.
+  assert.equal(await crossGovernorate.refreshStaleDriverLocations(), 1);
+  assert.deepEqual(silentPushTokens(), [await deviceOf(working)]);
+
+  // An order from another governorate asks for fresh locations: the same
+  // drivers only, by push and by the live event.
+  pushes.length = 0;
+  emitted.length = 0;
+  assert.equal(await crossGovernorate.requestLocationRefresh(fakeIo(), RAMALLAH), 1);
+  assert.deepEqual(silentPushTokens(), [await deviceOf(working)]);
+  const asked = emitted.filter((e) => e.event === 'location_refresh_requested').map((e) => e.room);
+  assert.deepEqual(asked, [`user:${working.id}`]);
+  for (const driver of notWoken) assert.ok(!asked.includes(`user:${driver.id}`));
+
+  // Back on duty: woken again.
+  pushes.length = 0;
+  await User.updateOne({ _id: offDuty.id }, { $set: { isAvailable: true } });
+  assert.equal(await crossGovernorate.refreshStaleDriverLocations(), 2);
+  assert.ok(silentPushTokens().includes(await deviceOf(offDuty)));
+});

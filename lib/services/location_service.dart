@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:dio/dio.dart';
 import 'api_config.dart';
@@ -134,7 +135,13 @@ class LocationService {
     }
   }
 
+  /// Replaces [syncToBackend] in widget tests (there is no GPS there).
+  @visibleForTesting
+  static Future<void> Function(String token)? debugSyncOverride;
+
   static Future<void> syncToBackend(String token) async {
+    final override = debugSyncOverride;
+    if (override != null) return override(token);
     final pos = await _safeGetCurrentPosition();
     if (pos == null) return;
 
