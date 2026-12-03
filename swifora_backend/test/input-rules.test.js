@@ -48,9 +48,12 @@ test('admin order search text is matched literally', () => {
   assert.ok(!pattern.test('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!'));
   assert.doesNotThrow(() => new RegExp(escapeRegex('('), 'i'));
 
+  // The search itself lives in services/orderSearch.js.
   const route = source('src/routes/adminOrders.js');
-  assert.match(route, /\$regex: escapeRegex\(q\)/);
-  assert.doesNotMatch(route, /\$regex: text\b/);
+  assert.match(route, /orderSearchFilter\(q\)/);
+  const search = source('src/services/orderSearch.js');
+  assert.match(search, /\$regex: escapeRegex\(query\)/);
+  assert.doesNotMatch(search, /\$regex: (?:text|query|raw)\b/);
 });
 
 test('drivers join only their registered area room, never one the client names', () => {

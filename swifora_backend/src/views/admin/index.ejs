@@ -187,7 +187,7 @@
       <div class="top-header"><h1>الطلبات <small>جميع طلبات التوصيل والنقل</small></h1></div>
       <div class="search-container">
         <div class="search-box">
-          <input id="orderSearchInput" type="text" placeholder="رقم الطلب أو وصف الطلب...">
+          <input id="orderSearchInput" type="search" dir="auto" placeholder="رقم الطلب، أو ID الزبون أو السائق، أو رقم الهاتف، أو وصف الطلب" aria-label="بحث في الطلبات" aria-describedby="orderSearchHelp">
           <select id="orderStatusFilter">
             <option value="all">كل الحالات</option>
             <option value="pending">قيد الانتظار</option>
@@ -207,6 +207,7 @@
           <input id="orderAreaFilter" type="text" placeholder="المنطقة (اختياري)">
           <button id="orderSearchBtn"><i class="fas fa-search"></i> بحث</button>
         </div>
+        <p class="search-help" id="orderSearchHelp">ابحث برقم الطلب كما يظهر في القائمة (آخر 8 خانات، مثل 1a2b3c4d) أو برقمه الكامل، أو برقم الحساب (ID) للزبون أو السائق، أو برقم هاتف الطلب أو هاتف الزبون أو السائق بأي صيغة (0599123456 أو ‎+970599123456)، أو بكلمة من وصف الطلب.</p>
       </div>
       <div id="ordersContent" class="result-card"></div>
     </div>

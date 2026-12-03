@@ -445,6 +445,7 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .search-box { display: flex; gap: 15px; align-items: center; flex-wrap: wrap; }
 .search-box input { flex: 1; min-width: 250px; padding: 14px 20px; border-radius: 14px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font-size: 16px; transition: 0.3s; outline: none; }
 .search-box input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent); }
+.search-help { margin: 10px 4px 0; font-size: 13px; line-height: 1.7; color: var(--text-muted); }
 .search-box input::placeholder { color: var(--text-faint); }
 .search-box button { padding: 14px 35px; border-radius: 14px; border: none; background: var(--primary); color: var(--on-primary); font-weight: 800; font-size: 16px; cursor: pointer; transition: 0.3s; display: flex; align-items: center; gap: 10px; }
 .search-box button:hover { background: var(--primary-hover); transform: scale(1.02); }
