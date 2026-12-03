@@ -14,6 +14,7 @@ import '../services/validators.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
+import '../widgets/ui/app_tone.dart';
 
 /// M-CREATE-ORDER (owner-approved layout). Submission is one step. The
 /// approved image also shows a review step and photo attachments; those
@@ -22,9 +23,37 @@ import '../widgets/ui/app_feedback.dart';
 /// A customer who has not chosen a place yet (signed up with Google) also
 /// picks the governorate and city/village here, once: the order goes to
 /// the drivers there and the place is saved on the account.
+/// The details of an earlier order, to start a new one from ("order
+/// again"): the customer reviews them and sends the order themselves.
+class OrderDraft {
+  final String type;
+  final String description;
+  final String location;
+  final String phone;
+
+  const OrderDraft({
+    required this.type,
+    required this.description,
+    this.location = '',
+    this.phone = '',
+  });
+
+  /// From an order as the server lists it.
+  factory OrderDraft.fromOrder(Map<String, dynamic> order) => OrderDraft(
+    type: order['type']?.toString() ?? '',
+    description: order['description']?.toString() ?? '',
+    location: order['location']?.toString() ?? '',
+    phone: order['phone']?.toString() ?? '',
+  );
+}
+
 class CreateOrderScreen extends StatefulWidget {
   final UserModel user;
   final String token;
+
+  /// Filled in from an earlier order ("order again"); nothing is sent until
+  /// the customer taps send.
+  final OrderDraft? draft;
 
   /// Governorates where drivers of the customer's governorate are right
   /// now (from the home): the customer may order from one of them.
@@ -35,6 +64,7 @@ class CreateOrderScreen extends StatefulWidget {
     required this.user,
     required this.token,
     this.awayGovernorates = const [],
+    this.draft,
   });
 
   @override
@@ -74,6 +104,15 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   @override
   void initState() {
     super.initState();
+    final draft = widget.draft;
+    if (draft != null) {
+      if (const {'product', 'people', 'goods'}.contains(draft.type)) {
+        _selectedType = draft.type;
+      }
+      _descController.text = draft.description;
+      _locationController.text = draft.location;
+      if (draft.phone.trim().isNotEmpty) _phoneController.text = draft.phone;
+    }
     if (widget.user.governorate.trim().isEmpty) _loadPlaces();
   }
 
@@ -346,6 +385,15 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                           ),
                         ],
                       ),
+                      if (widget.draft != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _DraftNote(
+                          text: AppLocalization.get(
+                            context,
+                            'order_again_note',
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.xl),
                       Text(
                         AppLocalization.get(context, 'what_to_deliver'),
@@ -677,6 +725,36 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         governorate: _needsPlace ? _governorate : null,
         location: _locationController.text.trim(),
         pickupGovernorate: _fromOtherGovernorate ? _pickupGovernorate : null,
+      ),
+    );
+  }
+}
+
+/// "Started from an earlier order: check the details, then send."
+class _DraftNote extends StatelessWidget {
+  final String text;
+
+  const _DraftNote({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = appToneStyle(context, AppTone.info);
+    return Container(
+      key: const Key('orderAgainNote'),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: tone.background,
+        border: Border.all(color: tone.border),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.replay_rounded, color: tone.foreground),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(text, style: TextStyle(color: tone.foreground)),
+          ),
+        ],
       ),
     );
   }

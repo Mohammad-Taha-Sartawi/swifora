@@ -811,6 +811,7 @@ class _HomeScreenState extends State<HomeScreen>
           token: widget.token,
           titleKey: 'orders_report',
           readOnlyReport: true,
+          user: _user,
         ),
       ),
     );

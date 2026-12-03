@@ -941,6 +941,13 @@ class AppLocalization {
       'en': 'Choose a star rating; it will be sent as soon as you select it.',
     },
     'rate_driver': {'ar': 'تقييم السائق', 'en': 'Rate the driver'},
+    'order_again': {'ar': 'اطلب مرة ثانية', 'en': 'Order again'},
+    'order_again_note': {
+      'ar':
+          'هذا الطلب منسوخ من طلب سابق. راجع التفاصيل وعدّلها إن لزم، ثم أرسله.',
+      'en':
+          'Copied from an earlier order. Check the details, change them if needed, then send it.',
+    },
     'your_rating': {'ar': 'تقييمك: %d من 5', 'en': 'Your rating: %d of 5'},
     'rating_comment_hint': {
       'ar': 'تعليق اختياري عن الخدمة',
