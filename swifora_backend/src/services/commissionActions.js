@@ -22,6 +22,21 @@ function snapshot(driver) {
   };
 }
 
+/**
+ * A query that matches the driver only while their commission state is still
+ * the given snapshot. Writing with it makes a payment count once: if another
+ * request paid, reset or undid in the meantime, nothing matches.
+ */
+function commissionStateFilter(state) {
+  const adjustment = Number(state.commissionAdjustment) || 0;
+  return {
+    commissionPaid: state.commissionPaid === true ? true : { $ne: true },
+    commissionPaidAt: state.commissionPaidAt || null,
+    commissionResetAt: state.commissionResetAt || null,
+    commissionAdjustment: adjustment === 0 ? { $in: [0, null] } : adjustment,
+  };
+}
+
 function validId(id) {
   return mongoose.isValidObjectId(id) ? id : null;
 }
@@ -192,6 +207,7 @@ async function latestUndoableBatch() {
 
 module.exports = {
   snapshot,
+  commissionStateFilter,
   recordAction,
   latestUndoableAction,
   actionSummary,

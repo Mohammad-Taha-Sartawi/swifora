@@ -10,7 +10,7 @@ process.env.NODE_ENV = 'test';
 const express = require('express');
 const mongoose = require('mongoose');
 const request = require('supertest');
-const { MongoMemoryServer } = require('mongodb-memory-server-core');
+const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
 
 const User = require('../src/models/User');
 const Order = require('../src/models/Order');
@@ -18,12 +18,13 @@ const CommissionPayment = require('../src/models/CommissionPayment');
 const CommissionAction = require('../src/models/CommissionAction');
 const adminCommissionRoutes = require('../src/routes/adminCommissions');
 
-let mongoServer;
+let mongoServer; // A replica set: recording a payment uses a transaction.
 let app;
 const adminId = new mongoose.Types.ObjectId().toString();
 
 before(async () => {
-  mongoServer = await MongoMemoryServer.create({
+  mongoServer = await MongoMemoryReplSet.create({
+    replSet: { count: 1, storageEngine: 'wiredTiger' },
     binary: {
       version: '8.2.6',
       downloadDir: path.join(os.tmpdir(), 'swifora-mongodb-binaries'),

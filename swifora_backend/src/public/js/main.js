@@ -3349,8 +3349,26 @@ async function undoResetAll(batchId, drivers, amount) {
   }
 }
 
+// Drivers whose payment is being recorded: a second click waits for the first.
+const payingDrivers = new Set();
+
+function setPayButtonsBusy(driverId, busy) {
+  document.querySelectorAll('button.pay-now').forEach((button) => {
+    if (
+      button.getAttribute('data-admin-action') === 'markPaid'
+      && button.getAttribute('data-admin-arg-1') === String(driverId)
+    ) {
+      button.disabled = busy;
+    }
+  });
+}
+
 async function markPaid(driverId) {
+  if (payingDrivers.has(driverId)) return;
   if (!await adminConfirm('هل أنت متأكد من تحديد السائق كمدفوع؟')) return;
+  if (payingDrivers.has(driverId)) return;
+  payingDrivers.add(driverId);
+  setPayButtonsBusy(driverId, true);
   try {
     const res = await adminFetch(`/admin/commissions/pay/${driverId}`, { method: 'PUT' });
     const data = await res.json();
@@ -3378,9 +3396,17 @@ async function markPaid(driverId) {
       }
     } else {
       adminAlert(data.message);
+      // Someone else changed the dues meanwhile: show what is true now.
+      if (data.code === 'COMMISSION_CHANGED') {
+        loadCommissions();
+        loadDashboardStats();
+      }
     }
   } catch (err) {
     adminAlert('حدث خطأ في تحديث حالة الدفع');
+  } finally {
+    payingDrivers.delete(driverId);
+    setPayButtonsBusy(driverId, false);
   }
 }
 
