@@ -1393,6 +1393,12 @@ class AppLocalization {
       'en': 'Enter delivery price in SHE',
     },
     'offers_list': {'ar': 'عروض الأسعار', 'en': 'Price Offers'},
+    'no_offers_in_time': {
+      'ar':
+          'لم تصل عروض على طلبك في الوقت المحدد. أعد إرساله للسائقين أو ألغِه.',
+      'en':
+          'No offers came in time. Send it to the drivers again or cancel it.',
+    },
     'awaiting_driver_offers': {
       'ar': 'قيد انتظار عروض السائقين',
       'en': 'Waiting for driver offers',

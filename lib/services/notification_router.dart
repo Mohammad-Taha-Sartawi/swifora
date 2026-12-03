@@ -27,6 +27,8 @@ abstract final class NotificationRouter {
     'order_pending',
     'order_completed',
     'driver_taken',
+    // No offer within 30 minutes: the offers page offers resend and cancel.
+    'order_no_offers',
   };
 
   /// The page for [type]/[orderId], or null when the notification has no

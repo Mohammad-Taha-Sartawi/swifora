@@ -35,6 +35,11 @@ const orderSchema = new mongoose.Schema({
   deliveryRejectionReason: { type: String, default: '' },
   offerWindowExpiredAt: { type: Date, default: null },
   offerSuspendedUntil: { type: Date, default: null },
+  // When the order was last sent out to the drivers: resent by the customer
+  // or the team, or reopened after an acceptance was taken back. Null means
+  // never since creation (createdAt). An order with no offer within 30
+  // minutes of it ends its offer period (endUnansweredOrders).
+  sentToDriversAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
   completedAt: { type: Date, default: null },
 });

@@ -279,7 +279,11 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                       )
                                     : AppLocalization.get(
                                         context,
-                                        'awaiting_driver_offers',
+                                        // Ended with no offer: say so rather
+                                        // than "waiting for offers".
+                                        _orderWindowExpired
+                                            ? 'no_offers_in_time'
+                                            : 'awaiting_driver_offers',
                                       ),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
