@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
+import '../services/poll_gate.dart';
 import '../services/support_chat_service.dart';
 import '../services/socket_service.dart';
 import '../services/localization_service.dart';
@@ -25,6 +26,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   bool _loadFailed = false;
   StreamSubscription? _replySub;
   Timer? _refreshTimer;
+  final PollGate _poll = PollGate();
 
   @override
   void initState() {
@@ -32,10 +34,9 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
     _service = ChatService(widget.token);
     _loadHistory();
     _markAdminRead();
-    _refreshTimer = Timer.periodic(
-      const Duration(seconds: 10),
-      (_) => _refreshHistory(),
-    );
+    _refreshTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (_poll.shouldRun(context)) _refreshHistory();
+    });
     _replySub = SocketService.instance.onSupportReply.listen((msg) {
       if (!mounted) return;
       setState(() => _messages.add(msg));

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../services/poll_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/notification/notification_bloc.dart';
@@ -24,6 +25,7 @@ class NotificationsScreen extends StatefulWidget {
 class _NotificationsScreenState extends State<NotificationsScreen>
     with ListScreenNavigation {
   Timer? _refreshTimer;
+  final PollGate _poll = PollGate();
 
   @override
   void initState() {
@@ -32,7 +34,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
       LoadNotifications(token: widget.token),
     );
     _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted) {
+      if (mounted && _poll.shouldRun(context)) {
         context.read<NotificationBloc>().add(
           LoadNotifications(token: widget.token),
         );

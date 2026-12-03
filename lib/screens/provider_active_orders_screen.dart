@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'dart:async';
+import '../services/poll_gate.dart';
 import '../services/provider_service.dart';
 import '../bloc/provider/provider_bloc.dart';
 import '../bloc/provider/provider_event.dart';
@@ -44,7 +45,7 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
     super.initState();
     _loadOrders();
     _locationTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted && (_orders?.isNotEmpty ?? false)) {
+      if (mounted && (_orders?.isNotEmpty ?? false) && GpsSyncThrottle.take()) {
         LocationService.syncToBackend(widget.token);
       }
     });

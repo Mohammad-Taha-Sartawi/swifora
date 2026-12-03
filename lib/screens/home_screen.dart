@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../services/poll_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/app/app_bloc.dart';
@@ -62,6 +63,7 @@ class _HomeScreenState extends State<HomeScreen>
     with WidgetsBindingObserver, BroadcastPopupHost {
   final OrderService _orderService = OrderService();
   Timer? _notifTimer;
+  final PollGate _poll = PollGate();
 
   /// Orders not taken by a driver yet (waiting for or with offers).
   int _openOrdersCount = 0;
@@ -155,6 +157,7 @@ class _HomeScreenState extends State<HomeScreen>
     });
 
     _notifTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!_poll.shouldRun(context)) return;
       context.read<NotificationBloc>().add(
         LoadNotifications(token: widget.token),
       );

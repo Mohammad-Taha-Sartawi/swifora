@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../services/poll_gate.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -45,6 +46,7 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
   StreamSubscription? _offerNotSelectedSub;
   StreamSubscription? _offerAcceptedSub;
   Timer? _refreshTimer;
+  final PollGate _poll = PollGate();
   bool _refreshing = false;
   final Set<String> _withdrawing = {};
 
@@ -107,10 +109,9 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
       _refresh();
     });
 
-    _refreshTimer = Timer.periodic(
-      const Duration(seconds: 15),
-      (_) => _refresh(),
-    );
+    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (_poll.shouldRun(context)) _refresh();
+    });
   }
 
   @override

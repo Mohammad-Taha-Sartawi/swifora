@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../services/poll_gate.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -30,6 +31,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   final OrderService _orderService = OrderService();
   final MapController _mapController = MapController();
   Timer? _refreshTimer;
+  // The driver's position does not come live: every tick while on screen.
+  final PollGate _poll = PollGate(whenLive: const Duration(seconds: 15));
   LatLng? _driverLocation;
   String _driverName = '';
   bool _driverVerified = false;
@@ -41,10 +44,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   void initState() {
     super.initState();
     _loadLocation();
-    _refreshTimer = Timer.periodic(
-      const Duration(seconds: 15),
-      (_) => _loadLocation(showLoading: false),
-    );
+    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (_poll.shouldRun(context)) _loadLocation(showLoading: false);
+    });
   }
 
   @override
