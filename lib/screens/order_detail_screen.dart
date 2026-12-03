@@ -22,6 +22,7 @@ import '../widgets/ui/governorate_scope_warning.dart';
 import 'submit_offer_screen.dart';
 import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/verified_badge.dart';
+import '../services/error_text.dart';
 
 class OrderDetailScreen extends StatefulWidget {
   final String token;
@@ -121,7 +122,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = error.toString().replaceFirst('Exception: ', '');
+        _error = ErrorText.of(error);
         _loading = false;
       });
     }
@@ -196,10 +197,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
       );
     } catch (error) {
       if (!mounted) return;
-      AppFeedback.error(
-        context,
-        error.toString().replaceFirst('Exception: ', ''),
-      );
+      AppFeedback.error(context, ErrorText.of(error));
     }
   }
 
@@ -228,10 +226,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
       );
     } catch (error) {
       if (!mounted) return;
-      AppFeedback.error(
-        context,
-        error.toString().replaceFirst('Exception: ', ''),
-      );
+      AppFeedback.error(context, ErrorText.of(error));
     }
   }
 

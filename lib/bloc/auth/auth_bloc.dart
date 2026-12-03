@@ -7,6 +7,7 @@ import '../../services/session_storage.dart';
 import '../../services/socket_service.dart';
 import '../../services/push_notification_service.dart';
 import '../../models/user_model.dart';
+import '../../services/error_text.dart';
 
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final AuthGateway _authService;
@@ -72,7 +73,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     } catch (e) {
       // Network/server availability is not proof that the token is invalid.
       // Keep the secure token so the next startup can revalidate it.
-      emit(AuthError(message: e.toString().replaceFirst('Exception: ', '')));
+      emit(AuthError(message: ErrorText.of(e)));
     }
   }
 
@@ -105,7 +106,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     } on AuthRequestException catch (e) {
       emit(AuthError(message: e.message, code: e.code));
     } catch (e) {
-      emit(AuthError(message: e.toString().replaceFirst('Exception: ', '')));
+      emit(AuthError(message: ErrorText.of(e)));
     }
   }
 
@@ -144,7 +145,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     } on AuthRequestException catch (e) {
       emit(AuthError(message: e.message, code: e.code));
     } catch (e) {
-      emit(AuthError(message: e.toString().replaceFirst('Exception: ', '')));
+      emit(AuthError(message: ErrorText.of(e)));
     }
   }
 
@@ -166,7 +167,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       await _sessionStorage.writeToken(token);
       emit(AuthSuccess(user: user, token: token));
     } catch (e) {
-      emit(AuthError(message: e.toString().replaceFirst('Exception: ', '')));
+      emit(AuthError(message: ErrorText.of(e)));
     }
   }
 

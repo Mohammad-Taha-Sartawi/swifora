@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'offer_event.dart';
 import 'offer_state.dart';
 import '../../services/offer_service.dart';
+import '../../services/error_text.dart';
 
 class OfferBloc extends Bloc<OfferEvent, OfferState> {
   final OfferService _s = OfferService();
@@ -40,7 +41,7 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
       }
       emit(OfferError(message: ex.message));
     } catch (ex) {
-      emit(OfferError(message: ex.toString().replaceFirst('Exception: ', '')));
+      emit(OfferError(message: ErrorText.of(ex)));
     }
   }
 
@@ -50,7 +51,7 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
       final o = await _s.getOffers(e.token, e.orderId);
       emit(OffersLoaded(offers: o));
     } catch (ex) {
-      emit(OfferError(message: ex.toString().replaceFirst('Exception: ', '')));
+      emit(OfferError(message: ErrorText.of(ex)));
     }
   }
 
@@ -71,7 +72,7 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
       final offers = await _s.getOffers(e.token, e.orderId);
       emit(OffersLoaded(offers: offers));
     } catch (ex) {
-      emit(OfferError(message: ex.toString().replaceFirst('Exception: ', '')));
+      emit(OfferError(message: ErrorText.of(ex)));
     }
   }
 
@@ -85,7 +86,7 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
       final offers = await _s.getOffers(e.token, e.orderId);
       emit(OffersLoaded(offers: offers));
     } catch (ex) {
-      emit(OfferError(message: ex.toString().replaceFirst('Exception: ', '')));
+      emit(OfferError(message: ErrorText.of(ex)));
     }
   }
 
@@ -99,7 +100,7 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
       final offers = await _s.getOffers(e.token, e.orderId);
       emit(OffersLoaded(offers: offers));
     } catch (ex) {
-      emit(OfferError(message: ex.toString().replaceFirst('Exception: ', '')));
+      emit(OfferError(message: ErrorText.of(ex)));
     }
   }
 }

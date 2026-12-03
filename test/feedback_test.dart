@@ -93,7 +93,11 @@ void main() {
 
     expect(find.byType(FeedbackScreen), findsOneWidget);
     expect(find.text('Please add card payments'), findsOneWidget);
-    expect(find.text('Server error'), findsOneWidget);
+    // The server's "Server error", in plain words.
+    expect(
+      find.text('A server error occurred. Try again shortly.'),
+      findsOneWidget,
+    );
 
     harness.api.feedbackFails = false;
     await tester.tap(find.byKey(const Key('feedbackSendButton')));

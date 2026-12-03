@@ -249,8 +249,12 @@ void main() {
         'privacyPolicy': true,
       });
       expect(find.byType(GoogleCompleteProfileScreen), findsNothing);
-      // The server's reply is shown as with any sign-in.
-      expect(find.text('Server busy.'), findsOneWidget);
+      // The failure is shown as with any sign-in: a 503 with an English
+      // text reads as "temporarily unavailable" in the app's language.
+      expect(
+        find.text('الخدمة غير متاحة مؤقتاً. حاول بعد قليل.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('declining the terms creates nothing', (tester) async {

@@ -19,6 +19,7 @@ import 'submit_offer_screen.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/verified_badge.dart';
+import '../services/error_text.dart';
 
 class PendingOrdersScreen extends StatefulWidget {
   final List<Map<String, dynamic>> orders;
@@ -428,10 +429,7 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
         return;
       }
 
-      AppFeedback.error(
-        context,
-        error.toString().replaceFirst('Exception: ', ''),
-      );
+      AppFeedback.error(context, ErrorText.of(error));
     }
   }
 

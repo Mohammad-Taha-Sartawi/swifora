@@ -12,6 +12,7 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/verified_badge.dart';
+import '../services/error_text.dart';
 
 class OrderReportScreen extends StatefulWidget {
   final String token;
@@ -77,7 +78,7 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
       }
 
       setState(() {
-        _error = error.toString().replaceFirst('Exception: ', '');
+        _error = ErrorText.of(error);
         _loading = false;
       });
     }

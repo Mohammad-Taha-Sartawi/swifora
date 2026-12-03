@@ -133,7 +133,11 @@ void main() {
         ..add(LoadProviderStats(token: 't'));
       final state = await _settle(bloc);
       expect(state, isA<ProviderError>());
-      expect((state as ProviderError).message, 'Network down');
+      // Code-level text is not shown: a plain sentence instead.
+      expect(
+        (state as ProviderError).message,
+        'تعذّر إتمام العملية. حاول مرة أخرى.',
+      );
       await bloc.close();
     });
 
@@ -149,7 +153,7 @@ void main() {
       expect(state.stats.totalCommissionDue, 35.5);
       expect(state.stats.averageRating, 4.6);
       expect(state.stats.monthlyEarnings, 2400);
-      expect(state.refreshError, 'Timeout');
+      expect(state.refreshError, 'تعذّر إتمام العملية. حاول مرة أخرى.');
       await bloc.close();
     });
 

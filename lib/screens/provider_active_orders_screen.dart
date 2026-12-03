@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'dart:async';
 import '../services/provider_service.dart';
+import '../services/error_text.dart';
 import '../bloc/provider/provider_bloc.dart';
 import '../bloc/provider/provider_event.dart';
 import '../bloc/app/app_bloc.dart';
@@ -103,7 +104,7 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = ErrorText.of(e);
         _loading = false;
       });
     }
@@ -212,11 +213,7 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
         );
       }
     } catch (e) {
-      if (mounted)
-        AppFeedback.error(
-          context,
-          e.toString().replaceFirst('Exception: ', ''),
-        );
+      if (mounted) AppFeedback.error(context, ErrorText.of(e));
     }
   }
 
@@ -248,11 +245,7 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
         );
       }
     } catch (e) {
-      if (mounted)
-        AppFeedback.error(
-          context,
-          e.toString().replaceFirst('Exception: ', ''),
-        );
+      if (mounted) AppFeedback.error(context, ErrorText.of(e));
     }
   }
 

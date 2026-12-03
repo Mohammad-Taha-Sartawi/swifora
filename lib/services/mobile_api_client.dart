@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'api_config.dart';
+import 'error_text.dart';
 import 'mobile_session_failure.dart';
 
 class MobileSessionInterceptor extends Interceptor {
@@ -42,6 +43,9 @@ class MobileApiClient {
     dio.interceptors.add(
       MobileSessionInterceptor(sessionFailure: sessionFailure),
     );
+
+    // Last: the failure the user sees, in the app's language.
+    dio.interceptors.add(FriendlyErrorInterceptor());
 
     final adapter = testAdapter;
     if (adapter != null) {

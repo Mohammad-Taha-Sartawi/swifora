@@ -15,6 +15,7 @@ import '../widgets/ui/star_rating_dialog.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/verified_badge.dart';
+import '../services/error_text.dart';
 
 class RejectedOrdersScreen extends StatefulWidget {
   final String token;
@@ -68,10 +69,7 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
       await _load(showLoading: false);
     } catch (error) {
       if (!mounted) return;
-      AppFeedback.error(
-        context,
-        error.toString().replaceFirst('Exception: ', ''),
-      );
+      AppFeedback.error(context, ErrorText.of(error));
     }
   }
 
@@ -100,7 +98,7 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
       }
 
       setState(() {
-        _error = error.toString().replaceFirst('Exception: ', '');
+        _error = ErrorText.of(error);
         _loading = false;
       });
     }

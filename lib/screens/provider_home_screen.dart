@@ -52,6 +52,7 @@ import '../services/list_screen_navigation.dart';
 import '../widgets/ui/verified_badge.dart';
 import 'account_deletion_screen.dart';
 import 'feedback_screen.dart';
+import '../services/error_text.dart';
 
 class ProviderHomeScreen extends StatefulWidget {
   final UserModel user;
@@ -193,10 +194,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         return;
       }
 
-      AppFeedback.error(
-        context,
-        error.toString().replaceFirst('Exception: ', ''),
-      );
+      AppFeedback.error(context, ErrorText.of(error));
     } finally {
       if (mounted) {
         setState(() => _updatingAvailability = false);
@@ -932,10 +930,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       );
     } catch (error) {
       if (!mounted) return;
-      AppFeedback.error(
-        context,
-        error.toString().replaceFirst('Exception: ', ''),
-      );
+      AppFeedback.error(context, ErrorText.of(error));
     }
   }
 
