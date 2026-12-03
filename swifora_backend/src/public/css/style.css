@@ -678,6 +678,7 @@ tr.feedback-implemented .feedback-message { text-decoration: line-through; opaci
 .order-action-btn.cancel { background: var(--danger); color: var(--on-danger); }
 .order-action-btn.resend { background: var(--primary); color: var(--on-primary); }
 .order-action-btn.suspend { background: var(--warning); color: var(--on-warning); }
+.order-action-btn.complete { background: var(--success); color: var(--on-success); }
 .order-action-btn.reject { background: var(--danger-hover); color: var(--on-danger); }
 .order-status-badge { padding: 4px 8px; border-radius: 8px; font-size: 11px; font-weight: 700; display: inline-block; white-space: nowrap; }
 .order-status-badge.pending { background: color-mix(in srgb, var(--warning) 13%, transparent); color: var(--warning-text); }

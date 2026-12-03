@@ -520,6 +520,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   toggleFeedbackImplemented: 'feedback.manage',
   markAllFeedbackRead: 'feedback.manage',
   adminCancelOrder: 'orders.cancel',
+  adminCompleteOrder: 'orders.complete',
   adminEndSuspension: 'orders.endSuspension',
   adminRejectOffer: 'orders.rejectOffer',
   adminResendOrder: 'orders.resend',
@@ -1601,6 +1602,7 @@ const adminActionHandlers = Object.freeze({
   sendChatMessage,
   sendReply,
   adminCancelOrder,
+  adminCompleteOrder,
   adminEndSuspension,
   adminRejectOffer,
   adminResendOrder,
@@ -4704,6 +4706,11 @@ async function loadOrders() {
       if (!isClosed) {
         actions += ` <button class="order-action-btn cancel" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="adminCancelOrder" data-admin-arg-count="1" data-admin-arg-1="${safeId}"><i class="fas fa-ban"></i> إلغاء</button>`;
       }
+      // The driver has it and the customer has not confirmed: the team may
+      // complete it (with a reason).
+      if (['accepted', 'fulfilling'].includes(order.status)) {
+        actions += ` <button class="order-action-btn complete" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="adminCompleteOrder" data-admin-arg-count="1" data-admin-arg-1="${safeId}"><i class="fas fa-check-double"></i> إكمال</button>`;
+      }
       if (['pending', 'offered'].includes(order.status)) {
         actions += ` <button class="order-action-btn resend" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="adminResendOrder" data-admin-arg-count="1" data-admin-arg-1="${safeId}"><i class="fas fa-paper-plane"></i> إعادة إرسال</button>`;
       }
@@ -4757,6 +4764,9 @@ async function openOrderDetails(orderId) {
       <div class="row"><span class="label">انتهاء مهلة العرض</span><span class="value">${escapeHtml(adminOrderDate(order.offerWindowExpiredAt))}</span></div>
       <div class="row"><span class="label">نهاية التعليق</span><span class="value">${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</span></div>
       <div class="row"><span class="label">تاريخ الإنجاز</span><span class="value">${escapeHtml(adminOrderDate(order.completedAt))}</span></div>
+      ${order.completedBy ? `
+      <div class="row"><span class="label">أكمله</span><span class="value">${escapeHtml(order.completedBy === 'system' ? 'النظام تلقائياً (لم يردّ الزبون على تأكيد الاستلام)' : (order.completedByAdminId?.fullName || 'الإدارة'))}</span></div>
+      ${order.completedBy === 'admin' ? `<div class="row"><span class="label">سبب الإكمال</span><span class="value">${escapeHtml(order.completeReason || 'غير مسجل')}</span></div>` : ''}` : ''}
       ${order.cancelledAt ? `
       <div class="row"><span class="label">تاريخ الإلغاء</span><span class="value">${escapeHtml(adminOrderDate(order.cancelledAt))}</span></div>
       <div class="row"><span class="label">ألغاه</span><span class="value">${escapeHtml(order.cancelledBy === 'customer' ? 'الزبون' : (order.cancelledByAdminId?.fullName || 'الإدارة'))}</span></div>
@@ -4812,6 +4822,18 @@ async function adminCancelOrder(orderId) {
     return;
   }
   await runOrderAction(orderId, 'cancel', { reason });
+}
+
+async function adminCompleteOrder(orderId) {
+  // Typing the reason is the confirmation; it is kept for the team only.
+  const typed = await adminPrompt('لإكمال الطلب دون تأكيد الزبون اكتب السبب (يظهر للإدارة فقط). سيصل للزبون والسائق إشعار بأن الإدارة أكملت الطلب:');
+  if (typed === null || typed === undefined) return;
+  const reason = String(typed).replace(/\s+/g, ' ').trim();
+  if (reason.length < 3) {
+    adminAlert('لم يكتمل الطلب: اكتب السبب (3 أحرف على الأقل).');
+    return;
+  }
+  await runOrderAction(orderId, 'complete', { reason });
 }
 
 async function adminResendOrder(orderId) {

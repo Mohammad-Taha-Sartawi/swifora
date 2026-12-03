@@ -14,6 +14,13 @@ const {
 } = require('./orderVisibility');
 
 const ACCEPTABLE_ORDER_STATUSES = ACCEPTABLE_OFFER_ORDER_STATES;
+// The driver asked the customer to confirm the delivery: with no answer
+// (confirm or reject) within this long the order completes on its own
+// (owner decision: 15 minutes).
+const DELIVERY_AUTO_CONFIRM_MS = 15 * 60 * 1000;
+// Orders the dashboard may complete: the driver has the order (started or
+// not), and the customer has not confirmed it.
+const ADMIN_COMPLETABLE_STATUSES = Object.freeze(['accepted', 'fulfilling']);
 // A driver whose offer is accepted takes no other order until the customer
 // confirms delivery, or until 15 minutes after the driver starts the delivery
 // (PROVIDER_ACCEPTANCE_BLOCK_MS). Before the delivery starts the hold has no
@@ -1217,6 +1224,82 @@ async function confirmDeliveryTransaction({ orderId, customerId }) {
   });
 }
 
+// Completes every order whose delivery confirmation the customer left
+// unanswered for DELIVERY_AUTO_CONFIRM_MS. A customer who confirms or rejects
+// meanwhile wins: each order changes once, conditionally. The driver is freed
+// as on a confirmation. Returns the completed orders.
+async function autoConfirmDeliveries({ now = new Date() } = {}) {
+  const filter = {
+    status: 'fulfilling',
+    completionRequestedAt: { $lte: new Date(now.getTime() - DELIVERY_AUTO_CONFIRM_MS) },
+  };
+  const candidates = await Order.find(filter).select('_id').lean();
+  const completed = [];
+  for (const candidate of candidates) {
+    const updated = await inTransaction(async (session) => {
+      const order = await Order.findOneAndUpdate(
+        { ...filter, _id: candidate._id },
+        { $set: { status: 'completed', completedAt: now, completedBy: 'system' } },
+        { new: true, session },
+      ).lean();
+      if (order) await refreshProviderHold(order.providerId, session);
+      return order;
+    });
+    if (!updated) continue;
+    completed.push(updated);
+    await recordActivity({
+      type: 'order_completed',
+      at: now,
+      by: 'system',
+      reason: 'auto_confirmed',
+      orderId: updated._id,
+      customerId: updated.customerId,
+      providerId: updated.providerId,
+      amount: updated.price,
+      commission: updated.platformCommission,
+    });
+  }
+  return completed;
+}
+
+// The dashboard completes an order the customer did not confirm (delivered
+// but never confirmed, or the customer turned the delivery down and the
+// team checked it). [reason] and [adminId] are kept for the team only.
+async function adminCompleteOrder({ orderId, adminId = null, reason }) {
+  const now = new Date();
+  const updated = await inTransaction(async (session) => {
+    const order = await Order.findOneAndUpdate(
+      { _id: orderId, status: { $in: ADMIN_COMPLETABLE_STATUSES } },
+      {
+        $set: {
+          status: 'completed',
+          completedAt: now,
+          completedBy: 'admin',
+          completedByAdminId: mongoose.isValidObjectId(adminId) ? adminId : null,
+          completeReason: reason,
+        },
+      },
+      { new: true, session },
+    ).lean();
+    if (!order) throw new LifecycleConflict('INVALID_TRANSITION', orderId);
+    await refreshProviderHold(order.providerId, session);
+    return order;
+  });
+  await recordActivity({
+    type: 'order_completed',
+    at: now,
+    by: 'admin',
+    adminId: mongoose.isValidObjectId(adminId) ? adminId : null,
+    reason: 'admin_completed',
+    orderId: updated._id,
+    customerId: updated.customerId,
+    providerId: updated.providerId,
+    amount: updated.price,
+    commission: updated.platformCommission,
+  });
+  return updated;
+}
+
 async function rejectDelivery({ orderId, customerId, reason = '' }) {
   const updated = await rejectDeliveryTransaction({ orderId, customerId, reason });
   await recordActivity({
@@ -1261,6 +1344,8 @@ module.exports = {
   ACCEPTABLE_ORDER_STATUSES,
   PROVIDER_ACCEPTANCE_BLOCK_MS,
   PROVIDER_ACCEPTED_HOLD_MS,
+  DELIVERY_AUTO_CONFIRM_MS,
+  ADMIN_COMPLETABLE_STATUSES,
   providerHoldUntil,
   OFFER_VALIDITY_MS,
   BLOCKING_REJECTION,
@@ -1285,5 +1370,7 @@ module.exports = {
   transitionOrder,
   requestDeliveryConfirmation,
   confirmDelivery,
+  autoConfirmDeliveries,
+  adminCompleteOrder,
   rejectDelivery,
 };

@@ -48,6 +48,8 @@ const REASON_LABELS = {
   order_cancelled: 'أُلغي الطلب',
   order_reset: 'أُعيد إرسال الطلب',
   customer_deleted: 'حُذف حساب الزبون',
+  auto_confirmed: 'اكتمل تلقائياً: لم يردّ الزبون على طلب تأكيد الاستلام خلال 15 دقيقة',
+  admin_completed: 'أكملته الإدارة',
 };
 
 const PAYMENT_METHOD_LABELS = {
@@ -227,7 +229,7 @@ function orderEntries(order) {
   if (order.deliveryConfirmedAt) {
     entries.push({ ...base, ...priced, type: 'delivery_confirmed', at: order.deliveryConfirmedAt, by: 'customer' });
   } else if (order.status === 'completed' && order.completedAt) {
-    entries.push({ ...base, ...priced, type: 'order_completed', at: order.completedAt, by: 'driver' });
+    entries.push({ ...base, ...priced, type: 'order_completed', at: order.completedAt, by: order.completedBy || 'driver' });
   }
   if (order.status === 'cancelled') {
     // Who cancelled and when were never stored before the log.

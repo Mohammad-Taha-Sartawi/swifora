@@ -15,6 +15,7 @@ const { recordActivity } = require('../services/accountActivity');
 const { escapeRegex } = require('../services/accountSearch');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const { createUserNotification } = require('../services/mobileNotifications');
+const { notifyOrderCompleted } = require('../services/deliveryCompletion');
 const { executeTransaction } = require('../services/transaction');
 
 const router = express.Router();
@@ -93,10 +94,11 @@ router.get('/:id', async (req, res) => {
     }
 
     const order = await Order.findById(req.params.id)
-      .select('+cancelReason +cancelledByAdminId')
+      .select('+cancelReason +cancelledByAdminId +completeReason +completedByAdminId')
       .populate('customerId', 'fullName publicId accountVerified phoneNumbers area')
       .populate('providerId', 'fullName publicId accountVerified phoneNumbers area')
       .populate('cancelledByAdminId', 'fullName')
+      .populate('completedByAdminId', 'fullName')
       .lean();
 
     if (!order) {
@@ -341,6 +343,44 @@ router.post('/:id/end-suspension', async (req, res) => {
       message: 'تم إنهاء التعليق ونقل الطلب إلى التقارير',
     });
   } catch (err) {
+    sendInternalServerFailure(res);
+  }
+});
+
+// The team completes an order the customer did not confirm (the driver has
+// it, started or not). A reason is required and kept for the team only.
+router.post('/:id/complete', async (req, res) => {
+  try {
+    const reason = typeof req.body?.reason === 'string'
+      ? req.body.reason.replace(/\s+/g, ' ').trim()
+      : '';
+    if (reason.length < CANCEL_REASON_MIN || reason.length > CANCEL_REASON_MAX) {
+      return res.status(400).json({
+        success: false,
+        code: 'COMPLETE_REASON_REQUIRED',
+        message: `اكتب سبب إكمال الطلب (من ${CANCEL_REASON_MIN} إلى ${CANCEL_REASON_MAX} حرفاً).`,
+      });
+    }
+
+    const order = await lifecycle.adminCompleteOrder({
+      orderId: req.params.id,
+      adminId: adminIdOf(req),
+      reason,
+    });
+    await notifyOrderCompleted({ io: req.app.get('io'), order, by: 'admin' });
+
+    res.json({ success: true, message: 'تم إكمال الطلب' });
+  } catch (err) {
+    if (err instanceof lifecycle.LifecycleConflict) {
+      return res.status(409).json({
+        success: false,
+        code: 'ORDER_CHANGED',
+        message: 'لا يمكن إكمال الطلب: هو غير مسند لسائق أو انتهى بالفعل. حدّث الصفحة.',
+      });
+    }
+    if (lifecycle.isTransactionUnavailable(err)) {
+      return res.status(503).json({ success: false, message: 'خدمة الطلبات غير متاحة مؤقتاً' });
+    }
     sendInternalServerFailure(res);
   }
 });

@@ -23,6 +23,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['orders.view', 'عرض الطلبات وتفاصيلها (ومنها طلبات كل سائق وكل زبون)'],
       ['orders.cancel', 'إلغاء طلب'],
       ['orders.resend', 'إعادة إرسال طلب'],
+      ['orders.complete', 'إكمال طلب لم يؤكده الزبون'],
       ['orders.endSuspension', 'إنهاء إيقاف طلب'],
       ['orders.rejectOffer', 'رفض عرض سعر من سائق'],
     ],
@@ -282,6 +283,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/orders/:id', 'orders.view', 'عرض تفاصيل طلب'),
   R('POST', '/admin/orders/:id/cancel', 'orders.cancel', 'إلغاء طلب', { target: ['order', 'id'] }),
   R('POST', '/admin/orders/:id/resend', 'orders.resend', 'إعادة إرسال طلب', { target: ['order', 'id'] }),
+  R('POST', '/admin/orders/:id/complete', 'orders.complete', 'إكمال طلب', { target: ['order', 'id'] }),
   R('POST', '/admin/orders/:id/end-suspension', 'orders.endSuspension', 'إنهاء إيقاف طلب', { target: ['order', 'id'] }),
   R('POST', '/admin/orders/:id/offers/:offerId/reject', 'orders.rejectOffer', 'رفض عرض سعر', { target: ['order', 'id'] }),
 

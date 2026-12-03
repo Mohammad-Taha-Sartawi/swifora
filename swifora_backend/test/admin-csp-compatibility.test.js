@@ -145,10 +145,11 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // "carried out" checkbox. Freeze/activate is one button that matches
   // the account status; the old (unreachable) driver edit modal is gone.
   // Driver and customer cards open the account statement; driver cards
-  // also list the driver's invoices.
+  // also list the driver's invoices. Orders the customer did not confirm
+  // can be completed from the orders list.
   assert.equal(
     clickActions.length,
-    89,
+    90,
   );
 
   assert.equal(
@@ -203,14 +204,15 @@ test('delegated admin actions require the admin session capability', () => {
 
   // Freeze/activate is one generated button per account (accountStatusButton).
   // +3: account statement (driver, customer) and driver invoices.
+  // +1: complete an order the customer did not confirm.
   assert.equal(
     generatedActions.length,
-    57,
+    58,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    57,
+    58,
   );
 
   const generatedActionLines = browserSource

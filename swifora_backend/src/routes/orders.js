@@ -551,7 +551,7 @@ router.put('/:id/complete', auth, requireRole('provider'), async (req, res) => {
       orderId: order._id,
       type: 'delivery_confirmation',
       title: 'السائق يطلب تأكيد التسليم',
-      body: 'يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم.',
+      body: `يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال ${Math.round(lifecycle.DELIVERY_AUTO_CONFIRM_MS / 60000)} دقيقة يكتمل الطلب تلقائياً.`,
       expireAt: notificationExpiry(),
     }).catch(() => {});
 

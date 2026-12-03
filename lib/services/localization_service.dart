@@ -1273,8 +1273,10 @@ class AppLocalization {
       'en': 'Driver requested delivery confirmation',
     },
     'delivery_confirmation_requested_body': {
-      'ar': 'يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم.',
-      'en': 'Please approve the delivery or reject it.',
+      'ar':
+          'يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال 15 دقيقة يكتمل الطلب تلقائياً.',
+      'en':
+          'Please approve the delivery or reject it. If you do not answer within 15 minutes, the order is completed automatically.',
     },
     'approve_delivery': {
       'ar': 'الموافقة على التسليم',
