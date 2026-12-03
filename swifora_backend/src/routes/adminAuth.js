@@ -2,6 +2,8 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
+
+const { ipKeyGenerator } = rateLimit;
 const QRCode = require('qrcode');
 const Admin = require('../models/Admin');
 const { adminTwoFactorRequired } = require('../services/adminAccounts');
@@ -130,6 +132,9 @@ async function consumeRecoveryCode(admin, code) {
 // password typed during the lockout is not mistaken for a wrong one.
 const tooManyAttemptsMessage =
   'محاولات دخول كثيرة. تم إيقاف الدخول مؤقتاً، انتظر 15 دقيقة ثم حاول مرة أخرى.';
+// The account's overall limit (attempts from many networks) lasts an hour.
+const tooManyAccountAttemptsMessage =
+  'محاولات دخول كثيرة على هذا الحساب. تم إيقاف الدخول مؤقتاً، حاول مرة أخرى بعد ساعة.';
 
 const DUMMY_ADMIN_PASSWORD_HASH =
   '$2a$12$sGnyg4das1q00q6NeIP1SOg243vtjXF8zU8iycDT6Nna.E1CnAr76';
@@ -142,20 +147,44 @@ const adminLoginLimiter = rateLimit({
   handler: (req, res) => res.status(429).render('login', { error: tooManyAttemptsMessage }),
 });
 
-function adminLoginAccountKey(req) {
+function adminLoginEmailHash(req) {
   const identifier =
     typeof req.body?.identifier === 'string'
       ? req.body.identifier.trim().toLowerCase()
       : '';
 
-  return (
-    'admin-login:email:'
-    + crypto
-      .createHash('sha256')
-      .update(identifier || '__invalid_admin_login__')
-      .digest('hex')
-  );
+  return crypto
+    .createHash('sha256')
+    .update(identifier || '__invalid_admin_login__')
+    .digest('hex');
 }
+
+// Wrong passwords lock an account's sign-in from the network they come
+// from: someone who only knows the owner's email locks themselves out, not
+// the owner. (Two-factor sign-in already stops password guessing.)
+function adminLoginAccountKey(req) {
+  const ip = typeof req.ip === 'string' && req.ip ? req.ip : 'unknown';
+  return `admin-login:email-ip:${adminLoginEmailHash(req)}:${ipKeyGenerator(ip)}`;
+}
+
+// Across all networks, an account is locked only after many more wrong
+// passwords (a guessing attempt spread over many addresses).
+function adminLoginEmailKey(req) {
+  return `admin-login:email:${adminLoginEmailHash(req)}`;
+}
+
+const adminLoginEmailLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  keyGenerator: adminLoginEmailKey,
+  handler: (req, res) => {
+    reportLockout(req).catch(() => {});
+    return res.status(429).render('login', { error: tooManyAccountAttemptsMessage });
+  },
+});
 
 const adminLoginAccountLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -216,7 +245,7 @@ router.get('/login', adminCsrfProtection, (req, res) => {
   res.render('login', { error: null, notice: req.query?.reason === 'idle' ? IDLE_SIGN_OUT_NOTICE : null });
 });
 
-router.post('/login', adminCsrfProtection, adminLoginLimiter, adminLoginAccountLimiter, async (req, res) => {
+router.post('/login', adminCsrfProtection, adminLoginLimiter, adminLoginAccountLimiter, adminLoginEmailLimiter, async (req, res) => {
   try {
     const identifier = String(req.body.identifier || '').trim().toLowerCase();
     const password = typeof req.body.password === 'string' ? req.body.password : '';

@@ -27,7 +27,6 @@ const requireAdminPermission = require('./middleware/requireAdminPermission');
 const authenticateSocket = require('./socket/authenticateSocket');
 const {
   isActiveAdminAccount,
-  mustSetupTwoFactor,
   adminSessionVersionMatches,
 } = require('./services/adminAccounts');
 const {
@@ -225,9 +224,13 @@ const AdEventUser = require('./models/AdEventUser');
 const { startLiveUpdates } = require('./services/liveUpdates');
 const { migrateAdminsFromUsers } = require('./services/adminMigration');
 const { ensureAdminOwner } = require('./services/adminOwner');
-const { adminCan } = require('./services/adminPermissions');
 const StaffActivity = require('./models/StaffActivity');
 const adminPresence = require('./services/adminPresence');
+const {
+  adminSessionProblem,
+  canReadSupportChat,
+  watchAdminSocket,
+} = require('./socket/adminSocketSession');
 const { onStaffActivity } = require('./services/staffActivity');
 const { alertAdmins } = require('./services/adminAlerts');
 const Ad = require('./models/Ad');
@@ -443,17 +446,17 @@ io.use(async (socket, next) => {
         );
       }
 
+      // The session's own limits apply to its live connection too: 12
+      // hours from sign-in and 30 minutes without use.
+      if (adminSessionProblem(socket.request?.session?.admin)) {
+        throw new Error(
+          'Invalid authentication',
+        );
+      }
+
       // Support messages reach only accounts allowed to read the chats,
       // once a new password and two-factor sign-in are set up.
-      socket.adminCanReadChat = admin.mustChangePassword !== true
-        && !mustSetupTwoFactor(admin)
-        && adminCan(
-        {
-          isOwner: admin.isOwner === true,
-          permissions: Array.isArray(admin.permissions) ? admin.permissions : [],
-        },
-        'chat.view',
-      );
+      socket.adminCanReadChat = canReadSupportChat(admin);
       socket.adminIsOwner = admin.isOwner === true;
     } else {
       const user =
@@ -536,6 +539,8 @@ io.on('connection', async (socket) => {
     // The owner hears about staff activity and who is in the dashboard.
     if (socket.adminIsOwner) socket.join('owners');
     adminPresence.connect(socket.userId, socket.id);
+    // Ends with the session (sign-out, 12 hours, 30 minutes idle).
+    watchAdminSocket(socket);
     socket.on('admin_presence', (data) => {
       adminPresence.report(socket.userId, socket.id, data);
     });
