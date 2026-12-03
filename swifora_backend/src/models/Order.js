@@ -37,6 +37,13 @@ const orderSchema = new mongoose.Schema({
   offerSuspendedUntil: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
   completedAt: { type: Date, default: null },
+  // Who completed an order the customer did not confirm: 'system' when the
+  // customer left the delivery confirmation unanswered for 15 minutes,
+  // 'admin' from the dashboard (which staff member and why are for the team
+  // only). Null when the customer confirmed it.
+  completedBy: { type: String, enum: ['system', 'admin', null], default: null },
+  completedByAdminId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null, select: false },
+  completeReason: { type: String, default: '', maxlength: 300, select: false },
   // Set when the customer or the dashboard cancels the order. Which staff
   // member and why are for the team only: not selected by default, so the
   // apps never receive them.

@@ -302,7 +302,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
     ],
     [
       'src/routes/adminOrders.js',
-      { error: 2, failure: 4 },
+      // +1: complete an order the customer did not confirm.
+      { error: 2, failure: 5 },
     ],
     [
       'src/routes/adminAccountReports.js',
@@ -362,10 +363,10 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   }
 
   assert.equal(errorTotal, 29);
-  assert.equal(failureTotal, 34);
+  assert.equal(failureTotal, 35);
   assert.equal(
     errorTotal + failureTotal,
-    63,
+    64,
   );
 });
 

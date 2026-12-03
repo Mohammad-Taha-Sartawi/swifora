@@ -19,6 +19,7 @@ const helmet = require('helmet');
 const os = require('os');
 const path = require('path');
 const { Server } = require('socket.io');
+const { autoConfirmDeliveriesAndNotify } = require('./services/deliveryCompletion');
 const { loadAppConfig } = require('./config');
 const { expireStaleOffers, finalizeExpiredOrders } = require('./services/orderLifecycle');
 const { createAdminSessionMiddleware } = require('./middleware/adminSession');
@@ -289,6 +290,7 @@ function startOfferCleanup() {
     }
 
     try {
+      await autoConfirmDeliveriesAndNotify({ io });
       await expireStaleOffers();
       await finalizeExpiredOrders();
     } catch (_) {}
