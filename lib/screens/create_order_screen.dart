@@ -435,6 +435,12 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                             context,
                             'delivery_location_hint',
                           ),
+                          // Drivers see it before they price the order.
+                          helperText: AppLocalization.get(
+                            context,
+                            'delivery_location_visibility_note',
+                          ),
+                          helperMaxLines: 3,
                           prefixIcon: const Icon(Icons.location_on_outlined),
                         ),
                         maxLines: 2,

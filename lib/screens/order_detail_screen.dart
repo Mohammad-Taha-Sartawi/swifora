@@ -304,6 +304,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
           child: SubmitOfferScreen(
             token: widget.token,
             orderId: widget.orderId,
+            order: _order,
           ),
         ),
       ),

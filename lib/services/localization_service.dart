@@ -626,6 +626,16 @@ class AppLocalization {
       'ar': 'موقع التوصيل',
       'en': 'Delivery location',
     },
+    'delivery_location_visibility_note': {
+      'ar':
+          'يظهر هذا الوصف للسائقين ليحددوا السعر؛ تفاصيل مثل رقم البيت أعطها للسائق بعد القبول.',
+      'en':
+          'Drivers see this to price your order; give details like the house number to the driver after you accept.',
+    },
+    'offer_order_summary': {
+      'ar': 'الطلب الذي تسعّره',
+      'en': 'The order you are pricing',
+    },
     'delivery_location_hint': {
       'ar': 'المدينة، الحي، وأقرب معلم واضح',
       'en': 'City, neighbourhood and the nearest clear landmark',

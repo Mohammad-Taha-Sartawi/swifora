@@ -6,6 +6,7 @@ import '../bloc/offer/offer_event.dart';
 import '../bloc/offer/offer_state.dart';
 import '../services/responsive.dart';
 import '../services/localization_service.dart';
+import '../services/location_catalog.dart';
 import '../services/offer_service.dart';
 import '../services/theme_service.dart';
 import '../services/validators.dart';
@@ -17,10 +18,16 @@ import '../widgets/ui/app_tone.dart';
 
 class SubmitOfferScreen extends StatefulWidget {
   final String token, orderId;
+
+  /// The order being priced, when the opening screen has it: its
+  /// description, city/village and delivery location are shown on top.
+  final Map<String, dynamic>? order;
+
   const SubmitOfferScreen({
     super.key,
     required this.token,
     required this.orderId,
+    this.order,
   });
   @override
   State<SubmitOfferScreen> createState() => _SubmitOfferScreenState();
@@ -78,6 +85,81 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
     });
   }
 
+  Widget _buildOrderSummary(BuildContext context, Map<String, dynamic> order) {
+    final scheme = Theme.of(context).colorScheme;
+    final description = (order['description'] ?? '').toString().trim();
+    final area = LocationCatalog.localize(
+      context,
+      (order['area'] ?? '').toString(),
+    ).trim();
+    final location = (order['location'] ?? '').toString().trim();
+    Widget line(IconData icon, String label, String value, Key key) => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text.rich(
+              key: key,
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: '$label: ',
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
+                  TextSpan(
+                    text: value,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return Container(
+      key: const Key('offerOrderSummary'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadiusDirectional.circular(AppRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            AppLocalization.get(context, 'offer_order_summary'),
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          if (description.isNotEmpty)
+            line(
+              Icons.notes_rounded,
+              AppLocalization.get(context, 'description'),
+              description,
+              const Key('offerSummaryDescription'),
+            ),
+          if (area.isNotEmpty)
+            line(
+              Icons.location_on_outlined,
+              AppLocalization.get(context, 'area_region'),
+              area,
+              const Key('offerSummaryArea'),
+            ),
+          if (location.isNotEmpty)
+            line(
+              Icons.place_outlined,
+              AppLocalization.get(context, 'delivery_location_label'),
+              location,
+              const Key('offerSummaryLocation'),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isAr = context.watch<AppBloc>().state.locale.languageCode == 'ar';
@@ -107,6 +189,10 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (widget.order != null) ...[
+                        _buildOrderSummary(context, widget.order!),
+                        const SizedBox(height: 16),
+                      ],
                       if (_cooldownSeconds > 0) ...[
                         Container(
                           width: double.infinity,
