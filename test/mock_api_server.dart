@@ -85,6 +85,16 @@ class MockApi {
   /// `received`): `/api/orders/<id>/delivery-return`.
   final List<Map<String, dynamic>> deliveryReturnAnswers = [];
 
+  /// Order chats by order id: `{open, role, status, messages}`
+  /// (`/api/order-chat/<id>`); a missing one answers 404.
+  Map<String, Map<String, dynamic>> chats = {};
+
+  /// `/api/order-chat/summary`: `{orderId: {total, unread}}`.
+  Map<String, Map<String, dynamic>> chatSummary = {};
+
+  /// Messages sent: `{orderId, text, image}` (image: a picture was attached).
+  final List<Map<String, dynamic>> chatSent = [];
+
   /// Artificial latency applied to the support-contact endpoint so tests can
   /// observe the dialog's in-flight loading state before it dismisses.
   Duration contactDelay = Duration.zero;
@@ -107,6 +117,9 @@ class MockApi {
     cannotDeliverCalls.clear();
     cannotDeliverAllowed = true;
     deliveryReturnAnswers.clear();
+    chats = {};
+    chatSummary = {};
+    chatSent.clear();
     createdOrders.clear();
     feedbackSent.clear();
     feedbackFails = false;
@@ -163,10 +176,26 @@ class _MockApiAdapter implements HttpClientAdapter {
     if (body.isNotEmpty) {
       try {
         decoded = jsonDecode(utf8.decode(body)) as Map<String, dynamic>?;
-      } catch (_) {}
+      } catch (_) {
+        decoded = _formFields(utf8.decode(body, allowMalformed: true));
+      }
     }
 
     return _respondFor(options.uri.path, decoded, options.method);
+  }
+
+  /// The text fields of a multipart form, and `hasImage` when it carries a
+  /// file named `image`; null when [raw] is not a form.
+  static Map<String, dynamic>? _formFields(String raw) {
+    if (!raw.toLowerCase().contains('content-disposition: form-data')) {
+      return null;
+    }
+    final fields = <String, dynamic>{'hasImage': raw.contains('name="image"')};
+    final field = RegExp(r'name="(\w+)"\r\n\r\n([\s\S]*?)\r\n--');
+    for (final match in field.allMatches(raw)) {
+      fields[match.group(1)!] = match.group(2);
+    }
+    return fields;
   }
 
   Future<ResponseBody> _respondFor(
@@ -249,6 +278,46 @@ class _MockApiAdapter implements HttpClientAdapter {
           if (received) order['status'] = 'completed';
         }
         data = {'success': true, 'completed': received, 'message': 'Thanks.'};
+      case '/api/order-chat/summary':
+        data = _api.chatSummary;
+      case final p
+          when p.startsWith('/api/order-chat/') && p.contains('/images/'):
+        // Not a real picture: the chat shows its "could not show" state.
+        data = 'not-an-image';
+      case final p
+          when p.startsWith('/api/order-chat/') && p.endsWith('/messages'):
+        final orderId = p.split('/')[3];
+        final sent = {
+          'orderId': orderId,
+          'text': decoded?['text'] ?? '',
+          'image': decoded?['hasImage'] == true,
+        };
+        _api.chatSent.add(sent);
+        final chat = _api.chats[orderId];
+        if (chat == null || chat['open'] != true) {
+          status = 409;
+          data = {'code': 'CHAT_CLOSED', 'message': 'The order is closed.'};
+        } else {
+          final n = _api.chatSent.length;
+          final message = {
+            '_id': 'sent-$n',
+            'sender': chat['role'],
+            'text': sent['text'],
+            'imageId': sent['image'] == true ? 'img-$n' : null,
+            'createdAt': '2026-11-19T18:30:00.000Z',
+          };
+          (chat['messages'] as List).add(message);
+          status = 201;
+          data = message;
+        }
+      case final p when p.startsWith('/api/order-chat/'):
+        final chat = _api.chats[p.split('/')[3]];
+        if (chat == null) {
+          status = 404;
+          data = {'code': 'CHAT_NOT_AVAILABLE'};
+        } else {
+          data = chat;
+        }
       case final p
           when p.startsWith('/api/offers/') && p.endsWith('/revoke-acceptance'):
         final orderId = p.split('/')[3];

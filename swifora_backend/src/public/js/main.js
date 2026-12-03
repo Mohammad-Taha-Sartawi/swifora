@@ -4657,6 +4657,26 @@ async function openOrderDetails(orderId) {
       });
     }
 
+    const chat = Array.isArray(data.chat) ? data.chat : [];
+    if (chat.length > 0) {
+      html += '<div class="order-section-title">محادثة الزبون والسائق</div>';
+      const safeOrderId = encodeURIComponent(String(order._id));
+      chat.forEach((message) => {
+        const driver = message.providerId && typeof message.providerId === 'object' ? message.providerId : {};
+        const who = message.sender === 'provider'
+          ? `السائق ${driver.fullName || ''}${driver.publicId ? ` (ID ${driver.publicId})` : ''}`
+          : `الزبون ${customer.name || ''}`;
+        const image = message.imageId
+          ? `<a href="/admin/orders/${safeOrderId}/chat-images/${encodeURIComponent(String(message.imageId))}" target="_blank" rel="noopener"><img class="order-chat-image" src="/admin/orders/${safeOrderId}/chat-images/${encodeURIComponent(String(message.imageId))}" alt="صورة من المحادثة" loading="lazy"></a>`
+          : '';
+        html += `<div class="order-offer-row order-chat-row ${message.sender === 'provider' ? 'from-driver' : 'from-customer'}">
+          <div class="line"><strong>${escapeHtml(who)}</strong><span class="muted">${escapeHtml(adminOrderDate(message.createdAt))}</span></div>
+          ${message.text ? `<div class="line"><span>${escapeHtml(message.text)}</span></div>` : ''}
+          ${image}
+        </div>`;
+      });
+    }
+
     html += '<div class="order-section-title">سجل الرفض والانتهاء</div>';
     if (!rejections || rejections.length === 0) {
       html += '<p data-presentation="p030">لا يوجد سجل رفض.</p>';

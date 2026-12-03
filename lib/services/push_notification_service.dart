@@ -9,6 +9,7 @@ import 'api_config.dart';
 import 'firebase_bootstrap.dart';
 import 'location_service.dart';
 import 'mobile_api_client.dart';
+import 'order_chat_service.dart';
 
 /// A silent push: the server wants this driver's location (orders while in
 /// other governorates). Nothing is shown.
@@ -95,6 +96,11 @@ class PushNotificationService {
       return;
     }
     if (shownByLiveConnection.contains(push.data['type']?.toString())) return;
+    // A message in the chat that is open on screen is already shown there.
+    if (push.data['type']?.toString() == 'order_chat' &&
+        push.data['orderId']?.toString() == OrderChatPresence.openOrderId) {
+      return;
+    }
     _foregroundController.add(push);
   }
 

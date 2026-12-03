@@ -76,6 +76,19 @@ Future<String?> showCannotDeliverDialog(
                         onTap: () => setDialogState(() => chosen = reason),
                       ),
                     ),
+                  if (chosen == 'customer_unreachable' ||
+                      chosen == 'item_unavailable')
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        AppLocalization.get(
+                          dialogContext,
+                          'cannot_deliver_chat_hint',
+                        ),
+                        key: const Key('cannotDeliverChatHint'),
+                        style: TextStyle(color: scheme.primary, fontSize: 13),
+                      ),
+                    ),
                 ],
               ),
             ),

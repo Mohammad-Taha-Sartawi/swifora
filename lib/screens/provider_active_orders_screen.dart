@@ -22,6 +22,8 @@ import '../widgets/ui/app_tone.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/verified_badge.dart';
+import '../services/order_chat_service.dart';
+import 'order_chat_screen.dart';
 
 class ProviderActiveOrdersScreen extends StatefulWidget {
   final String token;
@@ -47,6 +49,12 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
     super.initState();
     _loadOrders();
     _loadCannotDeliverStatus();
+    _loadChatSummary();
+    _socketSubs.add(
+      SocketService.instance.onOrderChatMessage.listen(
+        (_) => _loadChatSummary(),
+      ),
+    );
     _locationTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && (_orders?.isNotEmpty ?? false)) {
         LocationService.syncToBackend(widget.token);
@@ -293,6 +301,54 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
       await _loadOrders();
       await _loadCannotDeliverStatus();
     });
+  }
+
+  // The chat with the customer (screens/order_chat_screen.dart), with how
+  // many of their messages are unread.
+  Map<String, ({int total, int unread})> _chatSummary = const {};
+
+  Future<void> _loadChatSummary() async {
+    try {
+      final summary = await OrderChatService(widget.token).summary();
+      if (mounted) setState(() => _chatSummary = summary);
+    } catch (_) {}
+  }
+
+  Future<void> _openChat(String orderId) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OrderChatScreen(token: widget.token, orderId: orderId),
+      ),
+    );
+    await _loadChatSummary();
+  }
+
+  Widget _buildChatButton(BuildContext context, Map<String, dynamic> o) {
+    final id = o['_id']?.toString() ?? '';
+    final chat = _chatSummary[id];
+    final active = o['status'] == 'accepted' || o['status'] == 'fulfilling';
+    // After the order closes the chat can still be read, if there was one.
+    if (!active && (chat == null || chat.total == 0)) {
+      return const SizedBox.shrink();
+    }
+    final unread = chat?.unread ?? 0;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          key: Key('orderChat:$id'),
+          onPressed: () => _openChat(id),
+          icon: Badge(
+            isLabelVisible: unread > 0,
+            label: Text('$unread'),
+            child: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+          ),
+          label: Text(AppLocalization.get(context, 'chat_with_customer')),
+        ),
+      ),
+    );
   }
 
   Widget _buildCannotDeliver(BuildContext context, Map<String, dynamic> o) {
@@ -601,6 +657,7 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                         ),
                                       ),
                                   ],
+                                  _buildChatButton(context, o),
                                   // Before the start the order can be given
                                   // back; after it, a problem reported. Not
                                   // once the customer is asked to confirm.

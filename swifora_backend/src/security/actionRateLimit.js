@@ -127,6 +127,19 @@ const chatSendIpLimiter = createIpActionLimiter({
   limit: CHAT_SEND_IP_LIMIT,
 });
 
+// The order chat (customer and driver) counts apart from support chat.
+const orderChatSendLimiter = createActionLimiter({
+  prefix: 'order-chat-send',
+  windowMs: CHAT_SEND_WINDOW_MS,
+  limit: CHAT_SEND_LIMIT,
+});
+
+const orderChatSendIpLimiter = createIpActionLimiter({
+  prefix: 'order-chat-send',
+  windowMs: CHAT_SEND_WINDOW_MS,
+  limit: CHAT_SEND_IP_LIMIT,
+});
+
 const reportCreateLimiter = createActionLimiter({
   prefix: 'report-create',
   windowMs: REPORT_CREATE_WINDOW_MS,
@@ -206,6 +219,8 @@ module.exports = {
   offerCreateIpLimiter,
   chatSendLimiter,
   chatSendIpLimiter,
+  orderChatSendLimiter,
+  orderChatSendIpLimiter,
   reportCreateLimiter,
   reportCreateIpLimiter,
   locationUpdateLimiter,

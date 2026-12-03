@@ -687,6 +687,9 @@ tr.feedback-implemented .feedback-message { text-decoration: line-through; opaci
 .order-status-badge.expired { background: color-mix(in srgb, var(--danger) 13%, transparent); color: var(--danger-text); }
 .order-meta { color: var(--text-muted); font-size: 12px; line-height: 1.7; }
 .order-section-title { color: var(--text-strong); font-weight: 700; margin: 18px 0 8px; font-size: 15px; }
+.order-chat-row.from-driver { border-inline-start: 3px solid var(--primary); }
+.order-chat-row .line span { white-space: pre-wrap; word-break: break-word; }
+.order-chat-image { display: block; max-width: 220px; max-height: 220px; margin-top: 6px; border-radius: 8px; object-fit: cover; }
 .order-offer-row { border: 1px solid var(--border-subtle); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
 .order-offer-row .line { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; color: var(--text); font-size: 13px; }
 .order-offer-row .line .muted { color: var(--text-muted); }

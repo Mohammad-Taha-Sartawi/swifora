@@ -155,6 +155,80 @@ class AppLocalization {
       'en':
           'The customer will see that you\'re on your way, and you can\'t take another order until this one is done.',
     },
+    'chat_with_customer': {
+      'ar': 'محادثة الزبون',
+      'en': 'Chat with the customer',
+    },
+    'chat_with_driver': {'ar': 'محادثة السائق', 'en': 'Chat with the driver'},
+    'order_chat_price_note': {
+      'ar': 'ما تتفقان عليه في المحادثة لا يغيّر سعر الطلب في التطبيق.',
+      'en':
+          'What you agree on in the chat does not change the order price in the app.',
+    },
+    'order_chat_closed': {
+      'ar': 'انتهى الطلب: يمكنك قراءة المحادثة فقط.',
+      'en': 'The order is closed: you can only read this chat.',
+    },
+    'order_chat_empty_title': {
+      'ar': 'لا توجد رسائل بعد',
+      'en': 'No messages yet',
+    },
+    'order_chat_empty_provider': {
+      'ar': 'إذا لم يتوفر الطلب كما هو أو احتجت توضيحاً، اسأل الزبون هنا.',
+      'en':
+          'If the order is not available as it is, or you need details, ask the customer here.',
+    },
+    'order_chat_empty_customer': {
+      'ar': 'يمكنك مراسلة السائق هنا بخصوص طلبك.',
+      'en': 'You can message the driver about your order here.',
+    },
+    'order_chat_load_failed': {
+      'ar': 'تعذر تحميل المحادثة. تحقق من الاتصال وحاول مرة أخرى.',
+      'en': 'Could not load the chat. Check your connection and try again.',
+    },
+    'order_chat_hint': {'ar': 'اكتب رسالة', 'en': 'Write a message'},
+    'order_chat_attach': {'ar': 'إرسال صورة', 'en': 'Send a picture'},
+    'order_chat_camera': {'ar': 'التقاط صورة', 'en': 'Take a picture'},
+    'order_chat_gallery': {
+      'ar': 'اختيار من المعرض',
+      'en': 'Choose from the gallery',
+    },
+    'order_chat_image': {
+      'ar': 'صورة، اضغط لتكبيرها',
+      'en': 'Picture, tap to enlarge',
+    },
+    'order_chat_image_failed': {
+      'ar': 'تعذر عرض الصورة',
+      'en': 'Could not show the picture',
+    },
+    'order_chat_pick_failed': {
+      'ar': 'تعذر فتح الكاميرا أو المعرض. تحقق من صلاحيات التطبيق.',
+      'en': 'Could not open the camera or gallery. Check the app permissions.',
+    },
+    'qr_item_unavailable': {
+      'ar': 'الغرض غير متوفر، هل تريد بديلاً؟',
+      'en': 'The item is not available. Do you want a substitute?',
+    },
+    'qr_on_the_way': {
+      'ar': 'أنا في الطريق إليك',
+      'en': 'I am on my way to you',
+    },
+    'qr_arrived': {
+      'ar': 'وصلت، أنا عند الباب',
+      'en': 'I have arrived, I am at the door',
+    },
+    'qr_ok_thanks': {'ar': 'تمام، شكراً لك', 'en': 'OK, thank you'},
+    'qr_coming_now': {'ar': 'أنا قادم الآن', 'en': 'I am coming now'},
+    'qr_wait_minute': {
+      'ar': 'انتظرني دقيقة من فضلك',
+      'en': 'Please wait a minute',
+    },
+    'cannot_deliver_chat_hint': {
+      'ar':
+          'جرّب أولاً مراسلة الزبون من زر «محادثة الزبون»، فقد يقبل بديلاً أو يرد عليك.',
+      'en':
+          'Try messaging the customer first with "Chat with the customer": they may accept a substitute or answer you.',
+    },
     'cannot_deliver': {'ar': 'لا أستطيع التوصيل', 'en': "I can't deliver"},
     'delivery_problem': {'ar': 'مشكلة في التوصيل', 'en': 'Delivery problem'},
     'cannot_deliver_message': {

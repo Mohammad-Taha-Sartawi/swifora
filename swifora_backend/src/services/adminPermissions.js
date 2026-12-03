@@ -280,6 +280,7 @@ const ROUTE_RULES = Object.freeze([
   // Orders.
   R('GET', '/admin/orders', 'orders.view', 'عرض الطلبات'),
   R('GET', '/admin/orders/:id', 'orders.view', 'عرض تفاصيل طلب'),
+  R('GET', '/admin/orders/:id/chat-images/:imageId', 'orders.view', 'عرض صورة من محادثة طلب'),
   R('POST', '/admin/orders/:id/cancel', 'orders.cancel', 'إلغاء طلب', { target: ['order', 'id'] }),
   R('POST', '/admin/orders/:id/resend', 'orders.resend', 'إعادة إرسال طلب', { target: ['order', 'id'] }),
   R('POST', '/admin/orders/:id/end-suspension', 'orders.endSuspension', 'إنهاء إيقاف طلب', { target: ['order', 'id'] }),
