@@ -16,9 +16,10 @@ function source(file) {
 }
 
 test(
-  'offers are valid for sixty seconds and lock the provider for the same window',
+  'offers are valid for three minutes, and only a real rejection keeps a driver away',
   () => {
-    assert.equal(lifecycle.OFFER_VALIDITY_MS, 60 * 1000);
+    assert.equal(lifecycle.OFFER_VALIDITY_MS, 3 * 60 * 1000);
+    assert.deepEqual(lifecycle.BLOCKING_REJECTION, { reason: { $ne: 'offer_expired' } });
   },
 );
 

@@ -250,11 +250,9 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                   }
                 },
                 builder: (context, state) {
-                  trackListItems(
-                    state is OffersLoaded
-                        ? _openOfferCount(state.offers)
-                        : null,
-                  );
+                  // The screen stays open when offers run out: the customer
+                  // waits here for new ones (drivers may offer again).
+                  trackListItems(null);
                   if (state is OfferLoading)
                     return const Center(child: CircularProgressIndicator());
                   if (state is OffersLoaded) {
@@ -715,8 +713,10 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                                         context,
                                                         'offer_expires_in',
                                                       ).replaceAll(
-                                                        '%d',
-                                                        '${remainingSeconds > 0 ? remainingSeconds : 0}',
+                                                        '%s',
+                                                        _formatRemaining(
+                                                          remainingSeconds,
+                                                        ),
                                                       ),
                                                 style: TextStyle(
                                                   fontSize: 12,
@@ -998,23 +998,10 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
     );
   }
 
-  /// Offers the customer can still act on or is waiting for: pending ones
-  /// that have not expired, the accepted one, and offers withdrawn because
-  /// the driver took another order (they carry the "resend to another
-  /// driver" choice until the customer resends). When the last of them
-  /// goes (expired, resent, …), the screen returns to the home screen.
-  int _openOfferCount(List<OfferModel> offers) {
-    final now = DateTime.now();
-    return offers.where((offer) {
-      if (offer.status == 'accepted') return true;
-      if (offer.status == 'rejected' &&
-          offer.rejectionReason == 'provider_unavailable') {
-        return true;
-      }
-      if (offer.status != 'pending') return false;
-      final expiresAt = offer.expiresAt;
-      return expiresAt == null || expiresAt.isAfter(now);
-    }).length;
+  /// Time left on an offer as m:ss, e.g. 2:05.
+  static String _formatRemaining(int seconds) {
+    final safe = seconds > 0 ? seconds : 0;
+    return '${safe ~/ 60}:${(safe % 60).toString().padLeft(2, '0')}';
   }
 
   Future<void> _confirmAcceptOffer(OfferModel offer) async {
