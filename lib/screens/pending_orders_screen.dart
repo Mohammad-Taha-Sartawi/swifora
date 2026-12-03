@@ -378,7 +378,11 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
       MaterialPageRoute(
         builder: (_) => BlocProvider(
           create: (_) => OfferBloc(),
-          child: SubmitOfferScreen(token: widget.token, orderId: orderId),
+          child: SubmitOfferScreen(
+            token: widget.token,
+            orderId: orderId,
+            order: order,
+          ),
         ),
       ),
     );
@@ -541,6 +545,11 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
                           );
                           final description = (o['description'] ?? '')
                               .toString();
+                          // Where to deliver, as the customer wrote it: the
+                          // driver needs it to price the trip.
+                          final deliveryLocation = (o['location'] ?? '')
+                              .toString()
+                              .trim();
                           final outsideArea = _isOutsideArea(o);
 
                           return Card(
@@ -724,6 +733,23 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
                                       ),
                                       value: Text(
                                         area,
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  if (deliveryLocation.isNotEmpty)
+                                    _buildInfoRow(
+                                      context,
+                                      icon: Icons.place_outlined,
+                                      label: AppLocalization.get(
+                                        context,
+                                        'delivery_location_label',
+                                      ),
+                                      value: Text(
+                                        deliveryLocation,
+                                        key: Key('pendingLocation:${o['_id']}'),
                                         style: const TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.w500,
