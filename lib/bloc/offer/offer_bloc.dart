@@ -95,7 +95,7 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
   ) async {
     emit(OfferLoading());
     try {
-      await _s.cancelOrder(e.token, e.orderId);
+      await _s.cancelOrder(e.token, e.orderId, reason: e.reason);
       final offers = await _s.getOffers(e.token, e.orderId);
       emit(OffersLoaded(offers: offers));
     } catch (ex) {

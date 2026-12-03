@@ -872,7 +872,7 @@ test('resetOrder enforces customer ownership and pre-acceptance states in one tr
   }
 });
 
-test('cancelOrder enforces customer ownership and pre-acceptance states in one transaction', async () => {
+test('cancelOrder enforces customer ownership and states up to acceptance in one transaction', async () => {
   const session = {
     withTransaction: async (work) => work(session),
     endSession: async () => {},
@@ -908,10 +908,14 @@ test('cancelOrder enforces customer ownership and pre-acceptance states in one t
       assert.equal(filter.customerId, 'customer-1');
       assert.deepEqual(
         filter.status,
-        { $in: lifecycle.ACCEPTABLE_ORDER_STATUSES }
+        { $in: lifecycle.CUSTOMER_CANCELLABLE_STATUSES }
       );
+      assert.ok(lifecycle.CUSTOMER_CANCELLABLE_STATUSES.includes('accepted'));
+      assert.ok(!lifecycle.CUSTOMER_CANCELLABLE_STATUSES.includes('fulfilling'));
 
       assert.equal(update.$set.status, 'cancelled');
+      assert.equal(update.$set.cancelledBy, 'customer');
+      assert.equal(update.$set.cancelReason, 'غيّر الزبون رأيه');
       assert.equal(options.session, session);
 
       return {
@@ -938,9 +942,11 @@ test('cancelOrder enforces customer ownership and pre-acceptance states in one t
     const result = await lifecycle.cancelOrder({
       orderId: 'order-cancel',
       customerId: 'customer-1',
+      reason: 'changed_mind',
     });
 
-    assert.equal(result.status, 'cancelled');
+    assert.equal(result.order.status, 'cancelled');
+    assert.equal(result.assignedProviderId, null);
     assert.equal(offerUpdateSession, session);
   } finally {
     mongoose.startSession = original.startSession;

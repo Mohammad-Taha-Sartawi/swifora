@@ -1430,6 +1430,27 @@ class AppLocalization {
       'en': 'Are you sure you want to cancel this order?',
     },
     'order_cancelled': {'ar': 'تم إلغاء الطلب', 'en': 'Order cancelled'},
+    'cancel_order_accepted_confirm': {
+      'ar':
+          'لم يبدأ السائق التوصيل بعد. إن ألغيت الطلب سيُبلَّغ السائق ولن يُرسل الطلب لسائقين آخرين.',
+      'en':
+          'The driver has not started the delivery yet. If you cancel, the driver is told and the order is not sent to other drivers.',
+    },
+    'cancel_reason_title': {'ar': 'سبب الإلغاء', 'en': 'Reason for cancelling'},
+    'cancel_reason_changed_mind': {
+      'ar': 'غيّرت رأيي',
+      'en': 'I changed my mind',
+    },
+    'cancel_reason_found_alternative': {
+      'ar': 'وجدت طريقة أخرى',
+      'en': 'I found another way',
+    },
+    'cancel_reason_driver_late': {
+      'ar': 'تأخّر السائق',
+      'en': 'The driver is late',
+    },
+    'cancel_reason_other': {'ar': 'سبب آخر', 'en': 'Another reason'},
+    'keep_order': {'ar': 'إبقاء الطلب', 'en': 'Keep the order'},
     'no_orders': {'ar': 'لا توجد طلبات', 'en': 'No orders'},
     'order_details': {'ar': 'تفاصيل الطلب', 'en': 'Order Details'},
     'orders_report': {'ar': 'تقرير الطلبات', 'en': 'Orders Report'},

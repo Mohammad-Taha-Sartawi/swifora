@@ -3,12 +3,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('my orders exposes cancel only for pending orders', () {
+  test('my orders exposes cancel for open and accepted orders', () {
     final source = File('lib/screens/my_orders_screen.dart').readAsStringSync();
 
     expect(source, contains('_cancelOrder'));
 
-    expect(source, contains("o['status'] == 'pending'"));
+    expect(source, contains("o['status'] == 'offered'"));
+
+    expect(source, contains('showCancelOrderReasonDialog'));
 
     expect(source, contains("'cancel_order'"));
 

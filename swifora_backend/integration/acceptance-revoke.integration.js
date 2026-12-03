@@ -193,3 +193,87 @@ test('only the order\'s customer, and only an accepted order', async () => {
 
   await driver.as(request(app).post(`/api/offers/${orderId}/revoke-acceptance`)).expect(403);
 });
+
+test('the customer can cancel after accepting: the driver is freed and told, nobody else', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const rival = await account('provider');
+  const orderId = await acceptedOrder(customer, driver, rival);
+  emitted.length = 0;
+
+  await customer.as(request(app).post(`/api/offers/${orderId}/cancel`))
+    .send({ reason: 'found_alternative' }).expect(200);
+
+  const order = await Order.findById(orderId).select('+cancelReason').lean();
+  assert.equal(order.status, 'cancelled');
+  assert.equal(order.cancelledBy, 'customer');
+  assert.ok(order.cancelledAt);
+  assert.equal(order.cancelReason, 'وجد الزبون طريقة أخرى للتوصيل');
+  // The reason stays with the team: the order as read by default has none.
+  assert.equal((await Order.findById(orderId).lean()).cancelReason, undefined);
+
+  // The driver is free, and the commission is no longer due.
+  const freed = await User.findById(driver.id).lean();
+  assert.equal(freed.blockedUntil, null);
+  assert.deepEqual(await driverOrders(driver.id), []);
+
+  const note = await Notification.findOne({ userId: driver.id, type: 'order_cancelled' }).lean();
+  assert.equal(note.title, 'ألغى الزبون الطلب');
+  assert.match(note.body, /«Bread»/);
+  const toDriver = emitted.filter((e) => e.room === `user:${driver.id}`).map((e) => e.event);
+  assert.ok(toDriver.includes('order_status_changed'));
+  // Not sent out again, and the driver not chosen earlier hears nothing.
+  assert.equal(emitted.filter((e) => e.event === 'new_order').length, 0);
+  assert.equal(await Notification.countDocuments({ userId: rival.id, type: 'order_cancelled' }), 0);
+});
+
+test('cancelling while offers are open tells each driver who offered', async () => {
+  const customer = await account('customer');
+  const first = await account('provider');
+  const second = await account('provider');
+  const order = await Order.create({
+    customerId: customer.id, type: 'product', description: 'Bread', phone: '0590000011',
+    location: 'Main street', area: AREA, governorate: GOVERNORATE, status: 'pending',
+  });
+  await lifecycle.submitOffer({ orderId: order._id, providerId: first.id, price: 20, estimatedTime: 15 });
+  await lifecycle.submitOffer({ orderId: order._id, providerId: second.id, price: 22, estimatedTime: 15 });
+  assert.equal((await Order.findById(order._id).lean()).status, 'offered');
+
+  await customer.as(request(app).post(`/api/offers/${order._id}/cancel`))
+    .send({ reason: 'changed_mind' }).expect(200);
+
+  assert.equal((await Order.findById(order._id).lean()).status, 'cancelled');
+  assert.equal(await Offer.countDocuments({ orderId: order._id, status: 'pending' }), 0);
+  for (const driver of [first, second]) {
+    const note = await Notification.findOne({ userId: driver.id, type: 'order_cancelled' }).lean();
+    assert.ok(note, 'each driver who offered is told');
+    assert.equal(note.title, 'أُلغي طلب قدّمت عليه عرضاً');
+  }
+});
+
+test('no cancelling once the delivery started; reasons are checked; older apps send none', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const started = await acceptedOrder(customer, driver);
+  await lifecycle.transitionOrder({ orderId: started, providerId: driver.id, from: 'accepted', to: 'fulfilling' });
+
+  const late = await customer.as(request(app).post(`/api/offers/${started}/cancel`))
+    .send({ reason: 'changed_mind' }).expect(409);
+  assert.equal(late.body.code, 'DELIVERY_STARTED');
+  assert.match(late.body.message, /بدأ السائق التوصيل/);
+  assert.equal((await Order.findById(started).lean()).status, 'fulfilling');
+
+  const open = await Order.create({
+    customerId: customer.id, type: 'product', description: 'Milk', phone: '0590000011',
+    location: 'Main street', area: AREA, governorate: GOVERNORATE, status: 'pending',
+  });
+  const bad = await customer.as(request(app).post(`/api/offers/${open._id}/cancel`))
+    .send({ reason: 'because' }).expect(400);
+  assert.equal(bad.body.code, 'CANCEL_REASON_INVALID');
+  assert.equal((await Order.findById(open._id).lean()).status, 'pending');
+
+  await customer.as(request(app).post(`/api/offers/${open._id}/cancel`)).expect(200);
+  const cancelled = await Order.findById(open._id).select('+cancelReason').lean();
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(cancelled.cancelReason, '');
+});

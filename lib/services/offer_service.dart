@@ -108,9 +108,16 @@ class OfferService {
     }
   }
 
-  Future<void> cancelOrder(String token, String orderId) async {
+  /// Cancels the customer's order. [reason] is one of the codes in
+  /// `customerCancelReasons`; the team sees it in the dashboard.
+  Future<void> cancelOrder(
+    String token,
+    String orderId, {
+    String? reason,
+  }) async {
     try {
       await _dio.post('/offers/$orderId/cancel',
+        data: reason == null ? null : {'reason': reason},
         options: Options(headers: {'Authorization': 'Bearer $token'}));
     } on DioException catch (e) {
       final data = e.response?.data;

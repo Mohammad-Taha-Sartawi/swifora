@@ -221,14 +221,65 @@ router.post('/:orderId/revoke-acceptance', auth, requireRole('customer'), async 
   }
 });
 
-// Cancel order (hide from reports but keep in DB)
+// The customer cancels, any time before the driver starts the delivery:
+// while offers come in, or after accepting one. The reason is one of
+// CUSTOMER_CANCEL_REASONS (older apps send none). Drivers it concerns are
+// told; nobody is sent the order again.
 router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) => {
   try {
-    await lifecycle.cancelOrder({ orderId: req.params.orderId, customerId: req.userId });
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
+    if (reason && !Object.hasOwn(lifecycle.CUSTOMER_CANCEL_REASONS, reason)) {
+      return res.status(400).json({ error: 'Invalid cancellation reason', code: 'CANCEL_REASON_INVALID' });
+    }
+    const { order, assignedProviderId, closedOffers } = await lifecycle.cancelOrder({
+      orderId: req.params.orderId,
+      customerId: req.userId,
+      reason,
+    });
+
+    const io = req.app.get('io');
+    const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
+    const notices = [];
+    if (assignedProviderId) {
+      // The driver whose offer was accepted: free again, nothing to deliver.
+      if (io) {
+        io.to(`user:${assignedProviderId}`).emit('order_status_changed', { orderId: order._id, status: 'cancelled' });
+        io.to(`user:${assignedProviderId}`).emit('earnings_changed', {});
+      }
+      notices.push(createUserNotification({
+        io,
+        userId: assignedProviderId,
+        orderId: order._id,
+        type: 'order_cancelled',
+        title: 'ألغى الزبون الطلب',
+        body: `ألغى الزبون الطلب${what} قبل بدء التوصيل. لا حاجة لتوصيله، ويمكنك استقبال طلبات جديدة.`,
+        expireAt: notificationExpiry(),
+      }));
+    }
+    // Drivers whose price offers were still open on it.
+    for (const providerId of new Set(closedOffers.map((offer) => String(offer.providerId)))) {
+      if (io) io.to(`user:${providerId}`).emit('earnings_changed', {});
+      notices.push(createUserNotification({
+        io,
+        userId: providerId,
+        orderId: order._id,
+        type: 'order_cancelled',
+        title: 'أُلغي طلب قدّمت عليه عرضاً',
+        body: `ألغى الزبون الطلب${what}، فأُغلق عرض سعرك عليه.`,
+        expireAt: notificationExpiry(),
+      }));
+    }
+    await Promise.allSettled(notices);
 
     res.json({ success: true, message: 'تم إلغاء الطلب' });
   } catch (err) {
-    if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
+    if (err instanceof lifecycle.LifecycleConflict) {
+      const body = lifecycle.conflictResponse(err);
+      if (err.code === 'DELIVERY_STARTED') {
+        body.message = 'لا يمكن إلغاء الطلب: بدأ السائق التوصيل. تواصل مع الدعم إذا احتجت المساعدة.';
+      }
+      return res.status(409).json(body);
+    }
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
     sendInternalServerError(res);
   }
