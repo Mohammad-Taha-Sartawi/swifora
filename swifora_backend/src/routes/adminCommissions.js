@@ -10,8 +10,11 @@ const { splitCommission, isCommissionDue } = require('../services/commissionLedg
 const { serviceTypesLabel } = require('../services/providerServiceTypes');
 const crypto = require('crypto');
 const CommissionAction = require('../models/CommissionAction');
+const mongoose = require('mongoose');
+const { executeTransaction } = require('../services/transaction');
 const {
   snapshot,
+  commissionStateFilter,
   recordAction,
   actionSummary,
   undoCommissionAction,
@@ -22,6 +25,9 @@ const {
 const { settleBilling } = require('../services/commissionBilling');
 const { recordActivity } = require('../services/accountActivity');
 const { issueDriverInvoice } = require('../services/driverInvoices');
+
+// Returned from the payment transaction when the dues changed meanwhile.
+const CHANGED = Symbol('commission changed');
 
 function adminIdOf(req) {
   return req.session?.admin?.id || null;
@@ -253,30 +259,56 @@ router.put('/pay/:id', async (req, res) => {
     const driver = await User.findById(req.params.id);
     if (!driver || driver.role !== 'provider') return res.json({ success: false, message: 'السائق غير موجود' });
 
+    // Taken before reading the orders: anything accepted later stays due.
+    const now = new Date();
     const orders = await Order.find({
       providerId: driver._id,
       status: { $in: ['accepted', 'fulfilling', 'completed'] },
     }).lean();
     const { unpaid } = splitCommission(orders, driver);
     const previous = snapshot(driver);
-    const now = new Date();
 
-    let payment = null;
-    if (unpaid > 0) {
-      payment = await CommissionPayment.create({
-        driverId: driver._id,
-        amount: unpaid,
-        method: 'manual_admin',
-        note: 'تم تأكيد الدفع من لوحة التحكم',
-        paidAt: now,
+    // Mark paid and record the payment together, and only if the driver's
+    // dues are still what was just read. Two clicks, or two staff paying the
+    // same driver, record one payment: the other gets a conflict.
+    const payment = await executeTransaction({
+      startSession: () => mongoose.startSession(),
+      work: async (session) => {
+        const claimed = await User.updateOne(
+          { _id: driver._id, ...commissionStateFilter(previous) },
+          {
+            $set: {
+              commissionPaid: true,
+              commissionPaidAt: now,
+              commissionResetAt: null,
+              commissionAdjustment: 0,
+            },
+          },
+          { session },
+        );
+        if (claimed.matchedCount === 0) return CHANGED;
+        if (unpaid <= 0) return null;
+        const [created] = await CommissionPayment.create([{
+          driverId: driver._id,
+          amount: unpaid,
+          method: 'manual_admin',
+          note: 'تم تأكيد الدفع من لوحة التحكم',
+          paidAt: now,
+        }], { session });
+        return created;
+      },
+    });
+    if (payment === CHANGED) {
+      return res.status(409).json({
+        success: false,
+        code: 'COMMISSION_CHANGED',
+        message: 'تغيّرت مستحقات هذا السائق للتو، وغالباً سُجّلت الدفعة من موظف آخر أو من رمز التأكيد. حدّث الصفحة وتأكد قبل المحاولة مرة ثانية.',
       });
     }
-
     driver.commissionPaid = true;
     driver.commissionPaidAt = now;
     driver.commissionResetAt = null;
     driver.commissionAdjustment = 0;
-    await driver.save();
     // Paid up to now: new collection cycle, freeze lifted, codes cancelled.
     await settleBilling(driver._id, now, { adminId: adminIdOf(req) });
 

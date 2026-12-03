@@ -19,7 +19,8 @@ const Order = require('../models/Order');
 const PaymentCode = require('../models/PaymentCode');
 const CommissionPayment = require('../models/CommissionPayment');
 const { splitCommission, commissionCutoff } = require('./commissionLedger');
-const { snapshot, recordAction } = require('./commissionActions');
+const { snapshot, commissionStateFilter, recordAction } = require('./commissionActions');
+const { executeTransaction } = require('./transaction');
 const { createUserNotification } = require('./mobileNotifications');
 const { recordActivity } = require('./accountActivity');
 const { issueDriverInvoice } = require('./driverInvoices');
@@ -316,7 +317,7 @@ async function confirmPaymentCode({ driverId, code, io = null, now = new Date() 
     return failure(400, 'CODE_FORMAT', 'أدخل رمز التأكيد المكوّن من 8 أرقام.');
   }
 
-  const driver = await User.findOne({
+  let driver = await User.findOne({
     _id: driverId,
     role: 'provider',
     deleted: { $ne: true },
@@ -379,43 +380,93 @@ async function confirmPaymentCode({ driverId, code, io = null, now = new Date() 
     return failure(409, 'CODE_USED', 'تم استخدام رمز التأكيد هذا مسبقاً.');
   }
 
-  const orders = await commissionOrders(driver._id);
-  const before = splitCommission(orders, driver).unpaid;
-  const previous = snapshot(driver);
+  // Settle the dues of the code's time. The write only lands while the
+  // driver's dues are still what was read, so a payment recorded from the
+  // dashboard at the same moment is never overwritten or counted twice: on
+  // a clash the driver is read again and the dues decided again.
+  let orders;
+  let previous;
   let paid = 0;
-  let actionId = null;
-  let paymentId = null;
+  let payment = null;
+  for (let attempt = 0; ; attempt += 1) {
+    orders = await commissionOrders(driver._id);
+    previous = snapshot(driver);
+    paid = 0;
+    payment = null;
+    // A payment recorded from the dashboard after the code was generated
+    // already covers it; then the code only lifts the freeze.
+    if (commissionCutoff(driver) >= claimed.cutoffAt) break;
 
-  // A payment recorded from the dashboard after the code was generated
-  // already covers it; then the code only lifts the freeze.
-  if (commissionCutoff(driver) < claimed.cutoffAt) {
-    driver.commissionPaid = true;
-    driver.commissionPaidAt = claimed.cutoffAt;
-    driver.commissionResetAt = null;
-    driver.commissionAdjustment = 0;
-    paid = round2(before - splitCommission(orders, driver).unpaid);
+    const before = splitCommission(orders, driver).unpaid;
+    const after = splitCommission(orders, {
+      commissionPaid: true,
+      commissionPaidAt: claimed.cutoffAt,
+      commissionResetAt: null,
+      commissionAdjustment: 0,
+    }).unpaid;
+    const amount = round2(before - after);
+    const settled = await executeTransaction({
+      startSession: () => mongoose.startSession(),
+      work: async (session) => {
+        const write = await User.updateOne(
+          { _id: driver._id, ...commissionStateFilter(previous) },
+          {
+            $set: {
+              commissionPaid: true,
+              commissionPaidAt: claimed.cutoffAt,
+              commissionResetAt: null,
+              commissionAdjustment: 0,
+            },
+          },
+          { session },
+        );
+        if (write.matchedCount === 0) return { changed: true };
+        if (amount <= 0) return { changed: false, payment: null };
+        const [created] = await CommissionPayment.create([{
+          driverId: driver._id,
+          amount,
+          method: 'driver_code',
+          note: 'تأكيد الدفع برمز من التطبيق',
+          paidAt: now,
+        }], { session });
+        return { changed: false, payment: created };
+      },
+    });
+    if (!settled.changed) {
+      driver.commissionPaid = true;
+      driver.commissionPaidAt = claimed.cutoffAt;
+      driver.commissionResetAt = null;
+      driver.commissionAdjustment = 0;
+      payment = settled.payment;
+      paid = payment ? amount : 0;
+      break;
+    }
+    if (attempt >= 4) throw new Error('commission dues kept changing while confirming a code');
+    driver = await User.findById(driver._id);
+    if (!driver) throw new Error('driver disappeared while confirming a code');
   }
 
-  const wasFrozen = Boolean(billing.frozenAt);
+  // Lift the freeze and start a new cycle. Only these fields are written, so
+  // a payment recorded meanwhile from the dashboard stays as it is.
+  const current = driver.commissionBilling || {};
+  const wasFrozen = Boolean(current.frozenAt);
   const fresh = freshCycleFields(driver, now);
-  driver.set('commissionBilling.cycleStartedAt', fresh['commissionBilling.cycleStartedAt']);
-  driver.set('commissionBilling.cycleEndsAt', fresh['commissionBilling.cycleEndsAt']);
-  driver.set('commissionBilling.graceEndsAt', null);
-  driver.set('commissionBilling.frozenAt', null);
-  driver.set('commissionBilling.lastReminderAt', null);
-  driver.set('commissionBilling.codeFailures', 0);
-  driver.set('commissionBilling.codeLockedUntil', null);
-  if (wasFrozen && billing.availableAtFreeze === true) driver.isAvailable = true;
-  await driver.save();
+  const billingUpdate = {
+    'commissionBilling.cycleStartedAt': fresh['commissionBilling.cycleStartedAt'],
+    'commissionBilling.cycleEndsAt': fresh['commissionBilling.cycleEndsAt'],
+    'commissionBilling.graceEndsAt': null,
+    'commissionBilling.frozenAt': null,
+    'commissionBilling.lastReminderAt': null,
+    'commissionBilling.codeFailures': 0,
+    'commissionBilling.codeLockedUntil': null,
+  };
+  if (wasFrozen && current.availableAtFreeze === true) billingUpdate.isAvailable = true;
+  await User.updateOne({ _id: driver._id }, { $set: billingUpdate });
+  for (const [field, value] of Object.entries(billingUpdate)) driver.set(field, value);
 
+  let actionId = null;
+  let paymentId = null;
   if (paid > 0) {
-    const payment = await CommissionPayment.create({
-      driverId: driver._id,
-      amount: paid,
-      method: 'driver_code',
-      note: 'تأكيد الدفع برمز من التطبيق',
-      paidAt: now,
-    });
     const action = await recordAction({
       driverId: driver._id,
       type: 'payment',

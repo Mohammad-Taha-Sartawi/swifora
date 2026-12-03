@@ -25,6 +25,7 @@ const Notification = require('../src/models/Notification');
 const PaymentCode = require('../src/models/PaymentCode');
 const CommissionPayment = require('../src/models/CommissionPayment');
 const CommissionAction = require('../src/models/CommissionAction');
+const DriverInvoice = require('../src/models/DriverInvoice');
 const lifecycle = require('../src/services/orderLifecycle');
 const billing = require('../src/services/commissionBilling');
 const { planLiveEffects } = require('../src/services/liveUpdates');
@@ -80,6 +81,7 @@ afterEach(async () => {
     PaymentCode.deleteMany({}),
     CommissionPayment.deleteMany({}),
     CommissionAction.deleteMany({}),
+    DriverInvoice.deleteMany({}),
   ]);
 });
 
@@ -403,6 +405,78 @@ test('turning collection off lifts a freeze', async () => {
   await request(app).put(`/admin/drivers/${driver.id}/commission-billing`)
     .send({ enabled: false, cycleDays: 10 }).expect(200);
   const user = await fresh(driver.id);
+  assert.equal(user.commissionBilling.frozenAt, null);
+  assert.equal(user.isAvailable, true);
+});
+
+// Runs `meanwhile` right after the next order query is sent, before its
+// result is used: the request under test then works on dues that another
+// request has just changed.
+function raceNextOrderRead(meanwhile) {
+  const original = Order.find;
+  Order.find = function patched(...args) {
+    Order.find = original;
+    const query = original.apply(this, args);
+    const exec = query.exec.bind(query);
+    query.exec = async (...rest) => {
+      await meanwhile();
+      return exec(...rest);
+    };
+    return query;
+  };
+}
+
+test('"paid" clicked twice at the same moment records one payment and one invoice', async () => {
+  const { driver } = await frozenDriverWithDue(6);
+
+  raceNextOrderRead(() => request(app).put(`/admin/commissions/pay/${driver.id}`).expect(200));
+  const late = await request(app).put(`/admin/commissions/pay/${driver.id}`).expect(409);
+  assert.equal(late.body.code, 'COMMISSION_CHANGED');
+
+  const payments = await CommissionPayment.find({ driverId: driver.id }).lean();
+  assert.equal(payments.length, 1);
+  assert.equal(payments[0].amount, 6);
+  assert.equal(await DriverInvoice.countDocuments({ driverId: driver.id }), 1);
+  assert.equal(await CommissionAction.countDocuments({ driverId: driver.id }), 1);
+});
+
+test('many "paid" requests together still record the payment once', async () => {
+  const { driver } = await frozenDriverWithDue(7);
+
+  const results = await Promise.all(
+    Array.from({ length: 5 }, () => request(app).put(`/admin/commissions/pay/${driver.id}`)),
+  );
+  for (const res of results) assert.ok([200, 409].includes(res.status), String(res.status));
+
+  const payments = await CommissionPayment.find({ driverId: driver.id }).lean();
+  assert.equal(payments.length, 1);
+  assert.equal(payments[0].amount, 7);
+  assert.equal(await DriverInvoice.countDocuments({ driverId: driver.id }), 1);
+});
+
+test('a code confirmed while the dashboard records the payment counts it once', async () => {
+  const { driver } = await frozenDriverWithDue(5);
+  const { code } = (await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200)).body;
+
+  let paidAt;
+  raceNextOrderRead(async () => {
+    await request(app).put(`/admin/commissions/pay/${driver.id}`).expect(200);
+    paidAt = (await fresh(driver.id)).commissionPaidAt;
+  });
+  const ok = await driver.as(request(app).post('/api/provider/commission/confirm-code'))
+    .send({ code }).expect(200);
+  // The dashboard payment already covered the dues: the code only unfreezes.
+  assert.equal(ok.body.amount, 0);
+  assert.equal(ok.body.remaining, 0);
+
+  const payments = await CommissionPayment.find({ driverId: driver.id }).lean();
+  assert.equal(payments.length, 1);
+  assert.equal(payments[0].method, 'manual_admin');
+  assert.equal(await DriverInvoice.countDocuments({ driverId: driver.id }), 1);
+
+  // The later dashboard payment time is kept, not moved back to the code's.
+  const user = await fresh(driver.id);
+  assert.equal(new Date(user.commissionPaidAt).getTime(), new Date(paidAt).getTime());
   assert.equal(user.commissionBilling.frozenAt, null);
   assert.equal(user.isAvailable, true);
 });
