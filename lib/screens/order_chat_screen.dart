@@ -31,7 +31,8 @@ Future<PickedChatImage?> _pickWithImagePicker(ImageSource source) async {
   return (bytes: await file.readAsBytes(), name: file.name);
 }
 
-/// Ready-made messages, by who is writing.
+/// Suggested messages, by who is writing. Tapping one only puts it in the
+/// box, to change or add to before sending: the chat itself is free text.
 const _quickReplies = {
   'provider': ['qr_item_unavailable', 'qr_on_the_way', 'qr_arrived'],
   'customer': ['qr_ok_thanks', 'qr_coming_now', 'qr_wait_minute'],
@@ -58,6 +59,7 @@ class OrderChatScreen extends StatefulWidget {
 
 class _OrderChatScreenState extends State<OrderChatScreen> {
   final _text = TextEditingController();
+  final _inputFocus = FocusNode();
   final _scroll = ScrollController();
   final List<Map<String, dynamic>> _messages = [];
   late final OrderChatService _service;
@@ -99,6 +101,7 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
       sub.cancel();
     }
     _text.dispose();
+    _inputFocus.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -185,6 +188,18 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
       });
       AppFeedback.error(context, e.toString().replaceFirst('Exception: ', ''));
     }
+  }
+
+  /// Puts a suggested message in the box (after what is already typed),
+  /// ready to edit; nothing is sent until the user presses send.
+  void _useSuggestion(String suggestion) {
+    final typed = _text.text.trimRight();
+    final value = typed.isEmpty ? suggestion : '$typed $suggestion';
+    _text.value = TextEditingValue(
+      text: value,
+      selection: TextSelection.collapsed(offset: value.length),
+    );
+    _inputFocus.requestFocus();
   }
 
   Future<void> _attach() async {
@@ -364,7 +379,7 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
                           key: Key('quickReply:$key'),
                           label: Text(AppLocalization.get(context, key)),
                           onPressed: () =>
-                              _sendText(AppLocalization.get(context, key)),
+                              _useSuggestion(AppLocalization.get(context, key)),
                         ),
                       ),
                   ],
@@ -392,6 +407,7 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
                     child: TextField(
                       key: const Key('chatInput'),
                       controller: _text,
+                      focusNode: _inputFocus,
                       decoration: InputDecoration(
                         hintText: AppLocalization.get(
                           context,

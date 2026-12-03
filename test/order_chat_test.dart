@@ -1,6 +1,6 @@
 // The customer and the driver of an order chat in the order's page: a
 // button with the unread count on the order's card, text, ready-made
-// messages and pictures while the order is under way, and read-only after
+// suggested messages and pictures while the order is under way, and read-only after
 // it closes.
 import 'dart:typed_data';
 
@@ -103,17 +103,32 @@ void main() {
     expect(find.text('Chat with the customer'), findsOneWidget);
     expect(find.text('Please bring brown bread'), findsOneWidget);
 
+    // Free text.
     await tester.enterText(find.byKey(const Key('chatInput')), 'Sure');
     await tester.tap(find.byKey(const Key('chatSend')));
     await settle(tester);
+    expect(harness.api.chatSent.map((m) => m['text']), ['Sure']);
+    expect(find.text('Sure'), findsOneWidget);
+
+    // A suggestion only fills the box: it is not sent, and can be changed.
     await tester.tap(find.byKey(const Key('quickReply:qr_item_unavailable')));
     await settle(tester);
-
+    expect(harness.api.chatSent, hasLength(1), reason: 'nothing sent yet');
+    final input = find.byKey(const Key('chatInput'));
+    expect(
+      tester.widget<TextField>(input).controller!.text,
+      'The item is not available. Do you want a substitute?',
+    );
+    await tester.enterText(
+      input,
+      'No brown bread today. Is white bread OK, same price?',
+    );
+    await tester.tap(find.byKey(const Key('chatSend')));
+    await settle(tester);
     expect(harness.api.chatSent.map((m) => m['text']), [
       'Sure',
-      'The item is not available. Do you want a substitute?',
+      'No brown bread today. Is white bread OK, same price?',
     ]);
-    expect(find.text('Sure'), findsOneWidget);
   });
 
   testWidgets('a picture from the gallery is sent and shown', (tester) async {
