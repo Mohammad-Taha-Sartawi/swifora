@@ -4737,6 +4737,10 @@ async function openOrderDetails(orderId) {
       <div class="row"><span class="label">انتهاء مهلة العرض</span><span class="value">${escapeHtml(adminOrderDate(order.offerWindowExpiredAt))}</span></div>
       <div class="row"><span class="label">نهاية التعليق</span><span class="value">${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</span></div>
       <div class="row"><span class="label">تاريخ الإنجاز</span><span class="value">${escapeHtml(adminOrderDate(order.completedAt))}</span></div>
+      ${order.cancelledAt ? `
+      <div class="row"><span class="label">تاريخ الإلغاء</span><span class="value">${escapeHtml(adminOrderDate(order.cancelledAt))}</span></div>
+      <div class="row"><span class="label">ألغاه</span><span class="value">${escapeHtml(order.cancelledByAdminId?.fullName || 'الإدارة')}</span></div>
+      <div class="row"><span class="label">سبب الإلغاء</span><span class="value">${escapeHtml(order.cancelReason || 'غير مسجل')}</span></div>` : ''}
     `;
 
     html += '<div class="order-section-title">عروض الأسعار</div>';
@@ -4779,8 +4783,15 @@ async function openOrderDetails(orderId) {
 }
 
 async function adminCancelOrder(orderId) {
-  if (!await adminConfirm('هل تريد إلغاء هذا الطلب نهائياً؟')) return;
-  await runOrderAction(orderId, 'cancel');
+  // Typing the reason is the confirmation; it is kept for the team only.
+  const typed = await adminPrompt('لإلغاء الطلب نهائياً اكتب سبب الإلغاء (يظهر للإدارة فقط، ولا يصل للزبون أو السائق):');
+  if (typed === null || typed === undefined) return;
+  const reason = String(typed).replace(/\s+/g, ' ').trim();
+  if (reason.length < 3) {
+    adminAlert('لم يُلغَ الطلب: اكتب سبب الإلغاء (3 أحرف على الأقل).');
+    return;
+  }
+  await runOrderAction(orderId, 'cancel', { reason });
 }
 
 async function adminResendOrder(orderId) {
@@ -4793,9 +4804,14 @@ async function adminEndSuspension(orderId) {
   await runOrderAction(orderId, 'end-suspension');
 }
 
-async function runOrderAction(orderId, action) {
+async function runOrderAction(orderId, action, body = null) {
   try {
-    const res = await adminFetch(`/admin/orders/${encodeURIComponent(orderId)}/${action}`, { method: 'POST' });
+    const res = await adminFetch(
+      `/admin/orders/${encodeURIComponent(orderId)}/${action}`,
+      body
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+        : { method: 'POST' },
+    );
     const data = await res.json();
     adminAlert(data.message || data.error || 'تم تنفيذ الإجراء');
     loadOrders();

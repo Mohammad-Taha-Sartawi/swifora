@@ -37,6 +37,11 @@ const orderSchema = new mongoose.Schema({
   offerSuspendedUntil: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
   completedAt: { type: Date, default: null },
+  // Set when the dashboard cancels the order. Who cancelled and why are for
+  // the team only: not selected by default, so the apps never receive them.
+  cancelledAt: { type: Date, default: null },
+  cancelledByAdminId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null, select: false },
+  cancelReason: { type: String, default: '', maxlength: 300, select: false },
 });
 
 orderSchema.index({ providerId: 1, status: 1, createdAt: -1 });

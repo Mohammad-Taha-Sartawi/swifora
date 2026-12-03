@@ -201,7 +201,7 @@ test('cancelling an order from the dashboard tells the customer and the driver',
     customerId: customer._id, providerId: driver._id, type: 'goods', description: 'كرتونة ماء',
     phone: '0527123456', area: 'Al-Bireh', status: 'accepted',
   });
-  await request(app).post(`/admin/orders/${order._id}/cancel`).expect(200);
+  await request(app).post(`/admin/orders/${order._id}/cancel`).send({ reason: 'طلب الزبون بالهاتف' }).expect(200);
 
   const [toCustomer] = await pushesTo('customer-phone');
   const [toDriver] = await pushesTo('driver-phone');
@@ -218,8 +218,109 @@ test('a cancelled order without a driver only tells the customer', async () => {
     customerId: customer._id, type: 'goods', description: 'خبز', phone: '0527123456',
     area: 'Al-Bireh', status: 'pending',
   });
-  await request(app).post(`/admin/orders/${order._id}/cancel`).expect(200);
+  await request(app).post(`/admin/orders/${order._id}/cancel`).send({ reason: 'طلب الزبون بالهاتف' }).expect(200);
   const [toCustomer] = await pushesTo('customer-phone');
   assert.equal(toCustomer.notification.body, 'ألغت إدارة سويفورا طلبك «خبز». للاستفسار تواصل مع الدعم.');
   assert.equal((await pushesTo('driver-phone', { ms: 300 })).length, 0);
+});
+
+test('a cancel notice keeps the order text as written', async () => {
+  // The old clean-up removed a Latin "s" and the letter after it.
+  const order = await Order.create({
+    customerId: customer._id, providerId: driver._id, type: 'goods', description: 'pizza slice and shoes',
+    phone: '0527123456', area: 'Al-Bireh', status: 'accepted',
+  });
+  await request(app).post(`/admin/orders/${order._id}/cancel`).send({ reason: 'طلب الزبون بالهاتف' }).expect(200);
+  const [toCustomer] = await pushesTo('customer-phone');
+  const [toDriver] = await pushesTo('driver-phone');
+  assert.equal(toCustomer.notification.body, 'ألغت إدارة سويفورا طلبك «pizza slice and shoes». للاستفسار تواصل مع الدعم.');
+  assert.equal(toDriver.notification.body, 'ألغت إدارة سويفورا الطلب «pizza slice and shoes». لا حاجة لتوصيله.');
+});
+
+test('cancelling needs a reason, kept for the team and never sent to the apps', async () => {
+  const order = await Order.create({
+    customerId: customer._id, type: 'goods', description: 'خبز', phone: '0527123456',
+    area: 'Al-Bireh', status: 'pending',
+  });
+  for (const body of [{}, { reason: '  ' }, { reason: 'لا' }, { reason: 'x'.repeat(301) }]) {
+    const refused = await request(app).post(`/admin/orders/${order._id}/cancel`).send(body).expect(400);
+    assert.equal(refused.body.code, 'CANCEL_REASON_REQUIRED');
+  }
+  assert.equal((await Order.findById(order._id).lean()).status, 'pending');
+  assert.equal(await Notification.countDocuments({ orderId: order._id }), 0);
+
+  await request(app).post(`/admin/orders/${order._id}/cancel`)
+    .send({ reason: '  الزبون   طلب الإلغاء بالهاتف ' }).expect(200);
+  const details = await request(app).get(`/admin/orders/${order._id}`).expect(200);
+  assert.equal(details.body.order.status, 'cancelled');
+  assert.equal(details.body.order.cancelReason, 'الزبون طلب الإلغاء بالهاتف');
+  assert.ok(details.body.order.cancelledAt);
+
+  // What the apps read about the order carries neither the reason nor who.
+  const plain = await Order.findById(order._id).lean();
+  assert.equal(plain.cancelReason, undefined);
+  assert.equal(plain.cancelledByAdminId, undefined);
+  const stored = await Order.findById(order._id).select('+cancelReason +cancelledByAdminId').lean();
+  assert.ok(stored.cancelledByAdminId);
+});
+
+// Runs `meanwhile` after the cancel reads the order and before it writes.
+function raceNextOrderRead(meanwhile) {
+  const original = Order.findById;
+  Order.findById = function patched(...args) {
+    Order.findById = original;
+    const query = original.apply(this, args);
+    const exec = query.exec.bind(query);
+    query.exec = async (...rest) => {
+      const result = await exec(...rest);
+      await meanwhile();
+      return result;
+    };
+    return query;
+  };
+}
+
+test('an order the driver completes meanwhile is not cancelled', async () => {
+  const order = await Order.create({
+    customerId: customer._id, providerId: driver._id, type: 'goods', description: 'خبز',
+    phone: '0527123456', area: 'Al-Bireh', status: 'fulfilling',
+  });
+  const heldUntil = new Date(Date.now() + 60 * 60 * 1000);
+  await User.updateOne({ _id: driver._id }, { $set: { blockedUntil: heldUntil } });
+
+  raceNextOrderRead(() => Order.updateOne(
+    { _id: order._id },
+    { $set: { status: 'completed', completedAt: new Date() } },
+  ));
+  const res = await request(app).post(`/admin/orders/${order._id}/cancel`)
+    .send({ reason: 'طلب الزبون بالهاتف' }).expect(409);
+  assert.equal(res.body.code, 'ORDER_CHANGED');
+
+  const after = await Order.findById(order._id).select('+cancelReason').lean();
+  assert.equal(after.status, 'completed');
+  assert.equal(after.cancelledAt, null);
+  assert.equal(after.cancelReason, '');
+  // Nothing else happened either.
+  assert.equal(await Notification.countDocuments({ orderId: order._id }), 0);
+  assert.equal((await pushesTo('customer-phone', { ms: 300 })).length, 0);
+  assert.equal(
+    new Date((await User.findById(driver._id).lean()).blockedUntil).getTime(),
+    heldUntil.getTime(),
+  );
+});
+
+test('an order the customer accepts meanwhile is not cancelled behind the driver', async () => {
+  const order = await Order.create({
+    customerId: customer._id, type: 'goods', description: 'خبز', phone: '0527123456',
+    area: 'Al-Bireh', status: 'offered',
+  });
+  raceNextOrderRead(() => Order.updateOne(
+    { _id: order._id },
+    { $set: { status: 'accepted', providerId: driver._id, acceptedAt: new Date() } },
+  ));
+  const res = await request(app).post(`/admin/orders/${order._id}/cancel`)
+    .send({ reason: 'طلب الزبون بالهاتف' }).expect(409);
+  assert.equal(res.body.code, 'ORDER_CHANGED');
+  assert.equal((await Order.findById(order._id).lean()).status, 'accepted');
+  assert.equal(await Notification.countDocuments({ orderId: order._id }), 0);
 });

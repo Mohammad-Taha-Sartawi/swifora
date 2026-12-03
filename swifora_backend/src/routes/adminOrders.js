@@ -9,13 +9,19 @@ const Order = require('../models/Order');
 const Offer = require('../models/Offer');
 const RejectedOrder = require('../models/RejectedOrder');
 const User = require('../models/User');
+require('../models/Admin'); // who cancelled an order, in its details
 const lifecycle = require('../services/orderLifecycle');
 const { recordActivity } = require('../services/accountActivity');
 const { escapeRegex } = require('../services/accountSearch');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const { createUserNotification } = require('../services/mobileNotifications');
+const { executeTransaction } = require('../services/transaction');
 
 const router = express.Router();
+
+// A dashboard cancellation needs a short reason, kept for the team.
+const CANCEL_REASON_MIN = 3;
+const CANCEL_REASON_MAX = 300;
 
 function adminIdOf(req) {
   return req.session?.admin?.id || null;
@@ -87,8 +93,10 @@ router.get('/:id', async (req, res) => {
     }
 
     const order = await Order.findById(req.params.id)
+      .select('+cancelReason +cancelledByAdminId')
       .populate('customerId', 'fullName publicId accountVerified phoneNumbers area')
       .populate('providerId', 'fullName publicId accountVerified phoneNumbers area')
+      .populate('cancelledByAdminId', 'fullName')
       .lean();
 
     if (!order) {
@@ -133,53 +141,90 @@ router.post('/:id/cancel', async (req, res) => {
       });
     }
 
-    const cancelled = await Order.updateOne(
-      { _id: order._id },
-      {
-        $set: {
-          status: 'cancelled',
-          offerSuspendedUntil: null,
-          offerWindowExpiredAt: null,
-        },
-      },
-    );
-
-    const openOffers = await Offer.find({ orderId: order._id, status: 'pending' })
-      .select('_id providerId price')
-      .lean();
-    await Offer.updateMany(
-      { orderId: order._id, status: 'pending' },
-      { $set: { status: 'rejected' } },
-    );
-
-    if (cancelled.modifiedCount === 1) {
-      const at = new Date();
-      await recordActivity([
-        {
-          type: 'order_cancelled',
-          at,
-          by: 'admin',
-          adminId: adminIdOf(req),
-          orderId: order._id,
-          customerId: order.customerId,
-          providerId: order.providerId,
-          amount: order.providerId ? order.price : null,
-          commission: order.providerId ? order.platformCommission : null,
-        },
-        ...openOffers.map((offer) => ({
-          type: 'offer_cancelled',
-          at,
-          by: 'admin',
-          adminId: adminIdOf(req),
-          reason: 'order_cancelled',
-          orderId: order._id,
-          offerId: offer._id,
-          customerId: order.customerId,
-          providerId: offer.providerId,
-          amount: offer.price,
-        })),
-      ]);
+    const reason = typeof req.body?.reason === 'string'
+      ? req.body.reason.replace(/\s+/g, ' ').trim()
+      : '';
+    if (reason.length < CANCEL_REASON_MIN || reason.length > CANCEL_REASON_MAX) {
+      return res.status(400).json({
+        success: false,
+        code: 'CANCEL_REASON_REQUIRED',
+        message: `اكتب سبب الإلغاء (من ${CANCEL_REASON_MIN} إلى ${CANCEL_REASON_MAX} حرفاً).`,
+      });
     }
+
+    // Cancel only the order as it was just read: if a driver finished it,
+    // or the customer accepted an offer meanwhile, nothing is changed and
+    // nobody is told anything.
+    const at = new Date();
+    const adminId = adminIdOf(req);
+    const openOffers = await executeTransaction({
+      startSession: () => mongoose.startSession(),
+      work: async (session) => {
+        const cancelled = await Order.updateOne(
+          {
+            _id: order._id,
+            status: order.status,
+            providerId: order.providerId || null,
+          },
+          {
+            $set: {
+              status: 'cancelled',
+              offerSuspendedUntil: null,
+              offerWindowExpiredAt: null,
+              cancelledAt: at,
+              cancelledByAdminId: mongoose.isValidObjectId(adminId) ? adminId : null,
+              cancelReason: reason,
+            },
+          },
+          { session },
+        );
+        if (cancelled.modifiedCount !== 1) return null;
+        const offers = await Offer.find({ orderId: order._id, status: 'pending' })
+          .select('_id providerId price')
+          .session(session)
+          .lean();
+        await Offer.updateMany(
+          { orderId: order._id, status: 'pending' },
+          { $set: { status: 'rejected' } },
+          { session },
+        );
+        return offers;
+      },
+    });
+    if (!openOffers) {
+      return res.status(409).json({
+        success: false,
+        code: 'ORDER_CHANGED',
+        message: 'تغيّرت حالة الطلب للتو ولم يُلغَ. حدّث الصفحة وتأكد من حالته قبل المحاولة مرة ثانية.',
+      });
+    }
+
+    await recordActivity([
+      {
+        type: 'order_cancelled',
+        at,
+        by: 'admin',
+        adminId,
+        orderId: order._id,
+        customerId: order.customerId,
+        providerId: order.providerId,
+        amount: order.providerId ? order.price : null,
+        commission: order.providerId ? order.platformCommission : null,
+        meta: { cancelReason: reason },
+      },
+      ...openOffers.map((offer) => ({
+        type: 'offer_cancelled',
+        at,
+        by: 'admin',
+        adminId,
+        reason: 'order_cancelled',
+        orderId: order._id,
+        offerId: offer._id,
+        customerId: order.customerId,
+        providerId: offer.providerId,
+        amount: offer.price,
+      })),
+    ]);
 
     if (order.providerId) {
       await User.updateOne(
@@ -190,7 +235,8 @@ router.post('/:id/cancel', async (req, res) => {
 
     // Tell the customer and the assigned driver (in the app and by push).
     const io = req.app.get('io');
-    const what = order.description ? `«${String(order.description).slice(0, 80)}»` : '';
+    // " «description»", or nothing for an order without one.
+    const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
     const notices = [
       createUserNotification({
         io,
@@ -198,7 +244,7 @@ router.post('/:id/cancel', async (req, res) => {
         orderId: order._id,
         type: 'order_cancelled',
         title: 'تم إلغاء طلبك',
-        body: `ألغت إدارة سويفورا طلبك ${what}. للاستفسار تواصل مع الدعم.`.replace(/s+./, '.'),
+        body: `ألغت إدارة سويفورا طلبك${what}. للاستفسار تواصل مع الدعم.`,
       }),
     ];
     if (order.providerId) {
@@ -208,7 +254,7 @@ router.post('/:id/cancel', async (req, res) => {
         orderId: order._id,
         type: 'order_cancelled',
         title: 'تم إلغاء طلب',
-        body: `ألغت إدارة سويفورا الطلب ${what}. لا حاجة لتوصيله.`.replace(/s+./, '.'),
+        body: `ألغت إدارة سويفورا الطلب${what}. لا حاجة لتوصيله.`,
       }));
     }
     await Promise.allSettled(notices);
