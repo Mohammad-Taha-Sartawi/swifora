@@ -946,6 +946,15 @@ class AppLocalization {
       'en':
           'Choose the stars, add a comment if you like, then send the rating.',
     },
+    'directions': {'ar': 'الاتجاهات', 'en': 'Directions'},
+    'directions_choose_app': {
+      'ar': 'افتح الطريق إلى مكان التسليم في:',
+      'en': 'Open the way to the delivery place in:',
+    },
+    'directions_failed': {
+      'ar': 'تعذّر فتح تطبيق الخرائط.',
+      'en': "Couldn't open the maps app.",
+    },
     'rate_driver': {'ar': 'تقييم السائق', 'en': 'Rate the driver'},
     'order_again': {'ar': 'اطلب مرة ثانية', 'en': 'Order again'},
     'order_again_note': {
