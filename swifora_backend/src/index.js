@@ -45,6 +45,7 @@ const authRoutes = require('./routes/auth');
 const orderRoutes = require('./routes/orders');
 const providerRoutes = require('./routes/provider');
 const offerRoutes = require('./routes/offers');
+const orderChatRoutes = require('./routes/orderChat');
 const notificationRoutes = require('./routes/notifications');
 const reportRoutes = require('./routes/reports');
 const chatRoutes = require('./routes/chat');
@@ -652,6 +653,7 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/order-chat', orderChatRoutes);
 app.use('/api/provider', providerRoutes);
 app.use('/api/offers', offerRoutes);
 app.use('/api/notifications', notificationRoutes);

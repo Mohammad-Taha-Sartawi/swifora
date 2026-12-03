@@ -12,6 +12,7 @@ const User = require('../models/User');
 require('../models/Admin'); // who cancelled an order, in its details
 const lifecycle = require('../services/orderLifecycle');
 const { returnsOfOrder } = require('../services/deliveryReturns');
+const orderChat = require('../services/orderChat');
 const { recordActivity } = require('../services/accountActivity');
 const { escapeRegex } = require('../services/accountSearch');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
@@ -119,10 +120,23 @@ router.get('/:id', async (req, res) => {
 
     // Times a driver said they could not deliver it, with the customer's answer.
     const deliveryReturns = await returnsOfOrder(order._id);
-    res.json({ order, offers, rejections, deliveryReturns });
+    // The customer's chat with the order's drivers (kept a year).
+    const chat = await orderChat.chatOfOrder(order._id);
+    res.json({ order, offers, rejections, deliveryReturns, chat });
   } catch (err) {
     sendInternalServerError(res);
   }
+});
+
+// A picture from the order's chat, shown in the order's details.
+// (Failures go to the app's error handler, which answers without details.)
+router.get('/:id/chat-images/:imageId', (req, res, next) => {
+  orderChat.adminImage(req.params.id, req.params.imageId)
+    .then((image) => {
+      if (!image) return res.status(404).json({ error: 'الصورة غير موجودة' });
+      return orderChat.sendImage(res, image);
+    })
+    .catch(next);
 });
 
 router.post('/:id/cancel', async (req, res) => {

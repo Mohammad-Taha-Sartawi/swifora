@@ -1,0 +1,86 @@
+// The chat between a customer and the driver of their order
+// (services/orderChat.js), under /api/order-chat.
+const express = require('express');
+const multer = require('multer');
+const auth = require('../middleware/auth');
+const requireRole = require('../middleware/requireRole');
+const { sendInternalServerError } = require('../security/errorResponse');
+const { orderChatSendLimiter, orderChatSendIpLimiter } = require('../security/actionRateLimit');
+const orderChat = require('../services/orderChat');
+
+const router = express.Router();
+
+// One picture per message, kept in memory until it is checked and stored.
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: orderChat.MAX_IMAGE_BYTES, files: 1, fields: 4 },
+}).single('image');
+
+function sendChatError(res, err) {
+  if (err instanceof orderChat.OrderChatError) {
+    return res.status(err.status).json({ code: err.code, message: err.message });
+  }
+  return sendInternalServerError(res);
+}
+
+router.use(auth, requireRole('customer', 'provider'));
+
+const roleOf = (req) => (req.userRole === 'provider' ? 'provider' : 'customer');
+
+// Conversations of the user's orders: { [orderId]: { total, unread } }.
+router.get('/summary', async (req, res) => {
+  try {
+    res.json(await orderChat.chatSummary({ userId: req.userId, role: roleOf(req) }));
+  } catch (err) {
+    sendChatError(res, err);
+  }
+});
+
+router.get('/:orderId', async (req, res) => {
+  try {
+    res.json(await orderChat.listMessages({ orderId: req.params.orderId, userId: req.userId, role: roleOf(req) }));
+  } catch (err) {
+    sendChatError(res, err);
+  }
+});
+
+// A message: `text` and/or one picture (`image`, multipart).
+router.post('/:orderId/messages', orderChatSendLimiter, orderChatSendIpLimiter, (req, res) => {
+  upload(req, res, async (uploadError) => {
+    if (uploadError) {
+      if (uploadError.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({ code: 'IMAGE_TOO_LARGE', message: 'الصورة كبيرة: الحد 3 ميغابايت.' });
+      }
+      return res.status(400).json({ code: 'IMAGE_INVALID', message: 'تعذر قراءة الصورة. حاول مرة أخرى.' });
+    }
+    try {
+      const message = await orderChat.sendMessage({
+        io: req.app.get('io'),
+        orderId: req.params.orderId,
+        userId: req.userId,
+        role: roleOf(req),
+        text: req.body?.text,
+        image: req.file ? { buffer: req.file.buffer } : null,
+      });
+      return res.status(201).json(message);
+    } catch (err) {
+      return sendChatError(res, err);
+    }
+  });
+});
+
+router.get('/:orderId/images/:imageId', async (req, res) => {
+  try {
+    const image = await orderChat.imageFor({
+      orderId: req.params.orderId,
+      imageId: req.params.imageId,
+      userId: req.userId,
+      role: roleOf(req),
+    });
+    orderChat.sendImage(res, image);
+  } catch (err) {
+    sendChatError(res, err);
+  }
+});
+
+module.exports = router;

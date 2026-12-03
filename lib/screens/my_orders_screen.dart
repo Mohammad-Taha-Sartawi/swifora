@@ -21,6 +21,8 @@ import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/star_rating_dialog.dart';
 import '../bloc/app/app_bloc.dart';
 import '../services/list_screen_navigation.dart';
+import '../services/order_chat_service.dart';
+import 'order_chat_screen.dart';
 
 class MyOrdersScreen extends StatefulWidget {
   final String token;
@@ -73,6 +75,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
       SocketService.instance.onDeliveryConfirmationResult,
       SocketService.instance.onOfferCancelled,
       SocketService.instance.onOfferWithdrawn,
+      SocketService.instance.onOrderChatMessage,
     ]) {
       _socketSubs.add(
         stream.listen((_) {
@@ -90,6 +93,54 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
       subscription.cancel();
     }
     super.dispose();
+  }
+
+  // The chat with the driver (screens/order_chat_screen.dart), with how
+  // many of their messages are unread.
+  Map<String, ({int total, int unread})> _chatSummary = const {};
+
+  Future<void> _loadChatSummary() async {
+    try {
+      final summary = await OrderChatService(widget.token).summary();
+      if (mounted) setState(() => _chatSummary = summary);
+    } catch (_) {}
+  }
+
+  Future<void> _openChat(String orderId) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OrderChatScreen(token: widget.token, orderId: orderId),
+      ),
+    );
+    await _loadChatSummary();
+  }
+
+  Widget _buildChatButton(BuildContext context, Map<String, dynamic> o) {
+    final id = o['_id']?.toString() ?? '';
+    final chat = _chatSummary[id];
+    final active = o['status'] == 'accepted' || o['status'] == 'fulfilling';
+    // After the order closes the chat can still be read, if there was one.
+    if (!active && (chat == null || chat.total == 0)) {
+      return const SizedBox.shrink();
+    }
+    final unread = chat?.unread ?? 0;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          key: Key('orderChat:$id'),
+          onPressed: () => _openChat(id),
+          icon: Badge(
+            isLabelVisible: unread > 0,
+            label: Text('$unread'),
+            child: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+          ),
+          label: Text(AppLocalization.get(context, 'chat_with_driver')),
+        ),
+      ),
+    );
   }
 
   Future<void> _loadOrders() async {
@@ -110,6 +161,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
         _loadFailed = false;
         _loading = false;
       });
+      if (filtered.any((o) => o['status'] != 'pending')) _loadChatSummary();
     } catch (e) {
       if (!mounted) return;
       // Keep any list already on screen; with nothing to show, render the
@@ -685,6 +737,8 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                 if (o['deliveryReturnQuestion'] is Map &&
                                     !widget.readOnlyReport)
                                   _buildDeliveryReturnQuestion(context, o),
+                                if (!widget.readOnlyReport)
+                                  _buildChatButton(context, o),
                                 if ((o['status'] == 'accepted' ||
                                         o['status'] == 'fulfilling') &&
                                     !widget.readOnlyReport)

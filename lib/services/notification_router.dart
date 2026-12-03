@@ -8,6 +8,7 @@ import '../screens/order_detail_screen.dart';
 import '../screens/order_offers_screen.dart';
 import '../screens/rejected_orders_screen.dart';
 import '../screens/support_chat_screen.dart';
+import '../screens/order_chat_screen.dart';
 
 /// Screen to open for a notification, shared by the in-app notifications
 /// list and push-notification taps so both behave the same.
@@ -53,6 +54,9 @@ abstract final class NotificationRouter {
         statuses: const {'pending', 'offered', 'expired'},
         titleKey: 'offers_title',
       );
+    }
+    if (type == 'order_chat') {
+      return OrderChatScreen(token: token, orderId: orderId);
     }
     if (type == 'offer_not_selected') {
       return RejectedOrdersScreen(token: token);
