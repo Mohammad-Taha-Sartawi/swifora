@@ -940,6 +940,15 @@ class AppLocalization {
       'ar': 'اختر عدد النجوم المناسب، وسيتم إرسال التقييم فور اختيارك.',
       'en': 'Choose a star rating; it will be sent as soon as you select it.',
     },
+    'directions': {'ar': 'الاتجاهات', 'en': 'Directions'},
+    'directions_choose_app': {
+      'ar': 'افتح الطريق إلى مكان التسليم في:',
+      'en': 'Open the way to the delivery place in:',
+    },
+    'directions_failed': {
+      'ar': 'تعذّر فتح تطبيق الخرائط.',
+      'en': "Couldn't open the maps app.",
+    },
     'rate_driver': {'ar': 'تقييم السائق', 'en': 'Rate the driver'},
     'your_rating': {'ar': 'تقييمك: %d من 5', 'en': 'Your rating: %d of 5'},
     'rating_comment_hint': {

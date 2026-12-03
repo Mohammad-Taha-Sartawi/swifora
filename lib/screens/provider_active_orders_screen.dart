@@ -26,6 +26,7 @@ import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/verified_badge.dart';
 import '../services/order_chat_service.dart';
 import 'order_chat_screen.dart';
+import '../widgets/ui/directions_button.dart';
 
 class ProviderActiveOrdersScreen extends StatefulWidget {
   final String token;
@@ -654,6 +655,11 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                       ),
                                   ],
                                   _buildChatButton(context, o),
+                                  // The way to the delivery place, while the
+                                  // order is the driver's to deliver.
+                                  if (o['status'] == 'accepted' ||
+                                      o['status'] == 'fulfilling')
+                                    DirectionsButton(order: o),
                                   // Before the start the order can be given
                                   // back; after it, a problem reported. Not
                                   // once the customer is asked to confirm.
