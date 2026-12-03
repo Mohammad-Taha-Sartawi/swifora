@@ -56,6 +56,16 @@ class MockApi {
   /// When true, taking back answers "the delivery already started" (409).
   bool revokeConflict = false;
 
+  /// Orders the customer cancelled, with the body sent:
+  /// `/api/offers/<id>/cancel` → `{orderId, ...body}`.
+  final List<Map<String, dynamic>> cancelledOrders = [];
+
+  /// When true, cancelling answers "the delivery already started" (409).
+  bool cancelConflict = false;
+
+  /// Offers on each order, `GET /api/offers/order/<id>`.
+  Map<String, List<Map<String, dynamic>>> offersByOrder = {};
+
   /// Broadcast pop-ups confirmed by the user (`/api/notifications/<id>/ack`).
   final List<String> acknowledgedNotifications = [];
 
@@ -101,6 +111,9 @@ class MockApi {
     withdrawConflict = false;
     revokedAcceptances.clear();
     revokeConflict = false;
+    cancelledOrders.clear();
+    cancelConflict = false;
+    offersByOrder = {};
     acknowledgedNotifications.clear();
     contactCalls.clear();
     contactDelay = Duration.zero;
@@ -207,6 +220,36 @@ class _MockApiAdapter implements HttpClientAdapter {
           _api.revokedAcceptances.add(orderId);
           for (final order in _api.customerOrders) {
             if (order['_id'] == orderId) order['status'] = 'pending';
+          }
+          data = {'success': true};
+        }
+      case final p when p.startsWith('/api/offers/order/') && method == 'GET':
+        data = _api.offersByOrder[p.split('/')[4]] ?? const [];
+      case final p
+          when p.startsWith('/api/orders/') &&
+              p.split('/').length == 4 &&
+              method == 'GET':
+        final orderId = p.split('/')[3];
+        data = _api.customerOrders.firstWhere(
+          (o) => o['_id'] == orderId,
+          orElse: () => {'_id': orderId, 'status': 'pending'},
+        );
+      case final p when p.startsWith('/api/offers/') && p.endsWith('/cancel'):
+        final orderId = p.split('/')[3];
+        if (_api.cancelConflict) {
+          status = 409;
+          data = {
+            'conflict': true,
+            'code': 'DELIVERY_STARTED',
+            'message': 'The driver has already started the delivery.',
+          };
+        } else {
+          _api.cancelledOrders.add({'orderId': orderId, ...?decoded});
+          for (final order in _api.customerOrders) {
+            if (order['_id'] == orderId) order['status'] = 'cancelled';
+          }
+          for (final offer in _api.offersByOrder[orderId] ?? const []) {
+            if (offer['status'] == 'pending') offer['status'] = 'rejected';
           }
           data = {'success': true};
         }

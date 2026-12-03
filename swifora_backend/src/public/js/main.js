@@ -4618,7 +4618,7 @@ async function openOrderDetails(orderId) {
       <div class="row"><span class="label">تاريخ الإنجاز</span><span class="value">${escapeHtml(adminOrderDate(order.completedAt))}</span></div>
       ${order.cancelledAt ? `
       <div class="row"><span class="label">تاريخ الإلغاء</span><span class="value">${escapeHtml(adminOrderDate(order.cancelledAt))}</span></div>
-      <div class="row"><span class="label">ألغاه</span><span class="value">${escapeHtml(order.cancelledByAdminId?.fullName || 'الإدارة')}</span></div>
+      <div class="row"><span class="label">ألغاه</span><span class="value">${escapeHtml(order.cancelledBy === 'customer' ? 'الزبون' : (order.cancelledByAdminId?.fullName || 'الإدارة'))}</span></div>
       <div class="row"><span class="label">سبب الإلغاء</span><span class="value">${escapeHtml(order.cancelReason || 'غير مسجل')}</span></div>` : ''}
     `;
 

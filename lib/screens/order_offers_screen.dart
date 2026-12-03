@@ -13,6 +13,7 @@ import '../services/theme_service.dart';
 import '../models/offer_model.dart';
 import '../bloc/app/app_bloc.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
+import '../widgets/ui/cancel_order_reason_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
@@ -328,35 +329,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                 ),
                                 const SizedBox(height: 10),
                               ],
-                              SizedBox(
-                                width: double.infinity,
-                                child: OutlinedButton.icon(
-                                  onPressed: _confirmCancel,
-                                  icon: const Icon(Icons.cancel_outlined),
-                                  label: Text(
-                                    AppLocalization.get(
-                                      context,
-                                      'cancel_order',
-                                    ),
-                                  ),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: Theme.of(
-                                      context,
-                                    ).colorScheme.error,
-                                    side: BorderSide(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.error,
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 14,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                ),
-                              ),
+                              _cancelOrderButton(context),
                             ],
                           ),
                         ),
@@ -763,6 +736,22 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                             ),
                           ),
                         ),
+                        // The customer may cancel while offers are open, and
+                        // after accepting one until the driver starts.
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            Responsive.paddingHorizontal(context),
+                            8,
+                            Responsive.paddingHorizontal(context),
+                            Responsive.paddingVertical(context),
+                          ),
+                          child: _cancelOrderButton(
+                            context,
+                            driverAssigned: state.offers.any(
+                              (offer) => offer.status == 'accepted',
+                            ),
+                          ),
+                        ),
                       ],
                     );
                   }
@@ -832,23 +821,49 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
     return '${phone.substring(0, phone.length - 3)}***';
   }
 
-  Future<void> _confirmCancel() async {
-    final confirmed = await showAppConfirmDialog(
+  Widget _cancelOrderButton(
+    BuildContext context, {
+    bool driverAssigned = false,
+  }) {
+    final error = Theme.of(context).colorScheme.error;
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        key: const Key('offersCancelOrder'),
+        onPressed: _cancelRequested
+            ? null
+            : () => _confirmCancel(driverAssigned: driverAssigned),
+        icon: const Icon(Icons.cancel_outlined),
+        label: Text(AppLocalization.get(context, 'cancel_order')),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: error,
+          side: BorderSide(color: error),
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmCancel({bool driverAssigned = false}) async {
+    final reason = await showCancelOrderReasonDialog(
       context,
-      title: AppLocalization.get(context, 'cancel_order'),
-      message: AppLocalization.get(context, 'cancel_order_confirm'),
-      confirmLabel: AppLocalization.get(context, 'confirm'),
-      cancelLabel: AppLocalization.get(context, 'cancel'),
-      destructive: true,
+      driverAssigned: driverAssigned,
     );
 
-    if (!confirmed || !mounted) {
+    if (reason == null || !mounted || _cancelRequested) {
       return;
     }
 
     setState(() => _cancelRequested = true);
     context.read<OfferBloc>().add(
-      CancelOrderEvent(token: widget.token, orderId: widget.orderId),
+      CancelOrderEvent(
+        token: widget.token,
+        orderId: widget.orderId,
+        reason: reason,
+      ),
     );
   }
 

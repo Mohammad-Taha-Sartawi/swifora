@@ -26,6 +26,11 @@ class ResendOrderEvent extends OfferEvent {
 }
 class CancelOrderEvent extends OfferEvent {
   final String token, orderId;
-  const CancelOrderEvent({required this.token, required this.orderId});
-  @override List<Object?> get props => [token, orderId];
+  final String? reason;
+  const CancelOrderEvent({
+    required this.token,
+    required this.orderId,
+    this.reason,
+  });
+  @override List<Object?> get props => [token, orderId, reason];
 }

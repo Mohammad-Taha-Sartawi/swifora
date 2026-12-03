@@ -172,6 +172,7 @@ router.post('/:id/cancel', async (req, res) => {
               offerSuspendedUntil: null,
               offerWindowExpiredAt: null,
               cancelledAt: at,
+              cancelledBy: 'admin',
               cancelledByAdminId: mongoose.isValidObjectId(adminId) ? adminId : null,
               cancelReason: reason,
             },

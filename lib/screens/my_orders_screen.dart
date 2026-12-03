@@ -13,6 +13,7 @@ import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
+import '../widgets/ui/cancel_order_reason_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
@@ -238,25 +239,24 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
     }
   }
 
-  Future<void> _cancelOrder(String orderId) async {
-    final confirmed = await showAppConfirmDialog(
+  Future<void> _cancelOrder(
+    String orderId, {
+    bool driverAssigned = false,
+  }) async {
+    final reason = await showCancelOrderReasonDialog(
       context,
-      title: AppLocalization.get(context, 'cancel_order'),
-      message: AppLocalization.get(context, 'cancel_order_confirm'),
-      confirmLabel: AppLocalization.get(context, 'confirm'),
-      cancelLabel: AppLocalization.get(context, 'cancel'),
-      destructive: true,
+      driverAssigned: driverAssigned,
     );
 
-    if (!confirmed || !mounted) {
+    if (reason == null || !mounted) {
       return;
     }
-    await runBusyAction('cancel:$orderId', () => _sendCancel(orderId));
+    await runBusyAction('cancel:$orderId', () => _sendCancel(orderId, reason));
   }
 
-  Future<void> _sendCancel(String orderId) async {
+  Future<void> _sendCancel(String orderId, String reason) async {
     try {
-      await _offerService.cancelOrder(widget.token, orderId);
+      await _offerService.cancelOrder(widget.token, orderId, reason: reason);
       await _loadOrders();
 
       if (!mounted) {
@@ -628,6 +628,45 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                           AppLocalization.get(
                                             context,
                                             'revoke_acceptance',
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                // ...or cancel the order altogether: the
+                                // driver is told and nobody else gets it.
+                                if (o['status'] == 'accepted' &&
+                                    !widget.readOnlyReport)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
+                                      10,
+                                    ),
+                                    child: SizedBox(
+                                      width: double.infinity,
+                                      child: OutlinedButton.icon(
+                                        key: Key('cancelOrder:${o['_id']}'),
+                                        onPressed:
+                                            isActionBusy('cancel:${o['_id']}')
+                                            ? null
+                                            : () => _cancelOrder(
+                                                o['_id']?.toString() ?? '',
+                                                driverAssigned: true,
+                                              ),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: scheme.error,
+                                          side: BorderSide(color: scheme.error),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.cancel_outlined,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          AppLocalization.get(
+                                            context,
+                                            'cancel_order',
                                           ),
                                         ),
                                       ),
@@ -1026,7 +1065,10 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                             ),
                                           ),
                                   ),
-                                if (o['status'] == 'pending' &&
+                                // Open orders can be cancelled while offers
+                                // are coming in, not only before the first.
+                                if ((o['status'] == 'pending' ||
+                                        o['status'] == 'offered') &&
                                     !widget.readOnlyReport)
                                   Padding(
                                     padding: const EdgeInsets.fromLTRB(
@@ -1037,7 +1079,8 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                     ),
                                     child: Column(
                                       children: [
-                                        if (widget.titleKey == 'offers_title' &&
+                                        if (o['status'] == 'pending' &&
+                                            widget.titleKey == 'offers_title' &&
                                             o['offerWindowExpiredAt'] !=
                                                 null) ...[
                                           SizedBox(
@@ -1077,6 +1120,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                         SizedBox(
                                           width: double.infinity,
                                           child: OutlinedButton.icon(
+                                            key: Key('cancelOrder:${o['_id']}'),
                                             onPressed:
                                                 isActionBusy(
                                                   'cancel:${o['_id']}',

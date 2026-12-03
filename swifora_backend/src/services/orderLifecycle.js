@@ -877,7 +877,7 @@ async function revokeAcceptanceTransaction({ orderId, customerId }) {
 }
 
 /** The movements for an order sent out again or cancelled, and its open offers. */
-function closedOrderLog(type, order, offers, { by, adminId, reason }) {
+function closedOrderLog(type, order, offers, { by, adminId, reason, meta }) {
   const at = new Date();
   return [
     {
@@ -890,6 +890,7 @@ function closedOrderLog(type, order, offers, { by, adminId, reason }) {
       providerId: order.providerId,
       amount: order.providerId ? order.price : null,
       commission: order.providerId ? order.platformCommission : null,
+      ...(meta ? { meta } : {}),
     },
     ...offers.map((offer) => ({
       type: 'offer_cancelled',
@@ -963,22 +964,66 @@ async function resetOrderInSession({ orderId, customerId, session }) {
   return updated;
 }
 
-async function cancelOrder({ orderId, customerId }) {
+// Why a customer cancels (picked in the app). Kept for the team; an older
+// app sends none.
+const CUSTOMER_CANCEL_REASONS = Object.freeze({
+  changed_mind: 'غيّر الزبون رأيه',
+  found_alternative: 'وجد الزبون طريقة أخرى للتوصيل',
+  driver_late: 'تأخّر السائق',
+  other: 'سبب آخر',
+});
+// The customer may cancel until the driver starts the delivery (terms,
+// clause 5): while offers come in, and after accepting one.
+const CUSTOMER_CANCELLABLE_STATUSES = Object.freeze([...ACCEPTABLE_ORDER_STATUSES, 'accepted']);
+
+/**
+ * The customer cancels. Returns the cancelled order, the driver it had been
+ * given to (null before an offer was accepted) and the drivers whose open
+ * offers closed with it, so they can be told.
+ */
+async function cancelOrder({ orderId, customerId, reason = '' }) {
+  const reasonText = CUSTOMER_CANCEL_REASONS[reason] || '';
   let offers = [];
+  let assignedProviderId = null;
   const updated = await inTransaction(async (session) => {
     offers = await pendingOffersOf(orderId, session);
-    return cancelOrderInSession({ orderId, customerId, session });
+    const order = await cancelOrderInSession({ orderId, customerId, reasonText, session });
+    assignedProviderId = order.providerId || null;
+    // A driver whose offer was accepted is free for other orders again.
+    if (assignedProviderId) await refreshProviderHold(assignedProviderId, session);
+    return order;
   });
   await recordActivity(closedOrderLog('order_cancelled', updated, offers, {
     by: 'customer',
     reason: 'order_cancelled',
+    meta: reasonText ? { cancelReason: reasonText } : undefined,
   }));
-  return updated;
+  return { order: updated, assignedProviderId, closedOffers: offers };
 }
 
-async function cancelOrderInSession({ orderId, customerId, session }) {
-  const updated = await Order.findOneAndUpdate({ _id: orderId, customerId, status: { $in: ACCEPTABLE_ORDER_STATUSES } }, { $set: { status: 'cancelled' } }, { new: true, session }).lean();
-  if (!updated) throw new LifecycleConflict('ORDER_NOT_AVAILABLE', orderId);
+async function cancelOrderInSession({ orderId, customerId, reasonText = '', session }) {
+  const updated = await Order.findOneAndUpdate(
+    { _id: orderId, customerId, status: { $in: CUSTOMER_CANCELLABLE_STATUSES } },
+    {
+      $set: {
+        status: 'cancelled',
+        cancelledAt: new Date(),
+        cancelledBy: 'customer',
+        cancelReason: reasonText,
+      },
+    },
+    { new: true, session },
+  ).lean();
+  if (!updated) {
+    const current = await Order.findOne({ _id: orderId, customerId })
+      .select('status')
+      .session(session)
+      .lean();
+    if (current && ['fulfilling', 'completed'].includes(current.status)) {
+      throw new LifecycleConflict('DELIVERY_STARTED', orderId);
+    }
+    throw new LifecycleConflict('ORDER_NOT_AVAILABLE', orderId);
+  }
   await Offer.updateMany(
     { orderId, status: 'pending' },
     {
@@ -1170,6 +1215,8 @@ module.exports = {
   finalizeExpiredOrders,
   resetOrder,
   cancelOrder,
+  CUSTOMER_CANCEL_REASONS,
+  CUSTOMER_CANCELLABLE_STATUSES,
   transitionOrder,
   requestDeliveryConfirmation,
   confirmDelivery,
