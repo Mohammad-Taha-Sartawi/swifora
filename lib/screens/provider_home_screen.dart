@@ -1180,194 +1180,202 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                     events: _adEvents,
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  IgnorePointer(
-                    key: const Key('providerUnavailableDisabledArea'),
-                    ignoring: !s.isAvailable,
-                    child: AnimatedOpacity(
-                      opacity: s.isAvailable ? 1 : 0.38,
-                      duration: const Duration(milliseconds: 180),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // A payment is due or the service is frozen:
-                          // always shown, whatever the commission-card
-                          // setting is.
-                          if (s.commissionBilling.needsAttention) ...[
-                            CommissionBillingBanner(
-                              billing: s.commissionBilling,
-                              dueAmount: s.totalCommissionDue,
-                              onPay: () => _openCommissionPayment(s),
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                          ],
-                          if (pendingWorkCount > 0) ...[
-                            _buildPendingWorkBanner(context, pendingWorkCount),
-                            const SizedBox(height: AppSpacing.md),
-                          ],
-                          SwiforaSectionTitle(
-                            title: AppLocalization.get(
-                              context,
-                              'driver_orders_section',
-                            ),
+                  // While reception is paused (by the driver or by a
+                  // commission freeze) only new-order work is faded and
+                  // disabled. The delivery under way, paying the
+                  // commission, invoices, earnings and settings stay usable.
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // A payment is due or the service is frozen:
+                      // always shown, whatever the commission-card
+                      // setting is.
+                      if (s.commissionBilling.needsAttention) ...[
+                        CommissionBillingBanner(
+                          billing: s.commissionBilling,
+                          dueAmount: s.totalCommissionDue,
+                          onPay: () => _openCommissionPayment(s),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      if (pendingWorkCount > 0) ...[
+                        _pausedWhenUnavailable(
+                          s,
+                          key: const Key('pausedPendingWorkBanner'),
+                          child: _buildPendingWorkBanner(
+                            context,
+                            pendingWorkCount,
                           ),
-                          if (refreshFailed)
-                            Padding(
-                              padding: const EdgeInsetsDirectional.only(
-                                bottom: AppSpacing.sm,
-                              ),
-                              child: Text(
-                                AppLocalization.get(
-                                  context,
-                                  'stale_figures_note',
-                                ),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.error,
-                                ),
-                              ),
-                            ),
-                          // Only what is under way: each card only while it
-                          // has something in it, none when all are empty.
-                          if (pendingWorkCount > 0)
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: _withGaps([
-                                if (s.pendingOrdersCount > 0)
-                                  _buildStatCard(
-                                    context,
-                                    key: const Key('statPendingOrders'),
-                                    count: s.pendingOrdersCount,
-                                    label: AppLocalization.get(
-                                      context,
-                                      'stat_new_requests',
-                                    ),
-                                    semanticTitle: AppLocalization.get(
-                                      context,
-                                      'pending_orders_btn',
-                                    ),
-                                    tone: AppTone.primary,
-                                    onTap: _openPendingOrders,
-                                  ),
-                                if (s.offeredOrdersCount > 0)
-                                  _buildStatCard(
-                                    context,
-                                    key: const Key('statOfferedOrders'),
-                                    count: s.offeredOrdersCount,
-                                    label: AppLocalization.get(
-                                      context,
-                                      'stat_my_offers',
-                                    ),
-                                    semanticTitle: AppLocalization.get(
-                                      context,
-                                      'offered_orders_btn',
-                                    ),
-                                    tone: AppTone.warning,
-                                    onTap: _openOfferedOrders,
-                                  ),
-                                if (s.activeOrdersCount > 0)
-                                  _buildStatCard(
-                                    context,
-                                    key: const Key('statActiveOrders'),
-                                    count: s.activeOrdersCount,
-                                    label: AppLocalization.get(
-                                      context,
-                                      'stat_active_delivery',
-                                    ),
-                                    semanticTitle: AppLocalization.get(
-                                      context,
-                                      'active_orders_btn',
-                                    ),
-                                    tone: AppTone.success,
-                                    onTap: _openActiveOrders,
-                                  ),
-                              ]),
-                            ),
-                          if (s.activeOrdersCount > 0) ...[
-                            const SizedBox(height: AppSpacing.md),
-                            _buildActiveDeliveryCard(context),
-                          ],
-                          const SizedBox(height: AppSpacing.md),
-                          SwiforaActionRow(
-                            tapKey: const Key('ordersReportRow'),
-                            icon: Icons.assignment_outlined,
-                            tone: AppTone.neutral,
-                            title: AppLocalization.get(
-                              context,
-                              'rejected_orders_btn',
-                            ),
-                            count: s.ordersReportCount,
-                            onTap: _openOrdersReport,
-                          ),
-                          const SizedBox(height: AppSpacing.lg),
-                          KeyedSubtree(
-                            key: _financeKey,
-                            child: SwiforaSectionTitle(
-                              title: AppLocalization.get(
-                                context,
-                                'financial_summary_section',
-                              ),
-                            ),
-                          ),
-                          _buildEarnings(context, s),
-                          const SizedBox(height: AppSpacing.md),
-                          // Shown or hidden from the dashboard (Settings).
-                          if (s.showCommissionCard) ...[
-                            _buildCommissionCard(context, s),
-                            const SizedBox(height: AppSpacing.md),
-                          ],
-                          const SizedBox(height: AppSpacing.sm),
-                          SwiforaSectionTitle(
-                            title: AppLocalization.get(
-                              context,
-                              'work_settings_section',
-                            ),
-                          ),
-                          GovernorateScopeCard(
-                            key: ValueKey(
-                              '${_user.area}-${_user.governorate}-$_governorateLevel',
-                            ),
-                            token: widget.token,
-                            initialEnabled: _governorateLevel,
-                            isProvider: true,
-                            governorateName: _user.governorate.trim().isNotEmpty
-                                ? _user.governorate
-                                : _user.area,
-                            onChanged: (enabled) {
-                              setState(() => _governorateLevel = enabled);
-                              // The server joins the governorate socket room only
-                              // when the setting is enabled; reconnect to apply it.
-                              SocketService.instance.connect(
-                                token: widget.token,
-                                area: ApiConfig.detectedArea,
-                              );
-                              context.read<ProviderBloc>().add(
-                                LoadPendingOrders(token: widget.token),
-                              );
-                              context.read<ProviderBloc>().add(
-                                LoadProviderStats(token: widget.token),
-                              );
-                            },
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          CrossGovernorateCard(
-                            token: widget.token,
-                            initialEnabled: _crossGovOptIn,
-                            governorateName: LocationCatalog.localize(
-                              context,
-                              _user.governorate.trim().isNotEmpty
-                                  ? _user.governorate
-                                  : _user.area,
-                            ),
-                            onChanged: (enabled) {
-                              setState(() => _crossGovOptIn = enabled);
-                              // Say where the driver is right away.
-                              if (enabled) {
-                                LocationService.syncToBackend(widget.token);
-                              }
-                            },
-                          ),
-                        ],
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      SwiforaSectionTitle(
+                        title: AppLocalization.get(
+                          context,
+                          'driver_orders_section',
+                        ),
                       ),
-                    ),
+                      if (refreshFailed)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            bottom: AppSpacing.sm,
+                          ),
+                          child: Text(
+                            AppLocalization.get(context, 'stale_figures_note'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.error,
+                            ),
+                          ),
+                        ),
+                      // Only what is under way: each card only while it
+                      // has something in it, none when all are empty.
+                      if (pendingWorkCount > 0)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: _withGaps([
+                            if (s.pendingOrdersCount > 0)
+                              _pausedWhenUnavailable(
+                                s,
+                                key: const Key('pausedPendingOrders'),
+                                child: _buildStatCard(
+                                  context,
+                                  key: const Key('statPendingOrders'),
+                                  count: s.pendingOrdersCount,
+                                  label: AppLocalization.get(
+                                    context,
+                                    'stat_new_requests',
+                                  ),
+                                  semanticTitle: AppLocalization.get(
+                                    context,
+                                    'pending_orders_btn',
+                                  ),
+                                  tone: AppTone.primary,
+                                  onTap: _openPendingOrders,
+                                ),
+                              ),
+                            if (s.offeredOrdersCount > 0)
+                              _pausedWhenUnavailable(
+                                s,
+                                key: const Key('pausedOfferedOrders'),
+                                child: _buildStatCard(
+                                  context,
+                                  key: const Key('statOfferedOrders'),
+                                  count: s.offeredOrdersCount,
+                                  label: AppLocalization.get(
+                                    context,
+                                    'stat_my_offers',
+                                  ),
+                                  semanticTitle: AppLocalization.get(
+                                    context,
+                                    'offered_orders_btn',
+                                  ),
+                                  tone: AppTone.warning,
+                                  onTap: _openOfferedOrders,
+                                ),
+                              ),
+                            if (s.activeOrdersCount > 0)
+                              _buildStatCard(
+                                context,
+                                key: const Key('statActiveOrders'),
+                                count: s.activeOrdersCount,
+                                label: AppLocalization.get(
+                                  context,
+                                  'stat_active_delivery',
+                                ),
+                                semanticTitle: AppLocalization.get(
+                                  context,
+                                  'active_orders_btn',
+                                ),
+                                tone: AppTone.success,
+                                onTap: _openActiveOrders,
+                              ),
+                          ]),
+                        ),
+                      if (s.activeOrdersCount > 0) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _buildActiveDeliveryCard(context),
+                      ],
+                      const SizedBox(height: AppSpacing.md),
+                      SwiforaActionRow(
+                        tapKey: const Key('ordersReportRow'),
+                        icon: Icons.assignment_outlined,
+                        tone: AppTone.neutral,
+                        title: AppLocalization.get(
+                          context,
+                          'rejected_orders_btn',
+                        ),
+                        count: s.ordersReportCount,
+                        onTap: _openOrdersReport,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      KeyedSubtree(
+                        key: _financeKey,
+                        child: SwiforaSectionTitle(
+                          title: AppLocalization.get(
+                            context,
+                            'financial_summary_section',
+                          ),
+                        ),
+                      ),
+                      _buildEarnings(context, s),
+                      const SizedBox(height: AppSpacing.md),
+                      // Shown or hidden from the dashboard (Settings).
+                      if (s.showCommissionCard) ...[
+                        _buildCommissionCard(context, s),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      const SizedBox(height: AppSpacing.sm),
+                      SwiforaSectionTitle(
+                        title: AppLocalization.get(
+                          context,
+                          'work_settings_section',
+                        ),
+                      ),
+                      GovernorateScopeCard(
+                        key: ValueKey(
+                          '${_user.area}-${_user.governorate}-$_governorateLevel',
+                        ),
+                        token: widget.token,
+                        initialEnabled: _governorateLevel,
+                        isProvider: true,
+                        governorateName: _user.governorate.trim().isNotEmpty
+                            ? _user.governorate
+                            : _user.area,
+                        onChanged: (enabled) {
+                          setState(() => _governorateLevel = enabled);
+                          // The server joins the governorate socket room only
+                          // when the setting is enabled; reconnect to apply it.
+                          SocketService.instance.connect(
+                            token: widget.token,
+                            area: ApiConfig.detectedArea,
+                          );
+                          context.read<ProviderBloc>().add(
+                            LoadPendingOrders(token: widget.token),
+                          );
+                          context.read<ProviderBloc>().add(
+                            LoadProviderStats(token: widget.token),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      CrossGovernorateCard(
+                        token: widget.token,
+                        initialEnabled: _crossGovOptIn,
+                        governorateName: LocationCatalog.localize(
+                          context,
+                          _user.governorate.trim().isNotEmpty
+                              ? _user.governorate
+                              : _user.area,
+                        ),
+                        onChanged: (enabled) {
+                          setState(() => _crossGovOptIn = enabled);
+                          // Say where the driver is right away.
+                          if (enabled) {
+                            LocationService.syncToBackend(widget.token);
+                          }
+                        },
+                      ),
+                    ],
                   ),
                   const SizedBox(height: AppSpacing.xl),
                 ],
@@ -1380,6 +1388,24 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   }
 
   /// One "quick overview" counter that opens its list.
+  /// New-order work (new requests, sent offers) faded and disabled while
+  /// reception is paused. Nothing else on the page is.
+  Widget _pausedWhenUnavailable(
+    ProviderStats s, {
+    required Key key,
+    required Widget child,
+  }) {
+    return IgnorePointer(
+      key: key,
+      ignoring: !s.isAvailable,
+      child: AnimatedOpacity(
+        opacity: s.isAvailable ? 1 : 0.38,
+        duration: const Duration(milliseconds: 180),
+        child: child,
+      ),
+    );
+  }
+
   Widget _buildStatCard(
     BuildContext context, {
     required Key key,

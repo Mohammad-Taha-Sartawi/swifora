@@ -27,6 +27,7 @@ import 'package:swifora/bloc/auth/auth_bloc.dart';
 import 'package:swifora/bloc/notification/notification_bloc.dart';
 import 'package:swifora/bloc/provider/provider_bloc.dart';
 import 'package:swifora/models/user_model.dart';
+import 'package:swifora/screens/commission_payment_screen.dart';
 import 'package:swifora/screens/provider_home_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/auth_service.dart';
@@ -281,36 +282,60 @@ void main() {
           findsOneWidget,
         );
 
-        final disabledArea = find.byKey(
-          const Key('providerUnavailableDisabledArea'),
-        );
-        expect(disabledArea, findsOneWidget);
+        // Only new-order work is faded and disabled.
+        for (final key in const [
+          Key('pausedPendingWorkBanner'),
+          Key('pausedPendingOrders'),
+          Key('pausedOfferedOrders'),
+        ]) {
+          final area = find.byKey(key);
+          expect(area, findsOneWidget, reason: '$key');
+          expect(tester.widget<IgnorePointer>(area).ignoring, isTrue);
+          final opacity = tester.widget<AnimatedOpacity>(
+            find
+                .descendant(of: area, matching: find.byType(AnimatedOpacity))
+                .first,
+          );
+          expect(opacity.opacity, 0.38);
+        }
         expect(
           find.descendant(
-            of: disabledArea,
+            of: find.byKey(const Key('pausedPendingOrders')),
             matching: find.text('New requests'),
           ),
           findsOneWidget,
         );
-
-        // Support (now in the header) stays outside the faded area.
-        expect(find.byTooltip('Contact support'), findsOneWidget);
+        // Same row: on screen together, only the active one can be tapped.
+        await tester.ensureVisible(find.byKey(const Key('statActiveOrders')));
+        await tester.pumpAndSettle();
         expect(
-          find.descendant(
-            of: disabledArea,
-            matching: find.byTooltip('Contact support'),
-          ),
+          find.byKey(const Key('statPendingOrders')).hitTestable(),
           findsNothing,
         );
-        final opacity = tester.widget<AnimatedOpacity>(
-          find
-              .descendant(
-                of: disabledArea,
-                matching: find.byType(AnimatedOpacity),
-              )
-              .first,
+
+        // The delivery under way stays usable: the driver paused new
+        // orders, not the one they are carrying.
+        expect(
+          find.byKey(const Key('statActiveOrders')).hitTestable(),
+          findsOneWidget,
         );
-        expect(opacity.opacity, 0.38);
+        await tester.ensureVisible(
+          find.byKey(const Key('followDeliveryButton')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('followDeliveryButton')).hitTestable(),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(find.byKey(const Key('ordersReportRow')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('ordersReportRow')).hitTestable(),
+          findsOneWidget,
+        );
+
+        // Support (in the header) stays usable too.
+        expect(find.byTooltip('Contact support'), findsOneWidget);
 
         // The pending counter keeps updating while the rest is paused.
         mockApi.statsJson = <String, dynamic>{
@@ -323,6 +348,64 @@ void main() {
           find.textContaining('7 order(s) are waiting for a price offer'),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'a frozen driver can still pay, see invoices and finish the delivery',
+      (tester) async {
+        mockApi.statsJson = <String, dynamic>{
+          'totalCommissionDue': 12.5,
+          'activeOrdersCount': 1,
+          'pendingOrdersCount': 2,
+          'showCommissionCard': true,
+          'isAvailable': false,
+          'commissionBilling': <String, dynamic>{
+            'enabled': true,
+            'stage': 'frozen',
+            'frozenAt': DateTime.now().toUtc().toIso8601String(),
+          },
+        };
+
+        await tester.pumpWidget(
+          screenHarness(themeMode: ThemeMode.light, locale: const Locale('en')),
+        );
+        await tester.pumpAndSettle();
+
+        // The one-time notice: the driver chooses "later".
+        final notice = find.byKey(const Key('commissionBillingDialog'));
+        expect(notice, findsOneWidget);
+        await tester.tap(
+          find.descendant(of: notice, matching: find.byType(TextButton)),
+        );
+        await tester.pumpAndSettle();
+
+        // New orders stay out of reach while frozen...
+        expect(
+          tester
+              .widget<IgnorePointer>(
+                find.byKey(const Key('pausedPendingOrders')),
+              )
+              .ignoring,
+          isTrue,
+        );
+
+        // ...but everything needed to pay and get back to work is usable.
+        for (final key in const [
+          Key('followDeliveryButton'),
+          Key('payCommissionButton'),
+          Key('commissionBillingPay'),
+        ]) {
+          await tester.ensureVisible(find.byKey(key));
+          await tester.pumpAndSettle();
+          expect(find.byKey(key).hitTestable(), findsOneWidget, reason: '$key');
+        }
+
+        // Pay from the banner opens the payment screen.
+        await tester.tap(find.byKey(const Key('commissionBillingPay')));
+        await tester.pumpAndSettle();
+        expect(find.byType(CommissionPaymentScreen), findsOneWidget);
+        expect(tester.takeException(), isNull);
       },
     );
 
