@@ -140,6 +140,40 @@ test('a broadcast message reaches the closed apps of its audience only', async (
   assert.equal((await pushesTo('customer-phone', { ms: 300 })).length, 0, 'customers are not in a driver broadcast');
 });
 
+test('a broadcast goes only to active accounts, and says how many', async () => {
+  const make = (n, fields) => User.create({
+    fullName: `Driver ${n}`, email: `driver${n}@gmail.com`, password: 'x', role: 'provider',
+    area: 'Al-Bireh', publicId: String(30000 + n),
+    phoneNumbers: [{ number: `05991000${n}`, primary: true }],
+    ...fields,
+  });
+  const deleted = await make(1, { status: 'active', deleted: true });
+  const frozen = await make(2, { status: 'blocked' });
+  const second = await make(3, { status: 'active' });
+  await PushToken.create([
+    { userId: frozen._id, token: 'frozen-phone', platform: 'android' },
+    { userId: second._id, token: 'second-phone', platform: 'android' },
+  ]);
+  // An unread notice already there: the live badge counts it too.
+  await Notification.create({ userId: second._id, type: 'broadcast', title: 'old', body: 'old' });
+
+  const res = await request(app).post('/admin/broadcast/drivers')
+    .send({ title: 'تنبيه', body: 'تحديث' }).expect(200);
+  assert.equal(res.body.count, 2);
+  assert.match(res.body.message, /إلى 2 سائق/);
+
+  const notified = (await Notification.find({ title: 'تنبيه' }).lean()).map((n) => String(n.userId));
+  assert.deepEqual(new Set(notified), new Set([String(driver._id), String(second._id)]));
+  assert.equal(await Notification.countDocuments({ userId: { $in: [deleted._id, frozen._id] } }), 0);
+  assert.equal((await pushesTo('second-phone')).length, 1);
+  assert.equal((await pushesTo('frozen-phone', { ms: 300 })).length, 0);
+
+  const badge = (id) => emitted.find((e) => e.room === `user:${id}` && e.event === 'notification_count');
+  assert.deepEqual(badge(driver._id).payload, { unreadCount: 1 });
+  assert.deepEqual(badge(second._id).payload, { unreadCount: 2 });
+  assert.equal(badge(frozen._id), undefined);
+});
+
 test('a broadcast to more than 500 phones is sent in batches', async () => {
   const extra = [];
   for (let i = 0; i < 520; i += 1) {
