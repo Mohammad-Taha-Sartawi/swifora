@@ -25,18 +25,25 @@ import '../bloc/app/app_bloc.dart';
 import '../services/list_screen_navigation.dart';
 import '../services/order_chat_service.dart';
 import 'order_chat_screen.dart';
+import 'create_order_screen.dart';
+import '../bloc/order/order_bloc.dart';
+import '../models/user_model.dart';
 
 class MyOrdersScreen extends StatefulWidget {
   final String token;
   final Set<String>? statuses;
   final String titleKey;
   final bool readOnlyReport;
+
+  /// The signed-in customer: with it, finished orders offer "order again".
+  final UserModel? user;
   const MyOrdersScreen({
     super.key,
     required this.token,
     this.statuses,
     this.titleKey = 'my_orders',
     this.readOnlyReport = false,
+    this.user,
   });
   @override
   State<MyOrdersScreen> createState() => _MyOrdersScreenState();
@@ -144,6 +151,29 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
         ),
       ),
     );
+  }
+
+  static const _finishedStatuses = {'completed', 'cancelled', 'expired'};
+
+  /// Opens a new order filled in from [order]; the customer reviews it and
+  /// sends it from there.
+  Future<void> _orderAgain(Map<String, dynamic> order) async {
+    final user = widget.user;
+    if (user == null) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BlocProvider(
+          create: (_) => OrderBloc(),
+          child: CreateOrderScreen(
+            user: user,
+            token: widget.token,
+            draft: OrderDraft.fromOrder(order),
+          ),
+        ),
+      ),
+    );
+    if (mounted) _loadOrders();
   }
 
   Future<void> _loadOrders() async {
@@ -1225,6 +1255,32 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                               ),
                                             ),
                                           ),
+                                  ),
+                                // A finished order can start a new one with
+                                // the same details, reviewed before sending.
+                                if (widget.user != null &&
+                                    _finishedStatuses.contains(o['status']))
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
+                                      12,
+                                    ),
+                                    child: SizedBox(
+                                      width: double.infinity,
+                                      child: OutlinedButton.icon(
+                                        key: Key('orderAgain:${o['_id']}'),
+                                        onPressed: () => _orderAgain(o),
+                                        icon: const Icon(Icons.replay_rounded),
+                                        label: Text(
+                                          AppLocalization.get(
+                                            context,
+                                            'order_again',
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 // Open orders can be cancelled while offers
                                 // are coming in, not only before the first.
