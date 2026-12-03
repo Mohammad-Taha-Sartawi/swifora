@@ -48,7 +48,8 @@ test('home page: attention cards follow the sidebar badges and open their page',
   const html = renderDashboard();
   const cards = [...html.matchAll(/class="attention-card[^"]*" data-goto-page="([a-z-]+)" data-attention-source="([A-Za-z]+)"/g)]
     .map((m) => ({ page: m[1], badge: m[2] }));
-  assert.equal(cards.length, 6);
+  // Six for every account, and the owner's new staff activity.
+  assert.equal(cards.length, 7);
   for (const card of cards) {
     // The badge exists, and it sits on the menu item of the same page.
     const item = html.match(new RegExp(`<li data-page="${card.page}">[^\\n]*id="${card.badge}"`));

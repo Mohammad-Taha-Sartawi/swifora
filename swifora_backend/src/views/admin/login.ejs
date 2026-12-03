@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>تسجيل الدخول - Swifora</title>
+  <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#061624">
   <meta name="color-scheme" content="dark light">
   <meta name="mobile-web-app-capable" content="yes">
@@ -27,8 +28,11 @@
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <input type="email" name="identifier" placeholder="البريد الإلكتروني" autocomplete="username" required>
         <input type="password" name="password" placeholder="كلمة المرور" autocomplete="current-password" required>
-        <input type="text" name="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" maxlength="20" placeholder="رمز المصادقة الثنائية (إن كان مفعلاً)">
+        <input type="text" name="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" maxlength="20" placeholder="رمز المصادقة الثنائية أو رمز استرداد">
         <button type="submit"><i class="fas fa-sign-in-alt"></i> تسجيل الدخول</button>
+        <% if (typeof notice !== 'undefined' && notice && !error) { %>
+          <div class="login-notice" role="status"><i class="fas fa-clock"></i> <%= notice %></div>
+        <% } %>
         <% if (error) { %>
           <div class="error-msg show" data-presentation="p011">❌ <%= error %></div>
         <% } else { %>

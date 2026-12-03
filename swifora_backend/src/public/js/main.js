@@ -117,6 +117,83 @@ const adminActionCapability =
 const nativeFetch =
   window.fetch.bind(window);
 
+// ================================================
+// Signing out after 30 minutes without use (requireAdminSession.js).
+// Every request says how long the person has been away, so background
+// refreshes do not keep an unattended dashboard signed in. Open tabs share
+// the last activity, so working in one tab keeps the others signed in.
+// ================================================
+const ADMIN_IDLE_LIMIT_MS = 30 * 60 * 1000;
+const ADMIN_IDLE_WARNING_MS = 28 * 60 * 1000;
+const ADMIN_HEARTBEAT_MS = 4 * 60 * 1000;
+const ADMIN_ACTIVITY_KEY = 'swifora-admin-last-activity';
+let adminLastLocalActivity = Date.now();
+let adminLastHeartbeat = Date.now();
+let adminSigningOutForIdle = false;
+
+function adminLastActivity() {
+  let shared = 0;
+  try {
+    shared = Number(window.localStorage.getItem(ADMIN_ACTIVITY_KEY)) || 0;
+  } catch {
+    shared = 0;
+  }
+  return Math.max(adminLastLocalActivity, Math.min(shared, Date.now()));
+}
+
+function adminIdleSeconds() {
+  return Math.max(0, Math.floor((Date.now() - adminLastActivity()) / 1000));
+}
+
+function noteAdminActivity() {
+  const now = Date.now();
+  if (now - adminLastLocalActivity < 5000) return;
+  adminLastLocalActivity = now;
+  try {
+    window.localStorage.setItem(ADMIN_ACTIVITY_KEY, String(now));
+  } catch {
+    // Private windows: this tab still counts its own activity.
+  }
+  const warning = document.getElementById('idleWarning');
+  if (warning) warning.hidden = true;
+  if (typeof reportPresence === 'function') reportPresence();
+}
+
+['pointerdown', 'keydown', 'wheel', 'touchstart', 'mousemove'].forEach((type) => {
+  window.addEventListener(type, noteAdminActivity, { passive: true, capture: true });
+});
+
+async function signOutForIdle() {
+  if (adminSigningOutForIdle) return;
+  adminSigningOutForIdle = true;
+  try {
+    await adminFetch('/admin/logout', { method: 'POST' });
+  } catch {
+    // The server signs the session out on its own as well.
+  }
+  window.location.href = '/admin/login?reason=idle';
+}
+
+function checkAdminIdle() {
+  const idle = Date.now() - adminLastActivity();
+  const warning = document.getElementById('idleWarning');
+  if (idle >= ADMIN_IDLE_LIMIT_MS) {
+    signOutForIdle();
+    return;
+  }
+  if (warning) warning.hidden = idle < ADMIN_IDLE_WARNING_MS;
+  // Working on a long form sends nothing: tell the server the person is here.
+  if (idle < 60 * 1000 && Date.now() - adminLastHeartbeat >= ADMIN_HEARTBEAT_MS) {
+    adminLastHeartbeat = Date.now();
+    adminFetch('/admin/heartbeat', { method: 'POST' }).catch(() => {});
+  }
+}
+
+setInterval(checkAdminIdle, 15 * 1000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkAdminIdle();
+});
+
 function adminFetch(input, init = {}) {
   const requestMethod =
     String(
@@ -134,10 +211,12 @@ function adminFetch(input, init = {}) {
       .includes(requestMethod);
 
   if (!mutating) {
-    return nativeFetch(
-      input,
-      init,
-    );
+    const sameOrigin = typeof input === 'string'
+      && new URL(input, window.location.href).origin === window.location.origin;
+    if (!sameOrigin) return nativeFetch(input, init);
+    const readHeaders = new Headers(init.headers || undefined);
+    readHeaders.set('X-Admin-Idle-Seconds', String(adminIdleSeconds()));
+    return nativeFetch(input, { ...init, headers: readHeaders });
   }
 
   const rawUrl =
@@ -179,6 +258,7 @@ function adminFetch(input, init = {}) {
       adminCsrfToken,
     );
   }
+  headers.set('X-Admin-Idle-Seconds', String(adminIdleSeconds()));
 
   return nativeFetch(
     input,
@@ -340,7 +420,13 @@ const adminAccount = Object.freeze({
   isOwner: document.body.dataset.adminOwner !== '0',
   permissions: new Set((document.body.dataset.adminPermissions || '').split(/\s+/).filter(Boolean)),
   mustChangePassword: document.body.dataset.mustChangePassword === '1',
+  mustSetupTwoFactor: document.body.dataset.mustSetupTwoFactor === '1',
 });
+
+/** A new password or two-factor sign-in has to be set up first. */
+function adminAccountRestricted() {
+  return adminAccount.mustChangePassword || adminAccount.mustSetupTwoFactor;
+}
 
 const PERMISSION_DENIED_MESSAGE = 'ليس لديك صلاحية لهذا الإجراء.';
 
@@ -554,6 +640,7 @@ const ALERT_SOURCES = [
   { badge: 'userReportsBadge', text: 'بلاغ جديد عن زبون', page: 'user-reports' },
   { badge: 'deletionRequestsBadge', text: 'طلب حذف حساب جديد', page: 'deletion-requests' },
   { badge: 'feedbackBadge', text: 'اقتراح جديد من مستخدم', page: 'feedback' },
+  { badge: 'staffActivityBadge', text: 'حركة جديدة لموظف', page: 'staff-activity' },
 ];
 const ALERT_SETTINGS_KEY = 'swifora.admin.alerts';
 const ALERT_SOUND_GAP_MS = 3000;
@@ -785,10 +872,13 @@ function scheduleAlertCheck() {
   setTimeout(checkAlertBadges, 60);
 }
 
-/** Called once the first stats ('stats') and chat ('chat') loads are done. */
+/**
+ * Called once the first stats ('stats'), chat ('chat') and staff activity
+ * ('staff') loads are done.
+ */
 function adminAlertsReady(part) {
   adminAlertState.ready.add(part);
-  if (adminAlertState.ready.has('stats') && adminAlertState.ready.has('chat')) {
+  if (adminAlertState.ready.has('stats') && adminAlertState.ready.has('chat') && adminAlertState.ready.has('staff')) {
     setTimeout(() => {
       checkAlertBadges();
       adminAlertState.armed = true;
@@ -1012,6 +1102,7 @@ function setUpAlertsPanel() {
   setTimeout(() => {
     adminAlertsReady('stats');
     adminAlertsReady('chat');
+    adminAlertsReady('staff');
   }, ALERT_ARM_FALLBACK_MS);
 
   // Browsers allow sound only after the first click or key press.
@@ -1131,7 +1222,7 @@ document.querySelectorAll('.bottom-nav-item[data-nav-page]').forEach((button) =>
 });
 
 function loadPageData(page) {
-    if (adminAccount.mustChangePassword) return;
+    if (adminAccountRestricted()) return;
     // Pages that live in other scripts (staff.js) load on this event.
     document.dispatchEvent(new CustomEvent('admin:page-open', { detail: { page } }));
     if (page === 'dashboard') loadDashboardStats();
@@ -1177,6 +1268,10 @@ function loadPageData(page) {
 document.addEventListener('DOMContentLoaded', function openInitialPage() {
   if (adminAccount.mustChangePassword) {
     requirePasswordChange();
+    return;
+  }
+  if (adminAccount.mustSetupTwoFactor) {
+    openTwoFactorSetup({ forced: true });
     return;
   }
   const initial = (location.hash || '').slice(1);
@@ -1263,7 +1358,7 @@ document.addEventListener('keydown', (event) => {
   const chatBadge = document.getElementById('chatBadge');
   const bottomChatBadge = document.getElementById('bottomChatBadge');
   const moreDot = document.getElementById('bottomMoreDot');
-  const otherBadges = ['pendingBadge', 'driverReportsBadge', 'userReportsBadge', 'deletionRequestsBadge', 'feedbackBadge']
+  const otherBadges = ['pendingBadge', 'driverReportsBadge', 'userReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge']
     .map((id) => document.getElementById(id))
     .filter(Boolean);
   const visible = (badge) => badge && !badge.classList.contains('csp-hidden')
@@ -2728,7 +2823,7 @@ document.getElementById('chatInput').addEventListener('keypress', function (e) {
 // 9. لوحة القيادة - تحميل الإحصائيات
 // ================================================
 async function loadDashboardStats() {
-  if (adminAccount.mustChangePassword) return;
+  if (adminAccountRestricted()) return;
   try {
     const res = await adminFetch('/admin/api/stats');
     const data = await res.json();
@@ -3098,7 +3193,7 @@ document.querySelectorAll('[data-legal-clear]').forEach((button) => {
 let commissionRowsForSearch = [];
 
 async function loadCommissions() {
-  if (adminAccount.mustChangePassword || !adminCan('commissions.view')) return;
+  if (adminAccountRestricted() || !adminCan('commissions.view')) return;
   try {
     const res = await adminFetch('/admin/commissions');
     const data = await res.json();
@@ -5310,6 +5405,111 @@ async function handleResetPassword() {
 // ================================================
 // 18. المصادقة الثنائية
 // ================================================
+// The setup window: a QR code for the authenticator app, the key to type
+// by hand, then the 6-digit code. Required for every account when the
+// server says so (adminAccount.mustSetupTwoFactor): it cannot be closed.
+let twoFactorForced = false;
+
+function setTwoFactorMessage(text, type = '') {
+  const element = document.getElementById('twoFactorMsg');
+  if (!element) return;
+  element.textContent = text || '';
+  element.className = `msg ${type}`.trim();
+}
+
+function closeTwoFactor() {
+  if (twoFactorForced) return;
+  document.getElementById('twoFactorModal')?.classList.remove('show');
+}
+
+async function openTwoFactorSetup({ forced = false } = {}) {
+  twoFactorForced = forced;
+  const modal = document.getElementById('twoFactorModal');
+  if (!modal) return;
+  modal.classList.toggle('forced', forced);
+  document.getElementById('twoFactorIntro').textContent = forced
+    ? 'لحماية لوحة التحكم، أصبحت المصادقة الثنائية إجبارية على كل الحسابات. فعّلها الآن للمتابعة؛ ستحتاج عند كل دخول إلى الرمز الذي يظهر في تطبيق المصادقة على هاتفك.'
+    : 'طبقة حماية ثانية: عند كل دخول تحتاج إلى الرمز الذي يظهر في تطبيق المصادقة على هاتفك.';
+  document.getElementById('twoFactorSetupStep').hidden = false;
+  document.getElementById('twoFactorDoneStep').hidden = true;
+  document.getElementById('twoFactorCode').value = '';
+  document.getElementById('twoFactorQr').removeAttribute('src');
+  document.getElementById('twoFactorSecret').textContent = '';
+  setTwoFactorMessage('جاري التحضير...');
+  modal.classList.add('show');
+
+  try {
+    const response = await adminFetch('/admin/2fa/setup', { method: 'POST' });
+    const setup = await response.json();
+    if (!setup.success) {
+      setTwoFactorMessage(setup.message || 'تعذر بدء إعداد المصادقة الثنائية.', 'error');
+      return;
+    }
+    if (setup.qrSvg) {
+      document.getElementById('twoFactorQr').src =
+        `data:image/svg+xml;charset=utf-8,${encodeURIComponent(setup.qrSvg)}`;
+    }
+    document.getElementById('twoFactorSecret').textContent =
+      String(setup.secret || '').replace(/(.{4})/g, '$1 ').trim();
+    setTwoFactorMessage('');
+    document.getElementById('twoFactorCode').focus();
+  } catch {
+    setTwoFactorMessage('حدث خطأ في الاتصال. حاول مرة أخرى.', 'error');
+  }
+}
+
+async function enableTwoFactor() {
+  const input = document.getElementById('twoFactorCode');
+  const code = (input.value || '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(code)) {
+    setTwoFactorMessage('اكتب الرمز المكوّن من 6 أرقام كما يظهر في التطبيق.', 'error');
+    return;
+  }
+  const button = document.getElementById('twoFactorEnableButton');
+  button.disabled = true;
+  try {
+    const response = await adminFetch('/admin/2fa/enable', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    const result = await response.json();
+    if (!result.success) {
+      setTwoFactorMessage(result.message || 'تعذر تفعيل المصادقة الثنائية.', 'error');
+      return;
+    }
+    document.getElementById('twoFactorRecoveryCodes').textContent = (result.recoveryCodes || []).join('\n');
+    document.getElementById('twoFactorSetupStep').hidden = true;
+    document.getElementById('twoFactorDoneStep').hidden = false;
+    setTwoFactorMessage('');
+  } catch {
+    setTwoFactorMessage('حدث خطأ في الاتصال. حاول مرة أخرى.', 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function finishTwoFactorSetup() {
+  // The session was renewed when two-factor was turned on.
+  location.reload();
+}
+
+document.getElementById('twoFactorEnableButton')?.addEventListener('click', enableTwoFactor);
+document.getElementById('twoFactorCode')?.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') enableTwoFactor();
+});
+document.getElementById('twoFactorDoneButton')?.addEventListener('click', finishTwoFactorSetup);
+document.getElementById('twoFactorCloseButton')?.addEventListener('click', closeTwoFactor);
+document.getElementById('twoFactorCopyButton')?.addEventListener('click', async () => {
+  const codes = document.getElementById('twoFactorRecoveryCodes').textContent || '';
+  try {
+    await navigator.clipboard.writeText(codes);
+    setTwoFactorMessage('تم نسخ رموز الاسترداد.', 'success');
+  } catch {
+    setTwoFactorMessage('تعذر النسخ تلقائياً؛ انسخ الرموز يدوياً.', 'error');
+  }
+});
+
 async function manageTwoFactor() {
   try {
     const statusResponse = await adminFetch('/admin/2fa/status');
@@ -5317,6 +5517,11 @@ async function manageTwoFactor() {
 
     if (!status.success) {
       adminAlert(status.message || 'تعذر قراءة حالة المصادقة الثنائية');
+      return;
+    }
+
+    if (status.enabled && status.required) {
+      adminAlert('المصادقة الثنائية مفعّلة على حسابك، وهي إجبارية على كل حسابات لوحة التحكم.\n\nإذا فقدت هاتفك، ادخل برمز من رموز الاسترداد. وإذا فقدتها أيضاً، يعيد المسؤول تعيين كلمة مرور حسابك فتبدأ الإعداد من جديد.');
       return;
     }
 
@@ -5340,43 +5545,7 @@ async function manageTwoFactor() {
       return;
     }
 
-    const setupResponse = await adminFetch('/admin/2fa/setup', {
-      method: 'POST',
-    });
-    const setup = await setupResponse.json();
-
-    if (!setup.success) {
-      adminAlert(setup.message || 'تعذر بدء إعداد المصادقة الثنائية');
-      return;
-    }
-
-    adminAlert(
-      'أضف الحساب في تطبيق المصادقة باستخدام الرابط التالي:\n\n'
-      + setup.otpauthUri
-      + '\n\nأو أدخل السر يدوياً:\n'
-      + setup.secret,
-    );
-
-    const code = await adminPrompt('أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة:');
-
-    if (code === null) return;
-
-    const enableResponse = await adminFetch('/admin/2fa/enable', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code }),
-    });
-    const enabled = await enableResponse.json();
-
-    if (!enabled.success) {
-      adminAlert(enabled.message || 'تعذر تفعيل المصادقة الثنائية');
-      return;
-    }
-
-    adminAlert(
-      'تم تفعيل المصادقة الثنائية.\n\nاحفظ رموز الاسترداد في مكان آمن:\n\n'
-      + (enabled.recoveryCodes || []).join('\n'),
-    );
+    openTwoFactorSetup();
   } catch (err) {
     adminAlert('حدث خطأ في الاتصال');
   }
@@ -6014,6 +6183,87 @@ function onAdminUpdate(data) {
   }, 300);
 }
 
+// ================================================
+// Presence: tells the server whether this tab is on screen and in use (for
+// the owner's staff page, services/adminPresence.js). In use = touched in
+// the last two minutes.
+// ================================================
+const PRESENCE_ACTIVE_MS = 2 * 60 * 1000;
+let lastPresenceReport = '';
+
+function reportPresence(force = false) {
+  try {
+    if (!supportSocket || !supportSocket.connected) return;
+    const presence = {
+      visible: document.visibilityState === 'visible',
+      active: Date.now() - adminLastActivity() < PRESENCE_ACTIVE_MS,
+    };
+    const key = `${presence.visible}|${presence.active}`;
+    if (!force && key === lastPresenceReport) return;
+    lastPresenceReport = key;
+    supportSocket.emit('admin_presence', presence);
+  } catch (_) {
+    // Presence is informative only.
+  }
+}
+
+document.addEventListener('visibilitychange', () => reportPresence());
+setInterval(() => reportPresence(), 15 * 1000);
+
+// ================================================
+// The owner: new staff activity (the badge on "سجل الحركات").
+// ================================================
+function setStaffActivityBadge(count) {
+  const badge = document.getElementById('staffActivityBadge');
+  if (!badge) return;
+  const value = Math.max(0, Number(count) || 0);
+  badge.textContent = String(value);
+  setInlineDisplay(badge, value > 0);
+}
+
+async function loadStaffActivityBadge() {
+  if (!adminAccount.isOwner || adminAccountRestricted()) {
+    adminAlertsReady('staff');
+    return;
+  }
+  try {
+    const response = await adminFetch('/admin/staff/activity/unseen');
+    if (response.ok) {
+      const data = await response.json();
+      setStaffActivityBadge(data.count);
+    }
+  } catch (_) {
+    // The badge waits for the next update.
+  }
+  adminAlertsReady('staff');
+}
+
+/** The owner opened the log: everything up to now counts as seen. */
+async function markStaffActivitySeen() {
+  if (!adminAccount.isOwner) return;
+  try {
+    const response = await adminFetch('/admin/staff/activity/seen', { method: 'POST' });
+    if (response.ok) setStaffActivityBadge(0);
+  } catch (_) {
+    // Stays as it was; the next visit tries again.
+  }
+}
+
+let staffActivityTimer = null;
+function onStaffActivity() {
+  clearTimeout(staffActivityTimer);
+  staffActivityTimer = setTimeout(() => {
+    const open = document.getElementById('page-staff-activity')?.classList.contains('active-page');
+    if (open && !document.hidden) {
+      document.dispatchEvent(new CustomEvent('admin:staff-activity-new'));
+    } else {
+      loadStaffActivityBadge();
+    }
+  }, 800);
+}
+
+document.addEventListener('DOMContentLoaded', () => loadStaffActivityBadge());
+
 function connectSupportSocket() {
   if (supportSocket) {
     if (!supportSocket.connected) supportSocket.connect();
@@ -6023,6 +6273,7 @@ function connectSupportSocket() {
   supportSocket = io({ transports: ['websocket'], withCredentials: true });
   supportSocket.on('connect', () => {
     setLiveStatus(true);
+    reportPresence(true);
     // After a reconnect, catch up on anything that changed meanwhile (the
     // first connection follows the page's own initial load).
     if (liveConnectedBefore) applyLiveTopics(new Set(Object.keys(LIVE_PAGE_LOADERS)));
@@ -6033,6 +6284,11 @@ function connectSupportSocket() {
   supportSocket.on('admin_update', onAdminUpdate);
   // The owner changed this account's permissions: show the new menus.
   supportSocket.on('admin_permissions_changed', () => { location.reload(); });
+  // The owner: staff activity and who is in the dashboard, live.
+  supportSocket.on('staff_activity', onStaffActivity);
+  supportSocket.on('staff_presence', (presence) => {
+    document.dispatchEvent(new CustomEvent('admin:staff-presence', { detail: presence }));
+  });
   supportSocket.on('support_message', (data) => {
     const badge = document.getElementById('chatBadge');
     if (badge) {
@@ -6053,7 +6309,7 @@ function connectSupportSocket() {
 document.getElementById('conversationSearchInput')?.addEventListener('input', () => renderConversations());
 
 async function loadConversations() {
-  if (adminAccount.mustChangePassword || !adminCan('chat.view')) {
+  if (adminAccountRestricted() || !adminCan('chat.view')) {
     adminAlertsReady('chat');
     return;
   }

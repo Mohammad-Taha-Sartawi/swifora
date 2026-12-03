@@ -27,6 +27,7 @@ const requireAdminPermission = require('./middleware/requireAdminPermission');
 const authenticateSocket = require('./socket/authenticateSocket');
 const {
   isActiveAdminAccount,
+  mustSetupTwoFactor,
   adminSessionVersionMatches,
 } = require('./services/adminAccounts');
 const {
@@ -231,6 +232,9 @@ const { migrateAdminsFromUsers } = require('./services/adminMigration');
 const { ensureAdminOwner } = require('./services/adminOwner');
 const { adminCan } = require('./services/adminPermissions');
 const StaffActivity = require('./models/StaffActivity');
+const adminPresence = require('./services/adminPresence');
+const { onStaffActivity } = require('./services/staffActivity');
+const { alertAdmins } = require('./services/adminAlerts');
 const Ad = require('./models/Ad');
 const Feedback = require('./models/Feedback');
 const User = require('./models/User');
@@ -438,7 +442,7 @@ io.use(async (socket, next) => {
       const admin =
         await Admin.findById(
           identity.id,
-          'role status deleted sessionVersion isOwner permissions',
+          'role status deleted sessionVersion isOwner permissions mustChangePassword adminTotpEnabled',
         );
 
       if (
@@ -453,14 +457,18 @@ io.use(async (socket, next) => {
         );
       }
 
-      // Support messages reach only accounts allowed to read the chats.
-      socket.adminCanReadChat = adminCan(
+      // Support messages reach only accounts allowed to read the chats,
+      // once a new password and two-factor sign-in are set up.
+      socket.adminCanReadChat = admin.mustChangePassword !== true
+        && !mustSetupTwoFactor(admin)
+        && adminCan(
         {
           isOwner: admin.isOwner === true,
           permissions: Array.isArray(admin.permissions) ? admin.permissions : [],
         },
         'chat.view',
       );
+      socket.adminIsOwner = admin.isOwner === true;
     } else {
       const user =
         await User.findById(
@@ -539,6 +547,15 @@ io.on('connection', async (socket) => {
     if (socket.adminCanReadChat) socket.join('support');
     socket.join('admins');
     socket.join(`admin:${socket.userId}`);
+    // The owner hears about staff activity and who is in the dashboard.
+    if (socket.adminIsOwner) socket.join('owners');
+    adminPresence.connect(socket.userId, socket.id);
+    socket.on('admin_presence', (data) => {
+      adminPresence.report(socket.userId, socket.id, data);
+    });
+    socket.on('disconnect', () => {
+      adminPresence.disconnect(socket.userId, socket.id);
+    });
     console.log('Admin socket connected (support room)');
   } else if (socket.userRole === 'provider') {
     // Only the driver's registered area decides which new orders they hear
@@ -581,6 +598,16 @@ io.on('connection', async (socket) => {
 
   app.set('io', io);
   ensureLiveUpdates();
+
+  // The owner's staff page: who is in the dashboard, live.
+  adminPresence.setNotifier((presence) => {
+    io.to('owners').emit('staff_presence', presence);
+  });
+  // The owner's "سجل الحركات" badge, live; a push when the dashboard is closed.
+  onStaffActivity(() => {
+    io.to('owners').emit('staff_activity', {});
+    alertAdmins('staff-activity');
+  });
 };
 
 if (!isProduction) {
@@ -666,6 +693,7 @@ app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermissi
       isOwner: req.adminUser?.isOwner === true,
       permissions: req.adminUser?.permissions || [],
       mustChangePassword: req.adminUser?.mustChangePassword === true,
+      mustSetupTwoFactor: req.adminUser?.mustSetupTwoFactor === true,
     },
   });
 });

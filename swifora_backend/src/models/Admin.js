@@ -32,6 +32,23 @@ const adminSchema = new mongoose.Schema(
     // Last accepted authenticator time step: each code works only once.
     adminTotpLastStep: { type: Number, default: null, select: false },
     lastLoginAt: { type: Date, default: null },
+    // Last time a dashboard of this account was open (services/adminPresence.js).
+    lastSeenAt: { type: Date, default: null },
+    // The owner: staff activity after this time counts as new (the badge
+    // on "سجل الحركات"). Set when the owner opens the log.
+    staffActivitySeenAt: { type: Date, default: null },
+    // Browsers this account signed in from (a hash of a random cookie):
+    // a sign-in from any other one alerts the owner.
+    knownDevices: {
+      type: [{
+        _id: false,
+        hash: { type: String, required: true },
+        firstSeenAt: { type: Date, default: null },
+        lastSeenAt: { type: Date, default: null },
+      }],
+      default: [],
+      select: false,
+    },
     // How this admin reads times in the dashboard: 12-hour with AM/PM, or
     // 24-hour. Always in Palestine time.
     timeFormat: { type: String, enum: ['12h', '24h'], default: '12h' },

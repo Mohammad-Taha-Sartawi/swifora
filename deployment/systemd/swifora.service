@@ -26,6 +26,29 @@ UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
 
+# Sandbox: the process can write only its data directory (uploads and
+# provider documents) and sees no home directories, devices or kernel
+# settings. Node's JIT needs writable+executable memory, so
+# MemoryDenyWriteExecute is not set.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/swifora
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
 StandardOutput=journal
 StandardError=journal
 

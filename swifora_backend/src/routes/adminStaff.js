@@ -11,6 +11,7 @@ const StaffActivity = require('../models/StaffActivity');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 const { PERMISSION_GROUPS, normalizePermissions } = require('../services/adminPermissions');
 const { dayStart, dayEnd } = require('../services/displayTime');
+const adminPresence = require('../services/adminPresence');
 
 const router = express.Router();
 
@@ -22,8 +23,10 @@ function temporaryPassword() {
   return crypto.randomBytes(14).toString('base64url').slice(0, 18);
 }
 
-function accountView(admin) {
+function accountView(admin, presence = null) {
   return {
+    presence: presence || { id: String(admin._id), state: 'offline', since: null },
+    lastSeenAt: admin.lastSeenAt || null,
     id: String(admin._id),
     fullName: admin.fullName || '',
     email: admin.email || '',
@@ -64,7 +67,11 @@ router.get('/', async (req, res) => {
     const admins = await Admin.find({ deleted: { $ne: true } })
       .sort({ isOwner: -1, createdAt: 1 })
       .lean();
-    res.json({ accounts: admins.map(accountView), groups: PERMISSION_GROUPS });
+    const presence = adminPresence.presenceOf(admins.map((admin) => admin._id));
+    res.json({
+      accounts: admins.map((admin) => accountView(admin, presence.get(String(admin._id)))),
+      groups: PERMISSION_GROUPS,
+    });
   } catch {
     sendInternalServerFailure(res);
   }
@@ -73,6 +80,33 @@ router.get('/', async (req, res) => {
 function escapeRegex(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+/** Staff entries the owner has not seen yet: activity after the last visit. */
+function unseenFilter(seenAt) {
+  const filter = { actorIsOwner: { $ne: true } };
+  if (seenAt) filter.at = { $gt: seenAt };
+  return filter;
+}
+
+router.get('/activity/unseen', async (req, res) => {
+  try {
+    const owner = await Admin.findById(req.adminUser.id).select('staffActivitySeenAt').lean();
+    const count = await StaffActivity.countDocuments(unseenFilter(owner?.staffActivitySeenAt || null));
+    res.set('Cache-Control', 'no-store');
+    res.json({ count });
+  } catch {
+    sendInternalServerFailure(res);
+  }
+});
+
+router.post('/activity/seen', async (req, res) => {
+  try {
+    await Admin.updateOne({ _id: req.adminUser.id }, { $set: { staffActivitySeenAt: new Date() } });
+    res.json({ success: true, count: 0 });
+  } catch {
+    sendInternalServerFailure(res);
+  }
+});
 
 router.get('/activity', async (req, res) => {
   try {
@@ -229,12 +263,21 @@ router.post('/:id/reset-password', async (req, res) => {
     const password = temporaryPassword();
     admin.password = await bcrypt.hash(password, 12);
     admin.mustChangePassword = true;
+    // A member who lost the phone with the authenticator gets in again
+    // this way: the two-factor setup starts over at the next sign-in.
+    const hadTwoFactor = admin.adminTotpEnabled === true;
+    admin.adminTotpEnabled = false;
+    admin.adminTotpEnabledAt = null;
+    admin.adminTotpSecret = '';
+    admin.adminTotpRecoveryCodeHashes = [];
     admin.sessionVersion = (Number(admin.sessionVersion) || 0) + 1;
     await admin.save();
     disconnect(req, admin._id);
     return res.json({
       success: true,
-      message: `تم إنشاء كلمة مرور مؤقتة جديدة لحساب ${admin.fullName}.`,
+      message: hadTwoFactor
+        ? `تم إنشاء كلمة مرور مؤقتة جديدة لحساب ${admin.fullName}، وأُلغيت مصادقته الثنائية ليعيد إعدادها عند الدخول.`
+        : `تم إنشاء كلمة مرور مؤقتة جديدة لحساب ${admin.fullName}.`,
       account: accountView(admin.toObject()),
       temporaryPassword: password,
     });

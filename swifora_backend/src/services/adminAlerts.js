@@ -20,6 +20,12 @@ const KINDS = Object.freeze({
   'user-report': { title: 'بلاغ جديد عن زبون', body: 'وصل بلاغ جديد عن زبون.', page: 'user-reports' },
   'deletion-request': { title: 'طلب حذف حساب جديد', body: 'وصل طلب جديد لحذف حساب.', page: 'deletion-requests' },
   feedback: { title: 'اقتراح جديد من مستخدم', body: 'وصل اقتراح أو ملاحظة جديدة على التطبيق.', page: 'feedback' },
+  // Security: to the owner, and to the account concerned.
+  'new-device': { title: 'دخول من جهاز جديد', body: 'سُجّل دخول إلى لوحة التحكم من جهاز أو متصفح جديد. راجع سجل النشاط.', page: 'staff-activity' },
+  'new-device-self': { title: 'دخول إلى حسابك من جهاز جديد', body: 'سُجّل دخول إلى حسابك في لوحة التحكم من جهاز جديد. إن لم تكن أنت فأبلغ المسؤول فوراً.', page: 'dashboard' },
+  'login-lockout': { title: 'محاولات دخول خاطئة متكررة', body: 'أُوقف الدخول مؤقتاً لأحد حسابات لوحة التحكم بعد محاولات خاطئة متكررة. راجع سجل النشاط.', page: 'staff-activity' },
+  'login-lockout-self': { title: 'محاولات دخول خاطئة إلى حسابك', body: 'أُوقف الدخول إلى حسابك مؤقتاً بعد محاولات خاطئة متكررة. إن لم تكن أنت فأبلغ المسؤول.', page: 'dashboard' },
+  'staff-activity': { title: 'حركات جديدة للموظفين', body: 'سجّل موظفو لوحة التحكم حركات جديدة. افتح سجل الحركات لمراجعتها.', page: 'staff-activity' },
   // "Try the alert" in the dashboard: only to the admin who pressed it.
   test: { title: 'تجربة تنبيه سويفورا', body: 'التنبيهات تعمل على هذا الجهاز.', page: 'dashboard' },
 });
@@ -32,12 +38,19 @@ const KIND_PERMISSIONS = Object.freeze({
   'user-report': 'reports.view',
   'deletion-request': 'deletionRequests.view',
   feedback: 'feedback.view',
+  'new-device': 'owner',
+  'new-device-self': 'self',
+  'login-lockout': 'owner',
+  'login-lockout-self': 'self',
+  'staff-activity': 'owner',
   test: 'self',
 });
 
 // One alert of a kind at most this often: a burst of chat messages makes
 // one notification, not ten.
 const COOLDOWN_MS = 15 * 1000;
+// Staff work in bursts: at most one "new activity" alert in five minutes.
+const KIND_COOLDOWN_MS = Object.freeze({ 'staff-activity': 5 * 60 * 1000 });
 // A message waits at most an hour for a device that is offline.
 const TTL_SECONDS = 60 * 60;
 
@@ -108,7 +121,8 @@ async function notifyAdmins(kind, { now = Date.now(), adminId = null } = {}) {
   const send = sender || defaultSender();
   if (!send) return { sent: 0 };
   const cooldownKey = `${kind}:${adminId || 'all'}`;
-  if (now - (lastSentAt.get(cooldownKey) || 0) < COOLDOWN_MS) return { sent: 0, throttled: true };
+  const cooldown = KIND_COOLDOWN_MS[kind] || COOLDOWN_MS;
+  if (now - (lastSentAt.get(cooldownKey) || 0) < cooldown) return { sent: 0, throttled: true };
   lastSentAt.set(cooldownKey, now);
 
   try {
@@ -155,6 +169,17 @@ async function notifyAdmins(kind, { now = Date.now(), adminId = null } = {}) {
   }
 }
 
+/**
+ * A security event on [admin]'s account: the owner is told, and so is the
+ * account itself when it is a staff account.
+ */
+function alertSecurityEvent(kind, admin) {
+  notifyAdmins(kind).catch(() => {});
+  if (admin && admin.isOwner !== true && KINDS[`${kind}-self`]) {
+    notifyAdmins(`${kind}-self`, { adminId: admin._id || admin.id }).catch(() => {});
+  }
+}
+
 /** Fire-and-forget form for route handlers. */
 function alertAdmins(kind) {
   notifyAdmins(kind).catch(() => {});
@@ -173,6 +198,7 @@ module.exports = {
   KINDS,
   COOLDOWN_MS,
   alertAdmins,
+  alertSecurityEvent,
   isAllowedPushEndpoint,
   isConfigured,
   notifyAdmins,

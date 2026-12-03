@@ -52,6 +52,72 @@
   }
 
   // ------------------------------------------------
+  // Presence: who is in the dashboard right now (services/adminPresence.js)
+  // ------------------------------------------------
+  const PRESENCE = {
+    active: 'نشط الآن في لوحة التحكم',
+    idle: 'فاتح لوحة التحكم — بلا حركة',
+    hidden: 'فاتح لوحة التحكم — الشاشة مصغّرة أو في الخلفية',
+    offline: 'خارج لوحة التحكم',
+  };
+
+  function ago(value) {
+    const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
+    if (minutes < 1) return 'أقل من دقيقة';
+    if (minutes < 60) return `${minutes} د`;
+    const hours = Math.floor(minutes / 60);
+    return minutes % 60 ? `${hours} س ${minutes % 60} د` : `${hours} س`;
+  }
+
+  function presenceState(account) {
+    const state = account.presence && account.presence.state;
+    return PRESENCE[state] ? state : 'offline';
+  }
+
+  function presenceLine(account) {
+    const state = presenceState(account);
+    let detail = '';
+    if (state === 'offline') {
+      detail = account.lastSeenAt ? `آخر ظهور: ${when(account.lastSeenAt)}` : 'لم يُسجَّل له ظهور بعد';
+    } else if (account.presence.since) {
+      detail = `منذ ${ago(account.presence.since)}`;
+    }
+    return `<p class="staff-presence" data-state="${state}"><span class="staff-presence-dot" aria-hidden="true"></span><strong>${escapeHtml(PRESENCE[state])}</strong>${detail ? `<span class="staff-presence-since">${escapeHtml(detail)}</span>` : ''}</p>`;
+  }
+
+  function renderPresenceSummary() {
+    const box = document.getElementById('staffPresenceSummary');
+    if (!box) return;
+    const staff = state.accounts.filter((account) => !account.isOwner && account.status === 'active');
+    if (!staff.length) {
+      box.innerHTML = '';
+      return;
+    }
+    const count = (name) => staff.filter((account) => presenceState(account) === name).length;
+    const parts = [
+      ['active', 'نشط الآن'],
+      ['idle', 'فاتح بلا حركة'],
+      ['hidden', 'الشاشة مصغّرة'],
+      ['offline', 'خارج اللوحة'],
+    ].map(([name, label]) => `<span class="staff-presence-count" data-state="${name}"><span class="staff-presence-dot" aria-hidden="true"></span>${escapeHtml(label)}: <b>${count(name)}</b></span>`);
+    box.innerHTML = parts.join('');
+  }
+
+  document.addEventListener('admin:staff-presence', (event) => {
+    const presence = event.detail || {};
+    const account = accountById(String(presence.id || ''));
+    if (!account) return;
+    account.presence = presence;
+    if (presence.state === 'offline') account.lastSeenAt = new Date().toISOString();
+    if (document.getElementById('page-staff')?.classList.contains('active-page')) renderAccounts();
+  });
+
+  // "Since" moves on while the page is open.
+  setInterval(() => {
+    if (document.getElementById('page-staff')?.classList.contains('active-page') && !document.hidden) renderAccounts();
+  }, 30 * 1000);
+
+  // ------------------------------------------------
   // Accounts
   // ------------------------------------------------
   async function loadStaff() {
@@ -123,6 +189,7 @@
           </div>
           <div class="staff-chips">${chips.join('')}</div>
         </header>
+        ${account.isOwner || account.status !== 'active' ? '' : presenceLine(account)}
         <div class="staff-facts">${facts.join('')}</div>
         ${account.isOwner ? '' : `<div class="staff-card-perms"><p class="staff-perm-total">${(account.permissions || []).length} من ${permissionTotal()} صلاحية</p>${permissionSummary(account)}</div>`}
         <div class="staff-actions">${actions.join('')}</div>
@@ -133,6 +200,7 @@
     const staffCount = state.accounts.filter((account) => !account.isOwner).length;
     list.innerHTML = state.accounts.map(accountCard).join('')
       + (staffCount ? '' : '<p class="staff-empty">لا توجد حسابات موظفين بعد. اضغط «إنشاء حساب جديد» وحدد صلاحياته.</p>');
+    renderPresenceSummary();
   }
 
   const accountById = (id) => state.accounts.find((account) => account.id === id);
@@ -427,6 +495,13 @@
   document.addEventListener('admin:page-open', (event) => {
     const page = event.detail && event.detail.page;
     if (page === 'staff') loadStaff();
-    if (page === 'staff-activity') loadActivity(1);
+    // Opening the log marks the staff activity so far as seen (the badge).
+    if (page === 'staff-activity') loadActivity(1).then(() => markStaffActivitySeen());
+  });
+
+  // New staff activity while the log is open: page 1 shows it at once.
+  document.addEventListener('admin:staff-activity-new', () => {
+    if (state.activityPage === 1) loadActivity(1).then(() => markStaffActivitySeen());
+    else loadStaffActivityBadge();
   });
 })();

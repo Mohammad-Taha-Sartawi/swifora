@@ -6,10 +6,27 @@ const {
 const {
   isActiveAdminAccount,
   adminSessionVersionMatches,
+  mustSetupTwoFactor,
 } = require('../services/adminAccounts');
 
 // Longest an admin stays signed in, counted from sign-in.
 const ADMIN_SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+// Signed out after this long without the person using the dashboard.
+const ADMIN_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+// The last activity is saved when it moved on by at least this much.
+const ACTIVITY_SAVE_STEP_MS = 60 * 1000;
+// The dashboard sends how long its user has been away (main.js); its own
+// background refreshes therefore do not count as activity.
+const IDLE_HEADER = 'x-admin-idle-seconds';
+
+/** When the person last used the dashboard, as this request reports it. */
+function reportedActivityAt(req, now) {
+  const raw = typeof req.get === 'function' ? req.get(IDLE_HEADER) : undefined;
+  if (raw === undefined || raw === null || String(raw).trim() === '') return now;
+  const seconds = Number(raw);
+  if (!Number.isFinite(seconds) || seconds < 0) return now;
+  return now - Math.min(seconds, ADMIN_SESSION_MAX_AGE_MS / 1000) * 1000;
+}
 
 function isAdminSession(req) {
   return req.session?.admin?.id
@@ -23,7 +40,7 @@ async function loadAdminById(id) {
     status: 'active',
     deleted: { $ne: true },
   })
-    .select('_id email fullName role status deleted sessionVersion timeFormat isOwner permissions mustChangePassword')
+    .select('_id email fullName role status deleted sessionVersion timeFormat isOwner permissions mustChangePassword adminTotpEnabled')
     .lean();
 }
 
@@ -34,7 +51,7 @@ function isApiRequest(req) {
     || path.startsWith('/admin/api/');
 }
 
-function rejectAdminSession(req, res) {
+function rejectAdminSession(req, res, reason = 'invalid') {
   const adminId = req.session?.admin?.id;
   const io = req.app?.get?.('io');
 
@@ -57,15 +74,16 @@ function rejectAdminSession(req, res) {
   if (isApiRequest(req)) {
     return res.status(401).json({
       error: 'Unauthorized',
-      code: 'ADMIN_SESSION_INVALID',
+      code: reason === 'idle' ? 'ADMIN_SESSION_IDLE' : 'ADMIN_SESSION_INVALID',
     });
   }
 
-  return res.redirect('/admin/login');
+  return res.redirect(reason === 'idle' ? '/admin/login?reason=idle' : '/admin/login');
 }
 
 function createRequireAdminSession({
   loadAdmin = loadAdminById,
+  clock = Date.now,
 } = {}) {
   return async function requireAdminSession(req, res, next) {
     const sessionAdmin = req.session?.admin;
@@ -81,11 +99,26 @@ function createRequireAdminSession({
     // A session lives at most ADMIN_SESSION_MAX_AGE_MS from sign-in, however
     // often it is used: a stolen cookie cannot be kept alive forever.
     // Sessions from before this rule get their clock started now.
+    const now = clock();
     const loginAt = Number(sessionAdmin.loginAt);
     if (!Number.isFinite(loginAt) || loginAt <= 0) {
-      sessionAdmin.loginAt = Date.now();
-    } else if (Date.now() - loginAt > ADMIN_SESSION_MAX_AGE_MS) {
+      sessionAdmin.loginAt = now;
+    } else if (now - loginAt > ADMIN_SESSION_MAX_AGE_MS) {
       return rejectAdminSession(req, res);
+    }
+
+    // Left unused for ADMIN_IDLE_TIMEOUT_MS: signed out, so a dashboard
+    // left open on an unattended computer does not stay usable.
+    let lastActiveAt = Number(sessionAdmin.lastActiveAt);
+    if (!Number.isFinite(lastActiveAt) || lastActiveAt <= 0) {
+      lastActiveAt = now;
+      sessionAdmin.lastActiveAt = now;
+    } else if (now - lastActiveAt > ADMIN_IDLE_TIMEOUT_MS) {
+      return rejectAdminSession(req, res, 'idle');
+    }
+    const activityAt = Math.min(reportedActivityAt(req, now), now);
+    if (activityAt - lastActiveAt >= ACTIVITY_SAVE_STEP_MS) {
+      sessionAdmin.lastActiveAt = activityAt;
     }
 
     try {
@@ -111,6 +144,7 @@ function createRequireAdminSession({
         isOwner: admin.isOwner === true,
         permissions: Array.isArray(admin.permissions) ? admin.permissions : [],
         mustChangePassword: admin.mustChangePassword === true,
+        mustSetupTwoFactor: mustSetupTwoFactor(admin),
       };
 
       return next();
@@ -132,5 +166,9 @@ requireAdminSession.loadAdminById =
 
 requireAdminSession.ADMIN_SESSION_MAX_AGE_MS =
   ADMIN_SESSION_MAX_AGE_MS;
+requireAdminSession.ADMIN_IDLE_TIMEOUT_MS =
+  ADMIN_IDLE_TIMEOUT_MS;
+requireAdminSession.IDLE_HEADER =
+  IDLE_HEADER;
 
 module.exports = requireAdminSession;

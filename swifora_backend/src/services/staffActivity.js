@@ -299,10 +299,24 @@ function createdId(body) {
 }
 
 /** Writes one log line. Never throws. */
+// Told about every staff (not owner) entry: the owner's badge and alert.
+let activityListener = null;
+
+function onStaffActivity(fn) {
+  activityListener = typeof fn === 'function' ? fn : null;
+}
+
 async function recordStaffActivity(entry) {
   try {
     if (mongoose.connection.readyState !== 1) return;
-    await StaffActivity.create(entry);
+    const saved = await StaffActivity.create(entry);
+    if (activityListener && saved.actorIsOwner !== true) {
+      try {
+        activityListener(saved);
+      } catch {
+        // The log entry is saved whatever the listener does.
+      }
+    }
   } catch (error) {
     console.error('Staff activity log failed:', String(error?.message || error).split('\n')[0]);
   }
@@ -374,6 +388,7 @@ module.exports = {
   diffRecords,
   display,
   logOnFinish,
+  onStaffActivity,
   recordStaffActivity,
   requestDetails,
   requestFields,

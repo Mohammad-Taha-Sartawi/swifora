@@ -37,6 +37,8 @@
   --warning: #f2c06e;
   --warning-hover: #f6d08f;
   --on-warning: #3a2600;
+  /* Behind QR codes in both themes: scanners need a light background. */
+  --qr-bg: #ffffff;
   --warning-text: #f2c06e;
   --info: #5aa9ff;
   --on-info: #002530;
@@ -1162,6 +1164,19 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 
 /* A temporary password has to be replaced first: no way out of the dialog. */
 .password-modal.must-change .modal-close-btn { display: none; }
+.two-factor-steps { margin: 0 0 14px; padding-inline-start: 20px; color: var(--text); font-size: 14px; line-height: 1.8; }
+.two-factor-qr { display: block; width: 200px; height: 200px; margin: 0 auto 12px; padding: 8px; border-radius: 12px; background: var(--qr-bg); }
+.two-factor-secret { text-align: center; font-size: 13px; color: var(--text-muted); margin-bottom: 14px; }
+.two-factor-secret code { font-size: 15px; color: var(--text-strong); letter-spacing: 1px; word-break: break-all; }
+.two-factor-done { color: var(--text); font-size: 14px; line-height: 1.8; margin-bottom: 12px; }
+.two-factor-codes { background: var(--bg-sunken); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; font-size: 15px; line-height: 1.9; color: var(--text-strong); text-align: center; margin-bottom: 10px; }
+.two-factor-modal .two-factor-copy { margin-bottom: 10px; }
+.two-factor-modal .two-factor-logout { display: none; margin: 0; }
+.two-factor-modal.forced .two-factor-close { display: none; }
+.two-factor-modal.forced .two-factor-logout { display: block; }
+.idle-warning { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2000; max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 12px; background: var(--warning); color: var(--on-warning); border: 1px solid var(--border); font-weight: 700; font-size: 14px; box-shadow: 0 6px 24px color-mix(in srgb, var(--scrim) 40%, transparent); }
+.idle-warning[hidden] { display: none; }
+.login-notice { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); color: var(--text-strong); font-size: 14px; font-weight: 600; }
 
 /* Staff accounts page (owner) */
 .staff-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-bottom: 14px; }
@@ -1193,6 +1208,15 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .staff-card-title h3 { font-size: 17px; color: var(--text-strong); margin: 0; }
 .staff-email { color: var(--text-muted); font-size: 13px; text-align: start; overflow-wrap: anywhere; margin: 2px 0 0; }
 .staff-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.staff-presence { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 13px; color: var(--text); }
+.staff-presence-since { color: var(--text-muted); font-size: 12px; }
+.staff-presence-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--text-faint); flex-shrink: 0; }
+[data-state="active"] > .staff-presence-dot { background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 25%, transparent); }
+[data-state="idle"] > .staff-presence-dot { background: var(--warning); }
+[data-state="hidden"] > .staff-presence-dot { background: var(--info); }
+.staff-presence-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 14px; }
+.staff-presence-summary:empty { display: none; }
+.staff-presence-count { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
 .staff-chip { display: inline-flex; align-items: center; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; border: 1px solid var(--border); color: var(--text); }
 .staff-chip[data-tone="success"] { color: var(--success-text); border-color: color-mix(in srgb, var(--success) 45%, transparent); }
 .staff-chip[data-tone="danger"] { color: var(--danger-text); border-color: var(--danger-border); }

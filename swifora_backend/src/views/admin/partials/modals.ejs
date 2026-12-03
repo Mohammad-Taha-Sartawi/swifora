@@ -123,6 +123,37 @@
   </div>
 </div>
 
+<!-- المصادقة الثنائية -->
+<div id="twoFactorModal" class="modal-overlay password-modal two-factor-modal" role="dialog" aria-modal="true" aria-labelledby="twoFactorTitle">
+  <div class="modal-box">
+    <h2 id="twoFactorTitle"><i class="fas fa-shield-alt"></i> تفعيل المصادقة الثنائية</h2>
+    <div class="sub" id="twoFactorIntro"></div>
+    <div id="twoFactorSetupStep">
+      <ol class="two-factor-steps">
+        <li>ثبّت على هاتفك تطبيق مصادقة، مثل Google Authenticator أو Microsoft Authenticator.</li>
+        <li>اضغط في التطبيق على «إضافة حساب» وامسح الرمز التالي، أو أدخل المفتاح يدوياً.</li>
+        <li>اكتب الرمز المكوّن من 6 أرقام الذي يظهر في التطبيق.</li>
+      </ol>
+      <img id="twoFactorQr" class="two-factor-qr" alt="رمز QR لإضافة الحساب في تطبيق المصادقة" width="200" height="200">
+      <p class="two-factor-secret">المفتاح: <code id="twoFactorSecret" dir="ltr"></code></p>
+      <input type="text" id="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="الرمز من التطبيق (6 أرقام)" dir="ltr" aria-label="الرمز من تطبيق المصادقة">
+      <button type="button" class="btn-submit" id="twoFactorEnableButton"><i class="fas fa-check"></i> تفعيل</button>
+    </div>
+    <div id="twoFactorDoneStep" hidden>
+      <p class="two-factor-done">تم تفعيل المصادقة الثنائية. احفظ رموز الاسترداد التالية في مكان آمن خارج الهاتف (ورقة أو مدير كلمات مرور). كل رمز يُستعمل مرة واحدة للدخول إذا فقدت هاتفك، ولن تظهر مرة أخرى.</p>
+      <pre id="twoFactorRecoveryCodes" class="two-factor-codes" dir="ltr"></pre>
+      <button type="button" class="modal-close-btn two-factor-copy" id="twoFactorCopyButton"><i class="fas fa-copy"></i> نسخ الرموز</button>
+      <button type="button" class="btn-submit" id="twoFactorDoneButton"><i class="fas fa-check"></i> حفظتها، متابعة</button>
+    </div>
+    <div id="twoFactorMsg" class="msg" role="status"></div>
+    <button type="button" class="modal-close-btn two-factor-close" id="twoFactorCloseButton"><i class="fas fa-times"></i> إلغاء</button>
+    <form method="POST" action="/admin/logout" class="two-factor-logout">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button type="submit" class="modal-close-btn"><i class="fas fa-sign-out-alt"></i> تسجيل الخروج</button>
+    </form>
+  </div>
+</div>
+
 <!-- مودال الشات -->
 <div id="chatModal" class="modal-overlay chat-modal">
   <div class="modal-box">

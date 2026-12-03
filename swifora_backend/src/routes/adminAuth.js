@@ -2,7 +2,10 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
+const QRCode = require('qrcode');
 const Admin = require('../models/Admin');
+const { adminTwoFactorRequired } = require('../services/adminAccounts');
+const { alertSecurityEvent } = require('../services/adminAlerts');
 const requireAdminSession = require('../middleware/requireAdminSession');
 const { ADMIN_SESSION_COOKIE } = require('../middleware/adminSession');
 const { adminCsrfProtection } = require('../security/adminCsrf');
@@ -42,6 +45,87 @@ function logAccountEvent(req, admin, action, { success = true, message = '' } = 
     message,
   }).catch(() => {});
 }
+const IDLE_SIGN_OUT_NOTICE = 'تم تسجيل خروجك تلقائياً بعد 30 دقيقة دون استخدام. سجّل الدخول من جديد.';
+const TWO_FACTOR_REQUIRED_MESSAGE =
+  'المصادقة الثنائية إجبارية على حسابات لوحة التحكم ولا يمكن تعطيلها.';
+
+// ------------------------------------------------------------------
+// Known devices: a random cookie per browser, kept as a hash on the
+// account. A sign-in from a browser the account has not used before is
+// written in the activity log and alerts the owner.
+// ------------------------------------------------------------------
+const DEVICE_COOKIE = 'swifora_admin.device';
+const DEVICE_COOKIE_MAX_AGE_MS = 400 * 24 * 60 * 60 * 1000;
+const MAX_KNOWN_DEVICES = 20;
+
+function deviceHash(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+/** Marks this browser as used by [admin]; true when it is a new one. */
+async function recognizeDevice(req, res, admin) {
+  let token = req.cookies?.[DEVICE_COOKIE];
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+    token = crypto.randomBytes(32).toString('base64url');
+  }
+  res.cookie(DEVICE_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: DEVICE_COOKIE_MAX_AGE_MS,
+    path: '/admin',
+  });
+
+  const hash = deviceHash(token);
+  const now = new Date();
+  const known = (admin.knownDevices || []).some((device) => device.hash === hash);
+  if (known) {
+    await Admin.updateOne(
+      { _id: admin._id, 'knownDevices.hash': hash },
+      { $set: { 'knownDevices.$.lastSeenAt': now } },
+    );
+  } else {
+    await Admin.updateOne(
+      { _id: admin._id },
+      { $push: { knownDevices: { $each: [{ hash, firstSeenAt: now, lastSeenAt: now }], $slice: -MAX_KNOWN_DEVICES } } },
+    );
+  }
+  return !known;
+}
+
+// One lockout alert per account in this window, however many attempts.
+const LOCKOUT_ALERT_WINDOW_MS = 15 * 60 * 1000;
+const lockoutAlertedAt = new Map();
+
+/** Sign-in to an account was locked: logged, and the owner is told. */
+async function reportLockout(req) {
+  const identifier = typeof req.body?.identifier === 'string'
+    ? req.body.identifier.trim().toLowerCase()
+    : '';
+  if (!identifier) return;
+  const admin = await Admin.findOne({ email: identifier, role: 'admin', deleted: { $ne: true } })
+    .select('_id fullName email isOwner')
+    .lean();
+  if (!admin) return;
+  const key = String(admin._id);
+  const now = Date.now();
+  if (now - (lockoutAlertedAt.get(key) || 0) < LOCKOUT_ALERT_WINDOW_MS) return;
+  lockoutAlertedAt.set(key, now);
+  logAccountEvent(req, admin, 'إيقاف الدخول مؤقتاً بعد محاولات خاطئة متكررة', { success: false });
+  alertSecurityEvent('login-lockout', admin);
+}
+
+/** True when [code] is an unused recovery code of [admin]; it is used up. */
+async function consumeRecoveryCode(admin, code) {
+  if (typeof code !== 'string' || !code.trim()) return false;
+  const digest = hashRecoveryCode(code);
+  const used = await Admin.updateOne(
+    { _id: admin._id, adminTotpRecoveryCodeHashes: digest },
+    { $pull: { adminTotpRecoveryCodeHashes: digest } },
+  );
+  return used.modifiedCount === 1;
+}
+
 // Shown once sign-in is locked for too many failed attempts, so a correct
 // password typed during the lockout is not mistaken for a wrong one.
 const tooManyAttemptsMessage =
@@ -80,7 +164,10 @@ const adminLoginAccountLimiter = rateLimit({
   legacyHeaders: false,
   skipSuccessfulRequests: true,
   keyGenerator: adminLoginAccountKey,
-  handler: (req, res) => res.status(429).render('login', { error: tooManyAttemptsMessage }),
+  handler: (req, res) => {
+    reportLockout(req).catch(() => {});
+    return res.status(429).render('login', { error: tooManyAttemptsMessage });
+  },
 });
 
 /**
@@ -126,7 +213,7 @@ async function syncAdminSessionVersion(req, version) {
 
 router.get('/login', adminCsrfProtection, (req, res) => {
   if (req.session.admin) return res.redirect('/admin');
-  res.render('login', { error: null });
+  res.render('login', { error: null, notice: req.query?.reason === 'idle' ? IDLE_SIGN_OUT_NOTICE : null });
 });
 
 router.post('/login', adminCsrfProtection, adminLoginLimiter, adminLoginAccountLimiter, async (req, res) => {
@@ -134,7 +221,7 @@ router.post('/login', adminCsrfProtection, adminLoginLimiter, adminLoginAccountL
     const identifier = String(req.body.identifier || '').trim().toLowerCase();
     const password = typeof req.body.password === 'string' ? req.body.password : '';
     const admin = identifier
-      ? await Admin.findOne({ email: identifier, role: 'admin', deleted: { $ne: true } }).select('+password +adminTotpSecret +adminTotpRecoveryCodeHashes')
+      ? await Admin.findOne({ email: identifier, role: 'admin', deleted: { $ne: true } }).select('+password +adminTotpSecret +knownDevices')
       : null;
 
     const passwordMatches = await adminPasswordMatches(
@@ -160,26 +247,25 @@ router.post('/login', adminCsrfProtection, adminLoginLimiter, adminLoginAccountL
         admin,
         twoFactorCode,
       );
-      const recoveryDigest = hashRecoveryCode(
-        twoFactorCode,
-      );
-      const recoveryIndex = validTotp
-        ? -1
-        : (admin.adminTotpRecoveryCodeHashes || [])
-          .indexOf(recoveryDigest);
+      // A recovery code is used up in the same step it is accepted, so two
+      // requests racing with one code cannot both get in.
+      const usedRecoveryCode = !validTotp
+        && await consumeRecoveryCode(admin, twoFactorCode);
 
-      if (!validTotp && recoveryIndex === -1) {
+      if (!validTotp && !usedRecoveryCode) {
         logAccountEvent(req, admin, 'محاولة دخول برمز تحقق خاطئ', { success: false });
         return res.status(401).render('login', { error: invalidCredentialsMessage });
       }
-
-      if (recoveryIndex !== -1) {
-        admin.adminTotpRecoveryCodeHashes.splice(
-          recoveryIndex,
-          1,
-        );
-        await admin.save();
+      if (usedRecoveryCode) {
+        logAccountEvent(req, admin, 'دخول برمز استرداد للمصادقة الثنائية');
       }
+    }
+
+    let newDevice = false;
+    try {
+      newDevice = await recognizeDevice(req, res, admin);
+    } catch {
+      newDevice = false;
     }
 
     req.session.regenerate((err) => {
@@ -192,11 +278,17 @@ router.post('/login', adminCsrfProtection, adminLoginLimiter, adminLoginAccountL
         sessionVersion: admin.sessionVersion ?? 0,
         // Start of the session's fixed lifetime (requireAdminSession).
         loginAt: Date.now(),
+        lastActiveAt: Date.now(),
       };
       req.session.save((saveErr) => {
         if (saveErr) return res.status(500).render('login', { error: 'حدث خطأ. يرجى المحاولة مرة أخرى.' });
         Admin.updateOne({ _id: admin._id }, { $set: { lastLoginAt: new Date() } }).catch(() => {});
-        logAccountEvent(req, admin, 'تسجيل دخول');
+        if (newDevice) {
+          logAccountEvent(req, admin, 'تسجيل دخول من جهاز جديد');
+          alertSecurityEvent('new-device', admin);
+        } else {
+          logAccountEvent(req, admin, 'تسجيل دخول');
+        }
         return res.redirect('/admin');
       });
     });
@@ -276,6 +368,7 @@ router.get('/2fa/status', requireAdminSession, adminCsrfProtection, async (req, 
       success: true,
       enabled: admin.adminTotpEnabled === true,
       enabledAt: admin.adminTotpEnabledAt || null,
+      required: adminTwoFactorRequired(),
     });
   } catch {
     return res.status(500).json({
@@ -312,13 +405,19 @@ router.post('/2fa/setup', requireAdminSession, adminCsrfProtection, async (req, 
     admin.adminTotpSecret = secret;
     await admin.save();
 
+    const otpauthUri = buildTotpUri({
+      secret,
+      email: admin.email,
+    });
+    // Scanned with the authenticator app (shown as an image: CSP allows
+    // data: images only).
+    const qrSvg = await QRCode.toString(otpauthUri, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+
     return res.json({
       success: true,
       secret,
-      otpauthUri: buildTotpUri({
-        secret,
-        email: admin.email,
-      }),
+      otpauthUri,
+      qrSvg,
     });
   } catch {
     return res.status(500).json({
@@ -392,6 +491,12 @@ router.post('/2fa/enable', requireAdminSession, adminCsrfProtection, async (req,
 
 router.post('/2fa/disable', requireAdminSession, adminCsrfProtection, async (req, res) => {
   try {
+    if (adminTwoFactorRequired()) {
+      return res.status(409).json({
+        success: false,
+        message: TWO_FACTOR_REQUIRED_MESSAGE,
+      });
+    }
     const password = typeof req.body?.password === 'string'
       ? req.body.password
       : '';
@@ -417,13 +522,10 @@ router.post('/2fa/disable', requireAdminSession, adminCsrfProtection, async (req
 
     if (admin.adminTotpEnabled === true) {
       const validTotp = await acceptTotpCode(admin, code);
-      const recoveryDigest = hashRecoveryCode(code);
-      const recoveryIndex = validTotp
-        ? -1
-        : (admin.adminTotpRecoveryCodeHashes || [])
-          .indexOf(recoveryDigest);
+      const usedRecoveryCode = !validTotp
+        && await consumeRecoveryCode(admin, code);
 
-      if (!validTotp && recoveryIndex === -1) {
+      if (!validTotp && !usedRecoveryCode) {
         return res.status(400).json({
           success: false,
           message: 'رمز التحقق غير صحيح.',
@@ -456,6 +558,13 @@ router.post('/2fa/disable', requireAdminSession, adminCsrfProtection, async (req
       message: 'حدث خطأ. يرجى المحاولة مرة أخرى.',
     });
   }
+});
+
+// The open dashboard reports that its user is still working on it (a long
+// form with no other request): see the idle sign-out in requireAdminSession.
+router.post('/heartbeat', requireAdminSession, adminCsrfProtection, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true });
 });
 
 router.post('/logout', requireAdminSession, adminCsrfProtection, (req, res) => {
