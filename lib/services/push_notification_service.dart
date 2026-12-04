@@ -11,6 +11,7 @@ import 'location_service.dart';
 import 'mobile_api_client.dart';
 import 'new_order_sound.dart';
 import 'order_chat_service.dart';
+import 'socket_service.dart';
 
 /// A silent push: the server wants this driver's location (orders while in
 /// other governorates). Nothing is shown.
@@ -92,6 +93,10 @@ class PushNotificationService {
   /// (a broadcast opens its own pop-up), so a second message is not shown.
   static const shownByLiveConnection = {'broadcast'};
 
+  /// Push types the open app shows through its live connection while that
+  /// connection is up (a new rating); without it the push is shown.
+  static const shownWhileConnected = {'new_rating'};
+
   @visibleForTesting
   void handleForeground(ForegroundPush push) {
     // A silent location request: send it, show nothing.
@@ -101,6 +106,10 @@ class PushNotificationService {
       return;
     }
     if (shownByLiveConnection.contains(push.data['type']?.toString())) return;
+    if (shownWhileConnected.contains(push.data['type']?.toString()) &&
+        SocketService.instance.isConnected) {
+      return;
+    }
     // A new order sounds the same as when the app is closed.
     if (push.data['type']?.toString() == newOrderPushType) {
       unawaited(NewOrderSound.play());
