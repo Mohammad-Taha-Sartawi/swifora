@@ -54,10 +54,6 @@ class AppLocalization {
       'ar': 'إرسال طلب التسجيل',
       'en': 'Send sign-up request',
     },
-    'phone_invalid': {
-      'ar': 'رقم الهاتف غير صحيح',
-      'en': 'Invalid phone number',
-    },
     'name_invalid': {
       'ar': 'اكتب الاسم الكامل (من حرفين إلى 80 حرفاً)',
       'en': 'Enter the full name (2 to 80 characters)',
@@ -485,7 +481,6 @@ class AppLocalization {
     'town_city': {'ar': 'القرية / المدينة', 'en': 'Town / city'},
     'saving': {'ar': 'جاري الحفظ...', 'en': 'Saving…'},
     // App
-    'app_title': {'ar': 'سويفورا', 'en': 'Swifora'},
     'app_name': {'ar': 'سويفورا', 'en': 'Swifora'},
     'app_name_latin': {'ar': 'SWIFORA', 'en': 'SWIFORA'},
     'app_tagline': {
@@ -494,8 +489,6 @@ class AppLocalization {
     },
     'show_password': {'ar': 'إظهار كلمة المرور', 'en': 'Show password'},
     'hide_password': {'ar': 'إخفاء كلمة المرور', 'en': 'Hide password'},
-    'theme_day': {'ar': 'نهاري', 'en': 'Day'},
-    'theme_dark': {'ar': 'ليلي', 'en': 'Dark'},
     'nav_home': {'ar': 'الرئيسية', 'en': 'Home'},
     'nav_orders': {'ar': 'طلباتي', 'en': 'My orders'},
     'nav_requests': {'ar': 'الطلبات', 'en': 'Orders'},
@@ -574,14 +567,6 @@ class AppLocalization {
     },
     'drivers_available_now': {'ar': 'متاحون الآن', 'en': 'Available now'},
     'view_all_orders': {'ar': 'عرض جميع الطلبات', 'en': 'View all orders'},
-    'offers_waiting_decision': {
-      'ar': 'عروض جديدة بانتظار قرارك',
-      'en': 'New offers awaiting your decision',
-    },
-    'offers_none_waiting': {
-      'ar': 'ستظهر عروض السائقين هنا',
-      'en': 'Driver offers will appear here',
-    },
     'track_orders_live': {
       'ar': 'تابع رحلة طلبك لحظة بلحظة',
       'en': 'Follow your order step by step',
@@ -596,7 +581,6 @@ class AppLocalization {
       'ar': 'جاهز لرحلة توصيل جديدة؟',
       'en': 'Ready for a new delivery?',
     },
-    'quick_overview': {'ar': 'نظرة سريعة', 'en': 'Quick overview'},
     'stat_new_requests': {'ar': 'طلبات جديدة', 'en': 'New requests'},
     'stat_my_offers': {'ar': 'عروضي', 'en': 'My offers'},
     'stat_active_delivery': {'ar': 'توصيل نشط', 'en': 'Active delivery'},
@@ -700,7 +684,6 @@ class AppLocalization {
       'ar': 'سيصل طلبك إلى السائقين المتاحين في منطقتك',
       'en': 'Your order goes to available drivers in your area',
     },
-    'welcome_back': {'ar': 'مرحباً بعودتك', 'en': 'Welcome back!'},
     'create_account_hint': {
       'ar': 'إنشاء حساب جديد',
       'en': 'Create your account',
@@ -726,56 +709,6 @@ class AppLocalization {
     'service_type_required': {
       'ar': 'اختر نوع خدمة واحداً على الأقل',
       'en': 'Select at least one service type',
-    },
-    'provider_documents_title': {
-      'ar': 'وثائق التحقق من السائق',
-      'en': 'Provider Verification Documents',
-    },
-    'provider_documents_hint': {
-      'ar': 'أرفق صورة واضحة لرخصة القيادة. JPEG أو PNG وبحد أقصى 5 ميجابايت.',
-      'en': 'Attach a clear driver-license image. JPEG or PNG, maximum 5 MB.',
-    },
-    'driver_license_document': {
-      'ar': 'صورة رخصة القيادة',
-      'en': 'Driver License',
-    },
-    'choose_image': {'ar': 'اختيار صورة', 'en': 'Choose Image'},
-    'replace_image': {'ar': 'تغيير الصورة', 'en': 'Replace Image'},
-    'provider_documents_required': {
-      'ar': 'يجب إرفاق صورة رخصة القيادة لإنشاء حساب سائق.',
-      'en': 'A driver-license image is required for provider registration.',
-    },
-    'provider_no_license_option': {
-      'ar': 'لا أملك رخصة قيادة',
-      'en': 'I do not have a driver license',
-    },
-    'provider_no_license_hint': {
-      'ar':
-          'يمكنك متابعة تسجيل حساب السائق بدون رفع صورة الرخصة، وسيراجع المدير طلبك.',
-      'en':
-          'You can continue provider registration without a license image; an admin will review your request.',
-    },
-    'provider_no_license_selected': {
-      'ar':
-          'تم اختيار التسجيل بدون رخصة قيادة. يمكنك إكمال باقي البيانات وإنشاء الحساب.',
-      'en':
-          'Registration without a driver license is selected. You can finish the remaining fields and create the account.',
-    },
-    'provider_document_empty': {
-      'ar': 'الصورة المختارة فارغة.',
-      'en': 'The selected image is empty.',
-    },
-    'provider_document_too_large': {
-      'ar': 'حجم الصورة يتجاوز 5 ميجابايت.',
-      'en': 'The selected image exceeds 5 MB.',
-    },
-    'provider_document_unsupported': {
-      'ar': 'يُسمح فقط بصور JPEG وPNG.',
-      'en': 'Only JPEG and PNG images are supported.',
-    },
-    'provider_document_pick_failed': {
-      'ar': 'تعذر قراءة الصورة المختارة. حاول مرة أخرى.',
-      'en': 'The selected image could not be read. Please try again.',
     },
 
     // Auth
@@ -891,14 +824,6 @@ class AppLocalization {
       'en': 'Password changed. Sign in with your new password.',
     },
 
-    // Create Order
-    'delivery_location': {'ar': 'موقع التوصيل', 'en': 'Delivery Location'},
-    'location_hint': {
-      'ar': 'إلى أين يأتيك السائق؟',
-      'en': 'Where should the driver come to you?',
-    },
-    'invalid_phone': {'ar': 'رقم هاتف غير صالح', 'en': 'Invalid phone number'},
-
     // Home
     'new_order': {'ar': 'إنشاء طلب جديد', 'en': 'New Order'},
     'my_orders': {'ar': 'طلباتي', 'en': 'My Orders'},
@@ -906,10 +831,6 @@ class AppLocalization {
     'in_progress_orders_btn': {
       'ar': 'طلبات جاري العمل عليها',
       'en': 'Orders in Progress',
-    },
-    'report_30': {
-      'ar': 'تقرير الطلبات - آخر 30 يوم',
-      'en': 'Orders Report - Last 30 Days',
     },
 
     // Order types
@@ -919,13 +840,6 @@ class AppLocalization {
     'product_label': {'ar': 'المنتج المطلوب', 'en': 'Required Product'},
     'people_label': {'ar': 'خدمة النقل المطلوبة', 'en': 'Transport Service'},
     'goods_label': {'ar': 'الشحنة المطلوبة', 'en': 'Required Shipment'},
-    'desc_hint': {
-      'ar':
-          'اشرح ماذا تريد بالضبط، ليتسنى للسائق اعطائك عرض سعر بقيمة التوصيل وليس بقيمة المنتجات المطلوبة',
-      'en':
-          'Describe what you need so the driver can give a delivery price quote',
-    },
-    'phone_label': {'ar': 'رقم الهاتف للتواصل', 'en': 'Contact Phone'},
     'phone_hint': {
       'ar': 'هذا الرقم لن يظهر للسائق إلا عند قبولك لعرض السعر',
       'en': 'Phone hidden until you accept an offer',
@@ -935,12 +849,6 @@ class AppLocalization {
       'ar': 'تم إرسال الطلب إلى مقدمي الخدمة',
       'en': 'Order sent to providers',
     },
-    'max_3_photos': {
-      'ar': 'يمكنك إضافة 3 صور كحد أقصى',
-      'en': 'Maximum 3 images allowed',
-    },
-    'add_photos': {'ar': 'إضافة صور (حد أقصى 3)', 'en': 'Add Photos (Max 3)'},
-    'add_more_photos': {'ar': 'إضافة صورة أخرى', 'en': 'Add Another Photo'},
 
     // Order statuses
     'status_pending': {'ar': 'قيد الانتظار', 'en': 'Pending'},
@@ -953,16 +861,11 @@ class AppLocalization {
     'status_completed': {'ar': 'تم انجاز الطلب', 'en': 'Order Completed'},
 
     // Provider dashboard
-    'provider_dashboard': {
-      'ar': 'لوحة تحكم السائق',
-      'en': 'Provider Dashboard',
-    },
     'daily_earnings': {'ar': 'أرباحك هذا اليوم', 'en': 'Daily Earnings'},
     'monthly_earnings': {'ar': 'أرباحك هذا الشهر', 'en': 'Monthly Earnings'},
     'driver_rating': {'ar': 'تقييم السائق', 'en': 'Driver Rating'},
     'no_ratings_yet': {'ar': 'لا توجد تقييمات بعد', 'en': 'No ratings yet'},
     'rating_count': {'ar': '%d تقييم', 'en': '%d ratings'},
-    'rating_stars_total': {'ar': '%d نجمة', 'en': '%d stars'},
     'rating_average': {'ar': '%s من 5', 'en': '%s out of 5'},
     'positive_ratings_count': {
       'ar': 'أعجب به %d زبون',
@@ -1014,7 +917,6 @@ class AppLocalization {
       'ar': 'تعليق اختياري عن الخدمة',
       'en': 'Optional comment about the service',
     },
-    'submit_rating': {'ar': 'إرسال التقييم', 'en': 'Submit rating'},
     'rate_customer': {'ar': 'قيّم الزبون', 'en': 'Rate the customer'},
     'guest_waiting_reply': {
       'ar':
@@ -1040,7 +942,6 @@ class AppLocalization {
       'ar': 'تقييمك للزبون: %d من 5',
       'en': 'Your rating: %d of 5',
     },
-    'customer_rating_label': {'ar': 'تقييم الزبون', 'en': 'Customer rating'},
     'rating_received_live': {
       'ar': 'وصلك تقييم جديد: %d من 5.',
       'en': 'You got a new rating: %d out of 5.',
@@ -1053,16 +954,7 @@ class AppLocalization {
       'ar': 'شكراً لك، تم إرسال تقييمك.',
       'en': 'Thank you, your rating was submitted.',
     },
-    'rating_required': {
-      'ar': 'اختر عدد النجوم أولاً.',
-      'en': 'Select a star rating first.',
-    },
-    'rating_exists': {
-      'ar': 'تم تقييم هذا الطلب مسبقاً.',
-      'en': 'This order has already been rated.',
-    },
     'today_orders': {'ar': ' طلبات اليوم', 'en': ' orders today'},
-    'order_count': {'ar': ' طلب', 'en': ' orders'},
     'pending_orders_btn': {
       'ar': 'طلبات جديدة تنتظر تقديم عرض سعر',
       'en': 'New Orders Awaiting Your Offer',
@@ -1123,26 +1015,6 @@ class AppLocalization {
       'ar': 'لديك %d طلب/عرض قيد الانتظار',
       'en': 'You have %d pending order(s)/offer(s)',
     },
-    'driver_availability': {
-      'ar': 'متاح لاستقبال الطلبات',
-      'en': 'Available to receive orders',
-    },
-    'driver_availability_off': {
-      'ar': 'غير متاح لاستقبال الطلبات',
-      'en': 'Unavailable to receive orders',
-    },
-    'availability_tap_hint': {
-      'ar': 'اضغط على البطاقة لتفعيل أو إيقاف استقبال الطلبات.',
-      'en': 'Tap the card to enable or pause receiving orders.',
-    },
-    'driver_available': {
-      'ar': 'متاح - تصلك طلبات جديدة',
-      'en': 'Available - new orders will reach you',
-    },
-    'driver_unavailable': {
-      'ar': 'غير متاح - لن تصلك طلبات جديدة',
-      'en': 'Unavailable - no new orders will reach you',
-    },
     'availability_updated': {
       'ar': 'تم تحديث حالة التوفر',
       'en': 'Availability updated',
@@ -1170,14 +1042,6 @@ class AppLocalization {
     'available_drivers_count': {
       'ar': 'السائقون المتاحون حالياً في منطقتك: %d',
       'en': 'Drivers currently available in your area: %d',
-    },
-    'available_drivers_count_governorate': {
-      'ar': 'السائقون المتاحون في محافظتك: %d',
-      'en': 'Drivers currently available in your governorate: %d',
-    },
-    'no_available_drivers_governorate': {
-      'ar': 'لا يوجد سائقون متاحون حالياً في محافظتك',
-      'en': 'No drivers are currently available in your governorate',
     },
     'no_available_drivers': {
       'ar': 'لا يوجد سائقون متاحون حالياً في منطقتك',
@@ -1437,21 +1301,12 @@ class AppLocalization {
           'Your service is frozen until the due platform commission is paid. Confirm the payment from "Pay now" to reactivate it.',
     },
     'commission_pay_later': {'ar': 'لاحقاً', 'en': 'Later'},
-    'commission_body': {
-      'ar': ' شيكل بناء على الطلبات الناجحة',
-      'en': ' ILS based on successful orders',
-    },
     'commission_due_note': {
       'ar': 'تُحتسب على الطلبات الناجحة المكتملة',
       'en': 'Calculated from completed successful orders',
     },
-    'ils': {'ar': 'ILS', 'en': 'ILS'},
     'shekel': {'ar': 'شيكل', 'en': 'SHE'},
     'successful_orders': {'ar': 'طلب ناجح', 'en': 'Successful Orders'},
-    'commission_detail': {
-      'ar': 'شيكل بناء على الطلبات الناجحة',
-      'en': 'SHE based on completed orders',
-    },
 
     // Offers
     'delivery_price': {
@@ -1616,10 +1471,6 @@ class AppLocalization {
       'en':
           'This driver took another order, so their offer was cancelled. You can resend the order to another available driver, or accept another driver offer.',
     },
-    'another_driver_selected_title': {
-      'ar': 'تم اختيار سائق آخر',
-      'en': 'Another driver was selected',
-    },
     'another_driver_selected_body': {
       'ar': 'تم قبول عرض سائق آخر لهذا الطلب بقيمة %d شيكل.',
       'en': 'Another driver offer was accepted for this order at %d shekels.',
@@ -1638,10 +1489,6 @@ class AppLocalization {
       'en': 'Order will move to reports in %d seconds',
     },
     'your_price': {'ar': 'سعر التوصيل', 'en': 'Delivery Price'},
-    'price_hint': {
-      'ar': 'أدخل سعر التوصيل بالشيكل',
-      'en': 'Enter delivery price in SHE',
-    },
     'offers_list': {'ar': 'عروض الأسعار', 'en': 'Price Offers'},
     'no_offers_in_time': {
       'ar':
@@ -1660,7 +1507,6 @@ class AppLocalization {
     'no_offers': {'ar': 'لا توجد عروض بعد', 'en': 'No offers yet'},
     'accepted': {'ar': 'مقبول', 'en': 'Accepted'},
     'rejected': {'ar': 'مرفوض', 'en': 'Rejected'},
-    'accept_offer': {'ar': 'قبول العرض', 'en': 'Accept Offer'},
 
     // Notifications
     'notifications': {'ar': 'الإشعارات', 'en': 'Notifications'},
@@ -1752,41 +1598,19 @@ class AppLocalization {
     'order_date': {'ar': 'تاريخ الطلب', 'en': 'Order Date'},
     'description': {'ar': 'الوصف', 'en': 'Description'},
     'images': {'ar': 'الصور', 'en': 'Images'},
-    'phone_hidden': {'ar': 'رقم مخفي', 'en': 'Hidden Phone'},
     'settings': {'ar': 'الإعدادات', 'en': 'Settings'},
     'language': {'ar': 'اللغة', 'en': 'Language'},
     'theme': {'ar': 'المظهر', 'en': 'Theme'},
     'light': {'ar': 'فاتح', 'en': 'Light'},
     'dark': {'ar': 'داكن', 'en': 'Dark'},
 
-    // Real-time
-    'new_offer_received': {'ar': 'عرض سعر جديد:', 'en': 'New offer:'},
-
     // Offers screen
-    'driver_offers_for': {
-      'ar': 'عروض السائقين للطلب',
-      'en': 'Driver Offers for Order',
-    },
     'accept': {'ar': 'قبول', 'en': 'Accept'},
-    'offers_not_loaded': {
-      'ar': 'اضغط على الطلب لعرض عروض الأسعار',
-      'en': 'Tap order to view offers',
-    },
-
-    // My orders screen
-    'tap_to_view_offers': {
-      'ar': 'اضغط لعرض العروض',
-      'en': 'Tap to view offers',
-    },
 
     // Active orders
     'start_delivery': {'ar': 'بدء التوصيل', 'en': 'Start Delivering'},
     'confirm_delivery': {'ar': 'تأكيد التسليم', 'en': 'Confirm Delivery'},
     'status_updated': {'ar': 'تم تحديث الحالة', 'en': 'Status Updated'},
-    'order_completed_msg': {
-      'ar': 'تم اكتمال الطلب بنجاح',
-      'en': 'Order completed successfully',
-    },
     'price': {'ar': 'السعر', 'en': 'Price'},
 
     // Reports
@@ -1796,30 +1620,9 @@ class AppLocalization {
       'ar': 'تم إرسال البلاغ بنجاح',
       'en': 'Report sent successfully',
     },
-    'in_review': {'ar': 'قيد المراجعة', 'en': 'In Review'},
-    'in_progress': {'ar': 'قيد المعالجة', 'en': 'In Progress'},
     'resolved': {'ar': 'تم الحل', 'en': 'Resolved'},
-    'enter_id': {
-      'ar': 'أدخل ID الشخص المراد الإبلاغ عنه',
-      'en': 'Enter the ID of the person to report',
-    },
-    'problem_desc': {'ar': 'وصف المشكلة', 'en': 'Problem Description'},
-    'explain_problem': {
-      'ar': 'اشرح المشكلة التي تواجهها',
-      'en': 'Explain the problem you are facing',
-    },
-    'send_report_btn': {'ar': 'إرسال البلاغ', 'en': 'Send Report'},
-    'last_reports': {'ar': 'آخر البلاغات', 'en': 'Previous Reports'},
-    'no_reports': {'ar': 'لا توجد بلاغات سابقة', 'en': 'No previous reports'},
     'support_team': {'ar': 'الدعم الفني', 'en': 'Support Team'},
     'you': {'ar': 'أنت', 'en': 'You'},
-
-    // Chat
-    'start_chat': {
-      'ar': 'ابدأ محادثة مع فريق الدعم',
-      'en': 'Start a conversation with support',
-    },
-    'type_message': {'ar': 'اكتب رسالتك...', 'en': 'Type your message...'},
 
     // Time
     'est_time': {
@@ -1910,17 +1713,7 @@ class AppLocalization {
     'profile': {'ar': 'الملف الشخصي', 'en': 'Profile'},
     'logout': {'ar': 'تسجيل الخروج', 'en': 'Log out'},
     'send': {'ar': 'إرسال', 'en': 'Send'},
-    'home_quick_actions': {'ar': 'الإجراءات السريعة', 'en': 'Quick actions'},
-    'new_order_subtitle': {
-      'ar': 'أنشئ طلبك وأرسله للسائقين في دقائق.',
-      'en': 'Create your order and send it to drivers in minutes.',
-    },
     'my_orders_section': {'ar': 'طلباتي', 'en': 'My orders'},
-    'order_settings_section': {'ar': 'إعدادات الطلب', 'en': 'Order settings'},
-    'help_and_report_section': {
-      'ar': 'المساعدة والإبلاغ',
-      'en': 'Help & reporting',
-    },
     'financial_summary_section': {
       'ar': 'الأرباح والعمولة',
       'en': 'Earnings & commission',
@@ -1969,13 +1762,7 @@ class AppLocalization {
     },
     'unread': {'ar': 'غير مقروء', 'en': 'Unread'},
     'pinned': {'ar': 'مثبت', 'en': 'Pinned'},
-    'remove_photo': {'ar': 'إزالة الصورة', 'en': 'Remove photo'},
-    'view_image': {'ar': 'عرض الصورة', 'en': 'View image'},
     'send_message': {'ar': 'إرسال الرسالة', 'en': 'Send message'},
-    'message_failed': {
-      'ar': 'فشل إرسال الرسالة',
-      'en': 'Message failed to send',
-    },
     'message_failed_retry': {
       'ar': 'لم تُرسل — اضغط لإعادة المحاولة',
       'en': 'Not sent — tap to try again',
@@ -2169,35 +1956,6 @@ class AppLocalization {
     },
     'governorate_scope_loading': {'ar': 'جاري الحفظ...', 'en': 'Saving...'},
     'your_governorate': {'ar': 'محافظتك', 'en': 'your governorate'},
-    'governorate_scope_banner_customer': {
-      'ar': 'وضع المحافظة مفعّل: طلبك سيُرسل إلى كل مدن وقرى محافظة %s.',
-      'en':
-          'Governorate mode is on: your order goes to every city and village in %s.',
-    },
-    'governorate_scope_banner_provider': {
-      'ar': 'وضع المحافظة مفعّل: تستقبل طلبات من كل مدن وقرى محافظة %s.',
-      'en': 'Governorate mode is on: you receive orders from across %s.',
-    },
-    'governorate_order_warning_title': {
-      'ar': 'تنبيه: طلب على مستوى المحافظة',
-      'en': 'Warning: governorate-level order',
-    },
-    'governorate_order_warning_message': {
-      'ar':
-          'سيتم عرض طلبك على السائقين في كل قرى ومدن محافظة %s الذين فعّلوا استقبال طلبات المحافظة، وقد يستلمه سائق من خارج منطقتك (%s).',
-      'en':
-          'Your order will be shown to drivers across %s governorate who enabled governorate-level orders, and may be received by a driver outside your area (%s).',
-    },
-    'governorate_order_warning_note': {
-      'ar':
-          'لا تتابع إلا إذا كنت موافقاً على أن يعمل على طلبك سائق من قرية أو مدينة أخرى داخل محافظتك.',
-      'en':
-          'Continue only if you accept that a driver from another village or city in your governorate may handle your order.',
-    },
-    'governorate_order_warning_confirm': {
-      'ar': 'إرسال الطلب',
-      'en': 'Send order',
-    },
     'governorate_outside_area_title': {
       'ar': 'تحذير: هذا الطلب خارج منطقتك',
       'en': 'Warning: this order is outside your area',

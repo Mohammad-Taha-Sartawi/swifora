@@ -480,7 +480,6 @@ void main() {
     ).readAsStringSync();
 
     for (final key in [
-      'home_quick_actions',
       'retry',
       'profile',
       'logout',
