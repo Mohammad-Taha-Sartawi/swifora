@@ -1660,7 +1660,7 @@ router.post(
     return res.status(410).json({
       success: false,
       message:
-        'تم إيقاف مسار إدخال الوثائق القديم. يجب مراجعة وثائق التسجيل المرفوعة من تطبيق المزود.',
+        'تم إيقاف مسار إدخال الوثائق القديم. يجب مراجعة وثائق التسجيل المرفوعة من تطبيق السائق.',
       code:
         'LEGACY_PROVIDER_DOCUMENT_FLOW_DISABLED',
     });
