@@ -61,3 +61,25 @@ test('every top-level name of the dashboard script is used', () => {
   });
   assert.deepEqual(unused, []);
 });
+
+// Cleanup 2026-12-04 (2): the dashboard style sheet kept the styles of
+// screens and buttons long gone (23 classes, 5 presentation rules and the
+// animation of a spinner nobody showed).
+test('every style of the dashboard is used by a page', () => {
+  const css = read(path.join(SRC, 'public', 'css', 'style.css')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const pages = ['views', 'public/js', 'routes', 'services']
+    .flatMap((dir) => walk(path.join(SRC, ...dir.split('/'))))
+    .filter((file) => /\.(ejs|js|html)$/.test(file))
+    .map(read)
+    .join('\n');
+  const classes = [...new Set([...css.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((match) => match[1]))];
+  assert.ok(classes.length > 300, 'the style sheet was read');
+  const unusedClasses = classes.filter((name) => !new RegExp(`(?<![\\w-])${escape(name)}(?![\\w-])`).test(pages));
+  assert.deepEqual(unusedClasses, []);
+
+  const presentations = [...new Set([...css.matchAll(/data-presentation="(p\d+)"/g)].map((match) => match[1]))];
+  assert.deepEqual(presentations.filter((name) => !pages.includes(`data-presentation="${name}"`)), []);
+
+  const animations = [...css.matchAll(/@keyframes\s+([\w-]+)/g)].map((match) => match[1]);
+  assert.deepEqual(animations.filter((name) => !new RegExp(`animation[\\w-]*:[^;}]*\\b${escape(name)}\\b`).test(css)), []);
+});
