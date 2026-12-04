@@ -1620,7 +1620,15 @@ function accountStatusButton(kind, account) {
   const active = account.status === 'active';
   const Kind = kind === 'driver' ? 'Driver' : 'User';
   const action = active ? `freeze${Kind}` : `activate${Kind}`;
-  return `<button type="button" class="action-btn ${active ? 'freeze' : 'activate'}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(account._id))}"><i class="fas fa-${active ? 'snowflake' : 'unlock'}" aria-hidden="true"></i> ${active ? 'تجميد' : 'تفعيل'}</button>`;
+  const publicId = account.publicId || account.driverId || account.userId || '';
+  const who = `${account.name || ''}${publicId ? ` · ID ${publicId}` : ''}`;
+  return `<button type="button" class="action-btn ${active ? 'freeze' : 'activate'}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="${active ? 2 : 1}" data-admin-arg-1="${escapeHtml(String(account._id))}"${active ? ` data-admin-arg-2="${escapeHtml(who)}"` : ''}><i class="fas fa-${active ? 'snowflake' : 'unlock'}" aria-hidden="true"></i> ${active ? 'تجميد' : 'تفعيل'}</button>`;
+}
+
+/** The "سبب التجميد" row of a frozen account's card (none without one). */
+function freezeReasonField(account) {
+  if (account.status === 'active' || !account.freezeReason) return null;
+  return ['سبب التجميد', escapeHtml(account.freezeReason)];
 }
 
 function getReportStatusBadge(status) {
@@ -2674,6 +2682,7 @@ function renderDriverResultFromDB(data) {
             ['التوفر', driver.isAvailable ? 'متاح لاستقبال الطلبات' : 'غير متاح'],
             ['التوثيق', driver.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
             ['حالة الحساب', getStatusBadge(driver.status)],
+            freezeReasonField(driver),
           ]),
           actions: [
             accountActionButton('toggleDriverAvailability', [id, driver.isAvailable ? 'true' : 'false'], driver.isAvailable ? 'إيقاف التوفر' : 'جعله متاحاً', 'power-off', driver.isAvailable ? 'freeze' : 'activate'),
@@ -2995,6 +3004,7 @@ function renderUserResultFromDB(user) {
           fields: accountFields([
             ['التوثيق', user.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
             ['حالة الحساب', getStatusBadge(user.status)],
+            freezeReasonField(user),
           ]),
           actions: [
             accountVerifiedButton('user', user),
@@ -4837,22 +4847,150 @@ async function loadBroadcastArchive(target, page) {
 // ================================================
 // 14. إجراءات السائقين والمستخدمين
 // ================================================
-async function freezeDriver(id) {
+// Freezing: a window with an optional reason (typed, or one of the
+// suggestions), shown to the account owner in the notice and at sign-in.
+const FREEZE_REASON_MAX = 300;
+const FREEZE_REASONS = [
+  'كثرة البلاغات',
+  'مخالفة شروط الاستخدام',
+  'سلوك غير لائق مع الزبائن',
+  'معلومات أو وثائق غير صحيحة',
+  'نشاط مشبوه',
+  'عدم دفع عمولة المنصة',
+  'بطلب من صاحب الحساب',
+];
+const FREEZE_KINDS = {
+  driver: {
+    path: 'drivers',
+    title: 'تجميد حساب السائق',
+    done: 'تم تجميد حساب السائق.',
+    reasons: FREEZE_REASONS,
+    refresh: (id) => searchDriverById(id),
+  },
+  user: {
+    path: 'users',
+    title: 'تجميد حساب الزبون',
+    done: 'تم تجميد حساب الزبون.',
+    reasons: FREEZE_REASONS.filter((reason) => reason !== 'عدم دفع عمولة المنصة')
+      .map((reason) => (reason === 'سلوك غير لائق مع الزبائن' ? 'سلوك غير لائق مع السائقين' : reason)),
+    refresh: (id) => searchUserById(id),
+  },
+};
+
+/** The notice the owner receives (the server words it the same way). */
+function frozenNoticeText(reason) {
+  const text = String(reason || '').replace(/\s+/g, ' ').trim().replace(/[.。]+$/, '');
+  return text
+    ? `تم تجميد حسابك. السبب: ${text}. للاستفسار تواصل مع فريق الدعم.`
+    : 'تم تجميد حسابك. للاستفسار تواصل مع فريق الدعم.';
+}
+
+function openFreezeWindow(kind, id, who) {
+  const config = FREEZE_KINDS[kind];
+  const modal = document.getElementById('listModal');
+  const content = document.getElementById('listModalContent');
+  if (!config || !modal || !content) return;
+  document.getElementById('listModalTitle').textContent = config.title;
+  document.getElementById('listModalSub').textContent = who || '';
+  content.innerHTML = `
+    <form class="freeze-form" id="freezeForm" novalidate>
+      <p class="freeze-hint">يخرج صاحب الحساب من التطبيق ولا يستطيع الدخول حتى يُفعَّل الحساب. تصله رسالة في الإشعارات وعلى هاتفه.</p>
+      <div class="freeze-suggest" role="group" aria-labelledby="freezeSuggestLabel">
+        <span class="freeze-label" id="freezeSuggestLabel">أسباب مقترحة</span>
+        <div class="freeze-chips">
+          ${config.reasons.map((reason) => `<button type="button" class="freeze-chip" aria-pressed="false" data-reason="${escapeHtml(reason)}">${escapeHtml(reason)}</button>`).join('')}
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="freeze-label" for="freezeReasonInput">سبب التجميد <span class="freeze-optional">(اختياري)</span></label>
+        <textarea id="freezeReasonInput" rows="3" maxlength="${FREEZE_REASON_MAX}" placeholder="اكتب السبب أو اختر من المقترحات"></textarea>
+        <small class="freeze-count" id="freezeReasonCount" aria-live="polite">0 / ${FREEZE_REASON_MAX}</small>
+      </div>
+      <div class="freeze-preview">
+        <span class="freeze-label">الرسالة التي تصله</span>
+        <p id="freezePreview">${escapeHtml(frozenNoticeText(''))}</p>
+      </div>
+      <p class="form-error" id="freezeError" role="alert"></p>
+      <div class="freeze-actions">
+        <button type="submit" class="action-btn freeze" id="freezeSubmit"><i class="fas fa-snowflake" aria-hidden="true"></i> تجميد الحساب</button>
+      </div>
+    </form>`;
+  modal.classList.add('show');
+
+  const form = document.getElementById('freezeForm');
+  const input = document.getElementById('freezeReasonInput');
+  const chips = [...form.querySelectorAll('.freeze-chip')];
+  const sync = () => {
+    const value = input.value.replace(/\s+/g, ' ').trim();
+    chips.forEach((chip) => chip.setAttribute('aria-pressed', String(chip.dataset.reason === value)));
+    document.getElementById('freezeReasonCount').textContent = `${input.value.length} / ${FREEZE_REASON_MAX}`;
+    document.getElementById('freezePreview').textContent = frozenNoticeText(input.value);
+    document.getElementById('freezeError').textContent = '';
+  };
+  chips.forEach((chip) => chip.addEventListener('click', () => {
+    input.value = chip.getAttribute('aria-pressed') === 'true' ? '' : chip.dataset.reason;
+    sync();
+    input.focus();
+  }));
+  input.addEventListener('input', sync);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitFreeze(kind, id, input.value);
+  });
+}
+
+async function submitFreeze(kind, id, reasonText) {
+  const config = FREEZE_KINDS[kind];
+  const error = document.getElementById('freezeError');
+  const submit = document.getElementById('freezeSubmit');
+  const reason = String(reasonText || '').replace(/\s+/g, ' ').trim();
+  if (reason.length > FREEZE_REASON_MAX) {
+    error.textContent = `السبب طويل: ${FREEZE_REASON_MAX} حرف كحد أقصى.`;
+    return;
+  }
+  submit.disabled = true;
   try {
-    await adminFetch(`/admin/drivers/${id}/status`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'inactive' }) });
-    adminAlert('تم تجميد حساب السائق بنجاح.');
-    searchDriverById(id);
+    const res = await adminFetch(`/admin/${config.path}/${id}/status`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'blocked', reason }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      error.textContent = data.message || data.error || 'تعذر تجميد الحساب.';
+      submit.disabled = false;
+      return;
+    }
+    closeListModal();
+    adminAlert(config.done);
+    config.refresh(id);
+    loadDashboardStats();
+  } catch (err) {
+    error.textContent = 'تعذر الاتصال بالخادم.';
+    submit.disabled = false;
+  }
+}
+
+async function activateAccount(path, id, done, refresh) {
+  try {
+    const res = await adminFetch(`/admin/${path}/${id}/status`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'active' }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      adminAlert(data.message || data.error || 'تعذر تفعيل الحساب.');
+      return;
+    }
+    adminAlert(done);
+    refresh(id);
     loadDashboardStats();
   } catch (err) { adminAlert('حدث خطأ'); }
 }
 
-async function activateDriver(id) {
-  try {
-    await adminFetch(`/admin/drivers/${id}/status`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'active' }) });
-    adminAlert('تم تفعيل حساب السائق بنجاح.');
-    searchDriverById(id);
-    loadDashboardStats();
-  } catch (err) { adminAlert('حدث خطأ'); }
+function freezeDriver(id, who) {
+  openFreezeWindow('driver', id, who);
+}
+
+function activateDriver(id) {
+  return activateAccount('drivers', id, 'تم تفعيل حساب السائق. وصلته رسالة بذلك.', searchDriverById);
 }
 
 const PERMANENT_DELETE_WARNING =
@@ -4896,22 +5034,12 @@ async function changeDriverPassword(driverId) {
   } catch (err) { adminAlert('حدث خطأ'); }
 }
 
-async function freezeUser(id) {
-  try {
-    await adminFetch(`/admin/users/${id}/status`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'inactive' }) });
-    adminAlert('تم تجميد حساب المستخدم بنجاح.');
-    searchUserById(id);
-    loadDashboardStats();
-  } catch (err) { adminAlert('حدث خطأ'); }
+function freezeUser(id, who) {
+  openFreezeWindow('user', id, who);
 }
 
-async function activateUser(id) {
-  try {
-    await adminFetch(`/admin/users/${id}/status`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'active' }) });
-    adminAlert('تم تفعيل حساب المستخدم بنجاح.');
-    searchUserById(id);
-    loadDashboardStats();
-  } catch (err) { adminAlert('حدث خطأ'); }
+function activateUser(id) {
+  return activateAccount('users', id, 'تم تفعيل حساب الزبون. وصلته رسالة بذلك.', searchUserById);
 }
 
 async function deleteUser(id) {

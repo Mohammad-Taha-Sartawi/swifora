@@ -499,6 +499,27 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .modal-close-btn { margin-top: 20px; width: 100%; padding: 12px; border: none; border-radius: 12px; background: var(--border); color: var(--text-strong); font-weight: 700; font-size: 16px; cursor: pointer; transition: 0.3s; }
 .modal-close-btn:hover { background: var(--border-strong); }
 
+/* Freeze window: optional reason, suggestions, the notice as it is sent. */
+.freeze-form { display: flex; flex-direction: column; gap: 14px; }
+.freeze-hint { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.7; }
+.freeze-label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 700; color: var(--text-label); }
+.freeze-optional { font-weight: 500; color: var(--text-muted); }
+.freeze-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.freeze-chip { min-height: 36px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
+.freeze-chip:hover { border-color: var(--primary); }
+.freeze-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.freeze-chip[aria-pressed="true"] { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 16%, var(--surface-2)); color: var(--primary-text); }
+.freeze-form .form-group { display: flex; flex-direction: column; }
+.freeze-form textarea { width: 100%; min-height: 84px; resize: vertical; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font: inherit; font-size: 14px; line-height: 1.6; outline: none; }
+.freeze-form textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent); }
+.freeze-count { align-self: flex-end; margin-top: 4px; color: var(--text-muted); font-size: 12px; direction: ltr; }
+.freeze-preview { padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--border-strong); background: var(--bg-sunken); }
+.freeze-preview p { margin: 0; color: var(--text-strong); font-size: 14px; line-height: 1.7; }
+.freeze-form .form-error { min-height: 20px; margin: 0; color: var(--danger-text); font-size: 13px; font-weight: 600; }
+.freeze-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.freeze-actions .action-btn { flex: 1 1 auto; justify-content: center; min-height: 46px; }
+.freeze-actions .action-btn:disabled { opacity: 0.6; cursor: wait; }
+
 /* Documents */
 .doc-item { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; background: var(--bg-sunken); border-radius: 12px; margin-bottom: 10px; border-right: 4px solid var(--border); }
 .doc-item .doc-name { font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 10px; }
