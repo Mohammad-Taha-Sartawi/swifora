@@ -453,7 +453,7 @@ test('a staff member who may only view sees the stores pages but cannot approve,
   assert.equal((await staff.get('/admin/stores/requests')).status, 200);
   assert.equal((await staff.get('/admin/stores/sections')).status, 200);
   assert.equal((await staff.get('/admin/stores')).status, 200);
-  assert.equal((await staff.get('/admin/stores/feature')).body.enabled, true);
+  assert.deepEqual((await staff.get('/admin/stores/feature')).body, { enabled: true, visibleSections: 1 });
 
   const [pending] = (await staff.get('/admin/stores/requests')).body;
   assert.equal((await staff.post(`/admin/stores/requests/${pending.id}/approve`)).status, 403);
@@ -485,6 +485,18 @@ async function createStaffWithApproval(owner) {
   assert.equal(changed.body.success, true, changed.text);
   return browser(email, STAFF_PASSWORD);
 }
+
+test('the switch tells the dashboard how many sections the app can show', async () => {
+  const owner = await ownerBrowser();
+  assert.deepEqual((await owner.get('/admin/stores/feature')).body, { enabled: false, visibleSections: 0 });
+  assert.equal((await owner.put('/admin/stores/feature', { enabled: true })).body.success, true);
+  // On, but the sign-up in the app would have nothing to choose from.
+  assert.deepEqual((await owner.get('/admin/stores/feature')).body, { enabled: true, visibleSections: 0 });
+  await StoreSection.create({ name: 'مخفي', active: false });
+  assert.equal((await owner.get('/admin/stores/feature')).body.visibleSections, 0);
+  await StoreSection.create({ name: 'مطاعم' });
+  assert.equal((await owner.get('/admin/stores/feature')).body.visibleSections, 1);
+});
 
 test('switching off hides the stores from the app again; the switch needs a true or false', async () => {
   const owner = await ownerBrowser();

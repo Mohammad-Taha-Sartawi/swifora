@@ -145,13 +145,15 @@ void main() {
         _app(LoginScreen(storeService: _FakeStoreService(enabled: false))),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('storeEntryButton')), findsNothing);
+      expect(find.byKey(const Key('storeRoleCard')), findsNothing);
       expect(find.text('متجر'), findsNothing);
+      expect(find.text('زبون'), findsOneWidget);
+      expect(find.text('سائق'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'a store signs in with the role "store" and is told it is under review',
+    'the store is a third card; a store signs in with the role "store" and is told it is under review',
     (tester) async {
       final gateway = _NoGateway();
       await tester.pumpWidget(
@@ -159,12 +161,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final entry = find.byKey(const Key('storeEntryButton'));
-      await tester.ensureVisible(entry);
-      await tester.tap(entry);
+      // Side by side with the customer and the driver.
+      final store = find.byKey(const Key('storeRoleCard'));
+      expect(store, findsOneWidget);
+      expect(
+        tester.getCenter(store).dy,
+        moreOrLessEquals(tester.getCenter(find.text('زبون')).dy, epsilon: 20),
+      );
+      await tester.tap(store);
       await tester.pumpAndSettle();
-      expect(find.text('متجر'), findsOneWidget);
-      expect(find.byKey(const Key('storeExitButton')), findsOneWidget);
+      expect(
+        find.descendant(of: store, matching: find.byIcon(Icons.check_circle)),
+        findsOneWidget,
+      );
       expect(
         find.textContaining('سجّل متجرك', findRichText: true),
         findsOneWidget,
@@ -178,7 +187,9 @@ void main() {
         find.byKey(const Key('passwordField')),
         'Olive!Branch2026#Store',
       );
-      await tester.tap(find.text('تسجيل الدخول').last);
+      final submit = find.text('تسجيل الدخول').last;
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(gateway.loginRoles, ['store']);
       expect(find.byType(AlertDialog), findsOneWidget);
@@ -186,13 +197,49 @@ void main() {
 
       await tester.tap(find.text('حسناً').last);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('storeExitButton')));
-      await tester.tap(find.byKey(const Key('storeExitButton')));
+      await tester.ensureVisible(find.text('زبون'));
+      await tester.tap(find.text('زبون'));
       await tester.pumpAndSettle();
-      expect(find.text('زبون'), findsOneWidget);
-      expect(find.text('سائق'), findsOneWidget);
+      expect(
+        find.textContaining('إنشاء حساب', findRichText: true),
+        findsOneWidget,
+      );
     },
   );
+
+  testWidgets(
+    'choosing the store while creating an account opens the store sign-up',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(LoginScreen(storeService: _FakeStoreService())),
+      );
+      await tester.pumpAndSettle();
+      final toggle = find.byKey(const Key('authModeToggle'));
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('storeRoleCard')));
+      await tester.tap(find.byKey(const Key('storeRoleCard')));
+      await tester.pumpAndSettle();
+      expect(find.byType(StoreRegisterScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets('"سجّل متجرك" under sign-in opens the store sign-up', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(LoginScreen(storeService: _FakeStoreService())),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('storeRoleCard')));
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const Key('authModeToggle'));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.byType(StoreRegisterScreen), findsOneWidget);
+  });
 
   group('store sign-up', () {
     Future<_FakeStoreService> openForm(

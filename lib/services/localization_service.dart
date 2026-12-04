@@ -693,18 +693,10 @@ class AppLocalization {
     'provider_subtitle': {'ar': 'أقدم خدمة التوصيل', 'en': 'Offer delivery'},
 
     // Stores (تسوّق): sign-in, sign-up and the store's home.
-    'store_entry': {
-      'ar': 'صاحب متجر؟ الدخول كمتجر',
-      'en': 'Own a store? Sign in as a store',
-    },
     'store_role': {'ar': 'متجر', 'en': 'Store'},
     'store_role_subtitle': {
       'ar': 'أستقبل طلبات الزبائن',
       'en': 'I receive customer orders',
-    },
-    'store_exit': {
-      'ar': 'رجوع إلى الزبون أو السائق',
-      'en': 'Back to customer or driver',
     },
     'store_no_account': {
       'ar': 'ليس لديك متجر مسجل؟ ',

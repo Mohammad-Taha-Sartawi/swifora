@@ -7737,10 +7737,15 @@ async function loadStoreFeature() {
     const res = await adminFetch('/admin/stores/feature');
     const data = await res.json();
     select.value = data.enabled === true ? 'true' : 'false';
-    message.textContent = data.enabled === true
-      ? 'المتاجر مفعّلة: تظهر للمستخدمين في التطبيق.'
-      : 'المتاجر متوقفة: لا تظهر في التطبيق، ولا يستطيع أحد تسجيل متجر.';
-    message.className = 'settings-message';
+    const noSections = data.enabled === true && data.visibleSections === 0;
+    if (noSections) {
+      message.textContent = 'المتاجر مفعّلة، لكن لا يوجد أي قسم ظاهر، فصفحة تسجيل المتجر في التطبيق فارغة. أضف قسماً واحداً على الأقل (مثل: مطاعم) من «أقسام المتاجر».';
+    } else {
+      message.textContent = data.enabled === true
+        ? 'المتاجر مفعّلة: تظهر للمستخدمين في التطبيق.'
+        : 'المتاجر متوقفة: لا تظهر في التطبيق، ولا يستطيع أحد تسجيل متجر.';
+    }
+    message.className = `settings-message${noSections ? ' error' : ''}`;
   } catch (_) {
     message.textContent = 'تعذر تحميل حالة المتاجر';
     message.className = 'settings-message error';
@@ -7769,6 +7774,8 @@ async function saveStoreFeature(event) {
     message.textContent = data.message || (data.success ? 'تم الحفظ' : 'تعذر الحفظ');
     message.className = `settings-message ${data.success ? 'success' : 'error'}`;
     if (data.success) select.value = data.enabled === true ? 'true' : 'false';
+    // Switched on without a visible section: say so straight away.
+    if (data.success && data.enabled === true) await loadStoreFeature();
   } catch (_) {
     message.textContent = 'حدث خطأ';
     message.className = 'settings-message error';

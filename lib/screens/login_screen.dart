@@ -280,12 +280,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       _buildBrandHeader(context),
                       const SizedBox(height: AppSpacing.xl),
-                      if (_selectedRole == 'store')
-                        _buildStoreRole(context)
-                      else ...[
-                        _buildRoleSelection(context),
-                        if (_storesEnabled) _buildStoreEntry(context),
-                      ],
+                      _buildRoleSelection(context),
                       const SizedBox(height: AppSpacing.lg),
                       _buildFormCard(context),
                       const SizedBox(height: AppSpacing.xxl),
@@ -394,6 +389,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Widget _buildRoleSelection(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // A third card while the stores are on: the three stack their icon
+    // above the name to fit side by side on a small phone.
+    final withStore = _storesEnabled || _selectedRole == 'store';
     return Container(
       padding: const EdgeInsets.all(AppSpacing.xs),
       decoration: BoxDecoration(
@@ -410,6 +408,7 @@ class _LoginScreenState extends State<LoginScreen> {
               subtitle: AppLocalization.get(context, 'customer_subtitle'),
               isSelected: _selectedRole == 'customer',
               onTap: () => _selectRole('customer'),
+              compact: withStore,
             ),
           ),
           const SizedBox(width: AppSpacing.xs),
@@ -420,63 +419,25 @@ class _LoginScreenState extends State<LoginScreen> {
               subtitle: AppLocalization.get(context, 'provider_subtitle'),
               isSelected: _selectedRole == 'provider',
               onTap: () => _selectRole('provider'),
+              compact: withStore,
             ),
           ),
+          if (withStore) ...[
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: _RoleCard(
+                key: const Key('storeRoleCard'),
+                icon: Icons.storefront_outlined,
+                title: AppLocalization.get(context, 'store_role'),
+                subtitle: AppLocalization.get(context, 'store_role_subtitle'),
+                isSelected: _selectedRole == 'store',
+                onTap: () => _selectRole('store'),
+                compact: true,
+              ),
+            ),
+          ],
         ],
       ),
-    );
-  }
-
-  /// "Own a store?": signing in as a store, under the two approved role
-  /// cards (shown only while the stores are on).
-  Widget _buildStoreEntry(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs),
-      child: Center(
-        child: TextButton.icon(
-          key: const Key('storeEntryButton'),
-          onPressed: () {
-            setState(() {
-              _isLogin = true;
-              _selectedRole = 'store';
-            });
-            context.read<AuthBloc>().add(ToggleAuthModeEvent(isLogin: true));
-          },
-          icon: const Icon(Icons.storefront_outlined, size: AppSizes.iconSm),
-          label: Text(AppLocalization.get(context, 'store_entry')),
-        ),
-      ),
-    );
-  }
-
-  /// Signing in as a store: the store's card in place of the role cards,
-  /// and a way back to them.
-  Widget _buildStoreRole(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.xs),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerLow.withValues(alpha: 0.9),
-            borderRadius: BorderRadius.circular(AppRadius.xxl),
-            border: Border.all(color: scheme.outlineVariant),
-          ),
-          child: _RoleCard(
-            icon: Icons.storefront_outlined,
-            title: AppLocalization.get(context, 'store_role'),
-            subtitle: AppLocalization.get(context, 'store_role_subtitle'),
-            isSelected: true,
-            onTap: () {},
-          ),
-        ),
-        TextButton.icon(
-          key: const Key('storeExitButton'),
-          onPressed: () => setState(() => _selectedRole = 'customer'),
-          icon: const Icon(Icons.arrow_back_rounded, size: AppSizes.iconSm),
-          label: Text(AppLocalization.get(context, 'store_exit')),
-        ),
-      ],
     );
   }
 
@@ -484,7 +445,9 @@ class _LoginScreenState extends State<LoginScreen> {
   /// with its email, and says that the request is under review.
   Future<void> _openStoreRegister() async {
     final result = await Navigator.of(context).push<StoreSignUpResult>(
-      MaterialPageRoute(builder: (_) => const StoreRegisterScreen()),
+      MaterialPageRoute(
+        builder: (_) => StoreRegisterScreen(service: _storeService),
+      ),
     );
     if (!mounted || result == null) return;
     setState(() {
@@ -1302,6 +1265,13 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() {
       _selectedRole = role;
     });
+
+    // A store signs up on its own screen (logo, section, map...).
+    if (role == 'store' && !_isLogin) {
+      setState(() => _isLogin = true);
+      context.read<AuthBloc>().add(ToggleAuthModeEvent(isLogin: true));
+      _openStoreRegister();
+    }
   }
 
   /// A driver's sign-up waits for admin approval. Move to the sign-in form
@@ -1465,12 +1435,17 @@ class _RoleCard extends StatelessWidget {
   final bool isSelected;
   final VoidCallback onTap;
 
+  /// Icon above the name, for three cards in one row.
+  final bool compact;
+
   const _RoleCard({
+    super.key,
     required this.icon,
     required this.title,
     required this.subtitle,
     required this.isSelected,
     required this.onTap,
+    this.compact = false,
   });
 
   @override
@@ -1520,37 +1495,69 @@ class _RoleCard extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 64),
               child: Padding(
-                padding: const EdgeInsetsDirectional.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.md,
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: compact ? AppSpacing.xs : AppSpacing.md,
+                  vertical: compact ? AppSpacing.sm : AppSpacing.md,
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(icon, size: 26, color: foreground),
-                    const SizedBox(width: AppSpacing.sm),
-                    Flexible(
-                      child: Text(
-                        title,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: foreground,
-                          fontWeight: FontWeight.w800,
-                        ),
-                        overflow: TextOverflow.ellipsis,
+                child: compact
+                    ? _compactContent(theme, foreground, accent)
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(icon, size: 26, color: foreground),
+                          const SizedBox(width: AppSpacing.sm),
+                          Flexible(
+                            child: Text(
+                              title,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: foreground,
+                                fontWeight: FontWeight.w800,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          // Non-color selection cue (UX01-004).
+                          if (isSelected) ...[
+                            const SizedBox(width: AppSpacing.sm),
+                            Icon(Icons.check_circle, size: 20, color: accent),
+                          ],
+                        ],
                       ),
-                    ),
-                    // Non-color selection cue (UX01-004).
-                    if (isSelected) ...[
-                      const SizedBox(width: AppSpacing.sm),
-                      Icon(Icons.check_circle, size: 20, color: accent),
-                    ],
-                  ],
-                ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _compactContent(ThemeData theme, Color foreground, Color accent) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 26, color: foreground),
+        const SizedBox(height: AppSpacing.xs),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: foreground,
+                  fontWeight: FontWeight.w800,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            // Non-color selection cue (UX01-004).
+            if (isSelected) ...[
+              const SizedBox(width: AppSpacing.xs),
+              Icon(Icons.check_circle, size: 18, color: accent),
+            ],
+          ],
+        ),
+      ],
     );
   }
 }

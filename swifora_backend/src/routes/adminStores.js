@@ -26,9 +26,15 @@ const fail = (res, status, message) => res.status(status).json({ success: false,
 
 // ---- The on/off switch -------------------------------------------------
 
+// With the stores on but no visible section the app's store sign-up has
+// nothing to choose from: the dashboard warns about it.
 router.get('/feature', async (req, res) => {
   try {
-    return res.json({ enabled: await storesEnabled() });
+    const [enabled, visibleSections] = await Promise.all([
+      storesEnabled(),
+      StoreSection.countDocuments({ active: true }),
+    ]);
+    return res.json({ enabled, visibleSections });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
