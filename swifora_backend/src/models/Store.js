@@ -15,6 +15,9 @@ const storeSchema = new mongoose.Schema({
     lat: { type: Number, required: true },
     lng: { type: Number, required: true },
   },
+  // Open for orders: the store's own switch. A newly approved store starts
+  // closed until it opens itself.
+  open: { type: Boolean, default: false },
   approvedAt: { type: Date, default: Date.now },
   createdAt: { type: Date, default: Date.now },
 });

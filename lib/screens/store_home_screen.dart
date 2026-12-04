@@ -15,6 +15,7 @@ import '../services/socket_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
+import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import 'login_screen.dart';
 
@@ -42,6 +43,10 @@ class _StoreHomeScreenState extends State<StoreHomeScreen> {
   StoreProfile? _store;
   String? _error;
 
+  /// Open for orders, as the server last answered; null while saving.
+  bool? _open;
+  bool _saving = false;
+
   @override
   void initState() {
     super.initState();
@@ -52,9 +57,32 @@ class _StoreHomeScreenState extends State<StoreHomeScreen> {
     setState(() => _error = null);
     try {
       final store = await _service.me(widget.token);
-      if (mounted) setState(() => _store = store);
+      if (mounted) {
+        setState(() {
+          _store = store;
+          _open = store.open;
+        });
+      }
     } on StoreRequestException catch (e) {
       if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _setOpen(bool open) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final kept = await _service.setOpen(widget.token, open);
+      if (mounted) setState(() => _open = kept);
+    } on StoreRequestException catch (_) {
+      if (mounted) {
+        AppFeedback.error(
+          context,
+          AppLocalization.get(context, 'store_open_failed'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -155,6 +183,32 @@ class _StoreHomeScreenState extends State<StoreHomeScreen> {
             ),
           ],
           const SizedBox(height: AppSpacing.lg),
+          Card(
+            child: SwitchListTile(
+              key: const Key('storeOpenSwitch'),
+              value: _open ?? store.open,
+              onChanged: _saving ? null : _setOpen,
+              secondary: Icon(
+                (_open ?? store.open)
+                    ? Icons.storefront
+                    : Icons.storefront_outlined,
+                color: scheme.primary,
+              ),
+              title: Text(
+                AppLocalization.get(context, 'store_open_switch'),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: Text(
+                AppLocalization.get(
+                  context,
+                  (_open ?? store.open) ? 'store_open_on' : 'store_open_off',
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
           Card(
             child: Padding(
               padding: const EdgeInsetsDirectional.all(AppSpacing.lg),

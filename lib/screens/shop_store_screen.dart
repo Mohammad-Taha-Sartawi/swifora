@@ -1,0 +1,269 @@
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../services/api_config.dart';
+import '../services/localization_service.dart';
+import '../services/location_catalog.dart';
+import '../services/store_service.dart';
+import '../services/theme_service.dart';
+import '../widgets/ui/app_feedback.dart';
+import '../widgets/ui/app_state_views.dart';
+import '../widgets/ui/app_tone.dart';
+
+/// A store's logo in a circle, with the store icon while there is none.
+class ShopStoreLogo extends StatelessWidget {
+  final String logoUrl;
+  final double radius;
+
+  const ShopStoreLogo({super.key, required this.logoUrl, this.radius = 28});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: scheme.surfaceContainerHigh,
+      foregroundImage: logoUrl.isEmpty
+          ? null
+          : NetworkImage(ApiConfig.resolveMediaUrl(logoUrl)),
+      onForegroundImageError: logoUrl.isEmpty ? null : (_, _) {},
+      child: Icon(
+        Icons.storefront_outlined,
+        size: radius * 0.8,
+        color: scheme.primary,
+      ),
+    );
+  }
+}
+
+/// "مفتوح" or "مغلق", in words and with an icon, not by color alone.
+class ShopOpenBadge extends StatelessWidget {
+  final bool open;
+
+  const ShopOpenBadge({super.key, required this.open});
+
+  @override
+  Widget build(BuildContext context) {
+    final style = appToneStyle(
+      context,
+      open ? AppTone.success : AppTone.neutral,
+    );
+    return Container(
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xxs,
+      ),
+      decoration: BoxDecoration(
+        color: style.background,
+        border: Border.all(color: style.border),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            open ? Icons.check_circle_outline : Icons.schedule_outlined,
+            size: 14,
+            color: style.foreground,
+          ),
+          const SizedBox(width: AppSpacing.xxs),
+          Text(
+            AppLocalization.get(context, open ? 'shop_open' : 'shop_closed'),
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: style.foreground,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The governorate and area of a store, in the reader's language.
+String shopStorePlace(BuildContext context, ShopStore store) {
+  return [
+    LocationCatalog.localize(context, store.governorate),
+    LocationCatalog.localize(context, store.area),
+  ].where((part) => part.trim().isNotEmpty).toSet().join(' - ');
+}
+
+/// One store as a customer opens it from تسوّق: its picture, name,
+/// open or closed, description and place. Ordering comes in the next stage
+/// (docs/stores/requirements.md).
+class ShopStoreScreen extends StatefulWidget {
+  final String token;
+  final ShopStore store;
+  final StoreService? service;
+
+  /// Opens a map outside the app; replaced in tests.
+  final Future<bool> Function(Uri uri)? openMap;
+
+  const ShopStoreScreen({
+    super.key,
+    required this.token,
+    required this.store,
+    this.service,
+    this.openMap,
+  });
+
+  static Uri mapUri(double lat, double lng) => Uri.https(
+    'www.google.com',
+    '/maps/search/',
+    {'api': '1', 'query': '$lat,$lng'},
+  );
+
+  @override
+  State<ShopStoreScreen> createState() => _ShopStoreScreenState();
+}
+
+class _ShopStoreScreenState extends State<ShopStoreScreen> {
+  late final StoreService _service = widget.service ?? StoreService();
+  late ShopStore _store = widget.store;
+  String? _gone;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  /// The list may be a little old: the store may have opened or closed.
+  Future<void> _refresh() async {
+    try {
+      final store = await _service.store(widget.token, widget.store.id);
+      if (mounted) setState(() => _store = store);
+    } on StoreRequestException catch (e) {
+      if (!mounted) return;
+      if (e.code == 'STORE_NOT_FOUND' || e.code == 'STORES_DISABLED') {
+        setState(() => _gone = e.message);
+      }
+    }
+  }
+
+  Future<void> _openMap() async {
+    final lat = _store.lat;
+    final lng = _store.lng;
+    if (lat == null || lng == null) return;
+    var opened = false;
+    try {
+      final open =
+          widget.openMap ??
+          (uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
+      opened = await open(ShopStoreScreen.mapUri(lat, lng));
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened && mounted) {
+      AppFeedback.error(
+        context,
+        AppLocalization.get(context, 'shop_map_failed'),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(_store.name)),
+      body: SafeArea(
+        child: _gone != null
+            ? AppEmptyState(title: _gone!, icon: Icons.storefront_outlined)
+            : RefreshIndicator(onRefresh: _refresh, child: _body(context)),
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final store = _store;
+    final place = shopStorePlace(context, store);
+    final hasLocation = store.lat != null && store.lng != null;
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+      children: [
+        Center(child: ShopStoreLogo(logoUrl: store.logoUrl, radius: 52)),
+        const SizedBox(height: AppSpacing.md),
+        Text(
+          store.name,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Center(child: ShopOpenBadge(open: store.open)),
+        if (store.sectionName.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Center(
+            child: Chip(
+              avatar: const Icon(Icons.category_outlined, size: 18),
+              label: Text(store.sectionName),
+            ),
+          ),
+        ],
+        if (store.description.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            store.description,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.lg),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.place_outlined),
+                title: Text(AppLocalization.get(context, 'store_place')),
+                subtitle: Text(place.isEmpty ? '—' : place),
+              ),
+              if (hasLocation)
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    AppSpacing.lg,
+                    0,
+                    AppSpacing.lg,
+                    AppSpacing.md,
+                  ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      key: const Key('shopStoreMapButton'),
+                      onPressed: _openMap,
+                      icon: const Icon(Icons.map_outlined, size: 18),
+                      label: Text(
+                        AppLocalization.get(context, 'shop_store_location'),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Card(
+          child: ListTile(
+            key: const Key('shopStoreOrderNote'),
+            leading: Icon(
+              store.open ? Icons.info_outline : Icons.schedule_outlined,
+              color: scheme.primary,
+            ),
+            title: Text(
+              AppLocalization.get(
+                context,
+                store.open ? 'shop_order_soon' : 'shop_store_closed_note',
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

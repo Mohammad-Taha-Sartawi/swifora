@@ -99,6 +99,16 @@ it never holds or moves the money between customer, store and driver.
         dashboard, as for drivers.
 16. An on/off switch for the whole feature; it goes live switched off.
 
+## Decided while building
+
+- The تسوّق entry is a card under the main "إنشاء طلب جديد" card on the
+  customer's home, naming the first sections; it shows only while the
+  stores are on and have a visible section (the owner chose it from three
+  placements, 2026-12-04).
+- A newly approved store starts closed until it opens itself.
+- The customer sees a store's name, picture, description, place and
+  whether it is open; not its phone or its owner.
+
 ## Not decided yet
 
 - The exact name of the account type on the sign-up screen.

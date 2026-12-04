@@ -42,18 +42,25 @@ import '../services/socket_service.dart';
 import '../services/mobile_session_failure.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/verified_badge.dart';
+import '../services/store_service.dart';
 import 'account_deletion_screen.dart';
+import 'shop_sections_screen.dart';
 import 'feedback_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final UserModel user;
   final String role;
   final String token;
+
+  /// The stores (تسوّق); replaced in tests.
+  final StoreService? storeService;
+
   const HomeScreen({
     super.key,
     required this.user,
     required this.role,
     required this.token,
+    this.storeService,
   });
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -73,6 +80,11 @@ class _HomeScreenState extends State<HomeScreen>
   int _inProgressOrdersCount = 0;
   int _onTheWayCount = 0;
   int? _availableDriversCount;
+
+  /// The store sections while the stores are on; the تسوّق card shows only
+  /// when there is at least one.
+  late final StoreService _storeService = widget.storeService ?? StoreService();
+  List<StoreSection> _shopSections = const [];
   // Drivers of the customer's governorate who are in other governorates.
   AwayDriversSummary? _awayDrivers;
   final UserService _userService = UserService();
@@ -150,6 +162,7 @@ class _HomeScreenState extends State<HomeScreen>
 
     _loadOrderCounts();
     _loadAvailableDriversCount();
+    _loadShopSections();
     _supportChatService = ChatService(widget.token);
     _loadSupportUnreadCount();
     _supportReplySub = SocketService.instance.onSupportReply.listen((_) {
@@ -387,6 +400,30 @@ class _HomeScreenState extends State<HomeScreen>
     } catch (_) {}
   }
 
+  Future<void> _loadShopSections() async {
+    List<StoreSection> sections;
+    try {
+      sections = await _storeService.sections();
+    } catch (_) {
+      // Offline or an older server: no تسوّق card.
+      sections = const [];
+    }
+    if (mounted) setState(() => _shopSections = sections);
+  }
+
+  void _openShop() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ShopSectionsScreen(
+          token: widget.token,
+          governorate: widget.user.governorate,
+          service: _storeService,
+        ),
+      ),
+    );
+  }
+
   Future<void> _loadAvailableDriversCount() async {
     try {
       final count = await _orderService.getAvailableDriversCount(widget.token);
@@ -588,6 +625,7 @@ class _HomeScreenState extends State<HomeScreen>
                   );
                   await _loadOrderCounts();
                   await _loadAvailableDriversCount();
+                  await _loadShopSections();
                   await _loadSupportUnreadCount();
                 },
                 child: SingleChildScrollView(
@@ -650,6 +688,25 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       const SizedBox(height: AppSpacing.xl),
                       _buildPrimaryOrderCard(context),
+                      // تسوّق: under the main card while the stores are on
+                      // (owner-approved place).
+                      if (_shopSections.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        SwiforaActionRow(
+                          tapKey: const Key('shopEntryRow'),
+                          icon: Icons.storefront_outlined,
+                          tone: AppTone.warning,
+                          title: AppLocalization.get(
+                            context,
+                            'shop_entry_title',
+                          ),
+                          subtitle: _shopSections
+                              .take(3)
+                              .map((section) => section.name)
+                              .join('، '),
+                          onTap: _openShop,
+                        ),
+                      ],
                       if (_availableDriversCount != null) ...[
                         const SizedBox(height: AppSpacing.md),
                         _buildAvailableDriversBanner(context),

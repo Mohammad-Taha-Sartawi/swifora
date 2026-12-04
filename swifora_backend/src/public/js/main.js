@@ -7805,7 +7805,7 @@ async function loadStoresList(page) {
         <td dir="ltr">${escapeHtml(store.phone)}</td>
         <td>${escapeHtml(store.governorate)}<br><small>${escapeHtml(store.area)}</small></td>
         <td>${storeMapLink(store.location)}</td>
-        <td>${adminAccountStatusBadge(store.status)}</td>
+        <td>${adminAccountStatusBadge(store.status)}<br>${store.open ? '<span class="paid-badge">مفتوح</span>' : '<span class="unpaid-badge">مغلق</span>'}</td>
         ${timeCell(store.approvedAt)}
       </tr>`).join('');
     container.innerHTML = `<h3>المتاجر المقبولة</h3>

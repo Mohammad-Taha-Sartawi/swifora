@@ -31,9 +31,15 @@ const {
 } = require('../security/passwordPolicy');
 const { createMobileRegistrationLimiter } = require('../security/mobileAuthRateLimit');
 const { sendInternalServerError } = require('../security/errorResponse');
+const { escapeRegex } = require('../services/accountSearch');
+const { pageRequest, pageInfo } = require('../services/listPage');
+const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 
 const router = express.Router();
+rejectInvalidObjectIdParams(router, ['id']);
 const storeRegistrationLimiter = createMobileRegistrationLimiter();
+const STORE_PAGE_SIZE = 20;
+const SEARCH_MAX = 60;
 
 const DISABLED = { error: 'خدمة المتاجر غير متاحة حالياً.', code: 'STORES_DISABLED' };
 
@@ -162,6 +168,95 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
   }
 });
 
+/** What a customer sees of a store (not its phone or its owner). */
+function customerStore(store, sectionName = '') {
+  return {
+    id: String(store._id),
+    name: store.name,
+    sectionId: String(store.sectionId),
+    sectionName,
+    logoUrl: store.logoUrl || '',
+    description: store.description || '',
+    governorate: store.governorate,
+    area: store.area,
+    location: { lat: store.location.lat, lng: store.location.lng },
+    open: store.open === true,
+  };
+}
+
+// Only stores whose account is active and not deleted reach customers.
+const ACTIVE_OWNER = [
+  {
+    $lookup: {
+      from: User.collection.name,
+      let: { owner: '$userId' },
+      pipeline: [
+        { $match: { $expr: { $eq: ['$_id', '$$owner'] }, status: 'active', deleted: { $ne: true } } },
+        { $project: { _id: 1 } },
+      ],
+      as: 'owner',
+    },
+  },
+  { $match: { 'owner.0': { $exists: true } } },
+];
+
+// The customer's تسوّق: the stores of one section. Without a search they
+// are the stores of [governorate] (the app starts with the customer's
+// own); a search by name looks in every governorate. Open stores first.
+router.get('/list', auth, requireRole('customer'), async (req, res) => {
+  try {
+    const paging = pageRequest({ page: req.query.page }, { defaultSize: STORE_PAGE_SIZE });
+    if (!await storesEnabled()) return res.json({ enabled: false, stores: [], ...pageInfo(0, paging) });
+
+    const sectionId = typeof req.query.sectionId === 'string' ? req.query.sectionId : '';
+    const section = mongoose.isValidObjectId(sectionId)
+      ? await StoreSection.findOne({ _id: sectionId, active: true }).select('name').lean()
+      : null;
+    if (!section) return res.status(400).json({ error: 'القسم غير موجود.', code: 'INVALID_SECTION' });
+
+    const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, SEARCH_MAX) : '';
+    const governorate = typeof req.query.governorate === 'string' ? req.query.governorate.trim() : '';
+    const match = { sectionId: section._id };
+    if (search) match.name = { $regex: escapeRegex(search), $options: 'i' };
+    else if (governorate) match.governorate = governorate;
+
+    const [result] = await Store.aggregate([
+      { $match: match },
+      ...ACTIVE_OWNER,
+      { $sort: { open: -1, name: 1, _id: 1 } },
+      {
+        $facet: {
+          rows: [{ $skip: paging.skip }, { $limit: paging.pageSize }],
+          count: [{ $count: 'total' }],
+        },
+      },
+    ]);
+    return res.json({
+      enabled: true,
+      stores: result.rows.map((store) => customerStore(store, section.name)),
+      ...pageInfo(result.count[0]?.total || 0, paging),
+    });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// The signed-in store opens or closes itself.
+router.put('/me/open', auth, requireRole('store'), async (req, res) => {
+  try {
+    if (typeof req.body?.open !== 'boolean') return res.status(400).json({ error: 'قيمة غير صحيحة', code: 'INVALID_VALUE' });
+    const store = await Store.findOneAndUpdate(
+      { userId: req.userId },
+      { $set: { open: req.body.open } },
+      { new: true },
+    ).select('open').lean();
+    if (!store) return res.status(404).json({ error: 'Store not found', code: 'STORE_NOT_FOUND' });
+    return res.json({ open: store.open === true });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
 // The signed-in store's own details.
 router.get('/me', auth, requireRole('store'), async (req, res) => {
   try {
@@ -181,8 +276,26 @@ router.get('/me', auth, requireRole('store'), async (req, res) => {
         area: store.area,
         location: { lat: store.location.lat, lng: store.location.lng },
         ownerName: owner?.fullName || '',
+        open: store.open === true,
       },
     });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// One store, as a customer sees it.
+router.get('/:id', auth, requireRole('customer'), async (req, res) => {
+  try {
+    if (!await storesEnabled()) return res.status(403).json(DISABLED);
+    const [store] = await Store.aggregate([
+      { $match: { _id: new mongoose.Types.ObjectId(req.params.id) } },
+      ...ACTIVE_OWNER,
+    ]);
+    if (!store) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
+    const section = await StoreSection.findById(store.sectionId).select('name active').lean();
+    if (!section?.active) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
+    return res.json({ store: customerStore(store, section.name) });
   } catch (err) {
     return sendInternalServerError(res, err);
   }

@@ -531,3 +531,150 @@ test('an approval whose email was taken meanwhile is refused and the request kep
   assert.equal(await PendingStore.countDocuments(), 1);
   assert.equal(await Store.countDocuments(), 0);
 });
+
+// ------------------------------------------------------------------
+// Stage 2: the customer's تسوّق and the store's open/closed switch
+// ------------------------------------------------------------------
+const { setStoresEnabled } = require('../src/services/storeFeature');
+const CUSTOMER_PASSWORD = 'Fig!Garden2026#Customer';
+const RAMALLAH = 'رام الله والبيرة';
+
+let accountCount = 0;
+async function account(role, { status = 'active', deleted = false, password = STORE_PASSWORD } = {}) {
+  accountCount += 1;
+  return User.create({
+    fullName: `حساب ${accountCount}`,
+    email: `${role}${accountCount}@browse.example.test`,
+    password: await bcrypt.hash(password, 4),
+    role,
+    status,
+    deleted,
+    governorate: RAMALLAH,
+    area: 'Al-Bireh',
+    publicId: String(70000 + accountCount),
+  });
+}
+
+async function shop(section, name, { governorate = RAMALLAH, open, owner } = {}) {
+  const user = owner || await account('store');
+  return Store.create({
+    userId: user._id,
+    name,
+    sectionId: section._id,
+    phone: '0599123456',
+    governorate,
+    area: 'Al-Bireh',
+    location: { lat: 31.9, lng: 35.2 },
+    description: `وصف ${name}`,
+    ...(open === undefined ? {} : { open }),
+  });
+}
+
+async function signIn(user, role, password) {
+  const res = await request(app).post('/api/auth/login').set('X-Forwarded-For', from())
+    .send({ email: user.email, password, role });
+  assert.equal(res.status, 200, res.text);
+  return res.body.token;
+}
+
+const browse = (token, query) => request(app).get('/api/stores/list').query(query).set('Authorization', `Bearer ${token}`);
+
+test('a customer browses a section: their governorate first, a search looks everywhere, open stores first', async () => {
+  await setStoresEnabled(true);
+  const food = await StoreSection.create({ name: 'مطاعم' });
+  const bakeries = await StoreSection.create({ name: 'مخابز' });
+  const zaytoon = await shop(food, 'مطعم الزيتون', { open: true });
+  await shop(food, 'مطعم السنابل');
+  const sea = await shop(food, 'مطعم البحر', { governorate: 'نابلس', open: true });
+  await shop(bakeries, 'مخبز الأمل', { open: true });
+  const blocked = await shop(food, 'مطعم موقوف', { open: true, owner: await account('store', { status: 'blocked' }) });
+  await shop(food, 'مطعم محذوف', { open: true, owner: await account('store', { deleted: true }) });
+
+  const customer = await account('customer', { password: CUSTOMER_PASSWORD });
+  const token = await signIn(customer, 'customer', CUSTOMER_PASSWORD);
+
+  const home = await browse(token, { sectionId: String(food._id), governorate: RAMALLAH }).expect(200);
+  assert.equal(home.body.enabled, true);
+  assert.equal(home.body.total, 2);
+  assert.deepEqual(home.body.stores.map((store) => [store.name, store.open]), [['مطعم الزيتون', true], ['مطعم السنابل', false]]);
+  assert.deepEqual(home.body.stores[0], {
+    id: String(zaytoon._id),
+    name: 'مطعم الزيتون',
+    sectionId: String(food._id),
+    sectionName: 'مطاعم',
+    logoUrl: '',
+    description: 'وصف مطعم الزيتون',
+    governorate: RAMALLAH,
+    area: 'Al-Bireh',
+    location: { lat: 31.9, lng: 35.2 },
+    open: true,
+  });
+
+  // Another governorate, then a search by name in every governorate.
+  const nablus = await browse(token, { sectionId: String(food._id), governorate: 'نابلس' }).expect(200);
+  assert.deepEqual(nablus.body.stores.map((store) => store.name), ['مطعم البحر']);
+  const search = await browse(token, { sectionId: String(food._id), governorate: RAMALLAH, q: 'مطعم ال' }).expect(200);
+  assert.deepEqual(search.body.stores.map((store) => store.name), ['مطعم البحر', 'مطعم الزيتون', 'مطعم السنابل']);
+  const pattern = await browse(token, { sectionId: String(food._id), q: '.*' }).expect(200);
+  assert.equal(pattern.body.total, 0);
+
+  // One store as the customer opens it; a blocked owner's store is not shown.
+  const one = await request(app).get(`/api/stores/${sea._id}`).set('Authorization', `Bearer ${token}`).expect(200);
+  assert.equal(one.body.store.name, 'مطعم البحر');
+  assert.equal(one.body.store.phone, undefined);
+  await request(app).get(`/api/stores/${blocked._id}`).set('Authorization', `Bearer ${token}`).expect(404);
+  await request(app).get('/api/stores/not-an-id').set('Authorization', `Bearer ${token}`).expect(404);
+
+  // Only a customer browses.
+  const storeToken = await signIn(await User.findById(zaytoon.userId), 'store', STORE_PASSWORD);
+  assert.equal((await browse(storeToken, { sectionId: String(bakeries._id) })).status, 403);
+  await request(app).get('/api/stores/list').query({ sectionId: String(bakeries._id) }).expect(401);
+
+  // A hidden section shows nothing; an unknown one is refused.
+  await StoreSection.updateOne({ _id: food._id }, { active: false });
+  assert.equal((await browse(token, { sectionId: String(food._id) })).body.code, 'INVALID_SECTION');
+  await request(app).get(`/api/stores/${zaytoon._id}`).set('Authorization', `Bearer ${token}`).expect(404);
+  assert.equal((await browse(token, {})).status, 400);
+
+  // Switched off, nothing is shown.
+  await setStoresEnabled(false);
+  const off = await browse(token, { sectionId: String(bakeries._id) }).expect(200);
+  assert.deepEqual([off.body.enabled, off.body.stores], [false, []]);
+  await request(app).get(`/api/stores/${sea._id}`).set('Authorization', `Bearer ${token}`).expect(403);
+});
+
+test('the list comes in pages of 20', async () => {
+  await setStoresEnabled(true);
+  const food = await StoreSection.create({ name: 'مطاعم' });
+  for (let n = 0; n < 21; n += 1) await shop(food, `مطعم ${String(n).padStart(2, '0')}`);
+  const customer = await account('customer', { password: CUSTOMER_PASSWORD });
+  const token = await signIn(customer, 'customer', CUSTOMER_PASSWORD);
+  const page1 = await browse(token, { sectionId: String(food._id), governorate: RAMALLAH }).expect(200);
+  assert.deepEqual([page1.body.stores.length, page1.body.total, page1.body.pages], [20, 21, 2]);
+  const page2 = await browse(token, { sectionId: String(food._id), governorate: RAMALLAH, page: 2, pageSize: 100 }).expect(200);
+  assert.deepEqual(page2.body.stores.map((store) => store.name), ['مطعم 20']);
+});
+
+test('a store opens and closes itself, starts closed, and customers see it', async () => {
+  const owner = await ownerBrowser();
+  await setStoresEnabled(true);
+  const food = await StoreSection.create({ name: 'مطاعم' });
+  const store = await shop(food, 'مطعم الزيتون');
+  assert.equal((await Store.findById(store._id).lean()).open, false);
+  const storeToken = await signIn(await User.findById(store.userId), 'store', STORE_PASSWORD);
+  const customer = await account('customer', { password: CUSTOMER_PASSWORD });
+  const customerToken = await signIn(customer, 'customer', CUSTOMER_PASSWORD);
+  const setOpen = (token, body) => request(app).put('/api/stores/me/open').set('Authorization', `Bearer ${token}`).send(body);
+
+  assert.equal((await setOpen(storeToken, { open: 'yes' })).status, 400);
+  assert.deepEqual((await setOpen(storeToken, { open: true }).expect(200)).body, { open: true });
+  const me = await request(app).get('/api/stores/me').set('Authorization', `Bearer ${storeToken}`).expect(200);
+  assert.equal(me.body.store.open, true);
+  const seen = await browse(customerToken, { sectionId: String(food._id), governorate: RAMALLAH }).expect(200);
+  assert.equal(seen.body.stores[0].open, true);
+  assert.equal((await owner.get('/admin/stores').expect(200)).body.stores[0].open, true);
+
+  assert.deepEqual((await setOpen(storeToken, { open: false }).expect(200)).body, { open: false });
+  assert.equal((await setOpen(customerToken, { open: true })).status, 403);
+  assert.equal((await Store.findById(store._id).lean()).open, false);
+});

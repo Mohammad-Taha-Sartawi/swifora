@@ -752,6 +752,70 @@ class AppLocalization {
     },
     'store_phone': {'ar': 'هاتف المتجر', 'en': 'Store phone'},
     'store_place': {'ar': 'موقع المتجر', 'en': 'Store location'},
+    'shop_title': {'ar': 'تسوّق', 'en': 'Shop'},
+    'shop_entry_title': {'ar': 'تسوّق من المتاجر', 'en': 'Shop from stores'},
+    'shop_no_sections': {
+      'ar': 'لا توجد أقسام متاجر حالياً.',
+      'en': 'There are no store sections right now.',
+    },
+    'shop_search_hint': {
+      'ar': 'ابحث عن متجر بالاسم',
+      'en': 'Search for a store by name',
+    },
+    'shop_clear_search': {'ar': 'مسح البحث', 'en': 'Clear the search'},
+    'shop_search_everywhere': {
+      'ar': 'البحث يشمل كل المحافظات.',
+      'en': 'The search covers every governorate.',
+    },
+    'shop_governorate': {'ar': 'المحافظة', 'en': 'Governorate'},
+    'shop_all_governorates': {'ar': 'كل المحافظات', 'en': 'All governorates'},
+    'shop_no_stores': {
+      'ar': 'لا توجد متاجر في هذا القسم هنا بعد.',
+      'en': 'There are no stores in this section here yet.',
+    },
+    'shop_no_stores_hint': {
+      'ar': 'جرّب محافظة أخرى أو ابحث باسم المتجر.',
+      'en': 'Try another governorate or search by the store\'s name.',
+    },
+    'shop_no_results': {
+      'ar': 'لا يوجد متجر بهذا الاسم.',
+      'en': 'No store has that name.',
+    },
+    'shop_more': {'ar': 'عرض المزيد', 'en': 'Show more'},
+    'shop_open': {'ar': 'مفتوح', 'en': 'Open'},
+    'shop_closed': {'ar': 'مغلق', 'en': 'Closed'},
+    'shop_store_location': {
+      'ar': 'عرض الموقع على الخريطة',
+      'en': 'Show on the map',
+    },
+    'shop_map_failed': {
+      'ar': 'تعذّر فتح الخريطة.',
+      'en': 'Couldn\'t open the map.',
+    },
+    'shop_order_soon': {
+      'ar': 'الطلب من المتاجر سيتوفر قريباً.',
+      'en': 'Ordering from stores is coming soon.',
+    },
+    'shop_store_closed_note': {
+      'ar': 'المتجر مغلق الآن ولا يستقبل طلبات.',
+      'en': 'The store is closed and isn\'t taking orders now.',
+    },
+    'store_open_switch': {
+      'ar': 'المتجر مفتوح للطلبات',
+      'en': 'Open for orders',
+    },
+    'store_open_on': {
+      'ar': 'الزبائن يرون متجرك مفتوحاً.',
+      'en': 'Customers see your store as open.',
+    },
+    'store_open_off': {
+      'ar': 'متجرك مغلق ويظهر للزبائن مغلقاً.',
+      'en': 'Your store is closed and customers see it as closed.',
+    },
+    'store_open_failed': {
+      'ar': 'تعذّر تغيير حالة المتجر، حاول مرة أخرى.',
+      'en': 'Couldn\'t change the store\'s state. Try again.',
+    },
     'store_location_choose': {
       'ar': 'حدد موقع المتجر على الخريطة',
       'en': 'Set the store\'s place on the map',

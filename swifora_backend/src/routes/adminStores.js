@@ -272,6 +272,7 @@ router.get('/', async (req, res) => {
           email: owner.email || '',
           publicId: owner.publicId || '',
           status: owner.status || '',
+          open: store.open === true,
           approvedAt: store.approvedAt,
         };
       }),
