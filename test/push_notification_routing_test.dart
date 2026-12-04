@@ -31,15 +31,24 @@ void main() {
     });
 
     test('customer offer events open the order offers', () {
-      for (final type in [
-        'new_offer',
-        'order_pending',
-        'order_completed',
-        'driver_taken',
-        'order_no_offers',
-      ]) {
+      for (final type in ['new_offer', 'driver_taken', 'order_no_offers']) {
         expect(page(type), isA<BlocProvider>(), reason: type);
       }
+    });
+
+    // By then the offers are settled and the order can no longer be
+    // cancelled, so these do not open the offers (with its cancel button).
+    test('order in progress and order completed open the order lists', () {
+      final inProgress = page('order_pending');
+      expect(inProgress, isA<MyOrdersScreen>());
+      expect((inProgress! as MyOrdersScreen).statuses, {
+        'accepted',
+        'fulfilling',
+      });
+
+      final completed = page('order_completed');
+      expect(completed, isA<MyOrdersScreen>());
+      expect((completed! as MyOrdersScreen).readOnlyReport, isTrue);
     });
 
     test('delivery confirmation and not-selected have their own screens', () {

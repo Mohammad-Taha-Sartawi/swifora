@@ -74,6 +74,20 @@ class MockApi {
   /// Offers on each order, `GET /api/offers/order/<id>`.
   Map<String, List<Map<String, dynamic>>> offersByOrder = {};
 
+  /// The next this many offer-list loads fail (500).
+  int offersLoadFailures = 0;
+
+  /// Extra wait before the cancel (`/api/offers/<id>/cancel`) and accept
+  /// (`/api/offers/<id>/accept`) requests are handled.
+  Duration cancelDelay = Duration.zero;
+  Duration acceptDelay = Duration.zero;
+
+  /// Offers the customer accepted: `/api/offers/<offerId>/accept`.
+  final List<String> acceptedOffers = [];
+
+  /// When set, accepting answers this conflict code (409).
+  String? acceptConflictCode;
+
   /// Broadcast pop-ups confirmed by the user (`/api/notifications/<id>/ack`).
   final List<String> acknowledgedNotifications = [];
 
@@ -152,6 +166,11 @@ class MockApi {
     cancelledOrders.clear();
     cancelConflict = false;
     offersByOrder = {};
+    offersLoadFailures = 0;
+    cancelDelay = Duration.zero;
+    acceptDelay = Duration.zero;
+    acceptedOffers.clear();
+    acceptConflictCode = null;
     acknowledgedNotifications.clear();
     contactCalls.clear();
     contactDelay = Duration.zero;
@@ -359,7 +378,45 @@ class _MockApiAdapter implements HttpClientAdapter {
           data = {'success': true};
         }
       case final p when p.startsWith('/api/offers/order/') && method == 'GET':
-        data = _api.offersByOrder[p.split('/')[4]] ?? const [];
+        if (_api.offersLoadFailures > 0) {
+          _api.offersLoadFailures--;
+          status = 500;
+          data = {'error': 'Server error'};
+        } else {
+          data = _api.offersByOrder[p.split('/')[4]] ?? const [];
+        }
+      case final p
+          when p.startsWith('/api/offers/') &&
+              p.endsWith('/accept') &&
+              method == 'POST':
+        if (_api.acceptDelay > Duration.zero) {
+          await Future<void>.delayed(_api.acceptDelay);
+        }
+        final offerId = p.split('/')[3];
+        if (_api.acceptConflictCode != null) {
+          status = 409;
+          data = {
+            'conflict': true,
+            'code': _api.acceptConflictCode,
+            'message': 'The offer is no longer available.',
+          };
+        } else {
+          _api.acceptedOffers.add(offerId);
+          for (final entry in _api.offersByOrder.entries) {
+            if (!entry.value.any((offer) => offer['_id'] == offerId)) continue;
+            for (final offer in entry.value) {
+              if (offer['_id'] == offerId) {
+                offer['status'] = 'accepted';
+              } else if (offer['status'] == 'pending') {
+                offer['status'] = 'rejected';
+              }
+            }
+            for (final order in _api.customerOrders) {
+              if (order['_id'] == entry.key) order['status'] = 'accepted';
+            }
+          }
+          data = {'message': 'Offer accepted'};
+        }
       case final p
           when p.startsWith('/api/orders/') &&
               p.split('/').length == 4 &&
@@ -370,6 +427,9 @@ class _MockApiAdapter implements HttpClientAdapter {
           orElse: () => {'_id': orderId, 'status': 'pending'},
         );
       case final p when p.startsWith('/api/offers/') && p.endsWith('/cancel'):
+        if (_api.cancelDelay > Duration.zero) {
+          await Future<void>.delayed(_api.cancelDelay);
+        }
         final orderId = p.split('/')[3];
         if (_api.cancelConflict) {
           status = 409;

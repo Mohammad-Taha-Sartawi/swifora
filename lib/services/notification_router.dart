@@ -22,11 +22,12 @@ abstract final class NotificationRouter {
     'new_rating',
   };
 
-  /// Customer notifications that open the order's offers.
+  /// Customer notifications that open the order's offers. "Your order is
+  /// in progress" (order_pending) and "your order is complete" have their
+  /// own lists: by then the offers are settled and the order can no longer
+  /// be cancelled there.
   static const customerOrderTypes = {
     'new_offer',
-    'order_pending',
-    'order_completed',
     'driver_taken',
     // No offer within 30 minutes: the offers page offers resend and cancel.
     'order_no_offers',
@@ -46,6 +47,20 @@ abstract final class NotificationRouter {
         token: token,
         statuses: const {'fulfilling'},
         titleKey: 'in_progress_orders_btn',
+      );
+    }
+    if (type == 'order_pending') {
+      return MyOrdersScreen(
+        token: token,
+        statuses: const {'accepted', 'fulfilling'},
+        titleKey: 'in_progress_orders_btn',
+      );
+    }
+    if (type == 'order_completed') {
+      return MyOrdersScreen(
+        token: token,
+        titleKey: 'orders_report',
+        readOnlyReport: true,
       );
     }
     if (type == 'delivery_returned') {
