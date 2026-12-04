@@ -41,6 +41,7 @@ function draw(kind, data) {
     fn('verifiedBadge'),
     fn('getStatusBadge'),
     fn('accountStatusButton'),
+    fn('freezeReasonField'),
     fn('accountVerifiedButton'),
     fn('billingCycleLabel'),
     fn('billingStatusHtml'),
@@ -167,6 +168,24 @@ test('a frozen, unavailable, busy driver without reports reads so', () => {
   assert.match(html, /class="action-btn paid" disabled>.*تم دفع المستحقات/);
   assert.match(html, /class="action-btn clear-reports" disabled/);
   assert.match(html, /لا توجد بلاغات/);
+});
+
+// Owner request 2026-12-04: the reason given when freezing is on the card.
+test('a frozen account shows the reason it was frozen; the freeze button names the account', () => {
+  const frozen = driverAnswer();
+  Object.assign(frozen.driver, { status: 'blocked', freezeReason: 'نشاط <i>مشبوه</i>' });
+  const html = draw('driver', frozen);
+  assert.match(html, /<dt>سبب التجميد<\/dt><dd>نشاط &lt;i&gt;مشبوه&lt;\/i&gt;<\/dd>/);
+
+  const noReason = driverAnswer();
+  Object.assign(noReason.driver, { status: 'blocked', freezeReason: '' });
+  assert.equal(draw('driver', noReason).includes('سبب التجميد'), false);
+
+  const active = driverAnswer();
+  Object.assign(active.driver, { status: 'active', freezeReason: 'قديم' });
+  const activeHtml = draw('driver', active);
+  assert.equal(activeHtml.includes('سبب التجميد'), false);
+  assert.match(activeHtml, /data-admin-action="freezeDriver" data-admin-arg-count="2" data-admin-arg-1="d1" data-admin-arg-2="أحمد &lt;b&gt;علي&lt;\/b&gt; · ID 81001"/);
 });
 
 test('the customer card follows the same layout, without money', () => {

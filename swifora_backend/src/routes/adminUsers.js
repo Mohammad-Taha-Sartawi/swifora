@@ -13,8 +13,12 @@ const {
 } = require('../services/accountDeletion');
 const Order = require('../models/Order');
 const { customerRatingSummaries } = require('../services/customerRatings');
-const Notification = require('../models/Notification');
-const { sendPushToUser } = require('../services/pushNotifications');
+const {
+  freezeFields,
+  normalizeFreezeReason,
+  notifyAccountStatus,
+  settleFreezeNotices,
+} = require('../services/accountFreeze');
 const {
   MIN_MOBILE_PASSWORD_LENGTH,
   MAX_MOBILE_PASSWORD_LENGTH,
@@ -130,6 +134,7 @@ router.get('/search', async (req, res) => {
       governorate: location.governorate,
       city: location.city,
       status: user.status === 'blocked' ? 'inactive' : user.status,
+      freezeReason: user.status === 'active' ? '' : (user.freezeReason || ''),
       publicId: user.publicId || '',
       accountVerified: user.accountVerified === true,
       rating: ratingSummary,
@@ -295,6 +300,13 @@ router.put('/:id/status', async (req, res) => {
     if (!user || user.role !== 'customer') return res.json({ success: false, message: 'المستخدم غير موجود' });
 
     const newStatus = req.body.status === 'active' ? 'active' : 'blocked';
+    // Optional, typed or picked from the suggestions in the dashboard.
+    const freeze = newStatus === 'blocked'
+      ? normalizeFreezeReason(req.body.reason)
+      : { reason: '' };
+    if (freeze.error) {
+      return res.status(400).json({ success: false, message: freeze.error });
+    }
     const statusChanged =
       user.status !== newStatus;
 
@@ -318,6 +330,7 @@ router.put('/:id/status', async (req, res) => {
           {
             $set: {
               status: newStatus,
+              ...freezeFields(newStatus, freeze.reason),
             },
             $inc: {
               sessionVersion: 1,
@@ -338,78 +351,42 @@ router.put('/:id/status', async (req, res) => {
         by: 'admin',
         adminId: req.session?.admin?.id,
         customerId: user._id,
-        meta: { from: accountStatusLabel(user.status), to: accountStatusLabel(newStatus) },
+        meta: {
+          from: accountStatusLabel(user.status),
+          to: accountStatusLabel(newStatus),
+          ...(freeze.reason ? { reason: freeze.reason } : {}),
+        },
       });
     }
 
     const io = req.app.get('io');
+    const shouldDisconnect =
+      Boolean(io)
+      && (statusChanged || newStatus === 'blocked');
 
-    if (io) {
-      const shouldDisconnect =
-        statusChanged
-        || newStatus === 'blocked';
-
-      try {
-        if (statusChanged) {
-          if (newStatus === 'blocked') {
-            await Notification.create({
-              userId: user._id, type: 'broadcast', pinned: true,
-              title: 'تم تجميد حسابك',
-              body: 'تم تجميد حسابك بسبب كثرة البلاغات. يرجى التواصل مع فريق الدعم.',
-              expireAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-            });
-            // Reaches the phone even when the app is closed.
-            sendPushToUser(user._id, {
-              title: 'تم تجميد حسابك',
-              body: 'تم تجميد حسابك بسبب كثرة البلاغات. يرجى التواصل مع فريق الدعم.',
-              data: { type: 'broadcast' },
-            }).catch(() => {});
-
-            io.to(`user:${user._id}`).emit(
-              'notification_count',
-              { unreadCount: 1 },
-            );
-
-            io.to(`user:${user._id}`).emit('broadcast', {
-              title: 'تم تجميد حسابك',
-              body: 'تم تجميد حسابك بسبب كثرة البلاغات. يرجى التواصل مع فريق الدعم.',
-              action: 'contact_support',
-            });
-          } else {
-            await Notification.create({
-              userId: user._id, type: 'broadcast', pinned: true,
-              title: 'تم تفعيل حسابك',
-              body: 'مبروك! تم إعادة تفعيل حسابك بنجاح. يمكنك الآن استخدام التطبيق بشكل طبيعي.',
-              expireAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-            });
-            // Reaches the phone even when the app is closed.
-            sendPushToUser(user._id, {
-              title: 'تم تفعيل حسابك',
-              body: 'مبروك! تم إعادة تفعيل حسابك بنجاح. يمكنك الآن استخدام التطبيق بشكل طبيعي.',
-              data: { type: 'broadcast' },
-            }).catch(() => {});
-
-            io.to(`user:${user._id}`).emit(
-              'notification_count',
-              { unreadCount: 1 },
-            );
-
-            io.to(`user:${user._id}`).emit('broadcast', {
-              title: 'تم تفعيل حسابك',
-              body: 'مبروك! تم إعادة تفعيل حسابك بنجاح.',
-              action: '',
-            });
-          }
-        }
-      } finally {
-        if (shouldDisconnect) {
-          io.in(`user:${user._id}`)
-            .disconnectSockets(true);
-        }
+    try {
+      // The notice waits in the notifications list and reaches the phone
+      // as a push; it never pops up.
+      if (statusChanged) {
+        await notifyAccountStatus({
+          io,
+          userId: user._id,
+          status: newStatus,
+          reason: freeze.reason,
+        });
+      }
+    } finally {
+      if (shouldDisconnect) {
+        io.in(`user:${user._id}`)
+          .disconnectSockets(true);
       }
     }
 
-    res.json({ success: true });
+    res.json({
+      success: true,
+      status: newStatus,
+      freezeReason: statusChanged ? freeze.reason : (user.freezeReason || ''),
+    });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }

@@ -320,7 +320,7 @@ test(
       region(
         browser,
         'async function changeDriverPassword',
-        'async function freezeUser',
+        'function freezeUser',
       );
 
     const customer =

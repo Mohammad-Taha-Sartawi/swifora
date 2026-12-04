@@ -92,6 +92,10 @@ const userSchema = new mongoose.Schema({
   licenseNotAvailable: { type: Boolean, default: false },
   publicId: { type: String, unique: true, sparse: true },
   status: { type: String, enum: ['active', 'blocked', 'pending', 'inactive'], default: 'active' },
+  // Frozen from the dashboard: the reason the staff member gave (optional)
+  // and when. Cleared on activation (services/accountFreeze.js).
+  freezeReason: { type: String, default: '', maxlength: 300 },
+  frozenByStaffAt: { type: Date, default: null },
   serviceTypes: [{ type: String, enum: ['product', 'people', 'goods'] }],
   licenseType: { type: String, default: '' },
   isAvailable: { type: Boolean, default: true },

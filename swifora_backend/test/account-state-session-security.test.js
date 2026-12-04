@@ -98,7 +98,7 @@ test(
 
     assert.match(
       route,
-      /try\s*\{[\s\S]*if \(statusChanged\)[\s\S]*Notification\.create/,
+      /try\s*\{[\s\S]*if \(statusChanged\)[\s\S]*notifyAccountStatus\(/,
     );
 
     assert.match(
@@ -165,7 +165,7 @@ test(
 
     assert.match(
       route,
-      /try\s*\{[\s\S]*if \(statusChanged\)[\s\S]*Notification\.create/,
+      /try\s*\{[\s\S]*if \(statusChanged\)[\s\S]*notifyAccountStatus\(/,
     );
 
     assert.match(

@@ -76,6 +76,8 @@ const FIELD_LABELS = {
   commissionDue: 'العمولة المستحقة',
   commissionBilling: 'التحصيل الدوري',
   blockedUntil: 'موقوف حتى',
+  freezeReason: 'سبب التجميد',
+  frozenByStaffAt: 'تاريخ التجميد',
   deleted: 'محذوف',
   deletedAt: 'تاريخ الحذف',
   accountVerified: 'شارة الحساب الموثّق',
