@@ -62,6 +62,7 @@ const ACTIONS = Object.freeze({
   openChat: ['فتح محادثة دعم', 'chat.view'],
   sendChatMessage: ['إرسال رد في محادثة دعم', 'chat.send'],
   openAccountStatement: ['فتح كشف حساب', 'statements.view'],
+  openAccountActivity: ['فتح سجل الحركات على حساب', 'owner'],
   openDriverInvoices: ['فتح فواتير سائق', 'invoices.view'],
   openDriverReports: ['فتح إبلاغات سائق', 'reports.view'],
   viewReportDetail: ['فتح تفاصيل بلاغ', 'reports.view'],

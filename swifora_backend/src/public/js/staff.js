@@ -1,7 +1,7 @@
 // Staff accounts and their activity log: the owner's pages of the
 // dashboard. Loaded for the owner only (views/admin/index.ejs); the server
 // refuses /admin/staff to every other account anyway.
-// Uses main.js: adminFetch, adminConfirm, adminAlert, escapeHtml,
+// Uses main.js: adminFetch, adminConfirm, adminAlert, escapeHtml, formatDisplayDate, formatDisplayTime,
 // formatDisplayDateTime, navigateTo.
 (function staffPages() {
   const list = document.getElementById('staffList');
@@ -27,6 +27,10 @@
     presetActor: '',
     activityPage: 1,
     activityPages: 1,
+    // 'entries' (every line) or 'subjects' (by account); [subject] narrows
+    // the lines to one record: { key, label }.
+    view: 'entries',
+    subject: null,
   };
 
   const permissionTotal = () => state.groups.reduce((sum, group) => sum + group.permissions.length, 0);
@@ -382,6 +386,11 @@
   // ------------------------------------------------
   // Activity log
   // ------------------------------------------------
+  // Two views: every line, one day after the other ("كل الحركات"), and
+  // every record the lines are about ("حسب الحساب"): a driver, a customer,
+  // an order, an ad, a staff account, or a setting of the platform. The
+  // server words each line (services/activitySentence.js): the exact
+  // action on the exact record, and the one fact that matters.
   const actorSelect = document.getElementById('activityActor');
   const activityList = document.getElementById('activityList');
 
@@ -394,27 +403,32 @@
     actorSelect.value = actors.some((actor) => actor.id === current) ? current : '';
   }
 
-  function resultChip(entry) {
-    if (entry.denied) return chip('غير مخوّل — رُفض', 'danger');
-    if (!entry.success) return chip('لم ينجح', 'warning');
-    if (entry.view) return chip('اطّلاع', 'info');
-    return chip('تم', 'success');
-  }
-
   const shown = (value) => (value === null || value === undefined || value === '' ? '—' : String(value));
 
-  // Each entry as a plain sentence: who, what (the server words it:
-  // "فتح صفحة الطلبات", "حاول: حذف سائق — غير مخوّل"), on whom, what
-  // changed, and from which device. No codes or ids.
-  function activityEntry(entry) {
-    const target = entry.target
-      ? `<p class="activity-target"><i class="fas fa-crosshairs" aria-hidden="true"></i> على: ${escapeHtml(entry.target)}</p>`
-      : '';
-    const needs = entry.denied
-      ? `<p class="activity-message"><i class="fas fa-lock" aria-hidden="true"></i> ${entry.needs
-        ? `يحتاج صلاحية: ${escapeHtml(entry.needs)}`
-        : 'هذا للمدير فقط'}</p>`
-      : '';
+  // Font Awesome names the server may give (anything else: a dot).
+  const ICONS = new Set(['lock', 'lock-open', 'toggle-on', 'toggle-off', 'circle-check', 'circle-xmark',
+    'money-bill-wave', 'rotate-left', 'percent', 'trash', 'plus', 'pen', 'eye', 'reply', 'xmark', 'check',
+    'triangle-exclamation', 'right-to-bracket', 'key', 'ban', 'circle-dot']);
+  const icon = (name) => `<i class="fas fa-${ICONS.has(name) ? name : 'circle-dot'} activity-icon" aria-hidden="true"></i>`;
+
+  // A failed line already ends "— لم ينجح".
+  const TONES = { view: 'اطّلاع', denied: 'غير مخوّل — رُفض' };
+
+  function count(n, one, two, few, many) {
+    if (n === 1) return one;
+    if (n === 2) return two;
+    return n <= 10 ? `${n} ${few}` : `${n} ${many}`;
+  }
+
+  function dayLabel(value) {
+    const day = formatDisplayDate(value);
+    if (day === formatDisplayDate(new Date())) return `اليوم · ${day}`;
+    if (day === formatDisplayDate(new Date(Date.now() - 86400000))) return `أمس · ${day}`;
+    return day;
+  }
+
+  // What changed and what was sent, folded under the line.
+  function activityMore(entry) {
     const changes = (entry.changes || []).length
       ? `<ul class="activity-changes">${entry.changes.map((change) => `
           <li><span class="activity-field">${escapeHtml(change.label)}</span>
@@ -425,64 +439,152 @@
     const details = (entry.details || []).length
       ? `<dl class="activity-details">${entry.details.map((detail) => `<div><dt>${escapeHtml(detail.label)}</dt><dd>${escapeHtml(shown(detail.value))}</dd></div>`).join('')}</dl>`
       : '';
-    // The server's answer, when it says why (in Arabic); a refusal is
-    // already said above.
-    const message = entry.message && !entry.denied && /[؀-ۿ]/.test(entry.message)
-      ? `<p class="activity-message">${escapeHtml(entry.message)}</p>`
+    const device = entry.device
+      ? `<p class="activity-ip"${entry.ip ? ` title="${escapeHtml(`عنوان الإنترنت: ${entry.ip}`)}"` : ''}><i class="fas fa-desktop" aria-hidden="true"></i> من جهاز: ${escapeHtml(entry.device)}</p>`
       : '';
-    const result = entry.denied ? 'denied' : entry.success ? 'ok' : 'failed';
+    if (!changes && !details && !device) return '';
+    return `<details class="activity-more"><summary>التفاصيل</summary>${changes}${details}${device}</details>`;
+  }
+
+  // One line: what was done (in red when the account was not allowed),
+  // who did it and the fact that matters, the time; the rest folded.
+  function activityEntry(entry) {
+    const tone = entry.tone || (entry.denied ? 'denied' : entry.success === false ? 'failed' : entry.view ? 'view' : 'ok');
+    const actor = `${escapeHtml(entry.actorName || entry.actorEmail || '—')}${entry.actorIsOwner ? ' <small>(المدير)</small>' : ''}`;
     return `
-      <article class="activity-entry" data-result="${result}">
-        <header class="activity-head">
-          <time class="activity-time">${escapeHtml(when(entry.at))}</time>
-          <strong class="activity-actor">${escapeHtml(entry.actorName || entry.actorEmail || '—')}${entry.actorIsOwner ? ' <small>(المدير)</small>' : ''}</strong>
-          <span class="activity-action">${escapeHtml(entry.sentence || entry.action || '')}</span>
-          ${resultChip(entry)}
-        </header>
-        ${target}${needs}${changes}${details}${message}
-        ${entry.device ? `<p class="activity-ip"${entry.ip ? ` title="${escapeHtml(`عنوان الإنترنت: ${entry.ip}`)}"` : ''}><i class="fas fa-desktop" aria-hidden="true"></i> من جهاز: ${escapeHtml(entry.device)}</p>` : ''}
+      <article class="activity-entry" data-result="${escapeHtml(tone)}">
+        <div class="activity-line">
+          ${icon(entry.icon)}
+          <strong class="activity-headline">${escapeHtml(entry.headline || entry.sentence || entry.action || '')}</strong>
+          <time class="activity-time" title="${escapeHtml(when(entry.at))}">${escapeHtml(formatDisplayTime(entry.at))}</time>
+        </div>
+        <p class="activity-meta"><span class="activity-actor">${actor}</span>${entry.note ? ` · <span class="activity-note">${escapeHtml(entry.note)}</span>` : ''}${tone === 'ok' || tone === 'failed' ? '' : ` · <span class="activity-tone">${TONES[tone] || ''}</span>`}</p>
+        ${activityMore(entry)}
       </article>`;
   }
 
-  async function loadActivity(page = 1) {
+  function entriesByDay(entries) {
+    let day = '';
+    return entries.map((entry) => {
+      const label = dayLabel(entry.at);
+      const head = label !== day ? `<h3 class="activity-day">${escapeHtml(label)}</h3>` : '';
+      day = label;
+      return head + activityEntry(entry);
+    }).join('');
+  }
+
+  const SUBJECT_ICONS = {
+    account: 'user', order: 'box', ad: 'bullhorn', report: 'flag', feedback: 'lightbulb',
+    staff: 'user-shield', invoice: 'file-invoice', topic: 'gear',
+  };
+
+  // A record and what was done on it: how many lines, by whom, the latest.
+  function subjectCard(subject) {
+    // Four names in full; past that, three and how many more.
+    const shownActors = subject.actors.length <= 4 ? subject.actors : subject.actors.slice(0, 3);
+    const names = shownActors.join('، ');
+    const extra = subject.actors.length - shownActors.length;
+    const more = extra ? ` و${count(extra, 'شخص آخر', 'شخصان آخران', 'أشخاص آخرين', 'شخصاً آخر')}` : '';
+    const latest = subject.latest || {};
+    return `
+      <article class="activity-subject-card" data-result="${subject.denied ? 'denied' : 'ok'}">
+        <div class="activity-line">
+          <i class="fas fa-${SUBJECT_ICONS[subject.type] || 'circle-dot'} activity-icon" aria-hidden="true"></i>
+          <strong class="activity-headline">${escapeHtml(subject.label || '—')}</strong>
+          <span class="staff-chip" data-tone="info">${escapeHtml(count(subject.count, 'حركة واحدة', 'حركتان', 'حركات', 'حركة'))}</span>
+          ${subject.denied ? `<span class="staff-chip" data-tone="danger">${escapeHtml(count(subject.denied, 'محاولة بدون صلاحية', 'محاولتان بدون صلاحية', 'محاولات بدون صلاحية', 'محاولة بدون صلاحية'))}</span>` : ''}
+        </div>
+        <p class="activity-meta">من: ${escapeHtml(names + more)}</p>
+        <p class="activity-meta">آخرها: <span class="activity-latest" data-result="${escapeHtml(latest.tone || 'ok')}">${escapeHtml(latest.headline || '')}</span> — ${escapeHtml(latest.actorName || '')}، ${escapeHtml(when(subject.lastAt))}</p>
+        <button type="button" class="staff-btn" data-staff-action="activity-subject" data-key="${escapeHtml(subject.key)}" data-label="${escapeHtml(subject.label || '')}"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> عرض الحركات</button>
+      </article>`;
+  }
+
+  function showView(view) {
+    state.view = view;
+    document.getElementById('activityTabEntries').setAttribute('aria-selected', String(view === 'entries'));
+    document.getElementById('activityTabSubjects').setAttribute('aria-selected', String(view === 'subjects'));
+    const subject = document.getElementById('activitySubject');
+    subject.hidden = !(view === 'entries' && state.subject);
+    if (state.subject) document.getElementById('activitySubjectLabel').textContent = state.subject.label || '';
+  }
+
+  function activityParams(page) {
     const params = new URLSearchParams();
     const actor = state.presetActor || actorSelect.value;
     if (actor) params.set('actor', actor);
-    const from = document.getElementById('activityFrom').value;
-    const to = document.getElementById('activityTo').value;
-    const result = document.getElementById('activityResult').value;
+    const fields = { from: 'activityFrom', to: 'activityTo', type: 'activityType', result: 'activityResult' };
+    Object.entries(fields).forEach(([key, id]) => {
+      const value = document.getElementById(id).value;
+      if (value) params.set(key, value);
+    });
     const query = document.getElementById('activityQuery').value.trim();
-    if (from) params.set('from', from);
-    if (to) params.set('to', to);
-    if (result) params.set('result', result);
     if (query) params.set('q', query);
+    if (document.getElementById('activityAll').checked) params.set('all', '1');
+    if (state.view === 'entries' && state.subject) params.set('subject', state.subject.key);
     params.set('page', String(page));
+    return params;
+  }
+
+  function showPager(data) {
+    state.activityPage = data.page || 1;
+    state.activityPages = data.pages || 1;
+    document.getElementById('activityPage').textContent = `صفحة ${state.activityPage} من ${state.activityPages}`;
+    document.getElementById('activityNewer').disabled = state.activityPage <= 1;
+    document.getElementById('activityOlder').disabled = state.activityPage >= state.activityPages;
+  }
+
+  async function loadActivity(page = 1) {
+    showView(state.view);
+    const subjects = state.view === 'subjects';
+    const params = activityParams(page);
     setStatus('activityStatus', 'جاري تحميل السجل…');
     try {
-      const response = await adminFetch(`/admin/staff/activity?${params}`);
+      const response = await adminFetch(`/admin/staff/activity${subjects ? '/subjects' : ''}?${params}`);
       if (!response.ok) throw new Error('activity');
       const data = await response.json();
-      fillActors(Array.isArray(data.actors) ? data.actors : []);
+      if (Array.isArray(data.actors)) fillActors(data.actors);
       state.presetActor = '';
-      state.activityPage = data.page || 1;
-      state.activityPages = data.pages || 1;
-      const entries = Array.isArray(data.entries) ? data.entries : [];
-      activityList.innerHTML = entries.length
-        ? entries.map(activityEntry).join('')
-        : '<p class="staff-empty">لا توجد حركات مطابقة.</p>';
-      document.getElementById('activityPage').textContent = `صفحة ${state.activityPage} من ${state.activityPages}`;
-      document.getElementById('activityNewer').disabled = state.activityPage <= 1;
-      document.getElementById('activityOlder').disabled = state.activityPage >= state.activityPages;
-      setStatus('activityStatus', `${Number(data.total) || 0} حركة`);
+      showPager(data);
+      if (subjects) {
+        const rows = Array.isArray(data.subjects) ? data.subjects : [];
+        activityList.innerHTML = rows.length
+          ? rows.map(subjectCard).join('')
+          : '<p class="staff-empty">لا توجد حركات مطابقة.</p>';
+        setStatus('activityStatus', count(Number(data.total) || 0, 'عنصر واحد', 'عنصران', 'عناصر', 'عنصراً'));
+      } else {
+        const entries = Array.isArray(data.entries) ? data.entries : [];
+        activityList.innerHTML = entries.length
+          ? entriesByDay(entries)
+          : '<p class="staff-empty">لا توجد حركات مطابقة.</p>';
+        setStatus('activityStatus', count(Number(data.total) || 0, 'حركة واحدة', 'حركتان', 'حركات', 'حركة'));
+      }
     } catch {
       state.presetActor = '';
       setStatus('activityStatus', 'تعذر تحميل السجل. حاول مرة أخرى.', 'error');
     }
   }
 
+  function openSubject(key, label) {
+    state.subject = key ? { key, label } : null;
+    state.view = 'entries';
+    return loadActivity(1);
+  }
+
   document.getElementById('activityFilters').addEventListener('submit', (event) => {
     event.preventDefault();
     loadActivity(1);
+  });
+
+  // "سجل الحركات" on a driver's or a customer's card (main.js).
+  document.addEventListener('admin:account-activity', (event) => {
+    const { key, label } = event.detail || {};
+    if (!key) return;
+    state.subject = { key, label };
+    state.view = 'entries';
+    const open = document.getElementById('page-staff-activity')?.classList.contains('active-page');
+    if (open) loadActivity(1);
+    else navigateTo('staff-activity');
   });
 
   // ------------------------------------------------
@@ -498,6 +600,9 @@
     else if (action === 'close-password') closePassword();
     else if (action === 'activity-newer') loadActivity(Math.max(1, state.activityPage - 1));
     else if (action === 'activity-older') loadActivity(Math.min(state.activityPages, state.activityPage + 1));
+    else if (action === 'activity-view') { state.view = button.dataset.view === 'subjects' ? 'subjects' : 'entries'; loadActivity(1); }
+    else if (action === 'activity-subject') openSubject(button.dataset.key, button.dataset.label);
+    else if (action === 'activity-clear-subject') openSubject('', '');
     else if (ACCOUNT_ACTIONS[action]) ACCOUNT_ACTIONS[action](button.dataset.id);
   });
 

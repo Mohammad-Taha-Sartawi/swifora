@@ -58,5 +58,7 @@ const staffActivitySchema = new mongoose.Schema(
 // Kept for two years.
 staffActivitySchema.index({ at: -1 }, { expireAfterSeconds: 2 * 365 * 24 * 60 * 60 });
 staffActivitySchema.index({ actorId: 1, at: -1 });
+// Everything done on one record ("سجل الحركات على هذا الحساب").
+staffActivitySchema.index({ 'target.id': 1, at: -1 });
 
 module.exports = mongoose.model('StaffActivity', staffActivitySchema);

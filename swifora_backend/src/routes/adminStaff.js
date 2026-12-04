@@ -14,6 +14,7 @@ const { dayStart, dayEnd } = require('../services/displayTime');
 const adminPresence = require('../services/adminPresence');
 const { unseenStaffActivityFilter } = require('../services/adminAttention');
 const { presentActivity } = require('../services/staffActivity');
+const { SUBJECT_TYPES, notQuietFilter, subjectOf } = require('../services/activitySentence');
 
 const { applySupportChatAccess } = require('../socket/adminSocketSession');
 
@@ -111,27 +112,53 @@ router.post('/activity/seen', async (req, res) => {
   }
 });
 
+const SUBJECTS_PAGE_SIZE = 30;
+
+/**
+ * The log filter from the page's choices: account, days, words, result,
+ * the kind of record ("type"), one record ("subject": an id, or
+ * "topic:<action>" for what was done on no record), and whether the
+ * account's own sessions and opened pages are included ("all").
+ */
+function activityFilter(query) {
+  const conditions = [];
+  const filter = {};
+  const actor = String(query.actor || '');
+  if (actor && mongoose.isValidObjectId(actor)) filter.actorId = actor;
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(String(query.from || '')) ? dayStart(query.from) : null;
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(String(query.to || '')) ? dayEnd(query.to) : null;
+  if (from || to) {
+    filter.at = {};
+    if (from) filter.at.$gte = from;
+    if (to) filter.at.$lt = to;
+  }
+  const q = String(query.q || '').trim().slice(0, 100);
+  if (q) {
+    const pattern = new RegExp(escapeRegex(q), 'i');
+    conditions.push({ $or: [{ action: pattern }, { 'target.label': pattern }, { actorName: pattern }, { message: pattern }] });
+  }
+  if (query.result === 'denied') filter.denied = true;
+  if (query.result === 'failed') filter.success = false;
+  // "بدون فتح الصفحات" (older pages of the dashboard ask for it this way).
+  if (query.result === 'actions') filter.view = { $ne: true };
+  if (query.all !== '1') conditions.push(notQuietFilter());
+  const type = String(query.type || '');
+  if (type === 'settings') conditions.push({ $or: [{ 'target.id': '' }, { 'target.id': null }] });
+  else if (Object.hasOwn(SUBJECT_TYPES, type)) filter['target.kind'] = { $in: SUBJECT_TYPES[type] };
+  const subject = String(query.subject || '').slice(0, 200);
+  if (subject.startsWith('topic:')) {
+    filter.action = subject.slice('topic:'.length);
+    conditions.push({ $or: [{ 'target.id': '' }, { 'target.id': null }] });
+  } else if (subject) {
+    filter['target.id'] = subject;
+  }
+  if (conditions.length) filter.$and = conditions;
+  return filter;
+}
+
 router.get('/activity', async (req, res) => {
   try {
-    const filter = {};
-    const actor = String(req.query.actor || '');
-    if (actor && mongoose.isValidObjectId(actor)) filter.actorId = actor;
-    const from = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from || '')) ? dayStart(req.query.from) : null;
-    const to = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.to || '')) ? dayEnd(req.query.to) : null;
-    if (from || to) {
-      filter.at = {};
-      if (from) filter.at.$gte = from;
-      if (to) filter.at.$lt = to;
-    }
-    const q = String(req.query.q || '').trim().slice(0, 100);
-    if (q) {
-      const pattern = new RegExp(escapeRegex(q), 'i');
-      filter.$or = [{ action: pattern }, { 'target.label': pattern }, { actorName: pattern }, { message: pattern }];
-    }
-    if (req.query.result === 'denied') filter.denied = true;
-    if (req.query.result === 'failed') filter.success = false;
-    // "بدون فتح الصفحات": only what was done, not what was looked at.
-    if (req.query.result === 'actions') filter.view = { $ne: true };
+    const filter = activityFilter(req.query);
 
     const page = Math.max(1, Math.min(10000, Number.parseInt(req.query.page, 10) || 1));
     const [entries, total, actors] = await Promise.all([
@@ -168,6 +195,68 @@ router.get('/activity', async (req, res) => {
         deleted: admin.deleted === true,
         isOwner: admin.isOwner === true,
       })),
+    });
+  } catch (err) {
+    sendInternalServerFailure(res, err);
+  }
+});
+
+/**
+ * "حسب الحساب": every record the log is about (a driver, a customer, an
+ * order, an ad, a staff account...) with how many lines, by how many
+ * accounts, and the latest of them; what was done on no record (a setting
+ * of the platform) is grouped by what was done. Same filters as the log.
+ */
+router.get('/activity/subjects', async (req, res) => {
+  try {
+    const filter = activityFilter(req.query);
+    const page = Math.max(1, Math.min(1000, Number.parseInt(req.query.page, 10) || 1));
+    const [result] = await StaffActivity.aggregate([
+      { $match: filter },
+      { $sort: { at: -1, _id: -1 } },
+      {
+        $group: {
+          _id: {
+            $cond: [
+              { $gt: [{ $ifNull: ['$target.id', ''] }, ''] },
+              '$target.id',
+              { $concat: ['topic:', { $ifNull: ['$action', ''] }] },
+            ],
+          },
+          count: { $sum: 1 },
+          actors: { $addToSet: '$actorName' },
+          denied: { $sum: { $cond: ['$denied', 1, 0] } },
+          lastAt: { $first: '$at' },
+          last: { $first: '$$ROOT' },
+        },
+      },
+      { $sort: { lastAt: -1, _id: 1 } },
+      {
+        $facet: {
+          rows: [{ $skip: (page - 1) * SUBJECTS_PAGE_SIZE }, { $limit: SUBJECTS_PAGE_SIZE }],
+          total: [{ $count: 'n' }],
+        },
+      },
+    ]);
+    const total = result?.total?.[0]?.n || 0;
+    res.json({
+      subjects: (result?.rows || []).map((row) => {
+        const subject = subjectOf(row.last);
+        const latest = presentActivity(row.last);
+        return {
+          key: String(row._id),
+          type: subject.type,
+          label: subject.label,
+          count: row.count,
+          denied: row.denied,
+          actors: row.actors.filter(Boolean),
+          lastAt: row.lastAt,
+          latest: { headline: latest.headline, tone: latest.tone, actorName: row.last.actorName || '' },
+        };
+      }),
+      total,
+      page,
+      pages: Math.max(1, Math.ceil(total / SUBJECTS_PAGE_SIZE)),
     });
   } catch (err) {
     sendInternalServerFailure(res, err);

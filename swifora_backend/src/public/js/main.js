@@ -570,6 +570,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   openChat: 'chat.view',
   sendChatMessage: 'chat.send',
   openAccountStatement: 'statements.view',
+  openAccountActivity: 'owner',
   openDriverInvoices: 'invoices.view',
   openDriverReports: 'reports.view',
   viewReportDetail: 'reports.view',
@@ -1668,6 +1669,7 @@ const adminActionHandlers = Object.freeze({
   resetDriverCommission,
   openChat,
   openAccountStatement,
+  openAccountActivity,
   openDriverInvoices,
   openDriverReports,
   openInlineDriverEdit,
@@ -2421,6 +2423,13 @@ function accountActionButton(action, args, label, icon, extraClass = '') {
   return `<button type="button" class="action-btn${extraClass ? ` ${extraClass}` : ''}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${escapeHtml(action)}" data-admin-arg-count="${args.length}"${attributes}><i class="fas fa-${icon}" aria-hidden="true"></i> ${escapeHtml(label)}</button>`;
 }
 
+// "سجل الحركات": everything the dashboard accounts did on this account, in
+// the activity log (the owner's page; staff.js shows it).
+function accountActivityButton(accountId, label) {
+  if (!adminAccount.isOwner) return '';
+  return accountActionButton('openAccountActivity', [accountId, label], 'سجل الحركات', 'clock-rotate-left');
+}
+
 function accountInitials(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
   return parts.slice(0, 2).map((part) => part[0]).join(' ') || '؟';
@@ -2630,6 +2639,7 @@ function renderDriverResultFromDB(data) {
         ${accountActionButton('viewDriverOrdersViaDB', [id], 'تقرير الطلبات', 'list-check')}
         ${accountActionButton('viewDocuments', [id, driver.name || ''], 'الوثائق', 'id-card', 'docs')}
         ${accountActionButton('openAccountStatement', ['driver', id], 'كشف الحساب', 'file-invoice-dollar', 'statement')}
+        ${accountActivityButton(id, `السائق ${driver.name || ''} (${driver.driverId || ''})`)}
       </div>
       <div class="acct-kpis">
         ${accountKpi('طلبات مقبولة', escapeHtml(acceptedOrdersCount ?? 0))}
@@ -3119,6 +3129,7 @@ function renderUserResultFromDB(user) {
         ${accountActionButton('openEditUser', [id], 'تعديل البيانات', 'user-pen', 'edit')}
         ${accountActionButton('viewUserOrdersViaDB', [id], 'تقرير الطلبات', 'list-check')}
         ${accountActionButton('openAccountStatement', ['user', id], 'كشف الحساب', 'file-invoice-dollar', 'statement')}
+        ${accountActivityButton(id, `الزبون ${user.name || ''} (${user.userId || ''})`)}
       </div>
       <div class="acct-kpis">
         ${accountKpi('عدد الطلبات', escapeHtml(orderCount))}
@@ -6801,6 +6812,11 @@ function closeListModal() { document.getElementById('listModal').classList.remov
 function openAccountStatement(kind, accountId) {
   if (!['driver', 'user'].includes(kind) || !/^[a-f0-9]{24}$/i.test(String(accountId))) return;
   window.open(`/admin/account-reports/${kind}/${encodeURIComponent(accountId)}`, '_blank', 'noopener');
+}
+
+function openAccountActivity(accountId, label) {
+  if (!adminAccount.isOwner || !/^[a-f0-9]{24}$/i.test(String(accountId))) return;
+  document.dispatchEvent(new CustomEvent('admin:account-activity', { detail: { key: String(accountId), label: String(label || '') } }));
 }
 
 const INVOICE_METHOD_LABELS = {

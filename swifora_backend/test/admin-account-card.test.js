@@ -26,9 +26,10 @@ function block(from, to) {
 }
 
 /** Draws a card with main.js's code; returns its HTML. */
-function draw(kind, data) {
+function draw(kind, data, { owner = true } = {}) {
   const container = { dataset: {}, innerHTML: '', classList: { add() {} } };
   const context = {
+    adminAccount: { isOwner: owner },
     adminActionCapability: 'cap',
     document: { getElementById: () => container },
     formatDisplayDate: (value) => `[${value}]`,
@@ -102,7 +103,7 @@ test('the driver card: header, quick buttons, figures, sections in order, deleti
 
   // The most used buttons first, "مراسلة" leading.
   assert.deepEqual(actions(between(html, 'class="acct-quick"', 'class="acct-kpis"')),
-    ['openChat', 'openInlineDriverEdit', 'viewDriverOrdersViaDB', 'viewDocuments', 'openAccountStatement']);
+    ['openChat', 'openInlineDriverEdit', 'viewDriverOrdersViaDB', 'viewDocuments', 'openAccountStatement', 'openAccountActivity']);
 
   // The figures, then the sections.
   const kpis = between(html, 'class="acct-kpis"', 'class="acct-hint"');
@@ -126,7 +127,7 @@ test('the driver card: header, quick buttons, figures, sections in order, deleti
   const old = ['openInlineDriverEdit', 'openChat', 'viewDriverOrdersViaDB', 'openDriverReports', 'toggleAccountVerified',
     'toggleDriverAvailability', 'changeDriverPassword', 'markPaid', 'resetDriverCommission', 'viewDocuments',
     'openAccountStatement', 'openDriverInvoices', 'freezeDriver', 'deleteDriver', 'clearProfileReports'];
-  assert.deepEqual([...new Set(actions(html))].sort(), [...old, 'openPaymentCodeWindow'].sort());
+  assert.deepEqual([...new Set(actions(html))].sort(), [...old, 'openPaymentCodeWindow', 'openAccountActivity'].sort());
 
   // Every button says how many arguments it carries, and carries them.
   for (const [button] of html.matchAll(/<button[^>]*data-admin-action[^>]*>/g)) {
@@ -206,7 +207,7 @@ test('the customer card follows the same layout, without money', () => {
   });
   assert.match(html, /زبون · ID 52017 · منذ \[2026-06-02\]/);
   assert.deepEqual(actions(between(html, 'class="acct-quick"', 'class="acct-kpis"')),
-    ['openChat', 'openEditUser', 'viewUserOrdersViaDB', 'openAccountStatement']);
+    ['openChat', 'openEditUser', 'viewUserOrdersViaDB', 'openAccountStatement', 'openAccountActivity']);
   assert.match(html, /<strong>3<\/strong>/);
   assert.match(html, /4\.6 <small>من 5 \(12 تقييم\)<\/small>/);
   assert.deepEqual(sections(html), ['personal', 'reports', 'manage']);
@@ -215,8 +216,20 @@ test('the customer card follows the same layout, without money', () => {
   assert.deepEqual(actions(html.slice(html.indexOf('class="acct-danger"'))), ['deleteUser']);
   const old = ['openChat', 'openEditUser', 'toggleAccountVerified', 'viewUserOrdersViaDB', 'openAccountStatement',
     'changeUserPassword', 'freezeUser', 'deleteUser', 'clearProfileReports'];
-  assert.deepEqual([...new Set(actions(html))].sort(), [...old].sort());
+  assert.deepEqual([...new Set(actions(html))].sort(), [...old, 'openAccountActivity'].sort());
   assert.doesNotMatch(html, /style=|\son[a-z]+=|undefined/);
+});
+
+// Owner request 2026-12-04: "سجل الحركات" on the card opens the activity log
+// on that account; the log is the owner's, so staff do not get the button.
+test('"سجل الحركات" on the cards is for the owner only and names the account', () => {
+  const ownerHtml = draw('driver', driverAnswer());
+  assert.match(ownerHtml, /data-admin-action="openAccountActivity" data-admin-arg-count="2" data-admin-arg-1="d1" data-admin-arg-2="السائق أحمد &lt;b&gt;علي&lt;\/b&gt; \(81001\)"/);
+  assert.ok(ownerHtml.includes('سجل الحركات'));
+  const staffHtml = draw('driver', driverAnswer(), { owner: false });
+  assert.equal(actions(staffHtml).includes('openAccountActivity'), false);
+  assert.equal(staffHtml.includes('سجل الحركات'), false);
+  assert.equal(actions(draw('user', { _id: 'u1', userId: '1', name: 'س', status: 'active', orders: [] }, { owner: false })).includes('openAccountActivity'), false);
 });
 
 test('"نسخ" copies; a click on the details opens the editor only for whoever may edit', () => {

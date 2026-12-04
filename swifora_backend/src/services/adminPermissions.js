@@ -339,6 +339,7 @@ const ROUTE_RULES = Object.freeze([
   // Staff accounts and their activity log: the owner only.
   R('GET', '/admin/staff', 'owner', 'عرض حسابات الموظفين'),
   R('GET', '/admin/staff/activity', 'owner', 'عرض سجل الحركات'),
+  R('GET', '/admin/staff/activity/subjects', 'owner', 'عرض سجل الحركات حسب الحساب'),
   R('GET', '/admin/staff/activity/unseen', 'owner', 'عدد الحركات الجديدة'),
   R('POST', '/admin/staff/activity/seen', 'owner', 'قراءة الحركات الجديدة', { quiet: true }),
   R('POST', '/admin/staff', 'owner', 'إنشاء حساب موظف', { target: ['staff', 'created'] }),
