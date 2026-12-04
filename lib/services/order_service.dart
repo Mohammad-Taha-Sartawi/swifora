@@ -31,10 +31,10 @@ class OrderService {
           'type': type,
           'description': description,
           'phone': phone,
-          if (area != null) 'area': area,
+          'area': ?area,
           // Only for a customer choosing a place for the first time.
           'governorate': ?governorate,
-          if (location != null) 'location': location,
+          'location': ?location,
           // An order from another governorate (its drivers are there now).
           'pickupGovernorate': ?pickupGovernorate,
           // A retry of the same order is not a second one.

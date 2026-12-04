@@ -179,13 +179,10 @@ class SocketService {
         send({'token': SessionToken.resolve(token)});
 
     _socket!.onConnect((_) {
-      print('Socket connected');
       _connectedController.add(null);
     });
 
     _socket!.onDisconnect((reason) {
-      print('Socket disconnected');
-
       if (reason == 'io server disconnect') {
         _sessionRevokedController.add(null);
       }
