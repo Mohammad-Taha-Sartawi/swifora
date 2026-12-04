@@ -173,6 +173,31 @@ function adminLoginEmailKey(req) {
   return `admin-login:email:${adminLoginEmailHash(req)}`;
 }
 
+/**
+ * True when this browser has signed in to the account it names before (its
+ * device cookie is one of the account's known devices). Wrong passwords
+ * sent from elsewhere do not lock such a browser out: whoever knows an
+ * email could otherwise keep its owner out of the dashboard, for as long
+ * as they like. The limits per network still apply to it.
+ */
+async function isKnownDeviceOfAccount(req) {
+  const token = req.cookies?.[DEVICE_COOKIE];
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
+  const identifier = typeof req.body?.identifier === 'string' ? req.body.identifier.trim().toLowerCase() : '';
+  if (!identifier) return false;
+  try {
+    const known = await Admin.exists({
+      email: identifier,
+      role: 'admin',
+      deleted: { $ne: true },
+      'knownDevices.hash': deviceHash(token),
+    });
+    return Boolean(known);
+  } catch {
+    return false;
+  }
+}
+
 const adminLoginEmailLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 30,
@@ -180,6 +205,7 @@ const adminLoginEmailLimiter = rateLimit({
   legacyHeaders: false,
   skipSuccessfulRequests: true,
   keyGenerator: adminLoginEmailKey,
+  skip: isKnownDeviceOfAccount,
   handler: (req, res) => {
     reportLockout(req).catch(() => {});
     return res.status(429).render('login', { error: tooManyAccountAttemptsMessage });

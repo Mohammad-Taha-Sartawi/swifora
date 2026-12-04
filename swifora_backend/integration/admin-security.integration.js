@@ -398,6 +398,48 @@ test('wrong passwords from many networks lock the account for an hour', async ()
   assert.match(locked.text, /حاول مرة أخرى بعد ساعة/);
 });
 
+// Security review 2026-12-04: whoever knew an email could keep its owner
+// out of the dashboard with wrong passwords from a few networks.
+test('wrong passwords from elsewhere do not lock out a browser the account already uses', async () => {
+  const target = 'known-device@example.test';
+  await seedStaff({ email: target });
+  const own = request.agent(app);
+  const first = await browser(target, STAFF_PASSWORD, { agent: own });
+  assert.equal((await first.post('/admin/logout')).status, 302);
+
+  for (let network = 1; network <= 8; network += 1) {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await signInFrom(`192.0.2.${100 + network}`, target, 'Wrong!Password2026#');
+    }
+  }
+  // A new browser is locked out, even with the right password.
+  assert.equal((await signInFrom('198.51.100.40', target, STAFF_PASSWORD)).status, 429);
+
+  // The account's own browser signs in.
+  const page = await own.get('/admin/login').set('X-Forwarded-For', '198.51.100.41').expect(200);
+  const csrf = page.text.match(/name="_csrf" value="([^"]+)"/)[1];
+  const back = await own.post('/admin/login').set('X-Forwarded-For', '198.51.100.41').type('form')
+    .send({ identifier: target, password: STAFF_PASSWORD, twoFactorCode: '', _csrf: csrf });
+  assert.equal(back.status, 302, back.text);
+  assert.equal(back.headers.location, '/admin');
+  const signedIn = await own.get('/admin').expect(200);
+  const token = signedIn.text.match(/<meta name="csrf-token" content="([^"]+)">/)[1];
+  assert.equal((await own.post('/admin/logout').set('x-csrf-token', token)).status, 302);
+
+  // Its device cookie does not open another account's lock.
+  await seedStaff({ email: 'other-target@example.test' });
+  for (let network = 1; network <= 8; network += 1) {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await signInFrom(`192.0.2.${150 + network}`, 'other-target@example.test', 'Wrong!Password2026#');
+    }
+  }
+  const page2 = await own.get('/admin/login').set('X-Forwarded-For', '198.51.100.42').expect(200);
+  const csrf2 = page2.text.match(/name="_csrf" value="([^"]+)"/)[1];
+  const other = await own.post('/admin/login').set('X-Forwarded-For', '198.51.100.42').type('form')
+    .send({ identifier: 'other-target@example.test', password: STAFF_PASSWORD, twoFactorCode: '', _csrf: csrf2 });
+  assert.equal(other.status, 429);
+});
+
 test('a script holding the cookie does not keep the session alive; opening a page does', async () => {
   await seedOwner();
   const script = await browser(OWNER_EMAIL, OWNER_PASSWORD);
