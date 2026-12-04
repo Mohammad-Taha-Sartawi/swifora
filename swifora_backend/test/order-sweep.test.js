@@ -64,13 +64,14 @@ test('a sweep still running is not started a second time', async () => {
   assert.equal(starts, 2);
 });
 
-test('the server runs all five steps through the sweep, without swallowing errors', () => {
+test('the server runs all its steps through the sweep, without swallowing errors', () => {
   const start = indexSource.indexOf('function startOfferCleanup()');
   const end = indexSource.indexOf('function stopOfferCleanup()');
   const body = indexSource.slice(start, end);
   assert.match(body, /createOrderSweep\(\[/);
   for (const step of [
     'autoConfirmDeliveriesAndNotify({ io })',
+    'dispatchLateCrossGovernorateOrders(io)',
     'expireStaleOffers()',
     'reopenOrdersWithoutLiveOffers()',
     'endUnansweredOrdersAndNotify({ io })',
