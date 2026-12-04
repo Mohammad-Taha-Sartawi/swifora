@@ -10,8 +10,6 @@ mixin AppBusyActions<T extends StatefulWidget> on State<T> {
 
   bool isActionBusy(String key) => _busyActions.contains(key);
 
-  bool get hasBusyAction => _busyActions.isNotEmpty;
-
   /// Runs [action] unless an action with the same [key] is already running.
   Future<void> runBusyAction(String key, Future<void> Function() action) async {
     if (_busyActions.contains(key)) return;

@@ -88,12 +88,6 @@ class Validators {
     return name.length >= 2 && name.length <= maxNameLength;
   }
 
-  static String? phone(String? value) {
-    if (value == null || value.trim().isEmpty) return 'مطلوب / Required';
-    if (!isValidPhone(value)) return 'رقم غير صالح / Invalid number';
-    return null;
-  }
-
   /// Drops spaces, dashes, dots, brackets and direction marks, turns
   /// Arabic-Indic digits into 0-9 and a leading 00 into +.
   static String normalizePhone(String value) {
@@ -194,11 +188,6 @@ class Validators {
     if (at <= 0) return null;
     final fix = _domainTypos[email.substring(at + 1)];
     return fix == null ? null : '${email.substring(0, at)}@$fix';
-  }
-
-  static String? required(String? value) {
-    if (value == null || value.trim().isEmpty) return 'مطلوب / Required';
-    return null;
   }
 
   static String? price(String? value) {

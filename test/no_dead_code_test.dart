@@ -73,4 +73,70 @@ void main() {
     );
     expect(unused, isEmpty);
   });
+
+  // Cleanup 2026-12-04 (3): 23 design tokens (old colour aliases, gap and
+  // radius shortcuts, two sizes), Responsive.height and wideBreakpoint,
+  // Validators.phone and required, ApiConfig.lanIp, ProviderInitial and
+  // hasBusyAction were defined and never used.
+  test('every shared token and helper is used by the app', () {
+    const files = [
+      'lib/services/theme_service.dart',
+      'lib/services/responsive.dart',
+      'lib/services/validators.dart',
+      'lib/services/api_config.dart',
+    ];
+    // Used by the tests only, to set the app up.
+    const kept = {'ApiConfig.initForTesting', 'Responsive.isDesktop'};
+    final all = lib.values.join('\n');
+    final unused = <String>[];
+    for (final file in files) {
+      final source = lib[file]!;
+      final classes = RegExp(
+        r'^(?:abstract )?(?:final )?class (\w+)[^{]*\{',
+        multiLine: true,
+      ).allMatches(source);
+      for (final cls in classes) {
+        final end = source.indexOf('\n}', cls.end);
+        final body = source.substring(cls.end, end);
+        final statics = RegExp(
+          r'^\s+static (?:const|final|get)?\s*[\w<>?,. ]*?\b([a-z]\w*)\s*(?:=|\(|=>|;|\{)',
+          multiLine: true,
+        ).allMatches(body).map((m) => m.group(1)!).toSet();
+        for (final name in statics) {
+          final qualified = '${cls.group(1)}.$name';
+          if (kept.contains(qualified)) continue;
+          final outside = RegExp('\\b${RegExp.escape(qualified)}\\b');
+          final inside = RegExp('(?<![\\w.])$name\\b');
+          if (!outside.hasMatch(all) && inside.allMatches(body).length <= 1) {
+            unused.add(qualified);
+          }
+        }
+      }
+    }
+    expect(unused, isEmpty);
+  });
+
+  test('every state of the driver screen and busy-action helper is used', () {
+    final all = lib.values.join('\n');
+    final states =
+        RegExp(r'^class (\w+) extends ProviderState', multiLine: true)
+            .allMatches(lib['lib/bloc/provider/provider_state.dart']!)
+            .map((m) => m.group(1)!)
+            .toList();
+    expect(states, isNotEmpty, reason: 'the states were read');
+    expect(
+      states.where((name) => RegExp('\\b$name\\b').allMatches(all).length < 2),
+      isEmpty,
+    );
+    final busy = lib['lib/widgets/ui/app_busy_actions.dart']!;
+    final members = RegExp(
+      r'^  (?:bool|Future<void>) (?:get )?(\w+)',
+      multiLine: true,
+    ).allMatches(busy).map((m) => m.group(1)!).toList();
+    expect(members, contains('runBusyAction'), reason: 'the helper was read');
+    expect(
+      members.where((name) => RegExp('\\b$name\\b').allMatches(all).length < 2),
+      isEmpty,
+    );
+  });
 }

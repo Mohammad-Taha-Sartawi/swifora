@@ -26,9 +26,6 @@ class Responsive extends StatelessWidget {
   static double width(BuildContext context) =>
       MediaQuery.of(context).size.width;
 
-  static double height(BuildContext context) =>
-      MediaQuery.of(context).size.height;
-
   static double paddingHorizontal(BuildContext context) =>
       isMobile(context) ? 16 : (isTablet(context) ? 32 : 48);
 
@@ -41,7 +38,6 @@ class Responsive extends StatelessWidget {
   /// Auth forms stay narrow; content pages can use the full readable width.
   static const double maxAuthWidth = AppSizes.authMaxWidth;
   static const double maxReadableContentWidth = AppSizes.contentMaxWidth;
-  static const double wideBreakpoint = AppSizes.wideBreakpoint;
 
   static EdgeInsetsDirectional pageInsets(BuildContext context) {
     return EdgeInsetsDirectional.symmetric(
