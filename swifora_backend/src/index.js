@@ -379,10 +379,6 @@ async function connectMongo() {
     const reason = String(err?.message || err).split('\n')[0];
     console.error(`MongoDB connection failed; retrying in ${Math.round(delay / 1000)}s: ${reason}`);
 
-    if (/tlsv1 alert internal error|SSL alert number 80/i.test(reason)) {
-      console.error('Atlas rejected the TLS handshake; add this machine public IP to Atlas Network Access or resume the cluster.');
-    }
-
     if (!shuttingDown) mongoRetryTimer = setTimeout(connectMongo, delay);
     return;
   } finally {
