@@ -284,7 +284,15 @@ router.get('/away-drivers', requireRole('customer'), async (req, res) => {
 
 router.put('/governorate-level', async (req, res) => {
   try {
-    const enabled = req.body?.enabled === true;
+    // The app always sends true or false; anything else (no body at all)
+    // used to switch the setting off without a word.
+    if (typeof req.body?.enabled !== 'boolean') {
+      return res.status(400).json({
+        error: 'قيمة الإعداد غير صالحة.',
+        code: 'INVALID_SETTING',
+      });
+    }
+    const enabled = req.body.enabled;
     const user = await User.findById(req.userId);
     if (!user) return res.status(404).json({ error: 'User not found' });
     // Only drivers choose their order scope (own village vs. governorate).

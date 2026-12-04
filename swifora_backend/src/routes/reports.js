@@ -23,7 +23,7 @@ router.post('/', reportCreateLimiter, reportCreateIpLimiter, async (req, res) =>
       typeof req.body?.content === 'string'
         ? req.body.content.trim()
         : '';
-    const { reportType } = req.body;
+    const reportType = req.body?.reportType;
 
     if (!reportedPublicId || !content) {
       return res.status(400).json({ error: 'ID ووصف المشكلة مطلوبان' });
