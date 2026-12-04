@@ -13,6 +13,7 @@ import '../services/theme_service.dart';
 import '../services/user_service.dart';
 import '../services/validators.dart';
 import '../widgets/brand/swifora_brand.dart';
+import '../widgets/frequent_items_section.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
@@ -469,6 +470,10 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                         validator: (v) => v == null || v.trim().isEmpty
                             ? AppLocalization.get(context, 'required')
                             : null,
+                      ),
+                      FrequentItemsSection(
+                        token: widget.token,
+                        description: _descController,
                       ),
                       if (_needsPlace || _placeLoading)
                         ..._placeFields(context),
