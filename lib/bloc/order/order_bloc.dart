@@ -27,6 +27,7 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         governorate: event.governorate,
         location: event.location,
         pickupGovernorate: event.pickupGovernorate,
+        requestId: event.requestId,
       );
       emit(OrderSuccess(order: OrderModel.fromJson(data)));
     } catch (e) {

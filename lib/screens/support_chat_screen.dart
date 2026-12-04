@@ -7,6 +7,7 @@ import '../services/localization_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/failed_message_retry.dart';
 
 class SupportChatScreen extends StatefulWidget {
   final String token;
@@ -87,7 +88,11 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
       if (!mounted) return;
 
       final pending = _messages
-          .where((message) => message['pending'] == true)
+          // Still sending, or failed (kept until sent again with a tap).
+          .where(
+            (message) =>
+                message['pending'] == true || message['failed'] == true,
+          )
           .toList();
 
       setState(() {
@@ -111,7 +116,16 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
     final text = _textController.text.trim();
     if (text.isEmpty) return;
     _textController.clear();
+    await _sendText(text);
+  }
 
+  /// Sends a message that failed again, in its place at the end.
+  void _retry(Map<String, dynamic> failed) {
+    setState(() => _messages.remove(failed));
+    _sendText(failed['text']?.toString() ?? '');
+  }
+
+  Future<void> _sendText(String text) async {
     setState(
       () => _messages.add({
         'sender': 'user',
@@ -139,7 +153,10 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
         final idx = _messages.indexWhere(
           (m) => m['pending'] == true && m['text'] == text,
         );
-        if (idx != -1) _messages[idx]['failed'] = true;
+        if (idx != -1) {
+          _messages[idx].remove('pending');
+          _messages[idx]['failed'] = true;
+        }
       });
     }
   }
@@ -230,32 +247,23 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                 ? Border.all(color: failedTone.border)
                                 : null,
                           ),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Flexible(
-                                child: Text(
-                                  m['text'] ?? '',
-                                  style: TextStyle(
-                                    color: textColor,
-                                    fontSize: 14,
-                                  ),
+                              Text(
+                                m['text'] ?? '',
+                                style: TextStyle(
+                                  color: textColor,
+                                  fontSize: 14,
                                 ),
                               ),
-                              if (failed) ...[
-                                const SizedBox(width: AppSpacing.xs),
-                                Semantics(
-                                  label: AppLocalization.get(
-                                    context,
-                                    'message_failed',
-                                  ),
-                                  child: Icon(
-                                    Icons.error_outline,
-                                    size: 16,
-                                    color: failedTone.foreground,
-                                  ),
+                              if (failed)
+                                FailedMessageRetry(
+                                  key: Key('supportRetry:${m['createdAt']}'),
+                                  color: failedTone.foreground,
+                                  onRetry: () => _retry(m),
                                 ),
-                              ],
                             ],
                           ),
                         ),

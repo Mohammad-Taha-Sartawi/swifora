@@ -22,6 +22,7 @@ class OrderService {
     String? governorate,
     String? location,
     String? pickupGovernorate,
+    String? requestId,
   }) async {
     try {
       final response = await _dio.post(
@@ -36,6 +37,8 @@ class OrderService {
           if (location != null) 'location': location,
           // An order from another governorate (its drivers are there now).
           'pickupGovernorate': ?pickupGovernorate,
+          // A retry of the same order is not a second one.
+          'requestId': ?requestId,
         },
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );

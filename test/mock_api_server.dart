@@ -30,6 +30,10 @@ class MockApi {
   /// Bodies of `POST /api/orders` (new orders).
   final List<Map<String, dynamic>> createdOrders = [];
 
+  /// When true, a new order is received (kept in [createdOrders]) but the
+  /// answer is an error, as when the answer is lost.
+  bool createOrderFails = false;
+
   /// Ratings the customer sent: `POST /api/orders/<id>/rating` →
   /// `{orderId, ...body}`.
   final List<Map<String, dynamic>> ratingsSent = [];
@@ -127,6 +131,9 @@ class MockApi {
   /// Messages sent: `{orderId, text, image}` (image: a picture was attached).
   final List<Map<String, dynamic>> chatSent = [];
 
+  /// When true, sending a chat message fails (500) and nothing is kept.
+  bool chatSendFails = false;
+
   /// Artificial latency applied to the support-contact endpoint so tests can
   /// observe the dialog's in-flight loading state before it dismisses.
   Duration contactDelay = Duration.zero;
@@ -152,7 +159,9 @@ class MockApi {
     chats = {};
     chatSummary = {};
     chatSent.clear();
+    chatSendFails = false;
     createdOrders.clear();
+    createOrderFails = false;
     ratingsSent.clear();
     rejectedDeliveries.clear();
     feedbackSent.clear();
@@ -253,6 +262,11 @@ class _MockApiAdapter implements HttpClientAdapter {
         data = _api.customerOrders;
       case '/api/orders' when method == 'POST':
         _api.createdOrders.add(decoded ?? {});
+        if (_api.createOrderFails) {
+          status = 500;
+          data = {'error': 'Server error'};
+          break;
+        }
         data = {
           '_id': 'new-order-${_api.createdOrders.length}',
           'status': 'pending',
@@ -334,8 +348,13 @@ class _MockApiAdapter implements HttpClientAdapter {
           'text': decoded?['text'] ?? '',
           'image': decoded?['hasImage'] == true,
         };
-        _api.chatSent.add(sent);
         final chat = _api.chats[orderId];
+        if (_api.chatSendFails) {
+          status = 500;
+          data = {'error': 'Server error'};
+          break;
+        }
+        _api.chatSent.add(sent);
         if (chat == null || chat['open'] != true) {
           status = 409;
           data = {'code': 'CHAT_CLOSED', 'message': 'The order is closed.'};

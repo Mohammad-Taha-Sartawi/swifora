@@ -1089,14 +1089,18 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
       final rawGovernorate = offer.providerGovernorate.trim();
       final governorate = rawGovernorate.isEmpty || rawGovernorate == 'غير محدد'
           ? '—'
-          : rawGovernorate;
+          : LocationCatalog.localize(context, rawGovernorate);
+      final rawOrderArea = offer.orderArea.trim();
+      final orderArea = rawOrderArea.isEmpty
+          ? '—'
+          : LocationCatalog.localize(context, rawOrderArea);
       final confirmed = await showAppConfirmDialog(
         context,
         title: AppLocalization.get(context, 'provider_outside_area_title'),
         message: AppLocalization.get(context, 'provider_outside_area_message')
             .replaceFirst('%s', place)
             .replaceFirst('%s', governorate)
-            .replaceFirst('%s', offer.orderArea),
+            .replaceFirst('%s', orderArea),
         confirmLabel: AppLocalization.get(
           context,
           'provider_outside_area_confirm',

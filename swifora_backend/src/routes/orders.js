@@ -50,6 +50,11 @@ const { notificationExpiry } = require('../services/notificationWindow');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
 
+// The app's id for one new order (a UUID); anything else is ignored.
+function clientRequestIdOf(value) {
+  return typeof value === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(value) ? value : null;
+}
+
 router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
   try {
     const type = boundedTrimmedString(req.body?.type, 20);
@@ -100,6 +105,14 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
       return res.status(403).json({ error: 'تم تجميد حسابك. يرجى التواصل مع الدعم.' });
     }
 
+    // The same order sent again (the app retried after a lost answer): the
+    // order already made, not a second one.
+    const clientRequestId = clientRequestIdOf(req.body?.requestId);
+    if (clientRequestId) {
+      const existing = await Order.findOne({ customerId: req.userId, clientRequestId }).lean();
+      if (existing) return res.status(200).json(existing);
+    }
+
     // The place this customer chose now, when the account has none yet.
     const hasChosenPlace = Boolean(String(user.governorate || '').trim());
     if (!hasChosenPlace && chosenGovernorate) {
@@ -140,18 +153,29 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
     const orderGovernorateLevel = false;
     console.log(`[CREATE] data received — area="${orderArea}" (reqBody="${area}") userArea="${user.area}" governorate="${orderGovernorate}" governorateLevel=${orderGovernorateLevel}`);
 
-    const order = await Order.create({
-      customerId: req.userId,
-      type,
-      description,
-      phone,
-      area: crossGovernorate ? pickupGovernorate : orderArea,
-      governorate: crossGovernorate ? pickupGovernorate : orderGovernorate,
-      governorateLevel: orderGovernorateLevel,
-      location: requestedLocation,
-      crossGovernorate,
-      customerGovernorate: orderGovernorate,
-    });
+    let order;
+    try {
+      order = await Order.create({
+        customerId: req.userId,
+        type,
+        description,
+        phone,
+        area: crossGovernorate ? pickupGovernorate : orderArea,
+        governorate: crossGovernorate ? pickupGovernorate : orderGovernorate,
+        governorateLevel: orderGovernorateLevel,
+        location: requestedLocation,
+        crossGovernorate,
+        customerGovernorate: orderGovernorate,
+        clientRequestId,
+      });
+    } catch (error) {
+      // Both copies arrived at once: the other one made it.
+      if (error?.code === 11000 && clientRequestId) {
+        const existing = await Order.findOne({ customerId: req.userId, clientRequestId }).lean();
+        if (existing) return res.status(200).json(existing);
+      }
+      throw error;
+    }
     console.log(`[CREATE] saved order=${order._id} status=${order.status}`);
     await recordActivity({
       type: 'order_created',
@@ -165,7 +189,8 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
     // Live event for open apps and a push for closed ones.
     announceOrderToDrivers(req.app.get('io'), order).catch(() => {});
 
-    res.status(201).json(order.toObject());
+    const { clientRequestId: _requestId, ...created } = order.toObject();
+    res.status(201).json(created);
   } catch (err) {
     console.error('Create order error:', err.message);
     sendInternalServerError(res, err);
