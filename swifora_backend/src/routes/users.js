@@ -49,6 +49,7 @@ const {
   canonicalGovernorate,
   governorateKey,
 } = require('../services/registrationLocation');
+const { moveDriverRooms } = require('../services/driverRooms');
 const {
   MIN_MOBILE_PASSWORD_LENGTH,
   MAX_MOBILE_PASSWORD_LENGTH,
@@ -211,13 +212,16 @@ router.put('/location', locationUpdateLimiter, locationUpdateIpLimiter, async (r
       user.currentGovernorate = await governorateAt(validation.latitude, validation.longitude);
       user.currentGovernorateAt = user.lastLocationUpdate;
     }
+    let areaSet = false;
     if (!registeredArea && typeof area === 'string') {
       const normalizedArea = area.trim().slice(0, 100);
       if (normalizedArea) {
         user.area = normalizedArea;
+        areaSet = true;
       }
     }
     await user.save();
+    if (areaSet) await moveDriverRooms(req.app.get('io'), user);
 
     res.json({ message: 'Location updated', area: user.area });
   } catch (err) {
@@ -301,6 +305,7 @@ router.put('/governorate-level', async (req, res) => {
     }
     user.governorateLevel = enabled;
     await user.save();
+    await moveDriverRooms(req.app.get('io'), user);
 
     res.json({
       success: true,
@@ -338,6 +343,7 @@ router.put('/area', async (req, res) => {
       canonicalGovernorate(requestedGovernorate) || requestedGovernorate;
     user.area = requestedArea;
     await user.save();
+    await moveDriverRooms(req.app.get('io'), user);
 
     res.json({
       success: true,
