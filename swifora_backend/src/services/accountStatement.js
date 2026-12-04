@@ -477,6 +477,7 @@ function entryView(entry, perspective, names, payments) {
   }
   if (entry.type === 'account_status_changed' && entry.meta) {
     details.push(`${entry.meta.from || '—'} ← ${entry.meta.to || '—'}`);
+    if (entry.meta.reason) details.push(`السبب: ${entry.meta.reason}`);
   }
   if (entry.estimatedTime) details.push(`الوقت المقدّر: ${entry.estimatedTime} دقيقة`);
   if (entry.note) details.push(entry.note);

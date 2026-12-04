@@ -11,6 +11,7 @@ const path = require('node:path');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'swifora-integration-jwt-secret-2026-11-push';
 process.env.SESSION_SECRET = 'swifora-integration-session-secret-2026-11-push';
+process.env.PASSWORD_RECOVERY_SECRET = 'swifora-integration-recovery-secret-2026-12-push';
 
 // The admin session and CSRF checks have their own tests; here they let the
 // stand-in admin through so the support-reply route can be called directly.
@@ -83,6 +84,7 @@ before(async () => {
   app.use('/admin/users', require('../src/routes/adminUsers'));
   app.use('/admin/orders', require('../src/routes/adminOrders'));
   app.use('/api/chat', require('../src/routes/chat'));
+  app.use('/api/auth', require('../src/routes/auth'));
 });
 
 after(async () => {
@@ -357,4 +359,125 @@ test('an order the customer accepts meanwhile is not cancelled behind the driver
   assert.equal(res.body.code, 'ORDER_CHANGED');
   assert.equal((await Order.findById(order._id).lean()).status, 'accepted');
   assert.equal(await Notification.countDocuments({ orderId: order._id }), 0);
+});
+
+// Owner request 2026-12-04: a freeze may carry a reason (optional, not
+// necessarily reports), and freeze/activation notices wait in the
+// notifications list and reach the closed app as a push, but never pop up:
+// after activation the user no longer sees "frozen" and then "activated".
+const bcrypt = require('bcryptjs');
+const AccountActivity = require('../src/models/AccountActivity');
+const FROZEN = 'تم تجميد حسابك';
+
+test('a freeze with a reason: kept on the account, told in the list and the push, never as a pop-up', async () => {
+  const res = await request(app).put(`/admin/drivers/${driver._id}/status`)
+    .send({ status: 'blocked', reason: '  عدم دفع   عمولة المنصة ' }).expect(200);
+  assert.equal(res.body.freezeReason, 'عدم دفع عمولة المنصة');
+
+  const user = await User.findById(driver._id).lean();
+  assert.equal(user.status, 'blocked');
+  assert.equal(user.freezeReason, 'عدم دفع عمولة المنصة');
+  assert.ok(user.frozenByStaffAt);
+
+  const text = 'تم تجميد حسابك. السبب: عدم دفع عمولة المنصة. للاستفسار تواصل مع فريق الدعم.';
+  const notes = await Notification.find({ userId: driver._id }).lean();
+  assert.deepEqual(notes.map((n) => [n.type, n.title, n.body]), [['account_status', FROZEN, text]]);
+  const [message] = await pushesTo('driver-phone');
+  assert.equal(message.data.type, 'account_status');
+  assert.equal(message.notification.body, text);
+  assert.equal(emitted.filter((e) => e.event === 'broadcast').length, 0, 'no pop-up event');
+  assert.deepEqual(emitted.find((e) => e.event === 'notification_count').payload, { unreadCount: 1 });
+
+  const activity = await AccountActivity.findOne({ providerId: driver._id, type: 'account_status_changed' }).lean();
+  assert.equal(activity.meta.reason, 'عدم دفع عمولة المنصة');
+  const card = await request(app).get('/admin/drivers/search').query({ id: '11111' }).expect(200);
+  assert.equal(card.body.driver.freezeReason, 'عدم دفع عمولة المنصة');
+});
+
+test('a freeze without a reason does not blame reports; a reason over 300 characters is refused', async () => {
+  const tooLong = await request(app).put(`/admin/users/${customer._id}/status`)
+    .send({ status: 'blocked', reason: 'س'.repeat(301) }).expect(400);
+  assert.match(tooLong.body.message, /300/);
+  assert.equal((await User.findById(customer._id).lean()).status, 'active');
+
+  await request(app).put(`/admin/users/${customer._id}/status`).send({ status: 'blocked' }).expect(200);
+  const note = await Notification.findOne({ userId: customer._id }).lean();
+  assert.equal(note.body, 'تم تجميد حسابك. للاستفسار تواصل مع فريق الدعم.');
+  assert.doesNotMatch(note.body, /البلاغات/);
+  const card = await request(app).get('/admin/users/search').query({ id: '22222' }).expect(200);
+  assert.equal(card.body.user.freezeReason, '');
+});
+
+test('activation settles the freeze notices, old ones too, and reaches the closed app', async () => {
+  // A freeze notice from before this change: a pinned, unconfirmed pop-up.
+  await Notification.create({
+    userId: customer._id, type: 'broadcast', pinned: true, title: FROZEN,
+    body: 'تم تجميد حسابك بسبب كثرة البلاغات. يرجى التواصل مع فريق الدعم.',
+  });
+  // A real broadcast stays as it is.
+  await Notification.create({ userId: customer._id, type: 'broadcast', title: 'تحديث جديد', body: 'نص' });
+  await request(app).put(`/admin/users/${customer._id}/status`)
+    .send({ status: 'blocked', reason: 'نشاط مشبوه' }).expect(200);
+  await request(app).put(`/admin/users/${customer._id}/status`).send({ status: 'active' }).expect(200);
+
+  const user = await User.findById(customer._id).lean();
+  assert.deepEqual([user.status, user.freezeReason, user.frozenByStaffAt], ['active', '', null]);
+
+  const frozenNotes = await Notification.find({ userId: customer._id, title: FROZEN }).lean();
+  assert.equal(frozenNotes.length, 2);
+  for (const note of frozenNotes) {
+    assert.equal(note.pinned, false);
+    assert.equal(note.read, true);
+    assert.ok(note.acknowledgedAt, 'never pops up again');
+  }
+  const pendingPopUps = await Notification.find({ userId: customer._id, type: 'broadcast', acknowledgedAt: null }).lean();
+  assert.deepEqual(pendingPopUps.map((n) => n.title), ['تحديث جديد']);
+
+  const activated = await Notification.findOne({ userId: customer._id, title: 'تم تفعيل حسابك' }).lean();
+  assert.equal(activated.type, 'account_status');
+  assert.equal(activated.read, false);
+  const [, last] = await pushesTo('customer-phone', { count: 2 });
+  assert.equal(last.notification.title, 'تم تفعيل حسابك');
+  assert.equal(last.data.type, 'account_status');
+  assert.equal(emitted.filter((e) => e.event === 'broadcast').length, 0);
+});
+
+test('a frozen account trying to sign in reads why', async () => {
+  const password = 'Cedar!River2026#Strong';
+  await User.updateOne({ _id: customer._id }, { $set: { password: await bcrypt.hash(password, 4) } });
+  await request(app).put(`/admin/users/${customer._id}/status`)
+    .send({ status: 'blocked', reason: 'مخالفة شروط الاستخدام' }).expect(200);
+  const refused = await request(app).post('/api/auth/login')
+    .send({ email: 'customer@gmail.com', password, role: 'customer' }).expect(403);
+  assert.equal(refused.body.code, 'ACCOUNT_INACTIVE');
+  assert.equal(refused.body.error, 'تم تجميد حسابك. السبب: مخالفة شروط الاستخدام. للاستفسار تواصل مع فريق الدعم.');
+
+  // Frozen the old way ("inactive", no reason): the same sentence without one.
+  await User.updateOne({ _id: customer._id }, { $set: { status: 'inactive', freezeReason: '' } });
+  const old = await request(app).post('/api/auth/login')
+    .send({ email: 'customer@gmail.com', password, role: 'customer' }).expect(403);
+  assert.equal(old.body.error, 'تم تجميد حسابك. للاستفسار تواصل مع فريق الدعم.');
+});
+
+test('the driver profile form freezes and activates too: no stale reason, old notices settled', async () => {
+  await request(app).put(`/admin/drivers/${driver._id}/status`)
+    .send({ status: 'blocked', reason: 'نشاط مشبوه' }).expect(200);
+  // What the dashboard's profile form sends.
+  const form = (status) => ({
+    fullName: 'Driver One', email: 'driver@gmail.com', phone: '0599123456',
+    governorate: 'رام الله والبيرة', area: 'Al-Bireh', publicId: '11111', status,
+  });
+  const reactivated = await request(app).put(`/admin/drivers/${driver._id}/profile`).send(form('active')).expect(200);
+  assert.equal(reactivated.body.success, true, reactivated.body.message);
+  let user = await User.findById(driver._id).lean();
+  assert.deepEqual([user.status, user.freezeReason, user.frozenByStaffAt], ['active', '', null]);
+  const note = await Notification.findOne({ userId: driver._id, title: FROZEN }).lean();
+  assert.deepEqual([note.pinned, note.read, Boolean(note.acknowledgedAt)], [false, true, true]);
+
+  const frozen = await request(app).put(`/admin/drivers/${driver._id}/profile`).send(form('blocked')).expect(200);
+  assert.equal(frozen.body.success, true, frozen.body.message);
+  user = await User.findById(driver._id).lean();
+  assert.equal(user.status, 'blocked');
+  assert.equal(user.freezeReason, '');
+  assert.ok(user.frozenByStaffAt);
 });

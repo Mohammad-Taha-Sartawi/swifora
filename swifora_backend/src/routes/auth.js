@@ -34,6 +34,7 @@ const {
 } = require('../services/mobileSession');
 const { governorateKey, isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { findActiveAccountByEmail } = require('../services/accountRelease');
+const { inactiveAccountMessage } = require('../services/accountFreeze');
 const { alertAdmins } = require('../services/adminAlerts');
 const {
   isGoogleSignInConfigured,
@@ -260,9 +261,7 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
 
     if (!isActiveMobileAccount(user, role)) {
       return res.status(403).json({
-        error: user.deleted
-          ? 'تم حذف هذا الحساب. يرجى إنشاء حساب جديد.'
-          : 'هذا الحساب غير نشط حالياً.',
+        error: inactiveAccountMessage(user),
         code: 'ACCOUNT_INACTIVE',
       });
     }
@@ -397,9 +396,7 @@ router.post('/google', mobileLoginLimiter, async (req, res) => {
       }
       if (!isActiveMobileAccount(user, role)) {
         return res.status(403).json({
-          error: user.deleted
-            ? 'تم حذف هذا الحساب. يرجى إنشاء حساب جديد.'
-            : 'هذا الحساب غير نشط حالياً.',
+          error: inactiveAccountMessage(user),
           code: 'ACCOUNT_INACTIVE',
         });
       }
