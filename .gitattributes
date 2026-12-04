@@ -1,0 +1,7 @@
+# Flutter rewrites these on every build with LF line ends; keep them LF in
+# the working tree too, so a build does not leave them changed on Windows.
+linux/flutter/generated_plugin_registrant.* text eol=lf
+linux/flutter/generated_plugins.cmake text eol=lf
+windows/flutter/generated_plugin_registrant.* text eol=lf
+windows/flutter/generated_plugins.cmake text eol=lf
+macos/Flutter/GeneratedPluginRegistrant.swift text eol=lf
