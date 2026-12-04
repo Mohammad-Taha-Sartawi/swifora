@@ -1,0 +1,52 @@
+# The staging copy (https://api.swifora.com:8443), installed by setup-staging.sh as
+# /etc/systemd/system/stars-delivery-staging.service. Same layout as the
+# live unit (deployment/systemd/stars-delivery.service), its own user,
+# folders, environment and port (3001, in the environment file), and
+# limits so that it cannot take memory or CPU from the live service.
+[Unit]
+Description=Swifora Backend (staging)
+After=network-online.target mongod.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=stars-delivery-staging
+Group=stars-delivery-staging
+WorkingDirectory=/opt/stars-delivery-staging/current/stars_delivery_backend
+EnvironmentFile=/etc/stars-delivery-staging/stars-delivery-staging.env
+ExecStart=/usr/bin/node src/index.js
+Restart=on-failure
+RestartSec=5s
+KillSignal=SIGTERM
+TimeoutStopSec=30s
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+
+MemoryHigh=600M
+MemoryMax=768M
+CPUQuota=50%
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/stars-delivery-staging
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target
