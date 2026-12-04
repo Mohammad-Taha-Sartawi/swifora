@@ -29,6 +29,7 @@ const {
   reopenOrdersWithoutLiveOffers,
 } = require('./services/orderLifecycle');
 const { endUnansweredOrdersAndNotify } = require('./services/unansweredOrders');
+const { createOrderSweep } = require('./services/orderSweep');
 const { createAdminSessionMiddleware } = require('./middleware/adminSession');
 const requireAdminSession = require('./middleware/requireAdminSession');
 const requireAdminPermission = require('./middleware/requireAdminPermission');
@@ -325,18 +326,21 @@ function startOfferCleanup() {
     return;
   }
 
+  // Each step on its own: one that fails is logged, the others still run.
+  const sweep = createOrderSweep([
+    ['auto-confirm deliveries', () => autoConfirmDeliveriesAndNotify({ io })],
+    ['expire stale offers', () => expireStaleOffers()],
+    ['reopen orders without a live offer', () => reopenOrdersWithoutLiveOffers()],
+    ['end unanswered orders', () => endUnansweredOrdersAndNotify({ io })],
+    ['finalize expired orders', () => finalizeExpiredOrders()],
+  ]);
+
   offerCleanupTimer = setInterval(async () => {
     if (mongoose.connection.readyState !== 1) {
       return;
     }
 
-    try {
-      await autoConfirmDeliveriesAndNotify({ io });
-      await expireStaleOffers();
-      await reopenOrdersWithoutLiveOffers();
-      await endUnansweredOrdersAndNotify({ io });
-      await finalizeExpiredOrders();
-    } catch (_) {}
+    await sweep.run();
   }, 30000);
 }
 
