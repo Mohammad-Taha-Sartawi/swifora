@@ -651,7 +651,7 @@ async function buildStatement(user, range = {}) {
       .reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0));
     const current = splitCommission(
       await Order.find({ providerId: user._id, status: { $in: ['accepted', 'fulfilling', 'completed'] } })
-        .select('platformCommission acceptedAt completedAt createdAt')
+        .select('platformCommission acceptedAt commissionBookedAt completedAt createdAt')
         .lean(),
       user,
     );

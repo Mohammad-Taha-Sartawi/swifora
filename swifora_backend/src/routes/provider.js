@@ -177,7 +177,7 @@ router.get('/stats', async (req, res) => {
       Order.find({ ...match, ...bookedInPeriodFilter(today) }).lean(),
       Order.find({ ...match, ...bookedInPeriodFilter(thisMonth) }).lean(),
       Order.find(match)
-        .select('platformCommission acceptedAt completedAt createdAt')
+        .select('platformCommission acceptedAt commissionBookedAt completedAt createdAt')
         .lean(),
       User.findById(req.userId),
       Rating.aggregate([

@@ -22,7 +22,11 @@ function commissionCutoff(user) {
 }
 
 function commissionDueAt(order) {
-  return order?.acceptedAt || order?.completedAt || order?.createdAt || null;
+  return order?.commissionBookedAt
+    || order?.acceptedAt
+    || order?.completedAt
+    || order?.createdAt
+    || null;
 }
 
 function isCommissionDue(order, user) {

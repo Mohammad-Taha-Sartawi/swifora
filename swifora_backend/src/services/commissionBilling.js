@@ -121,7 +121,7 @@ async function commissionOrders(driverId) {
     providerId: driverId,
     status: { $in: COMMISSION_ORDER_STATUSES },
   })
-    .select('platformCommission acceptedAt completedAt createdAt')
+    .select('platformCommission acceptedAt commissionBookedAt completedAt createdAt')
     .lean();
 }
 
