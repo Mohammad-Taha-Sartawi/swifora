@@ -32,6 +32,7 @@ const { endUnansweredOrdersAndNotify } = require('./services/unansweredOrders');
 const { createOrderSweep } = require('./services/orderSweep');
 const { createAdminSessionMiddleware } = require('./middleware/adminSession');
 const requireAdminSession = require('./middleware/requireAdminSession');
+const emptyBody = require('./middleware/emptyBody');
 const requireAdminPermission = require('./middleware/requireAdminPermission');
 const authenticateSocket = require('./socket/authenticateSocket');
 const {
@@ -146,6 +147,9 @@ app.use(cors((req, callback) => {
 }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+// A request without a body still gets req.body = {} (Express 5 leaves it
+// undefined), so a route answers "missing field", not 500.
+app.use(emptyBody);
 app.use(cookieParser());
 
 const uploadedFilesRoot = path.join(__dirname, '..', 'uploads');
