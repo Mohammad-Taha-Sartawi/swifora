@@ -457,6 +457,17 @@ async function logAcceptance(result) {
   ]);
 }
 
+// Whether a driver takes orders now: active, not deleted, switched on and
+// not frozen for unpaid commission. An open offer of a driver who does not
+// is hidden from the customer and cannot be accepted.
+function driverTakesOrders(driver) {
+  return Boolean(driver)
+    && driver.status === 'active'
+    && driver.deleted !== true
+    && driver.isAvailable !== false
+    && !driver.commissionBilling?.frozenAt;
+}
+
 async function acceptOffer({ offerId, customerId, commissionConfig }) {
   try {
     const result = await inTransaction(async (session) => {
@@ -492,11 +503,15 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
 
       // Held until the delivery starts (then 15 more minutes) or is confirmed.
       const blockUntil = new Date(Date.now() + PROVIDER_ACCEPTED_HOLD_MS);
+      // Only a driver who still takes orders: active, switched on and not
+      // frozen for unpaid commission.
       const provider = await User.findOneAndUpdate({
         _id: offer.providerId,
         role: 'provider',
         status: 'active',
         deleted: { $ne: true },
+        isAvailable: { $ne: false },
+        'commissionBilling.frozenAt': null,
         $or: [{ blockedUntil: null }, { blockedUntil: { $exists: false } }, { blockedUntil: { $lte: new Date() } }],
       }, { $set: { blockedUntil: blockUntil } }, { new: true, session }).lean();
       if (!provider) throw new LifecycleConflict('PROVIDER_BUSY', order._id);
@@ -684,6 +699,15 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
             conflict.providerId = currentOffer.providerId;
             throw conflict;
           }
+        }
+
+        // Switched off or frozen since the offer: it waits (hidden from the
+        // customer) and counts again if the driver comes back.
+        const driver = await User.findById(currentOffer.providerId)
+          .select('status deleted isAvailable commissionBilling.frozenAt')
+          .lean();
+        if (driver && !driverTakesOrders(driver)) {
+          throw new LifecycleConflict('PROVIDER_UNAVAILABLE', currentOffer.orderId);
         }
       }
     }
@@ -1409,6 +1433,7 @@ module.exports = {
   endUnansweredOrders,
   finalizeExpiredOrders,
   resetOrder,
+  driverTakesOrders,
   cancelOrder,
   CUSTOMER_CANCEL_REASONS,
   CUSTOMER_CANCELLABLE_STATUSES,

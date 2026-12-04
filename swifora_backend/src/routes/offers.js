@@ -296,11 +296,22 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
     await lifecycle.expireStaleOffers({ orderId: order._id });
     await lifecycle.finalizeExpiredOrders({ orderId: order._id });
 
-    const offers = await Offer.find({ orderId: req.params.orderId })
-      .populate('providerId', 'fullName phone area governorate publicId serviceTypes licenseType accountVerified')
+    const allOffers = await Offer.find({ orderId: req.params.orderId })
+      .populate('providerId', 'fullName phone area governorate publicId serviceTypes licenseType accountVerified status deleted isAvailable commissionBilling.frozenAt')
       .populate('orderId', 'description area type')
       .sort({ createdAt: -1 })
       .lean();
+    // An open offer of a driver who switched off or was frozen since is
+    // not shown (it cannot be accepted); it shows again if they come back.
+    const offers = allOffers
+      .filter((offer) => offer.status !== 'pending' || lifecycle.driverTakesOrders(offer.providerId))
+      .map((offer) => {
+        if (!offer.providerId) return offer;
+        const {
+          status: _status, deleted: _deleted, isAvailable: _isAvailable, commissionBilling: _billing, ...provider
+        } = offer.providerId;
+        return { ...offer, providerId: provider };
+      });
 
     const providerIds = offers
       .map((offer) => offer.providerId?._id)
