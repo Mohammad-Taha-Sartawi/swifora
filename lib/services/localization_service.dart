@@ -1343,6 +1343,23 @@ class AppLocalization {
       'ar': 'تم تأكيد دفع المستحقات',
       'en': 'Payment confirmed',
     },
+    'payment_code_success_partial': {
+      'ar': 'تم تأكيد دفع {amount} من عمولة المنصة.',
+      'en': 'Payment of {amount} of the platform commission confirmed.',
+    },
+    'payment_code_success_partial_unfrozen': {
+      'ar': 'تم تأكيد دفع {amount} من عمولة المنصة وإعادة تفعيل حسابك.',
+      'en':
+          'Payment of {amount} of the platform commission confirmed, and your account is active again.',
+    },
+    'payment_code_remaining': {
+      'ar': 'المتبقي عليك {amount}.',
+      'en': 'You still owe {amount}.',
+    },
+    'payment_code_remaining_by': {
+      'ar': 'المتبقي عليك {amount}، ادفعه قبل {date} حتى لا تُجمَّد الخدمة لديك.',
+      'en': 'You still owe {amount}; pay it before {date} so your service is not frozen.',
+    },
     'payment_code_success_unfrozen': {
       'ar': 'تم تأكيد دفع المستحقات وإعادة تفعيل حسابك',
       'en': 'Payment confirmed and your account is active again',

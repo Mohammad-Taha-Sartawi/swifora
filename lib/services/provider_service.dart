@@ -159,6 +159,8 @@ class ProviderService {
         amount: (data['amount'] as num?)?.toDouble() ?? 0,
         remaining: (data['remaining'] as num?)?.toDouble() ?? 0,
         unfrozen: data['unfrozen'] == true,
+        partial: data['partial'] == true,
+        payBy: DateTime.tryParse(data['payBy']?.toString() ?? ''),
         invoiceId: data['invoice'] is Map
             ? (data['invoice'] as Map)['id']?.toString()
             : null,
@@ -306,6 +308,11 @@ class PaymentCodeResult {
   final double amount;
   final double remaining;
   final bool unfrozen;
+
+  /// A partial payment: [remaining] is still due, by [payBy] when the
+  /// account had been frozen (null otherwise).
+  final bool partial;
+  final DateTime? payBy;
   final String? errorCode;
   final String? message;
   final int? attemptsLeft;
@@ -318,6 +325,8 @@ class PaymentCodeResult {
     this.amount = 0,
     this.remaining = 0,
     this.unfrozen = false,
+    this.partial = false,
+    this.payBy,
     this.errorCode,
     this.message,
     this.attemptsLeft,
