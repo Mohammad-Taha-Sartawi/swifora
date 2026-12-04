@@ -1345,6 +1345,8 @@ function loadPageData(page) {
         loadCommissionSettings();
         loadDriverDisplaySettings();
         loadLegalDocuments();
+      } else if (adminCan('commissions.settings')) {
+        loadCommissionSettings();
       }
     }
     if (page === 'driver-reports') loadDriverReports();
@@ -2614,7 +2616,7 @@ function renderDriverResultFromDB(data) {
   const payButton = paymentStatus === 'paid'
     ? '<button type="button" class="action-btn paid" disabled><i class="fas fa-check" aria-hidden="true"></i> تم دفع المستحقات</button>'
     : hasDue
-      ? accountActionButton('markPaid', [id], 'تم دفع المستحقات', 'check', 'pay-now')
+      ? accountActionButton('markPaid', [id, driver.fullName || driver.name || '', commission], 'تم دفع المستحقات', 'check', 'pay-now')
       : '<button type="button" class="action-btn paid" disabled><i class="fas fa-check" aria-hidden="true"></i> لا توجد مستحقات</button>';
 
   const moneySection = moneyHidden ? '' : accountSection({
@@ -3123,7 +3125,7 @@ async function searchUser() {
 function renderUserResultFromDB(user) {
   const container = document.getElementById('userResult');
   const id = String(user._id);
-  const orderCount = user.orders ? user.orders.length : 0;
+  const orderCount = Number(user.orderCount ?? (user.orders ? user.orders.length : 0)) || 0;
   const reports = Number(user.profileStatus?.total) || 0;
   const rated = user.rating && user.rating.count > 0;
   const joined = user.joinDate && user.joinDate !== 'غير محدد' ? formatDisplayDate(user.joinDate) : '';
@@ -3836,7 +3838,7 @@ async function loadCommissions() {
             ? '<span class="status-paid">تم دفع المستحقات</span>'
             : '<span class="status-paid">لا توجد مستحقات</span>';
       const payAction = hasDue
-        ? `<button class="action-btn pay-now" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="markPaid" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-presentation="p020">تحديد كمدفوع</button>`
+        ? `<button class="action-btn pay-now" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="markPaid" data-admin-arg-count="3" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-admin-arg-2="${escapeHtml(driver.name || '')}" data-admin-arg-3="${escapeHtml(String(driver.commission))}" data-presentation="p020">تحديد كمدفوع</button>`
         : '';
       const resetAction = `<button class="action-btn reset-commissions" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resetDriverCommission" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تصفير العداد</button>`;
       const undoAction = commissionUndoButton(driver.lastAction, driver._id);
@@ -3988,9 +3990,11 @@ function setPayButtonsBusy(driverId, busy) {
   });
 }
 
-async function markPaid(driverId) {
+async function markPaid(driverId, driverName = '', amount = '') {
   if (payingDrivers.has(driverId)) return;
-  if (!await adminConfirm('هل أنت متأكد من تحديد السائق كمدفوع؟')) return;
+  const who = driverName ? ` (${driverName})` : '';
+  const due = amount !== '' && Number.isFinite(Number(amount)) ? ` دفع ${Number(amount)} شيكل` : ' دفع مستحقاته';
+  if (!await adminConfirm(`تأكيد أن السائق${who}${due}؟ ستصدر فاتورة بالمبلغ.`)) return;
   if (payingDrivers.has(driverId)) return;
   payingDrivers.add(driverId);
   setPayButtonsBusy(driverId, true);
@@ -4492,8 +4496,9 @@ async function openFeedbackDetail(id) {
   if (!item) return;
   renderFeedbackDetail(item);
   document.getElementById('feedbackDetailModal').classList.add('show');
-  // Opening it is reading it.
-  if (item.status === 'new') {
+  // Opening it is reading it, for an account that may mark it read (one
+  // that may only read would be refused, and logged as refused).
+  if (item.status === 'new' && adminCan('feedback.manage')) {
     try {
       const res = await adminFetch(`/admin/feedback/${encodeURIComponent(id)}/read`, { method: 'PUT' });
       const data = await res.json();
@@ -6695,7 +6700,7 @@ async function openListModal(type, filter, title) {
           <td><strong>${escapeHtml(driver.name || 'غير محدد')}</strong><br><small>${escapeHtml(driver.driverId || '')}</small></td>
           <td dir="${driver.phone ? 'ltr' : 'auto'}">${escapeHtml(driver.phone || 'غير متوفر')}</td>
           <td>${escapeHtml(String(driver.commission))} شيكل</td>
-          <td><button class="action-btn pay-now" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="markPaid" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تم دفع المستحقات</button></td>
+          <td><button class="action-btn pay-now" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="markPaid" data-admin-arg-count="3" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-admin-arg-2="${escapeHtml(driver.name || '')}" data-admin-arg-3="${escapeHtml(String(driver.commission))}">تم دفع المستحقات</button></td>
         </tr>`,
         )
         .join('');

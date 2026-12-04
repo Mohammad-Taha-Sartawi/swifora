@@ -306,8 +306,17 @@ router.put('/driver-display-settings', async (req, res) => {
   }
 });
 
+function commissionText(config) {
+  const value = Number(config?.value) || 0;
+  return config?.type === 'percent' ? `${value}%` : `${value} شيكل`;
+}
+
 router.get('/commission-settings', async (req, res) => {
   try {
+    // Shown with the platform settings, and to whoever may change it.
+    if (!adminCan(req.adminUser, 'settings.view') && !adminCan(req.adminUser, 'commissions.settings')) {
+      return res.status(403).json({ success: false, message: 'ليس لديك صلاحية لهذا الإجراء.', code: 'ADMIN_PERMISSION_DENIED' });
+    }
     res.json(await getCommissionConfig());
   } catch (err) {
     sendInternalServerError(res, err);
@@ -347,6 +356,7 @@ router.put('/commission-settings', async (req, res) => {
       });
     }
 
+    const previous = await getCommissionConfig();
     const setting = await CommissionSetting.findOneAndUpdate(
       { key: 'platform' },
       {
@@ -363,9 +373,12 @@ router.put('/commission-settings', async (req, res) => {
       },
     ).lean();
 
+    const config = normalizeCommissionConfig(setting);
     res.json({
       success: true,
-      config: normalizeCommissionConfig(setting),
+      config,
+      // For the staff log: the value before and after.
+      message: `عمولة المنصة: من ${commissionText(previous)} إلى ${commissionText(config)}`,
     });
   } catch (err) {
     sendInternalServerError(res, err);
