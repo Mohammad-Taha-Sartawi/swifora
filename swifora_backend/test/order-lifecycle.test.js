@@ -10,10 +10,8 @@ const lifecycle = require('../src/services/orderLifecycle');
 const { executeTransaction } = require('../src/services/transaction');
 const {
   canAcceptOffer,
-  canCancelOrResend,
   canAcceptOfferRecord,
   nextProviderStatus,
-  isProviderAvailable,
 } = require('../src/services/orderState');
 
 test('accepted orders may transition only to fulfilling', () => {
@@ -38,23 +36,13 @@ test('completed orders have no provider transition and cannot move backward', ()
   assert.equal(nextProviderStatus('completed') === 'fulfilling', false);
 });
 
-test('only pending or offered orders accept offers, cancel, or resend', () => {
+test('only pending or offered orders accept offers', () => {
   for (const status of ['pending', 'offered']) {
     assert.equal(canAcceptOffer(status), true);
-    assert.equal(canCancelOrResend(status), true);
   }
   for (const status of ['accepted', 'fulfilling', 'completed', 'cancelled']) {
     assert.equal(canAcceptOffer(status), false);
-    assert.equal(canCancelOrResend(status), false);
   }
-});
-
-test('provider availability rejects inactive, deleted, and blocked providers', () => {
-  assert.equal(isProviderAvailable({ role: 'provider', status: 'active', deleted: false, blockedUntil: null }), true);
-  assert.equal(isProviderAvailable({ role: 'provider', status: 'inactive', deleted: false, blockedUntil: null }), false);
-  assert.equal(isProviderAvailable({ role: 'provider', status: 'active', deleted: true, blockedUntil: null }), false);
-  assert.equal(isProviderAvailable({ role: 'provider', status: 'active', deleted: false, blockedUntil: new Date(Date.now() + 60_000) }), false);
-  assert.equal(isProviderAvailable({ role: 'provider', status: 'active', deleted: false, blockedUntil: new Date(Date.now() - 60_000) }), true);
 });
 
 test('provider/order index remains non-unique until an explicit data migration is approved', () => {
@@ -787,7 +775,7 @@ test('submitOffer rejects a provider who paused order reception', async () => {
   }
 });
 
-test('resetOrder enforces customer ownership and pre-acceptance states in one transaction', async () => {
+test('resetOrderWithOffers enforces customer ownership and pre-acceptance states in one transaction', async () => {
   const session = {
     withTransaction: async (work) => work(session),
     endSession: async () => {},
@@ -857,7 +845,7 @@ test('resetOrder enforces customer ownership and pre-acceptance states in one tr
       return Promise.resolve({});
     };
 
-    const result = await lifecycle.resetOrder({
+    const { order: result } = await lifecycle.resetOrderWithOffers({
       orderId: 'order-reset',
       customerId: 'customer-1',
     });

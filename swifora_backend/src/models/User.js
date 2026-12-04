@@ -143,7 +143,6 @@ const userSchema = new mongoose.Schema({
   // Where the driver's last GPS fix is (canonical governorate key) and when.
   currentGovernorate: { type: String, default: '' },
   currentGovernorateAt: { type: Date, default: null },
-  complaints: [{ type: String }],
   frequentItems: [{ type: String }],
   lastLatitude: { type: Number },
   lastLongitude: { type: Number },

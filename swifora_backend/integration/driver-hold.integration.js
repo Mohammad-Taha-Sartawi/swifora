@@ -152,7 +152,7 @@ test('a driver offers on every order; the first acceptance holds them', async ()
   assert.equal(await conflictCode(offer(driver, o4)), 'PROVIDER_BUSY');
 
   // Customer 2 resends; the order is open to other drivers again.
-  await lifecycle.resetOrder({ orderId: o2, customerId: c2 });
+  await lifecycle.resetOrderWithOffers({ orderId: o2, customerId: c2 });
   assert.equal((await Order.findById(o2).lean()).status, 'pending');
 });
 

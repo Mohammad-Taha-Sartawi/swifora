@@ -31,13 +31,6 @@ const PROVIDER_DOCUMENT_LABELS =
 const MAX_PROVIDER_DOCUMENTS = 30;
 const MAX_PROVIDER_DOCUMENT_DESCRIPTION = 100;
 
-const STAFF_DOCUMENT_CONTENT_TYPES =
-  Object.freeze([
-    'image/jpeg',
-    'image/png',
-    'application/pdf',
-  ]);
-
 const REQUIRED_PROVIDER_DOCUMENT_FIELDS =
   Object.freeze([
     {
@@ -149,21 +142,6 @@ function providerDocumentsRoot(
       __dirname,
       '../../private/provider-documents',
     ),
-  );
-}
-
-function hasProviderDocumentUploads(files) {
-  if (
-    !files
-    || typeof files !== 'object'
-  ) {
-    return false;
-  }
-
-  return Object.values(files).some(
-    (entries) =>
-      Array.isArray(entries)
-      && entries.length > 0,
   );
 }
 
@@ -752,7 +730,6 @@ module.exports = {
   MAX_PROVIDER_DOCUMENT_DESCRIPTION,
   PROVIDER_DOCUMENT_KINDS,
   PROVIDER_DOCUMENT_LABELS,
-  STAFF_DOCUMENT_CONTENT_TYPES,
   inspectStaffProviderDocument,
   providerDocumentId,
   isProviderDocumentId,
@@ -763,7 +740,6 @@ module.exports = {
   ALLOWED_CONTENT_TYPES,
   providerDocumentsRoot,
   validateProviderDocumentsRoot,
-  hasProviderDocumentUploads,
   inspectProviderDocumentFiles,
   persistProviderDocumentFiles,
   providerDocumentPath,
