@@ -11,6 +11,31 @@ const PROVIDER_DOCUMENT_KINDS =
   Object.freeze([
     'identity_document',
     'driver_license',
+    'vehicle_license',
+    'personal_photo',
+    'other',
+  ]);
+
+// What the dashboard calls each kind (staff choose one when uploading).
+const PROVIDER_DOCUMENT_LABELS =
+  Object.freeze({
+    driver_license: 'رخصة القيادة',
+    identity_document: 'الهوية الشخصية',
+    vehicle_license: 'رخصة المركبة',
+    personal_photo: 'صورة شخصية',
+    other: 'أخرى',
+  });
+
+// Staff uploads from the dashboard: pictures or PDF, a short description,
+// and at most this many documents per driver.
+const MAX_PROVIDER_DOCUMENTS = 30;
+const MAX_PROVIDER_DOCUMENT_DESCRIPTION = 100;
+
+const STAFF_DOCUMENT_CONTENT_TYPES =
+  Object.freeze([
+    'image/jpeg',
+    'image/png',
+    'application/pdf',
   ]);
 
 const REQUIRED_PROVIDER_DOCUMENT_FIELDS =
@@ -355,7 +380,7 @@ function providerDocumentPath(
 ) {
   if (
     typeof storageKey !== 'string'
-    || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png)$/i
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|pdf)$/i
       .test(storageKey)
   ) {
     throw providerDocumentError(
@@ -463,14 +488,82 @@ function findProviderDocument(
   );
 }
 
+const DOCUMENT_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** A document's id in URLs: its random file name without the extension. */
+function providerDocumentId(document) {
+  const key =
+    typeof document?.storageKey === 'string'
+      ? document.storageKey
+      : '';
+
+  const id = key.replace(/\.[a-z]+$/i, '');
+
+  return DOCUMENT_ID_PATTERN.test(id)
+    ? id.toLowerCase()
+    : '';
+}
+
+function isProviderDocumentId(value) {
+  return typeof value === 'string'
+    && DOCUMENT_ID_PATTERN.test(value);
+}
+
+function findProviderDocumentById(
+  documents,
+  id,
+) {
+  if (
+    !isProviderDocumentId(id)
+    || !Array.isArray(documents)
+  ) {
+    return null;
+  }
+
+  const wanted = id.toLowerCase();
+
+  return (
+    documents.find(
+      (document) =>
+        providerDocumentId(document) === wanted,
+    )
+    || null
+  );
+}
+
+function providerDocumentLabel(document) {
+  const kind =
+    PROVIDER_DOCUMENT_LABELS[document?.kind]
+    || PROVIDER_DOCUMENT_LABELS.other;
+
+  const description =
+    typeof document?.description === 'string'
+      ? document.description.trim()
+      : '';
+
+  return description
+    ? `${kind} — ${description}`
+    : kind;
+}
+
 function providerDocumentMetadata(document) {
   return {
+    id: providerDocumentId(document),
     kind: document.kind,
+    description:
+      typeof document.description === 'string'
+        ? document.description
+        : '',
     contentType:
       document.contentType,
     size: document.size,
     uploadedAt:
       document.uploadedAt,
+    uploadedByName:
+      typeof document.uploadedBy?.name === 'string'
+        ? document.uploadedBy.name
+        : '',
   };
 }
 
@@ -479,21 +572,192 @@ function providerDocumentDownloadName(
   contentType,
 ) {
   const extension =
-    contentType === 'image/png'
-      ? 'png'
-      : 'jpg';
+    contentType === 'application/pdf'
+      ? 'pdf'
+      : (
+          contentType === 'image/png'
+            ? 'png'
+            : 'jpg'
+        );
 
   const prefix =
-    kind === 'driver_license'
-      ? 'driver-license'
-      : 'identity-document';
+    {
+      driver_license: 'driver-license',
+      identity_document: 'identity-document',
+      vehicle_license: 'vehicle-license',
+      personal_photo: 'personal-photo',
+    }[kind]
+    || 'document';
 
   return `${prefix}.${extension}`;
 }
 
+function staffDocumentError(
+  status,
+  code,
+  message,
+) {
+  const error = providerDocumentError(message, code);
+  error.status = status;
+  return error;
+}
+
+const DECLARED_TYPE_ALIASES =
+  Object.freeze({
+    'image/jpg': 'image/jpeg',
+    'image/pjpeg': 'image/jpeg',
+    'application/x-pdf': 'application/pdf',
+  });
+
+/** The file type from its first bytes: JPEG, PNG or PDF, else null. */
+function detectStaffDocumentType(buffer) {
+  if (
+    buffer.length >= 3
+    && buffer[0] === 0xff
+    && buffer[1] === 0xd8
+    && buffer[2] === 0xff
+  ) {
+    return { contentType: 'image/jpeg', extension: '.jpg' };
+  }
+
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+  if (
+    buffer.length >= png.length
+    && png.every((value, index) => buffer[index] === value)
+  ) {
+    return { contentType: 'image/png', extension: '.png' };
+  }
+
+  if (
+    buffer.length >= 5
+    && buffer.subarray(0, 5).toString('latin1') === '%PDF-'
+  ) {
+    return { contentType: 'application/pdf', extension: '.pdf' };
+  }
+
+  return null;
+}
+
+/**
+ * Checks a document a staff member uploads from the dashboard: [file] from
+ * multer (memory), [fields] the form's kind and description. Throws an
+ * error with .status, .code and an Arabic .message for the dashboard.
+ */
+function inspectStaffProviderDocument(
+  file,
+  fields = {},
+) {
+  const kind =
+    typeof fields?.kind === 'string'
+      ? fields.kind.trim()
+      : '';
+
+  if (!PROVIDER_DOCUMENT_KINDS.includes(kind)) {
+    throw staffDocumentError(
+      400,
+      'DOCUMENT_KIND_INVALID',
+      'اختر نوع الوثيقة.',
+    );
+  }
+
+  const description =
+    typeof fields?.description === 'string'
+      ? fields.description
+        // eslint-disable-next-line no-control-regex
+        .replace(/[\u0000-\u001f\u007f‎‏‪-‮⁦-⁩]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+      : '';
+
+  if (
+    description.length
+    > MAX_PROVIDER_DOCUMENT_DESCRIPTION
+  ) {
+    throw staffDocumentError(
+      400,
+      'DOCUMENT_DESCRIPTION_TOO_LONG',
+      `الوصف طويل: الحد ${MAX_PROVIDER_DOCUMENT_DESCRIPTION} حرف.`,
+    );
+  }
+
+  if (
+    !file
+    || !Buffer.isBuffer(file.buffer)
+    || file.buffer.length === 0
+  ) {
+    throw staffDocumentError(
+      400,
+      'DOCUMENT_FILE_REQUIRED',
+      'اختر ملفاً لرفعه.',
+    );
+  }
+
+  if (file.buffer.length > MAX_PROVIDER_DOCUMENT_SIZE) {
+    throw staffDocumentError(
+      413,
+      'DOCUMENT_TOO_LARGE',
+      'الملف كبير: الحد 5 ميغابايت.',
+    );
+  }
+
+  const detected =
+    detectStaffDocumentType(file.buffer);
+
+  if (!detected) {
+    throw staffDocumentError(
+      415,
+      'DOCUMENT_TYPE_NOT_ALLOWED',
+      'نوع الملف غير مسموح. المسموح: صورة JPG أو PNG أو ملف PDF.',
+    );
+  }
+
+  // The type the browser declared must agree with the content (a renamed
+  // file is refused); a browser that declares nothing is judged by content.
+  const declaredRaw =
+    String(file.mimetype || '')
+      .toLowerCase()
+      .split(';')[0]
+      .trim();
+
+  const declared =
+    DECLARED_TYPE_ALIASES[declaredRaw]
+    || declaredRaw;
+
+  if (
+    declared
+    && declared !== 'application/octet-stream'
+    && declared !== detected.contentType
+  ) {
+    throw staffDocumentError(
+      415,
+      'DOCUMENT_TYPE_MISMATCH',
+      'نوع الملف لا يطابق محتواه. المسموح: صورة JPG أو PNG أو ملف PDF.',
+    );
+  }
+
+  return {
+    kind,
+    description,
+    buffer: file.buffer,
+    contentType: detected.contentType,
+    extension: detected.extension,
+    size: file.buffer.length,
+  };
+}
+
 module.exports = {
   MAX_PROVIDER_DOCUMENT_SIZE,
+  MAX_PROVIDER_DOCUMENTS,
+  MAX_PROVIDER_DOCUMENT_DESCRIPTION,
   PROVIDER_DOCUMENT_KINDS,
+  PROVIDER_DOCUMENT_LABELS,
+  STAFF_DOCUMENT_CONTENT_TYPES,
+  inspectStaffProviderDocument,
+  providerDocumentId,
+  isProviderDocumentId,
+  findProviderDocumentById,
+  providerDocumentLabel,
   REQUIRED_PROVIDER_DOCUMENT_FIELDS,
   REQUIRED_PROVIDER_DOCUMENT_KINDS,
   ALLOWED_CONTENT_TYPES,

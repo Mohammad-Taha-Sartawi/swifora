@@ -390,11 +390,17 @@ test(
 
     assert.deepEqual(
       Object.keys(metadata).sort(),
+      // id: the random file name without its extension (the document's
+      // address in the dashboard); description and uploader: added by
+      // staff from the dashboard.
       [
         'contentType',
+        'description',
+        'id',
         'kind',
         'size',
         'uploadedAt',
+        'uploadedByName',
       ],
     );
 

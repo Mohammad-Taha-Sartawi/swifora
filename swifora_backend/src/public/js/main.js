@@ -589,6 +589,8 @@ const ACTION_PERMISSIONS = Object.freeze({
   toggleDriverAvailability: 'drivers.availability',
   viewDocuments: 'drivers.documents',
   viewPendingProviderDocuments: 'drivers.documents',
+  uploadDriverDocument: 'drivers.documentsManage',
+  deleteDriverDocument: 'drivers.documentsManage',
   selectDriverFromList: 'drivers.view',
   selectUserFromList: 'users.view',
   selectGovernorate: 'areas.view',
@@ -1706,6 +1708,8 @@ const adminActionHandlers = Object.freeze({
   toggleAccountVerified,
   viewDocuments,
   viewPendingProviderDocuments,
+  uploadDriverDocument,
+  deleteDriverDocument,
   viewDriverOrdersViaDB,
   viewReportDetail,
   viewUserOrdersViaDB,
@@ -4718,6 +4722,194 @@ const providerDocumentLabels =
       'رخصة القيادة',
   });
 
+// A driver's documents (approved 2026-12-04): every file with its kind and
+// description, and staff with drivers.documentsManage add or delete them.
+const driverDocumentLabels =
+  Object.freeze({
+    driver_license: 'رخصة القيادة',
+    identity_document: 'الهوية الشخصية',
+    vehicle_license: 'رخصة المركبة',
+    personal_photo: 'صورة شخصية',
+    other: 'أخرى',
+  });
+
+const DRIVER_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024;
+const DRIVER_DOCUMENT_TYPES = Object.freeze(['image/jpeg', 'image/png', 'application/pdf']);
+
+// The driver whose documents window is open.
+let driverDocumentsContext = null;
+
+function driverDocumentLabel(documentEntry) {
+  const kind = driverDocumentLabels[documentEntry?.kind] || driverDocumentLabels.other;
+  const description = String(documentEntry?.description || '').trim();
+  return description ? `${kind} — ${description}` : kind;
+}
+
+function driverDocumentFileUrl(driverId, documentId, suffix = '') {
+  return `/admin/drivers/documents/${encodeURIComponent(String(driverId))}`
+    + `/files/${encodeURIComponent(String(documentId))}${suffix}`;
+}
+
+function driverDocumentTypeText(contentType) {
+  if (contentType === 'application/pdf') return 'ملف PDF';
+  if (contentType === 'image/png') return 'صورة PNG';
+  return 'صورة JPG';
+}
+
+function renderDriverDocuments(data, driverId) {
+  const listContainer = document.getElementById('documentsList');
+  const documents = Array.isArray(data.documents) ? data.documents : [];
+  const complete = data.complete === true;
+  const statusText = data.licenseNotAvailable === true
+    ? 'مسجل بدون رخصة قيادة'
+    : (complete ? 'الوثيقة المطلوبة مكتملة' : 'الوثيقة المطلوبة غير مكتملة');
+
+  let html = `<div class="ddoc-head"><span class="ddoc-chip" data-tone="${complete ? 'ok' : 'warn'}">`
+    + `<i class="fas fa-${complete ? 'check' : 'circle-exclamation'}" aria-hidden="true"></i> ${escapeHtml(statusText)}</span></div>`;
+
+  if (documents.length === 0) {
+    html += '<div class="ddoc-empty"><i class="fas fa-folder-open" aria-hidden="true"></i> لا توجد وثائق لهذا السائق بعد.</div>';
+    listContainer.innerHTML = html;
+    return;
+  }
+
+  html += '<div class="ddoc-list">';
+  for (const entry of documents) {
+    if (!entry || !entry.id) continue;
+    const isPdf = entry.contentType === 'application/pdf';
+    const kind = driverDocumentLabels[entry.kind] || driverDocumentLabels.other;
+    const description = String(entry.description || '').trim();
+    const uploader = String(entry.uploadedByName || '').trim();
+    const meta = [
+      driverDocumentTypeText(entry.contentType),
+      formatProviderDocumentBytes(entry.size),
+      formatProviderDocumentDate(entry.uploadedAt),
+      uploader ? `رفعها: ${uploader}` : 'رُفعت عند التسجيل',
+    ].join(' · ');
+    const viewUrl = driverDocumentFileUrl(driverId, entry.id);
+    const thumb = isPdf
+      ? '<i class="fas fa-file-pdf" aria-hidden="true"></i>'
+      : `<img src="${escapeHtml(driverDocumentFileUrl(driverId, entry.id, '/preview'))}" alt="" loading="lazy">`;
+
+    html += '<div class="ddoc-row">'
+      + `<div class="ddoc-thumb" data-type="${isPdf ? 'pdf' : 'image'}">${thumb}</div>`
+      + '<div class="ddoc-info">'
+      + `<span class="ddoc-kind">${escapeHtml(kind)}</span>`
+      + (description ? `<span class="ddoc-desc">${escapeHtml(description)}</span>` : '')
+      + `<span class="ddoc-meta">${escapeHtml(meta)}</span>`
+      + '</div>'
+      + '<div class="ddoc-acts">'
+      + `<a class="ddoc-btn" href="${escapeHtml(viewUrl)}" target="_blank" rel="noopener noreferrer"><i class="fas fa-eye" aria-hidden="true"></i> عرض</a>`
+      + `<a class="ddoc-btn" href="${escapeHtml(`${viewUrl}?download=1`)}" download><i class="fas fa-download" aria-hidden="true"></i> تنزيل</a>`
+      + `<button type="button" class="ddoc-btn" data-tone="danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteDriverDocument" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(entry.id)}" data-admin-arg-2="${escapeHtml(driverDocumentLabel(entry))}"><i class="fas fa-trash" aria-hidden="true"></i> حذف</button>`
+      + '</div>'
+      + '</div>';
+  }
+  html += '</div>';
+  listContainer.innerHTML = html;
+}
+
+function setDriverDocumentStatus(text, tone = '') {
+  const status = document.getElementById('driverDocumentStatus');
+  if (!status) return;
+  status.textContent = text;
+  if (tone) status.setAttribute('data-tone', tone);
+  else status.removeAttribute('data-tone');
+}
+
+function resetDriverDocumentForm() {
+  const form = document.getElementById('driverDocumentUploadForm');
+  if (!form) return;
+  form.reset();
+  setDriverDocumentStatus('');
+}
+
+async function reloadDriverDocuments() {
+  if (!driverDocumentsContext || driverDocumentsContext.scope !== 'active') return;
+  const { providerId } = driverDocumentsContext;
+  const res = await adminFetch(`/admin/drivers/documents/${encodeURIComponent(String(providerId))}`);
+  const data = await res.json();
+  if (res.ok && driverDocumentsContext && driverDocumentsContext.providerId === providerId) {
+    renderDriverDocuments(data, providerId);
+  }
+}
+
+async function uploadDriverDocument() {
+  if (!driverDocumentsContext || driverDocumentsContext.scope !== 'active') return;
+  const kindInput = document.getElementById('driverDocumentKind');
+  const descriptionInput = document.getElementById('driverDocumentDescription');
+  const fileInput = document.getElementById('driverDocumentFile');
+  const button = document.getElementById('driverDocumentUploadButton');
+  const file = fileInput.files && fileInput.files[0];
+
+  if (!file) {
+    setDriverDocumentStatus('اختر ملفاً لرفعه.', 'error');
+    fileInput.focus();
+    return;
+  }
+  if (file.size > DRIVER_DOCUMENT_MAX_BYTES) {
+    setDriverDocumentStatus('الملف كبير: الحد 5 ميغابايت.', 'error');
+    return;
+  }
+  if (file.type && !DRIVER_DOCUMENT_TYPES.includes(file.type)) {
+    setDriverDocumentStatus('نوع الملف غير مسموح. المسموح: صورة JPG أو PNG أو ملف PDF.', 'error');
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append('kind', kindInput.value);
+  formData.append('description', descriptionInput.value);
+  formData.append('file', file);
+
+  const { providerId } = driverDocumentsContext;
+  button.disabled = true;
+  setDriverDocumentStatus('جاري رفع الوثيقة...');
+  try {
+    const res = await adminFetch(
+      `/admin/drivers/documents/${encodeURIComponent(String(providerId))}`,
+      { method: 'POST', body: formData },
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success !== true) {
+      setDriverDocumentStatus(data.message || 'تعذر رفع الوثيقة. حاول مرة أخرى.', 'error');
+      return;
+    }
+    resetDriverDocumentForm();
+    setDriverDocumentStatus(data.message || 'تم رفع الوثيقة.', 'ok');
+    await reloadDriverDocuments();
+  } catch (_) {
+    setDriverDocumentStatus('تعذر رفع الوثيقة. تحقق من الاتصال وحاول مرة أخرى.', 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function deleteDriverDocument(documentId, label) {
+  if (!driverDocumentsContext || driverDocumentsContext.scope !== 'active') return;
+  const { providerId, providerName } = driverDocumentsContext;
+  const owner = providerName ? ` من وثائق ${providerName}` : '';
+  const confirmed = await adminConfirm(`هل تريد حذف «${label}»${owner}؟ لا يمكن التراجع عن الحذف.`);
+  if (!confirmed) return;
+  try {
+    const res = await adminFetch(driverDocumentFileUrl(providerId, documentId), { method: 'DELETE' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success !== true) {
+      adminAlert(data.message || 'تعذر حذف الوثيقة.');
+      return;
+    }
+    setDriverDocumentStatus(data.message || 'تم حذف الوثيقة.', 'ok');
+    await reloadDriverDocuments();
+  } catch (_) {
+    adminAlert('تعذر حذف الوثيقة. تحقق من الاتصال وحاول مرة أخرى.');
+  }
+}
+
+document.getElementById('driverDocumentUploadForm')?.addEventListener('submit', (event) => {
+  // Enter in the form uploads through the button, so its permission check runs.
+  event.preventDefault();
+  document.getElementById('driverDocumentUploadButton')?.click();
+});
+
 function formatProviderDocumentBytes(size) {
   const numeric =
     Number(size);
@@ -4946,11 +5138,25 @@ async function openProviderDocuments(
           ? `اسم السائق: ${providerName}`
           : `معرف السائق: ${providerId}`;
 
-    renderProviderDocumentReview(
-      data,
-      scope,
-      providerId,
-    );
+    // A driver's own documents can be added and deleted; an applicant's
+    // are only shown.
+    const uploadForm =
+      document.getElementById('driverDocumentUploadForm');
+    resetDriverDocumentForm();
+
+    if (scope === 'active') {
+      driverDocumentsContext = { scope, providerId: String(providerId), providerName: String(providerName || '') };
+      renderDriverDocuments(data, providerId);
+      if (uploadForm) uploadForm.hidden = false;
+    } else {
+      driverDocumentsContext = null;
+      renderProviderDocumentReview(
+        data,
+        scope,
+        providerId,
+      );
+      if (uploadForm) uploadForm.hidden = true;
+    }
 
     document
       .getElementById(
@@ -5670,7 +5876,10 @@ function selectUserFromList(id) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function closeDocuments() { document.getElementById('documentsModal').classList.remove('show'); }
+function closeDocuments() {
+  document.getElementById('documentsModal').classList.remove('show');
+  driverDocumentsContext = null;
+}
 document.getElementById('documentsModal').addEventListener('click', function (e) { if (e.target === this) closeDocuments(); });
 
 function closeReport() { document.getElementById('reportModal').classList.remove('show'); }

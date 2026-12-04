@@ -12,6 +12,9 @@ const providerDocumentSchema = new mongoose.Schema({
     enum: [
       'identity_document',
       'driver_license',
+      'vehicle_license',
+      'personal_photo',
+      'other',
     ],
     required: true,
   },
@@ -24,8 +27,19 @@ const providerDocumentSchema = new mongoose.Schema({
     enum: [
       'image/jpeg',
       'image/png',
+      'application/pdf',
     ],
     required: true,
+  },
+  // Added by a staff member from the dashboard (routes/adminDrivers.js).
+  description: {
+    type: String,
+    default: '',
+    maxlength: 100,
+  },
+  uploadedBy: {
+    id: { type: mongoose.Schema.Types.ObjectId, default: null },
+    name: { type: String, default: '' },
   },
   size: {
     type: Number,

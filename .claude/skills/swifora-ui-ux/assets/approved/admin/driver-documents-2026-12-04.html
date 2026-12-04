@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مقترح — نافذة وثائق السائق</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<style>
+:root{
+  --bg:#061624;--surface:#102838;--surface-2:#173342;--surface-3:#1d3b4c;--border-subtle:#1e3d4f;--border:#345366;
+  --text-strong:#f5fafc;--text:#e3eef2;--text-label:#c5d6de;--text-muted:#a3bac6;--text-faint:#7d97a5;
+  --primary:#0bcbd0;--on-primary:#002530;--primary-text:#2fd8dd;
+  --success:#4fd9a0;--success-text:#4fd9a0;--danger:#e5534b;--danger-text:#ffb4ab;--danger-border:#6a2d2b;
+  --warning-text:#f2c06e;--info-text:#8ec3ff;--gold:#e9b35b;--gold-text:#e9b35b;
+}
+:root[data-theme="day"]{
+  --bg:#f8f8f5;--surface:#ffffff;--surface-2:#f1f5f5;--surface-3:#e5eef0;--border-subtle:#e3ebee;--border:#d7e2e6;
+  --text-strong:#10273b;--text:#1b3346;--text-label:#34505f;--text-muted:#526b7b;--text-faint:#788f9b;
+  --primary:#00838f;--on-primary:#ffffff;--primary-text:#007d89;
+  --success:#17704c;--success-text:#17704c;--danger:#b3261e;--danger-text:#b3261e;--danger-border:#f0b8b3;
+  --warning-text:#8a5a10;--info-text:#1462c8;--gold:#c8872c;--gold-text:#9a6416;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Noto Sans Arabic',system-ui,sans-serif}
+body{background:var(--bg);color:var(--text);padding:24px;line-height:1.6}
+.wrap{max-width:900px;margin:0 auto}
+.stamp{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:20px}
+.stamp b{color:var(--gold-text);border:1px dashed var(--gold);padding:4px 12px;border-radius:999px;font-size:13px}
+.switch{display:flex;gap:8px}
+.switch button{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:8px 14px;cursor:pointer;font-size:14px}
+.switch button.on{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+h2.cap{font-size:15px;color:var(--text-muted);font-weight:500;margin:28px 0 10px}
+
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:24px;padding:28px;display:flex;flex-direction:column;gap:16px}
+.modal h1{font-size:22px;color:var(--primary-text);display:flex;gap:12px;align-items:center}
+.modal .sub{color:var(--text-muted);font-size:14px;border-bottom:1px solid var(--border-subtle);padding-bottom:12px;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.chip{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;border:1px solid var(--border);display:inline-flex;gap:5px;align-items:center}
+.chip.ok{color:var(--success-text);border-color:color-mix(in srgb,var(--success) 45%,transparent)}
+
+.list{display:flex;flex-direction:column;gap:10px}
+.doc{display:flex;gap:14px;align-items:center;background:var(--surface-2);border-radius:14px;padding:12px 14px}
+.thumb{width:64px;height:64px;border-radius:10px;background:var(--surface-3);display:grid;place-items:center;flex:none;overflow:hidden;color:var(--text-faint);font-size:24px}
+.thumb.img{background:linear-gradient(135deg,var(--surface-3),color-mix(in srgb,var(--primary) 25%,var(--surface-3)))}
+.thumb.pdf{color:var(--danger-text)}
+.doc .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.doc .kind{font-weight:700;color:var(--text-strong);font-size:15px}
+.doc .desc{font-size:13px;color:var(--text-label);overflow-wrap:anywhere}
+.doc .meta{font-size:12px;color:var(--text-faint)}
+.doc .acts{display:flex;flex-wrap:wrap;gap:6px}
+.btn{display:inline-flex;align-items:center;gap:6px;border-radius:10px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid var(--border);background:var(--surface);color:var(--text);min-height:36px}
+.btn i{color:var(--primary-text)}
+.btn.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.btn.primary i{color:var(--on-primary)}
+.btn.danger{color:var(--danger-text);border-color:var(--danger-border);background:transparent}
+.btn.danger i{color:var(--danger-text)}
+.btn.danger.solid{background:var(--danger);color:#fff;border-color:var(--danger)}
+.btn.danger.solid i{color:#fff}
+.empty{border:1px dashed var(--border);border-radius:14px;padding:22px;text-align:center;color:var(--text-muted);font-size:14px}
+
+.upload{border:1px solid var(--border-subtle);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.upload h3{font-size:15px;color:var(--text-strong);display:flex;gap:8px;align-items:center}
+.upload h3 i{color:var(--primary-text)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-label)}
+select,input[type=text],.file{background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:9px 12px;color:var(--text);font-size:14px}
+.file{display:flex;gap:10px;align-items:center;color:var(--text-muted)}
+.file .btn{padding:4px 10px;min-height:30px}
+.hint{font-size:12px;color:var(--text-faint)}
+.err{font-size:13px;color:var(--danger-text)}
+.close{width:100%;padding:12px;border:none;border-radius:12px;background:var(--border);color:var(--text-strong);font-weight:700;font-size:16px}
+
+.confirm{max-width:440px;margin:0 auto;background:var(--surface);border:1px solid var(--danger-border);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.confirm h4{color:var(--danger-text);font-size:17px;display:flex;gap:8px;align-items:center}
+.confirm p{font-size:14px;color:var(--text)}
+.confirm .acts{display:flex;gap:8px;justify-content:flex-start}
+.note{font-size:13px;color:var(--text-muted);background:var(--surface-2);border-radius:12px;padding:10px 14px;margin-top:18px}
+.note li{margin-inline-start:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stamp">
+    <b>معتمد من المالك — 2026-12-04</b>
+    <div class="switch">
+      <button id="dark" class="on" type="button"><i class="fas fa-moon"></i> الوضع الليلي</button>
+      <button id="day" type="button"><i class="fas fa-sun"></i> الوضع النهاري</button>
+    </div>
+  </div>
+
+  <h2 class="cap">١) نافذة وثائق السائق — لموظف معه صلاحية «إدارة وثائق السائقين»</h2>
+  <section class="modal">
+    <h1><i class="fas fa-file-alt"></i> وثائق السائق</h1>
+    <div class="sub">
+      <span>اسم السائق: أحمد علي</span>
+      <span class="chip ok"><i class="fas fa-check"></i> الوثيقة المطلوبة مكتملة</span>
+    </div>
+
+    <div class="list">
+      <div class="doc">
+        <div class="thumb img"><i class="fas fa-image"></i></div>
+        <div class="info">
+          <span class="kind">رخصة القيادة</span>
+          <span class="desc">الوجه الأمامي</span>
+          <span class="meta">صورة JPG · 1.2 ميغابايت · 03/12/2026 · رفعها: سارة (موظفة)</span>
+        </div>
+        <div class="acts">
+          <button class="btn" type="button"><i class="fas fa-eye"></i> عرض</button>
+          <button class="btn" type="button"><i class="fas fa-download"></i> تنزيل</button>
+          <button class="btn danger" type="button"><i class="fas fa-trash"></i> حذف</button>
+        </div>
+      </div>
+
+      <div class="doc">
+        <div class="thumb pdf"><i class="fas fa-file-pdf"></i></div>
+        <div class="info">
+          <span class="kind">رخصة المركبة</span>
+          <span class="desc">تجديد 2027</span>
+          <span class="meta">ملف PDF · 640 كيلوبايت · 04/12/2026 · رفعها: المالك</span>
+        </div>
+        <div class="acts">
+          <button class="btn" type="button"><i class="fas fa-eye"></i> عرض</button>
+          <button class="btn" type="button"><i class="fas fa-download"></i> تنزيل</button>
+          <button class="btn danger" type="button"><i class="fas fa-trash"></i> حذف</button>
+        </div>
+      </div>
+
+      <div class="doc">
+        <div class="thumb img"><i class="fas fa-image"></i></div>
+        <div class="info">
+          <span class="kind">الهوية الشخصية</span>
+          <span class="meta">صورة PNG · 880 كيلوبايت · 14/03/2026 · رُفعت عند التسجيل</span>
+        </div>
+        <div class="acts">
+          <button class="btn" type="button"><i class="fas fa-eye"></i> عرض</button>
+          <button class="btn" type="button"><i class="fas fa-download"></i> تنزيل</button>
+          <button class="btn danger" type="button"><i class="fas fa-trash"></i> حذف</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="upload">
+      <h3><i class="fas fa-upload"></i> إضافة وثيقة</h3>
+      <div class="row">
+        <label>نوع الوثيقة
+          <select><option>رخصة القيادة</option><option>الهوية الشخصية</option><option>رخصة المركبة</option><option>صورة شخصية</option><option>أخرى</option></select>
+        </label>
+        <label>وصف (اختياري)
+          <input type="text" placeholder="مثال: الوجه الخلفي" maxlength="100">
+        </label>
+      </div>
+      <label>الملف
+        <span class="file"><span class="btn"><i class="fas fa-paperclip"></i> اختيار ملف</span> لم يتم اختيار ملف</span>
+        <span class="hint">صورة JPG أو PNG أو ملف PDF، حتى 5 ميغابايت.</span>
+      </label>
+      <span class="err"><i class="fas fa-circle-exclamation"></i> مثال خطأ: نوع الملف غير مسموح. المسموح: JPG أو PNG أو PDF.</span>
+      <div><button class="btn primary" type="button"><i class="fas fa-upload"></i> رفع الوثيقة</button></div>
+    </div>
+
+    <button class="close" type="button"><i class="fas fa-times"></i> إغلاق</button>
+  </section>
+
+  <h2 class="cap">٢) سائق بدون وثائق</h2>
+  <section class="modal">
+    <h1><i class="fas fa-file-alt"></i> وثائق السائق</h1>
+    <div class="sub"><span>اسم السائق: محمد سالم</span></div>
+    <div class="empty"><i class="fas fa-folder-open"></i> لا توجد وثائق لهذا السائق بعد.</div>
+    <p class="hint">(قسم «إضافة وثيقة» يظهر تحتها كما في الأعلى.)</p>
+  </section>
+
+  <h2 class="cap">٣) تأكيد الحذف</h2>
+  <div class="confirm">
+    <h4><i class="fas fa-triangle-exclamation"></i> حذف وثيقة</h4>
+    <p>هل تريد حذف «رخصة المركبة — تجديد 2027» من وثائق أحمد علي؟ لا يمكن التراجع عن الحذف.</p>
+    <div class="acts">
+      <button class="btn danger solid" type="button"><i class="fas fa-trash"></i> نعم، احذف</button>
+      <button class="btn" type="button">إلغاء</button>
+    </div>
+  </div>
+
+  <div class="note">
+    <ul>
+      <li>الأسماء والأرقام أمثلة للتوضيح فقط.</li>
+      <li>الموظف اللي معه صلاحية «عرض الوثائق» بس، بيشوف القائمة ويقدر يعرض وينزّل. قسم الإضافة وزر الحذف بيضلوا ظاهرين متل باقي اللوحة، والضغط عليهم بيقول «أنت غير مخوّل» (الإضافة والحذف بدهم صلاحية «إضافة وحذف وثائق السائقين»).</li>
+      <li>«عرض» بيفتح الصورة أو الـ PDF بتبويب جديد. كل رفع وحذف بينكتب بسجل نشاط الموظفين.</li>
+      <li>وثائق طلبات التسجيل (قبل الموافقة) بتضل عرض بس متل اليوم.</li>
+    </ul>
+  </div>
+</div>
+<script>
+  const root = document.documentElement;
+  const set = (mode) => {
+    root.dataset.theme = mode;
+    document.getElementById('dark').classList.toggle('on', mode === 'dark');
+    document.getElementById('day').classList.toggle('on', mode === 'day');
+  };
+  document.getElementById('dark').addEventListener('click', () => set('dark'));
+  document.getElementById('day').addEventListener('click', () => set('day'));
+</script>
+</body>
+</html>

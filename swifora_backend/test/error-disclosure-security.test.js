@@ -296,7 +296,9 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
       'src/routes/adminDrivers.js',
       // +1: clear reports from the driver's profile.
       // +1: periodic commission collection on/off and cycle length.
-      { error: 8, failure: 10 },
+      // +1 error, +2 failure: a driver's documents (open a file, upload,
+      // delete).
+      { error: 9, failure: 12 },
     ],
     [
       'src/routes/adminPaymentConfirmation.js',
@@ -366,11 +368,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   }
 
   // +1 error: the "تحتاج متابعة" page (adminApi.js).
-  assert.equal(errorTotal, 30);
-  assert.equal(failureTotal, 35);
+  // +1 error, +2 failure: a driver's documents (adminDrivers.js).
+  assert.equal(errorTotal, 31);
+  assert.equal(failureTotal, 37);
   assert.equal(
     errorTotal + failureTotal,
-    65,
+    68,
   );
 });
 
