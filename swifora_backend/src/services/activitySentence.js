@@ -1,0 +1,292 @@
+// The staff activity log in plain words. A log line keeps the name of the
+// route it came through ("تجميد أو تفعيل سائق"), which does not say which of
+// the two happened. This works out, from what the line saved (the fields
+// before and after, what was sent), the exact action on the exact record:
+// "تجميد حساب السائق أحمد علي (62014)", with the one fact that matters
+// next to it ("السبب: شكوى من زبون", "المبلغ: 38 شيكل", why it failed).
+// Old lines are read the same way: nothing in the database changes.
+
+const ACCOUNT_KINDS = new Set(['driver', 'user', 'account']);
+
+// What each kind of record is called, and the words a route name uses for it.
+const SUBJECTS = {
+  account: { words: ['سائق', 'مستخدم', 'زبون'], icon: 'user' },
+  order: { words: ['طلب'], icon: 'box' },
+  ad: { words: ['إعلان'], icon: 'bullhorn' },
+  report: { words: ['بلاغ'], icon: 'flag' },
+  feedback: { words: ['اقتراح'], icon: 'lightbulb' },
+  staff: { words: ['موظف'], icon: 'user-shield' },
+  invoice: { words: ['فاتورة'], icon: 'file-invoice' },
+};
+
+// The groups of the "حسب الحساب" view and its type filter.
+const SUBJECT_TYPES = Object.freeze({
+  accounts: ['driver', 'user', 'account'],
+  orders: ['order'],
+  ads: ['ad'],
+  reports: ['report', 'feedback'],
+  staff: ['staff'],
+  other: ['invoice', 'deletionRequest', 'deletedAccount', 'pendingProvider'],
+});
+
+// A session of the account itself, a page it opened, a setting of its own:
+// hidden unless asked for ("إظهار الدخول وفتح الصفحات"). A wrong password or
+// code, a frozen account trying to sign in, a lock-out: always shown.
+const QUIET_ACTIONS = Object.freeze([
+  'تسجيل دخول',
+  'تسجيل دخول من جهاز جديد',
+  'تغيير كلمة المرور الخاصة',
+  'تفعيل المصادقة الثنائية',
+  'تسجيل خروج',
+]);
+
+/** Mongo filter for the lines that are not quiet. */
+function notQuietFilter() {
+  return {
+    $nor: [
+      { view: true },
+      { action: { $in: QUIET_ACTIONS } },
+      { permission: { $in: ['self', 'always'] } },
+    ],
+  };
+}
+
+const MAX_NOTE = 140;
+const clip = (text) => {
+  const value = String(text ?? '').trim();
+  return value.length > MAX_NOTE ? `${value.slice(0, MAX_NOTE)}…` : value;
+};
+
+const changeOf = (entry, field) => (entry.changes || []).find((change) => change.field === field);
+const detailOf = (entry, key) => (entry.details || []).find((detail) => detail.key === key);
+const valueOf = (entry, field, key = field) => changeOf(entry, field)?.to ?? detailOf(entry, key)?.value;
+
+/** "ل" + "السائق" = "للسائق". */
+function withLam(noun) {
+  return noun.startsWith('ال') ? `ل${noun.slice(1)}` : `لـ${noun}`;
+}
+
+/**
+ * The record a line is about, named the way a sentence needs it:
+ * { key, type, noun: 'السائق أحمد علي (62014)', label }. A line about no
+ * record (a setting, the whole platform) is about its own action.
+ */
+function subjectOf(entry) {
+  const kind = String(entry.target?.kind || '');
+  const id = String(entry.target?.id || '');
+  const label = String(entry.target?.label || '').trim();
+  // Older lines kept a bare "#1c7d5828" when the record was gone.
+  const named = label && !/^#[a-z0-9-]{4,}$/i.test(label) && !/^[a-f0-9]{24}$/i.test(label);
+  if (!kind || !id) {
+    return { key: `topic:${entry.action || ''}`, type: 'topic', noun: '', label: String(entry.action || '') };
+  }
+  const type = ACCOUNT_KINDS.has(kind) ? 'account' : kind;
+  let noun = '';
+  if (named) {
+    if (type === 'account') {
+      const match = label.match(/^(سائق|زبون|مستخدم):\s*(.+)$/);
+      if (match) noun = `${match[1] === 'سائق' ? 'السائق' : match[1] === 'زبون' ? 'الزبون' : 'المستخدم'} ${match[2]}`;
+      else noun = `${kind === 'driver' ? 'السائق' : 'الحساب'} ${label}`;
+    } else if (type === 'order') {
+      noun = label.replace(/^طلب/, 'الطلب');
+    } else if (type === 'ad') {
+      noun = label.startsWith('إعلان: ') ? `الإعلان «${label.slice('إعلان: '.length)}»` : label.replace(/^إعلان/, 'الإعلان');
+    } else if (type === 'report') {
+      noun = label.replace(/^بلاغ/, 'البلاغ');
+    } else if (type === 'feedback') {
+      noun = label.replace(/^اقتراح/, 'الاقتراح');
+    } else if (type === 'staff') {
+      noun = `الموظف ${label}`;
+    } else if (type === 'invoice') {
+      noun = `الفاتورة ${label}`;
+    } else {
+      noun = label;
+    }
+  } else if (type === 'account') {
+    noun = kind === 'driver' ? 'السائق' : 'المستخدم';
+  }
+  return { key: id, type, noun, label: noun || label };
+}
+
+/** "حذف سائق" about the driver Ahmad: "حذف السائق أحمد علي (62014)". */
+function actionOn(action, subject) {
+  if (!subject.noun) return action;
+  const words = SUBJECTS[subject.type]?.words || [];
+  for (const word of words) {
+    if (action.endsWith(` ${word}`)) return `${action.slice(0, -word.length - 1)} ${subject.noun}`;
+  }
+  return `${action}: ${subject.noun}`;
+}
+
+const isYes = (value) => value === 'نعم' || value === 'true' || value === true;
+
+function money(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  return /شيكل/.test(text) ? text : `${text} شيكل`;
+}
+
+// Route names that hide which of two things happened, or leave out the one
+// fact that matters. Each returns { what, note, icon } or null (then the
+// line reads as its route name).
+const EXACT = {
+  'تجميد أو تفعيل سائق': freezeOrActivate,
+  'تجميد أو تفعيل مستخدم': freezeOrActivate,
+  'تغيير توفر سائق': (entry, subject) => {
+    const on = valueOf(entry, 'isAvailable', 'available');
+    if (on === undefined) return null;
+    return isYes(on)
+      ? { what: `تشغيل استقبال الطلبات عند ${subject.noun || 'السائق'}`, icon: 'toggle-on' }
+      : { what: `إيقاف استقبال الطلبات عند ${subject.noun || 'السائق'}`, icon: 'toggle-off' };
+  },
+  'تغيير شارة توثيق سائق': verifiedBadge,
+  'تغيير شارة توثيق مستخدم': verifiedBadge,
+  'تسجيل دفع مستحقات سائق': (entry, subject) => ({
+    what: `تسجيل دفع مستحقات ${subject.noun || 'سائق'}`,
+    note: detailOf(entry, 'amount') ? `المبلغ: ${money(detailOf(entry, 'amount').value)}` : '',
+    icon: 'money-bill-wave',
+  }),
+  'تصفير عمولة سائق': (entry, subject) => ({
+    what: `تصفير عمولة ${subject.noun || 'سائق'}`,
+    note: detailOf(entry, 'amount') ? `المبلغ: ${money(detailOf(entry, 'amount').value)}` : '',
+    icon: 'rotate-left',
+  }),
+  'تشغيل أو إيقاف إعلان': (entry, subject) => {
+    const on = valueOf(entry, 'isActive');
+    if (on === undefined) return null;
+    const ad = subject.noun || 'الإعلان';
+    return isYes(on) ? { what: `تشغيل ${ad}`, icon: 'toggle-on' } : { what: `إيقاف ${ad}`, icon: 'toggle-off' };
+  },
+  'تغيير عمولة المنصة': (entry) => {
+    const value = detailOf(entry, 'value')?.value;
+    if (value === undefined) return null;
+    const type = detailOf(entry, 'type')?.value;
+    return {
+      what: `تغيير عمولة المنصة إلى ${type === 'percent' ? `${value}%` : `${money(value)} لكل طلب`}`,
+      icon: 'percent',
+    };
+  },
+};
+
+function freezeOrActivate(entry, subject) {
+  const status = valueOf(entry, 'status');
+  if (status === undefined) return null;
+  const who = subject.noun || 'الحساب';
+  const account = who.startsWith('ال') ? `حساب ${who}` : who;
+  if (status === 'نشط' || status === 'active') {
+    const reason = changeOf(entry, 'freezeReason')?.from;
+    return {
+      what: `تفعيل ${account}`,
+      note: reason && reason !== '—' ? `كان مجمّداً بسبب: ${reason}` : '',
+      icon: 'lock-open',
+    };
+  }
+  const reason = valueOf(entry, 'freezeReason', 'reason');
+  return {
+    what: `تجميد ${account}`,
+    note: reason && reason !== '—' ? `السبب: ${reason}` : '',
+    icon: 'lock',
+  };
+}
+
+function verifiedBadge(entry, subject) {
+  const on = valueOf(entry, 'accountVerified', 'verified');
+  if (on === undefined) return null;
+  const who = subject.noun || 'الحساب';
+  return isYes(on)
+    ? { what: `منح شارة التوثيق ${withLam(who)}`, icon: 'circle-check' }
+    : { what: `إزالة شارة التوثيق عن ${who}`, icon: 'circle-xmark' };
+}
+
+function iconFor(action) {
+  if (/^(حذف|مسح)/.test(action)) return 'trash';
+  if (/^(إضافة|إنشاء|رفع)/.test(action)) return 'plus';
+  if (/^(تعديل|تغيير)/.test(action)) return 'pen';
+  if (/^(فتح|عرض|قراءة|معاينة|البحث)/.test(action)) return 'eye';
+  if (/^رد/.test(action)) return 'reply';
+  if (/^(إلغاء|رفض)/.test(action)) return 'xmark';
+  if (/^(قبول|الموافقة|إكمال)/.test(action)) return 'check';
+  if (/^محاولة دخول|^إيقاف الدخول/.test(action)) return 'triangle-exclamation';
+  if (/دخول|خروج/.test(action)) return 'right-to-bracket';
+  if (/كلمة المرور|المصادقة/.test(action)) return 'key';
+  return 'circle-dot';
+}
+
+/** "الهاتف: 0599888777 (كان 0599123456)", at most two. */
+function changesNote(changes) {
+  const readable = changes.filter((change) => change.label && change.field !== '');
+  if (!readable.length) return '';
+  const shown = readable.slice(0, 2).map((change) => {
+    const before = change.from && change.from !== '—' ? ` (كان ${change.from})` : '';
+    return `${change.label}: ${change.to}${before}`;
+  });
+  const more = readable.length - shown.length;
+  return clip(`${shown.join('، ')}${more > 0 ? `، و${more} ${more === 1 ? 'تغيير آخر' : 'تغييرات أخرى'}` : ''}`);
+}
+
+// What was sent, kept next to what changed: the rest is either in the
+// changes or was sent unchanged.
+const KEPT_WITH_CHANGES = new Set(['amount', 'reply', 'text', 'message', 'content', 'body']);
+const DETAIL_FIELDS = { reason: 'freezeReason', available: 'isAvailable', verified: 'accountVerified' };
+
+/** The details worth showing under the changes (keys kept). */
+function detailsBesideChanges(entry) {
+  const details = entry.details || [];
+  const changes = entry.changes || [];
+  if (!changes.length) return details;
+  const changed = new Set(changes.map((change) => change.field));
+  return details.filter((detail) => {
+    const field = DETAIL_FIELDS[detail.key] || detail.key;
+    if (changed.has(field)) return false;
+    return KEPT_WITH_CHANGES.has(detail.key) || (detail.key === 'reason' && !changed.has('freezeReason'));
+  });
+}
+
+const ARABIC = /[؀-ۿ]/;
+
+/**
+ * The line as the owner reads it:
+ * - headline: the exact action on the exact record;
+ * - note: the fact that matters (reason, amount, why it failed, what it
+ *   lacked, what changed);
+ * - icon, tone ('ok', 'failed', 'denied', 'view') and subject (for the
+ *   "حسب الحساب" view).
+ */
+function describeActivity(entry, { needs = '' } = {}) {
+  const action = String(entry.action || 'عملية غير معروفة');
+  const subject = subjectOf(entry);
+  const exact = EXACT[action] ? EXACT[action](entry, subject) : null;
+  const what = exact?.what || actionOn(action, subject);
+  const tone = entry.denied ? 'denied' : entry.success === false ? 'failed' : entry.view ? 'view' : 'ok';
+  let note = exact?.note || '';
+  const message = String(entry.message || '');
+  if (tone === 'denied') {
+    note = needs ? `ليس لديه صلاحية: ${needs}` : 'هذا للمدير فقط';
+  } else if (tone === 'failed') {
+    note = message && ARABIC.test(message) ? `السبب: ${clip(message)}` : 'لم ينجح';
+  } else if (!note && !exact && !/^(إنشاء|إضافة)/.test(action)) {
+    // An exact sentence already says what changed ("تجميد حساب …"), and
+    // a new record has no "before".
+    note = changesNote(entry.changes || []);
+    if (!note) {
+      const sent = detailsBesideChanges(entry).find((detail) => ARABIC.test(String(detail.label || '')) && detail.value);
+      if (sent && KEPT_WITH_CHANGES.has(sent.key)) note = clip(`${sent.label}: ${sent.value}`);
+    }
+  }
+  return {
+    headline: tone === 'denied' ? `حاول: ${what}` : tone === 'failed' ? `${what} — لم ينجح` : what,
+    note,
+    icon: tone === 'denied' ? 'ban' : exact?.icon || iconFor(action),
+    tone,
+    subject: { key: subject.key, type: subject.type, label: subject.label },
+  };
+}
+
+module.exports = {
+  QUIET_ACTIONS,
+  SUBJECT_TYPES,
+  describeActivity,
+  detailsBesideChanges,
+  notQuietFilter,
+  subjectOf,
+};

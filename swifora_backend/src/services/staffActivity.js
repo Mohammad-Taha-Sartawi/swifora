@@ -5,6 +5,7 @@ const mongoose = require('mongoose');
 const StaffActivity = require('../models/StaffActivity');
 const { formatDateTime } = require('./displayTime');
 const { PERMISSION_LABELS } = require('./adminPermissions');
+const { describeActivity, detailsBesideChanges } = require('./activitySentence');
 
 const MODELS = {
   driver: 'User',
@@ -404,6 +405,11 @@ function logOnFinish(req, res, { matched, permission, before, denied = false }) 
     const message = typeof responseBody?.message === 'string'
       ? responseBody.message
       : typeof responseBody?.error === 'string' ? responseBody.error : '';
+    const details = req.method === 'GET' ? [] : requestDetails(req.body);
+    // The money a payment or a reset moved, as the server counted it.
+    if (ok && !denied && Number.isFinite(responseBody?.amount)) {
+      details.push({ key: 'amount', label: 'المبلغ', value: `${Math.round(responseBody.amount * 100) / 100} شيكل` });
+    }
     await recordStaffActivity({
       ...actorFields(req.adminUser),
       ...requestFields(req),
@@ -412,7 +418,7 @@ function logOnFinish(req, res, { matched, permission, before, denied = false }) 
       permission: typeof permission === 'string' ? permission : '',
       target: kind ? { kind, id, label: targetLabel(kind, record, id) } : { kind: '', id: '', label: '' },
       changes,
-      details: req.method === 'GET' ? [] : requestDetails(req.body),
+      details,
       statusCode: res.statusCode,
       success: ok && !denied,
       denied,
@@ -525,7 +531,8 @@ function readableChanges(changes = []) {
 /**
  * One entry as the owner reads it: [sentence] says what happened
  * ("فتح صفحة الطلبات", "حاول: حذف سائق — غير مخوّل"), [target] on whom,
- * [needs] the permission a refused attempt lacked.
+ * [needs] the permission a refused attempt lacked; [headline], [note],
+ * [icon], [tone] and [subject] say it exactly (services/activitySentence.js).
  */
 function presentActivity(entry) {
   const action = String(entry.action || 'عملية غير معروفة');
@@ -543,8 +550,10 @@ function presentActivity(entry) {
     sentence,
     target,
     needs,
+    ...describeActivity(entry, { needs }),
     changes: readableChanges(entry.changes),
-    details: readableDetails(entry.details),
+    // What was sent, without what the changes already say.
+    details: readableDetails(detailsBesideChanges(entry)),
     device: deviceName(entry.userAgent),
   };
 }

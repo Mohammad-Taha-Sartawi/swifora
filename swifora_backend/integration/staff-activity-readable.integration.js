@@ -202,7 +202,7 @@ test('what a staff account opened and tried is logged as sentences the owner rea
   ]);
 
   // The owner reads them as sentences, with the device in words.
-  const log = await owner.get(`/admin/staff/activity?actor=${id}`);
+  const log = await owner.get(`/admin/staff/activity?actor=${id}&all=1`);
   assert.equal(log.status, 200);
   const byAction = new Map(log.body.entries.map((entry) => [entry.action, entry]));
   assert.equal(byAction.get('فتح صفحة إدارة السائقين').sentence, 'فتح صفحة إدارة السائقين');

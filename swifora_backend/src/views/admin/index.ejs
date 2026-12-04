@@ -671,21 +671,38 @@
     <!-- سجل الحركات (المدير فقط) -->
     <div id="page-staff-activity" class="page-section">
       <div class="top-header"><h1>سجل الحركات <small>كل ما فعلته الحسابات، ومنها حسابك. يُحفظ سنتين</small></h1></div>
+      <div class="activity-tabs" role="tablist" aria-label="طريقة عرض السجل">
+        <button type="button" role="tab" class="activity-tab" id="activityTabEntries" aria-selected="true" data-staff-action="activity-view" data-view="entries"><i class="fas fa-list" aria-hidden="true"></i> كل الحركات</button>
+        <button type="button" role="tab" class="activity-tab" id="activityTabSubjects" aria-selected="false" data-staff-action="activity-view" data-view="subjects"><i class="fas fa-layer-group" aria-hidden="true"></i> حسب الحساب</button>
+      </div>
       <form id="activityFilters" class="staff-filters">
-        <label>الحساب <select id="activityActor"><option value="">كل الحسابات</option></select></label>
+        <label>الموظف <select id="activityActor"><option value="">كل الحسابات</option></select></label>
         <label>من <input type="date" id="activityFrom"></label>
         <label>إلى <input type="date" id="activityTo"></label>
+        <label>النوع
+          <select id="activityType">
+            <option value="">الكل</option>
+            <option value="accounts">السائقون والزبائن</option>
+            <option value="orders">الطلبات</option>
+            <option value="ads">الإعلانات</option>
+            <option value="reports">البلاغات والاقتراحات</option>
+            <option value="staff">حسابات الموظفين</option>
+            <option value="settings">إعدادات المنصة وعمليات عامة</option>
+            <option value="other">أخرى</option>
+          </select>
+        </label>
         <label>النتيجة
           <select id="activityResult">
             <option value="">الكل</option>
-            <option value="actions">بدون فتح الصفحات</option>
             <option value="denied">محاولات بدون صلاحية</option>
             <option value="failed">غير الناجحة</option>
           </select>
         </label>
         <label class="staff-filter-grow">بحث <input type="search" id="activityQuery" maxlength="100" placeholder="الإجراء أو اسم الحساب أو السائق أو الزبون"></label>
+        <label class="activity-quiet"><input type="checkbox" id="activityAll"> إظهار الدخول وفتح الصفحات</label>
         <button type="submit" class="staff-btn staff-btn-primary"><i class="fas fa-filter" aria-hidden="true"></i> عرض</button>
       </form>
+      <p id="activitySubject" class="activity-subject" hidden><i class="fas fa-crosshairs" aria-hidden="true"></i> <span>الحركات على: <strong id="activitySubjectLabel"></strong></span> <button type="button" class="staff-btn" data-staff-action="activity-clear-subject"><i class="fas fa-xmark" aria-hidden="true"></i> كل الحركات</button></p>
       <p id="activityStatus" class="staff-status" role="status" aria-live="polite"></p>
       <div id="activityList" class="activity-list"></div>
       <div class="activity-pager">

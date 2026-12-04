@@ -13,6 +13,8 @@ const {
   recordStaffActivity,
   requestFields,
   seenRecently,
+  snapshot,
+  targetLabel,
 } = require('../services/staffActivity');
 
 const router = express.Router();
@@ -21,6 +23,19 @@ const router = express.Router();
 const REPEAT_MS = 60 * 1000;
 
 const text = (value) => (typeof value === 'string' ? value.slice(0, 100) : '');
+
+// The record a button acts on, from the last word of its name ("حذف سائق")
+// and its first argument: so an attempt on a driver's card is found under
+// that driver in the log.
+const TARGET_WORDS = [['سائق', 'driver'], ['مستخدم', 'user'], ['زبون', 'user'], ['طلب', 'order'], ['إعلان', 'ad']];
+
+async function attemptTarget(action, arg) {
+  const word = TARGET_WORDS.find(([name]) => action.endsWith(` ${name}`));
+  if (!word || !/^[a-f0-9]{24}$/i.test(arg)) return null;
+  const [, kind] = word;
+  const record = await snapshot(kind, arg);
+  return record ? { kind, id: arg, label: targetLabel(kind, record, arg) } : null;
+}
 
 function canOpenPage(admin, page) {
   const [, permissions] = PAGES[page];
@@ -80,9 +95,11 @@ router.post('/attempt', async (req, res) => {
   }
   // Logged only when the account really lacks the permission.
   if (permission && !seenRecently(`${req.adminUser.id}|attempt|${kind}|${name}|${arg}`, Date.now(), REPEAT_MS)) {
+    const target = kind === 'action' ? await attemptTarget(action, arg) : null;
     await log(req, {
       action,
       permission,
+      ...(target ? { target } : {}),
       statusCode: 403,
       success: false,
       denied: true,

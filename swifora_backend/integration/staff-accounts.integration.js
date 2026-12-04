@@ -412,10 +412,14 @@ test('the activity log records who changed what, before and after, and only the 
   assert.equal(everything.includes(OWNER_PASSWORD), false);
 
   // The owner reads it, filtered by account and result.
-  const byStaff = await owner.get(`/admin/staff/activity?actor=${id}`);
+  // Signing in and its own password are shown only when asked for
+  // ("إظهار الدخول وفتح الصفحات").
+  const byStaff = await owner.get(`/admin/staff/activity?actor=${id}&all=1`);
   assert.equal(byStaff.status, 200);
   assert.ok(byStaff.body.entries.length >= 4);
   assert.ok(byStaff.body.entries.every((entry) => entry.actorId === id));
+  const done = await owner.get(`/admin/staff/activity?actor=${id}`);
+  assert.deepEqual(done.body.entries.map((entry) => entry.action).sort(), ['تجميد أو تفعيل سائق', 'حذف سائق'].sort());
   const denied = await owner.get(`/admin/staff/activity?actor=${id}&result=denied`);
   assert.deepEqual(denied.body.entries.map((entry) => entry.action), ['حذف سائق']);
   const searched = await owner.get(`/admin/staff/activity?q=${encodeURIComponent('تجميد أو تفعيل')}`);
