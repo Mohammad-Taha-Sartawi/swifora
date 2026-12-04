@@ -2857,6 +2857,13 @@ function renderPaymentDriver(driver) {
 // ------------------------------------------------
 const PAYMENT_PARTIAL_MAX_DAYS = 30;
 
+function paymentDaysText(days) {
+  const n = Number(days);
+  if (n === 1) return 'يوم واحد';
+  if (n === 2) return 'يومين';
+  return `${n} ${n <= 10 ? 'أيام' : 'يوماً'}`;
+}
+
 async function openPaymentCodeWindow(driverId) {
   const modal = document.getElementById('listModal');
   const content = document.getElementById('listModalContent');
@@ -2970,7 +2977,7 @@ function renderPaymentCodeWindow(driver) {
     const rest = Math.round((due - value) * 100) / 100;
     const message = chosen === 'full'
       ? `سيتم توليد رمز تأكيد سداد كامل بقيمة ${value.toFixed(2)} شيكل للسائق ${driver.name}. متابعة؟`
-      : `سيتم توليد رمز تأكيد دفعة جزئية بقيمة ${value.toFixed(2)} شيكل للسائق ${driver.name}، ويبقى عليه ${rest.toFixed(2)} شيكل${graceDays ? ` يدفعها خلال ${graceDays} ${graceDays >= 3 && graceDays <= 10 ? 'أيام' : 'يوماً'}` : ''}. متابعة؟`;
+      : `سيتم توليد رمز تأكيد دفعة جزئية بقيمة ${value.toFixed(2)} شيكل للسائق ${driver.name}، ويبقى عليه ${rest.toFixed(2)} شيكل${graceDays ? ` يدفعها خلال ${paymentDaysText(graceDays)}` : ''}. متابعة؟`;
     if (!await adminConfirm(message)) return;
     try {
       const res = await adminFetch(`/admin/payment-confirmation/${encodeURIComponent(driver._id)}/code`, {
@@ -3006,7 +3013,7 @@ function showPaymentCodeResult(data) {
   form.querySelectorAll('input, button[type="submit"]').forEach((element) => { element.disabled = true; });
   const result = document.getElementById('paymentCodeResult');
   const what = data.kind === 'partial'
-    ? `دفعة جزئية ${Number(data.amount).toFixed(2)} شيكل، يبقى ${Number(data.remaining).toFixed(2)} شيكل${data.graceDays ? ` خلال ${escapeHtml(data.graceDays)} يوماً` : ''}`
+    ? `دفعة جزئية ${Number(data.amount).toFixed(2)} شيكل، يبقى ${Number(data.remaining).toFixed(2)} شيكل${data.graceDays ? ` خلال ${paymentDaysText(data.graceDays)}` : ''}`
     : `سداد كامل ${Number(data.amount).toFixed(2)} شيكل`;
   result.innerHTML = `
     <div class="payment-code-box" role="status">

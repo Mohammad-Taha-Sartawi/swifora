@@ -206,6 +206,7 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .payment-code-form .form-group small { color: var(--text-muted); font-size: 12.5px; line-height: 1.6; }
 .payment-code-form .form-error { min-height: 20px; margin: 10px 0 4px; color: var(--danger-text); font-size: 13px; font-weight: 600; }
 .payment-code-form .payment-code-submit { margin-top: 4px; }
+.payment-code-form [hidden] { display: none; }
 .driver-inline-editor .checkbox-line { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text-label); }
 .driver-inline-editor .checkbox-line input { width: auto; }
 .driver-inline-editor .service-checkboxes { display: flex; flex-wrap: wrap; gap: 14px; padding: 8px 0; }
