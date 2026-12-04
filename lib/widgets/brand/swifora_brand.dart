@@ -4,7 +4,7 @@ import '../../services/localization_service.dart';
 import '../../services/theme_service.dart';
 import '../ui/app_tone.dart';
 
-/// Brand and layout pieces of the owner-approved Swifora Delivery screens
+/// Brand and layout pieces of the owner-approved Swifora screens
 /// (Login, Customer Home, Driver Dashboard, Create Order).
 
 bool _isDark(BuildContext context) =>
@@ -60,7 +60,7 @@ class SwiforaMark extends StatelessWidget {
   }
 }
 
-/// "سويفورا دليفري" with "SWIFORA DELIVERY" underneath.
+/// "سويفورا" with "SWIFORA" underneath.
 class SwiforaWordmark extends StatelessWidget {
   /// Small header form (home screens) or the large login form.
   final bool compact;

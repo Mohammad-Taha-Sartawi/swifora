@@ -478,8 +478,8 @@ class AppLocalization {
     'saving': {'ar': 'جاري الحفظ...', 'en': 'Saving…'},
     // App
     'app_title': {'ar': 'سويفورا', 'en': 'Swifora'},
-    'app_name': {'ar': 'سويفورا دليفري', 'en': 'Swifora Delivery'},
-    'app_name_latin': {'ar': 'SWIFORA DELIVERY', 'en': 'SWIFORA DELIVERY'},
+    'app_name': {'ar': 'سويفورا', 'en': 'Swifora'},
+    'app_name_latin': {'ar': 'SWIFORA', 'en': 'SWIFORA'},
     'app_tagline': {
       'ar': 'خدمة توصيل سريعة وموثوقة',
       'en': 'Fast, reliable delivery',
@@ -1296,8 +1296,8 @@ class AppLocalization {
       'en': "Couldn't prepare the invoice file. Please try again.",
     },
     'invoice_footer': {
-      'ar': 'Swifora Delivery — فاتورة صادرة إلكترونياً',
-      'en': 'Swifora Delivery — electronically issued invoice',
+      'ar': 'Swifora — فاتورة صادرة إلكترونياً',
+      'en': 'Swifora — electronically issued invoice',
     },
     'payment_code_submit': {'ar': 'تأكيد الدفع', 'en': 'Confirm payment'},
     'payment_code_format_error': {

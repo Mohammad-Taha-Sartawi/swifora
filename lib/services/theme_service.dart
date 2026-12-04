@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 /// Core brand and semantic colors.
 ///
-/// Owner-approved Swifora Delivery language (2026-11-14): Dark Mode is a
+/// Owner-approved Swifora language (2026-11-14): Dark Mode is a
 /// midnight navy with teal/cyan actions and restrained warm gold; Day Mode is
 /// a warm off-white with navy text, teal actions and soft gold highlights.
 /// Values follow `.claude/skills/swifora-ui-ux/references/design-system.md`,

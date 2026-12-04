@@ -27,7 +27,7 @@
 
 ## Component system
 
-- **Header:** Arabic brand wordmark `سويفورا دليفري` / English `Swifora Delivery`, modest logo aligned with RTL; avoid the giant ornamental login hero on utility screens.
+- **Header:** Arabic brand wordmark `سويفورا` / English `Swifora` (renamed 2026-12-04, no "Delivery"), modest logo aligned with RTL; avoid the giant ornamental login hero on utility screens.
 - **Cards:** 16–24 dp typical radius; stacked semantic surfaces with subtle boundaries, not excessive inner borders. Use stable padding (16/20/24 dp). Decoration must not compete with actions.
 - **Type:** well-rendered Arabic font with native Arabic glyphs, clear hierarchy (hero, page title, section title, body, supporting metadata), correct mixed English/Arabic shaping. Prefer type ramp from Flutter TextTheme; avoid text baked into images. Numeric/phone/email values should use appropriate text direction.
 - **Spacing:** derive 4/8/12/16/24/32 dp scale from existing AppSpacing; visually group items, not arbitrary 40px gaps.
