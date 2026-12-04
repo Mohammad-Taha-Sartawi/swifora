@@ -127,6 +127,29 @@ async function refreshProviderHold(providerId, session) {
   );
 }
 
+/**
+ * The driver's offers on other orders were closed ("provider_unavailable")
+ * because this acceptance held them. The customer took the acceptance back
+ * or cancelled the order, so they stop hiding those orders: the driver may
+ * offer on them again while they are open. (They are not reopened as they
+ * were: their customers were told the driver was taken.) Without this, a
+ * customer could accept and take back at once and shut a driver out of
+ * every order they had offered on.
+ */
+async function releaseProviderOffers(providerId, acceptedAt, session) {
+  if (!providerId || !acceptedAt) return;
+  await Offer.updateMany(
+    {
+      providerId,
+      status: 'rejected',
+      rejectionReason: 'provider_unavailable',
+      rejectedAt: { $gte: acceptedAt },
+    },
+    { $set: { rejectionReason: 'provider_released' } },
+    { session },
+  );
+}
+
 async function suspendIfUnanswered(order, now = new Date()) {
   // An order from another governorate is not judged before its drivers
   // were chosen (right after the drivers' locations are refreshed).
@@ -1001,6 +1024,7 @@ async function revokeAcceptanceTransaction({ orderId, customerId }) {
       { session },
     );
     await refreshProviderHold(before.providerId, session);
+    await releaseProviderOffers(before.providerId, before.acceptedAt, session);
 
     return {
       orderId: before._id,
@@ -1054,7 +1078,7 @@ async function pendingOffersOf(orderId, session) {
 // Rejection reasons that do not keep a driver from offering on the order
 // again: they lost to an acceptance the customer took back, or the order was
 // resent (their offer was closed, not refused).
-const REOFFERABLE_REJECTIONS = Object.freeze(['another_driver_selected', 'order_reset']);
+const REOFFERABLE_REJECTIONS = Object.freeze(['another_driver_selected', 'order_reset', 'provider_released']);
 
 /**
  * The order is sent to the drivers again. Returns it with the open offers
@@ -1136,7 +1160,10 @@ async function cancelOrder({ orderId, customerId, reason = '' }) {
     const order = await cancelOrderInSession({ orderId, customerId, reasonText, session });
     assignedProviderId = order.providerId || null;
     // A driver whose offer was accepted is free for other orders again.
-    if (assignedProviderId) await refreshProviderHold(assignedProviderId, session);
+    if (assignedProviderId) {
+      await refreshProviderHold(assignedProviderId, session);
+      await releaseProviderOffers(assignedProviderId, order.acceptedAt, session);
+    }
     return order;
   });
   await recordActivity(closedOrderLog('order_cancelled', updated, offers, {

@@ -28,6 +28,12 @@ const LOCATION_UPDATE_WINDOW_MS = 60 * 1000;
 const LOCATION_UPDATE_LIMIT = 120;
 const LOCATION_UPDATE_IP_LIMIT = 300;
 
+// Taking an accepted offer back: rare in real use; repeated, it tells a
+// driver "accepted" and "taken back" again and again.
+const ACCEPTANCE_REVOKE_WINDOW_MS = 60 * 60 * 1000;
+const ACCEPTANCE_REVOKE_LIMIT = 6;
+const ACCEPTANCE_REVOKE_IP_LIMIT = 20;
+
 const PUSH_TOKEN_WINDOW_MS = 60 * 60 * 1000;
 const PUSH_TOKEN_LIMIT = 20;
 const PUSH_TOKEN_IP_LIMIT = 60;
@@ -182,6 +188,18 @@ const pushTokenIpLimiter = createIpActionLimiter({
 const PAYMENT_CODE_WINDOW_MS = 60 * 60 * 1000;
 const PAYMENT_CODE_IP_LIMIT = 30;
 
+const acceptanceRevokeLimiter = createActionLimiter({
+  prefix: 'acceptance-revoke',
+  windowMs: ACCEPTANCE_REVOKE_WINDOW_MS,
+  limit: ACCEPTANCE_REVOKE_LIMIT,
+});
+
+const acceptanceRevokeIpLimiter = createIpActionLimiter({
+  prefix: 'acceptance-revoke',
+  windowMs: ACCEPTANCE_REVOKE_WINDOW_MS,
+  limit: ACCEPTANCE_REVOKE_IP_LIMIT,
+});
+
 const paymentCodeIpLimiter = createIpActionLimiter({
   prefix: 'payment-code',
   windowMs: PAYMENT_CODE_WINDOW_MS,
@@ -190,6 +208,8 @@ const paymentCodeIpLimiter = createIpActionLimiter({
 
 module.exports = {
   ACTION_RATE_LIMIT_RESPONSE,
+  acceptanceRevokeLimiter,
+  acceptanceRevokeIpLimiter,
   PAYMENT_CODE_WINDOW_MS,
   PAYMENT_CODE_IP_LIMIT,
   paymentCodeIpLimiter,
