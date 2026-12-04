@@ -25,7 +25,7 @@ const { actorFields, recordStaffActivity, requestFields } = require('../services
 
 const router = express.Router();
 
-const invalidCredentialsMessage = 'اسم المستخدم أو كلمة المرور غير صحيحة';
+const invalidCredentialsMessage = 'البريد الإلكتروني أو كلمة المرور غير صحيحة';
 // Shown only after the right password, so it does not reveal which emails
 // have an account.
 const frozenAccountMessage = 'تم تجميد حسابك من قبل المسؤول.';

@@ -2604,7 +2604,7 @@ function renderDriverResultFromDB(data) {
   const joined = driver.joinDate ? ` · منذ ${formatDisplayDate(driver.joinDate)}` : '';
 
   const paymentLabel = hasDue
-    ? `<span class="unpaid-badge">غير مدفوع (${escapeHtml(commission)})</span>`
+    ? `<span class="unpaid-badge">غير مدفوع (${escapeHtml(commission)} شيكل)</span>`
     : paymentStatus === 'reset'
       ? '<span class="reset-badge">تم تصفير العداد</span>'
       : paymentStatus === 'paid'
@@ -3831,7 +3831,7 @@ async function loadCommissions() {
       const isReset = driver.paymentStatus === 'reset';
       const hasDue = Number(driver.commission) > 0;
       const statusText = hasDue
-        ? `<span class="status-unpaid">غير مدفوع (${escapeHtml(driver.commission)} )</span>`
+        ? `<span class="status-unpaid">غير مدفوع (${escapeHtml(driver.commission)} شيكل)</span>`
         : isReset
           ? '<span class="status-reset">تم تصفير العداد</span>'
           : isPaid
@@ -5791,7 +5791,7 @@ async function openProviderDocuments(
     if (!res.ok) {
       adminAlert(
         data.error
-        || 'تعذر تحميل وثائق المزود',
+        || 'تعذر تحميل وثائق السائق',
       );
       return;
     }
@@ -5895,12 +5895,12 @@ async function viewUserOrdersViaDB(userId) {
     const data = await res.json();
     if (data.error) { adminAlert(data.error); return; }
     const user = data.user;
-    document.getElementById('userOrdersName').textContent = `اسم المستخدم: ${user.name} (${user.userId})`;
+    document.getElementById('userOrdersName').textContent = `المستخدم: ${user.name} (${user.userId})`;
     const content = document.getElementById('userOrdersContent');
     if (user.orders && user.orders.length > 0) {
       let rows = '';
       user.orders.forEach(o => {
-        rows += `<tr><td>${escapeHtml(o.orderId)}</td><td>${escapeHtml(o.type)}</td><td>${escapeHtml(formatDisplayDate(o.at || o.date))}</td>${timeCell(o.at)}<td>${escapeHtml(o.status)}</td><td class="amount">${escapeHtml(o.amount)} </td><td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openOrderDetails" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(o.fullId || ''))}">عرض</button></td></tr>`;
+        rows += `<tr><td>${escapeHtml(o.orderId)}</td><td>${escapeHtml(adminOrderTypeLabel(o.type))}</td><td>${escapeHtml(formatDisplayDate(o.at || o.date))}</td>${timeCell(o.at)}<td>${escapeHtml(adminOrderStatusLabel(o.status))}</td><td class="amount">${escapeHtml(o.amount)} شيكل</td><td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openOrderDetails" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(o.fullId || ''))}">عرض</button></td></tr>`;
       });
       content.innerHTML = `<div class="invoice-box"><table class="invoice-table"><thead><tr><th>رقم الطلب</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المبلغ</th><th>إجراء</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     } else {
@@ -5919,7 +5919,7 @@ function adminOrderStatusLabel(status) {
     offered: 'عروض متوفرة',
     accepted: 'تم قبول عرض',
     fulfilling: 'جاري العمل على الطلب',
-    completed: 'تم انجاز الطلب',
+    completed: 'تم إنجاز الطلب',
     cancelled: 'تم إلغاء الطلب',
     expired: 'انتهت مدة قبول السعر',
   };
@@ -6324,7 +6324,7 @@ async function openDriverReports(driverId) {
         const customer = entry.customerId && typeof entry.customerId === 'object' ? entry.customerId : {};
         const isDelivered = entry.recordType === 'delivered';
         const reason = isDelivered
-          ? 'تم انجاز الطلب'
+          ? 'تم إنجاز الطلب'
           : entry.reason === 'offer_expired'
             ? 'انتهاء مدة عرض السعر'
             : 'تم رفض الطلب من جهتك';
@@ -8653,7 +8653,7 @@ async function approveProvider(id) {
     } else {
       adminAlert(
         data.message
-        || 'تعذر قبول المزود',
+        || 'تعذر قبول السائق',
       );
     }
   } catch (_) {
