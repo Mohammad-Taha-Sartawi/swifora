@@ -43,6 +43,10 @@ if ($CheckOnly) { exit 0 }
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
 Push-Location $root
 try {
+    # flutter regenerates the desktop plugin files during the build. Those
+    # already changed before it are yours: they are left as they are.
+    $platformDirs = @('linux/flutter', 'macos/Flutter', 'windows/flutter')
+    $changedBefore = @(git diff --name-only -- $platformDirs)
     $definesPath = (Resolve-Path $DefinesFile).Path
     # One APK for every Android phone (old and new processors). A split
     # build would number its APKs 1xxx/2xxx/3xxx by processor type; the
@@ -51,9 +55,13 @@ try {
     # with an earlier split APK must see the universal one as newer.
     flutter build apk --release "--dart-define-from-file=$definesPath"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    # flutter regenerates these desktop plugin files; they are not part of
-    # the Android build.
-    git checkout -- linux/flutter macos/Flutter windows/flutter
+    # Put back only what the build changed (they are not part of the
+    # Android build).
+    $changedByBuild = @(git diff --name-only -- $platformDirs | Where-Object { $changedBefore -notcontains $_ })
+    if ($changedByBuild.Count -gt 0) { git checkout -- $changedByBuild }
+    if ($changedBefore.Count -gt 0) {
+        Write-Output ("Left as they were (changed before the build): " + ($changedBefore -join ', '))
+    }
     Write-Output "APKs: $root\build\app\outputs\flutter-apk"
 } finally {
     Pop-Location
