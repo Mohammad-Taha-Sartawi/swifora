@@ -230,16 +230,6 @@ router.put('/location', locationUpdateLimiter, locationUpdateIpLimiter, async (r
   }
 });
 
-router.get('/location', async (req, res) => {
-  try {
-    const user = await User.findById(req.userId, 'area lastLatitude lastLongitude lastLocationUpdate');
-    if (!user) return res.status(404).json({ error: 'User not found' });
-    res.json(user);
-  } catch (err) {
-    sendInternalServerError(res, err);
-  }
-});
-
 // A driver turns "receive orders while in other governorates" on or off.
 // Turning it on needs the driver's consent to the GPS use (battery).
 router.put('/cross-governorate', async (req, res) => {

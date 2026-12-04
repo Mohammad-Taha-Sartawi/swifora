@@ -187,3 +187,10 @@ test('the rooms follow the same rule as a new connection', () => {
   assert.deepEqual(driverOrderRooms({ area: 'نابلس', governorateLevel: true }), ['area:نابلس', 'governorate:نابلس']);
   assert.deepEqual(driverOrderRooms({}), []);
 });
+
+// Cleanup 2026-12-04: the app only sends its location (PUT); reading it
+// back (GET) was used by nothing and is gone.
+test('a location is sent, never read back', async () => {
+  const driver = await account('provider');
+  await driver.as(request(app).get('/api/users/location')).expect(404);
+});

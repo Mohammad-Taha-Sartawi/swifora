@@ -52,17 +52,19 @@ const admin = () => {
   return Admin.create({ fullName: `Admin ${n}`, email: `a${n}@example.test`, password: 'x' });
 };
 const as = (who, req) => req.set('x-test-admin', String(who._id));
+// The dashboard page is rendered with the saved choice (index.js).
+const saved = async (who) => (await Admin.findById(who._id).lean()).timeFormat;
 
 test('12-hour is the default, and an admin can switch to 24-hour and back', async () => {
   const a = await admin();
   const b = await admin();
-  assert.equal((await as(a, request(app).get('/admin/api/preferences')).expect(200)).body.timeFormat, '12h');
+  assert.equal(await saved(a), '12h');
 
-  const saved = await as(a, request(app).put('/admin/api/preferences')).send({ timeFormat: '24h' }).expect(200);
-  assert.deepEqual(saved.body, { success: true, timeFormat: '24h' });
-  assert.equal((await as(a, request(app).get('/admin/api/preferences')).expect(200)).body.timeFormat, '24h');
+  const changed = await as(a, request(app).put('/admin/api/preferences')).send({ timeFormat: '24h' }).expect(200);
+  assert.deepEqual(changed.body, { success: true, timeFormat: '24h' });
+  assert.equal(await saved(a), '24h');
   // Another admin keeps their own choice.
-  assert.equal((await as(b, request(app).get('/admin/api/preferences')).expect(200)).body.timeFormat, '12h');
+  assert.equal(await saved(b), '12h');
 
   await as(a, request(app).put('/admin/api/preferences')).send({ timeFormat: '12h' }).expect(200);
   assert.equal((await Admin.findById(a._id).lean()).timeFormat, '12h');
@@ -76,4 +78,15 @@ test('anything else is refused', async () => {
     assert.equal(res.body.success, false);
   }
   assert.equal((await Admin.findById(a._id).lean()).timeFormat, '12h');
+});
+
+// Cleanup 2026-12-04: the dashboard never read the choice back over the API
+// (the page is rendered with it); only tests did. The route and its
+// permission rule are gone.
+test('the choice is not read back over the API', async () => {
+  const a = await admin();
+  await as(a, request(app).get('/admin/api/preferences')).expect(404);
+  const { ruleFor } = require('../src/services/adminPermissions');
+  assert.equal(ruleFor('GET', '/admin/api/preferences'), null);
+  assert.ok(ruleFor('PUT', '/admin/api/preferences'));
 });
