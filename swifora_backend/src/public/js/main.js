@@ -403,6 +403,9 @@ const pages = {
   'broadcast-drivers': document.getElementById('page-broadcast-drivers'),
   'broadcast-users': document.getElementById('page-broadcast-users'),
   ads: document.getElementById('page-ads'),
+  stores: document.getElementById('page-stores'),
+  'store-requests': document.getElementById('page-store-requests'),
+  'store-sections': document.getElementById('page-store-sections'),
   areas: document.getElementById('page-areas'),
   settings: document.getElementById('page-settings'),
   // The owner's pages (not on the page for other accounts).
@@ -498,6 +501,9 @@ const PAGE_PERMISSIONS = Object.freeze({
   'deletion-requests': ['deletionRequests.view'],
   'deleted-accounts': ['deletedAccounts.view'],
   ads: ['ads.view'],
+  stores: ['stores.view'],
+  'store-requests': ['stores.view'],
+  'store-sections': ['stores.view'],
   areas: ['areas.view'],
   staff: ['owner'],
   'staff-activity': ['owner'],
@@ -539,6 +545,7 @@ const LIST_PAGER_PERMISSIONS = Object.freeze({
   'broadcast-drivers': 'broadcast.view',
   'broadcast-users': 'broadcast.view',
   chat: 'chat.view',
+  stores: 'stores.view',
 });
 
 // The permission each button (data-admin-action) needs; a function gets
@@ -557,6 +564,10 @@ const ACTION_PERMISSIONS = Object.freeze({
   deleteReport: 'reports.delete',
   deleteAd: 'ads.delete',
   editAd: 'ads.edit',
+  approveStoreRequest: 'stores.approve',
+  rejectStoreRequest: 'stores.reject',
+  editStoreSection: 'stores.sections',
+  deleteStoreSection: 'stores.sections',
   toggleAdCountdown: 'ads.edit',
   toggleAd: 'ads.toggle',
   loadAdStats: 'ads.view',
@@ -733,6 +744,7 @@ if (!adminAccount.isOwner) {
 const ALERT_SOURCES = [
   { badge: 'chatBadge', text: 'رسالة دعم جديدة', page: 'support-chat' },
   { badge: 'pendingBadge', text: 'سائق جديد ينتظر الموافقة', page: 'pending-providers' },
+  { badge: 'storeRequestsBadge', text: 'متجر جديد ينتظر الموافقة', page: 'store-requests' },
   { badge: 'driverReportsBadge', text: 'بلاغ جديد عن سائق', page: 'driver-reports' },
   { badge: 'userReportsBadge', text: 'بلاغ جديد عن زبون', page: 'user-reports' },
   { badge: 'deletionRequestsBadge', text: 'طلب حذف حساب جديد', page: 'deletion-requests' },
@@ -1358,6 +1370,12 @@ function loadPageData(page) {
       if (page === 'support-chat') initSupportChat();
       if (page === 'areas') loadAreas();
       if (page === 'ads') loadAds();
+      if (page === 'stores') {
+        loadStoreFeature();
+        loadStoresList();
+      }
+      if (page === 'store-requests') loadStoreRequests();
+      if (page === 'store-sections') loadStoreSections();
       if (page === 'add-driver') {
         document.getElementById('formSuccessMsg').classList.remove('show');
         document.getElementById('formErrorMsg').classList.remove('show');
@@ -1466,7 +1484,7 @@ document.addEventListener('keydown', (event) => {
   const chatBadge = document.getElementById('chatBadge');
   const bottomChatBadge = document.getElementById('bottomChatBadge');
   const moreDot = document.getElementById('bottomMoreDot');
-  const otherBadges = ['pendingBadge', 'driverReportsBadge', 'userReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge', 'overdueOrdersBadge']
+  const otherBadges = ['pendingBadge', 'storeRequestsBadge', 'driverReportsBadge', 'userReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge', 'overdueOrdersBadge']
     .map((id) => document.getElementById(id))
     .filter(Boolean);
   const visible = (badge) => badge && !badge.classList.contains('csp-hidden')
@@ -1654,6 +1672,10 @@ const adminActionHandlers = Object.freeze({
   deleteUser,
   deleteAd,
   editAd,
+  approveStoreRequest,
+  rejectStoreRequest,
+  editStoreSection,
+  deleteStoreSection,
   showAdTab,
   toggleAdCountdown,
   loadAdStats,
@@ -3394,6 +3416,7 @@ async function loadDashboardStats() {
         setInlineDisplay(pendingBadge, pendingCount > 0);
       } catch (_) {}
     }
+    await refreshStoreRequestsBadge();
     adminAlertsReady('stats');
 
     if (!adminCan('dashboard.money')) return;
@@ -6019,6 +6042,7 @@ const LIST_PAGER_LOADERS = Object.freeze({
   'broadcast-drivers': (page) => loadBroadcastArchive('drivers', page),
   'broadcast-users': (page) => loadBroadcastArchive('users', page),
   chat: (page) => refreshLegacyChat(page),
+  stores: (page) => loadStoresList(page),
 });
 
 async function goToListPage(list, page) {
@@ -7669,6 +7693,307 @@ function initSupportChat() {
 }
 
 // ================================================
+// المتاجر: التشغيل والإيقاف، الأقسام، طلبات التسجيل، المتاجر المقبولة
+// (docs/stores/requirements.md)
+// ================================================
+function storeMapLink(location) {
+  const lat = Number(location?.lat);
+  const lng = Number(location?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return '—';
+  const url = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`;
+  return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"><i class="fas fa-location-dot" aria-hidden="true"></i> الخريطة</a>`;
+}
+
+function storeImageHtml(url, alt) {
+  return url
+    ? `<img class="ad-thumb" src="${escapeHtml(url)}" alt="${escapeHtml(alt || '')}" loading="lazy">`
+    : '';
+}
+
+async function refreshStoreRequestsBadge(count) {
+  const badge = document.getElementById('storeRequestsBadge');
+  if (!badge) return;
+  let total = count;
+  if (total === undefined) {
+    if (!adminCan('stores.view')) return;
+    try {
+      const res = await adminFetch('/admin/stores/requests');
+      const data = await res.json();
+      total = Array.isArray(data) ? data.length : 0;
+    } catch (_) {
+      return;
+    }
+  }
+  badge.textContent = total;
+  setInlineDisplay(badge, total > 0);
+}
+
+// ---- The on/off switch (top of the stores page) ----
+async function loadStoreFeature() {
+  const select = document.getElementById('storeFeatureEnabled');
+  const message = document.getElementById('storeFeatureMessage');
+  if (!select) return;
+  try {
+    const res = await adminFetch('/admin/stores/feature');
+    const data = await res.json();
+    select.value = data.enabled === true ? 'true' : 'false';
+    message.textContent = data.enabled === true
+      ? 'المتاجر مفعّلة: تظهر للمستخدمين في التطبيق.'
+      : 'المتاجر متوقفة: لا تظهر في التطبيق، ولا يستطيع أحد تسجيل متجر.';
+    message.className = 'settings-message';
+  } catch (_) {
+    message.textContent = 'تعذر تحميل حالة المتاجر';
+    message.className = 'settings-message error';
+  }
+}
+
+async function saveStoreFeature(event) {
+  event.preventDefault();
+  const select = document.getElementById('storeFeatureEnabled');
+  const message = document.getElementById('storeFeatureMessage');
+  const enabled = select.value === 'true';
+  const question = enabled
+    ? 'تشغيل المتاجر يجعلها تظهر لكل مستخدمي التطبيق. هل تريد المتابعة؟'
+    : 'إيقاف المتاجر يخفيها من التطبيق ويمنع تسجيل متاجر جديدة. هل تريد المتابعة؟';
+  if (!await adminConfirm(question)) {
+    loadStoreFeature();
+    return;
+  }
+  try {
+    const res = await adminFetch('/admin/stores/feature', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    });
+    const data = await res.json();
+    message.textContent = data.message || (data.success ? 'تم الحفظ' : 'تعذر الحفظ');
+    message.className = `settings-message ${data.success ? 'success' : 'error'}`;
+    if (data.success) select.value = data.enabled === true ? 'true' : 'false';
+  } catch (_) {
+    message.textContent = 'حدث خطأ';
+    message.className = 'settings-message error';
+  }
+}
+
+// ---- Approved stores ----
+async function loadStoresList(page) {
+  const container = document.getElementById('storesList');
+  if (!container) return;
+  try {
+    const res = await adminFetch(`/admin/stores?page=${listPageToLoad('stores', page)}`);
+    const data = await res.json();
+    const stores = Array.isArray(data.stores) ? data.stores : [];
+    if (listPagePastEnd(data, stores)) {
+      loadStoresList(data.pages);
+      return;
+    }
+    if (stores.length === 0) {
+      container.innerHTML = '<p data-presentation="p006">لا توجد متاجر مقبولة بعد. تظهر هنا بعد قبول طلبات التسجيل.</p>';
+      return;
+    }
+    const rows = stores.map((store) => `<tr>
+        <td>${storeImageHtml(store.logoUrl, store.name)}<strong>${escapeHtml(store.name)}</strong>${store.description ? `<br><small>${escapeHtml(store.description)}</small>` : ''}</td>
+        <td>${escapeHtml(store.sectionName || '—')}</td>
+        <td>${escapeHtml(store.ownerName)}<br><small dir="ltr">${escapeHtml(store.email)}</small></td>
+        <td dir="ltr">${escapeHtml(store.phone)}</td>
+        <td>${escapeHtml(store.governorate)}<br><small>${escapeHtml(store.area)}</small></td>
+        <td>${storeMapLink(store.location)}</td>
+        <td>${adminAccountStatusBadge(store.status)}</td>
+        ${timeCell(store.approvedAt)}
+      </tr>`).join('');
+    container.innerHTML = `<h3>المتاجر المقبولة</h3>
+      <table class="commissions-table">
+        <thead><tr><th>المتجر</th><th>القسم</th><th>صاحب المتجر</th><th>هاتف المتجر</th><th>المحافظة والمنطقة</th><th>الموقع</th><th>الحالة</th><th>تاريخ القبول</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      ${listPagerHtml('stores', data, { onlyWhenSeveral: true })}`;
+  } catch (_) {
+    container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل المتاجر</p>';
+  }
+}
+
+// ---- New store sign-ups ----
+async function loadStoreRequests() {
+  const container = document.getElementById('storeRequestsContent');
+  try {
+    const res = await adminFetch('/admin/stores/requests');
+    const requests = await res.json();
+    const list = Array.isArray(requests) ? requests : [];
+    refreshStoreRequestsBadge(list.length);
+    if (!container) return;
+    if (list.length === 0) {
+      container.innerHTML = '<p data-presentation="p006">لا توجد طلبات تسجيل متاجر جديدة</p>';
+      return;
+    }
+    const button = (action, id, tone, icon, label) => `<button class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(id)}" data-presentation="p034"><i class="fas ${icon}"></i> ${label}</button>`;
+    const rows = list.map((request) => `<tr>
+        <td>${storeImageHtml(request.logoUrl, request.storeName)}<strong>${escapeHtml(request.storeName)}</strong>${request.description ? `<br><small>${escapeHtml(request.description)}</small>` : ''}</td>
+        <td>${escapeHtml(request.sectionName || '—')}</td>
+        <td>${escapeHtml(request.ownerName)}<br><small dir="ltr">${escapeHtml(request.email)}</small></td>
+        <td dir="ltr">${escapeHtml(request.phone)}</td>
+        <td>${escapeHtml(request.governorate)}<br><small>${escapeHtml(request.area)}</small></td>
+        <td>${storeMapLink(request.location)}</td>
+        ${timeCell(request.createdAt)}
+        <td>${button('approveStoreRequest', request.id, 'success', 'fa-check', 'قبول')}${button('rejectStoreRequest', request.id, 'danger', 'fa-times', 'رفض')}</td>
+      </tr>`).join('');
+    container.innerHTML = `<div class="commissions-table-container">
+      <h3>طلبات تسجيل المتاجر</h3>
+      <table class="commissions-table">
+        <thead><tr><th>المتجر</th><th>القسم</th><th>صاحب المتجر</th><th>هاتف المتجر</th><th>المحافظة والمنطقة</th><th>الموقع</th><th>وقت الطلب</th><th>الإجراءات</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+  } catch (_) {
+    if (container) container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل طلبات المتاجر</p>';
+  }
+}
+
+async function approveStoreRequest(id) {
+  if (!await adminConfirm('هل أنت متأكد من قبول طلب هذا المتجر؟ سيتمكن صاحبه من الدخول إلى التطبيق كمتجر.')) return;
+  try {
+    const res = await adminFetch(`/admin/stores/requests/${encodeURIComponent(String(id))}/approve`, { method: 'POST' });
+    const data = await res.json();
+    adminAlert(data.message || (data.success ? 'تم قبول المتجر' : 'تعذر قبول المتجر'));
+    if (data.success) loadStoreRequests();
+  } catch (_) {
+    adminAlert('حدث خطأ');
+  }
+}
+
+async function rejectStoreRequest(id) {
+  if (!await adminConfirm('هل أنت متأكد من رفض طلب هذا المتجر؟ سيُحذف الطلب وصورته.')) return;
+  try {
+    const res = await adminFetch(`/admin/stores/requests/${encodeURIComponent(String(id))}/reject`, { method: 'DELETE' });
+    const data = await res.json();
+    adminAlert(data.message || (data.success ? 'تم رفض الطلب' : 'تعذر رفض الطلب'));
+    if (data.success) loadStoreRequests();
+  } catch (_) {
+    adminAlert('حدث خطأ');
+  }
+}
+
+// ---- Sections of the تسوّق page ----
+let storeSectionsCache = [];
+
+function setStoreSectionMessage(message, type = '') {
+  const element = document.getElementById('storeSectionMsg');
+  if (!element) return;
+  element.textContent = message || '';
+  element.className = `settings-message full-width ${type}`.trim();
+}
+
+function resetStoreSectionForm() {
+  const form = document.getElementById('storeSectionForm');
+  if (!form) return;
+  form.reset();
+  form.dataset.editingId = '';
+  document.getElementById('storeSectionOrder').value = '0';
+  document.getElementById('storeSectionActive').value = 'true';
+  setStoreSectionMessage('');
+}
+
+async function loadStoreSections() {
+  const container = document.getElementById('storeSectionsList');
+  if (!container) return;
+  try {
+    const res = await adminFetch('/admin/stores/sections');
+    const sections = await res.json();
+    storeSectionsCache = Array.isArray(sections) ? sections : [];
+    if (storeSectionsCache.length === 0) {
+      container.innerHTML = '<p data-presentation="p006">لا توجد أقسام بعد. أضف أول قسم (مثل: مطاعم) من النموذج أعلاه.</p>';
+      return;
+    }
+    const button = (action, id, tone, icon, label) => `<button class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(id)}" data-presentation="p034"><i class="fas ${icon}"></i> ${label}</button>`;
+    const rows = storeSectionsCache.map((section) => `<tr>
+        <td>${storeImageHtml(section.imageUrl, section.name)}<strong>${escapeHtml(section.name)}</strong></td>
+        <td>${escapeHtml(section.sortOrder)}</td>
+        <td>${section.active ? '<span class="paid-badge">ظاهر</span>' : '<span class="unpaid-badge">مخفي</span>'}</td>
+        <td>${escapeHtml(section.stores)}</td>
+        <td>${escapeHtml(section.pending)}</td>
+        <td>${button('editStoreSection', section.id, 'info', 'fa-pen', 'تعديل')}${button('deleteStoreSection', section.id, 'danger', 'fa-trash', 'حذف')}</td>
+      </tr>`).join('');
+    container.innerHTML = `<h3>الأقسام</h3>
+      <table class="commissions-table">
+        <thead><tr><th>القسم</th><th>الترتيب</th><th>الحالة</th><th>المتاجر</th><th>طلبات تنتظر</th><th>الإجراءات</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  } catch (_) {
+    container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل الأقسام</p>';
+  }
+}
+
+function editStoreSection(id) {
+  const section = storeSectionsCache.find((item) => item.id === String(id));
+  const form = document.getElementById('storeSectionForm');
+  if (!section || !form) return;
+  form.dataset.editingId = section.id;
+  document.getElementById('storeSectionName').value = section.name;
+  document.getElementById('storeSectionImage').value = '';
+  document.getElementById('storeSectionOrder').value = String(section.sortOrder);
+  document.getElementById('storeSectionActive').value = section.active ? 'true' : 'false';
+  setStoreSectionMessage(`تعديل القسم: ${section.name}. اترك الصورة فارغة للإبقاء على الحالية.`);
+  form.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+async function deleteStoreSection(id) {
+  const section = storeSectionsCache.find((item) => item.id === String(id));
+  if (!await adminConfirm(`هل أنت متأكد من حذف القسم${section ? ` (${section.name})` : ''}؟`)) return;
+  try {
+    const res = await adminFetch(`/admin/stores/sections/${encodeURIComponent(String(id))}`, { method: 'DELETE' });
+    const data = await res.json();
+    adminAlert(data.message || (data.success ? 'تم حذف القسم' : 'تعذر حذف القسم'));
+    if (data.success) {
+      if (document.getElementById('storeSectionForm')?.dataset.editingId === String(id)) resetStoreSectionForm();
+      loadStoreSections();
+    }
+  } catch (_) {
+    adminAlert('حدث خطأ');
+  }
+}
+
+async function saveStoreSection(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const editingId = form.dataset.editingId || '';
+  const body = new FormData();
+  body.append('name', document.getElementById('storeSectionName').value.trim());
+  body.append('sortOrder', document.getElementById('storeSectionOrder').value || '0');
+  body.append('active', document.getElementById('storeSectionActive').value);
+  const image = document.getElementById('storeSectionImage').files[0];
+  if (image) {
+    if (image.size > 3 * 1024 * 1024) {
+      setStoreSectionMessage('حجم الصورة أكبر من 3 ميغابايت', 'error');
+      return;
+    }
+    body.append('image', image);
+  }
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit) submit.disabled = true;
+  try {
+    const res = await adminFetch(
+      editingId ? `/admin/stores/sections/${encodeURIComponent(editingId)}` : '/admin/stores/sections',
+      { method: editingId ? 'PUT' : 'POST', body },
+    );
+    const data = await res.json();
+    if (data.success) {
+      resetStoreSectionForm();
+      setStoreSectionMessage(data.message, 'success');
+      loadStoreSections();
+    } else {
+      setStoreSectionMessage(data.message || 'تعذر حفظ القسم', 'error');
+    }
+  } catch (_) {
+    setStoreSectionMessage('حدث خطأ أثناء حفظ القسم', 'error');
+  } finally {
+    if (submit) submit.disabled = false;
+  }
+}
+
+document.getElementById('storeFeatureForm')?.addEventListener('submit', saveStoreFeature);
+document.getElementById('storeSectionForm')?.addEventListener('submit', saveStoreSection);
+document.getElementById('storeSectionCancel')?.addEventListener('click', resetStoreSectionForm);
+
+// ================================================
 // Live updates: the server sends admin_update { topics } whenever data
 // changes; the page on screen (and the sidebar badges) reload at once.
 // ================================================
@@ -7689,6 +8014,12 @@ const LIVE_PAGE_LOADERS = {
   'support-chat': () => loadConversations(),
   'broadcast-drivers': () => loadBroadcastArchive('drivers'),
   'broadcast-users': () => loadBroadcastArchive('users'),
+  stores: () => {
+    loadStoreFeature();
+    loadStoresList();
+  },
+  'store-requests': () => loadStoreRequests(),
+  'store-sections': () => loadStoreSections(),
   ads: () => {
     const tracking = document.getElementById('adTrackingPanel');
     if (tracking && !tracking.hidden) loadAdStats();
@@ -7697,7 +8028,7 @@ const LIVE_PAGE_LOADERS = {
 };
 
 // Topics whose changes move the sidebar badges or the main counters.
-const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'driver-reports', 'user-reports', 'deletion-requests', 'feedback'];
+const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'store-requests', 'driver-reports', 'user-reports', 'deletion-requests', 'feedback'];
 
 let liveTopics = new Set();
 let liveConnectedBefore = false;

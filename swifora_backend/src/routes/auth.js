@@ -9,6 +9,7 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const User = require('../models/User');
 const PendingProvider = require('../models/PendingProvider');
+const PendingStore = require('../models/PendingStore');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const passwordRecoveryRouter = require('./passwordRecovery');
@@ -89,7 +90,8 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
     const normalizedEmail =
       normalizeMobileEmail(email);
 
-    if (!isMobileRole(role)) {
+    // A store signs up at /api/stores/register (with its store's details).
+    if (!isMobileRole(role) || role === 'store') {
       return res.status(400).json({ error: 'Invalid registration role' });
     }
 
@@ -131,7 +133,8 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
     // A deleted account's email is released here, so it can be reused.
     const existingUser = await findActiveAccountByEmail(normalizedEmail);
     if (existingUser) return res.status(400).json({ error: 'Email already registered' });
-    const existingPending = await PendingProvider.findOne({ email: normalizedEmail });
+    const existingPending = await PendingProvider.exists({ email: normalizedEmail })
+      || await PendingStore.exists({ email: normalizedEmail });
     if (existingPending) return res.status(400).json({ error: 'Email already pending review' });
 
     const hashed = await bcrypt.hash(password, PASSWORD_HASH_ROUNDS);
@@ -232,11 +235,11 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
         user?.password || DUMMY_PASSWORD_HASH,
       );
 
-    if (!user && role === 'provider') {
-      // A driver whose sign-up still waits for admin approval. Answer with a
-      // clear status instead of "invalid credentials", and as a 200 so these
-      // retries do not count towards the failed-login lockout.
-      const pending = await PendingProvider.findOne({
+    if (!user && (role === 'provider' || role === 'store')) {
+      // A driver (or store) whose sign-up still waits for admin approval.
+      // Answer with a clear status instead of "invalid credentials", and as
+      // a 200 so these retries do not count towards the failed-login lockout.
+      const pending = await (role === 'store' ? PendingStore : PendingProvider).findOne({
         email: normalizedEmail,
       }).select('+password');
       if (
@@ -386,7 +389,8 @@ router.post('/google', mobileLoginLimiter, async (req, res) => {
       });
     }
     const { idToken, role } = req.body || {};
-    if (!isMobileRole(role)) {
+    // Stores sign in with their email and password.
+    if (!isMobileRole(role) || role === 'store') {
       return res.status(400).json({ error: 'Invalid login role' });
     }
 
@@ -482,7 +486,7 @@ router.post('/google/complete', mobileRegistrationLimiter, async (req, res) => {
     } catch (_) {
       claims = null;
     }
-    if (!claims || claims.purpose !== GOOGLE_REGISTRATION_PURPOSE || !isMobileRole(claims.role)) {
+    if (!claims || claims.purpose !== GOOGLE_REGISTRATION_PURPOSE || !isMobileRole(claims.role) || claims.role === 'store') {
       return res.status(401).json({
         error: 'انتهت صلاحية التسجيل عبر Google. ابدأ من جديد.',
         code: 'GOOGLE_REGISTRATION_EXPIRED',
@@ -604,7 +608,7 @@ router.use(
 router.post(
   '/logout',
   auth,
-  requireRole('customer', 'provider'),
+  requireRole('customer', 'provider', 'store'),
   async (req, res) => {
     try {
       const rotationFilter =
@@ -675,7 +679,7 @@ router.post(
 router.post(
   '/renew',
   auth,
-  requireRole('customer', 'provider'),
+  requireRole('customer', 'provider', 'store'),
   (req, res) => {
     let session;
     try {
@@ -693,7 +697,7 @@ router.post(
 router.get(
   '/me',
   auth,
-  requireRole('customer', 'provider'),
+  requireRole('customer', 'provider', 'store'),
   (req, res) => {
     return res.json({
       user: {

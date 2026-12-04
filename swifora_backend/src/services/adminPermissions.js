@@ -143,6 +143,17 @@ const PERMISSION_GROUPS = Object.freeze([
     ],
   },
   {
+    key: 'stores',
+    label: 'المتاجر',
+    permissions: [
+      ['stores.view', 'عرض المتاجر وطلبات تسجيلها وأقسامها'],
+      ['stores.approve', 'قبول طلب تسجيل متجر'],
+      ['stores.reject', 'رفض طلب تسجيل متجر'],
+      ['stores.sections', 'إضافة أقسام المتاجر وتعديلها وحذفها'],
+      ['stores.toggle', 'تشغيل أو إيقاف المتاجر في التطبيق'],
+    ],
+  },
+  {
     key: 'areas',
     label: 'المناطق',
     permissions: [
@@ -233,6 +244,18 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/ads/:id/countdown', 'ads.edit', 'تعديل مؤقّت إعلان', { target: ['ad', 'id'] }),
   R('PUT', '/admin/ads/:id/status', 'ads.toggle', 'تشغيل أو إيقاف إعلان', { target: ['ad', 'id'] }),
   R('DELETE', '/admin/ads/:id', 'ads.delete', 'حذف إعلان', { target: ['ad', 'id'] }),
+
+  // Stores.
+  R('GET', '/admin/stores/feature', 'stores.view', 'عرض حالة المتاجر'),
+  R('PUT', '/admin/stores/feature', 'stores.toggle', 'تشغيل أو إيقاف المتاجر في التطبيق'),
+  R('GET', '/admin/stores/sections', 'stores.view', 'عرض أقسام المتاجر'),
+  R('POST', '/admin/stores/sections', 'stores.sections', 'إضافة قسم متاجر'),
+  R('PUT', '/admin/stores/sections/:id', 'stores.sections', 'تعديل قسم متاجر', { target: ['storeSection', 'id'] }),
+  R('DELETE', '/admin/stores/sections/:id', 'stores.sections', 'حذف قسم متاجر', { target: ['storeSection', 'id'] }),
+  R('GET', '/admin/stores/requests', 'stores.view', 'عرض طلبات تسجيل المتاجر'),
+  R('POST', '/admin/stores/requests/:id/approve', 'stores.approve', 'قبول طلب تسجيل متجر', { target: ['pendingStore', 'id'] }),
+  R('DELETE', '/admin/stores/requests/:id/reject', 'stores.reject', 'رفض طلب تسجيل متجر', { target: ['pendingStore', 'id'] }),
+  R('GET', '/admin/stores', 'stores.view', 'عرض المتاجر'),
 
   // Broadcast messages.
   R('POST', '/admin/broadcast/:target', (params) => (params.target === 'drivers' ? 'broadcast.drivers' : 'broadcast.users'), 'إرسال رسالة جماعية'),

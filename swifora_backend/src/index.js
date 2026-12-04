@@ -63,6 +63,7 @@ const chatRoutes = require('./routes/chat');
 const userRoutes = require('./routes/users');
 const adRoutes = require('./routes/ads');
 const locationRoutes = require('./routes/locations');
+const storeRoutes = require('./routes/stores');
 const { seedLocationCatalog } = require('./services/locationCatalog');
 const {
   dispatchLateCrossGovernorateOrders,
@@ -87,6 +88,7 @@ const adminPushRoutes = require('./routes/adminPush');
 const adminApiRoutes = require('./routes/adminApi');
 const legalRoutes = require('./routes/legal');
 const adminAdRoutes = require('./routes/adminAds');
+const adminStoreRoutes = require('./routes/adminStores');
 const adminPaymentConfirmationRoutes = require('./routes/adminPaymentConfirmation');
 const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
@@ -689,6 +691,8 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/ads', adRoutes);
 app.use('/api/locations', locationRoutes);
+// The stores (تسوّق): sign-up, sections, the store's own details.
+app.use('/api/stores', storeRoutes);
 // Privacy policy and terms of use (public, read-only).
 app.use('/api/legal', legalRoutes);
 app.get('/privacy', legalRoutes.legalPage('privacy'));
@@ -707,6 +711,7 @@ app.use('/admin/broadcast', requireAdminSession, adminCsrfProtection, requireAdm
 app.use('/admin/chat', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminChatRoutes);
 app.use('/admin/orders', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminOrderRoutes);
 app.use('/admin/ads', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminAdRoutes);
+app.use('/admin/stores', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStoreRoutes);
 app.use('/admin/deletion-requests', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDeletionRequestRoutes);
 app.use('/admin/deleted-accounts', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDeletedAccountRoutes);
 app.use('/admin/feedback', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminFeedbackRoutes);

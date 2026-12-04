@@ -18,6 +18,8 @@ const MODELS = {
   deletionRequest: 'AccountDeletionRequest',
   deletedAccount: 'DeletedAccount',
   pendingProvider: 'PendingProvider',
+  pendingStore: 'PendingStore',
+  storeSection: 'StoreSection',
   staff: 'Admin',
   invoice: 'DriverInvoice',
 };

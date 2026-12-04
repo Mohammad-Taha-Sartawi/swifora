@@ -4,6 +4,7 @@ const { personName, PERSON_NAME_MESSAGE, boundedTrimmedString } = require('../se
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const PendingProvider = require('../models/PendingProvider');
+const PendingStore = require('../models/PendingStore');
 const PushToken = require('../models/PushToken');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
@@ -577,6 +578,7 @@ router.put('/email', async (req, res) => {
     const [
       existingUser,
       existingPending,
+      existingPendingStore,
     ] =
       await Promise.all([
         User.exists({
@@ -588,11 +590,15 @@ router.put('/email', async (req, res) => {
         PendingProvider.exists({
           email: newEmail,
         }),
+        PendingStore.exists({
+          email: newEmail,
+        }),
       ]);
 
     if (
       existingUser
       || existingPending
+      || existingPendingStore
     ) {
       return res.status(409).json({
         error: 'Email is already in use',

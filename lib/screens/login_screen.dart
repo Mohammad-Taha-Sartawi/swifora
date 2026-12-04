@@ -19,6 +19,7 @@ import '../services/legal_service.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
 import '../services/push_notification_service.dart';
+import '../services/store_service.dart';
 import '../services/validators.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
@@ -28,6 +29,8 @@ import '../widgets/ui/legal_consent_dialog.dart';
 import '../widgets/brand/swifora_brand.dart';
 import 'home_screen.dart';
 import 'provider_home_screen.dart';
+import 'store_home_screen.dart';
+import 'store_register_screen.dart';
 import 'forgot_password_screen.dart';
 import 'google_complete_profile_screen.dart';
 import 'legal_document_screen.dart';
@@ -35,7 +38,10 @@ import 'force_change_password_screen.dart';
 import 'guest_support_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  /// Replaced in tests.
+  final StoreService? storeService;
+
+  const LoginScreen({super.key, this.storeService});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -55,6 +61,11 @@ class _LoginScreenState extends State<LoginScreen> {
   // Created on first use (the server address is ready by then).
   late final GoogleAuthApi _googleAuthApi = GoogleAuthApi();
   bool _googleLoading = false;
+  // The stores (تسوّق): a store signs in here with the role 'store' and
+  // signs up on its own screen. Nothing about stores shows while the
+  // feature is off in the dashboard.
+  late final StoreService _storeService = widget.storeService ?? StoreService();
+  bool _storesEnabled = false;
   bool _isLogin = true;
   bool _obscurePassword = true;
   String _selectedRole = 'customer';
@@ -92,6 +103,14 @@ class _LoginScreenState extends State<LoginScreen> {
     super.initState();
     _loadAreas();
     _showPushesHere();
+    _loadStoresStatus();
+  }
+
+  Future<void> _loadStoresStatus() async {
+    final enabled = await _storeService.isEnabled();
+    if (mounted && enabled != _storesEnabled) {
+      setState(() => _storesEnabled = enabled);
+    }
   }
 
   /// A push that arrives while this screen is open (the account was frozen
@@ -261,7 +280,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       _buildBrandHeader(context),
                       const SizedBox(height: AppSpacing.xl),
-                      _buildRoleSelection(context),
+                      if (_selectedRole == 'store')
+                        _buildStoreRole(context)
+                      else ...[
+                        _buildRoleSelection(context),
+                        if (_storesEnabled) _buildStoreEntry(context),
+                      ],
                       const SizedBox(height: AppSpacing.lg),
                       _buildFormCard(context),
                       const SizedBox(height: AppSpacing.xxl),
@@ -401,6 +425,75 @@ class _LoginScreenState extends State<LoginScreen> {
         ],
       ),
     );
+  }
+
+  /// "Own a store?": signing in as a store, under the two approved role
+  /// cards (shown only while the stores are on).
+  Widget _buildStoreEntry(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs),
+      child: Center(
+        child: TextButton.icon(
+          key: const Key('storeEntryButton'),
+          onPressed: () {
+            setState(() {
+              _isLogin = true;
+              _selectedRole = 'store';
+            });
+            context.read<AuthBloc>().add(ToggleAuthModeEvent(isLogin: true));
+          },
+          icon: const Icon(Icons.storefront_outlined, size: AppSizes.iconSm),
+          label: Text(AppLocalization.get(context, 'store_entry')),
+        ),
+      ),
+    );
+  }
+
+  /// Signing in as a store: the store's card in place of the role cards,
+  /// and a way back to them.
+  Widget _buildStoreRole(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.xs),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLow.withValues(alpha: 0.9),
+            borderRadius: BorderRadius.circular(AppRadius.xxl),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: _RoleCard(
+            icon: Icons.storefront_outlined,
+            title: AppLocalization.get(context, 'store_role'),
+            subtitle: AppLocalization.get(context, 'store_role_subtitle'),
+            isSelected: true,
+            onTap: () {},
+          ),
+        ),
+        TextButton.icon(
+          key: const Key('storeExitButton'),
+          onPressed: () => setState(() => _selectedRole = 'customer'),
+          icon: const Icon(Icons.arrow_back_rounded, size: AppSizes.iconSm),
+          label: Text(AppLocalization.get(context, 'store_exit')),
+        ),
+      ],
+    );
+  }
+
+  /// A store's sign-up has its own screen; once sent, sign-in waits here
+  /// with its email, and says that the request is under review.
+  Future<void> _openStoreRegister() async {
+    final result = await Navigator.of(context).push<StoreSignUpResult>(
+      MaterialPageRoute(builder: (_) => const StoreRegisterScreen()),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      _isLogin = true;
+      _selectedRole = 'store';
+      _emailController.text = result.email;
+      _passwordController.clear();
+    });
+    _showPendingApproval(result.message);
   }
 
   Widget _buildFormCard(BuildContext context) {
@@ -701,7 +794,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       );
                       return;
                     }
-                    final home = state.user.role == 'provider'
+                    final home = state.user.role == 'store'
+                        ? StoreHomeScreen(user: state.user, token: state.token)
+                        : state.user.role == 'provider'
                         ? BlocProvider(
                             create: (_) => ProviderBloc(),
                             child: ProviderHomeScreen(
@@ -767,7 +862,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 },
               ),
               // Sign in / sign up with Google (shown once it is configured).
-              if (GoogleSignInService.isAvailable) ...[
+              // Stores sign in with their email and password only.
+              if (GoogleSignInService.isAvailable &&
+                  _selectedRole != 'store') ...[
                 const SizedBox(height: AppSpacing.md),
                 _buildOrDivider(context),
                 const SizedBox(height: AppSpacing.md),
@@ -778,19 +875,26 @@ class _LoginScreenState extends State<LoginScreen> {
               ],
               const SizedBox(height: AppSpacing.sm),
               TextButton(
-                onPressed: _toggleAuthMode,
+                key: const Key('authModeToggle'),
+                onPressed: _selectedRole == 'store'
+                    ? _openStoreRegister
+                    : _toggleAuthMode,
                 child: RichText(
                   textAlign: TextAlign.center,
                   text: TextSpan(
                     style: theme.textTheme.bodyMedium,
                     children: [
                       TextSpan(
-                        text: _isLogin
+                        text: _selectedRole == 'store'
+                            ? AppLocalization.get(context, 'store_no_account')
+                            : _isLogin
                             ? AppLocalization.get(context, 'no_account')
                             : AppLocalization.get(context, 'have_account'),
                       ),
                       TextSpan(
-                        text: _isLogin
+                        text: _selectedRole == 'store'
+                            ? AppLocalization.get(context, 'store_register')
+                            : _isLogin
                             ? AppLocalization.get(context, 'sign_up')
                             : AppLocalization.get(context, 'sign_in'),
                         style: TextStyle(

@@ -1,0 +1,459 @@
+// The stores, stage 1 (docs/stores/requirements.md): a store signs in from
+// the login screen (shown only while the stores are on), signs up on its
+// own screen (reviewed in the dashboard), and once approved opens its own
+// home screen. A store's session survives a restart like the others.
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:swifora/bloc/app/app_bloc.dart';
+import 'package:swifora/bloc/auth/auth_bloc.dart';
+import 'package:swifora/models/user_model.dart';
+import 'package:swifora/screens/login_screen.dart';
+import 'package:swifora/screens/store_home_screen.dart';
+import 'package:swifora/screens/store_location_picker_screen.dart';
+import 'package:swifora/screens/store_register_screen.dart';
+import 'package:swifora/services/api_config.dart';
+import 'package:swifora/services/auth_service.dart';
+import 'package:swifora/services/jwt_token.dart';
+import 'package:swifora/services/location_catalog.dart';
+import 'package:swifora/services/session_storage.dart';
+import 'package:swifora/services/store_service.dart';
+import 'package:swifora/services/theme_service.dart';
+
+class _FakeStoreService extends StoreService {
+  _FakeStoreService({this.enabled = true, this.registerError, this.profile});
+
+  final bool enabled;
+  final List<StoreSection> sectionList = const [
+    StoreSection(id: 'sec1', name: 'مطاعم'),
+    StoreSection(id: 'sec2', name: 'مخابز'),
+  ];
+  final StoreRequestException? registerError;
+  final StoreProfile? profile;
+  final List<StoreRegistration> sent = [];
+
+  @override
+  Future<bool> isEnabled() async => enabled;
+
+  @override
+  Future<List<StoreSection>> sections() async => sectionList;
+
+  @override
+  Future<String> register(StoreRegistration store) async {
+    sent.add(store);
+    if (registerError != null) throw registerError!;
+    return 'تم تقديم طلب تسجيل المتجر بنجاح. حسابك قيد المراجعة من قبل الإدارة.';
+  }
+
+  @override
+  Future<StoreProfile> me(String token) async {
+    if (profile == null) throw const StoreRequestException('تعذر التحميل');
+    return profile!;
+  }
+}
+
+class _NoVault implements TokenVault {
+  @override
+  Future<String?> read(String key) async => null;
+  @override
+  Future<void> write(String key, String value) async {}
+  @override
+  Future<void> delete(String key) async {}
+}
+
+class _NoGateway implements AuthGateway {
+  final List<String> loginRoles = [];
+
+  @override
+  Future<Map<String, dynamic>> login(
+    String email,
+    String password,
+    String role,
+  ) async {
+    loginRoles.add(role);
+    return {'pending': true, 'message': 'حسابك قيد المراجعة من قبل الإدارة.'};
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+const _ramallah = GovernorateOption(
+  name: 'Ramallah',
+  nativeName: 'رام الله',
+  areaValue: 'رام الله والبيرة',
+  cities: ['Al-Bireh', 'Bir Zeit'],
+);
+
+// A real 1x1 PNG (the form shows the chosen logo).
+final _png = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+);
+
+Widget _app(Widget home, {AuthGateway? gateway}) => MultiBlocProvider(
+  providers: [
+    BlocProvider(create: (_) => AppBloc()),
+    BlocProvider(
+      create: (_) => AuthBloc(
+        authService: gateway ?? _NoGateway(),
+        sessionStorage: SessionStorage(vault: _NoVault()),
+        checkOnStart: false,
+      ),
+    ),
+  ],
+  child: MaterialApp(
+    theme: AppTheme.light,
+    locale: const Locale('ar'),
+    supportedLocales: const [Locale('ar'), Locale('en')],
+    localizationsDelegates: const [
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
+    home: home,
+  ),
+);
+
+String _token(String role) {
+  String part(Map<String, dynamic> value) =>
+      base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
+  final exp =
+      DateTime.now().add(const Duration(days: 1)).millisecondsSinceEpoch ~/
+      1000;
+  return '${part({'alg': 'HS256'})}.${part({'id': 'u1', 'role': role, 'exp': exp})}.sig';
+}
+
+void main() {
+  setUpAll(() => ApiConfig.initForTesting('http://127.0.0.1:1'));
+
+  test('a store session is kept like a customer or driver session', () {
+    expect(JwtToken.isRestorable(_token('store')), isTrue);
+    expect(JwtToken.isRestorable(_token('customer')), isTrue);
+    expect(JwtToken.isRestorable(_token('admin')), isFalse);
+  });
+
+  testWidgets(
+    'nothing about stores shows on the login screen while they are off',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(LoginScreen(storeService: _FakeStoreService(enabled: false))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeEntryButton')), findsNothing);
+      expect(find.text('متجر'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a store signs in with the role "store" and is told it is under review',
+    (tester) async {
+      final gateway = _NoGateway();
+      await tester.pumpWidget(
+        _app(LoginScreen(storeService: _FakeStoreService()), gateway: gateway),
+      );
+      await tester.pumpAndSettle();
+
+      final entry = find.byKey(const Key('storeEntryButton'));
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(find.text('متجر'), findsOneWidget);
+      expect(find.byKey(const Key('storeExitButton')), findsOneWidget);
+      expect(
+        find.textContaining('سجّل متجرك', findRichText: true),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('emailField')),
+        'shop@example.com',
+      );
+      await tester.enterText(
+        find.byKey(const Key('passwordField')),
+        'Olive!Branch2026#Store',
+      );
+      await tester.tap(find.text('تسجيل الدخول').last);
+      await tester.pumpAndSettle();
+      expect(gateway.loginRoles, ['store']);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text('حسابك قيد المراجعة من قبل الإدارة.'), findsOneWidget);
+
+      await tester.tap(find.text('حسناً').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('storeExitButton')));
+      await tester.tap(find.byKey(const Key('storeExitButton')));
+      await tester.pumpAndSettle();
+      expect(find.text('زبون'), findsOneWidget);
+      expect(find.text('سائق'), findsOneWidget);
+    },
+  );
+
+  group('store sign-up', () {
+    Future<_FakeStoreService> openForm(
+      WidgetTester tester, {
+      StoreRequestException? registerError,
+      bool pickLocation = true,
+      List<StoreSignUpResult?>? results,
+    }) async {
+      final service = _FakeStoreService(registerError: registerError);
+      await tester.binding.setSurfaceSize(const Size(500, 2600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    final result = await Navigator.push<StoreSignUpResult>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => StoreRegisterScreen(
+                          service: service,
+                          loadGovernorates: () async => const [_ramallah],
+                          pickLogo: () async => (bytes: _png, name: 'logo.png'),
+                          pickLocation: (_, _) async => pickLocation
+                              ? const LatLng(31.9038, 35.2034)
+                              : null,
+                          agreeToLegalDocuments: (_) async => true,
+                        ),
+                      ),
+                    );
+                    results?.add(result);
+                  },
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      return service;
+    }
+
+    Future<void> fill(WidgetTester tester, {bool logo = true}) async {
+      if (logo) {
+        await tester.tap(find.byKey(const Key('storeLogoPicker')));
+        await tester.pumpAndSettle();
+      }
+      await tester.enterText(
+        find.byKey(const Key('storeNameField')),
+        'مطعم الزيتون',
+      );
+      await tester.tap(find.byKey(const Key('storeSectionField')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مطاعم').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('storeDescriptionField')),
+        'مشاوي',
+      );
+      await tester.enterText(
+        find.byKey(const Key('storePhoneField')),
+        '0599123456',
+      );
+      await tester.tap(find.byKey(const Key('storeGovernorateField')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('رام الله').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<String>).at(2));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('من رام الله نفسها').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeLocationButton')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('storeOwnerNameField')),
+        'محمد أحمد',
+      );
+      await tester.enterText(
+        find.byKey(const Key('storeEmailField')),
+        'shop@gmail.com',
+      );
+      await tester.enterText(
+        find.byKey(const Key('storePasswordField')),
+        'Olive!Branch2026#Store',
+      );
+      await tester.enterText(
+        find.byKey(const Key('storeConfirmPasswordField')),
+        'Olive!Branch2026#Store',
+      );
+    }
+
+    testWidgets(
+      'a complete form is sent with the logo and place, and returns the email',
+      (tester) async {
+        final results = <StoreSignUpResult?>[];
+        final service = await openForm(tester, results: results);
+        await fill(tester);
+        await tester.tap(find.byKey(const Key('storeRegisterSubmit')));
+        await tester.pumpAndSettle();
+
+        expect(service.sent, hasLength(1));
+        final sent = service.sent.single;
+        expect(sent.storeName, 'مطعم الزيتون');
+        expect(sent.sectionId, 'sec1');
+        expect(sent.description, 'مشاوي');
+        expect(sent.phone, '0599123456');
+        expect(sent.governorate, 'رام الله والبيرة');
+        expect(sent.area, 'رام الله والبيرة');
+        expect(sent.lat, 31.9038);
+        expect(sent.lng, 35.2034);
+        expect(sent.ownerName, 'محمد أحمد');
+        expect(sent.email, 'shop@gmail.com');
+        expect(sent.logoName, 'logo.png');
+        expect(sent.logoBytes, _png);
+
+        expect(results, hasLength(1));
+        expect(results.single!.email, 'shop@gmail.com');
+        expect(find.byType(StoreRegisterScreen), findsNothing);
+      },
+    );
+
+    testWidgets('without the logo and the map place nothing is sent', (
+      tester,
+    ) async {
+      final service = await openForm(tester, pickLocation: false);
+      await fill(tester, logo: false);
+      await tester.tap(find.byKey(const Key('storeRegisterSubmit')));
+      await tester.pumpAndSettle();
+      expect(service.sent, isEmpty);
+      expect(find.text('صورة المتجر مطلوبة'), findsOneWidget);
+      expect(find.text('موقع المتجر على الخريطة مطلوب'), findsOneWidget);
+    });
+
+    testWidgets('a refusal from the server is shown and the form stays open', (
+      tester,
+    ) async {
+      final service = await openForm(
+        tester,
+        registerError: const StoreRequestException(
+          'هذا البريد مسجّل بحساب آخر.',
+          code: 'EMAIL_IN_USE',
+        ),
+      );
+      await fill(tester);
+      await tester.tap(find.byKey(const Key('storeRegisterSubmit')));
+      await tester.pumpAndSettle();
+      expect(service.sent, hasLength(1));
+      expect(find.text('هذا البريد مسجّل بحساب آخر.'), findsOneWidget);
+      expect(find.byType(StoreRegisterScreen), findsOneWidget);
+    });
+  });
+
+  test('the map accepts only a place in Palestine', () {
+    expect(isStoreLocationInPalestine(const LatLng(31.9038, 35.2034)), isTrue);
+    expect(isStoreLocationInPalestine(const LatLng(0, 0)), isFalse);
+    expect(isStoreLocationInPalestine(const LatLng(35.2, 31.9)), isFalse);
+  });
+
+  testWidgets("an approved store's home shows its details", (tester) async {
+    final user = UserModel.fromJson({
+      'id': 'u1',
+      'fullName': 'محمد أحمد',
+      'email': 'shop@gmail.com',
+      'role': 'store',
+    });
+    await tester.pumpWidget(
+      _app(
+        StoreHomeScreen(
+          user: user,
+          token: _token('store'),
+          service: _FakeStoreService(
+            profile: const StoreProfile(
+              id: 's1',
+              name: 'مطعم الزيتون',
+              sectionName: 'مطاعم',
+              logoUrl: '',
+              description: 'مشاوي',
+              phone: '0599123456',
+              governorate: 'رام الله والبيرة',
+              area: 'Al-Bireh',
+              lat: 31.9,
+              lng: 35.2,
+              ownerName: 'محمد أحمد',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('مطعم الزيتون'), findsOneWidget);
+    expect(find.text('مطاعم'), findsOneWidget);
+    expect(find.text('تمت الموافقة على متجرك'), findsOneWidget);
+    expect(find.text('0599123456'), findsOneWidget);
+    expect(find.byKey(const Key('storeLogoutButton')), findsOneWidget);
+  });
+
+  testWidgets('the store home offers a retry when its details cannot load', (
+    tester,
+  ) async {
+    final user = UserModel.fromJson({'id': 'u1', 'role': 'store'});
+    await tester.pumpWidget(
+      _app(
+        StoreHomeScreen(
+          user: user,
+          token: _token('store'),
+          service: _FakeStoreService(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('تعذر التحميل'), findsOneWidget);
+  });
+
+  test(
+    'the service reads the sections and the store from the server',
+    () async {
+      final adapter = _JsonAdapter({
+        '/api/stores/sections': {
+          'enabled': true,
+          'sections': [
+            {'id': 'a', 'name': 'مطاعم', 'imageUrl': '/uploads/stores/x.jpg'},
+          ],
+        },
+        '/api/stores/status': {'enabled': true},
+      });
+      final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:1/api'))
+        ..httpClientAdapter = adapter;
+      final service = StoreService(dio: dio);
+      expect(await service.isEnabled(), isTrue);
+      final sections = await service.sections();
+      expect(sections.single.name, 'مطاعم');
+      expect(sections.single.imageUrl, '/uploads/stores/x.jpg');
+    },
+  );
+}
+
+class _JsonAdapter implements HttpClientAdapter {
+  _JsonAdapter(this.routes);
+  final Map<String, Object> routes;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final body = routes[options.uri.path];
+    if (body == null) return ResponseBody.fromString('{}', 404);
+    return ResponseBody.fromString(
+      jsonEncode(body),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}

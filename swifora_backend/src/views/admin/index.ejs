@@ -156,6 +156,14 @@
             </div>
           </div>
           <div class="quick-group">
+            <h3><i class="fas fa-store" aria-hidden="true"></i> المتاجر</h3>
+            <div class="quick-links">
+              <button type="button" class="quick-link" data-goto-page="stores"><i class="fas fa-store" aria-hidden="true"></i><span>المتاجر</span></button>
+              <button type="button" class="quick-link" data-goto-page="store-requests"><i class="fas fa-store-slash" aria-hidden="true"></i><span>طلبات التسجيل</span></button>
+              <button type="button" class="quick-link" data-goto-page="store-sections"><i class="fas fa-layer-group" aria-hidden="true"></i><span>الأقسام</span></button>
+            </div>
+          </div>
+          <div class="quick-group">
             <h3><i class="fas fa-headset" aria-hidden="true"></i> الدعم والتواصل</h3>
             <div class="quick-links">
               <button type="button" class="quick-link" data-goto-page="follow-up"><i class="fas fa-list-check" aria-hidden="true"></i><span>تحتاج متابعة</span></button>
@@ -524,6 +532,58 @@
         <div id="adStatsDaily" class="commissions-table-container" hidden></div>
         <p class="ad-tracking-note">المشاهدة تُحسب عند ظهور الإعلان على شاشة المستخدم، والضغطة عند فتحه. «المستخدمون» هم الأشخاص المختلفون في كل يوم، ونسبة الضغط هي نسبة من ضغطوا من بين من شاهدوا. تُرسل الأرقام من تطبيق الجوال، وتُحسب الأيام بتوقيت فلسطين.</p>
       </div>
+    </div>
+
+    <!-- المتاجر -->
+    <div id="page-stores" class="page-section">
+      <div class="top-header"><h1>المتاجر <small>المتاجر المقبولة، وتشغيل المتاجر أو إيقافها في التطبيق</small></h1></div>
+      <div class="settings-grid">
+        <div class="settings-card">
+          <div class="icon"><i class="fas fa-power-off"></i></div>
+          <h3>المتاجر في التطبيق</h3>
+          <p>عند الإيقاف لا تظهر المتاجر للزبائن، ولا يستطيع أحد تسجيل متجر جديد. المتاجر المقبولة تبقى محفوظة.</p>
+          <form id="storeFeatureForm">
+            <select id="storeFeatureEnabled" aria-label="حالة المتاجر في التطبيق" data-perm-disable="stores.toggle">
+              <option value="false">متوقفة</option>
+              <option value="true">مفعّلة</option>
+            </select>
+            <button type="submit" class="btn-action reset" data-perm-disable="stores.toggle"><i class="fas fa-save"></i> حفظ</button>
+          </form>
+          <p id="storeFeatureMessage" class="settings-message" role="status"></p>
+        </div>
+      </div>
+      <div id="storesList" class="commissions-table-container"><p>جاري تحميل المتاجر...</p></div>
+    </div>
+
+    <!-- طلبات تسجيل المتاجر -->
+    <div id="page-store-requests" class="page-section">
+      <div class="top-header"><h1>طلبات تسجيل المتاجر <small>متاجر سجّلت من التطبيق وتنتظر المراجعة والقبول</small></h1></div>
+      <div id="storeRequestsContent"></div>
+    </div>
+
+    <!-- أقسام المتاجر -->
+    <div id="page-store-sections" class="page-section">
+      <div class="top-header"><h1>أقسام المتاجر <small>الأقسام التي تظهر للزبون في صفحة «تسوّق» (مطاعم، سوبرماركت، مخابز...)</small></h1></div>
+      <div class="add-driver-form" data-perm="stores.sections">
+        <form id="storeSectionForm">
+          <div class="form-grid">
+            <div class="form-group"><label for="storeSectionName">اسم القسم <span class="required-mark">*</span></label><input type="text" id="storeSectionName" maxlength="40" required placeholder="مثال: مطاعم"></div>
+            <div class="form-group"><label for="storeSectionImage">صورة القسم (اختياري)</label><input type="file" id="storeSectionImage" accept="image/jpeg,image/png,image/webp">
+              <small>JPEG أو PNG أو WebP بحد أقصى 3 ميغابايت. يفضّل صورة مربعة.</small></div>
+            <div class="form-group"><label for="storeSectionOrder">الترتيب</label><input type="number" id="storeSectionOrder" min="0" max="9999" step="1" value="0"></div>
+            <div class="form-group"><label for="storeSectionActive">الحالة</label>
+              <select id="storeSectionActive">
+                <option value="true">ظاهر للزبائن</option>
+                <option value="false">مخفي</option>
+              </select>
+            </div>
+            <div id="storeSectionMsg" class="settings-message full-width" role="status"></div>
+            <button type="submit" class="btn-submit-driver"><i class="fas fa-save"></i> حفظ القسم</button>
+            <button type="button" id="storeSectionCancel" class="btn-cancel-ad"><i class="fas fa-times"></i> إلغاء التعديل</button>
+          </div>
+        </form>
+      </div>
+      <div id="storeSectionsList" class="commissions-table-container"><p>جاري تحميل الأقسام...</p></div>
     </div>
 
     <!-- المناطق -->

@@ -24,6 +24,7 @@ import '../widgets/ui/app_password_toggle.dart';
 import 'home_screen.dart';
 import 'login_screen.dart';
 import 'provider_home_screen.dart';
+import 'store_home_screen.dart';
 import '../services/error_text.dart';
 
 class ForceChangePasswordScreen extends StatefulWidget {
@@ -158,7 +159,9 @@ class _ForceChangePasswordScreenState extends State<ForceChangePasswordScreen> {
   }
 
   void _openHome(UserModel user, String token) {
-    final home = user.role == 'provider'
+    final home = user.role == 'store'
+        ? StoreHomeScreen(user: user, token: token)
+        : user.role == 'provider'
         ? BlocProvider(
             create: (_) => ProviderBloc(),
             child: ProviderHomeScreen(user: user, token: token),

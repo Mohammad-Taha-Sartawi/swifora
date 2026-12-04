@@ -307,10 +307,7 @@ class AppLocalization {
       'ar': 'العودة إلى العروض',
       'en': 'Back to offers',
     },
-    'offer_accepted_success': {
-      'ar': 'تم قبول العرض',
-      'en': 'Offer accepted',
-    },
+    'offer_accepted_success': {'ar': 'تم قبول العرض', 'en': 'Offer accepted'},
     'delete_order': {'ar': 'حذف الطلب', 'en': 'Delete order'},
     'delete_order_confirm_title': {
       'ar': 'حذف الطلب؟',
@@ -694,6 +691,141 @@ class AppLocalization {
     'provider': {'ar': 'سائق', 'en': 'Provider'},
     'customer_subtitle': {'ar': 'أحتاج توصيل', 'en': 'Need delivery'},
     'provider_subtitle': {'ar': 'أقدم خدمة التوصيل', 'en': 'Offer delivery'},
+
+    // Stores (تسوّق): sign-in, sign-up and the store's home.
+    'store_entry': {
+      'ar': 'صاحب متجر؟ الدخول كمتجر',
+      'en': 'Own a store? Sign in as a store',
+    },
+    'store_role': {'ar': 'متجر', 'en': 'Store'},
+    'store_role_subtitle': {
+      'ar': 'أستقبل طلبات الزبائن',
+      'en': 'I receive customer orders',
+    },
+    'store_exit': {
+      'ar': 'رجوع إلى الزبون أو السائق',
+      'en': 'Back to customer or driver',
+    },
+    'store_no_account': {
+      'ar': 'ليس لديك متجر مسجل؟ ',
+      'en': 'No store account yet? ',
+    },
+    'store_register': {'ar': 'سجّل متجرك', 'en': 'Register your store'},
+    'store_register_title': {'ar': 'تسجيل متجر', 'en': 'Register a store'},
+    'store_register_intro': {
+      'ar':
+          'املأ بيانات متجرك. تراجع الإدارة الطلب، وبعد الموافقة تدخل بالبريد الإلكتروني وكلمة المرور.',
+      'en':
+          'Fill in your store\'s details. The team reviews the request; once approved, sign in with the email and password.',
+    },
+    'store_register_load_failed': {
+      'ar':
+          'تعذر تحميل أقسام المتاجر والمحافظات. تحقق من الاتصال وحاول مرة أخرى.',
+      'en':
+          'Could not load the store sections and governorates. Check the connection and try again.',
+    },
+    'store_register_unavailable': {
+      'ar': 'تسجيل المتاجر غير متاح حالياً.',
+      'en': 'Store registration is not available right now.',
+    },
+    'store_details': {'ar': 'بيانات المتجر', 'en': 'Store details'},
+    'store_logo': {'ar': 'شعار المتجر أو صورته', 'en': 'Store logo or picture'},
+    'store_logo_add': {
+      'ar': 'أضف شعار المتجر أو صورته',
+      'en': 'Add the store\'s logo or picture',
+    },
+    'store_logo_change': {'ar': 'تغيير الصورة', 'en': 'Change the picture'},
+    'store_logo_required': {
+      'ar': 'صورة المتجر مطلوبة',
+      'en': 'The store picture is required',
+    },
+    'store_logo_too_large': {
+      'ar': 'حجم الصورة أكبر من 3 ميغابايت. اختر صورة أصغر.',
+      'en': 'The picture is larger than 3 MB. Choose a smaller one.',
+    },
+    'store_logo_failed': {
+      'ar': 'تعذر فتح الصورة. اختر صورة أخرى.',
+      'en': 'Could not open the picture. Choose another one.',
+    },
+    'store_name': {'ar': 'اسم المتجر', 'en': 'Store name'},
+    'store_name_short': {
+      'ar': 'اسم المتجر حرفان على الأقل',
+      'en': 'The store name needs at least 2 letters',
+    },
+    'store_section': {'ar': 'قسم المتجر', 'en': 'Store section'},
+    'store_description': {'ar': 'وصف المتجر', 'en': 'Store description'},
+    'store_description_hint': {
+      'ar': 'اختياري: ماذا يبيع متجرك؟',
+      'en': 'Optional: what does your store sell?',
+    },
+    'store_phone': {'ar': 'هاتف المتجر', 'en': 'Store phone'},
+    'store_place': {'ar': 'موقع المتجر', 'en': 'Store location'},
+    'store_location_choose': {
+      'ar': 'حدد موقع المتجر على الخريطة',
+      'en': 'Set the store\'s place on the map',
+    },
+    'store_location_set': {
+      'ar': 'تم تحديد الموقع على الخريطة (اضغط للتعديل)',
+      'en': 'Place set on the map (tap to change)',
+    },
+    'store_location_required': {
+      'ar': 'موقع المتجر على الخريطة مطلوب',
+      'en': 'The store\'s place on the map is required',
+    },
+    'store_location_title': {'ar': 'موقع المتجر', 'en': 'Store location'},
+    'store_location_hint': {
+      'ar':
+          'اضغط على مكان المتجر في الخريطة، أو استخدم موقعك الحالي إذا كنت في المتجر.',
+      'en':
+          'Tap the store\'s place on the map, or use your current location if you are at the store.',
+    },
+    'store_location_mine': {'ar': 'موقعي الحالي', 'en': 'My current location'},
+    'store_location_confirm': {'ar': 'تأكيد الموقع', 'en': 'Confirm location'},
+    'store_location_outside': {
+      'ar': 'الموقع خارج فلسطين. اختر مكان المتجر على الخريطة.',
+      'en':
+          'This place is outside Palestine. Choose the store\'s place on the map.',
+    },
+    'store_location_permission': {
+      'ar': 'اسمح للتطبيق باستخدام الموقع، أو اختر المكان على الخريطة.',
+      'en':
+          'Allow the app to use the location, or choose the place on the map.',
+    },
+    'store_location_failed': {
+      'ar': 'تعذر تحديد موقعك الحالي. اختر المكان على الخريطة.',
+      'en': 'Could not get your current location. Choose the place on the map.',
+    },
+    'store_owner_account': {
+      'ar': 'حساب صاحب المتجر',
+      'en': 'Store owner\'s account',
+    },
+    'store_owner_name': {'ar': 'اسم صاحب المتجر', 'en': 'Store owner\'s name'},
+    'store_form_incomplete': {
+      'ar': 'أكمل الحقول المطلوبة.',
+      'en': 'Complete the required fields.',
+    },
+    'store_register_submit': {
+      'ar': 'إرسال طلب التسجيل',
+      'en': 'Send the registration request',
+    },
+    'store_register_review_note': {
+      'ar': 'يصلك الرد بعد مراجعة الإدارة لطلبك.',
+      'en': 'You will get an answer once the team has reviewed your request.',
+    },
+    'store_request_sent': {
+      'ar': 'تم إرسال طلب تسجيل المتجر. حسابك قيد المراجعة من قبل الإدارة.',
+      'en':
+          'The store registration request was sent. Your account is under review.',
+    },
+    'store_home_title': {'ar': 'متجري', 'en': 'My store'},
+    'store_approved_title': {
+      'ar': 'تمت الموافقة على متجرك',
+      'en': 'Your store is approved',
+    },
+    'store_approved_body': {
+      'ar': 'استقبال طلبات الزبائن سيصل قريباً.',
+      'en': 'Receiving customer orders is coming soon.',
+    },
 
     'service_types': {'ar': 'نوع الخدمة', 'en': 'Service Type'},
     // The driver's own services, shown in the driver's profile.
@@ -1267,8 +1399,10 @@ class AppLocalization {
       'en': 'You still owe {amount}.',
     },
     'payment_code_remaining_by': {
-      'ar': 'المتبقي عليك {amount}، ادفعه قبل {date} حتى لا تُجمَّد الخدمة لديك.',
-      'en': 'You still owe {amount}; pay it before {date} so your service is not frozen.',
+      'ar':
+          'المتبقي عليك {amount}، ادفعه قبل {date} حتى لا تُجمَّد الخدمة لديك.',
+      'en':
+          'You still owe {amount}; pay it before {date} so your service is not frozen.',
     },
     'payment_code_success_unfrozen': {
       'ar': 'تم تأكيد دفع المستحقات وإعادة تفعيل حسابك',

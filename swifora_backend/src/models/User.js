@@ -85,7 +85,7 @@ const userSchema = new mongoose.Schema({
     default: [],
     select: false,
   },
-  role: { type: String, enum: ['customer', 'provider', 'admin'], required: true },
+  role: { type: String, enum: ['customer', 'provider', 'store', 'admin'], required: true },
   area: { type: String, default: '' },
   governorate: { type: String, default: '' },
   governorateLevel: { type: Boolean, default: false },
