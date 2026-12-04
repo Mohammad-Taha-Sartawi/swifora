@@ -279,7 +279,6 @@ router.get('/stats', async (req, res) => {
     const dbTime = t2 - t1;
     const countTime = t3 - t2;
     const totalTime = Date.now() - t0;
-    console.log(`[STATS] userId=${req.userId} area="${qArea}" pending=${pendingOrdersCount} total=${totalTime}ms`);
     if (totalTime > 1000) {
       console.warn(`[SLOW] /stats took ${totalTime}ms (queries: ${dbTime}ms, count: ${countTime}ms)`);
     }
@@ -365,8 +364,6 @@ router.get('/pending-orders', async (req, res) => {
     const orders = await Order.find(areaFilter).sort({ createdAt: -1 })
       .populate('customerId', 'fullName publicId accountVerified')
       .lean();
-
-    console.log(`[PENDING] userId=${req.userId} area="${qArea}" count=${orders.length}`);
 
     // Drivers see how other drivers rated the customer before offering.
     await attachCustomerRatings(orders);

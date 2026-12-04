@@ -151,7 +151,6 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
     // Scope is the driver's choice; customers no longer have a governorate
     // setting, so new orders never carry one.
     const orderGovernorateLevel = false;
-    console.log(`[CREATE] data received — area="${orderArea}" (reqBody="${area}") userArea="${user.area}" governorate="${orderGovernorate}" governorateLevel=${orderGovernorateLevel}`);
 
     let order;
     try {
@@ -176,7 +175,6 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
       }
       throw error;
     }
-    console.log(`[CREATE] saved order=${order._id} status=${order.status}`);
     await recordActivity({
       type: 'order_created',
       at: order.createdAt,
