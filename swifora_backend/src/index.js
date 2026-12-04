@@ -23,7 +23,11 @@ const path = require('path');
 const { Server } = require('socket.io');
 const { autoConfirmDeliveriesAndNotify } = require('./services/deliveryCompletion');
 const { loadAppConfig } = require('./config');
-const { expireStaleOffers, finalizeExpiredOrders } = require('./services/orderLifecycle');
+const {
+  expireStaleOffers,
+  finalizeExpiredOrders,
+  reopenOrdersWithoutLiveOffers,
+} = require('./services/orderLifecycle');
 const { endUnansweredOrdersAndNotify } = require('./services/unansweredOrders');
 const { createAdminSessionMiddleware } = require('./middleware/adminSession');
 const requireAdminSession = require('./middleware/requireAdminSession');
@@ -322,6 +326,7 @@ function startOfferCleanup() {
     try {
       await autoConfirmDeliveriesAndNotify({ io });
       await expireStaleOffers();
+      await reopenOrdersWithoutLiveOffers();
       await endUnansweredOrdersAndNotify({ io });
       await finalizeExpiredOrders();
     } catch (_) {}
