@@ -18,6 +18,7 @@ const { orderSearchFilter } = require('../services/orderSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const { createUserNotification } = require('../services/mobileNotifications');
+const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
 const { notifyOrderCompleted } = require('../services/deliveryCompletion');
 const { executeTransaction } = require('../services/transaction');
 const { orderForAdmin } = require('../services/moneyVisibility');
@@ -305,15 +306,17 @@ router.post('/:id/resend', async (req, res) => {
       return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
     }
 
-    const resent = await lifecycle.resetOrder({
+    const { order: resent, closedOffers } = await lifecycle.resetOrderWithOffers({
       orderId: order._id,
       customerId: order.customerId,
       by: 'admin',
       adminId: adminIdOf(req),
     });
 
+    const io = req.app.get('io');
+    await notifyOffersClosedByResend({ io, order: resent, closedOffers, byStaff: true });
     // Same as a new order: live in open apps, push to closed ones.
-    announceOrderToDrivers(req.app.get('io'), resent).catch(() => {});
+    announceOrderToDrivers(io, resent).catch(() => {});
 
     res.json({ success: true, message: 'تم إعادة إرسال الطلب للسائقين' });
   } catch (err) {

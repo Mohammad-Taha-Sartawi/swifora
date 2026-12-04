@@ -44,7 +44,7 @@ test('resending an order broadcasts it to drivers again', () => {
   assert.match(offers, /router\.post\('\/:orderId\/resend'/);
   // Resending uses the same announcer as a new order (live event + push).
   const announcement = source('src/services/orderAnnouncement.js');
-  assert.match(offers, /announceOrderToDrivers\(req\.app\.get\('io'\), order\)/);
+  assert.match(offers, /await notifyOffersClosedByResend\(\{ io, order, closedOffers \}\);\s*announceOrderToDrivers\(io, order\)/);
   assert.match(announcement, /emit\('new_order'/);
   assert.match(announcement, /governorate:\$\{value\.governorate\}/);
   assert.match(announcement, /sendPushToUsers/);
