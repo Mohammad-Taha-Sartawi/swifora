@@ -111,3 +111,14 @@ test('until a text is saved, the shipped text is used everywhere', () => {
   assert.match(route, /content: doc \? doc\.content \|\| '' : DEFAULT_LEGAL_TEXT\[key\]/);
   assert.match(read('src/public/js/main.js'), /هذا هو النص الحالي في التطبيق/);
 });
+
+test('the shipped texts keep a deleted account 3 months, as the archive does', () => {
+  const { DEFAULT_LEGAL_TEXT } = require('../src/services/legalDefaults');
+  // Deleted accounts stay 3 months in the dashboard archive, then are
+  // removed (owner decision 2026-12-04); the texts said 30 days.
+  assert.ok(DEFAULT_LEGAL_TEXT.privacy.includes('بعد حذف الحساب، نحتفظ ببياناته لمدة 3 أشهر (90 يوماً) يمكن خلالها استعادة الحساب، ثم نحذفها نهائياً'));
+  assert.ok(DEFAULT_LEGAL_TEXT.terms.includes('تُحفظ بيانات الحساب 3 أشهر (90 يوماً) ثم تُحذف نهائياً'));
+  for (const text of [DEFAULT_LEGAL_TEXT.privacy, DEFAULT_LEGAL_TEXT.terms]) {
+    assert.ok(!text.includes('30 يوماً'));
+  }
+});
