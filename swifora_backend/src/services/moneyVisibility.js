@@ -1,0 +1,70 @@
+// "رؤية أرباح المنصة والعمولات والمبالغ" (dashboard.money) is the switch for
+// money in the dashboard: an account without it does not see the platform's
+// commission on orders, nor what a driver owes or paid. The dashboard hides
+// those rows, and the server leaves the amounts out of what it sends, so
+// they are not in the browser at all. The money pages themselves
+// (commissions, statements, invoices, payment codes) have their own
+// permissions (services/adminPermissions.js MONEY_PERMISSIONS).
+const { adminCan } = require('./adminPermissions');
+
+const ORDER_MONEY_FIELDS = Object.freeze(['platformCommission', 'providerEarning', 'commissionWaivedAt']);
+
+const DRIVER_MONEY_FIELDS = Object.freeze([
+  'commissionDue',
+  'commissionAdjustment',
+  'lastCommissionAction',
+  'commissionBilling',
+]);
+
+// The driver card's answer around the driver.
+const DRIVER_ANSWER_MONEY_FIELDS = Object.freeze([
+  'commission',
+  'paidCommission',
+  'netProfit',
+  'last30Profit',
+  'totalCommission',
+]);
+
+function canSeeMoney(adminUser) {
+  return adminCan(adminUser, 'dashboard.money');
+}
+
+function omit(object, fields) {
+  if (!object || typeof object !== 'object') return object;
+  const copy = { ...object };
+  fields.forEach((field) => { delete copy[field]; });
+  return copy;
+}
+
+/** [order] as [adminUser] may see it. */
+function orderForAdmin(adminUser, order) {
+  return canSeeMoney(adminUser) ? order : omit(order, ORDER_MONEY_FIELDS);
+}
+
+/** The driver card's answer ({ driver, commission, ... }) for [adminUser]. */
+function driverAnswerForAdmin(adminUser, answer) {
+  if (canSeeMoney(adminUser)) return answer;
+  const stripped = omit(answer, DRIVER_ANSWER_MONEY_FIELDS);
+  stripped.driver = omit(answer.driver, DRIVER_MONEY_FIELDS);
+  // The driver's orders stay (the orders report lists them), without
+  // amounts; payments and the payment state go.
+  const transactions = answer.driver?.financial?.transactions;
+  stripped.driver.financial = {
+    paymentStatus: '',
+    payments: [],
+    transactions: Array.isArray(transactions)
+      ? transactions.map((transaction) => omit(transaction, ['amount']))
+      : [],
+  };
+  stripped.moneyHidden = true;
+  return stripped;
+}
+
+module.exports = {
+  DRIVER_ANSWER_MONEY_FIELDS,
+  DRIVER_MONEY_FIELDS,
+  ORDER_MONEY_FIELDS,
+  canSeeMoney,
+  driverAnswerForAdmin,
+  orderForAdmin,
+};

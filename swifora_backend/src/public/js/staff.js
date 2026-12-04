@@ -395,39 +395,52 @@
   }
 
   function resultChip(entry) {
-    if (entry.denied) return chip('بدون صلاحية — رُفض', 'danger');
+    if (entry.denied) return chip('غير مخوّل — رُفض', 'danger');
     if (!entry.success) return chip('لم ينجح', 'warning');
+    if (entry.view) return chip('اطّلاع', 'info');
     return chip('تم', 'success');
   }
 
   const shown = (value) => (value === null || value === undefined || value === '' ? '—' : String(value));
 
+  // Each entry as a plain sentence: who, what (the server words it:
+  // "فتح صفحة الطلبات", "حاول: حذف سائق — غير مخوّل"), on whom, what
+  // changed, and from which device. No codes or ids.
   function activityEntry(entry) {
-    const target = entry.target && (entry.target.label || entry.target.id)
-      ? `<p class="activity-target"><i class="fas fa-crosshairs" aria-hidden="true"></i> على: ${escapeHtml(entry.target.label || entry.target.id)}</p>`
+    const target = entry.target
+      ? `<p class="activity-target"><i class="fas fa-crosshairs" aria-hidden="true"></i> على: ${escapeHtml(entry.target)}</p>`
+      : '';
+    const needs = entry.denied
+      ? `<p class="activity-message"><i class="fas fa-lock" aria-hidden="true"></i> ${entry.needs
+        ? `يحتاج صلاحية: ${escapeHtml(entry.needs)}`
+        : 'هذا للمدير فقط'}</p>`
       : '';
     const changes = (entry.changes || []).length
       ? `<ul class="activity-changes">${entry.changes.map((change) => `
-          <li><span class="activity-field">${escapeHtml(change.label || change.field)}</span>
+          <li><span class="activity-field">${escapeHtml(change.label)}</span>
             ${shown(change.from) === '—' ? '' : `<span class="activity-from">${escapeHtml(shown(change.from))}</span>
             <i class="fas fa-arrow-left" aria-label="أصبح"></i>`}
             <span class="activity-to">${escapeHtml(shown(change.to))}</span></li>`).join('')}</ul>`
       : '';
     const details = (entry.details || []).length
-      ? `<dl class="activity-details">${entry.details.map((detail) => `<div><dt>${escapeHtml(detail.label || detail.key)}</dt><dd>${escapeHtml(shown(detail.value))}</dd></div>`).join('')}</dl>`
+      ? `<dl class="activity-details">${entry.details.map((detail) => `<div><dt>${escapeHtml(detail.label)}</dt><dd>${escapeHtml(shown(detail.value))}</dd></div>`).join('')}</dl>`
       : '';
-    const message = entry.message ? `<p class="activity-message">${escapeHtml(entry.message)}</p>` : '';
+    // The server's answer, when it says why (in Arabic); a refusal is
+    // already said above.
+    const message = entry.message && !entry.denied && /[؀-ۿ]/.test(entry.message)
+      ? `<p class="activity-message">${escapeHtml(entry.message)}</p>`
+      : '';
     const result = entry.denied ? 'denied' : entry.success ? 'ok' : 'failed';
     return `
       <article class="activity-entry" data-result="${result}">
         <header class="activity-head">
           <time class="activity-time">${escapeHtml(when(entry.at))}</time>
           <strong class="activity-actor">${escapeHtml(entry.actorName || entry.actorEmail || '—')}${entry.actorIsOwner ? ' <small>(المدير)</small>' : ''}</strong>
-          <span class="activity-action">${escapeHtml(entry.action || '')}</span>
+          <span class="activity-action">${escapeHtml(entry.sentence || entry.action || '')}</span>
           ${resultChip(entry)}
         </header>
-        ${target}${changes}${details}${message}
-        ${entry.ip ? `<p class="activity-ip">IP: <span dir="ltr">${escapeHtml(entry.ip)}</span></p>` : ''}
+        ${target}${needs}${changes}${details}${message}
+        ${entry.device ? `<p class="activity-ip"${entry.ip ? ` title="${escapeHtml(`عنوان الإنترنت: ${entry.ip}`)}"` : ''}><i class="fas fa-desktop" aria-hidden="true"></i> من جهاز: ${escapeHtml(entry.device)}</p>` : ''}
       </article>`;
   }
 

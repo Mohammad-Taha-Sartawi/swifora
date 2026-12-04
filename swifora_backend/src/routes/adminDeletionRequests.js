@@ -13,6 +13,7 @@ const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const User = require('../models/User');
 const Order = require('../models/Order');
 const { splitCommission } = require('../services/commissionLedger');
+const { canSeeMoney } = require('../services/moneyVisibility');
 const {
   permanentlyDeleteAccount,
   AccountDeletionBlockedError,
@@ -23,8 +24,12 @@ rejectInvalidObjectIdParams(router, ['id']);
 
 const { pageRequest, pageInfo } = require('../services/listPage');
 
-/** What the admins need to decide on [request]'s account. */
-async function accountCheck(request) {
+/**
+ * What the admins need to decide on [request]'s account. Without
+ * "رؤية أرباح المنصة" ([moneyVisible] false) only whether the driver still
+ * owes commission, not how much.
+ */
+async function accountCheck(request, moneyVisible = true) {
   const user = await User.findOne({ _id: request.userId, deleted: { $ne: true } }).lean();
   if (!user) return { accountExists: false };
 
@@ -39,7 +44,9 @@ async function accountCheck(request) {
       providerId: user._id,
       status: { $in: ['accepted', 'fulfilling', 'completed'] },
     }).select('platformCommission acceptedAt completedAt createdAt').lean();
-    check.unpaidCommission = splitCommission(orders, user).unpaid;
+    const unpaid = splitCommission(orders, user).unpaid;
+    check.hasUnpaidCommission = unpaid > 0;
+    if (moneyVisible) check.unpaidCommission = unpaid;
   }
   return check;
 }
@@ -68,7 +75,7 @@ router.get('/', async (req, res) => {
       requestedAt: request.requestedAt,
       cancelledAt: request.cancelledAt,
       approvedAt: request.approvedAt,
-      ...(request.status === 'pending' ? await accountCheck(request) : {}),
+      ...(request.status === 'pending' ? await accountCheck(request, canSeeMoney(req.adminUser)) : {}),
     })));
     res.json({ success: true, requests: rows, ...pageInfo(total, paging) });
   } catch (err) {

@@ -73,6 +73,7 @@ const { findAccounts, accountSummary } = require('../services/accountSearch');
 const { billingState, configureBilling } = require('../services/commissionBilling');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
+const { driverAnswerForAdmin } = require('../services/moneyVisibility');
 
 router.put('/:id/availability', async (req, res) => {
   try {
@@ -386,7 +387,8 @@ router.get('/search', async (req, res) => {
       }
     };
 
-    res.json({
+    // Without "رؤية أرباح المنصة" the amounts are left out.
+    res.json(driverAnswerForAdmin(req.adminUser, {
       driver,
       orderCount,
       acceptedOrdersCount,
@@ -396,7 +398,7 @@ router.get('/search', async (req, res) => {
       netProfit,
       last30Profit,
       totalCommission,
-    });
+    }));
   } catch (err) {
     sendInternalServerError(res, err);
   }

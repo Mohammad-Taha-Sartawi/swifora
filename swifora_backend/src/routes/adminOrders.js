@@ -20,6 +20,7 @@ const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const { createUserNotification } = require('../services/mobileNotifications');
 const { notifyOrderCompleted } = require('../services/deliveryCompletion');
 const { executeTransaction } = require('../services/transaction');
+const { orderForAdmin } = require('../services/moneyVisibility');
 
 const router = express.Router();
 
@@ -84,7 +85,7 @@ router.get('/', async (req, res) => {
       Order.countDocuments(filter),
     ]);
 
-    res.json({ orders, ...pageInfo(total, paging) });
+    res.json({ orders: orders.map((order) => orderForAdmin(req.adminUser, order)), ...pageInfo(total, paging) });
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -123,7 +124,7 @@ router.get('/:id', async (req, res) => {
     const deliveryReturns = await returnsOfOrder(order._id);
     // The customer's chat with the order's drivers (kept a year).
     const chat = await orderChat.chatOfOrder(order._id);
-    res.json({ order, offers, rejections, deliveryReturns, chat });
+    res.json({ order: orderForAdmin(req.adminUser, order), offers, rejections, deliveryReturns, chat });
   } catch (err) {
     sendInternalServerError(res, err);
   }

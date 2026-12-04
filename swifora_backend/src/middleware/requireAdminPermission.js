@@ -8,7 +8,7 @@ const {
 } = require('../services/adminPermissions');
 const { logOnFinish, snapshot } = require('../services/staffActivity');
 
-const DENIED_MESSAGE = 'ليس لديك صلاحية لهذا الإجراء.';
+const DENIED_MESSAGE = 'أنت غير مخوّل للقيام بهذا الإجراء.';
 const PASSWORD_CHANGE_MESSAGE = 'يجب تغيير كلمة المرور المؤقتة أولاً.';
 const TWO_FACTOR_MESSAGE = 'يجب تفعيل المصادقة الثنائية أولاً.';
 
@@ -50,8 +50,9 @@ async function requireAdminPermission(req, res, next) {
     }
 
     if (!adminCan(admin, permission)) {
-      // A refused change is worth knowing about.
-      if (changes) logOnFinish(req, res, { matched, permission, before: null, denied: true });
+      // A refused attempt, to change or to open, is worth knowing about
+      // (repeats within a few minutes are logged once).
+      logOnFinish(req, res, { matched, permission, before: null, denied: true });
       return refuse(req, res, 403, DENIED_MESSAGE, 'ADMIN_PERMISSION_DENIED');
     }
 

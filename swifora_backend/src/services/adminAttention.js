@@ -34,7 +34,8 @@ const OPEN_REPORT_STATUSES = Object.freeze(['in-review', 'in-progress']);
 
 /** Staff activity the owner has not reviewed yet (since [seenAt]). */
 function unseenStaffActivityFilter(seenAt) {
-  const filter = { actorIsOwner: { $ne: true } };
+  // Opening a page or a record is in the log, but is not news.
+  const filter = { actorIsOwner: { $ne: true }, view: { $ne: true } };
   if (seenAt) filter.at = { $gt: seenAt };
   return filter;
 }

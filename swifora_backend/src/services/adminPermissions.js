@@ -13,7 +13,7 @@ const PERMISSION_GROUPS = Object.freeze([
     label: 'الرئيسية',
     permissions: [
       ['dashboard.view', 'عرض أعداد الحسابات والطلبات في الرئيسية'],
-      ['dashboard.money', 'عرض العمولات والإيرادات وأفضل سائق في الرئيسية'],
+      ['dashboard.money', 'رؤية أرباح المنصة والعمولات والمبالغ (من دونها تختفي كل المبالغ من اللوحة)'],
     ],
   },
   {
@@ -186,6 +186,10 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/push/subscriptions', 'self', 'تفعيل التنبيهات على جهاز'),
   R('DELETE', '/admin/push/subscriptions', 'self', 'إيقاف التنبيهات على جهاز'),
   R('POST', '/admin/push/test', 'self', 'تجربة التنبيهات'),
+  // What the account opened, and what it tried without the permission
+  // (routes/adminActivity.js logs these itself).
+  R('POST', '/admin/activity/page', 'self', 'فتح صفحة', { quiet: true }),
+  R('POST', '/admin/activity/attempt', 'self', 'محاولة بدون صلاحية', { quiet: true }),
   // The areas page: who is registered in each governorate.
   R('GET', '/admin/areas', 'areas.view', 'عرض المناطق'),
 
@@ -226,10 +230,10 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/broadcast/archive/:target', 'broadcast.view', 'عرض أرشيف الرسائل الجماعية'),
 
   // Support chat.
-  R('GET', '/admin/chat/messages/:type/:id', 'chat.view', 'قراءة محادثة دعم'),
+  R('GET', '/admin/chat/messages/:type/:id', 'chat.view', 'قراءة محادثة دعم', { log: true, view: true, target: ['account', 'id'] }),
   // The support inbox lives under /api/chat/admin (routes/chat.js).
   R('GET', '/api/chat/admin/conversations', 'chat.view', 'عرض محادثات الدعم'),
-  R('GET', '/api/chat/admin/messages/:userId', 'chat.view', 'قراءة محادثة دعم'),
+  R('GET', '/api/chat/admin/messages/:userId', 'chat.view', 'قراءة محادثة دعم', { log: true, view: true, target: ['account', 'userId'] }),
   R('POST', '/api/chat/admin/messages/:userId/read', 'chat.view', 'تعليم محادثة كمقروءة', { quiet: true }),
   R('POST', '/api/chat/admin/reply/:userId', 'chat.send', 'رد في محادثة دعم', { target: ['account', 'userId'] }),
   R('DELETE', '/api/chat/admin/resolve/:userId', 'chat.resolve', 'حل مشكلة ونقل المحادثة إلى الأرشيف', { target: ['account', 'userId'] }),
@@ -283,7 +287,7 @@ const ROUTE_RULES = Object.freeze([
 
   // Orders.
   R('GET', '/admin/orders', 'orders.view', 'عرض الطلبات'),
-  R('GET', '/admin/orders/:id', 'orders.view', 'عرض تفاصيل طلب'),
+  R('GET', '/admin/orders/:id', 'orders.view', 'عرض تفاصيل طلب', { log: true, view: true, target: ['order', 'id'] }),
   R('GET', '/admin/orders/:id/chat-images/:imageId', 'orders.view', 'عرض صورة من محادثة طلب'),
   R('POST', '/admin/orders/:id/cancel', 'orders.cancel', 'إلغاء طلب', { target: ['order', 'id'] }),
   R('POST', '/admin/orders/:id/resend', 'orders.resend', 'إعادة إرسال طلب', { target: ['order', 'id'] }),
@@ -293,7 +297,7 @@ const ROUTE_RULES = Object.freeze([
 
   // Reports.
   R('GET', '/admin/reports/:type', 'reports.view', 'عرض الإبلاغات'),
-  R('GET', '/admin/reports/detail/:id', 'reports.view', 'عرض تفاصيل بلاغ'),
+  R('GET', '/admin/reports/detail/:id', 'reports.view', 'عرض تفاصيل بلاغ', { log: true, view: true, target: ['report', 'id'] }),
   R('POST', '/admin/reports/reply/:id', 'reports.reply', 'رد على بلاغ', { target: ['report', 'id'] }),
   R('PUT', '/admin/reports/:id/status', 'reports.status', 'تغيير حالة بلاغ', { target: ['report', 'id'] }),
   R('DELETE', '/admin/reports/:id', 'reports.delete', 'حذف بلاغ', { target: ['report', 'id'] }),
@@ -358,6 +362,15 @@ function requiredPermission(matched) {
   return typeof permission === 'function' ? permission(matched.params) : permission;
 }
 
+// Everything about money: an account without one of these never sees the
+// amounts behind it (the dashboard hides them, the server leaves them out).
+// Every other page and button stays visible and says "غير مخوّل" when used.
+const MONEY_PERMISSIONS = Object.freeze(ALL_PERMISSIONS.filter((key) => key === 'dashboard.money'
+  || key.startsWith('commissions.')
+  || key.startsWith('statements.')
+  || key === 'invoices.view'
+  || key === 'paymentCodes.generate'));
+
 /** Whether this admin (req.adminUser) holds [permission]. */
 function adminCan(adminUser, permission) {
   if (!adminUser) return false;
@@ -369,6 +382,7 @@ function adminCan(adminUser, permission) {
 
 module.exports = {
   ALL_PERMISSIONS,
+  MONEY_PERMISSIONS,
   PERMISSION_GROUPS,
   PERMISSION_LABELS,
   ROUTE_RULES,
