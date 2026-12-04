@@ -358,3 +358,51 @@ test('only working drivers are woken for their location, not those off duty', as
   assert.equal(await crossGovernorate.refreshStaleDriverLocations(), 2);
   assert.ok(silentPushTokens().includes(await deviceOf(offDuty)));
 });
+
+// Review finding 11 (2026-12-04): the drivers of an order from another
+// governorate are chosen after a 15-second wait in memory. A restart (or a
+// failure) in between left it with no drivers: nobody saw it, and after 30
+// minutes the customer was told nobody offered.
+async function orderNeverSent(customer, minutesAgo) {
+  const at = new Date(Date.now() - minutesAgo * 60 * 1000);
+  return Order.create({
+    customerId: customer.id,
+    type: 'product',
+    description: 'A parcel from Nablus',
+    phone: '0599123456',
+    location: 'Old city',
+    area: '',
+    governorate: NABLUS,
+    customerGovernorate: RAMALLAH,
+    crossGovernorate: true,
+    status: 'pending',
+    createdAt: at,
+    sentToDriversAt: at,
+  });
+}
+
+test('an order from another governorate never sent is sent by the sweep, with its full 30 minutes', async () => {
+  const customer = await account('customer');
+  const target = await awayDriver(IN_NABLUS);
+  const lost = await orderNeverSent(customer, 40);
+  const fresh = await orderNeverSent(customer, 0);
+  assert.deepEqual(ids(await target.as(request(app).get('/api/provider/pending-orders')).expect(200)), []);
+
+  const sent = await crossGovernorate.dispatchLateCrossGovernorateOrders(fakeIo());
+  assert.equal(sent, 1, 'only the one past its first try');
+
+  const order = await Order.findById(lost._id).lean();
+  assert.ok(order.crossGovernorateDispatchedAt);
+  assert.deepEqual(order.targetProviderIds.map(String), [String(target.id)]);
+  assert.ok(order.offersWaitFrom >= order.crossGovernorateDispatchedAt);
+  assert.deepEqual(emitted.filter((e) => e.event === 'new_order').map((e) => e.room), [`user:${target.id}`]);
+  assert.deepEqual(ids(await target.as(request(app).get('/api/provider/pending-orders')).expect(200)), [String(lost._id)]);
+
+  // Made 40 minutes ago, but its drivers only saw it now: not ended.
+  await lifecycle.endUnansweredOrders();
+  assert.equal((await Order.findById(lost._id).lean()).offerSuspendedUntil, null);
+  // The order still in its first try is left to it.
+  assert.equal((await Order.findById(fresh._id).lean()).crossGovernorateDispatchedAt, null);
+  // Sent once only.
+  assert.equal(await crossGovernorate.dispatchLateCrossGovernorateOrders(fakeIo()), 0);
+});

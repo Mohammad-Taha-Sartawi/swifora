@@ -63,7 +63,11 @@ const userRoutes = require('./routes/users');
 const adRoutes = require('./routes/ads');
 const locationRoutes = require('./routes/locations');
 const { seedLocationCatalog } = require('./services/locationCatalog');
-const { startLocationRefreshSchedule, stopLocationRefreshSchedule } = require('./services/crossGovernorate');
+const {
+  dispatchLateCrossGovernorateOrders,
+  startLocationRefreshSchedule,
+  stopLocationRefreshSchedule,
+} = require('./services/crossGovernorate');
 
 const adminAuthRoutes = require('./routes/adminAuth');
 const adminDriverRoutes = require('./routes/adminDrivers');
@@ -329,6 +333,8 @@ function startOfferCleanup() {
   // Each step on its own: one that fails is logged, the others still run.
   const sweep = createOrderSweep([
     ['auto-confirm deliveries', () => autoConfirmDeliveriesAndNotify({ io })],
+    // Before "end unanswered orders": one never sent is not told "no offers".
+    ['send late cross-governorate orders', () => dispatchLateCrossGovernorateOrders(io)],
     ['expire stale offers', () => expireStaleOffers()],
     ['reopen orders without a live offer', () => reopenOrdersWithoutLiveOffers()],
     ['end unanswered orders', () => endUnansweredOrdersAndNotify({ io })],

@@ -225,17 +225,29 @@ const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
  * locations, chooses the drivers in the order's governorate, records them on
  * the order and tells them. Drivers chosen earlier (an order sent again)
  * keep it. Returns how many drivers were chosen now.
+ *
+ * [late]: sent by the sweep after the first try never finished; it does not
+ * wait for locations again, and the drivers get their full 30 minutes for
+ * offers from now.
  */
-async function dispatchCrossGovernorateOrder(io, order) {
+async function dispatchCrossGovernorateOrder(io, order, { late = false } = {}) {
   await requestLocationRefresh(io, order.customerGovernorate);
-  if (refreshWaitMs > 0) await sleep(refreshWaitMs);
+  if (!late && refreshWaitMs > 0) await sleep(refreshWaitMs);
 
-  const targets = await chooseTargets(order);
+  const now = new Date();
+  const targets = await chooseTargets(order, now);
   const updated = await Order.findOneAndUpdate(
-    { _id: order._id, status: { $in: ['pending', 'offered'] } },
+    {
+      _id: order._id,
+      status: { $in: ['pending', 'offered'] },
+      ...(late ? { crossGovernorateDispatchedAt: null } : {}),
+    },
     {
       $addToSet: { targetProviderIds: { $each: targets } },
-      $set: { crossGovernorateDispatchedAt: new Date() },
+      $set: {
+        crossGovernorateDispatchedAt: now,
+        ...(late ? { offersWaitFrom: now } : {}),
+      },
     },
     { new: true },
   ).lean();
@@ -247,8 +259,34 @@ async function dispatchCrossGovernorateOrder(io, order) {
   return targets.length;
 }
 
+// The first try waits 15 seconds in memory: an order still not sent a
+// minute after it was made lost it (the server restarted, or it failed).
+const LATE_DISPATCH_AFTER_MS = 60 * 1000;
+
+/**
+ * Orders from another governorate whose drivers were never chosen: sent
+ * now (from the order sweep), oldest first. Returns how many.
+ */
+async function dispatchLateCrossGovernorateOrders(io, { now = new Date(), limit = 20 } = {}) {
+  const late = await Order.find({
+    crossGovernorate: true,
+    crossGovernorateDispatchedAt: null,
+    status: { $in: ['pending', 'offered'] },
+    createdAt: { $lte: new Date(now.getTime() - LATE_DISPATCH_AFTER_MS) },
+  })
+    .sort({ createdAt: 1 })
+    .limit(limit)
+    .lean();
+  for (const order of late) {
+    await dispatchCrossGovernorateOrder(io, order, { late: true });
+  }
+  return late.length;
+}
+
 module.exports = {
   FRESH_LOCATION_MS,
+  LATE_DISPATCH_AFTER_MS,
+  dispatchLateCrossGovernorateOrders,
   LOCATION_REFRESH_INTERVAL_MS,
   refreshStaleDriverLocations,
   startLocationRefreshSchedule,
