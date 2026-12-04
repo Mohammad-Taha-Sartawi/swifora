@@ -1065,7 +1065,9 @@ router.put('/:id/status', async (req, res) => {
 router.put('/:id/password', async (req, res) => {
   try {
     const driver = await User.findById(req.params.id);
-    if (!driver || driver.role !== 'provider') return res.json({ success: false, message: 'السائق غير موجود' });
+    if (!driver || driver.role !== 'provider' || driver.deleted === true) {
+      return res.json({ success: false, message: 'السائق غير موجود' });
+    }
 
     const password =
       typeof req.body?.password === 'string'
