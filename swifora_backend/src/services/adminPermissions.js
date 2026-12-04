@@ -260,6 +260,7 @@ const ROUTE_RULES = Object.freeze([
 
   // Payment confirmation codes.
   R('GET', '/admin/payment-confirmation/driver', 'paymentCodes.generate', 'البحث عن سائق لتأكيد الدفع'),
+  R('GET', '/admin/payment-confirmation/:id', 'paymentCodes.generate', 'فتح نافذة تأكيد الدفع لسائق', { target: ['driver', 'id'] }),
   R('POST', '/admin/payment-confirmation/:id/code', 'paymentCodes.generate', 'توليد رمز تأكيد دفع', { target: ['driver', 'id'] }),
 
   // Account deletion requests.

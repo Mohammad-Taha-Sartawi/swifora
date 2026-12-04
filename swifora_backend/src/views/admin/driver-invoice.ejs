@@ -27,7 +27,7 @@
   <header class="doc-head invoice-head">
     <div>
       <p class="brand">سويفورا دليفري <span dir="ltr">Swifora Delivery</span></p>
-      <h1>فاتورة مبيعات سائق</h1>
+      <h1>فاتورة مبيعات سائق<% if (invoice.partial) { %> — دفعة جزئية<% } %></h1>
       <p class="muted">كشف أعمال السائق ومبيعاته وعمولة المنصة عن الفترة المدفوعة</p>
     </div>
     <dl class="invoice-meta">
@@ -99,6 +99,9 @@
         <tr><td>عمولة المنصة على الطلبات</td><td class="num"><%= money(invoice.commission) %> شيكل</td></tr>
         <% if (invoice.adjustment) { %>
           <tr><td>تعديل يدوي على المستحقات</td><td class="num"><%= money(invoice.adjustment) %> شيكل</td></tr>
+        <% } %>
+        <% if (invoice.partialPaid) { %>
+          <tr><td>دفعات جزئية سابقة في الفترة</td><td class="num">-<%= money(invoice.partialPaid) %> شيكل</td></tr>
         <% } %>
         <tr><td>صافي ربح السائق</td><td class="num"><%= money(invoice.net) %> شيكل</td></tr>
         <tr class="total-row"><td>إجمالي المستحق للمنصة</td><td class="num"><%= money(invoice.totalDue) %> شيكل</td></tr>

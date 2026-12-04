@@ -196,6 +196,17 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .payment-code-label { font-size: 13px; font-weight: 700; color: var(--text-label); }
 .payment-code-value { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: clamp(28px, 8vw, 40px); font-weight: 800; letter-spacing: 0.18em; color: var(--primary-text); user-select: all; }
 .payment-code-meta { font-size: 13px; color: var(--text-muted); }
+.payment-code-form .payment-kind { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 16px 0 6px; padding: 0; border: none; }
+.payment-code-form .payment-kind legend { width: 100%; margin-bottom: 8px; font-weight: 700; color: var(--text-label); }
+.payment-code-form .checkbox-line { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text-label); cursor: pointer; }
+.payment-code-form .checkbox-line input { width: auto; }
+.payment-code-form .form-group { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.payment-code-form .form-group input { max-width: 180px; }
+.payment-code-form .form-group input[readonly] { background: var(--bg-sunken); }
+.payment-code-form .form-group small { color: var(--text-muted); font-size: 12.5px; line-height: 1.6; }
+.payment-code-form .form-error { min-height: 20px; margin: 10px 0 4px; color: var(--danger-text); font-size: 13px; font-weight: 600; }
+.payment-code-form .payment-code-submit { margin-top: 4px; }
+.payment-code-form [hidden] { display: none; }
 .driver-inline-editor .checkbox-line { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text-label); }
 .driver-inline-editor .checkbox-line input { width: auto; }
 .driver-inline-editor .service-checkboxes { display: flex; flex-wrap: wrap; gap: 14px; padding: 8px 0; }

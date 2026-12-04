@@ -60,6 +60,7 @@ const REASON_LABELS = {
 const PAYMENT_METHOD_LABELS = {
   manual_admin: 'تأكيد من لوحة التحكم',
   driver_code: 'رمز تأكيد الدفع في التطبيق',
+  driver_code_partial: 'دفعة جزئية برمز تأكيد الدفع في التطبيق',
 };
 
 // What each movement is called, from the point of view of the account the

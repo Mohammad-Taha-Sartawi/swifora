@@ -155,6 +155,15 @@ async function offer(driver, orderId, price) {
 const types = async (filter) => (await AccountActivity.find(filter).sort({ at: 1, _id: 1 }).lean())
   .map((entry) => entry.type);
 
+
+// The dashboard's "full payment": the amount is what is due now, filled in
+// from the driver's window.
+async function fullCode(driverId) {
+  const opened = await request(app).get(`/admin/payment-confirmation/${driverId}`);
+  const due = opened.body.driver ? opened.body.driver.commissionDue : 0;
+  return { req: request(app).post(`/admin/payment-confirmation/${driverId}/code`).send({ kind: 'full', amount: due }) };
+}
+
 test('an order\'s whole life is logged for the customer and both drivers', async () => {
   const customer = await account('customer');
   const winner = await account('provider');
@@ -368,7 +377,7 @@ test('a code payment issues the invoice; the driver sees only their own invoices
   const offerId = await offer(driver, orderId, 40);
   await customer.as(request(app).post(`/api/offers/${offerId}/accept`)).expect(200);
 
-  const generated = await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200);
+  const generated = await (await fullCode(driver.id)).req.expect(200);
   const confirmed = await driver.as(request(app).post('/api/provider/commission/confirm-code'))
     .send({ code: generated.body.code }).expect(200);
   assert.equal(confirmed.body.amount, 1);

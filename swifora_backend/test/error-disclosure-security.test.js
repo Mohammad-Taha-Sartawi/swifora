@@ -303,7 +303,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
     [
       'src/routes/adminPaymentConfirmation.js',
       // Find a driver by ID, generate their payment confirmation code.
-      { error: 0, failure: 2 },
+      // +1: open one driver's "confirm payment" window by account id.
+      { error: 0, failure: 3 },
     ],
     [
       'src/routes/adminOrders.js',
@@ -369,11 +370,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
 
   // +1 error: the "تحتاج متابعة" page (adminApi.js).
   // +1 error, +2 failure: a driver's documents (adminDrivers.js).
+  // +1 failure: a driver's "confirm payment" window (adminPaymentConfirmation.js).
   assert.equal(errorTotal, 31);
-  assert.equal(failureTotal, 37);
+  assert.equal(failureTotal, 38);
   assert.equal(
     errorTotal + failureTotal,
-    68,
+    69,
   );
 });
 

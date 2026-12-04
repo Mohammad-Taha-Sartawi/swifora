@@ -35,6 +35,8 @@ const CODE_TTL_MS = DAY_MS;
 const MAX_CODE_FAILURES = 5;
 const CODE_LOCK_MS = 60 * 60 * 1000;
 const REMINDER_INTERVAL_MS = DAY_MS;
+// Days a partial payment may give a frozen (or notified) driver to pay the rest.
+const MAX_PARTIAL_GRACE_DAYS = 30;
 const SWEEP_INTERVAL_MS = 10 * 60 * 1000;
 
 const COMMISSION_ORDER_STATUSES = ['accepted', 'fulfilling', 'completed'];
@@ -229,11 +231,56 @@ function newCode() {
   return String(crypto.randomInt(0, 10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0');
 }
 
+const cents = (value) => Math.round(Number(value) * 100);
+
 /**
- * Generates a payment code for one driver (dashboard). Older codes of the
- * driver stop working. Returns the code itself once; only its hash is kept.
+ * What the staff member asked for: 'full' (the amount must be what is due
+ * now, as the dashboard filled it in) or 'partial' (a typed amount below it,
+ * plus the days a frozen or notified driver gets to pay the rest).
  */
-async function generatePaymentCode(driverId, { adminId = null, now = new Date() } = {}) {
+function paymentRequest({ kind, amount, graceDays }, due, stage) {
+  const bad = (error, status = 400) => ({ ok: false, status, error });
+  if (kind !== 'full' && kind !== 'partial') return bad('اختر نوع الدفعة: سداد كامل أو سداد جزئي.');
+  const raw = typeof amount === 'string' ? amount.trim() : amount;
+  const value = Number(raw);
+  if (raw === '' || raw === null || raw === undefined || !Number.isFinite(value) || value <= 0) {
+    return bad('اكتب المبلغ الذي دفعه السائق.');
+  }
+  if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) {
+    return bad('اكتب المبلغ بالشيكل، حتى منزلتين بعد الفاصلة.');
+  }
+  if (cents(value) > cents(due)) {
+    return bad(`المبلغ أكبر من المستحق على السائق (${due.toFixed(2)} شيكل).`, 409);
+  }
+  if (kind === 'full' && cents(value) !== cents(due)) {
+    return bad(`تغيّر المستحق على السائق وأصبح ${due.toFixed(2)} شيكل. أعد فتح نافذة تأكيد الدفع وتأكد.`, 409);
+  }
+  if (kind === 'partial' && cents(value) === cents(due)) {
+    return bad('المبلغ يساوي كل المستحق: اختر «سداد كامل».');
+  }
+  let days = null;
+  if (kind === 'partial' && (stage === 'grace' || stage === 'frozen')) {
+    days = Number(graceDays);
+    if (!Number.isInteger(days) || days < 1 || days > MAX_PARTIAL_GRACE_DAYS) {
+      return bad(`اكتب عدد أيام السداد المؤقتة، من 1 إلى ${MAX_PARTIAL_GRACE_DAYS}.`);
+    }
+  }
+  return { ok: true, kind, amount: cents(value) / 100, graceDays: days };
+}
+
+/**
+ * Generates a payment code for one driver (dashboard), for the amount the
+ * driver paid: all that is due ('full') or part of it ('partial'). Older
+ * codes of the driver stop working. Returns the code itself once; only its
+ * hash is kept.
+ */
+async function generatePaymentCode(driverId, {
+  adminId = null,
+  now = new Date(),
+  kind = 'full',
+  amount,
+  graceDays,
+} = {}) {
   const driver = await User.findOne({
     _id: driverId,
     role: 'provider',
@@ -243,17 +290,21 @@ async function generatePaymentCode(driverId, { adminId = null, now = new Date() 
     .lean();
   if (!driver) return { ok: false, status: 404, error: 'السائق غير موجود' };
 
-  const amount = await unpaidCommission(driver);
-  if (amount <= 0) {
+  const due = await unpaidCommission(driver);
+  if (due <= 0) {
     return { ok: false, status: 409, error: 'لا توجد مستحقات على هذا السائق حالياً.' };
   }
+  const request = paymentRequest({ kind, amount, graceDays }, due, billingStage(driver));
+  if (!request.ok) return request;
 
   await cancelActiveCodes(driver._id, now);
   const code = newCode();
   const record = await PaymentCode.create({
     driverId: driver._id,
     codeHash: hashCode(driver._id.toString(), code),
-    amount,
+    kind: request.kind,
+    amount: request.amount,
+    graceDays: request.graceDays,
     cutoffAt: now,
     expiresAt: new Date(now.getTime() + CODE_TTL_MS),
     createdBy: mongoose.isValidObjectId(adminId) ? adminId : null,
@@ -265,11 +316,20 @@ async function generatePaymentCode(driverId, { adminId = null, now = new Date() 
     by: 'admin',
     adminId,
     providerId: driver._id,
-    amount,
+    amount: request.amount,
+    reason: request.kind,
     refId: record._id,
-    meta: { expiresAt: record.expiresAt },
+    meta: { expiresAt: record.expiresAt, due, graceDays: request.graceDays },
   });
-  return { ok: true, code, amount, expiresAt: record.expiresAt };
+  return {
+    ok: true,
+    code,
+    kind: request.kind,
+    amount: request.amount,
+    graceDays: request.graceDays,
+    remaining: round2(due - request.amount),
+    expiresAt: record.expiresAt,
+  };
 }
 
 /** The driver's code that can still be used, without the code itself. */
@@ -283,7 +343,13 @@ async function activeCodeSummary(driverId, now = new Date()) {
     .sort({ createdAt: -1 })
     .lean();
   if (!active) return null;
-  return { amount: active.amount, createdAt: active.createdAt, expiresAt: active.expiresAt };
+  return {
+    kind: active.kind || 'full',
+    amount: active.amount,
+    graceDays: active.graceDays ?? null,
+    createdAt: active.createdAt,
+    expiresAt: active.expiresAt,
+  };
 }
 
 /** The driver's latest codes, for the dashboard's record. */
@@ -293,7 +359,9 @@ async function recentCodes(driverId, limit = 5) {
     .limit(limit)
     .lean();
   return rows.map((row) => ({
+    kind: row.kind || 'full',
     amount: row.amount,
+    graceDays: row.graceDays ?? null,
     createdAt: row.createdAt,
     expiresAt: row.expiresAt,
     usedAt: row.usedAt,
@@ -379,6 +447,7 @@ async function confirmPaymentCode({ driverId, code, io = null, now = new Date() 
   if (!claimed) {
     return failure(409, 'CODE_USED', 'تم استخدام رمز التأكيد هذا مسبقاً.');
   }
+  if (claimed.kind === 'partial') return confirmPartialPayment({ driver, claimed, io, now });
 
   // Settle the dues of the code's time. The write only lands while the
   // driver's dues are still what was read, so a payment recorded from the
@@ -544,6 +613,167 @@ async function confirmPaymentCode({ driverId, code, io = null, now = new Date() 
     remaining,
     invoice: invoice ? { id: String(invoice._id), code: invoice.code } : null,
     unfrozen: wasFrozen,
+    billing: billingState(driver, now),
+  };
+}
+
+/**
+ * A partial payment code: what the driver paid comes off what is due (never
+ * more than is due now). A frozen or notified driver gets the code's days to
+ * pay the rest: the freeze is lifted and the notice runs until then; after
+ * it, unpaid, the sweep freezes the driver as usual. The cycle is kept.
+ */
+async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
+  let driver = loaded;
+  let orders;
+  let previous;
+  let paid = 0;
+  let payment = null;
+  let adjustment = 0;
+  for (let attempt = 0; ; attempt += 1) {
+    orders = await commissionOrders(driver._id);
+    previous = snapshot(driver);
+    const due = splitCommission(orders, driver).unpaid;
+    const amount = round2(Math.min(Number(claimed.amount) || 0, due));
+    adjustment = round2((Number(previous.commissionAdjustment) || 0) - amount);
+    const settled = await executeTransaction({
+      startSession: () => mongoose.startSession(),
+      work: async (session) => {
+        if (amount <= 0) return { changed: false, payment: null };
+        const write = await User.updateOne(
+          { _id: driver._id, ...commissionStateFilter(previous) },
+          { $set: { commissionAdjustment: adjustment } },
+          { session },
+        );
+        if (write.matchedCount === 0) return { changed: true };
+        const [created] = await CommissionPayment.create([{
+          driverId: driver._id,
+          amount,
+          method: 'driver_code_partial',
+          note: 'دفعة جزئية برمز تأكيد من التطبيق',
+          paidAt: now,
+        }], { session });
+        return { changed: false, payment: created };
+      },
+    });
+    if (!settled.changed) {
+      payment = settled.payment;
+      paid = payment ? amount : 0;
+      if (payment) driver.commissionAdjustment = adjustment;
+      break;
+    }
+    if (attempt >= 4) throw new Error('commission dues kept changing while confirming a code');
+    driver = await User.findById(driver._id);
+    if (!driver) throw new Error('driver disappeared while confirming a code');
+  }
+
+  const remaining = splitCommission(orders, driver).unpaid;
+  const current = driver.commissionBilling || {};
+  const wasFrozen = Boolean(current.frozenAt);
+  const billingUpdate = {
+    'commissionBilling.codeFailures': 0,
+    'commissionBilling.codeLockedUntil': null,
+  };
+  let payBy = null;
+  let unfrozen = false;
+  if (remaining <= 0) {
+    // Nothing left after all: as a full payment, a new cycle starts.
+    Object.assign(billingUpdate, freshCycleFields(driver, now));
+    unfrozen = wasFrozen;
+  } else if (
+    current.enabled === true
+    && (wasFrozen || current.graceEndsAt)
+    && Number(claimed.graceDays) > 0
+  ) {
+    payBy = addDays(now, Number(claimed.graceDays));
+    billingUpdate['commissionBilling.graceEndsAt'] = payBy;
+    billingUpdate['commissionBilling.frozenAt'] = null;
+    billingUpdate['commissionBilling.lastReminderAt'] = now;
+    unfrozen = wasFrozen;
+  }
+  if (unfrozen && current.availableAtFreeze === true) billingUpdate.isAvailable = true;
+  await User.updateOne({ _id: driver._id }, { $set: billingUpdate });
+  for (const [field, value] of Object.entries(billingUpdate)) driver.set(field, value);
+
+  let actionId = null;
+  let paymentId = null;
+  if (paid > 0) {
+    const action = await recordAction({
+      driverId: driver._id,
+      type: 'payment',
+      at: now,
+      amount: paid,
+      previous,
+      after: {
+        commissionPaid: previous.commissionPaid,
+        commissionPaidAt: previous.commissionPaidAt,
+        commissionResetAt: previous.commissionResetAt,
+        commissionAdjustment: adjustment,
+      },
+      paymentId: payment._id,
+      createdBy: claimed.createdBy,
+    });
+    actionId = action._id;
+    paymentId = payment._id;
+  }
+  await PaymentCode.updateOne({ _id: claimed._id }, { $set: { actionId, paidAmount: paid } });
+
+  const invoice = paid > 0
+    ? await issueDriverInvoice({
+      driverId: driver._id,
+      previous,
+      periodTo: now,
+      paidAmount: paid,
+      remaining,
+      method: 'driver_code_partial',
+      paymentId,
+      actionId,
+      adminId: claimed.createdBy,
+      now,
+      partial: true,
+    })
+    : null;
+  await recordActivity([
+    paid > 0 && {
+      type: 'commission_paid',
+      at: now,
+      by: 'driver',
+      providerId: driver._id,
+      amount: paid,
+      reason: 'driver_code_partial',
+      refId: paymentId,
+      meta: { invoiceId: invoice?._id || null, invoiceCode: invoice?.code || null, remaining, payBy },
+    },
+    unfrozen && {
+      type: 'billing_unfrozen',
+      at: now,
+      by: 'driver',
+      providerId: driver._id,
+      reason: 'driver_code_partial',
+    },
+  ]);
+
+  const rest = remaining > 0
+    ? ` المتبقي عليك ${round2(remaining)} شيكل${payBy ? `، ادفعه قبل ${formatDeadline(payBy)} حتى لا تُجمَّد الخدمة لديك` : ''}.`
+    : '';
+  await createUserNotification({
+    io,
+    userId: driver._id,
+    type: 'commission_confirmed',
+    title: 'تم تأكيد دفعة من المستحقات',
+    body: `تم تأكيد دفع ${round2(paid)} شيكل من عمولة المنصة${unfrozen ? ' وإعادة تفعيل حسابك' : ''}.${rest}`,
+    push: false,
+  }).catch(() => {});
+
+  return {
+    ok: true,
+    status: 200,
+    partial: true,
+    amount: paid,
+    remaining,
+    payBy,
+    invoice: invoice ? { id: String(invoice._id), code: invoice.code } : null,
+    unfrozen,
     billing: billingState(driver, now),
   };
 }
@@ -720,6 +950,7 @@ module.exports = {
   CODE_TTL_MS,
   MAX_CODE_FAILURES,
   CODE_LOCK_MS,
+  MAX_PARTIAL_GRACE_DAYS,
   normalizeCycleDays,
   isCommissionFrozen,
   billingStage,

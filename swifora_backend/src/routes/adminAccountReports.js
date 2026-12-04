@@ -76,7 +76,10 @@ router.get('/invoices/:id', async (req, res) => {
       invoice: invoiceView(await invoiceDetails(invoice), { names: true }),
       time,
       timeFormat: timeFormatOf(req),
-      methodLabel: invoice.method === 'driver_code' ? 'رمز تأكيد الدفع في التطبيق' : 'تأكيد من لوحة التحكم',
+      methodLabel: {
+        driver_code: 'رمز تأكيد الدفع في التطبيق',
+        driver_code_partial: 'دفعة جزئية برمز تأكيد الدفع في التطبيق',
+      }[invoice.method] || 'تأكيد من لوحة التحكم',
     });
   } catch (err) {
     sendInternalServerFailure(res, err);

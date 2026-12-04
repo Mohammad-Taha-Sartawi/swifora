@@ -561,6 +561,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   loadAdStats: 'ads.view',
   showAdDaily: 'ads.view',
   markPaid: 'commissions.pay',
+  openPaymentCodeWindow: 'paymentCodes.generate',
   resetAllCommissions: 'commissions.resetAll',
   resetDriverCommission: 'commissions.reset',
   undoCommissionAction: 'commissions.undo',
@@ -1675,6 +1676,7 @@ const adminActionHandlers = Object.freeze({
   handleResetPassword,
   manageTwoFactor,
   markPaid,
+  openPaymentCodeWindow,
   resetAllCommissions,
   resetDriverCommission,
   openChat,
@@ -2618,6 +2620,7 @@ function renderDriverResultFromDB(data) {
       driver.lastCommissionAction && ['آخر عملية على العمولة', `${commissionActionLabel(driver.lastCommissionAction)} ${commissionUndoButton(driver.lastCommissionAction, driver._id)}`],
     ]),
     actions: [
+      accountActionButton('openPaymentCodeWindow', [id], 'تأكيد الدفع', 'key', 'payment-code'),
       payButton,
       accountActionButton('resetDriverCommission', [id], 'تصفير عداد العمولة', 'rotate-left', 'reset-commissions'),
       accountActionButton('openDriverInvoices', [id], 'الفواتير', 'receipt'),
@@ -2812,10 +2815,10 @@ function renderPaymentDriver(driver) {
       <div class="payment-code-box" role="status">
         <span class="payment-code-label">رمز تأكيد الدفع</span>
         <span class="payment-code-value" dir="ltr">${escapeHtml(generated.code)}</span>
-        <span class="payment-code-meta">يسدّد ${escapeHtml(Number(generated.amount).toFixed(2))} شيكل — صالح حتى ${escapeHtml(formatDisplayDateTime(generated.expiresAt))}</span>
+        <span class="payment-code-meta">${generated.kind === 'partial' ? 'دفعة جزئية' : 'سداد كامل'} ${escapeHtml(Number(generated.amount).toFixed(2))} شيكل — صالح حتى ${escapeHtml(formatDisplayDateTime(generated.expiresAt))}</span>
         <button type="button" class="action-btn change-password" id="paymentCodeCopy"><i class="fas fa-copy"></i> نسخ الرمز</button>
       </div>` : driver.activeCode ? `
-      <div class="row"><span class="label">رمز فعّال</span><span class="value">بقيمة ${escapeHtml(Number(driver.activeCode.amount).toFixed(2))} شيكل، صالح حتى ${escapeHtml(formatDisplayDateTime(driver.activeCode.expiresAt))}. لا يمكن عرضه مرة أخرى؛ ولّد رمزاً جديداً إن لزم.</span></div>` : ''}
+      <div class="row"><span class="label">رمز فعّال</span><span class="value">${driver.activeCode.kind === 'partial' ? 'دفعة جزئية ' : ''}بقيمة ${escapeHtml(Number(driver.activeCode.amount).toFixed(2))} شيكل، صالح حتى ${escapeHtml(formatDisplayDateTime(driver.activeCode.expiresAt))}. لا يمكن عرضه مرة أخرى؛ ولّد رمزاً جديداً إن لزم.</span></div>` : ''}
     <div class="action-buttons">
       ${due > 0
         ? '<button type="button" class="action-btn pay-now" id="paymentCodeGenerate"><i class="fas fa-key"></i> توليد رمز تأكيد الدفع</button>'
@@ -2825,14 +2828,14 @@ function renderPaymentDriver(driver) {
       <div class="commissions-table-container">
         <h3>آخر رموز الدفع لهذا السائق</h3>
         <table class="commissions-table"><thead><tr><th>تاريخ التوليد</th><th>المبلغ</th><th>الحالة</th><th>المبلغ المسدّد</th></tr></thead><tbody>
-          ${codes.map((code) => `<tr><td>${escapeHtml(formatDisplayDateTime(code.createdAt))}</td><td>${escapeHtml(Number(code.amount).toFixed(2))} شيكل</td><td>${paymentCodeStatus(code)}</td><td>${code.usedAt ? `${escapeHtml(Number(code.paidAmount).toFixed(2))} شيكل` : '—'}</td></tr>`).join('')}
+          ${codes.map((code) => `<tr><td>${escapeHtml(formatDisplayDateTime(code.createdAt))}</td><td>${escapeHtml(Number(code.amount).toFixed(2))} شيكل${code.kind === 'partial' ? ' (جزئي)' : ''}</td><td>${paymentCodeStatus(code)}</td><td>${code.usedAt ? `${escapeHtml(Number(code.paidAmount).toFixed(2))} شيكل` : '—'}</td></tr>`).join('')}
         </tbody></table>
       </div>` : ''}
   `;
   container.classList.add('show');
 
   const generate = document.getElementById('paymentCodeGenerate');
-  if (generate) generate.addEventListener('click', () => generatePaymentCode(driver));
+  if (generate) generate.addEventListener('click', () => openPaymentCodeWindow(driver._id));
   const copy = document.getElementById('paymentCodeCopy');
   if (copy && generated) {
     copy.addEventListener('click', async () => {
@@ -2846,28 +2849,188 @@ function renderPaymentDriver(driver) {
   }
 }
 
-async function generatePaymentCode(driver) {
-  if (driver.activeCode) {
-    const ok = await adminConfirm('لدى السائق رمز فعّال. توليد رمز جديد يلغي الرمز السابق. متابعة؟');
-    if (!ok) return;
-  }
+// ------------------------------------------------
+// "تأكيد الدفع" window (driver card and payment page): the code is for the
+// amount the driver paid. Full payment: what is due now, filled in. Partial:
+// a typed amount below it, and, for a frozen or notified driver, the days
+// they get to pay the rest before the freeze comes back.
+// ------------------------------------------------
+const PAYMENT_PARTIAL_MAX_DAYS = 30;
+
+function paymentDaysText(days) {
+  const n = Number(days);
+  if (n === 1) return 'يوم واحد';
+  if (n === 2) return 'يومين';
+  return `${n} ${n <= 10 ? 'أيام' : 'يوماً'}`;
+}
+
+async function openPaymentCodeWindow(driverId) {
+  const modal = document.getElementById('listModal');
+  const content = document.getElementById('listModalContent');
+  document.getElementById('listModalTitle').textContent = 'تأكيد الدفع';
+  document.getElementById('listModalSub').textContent = 'رمز يدخله السائق في التطبيق ليؤكد المبلغ الذي دفعه';
+  content.innerHTML = '<p class="loading">جاري التحميل...</p>';
+  modal.classList.add('show');
   try {
-    const res = await adminFetch(`/admin/payment-confirmation/${encodeURIComponent(driver._id)}/code`, { method: 'POST' });
+    const res = await adminFetch(`/admin/payment-confirmation/${encodeURIComponent(driverId)}`);
     const data = await res.json();
-    if (!res.ok || !data.success) {
-      adminAlert(data.error || 'تعذر توليد الرمز.');
+    if (!res.ok || !data.driver) {
+      content.innerHTML = `<p class="not-found">${escapeHtml(data.error || 'تعذر تحميل بيانات السائق.')}</p>`;
       return;
     }
-    paymentGeneratedCode = {
-      driverId: driver._id,
-      code: data.code,
-      amount: data.amount,
-      expiresAt: data.expiresAt,
-    };
-    await searchPaymentDriver(driver.publicId || driver.email);
+    renderPaymentCodeWindow(data.driver);
   } catch (err) {
-    adminAlert('تعذر توليد الرمز.');
+    content.innerHTML = '<p class="not-found">تعذر تحميل بيانات السائق.</p>';
   }
+}
+
+function renderPaymentCodeWindow(driver) {
+  const content = document.getElementById('listModalContent');
+  const due = Number(driver.commissionDue) || 0;
+  const stage = driver.billing?.stage;
+  const needsDays = stage === 'frozen' || stage === 'grace';
+  const head = `
+    <div class="row"><span class="label">السائق</span><span class="value">${escapeHtml(driver.name)} · ID ${escapeHtml(driver.publicId || '')}</span></div>
+    <div class="row"><span class="label">المستحق الآن</span><span class="value"><strong>${escapeHtml(due.toFixed(2))} شيكل</strong></span></div>
+    <div class="row"><span class="label">استحقاق العمولة</span><span class="value">${billingStatusHtml(driver.billing)}</span></div>`;
+  if (due <= 0) {
+    content.innerHTML = `<div class="payment-code-form">${head}<p class="not-found">لا توجد مستحقات على هذا السائق حالياً.</p></div>`;
+    return;
+  }
+  content.innerHTML = `
+    <form class="payment-code-form" id="paymentCodeForm" novalidate>
+      ${head}
+      ${driver.activeCode ? `<p class="payment-code-hint">لدى السائق رمز فعّال بقيمة ${escapeHtml(Number(driver.activeCode.amount).toFixed(2))} شيكل حتى ${escapeHtml(formatDisplayDateTime(driver.activeCode.expiresAt))}. الرمز الجديد يلغيه.</p>` : ''}
+      <fieldset class="payment-kind">
+        <legend>نوع الدفعة</legend>
+        <label class="checkbox-line"><input type="radio" name="paymentKind" value="full" checked> سداد كامل</label>
+        <label class="checkbox-line"><input type="radio" name="paymentKind" value="partial"> سداد جزئي</label>
+      </fieldset>
+      <div class="form-group">
+        <label for="paymentCodeAmount">المبلغ الذي دفعه السائق (شيكل)</label>
+        <input id="paymentCodeAmount" type="number" inputmode="decimal" min="0.01" step="0.01" dir="ltr" value="${escapeHtml(due.toFixed(2))}" readonly>
+        <small id="paymentCodeAmountHint">السداد الكامل = كل المستحق الآن.</small>
+      </div>
+      ${needsDays ? `
+      <div class="form-group" id="paymentCodeDaysGroup" hidden>
+        <label for="paymentCodeDays">أيام سداد مؤقتة للباقي (1–${PAYMENT_PARTIAL_MAX_DAYS})</label>
+        <input id="paymentCodeDays" type="number" inputmode="numeric" min="1" max="${PAYMENT_PARTIAL_MAX_DAYS}" step="1" dir="ltr">
+        <small>${stage === 'frozen' ? 'يُفك التجميد' : 'تمتد مهلة الدفع'} هذه الأيام من لحظة إدخال الرمز. إن انتهت ولم يدفع الباقي، يُجمَّد كالمعتاد.</small>
+      </div>` : `
+      <p class="payment-code-hint" id="paymentCodeDaysNote" hidden>السائق ليس مجمّداً ولا في مهلة دفع: الباقي يبقى على دورته المعتادة.</p>`}
+      <p class="form-error" id="paymentCodeError" role="alert"></p>
+      <button type="submit" class="action-btn payment-code-submit"><i class="fas fa-key" aria-hidden="true"></i> توليد رمز التأكيد</button>
+      <div id="paymentCodeResult"></div>
+    </form>`;
+
+  const form = document.getElementById('paymentCodeForm');
+  const amount = document.getElementById('paymentCodeAmount');
+  const hint = document.getElementById('paymentCodeAmountHint');
+  const days = document.getElementById('paymentCodeDays');
+  const daysPart = document.getElementById('paymentCodeDaysGroup') || document.getElementById('paymentCodeDaysNote');
+  const error = document.getElementById('paymentCodeError');
+  const kind = () => form.querySelector('input[name="paymentKind"]:checked').value;
+  const clearError = () => { error.textContent = ''; };
+
+  form.querySelectorAll('input[name="paymentKind"]').forEach((radio) => radio.addEventListener('change', () => {
+    clearError();
+    if (kind() === 'full') {
+      amount.value = due.toFixed(2);
+      amount.readOnly = true;
+      hint.textContent = 'السداد الكامل = كل المستحق الآن.';
+      daysPart.hidden = true;
+    } else {
+      amount.value = '';
+      amount.readOnly = false;
+      hint.textContent = `اكتب المبلغ الذي دفعه، أقل من ${due.toFixed(2)} شيكل.`;
+      daysPart.hidden = false;
+      amount.focus();
+    }
+  }));
+  amount.addEventListener('input', clearError);
+  if (days) days.addEventListener('input', clearError);
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const chosen = kind();
+    const value = Number(amount.value);
+    if (!amount.value || !Number.isFinite(value) || value <= 0) {
+      error.textContent = 'اكتب المبلغ الذي دفعه السائق.';
+      return;
+    }
+    if (Math.round(value * 100) > Math.round(due * 100)) {
+      error.textContent = `المبلغ أكبر من المستحق (${due.toFixed(2)} شيكل).`;
+      return;
+    }
+    if (chosen === 'partial' && Math.round(value * 100) === Math.round(due * 100)) {
+      error.textContent = 'المبلغ يساوي كل المستحق: اختر «سداد كامل».';
+      return;
+    }
+    let graceDays = null;
+    if (chosen === 'partial' && days) {
+      graceDays = Number(days.value);
+      if (!Number.isInteger(graceDays) || graceDays < 1 || graceDays > PAYMENT_PARTIAL_MAX_DAYS) {
+        error.textContent = `اكتب عدد أيام السداد المؤقتة، من 1 إلى ${PAYMENT_PARTIAL_MAX_DAYS}.`;
+        return;
+      }
+    }
+    const rest = Math.round((due - value) * 100) / 100;
+    const message = chosen === 'full'
+      ? `سيتم توليد رمز تأكيد سداد كامل بقيمة ${value.toFixed(2)} شيكل للسائق ${driver.name}. متابعة؟`
+      : `سيتم توليد رمز تأكيد دفعة جزئية بقيمة ${value.toFixed(2)} شيكل للسائق ${driver.name}، ويبقى عليه ${rest.toFixed(2)} شيكل${graceDays ? ` يدفعها خلال ${paymentDaysText(graceDays)}` : ''}. متابعة؟`;
+    if (!await adminConfirm(message)) return;
+    try {
+      const res = await adminFetch(`/admin/payment-confirmation/${encodeURIComponent(driver._id)}/code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: chosen, amount: value, graceDays }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        error.textContent = data.error || 'تعذر توليد الرمز.';
+        return;
+      }
+      paymentGeneratedCode = {
+        driverId: driver._id,
+        code: data.code,
+        kind: data.kind,
+        amount: data.amount,
+        expiresAt: data.expiresAt,
+      };
+      showPaymentCodeResult(data);
+      const paymentResult = document.getElementById('paymentDriverResult');
+      if (paymentResult && paymentResult.dataset.driverId === driver._id) {
+        searchPaymentDriver(driver.publicId || driver.email);
+      }
+    } catch (err) {
+      error.textContent = 'تعذر توليد الرمز.';
+    }
+  });
+}
+
+function showPaymentCodeResult(data) {
+  const form = document.getElementById('paymentCodeForm');
+  form.querySelectorAll('input, button[type="submit"]').forEach((element) => { element.disabled = true; });
+  const result = document.getElementById('paymentCodeResult');
+  const what = data.kind === 'partial'
+    ? `دفعة جزئية ${Number(data.amount).toFixed(2)} شيكل، يبقى ${Number(data.remaining).toFixed(2)} شيكل${data.graceDays ? ` خلال ${paymentDaysText(data.graceDays)}` : ''}`
+    : `سداد كامل ${Number(data.amount).toFixed(2)} شيكل`;
+  result.innerHTML = `
+    <div class="payment-code-box" role="status">
+      <span class="payment-code-label">رمز تأكيد الدفع</span>
+      <span class="payment-code-value" dir="ltr">${escapeHtml(data.code)}</span>
+      <span class="payment-code-meta">${escapeHtml(what)} — صالح حتى ${escapeHtml(formatDisplayDateTime(data.expiresAt))}</span>
+      <button type="button" class="action-btn change-password" id="paymentWindowCopy"><i class="fas fa-copy" aria-hidden="true"></i> نسخ الرمز</button>
+    </div>`;
+  const copy = document.getElementById('paymentWindowCopy');
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(data.code);
+      copy.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i> تم النسخ';
+    } catch (_) {
+      adminAlert(`الرمز: ${data.code}`);
+    }
+  });
 }
 
 /** Collection fields of the driver's edit form. */

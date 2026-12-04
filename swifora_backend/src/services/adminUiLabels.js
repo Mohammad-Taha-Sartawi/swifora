@@ -54,6 +54,7 @@ const ACTIONS = Object.freeze({
   loadAdStats: ['فتح إحصائيات إعلان', 'ads.view'],
   showAdDaily: ['فتح إحصائيات إعلان اليومية', 'ads.view'],
   markPaid: ['تسجيل دفع مستحقات سائق', 'commissions.pay'],
+  openPaymentCodeWindow: ['فتح نافذة تأكيد الدفع لسائق', 'paymentCodes.generate'],
   resetAllCommissions: ['تصفير عمولات كل السائقين', 'commissions.resetAll'],
   resetDriverCommission: ['تصفير عمولة سائق', 'commissions.reset'],
   undoCommissionAction: ['التراجع عن دفع أو تصفير', 'commissions.undo'],
