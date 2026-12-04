@@ -595,7 +595,6 @@ io.on('connection', async (socket) => {
     socket.on('disconnect', () => {
       adminPresence.disconnect(socket.userId, socket.id);
     });
-    console.log('Admin socket connected (support room)');
   } else if (socket.userRole === 'provider') {
     // Only the driver's registered area decides which new orders they hear
     // about. An area sent by the client is never trusted: it would let a
@@ -620,9 +619,6 @@ io.on('connection', async (socket) => {
     if (governorate && governorateLevel) {
       socket.join(`governorate:${governorate}`);
     }
-    console.log(`Socket connected: ${socket.userId} (provider) area="${area}" governorate="${governorate}" governorateLevel=${governorateLevel}`);
-  } else {
-    console.log(`Socket connected: ${socket.userId} (${socket.userRole})`);
   }
   socket.join(`user:${socket.userId}`);
   if (socket.userRole === 'customer' || socket.userRole === 'provider') {
