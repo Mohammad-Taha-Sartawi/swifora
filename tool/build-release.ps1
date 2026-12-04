@@ -1,0 +1,55 @@
+# Builds the release APKs with the compile-time settings (server URL,
+# Firebase for notifications, Google sign-in). Without them Flutter still
+# builds, but the app silently has no Google button and no notifications,
+# so this script refuses to build when a setting is missing.
+#
+# The settings file is kept outside the repository, by default next to the
+# project folder: ..\swifora-defines.json (see README, "بناء نسخة الإصدار").
+#
+#   powershell -ExecutionPolicy Bypass -File tool\build-release.ps1
+#   powershell -ExecutionPolicy Bypass -File tool\build-release.ps1 -CheckOnly
+param(
+    [string]$DefinesFile = (Join-Path $PSScriptRoot '..\..\swifora-defines.json'),
+    [switch]$CheckOnly
+)
+
+$ErrorActionPreference = 'Stop'
+$required = @(
+    'SWIFORA_SERVER_URL',
+    'FIREBASE_API_KEY',
+    'FIREBASE_PROJECT_ID',
+    'FIREBASE_MESSAGING_SENDER_ID',
+    'FIREBASE_STORAGE_BUCKET',
+    'FIREBASE_ANDROID_APP_ID',
+    'GOOGLE_SERVER_CLIENT_ID'
+)
+
+if (-not (Test-Path $DefinesFile)) {
+    Write-Error "Settings file not found: $DefinesFile"
+}
+$defines = Get-Content -Raw -Encoding UTF8 $DefinesFile | ConvertFrom-Json
+$missing = @($required | Where-Object {
+    -not $defines.$_ -or -not ([string]$defines.$_).Trim()
+})
+if ($missing.Count -gt 0) {
+    Write-Error ("Missing in ${DefinesFile}: " + ($missing -join ', '))
+}
+if (-not ([string]$defines.SWIFORA_SERVER_URL).StartsWith('https://')) {
+    Write-Error 'SWIFORA_SERVER_URL must start with https://'
+}
+Write-Output "Settings complete: $DefinesFile"
+if ($CheckOnly) { exit 0 }
+
+$root = Resolve-Path (Join-Path $PSScriptRoot '..')
+Push-Location $root
+try {
+    $definesPath = (Resolve-Path $DefinesFile).Path
+    flutter build apk --release --split-per-abi "--dart-define-from-file=$definesPath"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    # flutter regenerates these desktop plugin files; they are not part of
+    # the Android build.
+    git checkout -- linux/flutter macos/Flutter windows/flutter
+    Write-Output "APKs: $root\build\app\outputs\flutter-apk"
+} finally {
+    Pop-Location
+}
