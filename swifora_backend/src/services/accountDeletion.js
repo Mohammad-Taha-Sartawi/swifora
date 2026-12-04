@@ -1,14 +1,15 @@
-// Permanent deletion of a customer or driver account from the dashboard.
+// Deletion of a customer or driver account from the dashboard.
 //
-// The account document and its personal data are removed from the database:
-// push tokens, notifications, support chat, password-recovery requests,
-// pending offers and (for drivers) the uploaded licence/ID files. The email,
-// phone and public ID are therefore free to register again.
+// The account moves to "حسابات محذوفة" (services/deletedAccounts.js): the
+// account document, its support chat and the driver's document files are
+// kept there for three months, then purged. It leaves `users` at once, with
+// its push tokens, notifications, password-recovery requests and pending
+// offers, so the email, phone and public ID are free to register again.
 //
 // Orders, ratings, reports and commission payments are business records and
-// stay; they keep the old account id, which the dashboard shows as a deleted
-// account. An account with an order in progress (accepted or being delivered)
-// is not deleted: that order would lose its customer or driver mid-way.
+// stay; the purge removes the personal details from them. An account with an
+// order in progress (accepted or being delivered) is not deleted: that order
+// would lose its customer or driver mid-way.
 const User = require('../models/User');
 const Order = require('../models/Order');
 const Offer = require('../models/Offer');
@@ -18,7 +19,8 @@ const ChatMessage = require('../models/ChatMessage');
 const PendingProvider = require('../models/PendingProvider');
 const PasswordRecoveryChallenge = require('../models/PasswordRecoveryChallenge');
 const RejectedOrder = require('../models/RejectedOrder');
-const { deleteProviderDocuments } = require('./providerDocumentStorage');
+const DeletedAccount = require('../models/DeletedAccount');
+const { archiveAccount } = require('./deletedAccounts');
 const { reopenIfNoLiveOffer } = require('./orderLifecycle');
 
 const IN_PROGRESS_STATUSES = ['accepted', 'fulfilling'];
@@ -33,11 +35,13 @@ class AccountDeletionBlockedError extends Error {
 }
 
 /**
- * Deletes [user] (a User document of role customer or provider) and its
- * personal data. Throws AccountDeletionBlockedError while an order is in
- * progress. Returns a summary of what was removed.
+ * Deletes [user] (a User document of role customer or provider): archives it
+ * in DeletedAccount, then removes it and its sign-in data. Throws
+ * AccountDeletionBlockedError while an order is in progress. [deletedBy] is
+ * the staff member (req.adminUser), [source] where it was deleted from
+ * (drivers_page, users_page, deletion_request). Returns a summary.
  */
-async function permanentlyDeleteAccount(user, { io = null } = {}) {
+async function deleteAccount(user, { io = null, deletedBy = null, source = 'other' } = {}) {
   if (!user || !['customer', 'provider'].includes(user.role)) {
     throw new Error('Only customer and driver accounts can be deleted here.');
   }
@@ -57,6 +61,24 @@ async function permanentlyDeleteAccount(user, { io = null } = {}) {
     );
   }
 
+  // Kept first: if this fails nothing is deleted.
+  const archive = await archiveAccount(user._id, { deletedBy, source });
+  if (!archive) {
+    throw new Error('Account not found.');
+  }
+
+  try {
+    return await removeAccount(user, { io });
+  } catch (error) {
+    // Still in `users`: drop the copy so a retry does not leave two.
+    if (await User.exists({ _id: user._id })) {
+      await DeletedAccount.deleteOne({ _id: archive._id }).catch(() => {});
+    }
+    throw error;
+  }
+}
+
+async function removeAccount(user, { io }) {
   let cancelledOrders = 0;
   if (user.role === 'customer') {
     // Open requests would otherwise stay visible to drivers forever.
@@ -108,20 +130,14 @@ async function permanentlyDeleteAccount(user, { io = null } = {}) {
     PendingProvider.deleteMany({ email: user.email }),
   ]);
 
-  if (user.role === 'provider') {
-    try {
-      await deleteProviderDocuments(user.providerDocuments || []);
-    } catch (_) {
-      // A missing file must not keep the account in the database.
-    }
-  }
-
+  // Last: until then a failed deletion can simply be tried again.
   await User.deleteOne({ _id: user._id });
 
+  // The document files stay on disk with the archive until it is purged.
   return { cancelledOrders, removedOffers };
 }
 
 module.exports = {
-  permanentlyDeleteAccount,
+  deleteAccount,
   AccountDeletionBlockedError,
 };

@@ -34,6 +34,18 @@ Notes on what is approved: completion chip at the top; one row per document (sma
 Behavior changes requiring separate product/API approval: owner decided 2026-12-04 — staff upload from the dashboard (not the driver app), pictures and PDF, kind from a list plus a description; new permission drivers.documentsManage.
 ```
 
+## Deleted accounts page — approved 2026-12-04
+
+```text
+Date: 2026-12-04
+Screen ID and source path: deleted accounts page (حسابات محذوفة, menu group الدعم والتواصل after طلبات حذف الحسابات), swifora_backend/src/views/admin/index.ejs #deleted-accounts, partials/modals.ejs, src/public/js/main.js, src/public/css/style.css (.dacc-*)
+Dark reference: assets/approved/admin/deleted-accounts-2026-12-04.html (dark switch)
+Day reference: assets/approved/admin/deleted-accounts-2026-12-04.html (day switch)
+Owner decision: APPROVED
+Notes on what is approved: two tabs (customers, drivers) with counts and the usual search box; one row per account (initials, name, id, phone, email, when and how it was deleted and by whom, "purged in N days" chip, التفاصيل / استرجاع / حذف نهائي); empty state; a read-only details window (personal data, documents with view/download, orders, commission at deletion, support chat, ratings and reports, restore and delete-now at the bottom); restore and delete-now confirmations. The money section is left out without dashboard.money; buttons stay visible and are refused on click without permission.
+Behavior changes requiring separate product/API approval: owner decided 2026-12-04 — every account deletion moves the account here for 3 months, then it is purged with nothing left on the server; staff may view, restore (if the email/phone are free) and delete now; the person may sign up again meanwhile; new permissions to view and to restore/delete; after the purge orders, commission payments and driver invoices stay without identity; the app's deletion text says data is kept 3 months.
+```
+
 The approval covers the shell, theme and home page above. Inner pages (tables, forms, dialogs) only took the new tokens; a further layout change to any of them is still a proposal and follows the rules below.
 
 ## Earlier status (kept for history)

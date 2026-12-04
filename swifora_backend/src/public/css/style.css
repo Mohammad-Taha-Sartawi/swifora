@@ -530,6 +530,60 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .ddoc-btn[data-tone="danger"] { background: transparent; border-color: var(--danger-border); color: var(--danger-text); }
 .ddoc-btn[data-tone="danger"] i { color: var(--danger-text); }
 .ddoc-btn:disabled { opacity: 0.6; cursor: wait; }
+/* حسابات محذوفة (approved 2026-12-04) */
+.dacc-page { display: flex; flex-direction: column; gap: 16px; }
+.dacc-tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border-subtle); }
+.dacc-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; background: none; border: none; border-bottom: 3px solid transparent; color: var(--text-muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.dacc-tab[aria-selected="true"] { color: var(--primary-text); border-bottom-color: var(--primary); }
+.dacc-count { font-size: 12px; background: var(--surface-3); border-radius: 999px; padding: 0 8px; color: var(--text-label); }
+.dacc-search { display: flex; gap: 8px; }
+.dacc-search input { flex: 1; min-width: 0; min-height: 44px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; color: var(--text); font: inherit; font-size: 14px; }
+.dacc-list { display: flex; flex-direction: column; gap: 10px; }
+.dacc-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; background: var(--surface-2); border-radius: 14px; padding: 12px 14px; }
+.dacc-ini { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--surface-3); display: grid; place-items: center; color: var(--text-label); font-weight: 700; }
+.dacc-info { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 2px; }
+.dacc-name { font-weight: 700; color: var(--text-strong); font-size: 15px; }
+.dacc-meta { font-size: 12.5px; color: var(--text-muted); overflow-wrap: anywhere; }
+.dacc-meta span + span::before { content: " · "; }
+.dacc-gone { font-size: 12.5px; color: var(--text-label); }
+.dacc-chip { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 10px; border: 1px solid var(--border); color: var(--text-label); }
+.dacc-chip[data-tone="warn"] { color: var(--warning-text); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
+.dacc-chip[data-tone="danger"] { color: var(--danger-text); border-color: var(--danger-border); }
+.dacc-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.dacc-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; }
+.dacc-btn i { color: var(--primary-text); }
+.dacc-btn:hover { background: var(--surface-3); }
+.dacc-btn[data-tone="primary"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.dacc-btn[data-tone="primary"] i { color: var(--on-primary); }
+.dacc-btn[data-tone="primary"]:hover { background: var(--primary-hover); }
+.dacc-btn[data-tone="danger"] { background: transparent; border-color: var(--danger-border); color: var(--danger-text); }
+.dacc-btn[data-tone="danger"] i { color: var(--danger-text); }
+.dacc-btn[data-tone="danger-solid"] { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+.dacc-btn[data-tone="danger-solid"] i { color: var(--on-danger); }
+.dacc-btn:disabled { opacity: 0.6; cursor: wait; }
+.dacc-empty { border: 1px dashed var(--border); border-radius: 14px; padding: 22px; text-align: center; color: var(--text-muted); font-size: 14px; }
+.dacc-more { text-align: center; }
+.dacc-modal { max-width: 860px; display: flex; flex-direction: column; gap: 14px; }
+.dacc-modal h2 { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+#deletedAccountBody { display: flex; flex-direction: column; gap: 14px; }
+.dacc-banner { display: flex; gap: 8px; align-items: center; border-radius: 12px; padding: 10px 14px; font-size: 13.5px; color: var(--warning-text); background: color-mix(in srgb, var(--warning) 12%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent); }
+.dacc-sec { border: 1px solid var(--border-subtle); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.dacc-sec h3 { font-size: 15px; color: var(--text-strong); display: flex; gap: 8px; align-items: center; }
+.dacc-sec h3 i { color: var(--primary-text); }
+.dacc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 18px; }
+.dacc-kv { display: flex; flex-direction: column; font-size: 13px; overflow-wrap: anywhere; }
+.dacc-kv b { color: var(--text-faint); font-weight: 500; font-size: 12px; }
+.dacc-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dacc-table th { color: var(--text-faint); font-weight: 500; text-align: start; padding: 6px 8px; border-bottom: 1px solid var(--border-subtle); }
+.dacc-table td { padding: 7px 8px; border-bottom: 1px solid var(--border-subtle); }
+.dacc-chat { display: flex; flex-direction: column; gap: 6px; }
+.dacc-msg { font-size: 13px; padding: 8px 12px; border-radius: 12px; max-width: 75%; overflow-wrap: anywhere; white-space: pre-wrap; }
+.dacc-msg[data-from="user"] { background: var(--surface-2); align-self: flex-start; }
+.dacc-msg[data-from="admin"] { background: color-mix(in srgb, var(--primary) 16%, transparent); align-self: flex-end; }
+.dacc-msg small { display: block; color: var(--text-faint); font-size: 11px; white-space: normal; }
+.dacc-muted { font-size: 13px; color: var(--text-muted); }
+.dacc-danger-zone { border: 1px solid var(--danger-border); border-radius: 14px; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
+.dacc-danger-zone p { font-size: 13px; color: var(--text-muted); }
 .ddoc-empty { border: 1px dashed var(--border); border-radius: 14px; padding: 22px; text-align: center; color: var(--text-muted); font-size: 14px; }
 .ddoc-upload { margin-top: 16px; border: 1px solid var(--border-subtle); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .ddoc-upload[hidden] { display: none; }

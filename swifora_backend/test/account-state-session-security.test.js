@@ -185,7 +185,7 @@ for (const [label, file, regionEnd, role] of [
   ['provider', 'src/routes/adminDrivers.js', '// Pending Provider Signups', "account.role !== 'provider'"],
 ]) {
   test(
-    `${label} permanent delete removes the account and disconnects sockets`,
+    `${label} delete archives then removes the account and disconnects sockets`,
     () => {
       const route =
         region(
@@ -197,7 +197,7 @@ for (const [label, file, regionEnd, role] of [
       assert.ok(route.includes(role));
       assert.match(
         route,
-        /await permanentlyDeleteAccount\(account, \{ io: req\.app\.get\('io'\) \}\)/,
+        /await deleteAccount\(account, \{\s*io: req\.app\.get\('io'\),\s*deletedBy: req\.adminUser,/,
       );
       // An order in progress blocks the delete with a clear message.
       assert.match(route, /AccountDeletionBlockedError/);

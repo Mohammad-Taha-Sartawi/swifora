@@ -30,7 +30,7 @@ test('the menu groups similar services; every page appears once', () => {
   assert.deepEqual(byId.orders, ['orders', 'commissions', 'payment-confirmation']);
   assert.deepEqual(byId.drivers, ['drivers', 'pending-providers', 'add-driver', 'driver-reports', 'broadcast-drivers']);
   assert.deepEqual(byId.users, ['users', 'user-reports', 'broadcast-users']);
-  assert.deepEqual(byId.support, ['support-chat', 'feedback', 'deletion-requests']);
+  assert.deepEqual(byId.support, ['support-chat', 'feedback', 'deletion-requests', 'deleted-accounts']);
   assert.deepEqual(byId.system, ['ads', 'areas', 'settings']);
 
   const pages = [...html.matchAll(/id="page-([a-z-]+)" class="page-section/g)].map((m) => m[1]);

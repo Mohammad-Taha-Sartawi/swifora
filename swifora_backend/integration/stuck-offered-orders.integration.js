@@ -29,7 +29,7 @@ const Notification = require('../src/models/Notification');
 const RejectedOrder = require('../src/models/RejectedOrder');
 const AccountActivity = require('../src/models/AccountActivity');
 const lifecycle = require('../src/services/orderLifecycle');
-const { permanentlyDeleteAccount } = require('../src/services/accountDeletion');
+const { deleteAccount } = require('../src/services/accountDeletion');
 
 const PASSWORD = 'Cedar!River2026#Strong';
 const AREA = 'Al-Bireh';
@@ -170,7 +170,7 @@ test('deleting the only driver who offered reopens the order', async () => {
   const order = await openOrder(customer);
   await offerOn(driver, order._id);
 
-  await permanentlyDeleteAccount(await User.findById(driver.id));
+  await deleteAccount(await User.findById(driver.id));
 
   assert.equal((await orderState(order._id)).status, 'pending');
 });

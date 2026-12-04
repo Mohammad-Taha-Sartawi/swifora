@@ -76,6 +76,14 @@ const PERMISSION_GROUPS = Object.freeze([
     ],
   },
   {
+    key: 'deletedAccounts',
+    label: 'الحسابات المحذوفة',
+    permissions: [
+      ['deletedAccounts.view', 'عرض الحسابات المحذوفة ووثائقها'],
+      ['deletedAccounts.manage', 'استرجاع حساب محذوف أو حذفه نهائياً'],
+    ],
+  },
+  {
     key: 'commissions',
     label: 'العمولات والمدفوعات',
     permissions: [
@@ -257,6 +265,16 @@ const ROUTE_RULES = Object.freeze([
   // Account deletion requests.
   R('GET', '/admin/deletion-requests', 'deletionRequests.view', 'عرض طلبات حذف الحسابات'),
   R('POST', '/admin/deletion-requests/:id/approve', 'deletionRequests.approve', 'الموافقة على حذف حساب', { target: ['deletionRequest', 'id'] }),
+
+  // Deleted accounts, kept three months (routes/adminDeletedAccounts.js).
+  // Deleting for good names nobody in the log: it is written after the
+  // purge has removed the name everywhere else.
+  R('GET', '/admin/deleted-accounts', 'deletedAccounts.view', 'عرض الحسابات المحذوفة'),
+  R('GET', '/admin/deleted-accounts/:id', 'deletedAccounts.view', 'فتح تفاصيل حساب محذوف', { log: true, view: true, target: ['deletedAccount', 'id'] }),
+  R('GET', '/admin/deleted-accounts/:id/orders', 'deletedAccounts.view', 'عرض طلبات حساب محذوف'),
+  R('GET', '/admin/deleted-accounts/:id/documents/:documentId', 'deletedAccounts.view', 'فتح وثيقة حساب محذوف', { log: true, view: true, target: ['deletedAccount', 'id'] }),
+  R('POST', '/admin/deleted-accounts/:id/restore', 'deletedAccounts.manage', 'استرجاع حساب محذوف', { target: ['deletedAccount', 'id'] }),
+  R('DELETE', '/admin/deleted-accounts/:id', 'deletedAccounts.manage', 'حذف حساب نهائياً'),
 
   // Drivers (same order as routes/adminDrivers.js).
   R('PUT', '/admin/drivers/:id/availability', 'drivers.availability', 'تغيير توفر سائق', { target: ['driver', 'id'] }),

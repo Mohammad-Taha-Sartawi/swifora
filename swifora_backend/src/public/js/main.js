@@ -397,6 +397,7 @@ const pages = {
   'driver-reports': document.getElementById('page-driver-reports'),
   'user-reports': document.getElementById('page-user-reports'),
   'deletion-requests': document.getElementById('page-deletion-requests'),
+  'deleted-accounts': document.getElementById('page-deleted-accounts'),
   feedback: document.getElementById('page-feedback'),
   'support-chat': document.getElementById('page-support-chat'),
   'broadcast-drivers': document.getElementById('page-broadcast-drivers'),
@@ -495,6 +496,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'support-chat': ['chat.view'],
   feedback: ['feedback.view'],
   'deletion-requests': ['deletionRequests.view'],
+  'deleted-accounts': ['deletedAccounts.view'],
   ads: ['ads.view'],
   areas: ['areas.view'],
   staff: ['owner'],
@@ -578,6 +580,11 @@ const ACTION_PERMISSIONS = Object.freeze({
   sendReply: 'reports.reply',
   resolveReport: 'reports.status',
   approveDeletionRequest: 'deletionRequests.approve',
+  openDeletedAccount: 'deletedAccounts.view',
+  loadMoreDeletedAccounts: 'deletedAccounts.view',
+  loadMoreDeletedAccountOrders: 'deletedAccounts.view',
+  restoreDeletedAccount: 'deletedAccounts.manage',
+  purgeDeletedAccount: 'deletedAccounts.manage',
   openFeedbackDetail: 'feedback.view',
   toggleFeedbackImplemented: 'feedback.manage',
   markAllFeedbackRead: 'feedback.manage',
@@ -1341,6 +1348,7 @@ function loadPageData(page) {
     if (page === 'driver-reports') loadDriverReports();
       if (page === 'user-reports') loadUserReports();
       if (page === 'deletion-requests') loadDeletionRequests();
+      if (page === 'deleted-accounts') loadDeletedAccounts();
       if (page === 'feedback') loadFeedback();
       if (page === 'support-chat') initSupportChat();
       if (page === 'areas') loadAreas();
@@ -1690,6 +1698,13 @@ const adminActionHandlers = Object.freeze({
   rejectProvider,
   resolveReport,
   approveDeletionRequest,
+  openDeletedAccount,
+  closeDeletedAccount,
+  showDeletedAccountsTab,
+  loadMoreDeletedAccounts,
+  loadMoreDeletedAccountOrders,
+  restoreDeletedAccount,
+  purgeDeletedAccount,
   openFeedbackDetail,
   closeFeedbackDetail,
   toggleFeedbackImplemented,
@@ -2668,7 +2683,7 @@ function renderDriverResultFromDB(data) {
           ],
         })}
       </div>
-      ${accountDangerZone(accountActionButton('deleteDriver', [id], 'حذف السائق نهائياً', 'trash', 'delete'))}
+      ${accountDangerZone(accountActionButton('deleteDriver', [id], 'حذف السائق', 'trash', 'delete'))}
     </article>
   `;
   container.classList.add('show');
@@ -2988,7 +3003,7 @@ function renderUserResultFromDB(user) {
           ],
         })}
       </div>
-      ${accountDangerZone(accountActionButton('deleteUser', [id], 'حذف الزبون نهائياً', 'trash', 'delete'))}
+      ${accountDangerZone(accountActionButton('deleteUser', [id], 'حذف الزبون', 'trash', 'delete'))}
     </article>
   `;
   container.classList.add('show');
@@ -4376,7 +4391,7 @@ async function approveDeletionRequest(requestId) {
   if (Number(request.openOrders) > 0) {
     warnings.push(`لديه ${request.openOrders} طلب لم يكتمل بعد وسيُلغى.`);
   }
-  const question = `${warnings.length ? `${warnings.join('\n')}\n\n` : ''}سيُحذف حساب ${request.fullName || ''} نهائياً ولا يمكن التراجع. هل تريد المتابعة؟`;
+  const question = `${warnings.length ? `${warnings.join('\n')}\n\n` : ''}سيُحذف حساب ${request.fullName || ''} ويُنقل إلى «حسابات محذوفة»، ويُمسح نهائياً بعد 3 أشهر. هل تريد المتابعة؟`;
   if (!await adminConfirm(question)) return;
   try {
     const res = await adminFetch(`/admin/deletion-requests/${encodeURIComponent(requestId)}/approve`, { method: 'POST' });
@@ -4384,6 +4399,336 @@ async function approveDeletionRequest(requestId) {
     adminAlert(data.message || (data.success ? 'تم حذف الحساب' : 'تعذر حذف الحساب'));
     loadDeletionRequests();
     loadDashboardStats();
+  } catch (err) { adminAlert('حدث خطأ'); }
+}
+
+// ================================================
+// حسابات محذوفة: تُحفظ 3 أشهر ثم تُمسح (routes/adminDeletedAccounts.js)
+// ================================================
+const DELETED_ACCOUNTS_PAGE_SIZE = 20;
+const deletedAccountsState = { role: 'customer', query: '', pages: 1 };
+let deletedAccountsById = new Map();
+// The account whose details window is open: { id, ordersPage, orders }.
+let deletedAccountOpen = null;
+
+const DELETED_ACCOUNT_SOURCES = Object.freeze({
+  drivers_page: 'من صفحة السائقين',
+  users_page: 'من صفحة المستخدمين',
+  deletion_request: 'بطلب من صاحب الحساب',
+});
+
+const DELETED_ACCOUNT_SERVICES = Object.freeze({
+  product: 'توصيل منتجات',
+  people: 'توصيل ركاب',
+  goods: 'نقل بضائع',
+});
+
+function deletedAccountInitials(name) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+  return words.slice(0, 2).map((word) => Array.from(word)[0]).join('') || '؟';
+}
+
+/** "حُذف 20/11/2026 · بطلب من صاحب الحساب · بموافقة: سارة" */
+function deletedAccountHow(account) {
+  const by = account.deletedBy || {};
+  const who = by.isOwner ? 'المالك' : String(by.name || '').trim();
+  const parts = [`حُذف ${formatDisplayDate(account.deletedAt)}`];
+  if (DELETED_ACCOUNT_SOURCES[account.source]) parts.push(DELETED_ACCOUNT_SOURCES[account.source]);
+  if (who) parts.push(account.source === 'deletion_request' ? `بموافقة: ${who}` : `بواسطة: ${who}`);
+  return parts.join(' · ');
+}
+
+function deletedAccountPurgeChip(account) {
+  const days = Math.max(0, Number(account.daysLeft) || 0);
+  const text = days === 0 ? 'يُمسح اليوم' : days === 1 ? 'يُمسح خلال يوم' : `يُمسح بعد ${days} يوماً`;
+  return `<span class="dacc-chip" data-tone="${days <= 7 ? 'danger' : 'warn'}"><i class="fas fa-hourglass-half" aria-hidden="true"></i> ${escapeHtml(text)}</span>`;
+}
+
+function deletedAccountButton(action, id, label, icon, tone = '') {
+  return `<button type="button" class="dacc-btn"${tone ? ` data-tone="${tone}"` : ''} data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(id)}"><i class="fas fa-${icon}" aria-hidden="true"></i> ${label}</button>`;
+}
+
+function deletedAccountRow(account) {
+  const meta = [
+    account.publicId ? escapeHtml(`#${account.publicId}`) : '',
+    account.phone ? `<bdi dir="ltr">${escapeHtml(account.phone)}</bdi>` : '',
+    account.email ? escapeHtml(account.email) : '',
+  ].filter(Boolean).map((part) => `<span>${part}</span>`).join('');
+  return `<div class="dacc-row">
+    <div class="dacc-ini" aria-hidden="true">${escapeHtml(deletedAccountInitials(account.fullName))}</div>
+    <div class="dacc-info">
+      <span class="dacc-name">${escapeHtml(account.fullName || 'بدون اسم')}</span>
+      <span class="dacc-meta">${meta}</span>
+      <span class="dacc-gone">${escapeHtml(deletedAccountHow(account))}</span>
+    </div>
+    ${deletedAccountPurgeChip(account)}
+    <div class="dacc-acts">
+      ${deletedAccountButton('openDeletedAccount', account.id, 'التفاصيل', 'eye')}
+      ${deletedAccountButton('restoreDeletedAccount', account.id, 'استرجاع', 'rotate-left')}
+      ${deletedAccountButton('purgeDeletedAccount', account.id, 'حذف نهائي', 'trash', 'danger')}
+    </div>
+  </div>`;
+}
+
+/**
+ * The list of the tab on screen. [more] adds the next page under it
+ * ("عرض المزيد"); otherwise the pages already shown are loaded again.
+ */
+async function loadDeletedAccounts({ more = false } = {}) {
+  const container = document.getElementById('deletedAccountsContent');
+  if (!container) return;
+  const pages = more ? deletedAccountsState.pages + 1 : deletedAccountsState.pages;
+  const params = new URLSearchParams({
+    role: deletedAccountsState.role,
+    page: '1',
+    pageSize: String(Math.min(100, DELETED_ACCOUNTS_PAGE_SIZE * pages)),
+  });
+  if (deletedAccountsState.query) params.set('q', deletedAccountsState.query);
+  try {
+    const res = await adminFetch(`/admin/deleted-accounts?${params}`);
+    const data = await res.json();
+    if (!res.ok || data.success === false) {
+      container.innerHTML = `<div class="dacc-empty">${escapeHtml(data.message || 'تعذر تحميل الحسابات المحذوفة.')}</div>`;
+      return;
+    }
+    deletedAccountsState.pages = pages;
+    const counts = data.counts || {};
+    ['customer', 'provider'].forEach((role) => {
+      const count = document.getElementById(`deletedAccountsCount-${role}`);
+      if (count) count.textContent = String(Number(counts[role]) || 0);
+    });
+    const accounts = Array.isArray(data.accounts) ? data.accounts : [];
+    deletedAccountsById = new Map(accounts.map((account) => [account.id, account]));
+    if (accounts.length === 0) {
+      container.innerHTML = `<div class="dacc-empty">${deletedAccountsState.query ? 'لا توجد نتائج لهذا البحث.' : 'لا توجد حسابات محذوفة في هذا القسم.'}</div>`;
+      return;
+    }
+    const moreButton = Number(data.total) > accounts.length
+      ? `<div class="dacc-more"><button type="button" class="dacc-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="loadMoreDeletedAccounts" data-admin-arg-count="0"><i class="fas fa-chevron-down" aria-hidden="true"></i> عرض المزيد</button></div>`
+      : '';
+    container.innerHTML = `<div class="dacc-list">${accounts.map(deletedAccountRow).join('')}</div>${moreButton}`;
+  } catch (err) {
+    console.error('Error loading deleted accounts:', err);
+    container.innerHTML = '<div class="dacc-empty">تعذر تحميل الحسابات المحذوفة.</div>';
+  }
+}
+
+function loadMoreDeletedAccounts() {
+  return loadDeletedAccounts({ more: true });
+}
+
+function showDeletedAccountsTab(role) {
+  deletedAccountsState.role = role === 'provider' ? 'provider' : 'customer';
+  deletedAccountsState.pages = 1;
+  ['customer', 'provider'].forEach((each) => {
+    document.getElementById(`deletedAccountsTab-${each}`)
+      ?.setAttribute('aria-selected', String(each === deletedAccountsState.role));
+  });
+  return loadDeletedAccounts();
+}
+
+document.getElementById('deletedAccountsSearchForm')?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  deletedAccountsState.query = (document.getElementById('deletedAccountsSearch')?.value || '').trim();
+  deletedAccountsState.pages = 1;
+  loadDeletedAccounts();
+});
+
+let deletedAccountsSearchTimer = null;
+document.getElementById('deletedAccountsSearch')?.addEventListener('input', (event) => {
+  clearTimeout(deletedAccountsSearchTimer);
+  deletedAccountsSearchTimer = setTimeout(() => {
+    const query = String(event.target.value || '').trim();
+    if (query === deletedAccountsState.query) return;
+    deletedAccountsState.query = query;
+    deletedAccountsState.pages = 1;
+    loadDeletedAccounts();
+  }, 350);
+});
+
+function deletedAccountKv(label, value) {
+  return `<div class="dacc-kv"><b>${escapeHtml(label)}</b><span>${value || '—'}</span></div>`;
+}
+
+function deletedAccountOrderRows(orders) {
+  return orders.map((order) => `<tr><td>${escapeHtml(String(order.id).slice(-8))}</td><td>${escapeHtml(formatDisplayDate(order.createdAt))}</td><td>${escapeHtml(adminOrderStatusLabel(order.status))}</td><td>${Number(order.price) > 0 ? `${escapeHtml(Number(order.price).toLocaleString('en-US'))} ₪` : '—'}</td></tr>`).join('');
+}
+
+function deletedAccountOrdersMore(orders) {
+  return Number(orders.page) < Number(orders.pages)
+    ? `<button type="button" class="dacc-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="loadMoreDeletedAccountOrders" data-admin-arg-count="0"><i class="fas fa-chevron-down" aria-hidden="true"></i> عرض المزيد</button>`
+    : '';
+}
+
+function renderDeletedAccount(account) {
+  const isDriver = account.role === 'provider';
+  const personal = account.personal || {};
+  const phones = (personal.phones || [])
+    .map((phone) => `<bdi dir="ltr">${escapeHtml(phone.number)}</bdi>${phone.primary ? ' (أساسي)' : ''}`)
+    .join('، ');
+  const place = [personal.governorate, personal.area].filter(Boolean).join(' — ');
+  const services = (personal.serviceTypes || []).map((type) => DELETED_ACCOUNT_SERVICES[type] || type).join('، ');
+
+  let html = `<div class="dacc-banner"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> ${escapeHtml(deletedAccountHow(account))}. يُمسح نهائياً يوم ${escapeHtml(formatDisplayDate(account.purgeAt))}.</div>`;
+
+  html += `<section class="dacc-sec"><h3><i class="fas fa-id-card" aria-hidden="true"></i> البيانات الشخصية</h3><div class="dacc-grid">
+    ${deletedAccountKv('الاسم', escapeHtml(personal.fullName))}
+    ${deletedAccountKv('رقم الحساب', personal.publicId ? `#${escapeHtml(personal.publicId)}` : '')}
+    ${deletedAccountKv('الهاتف', phones)}
+    ${deletedAccountKv('الإيميل', escapeHtml(personal.email))}
+    ${deletedAccountKv('المحافظة والمنطقة', escapeHtml(place))}
+    ${deletedAccountKv('تاريخ التسجيل', escapeHtml(formatDisplayDate(personal.createdAt)))}
+    ${isDriver ? deletedAccountKv('نوع الرخصة والخدمات', escapeHtml([personal.licenseType, services].filter(Boolean).join(' — '))) : ''}
+    ${deletedAccountKv('آخر ظهور', escapeHtml(formatDisplayDateTime(personal.lastSeenAt)))}
+  </div></section>`;
+
+  if (isDriver || (account.documents || []).length) {
+    const documents = account.documents || [];
+    html += `<section class="dacc-sec"><h3><i class="fas fa-file-lines" aria-hidden="true"></i> الوثائق (${documents.length})</h3>`;
+    if (documents.length === 0) {
+      html += '<p class="dacc-muted">لا توجد وثائق.</p>';
+    } else {
+      html += '<div class="ddoc-list">';
+      for (const entry of documents) {
+        const isPdf = entry.contentType === 'application/pdf';
+        const url = `/admin/deleted-accounts/${encodeURIComponent(account.id)}/documents/${encodeURIComponent(entry.id)}`;
+        const uploader = String(entry.uploadedByName || '').trim();
+        const meta = [
+          driverDocumentTypeText(entry.contentType),
+          formatProviderDocumentBytes(entry.size),
+          uploader ? formatProviderDocumentDate(entry.uploadedAt) : 'رُفعت عند التسجيل',
+        ].join(' · ');
+        html += '<div class="ddoc-row">'
+          + `<div class="ddoc-thumb" data-type="${isPdf ? 'pdf' : 'image'}"><i class="fas fa-${isPdf ? 'file-pdf' : 'image'}" aria-hidden="true"></i></div>`
+          + `<div class="ddoc-info"><span class="ddoc-kind">${escapeHtml(driverDocumentLabel(entry))}</span><span class="ddoc-meta">${escapeHtml(meta)}</span></div>`
+          + '<div class="ddoc-acts">'
+          + `<a class="ddoc-btn" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"><i class="fas fa-eye" aria-hidden="true"></i> عرض</a>`
+          + `<a class="ddoc-btn" href="${escapeHtml(`${url}?download=1`)}" download><i class="fas fa-download" aria-hidden="true"></i> تنزيل</a>`
+          + '</div></div>';
+      }
+      html += '</div>';
+    }
+    html += '</section>';
+  }
+
+  const orders = account.orders || {};
+  const statusChips = Object.entries(orders.statusCounts || {})
+    .map(([status, count]) => `<span class="dacc-chip">${escapeHtml(adminOrderStatusLabel(status))} ${escapeHtml(String(count))}</span>`)
+    .join(' ');
+  html += `<section class="dacc-sec"><h3><i class="fas fa-box" aria-hidden="true"></i> الطلبات (${escapeHtml(String(Number(orders.total) || 0))})</h3>`;
+  if (!Number(orders.total)) {
+    html += '<p class="dacc-muted">لا توجد طلبات.</p>';
+  } else {
+    html += `<div class="dacc-acts">${statusChips}</div>
+      <table class="dacc-table"><thead><tr><th>الطلب</th><th>التاريخ</th><th>الحالة</th><th>السعر</th></tr></thead><tbody id="deletedAccountOrders">${deletedAccountOrderRows(orders.orders || [])}</tbody></table>
+      <div class="dacc-more" id="deletedAccountOrdersMore">${deletedAccountOrdersMore(orders)}</div>`;
+  }
+  html += '</section>';
+
+  if (account.commission) {
+    const last = account.commission.lastPayment;
+    html += `<section class="dacc-sec"><h3><i class="fas fa-coins" aria-hidden="true"></i> العمولة عند الحذف</h3><div class="dacc-grid">
+      ${deletedAccountKv('المستحق', `${escapeHtml(Number(account.commission.due || 0).toLocaleString('en-US'))} ₪`)}
+      ${deletedAccountKv('آخر دفعة', last ? `${escapeHtml(Number(last.amount || 0).toLocaleString('en-US'))} ₪ — ${escapeHtml(formatDisplayDate(last.paidAt))}` : 'لا توجد دفعات')}
+    </div></section>`;
+  }
+
+  const messages = account.supportMessages || [];
+  html += '<section class="dacc-sec"><h3><i class="fas fa-comments" aria-hidden="true"></i> محادثة الدعم</h3>';
+  html += messages.length
+    ? `<div class="dacc-chat">${messages.map((message) => `<div class="dacc-msg" data-from="${message.sender === 'admin' ? 'admin' : 'user'}">${escapeHtml(message.text)}<small>${message.sender === 'admin' ? 'فريق الدعم · ' : ''}${escapeHtml(formatDisplayDateTime(message.createdAt))}</small></div>`).join('')}</div>`
+    : '<p class="dacc-muted">لا توجد رسائل.</p>';
+  html += '</section>';
+
+  const ratings = account.ratings || {};
+  const reports = account.reports || {};
+  html += `<section class="dacc-sec"><h3><i class="fas fa-star-half-stroke" aria-hidden="true"></i> البلاغات والتقييمات</h3><div class="dacc-grid">
+    ${deletedAccountKv('التقييم', ratings.count ? `${escapeHtml(String(ratings.average))} من 5 (${escapeHtml(String(ratings.count))} تقييم)` : 'لا توجد تقييمات')}
+    ${deletedAccountKv(isDriver ? 'بلاغات عليه' : 'بلاغات على الحساب', reports.count ? `${escapeHtml(String(reports.count))}${reports.open ? ` (${escapeHtml(String(reports.open))} مفتوح)` : ' (مغلقة)'}` : 'لا توجد')}
+  </div></section>`;
+
+  html += `<div class="dacc-danger-zone"><p>الاسترجاع يُرجع الحساب بنفس بياناته ووثائقه. الحذف النهائي لا يمكن التراجع عنه.</p><div class="dacc-acts">
+    ${deletedAccountButton('restoreDeletedAccount', account.id, 'استرجاع الحساب', 'rotate-left', 'primary')}
+    ${deletedAccountButton('purgeDeletedAccount', account.id, 'حذف نهائي الآن', 'trash', 'danger-solid')}
+  </div></div>`;
+
+  document.getElementById('deletedAccountName').textContent = `${account.fullName || 'حساب'} — ${isDriver ? 'سائق محذوف' : 'زبون محذوف'}`;
+  document.getElementById('deletedAccountBody').innerHTML = html;
+}
+
+async function openDeletedAccount(id) {
+  try {
+    const res = await adminFetch(`/admin/deleted-accounts/${encodeURIComponent(id)}`);
+    const data = await res.json();
+    if (!res.ok || data.success === false || !data.account) {
+      adminAlert(data.message || 'تعذر فتح الحساب المحذوف.');
+      if (res.status === 404) loadDeletedAccounts();
+      return;
+    }
+    deletedAccountOpen = {
+      id,
+      ordersPage: Number(data.account.orders?.page) || 1,
+      orders: Array.isArray(data.account.orders?.orders) ? data.account.orders.orders : [],
+    };
+    renderDeletedAccount(data.account);
+    document.getElementById('deletedAccountModal').classList.add('show');
+  } catch (err) { adminAlert('حدث خطأ'); }
+}
+
+async function loadMoreDeletedAccountOrders() {
+  if (!deletedAccountOpen) return;
+  const page = deletedAccountOpen.ordersPage + 1;
+  try {
+    const res = await adminFetch(`/admin/deleted-accounts/${encodeURIComponent(deletedAccountOpen.id)}/orders?page=${page}`);
+    const data = await res.json();
+    if (!res.ok || data.success === false) {
+      adminAlert(data.message || 'تعذر تحميل الطلبات.');
+      return;
+    }
+    deletedAccountOpen.ordersPage = Number(data.page) || page;
+    deletedAccountOpen.orders = [...deletedAccountOpen.orders, ...(data.orders || [])];
+    const rows = document.getElementById('deletedAccountOrders');
+    if (rows) rows.innerHTML = deletedAccountOrderRows(deletedAccountOpen.orders);
+    const more = document.getElementById('deletedAccountOrdersMore');
+    if (more) more.innerHTML = deletedAccountOrdersMore(data);
+  } catch (err) { adminAlert('حدث خطأ'); }
+}
+
+function closeDeletedAccount() {
+  document.getElementById('deletedAccountModal').classList.remove('show');
+  deletedAccountOpen = null;
+}
+document.getElementById('deletedAccountModal')?.addEventListener('click', function (e) { if (e.target === this) closeDeletedAccount(); });
+
+function deletedAccountName(id) {
+  const fromList = deletedAccountsById.get(id)?.fullName;
+  const fromWindow = deletedAccountOpen?.id === id
+    ? document.getElementById('deletedAccountName')?.textContent.split(' — ')[0]
+    : '';
+  return fromList || fromWindow || '';
+}
+
+async function restoreDeletedAccount(id) {
+  const name = deletedAccountName(id);
+  if (!await adminConfirm(`هل تريد استرجاع حساب ${name}؟ يعود الحساب بنفس بياناته ووثائقه، ويدخل بنفس كلمة المرور.`)) return;
+  try {
+    const res = await adminFetch(`/admin/deleted-accounts/${encodeURIComponent(id)}/restore`, { method: 'POST' });
+    const data = await res.json();
+    if (data.success) closeDeletedAccount();
+    adminAlert(data.message || (data.success ? 'تم استرجاع الحساب' : 'تعذر استرجاع الحساب'));
+    loadDeletedAccounts();
+  } catch (err) { adminAlert('حدث خطأ'); }
+}
+
+async function purgeDeletedAccount(id) {
+  const name = deletedAccountName(id);
+  if (!await adminConfirm(`هل تريد حذف حساب ${name} نهائياً الآن؟ تُمسح بياناته ووثائقه ومحادثاته من السيرفر، ولا يمكن التراجع.`)) return;
+  try {
+    const res = await adminFetch(`/admin/deleted-accounts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (data.success) closeDeletedAccount();
+    adminAlert(data.message || (data.success ? 'تم الحذف النهائي' : 'تعذر الحذف'));
+    loadDeletedAccounts();
   } catch (err) { adminAlert('حدث خطأ'); }
 }
 
@@ -4511,7 +4856,7 @@ async function activateDriver(id) {
 }
 
 const PERMANENT_DELETE_WARNING =
-  'سيُحذف الحساب وبياناته الشخصية نهائياً من قاعدة البيانات ولا يمكن التراجع.\n'
+  'سيُحذف الحساب ويُنقل إلى «حسابات محذوفة» لمدة 3 أشهر، يمكن استرجاعه خلالها، ثم يُمسح نهائياً.\n'
   + 'تبقى الطلبات السابقة وسجل العمولات كسجلات مالية.\n\nهل تريد المتابعة؟';
 
 async function deleteDriver(id) {
@@ -7020,6 +7365,7 @@ const LIVE_PAGE_LOADERS = {
   'driver-reports': () => loadDriverReports(),
   'user-reports': () => loadUserReports(),
   'deletion-requests': () => loadDeletionRequests(),
+  'deleted-accounts': () => loadDeletedAccounts(),
   feedback: () => loadFeedback(),
   areas: () => loadAreas(),
   'support-chat': () => loadConversations(),

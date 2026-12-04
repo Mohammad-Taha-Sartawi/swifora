@@ -47,7 +47,7 @@ const {
   findActiveAccountByPublicId,
 } = require('../services/accountRelease');
 const {
-  permanentlyDeleteAccount,
+  deleteAccount,
   AccountDeletionBlockedError,
 } = require('../services/accountDeletion');
 const CommissionPayment = require('../models/CommissionPayment');
@@ -1148,13 +1148,17 @@ router.delete('/:id', async (req, res) => {
       return res.json({ success: false, message: 'السائق غير موجود' });
     }
 
-    // Removes the account and its personal data from the database, so the
-    // same email, phone and ID can be used again (see accountDeletion.js).
-    await permanentlyDeleteAccount(account, { io: req.app.get('io') });
+    // Moves the account to "حسابات محذوفة" for three months; the same
+    // email, phone and ID can be used again (see accountDeletion.js).
+    await deleteAccount(account, {
+      io: req.app.get('io'),
+      deletedBy: req.adminUser,
+      source: 'drivers_page',
+    });
 
     res.json({
       success: true,
-      message: `تم حذف السائق (${account.fullName}) نهائياً من قاعدة البيانات`,
+      message: `تم حذف السائق (${account.fullName}) ونُقل إلى «حسابات محذوفة» لمدة 3 أشهر`,
     });
   } catch (err) {
     if (err instanceof AccountDeletionBlockedError) {
@@ -1534,19 +1538,33 @@ router.post('/documents/:id', (req, res) => {
         },
       };
 
-      // At most MAX_PROVIDER_DOCUMENTS, checked in the same write.
-      const pushed = await User.updateOne(
-        {
-          _id: req.params.id,
-          role: 'provider',
-          deleted: { $ne: true },
-          [`providerDocuments.${MAX_PROVIDER_DOCUMENTS - 1}`]: { $exists: false },
-        },
-        { $push: { providerDocuments: document } },
-      );
+      // At most MAX_PROVIDER_DOCUMENTS, checked in the same write. A failed
+      // write must not leave the file on disk with no record of it.
+      let pushed;
+      try {
+        pushed = await User.updateOne(
+          {
+            _id: req.params.id,
+            role: 'provider',
+            deleted: { $ne: true },
+            [`providerDocuments.${MAX_PROVIDER_DOCUMENTS - 1}`]: { $exists: false },
+          },
+          { $push: { providerDocuments: document } },
+        );
+      } catch (error) {
+        await deleteProviderDocuments([stored]).catch(() => {});
+        throw error;
+      }
 
       if (pushed.modifiedCount !== 1) {
         await deleteProviderDocuments([stored]).catch(() => {});
+        // The driver may have been deleted while the file was uploading.
+        const stillThere = await User.exists({
+          _id: req.params.id,
+          role: 'provider',
+          deleted: { $ne: true },
+        });
+        if (!stillThere) return driverNotFound(res);
         return res.status(409).json({
           success: false,
           code: 'DOCUMENT_LIMIT',

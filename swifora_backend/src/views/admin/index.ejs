@@ -161,6 +161,7 @@
               <button type="button" class="quick-link" data-goto-page="support-chat"><i class="fas fa-comments" aria-hidden="true"></i><span>محادثات الدعم</span></button>
               <button type="button" class="quick-link" data-goto-page="feedback"><i class="fas fa-lightbulb" aria-hidden="true"></i><span>الاقتراحات</span></button>
               <button type="button" class="quick-link" data-goto-page="deletion-requests"><i class="fas fa-user-slash" aria-hidden="true"></i><span>طلبات الحذف</span></button>
+              <button type="button" class="quick-link" data-goto-page="deleted-accounts"><i class="fas fa-box-archive" aria-hidden="true"></i><span>حسابات محذوفة</span></button>
             </div>
           </div>
           <div class="quick-group">
@@ -253,6 +254,22 @@
     <div id="page-deletion-requests" class="page-section">
       <div class="top-header"><h1>طلبات حذف الحسابات <small>طلبات السائقين والزبائن لحذف حساباتهم: راجع المستحقات والطلبات الجارية قبل الموافقة</small></h1></div>
       <div id="deletionRequestsContent"></div>
+    </div>
+
+    <!-- حسابات محذوفة: تُحفظ 3 أشهر ثم تُمسح (routes/adminDeletedAccounts.js) -->
+    <div id="page-deleted-accounts" class="page-section">
+      <div class="top-header"><h1>حسابات محذوفة <small>حسابات محذوفة تُحفظ 3 أشهر من تاريخ الحذف، ثم تُمسح نهائياً من السيرفر تلقائياً</small></h1></div>
+      <div class="dacc-page">
+        <div class="dacc-tabs" role="tablist" aria-label="نوع الحسابات">
+          <button type="button" role="tab" class="dacc-tab" id="deletedAccountsTab-customer" aria-selected="true" data-admin-action="showDeletedAccountsTab" data-admin-arg-count="1" data-admin-arg-1="customer"><i class="fas fa-user" aria-hidden="true"></i> الزبائن <span class="dacc-count" id="deletedAccountsCount-customer">0</span></button>
+          <button type="button" role="tab" class="dacc-tab" id="deletedAccountsTab-provider" aria-selected="false" data-admin-action="showDeletedAccountsTab" data-admin-arg-count="1" data-admin-arg-1="provider"><i class="fas fa-motorcycle" aria-hidden="true"></i> السائقون <span class="dacc-count" id="deletedAccountsCount-provider">0</span></button>
+        </div>
+        <form class="dacc-search" id="deletedAccountsSearchForm" role="search">
+          <input type="search" id="deletedAccountsSearch" placeholder="ابحث بالاسم أو رقم الهاتف أو الإيميل أو رقم الحساب" aria-label="بحث في الحسابات المحذوفة" autocomplete="off" maxlength="100">
+          <button type="submit" class="dacc-btn" data-tone="primary"><i class="fas fa-search" aria-hidden="true"></i> بحث</button>
+        </form>
+        <div id="deletedAccountsContent" aria-live="polite"></div>
+      </div>
     </div>
 
     <!-- الاقتراحات -->
