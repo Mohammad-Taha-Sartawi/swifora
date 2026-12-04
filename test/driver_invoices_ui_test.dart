@@ -2,6 +2,8 @@
 // commission payment) and the invoice itself, reached from the commission
 // card and from "Pay now".
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -9,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/models/driver_invoice.dart';
 import 'package:swifora/screens/commission_payment_screen.dart';
 import 'package:swifora/screens/driver_invoices_screen.dart';
+import 'package:swifora/services/driver_invoice_pdf.dart';
 import 'package:swifora/services/theme_service.dart';
 
 Widget _app(Widget home, {Locale locale = const Locale('ar')}) => MaterialApp(
@@ -37,61 +40,67 @@ Map<String, dynamic> _listJson({String id = 'a1', bool voided = false}) => {
   'voided': voided,
 };
 
-Map<String, dynamic> _detailJson({bool voided = false, bool partial = false}) =>
+Map<String, dynamic> _detailJson({
+  bool voided = false,
+  bool partial = false,
+  bool verified = false,
+}) => {
+  ..._listJson(voided: voided),
+  'number': 7,
+  'driver': {'name': 'سائق', 'publicId': 'D-100'},
+  'driverVerified': verified,
+  'summary': {
+    'received': 9,
+    'offersSent': 6,
+    'accepted': 2,
+    'completed': 1,
+    'rejectedByDriver': 3,
+    'notSelected': 2,
+    'offersExpired': 1,
+    'offersWithdrawn': 1,
+    'offersCancelled': 0,
+    'revoked': 0,
+    'cancelledAfterAcceptance': 0,
+  },
+  'partialBefore': partial ? '2026-11-25T00:00:00.000Z' : null,
+  'orders': [
     {
-      ..._listJson(voided: voided),
-      'number': 7,
-      'driver': {'name': 'سائق', 'publicId': 'D-100'},
-      'summary': {
-        'received': 9,
-        'offersSent': 6,
-        'accepted': 2,
-        'completed': 1,
-        'rejectedByDriver': 3,
-        'notSelected': 2,
-        'offersExpired': 1,
-        'offersWithdrawn': 1,
-        'offersCancelled': 0,
-        'revoked': 0,
-        'cancelledAfterAcceptance': 0,
-      },
-      'partialBefore': partial ? '2026-11-25T00:00:00.000Z' : null,
-      'orders': [
-        {
-          'orderNumber': 'ab12cd34',
-          'type': 'توصيل منتجات',
-          'typeKey': 'product',
-          'description': 'خبز وحليب',
-          'customerName': 'زبون',
-          'acceptedAt': '2026-11-28T09:00:00.000Z',
-          'status': 'مكتمل',
-          'statusKey': 'completed',
-          'price': 100,
-          'commission': 10,
-          'net': 90,
-        },
-        {
-          'orderNumber': 'ef56gh78',
-          'type': 'نقل بضائع',
-          'typeKey': 'goods',
-          'description': '',
-          'customerName': '',
-          'acceptedAt': '2026-11-29T09:00:00.000Z',
-          'status': 'قيد التوصيل',
-          'statusKey': 'fulfilling',
-          'price': 20,
-          'commission': 2,
-          'net': 18,
-        },
-      ],
-      'gross': 120,
-      'commission': 12,
-      'adjustment': 0,
-      'totalDue': 12,
-      'net': 108,
-      'paidAmount': 12,
-      'remaining': 0,
-    };
+      'orderNumber': 'ab12cd34',
+      'type': 'توصيل منتجات',
+      'typeKey': 'product',
+      'description': 'خبز وحليب',
+      // An older server may still send the name: the app ignores it.
+      'customerName': 'سارة محمود',
+      'customerPublicId': '80003',
+      'acceptedAt': '2026-11-28T09:00:00.000Z',
+      'status': 'مكتمل',
+      'statusKey': 'completed',
+      'price': 100,
+      'commission': 10,
+      'net': 90,
+    },
+    {
+      'orderNumber': 'ef56gh78',
+      'type': 'نقل بضائع',
+      'typeKey': 'goods',
+      'description': '',
+      'customerPublicId': '',
+      'acceptedAt': '2026-11-29T09:00:00.000Z',
+      'status': 'قيد التوصيل',
+      'statusKey': 'fulfilling',
+      'price': 20,
+      'commission': 2,
+      'net': 18,
+    },
+  ],
+  'gross': 120,
+  'commission': 12,
+  'adjustment': 0,
+  'totalDue': 12,
+  'net': 108,
+  'paidAmount': 12,
+  'remaining': 0,
+};
 
 void main() {
   group('model', () {
@@ -112,7 +121,13 @@ void main() {
       expect(invoice.orders.first.net, 90);
       expect(invoice.net, 108);
       expect(invoice.driverPublicId, 'D-100');
+      expect(invoice.driverVerified, isFalse);
+      expect(invoice.orders.first.customerPublicId, '80003');
       expect(invoice.partialBefore, isNotNull);
+      expect(
+        DriverInvoice.fromJson(_detailJson(verified: true)).driverVerified,
+        isTrue,
+      );
     });
 
     test('missing fields read as empty, not errors', () {
@@ -250,6 +265,14 @@ void main() {
       expect(find.textContaining('تم انجاز الطلب'), findsOneWidget);
       expect(find.text('الصافي: 90 شيكل'), findsOneWidget);
 
+      // The customer by ID, never by name.
+      expect(find.textContaining('ID الزبون: 80003'), findsOneWidget);
+      expect(find.textContaining('سارة'), findsNothing);
+      // The driver, without the mark: the account is not verified.
+      expect(find.text('سائق'), findsOneWidget);
+      expect(find.text('D-100'), findsOneWidget);
+      expect(find.byKey(const Key('verifiedBadge')), findsNothing);
+
       final totals = find.byKey(const Key('invoiceTotalsSection'));
       expect(
         find.descendant(of: totals, matching: find.text('120 شيكل')),
@@ -312,6 +335,129 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('فاتورة مبيعات'), findsOneWidget);
     });
+  });
+
+  group('verified driver, print and share', () {
+    Widget screen({
+      bool verified = false,
+      DriverInvoicePdfHandler? printPdf,
+      DriverInvoicePdfHandler? sharePdf,
+      Locale locale = const Locale('ar'),
+    }) => _app(
+      DriverInvoiceScreen(
+        invoiceId: 'a1',
+        code: 'INV-000007',
+        loadInvoice: (_) async =>
+            DriverInvoice.fromJson(_detailJson(verified: verified)),
+        printPdf: printPdf,
+        sharePdf: sharePdf,
+      ),
+      locale: locale,
+    );
+
+    testWidgets('a verified driver carries the mark beside the name', (
+      tester,
+    ) async {
+      await tester.pumpWidget(screen(verified: true));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('verifiedBadge')), findsOneWidget);
+      expect(find.byTooltip('حساب موثّق'), findsOneWidget);
+    });
+
+    testWidgets('"طباعة أو حفظ PDF" hands a real PDF to the print dialog', (
+      tester,
+    ) async {
+      final printed = <String, Uint8List>{};
+      await tester.pumpWidget(
+        screen(
+          printPdf: (name, bytes) async => printed[name] = bytes,
+          sharePdf: (_, _) async => fail('not shared'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('طباعة أو حفظ PDF'), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('invoicePrintButton')));
+        for (var i = 0; i < 100 && printed.isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(printed.keys, ['INV-000007.pdf']);
+      expect(ascii.decode(printed.values.single.sublist(0, 5)), '%PDF-');
+    });
+
+    testWidgets('"مشاركة نسخة" hands the PDF to the share sheet', (
+      tester,
+    ) async {
+      final shared = <String>[];
+      await tester.pumpWidget(
+        screen(
+          locale: const Locale('en'),
+          verified: true,
+          sharePdf: (name, bytes) async {
+            expect(ascii.decode(bytes.sublist(0, 5)), '%PDF-');
+            shared.add(name);
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Share a copy'), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('invoiceShareButton')));
+        for (var i = 0; i < 100 && shared.isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(shared, ['INV-000007.pdf']);
+    });
+
+    testWidgets('a failure says so and the buttons work again', (tester) async {
+      var calls = 0;
+      await tester.pumpWidget(
+        screen(
+          printPdf: (_, _) async {
+            calls++;
+            throw Exception('no printer');
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('invoicePrintButton')));
+        for (var i = 0; i < 100 && calls == 0; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+      expect(
+        find.text('تعذّر تجهيز ملف الفاتورة. حاول مرة أخرى.'),
+        findsOneWidget,
+      );
+      final button = tester.widget<ButtonStyleButton>(
+        find.byKey(const Key('invoicePrintButton')),
+      );
+      expect(button.onPressed, isNotNull);
+    });
+  });
+
+  test('the PDF is built in Arabic and English, voided or not', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    for (final rtl in [true, false]) {
+      for (final voided in [false, true]) {
+        final bytes = await buildDriverInvoicePdf(
+          DriverInvoice.fromJson(
+            _detailJson(voided: voided, partial: true, verified: true),
+          ),
+          text: (key, [fallback]) => fallback ?? key,
+          rtl: rtl,
+        );
+        expect(ascii.decode(bytes.sublist(0, 5)), '%PDF-');
+        expect(bytes.length, greaterThan(1000));
+      }
+    }
   });
 
   testWidgets('fits a small phone in both languages', (tester) async {

@@ -50,6 +50,8 @@ dependencies:
   url_launcher: ^6.3.1
   google_sign_in: ^7.2.0
   image_picker: ^1.2.4
+  pdf: ^3.13.1
+  printing: ^5.15.1
 
 dev_dependencies:
   flutter_test:
@@ -80,6 +82,10 @@ flutter:
     # other files in assets/branding (see flutter_launcher_icons.yaml and
     # flutter_native_splash.yaml) and do not need to be bundled.
     - assets/branding/logo_tile.png
+    # The Arabic font of the driver's invoice PDF (SIL OFL 1.1; the license
+    # is shown in the app's licenses, see main.dart).
+    - assets/fonts/NotoNaskhArabic-Regular.ttf
+    - assets/fonts/NotoNaskhArabic-OFL.txt
 
   # To add assets to your application, add an assets section, like this:
   # assets:

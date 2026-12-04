@@ -15,7 +15,7 @@ const lifecycle = require('../services/orderLifecycle');
 const deliveryReturns = require('../services/deliveryReturns');
 const { recordActivity } = require('../services/accountActivity');
 const DriverInvoice = require('../models/DriverInvoice');
-const { invoiceView, invoiceListItem } = require('../services/driverInvoices');
+const { invoiceView, invoiceListItem, invoiceDetails } = require('../services/driverInvoices');
 const { normalizeServiceTypes } = require('../services/providerServiceTypes');
 const { splitCommission } = require('../services/commissionLedger');
 const { reportPeriod, bookedInPeriodFilter } = require('../services/commissionReport');
@@ -127,7 +127,8 @@ router.get('/invoices/:invoiceId', async (req, res) => {
       driverId: req.userId,
     }).lean();
     if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
-    res.json({ invoice: invoiceView(invoice) });
+    // The driver sees each customer by ID only, never by name.
+    res.json({ invoice: invoiceView(await invoiceDetails(invoice)) });
   } catch (err) {
     sendInternalServerError(res, err);
   }

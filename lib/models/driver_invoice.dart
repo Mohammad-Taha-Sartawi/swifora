@@ -76,7 +76,10 @@ class DriverInvoiceOrder {
   final String type;
   final String typeKey;
   final String description;
-  final String customerName;
+
+  /// The customer's ID. The driver's copy never carries the customer's
+  /// name (privacy); the dashboard's copy shows both.
+  final String customerPublicId;
   final DateTime? acceptedAt;
   final String status;
   final String statusKey;
@@ -89,7 +92,7 @@ class DriverInvoiceOrder {
     this.type = '',
     this.typeKey = '',
     this.description = '',
-    this.customerName = '',
+    this.customerPublicId = '',
     this.acceptedAt,
     this.status = '',
     this.statusKey = '',
@@ -104,7 +107,7 @@ class DriverInvoiceOrder {
       type: json['type']?.toString() ?? '',
       typeKey: json['typeKey']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
-      customerName: json['customerName']?.toString() ?? '',
+      customerPublicId: json['customerPublicId']?.toString() ?? '',
       acceptedAt: _date(json['acceptedAt']),
       status: json['status']?.toString() ?? '',
       statusKey: json['statusKey']?.toString() ?? '',
@@ -125,6 +128,9 @@ class DriverInvoice {
   final String method;
   final String driverName;
   final String driverPublicId;
+
+  /// The driver's account is verified: the invoice shows the mark.
+  final bool driverVerified;
   final Map<String, int> summary;
 
   /// Part of the period is before the detailed log started: some counts
@@ -149,6 +155,7 @@ class DriverInvoice {
     this.method = '',
     this.driverName = '',
     this.driverPublicId = '',
+    this.driverVerified = false,
     this.summary = const {},
     this.partialBefore,
     this.orders = const [],
@@ -179,6 +186,7 @@ class DriverInvoice {
       method: json['method']?.toString() ?? '',
       driverName: driver['name']?.toString() ?? '',
       driverPublicId: driver['publicId']?.toString() ?? '',
+      driverVerified: json['driverVerified'] == true,
       summary: {
         for (final key in driverInvoiceSummaryKeys) key: _count(summary[key]),
       },

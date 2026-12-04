@@ -323,6 +323,7 @@ test('a dashboard payment issues a numbered invoice; undoing the payment voids i
   assert.equal(invoice.summary.rejectedByDriver, 1);
   assert.equal(invoice.driver.publicId, driver.publicId);
   assert.equal(invoice.orders[0].customerName.startsWith('customer'), true);
+  assert.equal(invoice.orders[0].customerPublicId, customer.publicId);
 
   // The other driver lost both: their statement shows it.
   const otherUser = await User.findById(other.id).lean();
@@ -337,6 +338,11 @@ test('a dashboard payment issues a numbered invoice; undoing the payment voids i
   assert.match(page.text, /INV-000001/);
   assert.match(page.text, /فاتورة مبيعات سائق/);
   assert.match(page.text, /55\.00/);
+  // The dashboard's copy shows the customer's name and ID.
+  assert.ok(page.text.includes(invoice.orders[0].customerName));
+  assert.ok(page.text.includes(`ID <span dir="ltr">${customer.publicId}</span>`));
+  // The driver's account is not verified: no "موثّق" mark.
+  assert.doesNotMatch(page.text, /verified-mark/);
   const list = await request(app).get('/admin/account-reports/invoices').query({ driverId: String(driver.id) }).expect(200);
   assert.equal(list.body.invoices.length, 1);
   assert.equal(list.body.invoices[0].ordersCount, 2);
@@ -377,6 +383,17 @@ test('a code payment issues the invoice; the driver sees only their own invoices
   assert.equal(detail.body.invoice.orders[0].price, 40);
   assert.equal(detail.body.invoice.paidAmount, 1);
   assert.ok(detail.body.invoice.summaryRows.some((row) => row.key === 'accepted' && row.value === 1));
+  // Privacy: the driver's copy names the customer by ID, never by name.
+  assert.equal(detail.body.invoice.orders[0].customerPublicId, customer.publicId);
+  assert.equal('customerName' in detail.body.invoice.orders[0], false);
+  assert.doesNotMatch(JSON.stringify(detail.body), /customer \d/);
+  assert.equal(detail.body.invoice.driverVerified, false);
+  // Once the account is verified, the invoice carries the mark.
+  await User.updateOne({ _id: driver.id }, { $set: { accountVerified: true } });
+  const verified = await driver.as(request(app).get(`/api/provider/invoices/${mine.body.invoices[0].id}`)).expect(200);
+  assert.equal(verified.body.invoice.driverVerified, true);
+  const verifiedPage = await request(app).get(`/admin/account-reports/invoices/${mine.body.invoices[0].id}`).expect(200);
+  assert.match(verifiedPage.text, /<span class="verified-mark">✔ موثّق<\/span>/);
 
   await stranger.as(request(app).get(`/api/provider/invoices/${mine.body.invoices[0].id}`)).expect(404);
   const theirs = await stranger.as(request(app).get('/api/provider/invoices')).expect(200);
@@ -385,6 +402,31 @@ test('a code payment issues the invoice; the driver sees only their own invoices
   const types = (await AccountActivity.find({ providerId: driver.id }).lean()).map((entry) => entry.type);
   assert.ok(types.includes('payment_code_generated'));
   assert.ok(types.includes('commission_paid'));
+});
+
+test('an invoice issued before customer IDs were kept shows the ID found through the order', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const orderId = await newOrder(customer);
+  const offerId = await offer(driver, orderId, 30);
+  await customer.as(request(app).post(`/api/offers/${offerId}/accept`)).expect(200);
+  const paid = await request(app).put(`/admin/commissions/pay/${driver.id}`).expect(200);
+  // As an old invoice: the name only.
+  await DriverInvoice.collection.updateOne(
+    { _id: new mongoose.Types.ObjectId(paid.body.invoice.id) },
+    { $unset: { 'orders.$[].customerPublicId': '' } },
+  );
+  const stored = await DriverInvoice.collection.findOne({ _id: new mongoose.Types.ObjectId(paid.body.invoice.id) });
+  assert.equal('customerPublicId' in stored.orders[0], false);
+  assert.ok(stored.orders[0].customerName);
+
+  const detail = await driver.as(request(app).get(`/api/provider/invoices/${paid.body.invoice.id}`)).expect(200);
+  assert.equal(detail.body.invoice.orders[0].customerPublicId, customer.publicId);
+  assert.equal('customerName' in detail.body.invoice.orders[0], false);
+
+  const page = await request(app).get(`/admin/account-reports/invoices/${paid.body.invoice.id}`).expect(200);
+  assert.ok(page.text.includes(stored.orders[0].customerName));
+  assert.ok(page.text.includes(`ID <span dir="ltr">${customer.publicId}</span>`));
 });
 
 test('the statement page, its period filter and the Excel export', async () => {

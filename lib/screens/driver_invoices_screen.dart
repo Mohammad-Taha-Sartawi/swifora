@@ -1,6 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 import '../models/driver_invoice.dart';
 import '../services/date_format.dart';
+import '../services/driver_invoice_pdf.dart';
 import '../services/localization_service.dart';
 import '../services/provider_service.dart';
 import '../services/responsive.dart';
@@ -8,12 +12,24 @@ import '../services/theme_service.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/verified_badge.dart';
 
 /// Loads the driver's invoices (newest first).
 typedef DriverInvoiceListLoader = Future<List<DriverInvoiceSummary>> Function();
 
 /// Loads one invoice in full.
 typedef DriverInvoiceLoader = Future<DriverInvoice> Function(String invoiceId);
+
+/// Hands the invoice's PDF to the system: the print dialog (which also
+/// saves it as a PDF file) or the share sheet.
+typedef DriverInvoicePdfHandler =
+    Future<void> Function(String fileName, Uint8List bytes);
+
+Future<void> _systemPrint(String fileName, Uint8List bytes) =>
+    Printing.layoutPdf(name: fileName, onLayout: (_) async => bytes);
+
+Future<void> _systemShare(String fileName, Uint8List bytes) =>
+    Printing.sharePdf(bytes: bytes, filename: fileName);
 
 String _money(double value) => value == value.roundToDouble()
     ? value.toStringAsFixed(0)
@@ -274,11 +290,17 @@ class DriverInvoiceScreen extends StatefulWidget {
   final String code;
   final DriverInvoiceLoader loadInvoice;
 
+  /// Replace the system print dialog and share sheet (tests).
+  final DriverInvoicePdfHandler? printPdf;
+  final DriverInvoicePdfHandler? sharePdf;
+
   const DriverInvoiceScreen({
     super.key,
     required this.invoiceId,
     required this.code,
     required this.loadInvoice,
+    this.printPdf,
+    this.sharePdf,
   });
 
   @override
@@ -287,6 +309,30 @@ class DriverInvoiceScreen extends StatefulWidget {
 
 class _DriverInvoiceScreenState extends State<DriverInvoiceScreen> {
   late Future<DriverInvoice> _future;
+
+  /// A PDF is being prepared: both buttons wait.
+  bool _busy = false;
+
+  Future<void> _exportPdf(
+    DriverInvoice invoice,
+    DriverInvoicePdfHandler handler,
+  ) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final errorText = AppLocalization.get(context, 'invoice_pdf_error');
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    String text(String key, [String? fallback]) =>
+        _label(context, key, fallback ?? key);
+    try {
+      final bytes = await buildDriverInvoicePdf(invoice, text: text, rtl: rtl);
+      await handler('${invoice.code}.pdf', bytes);
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(errorText)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   void initState() {
@@ -346,6 +392,38 @@ class _DriverInvoiceScreenState extends State<DriverInvoiceScreen> {
     final period = '${_date(invoice.periodFrom)} — ${_date(invoice.periodTo)}';
 
     return [
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('invoicePrintButton'),
+              onPressed: _busy
+                  ? null
+                  : () => _exportPdf(invoice, widget.printPdf ?? _systemPrint),
+              icon: const Icon(Icons.print_outlined),
+              label: Text(
+                AppLocalization.get(context, 'invoice_print'),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('invoiceShareButton'),
+              onPressed: _busy
+                  ? null
+                  : () => _exportPdf(invoice, widget.sharePdf ?? _systemShare),
+              icon: const Icon(Icons.share_outlined),
+              label: Text(
+                AppLocalization.get(context, 'invoice_share'),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.md),
       if (invoice.voided) ...[
         _Notice(
           key: const Key('invoiceVoidedBanner'),
@@ -359,6 +437,16 @@ class _DriverInvoiceScreenState extends State<DriverInvoiceScreen> {
         title: AppLocalization.get(context, 'invoice_details'),
         icon: Icons.receipt_long_outlined,
         children: [
+          _Row(
+            label: AppLocalization.get(context, 'invoice_driver'),
+            value: invoice.driverName,
+            verified: invoice.driverVerified,
+          ),
+          _Row(
+            label: AppLocalization.get(context, 'invoice_driver_id'),
+            value: invoice.driverPublicId,
+            ltr: true,
+          ),
           _Row(
             label: AppLocalization.get(context, 'invoice_number'),
             value: invoice.code,
@@ -524,11 +612,15 @@ class _Row extends StatelessWidget {
   final bool ltr;
   final bool strong;
 
+  /// Follow the value with the "verified account" mark.
+  final bool verified;
+
   const _Row({
     required this.label,
     required this.value,
     this.ltr = false,
     this.strong = false,
+    this.verified = false,
   });
 
   @override
@@ -552,12 +644,20 @@ class _Row extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.md),
           Flexible(
-            child: Text(
-              value,
-              textDirection: ltr ? TextDirection.ltr : null,
-              textAlign: TextAlign.end,
-              style: style?.copyWith(fontWeight: FontWeight.w600),
-            ),
+            child: verified
+                ? NameWithBadge(
+                    name: value,
+                    verified: true,
+                    maxLines: 2,
+                    textAlign: TextAlign.end,
+                    style: style?.copyWith(fontWeight: FontWeight.w600),
+                  )
+                : Text(
+                    value,
+                    textDirection: ltr ? TextDirection.ltr : null,
+                    textAlign: TextAlign.end,
+                    style: style?.copyWith(fontWeight: FontWeight.w600),
+                  ),
           ),
         ],
       ),
@@ -583,9 +683,11 @@ class _OrderTile extends StatelessWidget {
       order.statusKey.isEmpty ? '' : 'status_${order.statusKey}',
       order.status,
     );
-    final customer = order.customerName.isEmpty
+    // The customer by ID only, never by name (privacy).
+    final customer = order.customerPublicId.isEmpty
         ? ''
-        : ' · ${AppLocalization.get(context, 'customer')}: ${order.customerName}';
+        : ' · ${AppLocalization.get(context, 'invoice_customer_id')}: '
+              '${order.customerPublicId}';
 
     return Container(
       margin: const EdgeInsetsDirectional.only(bottom: AppSpacing.sm),

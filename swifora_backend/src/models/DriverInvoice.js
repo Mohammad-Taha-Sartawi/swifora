@@ -11,7 +11,9 @@ const invoiceOrderSchema = new mongoose.Schema({
   type: { type: String, default: '' },
   typeKey: { type: String, default: '' },
   description: { type: String, default: '' },
+  // The name is for the dashboard only; the driver's copy shows the ID.
   customerName: { type: String, default: '' },
+  customerPublicId: { type: String, default: '' },
   acceptedAt: { type: Date, default: null },
   status: { type: String, default: '' },
   statusKey: { type: String, default: '' },

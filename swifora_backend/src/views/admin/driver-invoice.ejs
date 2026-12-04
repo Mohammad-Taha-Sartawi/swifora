@@ -40,7 +40,7 @@
   <section class="parties">
     <div>
       <h2>السائق</h2>
-      <p><strong><%= invoice.driver.name || '—' %></strong></p>
+      <p><strong><%= invoice.driver.name || '—' %></strong><% if (invoice.driverVerified) { %> <span class="verified-mark">✔ موثّق</span><% } %></p>
       <p>ID: <span dir="ltr"><%= invoice.driver.publicId || '—' %></span></p>
       <p>الجوال: <span dir="ltr"><%= invoice.driver.phone || '—' %></span></p>
       <p><%= [invoice.driver.governorate, invoice.driver.area].filter(Boolean).join(' — ') %></p>
@@ -80,7 +80,7 @@
             <td dir="ltr"><%= o.orderNumber %></td>
             <td dir="ltr" class="nowrap"><%= fmtDateTime(o.acceptedAt) %></td>
             <td><%= o.type %></td>
-            <td><%= o.customerName || '—' %></td>
+            <td><%= o.customerName || '—' %><% if (o.customerPublicId) { %><br><span class="muted small nowrap">ID <span dir="ltr"><%= o.customerPublicId %></span></span><% } %></td>
             <td><%= o.status %></td>
             <td class="num"><%= money(o.price) %></td>
             <td class="num"><%= money(o.commission) %></td>
