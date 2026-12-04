@@ -16,6 +16,7 @@
   const allBox = document.getElementById('staffAllPerms');
   const countLabel = document.getElementById('staffPermCount');
   const editorMsg = document.getElementById('staffEditorMsg');
+  const permFrom = document.getElementById('staffPermFrom');
   const saveButton = document.getElementById('staffEditorSave');
   const passwordModal = document.getElementById('staffPasswordModal');
   const passwordCode = document.getElementById('staffTempPassword');
@@ -259,6 +260,16 @@
     syncGroupBoxes();
   });
 
+  // A new account starts with the permissions the newest staff account has
+  // now (owner request 2026-12-04): the owner adds or removes from there.
+  function newestStaffAccount() {
+    return state.accounts
+      .filter((account) => !account.isOwner)
+      .reduce((newest, account) => (
+        !newest || new Date(account.createdAt || 0) >= new Date(newest.createdAt || 0) ? account : newest
+      ), null);
+  }
+
   function openEditor(account) {
     state.editingId = account ? account.id : null;
     editorTitle.textContent = account ? `تعديل حساب ${account.fullName}` : 'حساب جديد';
@@ -268,7 +279,12 @@
     emailInput.title = account ? 'لا يتغير البريد. لبريد آخر: احذف الحساب وأنشئ حساباً جديداً.' : '';
     editorMsg.className = 'msg';
     editorMsg.textContent = '';
-    renderPermissionGroups(account ? account.permissions : []);
+    const template = account ? null : newestStaffAccount();
+    renderPermissionGroups(account ? account.permissions : (template?.permissions || []));
+    permFrom.hidden = !template;
+    permFrom.textContent = template
+      ? `الصلاحيات المحددة منسوخة من آخر حساب أُضيف (${template.fullName}). أضف أو أزل ما تريد.`
+      : '';
     editor.classList.add('show');
     nameInput.focus();
   }
