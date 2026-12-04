@@ -341,6 +341,36 @@ async function unusablePasswordHash() {
   return bcrypt.hash(crypto.randomBytes(32).toString('hex'), PASSWORD_HASH_ROUNDS);
 }
 
+/**
+ * Links Google to an account found by its email. Google has just proved
+ * this person owns the address; the account's email was never proved
+ * (registering asks for none), so its password may be someone else's who
+ * registered with this address first, waiting for its owner to arrive.
+ * Then the password stops working and every other session of the account
+ * ends: the account is the mailbox owner's alone. A proved email (a
+ * recovery code reached it) is linked as it is.
+ * Returns the account as it now is, or null if it changed meanwhile.
+ */
+async function linkGoogle(req, user, googleId) {
+  if (user.verified === true) {
+    await User.updateOne({ _id: user._id }, { $set: { googleId } });
+    return user;
+  }
+  const rotationFilter = mobileSessionRotationFilter(user);
+  if (!rotationFilter) throw new Error('Invalid mobile session version');
+  const linked = await User.findOneAndUpdate(
+    { _id: user._id, role: user.role, googleId: { $in: [null, ''] }, ...rotationFilter },
+    {
+      $set: { googleId, verified: true, password: await unusablePasswordHash() },
+      $inc: { sessionVersion: 1 },
+    },
+    { new: true },
+  );
+  if (!linked) return null;
+  req.app.get('io')?.in(`user:${linked._id}`).disconnectSockets(true);
+  return linked;
+}
+
 function roleMismatchMessage(accountRole) {
   return accountRole === 'provider'
     ? 'هذا الحساب مسجّل كسائق. اختر «سائق» ثم سجّل الدخول.'
@@ -402,7 +432,10 @@ router.post('/google', mobileLoginLimiter, async (req, res) => {
         });
       }
       if (!user.googleId) {
-        await User.updateOne({ _id: user._id }, { $set: { googleId: profile.sub } });
+        user = await linkGoogle(req, user, profile.sub);
+        if (!user) {
+          return res.status(409).json({ error: 'حاول مرة أخرى.', code: 'GOOGLE_LINK_CONFLICT' });
+        }
       }
       await noteDriverSeen(user);
       return res.json(issueMobileSession(user));
