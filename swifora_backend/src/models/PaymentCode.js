@@ -11,9 +11,15 @@ const paymentCodeSchema = new mongoose.Schema({
     required: true,
   },
   codeHash: { type: String, required: true },
-  // The commission due when the code was generated. Using the code settles
-  // the commission up to [cutoffAt] only; later commission stays due.
+  // 'full': [amount] is the commission due when the code was generated, and
+  // using the code settles the commission up to [cutoffAt] only (later
+  // commission stays due). 'partial': the driver paid [amount], less than
+  // was due; using the code takes it off what is due, and a frozen (or
+  // notified) driver gets [graceDays] days to pay the rest before the
+  // freeze comes back.
+  kind: { type: String, enum: ['full', 'partial'], default: 'full' },
   amount: { type: Number, required: true, min: 0 },
+  graceDays: { type: Number, default: null },
   cutoffAt: { type: Date, required: true },
   expiresAt: { type: Date, required: true },
   usedAt: { type: Date, default: null },

@@ -2,6 +2,7 @@
 // "paid" or the in-app payment code) for the period since the driver's
 // previous payment. See models/DriverInvoice.js.
 const DriverInvoice = require('../models/DriverInvoice');
+const CommissionPayment = require('../models/CommissionPayment');
 const Counter = require('../models/Counter');
 const User = require('../models/User');
 const Order = require('../models/Order');
@@ -40,7 +41,7 @@ async function periodStart(driver, previous) {
   const paidAt = previous?.commissionPaidAt ? new Date(previous.commissionPaidAt) : null;
   if (paidAt && paidAt < LEGACY_SETTLED_CUTOFF) candidates.push(paidAt);
   if (previous?.commissionResetAt) candidates.push(new Date(previous.commissionResetAt));
-  const last = await DriverInvoice.findOne({ driverId: driver._id, voidedAt: null })
+  const last = await DriverInvoice.findOne({ driverId: driver._id, voidedAt: null, partial: { $ne: true } })
     .sort({ periodTo: -1 })
     .select('periodTo')
     .lean();
@@ -66,6 +67,7 @@ async function issueDriverInvoice({
   actionId = null,
   adminId = null,
   now = new Date(),
+  partial = false,
 }) {
   try {
     const driver = await User.findById(driverId)
@@ -89,7 +91,16 @@ async function issueDriverInvoice({
       (await User.find({ _id: { $in: customerIds } }).select('fullName name publicId').lean())
         .map((user) => [String(user._id), user]),
     );
-    const adjustment = round2(previous?.commissionAdjustment);
+    // Partial payments earlier in the period lowered the adjustment; they
+    // are shown on their own line, the rest is a manual change.
+    const earlier = await CommissionPayment.find({
+      driverId: driver._id,
+      method: 'driver_code_partial',
+      paidAt: { ...(from ? { $gt: from } : {}), $lte: to },
+      ...(paymentId ? { _id: { $ne: paymentId } } : {}),
+    }).select('amount').lean();
+    const partialPaid = round2(earlier.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0));
+    const adjustment = round2((Number(previous?.commissionAdjustment) || 0) + partialPaid);
     const logStartedAt = await activityLogStartedAt();
     const phones = Array.isArray(driver.phoneNumbers) ? driver.phoneNumbers : [];
 
@@ -134,7 +145,9 @@ async function issueDriverInvoice({
       gross: money.gross,
       commission: money.commission,
       adjustment,
-      totalDue: round2(money.commission + adjustment),
+      partial: partial === true,
+      partialPaid,
+      totalDue: round2(money.commission + adjustment - partialPaid),
       net: money.net,
       paidAmount: round2(paidAmount),
       remaining: round2(remaining),

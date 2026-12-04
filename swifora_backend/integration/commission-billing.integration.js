@@ -134,6 +134,14 @@ async function commissionOrder(customer, driver, commission, acceptedAt) {
 
 const fresh = (id) => User.findById(id).lean();
 
+// The dashboard's "full payment": the amount is what is due now, filled in
+// from the driver's window.
+async function fullCode(driverId) {
+  const opened = await request(app).get(`/admin/payment-confirmation/${driverId}`);
+  const due = opened.body.driver ? opened.body.driver.commissionDue : 0;
+  return { req: request(app).post(`/admin/payment-confirmation/${driverId}/code`).send({ kind: 'full', amount: due }) };
+}
+
 test('turning collection on starts a cycle; the length is per driver and validated', async () => {
   const driver = await account('provider');
 
@@ -283,7 +291,7 @@ test('the dashboard finds the driver by ID and generates a code for them only', 
     .query({ id: '99999999' }).expect(200);
   assert.match(missing.body.error, /لم يتم العثور/);
 
-  const generated = await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200);
+  const generated = await (await fullCode(driver.id)).req.expect(200);
   assert.match(generated.body.code, /^\d{8}$/);
   assert.equal(generated.body.amount, 5);
   assert.equal(new Date(generated.body.expiresAt) - Date.now() > 23 * 60 * 60 * 1000, true);
@@ -302,13 +310,13 @@ test('the dashboard finds the driver by ID and generates a code for them only', 
   assert.equal(stolen.body.code, 'CODE_INVALID');
 
   // A driver with nothing due gets no code.
-  const none = await request(app).post(`/admin/payment-confirmation/${other.id}/code`).expect(409);
+  const none = await (await fullCode(other.id)).req.expect(409);
   assert.match(none.body.error, /لا توجد مستحقات/);
 });
 
 test('the right code settles the dues of its time, unfreezes and starts a new cycle', async () => {
   const { customer, driver } = await frozenDriverWithDue(5);
-  const generated = await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200);
+  const generated = await (await fullCode(driver.id)).req.expect(200);
 
   // Commission accepted after the code was generated stays due.
   await commissionOrder(customer, driver, 2, new Date(Date.now() + 1000));
@@ -350,8 +358,8 @@ test('the right code settles the dues of its time, unfreezes and starts a new cy
 
 test('a new code replaces the old one; expired codes are refused', async () => {
   const { driver } = await frozenDriverWithDue(4);
-  const firstCode = (await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200)).body.code;
-  const secondCode = (await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200)).body.code;
+  const firstCode = (await (await fullCode(driver.id)).req.expect(200)).body.code;
+  const secondCode = (await (await fullCode(driver.id)).req.expect(200)).body.code;
   if (firstCode !== secondCode) {
     const old = await driver.as(request(app).post('/api/provider/commission/confirm-code'))
       .send({ code: firstCode }).expect(400);
@@ -367,7 +375,7 @@ test('a new code replaces the old one; expired codes are refused', async () => {
 
 test('five wrong codes lock the box for an hour', async () => {
   const { driver } = await frozenDriverWithDue(4);
-  const { code } = (await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200)).body;
+  const { code } = (await (await fullCode(driver.id)).req.expect(200)).body;
   const wrong = code === '00000000' ? '00000001' : '00000000';
 
   for (let i = 1; i <= 4; i += 1) {
@@ -387,7 +395,7 @@ test('five wrong codes lock the box for an hour', async () => {
 
 test('"paid" from the dashboard also unfreezes, restarts the cycle and cancels codes', async () => {
   const { driver } = await frozenDriverWithDue(6);
-  const { code } = (await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200)).body;
+  const { code } = (await (await fullCode(driver.id)).req.expect(200)).body;
 
   await request(app).put(`/admin/commissions/pay/${driver.id}`).expect(200);
   const user = await fresh(driver.id);
@@ -457,7 +465,7 @@ test('many "paid" requests together still record the payment once', async () => 
 
 test('a code confirmed while the dashboard records the payment counts it once', async () => {
   const { driver } = await frozenDriverWithDue(5);
-  const { code } = (await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200)).body;
+  const { code } = (await (await fullCode(driver.id)).req.expect(200)).body;
 
   let paidAt;
   raceNextOrderRead(async () => {
@@ -527,7 +535,7 @@ test('undoing a code payment of a driver who was not frozen puts the old cycle b
   await billing.configureBilling(driver.id, { enabled: true, cycleDays: 10 }, t0);
   const before = (await fresh(driver.id)).commissionBilling;
 
-  const { code } = (await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200)).body;
+  const { code } = (await (await fullCode(driver.id)).req.expect(200)).body;
   await driver.as(request(app).post('/api/provider/commission/confirm-code')).send({ code }).expect(200);
   assert.notEqual(String((await fresh(driver.id)).commissionBilling.cycleEndsAt), String(before.cycleEndsAt));
 
@@ -599,4 +607,120 @@ test('a reset that meets a payment made at the same moment changes nothing', asy
   assert.equal(order.commissionWaivedAt ?? null, null);
   assert.equal(await CommissionAction.countDocuments({ driverId: driver.id }), 0);
   assert.equal((await fresh(driver.id)).commissionResetAt, null);
+});
+
+// Owner request 2026-12-04: "تأكيد الدفع" for the amount the driver paid.
+// Full: what is due now (filled in by the dashboard). Partial: a typed
+// amount below it; a frozen or notified driver gets temporary days to pay
+// the rest, after which the usual freeze comes back.
+const DriverInvoiceModel = DriverInvoice;
+const codeFor = (driverId, body) => request(app).post(`/admin/payment-confirmation/${driverId}/code`).send(body);
+const confirm = (driver, code) => driver.as(request(app).post('/api/provider/commission/confirm-code')).send({ code });
+
+test('a code is generated only for an amount the staff member gives, never above what is due', async () => {
+  const { driver } = await frozenDriverWithDue(10);
+  const opened = await request(app).get(`/admin/payment-confirmation/${driver.id}`).expect(200);
+  assert.equal(opened.body.driver.commissionDue, 10);
+  assert.equal(opened.body.driver.billing.stage, 'frozen');
+
+  assert.match((await codeFor(driver.id, {}).expect(400)).body.error, /اكتب المبلغ/);
+  assert.match((await codeFor(driver.id, { kind: 'other', amount: 10 }).expect(400)).body.error, /نوع الدفعة/);
+  assert.match((await codeFor(driver.id, { kind: 'full', amount: 8 }).expect(409)).body.error, /10\.00/);
+  assert.match((await codeFor(driver.id, { kind: 'partial', amount: 12, graceDays: 3 }).expect(409)).body.error, /أكبر من المستحق/);
+  assert.match((await codeFor(driver.id, { kind: 'partial', amount: 10, graceDays: 3 }).expect(400)).body.error, /سداد كامل/);
+  assert.match((await codeFor(driver.id, { kind: 'partial', amount: 6 }).expect(400)).body.error, /أيام السداد/);
+  assert.match((await codeFor(driver.id, { kind: 'partial', amount: 6, graceDays: 31 }).expect(400)).body.error, /أيام السداد/);
+  assert.match((await codeFor(driver.id, { kind: 'partial', amount: 6.123, graceDays: 3 }).expect(400)).body.error, /منزلتين/);
+  assert.equal(await PaymentCode.countDocuments({ driverId: driver.id }), 0);
+
+  const full = await codeFor(driver.id, { kind: 'full', amount: 10 }).expect(200);
+  assert.deepEqual([full.body.kind, full.body.amount, full.body.remaining], ['full', 10, 0]);
+
+  // The window's own route is guarded like the rest of the page.
+  const { ruleFor } = require('../src/services/adminPermissions');
+  assert.equal(ruleFor('GET', `/admin/payment-confirmation/${driver.id}`).rule.permission, 'paymentCodes.generate');
+  assert.equal(ruleFor('GET', '/admin/payment-confirmation/driver?id=1').rule.action, 'البحث عن سائق لتأكيد الدفع');
+});
+
+test('a partial payment unfreezes for the chosen days, then the freeze comes back; the rest is paid in full', async () => {
+  const { driver } = await frozenDriverWithDue(10);
+  // The account is older than its orders (the invoices start from it).
+  await User.collection.updateOne({ _id: driver.id }, { $set: { createdAt: new Date(Date.now() - 60 * DAY) } });
+  const before = await fresh(driver.id);
+  const partial = await codeFor(driver.id, { kind: 'partial', amount: 6, graceDays: 5 }).expect(200);
+  assert.deepEqual([partial.body.kind, partial.body.amount, partial.body.graceDays, partial.body.remaining], ['partial', 6, 5, 4]);
+
+  const started = Date.now();
+  const paid = await confirm(driver, partial.body.code).expect(200);
+  assert.equal(paid.body.partial, true);
+  assert.equal(paid.body.amount, 6);
+  assert.equal(paid.body.remaining, 4);
+  assert.equal(paid.body.unfrozen, true);
+  assert.equal(paid.body.billing.stage, 'grace');
+
+  let user = await fresh(driver.id);
+  assert.equal(user.commissionBilling.frozenAt, null);
+  assert.equal(user.isAvailable, true, 'available again, as when frozen');
+  const payBy = new Date(user.commissionBilling.graceEndsAt).getTime();
+  assert.ok(Math.abs(payBy - (started + 5 * DAY)) < 60 * 1000, 'five days from the confirmation');
+  assert.equal(String(user.commissionBilling.cycleEndsAt), String(before.commissionBilling.cycleEndsAt), 'the cycle is kept');
+  assert.equal(user.commissionAdjustment, -6);
+  assert.equal(user.commissionPaidAt, null);
+  const payment = await CommissionPayment.findOne({ driverId: driver.id }).lean();
+  assert.deepEqual([payment.amount, payment.method], [6, 'driver_code_partial']);
+  const invoice = await DriverInvoiceModel.findOne({ driverId: driver.id }).lean();
+  assert.deepEqual([invoice.partial, invoice.paidAmount, invoice.remaining, invoice.totalDue], [true, 6, 4, 10]);
+  const note = await Notification.findOne({ userId: driver.id, type: 'commission_confirmed' }).lean();
+  assert.match(note.body, /6 شيكل/);
+  assert.match(note.body, /المتبقي عليك 4 شيكل/);
+  const opened = await request(app).get(`/admin/payment-confirmation/${driver.id}`).expect(200);
+  assert.equal(opened.body.driver.commissionDue, 4);
+
+  // Days over, the rest unpaid: frozen again.
+  await billing.runBillingSweep({ now: new Date(payBy - 60 * 1000) });
+  assert.equal((await fresh(driver.id)).commissionBilling.frozenAt, null);
+  await billing.runBillingSweep({ now: new Date(payBy + 1000) });
+  user = await fresh(driver.id);
+  assert.ok(user.commissionBilling.frozenAt);
+  assert.equal(user.isAvailable, false);
+
+  // The rest, in full: unfrozen with a new cycle; the invoice counts the partial payment.
+  const rest = await codeFor(driver.id, { kind: 'full', amount: 4 }).expect(200);
+  const settled = await confirm(driver, rest.body.code).expect(200);
+  assert.equal(settled.body.amount, 4);
+  assert.equal(settled.body.remaining, 0);
+  user = await fresh(driver.id);
+  assert.equal(user.commissionBilling.frozenAt, null);
+  assert.equal(user.commissionAdjustment, 0);
+  const last = await DriverInvoiceModel.findOne({ driverId: driver.id, partial: false }).lean();
+  assert.deepEqual([last.commission, last.partialPaid, last.adjustment, last.totalDue, last.paidAmount, last.remaining],
+    [10, 6, 0, 4, 4, 0]);
+  const opened2 = await request(app).get(`/admin/payment-confirmation/${driver.id}`).expect(200);
+  assert.equal(opened2.body.driver.commissionDue, 0);
+});
+
+test('a partial payment of a driver mid-cycle needs no days and leaves the cycle; undo puts it back', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const t0 = new Date(Date.now() - 2 * DAY);
+  await commissionOrder(customer, driver, 9, new Date(t0.getTime() + DAY));
+  await billing.configureBilling(driver.id, { enabled: true, cycleDays: 10 }, t0);
+  const before = await fresh(driver.id);
+
+  const partial = await codeFor(driver.id, { kind: 'partial', amount: 5 }).expect(200);
+  assert.equal(partial.body.graceDays, null);
+  await confirm(driver, partial.body.code).expect(200);
+  let user = await fresh(driver.id);
+  assert.equal(String(user.commissionBilling.cycleEndsAt), String(before.commissionBilling.cycleEndsAt));
+  assert.equal(user.commissionBilling.graceEndsAt, null);
+  assert.equal((await request(app).get(`/admin/payment-confirmation/${driver.id}`)).body.driver.commissionDue, 4);
+
+  const record = await PaymentCode.findOne({ driverId: driver.id }).lean();
+  assert.equal(record.paidAmount, 5);
+  await request(app).post(`/admin/commissions/undo/${record.actionId}`).expect(200);
+  user = await fresh(driver.id);
+  assert.equal(user.commissionAdjustment, 0);
+  assert.equal((await request(app).get(`/admin/payment-confirmation/${driver.id}`)).body.driver.commissionDue, 9);
+  assert.equal(await CommissionPayment.countDocuments({ driverId: driver.id }), 0);
+  assert.ok((await DriverInvoiceModel.findOne({ driverId: driver.id }).lean()).voidedAt);
 });

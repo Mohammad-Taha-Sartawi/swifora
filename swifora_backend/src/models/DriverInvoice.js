@@ -59,6 +59,10 @@ const driverInvoiceSchema = new mongoose.Schema({
   gross: { type: Number, default: 0 },
   commission: { type: Number, default: 0 },
   adjustment: { type: Number, default: 0 },
+  // Partial payments made earlier in the period (each has its own invoice);
+  // a partial invoice does not close the period.
+  partial: { type: Boolean, default: false },
+  partialPaid: { type: Number, default: 0 },
   totalDue: { type: Number, default: 0 },
   net: { type: Number, default: 0 },
   paidAmount: { type: Number, default: 0 },

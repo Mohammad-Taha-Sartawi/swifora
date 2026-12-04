@@ -111,7 +111,7 @@ test('the driver card: header, quick buttons, figures, sections in order, deleti
 
   // Each section carries its own buttons.
   assert.deepEqual(actions(between(html, 'data-section="money"', 'data-section="reports"')),
-    ['markPaid', 'resetDriverCommission', 'openDriverInvoices']);
+    ['openPaymentCodeWindow', 'markPaid', 'resetDriverCommission', 'openDriverInvoices']);
   assert.deepEqual(actions(between(html, 'data-section="reports"', 'data-section="manage"')),
     ['openDriverReports', 'clearProfileReports']);
   assert.deepEqual(actions(between(html, 'data-section="manage"', 'class="acct-danger"')),
@@ -121,11 +121,11 @@ test('the driver card: header, quick buttons, figures, sections in order, deleti
   assert.deepEqual(actions(html.slice(html.indexOf('class="acct-danger"'))), ['deleteDriver']);
   assert.equal(actions(html).filter((action) => action === 'deleteDriver').length, 1);
 
-  // Every button the old card had is still there.
+  // Every button the old card had is still there, plus "تأكيد الدفع".
   const old = ['openInlineDriverEdit', 'openChat', 'viewDriverOrdersViaDB', 'openDriverReports', 'toggleAccountVerified',
     'toggleDriverAvailability', 'changeDriverPassword', 'markPaid', 'resetDriverCommission', 'viewDocuments',
     'openAccountStatement', 'openDriverInvoices', 'freezeDriver', 'deleteDriver', 'clearProfileReports'];
-  assert.deepEqual([...new Set(actions(html))].sort(), [...old].sort());
+  assert.deepEqual([...new Set(actions(html))].sort(), [...old, 'openPaymentCodeWindow'].sort());
 
   // Every button says how many arguments it carries, and carries them.
   for (const [button] of html.matchAll(/<button[^>]*data-admin-action[^>]*>/g)) {
@@ -143,7 +143,7 @@ test('without "رؤية أرباح المنصة" the driver card has no money at
   const html = draw('driver', answer);
   assert.deepEqual(sections(html), ['personal', 'reports', 'manage']);
   assert.doesNotMatch(html, /عمولة|أرباح|حالة الدفع|المستحقات|undefined/);
-  for (const action of ['markPaid', 'resetDriverCommission', 'openDriverInvoices']) {
+  for (const action of ['markPaid', 'resetDriverCommission', 'openDriverInvoices', 'openPaymentCodeWindow']) {
     assert.equal(actions(html).includes(action), false, action);
   }
 });

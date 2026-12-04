@@ -77,15 +77,37 @@ router.get('/driver', async (req, res) => {
   }
 });
 
-// Generates a new code for the driver; their older codes stop working.
+// One driver by account id: the "confirm payment" window of a driver card.
+router.get('/:id', async (req, res) => {
+  try {
+    const driver = await User.findOne({ _id: req.params.id, role: 'provider', deleted: { $ne: true } });
+    if (!driver) return res.status(404).json({ error: 'السائق غير موجود' });
+    res.json({ driver: await driverDetails(driver) });
+  } catch (err) {
+    sendInternalServerFailure(res, err);
+  }
+});
+
+// Generates a new code for the driver, for the amount they paid:
+// { kind: 'full' | 'partial', amount, graceDays }. Their older codes stop
+// working.
 router.post('/:id/code', async (req, res) => {
   try {
-    const result = await generatePaymentCode(req.params.id, { adminId: adminIdOf(req) });
+    const body = req.body || {};
+    const result = await generatePaymentCode(req.params.id, {
+      adminId: adminIdOf(req),
+      kind: body.kind,
+      amount: body.amount,
+      graceDays: body.graceDays,
+    });
     if (!result.ok) return res.status(result.status).json({ error: result.error });
     res.json({
       success: true,
       code: result.code,
+      kind: result.kind,
       amount: result.amount,
+      graceDays: result.graceDays,
+      remaining: result.remaining,
       expiresAt: result.expiresAt,
     });
   } catch (err) {
