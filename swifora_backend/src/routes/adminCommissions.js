@@ -270,7 +270,11 @@ router.put('/reset-all', async (req, res) => {
       }
     }
 
-    res.json({ success: true, drivers, skipped, orders, amount, batchId });
+    res.json({
+      success: true, drivers, skipped, orders, amount, batchId,
+      // For the staff log.
+      message: `صُفّرت عمولات ${drivers} سائق (${Math.round(amount * 100) / 100} شيكل)${skipped ? `، وتُرك ${skipped} تغيّرت مستحقاتهم` : ''}`,
+    });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }
@@ -413,7 +417,14 @@ router.put('/pay/:id', async (req, res) => {
 router.post('/undo/:actionId', async (req, res) => {
   try {
     const result = await undoCommissionAction(req.params.actionId, adminIdOf(req), { io: req.app.get('io') });
-    return res.json({ success: true, ...result });
+    const driver = await User.findById(result.driverId).select('fullName publicId').lean();
+    const what = result.type === 'payment' ? 'دفع' : 'تصفير';
+    return res.json({
+      success: true,
+      ...result,
+      // For the staff log: which driver, and how much.
+      message: `تم التراجع عن ${what} ${result.amount} شيكل للسائق ${driver?.fullName || ''}${driver?.publicId ? ` (${driver.publicId})` : ''}`.trim(),
+    });
   } catch (err) {
     if (err instanceof CommissionUndoError) {
       return res.status(err.status).json({ success: false, message: err.message });
@@ -426,7 +437,12 @@ router.post('/undo/:actionId', async (req, res) => {
 router.post('/undo-batch/:batchId', async (req, res) => {
   try {
     const result = await undoResetBatch(req.params.batchId, adminIdOf(req), { io: req.app.get('io') });
-    return res.json({ success: true, ...result });
+    return res.json({
+      success: true,
+      ...result,
+      // For the staff log.
+      message: `تم التراجع عن تصفير الكل لـ ${result.undone} سائق (${result.amount} شيكل)${result.skipped ? `، وتُرك ${result.skipped}` : ''}`,
+    });
   } catch (err) {
     if (err instanceof CommissionUndoError) {
       return res.status(err.status).json({ success: false, message: err.message });

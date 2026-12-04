@@ -213,7 +213,8 @@ const ROUTE_RULES = Object.freeze([
   // Platform settings.
   R('GET', '/admin/api/driver-display-settings', 'settings.view', 'عرض إعداد مربع العمولة'),
   R('PUT', '/admin/api/driver-display-settings', 'settings.driverDisplay', 'تغيير إظهار مربع العمولة عند السائق'),
-  R('GET', '/admin/api/commission-settings', 'settings.view', 'عرض إعداد العمولة'),
+  // settings.view or commissions.settings: checked in the route.
+  R('GET', '/admin/api/commission-settings', 'self', 'عرض إعداد العمولة'),
   R('PUT', '/admin/api/commission-settings', 'commissions.settings', 'تغيير عمولة المنصة'),
   R('GET', '/admin/api/legal/:key', 'settings.view', 'عرض نص قانوني'),
   R('PUT', '/admin/api/legal/:key', 'settings.legal', 'تعديل نص قانوني'),

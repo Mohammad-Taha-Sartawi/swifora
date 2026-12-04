@@ -47,6 +47,7 @@ const {
 } = require('../services/accountRelease');
 const { isValidAdminPublicId } = require('../utils/publicId');
 const { profileReportStatus, clearProfileReports } = require('../services/profileReports');
+const { adminCan } = require('../services/adminPermissions');
 const {
   normalizePhoneNumber,
   isValidPhoneNumber,
@@ -115,7 +116,11 @@ router.get('/search', async (req, res) => {
     }
     const user = found.accounts[0];
 
-    const orders = await Order.find({ customerId: user._id }).lean();
+    // The orders themselves only for an account that may see orders; the
+    // count is part of the account card.
+    const mayViewOrders = adminCan(req.adminUser, 'orders.view');
+    const orders = mayViewOrders ? await Order.find({ customerId: user._id }).lean() : [];
+    const orderCount = mayViewOrders ? orders.length : await Order.countDocuments({ customerId: user._id });
     const ratingSummary =
       (await customerRatingSummaries([user._id])).get(user._id.toString()) || null;
     const location = resolveRegistrationLocation(user);
@@ -140,6 +145,7 @@ router.get('/search', async (req, res) => {
       rating: ratingSummary,
       // Reports filed against the customer (profile status).
       profileStatus: await profileReportStatus(user),
+      orderCount,
       orders: orders.map(o => ({
         fullId: o._id.toString(),
         orderId: o._id.toString().slice(-8),

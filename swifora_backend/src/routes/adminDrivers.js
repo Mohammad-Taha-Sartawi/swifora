@@ -643,6 +643,8 @@ router.post('/', async (req, res) => {
 
     res.json({
       success: true,
+      // The staff log names the new driver from it.
+      id: String(user._id),
       message: `تم إضافة السائق (${driverName}) بنجاح! سيُطلب منه تغيير كلمة المرور عند أول تسجيل دخول.`,
     });
   } catch (err) {
@@ -739,10 +741,16 @@ router.put('/:id/profile', async (req, res) => {
         ? driver.isAvailable !== false
         : body.isAvailable === true || body.isAvailable === 'true';
 
-    const status =
+    const requestedStatus =
       ['active', 'blocked', 'inactive'].includes(body.status)
         ? body.status
         : driver.status;
+    // "مجمّد" is 'blocked' in the form and 'inactive' on older accounts: the
+    // same state, kept as it is.
+    const frozenState = (value) => value === 'blocked' || value === 'inactive';
+    const status = frozenState(requestedStatus) && frozenState(driver.status)
+      ? driver.status
+      : requestedStatus;
 
     const governorateLevel =
       body.governorateLevel === undefined

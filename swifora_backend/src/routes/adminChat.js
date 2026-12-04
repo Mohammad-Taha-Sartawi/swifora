@@ -12,15 +12,19 @@ function targetRole(type) {
   return type === 'driver' ? 'provider' : 'customer';
 }
 
+// The page shows `at` in Palestine time (the server clock is UTC); `time`
+// is kept for a page loaded before this change, in Palestine time too.
 function formatMessage(message) {
   return {
     sender: message.sender === 'admin' ? 'admin' : 'other',
     text: message.text,
+    at: message.createdAt,
     time: new Date(message.createdAt).toLocaleTimeString(
       'ar-EG',
       {
         hour: '2-digit',
         minute: '2-digit',
+        timeZone: 'Asia/Hebron',
       },
     ),
   };
