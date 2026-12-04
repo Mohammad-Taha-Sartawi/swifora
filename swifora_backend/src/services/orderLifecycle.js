@@ -655,17 +655,6 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
     if (error instanceof LifecycleConflict && error.code === 'PROVIDER_BUSY') {
       const currentOffer = await Offer.findOne({ _id: offerId }).lean();
 
-      // Switched off or frozen since the offer: it waits (hidden from the
-      // customer) and counts again if the driver comes back.
-      if (currentOffer?.status === 'pending') {
-        const driver = await User.findById(currentOffer.providerId)
-          .select('status deleted isAvailable commissionBilling.frozenAt')
-          .lean();
-        if (!driverTakesOrders(driver)) {
-          throw new LifecycleConflict('PROVIDER_UNAVAILABLE', currentOffer.orderId);
-        }
-      }
-
       if (
         currentOffer?.status === 'rejected'
         && currentOffer.rejectionReason === 'provider_unavailable'
@@ -710,6 +699,15 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
             conflict.providerId = currentOffer.providerId;
             throw conflict;
           }
+        }
+
+        // Switched off or frozen since the offer: it waits (hidden from the
+        // customer) and counts again if the driver comes back.
+        const driver = await User.findById(currentOffer.providerId)
+          .select('status deleted isAvailable commissionBilling.frozenAt')
+          .lean();
+        if (driver && !driverTakesOrders(driver)) {
+          throw new LifecycleConflict('PROVIDER_UNAVAILABLE', currentOffer.orderId);
         }
       }
     }
