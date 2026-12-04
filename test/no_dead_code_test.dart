@@ -50,8 +50,9 @@ void main() {
     expect(unused, isEmpty);
   });
 
-  // Cleanup 2026-12-04 (2): 68 texts of screens and buttons long changed
-  // were still translated.
+  // Cleanup 2026-12-04 (2): 79 texts of screens and buttons long changed
+  // were still translated, among them those of document upload (staff add
+  // a driver's documents from the dashboard, not the driver from the app).
   test('every translated text is used by the app', () {
     const strings = 'lib/services/localization_service.dart';
     final keys = RegExp(
@@ -67,17 +68,8 @@ void main() {
     final prefixes = RegExp(
       r"'([a-z0-9_]+_)\$",
     ).allMatches(code).map((m) => m.group(1)!).toSet();
-    // The driver documents texts wait for the owner's decision on bringing
-    // document upload back to the app.
-    bool waiting(String key) =>
-        key == 'driver_license_document' ||
-        key.startsWith('provider_document') ||
-        key.startsWith('provider_no_license_');
     final unused = keys.where(
-      (key) =>
-          !waiting(key) &&
-          !code.contains("'$key'") &&
-          !prefixes.any(key.startsWith),
+      (key) => !code.contains("'$key'") && !prefixes.any(key.startsWith),
     );
     expect(unused, isEmpty);
   });

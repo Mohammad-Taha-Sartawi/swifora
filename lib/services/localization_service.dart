@@ -710,54 +710,6 @@ class AppLocalization {
       'ar': 'اختر نوع خدمة واحداً على الأقل',
       'en': 'Select at least one service type',
     },
-    'provider_documents_title': {
-      'ar': 'وثائق التحقق من السائق',
-      'en': 'Provider Verification Documents',
-    },
-    'provider_documents_hint': {
-      'ar': 'أرفق صورة واضحة لرخصة القيادة. JPEG أو PNG وبحد أقصى 5 ميجابايت.',
-      'en': 'Attach a clear driver-license image. JPEG or PNG, maximum 5 MB.',
-    },
-    'driver_license_document': {
-      'ar': 'صورة رخصة القيادة',
-      'en': 'Driver License',
-    },
-    'provider_documents_required': {
-      'ar': 'يجب إرفاق صورة رخصة القيادة لإنشاء حساب سائق.',
-      'en': 'A driver-license image is required for provider registration.',
-    },
-    'provider_no_license_option': {
-      'ar': 'لا أملك رخصة قيادة',
-      'en': 'I do not have a driver license',
-    },
-    'provider_no_license_hint': {
-      'ar':
-          'يمكنك متابعة تسجيل حساب السائق بدون رفع صورة الرخصة، وسيراجع المدير طلبك.',
-      'en':
-          'You can continue provider registration without a license image; an admin will review your request.',
-    },
-    'provider_no_license_selected': {
-      'ar':
-          'تم اختيار التسجيل بدون رخصة قيادة. يمكنك إكمال باقي البيانات وإنشاء الحساب.',
-      'en':
-          'Registration without a driver license is selected. You can finish the remaining fields and create the account.',
-    },
-    'provider_document_empty': {
-      'ar': 'الصورة المختارة فارغة.',
-      'en': 'The selected image is empty.',
-    },
-    'provider_document_too_large': {
-      'ar': 'حجم الصورة يتجاوز 5 ميجابايت.',
-      'en': 'The selected image exceeds 5 MB.',
-    },
-    'provider_document_unsupported': {
-      'ar': 'يُسمح فقط بصور JPEG وPNG.',
-      'en': 'Only JPEG and PNG images are supported.',
-    },
-    'provider_document_pick_failed': {
-      'ar': 'تعذر قراءة الصورة المختارة. حاول مرة أخرى.',
-      'en': 'The selected image could not be read. Please try again.',
-    },
 
     // Auth
     'sign_in': {'ar': 'تسجيل الدخول', 'en': 'Sign In'},
