@@ -144,10 +144,10 @@ npm run test:integration  # اختبارات التكامل (تشغّل MongoDB 
 ### بناء نسخة الإصدار
 
 ```bash
-flutter build apk --release --split-per-abi --dart-define-from-file=swifora-defines.json
+powershell -ExecutionPolicy Bypass -File tool/build-release.ps1
 ```
 
-يحتوي ملف `swifora-defines.json` على عنوان الخادم ومفاتيح Firebase و Google، ويُحفظ خارج المستودع. ينتج عن الأمر ملف لكل نوع معالج، وملف `arm64-v8a` (نحو 23 ميجابايت) يعمل على كل الهواتف الحديثة. للنشر على Google Play استخدم `flutter build appbundle`.
+يحتوي ملف `swifora-defines.json` على عنوان الخادم ومفاتيح Firebase و Google، ويُحفظ خارج المستودع بجانب مجلد المشروع (`..\swifora-defines.json`). يرفض السكربت البناء إذا كان الملف أو أحد مفاتيحه ناقصاً: بدونها يُبنى التطبيق بلا زر Google وبلا إشعارات دون أي خطأ. ينتج عن الأمر ملف لكل نوع معالج، وملف `arm64-v8a` (نحو 23 ميجابايت) يعمل على كل الهواتف الحديثة. للنشر على Google Play استخدم `flutter build appbundle`.
 
 ## وثائق إضافية
 
@@ -301,10 +301,10 @@ These tests also run on GitHub Actions for every change.
 ### Release build
 
 ```bash
-flutter build apk --release --split-per-abi --dart-define-from-file=swifora-defines.json
+powershell -ExecutionPolicy Bypass -File tool/build-release.ps1
 ```
 
-`swifora-defines.json` holds the server address and the Firebase and Google keys, and is kept outside the repository. The command builds one APK per processor type; the `arm64-v8a` file (about 23MB) runs on all modern phones. For Google Play, use `flutter build appbundle`.
+`swifora-defines.json` holds the server address and the Firebase and Google keys, and is kept outside the repository, next to the project folder (`..\swifora-defines.json`). The script refuses to build when the file or one of its keys is missing: without them Flutter builds an app with no Google button and no notifications, and says nothing. The command builds one APK per processor type; the `arm64-v8a` file (about 23MB) runs on all modern phones. For Google Play, use `flutter build appbundle`.
 
 ## Further documentation
 
