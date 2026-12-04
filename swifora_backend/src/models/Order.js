@@ -65,12 +65,19 @@ const orderSchema = new mongoose.Schema({
   cancelledBy: { type: String, enum: ['customer', 'admin', null], default: null },
   cancelledByAdminId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null, select: false },
   cancelReason: { type: String, default: '', maxlength: 300, select: false },
+  // Sent by the app with each new order and kept until it is created: the
+  // same order sent again (a retry after a lost answer) is not a second one.
+  clientRequestId: { type: String, default: null, select: false },
 });
 
 orderSchema.index({ providerId: 1, status: 1, createdAt: -1 });
 orderSchema.index({ area: 1, status: 1 });
 orderSchema.index({ governorate: 1, status: 1, governorateLevel: 1 });
 orderSchema.index({ customerId: 1, createdAt: -1 });
+orderSchema.index(
+  { customerId: 1, clientRequestId: 1 },
+  { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } },
+);
 orderSchema.index({ targetProviderIds: 1, status: 1 }, { partialFilterExpression: { crossGovernorate: true } });
 
 module.exports = mongoose.model('Order', orderSchema);

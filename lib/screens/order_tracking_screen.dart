@@ -11,6 +11,7 @@ import '../services/localization_service.dart';
 import '../services/order_service.dart';
 import '../widgets/ui/verified_badge.dart';
 import '../services/error_text.dart';
+import '../services/date_format.dart';
 
 class OrderTrackingScreen extends StatefulWidget {
   final String token;
@@ -112,9 +113,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   String _timeLabel(String? raw) {
     final value = DateTime.tryParse(raw ?? '');
     if (value == null) return '';
-    final local = value.toLocal();
-    final minute = local.minute.toString().padLeft(2, '0');
-    return '${local.hour}:$minute';
+    return formatRecentTime(value);
   }
 
   @override

@@ -118,7 +118,7 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
     if (result['conflict'] == true) {
       emit(
         OfferConflict(
-          message: result['message'] ?? '',
+          message: ErrorText.forResponse(409, result),
           orderId: e.orderId,
           code: result['code']?.toString() ?? '',
         ),

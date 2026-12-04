@@ -10,6 +10,7 @@ import 'package:swifora/screens/my_orders_screen.dart';
 import 'package:swifora/screens/order_chat_screen.dart';
 import 'package:swifora/screens/provider_active_orders_screen.dart';
 import 'package:swifora/services/notification_router.dart';
+import 'package:swifora/services/socket_service.dart';
 import 'package:swifora/widgets/ui/cannot_deliver_dialog.dart';
 
 import 'ux03_screen_harness.dart';
@@ -129,6 +130,49 @@ void main() {
       'Sure',
       'No brown bread today. Is white bread OK, same price?',
     ]);
+  });
+
+  // Review finding 16 (2026-12-04): a message that failed to send vanished
+  // at the next refresh, and could not be sent again.
+  testWidgets('a message that failed stays, and a tap sends it again', (
+    tester,
+  ) async {
+    harness.api.chats['a-1'] = _chat(role: 'provider');
+    await pump(
+      tester,
+      const OrderChatScreen(token: 'test-token', orderId: 'a-1'),
+    );
+
+    harness.api.chatSendFails = true;
+    await tester.enterText(find.byKey(const Key('chatInput')), 'On my way');
+    await tester.tap(find.byKey(const Key('chatSend')));
+    await settle(tester);
+    expect(harness.api.chatSent, isEmpty);
+    expect(find.text('On my way'), findsOneWidget);
+    expect(find.text('Not sent — tap to try again'), findsOneWidget);
+
+    // A message from the customer refreshes the chat: the failed one stays.
+    final incoming = {
+      '_id': 'in-1',
+      'sender': 'customer',
+      'text': 'Thanks',
+      'createdAt': '2026-11-19T18:31:00.000Z',
+    };
+    (harness.api.chats['a-1']!['messages'] as List).add(incoming);
+    SocketService.instance.debugReceiveOrderChatMessage({
+      'orderId': 'a-1',
+      'message': incoming,
+    });
+    await settle(tester);
+    expect(find.text('Thanks'), findsOneWidget);
+    expect(find.text('On my way'), findsOneWidget);
+    expect(find.text('Not sent — tap to try again'), findsOneWidget);
+
+    harness.api.chatSendFails = false;
+    await tapVisible(tester, find.text('Not sent — tap to try again'));
+    expect(harness.api.chatSent.map((m) => m['text']), ['On my way']);
+    expect(find.text('On my way'), findsOneWidget);
+    expect(find.text('Not sent — tap to try again'), findsNothing);
   });
 
   testWidgets('a picture from the gallery is sent and shown', (tester) async {

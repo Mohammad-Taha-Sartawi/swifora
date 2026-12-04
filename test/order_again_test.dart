@@ -108,4 +108,55 @@ void main() {
     expect(sent['location'], 'Al-Tireh, building 4');
     expect(sent['phone'], '0599123456');
   });
+
+  // Review finding 16 (2026-12-04): sending again after a lost answer made a
+  // second order. The same order now carries the same id, so the server
+  // returns the one it made.
+  testWidgets('sending the same order again sends the same request id', (
+    tester,
+  ) async {
+    harness.api.customerOrders = [_order('done', 'completed')];
+    await pumpReport(tester);
+    final again = find.byKey(const Key('orderAgain:done'));
+    await tester.ensureVisible(again);
+    await settle(tester);
+    await tester.tap(again);
+    await settle(tester);
+
+    harness.api.createOrderFails = true;
+    final send = find.byKey(const Key('submitOrderButton'));
+    await tester.ensureVisible(send);
+    await settle(tester);
+    await tester.tap(send);
+    await settle(tester);
+    expect(harness.api.createdOrders, hasLength(1));
+
+    // Changed, then sent again: a new order, a new id.
+    await tester.enterText(
+      find.text('Al-Masyoun, next to the bakery'),
+      'Al-Tireh, building 4',
+    );
+    await tester.ensureVisible(send);
+    await settle(tester);
+    await tester.tap(send);
+    await settle(tester);
+    expect(harness.api.createdOrders, hasLength(2));
+
+    // The same again: the same id.
+    harness.api.createOrderFails = false;
+    await tester.ensureVisible(send);
+    await settle(tester);
+    await tester.tap(send);
+    await settle(tester);
+    expect(harness.api.createdOrders, hasLength(3));
+
+    final ids = harness.api.createdOrders
+        .map((body) => body['requestId'] as String?)
+        .toList();
+    for (final id in ids) {
+      expect(id, matches(RegExp(r'^[0-9a-f]{32}$')));
+    }
+    expect(ids[1], isNot(ids[0]), reason: 'a changed order is a new one');
+    expect(ids[2], ids[1], reason: 'the same order again');
+  });
 }

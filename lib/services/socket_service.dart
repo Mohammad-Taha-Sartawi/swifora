@@ -105,6 +105,11 @@ class SocketService {
   /// A message in an order's chat: `{orderId, message}`.
   Stream<Map<String, dynamic>> get onOrderChatMessage =>
       _orderChatController.stream;
+
+  /// Delivers an order chat message as if the server had sent it (tests only).
+  @visibleForTesting
+  void debugReceiveOrderChatMessage(Map<String, dynamic> event) =>
+      _orderChatController.add(event);
   Stream<Map<String, dynamic>> get onSupportReply =>
       _supportReplyController.stream;
   Stream<Map<String, dynamic>> get onBroadcast => _broadcastController.stream;

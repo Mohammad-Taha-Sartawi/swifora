@@ -11,6 +11,7 @@ import '../services/theme_service.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/failed_message_retry.dart';
 
 /// A picture chosen to send: its bytes and file name.
 typedef PickedChatImage = ({Uint8List bytes, String name});
@@ -132,7 +133,10 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
 
   void _apply(Map<String, dynamic> chat) {
     if (!mounted) return;
-    final pending = _messages.where((m) => m['pending'] == true).toList();
+    // Still sending, or failed (kept until sent again with a tap).
+    final pending = _messages
+        .where((m) => m['pending'] == true || m['failed'] == true)
+        .toList();
     setState(() {
       _open = chat['open'] == true;
       _role = chat['role']?.toString() ?? _role;
@@ -156,10 +160,17 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
     });
   }
 
-  Future<void> _sendText(String raw) async {
+  /// Sends a message that failed again, in its place at the end.
+  void _retry(Map<String, dynamic> failed) {
+    if (!_open) return;
+    setState(() => _messages.remove(failed));
+    _sendText(failed['text']?.toString() ?? '', fromInput: false);
+  }
+
+  Future<void> _sendText(String raw, {bool fromInput = true}) async {
     final text = raw.trim();
     if (text.isEmpty || !_open) return;
-    _text.clear();
+    if (fromInput) _text.clear();
     final local = <String, dynamic>{
       'sender': _role,
       'text': text,
@@ -338,6 +349,9 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
         mine: _messages[i]['sender'] == _role,
         orderId: widget.orderId,
         service: _service,
+        onRetry: _messages[i]['failed'] == true
+            ? () => _retry(_messages[i])
+            : null,
       ),
     );
   }
@@ -459,12 +473,16 @@ class _ChatBubble extends StatelessWidget {
     required this.mine,
     required this.orderId,
     required this.service,
+    this.onRetry,
   });
 
   final Map<String, dynamic> message;
   final bool mine;
   final String orderId;
   final OrderChatService service;
+
+  /// For a message that failed: send it again.
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -514,13 +532,10 @@ class _ChatBubble extends StatelessWidget {
                 child: Text(text, style: TextStyle(color: foreground)),
               ),
             if (failed)
-              Semantics(
-                label: AppLocalization.get(context, 'message_failed'),
-                child: Icon(
-                  Icons.error_outline,
-                  size: 16,
-                  color: failedTone.foreground,
-                ),
+              FailedMessageRetry(
+                key: Key('chatRetry:${message['createdAt']}'),
+                color: failedTone.foreground,
+                onRetry: onRetry,
               ),
           ],
         ),

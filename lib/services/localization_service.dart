@@ -1913,6 +1913,10 @@ class AppLocalization {
       'ar': 'فشل إرسال الرسالة',
       'en': 'Message failed to send',
     },
+    'message_failed_retry': {
+      'ar': 'لم تُرسل — اضغط لإعادة المحاولة',
+      'en': 'Not sent — tap to try again',
+    },
     'add_phone': {'ar': 'إضافة رقم هاتف', 'en': 'Add phone number'},
     'edit_phone': {'ar': 'تعديل رقم الهاتف', 'en': 'Change phone number'},
     'new_phone_number': {'ar': 'الرقم الجديد', 'en': 'New number'},

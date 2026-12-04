@@ -7,6 +7,7 @@ import '../models/user_model.dart';
 import '../services/responsive.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
+import '../services/order_request_id.dart';
 import '../services/api_config.dart';
 import '../services/theme_service.dart';
 import '../services/user_service.dart';
@@ -85,6 +86,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   bool _placeFailed = false;
   bool _needsPlace = false;
   bool _triedToSend = false;
+  final OrderRequestId _requestId = OrderRequestId();
   String? _governorate;
   String? _area;
 
@@ -715,16 +717,34 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       return;
     }
 
+    final type = _selectedType!;
+    final description = _descController.text.trim();
+    final phone = Validators.normalizePhone(_phoneController.text);
+    final area = _needsPlace ? _area : ApiConfig.detectedArea;
+    final governorate = _needsPlace ? _governorate : null;
+    final location = _locationController.text.trim();
+    final pickupGovernorate = _fromOtherGovernorate ? _pickupGovernorate : null;
     context.read<OrderBloc>().add(
       CreateOrderEvent(
         token: widget.token,
-        type: _selectedType!,
-        description: _descController.text.trim(),
-        phone: Validators.normalizePhone(_phoneController.text),
-        area: _needsPlace ? _area : ApiConfig.detectedArea,
-        governorate: _needsPlace ? _governorate : null,
-        location: _locationController.text.trim(),
-        pickupGovernorate: _fromOtherGovernorate ? _pickupGovernorate : null,
+        type: type,
+        description: description,
+        phone: phone,
+        area: area,
+        governorate: governorate,
+        location: location,
+        pickupGovernorate: pickupGovernorate,
+        requestId: _requestId.forContent(
+          [
+            type,
+            description,
+            phone,
+            area,
+            governorate,
+            location,
+            pickupGovernorate,
+          ].map((value) => value ?? '').join('\u0001'),
+        ),
       ),
     );
   }
