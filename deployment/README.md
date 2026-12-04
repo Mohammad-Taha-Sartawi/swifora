@@ -4,6 +4,33 @@ This directory is the final production deployment contract for Swifora.
 
 It does not contain production passwords, certificates, signing keys, MongoDB credentials, or other secrets.
 
+## The live server (api.swifora.com)
+
+The live server still uses the names from before the rename; the move below
+("Migrating a server installed as Stars Delivery") has not been done there.
+The rest of this file describes a new server with the Swifora names.
+
+| What | On the live server |
+| --- | --- |
+| Releases | `/opt/stars-delivery/releases/<commit-sha>`, `current` points at the live one |
+| Unit | `stars-delivery` (`deployment/systemd/stars-delivery.service` and its `stars-delivery.service.d/hardening.conf`, as installed) |
+| Working folder | `current/stars_delivery_backend`, a link to `swifora_backend` in each release |
+| Environment | `/etc/stars-delivery/stars-delivery.env` (+ `mongodb-local.env`) |
+| Uploads | `/var/lib/stars-delivery/uploads`, linked as `swifora_backend/uploads` in each release |
+| MongoDB log | `/var/log/mongodb/mongod.log`, rotated by `/etc/logrotate.d/mongod` (`deployment/mongodb/logrotate-mongod`) |
+
+A release is installed and switched with `deployment/release/deploy-release.sh`
+(it makes both links, installs the dependencies, and goes back to the
+previous release if the new one does not come up):
+
+```
+git -c core.autocrlf=false archive --format=tar SHA | ssh SERVER "set -e; R=/opt/stars-delivery/releases/SHA; test ! -e \$R; mkdir \$R; tar -x -C \$R; bash \$R/deployment/release/deploy-release.sh prepare SHA"
+ssh SERVER "bash /opt/stars-delivery/releases/SHA/deployment/release/deploy-release.sh switch SHA"
+```
+
+Export with `core.autocrlf=false`: a Windows checkout would otherwise send
+files with Windows line endings.
+
 ## Migrating a server installed as "Stars Delivery"
 
 The project was renamed to Swifora. Servers installed from the earlier

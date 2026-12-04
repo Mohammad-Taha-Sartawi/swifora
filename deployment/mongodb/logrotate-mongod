@@ -1,0 +1,14 @@
+# /etc/logrotate.d/mongod: the MongoDB log, daily (or past 100 MB), 14 days
+# kept, compressed. copytruncate: mongod keeps writing to the same file, no
+# signal or restart needed.
+/var/log/mongodb/mongod.log {
+    daily
+    maxsize 100M
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su mongodb mongodb
+}

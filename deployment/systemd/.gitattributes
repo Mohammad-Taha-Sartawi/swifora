@@ -1,0 +1,3 @@
+# Installed on Linux as is (copied or run from a Windows checkout too):
+# keep Unix line endings, or bash and systemd fail on the carriage returns.
+* text eol=lf

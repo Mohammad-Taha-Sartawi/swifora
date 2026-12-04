@@ -42,6 +42,9 @@ security:
   authorization: enabled
 CONF
 
+# The log does not grow forever: rotated daily, 14 days kept.
+install -m 644 "$(dirname "$0")/logrotate-mongod" /etc/logrotate.d/mongod
+
 systemctl enable --now mongod
 systemctl restart mongod
 for i in $(seq 1 30); do mongosh --quiet --eval 'db.runCommand({ping:1}).ok' >/dev/null 2>&1 && break; sleep 1; done
