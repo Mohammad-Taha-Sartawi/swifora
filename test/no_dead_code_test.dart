@@ -49,4 +49,36 @@ void main() {
     });
     expect(unused, isEmpty);
   });
+
+  // Cleanup 2026-12-04 (2): 68 texts of screens and buttons long changed
+  // were still translated.
+  test('every translated text is used by the app', () {
+    const strings = 'lib/services/localization_service.dart';
+    final keys = RegExp(
+      r"^    '([a-z0-9_]+)': \{",
+      multiLine: true,
+    ).allMatches(lib[strings]!).map((m) => m.group(1)!).toList();
+    expect(keys.length, greaterThan(500), reason: 'the texts were read');
+    final code = [
+      for (final e in lib.entries)
+        if (e.key != strings) e.value,
+    ].join('\n');
+    // Keys built from a value ('status_$status' and the like).
+    final prefixes = RegExp(
+      r"'([a-z0-9_]+_)\$",
+    ).allMatches(code).map((m) => m.group(1)!).toSet();
+    // The driver documents texts wait for the owner's decision on bringing
+    // document upload back to the app.
+    bool waiting(String key) =>
+        key == 'driver_license_document' ||
+        key.startsWith('provider_document') ||
+        key.startsWith('provider_no_license_');
+    final unused = keys.where(
+      (key) =>
+          !waiting(key) &&
+          !code.contains("'$key'") &&
+          !prefixes.any(key.startsWith),
+    );
+    expect(unused, isEmpty);
+  });
 }
