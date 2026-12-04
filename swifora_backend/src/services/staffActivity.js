@@ -153,6 +153,7 @@ const VALUE_LABELS = {
   identity_document: 'الهوية الشخصية',
   vehicle_license: 'رخصة المركبة',
   personal_photo: 'صورة شخصية',
+  other: 'أخرى',
 };
 
 const MAX_TEXT = 300;

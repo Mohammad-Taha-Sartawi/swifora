@@ -385,3 +385,92 @@ test('an account that may only view the documents cannot add or delete them; the
   await blind.get(`/admin/drivers/documents/${driver._id}`).expect(403);
   await blind.get(`/admin/drivers/documents/${driver._id}/files/${documentId}/preview`).expect(403);
 });
+
+// ------------------------------------------------------------------
+// Deleting a driver, and uploads that fail half-way
+// ------------------------------------------------------------------
+const { permanentlyDeleteAccount } = require('../src/services/accountDeletion');
+
+test('deleting a driver from the dashboard removes their document files', async () => {
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const driver = await seedDriver();
+  const other = await seedDriver();
+  await owner.upload(driver._id, { file: JPEG, filename: 'id.jpg', contentType: 'image/jpeg', kind: 'identity_document' }).expect(201);
+  await owner.upload(driver._id, { file: PDF, filename: 'licence.pdf', contentType: 'application/pdf' }).expect(201);
+  await owner.upload(other._id, { file: PNG, filename: 'p.png', contentType: 'image/png', kind: 'personal_photo' }).expect(201);
+  const othersFile = (await User.findById(other._id).select('+providerDocuments').lean())
+    .providerDocuments[0].storageKey;
+  assert.equal(storedFiles().length, 3);
+
+  const res = await owner.del(`/admin/drivers/${driver._id}`).expect(200);
+  assert.equal(res.body.success, true, res.text);
+
+  assert.equal(await User.countDocuments({ _id: driver._id }), 0);
+  assert.deepEqual(storedFiles(), [othersFile], 'only the other driver\'s file is left');
+});
+
+test('a deletion request or a users-page deletion also removes the files', async () => {
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const driver = await seedDriver();
+  await owner.upload(driver._id, { file: PNG, filename: 'p.png', contentType: 'image/png', kind: 'personal_photo' }).expect(201);
+  assert.equal(storedFiles().length, 1);
+
+  // Loaded the way the deletion-request and users routes load it: without
+  // the document list.
+  await permanentlyDeleteAccount(await User.findById(driver._id));
+
+  assert.deepEqual(storedFiles(), []);
+});
+
+test('a file whose record cannot be saved is not left on disk', async () => {
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const driver = await seedDriver();
+  const original = User.updateOne;
+  User.updateOne = async () => { throw new Error('write failed'); };
+  try {
+    const res = await owner.upload(driver._id, { file: PNG, filename: 'a.png', contentType: 'image/png' });
+    assert.equal(res.status, 500, res.text);
+  } finally {
+    User.updateOne = original;
+  }
+  assert.deepEqual(storedFiles(), []);
+});
+
+test('a driver deleted while a file uploads is "not found", not "30 documents"', async () => {
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const driver = await seedDriver();
+  const original = User.updateOne;
+  User.updateOne = async function deleteFirst(...args) {
+    User.updateOne = original;
+    await User.collection.deleteOne({ _id: driver._id });
+    return original.apply(this, args);
+  };
+  try {
+    const res = await owner.upload(driver._id, { file: PNG, filename: 'a.png', contentType: 'image/png' });
+    assert.equal(res.status, 404, res.text);
+    assert.equal(res.body.code, 'DRIVER_NOT_FOUND');
+  } finally {
+    User.updateOne = original;
+  }
+  assert.deepEqual(storedFiles(), []);
+});
+
+test('the staff log names the kind "other" in Arabic', async () => {
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const ownerId = String((await Admin.findOne({ email: OWNER_EMAIL }).lean())._id);
+  const driver = await seedDriver();
+  await owner.upload(driver._id, { file: PNG, filename: 'a.png', contentType: 'image/png', kind: 'other' }).expect(201);
+
+  const entries = await activityOf(ownerId, (entry) => entry.action === 'رفع وثيقة لسائق');
+  const upload = entries.find((entry) => entry.action === 'رفع وثيقة لسائق');
+  assert.ok(upload, 'the upload is logged');
+  assert.deepEqual(
+    upload.details.map((detail) => [detail.label, detail.value]),
+    [['نوع الوثيقة', 'أخرى']],
+  );
+});

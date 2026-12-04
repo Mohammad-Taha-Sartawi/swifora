@@ -1534,19 +1534,33 @@ router.post('/documents/:id', (req, res) => {
         },
       };
 
-      // At most MAX_PROVIDER_DOCUMENTS, checked in the same write.
-      const pushed = await User.updateOne(
-        {
-          _id: req.params.id,
-          role: 'provider',
-          deleted: { $ne: true },
-          [`providerDocuments.${MAX_PROVIDER_DOCUMENTS - 1}`]: { $exists: false },
-        },
-        { $push: { providerDocuments: document } },
-      );
+      // At most MAX_PROVIDER_DOCUMENTS, checked in the same write. A failed
+      // write must not leave the file on disk with no record of it.
+      let pushed;
+      try {
+        pushed = await User.updateOne(
+          {
+            _id: req.params.id,
+            role: 'provider',
+            deleted: { $ne: true },
+            [`providerDocuments.${MAX_PROVIDER_DOCUMENTS - 1}`]: { $exists: false },
+          },
+          { $push: { providerDocuments: document } },
+        );
+      } catch (error) {
+        await deleteProviderDocuments([stored]).catch(() => {});
+        throw error;
+      }
 
       if (pushed.modifiedCount !== 1) {
         await deleteProviderDocuments([stored]).catch(() => {});
+        // The driver may have been deleted while the file was uploading.
+        const stillThere = await User.exists({
+          _id: req.params.id,
+          role: 'provider',
+          deleted: { $ne: true },
+        });
+        if (!stillThere) return driverNotFound(res);
         return res.status(409).json({
           success: false,
           code: 'DOCUMENT_LIMIT',

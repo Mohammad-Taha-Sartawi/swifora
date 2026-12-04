@@ -98,6 +98,20 @@ async function permanentlyDeleteAccount(user, { io = null } = {}) {
     }
   }
 
+  // The document lists are not loaded by default (select: false), so the
+  // callers' copy of the account never had them and the files (ID, licences,
+  // photo) stayed on disk. Read them here, whatever the caller loaded.
+  const [stored, leftoverSignUps] = await Promise.all([
+    user.role === 'provider'
+      ? User.findById(user._id).select('+providerDocuments').lean()
+      : null,
+    PendingProvider.find({ email: user.email }).select('+providerDocuments').lean(),
+  ]);
+  const documentFiles = [
+    ...(stored?.providerDocuments || []),
+    ...leftoverSignUps.flatMap((signUp) => signUp.providerDocuments || []),
+  ];
+
   await Promise.all([
     PushToken.deleteMany({ userId: user._id }),
     Notification.deleteMany({ userId: user._id }),
@@ -108,15 +122,18 @@ async function permanentlyDeleteAccount(user, { io = null } = {}) {
     PendingProvider.deleteMany({ email: user.email }),
   ]);
 
-  if (user.role === 'provider') {
+  await User.deleteOne({ _id: user._id });
+
+  // After the record is gone (a failure leaves at worst a file with no
+  // record, never a record pointing at a missing file), one by one: a file
+  // that cannot be removed must not keep the others.
+  for (const document of documentFiles) {
     try {
-      await deleteProviderDocuments(user.providerDocuments || []);
-    } catch (_) {
-      // A missing file must not keep the account in the database.
+      await deleteProviderDocuments([document]);
+    } catch (error) {
+      console.error('Driver document file not removed on account deletion:', error.code || error.message);
     }
   }
-
-  await User.deleteOne({ _id: user._id });
 
   return { cancelledOrders, removedOffers };
 }
