@@ -10,13 +10,6 @@ const SERVICE_TYPE_LABELS = Object.freeze({
   goods: 'نقل بضائع',
 });
 
-const DRIVER_CATEGORIES = Object.freeze([
-  'public',
-  'private',
-  'truck',
-  'motorcycle',
-]);
-
 function normalizeServiceTypes(raw) {
   if (raw === undefined || raw === null) {
     return [];
@@ -99,7 +92,6 @@ function driverCategoryForProvider(provider = {}) {
 module.exports = {
   SERVICE_TYPES,
   SERVICE_TYPE_LABELS,
-  DRIVER_CATEGORIES,
   normalizeServiceTypes,
   serviceTypesFromAdminLabel,
   serviceTypesLabel,

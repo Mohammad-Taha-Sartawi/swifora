@@ -67,11 +67,6 @@ function returnsInWindow(providerId, { now = new Date(), session = null } = {}) 
   return session ? query.session(session) : query;
 }
 
-/** Whether the driver may still say "I cannot deliver" now. */
-async function canReturn(providerId, { now = new Date() } = {}) {
-  return (await returnsInWindow(providerId, { now })) < RETURN_LIMIT;
-}
-
 async function systemReportAboutDriver(driverId, category, content) {
   const driver = await User.findById(driverId).select('publicId').lean();
   if (!driver?.publicId) return;
@@ -374,7 +369,6 @@ module.exports = {
   RETURN_REASONS,
   DeliveryReturnError,
   returnsInWindow,
-  canReturn,
   cannotDeliver,
   openQuestionsFor,
   answerReturn,

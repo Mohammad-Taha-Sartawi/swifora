@@ -83,3 +83,40 @@ test('every style of the dashboard is used by a page', () => {
   const animations = [...css.matchAll(/@keyframes\s+([\w-]+)/g)].map((match) => match[1]);
   assert.deepEqual(animations.filter((name) => !new RegExp(`animation[\\w-]*:[^;}]*\\b${escape(name)}\\b`).test(css)), []);
 });
+
+// Cleanup 2026-12-04 (17): helpers, a list and a field that nothing read
+// were still in the server (canReturn, hasProviderDocumentUploads,
+// STAFF_DOCUMENT_CONTENT_TYPES, DRIVER_CATEGORIES, and canCancelOrResend,
+// isProviderAvailable and resetOrder that only their own tests called;
+// User.complaints, never written).
+test('every name a server file exports is used by the server', () => {
+  // Hooks the tests use to swap a dependency, and names kept until the
+  // owner decides on them.
+  const kept = new Set([
+    'MAX_PROVIDER_BOOTSTRAP_PASSWORD_LENGTH',
+    'generateTotpCode',
+    'verifyTotpCode',
+    'STATES',
+    'inspectProviderDocumentFiles',
+    'setRefreshWaitMs',
+  ]);
+  const unused = [];
+  for (const [file, code] of serverCode) {
+    const exported = code.match(/module\.exports\s*=\s*\{([\s\S]*?)\n\};?/);
+    if (!exported) continue;
+    const names = [...exported[1].matchAll(/^\s*([A-Za-z_$][\w$]*)\s*[,:\r\n]/gm)].map((match) => match[1]);
+    for (const name of names) {
+      if (kept.has(name) || /ForTest(s|ing)$/.test(name)) continue;
+      const word = new RegExp(`\\b${escape(name)}\\b`, 'g');
+      const inner = (code.match(word) || []).length > 2;
+      const outside = [...serverCode].some(([other, text]) => other !== file && new RegExp(`\\b${escape(name)}\\b`).test(text));
+      if (!inner && !outside) unused.push(`${path.relative(ROOT, file).split(path.sep).join('/')} ${name}`);
+    }
+  }
+  assert.deepEqual(unused, []);
+});
+
+test('an account has no complaints list (nothing ever wrote it)', () => {
+  const User = require('../src/models/User');
+  assert.ok(!User.schema.paths.complaints, 'User.complaints is back in the schema');
+});

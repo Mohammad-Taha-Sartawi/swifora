@@ -83,7 +83,6 @@ const FIELD_LABELS = {
   accountVerified: 'شارة الحساب الموثّق',
   accountVerifiedAt: 'تاريخ التوثيق',
   verified: 'تم التحقق',
-  complaints: 'الإبلاغات',
   crossGovernorateOptIn: 'استقبال طلبات من محافظات أخرى',
   role: 'نوع الحساب',
   // Orders

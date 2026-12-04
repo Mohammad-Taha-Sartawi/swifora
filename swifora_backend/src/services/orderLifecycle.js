@@ -1056,10 +1056,6 @@ async function pendingOffersOf(orderId, session) {
 // resent (their offer was closed, not refused).
 const REOFFERABLE_REJECTIONS = Object.freeze(['another_driver_selected', 'order_reset']);
 
-async function resetOrder(params) {
-  return (await resetOrderWithOffers(params)).order;
-}
-
 /**
  * The order is sent to the drivers again. Returns it with the open offers
  * that were closed, so their drivers can be told.
@@ -1446,7 +1442,6 @@ module.exports = {
   reopenOrdersWithoutLiveOffers,
   endUnansweredOrders,
   finalizeExpiredOrders,
-  resetOrder,
   resetOrderWithOffers,
   REOFFERABLE_REJECTIONS,
   driverTakesOrders,
