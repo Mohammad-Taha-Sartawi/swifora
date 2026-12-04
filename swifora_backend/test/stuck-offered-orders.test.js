@@ -11,7 +11,7 @@ const index = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.js'), 'ut
 test('the offer sweep reopens orders left without an open offer', () => {
   assert.match(
     index,
-    /await expireStaleOffers\(\);\s*await reopenOrdersWithoutLiveOffers\(\);/,
+    /\['expire stale offers', \(\) => expireStaleOffers\(\)\],\s*\['reopen orders without a live offer', \(\) => reopenOrdersWithoutLiveOffers\(\)\],/,
   );
   const lifecycle = require('../src/services/orderLifecycle');
   assert.equal(typeof lifecycle.reopenOrdersWithoutLiveOffers, 'function');
