@@ -165,8 +165,10 @@ test('the page hides what the account may not use, and every permission it names
     assert.match(actionMap, new RegExp(`\\n  ${handler}:`), `${handler} needs a permission`);
   }
 
-  // A refused click says so; disallowed pages fall back to the home page.
-  assert.match(main, /if \(!adminActionAllowed\(action, args\)\) \{\s+adminAlert\(PERMISSION_DENIED_MESSAGE\);/);
+  // A refused click says so and is logged; an address of a page it may
+  // not open falls back to the home page (test/admin-activity-log.test.js
+  // runs these).
+  assert.match(main, /if \(!adminActionAllowed\(action, args\)\) \{\s+refuseAdminAttempt\('action', action, args\[0\]\);/);
   assert.match(main, /const page = pages\[pageId\] && adminCanOpenPage\(pageId\) \? pageId : 'dashboard';/);
   assert.match(main, /supportSocket\.on\('admin_permissions_changed'/);
   assert.match(read('src/public/css/style.css'), /\.perm-hidden \{ display: none !important; \}/);

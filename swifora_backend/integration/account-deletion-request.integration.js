@@ -39,7 +39,16 @@ before(async () => {
   app.use(express.json());
   app.use('/api/auth', require('../src/routes/auth'));
   app.use('/api/users', require('../src/routes/users'));
-  app.use('/admin/deletion-requests', require('../src/routes/adminDeletionRequests'));
+  // Stand-in for the signed-in owner (the real app checks the session first).
+  app.use('/admin/deletion-requests', (req, res, next) => {
+    req.adminUser = { id: new mongoose.Types.ObjectId().toString(), isOwner: true, permissions: [] };
+    next();
+  }, require('../src/routes/adminDeletionRequests'));
+  // A staff account without "رؤية أرباح المنصة".
+  app.use('/staff/deletion-requests', (req, res, next) => {
+    req.adminUser = { id: new mongoose.Types.ObjectId().toString(), isOwner: false, permissions: ['deletionRequests.view'] };
+    next();
+  }, require('../src/routes/adminDeletionRequests'));
 });
 
 after(async () => {
@@ -129,7 +138,12 @@ test("a driver's request shows the unpaid commission; approving deletes the acco
   const [listed] = await list();
   assert.equal(listed.role, 'provider');
   assert.equal(listed.unpaidCommission, 7.5);
+  assert.equal(listed.hasUnpaidCommission, true);
   assert.equal(listed.inProgressOrders, 0);
+  // Without "رؤية أرباح المنصة": that he owes, not how much.
+  const [staffView] = (await request(app).get('/staff/deletion-requests').expect(200)).body.requests;
+  assert.equal(staffView.hasUnpaidCommission, true);
+  assert.equal('unpaidCommission' in staffView, false);
 
   const approve = await request(app).post(`/admin/deletion-requests/${listed.id}/approve`).expect(200);
   assert.equal(approve.body.success, true, approve.body.message);

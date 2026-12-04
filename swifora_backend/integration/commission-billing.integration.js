@@ -64,6 +64,7 @@ before(async () => {
   const admin = express.Router();
   admin.use((req, res, next) => {
     req.session = { admin: { id: adminId, role: 'admin' } };
+    req.adminUser = { id: String(adminId), isOwner: true, permissions: [] };
     next();
   });
   admin.use('/drivers', require('../src/routes/adminDrivers'));

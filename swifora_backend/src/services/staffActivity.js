@@ -233,7 +233,16 @@ function modelFor(kind) {
 /** The record as it is now (lean), with its password hash for comparison. */
 async function snapshot(kind, id) {
   const Model = modelFor(kind);
-  if (!Model || !id || !mongoose.isValidObjectId(id)) return null;
+  if (!Model || !id) return null;
+  // Reports are addressed by their number ("RPT-…"), not their database id.
+  if (kind === 'report' && !mongoose.isValidObjectId(id)) {
+    try {
+      return await Model.findOne({ reportId: String(id) }).lean();
+    } catch {
+      return null;
+    }
+  }
+  if (!mongoose.isValidObjectId(id)) return null;
   const selectSecrets = ['User', 'Admin', 'PendingProvider'].includes(Model.modelName)
     ? '+password'
     : '';
@@ -253,7 +262,12 @@ function targetLabel(kind, record, id) {
   if (kind === 'staff') return `${record.fullName || ''} (${record.originalEmail || record.email || ''})`;
   if (kind === 'order') return `طلب #${short}`;
   if (kind === 'invoice') return record.code || `#${short}`;
-  if (kind === 'report') return `بلاغ #${short}`;
+  if (kind === 'report') {
+    const about = record.reportType === 'driver' ? 'سائق' : 'زبون';
+    const from = record.reporter ? ` من ${record.reporter}` : '';
+    const category = record.category ? ` (${record.category})` : '';
+    return `بلاغ عن ${about}${from}${category}`;
+  }
   if (kind === 'feedback') return `اقتراح من ${record.fullName || ''}`.trim();
   if (kind === 'ad') return record.title ? `إعلان: ${record.title}` : `إعلان #${short}`;
   const name = record.fullName || record.name || record.email || '';
@@ -262,7 +276,9 @@ function targetLabel(kind, record, id) {
   return `${role ? `${role}: ` : ''}${name}${publicId}`.trim() || `#${short}`;
 }
 
-const HIDDEN_DETAIL = /pass|token|secret|otp|csrf|twofactor|recovery/i;
+// Never shown: secrets, and the browser's notification address and keys
+// (meaningless to a person).
+const HIDDEN_DETAIL = /pass|token|secret|otp|csrf|twofactor|recovery|endpoint|keys|subscription|p256dh|^auth$/i;
 
 /** What the request sent, without passwords, codes or tokens. */
 function requestDetails(body) {
@@ -310,7 +326,8 @@ async function recordStaffActivity(entry) {
   try {
     if (mongoose.connection.readyState !== 1) return;
     const saved = await StaffActivity.create(entry);
-    if (activityListener && saved.actorIsOwner !== true) {
+    // Opening a page or a record is logged but alerts nobody.
+    if (activityListener && saved.actorIsOwner !== true && saved.view !== true) {
       try {
         activityListener(saved);
       } catch {
@@ -345,6 +362,16 @@ function requestFields(req) {
  * route rule (services/adminPermissions.js), [before] the record before.
  */
 function logOnFinish(req, res, { matched, permission, before, denied = false }) {
+  const reading = req.method === 'GET';
+  // A page that reloads or polls the same record is one entry, not one a
+  // minute; a refused attempt is kept once per few minutes for the same
+  // reason (the screen may ask again on its own).
+  if ((reading || denied) && seenRecently([
+    req.adminUser?.id,
+    matched?.rule?.action || req.path,
+    denied ? 'denied' : 'read',
+    JSON.stringify(matched?.params || {}),
+  ].join('|'))) return;
   let responseBody = null;
   const originalJson = res.json.bind(res);
   res.json = (body) => {
@@ -360,7 +387,7 @@ function logOnFinish(req, res, { matched, permission, before, denied = false }) 
     let after = null;
     // After a change: the record as it is now. After a read: its name.
     if (kind && id) after = await snapshot(kind, id);
-    const changes = denied || req.method === 'GET' ? [] : diffRecords(before, after);
+    const changes = denied || req.method === 'GET' ? [] : await withAccountNames(diffRecords(before, after));
     const record = after || before;
     const message = typeof responseBody?.message === 'string'
       ? responseBody.message
@@ -377,21 +404,154 @@ function logOnFinish(req, res, { matched, permission, before, denied = false }) 
       statusCode: res.statusCode,
       success: ok && !denied,
       denied,
+      // Opening a record (an order, a report, a conversation): no alert.
+      view: reading && !denied && rule?.view === true,
       message: clip(message),
     });
   });
 }
 
+// ---------------------------------------------------------------
+// Repeats: the same read (or refused attempt) by the same account is
+// logged once per REPEAT_WINDOW_MS.
+// ---------------------------------------------------------------
+const REPEAT_WINDOW_MS = 5 * 60 * 1000;
+const MAX_REMEMBERED = 5000;
+const recent = new Map();
+
+/** True when [key] was seen in the last [windowMs] (and remembers it). */
+function seenRecently(key, now = Date.now(), windowMs = REPEAT_WINDOW_MS) {
+  const last = recent.get(key);
+  if (last !== undefined && now - last < windowMs) return true;
+  recent.delete(key);
+  recent.set(key, now);
+  // Oldest first (Map keeps insertion order): drop what has expired, and
+  // anything beyond the cap.
+  for (const [oldKey, at] of recent) {
+    if (now - at < REPEAT_WINDOW_MS && recent.size <= MAX_REMEMBERED) break;
+    recent.delete(oldKey);
+  }
+  return false;
+}
+
+function forgetRecentForTesting() {
+  recent.clear();
+}
+
+// Fields that hold an account id: shown with the account's name.
+const ACCOUNT_FIELDS = new Set(['providerId', 'customerId']);
+const OBJECT_ID = /^[a-f0-9]{24}$/i;
+
+/** Replaces account ids in [changes] by "سائق: الاسم (ID)". */
+async function withAccountNames(changes) {
+  const ids = new Set();
+  for (const change of changes) {
+    if (!ACCOUNT_FIELDS.has(change.field)) continue;
+    [change.from, change.to].forEach((value) => { if (OBJECT_ID.test(value)) ids.add(value); });
+  }
+  if (ids.size === 0) return changes;
+  let names = new Map();
+  try {
+    const User = modelFor('user');
+    const accounts = await User.find({ _id: { $in: [...ids] } }).select('fullName role publicId').lean();
+    names = new Map(accounts.map((account) => [String(account._id), targetLabel('user', account, account._id)]));
+  } catch {
+    // Without names the ids are shown as "حساب محذوف" below.
+  }
+  const named = (value) => (OBJECT_ID.test(value) ? names.get(value) || 'حساب محذوف' : value);
+  return changes.map((change) => (ACCOUNT_FIELDS.has(change.field)
+    ? { ...change, from: named(change.from), to: named(change.to) }
+    : change));
+}
+
+// ---------------------------------------------------------------
+// The log as the owner reads it: one plain sentence per action, no codes.
+// ---------------------------------------------------------------
+
+/** "Chrome على Windows" from a browser's user agent; '' when unknown. */
+function deviceName(userAgent) {
+  const ua = String(userAgent || '');
+  if (!ua) return '';
+  let browser = '';
+  if (/Edg\//.test(ua)) browser = 'Edge';
+  else if (/SamsungBrowser\//.test(ua)) browser = 'متصفح سامسونج';
+  else if (/OPR\/|Opera/.test(ua)) browser = 'Opera';
+  else if (/Firefox\//.test(ua)) browser = 'Firefox';
+  else if (/Chrome\/|CriOS\//.test(ua)) browser = 'Chrome';
+  else if (/Safari\//.test(ua)) browser = 'Safari';
+  let system = '';
+  if (/iPad/.test(ua)) system = 'iPad';
+  else if (/iPhone/.test(ua)) system = 'iPhone';
+  else if (/Android/.test(ua)) system = /Mobile/.test(ua) ? 'هاتف أندرويد' : 'جهاز أندرويد';
+  else if (/Windows/.test(ua)) system = 'Windows';
+  else if (/Mac OS X|Macintosh/.test(ua)) system = 'Mac';
+  else if (/Linux/.test(ua)) system = 'Linux';
+  if (browser && system) return `${browser} على ${system}`;
+  return browser || system;
+}
+
+const ARABIC = /[؀-ۿ]/;
+const LOOKS_LIKE_CODE = /^[[{]|^[a-f0-9]{24}$|^https?:\/\//i;
+
+/** Details a person can read: Arabic-labelled, no ids, lists or links. */
+function readableDetails(details = []) {
+  return details
+    .filter((detail) => ARABIC.test(String(detail.label || '')))
+    .filter((detail) => !HIDDEN_DETAIL.test(String(detail.key || '')))
+    .filter((detail) => detail.key === 'link' || !LOOKS_LIKE_CODE.test(String(detail.value || '').trim()))
+    .map((detail) => ({ label: detail.label, value: detail.value }));
+}
+
+/** Changes a person can read: ids left in older entries are hidden. */
+function readableChanges(changes = []) {
+  const plain = (value) => (OBJECT_ID.test(String(value || '')) ? 'حساب آخر' : value);
+  return changes
+    .filter((change) => ARABIC.test(String(change.label || '')))
+    .map((change) => ({ label: change.label, from: plain(change.from), to: plain(change.to) }));
+}
+
+/**
+ * One entry as the owner reads it: [sentence] says what happened
+ * ("فتح صفحة الطلبات", "حاول: حذف سائق — غير مخوّل"), [target] on whom,
+ * [needs] the permission a refused attempt lacked.
+ */
+function presentActivity(entry) {
+  const action = String(entry.action || 'عملية غير معروفة');
+  const label = String(entry.target?.label || '');
+  const target = label && !OBJECT_ID.test(label.replace(/^#/, '')) && !/^#[a-z0-9-]{4,}$/i.test(label)
+    ? label
+    : '';
+  let sentence = action;
+  if (entry.denied) sentence = `حاول: ${action} — غير مخوّل`;
+  else if (entry.success === false) sentence = `${action} — لم ينجح`;
+  const needs = entry.denied && entry.permission
+    ? PERMISSION_LABELS.get(entry.permission) || ''
+    : '';
+  return {
+    sentence,
+    target,
+    needs,
+    changes: readableChanges(entry.changes),
+    details: readableDetails(entry.details),
+    device: deviceName(entry.userAgent),
+  };
+}
+
 module.exports = {
   FIELD_LABELS,
   actorFields,
+  deviceName,
   diffRecords,
   display,
   logOnFinish,
+  forgetRecentForTesting,
   onStaffActivity,
+  presentActivity,
+  readableDetails,
   recordStaffActivity,
   requestDetails,
   requestFields,
+  seenRecently,
   snapshot,
   targetLabel,
 };

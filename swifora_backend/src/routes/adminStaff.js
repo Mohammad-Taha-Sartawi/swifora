@@ -13,6 +13,7 @@ const { PERMISSION_GROUPS, normalizePermissions } = require('../services/adminPe
 const { dayStart, dayEnd } = require('../services/displayTime');
 const adminPresence = require('../services/adminPresence');
 const { unseenStaffActivityFilter } = require('../services/adminAttention');
+const { presentActivity } = require('../services/staffActivity');
 
 const { applySupportChatAccess } = require('../socket/adminSocketSession');
 
@@ -129,6 +130,8 @@ router.get('/activity', async (req, res) => {
     }
     if (req.query.result === 'denied') filter.denied = true;
     if (req.query.result === 'failed') filter.success = false;
+    // "بدون فتح الصفحات": only what was done, not what was looked at.
+    if (req.query.result === 'actions') filter.view = { $ne: true };
 
     const page = Math.max(1, Math.min(10000, Number.parseInt(req.query.page, 10) || 1));
     const [entries, total, actors] = await Promise.all([
@@ -146,13 +149,13 @@ router.get('/activity', async (req, res) => {
         actorEmail: entry.actorEmail,
         actorIsOwner: entry.actorIsOwner === true,
         action: entry.action,
-        target: entry.target || {},
-        changes: entry.changes || [],
-        details: entry.details || [],
+        // The same entry as one plain sentence, with only what a person
+        // can read (services/staffActivity.js presentActivity).
+        ...presentActivity(entry),
         success: entry.success !== false,
         denied: entry.denied === true,
+        view: entry.view === true,
         message: entry.message || '',
-        statusCode: entry.statusCode,
         ip: entry.ip || '',
       })),
       total,

@@ -46,6 +46,8 @@ const staffActivitySchema = new mongoose.Schema(
     success: { type: Boolean, default: true },
     // Refused because the account lacks the permission.
     denied: { type: Boolean, default: false },
+    // Opening a page or a record: shown in the log, no alert to the owner.
+    view: { type: Boolean, default: false },
     message: { type: String, default: '' },
     ip: { type: String, default: '' },
     userAgent: { type: String, default: '' },

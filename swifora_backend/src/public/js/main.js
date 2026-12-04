@@ -416,10 +416,14 @@ function switchPage(pageId) {
 }
 
 // ================================================
-// Staff permissions. The owner sees everything; any other account sees
-// only what its permissions allow (set by the owner on the staff page).
-// The server checks every request again (middleware/requireAdminPermission
-// and services/adminPermissions.js); this only hides what cannot be used.
+// Staff permissions. Every account sees the same menus and buttons; using
+// one it has no permission for says "أنت غير مخوّل" and is written to the
+// staff activity log (routes/adminActivity.js). Only money is hidden: the
+// money pages and buttons, and the amounts elsewhere for an account without
+// "رؤية أرباح المنصة" (dashboard.money). Blocks of figures and settings
+// sections an account cannot use are hidden too, as they have nothing to
+// click. The server checks every request again
+// (middleware/requireAdminPermission and services/adminPermissions.js).
 // ================================================
 const adminAccount = Object.freeze({
   isOwner: document.body.dataset.adminOwner !== '0',
@@ -433,7 +437,32 @@ function adminAccountRestricted() {
   return adminAccount.mustChangePassword || adminAccount.mustSetupTwoFactor;
 }
 
-const PERMISSION_DENIED_MESSAGE = 'ليس لديك صلاحية لهذا الإجراء.';
+const PERMISSION_DENIED_MESSAGE = 'أنت غير مخوّل للقيام بهذا الإجراء.';
+
+// The same list as services/adminPermissions.js MONEY_PERMISSIONS.
+function isMoneyPermission(permission) {
+  return permission === 'dashboard.money'
+    || permission.startsWith('commissions.')
+    || permission.startsWith('statements.')
+    || permission === 'invoices.view'
+    || permission === 'paymentCodes.generate';
+}
+
+/** Tells the server (the staff activity log) what this account did. */
+function reportAdminActivity(path, body) {
+  if (adminAccount.isOwner) return;
+  adminFetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).catch(() => {});
+}
+
+/** "أنت غير مخوّل", and the attempt goes to the owner's log. */
+function refuseAdminAttempt(kind, name, arg = '') {
+  adminAlert(PERMISSION_DENIED_MESSAGE);
+  reportAdminActivity('/admin/activity/attempt', { kind, name, arg: String(arg ?? '') });
+}
 
 /** Whether this account has [permission] ('owner' = the owner only). */
 function adminCan(permission) {
@@ -595,10 +624,26 @@ function adminActionArgs(element) {
   return args;
 }
 
-function adminActionAllowed(action, args = []) {
+function adminActionPermission(action, args = []) {
   const rule = ACTION_PERMISSIONS[action];
-  if (!rule) return true;
-  return adminCan(typeof rule === 'function' ? rule(...args) : rule);
+  if (!rule) return '';
+  return typeof rule === 'function' ? rule(...args) : rule;
+}
+
+function adminActionAllowed(action, args = []) {
+  return adminCan(adminActionPermission(action, args));
+}
+
+/** Money this account may not see: such a button or page is hidden. */
+function hiddenMoney(permissions) {
+  const list = permissions.filter(Boolean);
+  return list.length > 0
+    && list.every((permission) => isMoneyPermission(permission))
+    && !adminCanAny(list);
+}
+
+function pageHidden(page) {
+  return hiddenMoney(PAGE_PERMISSIONS[page] || []);
 }
 
 function lockField(element) {
@@ -612,7 +657,7 @@ function lockField(element) {
   element.classList.add('perm-locked');
 }
 
-/** Hides (or locks) inside [root] what this account cannot use. */
+/** Hides the money, and locks the fields, inside [root] this account cannot use. */
 function applyPermissionVisibility(root = document) {
   if (adminAccount.isOwner) return;
   const each = (selector, apply) => {
@@ -620,17 +665,20 @@ function applyPermissionVisibility(root = document) {
     root.querySelectorAll(selector).forEach(apply);
   };
   const hide = (element) => element.classList.add('perm-hidden');
+  // Buttons stay; a click says "أنت غير مخوّل" (except money).
   each('[data-admin-action]', (element) => {
-    if (!adminActionAllowed(element.getAttribute('data-admin-action'), adminActionArgs(element))) hide(element);
+    const permission = adminActionPermission(element.getAttribute('data-admin-action'), adminActionArgs(element));
+    if (hiddenMoney([permission])) hide(element);
   });
   each('[data-perm]', (element) => { if (!adminCan(element.dataset.perm)) hide(element); });
   each('[data-perm-any]', (element) => {
     if (!adminCanAny(element.dataset.permAny.split(/\s+/).filter(Boolean))) hide(element);
   });
   each('[data-perm-disable]', (element) => { if (!adminCan(element.dataset.permDisable)) lockField(element); });
-  each('li[data-page]', (element) => { if (!adminCanOpenPage(element.dataset.page)) hide(element); });
-  each('[data-nav-page]', (element) => { if (!adminCanOpenPage(element.dataset.navPage)) hide(element); });
-  each('[data-goto-page]', (element) => { if (!adminCanOpenPage(element.dataset.gotoPage)) hide(element); });
+  // Pages stay in the menus; opening one says "أنت غير مخوّل" (except money).
+  each('li[data-page]', (element) => { if (pageHidden(element.dataset.page)) hide(element); });
+  each('[data-nav-page]', (element) => { if (pageHidden(element.dataset.navPage)) hide(element); });
+  each('[data-goto-page]', (element) => { if (pageHidden(element.dataset.gotoPage)) hide(element); });
   Object.entries(FIELD_PERMISSIONS).forEach(([id, permission]) => {
     const element = document.getElementById(id);
     if (element && !adminCan(permission) && !element.classList.contains('perm-locked')) lockField(element);
@@ -1231,7 +1279,14 @@ function markActiveNavigation(pageId) {
  * return to it.
  */
 function navigateTo(pageId, { push = true } = {}) {
+  // A page this account may not open: a click stays where it is and says
+  // so; an address (reload, back button) goes to the home page.
+  if (pages[pageId] && !adminCanOpenPage(pageId) && push) {
+    refuseAdminAttempt('page', pageId);
+    return;
+  }
   const page = pages[pageId] && adminCanOpenPage(pageId) ? pageId : 'dashboard';
+  if (push || page !== 'dashboard') reportAdminActivity('/admin/activity/page', { page });
   switchPage(page);
   markActiveNavigation(page);
   updatePageTitle(page);
@@ -1750,7 +1805,7 @@ document.addEventListener(
     }
 
     if (!adminActionAllowed(action, args)) {
-      adminAlert(PERMISSION_DENIED_MESSAGE);
+      refuseAdminAttempt('action', action, args[0]);
       return;
     }
 
@@ -2138,13 +2193,15 @@ async function openInlineDriverEdit(driverId) {
     }
 
     await ensureAdminAreasLoaded();
-    renderInlineDriverEditor(data.driver, data.commission);
+    renderInlineDriverEditor(data.driver, data.commission, data.moneyHidden === true);
   } catch (err) {
     adminAlert('تعذر تحميل بيانات السائق.');
   }
 }
 
-function renderInlineDriverEditor(driver, commission) {
+// [moneyHidden]: the account may not see money ("رؤية أرباح المنصة"), so
+// the commission and collection fields are left out (the server sent none).
+function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
   const container = document.getElementById('driverResult');
   const serviceTypes = Array.isArray(driver.serviceTypes)
     ? driver.serviceTypes
@@ -2161,7 +2218,7 @@ function renderInlineDriverEditor(driver, commission) {
       <div class="sub">${escapeHtml(driver.name)} — ${escapeHtml(driver.driverId)}</div>
       <form id="inlineDriverForm">
         <input type="hidden" id="inlineDriverId" value="${escapeHtml(driver._id)}">
-        <input type="hidden" id="inlineDriverOriginalCommission" value="${escapeHtml(String(due))}">
+        ${moneyHidden ? '' : `<input type="hidden" id="inlineDriverOriginalCommission" value="${escapeHtml(String(due))}">`}
         <div class="form-grid">
           <div class="form-group"><label>ID السائق (المعرف العام)</label><input id="inlineDriverPublicId" type="text" maxlength="50" value="${escapeHtml(driver.publicId || '')}" required></div>
           <div class="form-group"><label>الاسم الكامل</label><input id="inlineDriverName" type="text" maxlength="120" value="${escapeHtml(driver.name || '')}" required></div>
@@ -2171,7 +2228,7 @@ function renderInlineDriverEditor(driver, commission) {
           <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(driver.governorate || '', driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
           <div class="form-group"><label>حالة الحساب</label><select id="inlineDriverStatus">${inlineOption('active', 'نشط', status)}${inlineOption('blocked', 'مجمّد', status)}</select></div>
           <div class="form-group"><label>نوع الرخصة</label><input id="inlineDriverLicenseType" type="text" maxlength="120" value="${escapeHtml(driver.licenseType === 'غير محدد' ? '' : (driver.licenseType || ''))}"></div>
-          <div class="form-group"><label>عمولة المنصة المستحقة (شيكل)</label><input id="inlineDriverCommissionDue" type="number" min="0" step="0.01" value="${escapeHtml(due.toFixed(2))}" required><small>تعديلها يسجّل تسوية على حساب السائق.</small></div>
+          ${moneyHidden ? '' : `<div class="form-group"><label>عمولة المنصة المستحقة (شيكل)</label><input id="inlineDriverCommissionDue" type="number" min="0" step="0.01" value="${escapeHtml(due.toFixed(2))}" required><small>تعديلها يسجّل تسوية على حساب السائق.</small></div>`}
           <div class="form-group"><label>أنواع الخدمات</label>
             <div class="service-checkboxes">
               <label class="checkbox-line"><input id="inlineDriverServiceProduct" type="checkbox"${serviceTypes.includes('product') ? ' checked' : ''}> توصيل منتجات</label>
@@ -2185,7 +2242,7 @@ function renderInlineDriverEditor(driver, commission) {
             <label class="checkbox-line"><input id="inlineDriverAvailable" type="checkbox"${driver.isAvailable !== false ? ' checked' : ''}> متاح لاستقبال الطلبات الآن</label>
             <label class="checkbox-line"><input id="inlineDriverGovernorateLevel" type="checkbox"${driver.governorateLevel === true ? ' checked' : ''}> استقبال طلبات على مستوى المحافظة</label>
           </div>
-          ${billingFormFields(driver.commissionBilling)}
+          ${moneyHidden ? '' : billingFormFields(driver.commissionBilling)}
         </div>
         <div id="inlineDriverMsg" class="msg"></div>
         <button type="submit" class="btn-submit-driver"><i class="fas fa-save"></i> حفظ التغييرات</button>
@@ -2251,12 +2308,14 @@ async function saveInlineDriverEdits(event) {
   const commissionInput = document.getElementById(
     'inlineDriverCommissionDue',
   );
-  const originalCommission = Number(
-    document.getElementById('inlineDriverOriginalCommission').value,
-  );
-  const commissionDue = Number(commissionInput.value);
-  if (commissionDue !== originalCommission) {
-    payload.commissionDue = commissionDue;
+  if (commissionInput) {
+    const originalCommission = Number(
+      document.getElementById('inlineDriverOriginalCommission').value,
+    );
+    const commissionDue = Number(commissionInput.value);
+    if (commissionDue !== originalCommission) {
+      payload.commissionDue = commissionDue;
+    }
   }
 
   const billing = readBillingFormFields();
@@ -2395,6 +2454,8 @@ function renderDriverResultFromDB(data) {
     acceptedOrdersCount,
     notAcceptedOrdersCount,
   } = data;
+  // Without "رؤية أرباح المنصة" the server sends no amounts: no money rows.
+  const moneyHidden = data.moneyHidden === true;
   const container = document.getElementById('driverResult');
   container.dataset.driverId = driver._id;
   const paymentStatus = driver.financial.paymentStatus;
@@ -2423,13 +2484,13 @@ function renderDriverResultFromDB(data) {
     <div class="row"><span class="label">إجمالي الطلبات المقبولة</span><span class="value">${escapeHtml(acceptedOrdersCount ?? 0)}</span></div>
     <div class="row"><span class="label">إجمالي الطلبات غير المقبولة</span><span class="value">${escapeHtml(notAcceptedOrdersCount ?? 0)}</span></div>
     <div class="driver-orders-note">المقبولة: الطلبات التي قبلها الزبون وأُسندت للسائق. غير المقبولة: الطلبات التي رفضها السائق، أو لم يقبل الزبون عرضه، أو انتهت مهلة قبول عرض السعر.</div>
-    <div class="row"><span class="label">حالة الدفع</span><span class="value">${paymentLabel}</span></div>
+    ${moneyHidden ? '' : `<div class="row"><span class="label">حالة الدفع</span><span class="value">${paymentLabel}</span></div>
     ${Array.isArray(driver.financial.payments) && driver.financial.payments.length > 0 ? `<div class="row"><span class="label">آخر دفعة مسجلة</span><span class="value">${escapeHtml(driver.financial.payments[0].amount)} شيكل — ${escapeHtml(formatDisplayDateTime(driver.financial.payments[0].paidAt))}</span></div>` : ''}
     <div class="row"><span class="label">إجمالي الأرباح (صافي)</span><span class="value" data-presentation="p002">${escapeHtml(netProfit)} </div>
     <div class="row"><span class="label">أرباح آخر 30 يوم (صافي)</span><span class="value" data-presentation="p018">${escapeHtml(last30Profit)} </div>
     <div class="row"><span class="label">عمولة المنصة المستحقة</span><span class="value" data-presentation="p019">${escapeHtml(commission)} </div>
     <div class="row"><span class="label">استحقاق العمولة</span><span class="value">${billingStatusHtml(driver.commissionBilling)}</span></div>
-    ${driver.lastCommissionAction ? `<div class="row commission-last-action"><span class="label">آخر عملية على العمولة</span><span class="value">${commissionActionLabel(driver.lastCommissionAction)} ${commissionUndoButton(driver.lastCommissionAction, driver._id)}</span></div>` : ''}
+    ${driver.lastCommissionAction ? `<div class="row commission-last-action"><span class="label">آخر عملية على العمولة</span><span class="value">${commissionActionLabel(driver.lastCommissionAction)} ${commissionUndoButton(driver.lastCommissionAction, driver._id)}</span></div>` : ''}`}
     ${profileStatusSection(driver.profileStatus, 'driver', driver._id)}
     <div class="action-buttons">
       <button class="action-btn change-password" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openInlineDriverEdit" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تعديل بيانات السائق</button>
@@ -2439,7 +2500,7 @@ function renderDriverResultFromDB(data) {
       ${accountVerifiedButton('driver', driver)}
       <button class="action-btn ${driver.isAvailable ? 'freeze' : 'activate'}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="toggleDriverAvailability" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-admin-arg-2="${driver.isAvailable ? 'true' : 'false'}">${driver.isAvailable ? 'إيقاف التوفر' : 'جعله متاحاً'}</button>
       <button class="action-btn change-password" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="changeDriverPassword" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-presentation="p020">تغيير كلمة المرور</button>
-      ${paymentStatus === 'paid'
+      ${moneyHidden ? '' : paymentStatus === 'paid'
         ? '<button class="action-btn paid" disabled>تم دفع المستحقات</button>'
         : hasDue
           ? `<button class="action-btn pay-now" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="markPaid" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تم دفع المستحقات</button>`
@@ -3928,9 +3989,14 @@ function deletionCheckText(request) {
   const parts = [];
   if (request.role === 'provider') {
     const owed = Number(request.unpaidCommission) || 0;
-    parts.push(owed > 0
-      ? `عليه عمولة غير مدفوعة: ${owed.toLocaleString('en-US')} ₪`
-      : 'لا توجد عليه عمولة غير مدفوعة');
+    // Without "رؤية أرباح المنصة" the server says only whether he owes.
+    if (request.unpaidCommission === undefined) {
+      parts.push(request.hasUnpaidCommission ? 'عليه عمولة غير مدفوعة' : 'لا توجد عليه عمولة غير مدفوعة');
+    } else {
+      parts.push(owed > 0
+        ? `عليه عمولة غير مدفوعة: ${owed.toLocaleString('en-US')} ₪`
+        : 'لا توجد عليه عمولة غير مدفوعة');
+    }
   }
   const open = Number(request.openOrders) || 0;
   const inProgress = Number(request.inProgressOrders) || 0;
@@ -4113,6 +4179,8 @@ async function approveDeletionRequest(requestId) {
   const warnings = [];
   if (Number(request.unpaidCommission) > 0) {
     warnings.push(`على السائق عمولة غير مدفوعة (${Number(request.unpaidCommission).toLocaleString('en-US')} ₪).`);
+  } else if (request.unpaidCommission === undefined && request.hasUnpaidCommission) {
+    warnings.push('على السائق عمولة غير مدفوعة.');
   }
   if (Number(request.openOrders) > 0) {
     warnings.push(`لديه ${request.openOrders} طلب لم يكتمل بعد وسيُلغى.`);
@@ -4739,18 +4807,20 @@ async function viewDriverOrdersViaDB(driverId) {
     const data = await res.json();
     if (data.error) { adminAlert(data.error); return; }
     const { driver, netProfit, last30Profit, totalCommission } = data;
+    // Without "رؤية أرباح المنصة": the orders, with no amounts or totals.
+    const moneyHidden = data.moneyHidden === true;
     document.getElementById('reportDriverName').textContent = `اسم السائق: ${driver.name} (${driver.driverId})`;
     const content = document.getElementById('reportContent');
     if (driver.financial && driver.financial.transactions && driver.financial.transactions.length > 0) {
       let rows = '';
       driver.financial.transactions.forEach(t => {
-        rows += `<tr><td>${escapeHtml(t.id.slice(-8))}</td><td>${escapeHtml(t.desc)}</td><td>${escapeHtml(formatDisplayDate(t.at || t.date))}</td>${timeCell(t.at)}<td class="amount">${escapeHtml(t.amount)} </td><td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openOrderDetails" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(t.id))}">عرض</button></td></tr>`;
+        rows += `<tr><td>${escapeHtml(t.id.slice(-8))}</td><td>${escapeHtml(t.desc)}</td><td>${escapeHtml(formatDisplayDate(t.at || t.date))}</td>${timeCell(t.at)}${moneyHidden ? '' : `<td class="amount">${escapeHtml(t.amount)} </td>`}<td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openOrderDetails" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(t.id))}">عرض</button></td></tr>`;
       });
       content.innerHTML = `
         <div class="invoice-box">
-          <table class="invoice-table"><thead><tr><th>رقم المعاملة</th><th>الوصف</th><th>التاريخ</th><th>الوقت</th><th>المبلغ</th><th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>
-          <div class="invoice-total"><span class="total-label">صافي الأرباح</span><span class="total-value">${escapeHtml(netProfit)} </span></div>
-          <div data-presentation="p029"><span>آخر 30 يوم: ${escapeHtml(last30Profit)} </span><span>عمولة المنصة: ${escapeHtml(totalCommission || 0)} </span></div>
+          <table class="invoice-table"><thead><tr><th>رقم المعاملة</th><th>الوصف</th><th>التاريخ</th><th>الوقت</th>${moneyHidden ? '' : '<th>المبلغ</th>'}<th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>
+          ${moneyHidden ? '' : `<div class="invoice-total"><span class="total-label">صافي الأرباح</span><span class="total-value">${escapeHtml(netProfit)} </span></div>
+          <div data-presentation="p029"><span>آخر 30 يوم: ${escapeHtml(last30Profit)} </span><span>عمولة المنصة: ${escapeHtml(totalCommission || 0)} </span></div>`}
         </div>`;
     } else {
       content.innerHTML = '<p data-presentation="p030">لا توجد معاملات مسجلة.</p>';

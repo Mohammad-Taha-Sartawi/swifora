@@ -59,9 +59,10 @@ test('an account allowed none of the kinds gets nothing, and nothing is read for
 });
 
 test('staff activity waits until the owner has seen it, the owner\'s own never does', () => {
-  assert.deepEqual(unseenStaffActivityFilter(null), { actorIsOwner: { $ne: true } });
+  // Opening a page or a record is in the log, but is not news.
+  assert.deepEqual(unseenStaffActivityFilter(null), { actorIsOwner: { $ne: true }, view: { $ne: true } });
   const seen = new Date('2026-12-01T10:00:00Z');
-  assert.deepEqual(unseenStaffActivityFilter(seen), { actorIsOwner: { $ne: true }, at: { $gt: seen } });
+  assert.deepEqual(unseenStaffActivityFilter(seen), { actorIsOwner: { $ne: true }, view: { $ne: true }, at: { $gt: seen } });
   assert.match(read('src/routes/adminStaff.js'), /const unseenFilter = unseenStaffActivityFilter;/);
 });
 
@@ -100,9 +101,9 @@ test('the page: in the menu and the shortcuts, linked from the home box, gated l
     assert.match(main, new RegExp(`\\n  ${key.replace(/[-']/g, (c) => `\\${c}`)}: \\{ title: '`), `${group.key} has a title`);
   }
 
-  // A staff account: the page is in the markup, hidden by main.js like the
-  // other pages it may not open.
+  // A staff account: the page is in the menu like every page; opening one
+  // it may not open says so (test/admin-activity-log.test.js).
   const staff = renderDashboard({ isOwner: false, permissions: ['drivers.view'] });
   assert.match(staff, /<li data-page="follow-up">/);
-  assert.match(main, /each\('li\[data-page\]', \(element\) => \{ if \(!adminCanOpenPage\(element\.dataset\.page\)\) hide\(element\); \}\);/);
+  assert.match(main, /each\('li\[data-page\]', \(element\) => \{ if \(pageHidden\(element\.dataset\.page\)\) hide\(element\); \}\);/);
 });

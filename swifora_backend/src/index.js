@@ -75,6 +75,7 @@ const adminAdRoutes = require('./routes/adminAds');
 const adminPaymentConfirmationRoutes = require('./routes/adminPaymentConfirmation');
 const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
+const adminActivityRoutes = require('./routes/adminActivity');
 const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
 const { createGracefulShutdown } = require('./services/gracefulShutdown');
 
@@ -702,6 +703,7 @@ app.use('/admin/push', requireAdminSession, adminCsrfProtection, requireAdminPer
 app.use('/admin/api', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminApiRoutes);
 // Staff accounts and their activity log (the owner only).
 app.use('/admin/staff', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRoutes);
+app.use('/admin/activity', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminActivityRoutes);
 
 app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, (req, res) => {
   res.render('index', {
