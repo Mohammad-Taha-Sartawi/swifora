@@ -29,6 +29,7 @@ const Report = require('../src/models/Report');
 const AccountDeletionRequest = require('../src/models/AccountDeletionRequest');
 const Feedback = require('../src/models/Feedback');
 const StaffActivity = require('../src/models/StaffActivity');
+const Order = require('../src/models/Order');
 const requireAdminSession = require('../src/middleware/requireAdminSession');
 const requireAdminPermission = require('../src/middleware/requireAdminPermission');
 const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
@@ -38,7 +39,7 @@ const { ensureAdminOwner } = require('../src/services/adminOwner');
 const OWNER_EMAIL = 'owner@example.test';
 const OWNER_PASSWORD = 'Cedar!River2026#Owner';
 const STAFF_PASSWORD = 'Maple!Stone2026#Staff';
-const ALL_KINDS = ['registrations', 'support', 'driver-reports', 'user-reports', 'deletion-requests', 'staff-activity', 'feedback'];
+const ALL_KINDS = ['registrations', 'support', 'driver-reports', 'user-reports', 'deletion-requests', 'staff-activity', 'feedback', 'overdue-orders'];
 
 let mongoServer;
 let app;
@@ -66,6 +67,7 @@ before(async () => {
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
   app.use('/admin/drivers', ...gate, require('../src/routes/adminDrivers'));
   app.use('/admin/api', ...gate, require('../src/routes/adminApi'));
+  app.use('/admin/orders', ...gate, require('../src/routes/adminOrders'));
   app.use('/admin/staff', ...gate, require('../src/routes/adminStaff'));
   app.get('/admin', ...gate, (req, res) => {
     res.render('index', {
@@ -91,7 +93,7 @@ beforeEach(async () => {
     Admin.collection.deleteMany({}), User.collection.deleteMany({}), PendingProvider.collection.deleteMany({}),
     ChatMessage.collection.deleteMany({}), ContactRequest.collection.deleteMany({}), Report.collection.deleteMany({}),
     AccountDeletionRequest.collection.deleteMany({}), Feedback.collection.deleteMany({}),
-    StaffActivity.collection.deleteMany({}),
+    StaffActivity.collection.deleteMany({}), Order.collection.deleteMany({}),
   ]);
 });
 
@@ -282,4 +284,61 @@ test('the page is in the menu and the home box links to it; signed out, nothing 
   const res = await request(app).get('/admin/api/attention').set('Accept', 'application/json');
   assert.ok([401, 302, 403].includes(res.status), String(res.status));
   assert.equal(JSON.stringify(res.body || {}).includes('groups'), false);
+});
+
+// Review finding 12 (2026-12-04): nothing ends an order a driver took and
+// never finished, and nothing told the team. "طلبات طوّلت": accepted 6 hours
+// ago and not started, or on the way for 3 hours.
+test('orders a driver took long ago wait under "طلبات طوّلت", as the orders badge counts them', async () => {
+  await seedOwner();
+  const [customer, driver] = await User.insertMany([
+    { fullName: 'زبون الطلبات', email: 'oc@example.test', password: 'x', role: 'customer', status: 'active', publicId: '61101' },
+    { fullName: 'سائق الطلبات', email: 'od@example.test', password: 'x', role: 'provider', status: 'active', publicId: '62101' },
+  ]);
+  const hoursAgo = (hours) => minutesAgo(hours * 60);
+  const order = (description, fields) => ({
+    customerId: customer._id, providerId: driver._id, type: 'product', description, phone: '0599000011', ...fields,
+  });
+  const [acceptedLong, acceptedRecent, onTheWayLong, startedRecently, onTheWayNoStart, done, open] = await Order.insertMany([
+    order('مقبول منذ 7 ساعات', { status: 'accepted', acceptedAt: hoursAgo(7) }),
+    order('مقبول منذ 5 ساعات', { status: 'accepted', acceptedAt: hoursAgo(5) }),
+    order('بالطريق منذ 4 ساعات', { status: 'fulfilling', acceptedAt: hoursAgo(5), fulfillingAt: hoursAgo(4) }),
+    order('بدأ منذ ساعتين', { status: 'fulfilling', acceptedAt: hoursAgo(8), fulfillingAt: hoursAgo(2) }),
+    order('بالطريق بلا وقت بدء', { status: 'fulfilling', acceptedAt: hoursAgo(4) }),
+    order('مكتمل', { status: 'completed', acceptedAt: hoursAgo(10), completedAt: hoursAgo(9) }),
+    order('مفتوح', { status: 'pending', providerId: null, createdAt: hoursAgo(10) }),
+  ]);
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+
+  const groups = groupsOf((await owner.get('/admin/api/attention').expect(200)).body);
+  const overdue = groups['overdue-orders'];
+  assert.equal(overdue.count, 3);
+  // The longest-waiting first, with what the team needs to call.
+  assert.deepEqual(overdue.items.map((item) => item.id), [acceptedLong, onTheWayLong, onTheWayNoStart].map((o) => String(o._id)));
+  assert.equal(overdue.items[0].title, `طلب ${String(acceptedLong._id).slice(-8)} — مقبول ولم يبدأ: مقبول منذ 7 ساعات`);
+  assert.match(overdue.items[1].title, /قيد التوصيل: بالطريق منذ 4 ساعات$/);
+  assert.equal(overdue.items[0].detail, 'السائق: سائق الطلبات (ID 62101) · الزبون: زبون الطلبات (ID 61101)');
+  assert.equal(new Date(overdue.items[1].at).getTime(), onTheWayLong.fulfillingAt.getTime(), 'on the way since its start');
+
+  const stats = (await owner.get('/admin/api/stats').expect(200)).body;
+  assert.equal(stats.overdueOrders, 3, 'the orders badge counts the same');
+
+  const listed = (await owner.get('/admin/orders?status=overdue').expect(200)).body;
+  assert.deepEqual(listed.orders.map((o) => String(o._id)).sort(),
+    [acceptedLong, onTheWayLong, onTheWayNoStart].map((o) => String(o._id)).sort());
+  for (const notOverdue of [acceptedRecent, startedRecently, done, open]) {
+    assert.equal(listed.orders.some((o) => String(o._id) === String(notOverdue._id)), false, notOverdue.description);
+  }
+
+  // Only for an account that may see the orders.
+  const reports = await staffWith(owner, ['reports.view']);
+  assert.equal(groupsOf((await reports.get('/admin/api/attention').expect(200)).body)['overdue-orders'], undefined);
+  assert.equal((await reports.get('/admin/api/stats').expect(200)).body.overdueOrders, undefined);
+  const orders = await staffWith(owner, ['orders.view']);
+  assert.equal(groupsOf((await orders.get('/admin/api/attention').expect(200)).body)['overdue-orders'].count, 3);
+
+  // The home page card and the orders filter.
+  assert.match(owner.html, /class="attention-card tone-danger" data-goto-page="orders" data-order-status="overdue" data-attention-source="overdueOrdersBadge"/);
+  assert.match(owner.html, /id="overdueOrdersBadge"/);
+  assert.match(owner.html, /<option value="overdue">طوّلت \(تحتاج متابعة\)<\/option>/);
 });

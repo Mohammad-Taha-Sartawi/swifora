@@ -13,6 +13,8 @@
 //   staff-activity    the owner only: staff activity not reviewed yet
 //                     (/admin/staff/activity/unseen)
 //   feedback          suggestions not read yet
+//   overdue-orders    orders taken by a driver that have taken too long
+//                     (services/overdueOrders.js; the orders list, "طوّلت")
 //
 // A kind is counted only for an account allowed to see it, so the answer
 // never tells anyone how many items wait in a section they may not open.
@@ -25,6 +27,8 @@ const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const Feedback = require('../models/Feedback');
 const StaffActivity = require('../models/StaffActivity');
 const Admin = require('../models/Admin');
+const Order = require('../models/Order');
+const { overdueOrdersFilter, overdueSince } = require('./overdueOrders');
 const { adminCan } = require('./adminPermissions');
 
 // The newest items shown under each kind; the full list is on its page.
@@ -196,6 +200,37 @@ async function feedback() {
   };
 }
 
+const OVERDUE_STATUS_LABELS = Object.freeze({
+  accepted: 'مقبول ولم يبدأ',
+  fulfilling: 'قيد التوصيل',
+});
+
+const personLabel = (user) => (user
+  ? `${user.fullName || ''}${user.publicId ? ` (ID ${user.publicId})` : ''}`
+  : 'غير معروف');
+
+/** The longest-waiting first: they need a call the most. */
+async function overdueOrders() {
+  const filter = overdueOrdersFilter(new Date());
+  const [count, orders] = await Promise.all([
+    Order.countDocuments(filter),
+    Order.find(filter).sort({ acceptedAt: 1, _id: 1 }).limit(ITEMS_PER_GROUP)
+      .select('status description acceptedAt fulfillingAt customerId providerId')
+      .populate('customerId', 'fullName publicId')
+      .populate('providerId', 'fullName publicId')
+      .lean(),
+  ]);
+  return {
+    count,
+    items: orders.map((order) => ({
+      id: String(order._id),
+      title: `طلب ${String(order._id).slice(-8)} — ${OVERDUE_STATUS_LABELS[order.status] || order.status}: ${preview(order.description)}`,
+      detail: `السائق: ${personLabel(order.providerId)} · الزبون: ${personLabel(order.customerId)}`,
+      at: overdueSince(order),
+    })),
+  };
+}
+
 // The kinds in the order of the home page cards, with the permission that
 // opens each one's page.
 const ATTENTION_GROUPS = Object.freeze([
@@ -206,6 +241,7 @@ const ATTENTION_GROUPS = Object.freeze([
   { key: 'deletion-requests', permission: 'deletionRequests.view', load: deletionRequests },
   { key: 'staff-activity', permission: 'owner', load: staffActivity },
   { key: 'feedback', permission: 'feedback.view', load: feedback },
+  { key: 'overdue-orders', permission: 'orders.view', load: overdueOrders },
 ].map((group) => Object.freeze(group)));
 
 /**

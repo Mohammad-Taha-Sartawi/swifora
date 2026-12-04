@@ -4,6 +4,7 @@ const router = express.Router();
 const User = require('../models/User');
 const Admin = require('../models/Admin');
 const Order = require('../models/Order');
+const { overdueOrdersFilter } = require('../services/overdueOrders');
 const Report = require('../models/Report');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const Feedback = require('../models/Feedback');
@@ -186,6 +187,7 @@ router.get('/stats', async (req, res) => {
     const userReportsPending = await Report.countDocuments({ reportType: 'user', status: { $in: ['in-review', 'in-progress'] } });
     const deletionRequestsPending = await AccountDeletionRequest.countDocuments({ status: 'pending' });
     const feedbackNew = await Feedback.countDocuments({ status: 'new' });
+    const overdueOrders = await Order.countDocuments(overdueOrdersFilter(new Date()));
 
     // Each part only for an account allowed to see it.
     const can = (permission) => adminCan(req.adminUser, permission);
@@ -210,6 +212,7 @@ router.get('/stats', async (req, res) => {
       ...(can('reports.view') ? { driverReportsPending, userReportsPending } : {}),
       ...(can('deletionRequests.view') ? { deletionRequestsPending } : {}),
       ...(can('feedback.view') ? { feedbackNew } : {}),
+      ...(can('orders.view') ? { overdueOrders } : {}),
     });
   } catch (err) {
     sendInternalServerError(res, err);
