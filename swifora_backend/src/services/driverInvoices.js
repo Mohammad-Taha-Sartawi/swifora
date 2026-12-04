@@ -17,6 +17,7 @@ const {
   round2,
   shortOrderNumber,
 } = require('./accountStatement');
+const { primaryPhoneOf } = require('./phoneNumbers');
 
 async function nextInvoiceNumber() {
   const counter = await Counter.findOneAndUpdate(
@@ -102,7 +103,6 @@ async function issueDriverInvoice({
     const partialPaid = round2(earlier.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0));
     const adjustment = round2((Number(previous?.commissionAdjustment) || 0) + partialPaid);
     const logStartedAt = await activityLogStartedAt();
-    const phones = Array.isArray(driver.phoneNumbers) ? driver.phoneNumbers : [];
 
     const number = await nextInvoiceNumber();
     const invoice = await DriverInvoice.create({
@@ -112,7 +112,7 @@ async function issueDriverInvoice({
       driver: {
         name: driver.fullName || driver.name || '',
         publicId: driver.publicId || '',
-        phone: phones.find((phone) => phone.primary)?.number || phones[0]?.number || driver.phone || '',
+        phone: primaryPhoneOf(driver),
         governorate: driver.governorate || '',
         area: driver.area || '',
       },

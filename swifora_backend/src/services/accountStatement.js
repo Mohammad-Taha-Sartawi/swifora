@@ -18,6 +18,7 @@ const CommissionAction = require('../models/CommissionAction');
 const PaymentCode = require('../models/PaymentCode');
 const DriverInvoice = require('../models/DriverInvoice');
 const { splitCommission, commissionDueAt } = require('./commissionLedger');
+const { primaryPhoneOf } = require('./phoneNumbers');
 
 const ORDER_TYPE_LABELS = {
   product: 'توصيل منتجات',
@@ -585,13 +586,12 @@ function orderView(order) {
 }
 
 function accountView(user) {
-  const phones = Array.isArray(user.phoneNumbers) ? user.phoneNumbers : [];
   return {
     id: idString(user._id),
     role: user.role === 'provider' ? 'driver' : 'customer',
     name: user.fullName || user.name || '',
     publicId: user.publicId || user.userId || '',
-    phone: phones.find((phone) => phone.primary)?.number || phones[0]?.number || user.phone || '',
+    phone: primaryPhoneOf(user),
     email: user.email || '',
     governorate: user.governorate || '',
     area: user.area || '',

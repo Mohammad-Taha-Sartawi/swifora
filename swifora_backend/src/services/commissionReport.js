@@ -10,6 +10,7 @@
 // Asia/Hebron), not the server clock, so "today" starts at local midnight.
 const Order = require('../models/Order');
 const User = require('../models/User');
+const { primaryPhoneOf } = require('./phoneNumbers');
 
 const DEFAULT_TIME_ZONE = 'Asia/Hebron';
 const BOOKED_STATUSES = ['accepted', 'fulfilling', 'completed'];
@@ -161,18 +162,17 @@ async function commissionReport(period, now = new Date()) {
   ]);
 
   const drivers = await User.find({ _id: { $in: rows.map((row) => row._id) } })
-    .select('fullName publicId phoneNumbers')
+    .select('fullName publicId phoneNumbers phone')
     .lean();
   const byId = new Map(drivers.map((driver) => [driver._id.toString(), driver]));
 
   const lines = rows.map((row) => {
     const driver = byId.get(row._id.toString());
-    const phones = driver?.phoneNumbers || [];
     return {
       driverId: row._id.toString(),
       name: driver ? driver.fullName : 'سائق محذوف',
       publicId: driver?.publicId || '',
-      phone: (phones.find((phone) => phone.primary) || phones[0] || {}).number || '',
+      phone: primaryPhoneOf(driver),
       deleted: !driver,
       orders: row.orders,
       commission: roundMoney(row.commission),

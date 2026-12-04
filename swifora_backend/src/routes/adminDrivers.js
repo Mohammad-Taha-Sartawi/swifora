@@ -270,7 +270,7 @@ router.get('/', async (req, res) => {
     const paging = pageRequest(req.query);
     const [drivers, total] = await Promise.all([
       User.find(filter)
-        .select('fullName publicId email phoneNumbers area governorate status isAvailable serviceTypes licenseType licenseNotAvailable blockedUntil offerCooldownUntil createdAt deleted accountVerified')
+        .select('fullName publicId email phoneNumbers phone area governorate status isAvailable serviceTypes licenseType licenseNotAvailable blockedUntil offerCooldownUntil createdAt deleted accountVerified')
         .sort({ createdAt: -1, _id: -1 })
         .skip(paging.skip)
         .limit(paging.pageSize)
@@ -285,10 +285,7 @@ router.get('/', async (req, res) => {
         fullName: driver.fullName,
         publicId: driver.publicId || '',
         email: driver.email || '',
-        phone:
-          driver.phoneNumbers?.find((phone) => phone.primary)?.number
-          || driver.phoneNumbers?.[0]?.number
-          || '',
+        phone: primaryPhoneOf(driver),
         area: driver.area || '',
         governorate: location.governorate,
         city: location.city,
@@ -388,11 +385,7 @@ router.get('/search', async (req, res) => {
       driverId: match.publicId || match._id.toString().slice(-8),
       name: match.fullName || match.name,
       email: match.email,
-      phone:
-        match.phoneNumbers?.find((phone) => phone.primary)?.number
-        || match.phoneNumbers?.[0]?.number
-        || match.phone
-        || '',
+      phone: primaryPhoneOf(match),
       serviceType: serviceTypesLabel(match.serviceTypes),
       serviceTypes: match.serviceTypes || [],
       licenseType: match.licenseType || 'غير محدد',

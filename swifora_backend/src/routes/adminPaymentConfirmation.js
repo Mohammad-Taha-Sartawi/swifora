@@ -15,17 +15,13 @@ const {
   activeCodeSummary,
   recentCodes,
 } = require('../services/commissionBilling');
+const { primaryPhoneOf } = require('../services/phoneNumbers');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
 
 function adminIdOf(req) {
   return req.session?.admin?.id || null;
-}
-
-function primaryPhone(user) {
-  const phones = Array.isArray(user.phoneNumbers) ? user.phoneNumbers : [];
-  return phones.find((phone) => phone.primary)?.number || phones[0]?.number || user.phone || '';
 }
 
 async function driverDetails(driver, now = new Date()) {
@@ -40,7 +36,7 @@ async function driverDetails(driver, now = new Date()) {
     _id: driver._id.toString(),
     publicId: driver.publicId || '',
     name: driver.fullName || driver.name || '',
-    phone: primaryPhone(driver),
+    phone: primaryPhoneOf(driver),
     email: driver.email || '',
     governorate: driver.governorate || '',
     area: driver.area || '',
