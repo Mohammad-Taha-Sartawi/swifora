@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -16,6 +18,7 @@ import '../services/legal_defaults.dart';
 import '../services/legal_service.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
+import '../services/push_notification_service.dart';
 import '../services/validators.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
@@ -82,10 +85,29 @@ class _LoginScreenState extends State<LoginScreen> {
     return governorate.displayName;
   }
 
+  StreamSubscription<ForegroundPush>? _pushSub;
+
   @override
   void initState() {
     super.initState();
     _loadAreas();
+    _showPushesHere();
+  }
+
+  /// A push that arrives while this screen is open (the account was frozen
+  /// and is active again, a reply from support...) is shown here too; the
+  /// phone does not show it while the app is open.
+  void _showPushesHere() {
+    final push = PushNotificationService.instance;
+    _pushSub = push.onForeground.listen((message) {
+      if (!mounted) return;
+      final text = [
+        message.title,
+        message.body,
+      ].where((part) => part.trim().isNotEmpty).join(' — ');
+      if (text.isNotEmpty) AppFeedback.info(context, text);
+    });
+    unawaited(push.listenForeground());
   }
 
   Future<void> _loadAreas() async {
@@ -164,6 +186,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    _pushSub?.cancel();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
