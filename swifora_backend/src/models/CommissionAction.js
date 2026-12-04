@@ -1,5 +1,27 @@
 const mongoose = require('mongoose');
 
+// The driver's collection cycle (User.commissionBilling) before the
+// operation: a payment or reset starts a new cycle and lifts a freeze, so
+// undo puts the old cycle (and freeze) back.
+const billingSnapshotSchema = new mongoose.Schema({
+  cycleStartedAt: { type: Date, default: null },
+  cycleEndsAt: { type: Date, default: null },
+  graceEndsAt: { type: Date, default: null },
+  frozenAt: { type: Date, default: null },
+  lastReminderAt: { type: Date, default: null },
+  availableAtFreeze: { type: Boolean, default: false },
+}, { _id: false });
+
+// The commission state the operation left the driver in. Undo is refused
+// once it changed (a manual change of the amount due, for example), so a
+// later change is never silently overwritten. Missing on older operations.
+const commissionStateSchema = new mongoose.Schema({
+  commissionPaid: { type: Boolean, default: false },
+  commissionPaidAt: { type: Date, default: null },
+  commissionResetAt: { type: Date, default: null },
+  commissionAdjustment: { type: Number, default: 0 },
+}, { _id: false });
+
 // A commission operation done from the dashboard ("paid" or "reset"), kept
 // so it can be undone: it remembers the driver's commission state before
 // the operation and, for a reset, which orders had their commission
@@ -20,7 +42,9 @@ const commissionActionSchema = new mongoose.Schema({
     commissionPaidAt: { type: Date, default: null },
     commissionResetAt: { type: Date, default: null },
     commissionAdjustment: { type: Number, default: 0 },
+    billing: { type: billingSnapshotSchema, default: null },
   },
+  after: { type: commissionStateSchema, default: null },
   // Reset: the commission moved back to the driver, per order.
   orders: [{
     _id: false,

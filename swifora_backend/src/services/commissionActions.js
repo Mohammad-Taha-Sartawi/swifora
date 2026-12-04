@@ -1,10 +1,12 @@
 // Undo for the dashboard's commission operations ("paid" and "reset").
 //
-// Each operation records the driver's commission state before it. Undo
-// restores that state exactly, newest first: only a driver's latest
-// operation that is not undone yet can be undone (after undoing it, the
-// one before becomes undoable). Orders accepted after the operation are not
-// touched.
+// Each operation records the driver's commission state before it (and the
+// collection cycle) and the state it left. Undo restores the state before,
+// newest first: only a driver's latest operation that is not undone yet can
+// be undone (after undoing it, the one before becomes undoable), and only
+// while the driver's commission is still as the operation left it, so a
+// later manual change of the amount due is never silently lost. Orders
+// accepted after the operation are not touched.
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const Order = require('../models/Order');
@@ -12,6 +14,23 @@ const CommissionPayment = require('../models/CommissionPayment');
 const CommissionAction = require('../models/CommissionAction');
 const { recordActivity } = require('./accountActivity');
 const { voidInvoiceForAction } = require('./driverInvoices');
+const { splitCommission } = require('./commissionLedger');
+const { executeTransaction } = require('./transaction');
+const { createUserNotification } = require('./mobileNotifications');
+
+const STATE_CHANGED_MESSAGE = 'تغيّر مستحق هذا السائق بعد هذه العملية (مثلاً تعديل يدوي على المبلغ المستحق)، لذلك لا يمكن التراجع عنها. عدّل المبلغ المستحق يدوياً إن لزم.';
+
+function billingSnapshot(driver) {
+  const billing = driver?.commissionBilling || {};
+  return {
+    cycleStartedAt: billing.cycleStartedAt || null,
+    cycleEndsAt: billing.cycleEndsAt || null,
+    graceEndsAt: billing.graceEndsAt || null,
+    frozenAt: billing.frozenAt || null,
+    lastReminderAt: billing.lastReminderAt || null,
+    availableAtFreeze: billing.availableAtFreeze === true,
+  };
+}
 
 function snapshot(driver) {
   return {
@@ -19,6 +38,7 @@ function snapshot(driver) {
     commissionPaidAt: driver.commissionPaidAt || null,
     commissionResetAt: driver.commissionResetAt || null,
     commissionAdjustment: Number(driver.commissionAdjustment) || 0,
+    billing: billingSnapshot(driver),
   };
 }
 
@@ -76,24 +96,77 @@ class CommissionUndoError extends Error {
   }
 }
 
+// Thrown inside the undo transaction to roll it back.
+class StateChanged extends Error {}
+
+/**
+ * $set fields that put the driver's collection cycle back as it was before
+ * the operation (the operation started a new one and lifted any freeze).
+ * Nothing when the operation kept no cycle (older ones), the cycle had not
+ * started, collection is off now, or the driver is frozen again since.
+ */
+function billingRestore(before, driver) {
+  const billing = driver?.commissionBilling || {};
+  if (!before || !before.cycleEndsAt || billing.enabled !== true || billing.frozenAt) {
+    return { set: {}, refrozen: false };
+  }
+  const set = {
+    'commissionBilling.cycleStartedAt': before.cycleStartedAt || null,
+    'commissionBilling.cycleEndsAt': before.cycleEndsAt,
+    'commissionBilling.graceEndsAt': before.graceEndsAt || null,
+    'commissionBilling.frozenAt': before.frozenAt || null,
+    'commissionBilling.lastReminderAt': before.lastReminderAt || null,
+  };
+  if (before.frozenAt) {
+    // Frozen again: not available until the payment is confirmed, and back
+    // to the driver's current availability when unfrozen.
+    set['commissionBilling.availableAtFreeze'] = driver.isAvailable !== false;
+    set.isAvailable = false;
+  }
+  return { set, refrozen: Boolean(before.frozenAt) };
+}
+
 /**
  * Undoes [actionId]. Throws CommissionUndoError when it is not the
- * driver's latest operation or was already undone.
+ * driver's latest operation, was already undone, or the driver's
+ * commission changed since.
  */
-async function undoCommissionAction(actionId, adminId) {
+async function undoCommissionAction(actionId, adminId, { io = null } = {}) {
   const result = await undoCommissionActionOnly(actionId, adminId);
   // The payment's invoice no longer stands; the statement keeps both moves.
   if (result.type === 'payment') await voidInvoiceForAction(actionId, adminId);
-  await recordActivity({
-    type: 'commission_undone',
-    by: 'admin',
-    adminId,
-    providerId: result.driverId,
-    amount: result.amount,
-    reason: result.type,
-    refId: actionId,
-  });
-  return result;
+  await recordActivity([
+    {
+      type: 'commission_undone',
+      by: 'admin',
+      adminId,
+      providerId: result.driverId,
+      amount: result.amount,
+      reason: result.type,
+      refId: actionId,
+    },
+    result.refrozen && {
+      type: 'billing_frozen',
+      by: 'admin',
+      adminId,
+      providerId: result.driverId,
+      amount: result.due,
+      reason: 'commission_undone',
+      refId: actionId,
+    },
+  ]);
+  if (result.refrozen) {
+    // Loaded here: commissionBilling requires this module.
+    const { frozenNotice } = require('./commissionBilling');
+    await createUserNotification({
+      io,
+      userId: result.driverId,
+      ...frozenNotice(result.due),
+      pinned: true,
+    }).catch(() => {});
+  }
+  const { due, ...summary } = result;
+  return summary;
 }
 
 async function undoCommissionActionOnly(actionId, adminId) {
@@ -109,56 +182,99 @@ async function undoCommissionActionOnly(actionId, adminId) {
     throw new CommissionUndoError('يمكن التراجع عن آخر عملية على عمولة السائق فقط.');
   }
 
-  // Claim it first, so two clicks cannot undo it twice.
-  const claimed = await CommissionAction.findOneAndUpdate(
-    { _id: action._id, undoneAt: null },
-    { $set: { undoneAt: new Date(), undoneBy: validId(adminId) } },
-    { new: true },
-  ).lean();
-  if (!claimed) throw new CommissionUndoError('تم التراجع عن هذه العملية مسبقاً.');
+  const driver = await User.findById(action.driverId)
+    .select('commissionBilling isAvailable')
+    .lean();
+  if (!driver) throw new CommissionUndoError('السائق غير موجود', 404);
 
+  // Only while the driver's commission is as the operation left it.
+  const asLeft = {
+    _id: action.driverId,
+    ...(action.after ? commissionStateFilter(action.after) : {}),
+  };
+  if (action.after && !(await User.exists(asLeft))) {
+    throw new CommissionUndoError(STATE_CHANGED_MESSAGE);
+  }
+  const billing = billingRestore(action.previous?.billing, driver);
+  if (billing.refrozen) asLeft['commissionBilling.frozenAt'] = null;
+  const previous = {
+    commissionPaid: action.previous?.commissionPaid === true,
+    commissionPaidAt: action.previous?.commissionPaidAt || null,
+    commissionResetAt: action.previous?.commissionResetAt || null,
+    commissionAdjustment: Number(action.previous?.commissionAdjustment) || 0,
+  };
+
+  // One transaction: the claim (two clicks cannot undo it twice), the
+  // orders, the payment and the driver, or nothing.
   let ordersRestored = 0;
-  if (action.type === 'reset' && action.orders.length > 0) {
-    // Give the platform its commission back on exactly those orders.
-    const result = await Order.bulkWrite(action.orders.map((entry) => ({
-      updateOne: {
-        filter: {
-          _id: entry.orderId,
-          platformCommission: 0,
-          commissionWaivedAt: action.at,
-        },
-        update: [{
-          $set: {
-            platformCommission: entry.amount,
-            providerEarning: { $subtract: ['$providerEarning', entry.amount] },
-            commissionWaivedAt: null,
-          },
-        }],
+  try {
+    await executeTransaction({
+      startSession: () => mongoose.startSession(),
+      work: async (session) => {
+        ordersRestored = 0;
+        const claimed = await CommissionAction.findOneAndUpdate(
+          { _id: action._id, undoneAt: null },
+          { $set: { undoneAt: new Date(), undoneBy: validId(adminId) } },
+          { new: true, session },
+        ).lean();
+        if (!claimed) throw new CommissionUndoError('تم التراجع عن هذه العملية مسبقاً.');
+
+        if (action.type === 'reset' && action.orders.length > 0) {
+          // Give the platform its commission back on exactly those orders.
+          const result = await Order.bulkWrite(action.orders.map((entry) => ({
+            updateOne: {
+              filter: {
+                _id: entry.orderId,
+                platformCommission: 0,
+                commissionWaivedAt: action.at,
+              },
+              update: [{
+                $set: {
+                  platformCommission: entry.amount,
+                  providerEarning: { $subtract: ['$providerEarning', entry.amount] },
+                  commissionWaivedAt: null,
+                },
+              }],
+            },
+          })), { session });
+          ordersRestored = result.modifiedCount || 0;
+        }
+        if (action.type === 'payment' && action.paymentId) {
+          await CommissionPayment.deleteOne({ _id: action.paymentId }, { session });
+        }
+
+        const restored = await User.updateOne(
+          asLeft,
+          { $set: { ...previous, ...billing.set } },
+          { session },
+        );
+        if (restored.matchedCount === 0) throw new StateChanged();
       },
-    })));
-    ordersRestored = result.modifiedCount || 0;
-  }
-  if (action.type === 'payment' && action.paymentId) {
-    await CommissionPayment.deleteOne({ _id: action.paymentId });
+    });
+  } catch (err) {
+    if (err instanceof StateChanged) throw new CommissionUndoError(STATE_CHANGED_MESSAGE);
+    throw err;
   }
 
-  await User.updateOne(
-    { _id: action.driverId },
-    {
-      $set: {
-        commissionPaid: action.previous?.commissionPaid === true,
-        commissionPaidAt: action.previous?.commissionPaidAt || null,
-        commissionResetAt: action.previous?.commissionResetAt || null,
-        commissionAdjustment: Number(action.previous?.commissionAdjustment) || 0,
-      },
-    },
-  );
+  // Frozen again: what the driver owes now, for the notice.
+  let due = 0;
+  if (billing.refrozen) {
+    const orders = await Order.find({
+      providerId: action.driverId,
+      status: { $in: ['accepted', 'fulfilling', 'completed'] },
+    })
+      .select('platformCommission acceptedAt completedAt createdAt')
+      .lean();
+    due = splitCommission(orders, previous).unpaid;
+  }
 
   return {
     type: action.type,
     amount: action.amount || 0,
     driverId: action.driverId.toString(),
     ordersRestored,
+    refrozen: billing.refrozen,
+    due,
   };
 }
 
@@ -166,7 +282,7 @@ async function undoCommissionActionOnly(actionId, adminId) {
  * Undoes a "reset all": every driver whose latest operation is still the
  * one from [batchId]. Returns how many were undone and skipped.
  */
-async function undoResetBatch(batchId, adminId) {
+async function undoResetBatch(batchId, adminId, { io = null } = {}) {
   if (typeof batchId !== 'string' || !batchId) {
     throw new CommissionUndoError('العملية غير موجودة', 404);
   }
@@ -176,7 +292,7 @@ async function undoResetBatch(batchId, adminId) {
   let amount = 0;
   for (const action of actions) {
     try {
-      const result = await undoCommissionAction(action._id, adminId);
+      const result = await undoCommissionAction(action._id, adminId, { io });
       undone += 1;
       amount += result.amount;
     } catch (err) {

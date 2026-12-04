@@ -491,3 +491,112 @@ test('billing changes reload the driver\'s home', () => {
   });
   assert.ok(appEvents.some((e) => e.room === 'user:abc' && e.event === 'earnings_changed'));
 });
+
+// Finding 8 (owner yes 2026-12-04): undo and reset put back exactly what
+// they changed, never a later change, and reset leaves untouched drivers be.
+
+test('undoing a "paid" freezes the driver again, with the old cycle, and tells them', async () => {
+  const { driver } = await frozenDriverWithDue(6);
+  const before = (await fresh(driver.id)).commissionBilling;
+
+  const paid = await request(app).put(`/admin/commissions/pay/${driver.id}`).expect(200);
+  assert.equal((await fresh(driver.id)).commissionBilling.frozenAt, null);
+  await User.updateOne({ _id: driver.id }, { $set: { isAvailable: true } });
+
+  await request(app).post(`/admin/commissions/undo/${paid.body.action.id}`).expect(200);
+  const user = await fresh(driver.id);
+  assert.equal(String(user.commissionBilling.frozenAt), String(before.frozenAt));
+  assert.equal(String(user.commissionBilling.cycleEndsAt), String(before.cycleEndsAt));
+  assert.equal(String(user.commissionBilling.graceEndsAt), String(before.graceEndsAt));
+  assert.equal(user.isAvailable, false, 'frozen again: not available');
+  assert.equal(user.commissionBilling.availableAtFreeze, true);
+  const notice = await Notification.findOne({ userId: driver.id, type: 'commission_frozen' })
+    .sort({ createdAt: -1 }).lean();
+  assert.match(notice.body, /6 شيكل/);
+
+  // And it is still frozen after the next sweep.
+  await billing.runBillingSweep();
+  assert.ok((await fresh(driver.id)).commissionBilling.frozenAt);
+});
+
+test('undoing a code payment of a driver who was not frozen puts the old cycle back', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const t0 = new Date(Date.now() - 5 * DAY);
+  await commissionOrder(customer, driver, 4, new Date(t0.getTime() + DAY));
+  await billing.configureBilling(driver.id, { enabled: true, cycleDays: 10 }, t0);
+  const before = (await fresh(driver.id)).commissionBilling;
+
+  const { code } = (await request(app).post(`/admin/payment-confirmation/${driver.id}/code`).expect(200)).body;
+  await driver.as(request(app).post('/api/provider/commission/confirm-code')).send({ code }).expect(200);
+  assert.notEqual(String((await fresh(driver.id)).commissionBilling.cycleEndsAt), String(before.cycleEndsAt));
+
+  const record = await PaymentCode.findOne({ driverId: driver.id }).lean();
+  await request(app).post(`/admin/commissions/undo/${record.actionId}`).expect(200);
+  const user = await fresh(driver.id);
+  assert.equal(String(user.commissionBilling.cycleEndsAt), String(before.cycleEndsAt));
+  assert.equal(user.commissionBilling.frozenAt, null);
+  assert.equal(user.isAvailable, true);
+});
+
+test('undo is refused once the amount due was changed by hand after the operation', async () => {
+  const { driver } = await frozenDriverWithDue(5);
+  const paid = await request(app).put(`/admin/commissions/pay/${driver.id}`).expect(200);
+  // What the driver edit form writes for "عمولة المنصة المستحقة: 20".
+  await User.updateOne({ _id: driver.id }, { $set: { commissionAdjustment: 20 } });
+
+  const undo = await request(app).post(`/admin/commissions/undo/${paid.body.action.id}`).expect(409);
+  assert.match(undo.body.message, /تعديل يدوي/);
+  const user = await fresh(driver.id);
+  assert.equal(user.commissionAdjustment, 20, 'the manual change is kept');
+  assert.equal(user.commissionPaid, true);
+  assert.equal(await CommissionPayment.countDocuments({ driverId: driver.id }), 1);
+  assert.equal((await CommissionAction.findById(paid.body.action.id).lean()).undoneAt, null);
+});
+
+test('"reset all" leaves drivers who owe nothing, and their cycle, as they are', async () => {
+  const customer = await account('customer');
+  const owing = await account('provider');
+  const clear = await account('provider');
+  const t0 = new Date(Date.now() - 5 * DAY);
+  await commissionOrder(customer, owing, 3, new Date(t0.getTime() + DAY));
+  await billing.configureBilling(clear.id, { enabled: true, cycleDays: 10 }, t0);
+  const before = await fresh(clear.id);
+
+  const all = await request(app).put('/admin/commissions/reset-all').expect(200);
+  assert.equal(all.body.drivers, 1);
+  assert.equal(all.body.amount, 3);
+
+  const after = await fresh(clear.id);
+  assert.equal(String(after.commissionBilling.cycleStartedAt), String(before.commissionBilling.cycleStartedAt));
+  assert.equal(String(after.commissionBilling.cycleEndsAt), String(before.commissionBilling.cycleEndsAt));
+  assert.equal(after.commissionResetAt, null);
+});
+
+test('a reset that meets a payment made at the same moment changes nothing', async () => {
+  const { driver } = await frozenDriverWithDue(5);
+  // The driver's code payment lands while the reset is reading the orders.
+  const originalFind = Order.find;
+  Order.find = function find(...args) {
+    Order.find = originalFind;
+    const query = originalFind.apply(this, args);
+    return {
+      lean: async () => {
+        const rows = await query.lean();
+        await User.updateOne({ _id: driver.id }, { $set: { commissionPaid: true, commissionPaidAt: new Date() } });
+        return rows;
+      },
+    };
+  };
+  try {
+    const reset = await request(app).put(`/admin/commissions/reset/${driver.id}`).expect(409);
+    assert.equal(reset.body.code, 'COMMISSION_CHANGED');
+  } finally {
+    Order.find = originalFind;
+  }
+  const order = await Order.findOne({ providerId: driver.id }).lean();
+  assert.equal(order.platformCommission, 5, 'the commission is not also waived');
+  assert.equal(order.commissionWaivedAt ?? null, null);
+  assert.equal(await CommissionAction.countDocuments({ driverId: driver.id }), 0);
+  assert.equal((await fresh(driver.id)).commissionResetAt, null);
+});

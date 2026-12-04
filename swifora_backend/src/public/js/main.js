@@ -3899,7 +3899,10 @@ async function resetAllCommissions() {
     }
 
     adminAlert(
-      `تم تصفير ${data.drivers} سائق وإرجاع ${data.amount} شيكل لهم. يمكنك التراجع من صفحة العمولات.`,
+      `تم تصفير ${data.drivers} سائق وإرجاع ${data.amount} شيكل لهم. يمكنك التراجع من صفحة العمولات.`
+        + (Number(data.skipped) > 0
+          ? ` لم يُصفَّر ${data.skipped} سائق لأن مستحقاتهم تغيّرت في نفس اللحظة؛ حدّث الصفحة وتأكد منهم.`
+          : ''),
     );
     loadCommissions();
     loadDashboardStats();

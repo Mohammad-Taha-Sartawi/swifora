@@ -135,36 +135,62 @@ async function resetDriverCommissionById(driverId, { batchId = null, adminId = n
   const now = new Date();
   const previous = snapshot(driver);
 
-  if (dueOrders.length > 0) {
-    // Return the platform commission to the driver: move it from
-    // platformCommission into providerEarning, so it is no longer counted as
-    // platform revenue or as an outstanding due.
-    await Order.bulkWrite(
-      dueOrders.map((order) => ({
-        updateOne: {
-          filter: {
-            _id: order._id,
-            platformCommission: order.platformCommission,
-          },
-          update: [
-            {
-              $set: {
-                providerEarning: {
-                  $add: ['$providerEarning', '$platformCommission'],
-                },
-                platformCommission: 0,
-                commissionWaivedAt: now,
-              },
-            },
-          ],
-        },
-      })),
-    );
+  // Nothing to reset: the driver, and their collection cycle, stay as they
+  // are (a "reset all" must not restart everyone's cycle).
+  if (dueOrders.length === 0 && adjustmentAmount === 0) {
+    return { success: true, changed: false, driverName: driver.fullName, orders: 0, amount: 0, action: null };
   }
 
-  driver.commissionResetAt = now;
-  driver.commissionAdjustment = 0;
-  await driver.save();
+  // Only while the driver's dues are still what was just read: a payment
+  // confirmed with a code (or recorded by another staff member) at the same
+  // moment is never also waived. The orders and the driver change together.
+  const written = await executeTransaction({
+    startSession: () => mongoose.startSession(),
+    work: async (session) => {
+      const claimed = await User.updateOne(
+        { _id: driver._id, ...commissionStateFilter(previous) },
+        { $set: { commissionResetAt: now, commissionAdjustment: 0 } },
+        { session },
+      );
+      if (claimed.matchedCount === 0) return CHANGED;
+      if (dueOrders.length > 0) {
+        // Return the platform commission to the driver: move it from
+        // platformCommission into providerEarning, so it is no longer
+        // counted as platform revenue or as an outstanding due.
+        await Order.bulkWrite(
+          dueOrders.map((order) => ({
+            updateOne: {
+              filter: {
+                _id: order._id,
+                platformCommission: order.platformCommission,
+              },
+              update: [
+                {
+                  $set: {
+                    providerEarning: {
+                      $add: ['$providerEarning', '$platformCommission'],
+                    },
+                    platformCommission: 0,
+                    commissionWaivedAt: now,
+                  },
+                },
+              ],
+            },
+          })),
+          { session },
+        );
+      }
+      return true;
+    },
+  });
+  if (written === CHANGED) {
+    return {
+      success: false,
+      status: 409,
+      code: 'COMMISSION_CHANGED',
+      message: 'تغيّرت مستحقات هذا السائق للتو، وغالباً سُجّلت دفعة من موظف آخر أو من رمز التأكيد. حدّث الصفحة وتأكد قبل المحاولة مرة ثانية.',
+    };
+  }
   // Nothing is due any more: new collection cycle, freeze lifted.
   await settleBilling(driver._id, now, { adminId });
 
@@ -176,7 +202,7 @@ async function resetDriverCommissionById(driverId, { batchId = null, adminId = n
     ) + adjustmentAmount,
   );
 
-  // Kept so the reset can be undone (only when it changed something).
+  // Kept so the reset can be undone.
   let action = null;
   if (dueOrders.length > 0 || adjustmentAmount !== 0) {
     action = await recordAction({
@@ -186,6 +212,12 @@ async function resetDriverCommissionById(driverId, { batchId = null, adminId = n
       at: now,
       amount,
       previous,
+      after: {
+        commissionPaid: previous.commissionPaid,
+        commissionPaidAt: previous.commissionPaidAt,
+        commissionResetAt: now,
+        commissionAdjustment: 0,
+      },
       orders: dueOrders.map((order) => ({
         orderId: order._id,
         amount: order.platformCommission || 0,
@@ -206,6 +238,7 @@ async function resetDriverCommissionById(driverId, { batchId = null, adminId = n
 
   return {
     success: true,
+    changed: true,
     driverName: driver.fullName,
     orders: dueOrders.length,
     amount,
@@ -217,6 +250,7 @@ router.put('/reset-all', async (req, res) => {
   try {
     const providers = await User.find({ role: 'provider' }).select('_id');
     let drivers = 0;
+    let skipped = 0;
     let orders = 0;
     let amount = 0;
     // One id for the whole "reset all", so it can be undone in one step.
@@ -227,14 +261,16 @@ router.put('/reset-all', async (req, res) => {
         batchId,
         adminId: adminIdOf(req),
       });
-      if (result.success) {
+      if (result.success && result.changed) {
         drivers++;
         orders += result.orders;
         amount += result.amount;
+      } else if (result.code === 'COMMISSION_CHANGED') {
+        skipped++;
       }
     }
 
-    res.json({ success: true, drivers, orders, amount, batchId });
+    res.json({ success: true, drivers, skipped, orders, amount, batchId });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }
@@ -246,7 +282,8 @@ router.put('/reset/:id', async (req, res) => {
       adminId: adminIdOf(req),
     });
     if (!result.success) {
-      return res.status(404).json(result);
+      const { status = 404, ...body } = result;
+      return res.status(status).json(body);
     }
     res.json(result);
   } catch (err) {
@@ -320,6 +357,12 @@ router.put('/pay/:id', async (req, res) => {
         at: now,
         amount: unpaid,
         previous,
+        after: {
+          commissionPaid: true,
+          commissionPaidAt: now,
+          commissionResetAt: null,
+          commissionAdjustment: 0,
+        },
         paymentId: payment._id,
         createdBy: adminIdOf(req),
       })
@@ -369,7 +412,7 @@ router.put('/pay/:id', async (req, res) => {
 // Undo the driver's latest "paid" or "reset" (newest first).
 router.post('/undo/:actionId', async (req, res) => {
   try {
-    const result = await undoCommissionAction(req.params.actionId, adminIdOf(req));
+    const result = await undoCommissionAction(req.params.actionId, adminIdOf(req), { io: req.app.get('io') });
     return res.json({ success: true, ...result });
   } catch (err) {
     if (err instanceof CommissionUndoError) {
@@ -382,7 +425,7 @@ router.post('/undo/:actionId', async (req, res) => {
 // Undo a "reset all" for every driver it still applies to.
 router.post('/undo-batch/:batchId', async (req, res) => {
   try {
-    const result = await undoResetBatch(req.params.batchId, adminIdOf(req));
+    const result = await undoResetBatch(req.params.batchId, adminIdOf(req), { io: req.app.get('io') });
     return res.json({ success: true, ...result });
   } catch (err) {
     if (err instanceof CommissionUndoError) {

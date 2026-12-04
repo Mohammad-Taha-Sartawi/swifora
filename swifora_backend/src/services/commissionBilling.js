@@ -473,6 +473,12 @@ async function confirmPaymentCode({ driverId, code, io = null, now = new Date() 
       at: now,
       amount: paid,
       previous,
+      after: {
+        commissionPaid: true,
+        commissionPaidAt: claimed.cutoffAt,
+        commissionResetAt: null,
+        commissionAdjustment: 0,
+      },
       paymentId: payment._id,
       createdBy: claimed.createdBy,
     });
