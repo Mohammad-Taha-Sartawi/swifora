@@ -208,6 +208,35 @@ void main() {
     });
   });
 
+  // Cleanup 2026-12-04: a failed request wrote the raw error (with the
+  // address of the server) to the phone's log, in the build people use.
+  test('a failed request writes nothing to the phone log', () async {
+    final logged = <String>[];
+    final before = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) => logged.add('$message');
+    addTearDown(() => debugPrint = before);
+
+    await runZoned(
+      () async {
+        final service = _FakeProviderService()
+          ..stats.add(Exception('GET http://10.0.0.1/api/provider/stats'))
+          ..pending.add(Exception('pending down'))
+          ..offered.add(Exception('offered down'));
+        final bloc = ProviderBloc(service: service)
+          ..add(LoadProviderStats(token: 't'))
+          ..add(LoadPendingOrders(token: 't'))
+          ..add(LoadOfferedOrders(token: 't'));
+        expect(await _settle(bloc), isA<ProviderError>());
+        await bloc.close();
+      },
+      zoneSpecification: ZoneSpecification(
+        print: (self, parent, zone, line) => logged.add(line),
+      ),
+    );
+
+    expect(logged, isEmpty);
+  });
+
   group('MyOrdersScreen (RISK-045, RISK-047, RISK-050)', () {
     late Ux03Harness harness;
     late _OrdersAdapter adapter;

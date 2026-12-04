@@ -298,10 +298,11 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                   // The screen stays open when offers run out: the customer
                   // waits here for new ones (drivers may offer again).
                   trackListItems(null);
-                  if (state is OfferLoading)
+                  if (state is OfferLoading) {
                     return const Center(child: CircularProgressIndicator());
+                  }
                   if (state is OffersLoaded) {
-                    if (state.offers.isEmpty)
+                    if (state.offers.isEmpty) {
                       return Center(
                         child: SingleChildScrollView(
                           padding: EdgeInsets.symmetric(
@@ -380,6 +381,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                           ),
                         ),
                       );
+                    }
                     final hasDriverTakenOffer =
                         state.offers.any(
                           (offer) =>
@@ -804,7 +806,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                       ],
                     );
                   }
-                  if (state is OfferError)
+                  if (state is OfferError) {
                     return AppErrorState(
                       message: state.message,
                       onRetry: () => context.read<OfferBloc>().add(
@@ -814,6 +816,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                         ),
                       ),
                     );
+                  }
                   return const SizedBox();
                 },
               ),

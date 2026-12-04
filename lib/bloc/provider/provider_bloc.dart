@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'provider_event.dart';
 import 'provider_state.dart';
@@ -63,7 +62,6 @@ class ProviderBloc extends Bloc<ProviderEvent, ProviderState> {
       _stats = await _service.getStats(event.token);
       _emitLoaded(emit);
     } catch (e) {
-      debugPrint('[ProviderBloc] getStats FAILED: $e');
       if (_stats == null) {
         emit(ProviderError(message: _message(e)));
       } else {
@@ -80,9 +78,8 @@ class ProviderBloc extends Bloc<ProviderEvent, ProviderState> {
     try {
       _pendingOrders = await _service.getPendingOrders(event.token);
       _emitLoaded(emit);
-    } catch (e) {
+    } catch (_) {
       // Keep the last good list; the stats request reports connectivity.
-      debugPrint('[ProviderBloc] getPendingOrders FAILED: $e');
     }
   }
 
@@ -93,8 +90,8 @@ class ProviderBloc extends Bloc<ProviderEvent, ProviderState> {
     try {
       _offeredOrders = await _service.getOfferedOrders(event.token);
       _emitLoaded(emit);
-    } catch (e) {
-      debugPrint('[ProviderBloc] getOfferedOrders FAILED: $e');
+    } catch (_) {
+      // Keep the last good list; the stats request reports connectivity.
     }
   }
 }

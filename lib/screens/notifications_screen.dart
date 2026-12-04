@@ -84,10 +84,11 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                         ? state.notifications.length
                         : null,
                   );
-                  if (state is NotificationLoading)
+                  if (state is NotificationLoading) {
                     return const Center(child: CircularProgressIndicator());
+                  }
                   if (state is NotificationsLoaded) {
-                    if (state.notifications.isEmpty)
+                    if (state.notifications.isEmpty) {
                       return AppEmptyState(
                         icon: Icons.notifications_none_outlined,
                         title: AppLocalization.get(context, 'no_notifications'),
@@ -96,6 +97,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                           'no_notifications_hint',
                         ),
                       );
+                    }
                     return RefreshIndicator(
                       onRefresh: () async {
                         final bloc = context.read<NotificationBloc>();
@@ -204,13 +206,14 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                       ),
                     );
                   }
-                  if (state is NotificationError)
+                  if (state is NotificationError) {
                     return AppErrorState(
                       message: state.message,
                       onRetry: () => context.read<NotificationBloc>().add(
                         LoadNotifications(token: widget.token),
                       ),
                     );
+                  }
                   return const SizedBox();
                 },
               ),

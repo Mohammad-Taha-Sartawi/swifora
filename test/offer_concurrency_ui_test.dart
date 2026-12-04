@@ -101,7 +101,8 @@ void main() {
 
       expect(socket, contains('onConnected'));
 
-      expect(socket, contains("'Socket connected'"));
+      // A new connection tells the screens (it no longer prints a line).
+      expect(socket, contains('_connectedController.add(null)'));
     },
   );
 
