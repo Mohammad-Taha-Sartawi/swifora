@@ -9,7 +9,7 @@ const Admin = require('../models/Admin');
 const { adminTwoFactorRequired } = require('../services/adminAccounts');
 const { alertSecurityEvent } = require('../services/adminAlerts');
 const requireAdminSession = require('../middleware/requireAdminSession');
-const { ADMIN_SESSION_COOKIE } = require('../middleware/adminSession');
+const { ADMIN_SESSION_COOKIE, adminCookieName } = require('../middleware/adminSession');
 const { adminCsrfProtection } = require('../security/adminCsrf');
 const { isValidAdminPassword, MIN_ADMIN_PASSWORD_LENGTH } = require('../security/passwordPolicy');
 const {
@@ -56,7 +56,7 @@ const TWO_FACTOR_REQUIRED_MESSAGE =
 // account. A sign-in from a browser the account has not used before is
 // written in the activity log and alerts the owner.
 // ------------------------------------------------------------------
-const DEVICE_COOKIE = 'swifora_admin.device';
+const DEVICE_COOKIE = adminCookieName('swifora_admin.device');
 const DEVICE_COOKIE_MAX_AGE_MS = 400 * 24 * 60 * 60 * 1000;
 const MAX_KNOWN_DEVICES = 20;
 

@@ -1,4 +1,4 @@
-# The staging copy (staging.swifora.com), installed by setup-staging.sh as
+# The staging copy (https://api.swifora.com:8443), installed by setup-staging.sh as
 # /etc/systemd/system/stars-delivery-staging.service. Same layout as the
 # live unit (deployment/systemd/stars-delivery.service), its own user,
 # folders, environment and port (3001, in the environment file), and

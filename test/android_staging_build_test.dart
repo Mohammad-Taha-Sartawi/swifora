@@ -34,7 +34,7 @@ void main() {
   });
 
   test('the staging build points at the staging server, without Firebase', () {
-    expect(script, contains("[string]\$StagingServerUrl = 'https://staging.swifora.com'"));
+    expect(script, contains("[string]\$StagingServerUrl = 'https://api.swifora.com:8443'"));
     expect(script, contains("@('--android-project-arg', 'swiforaStaging=true')"));
     expect(script, contains("-notlike 'FIREBASE_*'"));
     expect(script, contains("\$stagingSettings['SWIFORA_SERVER_URL'] = \$StagingServerUrl"));

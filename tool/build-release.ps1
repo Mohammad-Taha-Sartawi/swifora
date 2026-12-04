@@ -19,7 +19,7 @@ param(
     [string]$DefinesFile = (Join-Path $PSScriptRoot '..\..\swifora-defines.json'),
     [switch]$CheckOnly,
     [switch]$Staging,
-    [string]$StagingServerUrl = 'https://staging.swifora.com'
+    [string]$StagingServerUrl = 'https://api.swifora.com:8443'
 )
 
 $ErrorActionPreference = 'Stop'

@@ -1,7 +1,20 @@
 const session = require('express-session');
 const MongoStore = require('connect-mongo').default;
 
-const ADMIN_SESSION_COOKIE = 'swifora_admin.sid';
+// The staging copy runs on the live address with another port
+// (deployment/staging). Browsers keep cookies per host, not per port, so
+// there its dashboard cookies get their own names
+// (ADMIN_COOKIE_NAMESPACE=staging) and never replace the live dashboard's.
+function adminCookieName(base, env = process.env) {
+  const namespace = String(env.ADMIN_COOKIE_NAMESPACE || '').trim();
+  if (!namespace) return base;
+  if (!/^[a-z0-9-]{1,20}$/.test(namespace)) {
+    throw new Error('ADMIN_COOKIE_NAMESPACE must be 1-20 lowercase letters, digits or dashes');
+  }
+  return `${base}.${namespace}`;
+}
+
+const ADMIN_SESSION_COOKIE = adminCookieName('swifora_admin.sid');
 const SESSION_TTL_SECONDS = 24 * 60 * 60;
 
 function createAdminSessionOptions({ mongoUri, sessionSecret, store, clientPromise, isProduction = process.env.NODE_ENV === 'production' }) {
@@ -42,4 +55,4 @@ function createAdminSessionMiddleware(options) {
   return session(createAdminSessionOptions(options));
 }
 
-module.exports = { ADMIN_SESSION_COOKIE, createAdminSessionOptions, createAdminSessionMiddleware };
+module.exports = { ADMIN_SESSION_COOKIE, adminCookieName, createAdminSessionOptions, createAdminSessionMiddleware };

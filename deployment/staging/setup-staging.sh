@@ -1,7 +1,9 @@
 #!/bin/bash
-# Sets up the staging copy of Swifora (staging.swifora.com) next to the live
-# one, on the same server, without touching the live service, its database
-# or its files. Run on the server with sudo, from an unpacked release:
+# Sets up the staging copy of Swifora on the live server, next to the live
+# one, without touching the live service, its database or its files. It
+# answers on the live address with another port (https://api.swifora.com:8443)
+# and uses the live address's certificate, so no DNS record is needed.
+# Run on the server with sudo, from an unpacked release:
 #
 #   sudo bash deployment/staging/setup-staging.sh
 #
@@ -16,15 +18,16 @@
 #     live environment; no Firebase push, no dashboard web push)
 #   - unit stars-delivery-staging on 127.0.0.1:3001, limited in memory and
 #     CPU so it cannot starve the live service
-#   - nginx site staging.swifora.com with a Let's Encrypt certificate
+#   - nginx site swifora-staging on port 8443, opened in the firewall
 #
 # Running it again keeps the existing secrets and passwords.
 # Nothing is printed that holds a secret.
 set -euo pipefail
 
-DOMAIN=${STAGING_DOMAIN:-staging.swifora.com}
-NAME=stars-delivery-staging
+HOST=${STAGING_HOST:-api.swifora.com}
+PUBLIC_PORT=${STAGING_PUBLIC_PORT:-8443}
 PORT=${STAGING_PORT:-3001}
+NAME=stars-delivery-staging
 BASE=/opt/$NAME
 DATA=/var/lib/$NAME
 CONF=/etc/$NAME
@@ -32,37 +35,34 @@ ENV_FILE=$CONF/$NAME.env
 DB=stars_delivery_staging
 DB_USER=swifora_staging
 LIVE_ENV=${LIVE_ENV:-/etc/stars-delivery/stars-delivery.env}
-WEBROOT=/var/www/letsencrypt
+CERT_DIR=${STAGING_CERT_DIR:-/etc/letsencrypt/live/$HOST}
 HERE=$(cd "$(dirname "$0")" && pwd)
 
 [ "$(id -u)" = 0 ] || { echo "run with sudo" >&2; exit 1; }
 DEPLOY_USER=${SUDO_USER:-}
 [ -n "$DEPLOY_USER" ] && [ "$DEPLOY_USER" != root ] || { echo "run with sudo from the deploying user's account" >&2; exit 1; }
 [ "$PORT" != 3000 ] || { echo "port 3000 is the live service" >&2; exit 1; }
-for tool in mongosh nginx certbot openssl getent systemctl; do
+for tool in mongosh nginx openssl systemctl ss; do
   command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 1; }
 done
+[ -f "$CERT_DIR/fullchain.pem" ] && [ -f "$CERT_DIR/privkey.pem" ] \
+  || { echo "no certificate in $CERT_DIR: set STAGING_CERT_DIR to the live address's certificate folder" >&2; exit 1; }
+if ss -ltn "sport = :$PUBLIC_PORT" | grep -q LISTEN && [ ! -e /etc/nginx/sites-enabled/swifora-staging ]; then
+  echo "port $PUBLIC_PORT is already in use" >&2; exit 1
+fi
 
-# 1. The address must already point here, or the certificate cannot be issued.
-resolved=$(getent ahostsv4 "$DOMAIN" | awk '{print $1}' | sort -u || true)
-[ -n "$resolved" ] || { echo "$DOMAIN does not resolve yet: add its DNS A record first" >&2; exit 1; }
-for ip in $resolved; do
-  ip -4 -o addr show | grep -qF " $ip/" || { echo "$DOMAIN points at $ip, not at this server" >&2; exit 1; }
-done
-echo "dns: $DOMAIN points here"
-
-# 2. User, folders.
+# 1. User, folders.
 id -u "$NAME" >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin --user-group "$NAME"
 install -d -m 755 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$BASE" "$BASE/releases"
 install -d -m 750 -o "$NAME" -g "$NAME" "$DATA" "$DATA/uploads" "$DATA/provider-documents"
 install -d -m 700 "$CONF"
 echo "folders: ready"
 
-# 3. Its own database user, allowed on the staging database only.
+# 2. Its own database user, allowed on the staging database only.
 MONGO_SECRETS=${MONGO_SECRETS:-}
 if [ -z "$MONGO_SECRETS" ]; then
   for f in /etc/stars-delivery/mongodb-local.env /etc/swifora/mongodb-local.env; do
-    [ -f "$f" ] && { MONGO_SECRETS=$f; break; }
+    if [ -f "$f" ]; then MONGO_SECRETS=$f; break; fi
   done
 fi
 [ -n "$MONGO_SECRETS" ] || { echo "no mongodb-local.env found: set MONGO_SECRETS to the file with MONGO_ROOT_USER and MONGO_ROOT_PASSWORD" >&2; exit 1; }
@@ -81,7 +81,7 @@ fi
   '
 )
 
-# 4. Environment: new secrets, a few settings copied from the live one.
+# 3. Environment: new secrets, a few settings copied from the live one.
 live_value() {
   [ -f "$LIVE_ENV" ] || return 0
   grep -E "^$1=" "$LIVE_ENV" | tail -1 | cut -d= -f2- || true
@@ -91,7 +91,7 @@ if [ ! -f "$ENV_FILE" ]; then
   (
     umask 077
     {
-      echo "# Staging ($DOMAIN). Made by deployment/staging/setup-staging.sh."
+      echo "# Staging (https://$HOST:$PUBLIC_PORT). Made by deployment/staging/setup-staging.sh."
       echo "NODE_ENV=production"
       echo "PORT=$PORT"
       echo "MONGODB_URI=mongodb://$DB_USER:$MONGO_STAGING_PASSWORD@127.0.0.1:27017/$DB?replicaSet=rs0&authSource=admin"
@@ -99,13 +99,14 @@ if [ ! -f "$ENV_FILE" ]; then
       echo "SESSION_SECRET=$(openssl rand -hex 32)"
       echo "PASSWORD_RECOVERY_SECRET=$(openssl rand -hex 32)"
       echo "PROVIDER_DOCUMENTS_DIR=$DATA/provider-documents"
+      # Same host as the live dashboard: its cookies get their own names.
+      echo "ADMIN_COOKIE_NAMESPACE=staging"
       for key in SMTP_HOST SMTP_PORT SMTP_SECURE SMTP_USER SMTP_PASS SMTP_FROM \
                  GOOGLE_OAUTH_CLIENT_IDS IMGBB_API_KEY ADMIN_OWNER_EMAIL \
                  REPORT_TIME_ZONE EMAIL_DOMAIN_CHECK; do
         value=$(live_value "$key")
         if [ -n "$value" ]; then echo "$key=$value"; fi
       done
-      echo "WEB_PUSH_SUBJECT=https://$DOMAIN"
     } > "$ENV_FILE"
   )
   echo "environment: written (new secrets)"
@@ -114,7 +115,7 @@ else
 fi
 chmod 600 "$ENV_FILE" "$STAGING_DB_SECRETS"
 
-# 5. The service.
+# 4. The service.
 install -m 644 "$HERE/$NAME.service" "/etc/systemd/system/$NAME.service"
 systemctl daemon-reload
 systemctl enable "$NAME" >/dev/null 2>&1
@@ -130,29 +131,17 @@ if ! sudo -l -U "$DEPLOY_USER" 2>/dev/null | grep -qE "NOPASSWD: *ALL$"; then
   echo "sudo: $DEPLOY_USER may restart $NAME"
 fi
 
-# 6. nginx and the certificate.
-SITE=/etc/nginx/sites-available/$DOMAIN
-install -d -m 755 "$WEBROOT"
-if [ ! -f "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" ]; then
-  cat > "$SITE" <<EOF
-server {
-    listen 80;
-    listen [::]:80;
-    server_name $DOMAIN;
-    location /.well-known/acme-challenge/ { root $WEBROOT; }
-    location / { return 404; }
-}
-EOF
-  ln -sfn "$SITE" "/etc/nginx/sites-enabled/$DOMAIN"
-  nginx -t -q && systemctl reload nginx
-  certbot certonly --webroot -w "$WEBROOT" -d "$DOMAIN" --non-interactive \
-    --agree-tos --register-unsafely-without-email --keep-until-expiring
-fi
-sed -e "s/__DOMAIN__/$DOMAIN/g" -e "s/__PORT__/$PORT/g" -e "s#__WEBROOT__#$WEBROOT#g" \
-  "$HERE/staging.nginx.conf" > "$SITE"
-ln -sfn "$SITE" "/etc/nginx/sites-enabled/$DOMAIN"
+# 5. nginx on the staging port, and the firewall.
+SITE=/etc/nginx/sites-available/swifora-staging
+sed -e "s/__HOST__/$HOST/g" -e "s/__PUBLIC_PORT__/$PUBLIC_PORT/g" -e "s/__PORT__/$PORT/g" \
+  -e "s#__CERT_DIR__#$CERT_DIR#g" "$HERE/staging.nginx.conf" > "$SITE"
+ln -sfn "$SITE" /etc/nginx/sites-enabled/swifora-staging
 nginx -t -q && systemctl reload nginx
-echo "nginx: https://$DOMAIN is ready"
+if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
+  ufw allow "$PUBLIC_PORT/tcp" comment 'Swifora staging' >/dev/null
+  echo "firewall: port $PUBLIC_PORT open"
+fi
+echo "nginx: https://$HOST:$PUBLIC_PORT is ready"
 
 echo
 echo "Staging is set up. Next: install the first release (deployment/staging/README.md)."
