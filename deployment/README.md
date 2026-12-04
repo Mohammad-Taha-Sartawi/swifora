@@ -21,7 +21,9 @@ The rest of this file describes a new server with the Swifora names.
 
 A release is installed and switched with `deployment/release/deploy-release.sh`
 (it makes both links, installs the dependencies, and goes back to the
-previous release if the new one does not come up):
+previous release if the new one does not come up; once the new one is up it
+removes all but the 5 newest releases, `STARS_KEEP_RELEASES`, never the live
+one or the one before it):
 
 ```
 git -c core.autocrlf=false archive --format=tar SHA | ssh SERVER "set -e; R=/opt/stars-delivery/releases/SHA; test ! -e \$R; mkdir \$R; tar -x -C \$R; bash \$R/deployment/release/deploy-release.sh prepare SHA"

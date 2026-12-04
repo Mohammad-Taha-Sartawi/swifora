@@ -12,7 +12,9 @@
 #          the persistent uploads), then the production dependencies.
 # switch:  points `current` at the release, restarts the service and checks
 #          it; if it does not come up, `current` goes back to the release
-#          before and the service is restarted on it.
+#          before and the service is restarted on it. Once it is up, only
+#          the newest releases are kept (STARS_KEEP_RELEASES, 5 by default),
+#          never the live one or the one before it.
 set -euo pipefail
 
 BASE=${STARS_BASE:-/opt/stars-delivery}
@@ -22,6 +24,7 @@ HEALTH_URL=${STARS_HEALTH_URL:-http://127.0.0.1:3000/api/health}
 HEALTH_TRIES=${STARS_HEALTH_TRIES:-20}
 HEALTH_WAIT=${STARS_HEALTH_WAIT:-2}
 CURL=${STARS_CURL:-curl}
+KEEP=${STARS_KEEP_RELEASES:-5}
 
 action=${1:-}
 sha=${2:-}
@@ -34,6 +37,22 @@ if [ ! -d "$release/swifora_backend" ]; then
   echo "no release at $release" >&2
   exit 1
 fi
+
+# Removes all but the $KEEP newest releases (by the time they were
+# installed), keeping the live one and the one before it in any case.
+prune_releases() {
+  local live=$1 before=$2 n=0 dir name
+  [[ "$KEEP" =~ ^[0-9]+$ ]] && [ "$KEEP" -ge 2 ] || { echo "STARS_KEEP_RELEASES must be 2 or more" >&2; return 1; }
+  for dir in $(ls -1dt "$BASE"/releases/*/); do
+    name=$(basename "$dir")
+    n=$((n + 1))
+    [ "$n" -le "$KEEP" ] && continue
+    [ "$name" = "$live" ] || [ "$name" = "$before" ] && continue
+    [[ "$name" =~ ^[0-9a-f]{7,40}$ ]] || continue
+    rm -rf -- "$BASE/releases/$name"
+    echo "removed old release $name"
+  done
+}
 
 case "$action" in
   prepare)
@@ -78,6 +97,7 @@ case "$action" in
       exit 1
     fi
     echo "live: $(readlink current) (was ${previous:-none})"
+    prune_releases "$sha" "$(basename "${previous:-none}")" || echo "old releases were not removed" >&2
     ;;
   *)
     echo "usage: deploy-release.sh prepare|switch <commit-sha>" >&2
