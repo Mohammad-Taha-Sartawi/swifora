@@ -160,6 +160,70 @@ test('taking back an acceptance reopens the order and drops the commission and e
   assert.equal((await Order.findById(orderId).lean()).status, 'offered');
 });
 
+// Security review 2026-12-04: accepting closes the driver's offers on
+// other orders. Taken back (or cancelled) at once, they stayed closed and
+// the driver could not offer on those orders again: a customer could shut
+// a driver out of every order they had offered on.
+async function openOrder(customer) {
+  return Order.create({
+    customerId: customer.id,
+    type: 'product',
+    description: 'Milk',
+    phone: '0590000012',
+    location: 'Second street',
+    area: AREA,
+    governorate: GOVERNORATE,
+    status: 'pending',
+  });
+}
+
+for (const [how, undo] of [
+  ['taken back', (customer, orderId) => customer.as(request(app).post(`/api/offers/${orderId}/revoke-acceptance`))],
+  ['cancelled', (customer, orderId) => customer.as(request(app).post(`/api/offers/${orderId}/cancel`)).send({ reason: 'changed_mind' })],
+]) {
+  test(`an acceptance ${how} at once leaves the driver free to offer on their other orders`, async () => {
+    const customer = await account('customer');
+    const other = await account('customer');
+    const driver = await account('provider');
+    const elsewhere = await openOrder(other);
+    await lifecycle.submitOffer({ orderId: elsewhere._id, providerId: driver.id, price: 30, estimatedTime: 20 });
+
+    const orderId = await acceptedOrder(customer, driver);
+    // Accepting closed the driver's offer on the other order.
+    assert.equal((await Offer.findOne({ orderId: elsewhere._id, providerId: driver.id }).lean()).status, 'rejected');
+    assert.deepEqual(ids(await driver.as(request(app).get('/api/provider/pending-orders')).expect(200)), []);
+
+    assert.equal((await undo(customer, orderId)).status, 200);
+
+    // With no live offer left the other order rested for a few minutes
+    // (as any unanswered order does); once that is over it shows again
+    // and takes a new offer from the driver.
+    await Order.updateOne({ _id: elsewhere._id }, { $set: { offerSuspendedUntil: null } });
+    assert.ok(ids(await driver.as(request(app).get('/api/provider/pending-orders')).expect(200)).includes(String(elsewhere._id)));
+    await lifecycle.submitOffer({ orderId: elsewhere._id, providerId: driver.id, price: 28, estimatedTime: 15 });
+    const offer = await Offer.findOne({ orderId: elsewhere._id, providerId: driver.id }).lean();
+    assert.equal(offer.status, 'pending');
+    assert.equal(offer.price, 28);
+  });
+}
+
+test('a customer cannot take acceptances back again and again', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const order = await openOrder(customer);
+  for (let round = 1; round <= 7; round += 1) {
+    await Offer.deleteMany({ orderId: order._id });
+    const { offer } = await lifecycle.submitOffer({ orderId: order._id, providerId: driver.id, price: 20, estimatedTime: 15 });
+    await lifecycle.acceptOffer({ offerId: offer._id, customerId: customer.id, commissionConfig: COMMISSION });
+    const res = await customer.as(request(app).post(`/api/offers/${order._id}/revoke-acceptance`));
+    if (round <= 6) assert.equal(res.status, 200, `round ${round}: ${res.text}`);
+    else {
+      assert.equal(res.status, 429);
+      assert.equal(res.body.code, 'RATE_LIMITED');
+    }
+  }
+});
+
 test('once the driver started the delivery it cannot be taken back', async () => {
   const customer = await account('customer');
   const driver = await account('provider');

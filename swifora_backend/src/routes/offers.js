@@ -9,6 +9,8 @@ const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
 const {
+  acceptanceRevokeLimiter,
+  acceptanceRevokeIpLimiter,
   offerCreateLimiter,
   offerCreateIpLimiter,
   orderCreateLimiter,
@@ -190,7 +192,7 @@ router.post('/:orderId/resend', auth, requireRole('customer'), orderCreateLimite
 // The customer takes back an accepted offer before the driver started the
 // delivery: the order is open for offers again, the commission and the
 // driver's earning for it are dropped, and the driver is told at once.
-router.post('/:orderId/revoke-acceptance', auth, requireRole('customer'), async (req, res) => {
+router.post('/:orderId/revoke-acceptance', auth, requireRole('customer'), acceptanceRevokeIpLimiter, acceptanceRevokeLimiter, async (req, res) => {
   try {
     const result = await lifecycle.revokeAcceptance({ orderId: req.params.orderId, customerId: req.userId });
     const io = req.app.get('io');
