@@ -55,6 +55,10 @@ class PushNotificationService {
   String? _deviceToken;
   final List<StreamSubscription<dynamic>> _subs = [];
 
+  /// Pushes received while the app is open, signed in or not; kept after
+  /// sign-out (see [listenForeground]).
+  Future<void>? _foregroundListening;
+
   final StreamController<Map<String, dynamic>> _openedController =
       StreamController<Map<String, dynamic>>.broadcast();
   final StreamController<ForegroundPush> _foregroundController =
@@ -113,6 +117,30 @@ class PushNotificationService {
     _foregroundController.add(push);
   }
 
+  /// Starts showing pushes that arrive while the app is open, also on the
+  /// sign-in screen: a frozen account is sent there, and the push that it
+  /// is active again arrives while the app is open. Registers nothing with
+  /// the server; called by [start] and by the sign-in screen, once in all.
+  Future<void> listenForeground() => _foregroundListening ??= _listen();
+
+  Future<void> _listen() async {
+    if (!await FirebaseBootstrap.initialize()) return;
+    try {
+      FirebaseMessaging.onMessage.listen((message) {
+        final notification = message.notification;
+        handleForeground(
+          ForegroundPush(
+            title: notification?.title ?? '',
+            body: notification?.body ?? '',
+            data: message.data,
+          ),
+        );
+      });
+    } catch (error) {
+      debugPrint('Foreground push listener skipped: $error');
+    }
+  }
+
   Future<void> start(String authToken) async {
     if (_started) return;
     _started = true;
@@ -141,18 +169,7 @@ class PushNotificationService {
         }),
       );
 
-      _subs.add(
-        FirebaseMessaging.onMessage.listen((message) {
-          final notification = message.notification;
-          handleForeground(
-            ForegroundPush(
-              title: notification?.title ?? '',
-              body: notification?.body ?? '',
-              data: message.data,
-            ),
-          );
-        }),
-      );
+      await listenForeground();
 
       // Tapped while the app was in the background.
       _subs.add(
