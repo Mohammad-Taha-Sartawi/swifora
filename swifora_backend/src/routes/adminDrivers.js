@@ -359,6 +359,7 @@ router.get('/search', async (req, res) => {
       city: location.city,
       governorateLevel: match.governorateLevel === true,
       publicId: match.publicId || '',
+      joinDate: match.createdAt || null,
       accountVerified: match.accountVerified === true,
       commissionDue: unpaidCommission,
       commissionAdjustment: match.commissionAdjustment || 0,

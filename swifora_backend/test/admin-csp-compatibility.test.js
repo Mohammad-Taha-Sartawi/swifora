@@ -86,10 +86,11 @@ test('presentation tokens preserve all migrated inline styles externally', () =>
   // account deletion requests have a sidebar badge and an approve button.
   // The suggestions page has a sidebar badge. The support archive has its
   // loading, empty, error and read-only states. The owner's activity log
-  // has a badge for new staff activity.
+  // has a badge for new staff activity. The driver and customer cards
+  // (new layout, 2026-12-04) are styled by their own classes (-7).
   assert.equal(
     tokenMatches.length,
-    85,
+    78,
   );
 
   const tokens = new Set(
@@ -148,10 +149,12 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // also list the driver's invoices. Orders the customer did not confirm
   // can be completed from the orders list. +1: the pager (previous/next)
   // under the long lists. +2: the "تحتاج متابعة" page opens an item and
-  // the full list of each kind.
+  // the full list of each kind. The driver and customer cards (new
+  // layout, 2026-12-04) build their buttons with accountActionButton
+  // (test/admin-account-card.test.js checks every one of them): -18.
   assert.equal(
     clickActions.length,
-    93,
+    75,
   );
 
   assert.equal(
@@ -209,14 +212,16 @@ test('delegated admin actions require the admin session capability', () => {
   // +1: complete an order the customer did not confirm.
   // +1: the pager button (previous/next) under the long lists.
   // +2: "تحتاج متابعة": open an item, open the full list of a kind.
+  // The driver and customer cards build their buttons with one helper,
+  // accountActionButton, which carries the capability too: -18.
   assert.equal(
     generatedActions.length,
-    61,
+    43,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    61,
+    43,
   );
 
   const generatedActionLines = browserSource

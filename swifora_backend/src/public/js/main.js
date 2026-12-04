@@ -1610,7 +1610,7 @@ function accountStatusButton(kind, account) {
   const active = account.status === 'active';
   const Kind = kind === 'driver' ? 'Driver' : 'User';
   const action = active ? `freeze${Kind}` : `activate${Kind}`;
-  return `<button class="action-btn ${active ? 'freeze' : 'activate'}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(account._id))}">${active ? 'تجميد' : 'تفعيل'}</button>`;
+  return `<button type="button" class="action-btn ${active ? 'freeze' : 'activate'}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(account._id))}"><i class="fas fa-${active ? 'snowflake' : 'unlock'}" aria-hidden="true"></i> ${active ? 'تجميد' : 'تفعيل'}</button>`;
 }
 
 function getReportStatusBadge(status) {
@@ -2378,41 +2378,135 @@ async function saveInlineDriverEdits(event) {
 
 const driverResultElement = document.getElementById('driverResult');
 if (driverResultElement) {
+  // A click on the driver's details opens the editor (for an account that
+  // may edit drivers; the button says "غير مخوّل" to the others).
   driverResultElement.addEventListener('click', function (event) {
-    if (event.target.closest('.driver-inline-editor')) return;
+    if (!event.target.closest('.acct-fields')) return;
     if (event.target.closest('button, a, input, select, textarea')) return;
     const driverId = driverResultElement.dataset.driverId;
-    if (driverId) openInlineDriverEdit(driverId);
+    if (driverId && adminActionAllowed('openInlineDriverEdit', [driverId])) openInlineDriverEdit(driverId);
   });
+}
+
+// "نسخ" next to a phone number or an email in the driver and customer cards.
+document.addEventListener('click', async (event) => {
+  const button = event.target instanceof Element ? event.target.closest('[data-copy-text]') : null;
+  if (!button) return;
+  try {
+    await navigator.clipboard.writeText(button.dataset.copyText);
+    button.textContent = 'تم النسخ';
+    setTimeout(() => { button.textContent = 'نسخ'; }, 1500);
+  } catch (_) {
+    adminAlert(button.dataset.copyText);
+  }
+});
+
+// ---- The driver and customer cards (layout approved by the owner on
+// 2026-12-04): a header with the state and contact, the most used buttons,
+// the key figures, then one section per subject with its own buttons, and
+// deletion alone at the bottom. Money is a section of its own, left out for
+// an account without "رؤية أرباح المنصة" (the server sends no amounts).
+
+/** A button of the cards: [action] and its arguments as data-admin-*. */
+function accountActionButton(action, args, label, icon, extraClass = '') {
+  const attributes = args.map((arg, index) => ` data-admin-arg-${index + 1}="${escapeHtml(String(arg ?? ''))}"`).join('');
+  return `<button type="button" class="action-btn${extraClass ? ` ${extraClass}` : ''}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${escapeHtml(action)}" data-admin-arg-count="${args.length}"${attributes}><i class="fas fa-${icon}" aria-hidden="true"></i> ${escapeHtml(label)}</button>`;
+}
+
+function accountInitials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  return parts.slice(0, 2).map((part) => part[0]).join(' ') || '؟';
+}
+
+/** A state label; [tone]: ok, warn, bad, info or '' (neutral). */
+function accountChip(text, tone = '', icon = '') {
+  return `<span class="acct-chip"${tone ? ` data-tone="${tone}"` : ''}>${icon ? `<i class="fas fa-${icon}" aria-hidden="true"></i> ` : ''}${escapeHtml(text)}</span>`;
+}
+
+function accountContactLine(value, icon, what) {
+  if (!value) return '';
+  return `<div class="acct-contact-line"><i class="fas fa-${icon}" aria-hidden="true"></i><span dir="ltr">${escapeHtml(value)}</span><button type="button" class="acct-copy" data-copy-text="${escapeHtml(value)}" aria-label="نسخ ${escapeHtml(what)}">نسخ</button></div>`;
+}
+
+function accountHeader({ name, badge, sub, chips, phone, email }) {
+  return `
+    <header class="acct-head">
+      <div class="acct-who">
+        <div class="acct-avatar" aria-hidden="true">${escapeHtml(accountInitials(name))}</div>
+        <div>
+          <h4 class="acct-name">${escapeHtml(name || 'غير محدد')}${badge}</h4>
+          <div class="acct-sub">${escapeHtml(sub)}</div>
+          <div class="acct-chips">${chips.join('')}</div>
+        </div>
+      </div>
+      <div class="acct-contact">
+        ${accountContactLine(phone, 'phone', 'رقم الجوال')}
+        ${accountContactLine(email, 'envelope', 'البريد الإلكتروني')}
+      </div>
+    </header>`;
+}
+
+/** [value] is already safe HTML. */
+function accountKpi(label, value, tone = '') {
+  return `<div class="acct-kpi"${tone ? ` data-tone="${tone}"` : ''}><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`;
+}
+
+/** Label / value rows; each value is already safe HTML. Empty rows are left out. */
+function accountFields(rows) {
+  return `<dl class="acct-fields">${rows.filter(Boolean).map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`).join('')}</dl>`;
+}
+
+function accountSection({ key, icon, title, note = '', fields, actions = [] }) {
+  const buttons = actions.filter(Boolean);
+  return `
+    <section class="acct-section" data-section="${escapeHtml(key)}" aria-label="${escapeHtml(title)}">
+      <h5><i class="fas fa-${icon}" aria-hidden="true"></i> ${escapeHtml(title)}${note ? `<span class="acct-note">${escapeHtml(note)}</span>` : ''}</h5>
+      ${fields}
+      ${buttons.length ? `<div class="acct-actions">${buttons.join('')}</div>` : ''}
+    </section>`;
+}
+
+function accountDangerZone(button) {
+  return `
+    <div class="acct-danger" role="group" aria-label="منطقة خطرة">
+      <p><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> منطقة خطرة: الحذف نهائي ولا يمكن التراجع عنه.</p>
+      ${button}
+    </div>`;
+}
+
+function accountStatusChip(status) {
+  if (status === 'active') return accountChip('نشط', 'ok', 'check');
+  if (status === 'pending') return accountChip('قيد المراجعة', 'warn', 'hourglass-half');
+  return accountChip('مجمّد', 'bad', 'snowflake');
+}
+
+function accountVerifiedChip(account) {
+  return account.accountVerified ? accountChip('موثّق', 'info', 'circle-check') : accountChip('غير موثّق');
 }
 
 // ---- Profile status: reports filed against a driver or a customer ----
 // role: 'driver' | 'user'. Cleared reports stay in the reports pages; they
 // only stop counting against the profile.
-function profileStatusSection(status, role, id) {
+function profileReportsSection(status, role, id, extraActions = []) {
   const s = status || {};
   const total = Number(s.total) || 0;
-  const badge = total > 0
-    ? `<span class="profile-reports-count has-reports">${escapeHtml(total)} بلاغ</span>`
-    : '<span class="profile-reports-count">لا توجد بلاغات</span>';
-  const breakdown = total > 0
-    ? `<div class="row"><span class="label">تفاصيل البلاغات</span><span class="value">قيد المراجعة ${escapeHtml(Number(s.open) || 0)} · تم الحل ${escapeHtml(Number(s.resolved) || 0)} · مرفوضة ${escapeHtml(Number(s.rejected) || 0)}</span></div>
-       <div class="row"><span class="label">آخر بلاغ</span><span class="value">${escapeHtml(formatDisplayDate(s.lastReportedAt))}</span></div>`
-    : '';
-  const cleared = Number(s.cleared) > 0
-    ? `<div class="row"><span class="label">بلاغات مُسحت من الملف سابقاً</span><span class="value">${escapeHtml(Number(s.cleared))}</span></div>`
-    : '';
-  const button = total > 0
-    ? `<button class="action-btn clear-reports" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="clearProfileReports" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(role)}" data-admin-arg-2="${escapeHtml(String(id))}"><i class="fas fa-broom"></i> مسح البلاغات من الملف</button>`
-    : '<button class="action-btn clear-reports" disabled><i class="fas fa-broom"></i> مسح البلاغات من الملف</button>';
-  return `
-    <div class="profile-status" role="group" aria-label="حالة الملف الشخصي">
-      <h5>حالة الملف الشخصي</h5>
-      <div class="row"><span class="label">عدد البلاغات ضده</span><span class="value">${badge}</span></div>
-      ${breakdown}
-      ${cleared}
-      <div class="profile-status-actions">${button}</div>
-    </div>`;
+  const clear = total > 0
+    ? accountActionButton('clearProfileReports', [role, id], 'مسح البلاغات من الملف', 'broom', 'clear-reports')
+    : '<button type="button" class="action-btn clear-reports" disabled><i class="fas fa-broom" aria-hidden="true"></i> مسح البلاغات من الملف</button>';
+  return accountSection({
+    key: 'reports',
+    icon: 'flag',
+    title: 'البلاغات',
+    fields: accountFields([
+      ['عدد البلاغات ضده', total > 0
+        ? `<span class="profile-reports-count has-reports">${escapeHtml(total)} بلاغ</span>`
+        : '<span class="profile-reports-count">لا توجد بلاغات</span>'],
+      total > 0 && ['التفاصيل', `قيد المراجعة ${escapeHtml(Number(s.open) || 0)} · تم الحل ${escapeHtml(Number(s.resolved) || 0)} · مرفوضة ${escapeHtml(Number(s.rejected) || 0)}`],
+      total > 0 && ['آخر بلاغ', escapeHtml(formatDisplayDate(s.lastReportedAt))],
+      Number(s.cleared) > 0 && ['بلاغات مُسحت من الملف سابقاً', escapeHtml(Number(s.cleared))],
+    ]),
+    actions: [...extraActions, clear],
+  });
 }
 
 async function clearProfileReports(role, id) {
@@ -2454,64 +2548,124 @@ function renderDriverResultFromDB(data) {
     acceptedOrdersCount,
     notAcceptedOrdersCount,
   } = data;
-  // Without "رؤية أرباح المنصة" the server sends no amounts: no money rows.
+  // Without "رؤية أرباح المنصة" the server sends no amounts: no money.
   const moneyHidden = data.moneyHidden === true;
   const container = document.getElementById('driverResult');
   container.dataset.driverId = driver._id;
-  const paymentStatus = driver.financial.paymentStatus;
+  const id = String(driver._id);
+  const financial = driver.financial || {};
+  const paymentStatus = financial.paymentStatus;
   const hasDue = Number(commission) > 0;
+  const busy = driver.blockedUntil && new Date(driver.blockedUntil) > new Date();
+  const reports = Number(driver.profileStatus?.total) || 0;
+  const openReports = Number(driver.profileStatus?.open) || 0;
+
+  const chips = [
+    accountStatusChip(driver.status),
+    driver.isAvailable ? accountChip('متاح الآن', 'ok', 'signal') : accountChip('غير متاح', 'bad', 'power-off'),
+    busy ? accountChip('مشغول بطلب', 'warn', 'motorcycle') : '',
+    accountVerifiedChip(driver),
+    driver.licenseNotAvailable ? accountChip('بدون رخصة قيادة', 'warn', 'id-card') : '',
+  ];
+  const joined = driver.joinDate ? ` · منذ ${formatDisplayDate(driver.joinDate)}` : '';
+
   const paymentLabel = hasDue
-    ? `<span class="unpaid-badge">غير مدفوع (${escapeHtml(commission)} )</span>`
+    ? `<span class="unpaid-badge">غير مدفوع (${escapeHtml(commission)})</span>`
     : paymentStatus === 'reset'
       ? '<span class="reset-badge">تم تصفير العداد</span>'
       : paymentStatus === 'paid'
         ? '<span class="paid-badge">تم دفع المستحقات</span>'
         : '<span class="paid-badge">لا توجد مستحقات</span>';
+  const lastPayment = Array.isArray(financial.payments) && financial.payments.length > 0
+    ? `${escapeHtml(financial.payments[0].amount)} شيكل — ${escapeHtml(formatDisplayDateTime(financial.payments[0].paidAt))}`
+    : '';
+  const payButton = paymentStatus === 'paid'
+    ? '<button type="button" class="action-btn paid" disabled><i class="fas fa-check" aria-hidden="true"></i> تم دفع المستحقات</button>'
+    : hasDue
+      ? accountActionButton('markPaid', [id], 'تم دفع المستحقات', 'check', 'pay-now')
+      : '<button type="button" class="action-btn paid" disabled><i class="fas fa-check" aria-hidden="true"></i> لا توجد مستحقات</button>';
+
+  const moneySection = moneyHidden ? '' : accountSection({
+    key: 'money',
+    icon: 'coins',
+    title: 'المال والعمولة',
+    fields: accountFields([
+      ['حالة الدفع', paymentLabel],
+      lastPayment && ['آخر دفعة مسجلة', lastPayment],
+      ['إجمالي الأرباح (صافي)', escapeHtml(netProfit)],
+      ['أرباح آخر 30 يوم (صافي)', escapeHtml(last30Profit)],
+      ['عمولة المنصة المستحقة', `<strong class="acct-money">${escapeHtml(commission)}</strong>`],
+      ['استحقاق العمولة', billingStatusHtml(driver.commissionBilling)],
+      driver.lastCommissionAction && ['آخر عملية على العمولة', `${commissionActionLabel(driver.lastCommissionAction)} ${commissionUndoButton(driver.lastCommissionAction, driver._id)}`],
+    ]),
+    actions: [
+      payButton,
+      accountActionButton('resetDriverCommission', [id], 'تصفير عداد العمولة', 'rotate-left', 'reset-commissions'),
+      accountActionButton('openDriverInvoices', [id], 'الفواتير', 'receipt'),
+    ],
+  });
+
   container.innerHTML = `
-    <h4 data-presentation="p017">بيانات السائق</h4>
-     <div class="row"><span class="label">ID السائق</span><span class="value">${escapeHtml(driver.driverId)}</span></div>
-    <div class="row"><span class="label">الاسم الكامل</span><span class="value">${escapeHtml(driver.name)}${verifiedBadge(driver)}</span></div>
-    <div class="row"><span class="label">توثيق الحساب</span><span class="value">${driver.accountVerified ? '<span class="order-status-badge completed">موثّق — تظهر العلامة الزرقاء</span>' : '<span class="order-status-badge pending">غير موثّق</span>'}</span></div>
-    <div class="row"><span class="label">البريد الإلكتروني</span><span class="value">${escapeHtml(driver.email)}</span></div>
-    <div class="row"><span class="label">رقم الجوال</span><span class="value">${escapeHtml(driver.phone)}</span></div>
-    <div class="row"><span class="label">نوع الخدمة</span><span class="value">${escapeHtml(driver.serviceType || 'غير محدد')}</span></div>
-    <div class="row"><span class="label">نوع السائق</span><span class="value">${escapeHtml(driver.licenseType || 'غير محدد')}</span></div>
-    ${driver.licenseNotAvailable ? '<div class="row"><span class="label">رخصة القيادة</span><span class="value"><span class="unpaid-badge">غير متوفرة — سُجّل بدون رخصة</span></span></div>' : ''}
-    <div class="row"><span class="label">حالة التوفر</span><span class="value">${driver.isAvailable ? '<span class="order-status-badge completed">متاح الآن</span>' : '<span class="order-status-badge cancelled">غير متاح</span>'}${driver.blockedUntil && new Date(driver.blockedUntil) > new Date() ? ' <span class="order-status-badge pending">مشغول بطلب</span>' : ''}</span></div>
-    <div class="row"><span class="label">المحافظة</span><span class="value">${escapeHtml(driver.governorate || 'غير محدد')}</span></div>
-    <div class="row"><span class="label">المدينة / القرية</span><span class="value">${escapeHtml(driver.city || driver.area || 'غير محدد')}</span></div>
-    <div class="row"><span class="label">الحالة</span><span class="value">${getStatusBadge(driver.status)}</span></div>
-    <div class="row"><span class="label">إجمالي الطلبات المقبولة</span><span class="value">${escapeHtml(acceptedOrdersCount ?? 0)}</span></div>
-    <div class="row"><span class="label">إجمالي الطلبات غير المقبولة</span><span class="value">${escapeHtml(notAcceptedOrdersCount ?? 0)}</span></div>
-    <div class="driver-orders-note">المقبولة: الطلبات التي قبلها الزبون وأُسندت للسائق. غير المقبولة: الطلبات التي رفضها السائق، أو لم يقبل الزبون عرضه، أو انتهت مهلة قبول عرض السعر.</div>
-    ${moneyHidden ? '' : `<div class="row"><span class="label">حالة الدفع</span><span class="value">${paymentLabel}</span></div>
-    ${Array.isArray(driver.financial.payments) && driver.financial.payments.length > 0 ? `<div class="row"><span class="label">آخر دفعة مسجلة</span><span class="value">${escapeHtml(driver.financial.payments[0].amount)} شيكل — ${escapeHtml(formatDisplayDateTime(driver.financial.payments[0].paidAt))}</span></div>` : ''}
-    <div class="row"><span class="label">إجمالي الأرباح (صافي)</span><span class="value" data-presentation="p002">${escapeHtml(netProfit)} </div>
-    <div class="row"><span class="label">أرباح آخر 30 يوم (صافي)</span><span class="value" data-presentation="p018">${escapeHtml(last30Profit)} </div>
-    <div class="row"><span class="label">عمولة المنصة المستحقة</span><span class="value" data-presentation="p019">${escapeHtml(commission)} </div>
-    <div class="row"><span class="label">استحقاق العمولة</span><span class="value">${billingStatusHtml(driver.commissionBilling)}</span></div>
-    ${driver.lastCommissionAction ? `<div class="row commission-last-action"><span class="label">آخر عملية على العمولة</span><span class="value">${commissionActionLabel(driver.lastCommissionAction)} ${commissionUndoButton(driver.lastCommissionAction, driver._id)}</span></div>` : ''}`}
-    ${profileStatusSection(driver.profileStatus, 'driver', driver._id)}
-    <div class="action-buttons">
-      <button class="action-btn change-password" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openInlineDriverEdit" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تعديل بيانات السائق</button>
-      <button class="action-btn chat" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openChat" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(driver._id))}">مراسلة</button>
-      <button class="action-btn report" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewDriverOrdersViaDB" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تقرير الطلبات</button>
-      <button class="action-btn orders-report" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openDriverReports" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تقرير رفض وتسليم الطلبات</button>
-      ${accountVerifiedButton('driver', driver)}
-      <button class="action-btn ${driver.isAvailable ? 'freeze' : 'activate'}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="toggleDriverAvailability" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-admin-arg-2="${driver.isAvailable ? 'true' : 'false'}">${driver.isAvailable ? 'إيقاف التوفر' : 'جعله متاحاً'}</button>
-      <button class="action-btn change-password" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="changeDriverPassword" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-presentation="p020">تغيير كلمة المرور</button>
-      ${moneyHidden ? '' : paymentStatus === 'paid'
-        ? '<button class="action-btn paid" disabled>تم دفع المستحقات</button>'
-        : hasDue
-          ? `<button class="action-btn pay-now" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="markPaid" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تم دفع المستحقات</button>`
-          : '<button class="action-btn paid" disabled>لا توجد مستحقات</button>'}
-      <button class="action-btn reset-commissions" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resetDriverCommission" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تصفير عداد العمولة</button>
-      <button class="action-btn docs" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewDocuments" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-admin-arg-2="${escapeHtml(String(driver.name || ''))}">الوثائق</button>
-      <button class="action-btn report" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openAccountStatement" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(driver._id))}">كشف الحساب</button>
-      <button class="action-btn docs" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openDriverInvoices" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">الفواتير</button>
-      ${accountStatusButton('driver', driver)}
-      <button class="action-btn delete" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteDriver" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">حذف نهائي</button>
-    </div>
+    <article class="acct-card" data-account="driver">
+      ${accountHeader({
+        name: driver.name,
+        badge: verifiedBadge(driver),
+        sub: `سائق · ID ${driver.driverId || ''}${joined}`,
+        chips,
+        phone: driver.phone,
+        email: driver.email,
+      })}
+      <div class="acct-quick">
+        ${accountActionButton('openChat', ['driver', id], 'مراسلة', 'comments', 'chat')}
+        ${accountActionButton('openInlineDriverEdit', [id], 'تعديل البيانات', 'user-pen', 'edit')}
+        ${accountActionButton('viewDriverOrdersViaDB', [id], 'تقرير الطلبات', 'list-check')}
+        ${accountActionButton('viewDocuments', [id, driver.name || ''], 'الوثائق', 'id-card', 'docs')}
+        ${accountActionButton('openAccountStatement', ['driver', id], 'كشف الحساب', 'file-invoice-dollar', 'statement')}
+      </div>
+      <div class="acct-kpis">
+        ${accountKpi('طلبات مقبولة', escapeHtml(acceptedOrdersCount ?? 0))}
+        ${accountKpi('طلبات غير مقبولة', escapeHtml(notAcceptedOrdersCount ?? 0))}
+        ${accountKpi('بلاغات ضده', `${escapeHtml(reports)}${openReports > 0 ? ` <small>قيد المراجعة ${escapeHtml(openReports)}</small>` : ''}`, reports > 0 ? 'bad' : '')}
+        ${moneyHidden ? '' : accountKpi('عمولة مستحقة', `${escapeHtml(commission)} <small>₪</small>`, 'money')}
+      </div>
+      <p class="acct-hint">المقبولة: الطلبات التي قبلها الزبون وأُسندت للسائق. غير المقبولة: الطلبات التي رفضها السائق، أو لم يقبل الزبون عرضه، أو انتهت مهلة قبول عرض السعر.</p>
+      <div class="acct-sections">
+        ${accountSection({
+          key: 'personal',
+          icon: 'user',
+          title: 'البيانات الشخصية',
+          fields: accountFields([
+            ['المحافظة', escapeHtml(driver.governorate || 'غير محدد')],
+            ['المدينة / القرية', escapeHtml(driver.city || driver.area || 'غير محدد')],
+            ['نطاق الطلبات', driver.governorateLevel ? 'كل المحافظة' : 'منطقته فقط'],
+            ['نوع الخدمة', escapeHtml(driver.serviceType || 'غير محدد')],
+            ['نوع السائق', escapeHtml(driver.licenseType || 'غير محدد')],
+            ['رخصة القيادة', driver.licenseNotAvailable ? '<span class="unpaid-badge">غير متوفرة — سُجّل بدون رخصة</span>' : 'متوفرة'],
+          ]),
+        })}
+        ${moneySection}
+        ${profileReportsSection(driver.profileStatus, 'driver', id, [
+          accountActionButton('openDriverReports', [id], 'تقرير رفض وتسليم الطلبات', 'route'),
+        ])}
+        ${accountSection({
+          key: 'manage',
+          icon: 'sliders',
+          title: 'إدارة الحساب',
+          fields: accountFields([
+            ['التوفر', driver.isAvailable ? 'متاح لاستقبال الطلبات' : 'غير متاح'],
+            ['التوثيق', driver.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
+            ['حالة الحساب', getStatusBadge(driver.status)],
+          ]),
+          actions: [
+            accountActionButton('toggleDriverAvailability', [id, driver.isAvailable ? 'true' : 'false'], driver.isAvailable ? 'إيقاف التوفر' : 'جعله متاحاً', 'power-off', driver.isAvailable ? 'freeze' : 'activate'),
+            accountVerifiedButton('driver', driver),
+            accountActionButton('changeDriverPassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
+            accountStatusButton('driver', driver),
+          ],
+        })}
+      </div>
+      ${accountDangerZone(accountActionButton('deleteDriver', [id], 'حذف السائق نهائياً', 'trash', 'delete'))}
+    </article>
   `;
   container.classList.add('show');
 }
@@ -2774,31 +2928,64 @@ async function searchUser() {
 
 function renderUserResultFromDB(user) {
   const container = document.getElementById('userResult');
+  const id = String(user._id);
   const orderCount = user.orders ? user.orders.length : 0;
+  const reports = Number(user.profileStatus?.total) || 0;
+  const rated = user.rating && user.rating.count > 0;
+  const joined = user.joinDate && user.joinDate !== 'غير محدد' ? formatDisplayDate(user.joinDate) : '';
+
   container.innerHTML = `
-    <h4 data-presentation="p017">بيانات المستخدم</h4>
-     <div class="row"><span class="label">ID المستخدم</span><span class="value">${escapeHtml(user.userId)}</span></div>
-    <div class="row"><span class="label">الاسم الكامل</span><span class="value">${escapeHtml(user.name)}${verifiedBadge(user)}</span></div>
-    <div class="row"><span class="label">توثيق الحساب</span><span class="value">${user.accountVerified ? '<span class="order-status-badge completed">موثّق — تظهر العلامة الزرقاء</span>' : '<span class="order-status-badge pending">غير موثّق</span>'}</span></div>
-    <div class="row"><span class="label">البريد الإلكتروني</span><span class="value">${escapeHtml(user.email)}</span></div>
-    <div class="row"><span class="label">رقم الجوال</span><span class="value">${escapeHtml(user.phone)}</span></div>
-    <div class="row"><span class="label">تاريخ التسجيل</span><span class="value">${escapeHtml(formatDisplayDate(user.joinDate))}</span></div>
-    <div class="row"><span class="label">المحافظة</span><span class="value">${escapeHtml(user.governorate || 'غير محدد')}</span></div>
-    <div class="row"><span class="label">المدينة / القرية</span><span class="value">${escapeHtml(user.city || user.area || 'غير محدد')}</span></div>
-    <div class="row"><span class="label">الحالة</span><span class="value">${getStatusBadge(user.status)}</span></div>
-    <div class="row"><span class="label">عدد الطلبات</span><span class="value">${escapeHtml(orderCount)}</span></div>
-    <div class="row"><span class="label">تقييم السائقين له</span><span class="value">${user.rating && user.rating.count > 0 ? `⭐ ${escapeHtml(user.rating.average)} من 5 (${escapeHtml(user.rating.count)} تقييم)` : 'لا توجد تقييمات بعد'}</span></div>
-    ${profileStatusSection(user.profileStatus, 'user', user._id)}
-    <div class="action-buttons">
-      <button class="action-btn chat" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openChat" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(user._id))}">مراسلة</button>
-      <button class="action-btn edit" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openEditUser" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(user._id))}">تعديل البيانات</button>
-      ${accountVerifiedButton('user', user)}
-      <button class="action-btn orders-report" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewUserOrdersViaDB" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(user._id))}">تقرير الطلبات</button>
-      <button class="action-btn report" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openAccountStatement" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(user._id))}">كشف الحساب</button>
-      <button class="action-btn change-password" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="changeUserPassword" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(user._id))}" data-presentation="p020">تغيير كلمة المرور</button>
-      ${accountStatusButton('user', user)}
-      <button class="action-btn delete" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteUser" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(user._id))}">حذف نهائي</button>
-    </div>
+    <article class="acct-card" data-account="user">
+      ${accountHeader({
+        name: user.name,
+        badge: verifiedBadge(user),
+        sub: `زبون · ID ${user.userId || ''}${joined ? ` · منذ ${joined}` : ''}`,
+        chips: [accountStatusChip(user.status), accountVerifiedChip(user)],
+        phone: user.phone,
+        email: user.email,
+      })}
+      <div class="acct-quick">
+        ${accountActionButton('openChat', ['user', id], 'مراسلة', 'comments', 'chat')}
+        ${accountActionButton('openEditUser', [id], 'تعديل البيانات', 'user-pen', 'edit')}
+        ${accountActionButton('viewUserOrdersViaDB', [id], 'تقرير الطلبات', 'list-check')}
+        ${accountActionButton('openAccountStatement', ['user', id], 'كشف الحساب', 'file-invoice-dollar', 'statement')}
+      </div>
+      <div class="acct-kpis">
+        ${accountKpi('عدد الطلبات', escapeHtml(orderCount))}
+        ${accountKpi('تقييم السائقين له', rated
+          ? `${escapeHtml(user.rating.average)} <small>من 5 (${escapeHtml(user.rating.count)} تقييم)</small>`
+          : '<small>لا توجد تقييمات بعد</small>')}
+        ${accountKpi('بلاغات ضده', escapeHtml(reports), reports > 0 ? 'bad' : '')}
+      </div>
+      <div class="acct-sections">
+        ${accountSection({
+          key: 'personal',
+          icon: 'user',
+          title: 'البيانات الشخصية',
+          fields: accountFields([
+            ['المحافظة', escapeHtml(user.governorate || 'غير محدد')],
+            ['المدينة / القرية', escapeHtml(user.city || user.area || 'غير محدد')],
+            ['تاريخ التسجيل', escapeHtml(joined || 'غير محدد')],
+          ]),
+        })}
+        ${profileReportsSection(user.profileStatus, 'user', id)}
+        ${accountSection({
+          key: 'manage',
+          icon: 'sliders',
+          title: 'إدارة الحساب',
+          fields: accountFields([
+            ['التوثيق', user.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
+            ['حالة الحساب', getStatusBadge(user.status)],
+          ]),
+          actions: [
+            accountVerifiedButton('user', user),
+            accountActionButton('changeUserPassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
+            accountStatusButton('user', user),
+          ],
+        })}
+      </div>
+      ${accountDangerZone(accountActionButton('deleteUser', [id], 'حذف الزبون نهائياً', 'trash', 'delete'))}
+    </article>
   `;
   container.classList.add('show');
 }

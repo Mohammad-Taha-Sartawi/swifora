@@ -60,11 +60,12 @@ test('driver and customer details carry the profile status, with a clear action'
 
 test('the dashboard shows the status and asks before clearing', () => {
   const main = read('src/public/js/main.js');
-  assert.match(main, /<h5>حالة الملف الشخصي<\/h5>/);
+  // The cards' "البلاغات" section (test/admin-account-card.test.js draws it).
+  assert.match(main, /title: 'البلاغات',/);
   assert.match(main, /عدد البلاغات ضده/);
-  assert.match(main, /\$\{profileStatusSection\(driver\.profileStatus, 'driver', driver\._id\)\}/);
-  assert.match(main, /\$\{profileStatusSection\(user\.profileStatus, 'user', user\._id\)\}/);
-  assert.match(main, /data-admin-action="clearProfileReports"/);
+  assert.match(main, /\$\{profileReportsSection\(driver\.profileStatus, 'driver', id, \[/);
+  assert.match(main, /\$\{profileReportsSection\(user\.profileStatus, 'user', id\)\}/);
+  assert.match(main, /accountActionButton\('clearProfileReports', \[role, id\]/);
   assert.match(main, /const adminActionHandlers = Object\.freeze\(\{[\s\S]*?clearProfileReports,/);
   // Confirmation first; destructive, so it starts on "Cancel".
   assert.match(main, /async function clearProfileReports\(role, id\) \{[\s\S]*?await adminConfirm\(/);

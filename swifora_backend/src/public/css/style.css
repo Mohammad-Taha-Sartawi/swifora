@@ -170,8 +170,6 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .driver-edit-modal .msg { display: none; margin-top: 12px; font-size: 14px; font-weight: 700; }
 .driver-edit-modal .msg.success { display: block; color: var(--success-text); }
 .driver-edit-modal .msg.error { display: block; color: var(--danger-text); }
-#driverResult[data-driver-id] .row { cursor: pointer; }
-#driverResult[data-driver-id] .row:hover { background: var(--surface-2); border-radius: 8px; }
 .driver-edit-modal .btn-submit-driver { width: 100%; margin-top: 16px; padding: 14px; border: none; border-radius: 14px; background: var(--primary); color: var(--on-primary); font-weight: 800; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; }
 .driver-edit-modal .btn-submit-driver:hover { background: var(--primary-hover); }
 @media (max-width: 700px) {
@@ -1347,4 +1345,73 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
   .staff-card { padding: 14px; }
   .staff-actions .staff-btn { flex: 1 1 100%; }
   .staff-filters label { flex: 1 1 100%; }
+}
+
+/* ------------------------------------------------------------------
+   Driver and customer cards (layout approved 2026-12-04): header with
+   state and contact, most used buttons, key figures, one section per
+   subject with its buttons, deletion alone at the bottom.
+   ------------------------------------------------------------------ */
+.acct-card { display: flex; flex-direction: column; gap: 18px; }
+.acct-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+.acct-who { display: flex; gap: 14px; align-items: center; min-width: 0; }
+.acct-avatar { flex-shrink: 0; width: 56px; height: 56px; border-radius: 50%; background: var(--surface-3); color: var(--primary-text); display: grid; place-items: center; font-size: 19px; font-weight: 700; }
+.acct-name { margin: 0; font-size: 20px; font-weight: 700; color: var(--text-strong); overflow-wrap: anywhere; }
+.acct-sub { font-size: 13px; color: var(--text-muted); }
+.acct-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.acct-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 10px; border: 1px solid var(--border); color: var(--text-label); }
+.acct-chip[data-tone="ok"] { color: var(--success-text); border-color: color-mix(in srgb, var(--success) 45%, transparent); }
+.acct-chip[data-tone="warn"] { color: var(--warning-text); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
+.acct-chip[data-tone="bad"] { color: var(--danger-text); border-color: var(--danger-border); }
+.acct-chip[data-tone="info"] { color: var(--info-text); border-color: color-mix(in srgb, var(--info) 45%, transparent); }
+.acct-contact { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--text); }
+.acct-contact-line { display: flex; align-items: center; gap: 8px; }
+.acct-contact-line i { color: var(--text-faint); width: 16px; text-align: center; }
+.acct-copy { font-size: 12px; min-height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--primary-text); cursor: pointer; }
+.acct-copy:hover { background: var(--surface-2); }
+.acct-quick, .acct-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.acct-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.acct-kpi { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 12px 14px; }
+.acct-kpi span { display: block; font-size: 12px; color: var(--text-muted); }
+.acct-kpi strong { font-size: 24px; color: var(--text-strong); }
+.acct-kpi strong small { font-size: 13px; font-weight: 500; color: var(--text-muted); }
+.acct-kpi[data-tone="bad"] strong { color: var(--danger-text); }
+.acct-kpi[data-tone="money"] strong { color: var(--gold-text); }
+.acct-hint { margin: -8px 0 0; font-size: 12px; color: var(--text-faint); }
+.acct-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; align-items: start; }
+.acct-section { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.acct-section h5 { margin: 0; font-size: 15px; color: var(--text-strong); display: flex; align-items: center; gap: 8px; }
+.acct-section h5 i { color: var(--primary-text); }
+.acct-section[data-section="money"] h5 i { color: var(--gold-text); }
+.acct-note { margin-inline-start: auto; font-size: 11px; font-weight: 400; color: var(--text-faint); }
+.acct-fields { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 0; font-size: 14px; }
+.acct-fields dt { color: var(--text-muted); }
+.acct-fields dd { margin: 0; color: var(--text-strong); font-weight: 600; text-align: end; overflow-wrap: anywhere; }
+.acct-money { color: var(--gold-text); }
+.acct-fields .unpaid-badge, .acct-fields .paid-badge, .acct-fields .reset-badge { display: inline-block; white-space: nowrap; }
+.acct-actions { padding-top: 10px; border-top: 1px dashed var(--border-subtle); }
+#driverResult[data-driver-id] .acct-fields { cursor: pointer; }
+.acct-danger { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; border: 1px solid var(--danger-border); border-radius: 14px; padding: 12px 16px; }
+.acct-danger p { margin: 0; font-size: 13px; color: var(--text-muted); }
+.acct-danger p i { color: var(--danger-text); }
+.acct-card .action-btn { min-height: 42px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-weight: 600; }
+.acct-card .action-btn:hover:not([disabled]) { transform: none; border-color: var(--border-strong); background: var(--surface-3); }
+.acct-card .action-btn i { color: var(--primary-text); }
+.acct-card .action-btn.chat { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.acct-card .action-btn.chat i { color: inherit; }
+.acct-card .action-btn.chat:hover { background: var(--primary-hover); }
+.acct-card .action-btn.statement i, .acct-card .action-btn.docs i { color: var(--gold-text); }
+.acct-card .action-btn.freeze i, .acct-card .action-btn.reset-commissions i { color: var(--warning-text); }
+.acct-card .action-btn.activate i, .acct-card .action-btn.pay-now i { color: var(--success-text); }
+.acct-card .action-btn.verify i, .acct-card .action-btn.unverify i { color: var(--info-text); }
+.acct-card .action-btn.paid { color: var(--text-muted); cursor: default; }
+.acct-card .action-btn.paid i { color: var(--success-text); }
+.acct-card .action-btn.clear-reports, .acct-card .action-btn.delete { background: transparent; border-color: var(--danger-border); color: var(--danger-text); }
+.acct-card .action-btn.clear-reports i, .acct-card .action-btn.delete i { color: inherit; }
+.acct-card .action-btn.delete:hover { background: color-mix(in srgb, var(--danger) 13%, transparent); }
+.acct-card .paid-badge { margin-top: 0; padding: 2px 12px; font-size: 13px; }
+@media (max-width: 600px) {
+  .acct-head { align-items: flex-start; }
+  .acct-quick .action-btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
+  .acct-danger .action-btn { width: 100%; justify-content: center; }
 }

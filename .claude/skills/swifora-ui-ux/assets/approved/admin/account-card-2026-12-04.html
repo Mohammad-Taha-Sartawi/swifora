@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مقترح — بطاقة السائق والزبون</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<style>
+:root{
+  --bg:#061624;--surface:#102838;--surface-2:#173342;--surface-3:#1d3b4c;--border-subtle:#1e3d4f;--border:#345366;
+  --text-strong:#f5fafc;--text:#e3eef2;--text-label:#c5d6de;--text-muted:#a3bac6;--text-faint:#7d97a5;
+  --primary:#0bcbd0;--on-primary:#002530;--primary-text:#2fd8dd;
+  --success:#4fd9a0;--success-text:#4fd9a0;--danger:#e5534b;--danger-text:#ffb4ab;--danger-border:#6a2d2b;
+  --warning-text:#f2c06e;--info-text:#8ec3ff;--gold:#e9b35b;--gold-text:#e9b35b;
+}
+:root[data-theme="day"]{
+  --bg:#f8f8f5;--surface:#ffffff;--surface-2:#f1f5f5;--surface-3:#e5eef0;--border-subtle:#e3ebee;--border:#d7e2e6;
+  --text-strong:#10273b;--text:#1b3346;--text-label:#34505f;--text-muted:#526b7b;--text-faint:#788f9b;
+  --primary:#00838f;--on-primary:#ffffff;--primary-text:#007d89;
+  --success:#17704c;--success-text:#17704c;--danger:#b3261e;--danger-text:#b3261e;--danger-border:#f0b8b3;
+  --warning-text:#8a5a10;--info-text:#1462c8;--gold:#c8872c;--gold-text:#9a6416;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Noto Sans Arabic',system-ui,sans-serif}
+body{background:var(--bg);color:var(--text);padding:24px;line-height:1.6}
+.wrap{max-width:1080px;margin:0 auto}
+.stamp{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:20px}
+.stamp b{color:var(--gold-text);border:1px dashed var(--gold);padding:4px 12px;border-radius:999px;font-size:13px}
+.switch{display:flex;gap:8px}
+.switch button{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:8px 14px;cursor:pointer;font-size:14px}
+.switch button.on{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+h2.cap{font-size:15px;color:var(--text-muted);font-weight:500;margin:28px 0 10px}
+
+.card{background:var(--surface);border:1px solid var(--border-subtle);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:18px}
+.head{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+.who{display:flex;gap:14px;align-items:center}
+.avatar{width:56px;height:56px;border-radius:50%;background:var(--surface-3);color:var(--primary-text);display:grid;place-items:center;font-size:20px;font-weight:700}
+.name{font-size:20px;font-weight:700;color:var(--text-strong);display:flex;align-items:center;gap:8px}
+.name .fa-circle-check{color:var(--info-text);font-size:17px}
+.sub{font-size:13px;color:var(--text-muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;border:1px solid var(--border);display:inline-flex;gap:5px;align-items:center}
+.chip.ok{color:var(--success-text);border-color:color-mix(in srgb,var(--success) 45%,transparent)}
+.chip.warn{color:var(--warning-text);border-color:color-mix(in srgb,var(--warning-text) 45%,transparent)}
+.chip.info{color:var(--info-text);border-color:color-mix(in srgb,var(--info-text) 45%,transparent)}
+.chip.bad{color:var(--danger-text);border-color:var(--danger-border)}
+.contact{display:flex;flex-direction:column;gap:6px;font-size:14px}
+.contact a{color:var(--text);text-decoration:none;display:flex;gap:8px;align-items:center;direction:ltr;justify-content:flex-end}
+.contact i{color:var(--text-faint);width:16px}
+.copy{font-size:11px;color:var(--primary-text);border:1px solid var(--border);border-radius:6px;padding:0 6px;direction:rtl}
+
+.quick{display:flex;flex-wrap:wrap;gap:8px}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 16px;border-radius:12px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font-size:14px;font-weight:500;cursor:pointer}
+.btn i{color:var(--primary-text)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.btn.primary i{color:inherit}
+.btn.small{min-height:36px;padding:0 12px;font-size:13px}
+.btn.danger{background:transparent;border-color:var(--danger-border);color:var(--danger-text)}
+.btn.danger i{color:inherit}
+.btn.gold i{color:var(--gold-text)}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.kpi{background:var(--surface-2);border-radius:14px;padding:12px 14px}
+.kpi span{display:block;font-size:12px;color:var(--text-muted)}
+.kpi strong{font-size:24px;color:var(--text-strong)}
+.kpi strong small{font-size:13px;color:var(--text-muted);font-weight:500}
+.kpi.money strong{color:var(--gold-text)}
+.kpi.alert strong{color:var(--danger-text)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.sec{border:1px solid var(--border-subtle);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.sec h3{font-size:15px;color:var(--text-strong);display:flex;gap:8px;align-items:center}
+.sec h3 i{color:var(--primary-text)}
+.sec.money h3 i{color:var(--gold-text)}
+.sec .tag{margin-inline-start:auto;font-size:11px;color:var(--text-faint);font-weight:400}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
+dt{color:var(--text-muted)}
+dd{color:var(--text);text-align:left}
+.actions{display:flex;flex-wrap:wrap;gap:6px;padding-top:4px;border-top:1px dashed var(--border-subtle)}
+.danger-zone{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--danger-border);border-radius:14px;padding:12px 16px}
+.danger-zone p{font-size:13px;color:var(--text-muted)}
+.note{font-size:13px;color:var(--text-muted);background:var(--surface-2);border-radius:12px;padding:10px 14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stamp">
+    <b>مقترح — غير معتمد بعد</b>
+    <div class="switch">
+      <button id="dark" class="on" type="button"><i class="fas fa-moon"></i> الوضع الليلي</button>
+      <button id="day" type="button"><i class="fas fa-sun"></i> الوضع النهاري</button>
+    </div>
+  </div>
+
+  <h2 class="cap">١) بطاقة السائق</h2>
+  <article class="card">
+    <header class="head">
+      <div class="who">
+        <div class="avatar">أ ع</div>
+        <div>
+          <div class="name">أحمد علي <i class="fas fa-circle-check" title="موثّق"></i></div>
+          <div class="sub">سائق · ID 81001 · منذ 14/03/2026</div>
+          <div class="chips">
+            <span class="chip ok"><i class="fas fa-check"></i> نشط</span>
+            <span class="chip ok"><i class="fas fa-signal"></i> متاح الآن</span>
+            <span class="chip warn"><i class="fas fa-motorcycle"></i> مشغول بطلب</span>
+            <span class="chip info"><i class="fas fa-circle-check"></i> موثّق</span>
+          </div>
+        </div>
+      </div>
+      <div class="contact">
+        <a href="#"><span class="copy">نسخ</span> 0599 410 001 <i class="fas fa-phone"></i></a>
+        <a href="#"><span class="copy">نسخ</span> ahmad@example.com <i class="fas fa-envelope"></i></a>
+      </div>
+    </header>
+
+    <div class="quick">
+      <button class="btn primary" type="button"><i class="fas fa-comments"></i> مراسلة</button>
+      <button class="btn" type="button"><i class="fas fa-user-pen"></i> تعديل البيانات</button>
+      <button class="btn" type="button"><i class="fas fa-list-check"></i> تقرير الطلبات</button>
+      <button class="btn" type="button"><i class="fas fa-id-card"></i> الوثائق</button>
+      <button class="btn gold" type="button"><i class="fas fa-file-invoice-dollar"></i> كشف الحساب</button>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><span>طلبات مقبولة</span><strong>132</strong></div>
+      <div class="kpi"><span>طلبات غير مقبولة</span><strong>9</strong></div>
+      <div class="kpi alert"><span>بلاغات ضده</span><strong>2 <small>قيد المراجعة 1</small></strong></div>
+      <div class="kpi money"><span>عمولة مستحقة</span><strong>45.00 <small>₪</small></strong></div>
+    </div>
+
+    <div class="grid">
+      <section class="sec">
+        <h3><i class="fas fa-user"></i> البيانات الشخصية</h3>
+        <dl>
+          <dt>المحافظة</dt><dd>رام الله والبيرة</dd>
+          <dt>المدينة / القرية</dt><dd>البيرة</dd>
+          <dt>نوع الخدمة</dt><dd>توصيل منتجات، نقل بضائع</dd>
+          <dt>نوع السائق</dt><dd>دراجة نارية</dd>
+          <dt>رخصة القيادة</dt><dd>متوفرة</dd>
+        </dl>
+      </section>
+
+      <section class="sec money">
+        <h3><i class="fas fa-coins"></i> المال والعمولة <span class="tag">يظهر فقط لمن عنده «رؤية أرباح المنصة»</span></h3>
+        <dl>
+          <dt>حالة الدفع</dt><dd><span class="chip bad">غير مدفوع (45.00)</span></dd>
+          <dt>آخر دفعة</dt><dd>120.00 ₪ — 01/11/2026</dd>
+          <dt>صافي الأرباح</dt><dd>3,240.00 ₪</dd>
+          <dt>آخر 30 يوم</dt><dd>610.00 ₪</dd>
+          <dt>استحقاق العمولة</dt><dd>مفعّل — كل شهر، تنتهي 30/12</dd>
+        </dl>
+        <div class="actions">
+          <button class="btn small" type="button"><i class="fas fa-check"></i> تم دفع المستحقات</button>
+          <button class="btn small" type="button"><i class="fas fa-rotate-left"></i> تصفير العداد</button>
+          <button class="btn small" type="button"><i class="fas fa-receipt"></i> الفواتير</button>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h3><i class="fas fa-flag"></i> البلاغات</h3>
+        <dl>
+          <dt>عدد البلاغات ضده</dt><dd>2</dd>
+          <dt>التفاصيل</dt><dd>قيد المراجعة 1 · تم الحل 1 · مرفوضة 0</dd>
+          <dt>آخر بلاغ</dt><dd>28/11/2026</dd>
+        </dl>
+        <div class="actions">
+          <button class="btn small" type="button"><i class="fas fa-route"></i> تقرير رفض وتسليم الطلبات</button>
+          <button class="btn small" type="button"><i class="fas fa-broom"></i> مسح البلاغات من الملف</button>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h3><i class="fas fa-sliders"></i> إدارة الحساب</h3>
+        <dl>
+          <dt>التوفر</dt><dd>متاح لاستقبال الطلبات</dd>
+          <dt>التوثيق</dt><dd>موثّق — تظهر العلامة الزرقاء</dd>
+          <dt>حالة الحساب</dt><dd>نشط</dd>
+        </dl>
+        <div class="actions">
+          <button class="btn small" type="button"><i class="fas fa-power-off"></i> إيقاف التوفر</button>
+          <button class="btn small" type="button"><i class="fas fa-circle-check"></i> إلغاء التوثيق</button>
+          <button class="btn small" type="button"><i class="fas fa-key"></i> تغيير كلمة المرور</button>
+          <button class="btn small" type="button"><i class="fas fa-snowflake"></i> تجميد</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="danger-zone">
+      <p><i class="fas fa-triangle-exclamation"></i> منطقة خطرة: الحذف نهائي ولا يمكن التراجع عنه.</p>
+      <button class="btn danger" type="button"><i class="fas fa-trash"></i> حذف السائق نهائياً</button>
+    </div>
+  </article>
+
+  <h2 class="cap">٢) بطاقة الزبون</h2>
+  <article class="card">
+    <header class="head">
+      <div class="who">
+        <div class="avatar">س م</div>
+        <div>
+          <div class="name">سارة محمود</div>
+          <div class="sub">زبون · ID 52017 · منذ 02/06/2026</div>
+          <div class="chips">
+            <span class="chip ok"><i class="fas fa-check"></i> نشط</span>
+            <span class="chip">غير موثّق</span>
+          </div>
+        </div>
+      </div>
+      <div class="contact">
+        <a href="#"><span class="copy">نسخ</span> 0568 220 117 <i class="fas fa-phone"></i></a>
+        <a href="#"><span class="copy">نسخ</span> sara@example.com <i class="fas fa-envelope"></i></a>
+      </div>
+    </header>
+
+    <div class="quick">
+      <button class="btn primary" type="button"><i class="fas fa-comments"></i> مراسلة</button>
+      <button class="btn" type="button"><i class="fas fa-user-pen"></i> تعديل البيانات</button>
+      <button class="btn" type="button"><i class="fas fa-list-check"></i> تقرير الطلبات</button>
+      <button class="btn gold" type="button"><i class="fas fa-file-invoice-dollar"></i> كشف الحساب</button>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><span>عدد الطلبات</span><strong>27</strong></div>
+      <div class="kpi"><span>تقييم السائقين لها</span><strong>4.6 <small>من 5 (12 تقييم)</small></strong></div>
+      <div class="kpi"><span>بلاغات ضدها</span><strong>0</strong></div>
+    </div>
+
+    <div class="grid">
+      <section class="sec">
+        <h3><i class="fas fa-user"></i> البيانات الشخصية</h3>
+        <dl>
+          <dt>المحافظة</dt><dd>نابلس</dd>
+          <dt>المدينة / القرية</dt><dd>رفيديا</dd>
+          <dt>تاريخ التسجيل</dt><dd>02/06/2026</dd>
+        </dl>
+      </section>
+      <section class="sec">
+        <h3><i class="fas fa-sliders"></i> إدارة الحساب</h3>
+        <dl>
+          <dt>البلاغات</dt><dd>لا توجد بلاغات</dd>
+          <dt>التوثيق</dt><dd>غير موثّق</dd>
+          <dt>حالة الحساب</dt><dd>نشط</dd>
+        </dl>
+        <div class="actions">
+          <button class="btn small" type="button"><i class="fas fa-circle-check"></i> توثيق الحساب</button>
+          <button class="btn small" type="button"><i class="fas fa-key"></i> تغيير كلمة المرور</button>
+          <button class="btn small" type="button"><i class="fas fa-snowflake"></i> تجميد</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="danger-zone">
+      <p><i class="fas fa-triangle-exclamation"></i> منطقة خطرة: الحذف نهائي ولا يمكن التراجع عنه.</p>
+      <button class="btn danger" type="button"><i class="fas fa-trash"></i> حذف الزبون نهائياً</button>
+    </div>
+  </article>
+
+  <p class="note" style="margin-top:18px">الأرقام والأسماء أمثلة للتوضيح فقط. كل الأزرار الموجودة اليوم باقية، بس مرتبة كل واحد جنب المعلومات الي بتخصه.</p>
+</div>
+<script>
+  const root = document.documentElement;
+  const set = (mode) => {
+    root.dataset.theme = mode;
+    document.getElementById('dark').classList.toggle('on', mode === 'dark');
+    document.getElementById('day').classList.toggle('on', mode === 'day');
+  };
+  document.getElementById('dark').addEventListener('click', () => set('dark'));
+  document.getElementById('day').addEventListener('click', () => set('day'));
+</script>
+</body>
+</html>
