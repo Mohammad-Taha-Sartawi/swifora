@@ -96,10 +96,9 @@ test(
       /setTimeout\(connectMongo, delay\)/,
     );
 
-    assert.match(
-      indexSource,
-      /Atlas rejected the TLS handshake/,
-    );
+    // Cleanup 2026-12-04: the database is on the server itself since
+    // 2026-12-02; no hint about MongoDB Atlas is printed any more.
+    assert.doesNotMatch(indexSource, /Atlas/);
 
     assert.match(
       indexSource,
@@ -156,3 +155,11 @@ test(
     assert.match(sessionSource, /clientPromise/);
   },
 );
+
+// Cleanup 2026-12-04: the example still pointed at MongoDB Atlas.
+test('the example connection is a local replica set, as on the live server', () => {
+  const example = fs.readFileSync(path.join(backendRoot, '.env.example'), 'utf8');
+  const uri = example.match(/^MONGODB_URI=(.*)$/m)?.[1]?.trim();
+  assert.equal(uri, 'mongodb://127.0.0.1:27017/stars_delivery?replicaSet=rs0');
+  assert.doesNotMatch(example, /mongodb\+srv|cluster\.mongodb\.net/);
+});
