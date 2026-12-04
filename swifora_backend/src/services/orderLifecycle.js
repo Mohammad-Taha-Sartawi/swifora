@@ -790,11 +790,12 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
         && existingOffer.expiresAt <= now;
       // Lost to another driver whose acceptance the customer then took back:
       // the order is open again (checked below), so a new offer is welcome.
-      const lostToRevokedAcceptance = existingOffer
+      // Or closed when the order was resent: they may offer again too.
+      const mayOfferAgain = existingOffer
         && existingOffer.status === 'rejected'
-        && existingOffer.rejectionReason === 'another_driver_selected';
+        && REOFFERABLE_REJECTIONS.includes(existingOffer.rejectionReason);
 
-      if (expiredExisting || lostToRevokedAcceptance) {
+      if (expiredExisting || mayOfferAgain) {
         await Offer.deleteOne({ _id: existingOffer._id }, { session });
       } else if (existingOffer) {
         throw new LifecycleConflict('OFFER_NOT_AVAILABLE', orderId);
@@ -1026,7 +1027,20 @@ async function pendingOffersOf(orderId, session) {
     .lean();
 }
 
-async function resetOrder({ orderId, customerId, by = 'customer', adminId = null }) {
+// Rejection reasons that do not keep a driver from offering on the order
+// again: they lost to an acceptance the customer took back, or the order was
+// resent (their offer was closed, not refused).
+const REOFFERABLE_REJECTIONS = Object.freeze(['another_driver_selected', 'order_reset']);
+
+async function resetOrder(params) {
+  return (await resetOrderWithOffers(params)).order;
+}
+
+/**
+ * The order is sent to the drivers again. Returns it with the open offers
+ * that were closed, so their drivers can be told.
+ */
+async function resetOrderWithOffers({ orderId, customerId, by = 'customer', adminId = null }) {
   let offers = [];
   const updated = await inTransaction(async (session) => {
     offers = await pendingOffersOf(orderId, session);
@@ -1037,7 +1051,7 @@ async function resetOrder({ orderId, customerId, by = 'customer', adminId = null
     adminId,
     reason: 'order_reset',
   }));
-  return updated;
+  return { order: updated, closedOffers: offers };
 }
 
 async function resetOrderInSession({ orderId, customerId, session }) {
@@ -1409,6 +1423,8 @@ module.exports = {
   endUnansweredOrders,
   finalizeExpiredOrders,
   resetOrder,
+  resetOrderWithOffers,
+  REOFFERABLE_REJECTIONS,
   cancelOrder,
   CUSTOMER_CANCEL_REASONS,
   CUSTOMER_CANCELLABLE_STATUSES,

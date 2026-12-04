@@ -140,9 +140,9 @@ async function excludedOrderIds(providerId) {
     Offer.find({
       providerId,
       $or: [
-        // An offer that lost to an acceptance the customer later took back
-        // does not hide the reopened order.
-        { status: { $ne: 'pending' }, rejectionReason: { $ne: 'another_driver_selected' } },
+        // An offer that lost to an acceptance the customer later took back,
+        // or was closed when the order was resent, does not hide the order.
+        { status: { $ne: 'pending' }, rejectionReason: { $nin: lifecycle.REOFFERABLE_REJECTIONS } },
         { status: 'pending', expiresAt: { $gt: now } },
       ],
     }).distinct('orderId'),
@@ -219,7 +219,8 @@ router.get('/stats', async (req, res) => {
       Offer.find({
         providerId: req.userId,
         $or: [
-          { status: { $ne: 'pending' } },
+          // Closed when the order was resent: the driver may offer again.
+          { status: { $ne: 'pending' }, rejectionReason: { $ne: 'order_reset' } },
           { status: 'pending', expiresAt: { $gt: now } },
         ],
       }).distinct('orderId'),
@@ -431,6 +432,8 @@ router.post('/orders/:orderId/reject', async (req, res) => {
     const hasOffer = await Offer.exists({
       orderId: order._id,
       providerId: req.userId,
+      // An offer closed when the order was resent does not count.
+      rejectionReason: { $ne: 'order_reset' },
     });
 
     if (hasOffer) {

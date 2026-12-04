@@ -38,6 +38,7 @@ const {
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 
 const { notificationExpiry } = require('../services/notificationWindow');
+const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id', 'orderId']);
 
@@ -167,10 +168,15 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
 // Resend rejected order to other providers
 router.post('/:orderId/resend', auth, requireRole('customer'), orderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
   try {
-    const order = await lifecycle.resetOrder({ orderId: req.params.orderId, customerId: req.userId });
+    const { order, closedOffers } = await lifecycle.resetOrderWithOffers({
+      orderId: req.params.orderId,
+      customerId: req.userId,
+    });
 
     if (order) {
-      announceOrderToDrivers(req.app.get('io'), order).catch(() => {});
+      const io = req.app.get('io');
+      await notifyOffersClosedByResend({ io, order, closedOffers });
+      announceOrderToDrivers(io, order).catch(() => {});
     }
 
     res.json({ success: true, message: 'تم إعادة إرسال الطلب لمزودي الخدمة الآخرين' });

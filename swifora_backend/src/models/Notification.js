@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const notificationSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
-  type: { type: String, enum: ['new_offer', 'offer_accepted', 'offer_not_selected', 'driver_taken', 'order_pending', 'new_order', 'offer_submitted', 'order_completed', 'delivery_confirmation', 'delivery_confirmed', 'delivery_rejected', 'new_rating', 'report_reply', 'broadcast', 'order_cancelled', 'order_no_offers', 'delivery_returned', 'acceptance_revoked', 'commission_due', 'commission_frozen', 'commission_confirmed', 'account_status'], required: true },
+  type: { type: String, enum: ['new_offer', 'offer_accepted', 'offer_not_selected', 'driver_taken', 'order_pending', 'new_order', 'offer_submitted', 'order_completed', 'delivery_confirmation', 'delivery_confirmed', 'delivery_rejected', 'new_rating', 'report_reply', 'broadcast', 'order_cancelled', 'order_no_offers', 'delivery_returned', 'acceptance_revoked', 'commission_due', 'commission_frozen', 'commission_confirmed', 'account_status', 'order_resent'], required: true },
   title: { type: String, required: true },
   body: { type: String, required: true },
   read: { type: Boolean, default: false },
