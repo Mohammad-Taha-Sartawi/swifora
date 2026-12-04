@@ -94,6 +94,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   StreamSubscription? _acceptanceRevokedSub;
   StreamSubscription? _providerProfileUpdatedSub;
   StreamSubscription? _deliveryResultSub;
+  StreamSubscription? _ratingReceivedSub;
   StreamSubscription? _broadcastSub;
   final List<StreamSubscription> _liveSubs = [];
   StreamSubscription? _accountDeletedSub;
@@ -460,6 +461,23 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
           }
         });
 
+    // A customer rated this driver: say so, and show the new average.
+    _ratingReceivedSub = SocketService.instance.onRatingReceived.listen((data) {
+      if (!mounted) return;
+      context.read<ProviderBloc>().add(LoadProviderStats(token: widget.token));
+      final rating = data['rating'];
+      final stars = rating is num ? rating.round() : 0;
+      AppFeedback.success(
+        context,
+        stars >= 1 && stars <= 5
+            ? AppLocalization.get(
+                context,
+                'rating_received_live',
+              ).replaceAll('%d', '$stars')
+            : AppLocalization.get(context, 'rating_received_live_plain'),
+      );
+    });
+
     // Live changes made elsewhere (mostly in the dashboard).
     _liveSubs.addAll([
       SocketService.instance.onAdsChanged.listen((_) {
@@ -672,6 +690,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     _acceptanceRevokedSub?.cancel();
     _providerProfileUpdatedSub?.cancel();
     _deliveryResultSub?.cancel();
+    _ratingReceivedSub?.cancel();
     _broadcastSub?.cancel();
     for (final subscription in _liveSubs) {
       subscription.cancel();

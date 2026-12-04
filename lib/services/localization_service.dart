@@ -1003,6 +1003,14 @@ class AppLocalization {
       'en': 'Your rating: %d of 5',
     },
     'customer_rating_label': {'ar': 'تقييم الزبون', 'en': 'Customer rating'},
+    'rating_received_live': {
+      'ar': 'وصلك تقييم جديد: %d من 5.',
+      'en': 'You got a new rating: %d out of 5.',
+    },
+    'rating_received_live_plain': {
+      'ar': 'وصلك تقييم جديد.',
+      'en': 'You got a new rating.',
+    },
     'rating_thanks': {
       'ar': 'شكراً لك، تم إرسال تقييمك.',
       'en': 'Thank you, your rating was submitted.',

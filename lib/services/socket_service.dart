@@ -31,6 +31,8 @@ class SocketService {
   final _deliveryConfirmationResultController =
       StreamController<Map<String, dynamic>>.broadcast();
   final _notifCountController = StreamController<int>.broadcast();
+  final _ratingReceivedController =
+      StreamController<Map<String, dynamic>>.broadcast();
   final _orderChatController =
       StreamController<Map<String, dynamic>>.broadcast();
   final _supportReplyController =
@@ -101,6 +103,15 @@ class SocketService {
   Stream<Map<String, dynamic>> get onDeliveryConfirmationResult =>
       _deliveryConfirmationResultController.stream;
   Stream<int> get onNotificationCount => _notifCountController.stream;
+
+  /// A customer rated this driver: `{orderId, rating}`.
+  Stream<Map<String, dynamic>> get onRatingReceived =>
+      _ratingReceivedController.stream;
+
+  /// Delivers a rating as if the server had sent it (tests only).
+  @visibleForTesting
+  void debugReceiveRating(Map<String, dynamic> event) =>
+      _ratingReceivedController.add(event);
 
   /// A message in an order's chat: `{orderId, message}`.
   Stream<Map<String, dynamic>> get onOrderChatMessage =>
@@ -262,6 +273,12 @@ class SocketService {
     _socket!.on('notification_count', (data) {
       if (data is Map && data['unreadCount'] is int) {
         _notifCountController.add(data['unreadCount'] as int);
+      }
+    });
+
+    _socket!.on('rating_received', (data) {
+      if (data is Map) {
+        _ratingReceivedController.add(Map<String, dynamic>.from(data));
       }
     });
 
