@@ -89,9 +89,10 @@ test('presentation tokens preserve all migrated inline styles externally', () =>
   // has a badge for new staff activity. The driver and customer cards
   // (new layout, 2026-12-04) are styled by their own classes (-7). A
   // driver's report says when only its newest records are shown (+1).
+  // The orders menu item has a badge for orders that took too long (+1).
   assert.equal(
     tokenMatches.length,
-    79,
+    80,
   );
 
   const tokens = new Set(

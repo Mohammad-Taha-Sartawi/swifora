@@ -31,6 +31,7 @@ const HOME_CARDS = {
   'deletion-requests': 'deletion-requests',
   'staff-activity': 'staff-activity',
   feedback: 'feedback',
+  'overdue-orders': 'orders',
 };
 
 test('the kinds are the home page cards, in their order, each behind its page permission', () => {
@@ -53,7 +54,7 @@ test('the kinds are the home page cards, in their order, each behind its page pe
 test('an account allowed none of the kinds gets nothing, and nothing is read for it', async () => {
   // Without a database connection a query would wait forever: the answer
   // comes at once because no kind is loaded at all.
-  const none = await attentionSummary({ isOwner: false, permissions: ['drivers.view', 'orders.view'] });
+  const none = await attentionSummary({ isOwner: false, permissions: ['drivers.view', 'users.view'] });
   assert.deepEqual(none, { groups: [], total: 0 });
   assert.deepEqual(await attentionSummary(null), { groups: [], total: 0 });
 });

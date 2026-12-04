@@ -524,6 +524,7 @@ const FOLLOW_UP_PERMISSIONS = Object.freeze({
   'deletion-requests': 'deletionRequests.view',
   'staff-activity': 'owner',
   feedback: 'feedback.view',
+  'overdue-orders': 'orders.view',
 });
 
 // The pager of each paged list needs what the list itself needs.
@@ -1462,7 +1463,7 @@ document.addEventListener('keydown', (event) => {
   const chatBadge = document.getElementById('chatBadge');
   const bottomChatBadge = document.getElementById('bottomChatBadge');
   const moreDot = document.getElementById('bottomMoreDot');
-  const otherBadges = ['pendingBadge', 'driverReportsBadge', 'userReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge']
+  const otherBadges = ['pendingBadge', 'driverReportsBadge', 'userReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge', 'overdueOrdersBadge']
     .map((id) => document.getElementById(id))
     .filter(Boolean);
   const visible = (badge) => badge && !badge.classList.contains('csp-hidden')
@@ -1493,7 +1494,9 @@ function visibleBadgeCount(badge) {
 // Home page links and the "needs attention" cards open their page.
 document.addEventListener('click', (event) => {
   const target = event.target instanceof Element ? event.target.closest('[data-goto-page]') : null;
-  if (target) navigateTo(target.dataset.gotoPage);
+  if (!target) return;
+  if (target.dataset.orderStatus) showOrdersWithStatus(target.dataset.orderStatus);
+  navigateTo(target.dataset.gotoPage);
 });
 
 // Menu groups fold from their title. Folded groups are remembered on this
@@ -3385,6 +3388,14 @@ async function loadDashboardStats() {
       setInlineDisplay(deletionBadge, pendingDeletions > 0);
     }
 
+    // Orders taken by a driver that have taken too long ("طوّلت").
+    const overdueBadge = document.getElementById('overdueOrdersBadge');
+    if (overdueBadge) {
+      const overdue = Number(data.overdueOrders) || 0;
+      overdueBadge.textContent = overdue;
+      setInlineDisplay(overdueBadge, overdue > 0);
+    }
+
     // Load pending provider count
     if (adminCan('registrations.view')) {
       try {
@@ -3424,6 +3435,7 @@ const FOLLOW_UP_GROUPS = Object.freeze({
   'deletion-requests': { title: 'طلبات حذف الحسابات', hint: 'راجع المستحقات قبل الموافقة', icon: 'fa-user-slash', tone: 'warning', page: 'deletion-requests' },
   'staff-activity': { title: 'حركات الموظفين الجديدة', hint: 'لم تراجعها بعد في سجل الحركات', icon: 'fa-clock-rotate-left', tone: 'primary', page: 'staff-activity' },
   feedback: { title: 'الاقتراحات الجديدة', hint: 'لم تُراجع بعد', icon: 'fa-lightbulb', tone: 'gold', page: 'feedback' },
+  'overdue-orders': { title: 'طلبات طوّلت', hint: 'مقبولة منذ 6 ساعات ولم تبدأ، أو قيد التوصيل منذ 3 ساعات', icon: 'fa-hourglass-half', tone: 'danger', page: 'orders', orderStatus: 'overdue' },
 });
 
 /** The button that opens one waiting item where it can be handled. */
@@ -3437,6 +3449,9 @@ function followUpItemAction(key, item) {
   } else if (key === 'support') {
     action = 'openFollowUpChat';
     args = [item.id, item.title || '', item.publicId || '', item.role || ''];
+  } else if (key === 'overdue-orders') {
+    action = 'openOrderDetails';
+    args = [item.id];
   }
   if (!action) return '';
   const argAttributes = args.map((arg, index) => ` data-admin-arg-${index + 1}="${escapeHtml(String(arg))}"`).join('');
@@ -3502,7 +3517,15 @@ function openFollowUpList(key) {
     if (implemented) implemented.value = '';
     listPageState.feedback = 1;
   }
+  if (config.orderStatus) showOrdersWithStatus(config.orderStatus);
   navigateTo(config.page);
+}
+
+/** The orders list filtered to one status ("overdue": طوّلت), first page. */
+function showOrdersWithStatus(status) {
+  const filter = document.getElementById('orderStatusFilter');
+  if (filter) filter.value = status;
+  listPageState.orders = 1;
 }
 
 /** Opens one support conversation in the support page. */

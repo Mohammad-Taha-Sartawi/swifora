@@ -21,6 +21,7 @@ const { createUserNotification } = require('../services/mobileNotifications');
 const { notifyOrderCompleted } = require('../services/deliveryCompletion');
 const { executeTransaction } = require('../services/transaction');
 const { orderForAdmin } = require('../services/moneyVisibility');
+const { overdueOrdersFilter } = require('../services/overdueOrders');
 
 const router = express.Router();
 
@@ -56,7 +57,10 @@ router.get('/', async (req, res) => {
     const q = single(req.query.q);
     const filter = {};
 
-    if (status && status !== 'all') {
+    // "طوّلت": taken by a driver and waiting too long (services/overdueOrders.js).
+    if (status === 'overdue') {
+      Object.assign(filter, overdueOrdersFilter(new Date()));
+    } else if (status && status !== 'all') {
       filter.status = status;
     }
 
