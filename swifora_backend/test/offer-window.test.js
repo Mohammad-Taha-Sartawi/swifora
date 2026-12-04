@@ -214,11 +214,14 @@ test(
         status: 'offered',
       });
 
-      assert.deepEqual(updates[0].update.$set, {
+      const { offersWaitFrom, ...reopened } = updates[0].update.$set;
+      assert.deepEqual(reopened, {
         status: 'pending',
         offerWindowExpiredAt: null,
         offerSuspendedUntil: null,
       });
+      // Waiting for offers again: a fresh 30 minutes from now.
+      assert.ok(offersWaitFrom instanceof Date);
     } finally {
       Offer.find = original.offerFind;
       Offer.deleteMany = original.offerDeleteMany;

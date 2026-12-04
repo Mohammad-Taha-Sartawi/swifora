@@ -54,6 +54,11 @@ before(async () => {
   app.use('/api/auth', require('../src/routes/auth'));
   app.use('/api/offers', require('../src/routes/offers'));
   app.use('/api/provider', require('../src/routes/provider'));
+  // The admin session, CSRF and permission checks have their own tests.
+  app.use('/admin/orders', (req, res, next) => {
+    req.session = { admin: { id: new mongoose.Types.ObjectId(), role: 'admin' } };
+    next();
+  }, require('../src/routes/adminOrders'));
 });
 
 afterEach(async () => {
@@ -184,4 +189,57 @@ test('an order reopened after the acceptance was taken back gets its full 30 min
   assert.equal((await Order.findById(order._id).lean()).status, 'pending');
   assert.equal(await sweep(), 0);
   assert.equal(await sweep(new Date(Date.now() + 31 * MINUTE)), 1);
+});
+
+// Owner decision 2026-12-04 (finding 7): when an order's last offer is gone
+// (it ran out, the driver withdrew it, the team rejected it) the order is
+// waiting for offers again and gets a fresh 30 minutes from then, even when
+// it was first sent more than 30 minutes ago. Otherwise the customer would
+// be told at once that "no driver offered within 30 minutes", which is false.
+async function offeredLongAgo() {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const order = await openOrder(customer, { minutesAgo: 40 });
+  const { offer } = await lifecycle.submitOffer({ orderId: order._id, providerId: driver.id, price: 20, estimatedTime: 15 });
+  assert.equal((await Order.findById(order._id).lean()).status, 'offered');
+  return { customer, driver, order, offer };
+}
+
+async function assertFreshWindow(order) {
+  assert.equal((await Order.findById(order._id).lean()).status, 'pending');
+  assert.equal(await sweep(), 0, 'not ended right after its last offer was gone');
+  assert.equal(await Notification.countDocuments({ type: 'order_no_offers' }), 0);
+  const waiting = await Order.findById(order._id).lean();
+  assert.equal(waiting.offerSuspendedUntil, null);
+  assert.equal(await sweep(new Date(Date.now() + 29 * MINUTE)), 0);
+  // Still no offer 30 minutes later: now the message is true.
+  assert.equal(await sweep(new Date(Date.now() + 31 * MINUTE)), 1);
+  assert.equal(await Notification.countDocuments({ type: 'order_no_offers' }), 1);
+}
+
+test('an offer that runs out after minute 30 gives the order a fresh 30 minutes', async () => {
+  const { order, offer } = await offeredLongAgo();
+  await Offer.updateOne({ _id: offer._id }, { $set: { expiresAt: ago(1) } });
+  await lifecycle.expireStaleOffers();
+  await assertFreshWindow(order);
+});
+
+test('a driver withdrawing the last offer after minute 30 gives a fresh 30 minutes', async () => {
+  const { order, driver } = await offeredLongAgo();
+  await lifecycle.withdrawOffer({ orderId: order._id, providerId: driver.id });
+  await assertFreshWindow(order);
+});
+
+test('the team rejecting the last offer after minute 30 gives a fresh 30 minutes', async () => {
+  const { order, offer } = await offeredLongAgo();
+  await request(app).post(`/admin/orders/${order._id}/offers/${offer._id}/reject`).expect(200);
+  await assertFreshWindow(order);
+});
+
+test('an order reopened long ago, with no offer since, still ends', async () => {
+  const customer = await account('customer');
+  await account('provider');
+  const order = await openOrder(customer, { minutesAgo: 90 });
+  await Order.updateOne({ _id: order._id }, { $set: { offersWaitFrom: ago(31) } });
+  assert.equal(await sweep(), 1);
 });

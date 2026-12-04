@@ -449,7 +449,8 @@ router.post('/:id/offers/:offerId/reject', async (req, res) => {
     if (!remainingOffer) {
       await Order.updateOne(
         { _id: offer.orderId, status: 'offered' },
-        { $set: { status: 'pending' } },
+        // A fresh 30 minutes for offers (orderLifecycle.endUnansweredOrders).
+        { $set: { status: 'pending', offersWaitFrom: new Date() } },
       );
     }
 
