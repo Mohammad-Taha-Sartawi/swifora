@@ -271,40 +271,63 @@ async function expireStaleOffers({ orderId } = {}) {
   await recordActivity(expiredLog);
 
   for (const id of orderIds) {
-    const active = await Offer.exists({
-      orderId: id,
-      status: { $in: ['pending', 'accepted'] },
-    });
-
-    if (active) {
-      continue;
-    }
-
-    const order = await Order.findById(id)
-      .select('_id area crossGovernorate targetProviderIds crossGovernorateDispatchedAt')
-      .lean();
-
-    if (!order) {
-      continue;
-    }
-
-    const suspended = await suspendIfUnanswered(order, now);
-
-    if (!suspended) {
-      await Order.updateOne(
-        { _id: id, status: 'offered' },
-        {
-          $set: {
-            status: 'pending',
-            offerWindowExpiredAt: null,
-            offerSuspendedUntil: null,
-          },
-        },
-      );
-    }
+    await reopenIfNoLiveOffer(id, now);
   }
 
   return orderIds;
+}
+
+// An order whose last offer is gone (it expired, the driver took another
+// order, or the driver's account was deleted) must not stay 'offered': the
+// customer would wait for offers that no longer exist, and no sweep would
+// ever end it. With no open offer left it goes back to 'pending' (or is
+// suspended when no driver can answer it), from where it follows its normal
+// path. Returns true when the order was moved.
+async function reopenIfNoLiveOffer(orderId, now = new Date()) {
+  const liveOffer = { orderId, status: { $in: ['pending', 'accepted'] } };
+  if (await Offer.exists(liveOffer)) return false;
+
+  const order = await Order.findById(orderId)
+    .select('_id area crossGovernorate targetProviderIds crossGovernorateDispatchedAt')
+    .lean();
+  if (!order) return false;
+
+  if (await suspendIfUnanswered(order, now)) return true;
+
+  const reopened = await Order.updateOne(
+    { _id: orderId, status: 'offered' },
+    {
+      $set: {
+        status: 'pending',
+        offerWindowExpiredAt: null,
+        offerSuspendedUntil: null,
+      },
+    },
+  );
+  if (reopened.modifiedCount !== 1) return false;
+
+  // A driver may have offered between the check and the update: the order
+  // then belongs in 'offered' again.
+  if (await Offer.exists({ orderId, status: 'pending' })) {
+    await Order.updateOne(
+      { _id: orderId, status: 'pending', offerSuspendedUntil: null },
+      { $set: { status: 'offered' } },
+    );
+    return false;
+  }
+  return true;
+}
+
+// Safety net for the 30-second sweep: every 'offered' order with no open
+// offer is reopened, whatever removed its offers (including orders already
+// stuck before this check existed). Returns the ids of the orders it moved.
+async function reopenOrdersWithoutLiveOffers({ now = new Date() } = {}) {
+  const offered = await Order.find({ status: 'offered' }).select('_id').lean();
+  const reopened = [];
+  for (const { _id: id } of offered) {
+    if (await reopenIfNoLiveOffer(id, now)) reopened.push(id);
+  }
+  return reopened;
 }
 
 // An order that got no offer within UNANSWERED_ORDER_MS of being sent to the
@@ -600,6 +623,11 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
       };
     });
     await logAcceptance(result);
+    // The driver's offers on other orders were cancelled (they are busy
+    // now); an order left without any open offer goes back to 'pending'.
+    for (const affected of result.unavailableOffers || []) {
+      await reopenIfNoLiveOffer(affected.orderId).catch(() => {});
+    }
     return result;
   } catch (error) {
     if (error instanceof LifecycleConflict && error.code === 'PROVIDER_BUSY') {
@@ -639,6 +667,7 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
               providerId: currentOffer.providerId,
               amount: currentOffer.price,
             });
+            await reopenIfNoLiveOffer(currentOffer.orderId).catch(() => {});
             const conflict = new LifecycleConflict(
               'PROVIDER_TAKEN',
               currentOffer.orderId,
@@ -1361,6 +1390,8 @@ module.exports = {
   revokeAcceptance,
   expireStaleOffers,
   suspendIfUnanswered,
+  reopenIfNoLiveOffer,
+  reopenOrdersWithoutLiveOffers,
   endUnansweredOrders,
   finalizeExpiredOrders,
   resetOrder,

@@ -19,6 +19,7 @@ const PendingProvider = require('../models/PendingProvider');
 const PasswordRecoveryChallenge = require('../models/PasswordRecoveryChallenge');
 const RejectedOrder = require('../models/RejectedOrder');
 const { deleteProviderDocuments } = require('./providerDocumentStorage');
+const { reopenIfNoLiveOffer } = require('./orderLifecycle');
 
 const IN_PROGRESS_STATUSES = ['accepted', 'fulfilling'];
 const OPEN_ORDER_STATUSES = ['pending', 'offered'];
@@ -75,9 +76,19 @@ async function permanentlyDeleteAccount(user, { io = null } = {}) {
     );
   }
 
-  const removedOffers = user.role === 'provider'
-    ? (await Offer.deleteMany({ providerId: user._id, status: 'pending' })).deletedCount || 0
-    : 0;
+  let removedOffers = 0;
+  if (user.role === 'provider') {
+    const offeredOrderIds = await Offer.distinct('orderId', {
+      providerId: user._id,
+      status: 'pending',
+    });
+    removedOffers = (await Offer.deleteMany({ providerId: user._id, status: 'pending' }))
+      .deletedCount || 0;
+    // Orders that had only this driver's offer go back to 'pending'.
+    for (const orderId of offeredOrderIds) {
+      await reopenIfNoLiveOffer(orderId).catch(() => {});
+    }
+  }
 
   if (io) {
     try {
