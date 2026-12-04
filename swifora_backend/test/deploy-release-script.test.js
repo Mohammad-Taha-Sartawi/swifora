@@ -112,6 +112,48 @@ test('switch refuses a release that was not prepared, and a bad commit', { skip 
   assert.equal(s.run(['prepare', 'eeeeeee']).status, 1, 'no such release');
 });
 
+// Cleanup 2026-12-04: every deploy left its release behind (24 of them,
+// 3.6 GB on the server). After a good switch only the newest are kept.
+test('a good switch keeps only the newest releases, never the live one or the one before', { skip }, () => {
+  const s = server();
+  const shas = ['1111111', '2222222', '3333333', '4444444', '5555555', '6666666', '7777777'];
+  const start = Date.now() / 1000 - 10_000;
+  shas.forEach((sha, i) => {
+    s.release(sha);
+    assert.equal(s.run(['prepare', sha]).status, 0);
+    const when = start + i * 100;
+    fs.utimesSync(path.join(s.base, 'releases', sha), when, when);
+  });
+  // The live release is the oldest one: it is kept even so.
+  assert.equal(s.run(['switch', '1111111']).status, 0);
+  fs.utimesSync(path.join(s.base, 'releases', '1111111'), start, start);
+  const left = () => fs.readdirSync(path.join(s.base, 'releases')).sort();
+  assert.deepEqual(left(), ['1111111', '3333333', '4444444', '5555555', '6666666', '7777777']);
+
+  // An old release, not the newest, goes live: the one before stays too.
+  const result = s.run(['switch', '3333333'], { STARS_KEEP_RELEASES: '2' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(left(), ['1111111', '3333333', '6666666', '7777777']);
+  assert.match(result.stdout, /removed old release 4444444/);
+  // The uploads behind the links of the removed releases are untouched.
+  fs.writeFileSync(path.join(s.uploads, 'picture.jpg'), 'x');
+  s.run(['switch', '7777777'], { STARS_KEEP_RELEASES: '2' });
+  assert.deepEqual(left(), ['3333333', '6666666', '7777777']);
+  assert.equal(fs.existsSync(path.join(s.uploads, 'picture.jpg')), true);
+});
+
+test('a switch that does not come up removes nothing', { skip }, () => {
+  const s = server();
+  for (const sha of ['aaaaaaa', 'bbbbbbb', 'ccccccc', 'ddddddd']) {
+    s.release(sha);
+    assert.equal(s.run(['prepare', sha]).status, 0);
+  }
+  assert.equal(s.run(['switch', 'ddddddd'], { STARS_KEEP_RELEASES: '9' }).status, 0);
+  const bad = s.run(['switch', 'ccccccc'], { FAKE_BROKEN: 'ccccccc', STARS_KEEP_RELEASES: '2' });
+  assert.equal(bad.status, 1);
+  assert.equal(fs.readdirSync(path.join(s.base, 'releases')).length, 4);
+});
+
 test('the live server is described as it is', () => {
   const root = path.resolve(__dirname, '..', '..');
   const read = (file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n?/g, '\n');
