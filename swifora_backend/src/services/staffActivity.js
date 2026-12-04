@@ -15,6 +15,7 @@ const MODELS = {
   report: 'Report',
   feedback: 'Feedback',
   deletionRequest: 'AccountDeletionRequest',
+  deletedAccount: 'DeletedAccount',
   pendingProvider: 'PendingProvider',
   staff: 'Admin',
   invoice: 'DriverInvoice',
@@ -394,7 +395,10 @@ function logOnFinish(req, res, { matched, permission, before, denied = false }) 
     let after = null;
     // After a change: the record as it is now. After a read: its name.
     if (kind && id) after = await snapshot(kind, id);
-    const changes = denied || req.method === 'GET' ? [] : await withAccountNames(diffRecords(before, after));
+    // A deleted account's archive goes away when it is restored: not a change to list.
+    const changes = denied || req.method === 'GET' || kind === 'deletedAccount'
+      ? []
+      : await withAccountNames(diffRecords(before, after));
     const record = after || before;
     const message = typeof responseBody?.message === 'string'
       ? responseBody.message

@@ -74,6 +74,7 @@ const adminBroadcastRoutes = require('./routes/adminBroadcast');
 const adminChatRoutes = require('./routes/adminChat');
 const adminOrderRoutes = require('./routes/adminOrders');
 const adminDeletionRequestRoutes = require('./routes/adminDeletionRequests');
+const adminDeletedAccountRoutes = require('./routes/adminDeletedAccounts');
 const adminFeedbackRoutes = require('./routes/adminFeedback');
 const feedbackRoutes = require('./routes/feedback');
 const adminPushRoutes = require('./routes/adminPush');
@@ -85,6 +86,10 @@ const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
 const adminActivityRoutes = require('./routes/adminActivity');
 const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
+const {
+  startDeletedAccountsPurge,
+  stopDeletedAccountsPurge,
+} = require('./services/deletedAccounts');
 const { createGracefulShutdown } = require('./services/gracefulShutdown');
 
 const app = express();
@@ -254,6 +259,7 @@ const { onStaffActivity } = require('./services/staffActivity');
 const { alertAdmins } = require('./services/adminAlerts');
 const Ad = require('./models/Ad');
 const Feedback = require('./models/Feedback');
+const DeletedAccount = require('./models/DeletedAccount');
 const User = require('./models/User');
 const Report = require('./models/Report');
 const { applyRetentionPolicies } = require('./services/dataRetention');
@@ -293,6 +299,7 @@ async function ensureMongoIndexes() {
     AdEventUser.createIndexes(),
     Ad.createIndexes(),
     Feedback.createIndexes(),
+    DeletedAccount.createIndexes(),
   ]);
   console.log('Indexes ready');
   // Older records get the one-year keep-then-delete dates too.
@@ -380,6 +387,8 @@ async function connectMongo() {
     getIo: () => app.get('io') || null,
     isConnected: () => mongoose.connection.readyState === 1,
   });
+  // Deleted accounts older than three months: removed for good.
+  startDeletedAccountsPurge({ isConnected: () => mongoose.connection.readyState === 1 });
 
   try {
     await ensureMongoIndexes();
@@ -693,6 +702,7 @@ app.use('/admin/chat', requireAdminSession, adminCsrfProtection, requireAdminPer
 app.use('/admin/orders', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminOrderRoutes);
 app.use('/admin/ads', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminAdRoutes);
 app.use('/admin/deletion-requests', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDeletionRequestRoutes);
+app.use('/admin/deleted-accounts', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDeletedAccountRoutes);
 app.use('/admin/feedback', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminFeedbackRoutes);
 app.use('/admin/push', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminPushRoutes);
 app.use('/admin/api', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminApiRoutes);
@@ -803,6 +813,7 @@ const shutdown = createGracefulShutdown({
     { name: 'offer cleanup', stop: stopOfferCleanup },
     { name: 'location refresh', stop: stopLocationRefreshSchedule },
     { name: 'commission billing sweep', stop: stopBillingSweep },
+    { name: 'deleted accounts purge', stop: stopDeletedAccountsPurge },
     {
       name: 'live updates',
       stop: async () => {

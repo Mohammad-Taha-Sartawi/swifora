@@ -509,15 +509,15 @@ class AppLocalization {
     },
     'delete_account_explain_driver': {
       'ar':
-          'يصل طلبك إلى فريق سويفورا للمراجعة. نتحقق أولاً من أي عمولة مستحقة للمنصة لم تُدفع بعد، ثم يُحذف حسابك وبياناتك الشخصية نهائياً.',
+          'يصل طلبك إلى فريق سويفورا للمراجعة. نتحقق أولاً من أي عمولة مستحقة للمنصة لم تُدفع بعد، ثم يُحذف حسابك. تُحفظ بياناتك 3 أشهر بعد الحذف، ثم تُحذف نهائياً.',
       'en':
-          'Your request goes to the Swifora team for review. We first check for any platform commission still unpaid; then your account and personal data are deleted for good.',
+          'Your request goes to the Swifora team for review. We first check for any platform commission still unpaid; then your account is deleted. Your data is kept for 3 months after that, then deleted for good.',
     },
     'delete_account_explain_customer': {
       'ar':
-          'يصل طلبك إلى فريق سويفورا للمراجعة. إن كانت لديك طلبات لم تكتمل بعد ننتظر انتهاءها، ثم يُحذف حسابك وبياناتك الشخصية نهائياً.',
+          'يصل طلبك إلى فريق سويفورا للمراجعة. إن كانت لديك طلبات لم تكتمل بعد ننتظر انتهاءها، ثم يُحذف حسابك. تُحفظ بياناتك 3 أشهر بعد الحذف، ثم تُحذف نهائياً.',
       'en':
-          'Your request goes to the Swifora team for review. If you have orders not finished yet we wait for them; then your account and personal data are deleted for good.',
+          'Your request goes to the Swifora team for review. If you have orders not finished yet we wait for them; then your account is deleted. Your data is kept for 3 months after that, then deleted for good.',
     },
     'delete_account_explain_withdraw': {
       'ar': 'يمكنك التراجع عن الطلب ما دام قيد المراجعة.',

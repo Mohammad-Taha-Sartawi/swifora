@@ -389,9 +389,11 @@ test('an account that may only view the documents cannot add or delete them; the
 // ------------------------------------------------------------------
 // Deleting a driver, and uploads that fail half-way
 // ------------------------------------------------------------------
-const { permanentlyDeleteAccount } = require('../src/services/accountDeletion');
+const { deleteAccount } = require('../src/services/accountDeletion');
+const DeletedAccount = require('../src/models/DeletedAccount');
+const { purgeDeletedAccount } = require('../src/services/deletedAccounts');
 
-test('deleting a driver from the dashboard removes their document files', async () => {
+test('a deleted driver\'s files stay with "حسابات محذوفة" until it is purged', async () => {
   await seedOwner();
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
   const driver = await seedDriver();
@@ -407,10 +409,16 @@ test('deleting a driver from the dashboard removes their document files', async 
   assert.equal(res.body.success, true, res.text);
 
   assert.equal(await User.countDocuments({ _id: driver._id }), 0);
+  // Kept three months with the archive, which lists both.
+  assert.equal(storedFiles().length, 3);
+  const archive = await DeletedAccount.findOne({ userId: driver._id }).lean();
+  assert.equal(archive.documents.length, 2);
+
+  await purgeDeletedAccount(archive);
   assert.deepEqual(storedFiles(), [othersFile], 'only the other driver\'s file is left');
 });
 
-test('a deletion request or a users-page deletion also removes the files', async () => {
+test('a deletion request or a users-page deletion archives the files too', async () => {
   await seedOwner();
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
   const driver = await seedDriver();
@@ -419,8 +427,12 @@ test('a deletion request or a users-page deletion also removes the files', async
 
   // Loaded the way the deletion-request and users routes load it: without
   // the document list.
-  await permanentlyDeleteAccount(await User.findById(driver._id));
+  await deleteAccount(await User.findById(driver._id));
 
+  const archive = await DeletedAccount.findOne({ userId: driver._id }).lean();
+  assert.equal(archive.documents.length, 1);
+  assert.equal(storedFiles().length, 1);
+  await purgeDeletedAccount(archive);
   assert.deepEqual(storedFiles(), []);
 });
 

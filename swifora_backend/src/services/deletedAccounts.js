@@ -1,0 +1,303 @@
+// Deleted customer and driver accounts (owner decision 2026-12-04).
+//
+// Deleting an account (services/accountDeletion.js) moves it here: the
+// users document, the driver's document files, the support chat and the
+// commission owed at that moment are kept for DELETED_ACCOUNT_RETENTION_MS,
+// shown on the dashboard page "حسابات محذوفة". Staff may restore the account
+// (when its email, phone and ID are still free) or delete it for good.
+//
+// The purge (after the three months, or "حذف نهائي") leaves nothing personal
+// on the server: the archive, the document files, order chats, ratings and
+// reports about the person, suggestions and ad views are deleted; orders,
+// commission payments and driver invoices stay with their amounts and dates
+// but without name, phone, address or description, so the platform's figures
+// and reports stay right.
+const User = require('../models/User');
+const Order = require('../models/Order');
+const ChatMessage = require('../models/ChatMessage');
+const PendingProvider = require('../models/PendingProvider');
+const DeletedAccount = require('../models/DeletedAccount');
+const OrderChatMessage = require('../models/OrderChatMessage');
+const OrderChatImage = require('../models/OrderChatImage');
+const Rating = require('../models/Rating');
+const CustomerRating = require('../models/CustomerRating');
+const Report = require('../models/Report');
+const Feedback = require('../models/Feedback');
+const AdEventUser = require('../models/AdEventUser');
+const DriverInvoice = require('../models/DriverInvoice');
+const AccountDeletionRequest = require('../models/AccountDeletionRequest');
+const StaffActivity = require('../models/StaffActivity');
+const { splitCommission } = require('./commissionLedger');
+const { deleteProviderDocuments } = require('./providerDocumentStorage');
+
+const DELETED_ACCOUNT_RETENTION_DAYS = 90;
+const DELETED_ACCOUNT_RETENTION_MS = DELETED_ACCOUNT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+const DELETED_LABEL = 'حساب محذوف';
+const SOURCES = new Set(['drivers_page', 'users_page', 'deletion_request']);
+
+class DeletedAccountRestoreConflict extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+function phonesOf(account) {
+  return (Array.isArray(account?.phoneNumbers) ? account.phoneNumbers : [])
+    .map((phone) => String(phone?.number || '').trim())
+    .filter(Boolean);
+}
+
+function deletedByOf(admin) {
+  if (!admin) return { id: null, name: '', isOwner: false };
+  return {
+    id: admin.id || admin._id || null,
+    name: String(admin.fullName || admin.name || '').slice(0, 100),
+    isOwner: admin.isOwner === true,
+  };
+}
+
+/**
+ * Builds and stores the archive of [userId] before the account is removed.
+ * Returns the archive document. Reads the stored account itself (with the
+ * fields the callers never load: password hash, documents...).
+ */
+async function archiveAccount(userId, { deletedBy = null, source = 'other', now = new Date() } = {}) {
+  const account = await User.collection.findOne({ _id: userId });
+  if (!account) return null;
+
+  const [supportMessages, leftoverSignUps] = await Promise.all([
+    ChatMessage.collection.find({ userId }).sort({ createdAt: 1 }).toArray(),
+    account.email
+      ? PendingProvider.collection.find({ email: account.email }).toArray()
+      : [],
+  ]);
+
+  let commissionDue = null;
+  if (account.role === 'provider') {
+    const orders = await Order.find({
+      providerId: userId,
+      status: { $in: ['accepted', 'fulfilling', 'completed'] },
+    }).select('platformCommission acceptedAt completedAt createdAt').lean();
+    commissionDue = splitCommission(orders, account).unpaid;
+  }
+
+  return DeletedAccount.create({
+    userId,
+    role: account.role,
+    fullName: account.fullName || '',
+    email: account.email || '',
+    phones: phonesOf(account),
+    publicId: account.publicId || '',
+    account,
+    documents: [
+      ...(account.providerDocuments || []),
+      ...leftoverSignUps.flatMap((signUp) => signUp.providerDocuments || []),
+    ],
+    supportMessages,
+    commissionDue,
+    deletedAt: now,
+    purgeAt: new Date(now.getTime() + DELETED_ACCOUNT_RETENTION_MS),
+    source: SOURCES.has(source) ? source : 'other',
+    deletedBy: deletedByOf(deletedBy),
+  });
+}
+
+/**
+ * Removes everything personal left of [archive] (a DeletedAccount, lean or
+ * not) and then the archive itself. Safe to run again after a failure: the
+ * archive goes last, so the next sweep finishes the job.
+ */
+async function purgeDeletedAccount(archive) {
+  const userId = archive.userId;
+  const publicId = String(archive.publicId || '');
+
+  // Files first: once the archive is gone nothing points at them any more.
+  for (const document of archive.documents || []) {
+    try {
+      await deleteProviderDocuments([document]);
+    } catch (error) {
+      console.error('Deleted account document not removed:', error.code || error.message);
+      throw error;
+    }
+  }
+
+  // Log entries about the account, its archive and its deletion request.
+  const logTargets = [
+    String(userId),
+    String(archive._id),
+    ...(await AccountDeletionRequest.distinct('_id', { userId })).map(String),
+  ];
+
+  const steps = [
+    // Orders stay for the platform's figures, without who and where.
+    Order.updateMany(
+      { customerId: userId },
+      { $set: { phone: '', location: '', description: '—', deliveryRejectionReason: '' } },
+    ),
+    OrderChatMessage.deleteMany({ $or: [{ customerId: userId }, { providerId: userId }] }),
+    OrderChatImage.deleteMany({ $or: [{ customerId: userId }, { providerId: userId }] }),
+    // Ratings about the person go; the ones they gave others keep the
+    // number (it counts in the other person's average) without the comment.
+    Rating.deleteMany({ providerId: userId }),
+    Rating.updateMany({ customerId: userId }, { $set: { comment: '' } }),
+    CustomerRating.deleteMany({ customerId: userId }),
+    CustomerRating.updateMany({ providerId: userId }, { $set: { comment: '' } }),
+    Report.deleteMany({ reportedUserId: userId }),
+    Report.updateMany({ reporterId: userId }, { $set: { reporter: DELETED_LABEL } }),
+    Feedback.deleteMany({ userId }),
+    AdEventUser.deleteMany({ userId }),
+    DriverInvoice.updateMany(
+      { driverId: userId },
+      {
+        $set: {
+          'driver.name': DELETED_LABEL,
+          'driver.publicId': '',
+          'driver.phone': '',
+          'driver.area': '',
+          'driver.governorate': '',
+        },
+      },
+    ),
+    AccountDeletionRequest.updateMany(
+      { userId },
+      { $set: { fullName: DELETED_LABEL, email: '', publicId: '' } },
+    ),
+    // The staff log keeps what was done, not to whom.
+    StaffActivity.updateMany(
+      { 'target.id': { $in: logTargets } },
+      { $set: { 'target.label': DELETED_LABEL, message: '', changes: [], details: [] } },
+    ),
+  ];
+  if (publicId) {
+    // The customer's name on drivers' invoices.
+    steps.push(DriverInvoice.updateMany(
+      { 'orders.customerPublicId': publicId },
+      { $set: { 'orders.$[o].customerName': DELETED_LABEL, 'orders.$[o].customerPublicId': '' } },
+      { arrayFilters: [{ 'o.customerPublicId': publicId }] },
+    ));
+  }
+  await Promise.all(steps);
+
+  await DeletedAccount.deleteOne({ _id: archive._id });
+}
+
+/** Purges every archive past its date. Returns how many were purged. */
+async function purgeExpiredDeletedAccounts({ now = new Date() } = {}) {
+  const due = await DeletedAccount.find({ purgeAt: { $lte: now } })
+    .select('userId publicId documents')
+    .lean();
+  let purged = 0;
+  for (const archive of due) {
+    try {
+      await purgeDeletedAccount(archive);
+      purged += 1;
+    } catch (error) {
+      console.error('Deleted account not purged:', error.message);
+    }
+  }
+  return purged;
+}
+
+const PURGE_SWEEP_MS = 60 * 60 * 1000;
+let purgeTimer = null;
+
+/** Runs the purge now and then every hour while [isConnected]. */
+function startDeletedAccountsPurge({ isConnected = () => true } = {}) {
+  if (purgeTimer) return;
+  const sweep = async () => {
+    if (!isConnected()) return;
+    try {
+      const purged = await purgeExpiredDeletedAccounts();
+      if (purged) console.log(`Deleted accounts purged: ${purged}`);
+    } catch (error) {
+      console.error('Deleted accounts purge failed:', error.message);
+    }
+  };
+  purgeTimer = setInterval(sweep, PURGE_SWEEP_MS);
+  purgeTimer.unref?.();
+  setTimeout(sweep, 5000).unref?.();
+}
+
+function stopDeletedAccountsPurge() {
+  clearInterval(purgeTimer);
+  purgeTimer = null;
+}
+
+/**
+ * Puts the archived account back in `users` as it was, with its documents
+ * and support chat. Refused when its email, a phone number, its ID or its
+ * Google sign-in is used by another account now. Earlier sign-ins on the
+ * phone stop working (the session version moves on).
+ */
+async function restoreDeletedAccount(archiveId) {
+  const archive = await DeletedAccount.findById(archiveId).select('+account').lean();
+  if (!archive) {
+    throw new DeletedAccountRestoreConflict('NOT_FOUND', 'الحساب المحذوف غير موجود.');
+  }
+  const account = archive.account;
+  const phones = phonesOf(account);
+
+  const [sameId, sameEmail, pendingEmail, samePhone, pendingPhone, samePublicId, sameGoogle] = await Promise.all([
+    User.exists({ _id: account._id }),
+    account.email ? User.exists({ email: account.email }) : null,
+    account.email ? PendingProvider.exists({ email: account.email }) : null,
+    phones.length ? User.findOne({ 'phoneNumbers.number': { $in: phones } }).select('phoneNumbers').lean() : null,
+    phones.length ? PendingProvider.findOne({ phone: { $in: phones } }).select('phone').lean() : null,
+    account.publicId ? User.exists({ publicId: account.publicId }) : null,
+    account.googleId ? User.exists({ googleId: account.googleId }) : null,
+  ]);
+  if (sameId) {
+    throw new DeletedAccountRestoreConflict('ALREADY_RESTORED', 'هذا الحساب موجود الآن (تم استرجاعه من قبل).');
+  }
+  if (sameEmail || pendingEmail) {
+    throw new DeletedAccountRestoreConflict('EMAIL_TAKEN', `لا يمكن الاسترجاع: البريد ${account.email} مستخدم في حساب آخر الآن.`);
+  }
+  if (samePhone || pendingPhone) {
+    const taken = pendingPhone?.phone
+      || (samePhone?.phoneNumbers || []).map((p) => p.number).find((n) => phones.includes(n))
+      || phones[0];
+    throw new DeletedAccountRestoreConflict('PHONE_TAKEN', `لا يمكن الاسترجاع: رقم الهاتف ${taken} مستخدم في حساب آخر الآن.`);
+  }
+  if (samePublicId) {
+    throw new DeletedAccountRestoreConflict('ID_TAKEN', `لا يمكن الاسترجاع: رقم الحساب ${account.publicId} مستخدم في حساب آخر الآن.`);
+  }
+  if (sameGoogle) {
+    throw new DeletedAccountRestoreConflict('GOOGLE_TAKEN', 'لا يمكن الاسترجاع: حساب Google نفسه مربوط بحساب آخر الآن.');
+  }
+
+  try {
+    await User.collection.insertOne({
+      ...account,
+      deleted: false,
+      sessionVersion: (Number(account.sessionVersion) || 0) + 1,
+    });
+  } catch (error) {
+    if (error?.code === 11000) {
+      throw new DeletedAccountRestoreConflict('TAKEN', 'لا يمكن الاسترجاع: بيانات هذا الحساب مستخدمة في حساب آخر الآن.');
+    }
+    throw error;
+  }
+
+  if (archive.supportMessages?.length) {
+    try {
+      await ChatMessage.collection.insertMany(archive.supportMessages, { ordered: false });
+    } catch (error) {
+      if (error?.code !== 11000) console.error('Support chat not restored:', error.message);
+    }
+  }
+  await DeletedAccount.deleteOne({ _id: archive._id });
+  return { userId: account._id, role: account.role, fullName: account.fullName || '' };
+}
+
+module.exports = {
+  DELETED_ACCOUNT_RETENTION_DAYS,
+  DELETED_ACCOUNT_RETENTION_MS,
+  DeletedAccountRestoreConflict,
+  archiveAccount,
+  purgeDeletedAccount,
+  purgeExpiredDeletedAccounts,
+  restoreDeletedAccount,
+  startDeletedAccountsPurge,
+  stopDeletedAccountsPurge,
+};

@@ -30,7 +30,7 @@ const Notification = require('../src/models/Notification');
 const CustomerRating = require('../src/models/CustomerRating');
 const ContactRequest = require('../src/models/ContactRequest');
 const {
-  permanentlyDeleteAccount,
+  deleteAccount,
   AccountDeletionBlockedError,
 } = require('../src/services/accountDeletion');
 const { customerRatingSummaries } = require('../src/services/customerRatings');
@@ -171,7 +171,7 @@ test('a phone number can be changed in place and stays primary', async () => {
   assert.equal(invalid.body.code, 'INVALID_PHONE');
 });
 
-test('permanent delete removes the account so the email can register again', async () => {
+test('deleting removes the account so the email can register again', async () => {
   const customer = await account('customer');
   await PushToken.create({ userId: customer.user._id, token: 'device-token-1', platform: 'android' });
   await Notification.create({ userId: customer.user._id, type: 'broadcast', title: 't', body: 'b' });
@@ -182,7 +182,7 @@ test('permanent delete removes the account so the email can register again', asy
     customerId: customer.user._id, type: 'product', description: 'done', phone: '0599', area: 'Al-Bireh', status: 'completed',
   });
 
-  const summary = await permanentlyDeleteAccount(await User.findById(customer.user._id));
+  const summary = await deleteAccount(await User.findById(customer.user._id));
   assert.equal(summary.cancelledOrders, 1);
   assert.equal(await User.countDocuments({ _id: customer.user._id }), 0);
   assert.equal(await PushToken.countDocuments({ userId: customer.user._id }), 0);
@@ -215,7 +215,7 @@ test('an account with an order in progress is not deleted', async () => {
     customerId: customer.user._id, providerId: driver.user._id, type: 'product', description: 'x', phone: '0599', area: 'Al-Bireh', status: 'fulfilling',
   });
   await assert.rejects(
-    permanentlyDeleteAccount(await User.findById(driver.user._id)),
+    deleteAccount(await User.findById(driver.user._id)),
     AccountDeletionBlockedError,
   );
   assert.equal(await User.countDocuments({ _id: driver.user._id }), 1);

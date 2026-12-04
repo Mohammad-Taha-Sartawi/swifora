@@ -3,9 +3,9 @@
 // Each request shows what the admins check before approving: for a driver
 // the platform commission still unpaid, for a customer the orders not
 // finished yet (and for both, orders being delivered right now, which
-// block the deletion). Approving deletes the account for good
-// (accountDeletion.js); a request the user withdrew stays listed as
-// cancelled.
+// block the deletion). Approving deletes the account: it moves to
+// "حسابات محذوفة" for three months (accountDeletion.js); a request the user
+// withdrew stays listed as cancelled.
 const express = require('express');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
@@ -15,7 +15,7 @@ const Order = require('../models/Order');
 const { splitCommission } = require('../services/commissionLedger');
 const { canSeeMoney } = require('../services/moneyVisibility');
 const {
-  permanentlyDeleteAccount,
+  deleteAccount,
   AccountDeletionBlockedError,
 } = require('../services/accountDeletion');
 
@@ -97,7 +97,11 @@ router.post('/:id/approve', async (req, res) => {
     const user = await User.findOne({ _id: request.userId, deleted: { $ne: true } });
     if (user) {
       // Throws while an order is being delivered (handled below).
-      await permanentlyDeleteAccount(user, { io: req.app.get('io') });
+      await deleteAccount(user, {
+        io: req.app.get('io'),
+        deletedBy: req.adminUser,
+        source: 'deletion_request',
+      });
     }
 
     // Only if the user did not withdraw it meanwhile.
@@ -115,7 +119,7 @@ router.post('/:id/approve', async (req, res) => {
     }
     res.json({
       success: true,
-      message: `تم حذف حساب ${request.fullName || ''} نهائياً`.replace(/\s+/g, ' ').trim(),
+      message: `تم حذف حساب ${request.fullName || ''} ونُقل إلى «حسابات محذوفة» لمدة 3 أشهر`.replace(/\s+/g, ' ').trim(),
     });
   } catch (err) {
     if (err instanceof AccountDeletionBlockedError) {

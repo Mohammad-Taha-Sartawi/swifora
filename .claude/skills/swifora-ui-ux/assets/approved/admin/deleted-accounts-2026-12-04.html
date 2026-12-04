@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مقترح — صفحة الحسابات المحذوفة</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<style>
+:root{
+  --bg:#061624;--surface:#102838;--surface-2:#173342;--surface-3:#1d3b4c;--border-subtle:#1e3d4f;--border:#345366;
+  --text-strong:#f5fafc;--text:#e3eef2;--text-label:#c5d6de;--text-muted:#a3bac6;--text-faint:#7d97a5;
+  --primary:#0bcbd0;--on-primary:#002530;--primary-text:#2fd8dd;
+  --success:#4fd9a0;--success-text:#4fd9a0;--danger:#e5534b;--danger-text:#ffb4ab;--danger-border:#6a2d2b;
+  --warning:#f2c06e;--warning-text:#f2c06e;--info-text:#8ec3ff;--gold:#e9b35b;--gold-text:#e9b35b;
+}
+:root[data-theme="day"]{
+  --bg:#f8f8f5;--surface:#ffffff;--surface-2:#f1f5f5;--surface-3:#e5eef0;--border-subtle:#e3ebee;--border:#d7e2e6;
+  --text-strong:#10273b;--text:#1b3346;--text-label:#34505f;--text-muted:#526b7b;--text-faint:#788f9b;
+  --primary:#00838f;--on-primary:#ffffff;--primary-text:#007d89;
+  --success:#17704c;--success-text:#17704c;--danger:#b3261e;--danger-text:#b3261e;--danger-border:#f0b8b3;
+  --warning:#8a5a10;--warning-text:#8a5a10;--info-text:#1462c8;--gold:#c8872c;--gold-text:#9a6416;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Noto Sans Arabic',system-ui,sans-serif}
+body{background:var(--bg);color:var(--text);padding:24px;line-height:1.6}
+.wrap{max-width:980px;margin:0 auto}
+.stamp{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:20px}
+.stamp b{color:var(--gold-text);border:1px dashed var(--gold);padding:4px 12px;border-radius:999px;font-size:13px}
+.switch{display:flex;gap:8px}
+.switch button{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:8px 14px;cursor:pointer;font-size:14px}
+.switch button.on{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+h2.cap{font-size:15px;color:var(--text-muted);font-weight:500;margin:30px 0 10px}
+.nav{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px;max-width:300px}
+.nav p{font-size:13px;color:var(--text-muted);display:flex;gap:8px;align-items:center;padding:4px 8px}
+.nav li{list-style:none;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;font-size:14px}
+.nav li i{color:var(--text-faint);margin-inline-end:8px}
+.nav li.new{background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--primary-text);font-weight:700}
+.nav li.new i{color:var(--primary-text)}
+.nav .badge{font-size:11px;background:var(--surface-3);border-radius:999px;padding:0 8px;color:var(--text-muted)}
+.page{background:var(--surface);border:1px solid var(--border);border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:16px}
+.page h1{font-size:22px;color:var(--text-strong);display:flex;flex-direction:column;gap:2px}
+.page h1 small{font-size:13px;color:var(--text-muted);font-weight:400}
+.tabs{display:flex;gap:8px;border-bottom:1px solid var(--border-subtle)}
+.tab{padding:8px 16px;font-size:14px;font-weight:600;color:var(--text-muted);border-bottom:3px solid transparent;display:flex;gap:8px;align-items:center}
+.tab.on{color:var(--primary-text);border-color:var(--primary)}
+.tab .n{font-size:12px;background:var(--surface-3);border-radius:999px;padding:0 8px;color:var(--text-label)}
+.search{display:flex;gap:8px}
+.search input{flex:1;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:10px 14px;color:var(--text);font-size:14px}
+.list{display:flex;flex-direction:column;gap:10px}
+.acct{display:flex;gap:14px;align-items:center;background:var(--surface-2);border-radius:14px;padding:12px 14px;flex-wrap:wrap}
+.ini{width:44px;height:44px;border-radius:50%;background:var(--surface-3);display:grid;place-items:center;color:var(--text-label);font-weight:700;flex:none}
+.acct .info{flex:1;min-width:220px;display:flex;flex-direction:column;gap:2px}
+.acct .name{font-weight:700;color:var(--text-strong);font-size:15px}
+.acct .meta{font-size:12.5px;color:var(--text-muted)}
+.acct .meta span+span::before{content:" · "}
+.acct .gone{font-size:12.5px;color:var(--text-label)}
+.chip{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;border:1px solid var(--border);display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
+.chip.warn{color:var(--warning-text);border-color:color-mix(in srgb,var(--warning) 45%,transparent)}
+.chip.soon{color:var(--danger-text);border-color:var(--danger-border)}
+.acts{display:flex;flex-wrap:wrap;gap:6px}
+.btn{display:inline-flex;align-items:center;gap:6px;border-radius:10px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid var(--border);background:var(--surface);color:var(--text);min-height:36px}
+.btn i{color:var(--primary-text)}
+.btn.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.btn.primary i{color:var(--on-primary)}
+.btn.danger{color:var(--danger-text);border-color:var(--danger-border);background:transparent}
+.btn.danger i{color:var(--danger-text)}
+.btn.danger.solid{background:var(--danger);color:#fff;border-color:var(--danger)}
+.btn.danger.solid i{color:#fff}
+.empty{border:1px dashed var(--border);border-radius:14px;padding:22px;text-align:center;color:var(--text-muted);font-size:14px}
+.more{text-align:center}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px}
+.modal h1{font-size:20px;color:var(--text-strong);display:flex;gap:12px;align-items:center}
+.banner{background:color-mix(in srgb,var(--warning) 12%,transparent);border:1px solid color-mix(in srgb,var(--warning) 40%,transparent);color:var(--warning-text);border-radius:12px;padding:10px 14px;font-size:13.5px;display:flex;gap:8px;align-items:center}
+.sec{border:1px solid var(--border-subtle);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.sec h3{font-size:15px;color:var(--text-strong);display:flex;gap:8px;align-items:center}
+.sec h3 i{color:var(--primary-text)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 18px}
+.kv{display:flex;flex-direction:column;font-size:13px}
+.kv b{color:var(--text-faint);font-weight:500;font-size:12px}
+.doc{display:flex;gap:12px;align-items:center;background:var(--surface-2);border-radius:12px;padding:10px 12px}
+.thumb{width:52px;height:52px;border-radius:10px;background:linear-gradient(135deg,var(--surface-3),color-mix(in srgb,var(--primary) 25%,var(--surface-3)));display:grid;place-items:center;color:var(--text-faint);font-size:20px;flex:none}
+.thumb.pdf{background:var(--surface-3);color:var(--danger-text)}
+.doc .info{flex:1;display:flex;flex-direction:column;font-size:13px}
+.doc .info b{color:var(--text-strong);font-size:14px}
+.doc .info span{color:var(--text-faint);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:var(--text-faint);font-weight:500;text-align:start;padding:6px 8px;border-bottom:1px solid var(--border-subtle)}
+td{padding:7px 8px;border-bottom:1px solid var(--border-subtle)}
+.msg{font-size:13px;padding:8px 12px;border-radius:12px;max-width:75%}
+.msg.them{background:var(--surface-2);align-self:flex-start}
+.msg.us{background:color-mix(in srgb,var(--primary) 16%,transparent);align-self:flex-end}
+.msg small{display:block;color:var(--text-faint);font-size:11px}
+.chat{display:flex;flex-direction:column;gap:6px}
+.danger-zone{border:1px solid var(--danger-border);border-radius:14px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.danger-zone p{font-size:13px;color:var(--text-muted)}
+.close{width:100%;padding:12px;border:none;border-radius:12px;background:var(--border);color:var(--text-strong);font-weight:700;font-size:16px}
+.confirm{max-width:480px;margin:0 auto;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.confirm.red{border-color:var(--danger-border)}
+.confirm h4{font-size:17px;display:flex;gap:8px;align-items:center;color:var(--text-strong)}
+.confirm.red h4{color:var(--danger-text)}
+.confirm p{font-size:14px}
+.confirm .acts{justify-content:flex-start}
+.err{font-size:13px;color:var(--danger-text);display:flex;gap:6px;align-items:flex-start}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.note{font-size:13px;color:var(--text-muted);background:var(--surface-2);border-radius:12px;padding:10px 14px;margin-top:22px}
+.note li{margin-inline-start:18px;margin-bottom:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stamp">
+    <b>معتمد من المالك — 2026-12-04</b>
+    <div class="switch">
+      <button id="dark" class="on" type="button"><i class="fas fa-moon"></i> الوضع الليلي</button>
+      <button id="day" type="button"><i class="fas fa-sun"></i> الوضع النهاري</button>
+    </div>
+  </div>
+
+  <h2 class="cap">١) مكانها بالقائمة: تحت «الدعم والتواصل» بعد «طلبات حذف الحسابات»</h2>
+  <div class="nav">
+    <p><i class="fas fa-headset"></i> الدعم والتواصل</p>
+    <ul>
+      <li><span><i class="fas fa-comments"></i> محادثات الدعم</span></li>
+      <li><span><i class="fas fa-lightbulb"></i> الاقتراحات</span></li>
+      <li><span><i class="fas fa-user-slash"></i> طلبات حذف الحسابات</span><span class="badge">2</span></li>
+      <li class="new"><span><i class="fas fa-box-archive"></i> حسابات محذوفة</span></li>
+    </ul>
+  </div>
+
+  <h2 class="cap">٢) الصفحة — قسم السائقين (قسم الزبائن نفس الشكل بدون الوثائق)</h2>
+  <section class="page">
+    <h1>حسابات محذوفة <small>تُحفظ 3 أشهر من تاريخ الحذف، ثم تُمسح نهائياً من السيرفر تلقائياً</small></h1>
+    <div class="tabs">
+      <span class="tab"><i class="fas fa-user-group"></i> الزبائن <span class="n">14</span></span>
+      <span class="tab on"><i class="fas fa-car-side"></i> السائقون <span class="n">3</span></span>
+    </div>
+    <div class="search">
+      <input type="search" placeholder="ابحث بالاسم أو رقم الهاتف أو الإيميل أو رقم الحساب">
+      <button class="btn primary" type="button"><i class="fas fa-search"></i> بحث</button>
+    </div>
+    <div class="list">
+      <div class="acct">
+        <div class="ini">أع</div>
+        <div class="info">
+          <span class="name">أحمد علي</span>
+          <span class="meta"><span>#62014</span><span>0599123456</span><span>ahmad@example.com</span></span>
+          <span class="gone"><i class="fas fa-user-slash"></i> حُذف 20/11/2026 · بطلب من صاحب الحساب · وافقت: سارة</span>
+        </div>
+        <span class="chip warn"><i class="fas fa-hourglass-half"></i> يُمسح بعد 76 يوماً</span>
+        <div class="acts">
+          <button class="btn primary" type="button"><i class="fas fa-eye"></i> التفاصيل</button>
+          <button class="btn" type="button"><i class="fas fa-rotate-left"></i> استرجاع</button>
+          <button class="btn danger" type="button"><i class="fas fa-trash"></i> حذف نهائي</button>
+        </div>
+      </div>
+      <div class="acct">
+        <div class="ini">مس</div>
+        <div class="info">
+          <span class="name">محمد سالم</span>
+          <span class="meta"><span>#62003</span><span>0598765432</span><span>—</span></span>
+          <span class="gone"><i class="fas fa-user-slash"></i> حُذف 08/09/2026 · من صفحة السائقين · حذفه: المالك</span>
+        </div>
+        <span class="chip soon"><i class="fas fa-hourglass-end"></i> يُمسح بعد 3 أيام</span>
+        <div class="acts">
+          <button class="btn primary" type="button"><i class="fas fa-eye"></i> التفاصيل</button>
+          <button class="btn" type="button"><i class="fas fa-rotate-left"></i> استرجاع</button>
+          <button class="btn danger" type="button"><i class="fas fa-trash"></i> حذف نهائي</button>
+        </div>
+      </div>
+    </div>
+    <div class="more"><button class="btn" type="button"><i class="fas fa-chevron-down"></i> عرض المزيد</button></div>
+  </section>
+
+  <h2 class="cap">٣) لما ما يكون في حسابات محذوفة، أو البحث ما لقى إشي</h2>
+  <div class="empty"><i class="fas fa-box-archive"></i> لا توجد حسابات محذوفة في هذا القسم.</div>
+
+  <h2 class="cap">٤) نافذة التفاصيل — كل اللي بخص الحساب، للقراءة بس</h2>
+  <section class="modal">
+    <h1><i class="fas fa-box-archive"></i> أحمد علي <span class="chip">سائق محذوف</span></h1>
+    <div class="banner"><i class="fas fa-hourglass-half"></i> حُذف 20/11/2026 بطلب من صاحب الحساب (وافقت: سارة). يُمسح نهائياً يوم 18/02/2027.</div>
+    <div class="sec">
+      <h3><i class="fas fa-id-card"></i> البيانات الشخصية</h3>
+      <div class="grid">
+        <div class="kv"><b>الاسم</b>أحمد علي</div>
+        <div class="kv"><b>رقم الحساب</b>#62014</div>
+        <div class="kv"><b>الهاتف</b>0599123456 (أساسي)، 0568000111</div>
+        <div class="kv"><b>الإيميل</b>ahmad@example.com</div>
+        <div class="kv"><b>المحافظة والمنطقة</b>رام الله والبيرة — البيرة</div>
+        <div class="kv"><b>تاريخ التسجيل</b>14/03/2026</div>
+        <div class="kv"><b>نوع المركبة والخدمات</b>خاص — طرود، ركاب</div>
+        <div class="kv"><b>آخر ظهور</b>19/11/2026 21:40</div>
+      </div>
+    </div>
+    <div class="sec">
+      <h3><i class="fas fa-file-alt"></i> الوثائق (3)</h3>
+      <div class="doc"><div class="thumb"><i class="fas fa-image"></i></div><div class="info"><b>رخصة القيادة</b><span>صورة JPG · 1.2 ميغابايت · 03/12/2026</span></div><div class="acts"><button class="btn" type="button"><i class="fas fa-eye"></i> عرض</button><button class="btn" type="button"><i class="fas fa-download"></i> تنزيل</button></div></div>
+      <div class="doc"><div class="thumb"><i class="fas fa-image"></i></div><div class="info"><b>الهوية الشخصية</b><span>صورة PNG · 880 كيلوبايت · رُفعت عند التسجيل</span></div><div class="acts"><button class="btn" type="button"><i class="fas fa-eye"></i> عرض</button><button class="btn" type="button"><i class="fas fa-download"></i> تنزيل</button></div></div>
+      <div class="doc"><div class="thumb pdf"><i class="fas fa-file-pdf"></i></div><div class="info"><b>رخصة المركبة</b><span>ملف PDF · 640 كيلوبايت · 04/12/2026</span></div><div class="acts"><button class="btn" type="button"><i class="fas fa-eye"></i> عرض</button><button class="btn" type="button"><i class="fas fa-download"></i> تنزيل</button></div></div>
+    </div>
+    <div class="sec">
+      <h3><i class="fas fa-box"></i> الطلبات (37) <span class="chip">مكتمل 33 · ملغي 4</span></h3>
+      <table>
+        <tr><th>الطلب</th><th>التاريخ</th><th>الحالة</th><th>السعر</th></tr>
+        <tr><td>#10482</td><td>18/11/2026</td><td>مكتمل</td><td>25 ₪</td></tr>
+        <tr><td>#10467</td><td>17/11/2026</td><td>ملغي</td><td>—</td></tr>
+        <tr><td colspan="4" style="color:var(--text-faint)">… وباقي الطلبات تحت «عرض المزيد»</td></tr>
+      </table>
+    </div>
+    <div class="sec">
+      <h3><i class="fas fa-coins"></i> العمولة عند الحذف</h3>
+      <div class="grid">
+        <div class="kv"><b>المستحق</b>0 ₪ (دفع كل المستحق قبل الموافقة)</div>
+        <div class="kv"><b>آخر دفعة</b>12 ₪ — 15/11/2026</div>
+      </div>
+    </div>
+    <div class="sec">
+      <h3><i class="fas fa-comments"></i> محادثة الدعم</h3>
+      <div class="chat">
+        <div class="msg them">بدي أحذف حسابي لو سمحت<small>19/11/2026 21:12</small></div>
+        <div class="msg us">وصلنا طلبك، رح نراجعه اليوم<small>سارة · 19/11/2026 21:30</small></div>
+      </div>
+    </div>
+    <div class="sec">
+      <h3><i class="fas fa-flag"></i> البلاغات والتقييمات</h3>
+      <div class="grid">
+        <div class="kv"><b>التقييم</b>4.6 من 5 (29 تقييم)</div>
+        <div class="kv"><b>بلاغات عليه</b>1 (مغلق)</div>
+      </div>
+    </div>
+    <div class="danger-zone">
+      <p>الاسترجاع بيرجّع الحساب بنفس بياناته ووثائقه. الحذف النهائي ما بينرجع.</p>
+      <div class="acts">
+        <button class="btn" type="button"><i class="fas fa-rotate-left"></i> استرجاع الحساب</button>
+        <button class="btn danger" type="button"><i class="fas fa-trash"></i> حذف نهائي الآن</button>
+      </div>
+    </div>
+    <button class="close" type="button"><i class="fas fa-times"></i> إغلاق</button>
+  </section>
+
+  <h2 class="cap">٥) التأكيدات</h2>
+  <div class="two">
+    <div class="confirm">
+      <h4><i class="fas fa-rotate-left"></i> استرجاع حساب</h4>
+      <p>هل تريد استرجاع حساب أحمد علي؟ يعود الحساب بنفس بياناته ووثائقه، ويدخل بنفس كلمة المرور.</p>
+      <span class="err"><i class="fas fa-circle-exclamation"></i> مثال: لا يمكن الاسترجاع: رقم الهاتف 0599123456 مستخدم في حساب آخر الآن.</span>
+      <div class="acts">
+        <button class="btn primary" type="button"><i class="fas fa-rotate-left"></i> نعم، استرجع</button>
+        <button class="btn" type="button">إلغاء</button>
+      </div>
+    </div>
+    <div class="confirm red">
+      <h4><i class="fas fa-triangle-exclamation"></i> حذف نهائي</h4>
+      <p>هل تريد حذف حساب أحمد علي نهائياً الآن؟ تُمسح بياناته ووثائقه ومحادثاته من السيرفر، ولا يمكن التراجع.</p>
+      <div class="acts">
+        <button class="btn danger solid" type="button"><i class="fas fa-trash"></i> نعم، احذف نهائياً</button>
+        <button class="btn" type="button">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    <ul>
+      <li>الأسماء والأرقام أمثلة للتوضيح فقط.</li>
+      <li>أي حذف حساب (من صفحة السائقين، صفحة المستخدمين، أو الموافقة على طلب حذف) بيروح هون بدل ما ينمسح فوراً. صاحب الحساب بيقدر يسجّل من جديد بنفس الإيميل والرقم خلال الـ3 شهور.</li>
+      <li>بعد 3 أشهر (أو بـ«حذف نهائي»): بتنمسح البيانات الشخصية والوثائق والمحادثات والصور من السيرفر. الطلبات والعمولات المدفوعة وفواتير السائق بتضل بأرقامها وتواريخها بس بدون اسم ولا رقم ولا عنوان، عشان أرقام المنصة وتقاريرها تضل صحيحة.</li>
+      <li>الاسترجاع بيمشي بس إذا الإيميل والرقم ورقم الحساب مش مستخدمين بحساب جديد. الحساب المسترجع بيحتاج يسجّل دخول من جديد.</li>
+      <li>صلاحيات جديدة: «عرض الحسابات المحذوفة» لفتح الصفحة، و«استرجاع وحذف نهائي» للزرّين. المالك عنده الاتنين. الأزرار بتضل ظاهرة متل باقي اللوحة، والضغط عليها بدون صلاحية بيقول «أنت غير مخوّل». قسم العمولة ما بيظهر بدون صلاحية المال.</li>
+      <li>فتح التفاصيل، وفتح وثيقة، والاسترجاع، والحذف النهائي، كلهم بينكتبوا بسجل الحركات.</li>
+    </ul>
+  </div>
+</div>
+<script>
+  const root = document.documentElement;
+  const set = (mode) => {
+    root.dataset.theme = mode;
+    document.getElementById('dark').classList.toggle('on', mode === 'dark');
+    document.getElementById('day').classList.toggle('on', mode === 'day');
+  };
+  document.getElementById('dark').addEventListener('click', () => set('dark'));
+  document.getElementById('day').addEventListener('click', () => set('day'));
+</script>
+</body>
+</html>

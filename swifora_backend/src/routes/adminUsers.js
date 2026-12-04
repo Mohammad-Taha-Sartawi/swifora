@@ -8,7 +8,7 @@ rejectInvalidObjectIdParams(router, ['id']);
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const {
-  permanentlyDeleteAccount,
+  deleteAccount,
   AccountDeletionBlockedError,
 } = require('../services/accountDeletion');
 const Order = require('../models/Order');
@@ -524,13 +524,17 @@ router.delete('/:id', async (req, res) => {
       return res.json({ success: false, message: 'المستخدم غير موجود' });
     }
 
-    // Removes the account and its personal data from the database, so the
-    // same email, phone and ID can be used again (see accountDeletion.js).
-    await permanentlyDeleteAccount(account, { io: req.app.get('io') });
+    // Moves the account to "حسابات محذوفة" for three months; the same
+    // email, phone and ID can be used again (see accountDeletion.js).
+    await deleteAccount(account, {
+      io: req.app.get('io'),
+      deletedBy: req.adminUser,
+      source: 'users_page',
+    });
 
     res.json({
       success: true,
-      message: `تم حذف المستخدم (${account.fullName}) نهائياً من قاعدة البيانات`,
+      message: `تم حذف المستخدم (${account.fullName}) ونُقل إلى «حسابات محذوفة» لمدة 3 أشهر`,
     });
   } catch (err) {
     if (err instanceof AccountDeletionBlockedError) {

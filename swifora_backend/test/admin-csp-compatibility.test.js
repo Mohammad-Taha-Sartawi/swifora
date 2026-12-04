@@ -153,9 +153,11 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // layout, 2026-12-04) build their buttons with accountActionButton
   // (test/admin-account-card.test.js checks every one of them): -18.
   // +2: a driver's documents window uploads a document and deletes one.
+  // +6: deleted accounts: two tabs, the details window's close button, each
+  // row's buttons, "عرض المزيد" under the list and under its orders.
   assert.equal(
     clickActions.length,
-    77,
+    83,
   );
 
   assert.equal(
@@ -216,14 +218,16 @@ test('delegated admin actions require the admin session capability', () => {
   // The driver and customer cards build their buttons with one helper,
   // accountActionButton, which carries the capability too: -18.
   // +1: delete a document in a driver's documents window.
+  // +3: deleted accounts: each row's buttons, "عرض المزيد" under the list
+  // and under the orders in the details window.
   assert.equal(
     generatedActions.length,
-    44,
+    47,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    44,
+    47,
   );
 
   const generatedActionLines = browserSource
