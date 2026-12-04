@@ -276,13 +276,13 @@ test('it arrived after the driver paid: the commission is due again, from the an
 
   const before = Date.now();
   await answer(customer, orderId, true).expect(200);
-  const order = await Order.findById(orderId).lean();
-  assert.ok(order.commissionBookedAt >= new Date(before), 'booked at the answer');
-  assert.ok(order.acceptedAt < order.commissionBookedAt, 'the acceptance time is kept');
-
   stats = (await driver.as(request(app).get('/api/provider/stats')).expect(200)).body;
   assert.equal(stats.totalCommissionDue, 2, 'its commission is due, not counted as paid');
   assert.equal(stats.dailyCommission, 2, "and in today's figures");
+
+  const order = await Order.findById(orderId).lean();
+  assert.ok(order.commissionBookedAt >= new Date(before), 'booked at the answer');
+  assert.ok(order.acceptedAt < order.commissionBookedAt, 'the acceptance time is kept');
 });
 
 test('the customer says it did not arrive: the order stays open, nobody is reported', async () => {
