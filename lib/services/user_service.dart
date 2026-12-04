@@ -72,6 +72,24 @@ class AwayGovernorate {
 }
 
 /// Account-level mobile preferences managed from the app.
+/// Why a frequent item was not saved: `INVALID_ITEM` (empty or longer than
+/// [FrequentItems.maxLength]), `TOO_MANY_ITEMS` (the list is full) or
+/// `NETWORK` / `ERROR`.
+class FrequentItemsException implements Exception {
+  const FrequentItemsException(this.code);
+
+  final String code;
+
+  @override
+  String toString() => 'FrequentItemsException($code)';
+}
+
+/// The limits the server keeps for a customer's frequent items (users.js).
+abstract final class FrequentItems {
+  static const maxLength = 100;
+  static const maxCount = 50;
+}
+
 class UserService {
   Dio? _client;
 
@@ -129,5 +147,60 @@ class UserService {
         e.response?.data?['error'] ?? 'Failed to update governorate setting',
       );
     }
+  }
+
+  /// The texts the customer saved to start an order from, in the order
+  /// they were saved.
+  Future<List<String>> getFrequentItems(String token) async {
+    final response = await _dio.get(
+      '/users/frequent-items',
+      options: Options(headers: {'Authorization': 'Bearer $token'}),
+    );
+    return _frequentItems(response.data);
+  }
+
+  /// Saves [item]; answers the whole list. Throws [FrequentItemsException].
+  Future<List<String>> addFrequentItem(String token, String item) =>
+      _changeFrequentItems(token, item, add: true);
+
+  /// Removes [item]; answers the whole list. Throws [FrequentItemsException].
+  Future<List<String>> removeFrequentItem(String token, String item) =>
+      _changeFrequentItems(token, item, add: false);
+
+  Future<List<String>> _changeFrequentItems(
+    String token,
+    String item, {
+    required bool add,
+  }) async {
+    final options = Options(headers: {'Authorization': 'Bearer $token'});
+    try {
+      final response = add
+          ? await _dio.post(
+              '/users/frequent-items',
+              data: {'item': item},
+              options: options,
+            )
+          : await _dio.delete(
+              '/users/frequent-items',
+              data: {'item': item},
+              options: options,
+            );
+      return _frequentItems(response.data);
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final code = data is Map ? data['code']?.toString() : null;
+      throw FrequentItemsException(
+        code ?? (e.response == null ? 'NETWORK' : 'ERROR'),
+      );
+    }
+  }
+
+  static List<String> _frequentItems(Object? data) {
+    final items = data is Map ? data['items'] : null;
+    if (items is! List) return const [];
+    return [
+      for (final item in items)
+        if (item is String && item.trim().isNotEmpty) item,
+    ];
   }
 }

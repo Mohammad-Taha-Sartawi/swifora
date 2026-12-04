@@ -231,6 +231,9 @@ void main() {
 
       expect(find.byKey(const Key('governorateOrderBanner')), findsNothing);
       expect(find.textContaining('Governorate mode is on'), findsNothing);
+      // The screen asks for the customer's frequent items; let that request
+      // (which fails here, with no server) end before the test does.
+      await tester.pump(const Duration(seconds: 10));
     },
   );
 }

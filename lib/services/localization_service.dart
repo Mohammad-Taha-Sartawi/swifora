@@ -623,6 +623,44 @@ class AppLocalization {
       'en': 'What should we deliver for you?',
     },
     'order_description_label': {'ar': 'وصف الطلب', 'en': 'Order description'},
+    'frequent_items_title': {
+      'ar': 'طلباتك المتكررة',
+      'en': 'Your frequent items',
+    },
+    'frequent_items_save': {'ar': 'احفظ النص', 'en': 'Save text'},
+    'frequent_items_empty': {
+      'ar': 'اكتب ما تطلبه كثيراً واحفظه، لتضيفه بلمسة في المرة القادمة.',
+      'en':
+          'Write something you order often and save it, to add it with a tap next time.',
+    },
+    'frequent_items_use': {
+      'ar': 'أضِفه إلى الوصف',
+      'en': 'Add to the description',
+    },
+    'frequent_items_remove': {
+      'ar': 'احذفه من طلباتك المتكررة',
+      'en': 'Remove from your frequent items',
+    },
+    'frequent_items_saved': {
+      'ar': 'تم الحفظ في طلباتك المتكررة.',
+      'en': 'Saved to your frequent items.',
+    },
+    'frequent_items_too_long': {
+      'ar': 'يمكن حفظ نص حتى %d حرف فقط.',
+      'en': 'Only a text of up to %d characters can be saved.',
+    },
+    'frequent_items_full': {
+      'ar': 'لا يمكن حفظ أكثر من %d. احذف واحداً أولاً.',
+      'en': 'You cannot save more than %d. Remove one first.',
+    },
+    'frequent_items_failed': {
+      'ar': 'تعذر الحفظ. حاول مرة أخرى.',
+      'en': 'Could not save. Try again.',
+    },
+    'frequent_items_description_full': {
+      'ar': 'الوصف وصل إلى الحد الأقصى.',
+      'en': 'The description is at its limit.',
+    },
     'order_description_hint': {
       'ar':
           'مثال: دواء من صيدلية، أو طلب بقالة… أخبر السائق ماذا يحتاج أن يحضر لك',

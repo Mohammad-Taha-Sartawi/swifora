@@ -42,6 +42,15 @@ class MockApi {
   /// `PUT /api/orders/<id>/reject-delivery` → `{orderId, ...body}`.
   final List<Map<String, dynamic>> rejectedDeliveries = [];
 
+  /// The customer's saved texts, `/api/users/frequent-items`.
+  List<String> frequentItems = [];
+
+  /// When set, saving or removing a frequent item fails with this code.
+  String? frequentItemsFailCode;
+
+  /// When true, loading the frequent items fails (500).
+  bool frequentItemsLoadFails = false;
+
   /// Bodies of `POST /api/feedback` (suggestions and feedback).
   final List<Map<String, dynamic>> feedbackSent = [];
 
@@ -166,6 +175,9 @@ class MockApi {
     rejectedDeliveries.clear();
     feedbackSent.clear();
     feedbackFails = false;
+    frequentItems = [];
+    frequentItemsFailCode = null;
+    frequentItemsLoadFails = false;
     awayDrivers = null;
     tripUpdates.clear();
     withdrawnOffers.clear();
@@ -273,6 +285,28 @@ class _MockApiAdapter implements HttpClientAdapter {
           ...?decoded,
         };
         status = 201;
+      case '/api/users/frequent-items':
+        if (method == 'GET' && _api.frequentItemsLoadFails) {
+          status = 500;
+          data = {'error': 'Server error'};
+          break;
+        }
+        if (method != 'GET' && _api.frequentItemsFailCode != null) {
+          status = _api.frequentItemsFailCode == 'ERROR' ? 500 : 400;
+          data = {'error': 'refused', 'code': _api.frequentItemsFailCode};
+          break;
+        }
+        final item = decoded?['item']?.toString().trim() ?? '';
+        if (method == 'POST' && !_api.frequentItems.contains(item)) {
+          _api.frequentItems = [..._api.frequentItems, item];
+        }
+        if (method == 'DELETE') {
+          _api.frequentItems = [
+            for (final saved in _api.frequentItems)
+              if (saved != item) saved,
+          ];
+        }
+        data = {'items': _api.frequentItems};
       case '/api/feedback' when method == 'POST':
         if (_api.feedbackFails) {
           status = 500;
