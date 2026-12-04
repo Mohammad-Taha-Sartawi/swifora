@@ -6390,18 +6390,21 @@ document.getElementById('orderTypeFilter').addEventListener('change', () => load
 // ================================================
 // 20. قوائم السائقين والمستخدمين أسفل شريط البحث
 // ================================================
+// The one wording of an account's state on the dashboard. "inactive" is
+// how a frozen customer is listed (adminUsers.js), so it reads the same.
 function adminAccountStatusLabel(status) {
   const map = {
     active: 'نشط',
-    inactive: 'غير نشط',
-    blocked: 'مجمد',
+    inactive: 'مجمّد',
+    blocked: 'مجمّد',
     pending: 'قيد المراجعة',
   };
   return map[status] || status || 'غير محدد';
 }
 
 function adminAccountStatusBadge(status) {
-  const normalized = status === 'blocked' ? 'cancelled' : (status === 'active' ? 'completed' : 'pending');
+  const frozen = status === 'blocked' || status === 'inactive';
+  const normalized = frozen ? 'cancelled' : (status === 'active' ? 'completed' : 'pending');
   return `<span class="order-status-badge ${normalized}">${escapeHtml(adminAccountStatusLabel(status))}</span>`;
 }
 
