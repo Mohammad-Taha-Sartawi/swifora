@@ -301,6 +301,7 @@ async function reopenIfNoLiveOffer(orderId, now = new Date()) {
         status: 'pending',
         offerWindowExpiredAt: null,
         offerSuspendedUntil: null,
+        offersWaitFrom: now,
       },
     },
   );
@@ -331,8 +332,9 @@ async function reopenOrdersWithoutLiveOffers({ now = new Date() } = {}) {
 }
 
 // An order that got no offer within UNANSWERED_ORDER_MS of being sent to the
-// drivers ends its offer period, as when every driver turned it down: it
-// leaves the drivers' lists, the customer may resend it for
+// drivers, or of going back to waiting after its last offer was gone
+// (offersWaitFrom), ends its offer period, as when every driver turned it
+// down: it leaves the drivers' lists, the customer may resend it for
 // OFFER_SUSPENSION_MS, and then finalizeExpiredOrders closes it. Orders with
 // an open offer are left alone. Returns the orders it ended, each once.
 async function endUnansweredOrders({ now = new Date() } = {}) {
@@ -340,9 +342,14 @@ async function endUnansweredOrders({ now = new Date() } = {}) {
   const filter = {
     status: 'pending',
     offerSuspendedUntil: null,
-    $or: [
-      { sentToDriversAt: { $lte: sentBefore } },
-      { sentToDriversAt: null, createdAt: { $lte: sentBefore } },
+    $and: [
+      {
+        $or: [
+          { sentToDriversAt: { $lte: sentBefore } },
+          { sentToDriversAt: null, createdAt: { $lte: sentBefore } },
+        ],
+      },
+      { $or: [{ offersWaitFrom: null }, { offersWaitFrom: { $lte: sentBefore } }] },
     ],
   };
   const candidates = await Order.find(filter).select('_id').lean();
@@ -889,7 +896,14 @@ async function withdrawOfferTransaction({ orderId, providerId }) {
     if (!otherOffer) {
       await Order.updateOne(
         { _id: orderId, status: 'offered' },
-        { $set: { status: 'pending', offerWindowExpiredAt: null, offerSuspendedUntil: null } },
+        {
+          $set: {
+            status: 'pending',
+            offerWindowExpiredAt: null,
+            offerSuspendedUntil: null,
+            offersWaitFrom: now,
+          },
+        },
         { session },
       );
     }

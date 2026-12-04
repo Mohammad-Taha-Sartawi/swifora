@@ -40,6 +40,10 @@ const orderSchema = new mongoose.Schema({
   // never since creation (createdAt). An order with no offer within 30
   // minutes of it ends its offer period (endUnansweredOrders).
   sentToDriversAt: { type: Date, default: null },
+  // When the order last went back to waiting for offers because its last
+  // offer was gone (ran out, withdrawn, rejected by the team): it gets a
+  // fresh UNANSWERED_ORDER_MS from then (services/orderLifecycle.js).
+  offersWaitFrom: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
   completedAt: { type: Date, default: null },
   // Who completed an order the customer did not confirm: 'system' when the
