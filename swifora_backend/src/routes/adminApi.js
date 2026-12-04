@@ -262,13 +262,8 @@ router.get('/top-driver', async (req, res) => {
   }
 });
 
-// Driver app: show or hide the "commission due" card.
-// This admin's own display choices (the time format).
-router.get('/preferences', (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  res.json({ timeFormat: req.adminUser?.timeFormat === '24h' ? '24h' : '12h' });
-});
-
+// This admin's own display choice (the time format). The dashboard page is
+// rendered with it, so it is only ever changed here, never read.
 router.put('/preferences', async (req, res) => {
   try {
     const timeFormat = req.body?.timeFormat;
@@ -282,6 +277,7 @@ router.put('/preferences', async (req, res) => {
   }
 });
 
+// Driver app: show or hide the "commission due" card.
 router.get('/driver-display-settings', async (req, res) => {
   try {
     res.json(await getDriverDisplaySettings());

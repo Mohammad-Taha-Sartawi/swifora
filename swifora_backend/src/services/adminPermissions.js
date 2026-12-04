@@ -189,7 +189,6 @@ const R = (method, path, permission, action, extra = {}) => ({ method, path, per
 const ROUTE_RULES = Object.freeze([
   // The dashboard page and the account's own settings.
   R('GET', '/admin', 'always', 'فتح لوحة التحكم'),
-  R('GET', '/admin/api/preferences', 'always', 'قراءة إعدادات العرض'),
   R('PUT', '/admin/api/preferences', 'self', 'تغيير طريقة عرض الوقت'),
   R('GET', '/admin/push/config', 'self', 'إعداد التنبيهات'),
   R('POST', '/admin/push/subscriptions', 'self', 'تفعيل التنبيهات على جهاز'),
