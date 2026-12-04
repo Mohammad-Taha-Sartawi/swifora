@@ -517,6 +517,27 @@ test('ContactRequest indexes are initialized by server startup', () => {
   );
 });
 
+// Cleanup 2026-12-04: the check for a bcrypt hash was written with doubled
+// backslashes, so it matched nothing and every account was reported as
+// having a password that is not hashed.
+test('legacy guest audit tells a hashed password from one that is not', async () => {
+  const bcrypt = require('bcryptjs');
+  const { buildReport } = require('../src/scripts/auditLegacyContactUsers');
+  const hashed = await bcrypt.hash('Cedar!River2026#Strong', 4);
+  const report = buildReport([
+    { _id: 'a', email: 'a@guest.local', password: hashed },
+    { _id: 'b', email: 'b@guest.local', password: '$2y$10$' + 'x'.repeat(53) },
+    { _id: 'c', email: 'c@guest.local', password: 'plain-text' },
+    { _id: 'd', email: 'd@guest.local' },
+  ]);
+  assert.deepEqual(report.users.map((user) => user.passwordUsesBcrypt), [true, true, false, false]);
+  assert.equal(report.legacyGuestUsers, 4);
+  assert.equal(report.nonBcryptPasswordUsers, 2);
+  // No password, hashed or not, is written out.
+  assert.equal(JSON.stringify(report).includes('$2'), false);
+  assert.equal(JSON.stringify(report).includes('plain-text'), false);
+});
+
 test('legacy guest audit is read-only for User records', () => {
   const audit = fs.readFileSync(
     path.join(
