@@ -10,6 +10,18 @@ Notes on what is approved: Android-matched Dark/Day tokens (theme_service.dart v
 Behavior changes requiring separate product/API approval: none — no API, data or permission change.
 ```
 
+## Driver and customer cards — approved 2026-12-04
+
+```text
+Date: 2026-12-04
+Screen ID and source path: driver card and customer card (search results on the drivers and users pages), swifora_backend/src/public/js/main.js renderDriverResultFromDB / renderUserResultFromDB and the account card helpers, src/public/css/style.css (.acct-*)
+Dark reference: assets/approved/admin/account-card-2026-12-04.html (dark switch)
+Day reference: assets/approved/admin/account-card-2026-12-04.html (day switch)
+Owner decision: APPROVED
+Notes on what is approved: header (initials, name and verified badge, id and join date, state chips, phone and email with copy); the most used buttons in one row with مراسلة as the primary; key figures (orders, reports, commission due); one section per subject with its own buttons (البيانات الشخصية، المال والعمولة، البلاغات، إدارة الحساب); deletion alone in a danger zone at the bottom. Every existing field and button kept. The money section and figure are left out without dashboard.money.
+Behavior changes requiring separate product/API approval: none (the driver answer also carries its join date).
+```
+
 The approval covers the shell, theme and home page above. Inner pages (tables, forms, dialogs) only took the new tokens; a further layout change to any of them is still a proposal and follows the rules below.
 
 ## Earlier status (kept for history)

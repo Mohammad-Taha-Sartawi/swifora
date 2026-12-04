@@ -88,16 +88,15 @@ test('status badge fallbacks encode unknown status values', () => {
 test('driver and user result HTML encodes displayed API fields', () => {
   for (const marker of [
     '${escapeHtml(data.error)}',
-    '${escapeHtml(driver.driverId)}',
-    '${escapeHtml(driver.name)}',
-    '${escapeHtml(driver.email)}',
-    '${escapeHtml(driver.phone)}',
+    // The cards' header and contact lines (accountHeader,
+    // accountContactLine) escape the name, the id line, phone and email;
+    // test/admin-account-card.test.js draws a name with markup in it.
+    '${escapeHtml(name || \'غير محدد\')}',
+    '${escapeHtml(sub)}',
+    '<span dir="ltr">${escapeHtml(value)}</span>',
+    'data-copy-text="${escapeHtml(value)}"',
     '${escapeHtml(driver.governorate || \'غير محدد\')}',
     '${escapeHtml(driver.city || driver.area || \'غير محدد\')}',
-    '${escapeHtml(user.userId)}',
-    '${escapeHtml(user.name)}',
-    '${escapeHtml(user.email)}',
-    '${escapeHtml(user.phone)}',
     '${escapeHtml(user.governorate || \'غير محدد\')}',
     '${escapeHtml(user.city || user.area || \'غير محدد\')}',
   ]) {
