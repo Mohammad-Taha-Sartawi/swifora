@@ -7,7 +7,7 @@ const { sendInternalServerFailure } = require('../security/errorResponse');
 const User = require('../models/User');
 const DriverInvoice = require('../models/DriverInvoice');
 const { buildStatement } = require('../services/accountStatement');
-const { invoiceView, invoiceListItem, SUMMARY_LABELS } = require('../services/driverInvoices');
+const { invoiceView, invoiceListItem, SUMMARY_LABELS, invoiceDetails } = require('../services/driverInvoices');
 const time = require('../services/displayTime');
 const { adminCan } = require('../services/adminPermissions');
 const { pageRequest, pageInfo } = require('../services/listPage');
@@ -73,7 +73,7 @@ router.get('/invoices/:id', async (req, res) => {
     if (!invoice) return notFound(res, 'الفاتورة غير موجودة');
     res.set('Cache-Control', 'no-store');
     res.render('driver-invoice', {
-      invoice: invoiceView(invoice),
+      invoice: invoiceView(await invoiceDetails(invoice), { names: true }),
       time,
       timeFormat: timeFormatOf(req),
       methodLabel: invoice.method === 'driver_code' ? 'رمز تأكيد الدفع في التطبيق' : 'تأكيد من لوحة التحكم',

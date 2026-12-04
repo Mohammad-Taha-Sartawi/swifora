@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'bloc/auth/auth_bloc.dart';
@@ -15,6 +17,13 @@ import 'screens/login_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // The invoice PDF's Arabic font is under the SIL Open Font License,
+  // which must travel with it.
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const [
+      'Noto Naskh Arabic',
+    ], await rootBundle.loadString('assets/fonts/NotoNaskhArabic-OFL.txt'));
+  });
   await ApiConfig.init();
   // Location permission, the GPS fix (up to 10 s) and the nearest-area
   // lookup run in the background instead of delaying the first frame. The
@@ -22,9 +31,7 @@ void main() async {
   unawaited(LocationService.initialize());
   final initialTheme = await ThemePreferences.load();
   final initialLocale = await LocalePreferences.load();
-  runApp(
-    SwiforaApp(initialTheme: initialTheme, initialLocale: initialLocale),
-  );
+  runApp(SwiforaApp(initialTheme: initialTheme, initialLocale: initialLocale));
 }
 
 class SwiforaApp extends StatelessWidget {

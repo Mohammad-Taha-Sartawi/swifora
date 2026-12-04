@@ -4,6 +4,7 @@
 const DriverInvoice = require('../models/DriverInvoice');
 const Counter = require('../models/Counter');
 const User = require('../models/User');
+const Order = require('../models/Order');
 const { LEGACY_SETTLED_CUTOFF } = require('./commissionLedger');
 const {
   accountEntries,
@@ -85,8 +86,8 @@ async function issueDriverInvoice({
     const money = driverOrdersMoney(orders, driver._id, range);
     const customerIds = money.orders.map((order) => order.customerId).filter(Boolean);
     const customers = new Map(
-      (await User.find({ _id: { $in: customerIds } }).select('fullName name').lean())
-        .map((user) => [String(user._id), user.fullName || user.name || '']),
+      (await User.find({ _id: { $in: customerIds } }).select('fullName name publicId').lean())
+        .map((user) => [String(user._id), user]),
     );
     const adjustment = round2(previous?.commissionAdjustment);
     const logStartedAt = await activityLogStartedAt();
@@ -121,7 +122,8 @@ async function issueDriverInvoice({
           type: view.type,
           typeKey: order.type || '',
           description: view.description.slice(0, 120),
-          customerName: customers.get(String(order.customerId)) || '',
+          customerName: customerNameOf(customers.get(String(order.customerId))),
+          customerPublicId: customers.get(String(order.customerId))?.publicId || '',
           acceptedAt: order.acceptedAt || order.completedAt || order.createdAt,
           status: view.status,
           statusKey: order.status || '',
@@ -167,8 +169,45 @@ const SUMMARY_LABELS = [
   ['cancelledAfterAcceptance', 'طلبات أُلغيت بعد قبولها'],
 ];
 
-/** The invoice as the app and the printable page show it. */
-function invoiceView(invoice) {
+function customerNameOf(user) {
+  return user ? (user.fullName || user.name || '') : '';
+}
+
+/**
+ * What an invoice shows beyond what was stored when it was issued:
+ * - driverVerified: whether the driver's account is verified now (the
+ *   "موثّق" mark beside the driver's name);
+ * - the customer's ID of every order line: invoices issued before the ID
+ *   was kept have only the name, so the ID is looked up through the order.
+ */
+async function invoiceDetails(invoice) {
+  const driver = invoice?.driverId
+    ? await User.findById(invoice.driverId).select('accountVerified').lean()
+    : null;
+  const withDriver = { ...invoice, driverVerified: driver?.accountVerified === true };
+  const lines = Array.isArray(invoice?.orders) ? invoice.orders : [];
+  const missing = lines.filter((line) => !line.customerPublicId && line.orderId);
+  if (!missing.length) return withDriver;
+  const orders = await Order.find({ _id: { $in: missing.map((line) => line.orderId) } })
+    .select('customerId').lean();
+  const customerOf = new Map(orders.map((order) => [String(order._id), String(order.customerId)]));
+  const users = await User.find({ _id: { $in: [...new Set(customerOf.values())] } })
+    .select('publicId').lean();
+  const idOf = new Map(users.map((user) => [String(user._id), user.publicId || '']));
+  return {
+    ...withDriver,
+    orders: lines.map((line) => (line.customerPublicId || !line.orderId
+      ? line
+      : { ...line, customerPublicId: idOf.get(customerOf.get(String(line.orderId))) || '' })),
+  };
+}
+
+/**
+ * The invoice as the app and the printable page show it. The driver's copy
+ * names each customer by ID only (privacy); the dashboard passes
+ * { names: true } to show the name with the ID.
+ */
+function invoiceView(invoice, { names = false } = {}) {
   return {
     id: String(invoice._id),
     number: invoice.number,
@@ -178,6 +217,7 @@ function invoiceView(invoice) {
     periodTo: invoice.periodTo,
     method: invoice.method,
     driver: invoice.driver,
+    driverVerified: invoice.driverVerified === true,
     summary: invoice.summary,
     summaryRows: SUMMARY_LABELS.map(([key, label]) => ({
       key,
@@ -191,7 +231,8 @@ function invoiceView(invoice) {
       type: order.type,
       typeKey: order.typeKey || '',
       description: order.description,
-      customerName: order.customerName,
+      ...(names ? { customerName: order.customerName || '' } : {}),
+      customerPublicId: order.customerPublicId || '',
       acceptedAt: order.acceptedAt,
       status: order.status,
       statusKey: order.statusKey || '',
@@ -235,4 +276,5 @@ module.exports = {
   voidInvoiceForAction,
   invoiceView,
   invoiceListItem,
+  invoiceDetails,
 };
