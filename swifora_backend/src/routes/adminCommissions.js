@@ -25,22 +25,13 @@ const {
 const { settleBilling } = require('../services/commissionBilling');
 const { recordActivity } = require('../services/accountActivity');
 const { issueDriverInvoice } = require('../services/driverInvoices');
+const { primaryPhoneOf } = require('../services/phoneNumbers');
 
 // Returned from the payment transaction when the dues changed meanwhile.
 const CHANGED = Symbol('commission changed');
 
 function adminIdOf(req) {
   return req.session?.admin?.id || null;
-}
-
-function primaryPhone(user) {
-  const phones = Array.isArray(user.phoneNumbers) ? user.phoneNumbers : [];
-  return (
-    phones.find((phone) => phone.primary)?.number
-    || phones[0]?.number
-    || user.phone
-    || ''
-  );
 }
 
 router.get('/', async (req, res) => {
@@ -89,7 +80,7 @@ router.get('/', async (req, res) => {
         _id: driver._id.toString(),
         driverId: driver.publicId || driver._id.toString().slice(-8),
         name: driver.fullName || driver.name,
-        phone: primaryPhone(driver),
+        phone: primaryPhoneOf(driver),
         // Every number and the email, for the search box above the table.
         phones: (driver.phoneNumbers || []).map((entry) => entry && entry.number).filter(Boolean),
         email: driver.email || '',

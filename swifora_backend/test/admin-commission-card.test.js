@@ -191,8 +191,7 @@ test('commissions table keeps pay and reset actions side by side', () => {
 test('commission rows use the registered phone and service specialties', () => {
   const commissions = source('src/routes/adminCommissions.js');
 
-  assert.match(commissions, /function primaryPhone/);
-  assert.match(commissions, /phone\.primary/);
+  assert.match(commissions, /phone: primaryPhoneOf\(driver\)/);
   assert.match(commissions, /serviceTypesLabel/);
   assert.match(commissions, /driver\.publicId \|\|/);
   assert.doesNotMatch(commissions, /serviceType: 'توصيل'/);

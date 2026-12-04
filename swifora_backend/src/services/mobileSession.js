@@ -2,6 +2,7 @@ const {
   isMobileRole,
 } = require('../middleware/mobileRole');
 const { governorateKey } = require('./registrationLocation');
+const { primaryPhoneOf } = require('./phoneNumbers');
 
 function isActiveMobileAccount(
   user,
@@ -23,18 +24,6 @@ function isActiveMobileAccount(
 }
 
 function publicMobileUser(user) {
-  const phones =
-    Array.isArray(user.phoneNumbers)
-      ? user.phoneNumbers
-      : [];
-
-  const primaryPhone =
-    phones.find(
-      phone => phone?.primary,
-    )?.number
-    || phones[0]?.number
-    || '';
-
   return {
     id:
       user._id?.toString?.()
@@ -42,7 +31,7 @@ function publicMobileUser(user) {
       || '',
     fullName: user.fullName || '',
     email: user.email || '',
-    phone: primaryPhone,
+    phone: primaryPhoneOf(user),
     role: user.role || '',
     area: user.area || '',
     governorate: governorateKey(user) || user.governorate || '',

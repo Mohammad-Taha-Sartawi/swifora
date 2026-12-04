@@ -21,6 +21,7 @@ const {
   normalizePhoneNumber,
   isValidPhoneNumber,
   INVALID_PHONE_MESSAGE,
+  primaryPhoneOf,
 } = require('../services/phoneNumbers');
 const {
   normalizeMobileEmail,
@@ -287,7 +288,7 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
       },
     );
 
-    const primaryPhone = (user.phoneNumbers || []).find(p => p.primary)?.number || (user.phoneNumbers?.[0]?.number) || '';
+    const primaryPhone = primaryPhoneOf(user);
     // Signing in is using the app: the driver counts as around.
     await noteDriverSeen(user);
 

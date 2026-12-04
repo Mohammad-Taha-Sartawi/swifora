@@ -65,7 +65,7 @@ router.get('/', async (req, res) => {
     const paging = pageRequest(req.query);
     const [users, total] = await Promise.all([
       User.find(filter)
-        .select('fullName publicId email phoneNumbers area governorate status createdAt deleted accountVerified')
+        .select('fullName publicId email phoneNumbers phone area governorate status createdAt deleted accountVerified')
         .sort({ createdAt: -1, _id: -1 })
         .skip(paging.skip)
         .limit(paging.pageSize)
@@ -80,10 +80,7 @@ router.get('/', async (req, res) => {
         fullName: user.fullName,
         publicId: user.publicId || '',
         email: user.email || '',
-        phone:
-          user.phoneNumbers?.find((phone) => phone.primary)?.number
-          || user.phoneNumbers?.[0]?.number
-          || '',
+        phone: primaryPhoneOf(user),
         area: user.area || '',
         governorate: location.governorate,
         city: location.city,
@@ -129,11 +126,7 @@ router.get('/search', async (req, res) => {
       userId: user.publicId || user._id.toString().slice(-8),
       name: user.fullName || user.name,
       email: user.email,
-      phone:
-        user.phoneNumbers?.find((phone) => phone.primary)?.number
-        || user.phoneNumbers?.[0]?.number
-        || user.phone
-        || '',
+      phone: primaryPhoneOf(user),
       joinDate: user.createdAt ? user.createdAt.toISOString().split('T')[0] : 'غير محدد',
       area: user.area || 'غير محدد',
       governorate: location.governorate,

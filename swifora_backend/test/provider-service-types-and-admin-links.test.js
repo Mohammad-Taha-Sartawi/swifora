@@ -115,7 +115,7 @@ test('dashboard exposes orders, driver availability and driver reports', () => {
 
   assert.match(adminDrivers, /router\.put\('\/:id\/availability'/);
   assert.match(adminDrivers, /router\.get\('\/:id\/reports'/);
-  assert.match(adminDrivers, /phoneNumbers\?\.find/);
+  assert.match(adminDrivers, /phone: primaryPhoneOf\(driver\)/);
 
   assert.match(adminOrders, /router\.post\('\/:id\/cancel'/);
   assert.match(adminOrders, /router\.post\('\/:id\/resend'/);
@@ -135,5 +135,22 @@ test('dashboard exposes orders, driver availability and driver reports', () => {
 test('admin user search maps stored phone numbers', () => {
   const adminUsers = source('src/routes/adminUsers.js');
 
-  assert.match(adminUsers, /phoneNumbers\?\.find/);
+  assert.match(adminUsers, /phone: primaryPhoneOf\(user\)/);
+});
+
+// Cleanup 2026-12-04 (16): ten copies of "the registered phone" drifted
+// apart and three forgot the old `phone` field. primaryPhoneOf is the one
+// place that picks it.
+test('the registered phone is picked in one place only', () => {
+  const copies = [];
+  for (const dir of ['src/routes', 'src/services', 'src/sockets', 'src/utils']) {
+    const full = path.join(__dirname, '..', dir);
+    if (!fs.existsSync(full)) continue;
+    for (const name of fs.readdirSync(full)) {
+      if (!name.endsWith('.js') || name === 'phoneNumbers.js') continue;
+      const text = fs.readFileSync(path.join(full, name), 'utf8');
+      if (/=>\s*\w+\??\.primary\b/.test(text)) copies.push(`${dir}/${name}`);
+    }
+  }
+  assert.deepEqual(copies, []);
 });
