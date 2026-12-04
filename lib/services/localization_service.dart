@@ -307,6 +307,14 @@ class AppLocalization {
     },
     'conflict_delete': {'ar': 'لا، احذف الطلب', 'en': 'No, delete the order'},
     'conflict_resend': {'ar': 'نعم، أعد الإرسال', 'en': 'Yes, resend'},
+    'conflict_back_to_offers': {
+      'ar': 'العودة إلى العروض',
+      'en': 'Back to offers',
+    },
+    'offer_accepted_success': {
+      'ar': 'تم قبول العرض',
+      'en': 'Offer accepted',
+    },
     'delete_order': {'ar': 'حذف الطلب', 'en': 'Delete order'},
     'delete_order_confirm_title': {
       'ar': 'حذف الطلب؟',

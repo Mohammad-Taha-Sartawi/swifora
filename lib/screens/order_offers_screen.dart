@@ -50,6 +50,15 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
   bool _driverTakenDialogOpen = false;
   String _orderType = '';
   int _rejectedByDriversCount = 0;
+  // The order's status, once loaded (null until then or if loading failed).
+  String? _orderStatus;
+
+  // The customer may cancel while offers are open and after accepting one
+  // until the driver starts (the server's rule). Unknown: keep the button,
+  // the server still decides.
+  bool get _canCancel =>
+      _orderStatus == null ||
+      const {'pending', 'offered', 'accepted'}.contains(_orderStatus);
 
   @override
   void initState() {
@@ -151,6 +160,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
             order['status'] == 'pending' &&
             order['offerWindowExpiredAt'] != null;
         _orderType = order['type']?.toString() ?? '';
+        _orderStatus = order['status']?.toString();
         _rejectedByDriversCount =
             (order['rejectedByDriversCount'] as num?)?.toInt() ?? 0;
       });
@@ -158,6 +168,8 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
   }
 
   void _resendOrder() {
+    // One resend at a time (a second tap would end the new round's offers).
+    if (_resendRequested) return;
     setState(() => _resendRequested = true);
     context.read<OfferBloc>().add(
       ResendOrderEvent(token: widget.token, orderId: widget.orderId),
@@ -203,7 +215,14 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
               constraints: const BoxConstraints(maxWidth: 600),
               child: BlocConsumer<OfferBloc, OfferState>(
                 listener: (context, state) {
-                  if (state is! OfferLoading && _acceptInFlight) {
+                  // Only the accept's own result frees the button: a list
+                  // reload finishing meanwhile must not.
+                  if (_acceptInFlight &&
+                      (state is OfferConflict ||
+                          (state is OffersLoaded &&
+                              state.after == OfferAction.accept) ||
+                          (state is OfferError &&
+                              state.action == OfferAction.accept))) {
                     setState(() => _acceptInFlight = false);
                   }
                   if (state is OfferConflict) {
@@ -225,7 +244,8 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                       );
                     }
                   }
-                  if (state is OffersLoaded && _cancelRequested) {
+                  if (state is OffersLoaded &&
+                      state.after == OfferAction.cancel) {
                     _cancelRequested = false;
                     AppFeedback.info(
                       context,
@@ -234,20 +254,44 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                     Navigator.pop(context);
                     return;
                   }
-                  if (state is OffersLoaded && _resendRequested) {
+                  if (state is OffersLoaded &&
+                      state.after == OfferAction.resend) {
                     _resendRequested = false;
                     setState(() {
                       _orderWindowExpired = false;
                       _driverUnavailable = false;
                     });
+                    _loadOrderWindowState();
                     AppFeedback.success(
                       context,
                       AppLocalization.get(context, 'order_resent'),
                     );
                   }
+                  if (state is OffersLoaded &&
+                      state.after == OfferAction.accept) {
+                    _loadOrderWindowState();
+                    AppFeedback.success(
+                      context,
+                      AppLocalization.get(context, 'offer_accepted_success'),
+                    );
+                  }
+                  // The action went through; only the fresh list did not
+                  // arrive. Say it worked, then fetch the list again.
+                  if (state is OffersLoaded && state.reloadFailed) {
+                    context.read<OfferBloc>().add(
+                      LoadOffersEvent(
+                        token: widget.token,
+                        orderId: widget.orderId,
+                      ),
+                    );
+                  }
                   if (state is OfferError) {
-                    _cancelRequested = false;
-                    _resendRequested = false;
+                    if (state.action == OfferAction.cancel) {
+                      _cancelRequested = false;
+                    }
+                    if (state.action == OfferAction.resend) {
+                      _resendRequested = false;
+                    }
                   }
                 },
                 builder: (context, state) {
@@ -331,7 +375,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                 ),
                                 const SizedBox(height: 10),
                               ],
-                              _cancelOrderButton(context),
+                              if (_canCancel) _cancelOrderButton(context),
                             ],
                           ),
                         ),
@@ -742,20 +786,21 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                         ),
                         // The customer may cancel while offers are open, and
                         // after accepting one until the driver starts.
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            Responsive.paddingHorizontal(context),
-                            8,
-                            Responsive.paddingHorizontal(context),
-                            Responsive.paddingVertical(context),
-                          ),
-                          child: _cancelOrderButton(
-                            context,
-                            driverAssigned: state.offers.any(
-                              (offer) => offer.status == 'accepted',
+                        if (_canCancel)
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              Responsive.paddingHorizontal(context),
+                              8,
+                              Responsive.paddingHorizontal(context),
+                              Responsive.paddingVertical(context),
+                            ),
+                            child: _cancelOrderButton(
+                              context,
+                              driverAssigned: state.offers.any(
+                                (offer) => offer.status == 'accepted',
+                              ),
                             ),
                           ),
-                        ),
                       ],
                     );
                   }
@@ -923,6 +968,21 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
         title: Text(AppLocalization.get(dialogContext, 'conflict_title')),
         content: Text(message),
         actions: [
+          // The customer may simply pick another offer: nothing is deleted
+          // or resent, the list is fetched again.
+          TextButton(
+            key: const Key('conflictBackToOffers'),
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              context.read<OfferBloc>().add(
+                LoadOffersEvent(token: widget.token, orderId: widget.orderId),
+              );
+              _loadOrderWindowState();
+            },
+            child: Text(
+              AppLocalization.get(dialogContext, 'conflict_back_to_offers'),
+            ),
+          ),
           TextButton(
             onPressed: () async {
               Navigator.pop(dialogContext);
