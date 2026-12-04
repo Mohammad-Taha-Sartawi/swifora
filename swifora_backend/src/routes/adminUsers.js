@@ -393,8 +393,12 @@ router.put('/:id/status', async (req, res) => {
 
 router.put('/:id/password', async (req, res) => {
   try {
+    // A customer's only: "تغيير كلمة مرور مستخدم" must not open a driver's
+    // account (that is "drivers.password"), nor a deleted one.
     const user = await User.findById(req.params.id);
-    if (!user || user.role === 'admin') return res.json({ success: false, message: 'المستخدم غير موجود' });
+    if (!user || user.role !== 'customer' || user.deleted === true) {
+      return res.json({ success: false, message: 'المستخدم غير موجود' });
+    }
 
     const password =
       typeof req.body?.password === 'string'
