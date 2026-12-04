@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/provider_stats.dart';
+import '../services/date_format.dart';
 import '../services/localization_service.dart';
 import '../services/provider_service.dart';
 import '../services/responsive.dart';
@@ -391,15 +392,7 @@ class _PaymentCodeCardState extends State<PaymentCodeCard> {
     final result = await widget.confirmCode(code);
     if (!mounted) return;
     if (result.success) {
-      AppFeedback.success(
-        context,
-        AppLocalization.get(
-          context,
-          result.unfrozen
-              ? 'payment_code_success_unfrozen'
-              : 'payment_code_success',
-        ),
-      );
+      AppFeedback.success(context, paymentConfirmedText(context, result));
       Navigator.of(context).pop(true);
       return;
     }
@@ -505,4 +498,42 @@ class _PaymentCodeCardState extends State<PaymentCodeCard> {
       ),
     );
   }
+}
+
+/// What the driver is told once a payment code is accepted. A partial
+/// payment says how much was paid, what is left and by when, as the
+/// notification the server sends does.
+String paymentConfirmedText(BuildContext context, PaymentCodeResult result) {
+  if (!result.partial) {
+    return AppLocalization.get(
+      context,
+      result.unfrozen
+          ? 'payment_code_success_unfrozen'
+          : 'payment_code_success',
+    );
+  }
+  final shekel = AppLocalization.get(context, 'shekel');
+  String money(double value) => value == value.roundToDouble()
+      ? value.toInt().toString()
+      : value.toStringAsFixed(2);
+  final paid = AppLocalization.get(
+    context,
+    result.unfrozen
+        ? 'payment_code_success_partial_unfrozen'
+        : 'payment_code_success_partial',
+  ).replaceAll('{amount}', '${money(result.amount)} $shekel');
+  final payBy = result.payBy;
+  final rest =
+      AppLocalization.get(
+            context,
+            payBy == null
+                ? 'payment_code_remaining'
+                : 'payment_code_remaining_by',
+          )
+          .replaceAll('{amount}', '${money(result.remaining)} $shekel')
+          .replaceAll(
+            '{date}',
+            payBy == null ? '' : formatDisplayDateTime(payBy.toLocal()),
+          );
+  return '$paid $rest';
 }
