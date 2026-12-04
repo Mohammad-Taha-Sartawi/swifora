@@ -87,10 +87,11 @@ test('presentation tokens preserve all migrated inline styles externally', () =>
   // The suggestions page has a sidebar badge. The support archive has its
   // loading, empty, error and read-only states. The owner's activity log
   // has a badge for new staff activity. The driver and customer cards
-  // (new layout, 2026-12-04) are styled by their own classes (-7).
+  // (new layout, 2026-12-04) are styled by their own classes (-7). A
+  // driver's report says when only its newest records are shown (+1).
   assert.equal(
     tokenMatches.length,
-    78,
+    79,
   );
 
   const tokens = new Set(

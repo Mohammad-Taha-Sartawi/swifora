@@ -81,7 +81,7 @@ const { findAccounts, accountSummary } = require('../services/accountSearch');
 const { billingState, configureBilling } = require('../services/commissionBilling');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
-const { driverAnswerForAdmin } = require('../services/moneyVisibility');
+const { driverAnswerForAdmin, canSeeMoney } = require('../services/moneyVisibility');
 
 router.put('/:id/availability', async (req, res) => {
   try {
@@ -139,6 +139,14 @@ router.put('/:id/account-verified', accountVerifiedRoute({
   sendFailure: sendInternalServerFailure,
 }));
 
+// The driver's "تقرير رفض وتسليم الطلبات": the newest orders they turned
+// down (or let expire) and delivered. Only what the window shows, the
+// customer's number with its end hidden, and the platform's commission
+// only for an account with "رؤية أرباح المنصة" (the driver's earning and
+// the price are not hidden).
+const DRIVER_REPORT_LIMIT = 200;
+const DRIVER_REPORT_ORDER_FIELDS = 'type description phone area governorate price providerEarning platformCommission customerId completedAt createdAt';
+
 router.get('/:id/reports', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -159,51 +167,77 @@ router.get('/:id/reports', async (req, res) => {
       RejectedOrder.find({
         providerId: provider._id,
         createdAt: { $lte: now },
-      }).sort({ createdAt: -1 }).lean(),
+      }).sort({ createdAt: -1 }).limit(DRIVER_REPORT_LIMIT).lean(),
       Order.find({
         providerId: provider._id,
         status: 'completed',
-      }).populate('customerId', 'fullName publicId').lean(),
+      })
+        .sort({ completedAt: -1, createdAt: -1 })
+        .limit(DRIVER_REPORT_LIMIT)
+        .select(DRIVER_REPORT_ORDER_FIELDS)
+        .populate('customerId', 'fullName publicId')
+        .lean(),
     ]);
 
     const orderIds = rejections.map((rejection) => rejection.orderId);
     const orders = await Order.find({
       _id: { $in: orderIds },
-    }).populate('customerId', 'fullName publicId').lean();
+    })
+      .select(DRIVER_REPORT_ORDER_FIELDS)
+      .populate('customerId', 'fullName publicId')
+      .lean();
     const orderMap = new Map(orders.map((order) => [order._id.toString(), order]));
 
     const maskPhone = (phone) => (
-      phone ? `${phone.slice(0, -3)}***` : ''
+      phone ? `${String(phone).slice(0, -3)}***` : ''
     );
+    const showPlatformMoney = canSeeMoney(req.adminUser);
+    const entry = (order, extra) => ({
+      _id: order._id,
+      type: order.type,
+      description: order.description || '',
+      area: order.area || '',
+      governorate: order.governorate || '',
+      phone: maskPhone(order.phone),
+      price: Number(order.price) || 0,
+      providerEarning: Number(order.providerEarning) || 0,
+      ...(showPlatformMoney ? { platformCommission: Number(order.platformCommission) || 0 } : {}),
+      customerId: order.customerId && typeof order.customerId === 'object'
+        ? { fullName: order.customerId.fullName || '', publicId: order.customerId.publicId || '' }
+        : null,
+      ...extra,
+    });
 
     const rejected = rejections
       .map((rejection) => {
         const order = orderMap.get(rejection.orderId.toString());
         if (!order) return null;
-        return {
-          ...order,
+        return entry(order, {
           recordType: 'rejected',
           reason: rejection.reason || 'driver_rejected',
           reportAt: rejection.createdAt,
-          phone: maskPhone(order.phone),
-        };
+        });
       })
       .filter(Boolean);
 
-    const delivered = deliveredOrders.map((order) => ({
-      ...order,
+    const delivered = deliveredOrders.map((order) => entry(order, {
       recordType: 'delivered',
       reportAt: order.completedAt || order.createdAt,
     }));
 
+    const report = [...rejected, ...delivered]
+      .sort((a, b) => new Date(b.reportAt) - new Date(a.reportAt));
     res.json({
       provider: {
         name: provider.fullName,
         publicId: provider.publicId,
       },
-      report: [...rejected, ...delivered].sort(
-        (a, b) => new Date(b.reportAt) - new Date(a.reportAt),
-      ),
+      report: report.slice(0, DRIVER_REPORT_LIMIT),
+      // Older records are left out (the window says so).
+      limited: report.length > DRIVER_REPORT_LIMIT
+        || rejections.length === DRIVER_REPORT_LIMIT
+        || deliveredOrders.length === DRIVER_REPORT_LIMIT,
+      limit: DRIVER_REPORT_LIMIT,
     });
   } catch (err) {
     sendInternalServerFailure(res, err);

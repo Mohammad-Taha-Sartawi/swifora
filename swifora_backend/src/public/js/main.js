@@ -6014,6 +6014,9 @@ async function openDriverReports(driverId) {
       });
     }
 
+    if (data.limited) {
+      html = `<p data-presentation="p030">يظهر آخر ${escapeHtml(String(data.limit || 200))} سجل فقط.</p>${html}`;
+    }
     document.getElementById('driverReportSub').textContent = `السائق: ${data.provider.name} (${data.provider.publicId || ''})`;
     document.getElementById('driverReportContent').innerHTML = html;
     document.getElementById('driverReportModal').classList.add('show');

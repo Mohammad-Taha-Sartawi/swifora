@@ -196,9 +196,11 @@ async function driverWithHistory(owner) {
   const customer = await seedAccount('customer');
   await owner.upload(driver._id, { file: PNG, filename: 'id.png', contentType: 'image/png', kind: 'identity_document' }).expect(201);
   await owner.upload(driver._id, { file: PDF, filename: 'l.pdf', contentType: 'application/pdf' }).expect(201);
-  await ChatMessage.create([
-    { userId: driver._id, sender: 'user', text: 'بدي أحذف حسابي لو سمحت' },
-    { userId: driver._id, sender: 'admin', text: 'وصلنا طلبك' },
+  // Written in the same millisecond, as a quick reply can be.
+  const sentAt = new Date();
+  await ChatMessage.insertMany([
+    { userId: driver._id, sender: 'user', text: 'بدي أحذف حسابي لو سمحت', createdAt: sentAt },
+    { userId: driver._id, sender: 'admin', text: 'وصلنا طلبك', createdAt: sentAt },
   ]);
   const order = await Order.create({
     customerId: customer._id,
