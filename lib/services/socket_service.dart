@@ -169,20 +169,10 @@ class SocketService {
 
     _socket!.onDisconnect((reason) {
       print('Socket disconnected');
-
-      if (reason == 'io server disconnect') {
-        _sessionRevokedController.add(null);
-      }
+      _handleDisconnect(reason);
     });
 
-    _socket!.onConnectError((error) {
-      final message = error.toString().toLowerCase();
-
-      if (message.contains('invalid authentication') ||
-          message.contains('authentication required')) {
-        _sessionRevokedController.add(null);
-      }
-    });
+    _socket!.onConnectError(_handleConnectError);
 
     _socket!.on('new_order', (data) {
       if (data is Map) {
@@ -289,7 +279,61 @@ class SocketService {
     _socket!.connect();
   }
 
+  // A disconnect by the server is not proof the session is gone: the server
+  // also ended the connection when the token it was opened with expired,
+  // although the session had been renewed in the background since. So the
+  // app connects again: the handshake carries the current token
+  // ([SessionToken.resolve]) and the server refuses it only when the
+  // session really is revoked, which [_handleConnectError] reports. A
+  // server that keeps ending the connection is taken as a revoked session.
+  static const _maxServerReconnects = 3;
+  static const _serverReconnectWindow = Duration(minutes: 1);
+  final List<DateTime> _serverDisconnects = [];
+
+  /// Replaces the real reconnect in tests.
+  @visibleForTesting
+  void Function()? reconnectForTest;
+
+  void _handleDisconnect(dynamic reason, {DateTime? now}) {
+    if (reason != 'io server disconnect') return;
+    final at = now ?? DateTime.now();
+    _serverDisconnects
+        .removeWhere((time) => at.difference(time) > _serverReconnectWindow);
+    _serverDisconnects.add(at);
+    if (_serverDisconnects.length > _maxServerReconnects) {
+      _serverDisconnects.clear();
+      _sessionRevokedController.add(null);
+      return;
+    }
+    final reconnect = reconnectForTest;
+    if (reconnect != null) {
+      reconnect();
+    } else {
+      _socket?.connect();
+    }
+  }
+
+  void _handleConnectError(dynamic error) {
+    final message = error.toString().toLowerCase();
+
+    if (message.contains('invalid authentication') ||
+        message.contains('authentication required')) {
+      _sessionRevokedController.add(null);
+    }
+  }
+
+  /// Delivers a disconnect as if the socket had reported it (tests only).
+  @visibleForTesting
+  void debugDisconnected(String reason, {DateTime? now}) =>
+      _handleDisconnect(reason, now: now);
+
+  /// Delivers a connection error as if the socket had reported it (tests
+  /// only).
+  @visibleForTesting
+  void debugConnectError(Object error) => _handleConnectError(error);
+
   void disconnect() {
+    _serverDisconnects.clear();
     _socket?.disconnect();
     _socket?.dispose();
     _socket = null;
