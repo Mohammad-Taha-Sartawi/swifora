@@ -44,7 +44,12 @@ $root = Resolve-Path (Join-Path $PSScriptRoot '..')
 Push-Location $root
 try {
     $definesPath = (Resolve-Path $DefinesFile).Path
-    flutter build apk --release --split-per-abi "--dart-define-from-file=$definesPath"
+    # One APK for every Android phone (old and new processors). A split
+    # build would number its APKs 1xxx/2xxx/3xxx by processor type; the
+    # universal APK's version code is the build number itself, which is
+    # why pubspec's build number starts above 3000 (1.0.3+3004): a phone
+    # with an earlier split APK must see the universal one as newer.
+    flutter build apk --release "--dart-define-from-file=$definesPath"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     # flutter regenerates these desktop plugin files; they are not part of
     # the Android build.
