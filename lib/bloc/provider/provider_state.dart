@@ -6,8 +6,6 @@ abstract class ProviderState extends Equatable {
   List<Object?> get props => [];
 }
 
-class ProviderInitial extends ProviderState {}
-
 class ProviderLoading extends ProviderState {}
 
 class ProviderStatsLoaded extends ProviderState {

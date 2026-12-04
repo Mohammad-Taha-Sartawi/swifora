@@ -13,8 +13,6 @@ import 'package:flutter/material.dart';
 /// [AppSemanticColors] instead of referencing these constants directly.
 abstract final class AppColors {
   static const primary = Color(0xFF00838F);
-  static const primaryLight = Color(0xFF00A8B8);
-  static const primaryDark = Color(0xFF10273B);
   static const accent = Color(0xFFC8872C);
   static const accentStrong = Color(0xFF9A6416);
 
@@ -69,16 +67,6 @@ abstract final class AppColors {
   static const darkNeutral = Color(0xFFB3C8D2);
   static const darkNeutralContainer = Color(0xFF1D3B4C);
   static const darkOnNeutralContainer = Color(0xFFE3EEF2);
-
-  // Compatibility aliases for older code.
-  static const surface = lightBackground;
-  static const cardLight = lightSurface;
-  static const textPrimary = lightTextPrimary;
-  static const textSecondary = lightTextSecondary;
-  static const divider = lightOutline;
-  static const darkBg = darkBackground;
-  static const darkCard = darkSurfaceMuted;
-  static const darkText = darkTextPrimary;
 }
 
 /// A compact, reusable spacing scale (logical pixels).
@@ -91,13 +79,6 @@ abstract final class AppSpacing {
   static const double xl = 24;
   static const double xxl = 32;
   static const double xxxl = 40;
-  static const double huge = 48;
-
-  static const gapXs = SizedBox(width: xs, height: xs);
-  static const gapSm = SizedBox(width: sm, height: sm);
-  static const gapMd = SizedBox(width: md, height: md);
-  static const gapLg = SizedBox(width: lg, height: lg);
-  static const gapXl = SizedBox(width: xl, height: xl);
 }
 
 /// Shared corner radii.
@@ -109,23 +90,15 @@ abstract final class AppRadius {
   static const double xl = 20;
   static const double xxl = 24;
   static const double pill = 999;
-
-  static const borderRadiusSm = BorderRadius.all(Radius.circular(sm));
-  static const borderRadiusMd = BorderRadius.all(Radius.circular(md));
-  static const borderRadiusLg = BorderRadius.all(Radius.circular(lg));
-  static const borderRadiusXl = BorderRadius.all(Radius.circular(xl));
-  static const borderRadiusPill = BorderRadius.all(Radius.circular(pill));
 }
 
 /// Standard component dimensions.
 abstract final class AppSizes {
   static const double minTouchTarget = 48;
   static const double buttonHeight = 56;
-  static const double inputHeight = 56;
   static const double iconSm = 18;
   static const double iconMd = 22;
   static const double iconLg = 28;
-  static const double avatarSm = 36;
   static const double avatarMd = 44;
 
   static const double authMaxWidth = 560;

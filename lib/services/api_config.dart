@@ -13,7 +13,6 @@ class ApiConfig {
 
   static const String _defaultDevelopmentServerUrl = 'http://192.168.1.7:3000';
 
-  static String lanIp = '192.168.1.7';
   static int port = 3000;
   static String? detectedArea;
 
