@@ -111,7 +111,7 @@ jobs:
 
           ANALYZE_ERRORS="$(
             grep -Ec \
-              '^[[:space:]]*error[[:space:]]+-' \
+              '^[[:space:]]*error[[:space:]]+(-|•)' \
               "$ANALYZE_LOG" \
               || true
           )"
@@ -123,8 +123,8 @@ jobs:
           echo "Analyzer errors: ${ANALYZE_ERRORS:-UNKNOWN}"
 
           if [ "$ANALYZE_RC" -ne 1 ] ||
-             [ "$ANALYZE_COUNT" != "12" ] ||
+             [ "$ANALYZE_COUNT" != "10" ] ||
              [ "$ANALYZE_ERRORS" != "0" ]; then
-            echo "::error::Flutter analyzer baseline drifted from the approved 12 non-error issues."
+            echo "::error::Flutter analyzer baseline drifted from the approved 10 non-error issues."
             exit 1
           fi

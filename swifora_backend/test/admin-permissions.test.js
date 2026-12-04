@@ -7,6 +7,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ejs = require('ejs');
 
+// Loading the chat routes loads the security config, which needs these.
+// Set here so the test does not depend on a local .env (CI has none).
+process.env.JWT_SECRET = 'swifora-admin-permissions-test-jwt-secret-2026-k4';
+process.env.SESSION_SECRET = 'swifora-admin-permissions-test-session-secret-2026-m7';
+
 const {
   ALL_PERMISSIONS,
   PERMISSION_GROUPS,

@@ -246,7 +246,7 @@ test(
 
     assert.match(
       workflow,
-      /\[ "\$ANALYZE_COUNT" != "12" \]/,
+      /\[ "\$ANALYZE_COUNT" != "10" \]/,
     );
 
     assert.match(
@@ -254,14 +254,17 @@ test(
       /\[ "\$ANALYZE_ERRORS" != "0" \]/,
     );
 
-    assert.match(
-      workflow,
-      /issues found\\\./,
+    // flutter analyze prints "error • message • file • rule" (older
+    // versions used "-"): the error count must recognise both, or an
+    // error is never counted.
+    assert.ok(
+      workflow.includes("'^[[:space:]]*error[[:space:]]+(-|•)'"),
+      'analyzer errors are counted in the current output format',
     );
 
     assert.match(
       workflow,
-      /error\[\[:space:\]\]\+\-/,
+      /issues found\\\./,
     );
   },
 );
