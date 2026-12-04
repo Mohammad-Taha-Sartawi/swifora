@@ -83,6 +83,8 @@ const ACTIONS = Object.freeze({
   toggleDriverAvailability: ['تغيير توفّر سائق', 'drivers.availability'],
   viewDocuments: ['فتح وثائق سائق', 'drivers.documents'],
   viewPendingProviderDocuments: ['فتح وثائق طلب تسجيل', 'drivers.documents'],
+  uploadDriverDocument: ['رفع وثيقة لسائق', 'drivers.documentsManage'],
+  deleteDriverDocument: ['حذف وثيقة سائق', 'drivers.documentsManage'],
   selectDriverFromList: ['فتح سائق من القائمة', 'drivers.view'],
   selectUserFromList: ['فتح مستخدم من القائمة', 'users.view'],
   selectGovernorate: ['فتح محافظة في المناطق', 'areas.view'],

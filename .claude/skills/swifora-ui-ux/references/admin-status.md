@@ -22,6 +22,18 @@ Notes on what is approved: header (initials, name and verified badge, id and joi
 Behavior changes requiring separate product/API approval: none (the driver answer also carries its join date).
 ```
 
+## Driver documents window — approved 2026-12-04
+
+```text
+Date: 2026-12-04
+Screen ID and source path: driver documents window (الوثائق on the driver card), swifora_backend/src/views/admin/partials/modals.ejs #documentsModal, src/public/js/main.js renderDriverDocuments / uploadDriverDocument / deleteDriverDocument, src/public/css/style.css (.ddoc-*)
+Dark reference: assets/approved/admin/driver-documents-2026-12-04.html (dark switch)
+Day reference: assets/approved/admin/driver-documents-2026-12-04.html (day switch)
+Owner decision: APPROVED
+Notes on what is approved: completion chip at the top; one row per document (small picture or PDF icon, kind, description, type/size/date/who added it, عرض / تنزيل / حذف); empty state; "إضافة وثيقة" section (kind from a list, optional description, file JPG/PNG/PDF up to 5 MB, رفع الوثيقة); delete asks first and says it cannot be undone. Applicants' documents (pending registrations) stay view-only as before. As everywhere in the dashboard, the upload and delete controls stay visible to an account without drivers.documentsManage and are refused on click.
+Behavior changes requiring separate product/API approval: owner decided 2026-12-04 — staff upload from the dashboard (not the driver app), pictures and PDF, kind from a list plus a description; new permission drivers.documentsManage.
+```
+
 The approval covers the shell, theme and home page above. Inner pages (tables, forms, dialogs) only took the new tokens; a further layout change to any of them is still a proposal and follows the rules below.
 
 ## Earlier status (kept for history)

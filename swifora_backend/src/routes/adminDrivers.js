@@ -1,7 +1,15 @@
 const fs = require('fs/promises');
 const mongoose = require('mongoose');
+const multer = require('multer');
 const {
+  MAX_PROVIDER_DOCUMENT_SIZE,
+  MAX_PROVIDER_DOCUMENTS,
   PROVIDER_DOCUMENT_KINDS,
+  inspectStaffProviderDocument,
+  persistProviderDocumentFiles,
+  isProviderDocumentId,
+  findProviderDocumentById,
+  providerDocumentLabel,
   deleteProviderDocuments,
   requiredProviderDocumentsPresent,
   findProviderDocument,
@@ -1365,6 +1373,227 @@ router.get(
     }
   },
 );
+
+// ------------------------------------------------------------------
+// Documents a staff member adds to a driver from the dashboard: pictures
+// (JPG, PNG) or PDF up to 5 MB, a kind and a short description. Each file
+// is addressed by its random id (the stored file name without extension).
+// Adding and deleting need drivers.documentsManage; both are written to the
+// staff activity log (services/adminPermissions.js).
+// ------------------------------------------------------------------
+const documentUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_PROVIDER_DOCUMENT_SIZE,
+    files: 1,
+    fields: 4,
+    fieldSize: 4096,
+    parts: 6,
+  },
+}).single('file');
+
+router.param('documentId', (req, res, next, value) => {
+  if (isProviderDocumentId(String(value))) return next();
+  return res.status(404).json({
+    success: false,
+    message: 'الوثيقة غير موجودة',
+    code: 'DOCUMENT_NOT_FOUND',
+  });
+});
+
+function documentNotFound(res) {
+  return res.status(404).json({
+    success: false,
+    message: 'الوثيقة غير موجودة',
+    code: 'DOCUMENT_NOT_FOUND',
+  });
+}
+
+function driverNotFound(res) {
+  return res.status(404).json({
+    success: false,
+    message: 'السائق غير موجود',
+    code: 'DRIVER_NOT_FOUND',
+  });
+}
+
+async function findDriverDocument(driverId, documentId) {
+  const provider =
+    await User
+      .findOne({ _id: driverId, role: 'provider' })
+      .select('+providerDocuments')
+      .lean();
+
+  if (!provider) return { provider: null, document: null };
+
+  return {
+    provider,
+    document: findProviderDocumentById(
+      provider.providerDocuments,
+      documentId,
+    ),
+  };
+}
+
+// Opens a picture in the browser (or downloads it, ?download=1). Pictures
+// are shown sandboxed; a PDF is shown by the browser's own PDF viewer.
+async function sendDriverDocumentFile(req, res, { imagesOnly = false } = {}) {
+  try {
+    const { provider, document } =
+      await findDriverDocument(req.params.id, req.params.documentId);
+
+    if (!provider || !document) return documentNotFound(res);
+
+    const isPdf = document.contentType === 'application/pdf';
+    if (imagesOnly && isPdf) return documentNotFound(res);
+
+    let filePath;
+    try {
+      filePath = providerDocumentPath(document.storageKey);
+      await fs.access(filePath);
+    } catch (_) {
+      return documentNotFound(res);
+    }
+
+    const download = req.query.download === '1';
+    const name = providerDocumentDownloadName(document.kind, document.contentType);
+
+    res.set({
+      'Cache-Control': 'private, no-store, max-age=0',
+      Pragma: 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'Content-Type': document.contentType,
+      'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename="${name}"`,
+      // The browser's PDF viewer does not open a sandboxed PDF, nor one
+      // whose policy forbids plugins: a PDF shown in the tab keeps only
+      // the no-framing rule (its type is checked and never sniffed).
+      'Content-Security-Policy': isPdf && !download
+        ? "frame-ancestors 'none'"
+        : "default-src 'none'; sandbox",
+    });
+
+    return res.sendFile(filePath);
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+}
+
+router.get('/documents/:id/files/:documentId', (req, res) => sendDriverDocumentFile(req, res));
+
+// The small picture in the documents window (not logged: opening the list
+// already is).
+router.get('/documents/:id/files/:documentId/preview', (req, res) => sendDriverDocumentFile(req, res, { imagesOnly: true }));
+
+router.post('/documents/:id', (req, res) => {
+  documentUpload(req, res, async (uploadError) => {
+    if (uploadError) {
+      if (uploadError.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({
+          success: false,
+          code: 'DOCUMENT_TOO_LARGE',
+          message: 'الملف كبير: الحد 5 ميغابايت.',
+        });
+      }
+      return res.status(400).json({
+        success: false,
+        code: 'DOCUMENT_UNREADABLE',
+        message: 'تعذر قراءة الملف. حاول مرة أخرى.',
+      });
+    }
+
+    try {
+      let inspected;
+      try {
+        inspected = inspectStaffProviderDocument(req.file, req.body);
+      } catch (error) {
+        if (error && error.status) {
+          return res.status(error.status).json({
+            success: false,
+            code: error.code,
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+
+      const exists = await User.exists({
+        _id: req.params.id,
+        role: 'provider',
+        deleted: { $ne: true },
+      });
+      if (!exists) return driverNotFound(res);
+
+      const [stored] = await persistProviderDocumentFiles([inspected]);
+      const document = {
+        ...stored,
+        description: inspected.description,
+        uploadedBy: {
+          id: mongoose.isValidObjectId(req.adminUser?.id) ? req.adminUser.id : null,
+          name: String(req.adminUser?.fullName || '').slice(0, 100),
+        },
+      };
+
+      // At most MAX_PROVIDER_DOCUMENTS, checked in the same write.
+      const pushed = await User.updateOne(
+        {
+          _id: req.params.id,
+          role: 'provider',
+          deleted: { $ne: true },
+          [`providerDocuments.${MAX_PROVIDER_DOCUMENTS - 1}`]: { $exists: false },
+        },
+        { $push: { providerDocuments: document } },
+      );
+
+      if (pushed.modifiedCount !== 1) {
+        await deleteProviderDocuments([stored]).catch(() => {});
+        return res.status(409).json({
+          success: false,
+          code: 'DOCUMENT_LIMIT',
+          message: `لا يمكن إضافة أكثر من ${MAX_PROVIDER_DOCUMENTS} وثيقة للسائق. احذف وثيقة قديمة أولاً.`,
+        });
+      }
+
+      return res.status(201).json({
+        success: true,
+        message: `تم رفع الوثيقة: ${providerDocumentLabel(document)}`,
+        document: providerDocumentMetadata(document),
+      });
+    } catch (err) {
+      return sendInternalServerFailure(res, err);
+    }
+  });
+});
+
+router.delete('/documents/:id/files/:documentId', async (req, res) => {
+  try {
+    const { provider, document } =
+      await findDriverDocument(req.params.id, req.params.documentId);
+
+    if (!provider) return driverNotFound(res);
+    if (!document) return documentNotFound(res);
+
+    const pulled = await User.updateOne(
+      { _id: provider._id, role: 'provider' },
+      { $pull: { providerDocuments: { storageKey: document.storageKey } } },
+    );
+
+    if (pulled.modifiedCount !== 1) return documentNotFound(res);
+
+    // The record no longer points at the file; a file that cannot be
+    // removed now is only an orphan on disk, not a visible document.
+    await deleteProviderDocuments([document]).catch((error) => {
+      console.error('Driver document file removal failed:', String(error?.message || error).split('\n')[0]);
+    });
+
+    return res.json({
+      success: true,
+      message: `تم حذف الوثيقة: ${providerDocumentLabel(document)}`,
+    });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
 
 // Pending Provider Signups
 router.get('/pending', async (req, res) => {

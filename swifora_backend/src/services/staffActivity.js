@@ -96,6 +96,7 @@ const FIELD_LABELS = {
   offerWindowExpiredAt: 'انتهاء مدة العروض',
   description: 'الوصف',
   type: 'النوع',
+  kind: 'نوع الوثيقة',
   // Ads
   title: 'العنوان',
   body: 'النص',
@@ -147,6 +148,11 @@ const VALUE_LABELS = {
   expired: 'منتهي',
   provider: 'سائق',
   customer: 'زبون',
+  // Driver document kinds (services/providerDocumentStorage.js).
+  driver_license: 'رخصة القيادة',
+  identity_document: 'الهوية الشخصية',
+  vehicle_license: 'رخصة المركبة',
+  personal_photo: 'صورة شخصية',
 };
 
 const MAX_TEXT = 300;
