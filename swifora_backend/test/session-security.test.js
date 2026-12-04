@@ -633,13 +633,15 @@ test(
       /isActiveMobileAccount\(/,
     );
 
+    // At the token's expiry the account is checked again; the connection
+    // ends if the session is gone (test/socket-session-expiry.test.js).
     assert.match(
       indexSource,
-      /sessionExpiryTimer/,
+      /watchSocketSessionExpiry\(socket, \{\s*expiresAt: identity\.expiresAt,\s*sessionStillValid: \(\) => mobileSocketSessionValid\(identity\),/,
     );
 
     assert.match(
-      indexSource,
+      source('swifora_backend/src/socket/socketSessionExpiry.js'),
       /socket\.disconnect\(true\)/,
     );
   },

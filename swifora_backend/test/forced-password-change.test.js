@@ -166,5 +166,6 @@ test('socket authentication refuses forced-password sessions', () => {
     index,
     /role status deleted sessionVersion mustChangePassword/,
   );
-  assert.match(index, /user\.mustChangePassword === true/);
+  // mobileSocketSessionValid: on connecting and at the token's expiry.
+  assert.match(index, /&& user\.mustChangePassword !== true;/);
 });

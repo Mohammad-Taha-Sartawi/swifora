@@ -30,6 +30,10 @@ const requireAdminSession = require('./middleware/requireAdminSession');
 const requireAdminPermission = require('./middleware/requireAdminPermission');
 const authenticateSocket = require('./socket/authenticateSocket');
 const {
+  watchSocketSessionExpiry,
+  stopSocketSessionExpiry,
+} = require('./socket/socketSessionExpiry');
+const {
   isActiveAdminAccount,
   adminSessionVersionMatches,
 } = require('./services/adminAccounts');
@@ -449,6 +453,26 @@ const setupIO = () => {
   });
   io.engine.use(sessionMiddleware);
 
+// Whether a mobile account still holds the session [identity] came from:
+// same session version, active, no forced password change.
+async function mobileSocketSessionValid(identity) {
+  const user =
+    await User.findById(
+      identity.id,
+      'role status deleted sessionVersion mustChangePassword',
+    );
+
+  return mobileSessionVersionMatches(
+    user,
+    identity.sessionVersion,
+  )
+    && isActiveMobileAccount(
+      user,
+      identity.role,
+    )
+    && user.mustChangePassword !== true;
+}
+
 io.use(async (socket, next) => {
   try {
     const identity =
@@ -488,35 +512,10 @@ io.use(async (socket, next) => {
       // once a new password and two-factor sign-in are set up.
       socket.adminCanReadChat = canReadSupportChat(admin);
       socket.adminIsOwner = admin.isOwner === true;
-    } else {
-      const user =
-        await User.findById(
-          identity.id,
-          'role status deleted sessionVersion mustChangePassword',
-        );
-
-      if (
-        !mobileSessionVersionMatches(
-          user,
-          identity.sessionVersion,
-        )
-      ) {
-        throw new Error(
-          'Invalid authentication',
-        );
-      }
-
-      if (
-        !isActiveMobileAccount(
-          user,
-          identity.role,
-        )
-        || user.mustChangePassword === true
-      ) {
-        throw new Error(
-          'Invalid authentication',
-        );
-      }
+    } else if (!(await mobileSocketSessionValid(identity))) {
+      throw new Error(
+        'Invalid authentication',
+      );
     }
 
     socket.userId = identity.id;
@@ -533,15 +532,13 @@ io.use(async (socket, next) => {
         );
       }
 
-      socket.sessionExpiryTimer =
-        setTimeout(
-          () => {
-            if (socket.connected) {
-              socket.disconnect(true);
-            }
-          },
-          remaining,
-        );
+      // At the token's expiry the account is checked again rather than
+      // the connection cut: the app renews its token without reconnecting
+      // (socket/socketSessionExpiry.js).
+      watchSocketSessionExpiry(socket, {
+        expiresAt: identity.expiresAt,
+        sessionStillValid: () => mobileSocketSessionValid(identity),
+      });
     }
 
     next();
@@ -552,14 +549,7 @@ io.use(async (socket, next) => {
 
 io.on('connection', async (socket) => {
   socket.on('disconnect', () => {
-    if (socket.sessionExpiryTimer) {
-      clearTimeout(
-        socket.sessionExpiryTimer,
-      );
-
-      socket.sessionExpiryTimer =
-        null;
-    }
+    stopSocketSessionExpiry(socket);
   });
 
   if (socket.userRole === 'admin') {
