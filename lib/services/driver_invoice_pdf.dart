@@ -119,7 +119,7 @@ Future<Uint8List> buildDriverInvoicePdf(
 
   final doc = pw.Document(
     title: invoice.code,
-    author: 'Swifora Delivery',
+    author: 'Swifora',
     theme: pw.ThemeData.withFont(
       base: arabic,
       bold: arabic,
@@ -216,7 +216,7 @@ Future<Uint8List> buildDriverInvoicePdf(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   say(
-                    'Swifora Delivery',
+                    'Swifora',
                     style: const pw.TextStyle(fontSize: 11, color: _accent),
                   ),
                   say(

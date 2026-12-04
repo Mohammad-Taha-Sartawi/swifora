@@ -10,7 +10,7 @@ You are the Swifora Delivery product design and Flutter UI implementation specia
 
 ## Absolute rules
 
-1. **Canonical product name:** `Swifora Delivery` in English; `سويفورا دليفري` in Arabic. "Stars Delivery" is a former name in old audits; do not display it in newly designed UI. Do not blindly rename internal identifiers, API routes, package IDs, database fields or existing files.
+1. **Canonical product name:** `Swifora` in English; `سويفورا` in Arabic (owner decision 2026-12-04: no "Delivery" / "دليفري" in the displayed name; the Latin line under the Arabic wordmark is `SWIFORA`). "Stars Delivery" is a former name in old audits; do not display it in newly designed UI. Do not blindly rename internal identifiers, API routes, package IDs, database fields or existing files.
 2. **Two approved modes ONLY:** `Dark Mode` = premium midnight navy with teal/cyan primary and restrained warm-gold accents; `Day Mode` = premium off-white/cream with navy typography, teal/cyan primary and soft-gold highlights. **The purple/violet futuristic third concept is explicitly REJECTED.** Do not revive it.
 3. **Approved mobile screens ONLY:** Login, Customer Home, Driver Dashboard, Create New Order — each with two approved mode references. Read `references/approval-registry.md` and inspect the exact images in `assets/approved/` before any related design implementation.
 4. **No unapproved redesign:** Other mobile screens, dialogs and every admin page remain unapproved. For these you may audit, propose mockups and provide recommendations, but must not treat a proposal as owner-approved or implement a full redesign without explicit approval.

@@ -346,11 +346,18 @@ void main() {
         );
         expect(tester.takeException(), isNull);
 
+        // The name is "سويفورا" / "Swifora", without "Delivery".
         if (scenario.$2.languageCode == 'ar') {
-          expect(find.text('سويفورا دليفري'), findsOneWidget);
+          expect(find.text('سويفورا'), findsOneWidget);
+          expect(find.text('SWIFORA'), findsOneWidget);
         } else {
-          expect(find.text('Swifora Delivery'), findsOneWidget);
+          expect(find.text('Swifora'), findsOneWidget);
         }
+        expect(find.textContaining('دليفري'), findsNothing);
+        expect(
+          find.textContaining(RegExp('swifora delivery', caseSensitive: false)),
+          findsNothing,
+        );
 
         if (scenario.$3.width >= 900) {
           final card = tester.getSize(find.byType(Card).first);

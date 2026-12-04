@@ -64,7 +64,8 @@ void main() {
       ),
     );
 
-    expect(find.text('سويفورا دليفري'), findsOneWidget);
+    expect(find.text('سويفورا'), findsOneWidget);
+    expect(find.textContaining('دليفري'), findsNothing);
 
     expect(find.text('زبون'), findsOneWidget);
 
