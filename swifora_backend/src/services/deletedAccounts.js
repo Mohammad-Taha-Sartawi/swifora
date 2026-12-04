@@ -67,7 +67,8 @@ async function archiveAccount(userId, { deletedBy = null, source = 'other', now 
   if (!account) return null;
 
   const [supportMessages, leftoverSignUps] = await Promise.all([
-    ChatMessage.collection.find({ userId }).sort({ createdAt: 1 }).toArray(),
+    // Same-moment messages keep the order they were written in.
+    ChatMessage.collection.find({ userId }).sort({ createdAt: 1, _id: 1 }).toArray(),
     account.email
       ? PendingProvider.collection.find({ email: account.email }).toArray()
       : [],
