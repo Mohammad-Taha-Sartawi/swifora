@@ -272,6 +272,8 @@ void main() {
       await tester.pump();
       expect(find.byIcon(Icons.check_circle), findsOneWidget);
       expect(tester.takeException(), isNull);
+      // Let the screen's request for the frequent items end.
+      await tester.pump(const Duration(seconds: 1));
     });
   });
 }
