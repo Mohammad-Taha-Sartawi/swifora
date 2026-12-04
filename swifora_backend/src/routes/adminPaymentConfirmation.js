@@ -33,7 +33,7 @@ async function driverDetails(driver, now = new Date()) {
     providerId: driver._id,
     status: { $in: ['accepted', 'fulfilling', 'completed'] },
   })
-    .select('platformCommission acceptedAt completedAt createdAt')
+    .select('platformCommission acceptedAt commissionBookedAt completedAt createdAt')
     .lean();
   const { unpaid } = splitCommission(orders, driver);
   return {

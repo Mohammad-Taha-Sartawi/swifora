@@ -28,6 +28,11 @@ const orderSchema = new mongoose.Schema({
   commissionWaivedAt: { type: Date, default: null },
   estimatedTime: { type: Number, default: 0 },
   acceptedAt: { type: Date, default: null },
+  // When the commission was booked, when that is not the acceptance: an
+  // order the driver returned and the customer then said arrived is booked
+  // at that answer (services/deliveryReturns.js), so a payment the driver
+  // made in between does not count it as paid.
+  commissionBookedAt: { type: Date, default: null },
   fulfillingAt: { type: Date, default: null },
   completionRequestedAt: { type: Date, default: null },
   deliveryConfirmedAt: { type: Date, default: null },

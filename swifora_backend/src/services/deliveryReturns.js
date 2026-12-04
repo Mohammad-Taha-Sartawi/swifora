@@ -302,6 +302,9 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
           platformCommission: record.platformCommission,
           estimatedTime: record.estimatedTime,
           acceptedAt: record.acceptedAt,
+          // Its commission was taken off when it was returned; booked again
+          // now, after any payment the driver made in between.
+          commissionBookedAt: now,
           completedAt: now,
           deliveryConfirmedAt: now,
           offerWindowExpiredAt: null,

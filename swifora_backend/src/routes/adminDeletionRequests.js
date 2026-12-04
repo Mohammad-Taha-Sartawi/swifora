@@ -43,7 +43,7 @@ async function accountCheck(request, moneyVisible = true) {
     const orders = await Order.find({
       providerId: user._id,
       status: { $in: ['accepted', 'fulfilling', 'completed'] },
-    }).select('platformCommission acceptedAt completedAt createdAt').lean();
+    }).select('platformCommission acceptedAt commissionBookedAt completedAt createdAt').lean();
     const unpaid = splitCommission(orders, user).unpaid;
     check.hasUnpaidCommission = unpaid > 0;
     if (moneyVisible) check.unpaidCommission = unpaid;

@@ -79,7 +79,7 @@ async function archiveAccount(userId, { deletedBy = null, source = 'other', now 
     const orders = await Order.find({
       providerId: userId,
       status: { $in: ['accepted', 'fulfilling', 'completed'] },
-    }).select('platformCommission acceptedAt completedAt createdAt').lean();
+    }).select('platformCommission acceptedAt commissionBookedAt completedAt createdAt').lean();
     commissionDue = splitCommission(orders, account).unpaid;
   }
 

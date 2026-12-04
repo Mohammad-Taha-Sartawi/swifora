@@ -102,15 +102,18 @@ function roundMoney(value) {
 }
 
 /**
- * A find() filter for orders booked in [from, to): accepted then, or, for
+ * A find() filter for orders booked in [from, to): booked again then (a
+ * returned order the customer said arrived), else accepted then, or, for
  * older orders without acceptedAt, created then. Same rule as the pipeline
- * below, so the driver's app and the dashboard count the same orders.
+ * below and the commission ledger, so the driver's app and the dashboard
+ * count the same orders.
  */
 function bookedInPeriodFilter({ from, to }) {
   return {
     $or: [
-      { acceptedAt: { $gte: from, $lt: to } },
-      { acceptedAt: null, createdAt: { $gte: from, $lt: to } },
+      { commissionBookedAt: { $gte: from, $lt: to } },
+      { commissionBookedAt: null, acceptedAt: { $gte: from, $lt: to } },
+      { commissionBookedAt: null, acceptedAt: null, createdAt: { $gte: from, $lt: to } },
     ],
   };
 }
@@ -123,7 +126,7 @@ function bookedInPeriodPipeline({ from, to }) {
         providerId: { $ne: null },
       },
     },
-    { $addFields: { bookedAt: { $ifNull: ['$acceptedAt', '$createdAt'] } } },
+    { $addFields: { bookedAt: { $ifNull: ['$commissionBookedAt', { $ifNull: ['$acceptedAt', '$createdAt'] }] } } },
     { $match: { bookedAt: { $gte: from, $lt: to } } },
   ];
 }

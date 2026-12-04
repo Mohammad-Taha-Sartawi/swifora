@@ -263,7 +263,7 @@ async function undoCommissionActionOnly(actionId, adminId) {
       providerId: action.driverId,
       status: { $in: ['accepted', 'fulfilling', 'completed'] },
     })
-      .select('platformCommission acceptedAt completedAt createdAt')
+      .select('platformCommission acceptedAt commissionBookedAt completedAt createdAt')
       .lean();
     due = splitCommission(orders, previous).unpaid;
   }

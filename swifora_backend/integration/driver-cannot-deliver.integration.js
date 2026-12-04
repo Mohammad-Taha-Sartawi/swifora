@@ -259,6 +259,32 @@ test('the customer says it arrived: completed on that driver with its commission
   assert.equal((await answer(customer, orderId, true).expect(409)).body.code, 'QUESTION_NOT_OPEN');
 });
 
+// Review finding 9 (2026-12-04): the order's commission was taken off when
+// it was returned. A payment the driver makes before the customer says it
+// arrived must not count that commission as paid.
+test('it arrived after the driver paid: the commission is due again, from the answer', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const orderId = await acceptedOrder(customer, driver);
+  await cannotDeliver(driver, orderId).expect(200);
+  let stats = (await driver.as(request(app).get('/api/provider/stats')).expect(200)).body;
+  assert.equal(stats.totalCommissionDue, 0, 'returned: nothing due');
+
+  // The driver pays everything due meanwhile (a payment code, a staff "paid").
+  await User.updateOne({ _id: driver.id }, { $set: { commissionPaidAt: new Date() } });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+
+  const before = Date.now();
+  await answer(customer, orderId, true).expect(200);
+  stats = (await driver.as(request(app).get('/api/provider/stats')).expect(200)).body;
+  assert.equal(stats.totalCommissionDue, 2, 'its commission is due, not counted as paid');
+  assert.equal(stats.dailyCommission, 2, "and in today's figures");
+
+  const order = await Order.findById(orderId).lean();
+  assert.ok(order.commissionBookedAt >= new Date(before), 'booked at the answer');
+  assert.ok(order.acceptedAt < order.commissionBookedAt, 'the acceptance time is kept');
+});
+
 test('the customer says it did not arrive: the order stays open, nobody is reported', async () => {
   const customer = await account('customer');
   const driver = await account('provider');
