@@ -4,11 +4,13 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/api_config.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
+import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import 'store_order_form_screen.dart';
 
 /// A store's logo in a circle, with the store icon while there is none.
 class ShopStoreLogo extends StatelessWidget {
@@ -89,12 +91,16 @@ String shopStorePlace(BuildContext context, ShopStore store) {
 }
 
 /// One store as a customer opens it from تسوّق: its picture, name,
-/// open or closed, description and place. Ordering comes in the next stage
-/// (docs/stores/requirements.md).
+/// open or closed, description and place, and "اطلب من المتجر" while it is
+/// open (docs/stores/requirements.md).
 class ShopStoreScreen extends StatefulWidget {
   final String token;
   final ShopStore store;
   final StoreService? service;
+  final StoreOrderService? orderService;
+
+  /// The customer's number, to start the order form with.
+  final String customerPhone;
 
   /// Opens a map outside the app; replaced in tests.
   final Future<bool> Function(Uri uri)? openMap;
@@ -104,6 +110,8 @@ class ShopStoreScreen extends StatefulWidget {
     required this.token,
     required this.store,
     this.service,
+    this.orderService,
+    this.customerPhone = '',
     this.openMap,
   });
 
@@ -139,6 +147,22 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
         setState(() => _gone = e.message);
       }
     }
+  }
+
+  Future<void> _order() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoreOrderFormScreen(
+          token: widget.token,
+          store: _store,
+          phone: widget.customerPhone,
+          service: widget.orderService,
+        ),
+      ),
+    );
+    // It may have closed meanwhile.
+    if (mounted) await _refresh();
   }
 
   Future<void> _openMap() async {
@@ -248,21 +272,32 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        Card(
-          child: ListTile(
-            key: const Key('shopStoreOrderNote'),
-            leading: Icon(
-              store.open ? Icons.info_outline : Icons.schedule_outlined,
-              color: scheme.primary,
+        if (store.open) ...[
+          SizedBox(
+            height: 52,
+            child: ElevatedButton.icon(
+              key: const Key('shopStoreOrderButton'),
+              onPressed: _order,
+              icon: const Icon(Icons.shopping_bag_outlined),
+              label: Text(AppLocalization.get(context, 'shop_order_button')),
             ),
-            title: Text(
-              AppLocalization.get(
-                context,
-                store.open ? 'shop_order_soon' : 'shop_store_closed_note',
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            AppLocalization.get(context, 'shop_order_how'),
+            key: const Key('shopStoreOrderNote'),
+            style: theme.textTheme.bodySmall,
+          ),
+        ] else
+          Card(
+            child: ListTile(
+              key: const Key('shopStoreOrderNote'),
+              leading: Icon(Icons.schedule_outlined, color: scheme.primary),
+              title: Text(
+                AppLocalization.get(context, 'shop_store_closed_note'),
               ),
             ),
           ),
-        ),
       ],
     );
   }

@@ -1,0 +1,503 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../services/date_format.dart';
+import '../services/localization_service.dart';
+import '../services/location_catalog.dart';
+import '../services/socket_service.dart';
+import '../services/store_order_service.dart';
+import '../services/store_service.dart';
+import '../services/theme_service.dart';
+import '../widgets/ui/app_confirm_dialog.dart';
+import '../widgets/ui/app_feedback.dart';
+import '../widgets/ui/app_state_views.dart';
+import '../widgets/ui/app_tone.dart';
+import 'store_order_screen.dart';
+
+/// The store's orders (docs/stores/requirements.md, "The store's screens"):
+/// new orders to accept with a price or refuse (and those waiting for the
+/// customer to agree), orders being prepared with "جاهز للتسليم", and past
+/// orders. It follows new orders and the customers' answers live.
+class StoreOrdersScreen extends StatefulWidget {
+  final String token;
+  final StoreOrderTab initialTab;
+  final StoreOrderService? service;
+
+  const StoreOrdersScreen({
+    super.key,
+    required this.token,
+    this.initialTab = StoreOrderTab.newOrders,
+    this.service,
+  });
+
+  @override
+  State<StoreOrdersScreen> createState() => _StoreOrdersScreenState();
+}
+
+class _StoreOrdersScreenState extends State<StoreOrdersScreen>
+    with SingleTickerProviderStateMixin {
+  late final StoreOrderService _service =
+      widget.service ?? StoreOrderService();
+  late final TabController _tabs = TabController(
+    length: StoreOrderTab.values.length,
+    vsync: this,
+    initialIndex: widget.initialTab.index,
+  );
+  final Map<StoreOrderTab, StoreOrderList> _lists = {};
+  final Map<StoreOrderTab, String> _errors = {};
+
+  /// The order a step is being sent for (one at a time).
+  String? _busyId;
+  StreamSubscription<void>? _changedSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAll();
+    _changedSub = SocketService.instance.onStoreOrdersChanged.listen(
+      (_) => _loadAll(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _changedSub?.cancel();
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadAll() =>
+      Future.wait(StoreOrderTab.values.map(_load)).then((_) {});
+
+  Future<void> _load(StoreOrderTab tab) async {
+    try {
+      final list = await _service.storeOrders(widget.token, tab);
+      if (mounted) {
+        setState(() {
+          _lists[tab] = list;
+          _errors.remove(tab);
+        });
+      }
+    } on StoreRequestException catch (e) {
+      if (mounted) setState(() => _errors[tab] = e.message);
+    }
+  }
+
+  Future<void> _run(
+    StoreOrderItem order,
+    Future<StoreOrderItem> Function() action, {
+    String? done,
+  }) async {
+    if (_busyId != null) return;
+    setState(() => _busyId = order.id);
+    try {
+      await action();
+      if (mounted && done != null) AppFeedback.success(context, done);
+    } on StoreRequestException catch (e) {
+      if (mounted) AppFeedback.error(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+      await _loadAll();
+    }
+  }
+
+  Future<void> _price(StoreOrderItem order) async {
+    final price = await showDialog<double>(
+      context: context,
+      builder: (_) => const _GoodsPriceDialog(),
+    );
+    if (price == null || !mounted) return;
+    await _run(order, () => _service.price(widget.token, order.id, price));
+  }
+
+  Future<void> _refuse(StoreOrderItem order) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => const _RefuseDialog(),
+    );
+    if (reason == null || !mounted) return;
+    await _run(
+      order,
+      () => _service.refuse(widget.token, order.id, reason: reason),
+    );
+  }
+
+  Future<void> _ready(StoreOrderItem order) async {
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: AppLocalization.get(context, 'store_order_ready_title'),
+      message: AppLocalization.get(context, 'store_order_ready_body'),
+      confirmLabel: AppLocalization.get(context, 'store_order_ready_button'),
+    );
+    if (!confirmed || !mounted) return;
+    await _run(
+      order,
+      () => _service.ready(widget.token, order.id),
+      done: AppLocalization.get(context, 'store_order_ready_done'),
+    );
+  }
+
+  String _tabLabel(BuildContext context, StoreOrderTab tab) {
+    final newCount = _lists[StoreOrderTab.newOrders];
+    final label = AppLocalization.get(context, switch (tab) {
+      StoreOrderTab.newOrders => 'store_orders_tab_new',
+      StoreOrderTab.preparing => 'store_orders_tab_preparing',
+      StoreOrderTab.past => 'store_orders_tab_past',
+    });
+    final count = switch (tab) {
+      StoreOrderTab.newOrders => newCount?.pending ?? 0,
+      StoreOrderTab.preparing => newCount?.preparing ?? 0,
+      StoreOrderTab.past => 0,
+    };
+    return count > 0 ? '$label ($count)' : label;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(AppLocalization.get(context, 'store_orders_title')),
+        bottom: TabBar(
+          controller: _tabs,
+          tabs: [
+            for (final tab in StoreOrderTab.values)
+              Tab(
+                key: Key('storeOrdersTab-${tab.name}'),
+                text: _tabLabel(context, tab),
+              ),
+          ],
+        ),
+      ),
+      body: SafeArea(
+        child: TabBarView(
+          controller: _tabs,
+          children: [
+            for (final tab in StoreOrderTab.values) _tabBody(context, tab),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tabBody(BuildContext context, StoreOrderTab tab) {
+    final list = _lists[tab];
+    final error = _errors[tab];
+    if (list == null) {
+      return error != null
+          ? AppErrorState(message: error, onRetry: () => _load(tab))
+          : const AppLoadingState();
+    }
+    final orders = list.orders;
+    return RefreshIndicator(
+      onRefresh: () => _load(tab),
+      child: orders.isEmpty
+          ? ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+                const SizedBox(height: AppSpacing.xxxl),
+                AppEmptyState(
+                  title: AppLocalization.get(context, switch (tab) {
+                    StoreOrderTab.newOrders => 'store_orders_empty_new',
+                    StoreOrderTab.preparing => 'store_orders_empty_preparing',
+                    StoreOrderTab.past => 'store_orders_empty_past',
+                  }),
+                  icon: Icons.receipt_long_outlined,
+                ),
+              ],
+            )
+          : ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+              itemCount: orders.length,
+              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+              itemBuilder: (context, index) =>
+                  _orderCard(context, orders[index]),
+            ),
+    );
+  }
+
+  Widget _orderCard(BuildContext context, StoreOrderItem order) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    String t(String key) => AppLocalization.get(context, key);
+    final busy = _busyId == order.id;
+    final place = [
+      LocationCatalog.localize(context, order.customerGovernorate),
+      LocationCatalog.localize(context, order.customerArea),
+    ].where((part) => part.trim().isNotEmpty).toSet().join(' - ');
+    final price = order.goodsPrice;
+
+    final ({String label, IconData icon, AppTone tone})? step =
+        switch (order.status) {
+          StoreOrderStatus.priced => (
+            label: t('store_order_waiting_customer'),
+            icon: Icons.hourglass_top_outlined,
+            tone: AppTone.warning,
+          ),
+          StoreOrderStatus.ready => (
+            label: t('store_order_past_ready'),
+            icon: Icons.check_circle_outline,
+            tone: AppTone.success,
+          ),
+          StoreOrderStatus.refused => (
+            label: t('store_order_past_refused'),
+            icon: Icons.block_outlined,
+            tone: AppTone.danger,
+          ),
+          StoreOrderStatus.cancelled => (
+            label: t('store_order_past_cancelled'),
+            icon: Icons.cancel_outlined,
+            tone: AppTone.neutral,
+          ),
+          _ => null,
+        };
+
+    return Card(
+      key: Key('storeOrder-${order.id}'),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.person_outline, color: scheme.primary),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    [
+                      order.customerName.isEmpty
+                          ? t('store_order_customer')
+                          : order.customerName,
+                      if (place.isNotEmpty) place,
+                    ].join(' · '),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (order.createdAt != null)
+                  Text(
+                    formatRecentTime(order.createdAt!),
+                    style: theme.textTheme.bodySmall,
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(order.description, style: theme.textTheme.bodyLarge),
+            if (price != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                '${t('store_order_goods_price')}: ${storeOrderPrice(price)} ₪',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+            if (order.status == StoreOrderStatus.refused &&
+                order.refuseReason.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text('${t('store_order_reason')}: ${order.refuseReason}'),
+            ],
+            if (step != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: StoreOrderStepBadge(
+                  label: step.label,
+                  icon: step.icon,
+                  tone: step.tone,
+                ),
+              ),
+            ],
+            if (order.status == StoreOrderStatus.pending) ...[
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton.icon(
+                      key: Key('storeOrderPrice-${order.id}'),
+                      onPressed: busy ? null : () => _price(order),
+                      icon: const Icon(Icons.sell_outlined, size: 18),
+                      label: Text(t('store_order_accept_price')),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: Key('storeOrderRefuse-${order.id}'),
+                      onPressed: busy ? null : () => _refuse(order),
+                      icon: const Icon(Icons.close, size: 18),
+                      label: Text(t('store_order_refuse')),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (order.status == StoreOrderStatus.preparing) ...[
+              const SizedBox(height: AppSpacing.md),
+              SizedBox(
+                height: 48,
+                child: ElevatedButton.icon(
+                  key: Key('storeOrderReady-${order.id}'),
+                  onPressed: busy ? null : () => _ready(order),
+                  icon: const Icon(Icons.task_alt),
+                  label: Text(t('store_order_ready_button')),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The goods price the store writes when it accepts an order.
+class _GoodsPriceDialog extends StatefulWidget {
+  const _GoodsPriceDialog();
+
+  @override
+  State<_GoodsPriceDialog> createState() => _GoodsPriceDialogState();
+}
+
+class _GoodsPriceDialogState extends State<_GoodsPriceDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _price = TextEditingController();
+
+  @override
+  void dispose() {
+    _price.dispose();
+    super.dispose();
+  }
+
+  /// The price as typed (Arabic digits and a comma too), or null.
+  static double? parse(String value) {
+    const arabic = '٠١٢٣٤٥٦٧٨٩';
+    final western = value
+        .trim()
+        .split('')
+        .map((ch) {
+          final index = arabic.indexOf(ch);
+          if (index >= 0) return '$index';
+          if (ch == '٫' || ch == ',') return '.';
+          return ch;
+        })
+        .join();
+    final price = double.tryParse(western);
+    if (price == null || price <= 0 || price > StoreOrderService.maxGoodsPrice) {
+      return null;
+    }
+    return (price * 100).round() / 100;
+  }
+
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    Navigator.pop(context, parse(_price.text));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String t(String key) => AppLocalization.get(context, key);
+    return AlertDialog(
+      title: Text(t('store_order_price_title')),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextFormField(
+              key: const Key('storeOrderPriceField'),
+              controller: _price,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩.,٫]')),
+              ],
+              decoration: InputDecoration(
+                hintText: t('store_order_price_hint'),
+                suffixText: '₪',
+                errorMaxLines: 2,
+              ),
+              validator: (value) => parse(value ?? '') == null
+                  ? t('store_order_price_invalid')
+                  : null,
+              onFieldSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              t('store_order_price_note'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(t('cancel')),
+        ),
+        ElevatedButton(
+          key: const Key('storeOrderPriceSend'),
+          onPressed: _submit,
+          child: Text(t('store_order_price_send')),
+        ),
+      ],
+    );
+  }
+}
+
+/// Refusing an order, with an optional reason the customer reads.
+class _RefuseDialog extends StatefulWidget {
+  const _RefuseDialog();
+
+  @override
+  State<_RefuseDialog> createState() => _RefuseDialogState();
+}
+
+class _RefuseDialogState extends State<_RefuseDialog> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String t(String key) => AppLocalization.get(context, key);
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: Text(t('store_order_refuse_title')),
+      content: TextField(
+        key: const Key('storeOrderRefuseReason'),
+        controller: _reason,
+        maxLength: StoreOrderService.maxRefuseReasonLength,
+        maxLines: 2,
+        decoration: InputDecoration(hintText: t('store_order_refuse_hint')),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(t('cancel')),
+        ),
+        ElevatedButton(
+          key: const Key('storeOrderRefuseSend'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: scheme.error,
+            foregroundColor: scheme.onError,
+          ),
+          onPressed: () => Navigator.pop(context, _reason.text.trim()),
+          child: Text(t('store_order_refuse')),
+        ),
+      ],
+    );
+  }
+}

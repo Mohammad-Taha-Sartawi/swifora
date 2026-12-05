@@ -51,7 +51,20 @@ class SocketService {
     'account_changed': StreamController<void>.broadcast(),
     'earnings_changed': StreamController<void>.broadcast(),
     'location_refresh_requested': StreamController<void>.broadcast(),
+    // Orders from stores: one of this account's changed (both sides), and
+    // a new one reached this store (it plays the new-order sound).
+    'store_orders_changed': StreamController<void>.broadcast(),
+    'store_order_new': StreamController<void>.broadcast(),
   };
+
+  /// One of this account's store orders changed (the customer's or the
+  /// store's side): reload it.
+  Stream<void> get onStoreOrdersChanged =>
+      _liveControllers['store_orders_changed']!.stream;
+
+  /// A new order reached this store.
+  Stream<void> get onStoreOrderNew =>
+      _liveControllers['store_order_new']!.stream;
 
   /// The server wants this driver's location now (an order from another
   /// governorate is about to be sent out).

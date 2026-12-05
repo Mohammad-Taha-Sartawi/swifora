@@ -42,9 +42,11 @@ import '../services/socket_service.dart';
 import '../services/mobile_session_failure.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/verified_badge.dart';
+import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import 'account_deletion_screen.dart';
 import 'shop_sections_screen.dart';
+import 'store_order_screen.dart';
 import 'feedback_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -52,8 +54,9 @@ class HomeScreen extends StatefulWidget {
   final String role;
   final String token;
 
-  /// The stores (تسوّق); replaced in tests.
+  /// The stores (تسوّق) and orders from them; replaced in tests.
   final StoreService? storeService;
+  final StoreOrderService? storeOrderService;
 
   const HomeScreen({
     super.key,
@@ -61,6 +64,7 @@ class HomeScreen extends StatefulWidget {
     required this.role,
     required this.token,
     this.storeService,
+    this.storeOrderService,
   });
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -85,6 +89,14 @@ class _HomeScreenState extends State<HomeScreen>
   /// when there is at least one.
   late final StoreService _storeService = widget.storeService ?? StoreService();
   List<StoreSection> _shopSections = const [];
+
+  /// The customer's orders from stores: "طلباتي من المتاجر" shows while
+  /// there is one; [_activeStoreOrders] are still with a store.
+  late final StoreOrderService _storeOrderService =
+      widget.storeOrderService ?? StoreOrderService();
+  int _storeOrdersCount = 0;
+  int _activeStoreOrders = 0;
+  StreamSubscription<void>? _storeOrdersSub;
   // Drivers of the customer's governorate who are in other governorates.
   AwayDriversSummary? _awayDrivers;
   final UserService _userService = UserService();
@@ -163,6 +175,10 @@ class _HomeScreenState extends State<HomeScreen>
     _loadOrderCounts();
     _loadAvailableDriversCount();
     _loadShopSections();
+    _loadStoreOrders();
+    _storeOrdersSub = SocketService.instance.onStoreOrdersChanged.listen(
+      (_) => _loadStoreOrders(),
+    );
     _supportChatService = ChatService(widget.token);
     _loadSupportUnreadCount();
     _supportReplySub = SocketService.instance.onSupportReply.listen((_) {
@@ -419,9 +435,37 @@ class _HomeScreenState extends State<HomeScreen>
           token: widget.token,
           governorate: widget.user.governorate,
           service: _storeService,
+          customerPhone: widget.user.phone,
+        ),
+      ),
+    ).then((_) => _loadStoreOrders());
+  }
+
+  Future<void> _loadStoreOrders() async {
+    try {
+      final orders = await _storeOrderService.mine(widget.token);
+      if (mounted) {
+        setState(() {
+          _storeOrdersCount = orders.length;
+          _activeStoreOrders = orders.where((order) => order.isActive).length;
+        });
+      }
+    } catch (_) {
+      // Offline or an older server: the row keeps what it showed.
+    }
+  }
+
+  Future<void> _openStoreOrders() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CustomerStoreOrdersScreen(
+          token: widget.token,
+          service: _storeOrderService,
         ),
       ),
     );
+    await _loadStoreOrders();
   }
 
   Future<void> _loadAvailableDriversCount() async {
@@ -568,6 +612,7 @@ class _HomeScreenState extends State<HomeScreen>
     _sessionRevokedSub?.cancel();
     _httpSessionRejectedSub?.cancel();
     _supportReplySub?.cancel();
+    _storeOrdersSub?.cancel();
     super.dispose();
   }
 
@@ -626,6 +671,7 @@ class _HomeScreenState extends State<HomeScreen>
                   await _loadOrderCounts();
                   await _loadAvailableDriversCount();
                   await _loadShopSections();
+                  await _loadStoreOrders();
                   await _loadSupportUnreadCount();
                 },
                 child: SingleChildScrollView(
@@ -705,6 +751,30 @@ class _HomeScreenState extends State<HomeScreen>
                               .map((section) => section.name)
                               .join('، '),
                           onTap: _openShop,
+                        ),
+                      ],
+                      if (_storeOrdersCount > 0) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        SwiforaActionRow(
+                          tapKey: const Key('customerStoreOrdersRow'),
+                          icon: Icons.shopping_bag_outlined,
+                          tone: _activeStoreOrders > 0
+                              ? AppTone.primary
+                              : AppTone.neutral,
+                          title: AppLocalization.get(
+                            context,
+                            'customer_store_orders_title',
+                          ),
+                          subtitle: _activeStoreOrders > 0
+                              ? AppLocalization.get(
+                                  context,
+                                  'customer_store_orders_active',
+                                ).replaceAll('{n}', '$_activeStoreOrders')
+                              : null,
+                          count: _activeStoreOrders > 0
+                              ? _activeStoreOrders
+                              : null,
+                          onTap: _openStoreOrders,
                         ),
                       ],
                       if (_availableDriversCount != null) ...[

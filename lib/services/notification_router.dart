@@ -9,6 +9,9 @@ import '../screens/order_offers_screen.dart';
 import '../screens/rejected_orders_screen.dart';
 import '../screens/support_chat_screen.dart';
 import '../screens/order_chat_screen.dart';
+import '../screens/store_order_screen.dart';
+import '../screens/store_orders_screen.dart';
+import 'store_order_service.dart';
 
 /// Screen to open for a notification, shared by the in-app notifications
 /// list and push-notification taps so both behave the same.
@@ -31,6 +34,21 @@ abstract final class NotificationRouter {
     'driver_taken',
     // No offer within 30 minutes: the offers page offers resend and cancel.
     'order_no_offers',
+    // The store pressed "جاهز للتسليم": the delivery order's offers.
+    'store_order_ready',
+  };
+
+  /// A store's notifications about its orders, and the tab each opens.
+  static const storeOrderTabs = {
+    'store_new_order': StoreOrderTab.newOrders,
+    'store_order_agreed': StoreOrderTab.preparing,
+    'store_order_cancelled': StoreOrderTab.past,
+  };
+
+  /// Customer notifications about a store order that open it (its id).
+  static const customerStoreOrderTypes = {
+    'store_order_priced',
+    'store_order_refused',
   };
 
   /// The page for [type]/[orderId], or null when the notification has no
@@ -72,6 +90,13 @@ abstract final class NotificationRouter {
     }
     if (type == 'order_chat') {
       return OrderChatScreen(token: token, orderId: orderId);
+    }
+    final storeTab = storeOrderTabs[type];
+    if (storeTab != null) {
+      return StoreOrdersScreen(token: token, initialTab: storeTab);
+    }
+    if (customerStoreOrderTypes.contains(type)) {
+      return StoreOrderScreen(token: token, orderId: orderId);
     }
     if (type == 'offer_not_selected') {
       return RejectedOrdersScreen(token: token);

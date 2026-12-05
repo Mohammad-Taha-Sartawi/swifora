@@ -23,6 +23,7 @@ import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/auth_service.dart';
 import 'package:swifora/services/location_catalog.dart';
 import 'package:swifora/services/session_storage.dart';
+import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
 
@@ -398,7 +399,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('مشاوي وسلطات'), findsOneWidget);
       expect(find.text('مفتوح'), findsOneWidget);
-      expect(find.text('الطلب من المتاجر سيتوفر قريباً.'), findsOneWidget);
+      expect(find.byKey(const Key('shopStoreOrderButton')), findsOneWidget);
       await tester.tap(find.byKey(const Key('shopStoreMapButton')));
       await tester.pumpAndSettle();
       expect(opened.single, ShopStoreScreen.mapUri(31.9, 35.2));
@@ -418,6 +419,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('مغلق'), findsOneWidget);
       expect(find.text('المتجر مغلق الآن ولا يستقبل طلبات.'), findsOneWidget);
+      expect(find.byKey(const Key('shopStoreOrderButton')), findsNothing);
     },
   );
 
@@ -440,7 +442,13 @@ void main() {
     testWidgets('it starts closed and the switch opens it', (tester) async {
       final service = _FakeStoreService(profile: profile);
       await tester.pumpWidget(
-        _app(StoreHomeScreen(user: user, token: 't', service: service)),
+        _app(StoreHomeScreen(
+            live: false,
+            orderService: _NoStoreOrders(),
+            user: user,
+            token: 't',
+            service: service,
+          )),
       );
       await tester.pumpAndSettle();
       expect(find.text('متجرك مغلق ويظهر للزبائن مغلقاً.'), findsOneWidget);
@@ -455,7 +463,13 @@ void main() {
     ) async {
       final service = _FakeStoreService(profile: profile, openFails: true);
       await tester.pumpWidget(
-        _app(StoreHomeScreen(user: user, token: 't', service: service)),
+        _app(StoreHomeScreen(
+            live: false,
+            orderService: _NoStoreOrders(),
+            user: user,
+            token: 't',
+            service: service,
+          )),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('storeOpenSwitch')));
@@ -563,4 +577,11 @@ class _JsonAdapter implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+/// No store orders yet (the store home's orders card).
+class _NoStoreOrders extends StoreOrderService {
+  @override
+  Future<StoreOrderList> storeOrders(String token, StoreOrderTab tab) async =>
+      const StoreOrderList();
 }

@@ -22,6 +22,9 @@ class ShopStoresScreen extends StatefulWidget {
   final StoreService? service;
   final Future<List<GovernorateOption>> Function()? loadGovernorates;
 
+  /// The customer's number, for the order form.
+  final String customerPhone;
+
   const ShopStoresScreen({
     super.key,
     required this.token,
@@ -29,6 +32,7 @@ class ShopStoresScreen extends StatefulWidget {
     required this.governorate,
     this.service,
     this.loadGovernorates,
+    this.customerPhone = '',
   });
 
   @override
@@ -150,6 +154,7 @@ class _ShopStoresScreenState extends State<ShopStoresScreen> {
           token: widget.token,
           store: store,
           service: _service,
+          customerPhone: widget.customerPhone,
         ),
       ),
     );

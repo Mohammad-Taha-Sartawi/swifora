@@ -10,36 +10,51 @@ import '../services/api_config.dart';
 import '../services/auth_service.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
+import '../services/new_order_sound.dart';
+import '../services/notification_router.dart';
 import '../services/push_notification_service.dart';
 import '../services/socket_service.dart';
+import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/brand/swifora_brand.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
+import '../widgets/ui/app_tone.dart';
 import 'login_screen.dart';
+import 'store_orders_screen.dart';
 
-/// A store's home once its sign-up was approved: its details as the
-/// dashboard approved them. Orders come in a later stage
-/// (docs/stores/requirements.md).
+/// A store's home once its sign-up was approved: the open/closed switch,
+/// its orders (new ones arrive live with the driver's new-order sound) and
+/// its details as the dashboard approved them (docs/stores/requirements.md).
 class StoreHomeScreen extends StatefulWidget {
   final UserModel user;
   final String token;
   final StoreService? service;
+  final StoreOrderService? orderService;
+
+  /// Opens the live connection and push notifications; off in tests.
+  final bool live;
 
   const StoreHomeScreen({
     super.key,
     required this.user,
     required this.token,
     this.service,
+    this.orderService,
+    this.live = true,
   });
 
   @override
   State<StoreHomeScreen> createState() => _StoreHomeScreenState();
 }
 
-class _StoreHomeScreenState extends State<StoreHomeScreen> {
+class _StoreHomeScreenState extends State<StoreHomeScreen>
+    with WidgetsBindingObserver {
   late final StoreService _service = widget.service ?? StoreService();
+  late final StoreOrderService _orderService =
+      widget.orderService ?? StoreOrderService();
   StoreProfile? _store;
   String? _error;
 
@@ -47,10 +62,107 @@ class _StoreHomeScreenState extends State<StoreHomeScreen> {
   bool? _open;
   bool _saving = false;
 
+  /// How many orders wait on each step; null until known.
+  StoreOrderList? _counts;
+  final List<StreamSubscription<dynamic>> _subs = [];
+
   @override
   void initState() {
     super.initState();
     _load();
+    _loadCounts();
+    final socket = SocketService.instance;
+    _subs.add(socket.onStoreOrdersChanged.listen((_) => _loadCounts()));
+    _subs.add(socket.onStoreOrderNew.listen((_) => _newOrderArrived()));
+    if (widget.live) {
+      WidgetsBinding.instance.addObserver(this);
+      socket.connect(token: widget.token);
+      unawaited(PushNotificationService.instance.start(widget.token));
+      _listenToPushNotifications();
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final sub in _subs) {
+      sub.cancel();
+    }
+    if (widget.live) WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    if (!SocketService.instance.isConnected) {
+      SocketService.instance.connect(token: widget.token);
+    }
+    _loadCounts();
+  }
+
+  /// A tap on a push opens its screen; a push while the app is open is a
+  /// short message (a new order also has its sound from the live event).
+  void _listenToPushNotifications() {
+    final push = PushNotificationService.instance;
+    _subs.add(push.onOpened.listen(_openFromPush));
+    _subs.add(
+      push.onForeground.listen((message) {
+        if (!mounted || message.data['type'] == 'store_new_order') return;
+        final text = [
+          message.title,
+          message.body,
+        ].where((part) => part.trim().isNotEmpty).join(' — ');
+        if (text.isNotEmpty) AppFeedback.info(context, text);
+      }),
+    );
+    final pending = push.takePendingOpen();
+    if (pending != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _openFromPush(pending);
+      });
+    }
+  }
+
+  void _openFromPush(Map<String, dynamic> data) {
+    if (!mounted) return;
+    NotificationRouter.openFromPush(context, data: data, token: widget.token);
+  }
+
+  Future<void> _newOrderArrived() async {
+    unawaited(NewOrderSound.play());
+    if (mounted) {
+      AppFeedback.info(
+        context,
+        AppLocalization.get(context, 'store_order_new_arrived'),
+      );
+    }
+    await _loadCounts();
+  }
+
+  Future<void> _loadCounts() async {
+    try {
+      final counts = await _orderService.storeOrders(
+        widget.token,
+        StoreOrderTab.newOrders,
+      );
+      if (mounted) setState(() => _counts = counts);
+    } on StoreRequestException catch (_) {
+      // The card still opens the orders, which show their own error.
+    }
+  }
+
+  Future<void> _openOrders(StoreOrderTab tab) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoreOrdersScreen(
+          token: widget.token,
+          initialTab: tab,
+          service: _orderService,
+        ),
+      ),
+    );
+    await _loadCounts();
   }
 
   Future<void> _load() async {
@@ -137,7 +249,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen> {
     ].where((part) => part.trim().isNotEmpty).toSet().join(' - ');
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => Future.wait([_load(), _loadCounts()]),
       child: ListView(
         padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
         children: [
@@ -209,6 +321,8 @@ class _StoreHomeScreenState extends State<StoreHomeScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
+          _ordersCard(context),
+          const SizedBox(height: AppSpacing.md),
           Card(
             child: Padding(
               padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
@@ -267,6 +381,55 @@ class _StoreHomeScreenState extends State<StoreHomeScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// The orders: new ones (and those waiting for the customer), those being
+  /// prepared, and the past ones.
+  Widget _ordersCard(BuildContext context) {
+    String count(String key, int n) =>
+        AppLocalization.get(context, key).replaceAll('{n}', '$n');
+    final counts = _counts;
+    final newCount = counts?.pending ?? 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwiforaActionRow(
+          tapKey: const Key('storeNewOrdersRow'),
+          icon: Icons.notifications_active_outlined,
+          tone: newCount > 0 ? AppTone.warning : AppTone.primary,
+          emphasized: newCount > 0,
+          title: AppLocalization.get(context, 'store_orders_tab_new'),
+          subtitle: counts == null
+              ? AppLocalization.get(context, 'store_orders_open')
+              : [
+                  count('store_orders_new_count', counts.pending),
+                  count('store_orders_waiting_count', counts.priced),
+                ].join(' · '),
+          count: newCount > 0 ? newCount : null,
+          onTap: () => _openOrders(StoreOrderTab.newOrders),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        SwiforaActionRow(
+          tapKey: const Key('storePreparingOrdersRow'),
+          icon: Icons.soup_kitchen_outlined,
+          tone: AppTone.primary,
+          title: AppLocalization.get(context, 'store_orders_tab_preparing'),
+          subtitle: counts == null
+              ? null
+              : count('store_orders_preparing_count', counts.preparing),
+          count: (counts?.preparing ?? 0) > 0 ? counts!.preparing : null,
+          onTap: () => _openOrders(StoreOrderTab.preparing),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        SwiforaActionRow(
+          tapKey: const Key('storePastOrdersRow'),
+          icon: Icons.history,
+          tone: AppTone.neutral,
+          title: AppLocalization.get(context, 'store_orders_tab_past'),
+          onTap: () => _openOrders(StoreOrderTab.past),
+        ),
+      ],
     );
   }
 

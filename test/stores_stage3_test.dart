@@ -1,0 +1,566 @@
+// The stores, stage 3 (docs/stores/requirements.md, "Flow of a store
+// order"): the customer writes an order to an open store, the store accepts
+// it with the goods price or refuses it, the customer agrees or cancels
+// before agreeing, the store prepares it and presses "جاهز للتسليم"; a new
+// order reaches the store live with the new-order sound.
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:swifora/bloc/app/app_bloc.dart';
+import 'package:swifora/bloc/auth/auth_bloc.dart';
+import 'package:swifora/models/user_model.dart';
+import 'package:swifora/screens/store_home_screen.dart';
+import 'package:swifora/screens/store_order_form_screen.dart';
+import 'package:swifora/screens/store_order_screen.dart';
+import 'package:swifora/screens/store_orders_screen.dart';
+import 'package:swifora/services/auth_service.dart';
+import 'package:swifora/services/new_order_sound.dart';
+import 'package:swifora/services/session_storage.dart';
+import 'package:swifora/services/socket_service.dart';
+import 'package:swifora/services/store_order_service.dart';
+import 'package:swifora/services/store_service.dart';
+import 'package:swifora/services/theme_service.dart';
+
+const _store = ShopStore(
+  id: 's1',
+  name: 'مطعم الزيتون',
+  sectionName: 'مطاعم',
+  governorate: 'Ramallah',
+  area: 'Al-Bireh',
+  open: true,
+);
+
+StoreOrderItem _order(
+  String id,
+  StoreOrderStatus status, {
+  double? price,
+  String? orderId,
+  String reason = '',
+}) => StoreOrderItem(
+  id: id,
+  status: status,
+  description: 'شاورما عدد 2',
+  location: 'البيرة، قرب الدوار',
+  goodsPrice: price,
+  orderId: orderId,
+  refuseReason: reason,
+  storeName: 'مطعم الزيتون',
+  customerName: 'أحمد',
+  customerArea: 'Al-Bireh',
+);
+
+/// Keeps the orders in memory and records what the screens asked for.
+class _FakeOrders extends StoreOrderService {
+  _FakeOrders(List<StoreOrderItem> orders)
+    : _orders = {for (final o in orders) o.id: o};
+
+  final Map<String, StoreOrderItem> _orders;
+  final List<String> calls = [];
+  Map<String, String>? placed;
+
+  /// The answer the next change gets instead of succeeding.
+  StoreRequestException? failNext;
+
+  StoreOrderItem _set(
+    String id,
+    StoreOrderStatus status, {
+    double? price,
+    String reason = '',
+    String? orderId,
+  }) {
+    final old = _orders[id]!;
+    return _orders[id] = _order(
+      id,
+      status,
+      price: price ?? old.goodsPrice,
+      reason: reason,
+      orderId: orderId ?? old.orderId,
+    );
+  }
+
+  void _maybeFail() {
+    final fail = failNext;
+    if (fail != null) {
+      failNext = null;
+      throw fail;
+    }
+  }
+
+  @override
+  Future<StoreOrderItem> place({
+    required String token,
+    required String storeId,
+    required String description,
+    required String phone,
+    required String location,
+    String? requestId,
+  }) async {
+    calls.add('place');
+    _maybeFail();
+    placed = {
+      'storeId': storeId,
+      'description': description,
+      'phone': phone,
+      'location': location,
+      'requestId': requestId ?? '',
+    };
+    return _orders['new'] = _order('new', StoreOrderStatus.pending);
+  }
+
+  @override
+  Future<StoreOrderItem> one(String token, String id) async => _orders[id]!;
+
+  @override
+  Future<List<StoreOrderItem>> mine(String token) async =>
+      _orders.values.toList();
+
+  @override
+  Future<StoreOrderItem> agree(String token, String id) async {
+    calls.add('agree $id');
+    _maybeFail();
+    return _set(id, StoreOrderStatus.preparing);
+  }
+
+  @override
+  Future<StoreOrderItem> cancel(String token, String id) async {
+    calls.add('cancel $id');
+    _maybeFail();
+    return _set(id, StoreOrderStatus.cancelled);
+  }
+
+  @override
+  Future<StoreOrderList> storeOrders(String token, StoreOrderTab tab) async {
+    final all = _orders.values;
+    bool onTab(StoreOrderItem o) => switch (tab) {
+      StoreOrderTab.newOrders =>
+        o.status == StoreOrderStatus.pending ||
+            o.status == StoreOrderStatus.priced,
+      StoreOrderTab.preparing => o.status == StoreOrderStatus.preparing,
+      StoreOrderTab.past => !o.isActive,
+    };
+    int count(StoreOrderStatus s) => all.where((o) => o.status == s).length;
+    return StoreOrderList(
+      orders: all.where(onTab).toList(),
+      pending: count(StoreOrderStatus.pending),
+      priced: count(StoreOrderStatus.priced),
+      preparing: count(StoreOrderStatus.preparing),
+    );
+  }
+
+  @override
+  Future<StoreOrderItem> price(
+    String token,
+    String id,
+    double goodsPrice,
+  ) async {
+    calls.add('price $id $goodsPrice');
+    _maybeFail();
+    return _set(id, StoreOrderStatus.priced, price: goodsPrice);
+  }
+
+  @override
+  Future<StoreOrderItem> refuse(
+    String token,
+    String id, {
+    String reason = '',
+  }) async {
+    calls.add('refuse $id $reason');
+    _maybeFail();
+    return _set(id, StoreOrderStatus.refused, reason: reason);
+  }
+
+  @override
+  Future<StoreOrderItem> ready(String token, String id) async {
+    calls.add('ready $id');
+    _maybeFail();
+    return _set(id, StoreOrderStatus.ready, orderId: 'o-$id');
+  }
+}
+
+class _FakeStoreService extends StoreService {
+  @override
+  Future<StoreProfile> me(String token) async => const StoreProfile(
+    id: 's1',
+    name: 'مطعم الزيتون',
+    sectionName: 'مطاعم',
+    logoUrl: '',
+    description: '',
+    phone: '0599123456',
+    governorate: 'Ramallah',
+    area: 'Al-Bireh',
+    lat: 31.9,
+    lng: 35.2,
+    ownerName: 'محمد أحمد',
+  );
+}
+
+class _NoVault implements TokenVault {
+  @override
+  Future<String?> read(String key) async => null;
+  @override
+  Future<void> write(String key, String value) async {}
+  @override
+  Future<void> delete(String key) async {}
+}
+
+class _NoGateway implements AuthGateway {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+Widget _app(Widget home) => MultiBlocProvider(
+  providers: [
+    BlocProvider(create: (_) => AppBloc()),
+    BlocProvider(
+      create: (_) => AuthBloc(
+        authService: _NoGateway(),
+        sessionStorage: SessionStorage(vault: _NoVault()),
+        checkOnStart: false,
+      ),
+    ),
+  ],
+  child: MaterialApp(
+    theme: AppTheme.light,
+    locale: const Locale('ar'),
+    supportedLocales: const [Locale('ar'), Locale('en')],
+    localizationsDelegates: const [
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
+    home: home,
+  ),
+);
+
+Future<void> _confirm(WidgetTester tester) async {
+  // The question's own button ("تأكيد", or "جاهز للتسليم").
+  await tester.tap(
+    find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(ElevatedButton),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('the customer', () {
+    testWidgets('writes an order; it is sent once and then followed', (
+      tester,
+    ) async {
+      final service = _FakeOrders(const []);
+      await tester.pumpWidget(
+        _app(
+          StoreOrderFormScreen(
+            token: 't',
+            store: _store,
+            phone: '0599111222',
+            service: service,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Nothing written: nothing sent.
+      await tester.ensureVisible(find.byKey(const Key('storeOrderSend')));
+      await tester.tap(find.byKey(const Key('storeOrderSend')));
+      await tester.pumpAndSettle();
+      expect(service.calls, isEmpty);
+
+      await tester.enterText(
+        find.byKey(const Key('storeOrderDescription')),
+        'شاورما عدد 2',
+      );
+      await tester.enterText(
+        find.byKey(const Key('storeOrderLocation')),
+        'البيرة، قرب الدوار',
+      );
+      await tester.ensureVisible(find.byKey(const Key('storeOrderSend')));
+      await tester.tap(find.byKey(const Key('storeOrderSend')));
+      await tester.pumpAndSettle();
+
+      expect(service.calls, ['place']);
+      expect(service.placed!['storeId'], 's1');
+      expect(service.placed!['phone'], '0599111222');
+      expect(service.placed!['description'], 'شاورما عدد 2');
+      expect(service.placed!['requestId'], isNotEmpty);
+      // The order's page, waiting for the store's price.
+      expect(find.byType(StoreOrderScreen), findsOneWidget);
+      expect(find.byKey(const Key('storeOrderCancel')), findsOneWidget);
+      expect(find.byKey(const Key('storeOrderAgree')), findsNothing);
+    });
+
+    testWidgets('a closed store: the form says why and stays', (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final service = _FakeOrders(const [])
+        ..failNext = const StoreRequestException(
+          'المتجر مغلق الآن',
+          code: 'STORE_CLOSED',
+        );
+      await tester.pumpWidget(
+        _app(
+          StoreOrderFormScreen(
+            token: 't',
+            store: _store,
+            phone: '0599111222',
+            service: service,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('storeOrderDescription')),
+        'خبز',
+      );
+      await tester.enterText(
+        find.byKey(const Key('storeOrderLocation')),
+        'البيرة',
+      );
+      await tester.ensureVisible(find.byKey(const Key('storeOrderSend')));
+      await tester.tap(find.byKey(const Key('storeOrderSend')));
+      await tester.pumpAndSettle();
+      expect(find.text('المتجر مغلق الآن'), findsOneWidget);
+      expect(find.byType(StoreOrderFormScreen), findsOneWidget);
+    });
+
+    testWidgets('sees the price and agrees after confirming', (tester) async {
+      final service = _FakeOrders([
+        _order('a', StoreOrderStatus.priced, price: 25.5),
+      ]);
+      await tester.pumpWidget(
+        _app(StoreOrderScreen(token: 't', orderId: 'a', service: service)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('25.50 ₪'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('storeOrderAgree')));
+      await tester.pumpAndSettle();
+      // Backing out of the question changes nothing.
+      await tester.tap(find.widgetWithText(TextButton, 'إلغاء'));
+      await tester.pumpAndSettle();
+      expect(service.calls, isEmpty);
+
+      await tester.tap(find.byKey(const Key('storeOrderAgree')));
+      await tester.pumpAndSettle();
+      await _confirm(tester);
+      expect(service.calls, ['agree a']);
+      expect(find.byKey(const Key('storeOrderAgree')), findsNothing);
+      // Being prepared: too late to cancel.
+      expect(find.byKey(const Key('storeOrderCancel')), findsNothing);
+    });
+
+    testWidgets('cancels before agreeing', (tester) async {
+      final service = _FakeOrders([
+        _order('a', StoreOrderStatus.priced, price: 10),
+      ]);
+      await tester.pumpWidget(
+        _app(StoreOrderScreen(token: 't', orderId: 'a', service: service)),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('storeOrderCancel')));
+      await tester.tap(find.byKey(const Key('storeOrderCancel')));
+      await tester.pumpAndSettle();
+      await _confirm(tester);
+      expect(service.calls, ['cancel a']);
+      expect(find.byKey(const Key('storeOrderCancel')), findsNothing);
+      expect(find.byKey(const Key('storeOrderAgree')), findsNothing);
+    });
+
+    testWidgets(
+      'when the store moved on meanwhile it shows the order as it is',
+      (tester) async {
+        final service = _FakeOrders([
+          _order('a', StoreOrderStatus.priced, price: 10),
+        ]);
+        await tester.pumpWidget(
+          _app(StoreOrderScreen(token: 't', orderId: 'a', service: service)),
+        );
+        await tester.pumpAndSettle();
+        // The store refused it just before the customer agreed.
+        service._orders['a'] = _order(
+          'a',
+          StoreOrderStatus.refused,
+          reason: 'نفدت الكمية',
+        );
+        service.failNext = const StoreRequestException(
+          'تغيرت حالة الطلب',
+          code: 'STORE_ORDER_STATE_CHANGED',
+        );
+        await tester.tap(find.byKey(const Key('storeOrderAgree')));
+        await tester.pumpAndSettle();
+        await _confirm(tester);
+        expect(find.text('تغيرت حالة الطلب'), findsOneWidget);
+        expect(find.textContaining('نفدت الكمية'), findsOneWidget);
+        expect(find.byKey(const Key('storeOrderAgree')), findsNothing);
+      },
+    );
+
+    testWidgets('a ready order opens its delivery offers', (tester) async {
+      final service = _FakeOrders([
+        _order('a', StoreOrderStatus.ready, price: 10, orderId: 'o1'),
+      ]);
+      await tester.pumpWidget(
+        _app(StoreOrderScreen(token: 't', orderId: 'a', service: service)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeOrderOffers')), findsOneWidget);
+      expect(find.byKey(const Key('storeOrderCancel')), findsNothing);
+    });
+
+    testWidgets('its orders from stores are listed and open', (tester) async {
+      final service = _FakeOrders([
+        _order('a', StoreOrderStatus.pending),
+        _order('b', StoreOrderStatus.cancelled),
+      ]);
+      await tester.pumpWidget(
+        _app(CustomerStoreOrdersScreen(token: 't', service: service)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('customerStoreOrder-a')), findsOneWidget);
+      expect(find.byKey(const Key('customerStoreOrder-b')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('customerStoreOrder-a')));
+      await tester.pumpAndSettle();
+      expect(find.byType(StoreOrderScreen), findsOneWidget);
+    });
+  });
+
+  group('the store', () {
+    testWidgets('accepts a new order with its price (Arabic digits too)', (
+      tester,
+    ) async {
+      final service = _FakeOrders([_order('a', StoreOrderStatus.pending)]);
+      await tester.pumpWidget(
+        _app(
+          StoreOrdersScreen(
+            token: 't',
+            initialTab: StoreOrderTab.newOrders,
+            service: service,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeOrder-a')), findsOneWidget);
+      // The store sees the customer's first name, never the phone.
+      expect(find.textContaining('أحمد'), findsWidgets);
+      expect(find.textContaining('0599'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('storeOrderPrice-a')));
+      await tester.pumpAndSettle();
+      // Not a price: not sent.
+      await tester.enterText(
+        find.byKey(const Key('storeOrderPriceField')),
+        '0',
+      );
+      await tester.tap(find.byKey(const Key('storeOrderPriceSend')));
+      await tester.pumpAndSettle();
+      expect(service.calls, isEmpty);
+
+      await tester.enterText(
+        find.byKey(const Key('storeOrderPriceField')),
+        '٢٥٫٥',
+      );
+      await tester.tap(find.byKey(const Key('storeOrderPriceSend')));
+      await tester.pumpAndSettle();
+      expect(service.calls, ['price a 25.5']);
+      // Now waiting for the customer: no more price or refuse.
+      expect(find.byKey(const Key('storeOrderPrice-a')), findsNothing);
+      expect(find.byKey(const Key('storeOrderRefuse-a')), findsNothing);
+    });
+
+    testWidgets('refuses a new order with a reason', (tester) async {
+      final service = _FakeOrders([_order('a', StoreOrderStatus.pending)]);
+      await tester.pumpWidget(
+        _app(
+          StoreOrdersScreen(
+            token: 't',
+            initialTab: StoreOrderTab.newOrders,
+            service: service,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeOrderRefuse-a')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('storeOrderRefuseReason')),
+        'نفدت الكمية',
+      );
+      await tester.tap(find.byKey(const Key('storeOrderRefuseSend')));
+      await tester.pumpAndSettle();
+      expect(service.calls, ['refuse a نفدت الكمية']);
+      expect(find.byKey(const Key('storeOrder-a')), findsNothing);
+    });
+
+    testWidgets('"جاهز للتسليم" hands a prepared order to the drivers', (
+      tester,
+    ) async {
+      final service = _FakeOrders([
+        _order('a', StoreOrderStatus.preparing, price: 30),
+      ]);
+      await tester.pumpWidget(
+        _app(
+          StoreOrdersScreen(
+            token: 't',
+            initialTab: StoreOrderTab.preparing,
+            service: service,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeOrderReady-a')));
+      await tester.pumpAndSettle();
+      await _confirm(tester);
+      expect(service.calls, ['ready a']);
+      expect(find.byKey(const Key('storeOrderReady-a')), findsNothing);
+
+      // It is now with the past orders.
+      await tester.tap(find.byKey(const Key('storeOrdersTab-past')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeOrder-a')), findsOneWidget);
+    });
+
+    testWidgets(
+      'a new order arrives live: the sound plays and the count grows',
+      (tester) async {
+        var played = 0;
+        final oldPlayer = NewOrderSound.player;
+        NewOrderSound.player = () async => played++;
+        addTearDown(() => NewOrderSound.player = oldPlayer);
+
+        final service = _FakeOrders(const []);
+        await tester.pumpWidget(
+          _app(
+            StoreHomeScreen(
+              live: false,
+              orderService: service,
+              user: UserModel.fromJson({'id': 'u1', 'role': 'store'}),
+              token: 't',
+              service: _FakeStoreService(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('storeNewOrdersRow')), findsOneWidget);
+
+        service._orders['a'] = _order('a', StoreOrderStatus.pending);
+        SocketService.instance.debugReceiveLiveEvent('store_order_new');
+        await tester.pumpAndSettle();
+        expect(played, 1);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('storeNewOrdersRow')),
+            matching: find.text('1'),
+          ),
+          findsWidgets,
+        );
+
+        await tester.tap(find.byKey(const Key('storeNewOrdersRow')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('storeOrder-a')), findsOneWidget);
+      },
+    );
+  });
+}

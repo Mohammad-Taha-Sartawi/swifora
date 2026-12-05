@@ -1,0 +1,300 @@
+import 'package:dio/dio.dart';
+
+import 'api_config.dart';
+import 'error_text.dart';
+import 'mobile_api_client.dart';
+import 'store_service.dart';
+
+/// Where a store order is (docs/stores/requirements.md, "Flow of a store
+/// order"): with the store for its price, with the customer to agree, being
+/// prepared, handed to the drivers ("جاهز للتسليم"), refused by the store or
+/// cancelled by the customer.
+enum StoreOrderStatus { pending, priced, preparing, ready, refused, cancelled }
+
+StoreOrderStatus _statusOf(Object? value) {
+  for (final status in StoreOrderStatus.values) {
+    if (status.name == value) return status;
+  }
+  return StoreOrderStatus.pending;
+}
+
+DateTime? _dateOf(Object? value) =>
+    value is String ? DateTime.tryParse(value)?.toLocal() : null;
+
+/// A customer's order from a store, as the customer or the store sees it.
+class StoreOrderItem {
+  final String id;
+  final StoreOrderStatus status;
+  final String description;
+
+  /// Where to deliver (the customer's address).
+  final String location;
+
+  /// The goods price the store wrote, in shekels.
+  final double? goodsPrice;
+  final String refuseReason;
+
+  /// The delivery order made when the store pressed "جاهز للتسليم", and its
+  /// status (pending, offered, accepted, fulfilling, completed...).
+  final String? orderId;
+  final String? orderStatus;
+  final DateTime? createdAt;
+
+  /// The store, for the customer.
+  final String storeId;
+  final String storeName;
+  final String storeLogoUrl;
+
+  /// The customer's first name and place, for the store.
+  final String customerName;
+  final String customerArea;
+  final String customerGovernorate;
+
+  const StoreOrderItem({
+    required this.id,
+    required this.status,
+    required this.description,
+    this.location = '',
+    this.goodsPrice,
+    this.refuseReason = '',
+    this.orderId,
+    this.orderStatus,
+    this.createdAt,
+    this.storeId = '',
+    this.storeName = '',
+    this.storeLogoUrl = '',
+    this.customerName = '',
+    this.customerArea = '',
+    this.customerGovernorate = '',
+  });
+
+  /// Still with the store: waiting for its price, the customer's answer or
+  /// being prepared.
+  bool get isActive =>
+      status == StoreOrderStatus.pending ||
+      status == StoreOrderStatus.priced ||
+      status == StoreOrderStatus.preparing;
+
+  /// The customer may still cancel it (before agreeing to the price).
+  bool get canCancel =>
+      status == StoreOrderStatus.pending || status == StoreOrderStatus.priced;
+
+  factory StoreOrderItem.fromJson(Map<String, dynamic> json) {
+    final store = json['store'];
+    final customer = json['customer'];
+    String field(Object? map, String key) =>
+        map is Map ? map[key]?.toString() ?? '' : '';
+    return StoreOrderItem(
+      id: json['id']?.toString() ?? '',
+      status: _statusOf(json['status']),
+      description: json['description']?.toString() ?? '',
+      location: json['location']?.toString() ?? '',
+      goodsPrice: (json['goodsPrice'] as num?)?.toDouble(),
+      refuseReason: json['refuseReason']?.toString() ?? '',
+      orderId: json['orderId']?.toString(),
+      orderStatus: json['orderStatus']?.toString(),
+      createdAt: _dateOf(json['createdAt']),
+      storeId: field(store, 'id'),
+      storeName: field(store, 'name'),
+      storeLogoUrl: field(store, 'logoUrl'),
+      customerName: field(customer, 'name'),
+      customerArea: field(customer, 'area'),
+      customerGovernorate: field(customer, 'governorate'),
+    );
+  }
+}
+
+/// The store's orders on one tab, and how many are waiting on each step.
+class StoreOrderList {
+  final List<StoreOrderItem> orders;
+  final int pending;
+  final int priced;
+  final int preparing;
+
+  const StoreOrderList({
+    this.orders = const [],
+    this.pending = 0,
+    this.priced = 0,
+    this.preparing = 0,
+  });
+}
+
+/// The store's three tabs.
+enum StoreOrderTab { newOrders, preparing, past }
+
+/// "1" for 1.0, "25.50" for 25.5.
+String storeOrderPrice(double price) => price == price.roundToDouble()
+    ? price.toInt().toString()
+    : price.toStringAsFixed(2);
+
+/// Orders from stores: the customer's side (order, agree, cancel, follow)
+/// and the store's (its orders, price or refuse, ready).
+class StoreOrderService {
+  StoreOrderService({Dio? dio}) : _client = dio;
+
+  Dio? _client;
+
+  /// The server's limits (src/services/storeOrders.js).
+  static const maxDescriptionLength = 1000;
+  static const maxLocationLength = 500;
+  static const maxRefuseReasonLength = 200;
+  static const maxGoodsPrice = 10000;
+
+  Dio get _dio => _client ??= MobileApiClient.create(
+    baseUrl: ApiConfig.apiUrl,
+    connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 30),
+  );
+
+  Options _bearer(String token) =>
+      Options(headers: {'Authorization': 'Bearer $token'});
+
+  StoreOrderItem _one(Response res) {
+    final data = res.data;
+    final order = data is Map ? data['order'] : null;
+    if (order is! Map) throw const StoreRequestException('تعذر قراءة الطلب');
+    return StoreOrderItem.fromJson(Map<String, dynamic>.from(order));
+  }
+
+  List<StoreOrderItem> _many(Object? list) => list is List
+      ? list
+            .whereType<Map>()
+            .map((item) => StoreOrderItem.fromJson(Map<String, dynamic>.from(item)))
+            .toList()
+      : const [];
+
+  Future<T> _call<T>(Future<T> Function() request) async {
+    try {
+      return await request();
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      if (data is Map && data['error'] is String) {
+        throw StoreRequestException(
+          data['error'] as String,
+          code: data['code']?.toString(),
+        );
+      }
+      throw StoreRequestException(ErrorText.of(e));
+    }
+  }
+
+  // ---- The customer ----
+
+  /// Sends a new order to an open store. [requestId] is the same for the
+  /// same content, so a retry after a lost answer is not a second order.
+  Future<StoreOrderItem> place({
+    required String token,
+    required String storeId,
+    required String description,
+    required String phone,
+    required String location,
+    String? requestId,
+  }) => _call(() async {
+    final res = await _dio.post(
+      '/store-orders',
+      data: {
+        'storeId': storeId,
+        'description': description,
+        'phone': phone,
+        'location': location,
+        'requestId': ?requestId,
+      },
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
+
+  /// The customer's store orders: those still with the store first.
+  Future<List<StoreOrderItem>> mine(String token) => _call(() async {
+    final res = await _dio.get('/store-orders', options: _bearer(token));
+    final data = res.data;
+    return _many(data is Map ? data['orders'] : null);
+  });
+
+  Future<StoreOrderItem> one(String token, String id) => _call(() async {
+    final res = await _dio.get(
+      '/store-orders/${Uri.encodeComponent(id)}',
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
+
+  /// The customer agrees to the store's price: the store starts preparing.
+  Future<StoreOrderItem> agree(String token, String id) => _call(() async {
+    final res = await _dio.put(
+      '/store-orders/${Uri.encodeComponent(id)}/agree',
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
+
+  /// The customer cancels before agreeing to the price.
+  Future<StoreOrderItem> cancel(String token, String id) => _call(() async {
+    final res = await _dio.put(
+      '/store-orders/${Uri.encodeComponent(id)}/cancel',
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
+
+  // ---- The store ----
+
+  Future<StoreOrderList> storeOrders(String token, StoreOrderTab tab) =>
+      _call(() async {
+        final res = await _dio.get(
+          '/store-orders/store',
+          queryParameters: {
+            'tab': switch (tab) {
+              StoreOrderTab.newOrders => 'new',
+              StoreOrderTab.preparing => 'preparing',
+              StoreOrderTab.past => 'past',
+            },
+          },
+          options: _bearer(token),
+        );
+        final data = res.data is Map
+            ? Map<String, dynamic>.from(res.data as Map)
+            : const <String, dynamic>{};
+        final counts = data['counts'] is Map
+            ? Map<String, dynamic>.from(data['counts'] as Map)
+            : const <String, dynamic>{};
+        int count(String key) => (counts[key] as num?)?.toInt() ?? 0;
+        return StoreOrderList(
+          orders: _many(data['orders']),
+          pending: count('pending'),
+          priced: count('priced'),
+          preparing: count('preparing'),
+        );
+      });
+
+  /// The store accepts the order and writes the goods price.
+  Future<StoreOrderItem> price(String token, String id, double goodsPrice) =>
+      _call(() async {
+        final res = await _dio.put(
+          '/store-orders/store/${Uri.encodeComponent(id)}/price',
+          data: {'goodsPrice': goodsPrice},
+          options: _bearer(token),
+        );
+        return _one(res);
+      });
+
+  /// The store refuses a new order, with an optional reason for the customer.
+  Future<StoreOrderItem> refuse(String token, String id, {String reason = ''}) =>
+      _call(() async {
+        final res = await _dio.put(
+          '/store-orders/store/${Uri.encodeComponent(id)}/refuse',
+          data: {if (reason.trim().isNotEmpty) 'reason': reason.trim()},
+          options: _bearer(token),
+        );
+        return _one(res);
+      });
+
+  /// "جاهز للتسليم": the order goes to the drivers.
+  Future<StoreOrderItem> ready(String token, String id) => _call(() async {
+    final res = await _dio.put(
+      '/store-orders/store/${Uri.encodeComponent(id)}/ready',
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
+}

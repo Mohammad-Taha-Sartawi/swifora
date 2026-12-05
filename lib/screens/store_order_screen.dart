@@ -1,0 +1,549 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../bloc/offer/offer_bloc.dart';
+import '../services/date_format.dart';
+import '../services/localization_service.dart';
+import '../services/socket_service.dart';
+import '../services/store_order_service.dart';
+import '../services/store_service.dart';
+import '../services/theme_service.dart';
+import '../widgets/ui/app_confirm_dialog.dart';
+import '../widgets/ui/app_feedback.dart';
+import '../widgets/ui/app_state_views.dart';
+import '../widgets/ui/app_tone.dart';
+import 'order_offers_screen.dart';
+import 'shop_store_screen.dart';
+
+/// The words and tone of a store order's step, for the customer.
+({String title, String body, IconData icon, AppTone tone}) customerStoreOrderStep(
+  BuildContext context,
+  StoreOrderStatus status,
+) {
+  String t(String key) => AppLocalization.get(context, key);
+  return switch (status) {
+    StoreOrderStatus.pending => (
+      title: t('store_order_status_pending'),
+      body: t('store_order_status_pending_body'),
+      icon: Icons.hourglass_top_outlined,
+      tone: AppTone.info,
+    ),
+    StoreOrderStatus.priced => (
+      title: t('store_order_status_priced'),
+      body: t('store_order_status_priced_body'),
+      icon: Icons.sell_outlined,
+      tone: AppTone.warning,
+    ),
+    StoreOrderStatus.preparing => (
+      title: t('store_order_status_preparing'),
+      body: t('store_order_status_preparing_body'),
+      icon: Icons.soup_kitchen_outlined,
+      tone: AppTone.primary,
+    ),
+    StoreOrderStatus.ready => (
+      title: t('store_order_status_ready'),
+      body: t('store_order_status_ready_body'),
+      icon: Icons.check_circle_outline,
+      tone: AppTone.success,
+    ),
+    StoreOrderStatus.refused => (
+      title: t('store_order_status_refused'),
+      body: t('store_order_status_refused_body'),
+      icon: Icons.block_outlined,
+      tone: AppTone.danger,
+    ),
+    StoreOrderStatus.cancelled => (
+      title: t('store_order_status_cancelled'),
+      body: t('store_order_status_cancelled_body'),
+      icon: Icons.cancel_outlined,
+      tone: AppTone.neutral,
+    ),
+  };
+}
+
+/// The delivery order's status in words, once the store handed it over.
+String storeOrderDeliveryText(BuildContext context, String? status) {
+  const known = {
+    'pending',
+    'offered',
+    'accepted',
+    'fulfilling',
+    'completed',
+    'cancelled',
+    'expired',
+  };
+  return known.contains(status)
+      ? AppLocalization.get(context, 'store_order_delivery_$status')
+      : '';
+}
+
+/// A store order's step in words with its icon (not by color alone).
+class StoreOrderStepBadge extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final AppTone tone;
+
+  const StoreOrderStepBadge({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.tone,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final style = appToneStyle(context, tone);
+    return Container(
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xxs,
+      ),
+      decoration: BoxDecoration(
+        color: style.background,
+        border: Border.all(color: style.border),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: style.foreground),
+          const SizedBox(width: AppSpacing.xxs),
+          Flexible(
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: style.foreground,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One store order, for the customer: where it is, the store's price to
+/// agree to (or cancel before agreeing), and once ready the delivery
+/// offers. It follows the store's steps live.
+class StoreOrderScreen extends StatefulWidget {
+  final String token;
+  final String orderId;
+  final StoreOrderItem? initial;
+  final StoreOrderService? service;
+
+  const StoreOrderScreen({
+    super.key,
+    required this.token,
+    required this.orderId,
+    this.initial,
+    this.service,
+  });
+
+  @override
+  State<StoreOrderScreen> createState() => _StoreOrderScreenState();
+}
+
+class _StoreOrderScreenState extends State<StoreOrderScreen> {
+  late final StoreOrderService _service =
+      widget.service ?? StoreOrderService();
+  late StoreOrderItem? _order = widget.initial;
+  String? _error;
+  bool _busy = false;
+  StreamSubscription<void>? _changedSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _changedSub = SocketService.instance.onStoreOrdersChanged.listen(
+      (_) => _load(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _changedSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final order = await _service.one(widget.token, widget.orderId);
+      if (mounted) {
+        setState(() {
+          _order = order;
+          _error = null;
+        });
+      }
+    } on StoreRequestException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _act(
+    Future<StoreOrderItem> Function() action, {
+    required String title,
+    required String message,
+    bool destructive = false,
+  }) async {
+    if (_busy) return;
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: title,
+      message: message,
+      destructive: destructive,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final order = await action();
+      if (mounted) setState(() => _order = order);
+    } on StoreRequestException catch (e) {
+      if (mounted) AppFeedback.error(context, e.message);
+      // Changed meanwhile (the store refused, say): show what it is now.
+      if (e.code == 'STORE_ORDER_STATE_CHANGED') await _load();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _openOffers(String orderId) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BlocProvider(
+          create: (_) => OfferBloc(),
+          child: OrderOffersScreen(token: widget.token, orderId: orderId),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final order = _order;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(AppLocalization.get(context, 'store_order_title')),
+      ),
+      body: SafeArea(
+        child: order == null
+            ? (_error != null
+                  ? AppErrorState(message: _error!, onRetry: _load)
+                  : const AppLoadingState())
+            : RefreshIndicator(onRefresh: _load, child: _body(context, order)),
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context, StoreOrderItem order) {
+    final theme = Theme.of(context);
+    final step = customerStoreOrderStep(context, order.status);
+    final tone = appToneStyle(context, step.tone);
+    String t(String key) => AppLocalization.get(context, key);
+    final price = order.goodsPrice;
+    final delivery = storeOrderDeliveryText(context, order.orderStatus);
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: ShopStoreLogo(logoUrl: order.storeLogoUrl),
+          title: Text(
+            order.storeName,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          subtitle: order.createdAt == null
+              ? null
+              : Text(formatDisplayDateTime(order.createdAt!)),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Container(
+          key: const Key('storeOrderStep'),
+          padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+          decoration: BoxDecoration(
+            color: tone.background,
+            border: Border.all(color: tone.border),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(step.icon, color: tone.foreground),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      step.title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: tone.foreground,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(step.body),
+                    if (order.status == StoreOrderStatus.refused &&
+                        order.refuseReason.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        '${t('store_order_reason')}: ${order.refuseReason}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (price != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          Card(
+            child: ListTile(
+              key: const Key('storeOrderPrice'),
+              leading: const Icon(Icons.payments_outlined),
+              title: Text(t('store_order_goods_price')),
+              trailing: Text(
+                '${storeOrderPrice(price)} ₪',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+        ],
+        if (order.status == StoreOrderStatus.priced) ...[
+          const SizedBox(height: AppSpacing.md),
+          SizedBox(
+            height: 52,
+            child: ElevatedButton.icon(
+              key: const Key('storeOrderAgree'),
+              onPressed: _busy
+                  ? null
+                  : () => _act(
+                      () => _service.agree(widget.token, order.id),
+                      title: t('store_order_agree_title'),
+                      message: t('store_order_agree_body'),
+                    ),
+              icon: const Icon(Icons.check),
+              label: Text(t('store_order_agree')),
+            ),
+          ),
+        ],
+        if (order.status == StoreOrderStatus.ready &&
+            order.orderId != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          if (delivery.isNotEmpty)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.delivery_dining_outlined),
+                title: Text(t('store_order_delivery')),
+                subtitle: Text(delivery),
+              ),
+            ),
+          SizedBox(
+            height: 52,
+            child: ElevatedButton.icon(
+              key: const Key('storeOrderOffers'),
+              onPressed: () => _openOffers(order.orderId!),
+              icon: const Icon(Icons.local_offer_outlined),
+              label: Text(t('store_order_view_offers')),
+            ),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.md),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.shopping_basket_outlined),
+                title: Text(t('store_order_your_order')),
+                subtitle: Text(order.description),
+              ),
+              ListTile(
+                leading: const Icon(Icons.location_on_outlined),
+                title: Text(t('store_order_address')),
+                subtitle: Text(order.location.isEmpty ? '—' : order.location),
+              ),
+            ],
+          ),
+        ),
+        if (order.canCancel) ...[
+          const SizedBox(height: AppSpacing.md),
+          OutlinedButton.icon(
+            key: const Key('storeOrderCancel'),
+            onPressed: _busy
+                ? null
+                : () => _act(
+                    () => _service.cancel(widget.token, order.id),
+                    title: t('store_order_cancel_title'),
+                    message: t('store_order_cancel_body'),
+                    destructive: true,
+                  ),
+            icon: const Icon(Icons.close),
+            label: Text(t('store_order_cancel')),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The customer's orders from stores: those still with a store first.
+class CustomerStoreOrdersScreen extends StatefulWidget {
+  final String token;
+  final StoreOrderService? service;
+
+  const CustomerStoreOrdersScreen({
+    super.key,
+    required this.token,
+    this.service,
+  });
+
+  @override
+  State<CustomerStoreOrdersScreen> createState() =>
+      _CustomerStoreOrdersScreenState();
+}
+
+class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen> {
+  late final StoreOrderService _service =
+      widget.service ?? StoreOrderService();
+  List<StoreOrderItem>? _orders;
+  String? _error;
+  StreamSubscription<void>? _changedSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _changedSub = SocketService.instance.onStoreOrdersChanged.listen(
+      (_) => _load(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _changedSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final orders = await _service.mine(widget.token);
+      if (mounted) {
+        setState(() {
+          _orders = orders;
+          _error = null;
+        });
+      }
+    } on StoreRequestException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _open(StoreOrderItem order) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoreOrderScreen(
+          token: widget.token,
+          orderId: order.id,
+          initial: order,
+          service: _service,
+        ),
+      ),
+    );
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final orders = _orders;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(AppLocalization.get(context, 'customer_store_orders_title')),
+      ),
+      body: SafeArea(
+        child: orders == null
+            ? (_error != null
+                  ? AppErrorState(message: _error!, onRetry: _load)
+                  : const AppLoadingState())
+            : RefreshIndicator(
+                onRefresh: _load,
+                child: orders.isEmpty
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: [
+                          const SizedBox(height: AppSpacing.xxxl),
+                          AppEmptyState(
+                            title: AppLocalization.get(
+                              context,
+                              'customer_store_orders_empty',
+                            ),
+                            icon: Icons.storefront_outlined,
+                          ),
+                        ],
+                      )
+                    : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsetsDirectional.all(
+                          AppSpacing.lg,
+                        ),
+                        itemCount: orders.length,
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: AppSpacing.sm),
+                        itemBuilder: (context, index) {
+                          final order = orders[index];
+                          final step = customerStoreOrderStep(
+                            context,
+                            order.status,
+                          );
+                          return Card(
+                            child: ListTile(
+                              key: Key('customerStoreOrder-${order.id}'),
+                              leading: ShopStoreLogo(
+                                logoUrl: order.storeLogoUrl,
+                                radius: 22,
+                              ),
+                              title: Text(
+                                order.storeName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    order.description,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  StoreOrderStepBadge(
+                                    label: step.title,
+                                    icon: step.icon,
+                                    tone: step.tone,
+                                  ),
+                                ],
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => _open(order),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+      ),
+    );
+  }
+}

@@ -23,6 +23,7 @@ import 'package:swifora/services/auth_service.dart';
 import 'package:swifora/services/jwt_token.dart';
 import 'package:swifora/services/location_catalog.dart';
 import 'package:swifora/services/session_storage.dart';
+import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
 
@@ -403,6 +404,11 @@ void main() {
   });
 
   testWidgets("an approved store's home shows its details", (tester) async {
+    // The orders card (stage 3) sits above the details: a taller screen
+    // keeps them all built.
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final user = UserModel.fromJson({
       'id': 'u1',
       'fullName': 'محمد أحمد',
@@ -412,6 +418,8 @@ void main() {
     await tester.pumpWidget(
       _app(
         StoreHomeScreen(
+          live: false,
+          orderService: _NoStoreOrders(),
           user: user,
           token: _token('store'),
           service: _FakeStoreService(
@@ -447,6 +455,8 @@ void main() {
     await tester.pumpWidget(
       _app(
         StoreHomeScreen(
+          live: false,
+          orderService: _NoStoreOrders(),
           user: user,
           token: _token('store'),
           service: _FakeStoreService(),
@@ -503,4 +513,11 @@ class _JsonAdapter implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+/// No store orders yet (the store home's orders card).
+class _NoStoreOrders extends StoreOrderService {
+  @override
+  Future<StoreOrderList> storeOrders(String token, StoreOrderTab tab) async =>
+      const StoreOrderList();
 }

@@ -792,9 +792,298 @@ class AppLocalization {
       'ar': 'تعذّر فتح الخريطة.',
       'en': 'Couldn\'t open the map.',
     },
-    'shop_order_soon': {
-      'ar': 'الطلب من المتاجر سيتوفر قريباً.',
-      'en': 'Ordering from stores is coming soon.',
+    // Orders from stores (stage 3).
+    'store_approved_body': {
+      'ar': 'تصلك طلبات الزبائن وأنت مفتوح، مع صوت تنبيه.',
+      'en': 'Customer orders reach you while you are open, with an alert sound.',
+    },
+    'shop_order_button': {
+      'ar': 'اطلب من المتجر',
+      'en': 'Order from this store',
+    },
+    'shop_order_how': {
+      'ar': 'اكتب ما تريد، فيكتب المتجر ثمن البضاعة. بعد موافقتك يحضّر طلبك، ثم يُرسل للسائقين وتختار عرض التوصيل المناسب.',
+      'en': 'Write what you want and the store writes the goods price. Once you agree it prepares your order, then it goes to the drivers and you choose a delivery offer.',
+    },
+    'store_order_form_title': {
+      'ar': 'طلب من المتجر',
+      'en': 'Order from the store',
+    },
+    'store_order_what': {
+      'ar': 'ماذا تريد من المتجر؟',
+      'en': 'What would you like from the store?',
+    },
+    'store_order_what_hint': {
+      'ar': 'مثال: 2 شاورما وبيبسي',
+      'en': 'For example: 2 shawarma and a Pepsi',
+    },
+    'store_order_send': {
+      'ar': 'أرسل الطلب للمتجر',
+      'en': 'Send the order to the store',
+    },
+    'store_order_sent': {
+      'ar': 'أُرسل طلبك للمتجر.',
+      'en': 'Your order was sent to the store.',
+    },
+    'store_order_title': {
+      'ar': 'طلبك من المتجر',
+      'en': 'Your store order',
+    },
+    'store_order_your_order': {
+      'ar': 'طلبك',
+      'en': 'Your order',
+    },
+    'store_order_address': {
+      'ar': 'عنوان التوصيل',
+      'en': 'Delivery address',
+    },
+    'store_order_goods_price': {
+      'ar': 'ثمن البضاعة',
+      'en': 'Goods price',
+    },
+    'store_order_status_pending': {
+      'ar': 'بانتظار المتجر',
+      'en': 'Waiting for the store',
+    },
+    'store_order_status_pending_body': {
+      'ar': 'وصل طلبك للمتجر، وسيكتب ثمن البضاعة.',
+      'en': 'The store has your order and will write the goods price.',
+    },
+    'store_order_status_priced': {
+      'ar': 'المتجر حدّد السعر',
+      'en': 'The store set the price',
+    },
+    'store_order_status_priced_body': {
+      'ar': 'وافق على السعر ليبدأ المتجر بالتحضير. بعد الموافقة لا يمكن إلغاء الطلب.',
+      'en': 'Agree to the price and the store starts preparing. After agreeing the order can\'t be cancelled.',
+    },
+    'store_order_status_preparing': {
+      'ar': 'المتجر يحضّر طلبيتك',
+      'en': 'The store is preparing your order',
+    },
+    'store_order_status_preparing_body': {
+      'ar': 'عندما تجهز تُرسل للسائقين وتصلك عروض التوصيل.',
+      'en': 'When it\'s ready it goes to the drivers and their delivery offers reach you.',
+    },
+    'store_order_status_ready': {
+      'ar': 'طلبيتك جاهزة للتسليم',
+      'en': 'Your order is ready for pick-up',
+    },
+    'store_order_status_ready_body': {
+      'ar': 'أرسلناها للسائقين. اختر عرض التوصيل المناسب، وادفع للسائق ثمن البضاعة مع أجرة التوصيل.',
+      'en': 'We sent it to the drivers. Choose a delivery offer and pay the driver the goods price with the delivery price.',
+    },
+    'store_order_status_refused': {
+      'ar': 'اعتذر المتجر عن طلبك',
+      'en': 'The store declined your order',
+    },
+    'store_order_status_refused_body': {
+      'ar': 'يمكنك الطلب من متجر آخر.',
+      'en': 'You can order from another store.',
+    },
+    'store_order_status_cancelled': {
+      'ar': 'ألغيت هذا الطلب',
+      'en': 'You cancelled this order',
+    },
+    'store_order_status_cancelled_body': {
+      'ar': 'أُبلغ المتجر بالإلغاء.',
+      'en': 'The store was told.',
+    },
+    'store_order_reason': {
+      'ar': 'السبب',
+      'en': 'Reason',
+    },
+    'store_order_agree': {
+      'ar': 'موافق، ابدأ التحضير',
+      'en': 'Agree, start preparing',
+    },
+    'store_order_cancel': {
+      'ar': 'إلغاء الطلب',
+      'en': 'Cancel the order',
+    },
+    'store_order_cancel_title': {
+      'ar': 'إلغاء الطلب؟',
+      'en': 'Cancel the order?',
+    },
+    'store_order_cancel_body': {
+      'ar': 'سيُلغى طلبك ويُبلَّغ المتجر.',
+      'en': 'Your order is cancelled and the store is told.',
+    },
+    'store_order_agree_title': {
+      'ar': 'الموافقة على السعر؟',
+      'en': 'Agree to the price?',
+    },
+    'store_order_agree_body': {
+      'ar': 'يبدأ المتجر بالتحضير، ولا يمكن إلغاء الطلب بعدها.',
+      'en': 'The store starts preparing and the order can\'t be cancelled after that.',
+    },
+    'store_order_view_offers': {
+      'ar': 'عرض عروض التوصيل',
+      'en': 'See the delivery offers',
+    },
+    'store_order_delivery': {
+      'ar': 'التوصيل',
+      'en': 'Delivery',
+    },
+    'store_order_delivery_pending': {
+      'ar': 'بانتظار عروض السائقين',
+      'en': 'Waiting for drivers\' offers',
+    },
+    'store_order_delivery_offered': {
+      'ar': 'وصلت عروض من السائقين',
+      'en': 'Drivers sent offers',
+    },
+    'store_order_delivery_accepted': {
+      'ar': 'قبلت عرض سائق',
+      'en': 'You accepted a driver\'s offer',
+    },
+    'store_order_delivery_fulfilling': {
+      'ar': 'السائق في الطريق',
+      'en': 'The driver is on the way',
+    },
+    'store_order_delivery_completed': {
+      'ar': 'تم التوصيل',
+      'en': 'Delivered',
+    },
+    'store_order_delivery_cancelled': {
+      'ar': 'أُلغي التوصيل',
+      'en': 'Delivery cancelled',
+    },
+    'store_order_delivery_expired': {
+      'ar': 'انتهت مدة العروض',
+      'en': 'The offers period ended',
+    },
+    'customer_store_orders_title': {
+      'ar': 'طلباتي من المتاجر',
+      'en': 'My store orders',
+    },
+    'customer_store_orders_active': {
+      'ar': 'طلبات عند المتاجر: {n}',
+      'en': 'Orders with stores: {n}',
+    },
+    'customer_store_orders_empty': {
+      'ar': 'لا توجد طلبات من المتاجر بعد.',
+      'en': 'No store orders yet.',
+    },
+    'store_orders_title': {
+      'ar': 'طلبات المتجر',
+      'en': 'Store orders',
+    },
+    'store_orders_tab_new': {
+      'ar': 'جديدة',
+      'en': 'New',
+    },
+    'store_orders_tab_preparing': {
+      'ar': 'قيد التحضير',
+      'en': 'Preparing',
+    },
+    'store_orders_tab_past': {
+      'ar': 'السابقة',
+      'en': 'Past',
+    },
+    'store_orders_open': {
+      'ar': 'عرض الطلبات',
+      'en': 'Show the orders',
+    },
+    'store_orders_new_count': {
+      'ar': 'جديدة: {n}',
+      'en': 'New: {n}',
+    },
+    'store_orders_waiting_count': {
+      'ar': 'بانتظار الزبون: {n}',
+      'en': 'Waiting for the customer: {n}',
+    },
+    'store_orders_preparing_count': {
+      'ar': 'قيد التحضير: {n}',
+      'en': 'Preparing: {n}',
+    },
+    'store_orders_empty_new': {
+      'ar': 'لا توجد طلبات جديدة. تصلك الطلبات وأنت مفتوح، مع صوت تنبيه.',
+      'en': 'No new orders. Orders reach you while you are open, with an alert sound.',
+    },
+    'store_orders_empty_preparing': {
+      'ar': 'لا توجد طلبات قيد التحضير.',
+      'en': 'No orders being prepared.',
+    },
+    'store_orders_empty_past': {
+      'ar': 'لا توجد طلبات سابقة.',
+      'en': 'No past orders.',
+    },
+    'store_order_customer': {
+      'ar': 'الزبون',
+      'en': 'Customer',
+    },
+    'store_order_accept_price': {
+      'ar': 'قبول وكتابة السعر',
+      'en': 'Accept and write the price',
+    },
+    'store_order_refuse': {
+      'ar': 'رفض',
+      'en': 'Decline',
+    },
+    'store_order_price_title': {
+      'ar': 'ثمن البضاعة',
+      'en': 'Goods price',
+    },
+    'store_order_price_hint': {
+      'ar': 'بالشيكل',
+      'en': 'In shekels',
+    },
+    'store_order_price_note': {
+      'ar': 'يراه الزبون قبل أن يوافق، ويدفعه لك السائق عند الاستلام.',
+      'en': 'The customer sees it before agreeing; the driver pays it to you on pick-up.',
+    },
+    'store_order_price_invalid': {
+      'ar': 'اكتب سعراً أكبر من 0 وحتى 10000.',
+      'en': 'Write a price above 0 and up to 10000.',
+    },
+    'store_order_price_send': {
+      'ar': 'إرسال السعر للزبون',
+      'en': 'Send the price to the customer',
+    },
+    'store_order_waiting_customer': {
+      'ar': 'بانتظار موافقة الزبون على السعر',
+      'en': 'Waiting for the customer to agree to the price',
+    },
+    'store_order_refuse_title': {
+      'ar': 'رفض الطلب؟',
+      'en': 'Decline the order?',
+    },
+    'store_order_refuse_hint': {
+      'ar': 'السبب (اختياري، يراه الزبون)',
+      'en': 'Reason (optional, the customer sees it)',
+    },
+    'store_order_ready_button': {
+      'ar': 'جاهز للتسليم',
+      'en': 'Ready for pick-up',
+    },
+    'store_order_ready_title': {
+      'ar': 'الطلب جاهز للتسليم؟',
+      'en': 'Is the order ready for pick-up?',
+    },
+    'store_order_ready_body': {
+      'ar': 'يُرسل الطلب للسائقين، ويدفع لك السائق ثمن البضاعة عند الاستلام.',
+      'en': 'The order goes to the drivers; the driver pays you the goods price on pick-up.',
+    },
+    'store_order_ready_done': {
+      'ar': 'أُرسل الطلب للسائقين.',
+      'en': 'The order went to the drivers.',
+    },
+    'store_order_new_arrived': {
+      'ar': 'وصل طلب جديد',
+      'en': 'A new order arrived',
+    },
+    'store_order_past_ready': {
+      'ar': 'أُرسل للسائقين',
+      'en': 'Sent to the drivers',
+    },
+    'store_order_past_refused': {
+      'ar': 'رفضته',
+      'en': 'You declined it',
+    },
+    'store_order_past_cancelled': {
+      'ar': 'ألغاه الزبون',
+      'en': 'The customer cancelled it',
     },
     'shop_store_closed_note': {
       'ar': 'المتجر مغلق الآن ولا يستقبل طلبات.',
@@ -877,10 +1166,6 @@ class AppLocalization {
     'store_approved_title': {
       'ar': 'تمت الموافقة على متجرك',
       'en': 'Your store is approved',
-    },
-    'store_approved_body': {
-      'ar': 'استقبال طلبات الزبائن سيصل قريباً.',
-      'en': 'Receiving customer orders is coming soon.',
     },
 
     'service_types': {'ar': 'نوع الخدمة', 'en': 'Service Type'},
