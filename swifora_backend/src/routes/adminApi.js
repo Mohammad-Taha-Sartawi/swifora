@@ -4,6 +4,7 @@ const router = express.Router();
 const User = require('../models/User');
 const Admin = require('../models/Admin');
 const Order = require('../models/Order');
+const Store = require('../models/Store');
 const { overdueOrdersFilter } = require('../services/overdueOrders');
 const Report = require('../models/Report');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
@@ -153,6 +154,13 @@ router.get('/stats', async (req, res) => {
 
     const inactiveUsers = totalUsers - activeUsers;
 
+    // The approved stores, and how many have opened themselves for orders.
+    const canSeeStores = adminCan(req.adminUser, 'dashboard.view')
+      && adminCan(req.adminUser, 'stores.view');
+    const [totalStores, openStores] = canSeeStores
+      ? await Promise.all([Store.countDocuments(), Store.countDocuments({ open: true })])
+      : [0, 0];
+
     const orderTypeRows = await Order.aggregate([
       { $match: { createdAt: { $gte: startOfMonth } } },
       {
@@ -196,6 +204,9 @@ router.get('/stats', async (req, res) => {
         totalDrivers, activeDrivers, inactiveDrivers,
         totalUsers, activeUsers, inactiveUsers,
         orderTypeCounts,
+      } : {}),
+      ...(canSeeStores ? {
+        totalStores, openStores, closedStores: totalStores - openStores,
       } : {}),
       ...(can('dashboard.money') ? {
         totalCommission, pendingAmount, pendingDrivers,

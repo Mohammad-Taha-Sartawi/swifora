@@ -63,7 +63,8 @@ test('home page: attention cards follow the sidebar badges and open their page',
 
   // The figures keep their ids (filled by main.js).
   for (const id of ['totalDrivers', 'activeDrivers', 'inactiveDrivers', 'totalUsers', 'activeUsers', 'inactiveUsers',
-    'prodAccepted', 'passAccepted', 'cargoAccepted', 'totalCommission', 'monthCommission', 'topDriver', 'pendingDrivers']) {
+    'prodAccepted', 'passAccepted', 'cargoAccepted', 'totalCommission', 'monthCommission', 'topDriver', 'pendingDrivers',
+    'totalStores', 'openStores', 'closedStores']) {
     assert.match(html, new RegExp(`id="${id}"`), id);
   }
 

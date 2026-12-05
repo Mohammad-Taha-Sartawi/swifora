@@ -327,6 +327,12 @@ test('the whole flow: order, price, agree, ready; then an ordinary delivery orde
   assert.equal((await owner.get('/admin/stores/orders?status=nope')).status, 400);
   const stores = await owner.get('/admin/stores').expect(200);
   assert.deepEqual(stores.body.stores[0].orders, { total: 1, active: 0, ready: 1 });
+  // The home page's stores row: one store, open.
+  const stats = await owner.get('/admin/api/stats').expect(200);
+  assert.deepEqual(
+    [stats.body.totalStores, stats.body.openStores, stats.body.closedStores],
+    [1, 1, 0],
+  );
 });
 
 test('the store refuses a new order; the customer cancels before agreeing', async () => {

@@ -100,6 +100,11 @@
           <div class="stat-card green" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="users" data-admin-arg-2="active" data-admin-arg-3="المستخدمين النشطين"><span class="icon"><i class="fas fa-check-circle"></i></span><div class="number" id="activeUsers">0</div><div class="label">نشطون (مستخدمين)</div></div>
           <div class="stat-card red" data-admin-action="openListModal" data-admin-arg-count="3" data-admin-arg-1="users" data-admin-arg-2="inactive" data-admin-arg-3="المستخدمين غير النشطين"><span class="icon"><i class="fas fa-times-circle"></i></span><div class="number" id="inactiveUsers">0</div><div class="label">غير نشطين (مستخدمين)</div></div>
         </div>
+        <div class="stats-row" data-perm="stores.view">
+          <div class="stat-card blue" data-goto-page="stores"><span class="icon"><i class="fas fa-store"></i></span><div class="number" id="totalStores">0</div><div class="label">إجمالي المتاجر</div></div>
+          <div class="stat-card green" data-goto-page="stores"><span class="icon"><i class="fas fa-door-open"></i></span><div class="number" id="openStores">0</div><div class="label">مفتوحة الآن (متاجر)</div></div>
+          <div class="stat-card red" data-goto-page="stores"><span class="icon"><i class="fas fa-door-closed"></i></span><div class="number" id="closedStores">0</div><div class="label">مغلقة (متاجر)</div></div>
+        </div>
       </section>
 
       <section class="dash-section" aria-labelledby="dashOrdersTitle" data-perm="dashboard.view">

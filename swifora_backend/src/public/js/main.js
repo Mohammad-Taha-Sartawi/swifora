@@ -3344,6 +3344,11 @@ async function loadDashboardStats() {
     ['totalDrivers', 'activeDrivers', 'inactiveDrivers', 'totalUsers', 'activeUsers', 'inactiveUsers'].forEach((key) => {
       document.getElementById(key).textContent = Number(data[key]) || 0;
     });
+    // The stores' row (only for an account that may see the stores).
+    ['totalStores', 'openStores', 'closedStores'].forEach((key) => {
+      const element = document.getElementById(key);
+      if (element) element.textContent = Number(data[key]) || 0;
+    });
     const orderCounts = data.orderTypeCounts || {};
     const productOrders = orderCounts.product || {};
     const peopleOrders = orderCounts.people || {};
