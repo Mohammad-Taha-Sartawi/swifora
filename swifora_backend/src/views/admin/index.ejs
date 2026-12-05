@@ -161,6 +161,7 @@
               <button type="button" class="quick-link" data-goto-page="stores"><i class="fas fa-store" aria-hidden="true"></i><span>المتاجر</span></button>
               <button type="button" class="quick-link" data-goto-page="store-requests"><i class="fas fa-store-slash" aria-hidden="true"></i><span>طلبات التسجيل</span></button>
               <button type="button" class="quick-link" data-goto-page="store-sections"><i class="fas fa-layer-group" aria-hidden="true"></i><span>الأقسام</span></button>
+              <button type="button" class="quick-link" data-goto-page="store-orders"><i class="fas fa-basket-shopping" aria-hidden="true"></i><span>طلبات المتاجر</span></button>
             </div>
           </div>
           <div class="quick-group">
@@ -584,6 +585,25 @@
         </form>
       </div>
       <div id="storeSectionsList" class="commissions-table-container"><p>جاري تحميل الأقسام...</p></div>
+    </div>
+
+    <!-- طلبات المتاجر -->
+    <div id="page-store-orders" class="page-section">
+      <div class="top-header"><h1>طلبات المتاجر <small>ما طلبه الزبائن من المتاجر: السعر، والموافقة، والتحضير، ثم طلب التوصيل الذي يذهب للسائقين</small></h1></div>
+      <div class="feedback-toolbar">
+        <select id="storeOrderStatusFilter" aria-label="حالة طلب المتجر">
+          <option value="all">كل الحالات</option>
+          <option value="active">عند المتجر (لم تُسلّم بعد)</option>
+          <option value="pending">بانتظار سعر المتجر</option>
+          <option value="priced">بانتظار موافقة الزبون</option>
+          <option value="preparing">قيد التحضير</option>
+          <option value="ready">جاهزة وأُرسلت للسائقين</option>
+          <option value="refused">رفضها المتجر</option>
+          <option value="cancelled">ألغاها الزبون</option>
+        </select>
+      </div>
+      <p id="storeOrdersCounts" class="settings-message" role="status"></p>
+      <div id="storeOrdersList" class="commissions-table-container"><p>جاري تحميل طلبات المتاجر...</p></div>
     </div>
 
     <!-- المناطق -->

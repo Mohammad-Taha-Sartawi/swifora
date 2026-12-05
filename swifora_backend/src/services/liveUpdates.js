@@ -19,6 +19,7 @@ const COLLECTION_TOPICS = Object.freeze({
   pendingproviders: ['dashboard', 'pending-providers'],
   pendingstores: ['dashboard', 'store-requests', 'store-sections'],
   stores: ['stores', 'store-sections'],
+  storeorders: ['stores', 'store-orders'],
   storesections: ['store-sections'],
   appfeatures: ['stores'],
   reports: ['dashboard', 'driver-reports', 'user-reports'],

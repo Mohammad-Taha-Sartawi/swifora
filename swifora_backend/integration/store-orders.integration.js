@@ -1,0 +1,444 @@
+// The stores, stage 3 (docs/stores/requirements.md, "Flow of a store
+// order"): a customer orders from an open store; the store accepts it and
+// writes the goods price, or refuses it; the customer agrees, or cancels
+// before agreeing; the store presses "جاهز للتسليم" and only then a
+// delivery order is made and sent to the drivers as any other order. The
+// real app routes and the dashboard's store orders page, on a real MongoDB
+// (in-memory replica set: "ready" is one transaction).
+const { after, before, beforeEach, test } = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+
+process.env.NODE_ENV = 'test';
+process.env.EMAIL_DOMAIN_CHECK = 'off';
+process.env.JWT_SECRET = 'swifora-integration-jwt-secret-2026-12-store-orders';
+process.env.SESSION_SECRET = 'swifora-integration-session-secret-2026-12-store-orders';
+
+const bcrypt = require('bcryptjs');
+const express = require('express');
+const cookieParser = require('cookie-parser');
+const session = require('express-session');
+const mongoose = require('mongoose');
+const request = require('supertest');
+const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
+
+const Admin = require('../src/models/Admin');
+const User = require('../src/models/User');
+const Store = require('../src/models/Store');
+const StoreSection = require('../src/models/StoreSection');
+const StoreOrder = require('../src/models/StoreOrder');
+const Order = require('../src/models/Order');
+const Notification = require('../src/models/Notification');
+const AccountActivity = require('../src/models/AccountActivity');
+const AppFeature = require('../src/models/AppFeature');
+const emptyBody = require('../src/middleware/emptyBody');
+const requireAdminSession = require('../src/middleware/requireAdminSession');
+const requireAdminPermission = require('../src/middleware/requireAdminPermission');
+const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
+const { adminCsrfProtection } = require('../src/security/adminCsrf');
+const { ensureAdminOwner } = require('../src/services/adminOwner');
+const { setStoresEnabled } = require('../src/services/storeFeature');
+const { setRefreshWaitMs } = require('../src/services/crossGovernorate');
+
+const OWNER_EMAIL = 'owner@example.test';
+const OWNER_PASSWORD = 'Cedar!River2026#Owner';
+const PASSWORD = 'Olive!Branch2026#Store';
+const RAMALLAH = 'رام الله والبيرة';
+
+let replSet;
+let app;
+// The live events the routes sent: [room, event, payload].
+const emitted = [];
+
+function fakeIo() {
+  const room = (name) => {
+    const target = {
+      except: () => target,
+      emit: (event, payload) => emitted.push([name, event, payload]),
+    };
+    return target;
+  };
+  return { to: room, in: room };
+}
+
+before(async () => {
+  replSet = await MongoMemoryReplSet.create({
+    replSet: { count: 1, storageEngine: 'wiredTiger' },
+    binary: { version: '8.2.6', downloadDir: path.join(os.tmpdir(), 'swifora-mongodb-binaries') },
+  });
+  await mongoose.connect(replSet.getUri('swifora_store_orders'));
+  await Promise.all([
+    Admin.createIndexes(),
+    User.createIndexes(),
+    Store.createIndexes(),
+    StoreSection.createIndexes(),
+    StoreOrder.createIndexes(),
+    Order.createIndexes(),
+    Notification.createIndexes(),
+    AccountActivity.createIndexes(),
+    AppFeature.createIndexes(),
+  ]);
+  // An order from another governorate is sent at once, not after 15 s.
+  setRefreshWaitMs(0);
+
+  app = express();
+  app.set('trust proxy', 'loopback');
+  app.set('io', fakeIo());
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'src', 'views', 'admin'));
+  app.locals.assetVersion = 'test';
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
+  app.use(emptyBody);
+  app.use(cookieParser());
+  app.use('/api/auth', require('../src/routes/auth'));
+  app.use('/api/store-orders', require('../src/routes/storeOrders'));
+  app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));
+  app.use('/admin', require('../src/routes/adminAuth'));
+  const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
+  app.use('/admin/stores', ...gate, require('../src/routes/adminStores'));
+  app.get('/admin', ...gate, (req, res) => {
+    res.render('index', {
+      page: 'dashboard',
+      adminTimeFormat: '12h',
+      adminAccount: {
+        fullName: req.adminUser.fullName,
+        isOwner: req.adminUser.isOwner === true,
+        permissions: req.adminUser.permissions,
+        mustChangePassword: req.adminUser.mustChangePassword === true,
+      },
+    });
+  });
+});
+
+after(async () => {
+  setRefreshWaitMs(15000);
+  if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+  if (replSet) await replSet.stop();
+});
+
+beforeEach(async () => {
+  emitted.length = 0;
+  await Promise.all([
+    Admin, User, Store, StoreSection, StoreOrder, Order, Notification, AccountActivity, AppFeature,
+  ].map((model) => model.collection.deleteMany({})));
+  await setStoresEnabled(true);
+});
+
+// ------------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------------
+let addressCount = 0;
+const from = () => {
+  addressCount += 1;
+  return `10.8.${Math.floor(addressCount / 250)}.${(addressCount % 250) + 1}`;
+};
+
+let accountCount = 0;
+async function account(role, { status = 'active', governorate = RAMALLAH, area = 'Al-Bireh', fullName } = {}) {
+  accountCount += 1;
+  return User.create({
+    fullName: fullName || `حساب ${accountCount}`,
+    email: `${role}${accountCount}@orders.example.test`,
+    password: await bcrypt.hash(PASSWORD, 4),
+    role,
+    status,
+    governorate,
+    area,
+    publicId: String(80000 + accountCount),
+  });
+}
+
+async function signIn(user) {
+  const res = await request(app).post('/api/auth/login').set('X-Forwarded-For', from())
+    .send({ email: user.email, password: PASSWORD, role: user.role });
+  assert.equal(res.status, 200, res.text);
+  return res.body.token;
+}
+
+/** An approved store, open unless said otherwise, and its signed-in token. */
+async function openStore({ name = 'مطعم الزيتون', governorate = RAMALLAH, area = 'Al-Bireh', open = true, ownerStatus = 'active' } = {}) {
+  const section = await StoreSection.findOneAndUpdate(
+    { name: 'مطاعم' },
+    { $setOnInsert: { name: 'مطاعم' } },
+    { upsert: true, new: true },
+  );
+  const user = await account('store', { status: 'active' });
+  const store = await Store.create({
+    userId: user._id,
+    name,
+    sectionId: section._id,
+    phone: '0599123456',
+    governorate,
+    area,
+    location: { lat: 31.9038, lng: 35.2034 },
+    open,
+  });
+  const token = await signIn(user);
+  if (ownerStatus !== 'active') await User.updateOne({ _id: user._id }, { $set: { status: ownerStatus } });
+  return { store, user, token };
+}
+
+async function customer(options) {
+  const user = await account('customer', options);
+  return { user, token: await signIn(user) };
+}
+
+const api = (token) => ({
+  get: (url) => request(app).get(`/api/store-orders${url}`).set('Authorization', `Bearer ${token}`),
+  post: (url, body) => request(app).post(`/api/store-orders${url}`).set('Authorization', `Bearer ${token}`).set('X-Forwarded-For', from()).send(body),
+  put: (url, body = {}) => request(app).put(`/api/store-orders${url}`).set('Authorization', `Bearer ${token}`).send(body),
+});
+
+const ORDER = Object.freeze({
+  description: '2 شاورما وبيبسي',
+  phone: '0599111222',
+  location: 'البيرة، شارع القدس، بناية 4',
+});
+
+async function placeOrder(customerToken, store, fields = {}) {
+  const res = await api(customerToken).post('', { storeId: String(store._id), ...ORDER, ...fields });
+  assert.equal(res.status, 201, res.text);
+  return res.body.order;
+}
+
+async function ownerBrowser() {
+  await Admin.create({ fullName: 'صاحب المنصة', email: OWNER_EMAIL, password: await bcrypt.hash(OWNER_PASSWORD, 4) });
+  assert.equal(await ensureAdminOwner({ env: {} }), OWNER_EMAIL);
+  const agent = request.agent(app);
+  const login = await agent.get('/admin/login').expect(200);
+  const csrf = login.text.match(/name="_csrf" value="([^"]+)"/)[1];
+  const signedIn = await agent.post('/admin/login').type('form').send({ identifier: OWNER_EMAIL, password: OWNER_PASSWORD, _csrf: csrf });
+  assert.equal(signedIn.status, 302, signedIn.text);
+  const page = await agent.get('/admin').expect(200);
+  const token = page.text.match(/<meta name="csrf-token" content="([^"]+)">/)[1];
+  return { html: page.text, get: (url) => agent.get(url).set('Accept', 'application/json').set('x-csrf-token', token) };
+}
+
+const notificationsOf = async (user) => (await Notification.find({ userId: user._id }).sort({ createdAt: 1 }).lean())
+  .map((notification) => notification.type);
+
+/** The notifications are written after the answer: wait for [count]. */
+async function waitForNotifications(user, count) {
+  for (let i = 0; i < 50; i += 1) {
+    if (await Notification.countDocuments({ userId: user._id }) >= count) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+// ------------------------------------------------------------------
+// Tests
+// ------------------------------------------------------------------
+test('the whole flow: order, price, agree, ready; then an ordinary delivery order goes to the drivers', async () => {
+  const { store, user: storeUser, token: storeToken } = await openStore();
+  const { user: buyer, token: buyerToken } = await customer({ fullName: 'سامي أحمد' });
+
+  // 1. The order goes to the store first.
+  const placed = await placeOrder(buyerToken, store);
+  assert.equal(placed.status, 'pending');
+  assert.equal(placed.store.name, 'مطعم الزيتون');
+  assert.equal(placed.goodsPrice, null);
+  assert.equal(await Order.countDocuments(), 0, 'nothing reaches the drivers yet');
+  assert.ok(emitted.some(([room, event]) => room === `user:${storeUser._id}` && event === 'store_order_new'));
+  await waitForNotifications(storeUser, 1);
+  assert.deepEqual(await notificationsOf(storeUser), ['store_new_order']);
+
+  const incoming = await api(storeToken).get('/store?tab=new').expect(200);
+  assert.equal(incoming.body.orders.length, 1);
+  assert.deepEqual(incoming.body.counts, { pending: 1, priced: 0, preparing: 0 });
+  // The store sees the customer's first name and place, not their phone.
+  assert.deepEqual(incoming.body.orders[0].customer, { name: 'سامي', area: 'Al-Bireh', governorate: RAMALLAH });
+  assert.equal(JSON.stringify(incoming.body).includes(ORDER.phone), false);
+
+  // The customer cannot agree before there is a price.
+  assert.equal((await api(buyerToken).put(`/${placed.id}/agree`)).status, 409);
+
+  // 2. The store accepts it and writes the goods price.
+  const priced = await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: '25.5' }).expect(200);
+  assert.equal(priced.body.order.status, 'priced');
+  assert.equal(priced.body.order.goodsPrice, 25.5);
+  await waitForNotifications(buyer, 1);
+  assert.deepEqual(await notificationsOf(buyer), ['store_order_priced']);
+  assert.equal((await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: 30 })).status, 409, 'priced once');
+
+  // 3. The customer agrees: no cancelling from here on.
+  const agreed = await api(buyerToken).put(`/${placed.id}/agree`).expect(200);
+  assert.equal(agreed.body.order.status, 'preparing');
+  assert.equal((await api(buyerToken).put(`/${placed.id}/cancel`)).status, 409);
+  const preparing = await api(storeToken).get('/store?tab=preparing').expect(200);
+  assert.deepEqual(preparing.body.orders.map((order) => order.id), [placed.id]);
+
+  // 4. "جاهز للتسليم": the delivery order is made.
+  const ready = await api(storeToken).put(`/store/${placed.id}/ready`).expect(200);
+  assert.equal(ready.body.order.status, 'ready');
+  const order = await Order.findOne().lean();
+  assert.equal(String(order._id), ready.body.order.orderId);
+  assert.equal(order.type, 'product');
+  assert.equal(order.status, 'pending');
+  assert.equal(String(order.customerId), String(buyer._id));
+  assert.equal(String(order.storeOrderId), placed.id);
+  assert.equal(order.storeName, 'مطعم الزيتون');
+  assert.equal(order.goodsPrice, 25.5);
+  assert.equal(order.phone, ORDER.phone);
+  assert.equal(order.location, ORDER.location);
+  assert.equal(order.area, 'Al-Bireh');
+  assert.equal(order.crossGovernorate, false);
+  assert.match(order.description, /مطعم الزيتون/);
+  assert.match(order.description, /2 شاورما وبيبسي/);
+  assert.match(order.description, /25\.50 ₪/);
+  assert.match(order.description, /maps\/search\/\?api=1&query=31\.9038,35\.2034/);
+  // The drivers of the customer's area are told, as for any order.
+  for (let i = 0; i < 50 && !emitted.some(([, event]) => event === 'new_order'); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.ok(emitted.some(([room, event]) => room === 'area:Al-Bireh' && event === 'new_order'));
+  assert.equal(await AccountActivity.countDocuments({ type: 'order_created', orderId: order._id }), 1);
+
+  await waitForNotifications(buyer, 2);
+  const readyNotice = await Notification.findOne({ userId: buyer._id, type: 'store_order_ready' }).lean();
+  assert.equal(readyNotice.title, 'طلبيتك جاهزة للتسليم');
+  assert.equal(String(readyNotice.orderId), String(order._id), 'opens the offers of the delivery order');
+  await waitForNotifications(storeUser, 2);
+  assert.deepEqual(await notificationsOf(storeUser), ['store_new_order', 'store_order_agreed']);
+
+  // The customer's list shows it with the delivery order's status.
+  const mine = await api(buyerToken).get('').expect(200);
+  assert.equal(mine.body.orders[0].status, 'ready');
+  assert.equal(mine.body.orders[0].orderStatus, 'pending');
+  const past = await api(storeToken).get('/store?tab=past').expect(200);
+  assert.deepEqual(past.body.orders.map((row) => row.status), ['ready']);
+
+  // A second tap makes nothing more.
+  assert.equal((await api(storeToken).put(`/store/${placed.id}/ready`)).status, 409);
+  assert.equal(await Order.countDocuments(), 1);
+
+  // The dashboard: the store orders page and the store's counts.
+  const owner = await ownerBrowser();
+  assert.match(owner.html, /id="page-store-orders"/);
+  const listed = await owner.get('/admin/stores/orders').expect(200);
+  assert.equal(listed.body.total, 1);
+  assert.equal(listed.body.orders[0].storeName, 'مطعم الزيتون');
+  assert.equal(listed.body.orders[0].customerName, 'سامي أحمد');
+  assert.equal(listed.body.orders[0].goodsPrice, 25.5);
+  assert.equal(listed.body.orders[0].orderStatus, 'pending');
+  assert.deepEqual(listed.body.counts, { ready: 1 });
+  assert.equal((await owner.get('/admin/stores/orders?status=active').expect(200)).body.total, 0);
+  assert.equal((await owner.get('/admin/stores/orders?status=nope')).status, 400);
+  const stores = await owner.get('/admin/stores').expect(200);
+  assert.deepEqual(stores.body.stores[0].orders, { total: 1, active: 0, ready: 1 });
+});
+
+test('the store refuses a new order; the customer cancels before agreeing', async () => {
+  const { store, user: storeUser, token: storeToken } = await openStore();
+  const { user: buyer, token: buyerToken } = await customer();
+
+  const first = await placeOrder(buyerToken, store);
+  const refused = await api(storeToken).put(`/store/${first.id}/refuse`, { reason: 'نفدت الكمية' }).expect(200);
+  assert.equal(refused.body.order.status, 'refused');
+  assert.equal(refused.body.order.refuseReason, 'نفدت الكمية');
+  assert.equal((await api(storeToken).put(`/store/${first.id}/price`, { goodsPrice: 10 })).status, 409);
+  await waitForNotifications(buyer, 1);
+  const notice = await Notification.findOne({ userId: buyer._id }).lean();
+  assert.equal(notice.type, 'store_order_refused');
+  assert.equal(notice.body, 'نفدت الكمية');
+
+  const second = await placeOrder(buyerToken, store, { description: 'ربطة خبز' });
+  await api(storeToken).put(`/store/${second.id}/price`, { goodsPrice: 5 }).expect(200);
+  const cancelled = await api(buyerToken).put(`/${second.id}/cancel`).expect(200);
+  assert.equal(cancelled.body.order.status, 'cancelled');
+  assert.equal((await api(storeToken).put(`/store/${second.id}/ready`)).status, 409);
+  await waitForNotifications(storeUser, 3);
+  assert.deepEqual(await notificationsOf(storeUser), ['store_new_order', 'store_new_order', 'store_order_cancelled']);
+
+  // Cancelling a pending order works too; nothing reached the drivers.
+  const third = await placeOrder(buyerToken, store, { description: 'كيلو لبنة' });
+  await api(buyerToken).put(`/${third.id}/cancel`).expect(200);
+  assert.equal(await Order.countDocuments(), 0);
+  const past = await api(storeToken).get('/store?tab=past').expect(200);
+  assert.deepEqual(past.body.orders.map((row) => row.status).sort(), ['cancelled', 'cancelled', 'refused']);
+  assert.equal((await api(storeToken).get('/store?tab=everything')).status, 400);
+});
+
+test('ordering checks the store, the feature and every field; a retry is the same order', async () => {
+  const { store } = await openStore();
+  const { store: closed } = await openStore({ name: 'مطعم مغلق', open: false });
+  const { store: blocked } = await openStore({ name: 'مطعم موقوف', ownerStatus: 'blocked' });
+  const { token: buyerToken } = await customer();
+  const post = (body) => api(buyerToken).post('', { storeId: String(store._id), ...ORDER, ...body });
+
+  assert.equal((await post({ storeId: String(closed._id) })).body.code, 'STORE_CLOSED');
+  assert.equal((await post({ storeId: String(blocked._id) })).status, 404);
+  assert.equal((await post({ storeId: new mongoose.Types.ObjectId().toString() })).status, 404);
+  assert.equal((await post({ storeId: 'nope' })).status, 400);
+  assert.equal((await post({ description: '  ' })).body.code, 'DESCRIPTION_REQUIRED');
+  assert.equal((await post({ description: 'x'.repeat(1001) })).body.code, 'DESCRIPTION_TOO_LONG');
+  assert.equal((await post({ phone: '123' })).body.code, 'INVALID_PHONE');
+  assert.equal((await post({ location: '' })).body.code, 'LOCATION_REQUIRED');
+  assert.equal(await StoreOrder.countDocuments(), 0);
+
+  const once = await post({ requestId: 'retry-1234-abcd' });
+  assert.equal(once.status, 201, once.text);
+  const again = await post({ requestId: 'retry-1234-abcd' });
+  assert.equal(again.status, 200);
+  assert.equal(again.body.order.id, once.body.order.id);
+  assert.equal(await StoreOrder.countDocuments(), 1);
+
+  await setStoresEnabled(false);
+  assert.equal((await post({})).body.code, 'STORES_DISABLED');
+});
+
+test('each side reaches only its own orders and only its own steps', async () => {
+  const { store, token: storeToken } = await openStore();
+  const { token: otherStoreToken } = await openStore({ name: 'مطعم آخر' });
+  const { token: buyerToken } = await customer();
+  const { token: otherBuyerToken } = await customer();
+  const placed = await placeOrder(buyerToken, store);
+
+  assert.equal((await api(otherStoreToken).put(`/store/${placed.id}/price`, { goodsPrice: 10 })).status, 404);
+  assert.equal((await api(otherStoreToken).get('/store?tab=new').expect(200)).body.orders.length, 0);
+  assert.equal((await api(otherBuyerToken).get(`/${placed.id}`)).status, 404);
+  assert.equal((await api(otherBuyerToken).put(`/${placed.id}/cancel`)).status, 404);
+  assert.equal((await api(storeToken).post('', { storeId: String(store._id), ...ORDER })).status, 403);
+  assert.equal((await api(buyerToken).put(`/store/${placed.id}/price`, { goodsPrice: 10 })).status, 403);
+  assert.equal((await api(buyerToken).get(`/${placed.id}`).expect(200)).body.order.id, placed.id);
+
+  for (const goodsPrice of [0, -3, 'abc', 20000, null]) {
+    const res = await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice });
+    assert.equal(res.body.code, 'INVALID_GOODS_PRICE', `${goodsPrice}: ${res.text}`);
+  }
+  assert.equal((await api(storeToken).put(`/store/${placed.id}/refuse`, { reason: 'x'.repeat(201) })).body.code, 'INVALID_REASON');
+});
+
+test('a store in another governorate: the delivery order goes out as an order from that governorate', async () => {
+  const { store, token: storeToken } = await openStore({ name: 'كنافة نابلس', governorate: 'نابلس', area: 'Nablus' });
+  const { user: buyer, token: buyerToken } = await customer();
+  const placed = await placeOrder(buyerToken, store);
+  await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: 40 }).expect(200);
+  await api(buyerToken).put(`/${placed.id}/agree`).expect(200);
+  await api(storeToken).put(`/store/${placed.id}/ready`).expect(200);
+
+  const order = await Order.findOne().lean();
+  assert.equal(order.crossGovernorate, true);
+  assert.equal(order.governorate, 'نابلس');
+  assert.equal(order.area, 'نابلس');
+  assert.equal(order.customerGovernorate, RAMALLAH);
+  assert.equal(String(order.customerId), String(buyer._id));
+  assert.match(order.description, /40 ₪/);
+});
+
+test('two "ready" taps at once make one delivery order', async () => {
+  const { store, token: storeToken } = await openStore();
+  const { token: buyerToken } = await customer();
+  const placed = await placeOrder(buyerToken, store);
+  await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: 12 }).expect(200);
+  await api(buyerToken).put(`/${placed.id}/agree`).expect(200);
+
+  const answers = await Promise.all([
+    api(storeToken).put(`/store/${placed.id}/ready`),
+    api(storeToken).put(`/store/${placed.id}/ready`),
+  ]);
+  assert.deepEqual(answers.map((res) => res.status).sort(), [200, 409]);
+  assert.equal(await Order.countDocuments(), 1);
+  assert.equal((await StoreOrder.findById(placed.id).lean()).status, 'ready');
+});

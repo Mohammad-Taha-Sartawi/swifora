@@ -1,0 +1,357 @@
+// Orders from stores, for the app (docs/stores/requirements.md, "Flow of a
+// store order"). The customer's side: order from an open store, see the
+// store's price, agree or cancel, follow it. The store's side (under
+// /store): its orders, accept with a price or refuse, "جاهز للتسليم".
+// The steps themselves are in services/storeOrders.js.
+const express = require('express');
+const mongoose = require('mongoose');
+const auth = require('../middleware/auth');
+const requireRole = require('../middleware/requireRole');
+const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
+const Store = require('../models/Store');
+const StoreOrder = require('../models/StoreOrder');
+const User = require('../models/User');
+const Order = require('../models/Order');
+const { storesEnabled } = require('../services/storeFeature');
+const { orderCreateLimiter, orderCreateIpLimiter } = require('../security/actionRateLimit');
+const { boundedTrimmedString, optionalBoundedTrimmedString } = require('../security/requestInput');
+const { INVALID_PHONE_MESSAGE, isValidPhoneNumber, normalizePhoneNumber } = require('../services/phoneNumbers');
+const { canonicalGovernorate, isValidAreaForGovernorate } = require('../services/registrationLocation');
+const { sendInternalServerError } = require('../security/errorResponse');
+const storeOrders = require('../services/storeOrders');
+
+const router = express.Router();
+rejectInvalidObjectIdParams(router, ['id']);
+router.use(auth);
+
+const DISABLED = { error: 'خدمة المتاجر غير متاحة حالياً.', code: 'STORES_DISABLED' };
+const NOT_FOUND = { error: 'الطلب غير موجود.', code: 'STORE_ORDER_NOT_FOUND' };
+// The answer when a step no longer applies: the other side (or a second
+// tap) changed the order first. The app reloads it.
+const MOVED_ON = { error: 'تغيّرت حالة الطلب، حدّث الصفحة.', code: 'STORE_ORDER_STATE_CHANGED' };
+const RECENT_LIMIT = 30;
+
+function clientRequestIdOf(value) {
+  return typeof value === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(value) ? value : null;
+}
+
+/** A store order as the app shows it, to the customer or to the store. */
+function storeOrderView(storeOrder, { store = null, customer = null, order = null } = {}) {
+  return {
+    id: String(storeOrder._id),
+    status: storeOrder.status,
+    description: storeOrder.description,
+    location: storeOrder.location,
+    goodsPrice: storeOrder.goodsPrice ?? null,
+    refuseReason: storeOrder.refuseReason || '',
+    orderId: storeOrder.orderId ? String(storeOrder.orderId) : null,
+    // The delivery order's status once the store pressed ready.
+    orderStatus: order?.status || null,
+    createdAt: storeOrder.createdAt,
+    pricedAt: storeOrder.pricedAt,
+    agreedAt: storeOrder.agreedAt,
+    readyAt: storeOrder.readyAt,
+    refusedAt: storeOrder.refusedAt,
+    cancelledAt: storeOrder.cancelledAt,
+    ...(store ? {
+      store: {
+        id: String(store._id),
+        name: store.name,
+        logoUrl: store.logoUrl || '',
+        governorate: store.governorate,
+        area: store.area,
+      },
+    } : {}),
+    // The store sees the customer's first name and the delivery place to
+    // prepare the order; the phone goes to the driver, not to the store.
+    ...(customer ? {
+      customer: {
+        name: String(customer.fullName || '').trim().split(/\s+/)[0] || '',
+        area: customer.area || '',
+        governorate: customer.governorate || '',
+      },
+    } : {}),
+  };
+}
+
+async function withStores(rows) {
+  const stores = await Store.find({ _id: { $in: [...new Set(rows.map((row) => String(row.storeId)))] } })
+    .select('name logoUrl governorate area').lean();
+  const storeMap = new Map(stores.map((store) => [String(store._id), store]));
+  const orderIds = rows.map((row) => row.orderId).filter(Boolean);
+  const orders = orderIds.length
+    ? await Order.find({ _id: { $in: orderIds } }).select('status').lean()
+    : [];
+  const orderMap = new Map(orders.map((order) => [String(order._id), order]));
+  return rows.map((row) => storeOrderView(row, {
+    store: storeMap.get(String(row.storeId)) || { _id: row.storeId, name: '' },
+    order: row.orderId ? orderMap.get(String(row.orderId)) : null,
+  }));
+}
+
+async function withCustomers(rows) {
+  const customers = await User.find({ _id: { $in: [...new Set(rows.map((row) => String(row.customerId)))] } })
+    .select('fullName area governorate').lean();
+  const customerMap = new Map(customers.map((customer) => [String(customer._id), customer]));
+  return rows.map((row) => storeOrderView(row, {
+    customer: customerMap.get(String(row.customerId)) || {},
+  }));
+}
+
+// ------------------------------------------------------------------
+// The store's side
+// ------------------------------------------------------------------
+
+// The store's orders. ?tab=new (waiting for its price, or for the
+// customer to agree), preparing, or past (ready, refused, cancelled: the
+// latest 30).
+router.get('/store', requireRole('store'), async (req, res) => {
+  try {
+    const tab = typeof req.query.tab === 'string' ? req.query.tab : 'new';
+    const statuses = {
+      new: ['pending', 'priced'],
+      preparing: ['preparing'],
+      past: ['ready', 'refused', 'cancelled'],
+    }[tab];
+    if (!statuses) return res.status(400).json({ error: 'قيمة غير صحيحة', code: 'INVALID_TAB' });
+    const query = StoreOrder.find({ storeUserId: req.userId, status: { $in: statuses } })
+      .sort({ createdAt: tab === 'past' ? -1 : 1 });
+    if (tab === 'past') query.limit(RECENT_LIMIT);
+    const rows = await query.lean();
+    const counts = await StoreOrder.aggregate([
+      { $match: { storeUserId: new mongoose.Types.ObjectId(req.userId), status: { $in: ['pending', 'priced', 'preparing'] } } },
+      { $group: { _id: '$status', n: { $sum: 1 } } },
+    ]);
+    const count = (status) => counts.find((row) => row._id === status)?.n || 0;
+    return res.json({
+      orders: await withCustomers(rows),
+      counts: { pending: count('pending'), priced: count('priced'), preparing: count('preparing') },
+    });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+router.put('/store/:id/price', requireRole('store'), async (req, res) => {
+  try {
+    const goodsPrice = storeOrders.goodsPriceOf(req.body?.goodsPrice);
+    if (goodsPrice === null) {
+      return res.status(400).json({
+        error: `اكتب ثمن البضاعة بالشيكل (أكبر من 0 وحتى ${storeOrders.MAX_GOODS_PRICE}).`,
+        code: 'INVALID_GOODS_PRICE',
+      });
+    }
+    const updated = await storeOrders.priceStoreOrder({
+      io: req.app.get('io'),
+      storeUserId: req.userId,
+      storeOrderId: req.params.id,
+      goodsPrice,
+    });
+    if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
+    return res.json({ order: (await withCustomers([updated]))[0] });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+router.put('/store/:id/refuse', requireRole('store'), async (req, res) => {
+  try {
+    const reason = optionalBoundedTrimmedString(req.body?.reason, storeOrders.MAX_REFUSE_REASON);
+    if (reason === null) {
+      return res.status(400).json({
+        error: `السبب ${storeOrders.MAX_REFUSE_REASON} حرفاً على الأكثر.`,
+        code: 'INVALID_REASON',
+      });
+    }
+    const updated = await storeOrders.refuseStoreOrder({
+      io: req.app.get('io'),
+      storeUserId: req.userId,
+      storeOrderId: req.params.id,
+      reason: reason || '',
+    });
+    if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
+    return res.json({ order: (await withCustomers([updated]))[0] });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+router.put('/store/:id/ready', requireRole('store'), async (req, res) => {
+  try {
+    const result = await storeOrders.markStoreOrderReady({
+      io: req.app.get('io'),
+      storeUserId: req.userId,
+      storeOrderId: req.params.id,
+    });
+    if (!result) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
+    return res.json({ order: (await withCustomers([result.storeOrder]))[0] });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// ------------------------------------------------------------------
+// The customer's side
+// ------------------------------------------------------------------
+
+// A new order from an open store: what the customer wants (free text), the
+// number the driver will call and where to deliver. A customer who has not
+// chosen their place yet (a Google sign-up) sends it once, as for orders.
+router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
+  const invalid = (error, code) => res.status(400).json({ error, code });
+  try {
+    if (!await storesEnabled()) return res.status(403).json(DISABLED);
+
+    const storeId = typeof req.body?.storeId === 'string' ? req.body.storeId : '';
+    if (!mongoose.isValidObjectId(storeId)) return invalid('المتجر غير موجود.', 'STORE_NOT_FOUND');
+
+    const description = boundedTrimmedString(req.body?.description, storeOrders.MAX_DESCRIPTION);
+    if (!description) {
+      return typeof req.body?.description === 'string' && req.body.description.trim()
+        ? invalid(`الطلب أطول من ${storeOrders.MAX_DESCRIPTION} حرف.`, 'DESCRIPTION_TOO_LONG')
+        : invalid('اكتب ما تريد طلبه من المتجر.', 'DESCRIPTION_REQUIRED');
+    }
+    const phone = typeof req.body?.phone === 'string' ? normalizePhoneNumber(req.body.phone) : '';
+    if (!isValidPhoneNumber(phone)) return invalid(INVALID_PHONE_MESSAGE, 'INVALID_PHONE');
+    const location = boundedTrimmedString(req.body?.location, storeOrders.MAX_LOCATION);
+    if (!location) {
+      return typeof req.body?.location === 'string' && req.body.location.trim()
+        ? invalid(`العنوان أطول من ${storeOrders.MAX_LOCATION} حرف.`, 'LOCATION_TOO_LONG')
+        : invalid('اكتب عنوان التوصيل.', 'LOCATION_REQUIRED');
+    }
+    const chosenGovernorate = optionalBoundedTrimmedString(req.body?.governorate, 100);
+    const chosenArea = optionalBoundedTrimmedString(req.body?.area, 100);
+    if (chosenGovernorate === null || chosenArea === null) return invalid('بيانات الطلب غير صالحة.', 'INVALID_ORDER_INPUT');
+
+    const customer = await User.findById(req.userId);
+    if (!customer) return res.status(404).json({ error: 'User not found' });
+    if (customer.status === 'blocked' || customer.deleted) {
+      return res.status(403).json({ error: 'تم تجميد حسابك. يرجى التواصل مع الدعم.' });
+    }
+
+    const clientRequestId = clientRequestIdOf(req.body?.requestId);
+    if (clientRequestId) {
+      const existing = await StoreOrder.findOne({ customerId: req.userId, clientRequestId }).lean();
+      if (existing) return res.status(200).json({ order: (await withStores([existing]))[0] });
+    }
+
+    const store = await Store.findById(storeId).lean();
+    const owner = store
+      ? await User.findOne({ _id: store.userId, status: 'active', deleted: { $ne: true } }).select('_id').lean()
+      : null;
+    if (!store || !owner) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
+    if (store.open !== true) {
+      return res.status(409).json({ error: 'المتجر مغلق الآن ولا يستقبل طلبات.', code: 'STORE_CLOSED' });
+    }
+
+    // The customer's place: the drivers who deliver it are chosen by it.
+    if (!String(customer.area || '').trim()) {
+      if (!chosenGovernorate || !isValidAreaForGovernorate(chosenGovernorate, chosenArea)) {
+        return invalid('اختر المحافظة والمدينة أو القرية.', 'LOCATION_REQUIRED_PLACE');
+      }
+      customer.governorate = canonicalGovernorate(chosenGovernorate) || chosenGovernorate;
+      customer.area = chosenArea;
+    }
+    const hasPhone = Array.isArray(customer.phoneNumbers) && customer.phoneNumbers.some((entry) => entry?.number);
+    if (!hasPhone) customer.phoneNumbers = [{ number: phone, primary: true }];
+    if (customer.isModified()) await customer.save();
+
+    let created;
+    try {
+      created = await StoreOrder.create({
+        storeId: store._id,
+        storeUserId: store.userId,
+        customerId: req.userId,
+        description,
+        phone,
+        location,
+        clientRequestId,
+      });
+    } catch (error) {
+      if (error?.code === 11000 && clientRequestId) {
+        const existing = await StoreOrder.findOne({ customerId: req.userId, clientRequestId }).lean();
+        if (existing) return res.status(200).json({ order: (await withStores([existing]))[0] });
+      }
+      throw error;
+    }
+
+    const io = req.app.get('io');
+    storeOrders.emitChanged(io, created, { isNew: true });
+    storeOrders.notify(io, {
+      userId: store.userId,
+      storeOrder: created,
+      type: 'store_new_order',
+      title: 'طلب جديد',
+      body: description.slice(0, 300),
+    });
+    return res.status(201).json({ order: (await withStores([created.toObject()]))[0] });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// The customer's store orders: those still with the store, then the latest
+// others (30 in all).
+router.get('/', requireRole('customer'), async (req, res) => {
+  try {
+    const rows = await StoreOrder.find({ customerId: req.userId })
+      .sort({ createdAt: -1 })
+      .limit(RECENT_LIMIT)
+      .lean();
+    const active = { pending: 0, priced: 1, preparing: 2 };
+    rows.sort((a, b) => {
+      const rank = (row) => (row.status in active ? 0 : 1);
+      return rank(a) - rank(b) || b.createdAt - a.createdAt;
+    });
+    return res.json({ orders: await withStores(rows) });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+router.get('/:id', requireRole('customer'), async (req, res) => {
+  try {
+    const row = await StoreOrder.findOne({ _id: req.params.id, customerId: req.userId }).lean();
+    if (!row) return res.status(404).json(NOT_FOUND);
+    return res.json({ order: (await withStores([row]))[0] });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+router.put('/:id/agree', requireRole('customer'), async (req, res) => {
+  try {
+    const updated = await storeOrders.agreeToStoreOrder({
+      io: req.app.get('io'),
+      customerId: req.userId,
+      storeOrderId: req.params.id,
+    });
+    if (!updated) return answerMissing(res, { customerId: req.userId, id: req.params.id });
+    return res.json({ order: (await withStores([updated]))[0] });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+router.put('/:id/cancel', requireRole('customer'), async (req, res) => {
+  try {
+    const updated = await storeOrders.cancelStoreOrder({
+      io: req.app.get('io'),
+      customerId: req.userId,
+      storeOrderId: req.params.id,
+    });
+    if (!updated) return answerMissing(res, { customerId: req.userId, id: req.params.id });
+    return res.json({ order: (await withStores([updated]))[0] });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+/** 404 when the order is not this account's, 409 when it moved on. */
+async function answerMissing(res, { id, customerId, storeUserId }) {
+  const owner = customerId ? { customerId } : { storeUserId };
+  const exists = await StoreOrder.exists({ _id: id, ...owner });
+  return exists ? res.status(409).json(MOVED_ON) : res.status(404).json(NOT_FOUND);
+}
+
+module.exports = router;

@@ -146,7 +146,7 @@ const PERMISSION_GROUPS = Object.freeze([
     key: 'stores',
     label: 'المتاجر',
     permissions: [
-      ['stores.view', 'عرض المتاجر وطلبات تسجيلها وأقسامها'],
+      ['stores.view', 'عرض المتاجر وطلبات تسجيلها وأقسامها وطلبات الزبائن منها'],
       ['stores.approve', 'قبول طلب تسجيل متجر'],
       ['stores.reject', 'رفض طلب تسجيل متجر'],
       ['stores.sections', 'إضافة أقسام المتاجر وتعديلها وحذفها'],
@@ -256,6 +256,7 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/stores/requests/:id/approve', 'stores.approve', 'قبول طلب تسجيل متجر', { target: ['pendingStore', 'id'] }),
   R('DELETE', '/admin/stores/requests/:id/reject', 'stores.reject', 'رفض طلب تسجيل متجر', { target: ['pendingStore', 'id'] }),
   R('GET', '/admin/stores', 'stores.view', 'عرض المتاجر'),
+  R('GET', '/admin/stores/orders', 'stores.view', 'عرض طلبات المتاجر'),
 
   // Broadcast messages.
   R('POST', '/admin/broadcast/:target', (params) => (params.target === 'drivers' ? 'broadcast.drivers' : 'broadcast.users'), 'إرسال رسالة جماعية'),

@@ -64,6 +64,7 @@ const userRoutes = require('./routes/users');
 const adRoutes = require('./routes/ads');
 const locationRoutes = require('./routes/locations');
 const storeRoutes = require('./routes/stores');
+const storeOrderRoutes = require('./routes/storeOrders');
 const { seedLocationCatalog } = require('./services/locationCatalog');
 const {
   dispatchLateCrossGovernorateOrders,
@@ -693,6 +694,8 @@ app.use('/api/ads', adRoutes);
 app.use('/api/locations', locationRoutes);
 // The stores (تسوّق): sign-up, sections, the store's own details.
 app.use('/api/stores', storeRoutes);
+// Orders from stores: the customer's and the store's sides.
+app.use('/api/store-orders', storeOrderRoutes);
 // Privacy policy and terms of use (public, read-only).
 app.use('/api/legal', legalRoutes);
 app.get('/privacy', legalRoutes.legalPage('privacy'));

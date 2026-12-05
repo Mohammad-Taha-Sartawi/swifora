@@ -9,6 +9,8 @@ const User = require('../models/User');
 const PendingStore = require('../models/PendingStore');
 const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
+const StoreOrder = require('../models/StoreOrder');
+const Order = require('../models/Order');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const { storesEnabled, setStoresEnabled } = require('../services/storeFeature');
 const { storeImageUpload, saveStoreImage, deleteStoreImage, STORE_IMAGE_MESSAGE } = require('../services/storeImages');
@@ -255,9 +257,11 @@ router.get('/', async (req, res) => {
       User.find({ _id: { $in: stores.map((store) => store.userId) } }).select('fullName email status publicId').lean(),
     ]);
     const ownerById = new Map(owners.map((owner) => [String(owner._id), owner]));
+    const orderCounts = await storeOrderCounts(stores.map((store) => store._id));
     return res.json({
       stores: stores.map((store) => {
         const owner = ownerById.get(String(store.userId)) || {};
+        const counts = orderCounts.get(String(store._id)) || {};
         return {
           id: String(store._id),
           name: store.name,
@@ -274,8 +278,103 @@ router.get('/', async (req, res) => {
           status: owner.status || '',
           open: store.open === true,
           approvedAt: store.approvedAt,
+          // Its orders: all of them, those still with the store, and those
+          // it handed to the drivers.
+          orders: {
+            total: counts.total || 0,
+            active: counts.active || 0,
+            ready: counts.ready || 0,
+          },
         };
       }),
+      ...pageInfo(total, paging),
+    });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// ---- Orders from stores ------------------------------------------------------
+
+const ACTIVE_STORE_ORDER = ['pending', 'priced', 'preparing'];
+
+/** Per store id: { total, active, ready } of its orders. */
+async function storeOrderCounts(storeIds) {
+  if (storeIds.length === 0) return new Map();
+  const rows = await StoreOrder.aggregate([
+    { $match: { storeId: { $in: storeIds } } },
+    {
+      $group: {
+        _id: '$storeId',
+        total: { $sum: 1 },
+        active: { $sum: { $cond: [{ $in: ['$status', ACTIVE_STORE_ORDER] }, 1, 0] } },
+        ready: { $sum: { $cond: [{ $eq: ['$status', 'ready'] }, 1, 0] } },
+      },
+    },
+  ]);
+  return new Map(rows.map((row) => [String(row._id), row]));
+}
+
+// The orders customers made from stores, newest first: ?status= one of
+// StoreOrder.STATUSES or "active" (still with the store), ?storeId= one
+// store. Once ready, the delivery order's own status is shown beside it.
+router.get('/orders', async (req, res) => {
+  try {
+    const paging = pageRequest(req.query);
+    const match = {};
+    const status = typeof req.query.status === 'string' ? req.query.status : 'all';
+    if (status === 'active') match.status = { $in: ACTIVE_STORE_ORDER };
+    else if (StoreOrder.STATUSES.includes(status)) match.status = status;
+    else if (status !== 'all') return fail(res, 400, 'حالة غير صحيحة');
+    const storeId = typeof req.query.storeId === 'string' ? req.query.storeId : '';
+    if (storeId) {
+      if (!mongoose.isValidObjectId(storeId)) return fail(res, 400, 'المتجر غير موجود');
+      match.storeId = new mongoose.Types.ObjectId(storeId);
+    }
+
+    const [rows, total, counts] = await Promise.all([
+      StoreOrder.find(match).sort({ createdAt: -1 }).skip(paging.skip).limit(paging.pageSize).lean(),
+      StoreOrder.countDocuments(match),
+      StoreOrder.aggregate([
+        ...(match.storeId ? [{ $match: { storeId: match.storeId } }] : []),
+        { $group: { _id: '$status', n: { $sum: 1 } } },
+      ]),
+    ]);
+    const [stores, customers, orders] = await Promise.all([
+      Store.find({ _id: { $in: rows.map((row) => row.storeId) } }).select('name').lean(),
+      User.find({ _id: { $in: rows.map((row) => row.customerId) } }).select('fullName publicId').lean(),
+      Order.find({ _id: { $in: rows.map((row) => row.orderId).filter(Boolean) } }).select('status').lean(),
+    ]);
+    const byId = (list) => new Map(list.map((item) => [String(item._id), item]));
+    const storeById = byId(stores);
+    const customerById = byId(customers);
+    const orderById = byId(orders);
+    return res.json({
+      orders: rows.map((row) => {
+        const customer = customerById.get(String(row.customerId)) || {};
+        return {
+          id: String(row._id),
+          status: row.status,
+          storeId: String(row.storeId),
+          storeName: storeById.get(String(row.storeId))?.name || '',
+          customerName: customer.fullName || '',
+          customerPublicId: customer.publicId || '',
+          description: row.description,
+          phone: row.phone,
+          location: row.location,
+          goodsPrice: row.goodsPrice ?? null,
+          refuseReason: row.refuseReason || '',
+          orderId: row.orderId ? String(row.orderId) : null,
+          orderStatus: row.orderId ? orderById.get(String(row.orderId))?.status || null : null,
+          createdAt: row.createdAt,
+          pricedAt: row.pricedAt,
+          agreedAt: row.agreedAt,
+          readyAt: row.readyAt,
+          refusedAt: row.refusedAt,
+          cancelledAt: row.cancelledAt,
+        };
+      }),
+      counts: Object.fromEntries(counts.map((row) => [row._id, row.n])),
       ...pageInfo(total, paging),
     });
   } catch (err) {

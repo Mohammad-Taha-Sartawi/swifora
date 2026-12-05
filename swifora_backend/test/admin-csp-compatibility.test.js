@@ -91,10 +91,11 @@ test('presentation tokens preserve all migrated inline styles externally', () =>
   // driver's report says when only its newest records are shown (+1).
   // The orders menu item has a badge for orders that took too long (+1).
   // Stores (+9): the store sign-ups badge, the empty and error lines of
-  // the three store pages, and their two button helpers.
+  // the three store pages, and their two button helpers. The store orders
+  // page (+2): its empty and error lines.
   assert.equal(
     tokenMatches.length,
-    89,
+    91,
   );
 
   const tokens = new Set(

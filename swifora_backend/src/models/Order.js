@@ -65,6 +65,12 @@ const orderSchema = new mongoose.Schema({
   cancelledBy: { type: String, enum: ['customer', 'admin', null], default: null },
   cancelledByAdminId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null, select: false },
   cancelReason: { type: String, default: '', maxlength: 300, select: false },
+  // An order from a store (the stores feature): made when the store pressed
+  // "جاهز للتسليم" (StoreOrder). The driver pays the store [goodsPrice] on
+  // pick-up and takes it from the customer with the delivery price.
+  storeOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreOrder', default: null },
+  storeName: { type: String, default: '' },
+  goodsPrice: { type: Number, default: null },
   // Sent by the app with each new order and kept until it is created: the
   // same order sent again (a retry after a lost answer) is not a second one.
   clientRequestId: { type: String, default: null, select: false },

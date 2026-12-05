@@ -406,6 +406,7 @@ const pages = {
   stores: document.getElementById('page-stores'),
   'store-requests': document.getElementById('page-store-requests'),
   'store-sections': document.getElementById('page-store-sections'),
+  'store-orders': document.getElementById('page-store-orders'),
   areas: document.getElementById('page-areas'),
   settings: document.getElementById('page-settings'),
   // The owner's pages (not on the page for other accounts).
@@ -504,6 +505,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   stores: ['stores.view'],
   'store-requests': ['stores.view'],
   'store-sections': ['stores.view'],
+  'store-orders': ['stores.view'],
   areas: ['areas.view'],
   staff: ['owner'],
   'staff-activity': ['owner'],
@@ -1376,6 +1378,7 @@ function loadPageData(page) {
       }
       if (page === 'store-requests') loadStoreRequests();
       if (page === 'store-sections') loadStoreSections();
+      if (page === 'store-orders') loadStoreOrders();
       if (page === 'add-driver') {
         document.getElementById('formSuccessMsg').classList.remove('show');
         document.getElementById('formErrorMsg').classList.remove('show');
@@ -6043,6 +6046,7 @@ const LIST_PAGER_LOADERS = Object.freeze({
   'broadcast-users': (page) => loadBroadcastArchive('users', page),
   chat: (page) => refreshLegacyChat(page),
   stores: (page) => loadStoresList(page),
+  'store-orders': (page) => loadStoreOrders(page),
 });
 
 async function goToListPage(list, page) {
@@ -7806,11 +7810,12 @@ async function loadStoresList(page) {
         <td>${escapeHtml(store.governorate)}<br><small>${escapeHtml(store.area)}</small></td>
         <td>${storeMapLink(store.location)}</td>
         <td>${adminAccountStatusBadge(store.status)}<br>${store.open ? '<span class="paid-badge">مفتوح</span>' : '<span class="unpaid-badge">مغلق</span>'}</td>
+        <td>${storeOrderCountsHtml(store.orders)}</td>
         ${timeCell(store.approvedAt)}
       </tr>`).join('');
     container.innerHTML = `<h3>المتاجر المقبولة</h3>
       <table class="commissions-table">
-        <thead><tr><th>المتجر</th><th>القسم</th><th>صاحب المتجر</th><th>هاتف المتجر</th><th>المحافظة والمنطقة</th><th>الموقع</th><th>الحالة</th><th>تاريخ القبول</th></tr></thead>
+        <thead><tr><th>المتجر</th><th>القسم</th><th>صاحب المتجر</th><th>هاتف المتجر</th><th>المحافظة والمنطقة</th><th>الموقع</th><th>الحالة</th><th>الطلبات</th><th>تاريخ القبول</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       ${listPagerHtml('stores', data, { onlyWhenSeveral: true })}`;
@@ -7818,6 +7823,94 @@ async function loadStoresList(page) {
     container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل المتاجر</p>';
   }
 }
+
+// ---- Orders from stores ----
+const STORE_ORDER_STATUS_LABELS = Object.freeze({
+  pending: 'بانتظار سعر المتجر',
+  priced: 'بانتظار موافقة الزبون',
+  preparing: 'قيد التحضير',
+  ready: 'جاهزة وأُرسلت للسائقين',
+  refused: 'رفضها المتجر',
+  cancelled: 'ألغاها الزبون',
+});
+const DELIVERY_ORDER_STATUS_LABELS = Object.freeze({
+  pending: 'بانتظار عروض السائقين',
+  offered: 'عروض متوفرة',
+  accepted: 'تم قبول عرض سائق',
+  fulfilling: 'السائق في الطريق',
+  completed: 'تم التوصيل',
+  cancelled: 'أُلغي التوصيل',
+  expired: 'انتهت مدة العروض',
+});
+
+function storeOrderStatusBadge(status) {
+  const cls = status === 'ready'
+    ? 'paid-badge'
+    : (status === 'refused' || status === 'cancelled' ? 'unpaid-badge' : 'reset-badge');
+  return `<span class="${cls}">${escapeHtml(STORE_ORDER_STATUS_LABELS[status] || status)}</span>`;
+}
+
+/** A store's order counts in the stores list. */
+function storeOrderCountsHtml(orders) {
+  const counts = orders || {};
+  if (!counts.total) return '<small>لا توجد طلبات</small>';
+  return `${escapeHtml(counts.total)} طلب<br><small>عند المتجر: ${escapeHtml(counts.active || 0)} · أُرسلت للسائقين: ${escapeHtml(counts.ready || 0)}</small>`;
+}
+
+function storeOrderPrice(value) {
+  return value === null || value === undefined ? '—' : `${escapeHtml(value)} ₪`;
+}
+
+async function loadStoreOrders(page) {
+  const container = document.getElementById('storeOrdersList');
+  if (!container) return;
+  const status = document.getElementById('storeOrderStatusFilter')?.value || 'all';
+  try {
+    const res = await adminFetch(`/admin/stores/orders?status=${encodeURIComponent(status)}&page=${listPageToLoad('store-orders', page)}`);
+    const data = await res.json();
+    const orders = Array.isArray(data.orders) ? data.orders : [];
+    if (listPagePastEnd(data, orders)) {
+      loadStoreOrders(data.pages);
+      return;
+    }
+    const counts = data.counts || {};
+    const countsBox = document.getElementById('storeOrdersCounts');
+    if (countsBox) {
+      countsBox.textContent = Object.keys(STORE_ORDER_STATUS_LABELS)
+        .map((key) => `${STORE_ORDER_STATUS_LABELS[key]}: ${counts[key] || 0}`)
+        .join(' · ');
+    }
+    if (orders.length === 0) {
+      container.innerHTML = '<p data-presentation="p006">لا توجد طلبات من المتاجر بهذه الحالة.</p>';
+      return;
+    }
+    const rows = orders.map((order) => {
+      const delivery = order.orderId
+        ? `<br><small>التوصيل: ${escapeHtml(DELIVERY_ORDER_STATUS_LABELS[order.orderStatus] || order.orderStatus || '—')}</small>`
+        : '';
+      const refused = order.status === 'refused' && order.refuseReason
+        ? `<br><small>السبب: ${escapeHtml(order.refuseReason)}</small>`
+        : '';
+      return `<tr>
+        <td><strong>${escapeHtml(order.storeName || '—')}</strong></td>
+        <td>${escapeHtml(order.customerName || '—')}${order.customerPublicId ? `<br><small dir="ltr">${escapeHtml(order.customerPublicId)}</small>` : ''}<br><small dir="ltr">${escapeHtml(order.phone)}</small></td>
+        <td>${escapeHtml(order.description)}<br><small>العنوان: ${escapeHtml(order.location)}</small></td>
+        <td>${storeOrderPrice(order.goodsPrice)}</td>
+        <td>${storeOrderStatusBadge(order.status)}${refused}${delivery}</td>
+        ${timeCell(order.createdAt)}
+      </tr>`;
+    }).join('');
+    container.innerHTML = `<table class="commissions-table">
+        <thead><tr><th>المتجر</th><th>الزبون</th><th>الطلب</th><th>ثمن البضاعة</th><th>الحالة</th><th>وقت الطلب</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      ${listPagerHtml('store-orders', data, { onlyWhenSeveral: true })}`;
+  } catch (_) {
+    container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل طلبات المتاجر</p>';
+  }
+}
+
+document.getElementById('storeOrderStatusFilter')?.addEventListener('change', () => loadStoreOrders(1));
 
 // ---- New store sign-ups ----
 async function loadStoreRequests() {
@@ -8027,6 +8120,7 @@ const LIVE_PAGE_LOADERS = {
   },
   'store-requests': () => loadStoreRequests(),
   'store-sections': () => loadStoreSections(),
+  'store-orders': () => loadStoreOrders(),
   ads: () => {
     const tracking = document.getElementById('adTrackingPanel');
     if (tracking && !tracking.hidden) loadAdStats();
