@@ -299,7 +299,7 @@ class ApiConfig {
 
     // Platform throws in a browser (the web build used to try the app).
     final android = !kIsWeb && Platform.isAndroid;
-    final androidDebug = kDebugMode && android;
+    final androidDebug = !kIsWeb && kDebugMode && Platform.isAndroid;
 
     final configured = _configuredServerUrl.trim();
 

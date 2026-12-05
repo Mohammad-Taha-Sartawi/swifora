@@ -20,6 +20,7 @@ const MODELS = {
   pendingProvider: 'PendingProvider',
   pendingStore: 'PendingStore',
   storeSection: 'StoreSection',
+  store: 'Store',
   staff: 'Admin',
   invoice: 'DriverInvoice',
 };
@@ -282,6 +283,7 @@ function targetLabel(kind, record, id) {
   }
   if (kind === 'feedback') return `اقتراح من ${record.fullName || ''}`.trim();
   if (kind === 'ad') return record.title ? `إعلان: ${record.title}` : `إعلان #${short}`;
+  if (kind === 'store') return `متجر: ${record.name || ''}`.trim();
   const name = record.fullName || record.name || record.email || '';
   const role = record.role === 'provider' ? 'سائق' : record.role === 'customer' ? 'زبون' : '';
   const publicId = record.publicId ? ` (${record.publicId})` : '';

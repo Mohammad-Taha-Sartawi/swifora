@@ -151,6 +151,10 @@ const PERMISSION_GROUPS = Object.freeze([
       ['stores.reject', 'رفض طلب تسجيل متجر'],
       ['stores.sections', 'إضافة أقسام المتاجر وتعديلها وحذفها'],
       ['stores.toggle', 'تشغيل أو إيقاف المتاجر في التطبيق'],
+      ['stores.edit', 'تعديل بيانات متجر'],
+      ['stores.status', 'تجميد المتاجر وتفعيلها وإغلاق متجر مفتوح'],
+      ['stores.password', 'تغيير كلمة مرور متجر'],
+      ['stores.delete', 'حذف متجر'],
     ],
   },
   {
@@ -257,6 +261,12 @@ const ROUTE_RULES = Object.freeze([
   R('DELETE', '/admin/stores/requests/:id/reject', 'stores.reject', 'رفض طلب تسجيل متجر', { target: ['pendingStore', 'id'] }),
   R('GET', '/admin/stores', 'stores.view', 'عرض المتاجر'),
   R('GET', '/admin/stores/orders', 'stores.view', 'عرض طلبات المتاجر'),
+  R('GET', '/admin/stores/:id', 'stores.view', 'فتح ملف متجر', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/profile', 'stores.edit', 'تعديل بيانات متجر', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/status', 'stores.status', 'تجميد أو تفعيل متجر', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/close', 'stores.status', 'إغلاق متجر مفتوح', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/password', 'stores.password', 'تغيير كلمة مرور متجر', { target: ['store', 'id'] }),
+  R('DELETE', '/admin/stores/:id', 'stores.delete', 'حذف متجر', { target: ['store', 'id'] }),
 
   // Broadcast messages.
   R('POST', '/admin/broadcast/:target', (params) => (params.target === 'drivers' ? 'broadcast.drivers' : 'broadcast.users'), 'إرسال رسالة جماعية'),

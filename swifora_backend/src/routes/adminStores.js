@@ -14,8 +14,29 @@ const Order = require('../models/Order');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const { storesEnabled, setStoresEnabled } = require('../services/storeFeature');
 const { storeImageUpload, saveStoreImage, deleteStoreImage, STORE_IMAGE_MESSAGE } = require('../services/storeImages');
-const { storeText, SECTION_NAME_MAX } = require('../services/storeFields');
+const { storeText, SECTION_NAME_MAX, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
 const { findActiveAccountByEmail } = require('../services/accountRelease');
+const bcrypt = require('bcryptjs');
+const PushToken = require('../models/PushToken');
+const Notification = require('../models/Notification');
+const ChatMessage = require('../models/ChatMessage');
+const PasswordRecoveryChallenge = require('../models/PasswordRecoveryChallenge');
+const { freezeFields, normalizeFreezeReason, notifyAccountStatus } = require('../services/accountFreeze');
+const { mobileSessionRotationFilter } = require('../services/mobileSession');
+const {
+  MIN_MOBILE_PASSWORD_LENGTH,
+  MAX_MOBILE_PASSWORD_LENGTH,
+  isValidMobilePassword,
+  PASSWORD_HASH_ROUNDS,
+} = require('../security/passwordPolicy');
+const { normalizeMobileEmail, isValidMobileEmail } = require('../security/mobileEmail');
+const { newAccountEmailProblem } = require('../services/emailCheck');
+const {
+  normalizePhoneNumber,
+  isValidPhoneNumber,
+  INVALID_PHONE_MESSAGE,
+  replacePrimaryPhone,
+} = require('../services/phoneNumbers');
 const { executeTransaction } = require('../services/transaction');
 const { generatePublicId } = require('../utils/publicId');
 const { pageRequest, pageInfo } = require('../services/listPage');
@@ -356,7 +377,8 @@ router.get('/orders', async (req, res) => {
           id: String(row._id),
           status: row.status,
           storeId: String(row.storeId),
-          storeName: storeById.get(String(row.storeId))?.name || '',
+          // A deleted store's past orders stay, under this name.
+          storeName: storeById.get(String(row.storeId))?.name || 'متجر محذوف',
           customerName: customer.fullName || '',
           customerPublicId: customer.publicId || '',
           description: row.description,
@@ -382,4 +404,252 @@ router.get('/orders', async (req, res) => {
   }
 });
 
+// ---- One store's file (as a driver's or a customer's) ---------------------------
+// Its details, owner and orders; edit, freeze or activate, a new password,
+// close it now, delete it. The id is the Store's; its account is the User
+// with role 'store' in userId.
+
+const STORE_NOT_FOUND = 'المتجر غير موجود';
+
+/** The store and its account, or null. */
+async function storeWithOwner(id) {
+  const store = await Store.findById(id);
+  if (!store) return null;
+  const owner = await User.findOne({ _id: store.userId, role: 'store', deleted: { $ne: true } });
+  return owner ? { store, owner } : null;
+}
+
+/** Signs the store out of the app at once (every device). */
+function signOut(io, userId) {
+  if (io) io.in(`user:${userId}`).disconnectSockets(true);
+}
+
+/** Saves [set] and raises the session version, so the app's sign-in ends. */
+async function rotateOwner(owner, set) {
+  const rotationFilter = mobileSessionRotationFilter(owner);
+  if (!rotationFilter) throw new Error('Invalid mobile session version');
+  const rotation = await User.updateOne(
+    { _id: owner._id, role: 'store', ...rotationFilter },
+    { $set: set, $inc: { sessionVersion: 1 } },
+    { runValidators: true },
+  );
+  if (rotation.matchedCount !== 1) throw new Error('Concurrent account-state rotation');
+}
+
+router.get('/:id', async (req, res) => {
+  try {
+    const found = await storeWithOwner(req.params.id);
+    if (!found) return fail(res, 404, STORE_NOT_FOUND);
+    const { store, owner } = found;
+    const [names, counts, sections, lastOrder] = await Promise.all([
+      sectionNames([store.sectionId]),
+      storeOrderCounts([store._id]),
+      StoreSection.find().sort({ sortOrder: 1, createdAt: 1 }).select('name').lean(),
+      StoreOrder.findOne({ storeId: store._id }).sort({ createdAt: -1 }).select('createdAt').lean(),
+    ]);
+    const orders = counts.get(String(store._id)) || {};
+    return res.json({
+      success: true,
+      store: {
+        id: String(store._id),
+        userId: String(owner._id),
+        name: store.name,
+        sectionId: String(store.sectionId),
+        sectionName: names.get(String(store.sectionId)) || '',
+        logoUrl: store.logoUrl || '',
+        description: store.description || '',
+        phone: store.phone,
+        governorate: store.governorate,
+        area: store.area,
+        location: store.location,
+        open: store.open === true,
+        approvedAt: store.approvedAt,
+        ownerName: owner.fullName || '',
+        email: owner.email || '',
+        publicId: owner.publicId || '',
+        status: owner.status,
+        freezeReason: owner.freezeReason || '',
+        orders: {
+          total: orders.total || 0,
+          active: orders.active || 0,
+          ready: orders.ready || 0,
+          last: lastOrder?.createdAt || null,
+        },
+      },
+      sections: sections.map((section) => ({ id: String(section._id), name: section.name })),
+    });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// The store's name, section, phone and description, and its owner's name
+// and email. Its place and map point stay as approved.
+router.put('/:id/profile', async (req, res) => {
+  try {
+    const found = await storeWithOwner(req.params.id);
+    if (!found) return fail(res, 404, STORE_NOT_FOUND);
+    const { store, owner } = found;
+    const body = req.body || {};
+    const name = storeText(body.name, STORE_NAME_MAX);
+    const description = storeText(body.description ?? '', STORE_DESCRIPTION_MAX);
+    const ownerName = storeText(body.ownerName, 120);
+    const phone = normalizePhoneNumber(body.phone);
+    const email = normalizeMobileEmail(body.email);
+    const sectionId = String(body.sectionId || '');
+
+    if (!name || name.length < 2) return fail(res, 400, `اسم المتجر بين حرفين و${STORE_NAME_MAX} حرفاً.`);
+    if (description === null) return fail(res, 400, `الوصف ${STORE_DESCRIPTION_MAX} حرف كحد أقصى.`);
+    if (!ownerName || ownerName.length < 2) return fail(res, 400, 'اسم صاحب المتجر بين حرفين و120 حرفاً.');
+    if (!isValidPhoneNumber(phone) && phone !== store.phone) return fail(res, 400, INVALID_PHONE_MESSAGE);
+    if (!isValidMobileEmail(email)) return fail(res, 400, 'البريد الإلكتروني غير صالح.');
+    if (!mongoose.isValidObjectId(sectionId) || !await StoreSection.exists({ _id: sectionId })) {
+      return fail(res, 400, 'القسم غير موجود.');
+    }
+    if (email !== owner.email) {
+      const emailProblem = await newAccountEmailProblem(email);
+      if (emailProblem) return fail(res, 400, emailProblem.error);
+      const other = await findActiveAccountByEmail(email);
+      if (other && !other._id.equals(owner._id)) return fail(res, 409, 'البريد الإلكتروني مستخدم في حساب آخر.');
+    }
+
+    await executeTransaction({
+      startSession: () => mongoose.startSession(),
+      work: async (session) => {
+        await Store.updateOne(
+          { _id: store._id },
+          { $set: { name, description, phone, sectionId } },
+          { runValidators: true, session },
+        );
+        await User.updateOne(
+          { _id: owner._id, role: 'store' },
+          {
+            $set: {
+              fullName: ownerName,
+              name: ownerName,
+              email,
+              phoneNumbers: replacePrimaryPhone(owner.phoneNumbers, phone),
+            },
+          },
+          { runValidators: true, session },
+        );
+      },
+    });
+    return res.json({ success: true, message: 'تم تحديث بيانات المتجر.' });
+  } catch (err) {
+    if (err?.code === 11000) return fail(res, 409, 'البريد الإلكتروني مستخدم في حساب آخر.');
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// Freeze ({ status: 'blocked', reason? }) or activate ({ status: 'active' }).
+// A frozen store is signed out, closed, hidden from customers and gets no
+// orders (its owner is not active: routes/stores.js, routes/storeOrders.js).
+router.put('/:id/status', async (req, res) => {
+  try {
+    const found = await storeWithOwner(req.params.id);
+    if (!found) return fail(res, 404, STORE_NOT_FOUND);
+    const { store, owner } = found;
+    const status = req.body?.status === 'active' ? 'active' : 'blocked';
+    const freeze = status === 'blocked' ? normalizeFreezeReason(req.body?.reason) : { reason: '' };
+    if (freeze.error) return fail(res, 400, freeze.error);
+
+    const io = req.app.get('io');
+    if (owner.status !== status) {
+      await rotateOwner(owner, { status, ...freezeFields(status, freeze.reason) });
+      if (status === 'blocked') await Store.updateOne({ _id: store._id }, { $set: { open: false } });
+      try {
+        await notifyAccountStatus({ io, userId: owner._id, status, reason: freeze.reason });
+      } finally {
+        if (status === 'blocked') signOut(io, owner._id);
+      }
+    }
+    return res.json({
+      success: true,
+      status,
+      message: status === 'blocked'
+        ? 'تم تجميد المتجر وإغلاقه. لا يظهر للزبائن ولا يستقبل طلبات حتى يُفعَّل.'
+        : 'تم تفعيل المتجر. يفتح نفسه من التطبيق عندما يريد.',
+    });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// A new password set by the dashboard; the store changes it at its next
+// sign-in, and its current sign-in ends.
+router.put('/:id/password', async (req, res) => {
+  try {
+    const found = await storeWithOwner(req.params.id);
+    if (!found) return fail(res, 404, STORE_NOT_FOUND);
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const confirmPassword = typeof req.body?.confirmPassword === 'string' ? req.body.confirmPassword : '';
+    if (!password || !confirmPassword) return fail(res, 400, 'كلمة المرور الجديدة وتأكيدها مطلوبان');
+    if (!isValidMobilePassword(password)) {
+      return fail(res, 400, `كلمة المرور الجديدة يجب أن تكون بين ${MIN_MOBILE_PASSWORD_LENGTH} و${MAX_MOBILE_PASSWORD_LENGTH} حرفاً وألا تكون كلمة افتراضية واضحة`);
+    }
+    if (password !== confirmPassword) return fail(res, 400, 'كلمة المرور وتأكيدها غير متطابقين');
+    await rotateOwner(found.owner, {
+      password: await bcrypt.hash(password, PASSWORD_HASH_ROUNDS),
+      mustChangePassword: true,
+    });
+    signOut(req.app.get('io'), found.owner._id);
+    return res.json({
+      success: true,
+      message: 'تم تغيير كلمة المرور. سيُطلب من المتجر تغييرها عند أول تسجيل دخول.',
+    });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// Closes a store that forgot to close itself; it can open again from the app.
+router.put('/:id/close', async (req, res) => {
+  try {
+    const found = await storeWithOwner(req.params.id);
+    if (!found) return fail(res, 404, STORE_NOT_FOUND);
+    await Store.updateOne({ _id: found.store._id }, { $set: { open: false } });
+    return res.json({ success: true, message: 'تم إغلاق المتجر. يستطيع فتحه من جديد من التطبيق.' });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// Deletes the store and its account for good. Not while an order is still
+// with it (waiting for its price, the customer, or being prepared): those
+// customers would be left waiting. Its past orders stay, as a deleted store.
+router.delete('/:id', async (req, res) => {
+  try {
+    const found = await storeWithOwner(req.params.id);
+    if (!found) return fail(res, 404, STORE_NOT_FOUND);
+    const { store, owner } = found;
+    const active = await StoreOrder.countDocuments({ storeId: store._id, status: { $in: ACTIVE_STORE_ORDER } });
+    if (active > 0) {
+      return res.status(409).json({
+        success: false,
+        code: 'STORE_HAS_ACTIVE_ORDERS',
+        message: `لا يمكن حذف المتجر لأن عنده ${active} طلب لم يُسلَّم بعد. انتظر حتى ينتهي أو يُلغى، أو جمّد المتجر بدل الحذف.`,
+      });
+    }
+    const io = req.app.get('io');
+    if (io) io.to(`user:${owner._id}`).emit('account_deleted', {});
+    signOut(io, owner._id);
+    await Promise.all([
+      PushToken.deleteMany({ userId: owner._id }),
+      Notification.deleteMany({ userId: owner._id }),
+      ChatMessage.deleteMany({ userId: owner._id }),
+      PasswordRecoveryChallenge.deleteOne({ _id: owner._id }),
+      // A leftover sign-up request with the same email would block a new one.
+      PendingStore.deleteMany({ email: owner.email }),
+    ]);
+    await Store.deleteOne({ _id: store._id });
+    await User.deleteOne({ _id: owner._id });
+    await deleteStoreImage(store.logoUrl).catch(() => {});
+    return res.json({ success: true, message: `تم حذف المتجر (${store.name}) وحسابه نهائياً.` });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
 module.exports = router;
+

@@ -567,6 +567,15 @@ const ACTION_PERMISSIONS = Object.freeze({
   deleteAd: 'ads.delete',
   editAd: 'ads.edit',
   approveStoreRequest: 'stores.approve',
+  selectStoreFromList: 'stores.view',
+  viewStoreOrders: 'stores.view',
+  showAllStoreOrders: 'stores.view',
+  openEditStore: 'stores.edit',
+  freezeStore: 'stores.status',
+  activateStore: 'stores.status',
+  closeStoreNow: 'stores.status',
+  changeStorePassword: 'stores.password',
+  deleteStore: 'stores.delete',
   rejectStoreRequest: 'stores.reject',
   editStoreSection: 'stores.sections',
   deleteStoreSection: 'stores.sections',
@@ -1676,6 +1685,16 @@ const adminActionHandlers = Object.freeze({
   deleteAd,
   editAd,
   approveStoreRequest,
+  selectStoreFromList,
+  viewStoreOrders,
+  showAllStoreOrders,
+  openEditStore,
+  closeStoreEdit,
+  freezeStore,
+  activateStore,
+  closeStoreNow,
+  changeStorePassword,
+  deleteStore,
   rejectStoreRequest,
   editStoreSection,
   deleteStoreSection,
@@ -5085,6 +5104,21 @@ const FREEZE_KINDS = {
       .map((reason) => (reason === 'سلوك غير لائق مع الزبائن' ? 'سلوك غير لائق مع السائقين' : reason)),
     refresh: (id) => searchUserById(id),
   },
+  store: {
+    path: 'stores',
+    title: 'تجميد المتجر',
+    done: 'تم تجميد المتجر وإغلاقه. لا يظهر للزبائن ولا يستقبل طلبات حتى يُفعَّل.',
+    reasons: [
+      'كثرة البلاغات',
+      'مخالفة شروط الاستخدام',
+      'سلوك غير لائق مع الزبائن',
+      'معلومات غير صحيحة عن المتجر',
+      'لا يرد على الطلبات',
+      'نشاط مشبوه',
+      'بطلب من صاحب المتجر',
+    ],
+    refresh: (id) => afterStoreChange(id),
+  },
 };
 
 /** The notice the owner receives (the server words it the same way). */
@@ -7817,16 +7851,272 @@ async function loadStoresList(page) {
         <td>${adminAccountStatusBadge(store.status)}<br>${store.open ? '<span class="paid-badge">مفتوح</span>' : '<span class="unpaid-badge">مغلق</span>'}</td>
         <td>${storeOrderCountsHtml(store.orders)}</td>
         ${timeCell(store.approvedAt)}
+        <td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectStoreFromList" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(store.id)}"><i class="fas fa-eye"></i> عرض</button></td>
       </tr>`).join('');
     container.innerHTML = `<h3>المتاجر المقبولة</h3>
       <table class="commissions-table">
-        <thead><tr><th>المتجر</th><th>القسم</th><th>صاحب المتجر</th><th>هاتف المتجر</th><th>المحافظة والمنطقة</th><th>الموقع</th><th>الحالة</th><th>الطلبات</th><th>تاريخ القبول</th></tr></thead>
+        <thead><tr><th>المتجر</th><th>القسم</th><th>صاحب المتجر</th><th>هاتف المتجر</th><th>المحافظة والمنطقة</th><th>الموقع</th><th>الحالة</th><th>الطلبات</th><th>تاريخ القبول</th><th>إجراء</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       ${listPagerHtml('stores', data, { onlyWhenSeveral: true })}`;
   } catch (_) {
     container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل المتاجر</p>';
   }
+}
+
+// ---- One store's file (like a driver's or a customer's card) ----
+// Opened from the stores list: its details, owner and orders, and what
+// staff may do with it (edit, freeze or activate, close it now, a new
+// password, delete). Each button needs its own permission.
+let storeFileId = '';
+let storeFileSections = [];
+
+function selectStoreFromList(id) {
+  openStoreFile(id);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function openStoreFile(id) {
+  const container = document.getElementById('storeResult');
+  if (!container) return;
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}`);
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      container.innerHTML = `<div class="not-found">${escapeHtml(data.message || 'المتجر غير موجود')}</div>`;
+      container.classList.add('show');
+      return;
+    }
+    storeFileId = data.store.id;
+    storeFileSections = Array.isArray(data.sections) ? data.sections : [];
+    renderStoreFile(data.store);
+  } catch (_) {
+    container.innerHTML = '<div class="not-found">حدث خطأ في تحميل ملف المتجر</div>';
+    container.classList.add('show');
+  }
+}
+
+function storeStatusButton(store) {
+  const active = store.status === 'active';
+  return active
+    ? accountActionButton('freezeStore', [store.id, `${store.name} · ID ${store.publicId || ''}`], 'تجميد', 'snowflake', 'freeze')
+    : accountActionButton('activateStore', [store.id], 'تفعيل', 'unlock', 'activate');
+}
+
+function renderStoreFile(store) {
+  const container = document.getElementById('storeResult');
+  const id = store.id;
+  const orders = store.orders || {};
+  const approved = store.approvedAt ? formatDisplayDate(store.approvedAt) : '';
+  const lastOrder = orders.last ? formatDisplayDate(orders.last) : '';
+  const openChip = store.open ? accountChip('مفتوح الآن', 'ok', 'door-open') : accountChip('مغلق', '', 'door-closed');
+
+  container.innerHTML = `
+    <article class="acct-card" data-account="store">
+      ${accountHeader({
+        name: store.name,
+        badge: '',
+        sub: `متجر · ${store.sectionName || 'بدون قسم'} · ID ${store.publicId || ''}${approved ? ` · منذ ${approved}` : ''}`,
+        chips: [accountStatusChip(store.status), openChip],
+        phone: store.phone,
+        email: store.email,
+      })}
+      <div class="acct-quick">
+        ${accountActionButton('openEditStore', [id], 'تعديل البيانات', 'pen-to-square', 'edit')}
+        ${accountActionButton('viewStoreOrders', [id, store.name], 'طلبات المتجر', 'basket-shopping')}
+        ${accountActivityButton(store.id, `المتجر ${store.name || ''} (${store.publicId || ''})`)}
+      </div>
+      <div class="acct-kpis">
+        ${accountKpi('كل الطلبات', escapeHtml(orders.total || 0))}
+        ${accountKpi('عند المتجر الآن', escapeHtml(orders.active || 0), orders.active > 0 ? 'warn' : '')}
+        ${accountKpi('أُرسلت للسائقين', escapeHtml(orders.ready || 0))}
+      </div>
+      <div class="acct-sections">
+        ${accountSection({
+          key: 'store',
+          icon: 'store',
+          title: 'بيانات المتجر',
+          fields: accountFields([
+            ['القسم', escapeHtml(store.sectionName || '—')],
+            ['الوصف', escapeHtml(store.description || '—')],
+            ['المحافظة', escapeHtml(store.governorate || '—')],
+            ['المنطقة', escapeHtml(store.area || '—')],
+            ['الموقع على الخريطة', storeMapLink(store.location)],
+            ['آخر طلب', escapeHtml(lastOrder || 'لا توجد طلبات بعد')],
+          ]),
+        })}
+        ${accountSection({
+          key: 'owner',
+          icon: 'user',
+          title: 'صاحب المتجر',
+          fields: accountFields([
+            ['الاسم', escapeHtml(store.ownerName || '—')],
+            ['البريد الإلكتروني', `<span dir="ltr">${escapeHtml(store.email || '—')}</span>`],
+            ['تاريخ القبول', escapeHtml(approved || '—')],
+          ]),
+        })}
+        ${accountSection({
+          key: 'manage',
+          icon: 'sliders',
+          title: 'إدارة الحساب',
+          note: 'المتجر المجمّد يُغلق ولا يظهر للزبائن ولا يستقبل طلبات',
+          fields: accountFields([
+            ['حالة الحساب', getStatusBadge(store.status)],
+            ['المتجر الآن', store.open ? 'مفتوح ويستقبل طلبات' : 'مغلق'],
+            freezeReasonField(store),
+          ]),
+          actions: [
+            accountActionButton('changeStorePassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
+            store.open ? accountActionButton('closeStoreNow', [id], 'إغلاق المتجر الآن', 'door-closed') : '',
+            storeStatusButton(store),
+          ],
+        })}
+      </div>
+      ${accountDangerZone(accountActionButton('deleteStore', [id, store.name], 'حذف المتجر', 'trash', 'delete'))}
+    </article>
+  `;
+  container.classList.add('show');
+}
+
+function freezeStore(id, who) {
+  openFreezeWindow('store', id, who);
+}
+
+function activateStore(id) {
+  return activateAccount('stores', id, 'تم تفعيل المتجر. يفتح نفسه من التطبيق عندما يريد.', afterStoreChange);
+}
+
+/** After a change: the card and the list show it. */
+function afterStoreChange(id) {
+  openStoreFile(id);
+  loadStoresList();
+}
+
+async function storeRequest(id, path, options, refresh = true) {
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}${path}`, options);
+    const data = await res.json().catch(() => ({}));
+    adminAlert(data.message || (res.ok ? 'تم' : 'تعذر تنفيذ العملية.'));
+    if (res.ok && data.success && refresh) afterStoreChange(id);
+    return res.ok && data.success;
+  } catch (_) {
+    adminAlert('حدث خطأ');
+    return false;
+  }
+}
+
+async function closeStoreNow(id) {
+  if (!await adminConfirm('إغلاق المتجر الآن؟ لا يستقبل طلبات جديدة حتى يفتح نفسه من التطبيق.')) return;
+  storeRequest(id, '/close', { method: 'PUT' });
+}
+
+async function changeStorePassword(id) {
+  const password = await adminPrompt('أدخل كلمة المرور الجديدة للمتجر:', { password: true });
+  if (!password || password.trim() === '') { adminAlert('كلمة المرور لا يمكن أن تكون فارغة.'); return; }
+  const confirmPassword = await adminPrompt('أعد إدخال كلمة المرور الجديدة للتأكيد:', { password: true });
+  if (!confirmPassword || password !== confirmPassword) { adminAlert('كلمة المرور وتأكيدها غير متطابقين.'); return; }
+  storeRequest(id, '/password', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password, confirmPassword }),
+  });
+}
+
+const STORE_DELETE_WARNING =
+  'سيُحذف المتجر وحسابه نهائياً ولا يمكن استرجاعه.\n'
+  + 'تبقى طلباته السابقة كسجلات باسم «متجر محذوف».\n'
+  + 'إن أردت إيقافه مؤقتاً فاستعمل «تجميد» بدل الحذف.\n\nهل تريد المتابعة؟';
+
+async function deleteStore(id, name) {
+  if (!await adminConfirm(`${name ? `${name}\n\n` : ''}${STORE_DELETE_WARNING}`)) return;
+  const deleted = await storeRequest(id, '', { method: 'DELETE' }, false);
+  if (!deleted) return;
+  const container = document.getElementById('storeResult');
+  container.classList.remove('show');
+  container.innerHTML = '';
+  storeFileId = '';
+  loadStoresList();
+  loadDashboardStats();
+}
+
+// ---- Editing a store: its name, section, phone, description, owner and email ----
+async function openEditStore(id) {
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}`);
+    const data = await res.json();
+    if (!res.ok || !data.success) { adminAlert(data.message || 'تعذر تحميل بيانات المتجر.'); return; }
+    const store = data.store;
+    document.getElementById('storeEditId').value = store.id;
+    document.getElementById('storeEditSub').textContent = `${store.name} — ID ${store.publicId || ''}`;
+    document.getElementById('storeEditName').value = store.name || '';
+    document.getElementById('storeEditPhone').value = store.phone || '';
+    document.getElementById('storeEditDescription').value = store.description || '';
+    document.getElementById('storeEditOwner').value = store.ownerName || '';
+    document.getElementById('storeEditEmail').value = store.email || '';
+    const section = document.getElementById('storeEditSection');
+    section.innerHTML = (data.sections || [])
+      .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`)
+      .join('');
+    section.value = store.sectionId;
+    const msg = document.getElementById('storeEditMsg');
+    msg.textContent = '';
+    msg.className = 'msg';
+    document.getElementById('storeEditModal').classList.add('show');
+  } catch (_) {
+    adminAlert('تعذر تحميل بيانات المتجر.');
+  }
+}
+
+function closeStoreEdit() {
+  document.getElementById('storeEditModal').classList.remove('show');
+}
+
+document.getElementById('storeEditForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const id = document.getElementById('storeEditId').value;
+  const msg = document.getElementById('storeEditMsg');
+  msg.textContent = 'جاري الحفظ...';
+  msg.className = 'msg';
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}/profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: document.getElementById('storeEditName').value,
+        sectionId: document.getElementById('storeEditSection').value,
+        phone: document.getElementById('storeEditPhone').value,
+        description: document.getElementById('storeEditDescription').value,
+        ownerName: document.getElementById('storeEditOwner').value,
+        email: document.getElementById('storeEditEmail').value,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      msg.textContent = data.message || 'تعذر حفظ التعديلات.';
+      msg.className = 'msg error';
+      return;
+    }
+    closeStoreEdit();
+    adminAlert(data.message || 'تم تحديث بيانات المتجر.');
+    afterStoreChange(id);
+  } catch (_) {
+    msg.textContent = 'تعذر الاتصال بالخادم.';
+    msg.className = 'msg error';
+  }
+});
+
+// ---- One store's orders: the store orders page, for that store only ----
+let storeOrdersStore = null;
+
+function viewStoreOrders(id, name) {
+  storeOrdersStore = { id, name: name || '' };
+  // Opening the page loads its orders (for this store).
+  navigateTo('store-orders');
+}
+
+function showAllStoreOrders() {
+  storeOrdersStore = null;
+  loadStoreOrders(1);
 }
 
 // ---- Orders from stores ----
@@ -7871,7 +8161,8 @@ async function loadStoreOrders(page) {
   if (!container) return;
   const status = document.getElementById('storeOrderStatusFilter')?.value || 'all';
   try {
-    const res = await adminFetch(`/admin/stores/orders?status=${encodeURIComponent(status)}&page=${listPageToLoad('store-orders', page)}`);
+    const storeFilter = storeOrdersStore ? `&storeId=${encodeURIComponent(storeOrdersStore.id)}` : '';
+    const res = await adminFetch(`/admin/stores/orders?status=${encodeURIComponent(status)}${storeFilter}&page=${listPageToLoad('store-orders', page)}`);
     const data = await res.json();
     const orders = Array.isArray(data.orders) ? data.orders : [];
     if (listPagePastEnd(data, orders)) {
@@ -7881,9 +8172,12 @@ async function loadStoreOrders(page) {
     const counts = data.counts || {};
     const countsBox = document.getElementById('storeOrdersCounts');
     if (countsBox) {
-      countsBox.textContent = Object.keys(STORE_ORDER_STATUS_LABELS)
+      const summary = Object.keys(STORE_ORDER_STATUS_LABELS)
         .map((key) => `${STORE_ORDER_STATUS_LABELS[key]}: ${counts[key] || 0}`)
         .join(' · ');
+      countsBox.innerHTML = storeOrdersStore
+        ? `<strong>طلبات متجر ${escapeHtml(storeOrdersStore.name)} فقط</strong> ${accountActionButton('showAllStoreOrders', [], 'عرض كل المتاجر', 'list')}<br>${escapeHtml(summary)}`
+        : escapeHtml(summary);
     }
     if (orders.length === 0) {
       container.innerHTML = '<p data-presentation="p006">لا توجد طلبات من المتاجر بهذه الحالة.</p>';

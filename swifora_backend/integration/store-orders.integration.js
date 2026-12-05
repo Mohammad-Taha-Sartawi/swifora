@@ -56,6 +56,7 @@ function fakeIo() {
     const target = {
       except: () => target,
       emit: (event, payload) => emitted.push([name, event, payload]),
+      disconnectSockets: () => emitted.push([name, 'disconnect']),
     };
     return target;
   };
@@ -98,6 +99,7 @@ before(async () => {
   app.use('/admin', require('../src/routes/adminAuth'));
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
   app.use('/admin/stores', ...gate, require('../src/routes/adminStores'));
+  app.use('/admin/api', ...gate, require('../src/routes/adminApi'));
   app.get('/admin', ...gate, (req, res) => {
     res.render('index', {
       page: 'dashboard',
@@ -213,7 +215,13 @@ async function ownerBrowser() {
   assert.equal(signedIn.status, 302, signedIn.text);
   const page = await agent.get('/admin').expect(200);
   const token = page.text.match(/<meta name="csrf-token" content="([^"]+)">/)[1];
-  return { html: page.text, get: (url) => agent.get(url).set('Accept', 'application/json').set('x-csrf-token', token) };
+  const json = (call) => call.set('Accept', 'application/json').set('x-csrf-token', token);
+  return {
+    html: page.text,
+    get: (url) => json(agent.get(url)),
+    put: (url, body = {}) => json(agent.put(url)).send(body),
+    delete: (url) => json(agent.delete(url)),
+  };
 }
 
 const notificationsOf = async (user) => (await Notification.find({ userId: user._id }).sort({ createdAt: 1 }).lean())
@@ -371,18 +379,25 @@ test('ordering checks the store, the feature and every field; a retry is the sam
   const { store: closed } = await openStore({ name: 'مطعم مغلق', open: false });
   const { store: blocked } = await openStore({ name: 'مطعم موقوف', ownerStatus: 'blocked' });
   const { token: buyerToken } = await customer();
-  const post = (body) => api(buyerToken).post('', { storeId: String(store._id), ...ORDER, ...body });
+  const { token: secondToken } = await customer();
+  const { token: thirdToken } = await customer();
+  // Five orders per customer in 10 minutes, refused ones too (as for any
+  // order): each group of checks has its own customer.
+  const postAs = (token) => (body) => api(token).post('', { storeId: String(store._id), ...ORDER, ...body });
+  let post = postAs(buyerToken);
 
   assert.equal((await post({ storeId: String(closed._id) })).body.code, 'STORE_CLOSED');
   assert.equal((await post({ storeId: String(blocked._id) })).status, 404);
   assert.equal((await post({ storeId: new mongoose.Types.ObjectId().toString() })).status, 404);
   assert.equal((await post({ storeId: 'nope' })).status, 400);
+  post = postAs(secondToken);
   assert.equal((await post({ description: '  ' })).body.code, 'DESCRIPTION_REQUIRED');
   assert.equal((await post({ description: 'x'.repeat(1001) })).body.code, 'DESCRIPTION_TOO_LONG');
   assert.equal((await post({ phone: '123' })).body.code, 'INVALID_PHONE');
   assert.equal((await post({ location: '' })).body.code, 'LOCATION_REQUIRED');
   assert.equal(await StoreOrder.countDocuments(), 0);
 
+  post = postAs(thirdToken);
   const once = await post({ requestId: 'retry-1234-abcd' });
   assert.equal(once.status, 201, once.text);
   const again = await post({ requestId: 'retry-1234-abcd' });
@@ -447,4 +462,72 @@ test('two "ready" taps at once make one delivery order', async () => {
   assert.deepEqual(answers.map((res) => res.status).sort(), [200, 409]);
   assert.equal(await Order.countDocuments(), 1);
   assert.equal((await StoreOrder.findById(placed.id).lean()).status, 'ready');
+});
+
+test("the dashboard's store file: details, edit, freeze, password, close, delete", async () => {
+  const { store, user: storeUser, token: storeToken } = await openStore();
+  const { token: buyerToken } = await customer();
+  const owner = await ownerBrowser();
+  const file = (suffix = '') => `/admin/stores/${store._id}${suffix}`;
+
+  const opened = await owner.get(file()).expect(200);
+  assert.equal(opened.body.store.name, 'مطعم الزيتون');
+  assert.equal(opened.body.store.email, storeUser.email);
+  assert.equal(opened.body.store.open, true);
+  assert.equal(opened.body.sections.length, 1);
+  assert.equal((await owner.get('/admin/stores/0123456789abcdef01234567')).status, 404);
+
+  // Edit: a bad email is refused; good details are saved on both records.
+  assert.equal((await owner.put(file('/profile'), { ...opened.body.store, email: 'nope' })).status, 400);
+  const saved = await owner.put(file('/profile'), {
+    name: 'مطعم الزيتون الجديد',
+    sectionId: opened.body.store.sectionId,
+    phone: '0599123456',
+    description: 'مشاوي',
+    ownerName: 'سامر خليل',
+    email: storeUser.email,
+  }).expect(200);
+  assert.equal(saved.body.success, true, saved.text);
+  assert.equal((await Store.findById(store._id).lean()).name, 'مطعم الزيتون الجديد');
+  assert.equal((await User.findById(storeUser._id).lean()).fullName, 'سامر خليل');
+
+  // Close it now: closed, the account untouched.
+  await owner.put(file('/close')).expect(200);
+  assert.equal((await Store.findById(store._id).lean()).open, false);
+  await Store.updateOne({ _id: store._id }, { $set: { open: true } });
+
+  // Freeze: closed, signed out, no new orders; activate brings it back.
+  const frozen = await owner.put(file('/status'), { status: 'blocked', reason: 'لا يرد على الطلبات' }).expect(200);
+  assert.equal(frozen.body.status, 'blocked');
+  const frozenUser = await User.findById(storeUser._id).lean();
+  assert.equal(frozenUser.status, 'blocked');
+  assert.equal(frozenUser.freezeReason, 'لا يرد على الطلبات');
+  assert.equal((await Store.findById(store._id).lean()).open, false);
+  assert.ok([401, 403].includes((await api(storeToken).get('/store?tab=new')).status), 'its sign-in ended');
+  await Store.updateOne({ _id: store._id }, { $set: { open: true } });
+  const refused = await api(buyerToken).post('', { storeId: String(store._id), ...ORDER });
+  assert.notEqual(refused.status, 201, 'a frozen store takes no orders');
+  await owner.put(file('/status'), { status: 'active' }).expect(200);
+  assert.equal((await User.findById(storeUser._id).lean()).status, 'active');
+
+  // A new password: weak ones refused; the store must change it at sign-in.
+  assert.equal((await owner.put(file('/password'), { password: '123', confirmPassword: '123' })).status, 400);
+  const NEW = 'Fig!Garden2026#Store';
+  await owner.put(file('/password'), { password: NEW, confirmPassword: NEW }).expect(200);
+  const renewed = await User.findById(storeUser._id).select('+password').lean();
+  assert.equal(await bcrypt.compare(NEW, renewed.password), true);
+  assert.equal(renewed.mustChangePassword, true);
+
+  // Delete: not while an order is with it; then the store and account go.
+  const placed = await placeOrder(buyerToken, store);
+  const blocked = await owner.delete(file());
+  assert.equal(blocked.status, 409);
+  assert.equal(blocked.body.code, 'STORE_HAS_ACTIVE_ORDERS');
+  await StoreOrder.updateOne({ _id: placed.id }, { $set: { status: 'cancelled' } });
+  await owner.delete(file()).expect(200);
+  assert.equal(await Store.exists({ _id: store._id }), null);
+  assert.equal(await User.exists({ _id: storeUser._id }), null);
+  // Its past orders stay, under "متجر محذوف".
+  const past = await owner.get('/admin/stores/orders').expect(200);
+  assert.equal(past.body.orders[0].storeName, 'متجر محذوف');
 });

@@ -161,9 +161,11 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // +6: deleted accounts: two tabs, the details window's close button, each
   // row's buttons, "عرض المزيد" under the list and under its orders.
   // +2: stores: the buttons of a store sign-up and of a section.
+  // +2: the store file: "عرض" in the stores list and the close button of
+  // its edit window (its other buttons use accountActionButton).
   assert.equal(
     clickActions.length,
-    85,
+    87,
   );
 
   assert.equal(
@@ -227,14 +229,15 @@ test('delegated admin actions require the admin session capability', () => {
   // +3: deleted accounts: each row's buttons, "عرض المزيد" under the list
   // and under the orders in the details window.
   // +2: stores: the buttons of a store sign-up and of a section.
+  // +1: "عرض" in the stores list opens the store's file.
   assert.equal(
     generatedActions.length,
-    49,
+    50,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    49,
+    50,
   );
 
   const generatedActionLines = browserSource
