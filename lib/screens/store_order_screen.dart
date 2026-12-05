@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/offer/offer_bloc.dart';
 import '../services/date_format.dart';
 import '../services/localization_service.dart';
+import '../services/order_chat_service.dart';
 import '../services/socket_service.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
@@ -14,8 +15,103 @@ import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import 'order_chat_screen.dart';
 import 'order_offers_screen.dart';
 import 'shop_store_screen.dart';
+
+/// Whether the customer and the store can still write in a store order's
+/// chat: until the store presses "جاهز للتسليم" (services/storeOrderChat.js).
+bool storeOrderChatOpen(StoreOrderStatus status) => switch (status) {
+  StoreOrderStatus.pending ||
+  StoreOrderStatus.priced ||
+  StoreOrderStatus.preparing => true,
+  _ => false,
+};
+
+/// The button that opens a store order's chat, with how many messages from
+/// the other side are not read yet. Once the chat is closed it only reads.
+class StoreChatButton extends StatelessWidget {
+  final String label;
+  final int unread;
+  final bool open;
+  final VoidCallback onPressed;
+
+  const StoreChatButton({
+    super.key,
+    required this.label,
+    required this.unread,
+    required this.open,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final text = open
+        ? label
+        : '$label · ${AppLocalization.get(context, 'store_chat_read_only')}';
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, AppSizes.minTouchTarget),
+      ),
+      icon: Badge(
+        isLabelVisible: unread > 0,
+        label: Text('$unread'),
+        child: const Icon(Icons.chat_bubble_outline),
+      ),
+      label: Text(
+        unread > 0
+            ? '$text (${AppLocalization.get(context, 'store_chat_unread')}: $unread)'
+            : text,
+      ),
+    );
+  }
+}
+
+/// Follows the unread messages of the user's store order chats: loads the
+/// summary and loads it again when a message arrives.
+mixin StoreChatUnread<T extends StatefulWidget> on State<T> {
+  String get chatToken;
+  OrderChatService? get chatServiceOverride;
+
+  late final OrderChatService chatService =
+      chatServiceOverride ?? OrderChatService.store(chatToken);
+  Map<String, ({int total, int unread})> chatSummary = const {};
+  StreamSubscription<Map<String, dynamic>>? _chatSub;
+
+  void startChatUnread() {
+    loadChatSummary();
+    _chatSub = SocketService.instance.onStoreOrderChatMessage.listen(
+      (_) => loadChatSummary(),
+    );
+  }
+
+  void stopChatUnread() => _chatSub?.cancel();
+
+  Future<void> loadChatSummary() async {
+    try {
+      final summary = await chatService.summary();
+      if (mounted) setState(() => chatSummary = summary);
+    } catch (_) {
+      // Only the badge: the orders still show without it.
+    }
+  }
+
+  Future<void> openStoreChat(String storeOrderId) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OrderChatScreen(
+          token: chatToken,
+          orderId: storeOrderId,
+          store: true,
+          service: chatServiceOverride,
+        ),
+      ),
+    );
+    await loadChatSummary();
+  }
+}
 
 /// The words and tone of a store order's step, for the customer.
 ({String title, String body, IconData icon, AppTone tone}) customerStoreOrderStep(
@@ -133,6 +229,7 @@ class StoreOrderScreen extends StatefulWidget {
   final String orderId;
   final StoreOrderItem? initial;
   final StoreOrderService? service;
+  final OrderChatService? chatService;
 
   const StoreOrderScreen({
     super.key,
@@ -140,13 +237,15 @@ class StoreOrderScreen extends StatefulWidget {
     required this.orderId,
     this.initial,
     this.service,
+    this.chatService,
   });
 
   @override
   State<StoreOrderScreen> createState() => _StoreOrderScreenState();
 }
 
-class _StoreOrderScreenState extends State<StoreOrderScreen> {
+class _StoreOrderScreenState extends State<StoreOrderScreen>
+    with StoreChatUnread {
   late final StoreOrderService _service =
       widget.service ?? StoreOrderService();
   late StoreOrderItem? _order = widget.initial;
@@ -155,9 +254,16 @@ class _StoreOrderScreenState extends State<StoreOrderScreen> {
   StreamSubscription<void>? _changedSub;
 
   @override
+  String get chatToken => widget.token;
+
+  @override
+  OrderChatService? get chatServiceOverride => widget.chatService;
+
+  @override
   void initState() {
     super.initState();
     _load();
+    startChatUnread();
     _changedSub = SocketService.instance.onStoreOrdersChanged.listen(
       (_) => _load(),
     );
@@ -166,6 +272,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen> {
   @override
   void dispose() {
     _changedSub?.cancel();
+    stopChatUnread();
     super.dispose();
   }
 
@@ -305,6 +412,20 @@ class _StoreOrderScreenState extends State<StoreOrderScreen> {
             ],
           ),
         ),
+        if (storeOrderChatOpen(order.status) ||
+            (chatSummary[order.id]?.total ?? 0) > 0) ...[
+          const SizedBox(height: AppSpacing.md),
+          SizedBox(
+            height: 48,
+            child: StoreChatButton(
+              key: const Key('storeOrderChat'),
+              label: t('store_chat_button'),
+              unread: chatSummary[order.id]?.unread ?? 0,
+              open: storeOrderChatOpen(order.status),
+              onPressed: () => openStoreChat(order.id),
+            ),
+          ),
+        ],
         if (price != null) ...[
           const SizedBox(height: AppSpacing.md),
           Card(

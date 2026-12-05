@@ -41,6 +41,9 @@ const { executeTransaction } = require('../services/transaction');
 const { generatePublicId } = require('../utils/publicId');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { sendInternalServerFailure } = require('../security/errorResponse');
+const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
+const storeOrderChat = require('../services/storeOrderChat');
+const { sendImage } = require('../services/orderChat');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -361,11 +364,16 @@ router.get('/orders', async (req, res) => {
         { $group: { _id: '$status', n: { $sum: 1 } } },
       ]),
     ]);
-    const [stores, customers, orders] = await Promise.all([
+    const [stores, customers, orders, chats] = await Promise.all([
       Store.find({ _id: { $in: rows.map((row) => row.storeId) } }).select('name').lean(),
       User.find({ _id: { $in: rows.map((row) => row.customerId) } }).select('fullName publicId').lean(),
       Order.find({ _id: { $in: rows.map((row) => row.orderId).filter(Boolean) } }).select('status').lean(),
+      StoreOrderChatMessage.aggregate([
+        { $match: { storeOrderId: { $in: rows.map((row) => row._id) } } },
+        { $group: { _id: '$storeOrderId', n: { $sum: 1 } } },
+      ]),
     ]);
+    const chatCount = new Map(chats.map((row) => [String(row._id), row.n]));
     const byId = (list) => new Map(list.map((item) => [String(item._id), item]));
     const storeById = byId(stores);
     const customerById = byId(customers);
@@ -394,11 +402,50 @@ router.get('/orders', async (req, res) => {
           readyAt: row.readyAt,
           refusedAt: row.refusedAt,
           cancelledAt: row.cancelledAt,
+          chatMessages: chatCount.get(String(row._id)) || 0,
         };
       }),
       counts: Object.fromEntries(counts.map((row) => [row._id, row.n])),
       ...pageInfo(total, paging),
     });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// The chat between the customer and the store about one order (read only).
+router.get('/orders/:id/chat', async (req, res) => {
+  try {
+    const order = await StoreOrder.findById(req.params.id).select('storeId customerId').lean();
+    if (!order) return fail(res, 404, 'الطلب غير موجود');
+    const [messages, store, customer] = await Promise.all([
+      storeOrderChat.chatOfStoreOrder(order._id),
+      Store.findById(order.storeId).select('name').lean(),
+      User.findById(order.customerId).select('fullName').lean(),
+    ]);
+    return res.json({
+      success: true,
+      storeName: store?.name || 'متجر محذوف',
+      customerName: customer?.fullName || '',
+      messages: messages.map((message) => ({
+        id: String(message._id),
+        sender: message.sender,
+        text: message.text || '',
+        imageId: message.imageId ? String(message.imageId) : null,
+        readAt: message.readAt || null,
+        createdAt: message.createdAt,
+      })),
+    });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+router.get('/orders/:id/chat/images/:imageId', async (req, res) => {
+  try {
+    const image = await storeOrderChat.adminImage(req.params.id, req.params.imageId);
+    if (!image) return fail(res, 404, 'الصورة غير موجودة');
+    return sendImage(res, image);
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

@@ -60,6 +60,7 @@ const ACTIONS = Object.freeze({
   selectStoreFromList: ['فتح ملف متجر', 'stores.view'],
   viewStoreOrders: ['فتح طلبات متجر', 'stores.view'],
   showAllStoreOrders: ['عرض طلبات كل المتاجر', 'stores.view'],
+  viewStoreOrderChat: ['قراءة محادثة طلب متجر', 'stores.view'],
   openEditStore: ['تعديل بيانات متجر', 'stores.edit'],
   freezeStore: ['تجميد متجر', 'stores.status'],
   activateStore: ['تفعيل متجر', 'stores.status'],

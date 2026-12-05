@@ -161,6 +161,57 @@ class AppLocalization {
       'en': 'Chat with the customer',
     },
     'chat_with_driver': {'ar': 'محادثة السائق', 'en': 'Chat with the driver'},
+    'chat_with_store': {'ar': 'محادثة المتجر', 'en': 'Chat with the store'},
+    'store_chat_button': {'ar': 'محادثة المتجر', 'en': 'Chat with the store'},
+    'store_chat_button_customer': {
+      'ar': 'محادثة الزبون',
+      'en': 'Chat with the customer',
+    },
+    'store_chat_unread': {'ar': 'رسائل جديدة', 'en': 'New messages'},
+    'store_chat_read_only': {
+      'ar': 'قراءة المحادثة',
+      'en': 'Read the chat',
+    },
+    'store_chat_price_note': {
+      'ar':
+          'ما تتفقان عليه في المحادثة لا يغيّر السعر الذي كتبه المتجر. تنتهي المحادثة عندما يصبح الطلب جاهزاً للتسليم.',
+      'en':
+          'What you agree on in the chat does not change the price the store wrote. The chat ends when the order is ready for pickup.',
+    },
+    'store_chat_closed': {
+      'ar':
+          'انتهت محادثة المتجر لهذا الطلب: يمكنك قراءتها فقط. بعد التجهيز تتم المحادثة مع السائق.',
+      'en':
+          'The store chat for this order has ended: you can only read it. After it is ready, you chat with the driver.',
+    },
+    'store_chat_empty_store': {
+      'ar': 'إذا احتجت توضيحاً أو لم يتوفر غرض، اسأل الزبون هنا.',
+      'en': 'If you need details or an item is not available, ask the customer here.',
+    },
+    'store_chat_empty_customer': {
+      'ar': 'يمكنك مراسلة المتجر هنا بخصوص طلبك حتى يصبح جاهزاً.',
+      'en': 'You can message the store about your order here until it is ready.',
+    },
+    'qr_store_item_unavailable': {
+      'ar': 'هذا الغرض غير متوفر، هل يناسبك بديل؟',
+      'en': 'This item is not available. Would a substitute work for you?',
+    },
+    'qr_store_confirm_details': {
+      'ar': 'ممكن توضّح لي الطلب أكثر؟',
+      'en': 'Could you tell me more about the order?',
+    },
+    'qr_store_preparing': {
+      'ar': 'نجهّز طلبك الآن',
+      'en': 'We are preparing your order now',
+    },
+    'qr_store_any_substitute': {
+      'ar': 'أي بديل مناسب لا مشكلة',
+      'en': 'Any suitable substitute is fine',
+    },
+    'qr_store_no_substitute': {
+      'ar': 'بدون بديل، شكراً',
+      'en': 'No substitute, thank you',
+    },
     'order_chat_price_note': {
       'ar': 'ما تتفقان عليه في المحادثة لا يغيّر سعر الطلب في التطبيق.',
       'en':

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../services/date_format.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
+import '../services/order_chat_service.dart';
 import '../services/socket_service.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
@@ -24,12 +25,14 @@ class StoreOrdersScreen extends StatefulWidget {
   final String token;
   final StoreOrderTab initialTab;
   final StoreOrderService? service;
+  final OrderChatService? chatService;
 
   const StoreOrdersScreen({
     super.key,
     required this.token,
     this.initialTab = StoreOrderTab.newOrders,
     this.service,
+    this.chatService,
   });
 
   @override
@@ -37,7 +40,7 @@ class StoreOrdersScreen extends StatefulWidget {
 }
 
 class _StoreOrdersScreenState extends State<StoreOrdersScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, StoreChatUnread {
   late final StoreOrderService _service =
       widget.service ?? StoreOrderService();
   late final TabController _tabs = TabController(
@@ -53,9 +56,16 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   StreamSubscription<void>? _changedSub;
 
   @override
+  String get chatToken => widget.token;
+
+  @override
+  OrderChatService? get chatServiceOverride => widget.chatService;
+
+  @override
   void initState() {
     super.initState();
     _loadAll();
+    startChatUnread();
     _changedSub = SocketService.instance.onStoreOrdersChanged.listen(
       (_) => _loadAll(),
     );
@@ -64,6 +74,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   @override
   void dispose() {
     _changedSub?.cancel();
+    stopChatUnread();
     _tabs.dispose();
     super.dispose();
   }
@@ -310,6 +321,17 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                   icon: step.icon,
                   tone: step.tone,
                 ),
+              ),
+            ],
+            if (storeOrderChatOpen(order.status) ||
+                (chatSummary[order.id]?.total ?? 0) > 0) ...[
+              const SizedBox(height: AppSpacing.md),
+              StoreChatButton(
+                key: Key('storeOrderChat-${order.id}'),
+                label: t('store_chat_button_customer'),
+                unread: chatSummary[order.id]?.unread ?? 0,
+                open: storeOrderChatOpen(order.status),
+                onPressed: () => openStoreChat(order.id),
               ),
             ],
             if (order.status == StoreOrderStatus.pending) ...[

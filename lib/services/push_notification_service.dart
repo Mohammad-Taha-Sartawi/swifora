@@ -119,7 +119,8 @@ class PushNotificationService {
       unawaited(NewOrderSound.play());
     }
     // A message in the chat that is open on screen is already shown there.
-    if (push.data['type']?.toString() == 'order_chat' &&
+    const chatTypes = {'order_chat', 'store_order_chat'};
+    if (chatTypes.contains(push.data['type']?.toString()) &&
         push.data['orderId']?.toString() == OrderChatPresence.openOrderId) {
       return;
     }

@@ -570,6 +570,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   selectStoreFromList: 'stores.view',
   viewStoreOrders: 'stores.view',
   showAllStoreOrders: 'stores.view',
+  viewStoreOrderChat: 'stores.view',
   openEditStore: 'stores.edit',
   freezeStore: 'stores.status',
   activateStore: 'stores.status',
@@ -1688,6 +1689,7 @@ const adminActionHandlers = Object.freeze({
   selectStoreFromList,
   viewStoreOrders,
   showAllStoreOrders,
+  viewStoreOrderChat,
   openEditStore,
   closeStoreEdit,
   freezeStore,
@@ -8197,10 +8199,11 @@ async function loadStoreOrders(page) {
         <td>${storeOrderPrice(order.goodsPrice)}</td>
         <td>${storeOrderStatusBadge(order.status)}${refused}${delivery}</td>
         ${timeCell(order.createdAt)}
+        <td>${order.chatMessages > 0 ? accountActionButton('viewStoreOrderChat', [order.id], `${order.chatMessages} رسالة`, 'comments') : '<small>لا توجد رسائل</small>'}</td>
       </tr>`;
     }).join('');
     container.innerHTML = `<table class="commissions-table">
-        <thead><tr><th>المتجر</th><th>الزبون</th><th>الطلب</th><th>ثمن البضاعة</th><th>الحالة</th><th>وقت الطلب</th></tr></thead>
+        <thead><tr><th>المتجر</th><th>الزبون</th><th>الطلب</th><th>ثمن البضاعة</th><th>الحالة</th><th>وقت الطلب</th><th>المحادثة</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       ${listPagerHtml('store-orders', data, { onlyWhenSeveral: true })}`;
@@ -8210,6 +8213,48 @@ async function loadStoreOrders(page) {
 }
 
 document.getElementById('storeOrderStatusFilter')?.addEventListener('change', () => loadStoreOrders(1));
+
+// The chat between the customer and the store about one order (read only).
+async function viewStoreOrderChat(id) {
+  const modal = document.getElementById('listModal');
+  const content = document.getElementById('listModalContent');
+  document.getElementById('listModalTitle').textContent = 'محادثة الزبون والمتجر';
+  document.getElementById('listModalSub').textContent = 'للقراءة فقط: تنتهي المحادثة عندما يصبح الطلب جاهزاً للتسليم';
+  content.innerHTML = '<p class="loading">جاري التحميل...</p>';
+  modal.classList.add('show');
+  try {
+    const res = await adminFetch(`/admin/stores/orders/${encodeURIComponent(String(id))}/chat`);
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      content.innerHTML = `<p class="not-found">${escapeHtml(data.error || data.message || 'تعذر تحميل المحادثة.')}</p>`;
+      return;
+    }
+    const messages = Array.isArray(data.messages) ? data.messages : [];
+    if (messages.length === 0) {
+      content.innerHTML = '<p class="not-found">لا توجد رسائل في هذه المحادثة.</p>';
+      return;
+    }
+    const safeId = encodeURIComponent(String(id));
+    content.innerHTML = messages.map((message) => {
+      const who = message.sender === 'store'
+        ? `المتجر ${data.storeName || ''}`
+        : `الزبون ${data.customerName || ''}`;
+      const src = message.imageId
+        ? `/admin/stores/orders/${safeId}/chat/images/${encodeURIComponent(String(message.imageId))}`
+        : '';
+      const image = src
+        ? `<a href="${src}" target="_blank" rel="noopener"><img class="order-chat-image" src="${src}" alt="صورة من المحادثة" loading="lazy"></a>`
+        : '';
+      return `<div class="order-offer-row order-chat-row ${message.sender === 'store' ? 'from-driver' : 'from-customer'}">
+          <div class="line"><strong>${escapeHtml(who)}</strong><span class="muted">${escapeHtml(adminOrderDate(message.createdAt))}</span></div>
+          ${message.text ? `<div class="line"><span>${escapeHtml(message.text)}</span></div>` : ''}
+          ${image}
+        </div>`;
+    }).join('');
+  } catch (_) {
+    content.innerHTML = '<p class="not-found">تعذر تحميل المحادثة.</p>';
+  }
+}
 
 // ---- New store sign-ups ----
 async function loadStoreRequests() {

@@ -28,6 +28,8 @@ const User = require('../src/models/User');
 const Store = require('../src/models/Store');
 const StoreSection = require('../src/models/StoreSection');
 const StoreOrder = require('../src/models/StoreOrder');
+const StoreOrderChatMessage = require('../src/models/StoreOrderChatMessage');
+const StoreOrderChatImage = require('../src/models/StoreOrderChatImage');
 const Order = require('../src/models/Order');
 const Notification = require('../src/models/Notification');
 const AccountActivity = require('../src/models/AccountActivity');
@@ -95,6 +97,7 @@ before(async () => {
   app.use(cookieParser());
   app.use('/api/auth', require('../src/routes/auth'));
   app.use('/api/store-orders', require('../src/routes/storeOrders'));
+  app.use('/api/store-order-chat', require('../src/routes/storeOrderChat'));
   app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));
   app.use('/admin', require('../src/routes/adminAuth'));
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
@@ -124,6 +127,7 @@ beforeEach(async () => {
   emitted.length = 0;
   await Promise.all([
     Admin, User, Store, StoreSection, StoreOrder, Order, Notification, AccountActivity, AppFeature,
+    StoreOrderChatMessage, StoreOrderChatImage,
   ].map((model) => model.collection.deleteMany({})));
   await setStoresEnabled(true);
 });
@@ -530,4 +534,91 @@ test("the dashboard's store file: details, edit, freeze, password, close, delete
   // Its past orders stay, under "متجر محذوف".
   const past = await owner.get('/admin/stores/orders').expect(200);
   assert.equal(past.body.orders[0].storeName, 'متجر محذوف');
+});
+
+test('the customer and the store chat about an order until it is ready; then it only reads', async () => {
+  const { store, user: storeUser, token: storeToken } = await openStore();
+  const { user: buyer, token: buyerToken } = await customer({ fullName: 'ليلى سالم' });
+  const { token: strangerToken } = await customer();
+  const other = await openStore({ name: 'مخبز آخر' });
+  const placed = await placeOrder(buyerToken, store);
+
+  const chat = (token) => ({
+    get: (url = '') => request(app).get(`/api/store-order-chat${url}`).set('Authorization', `Bearer ${token}`),
+    send: (id, text) => request(app).post(`/api/store-order-chat/${id}/messages`)
+      .set('Authorization', `Bearer ${token}`).set('X-Forwarded-For', from()).field('text', text),
+  });
+
+  // Open while the order waits for the store (pending).
+  const empty = await chat(buyerToken).get(`/${placed.id}`).expect(200);
+  assert.equal(empty.body.open, true);
+  assert.equal(empty.body.role, 'customer');
+  assert.deepEqual(empty.body.messages, []);
+
+  const asked = await chat(storeToken).send(placed.id, 'هل تريد الشاورما بدون بصل؟').expect(201);
+  assert.equal(asked.body.sender, 'store');
+  // Both sides are told live; the customer also gets a push.
+  const live = emitted.filter(([, event]) => event === 'store_order_chat_message');
+  assert.deepEqual(live.map(([room]) => room).sort(), [`user:${buyer._id}`, `user:${storeUser._id}`].sort());
+  assert.equal(live[0][2].orderId, placed.id);
+
+  // The customer's unread count, then reading marks it read.
+  assert.deepEqual((await chat(buyerToken).get('/summary').expect(200)).body, { [placed.id]: { total: 1, unread: 1 } });
+  const read = await chat(buyerToken).get(`/${placed.id}`).expect(200);
+  assert.equal(read.body.messages[0].text, 'هل تريد الشاورما بدون بصل؟');
+  assert.deepEqual((await chat(buyerToken).get('/summary').expect(200)).body, { [placed.id]: { total: 1, unread: 0 } });
+
+  // A picture, then the store's side.
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32, 1)]);
+  const picture = await request(app).post(`/api/store-order-chat/${placed.id}/messages`)
+    .set('Authorization', `Bearer ${buyerToken}`).set('X-Forwarded-For', from())
+    .attach('image', png, { filename: 'menu.png', contentType: 'image/png' })
+    .expect(201);
+  assert.ok(picture.body.imageId);
+  const bytes = await chat(storeToken).get(`/${placed.id}/images/${picture.body.imageId}`).expect(200);
+  assert.equal(bytes.headers['content-type'], 'image/png');
+  assert.equal((await chat(storeToken).get('/summary').expect(200)).body[placed.id].unread, 1);
+
+  // Nobody else reaches it: another customer, another store.
+  assert.equal((await chat(strangerToken).get(`/${placed.id}`)).status, 404);
+  assert.equal((await chat(other.token).get(`/${placed.id}`)).status, 404);
+  assert.equal((await chat(other.token).send(placed.id, 'مرحبا')).status, 404);
+  assert.equal((await chat(strangerToken).get(`/${placed.id}/images/${picture.body.imageId}`)).status, 404);
+  assert.deepEqual((await chat(strangerToken).get('/summary').expect(200)).body, {});
+  assert.equal((await chat(buyerToken).send(placed.id, '   ')).status, 400);
+
+  // Still open after the price and while it is prepared.
+  await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: 20 }).expect(200);
+  await chat(buyerToken).send(placed.id, 'بدون بصل لو سمحت').expect(201);
+  await api(buyerToken).put(`/${placed.id}/agree`).expect(200);
+  await chat(storeToken).send(placed.id, 'نجهّز طلبك الآن').expect(201);
+
+  // "جاهز للتسليم": read only for both sides.
+  await api(storeToken).put(`/store/${placed.id}/ready`).expect(200);
+  const closed = await chat(buyerToken).get(`/${placed.id}`).expect(200);
+  assert.equal(closed.body.open, false);
+  assert.equal(closed.body.messages.length, 4);
+  const refused = await chat(storeToken).send(placed.id, 'تأخرنا؟');
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.code, 'CHAT_CLOSED');
+  assert.equal((await chat(buyerToken).send(placed.id, 'شكراً')).status, 409);
+
+  // A cancelled order's chat is closed too.
+  const second = await placeOrder(buyerToken, store, { description: 'كنافة' });
+  await api(buyerToken).put(`/${second.id}/cancel`).expect(200);
+  assert.equal((await chat(buyerToken).send(second.id, 'مرحبا')).status, 409);
+
+  // The dashboard reads it (with the picture) in the store orders page.
+  const owner = await ownerBrowser();
+  const listed = await owner.get('/admin/stores/orders').expect(200);
+  const row = listed.body.orders.find((order) => order.id === placed.id);
+  assert.equal(row.chatMessages, 4);
+  const seen = await owner.get(`/admin/stores/orders/${placed.id}/chat`).expect(200);
+  assert.equal(seen.body.storeName, 'مطعم الزيتون');
+  assert.equal(seen.body.customerName, 'ليلى سالم');
+  assert.deepEqual(seen.body.messages.map((message) => message.sender), ['store', 'customer', 'customer', 'store']);
+  const image = seen.body.messages[1].imageId;
+  assert.equal((await owner.get(`/admin/stores/orders/${placed.id}/chat/images/${image}`).expect(200)).headers['content-type'], 'image/png');
+  assert.equal((await owner.get(`/admin/stores/orders/${second.id}/chat/images/${image}`)).status, 404);
+  assert.equal((await owner.get(`/admin/stores/orders/${new mongoose.Types.ObjectId()}/chat`)).status, 404);
 });

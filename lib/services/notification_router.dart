@@ -91,6 +91,9 @@ abstract final class NotificationRouter {
     if (type == 'order_chat') {
       return OrderChatScreen(token: token, orderId: orderId);
     }
+    if (type == 'store_order_chat') {
+      return OrderChatScreen(token: token, orderId: orderId, store: true);
+    }
     final storeTab = storeOrderTabs[type];
     if (storeTab != null) {
       return StoreOrdersScreen(token: token, initialTab: storeTab);

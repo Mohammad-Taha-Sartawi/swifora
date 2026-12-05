@@ -35,6 +35,8 @@ class SocketService {
       StreamController<Map<String, dynamic>>.broadcast();
   final _orderChatController =
       StreamController<Map<String, dynamic>>.broadcast();
+  final _storeOrderChatController =
+      StreamController<Map<String, dynamic>>.broadcast();
   final _supportReplyController =
       StreamController<Map<String, dynamic>>.broadcast();
   final _broadcastController =
@@ -134,6 +136,15 @@ class SocketService {
   @visibleForTesting
   void debugReceiveOrderChatMessage(Map<String, dynamic> event) =>
       _orderChatController.add(event);
+
+  /// A message in a store order's chat (customer and store): `{orderId, message}`.
+  Stream<Map<String, dynamic>> get onStoreOrderChatMessage =>
+      _storeOrderChatController.stream;
+
+  /// Delivers a store order chat message as if the server had sent it (tests only).
+  @visibleForTesting
+  void debugReceiveStoreOrderChatMessage(Map<String, dynamic> event) =>
+      _storeOrderChatController.add(event);
   Stream<Map<String, dynamic>> get onSupportReply =>
       _supportReplyController.stream;
   Stream<Map<String, dynamic>> get onBroadcast => _broadcastController.stream;
@@ -298,6 +309,12 @@ class SocketService {
       }
     });
 
+    _socket!.on('store_order_chat_message', (data) {
+      if (data is Map) {
+        _storeOrderChatController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
     _socket!.on('support_reply', (data) {
       if (data is Map) {
         _supportReplyController.add(Map<String, dynamic>.from(data));
@@ -342,6 +359,7 @@ class SocketService {
     _deliveryConfirmationResultController.close();
     _notifCountController.close();
     _orderChatController.close();
+    _storeOrderChatController.close();
     _supportReplyController.close();
     _broadcastController.close();
     _accountDeletedController.close();

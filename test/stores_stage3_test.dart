@@ -353,6 +353,10 @@ void main() {
     });
 
     testWidgets('cancels before agreeing', (tester) async {
+      // Tall enough for the whole page (the store chat button is above).
+      tester.view.physicalSize = const Size(800, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final service = _FakeOrders([
         _order('a', StoreOrderStatus.priced, price: 10),
       ]);
