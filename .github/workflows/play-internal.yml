@@ -1,0 +1,162 @@
+name: Google Play internal testing
+
+# Builds the signed release bundle (AAB) and uploads it to the internal
+# testing track of Google Play. Started by hand from the Actions tab.
+#
+# Secrets (repository secrets, or secrets of the "google-play" environment):
+#   ANDROID_KEYSTORE_BASE64      the upload keystore (.jks), base64-encoded
+#   ANDROID_KEYSTORE_PASSWORD    storePassword in android/key.properties
+#   ANDROID_KEY_PASSWORD         keyPassword
+#   ANDROID_KEY_ALIAS            keyAlias
+#   SWIFORA_DEFINES_JSON         the full content of swifora-defines.json
+#   PLAY_SERVICE_ACCOUNT_JSON    JSON key of the Play Console service account
+#
+# The version code is the build number in pubspec.yaml (version: x.y.z+N).
+# Google Play refuses a version code it has already received, so raise N
+# before each upload, or pass a higher one in "build_number".
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: 'Version code (empty = the build number in pubspec.yaml)'
+        required: false
+        default: ''
+      release_status:
+        description: 'completed = available to testers now; draft = while the app has never been published'
+        type: choice
+        options:
+          - completed
+          - draft
+        default: completed
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-internal
+  cancel-in-progress: false
+
+jobs:
+  internal:
+    name: Build AAB and upload to internal testing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: google-play
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: '3.47.4'
+          cache: false
+          pub-cache: false
+
+      - name: Write and check the build settings
+        env:
+          SWIFORA_DEFINES_JSON: ${{ secrets.SWIFORA_DEFINES_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEFINES="$RUNNER_TEMP/swifora-defines.json"
+          printf '%s' "$SWIFORA_DEFINES_JSON" > "$DEFINES"
+
+          if ! jq -e . "$DEFINES" > /dev/null; then
+            echo "::error::SWIFORA_DEFINES_JSON is missing or is not valid JSON."
+            exit 1
+          fi
+
+          # Same keys tool/build-release.ps1 requires: without them the app
+          # builds but has no Google button and no notifications.
+          MISSING=""
+          for KEY in SWIFORA_SERVER_URL FIREBASE_API_KEY FIREBASE_PROJECT_ID \
+                     FIREBASE_MESSAGING_SENDER_ID FIREBASE_STORAGE_BUCKET \
+                     FIREBASE_ANDROID_APP_ID GOOGLE_SERVER_CLIENT_ID; do
+            VALUE="$(jq -r --arg k "$KEY" '.[$k] // "" | tostring | gsub("^\\s+|\\s+$"; "")' "$DEFINES")"
+            [ -n "$VALUE" ] || MISSING="$MISSING $KEY"
+          done
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing in SWIFORA_DEFINES_JSON:$MISSING"
+            exit 1
+          fi
+
+          case "$(jq -r .SWIFORA_SERVER_URL "$DEFINES")" in
+            https://*) ;;
+            *) echo "::error::SWIFORA_SERVER_URL must start with https://"; exit 1 ;;
+          esac
+
+          echo "SWIFORA_DEFINES_FILE=$DEFINES" >> "$GITHUB_ENV"
+
+      - name: Write the release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE="$RUNNER_TEMP/upload-keystore.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          {
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyPassword=$ANDROID_KEY_PASSWORD"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "storeFile=$KEYSTORE"
+          } > android/key.properties
+
+      - name: Resolve Flutter dependencies
+        run: flutter pub get
+
+      - name: Build the release bundle
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARGS=(--release "--dart-define-from-file=$SWIFORA_DEFINES_FILE")
+          if [ -n "$BUILD_NUMBER" ]; then
+            if ! [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
+              echo "::error::build_number must be a whole number."
+              exit 1
+            fi
+            ARGS+=("--build-number=$BUILD_NUMBER")
+          fi
+          flutter build appbundle "${ARGS[@]}"
+
+      - name: Keep the bundle with the run
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: swifora-release-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload to Google Play internal testing
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.swifora.app
+          releaseFiles: build/app/outputs/bundle/release/app-release.aab
+          track: internal
+          status: ${{ inputs.release_status }}
+
+      - name: Remove the signing and settings files
+        if: always()
+        shell: bash
+        run: |
+          rm -f android/key.properties \
+                "$RUNNER_TEMP/upload-keystore.jks" \
+                "$RUNNER_TEMP/swifora-defines.json"
