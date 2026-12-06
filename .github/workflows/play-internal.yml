@@ -78,18 +78,27 @@ jobs:
             exit 1
           fi
 
-          # Same keys tool/build-release.ps1 requires: without them the app
-          # builds but has no Google button and no notifications.
+          value_of() {
+            jq -r --arg k "$1" '.[$k] // "" | tostring | gsub("^\\s+|\\s+$"; "")' "$DEFINES"
+          }
+
+          # Without these the app builds but has no notifications, or no
+          # server, without any error.
           MISSING=""
           for KEY in SWIFORA_SERVER_URL FIREBASE_API_KEY FIREBASE_PROJECT_ID \
                      FIREBASE_MESSAGING_SENDER_ID FIREBASE_STORAGE_BUCKET \
-                     FIREBASE_ANDROID_APP_ID GOOGLE_SERVER_CLIENT_ID; do
-            VALUE="$(jq -r --arg k "$KEY" '.[$k] // "" | tostring | gsub("^\\s+|\\s+$"; "")' "$DEFINES")"
-            [ -n "$VALUE" ] || MISSING="$MISSING $KEY"
+                     FIREBASE_ANDROID_APP_ID; do
+            [ -n "$(value_of "$KEY")" ] || MISSING="$MISSING $KEY"
           done
           if [ -n "$MISSING" ]; then
             echo "::error::Missing in SWIFORA_DEFINES_JSON:$MISSING"
             exit 1
+          fi
+
+          # Google sign-in is not set up yet: the app builds without the
+          # Google button until GOOGLE_SERVER_CLIENT_ID is added.
+          if [ -z "$(value_of GOOGLE_SERVER_CLIENT_ID)" ]; then
+            echo "::warning::GOOGLE_SERVER_CLIENT_ID is empty: this build has no Google sign-in button."
           fi
 
           case "$(jq -r .SWIFORA_SERVER_URL "$DEFINES")" in
