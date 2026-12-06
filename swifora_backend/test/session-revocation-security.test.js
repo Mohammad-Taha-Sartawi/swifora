@@ -628,9 +628,26 @@ test(
         'lib/screens/profile_screen.dart',
       );
 
+    // A server disconnect reconnects with the current token, and one that
+    // keeps repeating still ends the session (test/socket_session_reconnect_test.dart).
+    const disconnectHandler =
+      socketService.slice(
+        socketService.indexOf(
+          'void _handleDisconnect(',
+        ),
+        socketService.indexOf(
+          'void _handleConnectError(',
+        ),
+      );
+
     assert.match(
-      socketService,
-      /reason == 'io server disconnect'/,
+      disconnectHandler,
+      /reason != 'io server disconnect'\) return;/,
+    );
+
+    assert.match(
+      disconnectHandler,
+      /_sessionRevokedController\.add\(null\)/,
     );
 
     for (
