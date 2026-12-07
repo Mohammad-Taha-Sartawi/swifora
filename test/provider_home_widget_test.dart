@@ -29,6 +29,9 @@ import 'package:swifora/bloc/provider/provider_bloc.dart';
 import 'package:swifora/models/user_model.dart';
 import 'package:swifora/screens/commission_payment_screen.dart';
 import 'package:swifora/screens/provider_home_screen.dart';
+import 'package:swifora/screens/offered_orders_screen.dart';
+import 'package:swifora/screens/pending_orders_screen.dart';
+import 'package:swifora/screens/provider_active_orders_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/auth_service.dart';
 import 'package:swifora/services/mobile_api_client.dart';
@@ -705,6 +708,98 @@ void main() {
       } finally {
         tester.platformDispatcher.clearAllTestValues();
       }
+    });
+  });
+
+  group('the waiting-work banner opens what is waiting, on the first tap', () {
+    Map<String, dynamic> stats({
+      int pending = 0,
+      int offered = 0,
+      int active = 0,
+    }) => <String, dynamic>{
+      'dailyEarnings': 0,
+      'monthlyEarnings': 0,
+      'totalSuccessful': 0,
+      'dailyOrderCount': 0,
+      'pendingOrdersCount': pending,
+      'offeredOrdersCount': offered,
+      'ordersReportCount': 0,
+      'activeOrdersCount': active,
+      'isAvailable': true,
+    };
+
+    Future<void> tapViewRequests(WidgetTester tester) async {
+      await tester.ensureVisible(find.byKey(const Key('viewRequestsButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('viewRequestsButton')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('an offer made after the lists loaded: the offers screen', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        screenHarness(themeMode: ThemeMode.light, locale: const Locale('en')),
+      );
+      await tester.pumpAndSettle();
+
+      // The driver offered meanwhile: the count says 1, the list on hand
+      // is still the empty one loaded at start.
+      mockApi.offeredOrders = [
+        <String, dynamic>{
+          '_id': 'offered-1',
+          'type': 'product',
+          'status': 'offered',
+          'description': 'Falafel',
+          'offeredPrice': 9,
+          'offeredTime': 15,
+        },
+      ];
+      mockApi.statsJson = stats(offered: 1);
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pumpAndSettle();
+
+      await tapViewRequests(tester);
+      expect(find.byType(OfferedOrdersScreen), findsOneWidget);
+      expect(find.text('Falafel'), findsOneWidget);
+    });
+
+    testWidgets('only a delivery under way: the active orders screen', (
+      tester,
+    ) async {
+      mockApi.statsJson = stats(active: 1);
+      await tester.pumpWidget(
+        screenHarness(themeMode: ThemeMode.light, locale: const Locale('en')),
+      );
+      await tester.pumpAndSettle();
+
+      await tapViewRequests(tester);
+      expect(find.byType(ProviderActiveOrdersScreen), findsOneWidget);
+    });
+
+    testWidgets('new orders come first, and open once', (tester) async {
+      mockApi.statsJson = stats(pending: 1, active: 1);
+      await tester.pumpWidget(
+        screenHarness(themeMode: ThemeMode.light, locale: const Locale('en')),
+      );
+      await tester.pumpAndSettle();
+      // The screen opened by itself when the orders arrived; back home.
+      if (find.byType(PendingOrdersScreen).evaluate().isNotEmpty) {
+        Navigator.of(tester.element(find.byType(PendingOrdersScreen))).pop();
+        await tester.pumpAndSettle();
+      }
+      mockApi.pendingOrders = [
+        <String, dynamic>{
+          '_id': 'pending-1',
+          'type': 'product',
+          'status': 'pending',
+          'description': 'Shawarma',
+        },
+      ];
+
+      await tapViewRequests(tester);
+      expect(find.byType(PendingOrdersScreen), findsOneWidget);
+      expect(find.byType(ProviderActiveOrdersScreen), findsNothing);
     });
   });
 }

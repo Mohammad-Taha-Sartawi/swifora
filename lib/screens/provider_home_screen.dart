@@ -913,11 +913,21 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         state.pendingOrders!.isEmpty) {
       return;
     }
+    _pushPendingOrders(state.pendingOrders!);
+  }
+
+  /// Whether the new orders screen is open (opened by a tap or on its own
+  /// when orders arrive): never twice.
+  bool _pendingOrdersOpen = false;
+
+  void _pushPendingOrders(List<Map<String, dynamic>> orders) {
+    if (_pendingOrdersOpen || !mounted) return;
+    _pendingOrdersOpen = true;
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => PendingOrdersScreen(
-          orders: state.pendingOrders!,
+          orders: orders,
           token: widget.token,
           user: _user,
           onRefresh: () {
@@ -931,9 +941,37 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         ),
       ),
     ).then((_) {
+      _pendingOrdersOpen = false;
       if (!mounted) return;
       context.read<ProviderBloc>().add(LoadProviderStats(token: widget.token));
     });
+  }
+
+  /// Loads one of the lists again ([event]) and returns the fresh copy
+  /// ([pick] takes it from the state), or null when it does not arrive in
+  /// time. Lets a tap open its screen at once instead of on a second tap.
+  Future<List<Map<String, dynamic>>?> _loadFresh(
+    ProviderEvent event,
+    List<Map<String, dynamic>>? Function(ProviderStatsLoaded state) pick,
+  ) async {
+    final bloc = context.read<ProviderBloc>();
+    final current = bloc.state;
+    final before = current is ProviderStatsLoaded ? pick(current) : null;
+    final fresh = bloc.stream
+        .where(
+          (state) =>
+              state is ProviderStatsLoaded &&
+              pick(state) != null &&
+              !identical(pick(state), before),
+        )
+        .first
+        .timeout(const Duration(seconds: 10));
+    bloc.add(event);
+    try {
+      return pick(await fresh as ProviderStatsLoaded);
+    } catch (_) {
+      return null;
+    }
   }
 
   void _openDeferredPendingOrders() {
@@ -1034,63 +1072,76 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     }
   }
 
-  void _openPendingOrders() {
+  /// The new orders. Not loaded yet (or empty while the count says there
+  /// are some): load them and open them on this same tap.
+  Future<void> _openPendingOrders() async {
     final state = context.read<ProviderBloc>().state;
-    if (state is ProviderStatsLoaded &&
-        state.pendingOrders != null &&
-        state.pendingOrders!.isNotEmpty) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => PendingOrdersScreen(
-            orders: state.pendingOrders!,
-            token: widget.token,
-            user: _user,
-            onRefresh: () {
-              context.read<ProviderBloc>().add(
-                LoadPendingOrders(token: widget.token),
-              );
-              context.read<ProviderBloc>().add(
-                LoadProviderStats(token: widget.token),
-              );
-            },
-          ),
-        ),
-      ).then((_) {
-        if (!mounted) return;
-        context.read<ProviderBloc>().add(
-          LoadProviderStats(token: widget.token),
+    var orders = state is ProviderStatsLoaded ? state.pendingOrders : null;
+    if (orders == null || orders.isEmpty) {
+      orders = await _loadFresh(
+        LoadPendingOrders(token: widget.token),
+        (state) => state.pendingOrders,
+      );
+      if (!mounted) return;
+      if (orders == null || orders.isEmpty) {
+        AppFeedback.info(
+          context,
+          AppLocalization.get(context, 'no_new_orders'),
         );
-      });
-    } else {
-      context.read<ProviderBloc>().add(LoadPendingOrders(token: widget.token));
+        return;
+      }
     }
+    _pushPendingOrders(orders);
   }
 
-  void _openOfferedOrders() {
+  /// The orders this driver offered on, opened on the first tap (loaded
+  /// first when they are not yet).
+  Future<void> _openOfferedOrders() async {
     final state = context.read<ProviderBloc>().state;
-    if (state is ProviderStatsLoaded &&
-        state.offeredOrders != null &&
-        state.offeredOrders!.isNotEmpty) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => OfferedOrdersScreen(
-            orders: state.offeredOrders!,
-            token: widget.token,
-            onRefresh: () {
-              context.read<ProviderBloc>().add(
-                LoadOfferedOrders(token: widget.token),
-              );
-              context.read<ProviderBloc>().add(
-                LoadProviderStats(token: widget.token),
-              );
-            },
-          ),
-        ),
+    var orders = state is ProviderStatsLoaded ? state.offeredOrders : null;
+    if (orders == null || orders.isEmpty) {
+      orders = await _loadFresh(
+        LoadOfferedOrders(token: widget.token),
+        (state) => state.offeredOrders,
       );
+      if (!mounted) return;
+      if (orders == null || orders.isEmpty) {
+        AppFeedback.info(
+          context,
+          AppLocalization.get(context, 'no_offered_orders'),
+        );
+        return;
+      }
+    }
+    final offered = orders;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OfferedOrdersScreen(
+          orders: offered,
+          token: widget.token,
+          onRefresh: () {
+            context.read<ProviderBloc>().add(
+              LoadOfferedOrders(token: widget.token),
+            );
+            context.read<ProviderBloc>().add(
+              LoadProviderStats(token: widget.token),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// The banner's "عرض الطلبات": the screen of what is waiting, in this
+  /// order: new orders, then this driver's offers, then their delivery.
+  void _openPendingWork(ProviderStats s) {
+    if (s.pendingOrdersCount > 0) {
+      _openPendingOrders();
+    } else if (s.offeredOrdersCount > 0) {
+      _openOfferedOrders();
     } else {
-      context.read<ProviderBloc>().add(LoadOfferedOrders(token: widget.token));
+      _openActiveOrders();
     }
   }
 
@@ -1235,6 +1286,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                           key: const Key('pausedPendingWorkBanner'),
                           child: _buildPendingWorkBanner(
                             context,
+                            s,
                             pendingWorkCount,
                           ),
                         ),
@@ -1726,7 +1778,11 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     );
   }
 
-  Widget _buildPendingWorkBanner(BuildContext context, int total) {
+  Widget _buildPendingWorkBanner(
+    BuildContext context,
+    ProviderStats s,
+    int total,
+  ) {
     final theme = Theme.of(context);
     final tone = appToneStyle(context, AppTone.warning);
 
@@ -1780,7 +1836,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                 borderRadius: BorderRadius.circular(AppRadius.md),
               ),
             ),
-            onPressed: _openPendingOrders,
+            onPressed: () => _openPendingWork(s),
             child: Text(AppLocalization.get(context, 'view_requests')),
           ),
         ],
