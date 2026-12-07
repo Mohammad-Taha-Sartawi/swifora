@@ -1,7 +1,13 @@
 name: Google Play internal testing
 
 # Builds the signed release bundle (AAB) and uploads it to the internal
-# testing track of Google Play. Started by hand from the Actions tab.
+# testing track of Google Play. Runs on every push to main that changes the
+# app (not the server or the docs), or by hand from the Actions tab.
+#
+# A push uploads with the status in the repository variable
+# PLAY_RELEASE_STATUS, or "draft" without it: Google Play accepts only
+# drafts until the app is first published. Set the variable to "completed"
+# after that, so pushed builds reach the testers without a manual rollout.
 #
 # Secrets (repository secrets, or secrets of the "google-play" environment):
 #   ANDROID_KEYSTORE_BASE64      the upload keystore (.jks), base64-encoded
@@ -17,6 +23,18 @@ name: Google Play internal testing
 # lower one. "build_number" sets it by hand instead.
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'lib/**'
+      - 'android/**'
+      - 'assets/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'flutter_launcher_icons.yaml'
+      - 'flutter_native_splash.yaml'
+      - '.github/workflows/play-internal.yml'
   workflow_dispatch:
     inputs:
       build_number:
@@ -27,9 +45,9 @@ on:
         description: 'completed = available to testers now; draft = while the app has never been published'
         type: choice
         options:
-          - completed
           - draft
-        default: completed
+          - completed
+        default: draft
 
 permissions:
   contents: read
@@ -169,7 +187,7 @@ jobs:
           packageName: com.swifora.app
           releaseFiles: build/app/outputs/bundle/release/app-release.aab
           track: internal
-          status: ${{ inputs.release_status }}
+          status: ${{ inputs.release_status || vars.PLAY_RELEASE_STATUS || 'draft' }}
 
       - name: Remove the signing and settings files
         if: always()
