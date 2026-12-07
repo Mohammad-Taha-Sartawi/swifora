@@ -116,8 +116,9 @@ mixin StoreChatUnread<T extends StatefulWidget> on State<T> {
 /// The words and tone of a store order's step, for the customer.
 ({String title, String body, IconData icon, AppTone tone}) customerStoreOrderStep(
   BuildContext context,
-  StoreOrderStatus status,
-) {
+  StoreOrderStatus status, {
+  String expiredWaitingFor = '',
+}) {
   String t(String key) => AppLocalization.get(context, key);
   return switch (status) {
     StoreOrderStatus.pending => (
@@ -156,7 +157,89 @@ mixin StoreChatUnread<T extends StatefulWidget> on State<T> {
       icon: Icons.cancel_outlined,
       tone: AppTone.neutral,
     ),
+    StoreOrderStatus.expired => (
+      title: t('store_order_status_expired'),
+      body: t(
+        expiredWaitingFor == 'customer'
+            ? 'store_order_status_expired_customer_body'
+            : 'store_order_status_expired_store_body',
+      ),
+      icon: Icons.timer_off_outlined,
+      tone: AppTone.neutral,
+    ),
   };
+}
+
+/// How long is left to answer a store order ([answerBy]), counting down
+/// each second: "[labelKey] 7:42". At zero it says the time is up; the
+/// server ends the order and the screens reload.
+class StoreOrderCountdown extends StatefulWidget {
+  final DateTime answerBy;
+  final String labelKey;
+
+  const StoreOrderCountdown({
+    super.key,
+    required this.answerBy,
+    required this.labelKey,
+  });
+
+  @override
+  State<StoreOrderCountdown> createState() => _StoreOrderCountdownState();
+}
+
+class _StoreOrderCountdownState extends State<StoreOrderCountdown> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {});
+      if (!widget.answerBy.isAfter(DateTime.now())) _timer?.cancel();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = widget.answerBy.difference(DateTime.now());
+    final over = left.inSeconds <= 0;
+    final tone = appToneStyle(
+      context,
+      over || left.inMinutes < 2 ? AppTone.danger : AppTone.warning,
+    );
+    String text;
+    if (over) {
+      text = AppLocalization.get(context, 'store_answer_time_up');
+    } else {
+      final minutes = left.inMinutes;
+      final seconds = (left.inSeconds % 60).toString().padLeft(2, '0');
+      text =
+          '${AppLocalization.get(context, widget.labelKey)} $minutes:$seconds';
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.timer_outlined, size: 16, color: tone.foreground),
+        const SizedBox(width: AppSpacing.xxs),
+        Flexible(
+          child: Text(
+            text,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: tone.foreground,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// The delivery order's status in words, once the store handed it over.
@@ -348,7 +431,11 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
 
   Widget _body(BuildContext context, StoreOrderItem order) {
     final theme = Theme.of(context);
-    final step = customerStoreOrderStep(context, order.status);
+    final step = customerStoreOrderStep(
+      context,
+      order.status,
+      expiredWaitingFor: order.expiredWaitingFor,
+    );
     final tone = appToneStyle(context, step.tone);
     String t(String key) => AppLocalization.get(context, key);
     final price = order.goodsPrice;
@@ -398,6 +485,16 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(step.body),
+                    if (order.answerBy != null && order.canCancel) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      StoreOrderCountdown(
+                        key: const Key('storeOrderCountdown'),
+                        answerBy: order.answerBy!,
+                        labelKey: order.status == StoreOrderStatus.pending
+                            ? 'store_answer_left_store'
+                            : 'store_answer_left_you',
+                      ),
+                    ],
                     if (order.status == StoreOrderStatus.refused &&
                         order.refuseReason.isNotEmpty) ...[
                       const SizedBox(height: AppSpacing.xs),
@@ -627,6 +724,7 @@ class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen> {
                           final step = customerStoreOrderStep(
                             context,
                             order.status,
+                            expiredWaitingFor: order.expiredWaitingFor,
                           );
                           return Card(
                             child: ListTile(

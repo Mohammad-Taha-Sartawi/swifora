@@ -394,6 +394,7 @@ router.get('/orders', async (req, res) => {
           location: row.location,
           goodsPrice: row.goodsPrice ?? null,
           refuseReason: row.refuseReason || '',
+          expiredWaitingFor: row.expiredWaitingFor || null,
           orderId: row.orderId ? String(row.orderId) : null,
           orderStatus: row.orderId ? orderById.get(String(row.orderId))?.status || null : null,
           createdAt: row.createdAt,

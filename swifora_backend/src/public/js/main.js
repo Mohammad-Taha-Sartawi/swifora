@@ -8129,6 +8129,7 @@ const STORE_ORDER_STATUS_LABELS = Object.freeze({
   ready: 'جاهزة وأُرسلت للسائقين',
   refused: 'رفضها المتجر',
   cancelled: 'ألغاها الزبون',
+  expired: 'انتهت المهلة',
 });
 const DELIVERY_ORDER_STATUS_LABELS = Object.freeze({
   pending: 'بانتظار عروض السائقين',
@@ -8143,7 +8144,7 @@ const DELIVERY_ORDER_STATUS_LABELS = Object.freeze({
 function storeOrderStatusBadge(status) {
   const cls = status === 'ready'
     ? 'paid-badge'
-    : (status === 'refused' || status === 'cancelled' ? 'unpaid-badge' : 'reset-badge');
+    : (['refused', 'cancelled', 'expired'].includes(status) ? 'unpaid-badge' : 'reset-badge');
   return `<span class="${cls}">${escapeHtml(STORE_ORDER_STATUS_LABELS[status] || status)}</span>`;
 }
 
@@ -8191,7 +8192,9 @@ async function loadStoreOrders(page) {
         : '';
       const refused = order.status === 'refused' && order.refuseReason
         ? `<br><small>السبب: ${escapeHtml(order.refuseReason)}</small>`
-        : '';
+        : (order.status === 'expired'
+          ? `<br><small>${order.expiredWaitingFor === 'customer' ? 'لم يوافق الزبون على السعر خلال 30 دقيقة' : 'لم يرد المتجر خلال 10 دقائق'}</small>`
+          : '');
       return `<tr>
         <td><strong>${escapeHtml(order.storeName || '—')}</strong></td>
         <td>${escapeHtml(order.customerName || '—')}${order.customerPublicId ? `<br><small dir="ltr">${escapeHtml(order.customerPublicId)}</small>` : ''}<br><small dir="ltr">${escapeHtml(order.phone)}</small></td>

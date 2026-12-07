@@ -668,3 +668,73 @@ test('a store registers its phone for notifications and changes the password the
   await users(again.body.token).delete('/push-token', { token: 'store-device-1' }).expect(200);
   assert.equal(await PushToken.countDocuments({ token: 'store-device-1' }), 0);
 });
+
+test('nobody answers in time: the store 10 minutes, the customer 30; then the order ends as expired', async () => {
+  const { expireStoreOrders } = require('../src/services/storeOrders');
+  const { store, user: storeUser, token: storeToken } = await openStore();
+  const { user: buyer, token: buyerToken } = await customer();
+  const minutesAgo = (n) => new Date(Date.now() - n * 60 * 1000);
+
+  // A new order shows until when the store can answer.
+  const late = await placeOrder(buyerToken, store, { description: 'خبز' });
+  const fresh = await placeOrder(buyerToken, store, { description: 'حليب' });
+  const created = new Date((await StoreOrder.findById(late.id).lean()).createdAt).getTime();
+  assert.equal(new Date(late.answerBy).getTime(), created + 10 * 60 * 1000);
+
+  // 11 minutes without an answer: it ends; 9 minutes: not yet.
+  await StoreOrder.updateOne({ _id: late.id }, { $set: { createdAt: minutesAgo(11) } });
+  await StoreOrder.updateOne({ _id: fresh.id }, { $set: { createdAt: minutesAgo(9) } });
+  emitted.length = 0;
+  assert.equal(await expireStoreOrders({ io: app.get('io') }), 1);
+  const ended = await StoreOrder.findById(late.id).lean();
+  assert.equal(ended.status, 'expired');
+  assert.equal(ended.expiredWaitingFor, 'store');
+  assert.equal((await StoreOrder.findById(fresh.id).lean()).status, 'pending');
+  assert.ok(emitted.some(([room, event]) => room === `user:${buyer._id}` && event === 'store_orders_changed'));
+  await waitForNotifications(buyer, 1);
+  await waitForNotifications(storeUser, 3);
+  assert.ok((await notificationsOf(buyer)).includes('store_order_expired'));
+  assert.ok((await notificationsOf(storeUser)).includes('store_order_expired_store'));
+
+  // Too late to price it, and its chat is closed; it shows in the past tab.
+  assert.equal((await api(storeToken).put(`/store/${late.id}/price`, { goodsPrice: 5 })).status, 409);
+  const past = await api(storeToken).get('/store?tab=past').expect(200);
+  const shown = past.body.orders.find((order) => order.id === late.id);
+  assert.equal(shown.status, 'expired');
+  assert.equal(shown.expiredWaitingFor, 'store');
+  assert.equal(shown.answerBy, null);
+  assert.equal((await api(storeToken).get('/store?tab=new').expect(200)).body.counts.pending, 1);
+
+  // The store prices just after the 10 minutes, before the sweep ran: refused, and it ends at once.
+  await StoreOrder.updateOne({ _id: fresh.id }, { $set: { createdAt: minutesAgo(10.5) } });
+  assert.equal((await api(storeToken).put(`/store/${fresh.id}/price`, { goodsPrice: 5 })).status, 409);
+  assert.equal((await StoreOrder.findById(fresh.id).lean()).status, 'expired');
+
+  // Priced: the customer has 30 minutes to agree.
+  const priced = await placeOrder(buyerToken, store, { description: 'جبنة' });
+  const answered = await api(storeToken).put(`/store/${priced.id}/price`, { goodsPrice: 12 }).expect(200);
+  const pricedAt = new Date((await StoreOrder.findById(priced.id).lean()).pricedAt).getTime();
+  assert.equal(new Date(answered.body.order.answerBy).getTime(), pricedAt + 30 * 60 * 1000);
+  await StoreOrder.updateOne({ _id: priced.id }, { $set: { pricedAt: minutesAgo(29) } });
+  assert.equal(await expireStoreOrders({ io: app.get('io') }), 0);
+  await StoreOrder.updateOne({ _id: priced.id }, { $set: { pricedAt: minutesAgo(31) } });
+  assert.equal((await api(buyerToken).put(`/${priced.id}/agree`)).status, 409);
+  const timedOut = await StoreOrder.findById(priced.id).lean();
+  assert.equal(timedOut.status, 'expired');
+  assert.equal(timedOut.expiredWaitingFor, 'customer');
+
+  // Once agreed there is no limit: a preparing order is never ended.
+  const agreed = await placeOrder(buyerToken, store, { description: 'زيت' });
+  await api(storeToken).put(`/store/${agreed.id}/price`, { goodsPrice: 30 }).expect(200);
+  await api(buyerToken).put(`/${agreed.id}/agree`).expect(200);
+  await StoreOrder.updateOne({ _id: agreed.id }, { $set: { createdAt: minutesAgo(600), pricedAt: minutesAgo(600) } });
+  assert.equal(await expireStoreOrders({ io: app.get('io') }), 0);
+  assert.equal((await StoreOrder.findById(agreed.id).lean()).status, 'preparing');
+
+  // The dashboard lists them under "انتهت المهلة", with who did not answer.
+  const owner = await ownerBrowser();
+  const listed = await owner.get('/admin/stores/orders?status=expired').expect(200);
+  assert.equal(listed.body.total, 3);
+  assert.deepEqual(listed.body.orders.map((order) => order.expiredWaitingFor).sort(), ['customer', 'store', 'store']);
+  assert.equal(listed.body.counts.expired, 3);
+});

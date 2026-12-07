@@ -940,6 +940,48 @@ class AppLocalization {
       'ar': 'أُبلغ المتجر بالإلغاء.',
       'en': 'The store was told.',
     },
+    'store_order_status_expired': {
+      'ar': 'انتهت مهلة الطلب',
+      'en': 'The order timed out',
+    },
+    'store_order_status_expired_store_body': {
+      'ar': 'لم يرد المتجر خلال 10 دقائق فأُلغي الطلب. يمكنك الطلب من متجر آخر.',
+      'en':
+          'The store did not answer within 10 minutes, so the order was cancelled. You can order from another store.',
+    },
+    'store_order_status_expired_customer_body': {
+      'ar': 'لم توافق على السعر خلال 30 دقيقة فأُلغي الطلب. يمكنك الطلب من جديد.',
+      'en':
+          'You did not agree to the price within 30 minutes, so the order was cancelled. You can order again.',
+    },
+    'store_answer_left_store': {
+      'ar': 'باقي لرد المتجر',
+      'en': 'Time left for the store to answer',
+    },
+    'store_answer_left_you': {
+      'ar': 'باقي لك للموافقة على السعر',
+      'en': 'Time left for you to agree to the price',
+    },
+    'store_answer_left_you_store': {
+      'ar': 'باقي لك للرد على الطلب',
+      'en': 'Time left for you to answer',
+    },
+    'store_answer_left_customer': {
+      'ar': 'باقي لموافقة الزبون',
+      'en': 'Time left for the customer to agree',
+    },
+    'store_answer_time_up': {
+      'ar': 'انتهت المهلة، يتم إلغاء الطلب…',
+      'en': 'Time is up, the order is being cancelled…',
+    },
+    'store_order_past_expired_store': {
+      'ar': 'انتهت المهلة: لم ترد خلال 10 دقائق',
+      'en': 'Timed out: you did not answer within 10 minutes',
+    },
+    'store_order_past_expired_customer': {
+      'ar': 'انتهت المهلة: لم يوافق الزبون خلال 30 دقيقة',
+      'en': 'Timed out: the customer did not agree within 30 minutes',
+    },
     'store_order_reason': {
       'ar': 'السبب',
       'en': 'Reason',

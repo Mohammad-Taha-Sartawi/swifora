@@ -30,6 +30,7 @@ const {
 } = require('./services/orderLifecycle');
 const { endUnansweredOrdersAndNotify } = require('./services/unansweredOrders');
 const { createOrderSweep } = require('./services/orderSweep');
+const { expireStoreOrders } = require('./services/storeOrders');
 const { createAdminSessionMiddleware } = require('./middleware/adminSession');
 const requireAdminSession = require('./middleware/requireAdminSession');
 const emptyBody = require('./middleware/emptyBody');
@@ -347,6 +348,8 @@ function startOfferCleanup() {
     ['reopen orders without a live offer', () => reopenOrdersWithoutLiveOffers()],
     ['end unanswered orders', () => endUnansweredOrdersAndNotify({ io })],
     ['finalize expired orders', () => finalizeExpiredOrders()],
+    // A store order nobody answered in time (10 min store, 30 min customer).
+    ['expire unanswered store orders', () => expireStoreOrders({ io })],
   ]);
 
   offerCleanupTimer = setInterval(async () => {

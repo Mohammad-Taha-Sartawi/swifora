@@ -8,10 +8,13 @@ const mongoose = require('mongoose');
 //   ready     the store pressed "جاهز للتسليم": a delivery order was made
 //             ([orderId]) and sent to the drivers as any other order;
 //   refused   the store refused it (before pricing);
-//   cancelled the customer cancelled it (before agreeing to the price).
+//   cancelled the customer cancelled it (before agreeing to the price);
+//   expired   nobody answered in time: the store did not price a new order
+//             within 10 minutes, or the customer did not agree to the price
+//             within 30 (services/storeOrders.js, expireStoreOrders).
 // From "ready" on the order follows the usual delivery flow (Order).
 const STORE_ORDER_STATUSES = Object.freeze([
-  'pending', 'priced', 'preparing', 'ready', 'refused', 'cancelled',
+  'pending', 'priced', 'preparing', 'ready', 'refused', 'cancelled', 'expired',
 ]);
 
 const storeOrderSchema = new mongoose.Schema({
@@ -37,6 +40,10 @@ const storeOrderSchema = new mongoose.Schema({
   readyAt: { type: Date, default: null },
   refusedAt: { type: Date, default: null },
   cancelledAt: { type: Date, default: null },
+  expiredAt: { type: Date, default: null },
+  // Who did not answer in time: the store (a new order) or the customer
+  // (the price).
+  expiredWaitingFor: { type: String, enum: ['store', 'customer', null], default: null },
   // Sent by the app with each new order: the same order sent again (a retry
   // after a lost answer) is not a second one.
   clientRequestId: { type: String, default: null, select: false },
@@ -44,6 +51,9 @@ const storeOrderSchema = new mongoose.Schema({
 
 storeOrderSchema.index({ storeUserId: 1, status: 1, createdAt: -1 });
 storeOrderSchema.index({ customerId: 1, createdAt: -1 });
+// The sweep that ends orders nobody answered in time.
+storeOrderSchema.index({ status: 1, createdAt: 1 });
+storeOrderSchema.index({ status: 1, pricedAt: 1 });
 storeOrderSchema.index(
   { customerId: 1, clientRequestId: 1 },
   { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } },

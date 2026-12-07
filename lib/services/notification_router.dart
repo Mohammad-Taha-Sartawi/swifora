@@ -43,12 +43,14 @@ abstract final class NotificationRouter {
     'store_new_order': StoreOrderTab.newOrders,
     'store_order_agreed': StoreOrderTab.preparing,
     'store_order_cancelled': StoreOrderTab.past,
+    'store_order_expired_store': StoreOrderTab.past,
   };
 
   /// Customer notifications about a store order that open it (its id).
   static const customerStoreOrderTypes = {
     'store_order_priced',
     'store_order_refused',
+    'store_order_expired',
   };
 
   /// The page for [type]/[orderId], or null when the notification has no

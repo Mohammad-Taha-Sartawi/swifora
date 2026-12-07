@@ -28,6 +28,14 @@ const MAX_LOCATION = 500;
 const MAX_REFUSE_REASON = 200;
 // A goods price in shekels: more than 0, at most 10,000, two decimals.
 const MAX_GOODS_PRICE = 10000;
+// How long each side has to answer (owner decision 2026-12-07): the store
+// 10 minutes to price or refuse a new order, the customer 30 minutes to
+// agree to the price. Then the order ends as "expired" and both are told.
+// Once the customer agreed there is no limit: the store is preparing it.
+const STORE_ANSWER_MINUTES = 10;
+const CUSTOMER_ANSWER_MINUTES = 30;
+const MINUTE = 60 * 1000;
+const EXPIRE_BATCH = 200;
 
 /** A goods price rounded to agorot, or null when it is not a valid one. */
 function goodsPriceOf(value) {
@@ -111,8 +119,85 @@ async function deliveryOrderFields(storeOrder, store, customer) {
   };
 }
 
+/** Until when the side the order waits for can answer, or null. */
+function answerDeadline(storeOrder) {
+  if (storeOrder.status === 'pending' && storeOrder.createdAt) {
+    return new Date(new Date(storeOrder.createdAt).getTime() + STORE_ANSWER_MINUTES * MINUTE);
+  }
+  if (storeOrder.status === 'priced' && storeOrder.pricedAt) {
+    return new Date(new Date(storeOrder.pricedAt).getTime() + CUSTOMER_ANSWER_MINUTES * MINUTE);
+  }
+  return null;
+}
+
+/**
+ * Ends the store orders nobody answered in time (all of them, or those
+ * matching [match]): a new order the store did not price or refuse within
+ * 10 minutes, a priced one the customer did not agree to within 30. Each
+ * is one conditional update, so an answer that arrives first wins. Both
+ * sides are told. Returns how many ended.
+ */
+async function expireStoreOrders({ io = null, now = new Date(), match = {} } = {}) {
+  const due = await StoreOrder.find({
+    ...match,
+    $or: [
+      { status: 'pending', createdAt: { $lte: new Date(now.getTime() - STORE_ANSWER_MINUTES * MINUTE) } },
+      { status: 'priced', pricedAt: { $lte: new Date(now.getTime() - CUSTOMER_ANSWER_MINUTES * MINUTE) } },
+    ],
+  }).select('_id status').limit(EXPIRE_BATCH).lean();
+  let ended = 0;
+  for (const row of due) {
+    const waitingFor = row.status === 'pending' ? 'store' : 'customer';
+    const updated = await StoreOrder.findOneAndUpdate(
+      { _id: row._id, status: row.status },
+      { $set: { status: 'expired', expiredAt: now, expiredWaitingFor: waitingFor } },
+      { new: true },
+    ).lean();
+    if (!updated) continue;
+    ended += 1;
+    const store = await Store.findById(updated.storeId).select('name').lean();
+    const storeName = store?.name || 'المتجر';
+    const what = updated.description.slice(0, 200);
+    emitChanged(io, updated);
+    if (waitingFor === 'store') {
+      notify(io, {
+        userId: updated.customerId,
+        storeOrder: updated,
+        type: 'store_order_expired',
+        title: `${storeName} لم يرد على طلبك`,
+        body: `مرّت ${STORE_ANSWER_MINUTES} دقائق دون رد المتجر فأُلغي الطلب. يمكنك الطلب من متجر آخر.`,
+      });
+      notify(io, {
+        userId: updated.storeUserId,
+        storeOrder: updated,
+        type: 'store_order_expired_store',
+        title: 'أُلغي طلب لم ترد عليه',
+        body: `لم ترد خلال ${STORE_ANSWER_MINUTES} دقائق على: ${what}`,
+      });
+    } else {
+      notify(io, {
+        userId: updated.customerId,
+        storeOrder: updated,
+        type: 'store_order_expired',
+        title: 'انتهت مهلة الموافقة على السعر',
+        body: `لم توافق على سعر ${storeName} خلال ${CUSTOMER_ANSWER_MINUTES} دقيقة فأُلغي الطلب. يمكنك الطلب من جديد.`,
+      });
+      notify(io, {
+        userId: updated.storeUserId,
+        storeOrder: updated,
+        type: 'store_order_expired_store',
+        title: 'لم يوافق الزبون على السعر',
+        body: `مرّت ${CUSTOMER_ANSWER_MINUTES} دقيقة دون موافقة الزبون فأُلغي الطلب: ${what}`,
+      });
+    }
+  }
+  return ended;
+}
+
 /** The store presses "accept" and writes the goods price. */
 async function priceStoreOrder({ io, storeUserId, storeOrderId, goodsPrice }) {
+  // Too late (the sweep has not run yet): it ends now, and the price is not taken.
+  await expireStoreOrders({ io, match: { _id: storeOrderId } });
   const updated = await StoreOrder.findOneAndUpdate(
     { _id: storeOrderId, storeUserId, status: 'pending' },
     { $set: { status: 'priced', goodsPrice, pricedAt: new Date() } },
@@ -153,6 +238,7 @@ async function refuseStoreOrder({ io, storeUserId, storeOrderId, reason = '' }) 
 
 /** The customer agrees to the price: the store starts preparing. */
 async function agreeToStoreOrder({ io, customerId, storeOrderId }) {
+  await expireStoreOrders({ io, match: { _id: storeOrderId } });
   const updated = await StoreOrder.findOneAndUpdate(
     { _id: storeOrderId, customerId, status: 'priced' },
     { $set: { status: 'preparing', agreedAt: new Date() } },
@@ -249,6 +335,10 @@ async function markStoreOrderReady({ io, storeUserId, storeOrderId }) {
 }
 
 module.exports = {
+  CUSTOMER_ANSWER_MINUTES,
+  STORE_ANSWER_MINUTES,
+  answerDeadline,
+  expireStoreOrders,
   MAX_DESCRIPTION,
   MAX_GOODS_PRICE,
   MAX_LOCATION,

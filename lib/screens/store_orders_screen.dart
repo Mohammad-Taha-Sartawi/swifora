@@ -262,6 +262,15 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
             icon: Icons.cancel_outlined,
             tone: AppTone.neutral,
           ),
+          StoreOrderStatus.expired => (
+            label: t(
+              order.expiredWaitingFor == 'customer'
+                  ? 'store_order_past_expired_customer'
+                  : 'store_order_past_expired_store',
+            ),
+            icon: Icons.timer_off_outlined,
+            tone: AppTone.neutral,
+          ),
           _ => null,
         };
 
@@ -320,6 +329,21 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                   label: step.label,
                   icon: step.icon,
                   tone: step.tone,
+                ),
+              ),
+            ],
+            if (order.answerBy != null &&
+                (order.status == StoreOrderStatus.pending ||
+                    order.status == StoreOrderStatus.priced)) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: StoreOrderCountdown(
+                  key: Key('storeOrderCountdown-${order.id}'),
+                  answerBy: order.answerBy!,
+                  labelKey: order.status == StoreOrderStatus.pending
+                      ? 'store_answer_left_you_store'
+                      : 'store_answer_left_customer',
                 ),
               ),
             ],

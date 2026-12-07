@@ -53,6 +53,11 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
     readyAt: storeOrder.readyAt,
     refusedAt: storeOrder.refusedAt,
     cancelledAt: storeOrder.cancelledAt,
+    expiredAt: storeOrder.expiredAt || null,
+    expiredWaitingFor: storeOrder.expiredWaitingFor || null,
+    // Until when the store (a new order) or the customer (the price) can
+    // answer; then the order ends as "expired".
+    answerBy: storeOrders.answerDeadline(storeOrder),
     ...(store ? {
       store: {
         id: String(store._id),
@@ -103,15 +108,15 @@ async function withCustomers(rows) {
 // ------------------------------------------------------------------
 
 // The store's orders. ?tab=new (waiting for its price, or for the
-// customer to agree), preparing, or past (ready, refused, cancelled: the
-// latest 30).
+// customer to agree), preparing, or past (ready, refused, cancelled,
+// expired: the latest 30).
 router.get('/store', requireRole('store'), async (req, res) => {
   try {
     const tab = typeof req.query.tab === 'string' ? req.query.tab : 'new';
     const statuses = {
       new: ['pending', 'priced'],
       preparing: ['preparing'],
-      past: ['ready', 'refused', 'cancelled'],
+      past: ['ready', 'refused', 'cancelled', 'expired'],
     }[tab];
     if (!statuses) return res.status(400).json({ error: 'قيمة غير صحيحة', code: 'INVALID_TAB' });
     const query = StoreOrder.find({ storeUserId: req.userId, status: { $in: statuses } })

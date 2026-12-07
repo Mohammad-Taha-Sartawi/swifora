@@ -6,7 +6,8 @@ const notificationSchema = new mongoose.Schema({
   type: { type: String, enum: ['new_offer', 'offer_accepted', 'offer_not_selected', 'driver_taken', 'order_pending', 'new_order', 'offer_submitted', 'order_completed', 'delivery_confirmation', 'delivery_confirmed', 'delivery_rejected', 'new_rating', 'report_reply', 'broadcast', 'order_cancelled', 'order_no_offers', 'delivery_returned', 'acceptance_revoked', 'commission_due', 'commission_frozen', 'commission_confirmed', 'account_status', 'order_resent',
     // Orders from stores (StoreOrder): the store's side, then the customer's.
     'store_new_order', 'store_order_agreed', 'store_order_cancelled',
-    'store_order_priced', 'store_order_refused', 'store_order_ready'], required: true },
+    'store_order_priced', 'store_order_refused', 'store_order_ready',
+    'store_order_expired', 'store_order_expired_store'], required: true },
   title: { type: String, required: true },
   body: { type: String, required: true },
   read: { type: Boolean, default: false },

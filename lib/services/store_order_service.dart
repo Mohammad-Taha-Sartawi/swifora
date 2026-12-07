@@ -9,7 +9,17 @@ import 'store_service.dart';
 /// order"): with the store for its price, with the customer to agree, being
 /// prepared, handed to the drivers ("جاهز للتسليم"), refused by the store or
 /// cancelled by the customer.
-enum StoreOrderStatus { pending, priced, preparing, ready, refused, cancelled }
+/// A store order's step. [expired]: nobody answered in time (the store a
+/// new order within 10 minutes, or the customer the price within 30).
+enum StoreOrderStatus {
+  pending,
+  priced,
+  preparing,
+  ready,
+  refused,
+  cancelled,
+  expired,
+}
 
 StoreOrderStatus _statusOf(Object? value) {
   for (final status in StoreOrderStatus.values) {
@@ -50,6 +60,13 @@ class StoreOrderItem {
   final String customerArea;
   final String customerGovernorate;
 
+  /// Until when the side the order waits for can answer (the store a new
+  /// order, the customer the price); then it ends as [StoreOrderStatus.expired].
+  final DateTime? answerBy;
+
+  /// For an expired order, who did not answer: 'store' or 'customer'.
+  final String expiredWaitingFor;
+
   const StoreOrderItem({
     required this.id,
     required this.status,
@@ -66,6 +83,8 @@ class StoreOrderItem {
     this.customerName = '',
     this.customerArea = '',
     this.customerGovernorate = '',
+    this.answerBy,
+    this.expiredWaitingFor = '',
   });
 
   /// Still with the store: waiting for its price, the customer's answer or
@@ -100,6 +119,8 @@ class StoreOrderItem {
       customerName: field(customer, 'name'),
       customerArea: field(customer, 'area'),
       customerGovernorate: field(customer, 'governorate'),
+      answerBy: _dateOf(json['answerBy']),
+      expiredWaitingFor: json['expiredWaitingFor']?.toString() ?? '',
     );
   }
 }
