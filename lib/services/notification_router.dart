@@ -11,6 +11,7 @@ import '../screens/support_chat_screen.dart';
 import '../screens/order_chat_screen.dart';
 import '../screens/store_order_screen.dart';
 import '../screens/store_orders_screen.dart';
+import '../screens/store_ratings_screen.dart';
 import 'store_order_service.dart';
 
 /// Screen to open for a notification, shared by the in-app notifications
@@ -92,6 +93,9 @@ abstract final class NotificationRouter {
     }
     if (type == 'order_chat') {
       return OrderChatScreen(token: token, orderId: orderId);
+    }
+    if (type == 'store_new_rating') {
+      return StoreRatingsScreen(token: token);
     }
     if (type == 'store_order_chat') {
       return OrderChatScreen(token: token, orderId: orderId, store: true);

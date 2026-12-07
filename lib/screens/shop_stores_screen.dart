@@ -341,6 +341,8 @@ class _ShopStoreTile extends StatelessWidget {
                     ShopOpenBadge(open: store.open),
                   ],
                 ),
+                const SizedBox(height: AppSpacing.xxs),
+                StoreRatingLine(rating: store.rating),
                 if (place.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.xxs),
                   Row(

@@ -24,6 +24,7 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import 'login_screen.dart';
 import 'store_orders_screen.dart';
+import 'store_ratings_screen.dart';
 
 /// A store's home once its sign-up was approved: the open/closed switch,
 /// its orders (new ones arrive live with the driver's new-order sound) and
@@ -149,6 +150,17 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     } on StoreRequestException catch (_) {
       // The card still opens the orders, which show their own error.
     }
+  }
+
+  Future<void> _openRatings() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            StoreRatingsScreen(token: widget.token, service: _service),
+      ),
+    );
+    await _load();
   }
 
   Future<void> _openOrders(StoreOrderTab tab) async {
@@ -322,6 +334,17 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
           ),
           const SizedBox(height: AppSpacing.md),
           _ordersCard(context),
+          const SizedBox(height: AppSpacing.sm),
+          SwiforaActionRow(
+            tapKey: const Key('storeRatingsRow'),
+            icon: Icons.star_outline_rounded,
+            tone: AppTone.primary,
+            title: AppLocalization.get(context, 'store_ratings_title'),
+            subtitle: store.rating.count == 0
+                ? AppLocalization.get(context, 'store_rating_none')
+                : '${store.rating.average.toStringAsFixed(1)} ★ · ${AppLocalization.get(context, 'store_rating_count').replaceAll('{n}', '${store.rating.count}')}',
+            onTap: _openRatings,
+          ),
           const SizedBox(height: AppSpacing.md),
           Card(
             child: Padding(

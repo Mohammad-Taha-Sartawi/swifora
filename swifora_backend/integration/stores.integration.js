@@ -608,6 +608,8 @@ test('a customer browses a section: their governorate first, a search looks ever
     area: 'Al-Bireh',
     location: { lat: 31.9, lng: 35.2 },
     open: true,
+    // Nobody rated it yet.
+    rating: { average: 0, count: 0 },
   });
 
   // Another governorate, then a search by name in every governorate.

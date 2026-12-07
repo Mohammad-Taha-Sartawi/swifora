@@ -13,6 +13,7 @@ const PendingStore = require('../models/PendingStore');
 const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
 const { storesEnabled } = require('../services/storeFeature');
+const { ratingSummary, storeRatings } = require('../services/storeRatings');
 const { storeImageUpload, saveStoreImage, deleteStoreImage, STORE_IMAGE_MESSAGE } = require('../services/storeImages');
 const { storeText, storeLocation, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
 const { personName, PERSON_NAME_MESSAGE } = require('../security/requestInput');
@@ -181,6 +182,8 @@ function customerStore(store, sectionName = '') {
     area: store.area,
     location: { lat: store.location.lat, lng: store.location.lng },
     open: store.open === true,
+    // Shown under its name: stars and how many rated.
+    rating: ratingSummary(store),
   };
 }
 
@@ -277,8 +280,23 @@ router.get('/me', auth, requireRole('store'), async (req, res) => {
         location: { lat: store.location.lat, lng: store.location.lng },
         ownerName: owner?.fullName || '',
         open: store.open === true,
+        rating: ratingSummary(store),
       },
     });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// The signed-in store's ratings: average, how many of each star, and the
+// customers' stars and comments (first names), newest first.
+router.get('/me/ratings', auth, requireRole('store'), async (req, res) => {
+  try {
+    const store = await Store.findOne({ userId: req.userId }).select('_id ratingCount').lean();
+    if (!store) return res.status(404).json({ error: 'Store not found', code: 'STORE_NOT_FOUND' });
+    const paging = pageRequest({ page: req.query.page }, { defaultSize: 30 });
+    const result = await storeRatings(store._id, { skip: paging.skip, limit: paging.pageSize });
+    return res.json({ ...result, ...pageInfo(result.count, paging) });
   } catch (err) {
     return sendInternalServerError(res, err);
   }

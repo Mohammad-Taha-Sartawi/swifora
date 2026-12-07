@@ -43,6 +43,9 @@ class StoreProfile {
   /// Open for orders (the store's own switch).
   final bool open;
 
+  /// Its customers' rating.
+  final StoreRatingSummary rating;
+
   const StoreProfile({
     required this.id,
     required this.name,
@@ -56,6 +59,7 @@ class StoreProfile {
     required this.lng,
     required this.ownerName,
     this.open = false,
+    this.rating = const StoreRatingSummary(),
   });
 
   factory StoreProfile.fromJson(Map<String, dynamic> json) {
@@ -75,11 +79,94 @@ class StoreProfile {
       lng: coordinate('lng'),
       ownerName: json['ownerName']?.toString() ?? '',
       open: json['open'] == true,
+      rating: StoreRatingSummary.fromJson(json['rating']),
     );
   }
 }
 
 /// A store as a customer sees it in تسوّق (no phone, no owner).
+/// A store's rating as customers see it: the average stars and how many
+/// rated it.
+class StoreRatingSummary {
+  final double average;
+  final int count;
+
+  const StoreRatingSummary({this.average = 0, this.count = 0});
+
+  factory StoreRatingSummary.fromJson(Object? json) => json is Map
+      ? StoreRatingSummary(
+          average: (json['average'] as num?)?.toDouble() ?? 0,
+          count: (json['count'] as num?)?.toInt() ?? 0,
+        )
+      : const StoreRatingSummary();
+}
+
+/// One customer's rating, as the store sees it (the customer's first name).
+class StoreRatingEntry {
+  final String id;
+  final int rating;
+  final String comment;
+  final String customerName;
+  final DateTime? createdAt;
+
+  const StoreRatingEntry({
+    required this.id,
+    required this.rating,
+    this.comment = '',
+    this.customerName = '',
+    this.createdAt,
+  });
+
+  factory StoreRatingEntry.fromJson(Map<String, dynamic> json) =>
+      StoreRatingEntry(
+        id: json['id']?.toString() ?? '',
+        rating: (json['rating'] as num?)?.toInt() ?? 0,
+        comment: json['comment']?.toString() ?? '',
+        customerName: json['customerName']?.toString() ?? '',
+        createdAt: json['createdAt'] is String
+            ? DateTime.tryParse(json['createdAt'] as String)?.toLocal()
+            : null,
+      );
+}
+
+/// The store's own ratings: average, count, how many of each star, and the
+/// latest ones with comments.
+class StoreRatings {
+  final double average;
+  final int count;
+  final Map<int, int> stars;
+  final List<StoreRatingEntry> ratings;
+
+  const StoreRatings({
+    this.average = 0,
+    this.count = 0,
+    this.stars = const {},
+    this.ratings = const [],
+  });
+
+  factory StoreRatings.fromJson(Map<String, dynamic> json) {
+    final stars = json['stars'];
+    final list = json['ratings'];
+    return StoreRatings(
+      average: (json['average'] as num?)?.toDouble() ?? 0,
+      count: (json['count'] as num?)?.toInt() ?? 0,
+      stars: {
+        for (final n in const [1, 2, 3, 4, 5])
+          n: stars is Map ? (stars['$n'] as num?)?.toInt() ?? 0 : 0,
+      },
+      ratings: list is List
+          ? list
+                .whereType<Map>()
+                .map(
+                  (item) =>
+                      StoreRatingEntry.fromJson(Map<String, dynamic>.from(item)),
+                )
+                .toList()
+          : const [],
+    );
+  }
+}
+
 class ShopStore {
   final String id;
   final String name;
@@ -92,6 +179,9 @@ class ShopStore {
   final double? lng;
   final bool open;
 
+  /// Its customers' rating (stars under its name).
+  final StoreRatingSummary rating;
+
   const ShopStore({
     required this.id,
     required this.name,
@@ -103,6 +193,7 @@ class ShopStore {
     this.lat,
     this.lng,
     this.open = false,
+    this.rating = const StoreRatingSummary(),
   });
 
   factory ShopStore.fromJson(Map<String, dynamic> json) {
@@ -120,6 +211,7 @@ class ShopStore {
       lat: coordinate('lat'),
       lng: coordinate('lng'),
       open: json['open'] == true,
+      rating: StoreRatingSummary.fromJson(json['rating']),
     );
   }
 }
@@ -278,6 +370,19 @@ class StoreService {
         throw const StoreRequestException('Store not found');
       }
       return StoreProfile.fromJson(Map<String, dynamic>.from(store));
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// The signed-in store's ratings (its customers' stars and comments).
+  Future<StoreRatings> myRatings(String token) async {
+    try {
+      final res = await _dio.get('/stores/me/ratings', options: _bearer(token));
+      final data = res.data;
+      return data is Map
+          ? StoreRatings.fromJson(Map<String, dynamic>.from(data))
+          : const StoreRatings();
     } on DioException catch (e) {
       throw _refusal(e);
     }

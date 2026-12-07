@@ -42,6 +42,8 @@ const { generatePublicId } = require('../utils/publicId');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
+const StoreRating = require('../models/StoreRating');
+const { storeRatings } = require('../services/storeRatings');
 const storeOrderChat = require('../services/storeOrderChat');
 const { sendImage } = require('../services/orderChat');
 
@@ -489,11 +491,12 @@ router.get('/:id', async (req, res) => {
     const found = await storeWithOwner(req.params.id);
     if (!found) return fail(res, 404, STORE_NOT_FOUND);
     const { store, owner } = found;
-    const [names, counts, sections, lastOrder] = await Promise.all([
+    const [names, counts, sections, lastOrder, ratings] = await Promise.all([
       sectionNames([store.sectionId]),
       storeOrderCounts([store._id]),
       StoreSection.find().sort({ sortOrder: 1, createdAt: 1 }).select('name').lean(),
       StoreOrder.findOne({ storeId: store._id }).sort({ createdAt: -1 }).select('createdAt').lean(),
+      storeRatings(store._id, { limit: 20, forTeam: true }),
     ]);
     const orders = counts.get(String(store._id)) || {};
     return res.json({
@@ -523,6 +526,8 @@ router.get('/:id', async (req, res) => {
           ready: orders.ready || 0,
           last: lastOrder?.createdAt || null,
         },
+        // The customers' ratings: average, stars, the latest 20 with comments.
+        ratings,
       },
       sections: sections.map((section) => ({ id: String(section._id), name: section.name })),
     });
@@ -689,6 +694,7 @@ router.delete('/:id', async (req, res) => {
       PasswordRecoveryChallenge.deleteOne({ _id: owner._id }),
       // A leftover sign-up request with the same email would block a new one.
       PendingStore.deleteMany({ email: owner.email }),
+      StoreRating.deleteMany({ storeId: store._id }),
     ]);
     await Store.deleteOne({ _id: store._id });
     await User.deleteOne({ _id: owner._id });

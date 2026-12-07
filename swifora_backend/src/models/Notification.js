@@ -7,7 +7,7 @@ const notificationSchema = new mongoose.Schema({
     // Orders from stores (StoreOrder): the store's side, then the customer's.
     'store_new_order', 'store_order_agreed', 'store_order_cancelled',
     'store_order_priced', 'store_order_refused', 'store_order_ready',
-    'store_order_expired', 'store_order_expired_store'], required: true },
+    'store_order_expired', 'store_order_expired_store', 'store_new_rating'], required: true },
   title: { type: String, required: true },
   body: { type: String, required: true },
   read: { type: Boolean, default: false },

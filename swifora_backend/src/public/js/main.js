@@ -7932,6 +7932,7 @@ function renderStoreFile(store) {
         ${accountKpi('كل الطلبات', escapeHtml(orders.total || 0))}
         ${accountKpi('عند المتجر الآن', escapeHtml(orders.active || 0), orders.active > 0 ? 'warn' : '')}
         ${accountKpi('أُرسلت للسائقين', escapeHtml(orders.ready || 0))}
+        ${accountKpi('التقييم', storeRatingText(store.ratings))}
       </div>
       <div class="acct-sections">
         ${accountSection({
@@ -7946,6 +7947,13 @@ function renderStoreFile(store) {
             ['الموقع على الخريطة', storeMapLink(store.location)],
             ['آخر طلب', escapeHtml(lastOrder || 'لا توجد طلبات بعد')],
           ]),
+        })}
+        ${accountSection({
+          key: 'ratings',
+          icon: 'star',
+          title: 'تقييمات الزبائن',
+          note: 'آخر 20 تقييماً',
+          fields: storeRatingsHtml(store.ratings),
         })}
         ${accountSection({
           key: 'owner',
@@ -7978,6 +7986,27 @@ function renderStoreFile(store) {
     </article>
   `;
   container.classList.add('show');
+}
+
+/** "4.5 ★ (12 تقييم)", or that nobody rated it yet. */
+function storeRatingText(ratings) {
+  const count = Number(ratings?.count) || 0;
+  if (!count) return 'لا تقييمات بعد';
+  return `${escapeHtml(Number(ratings.average).toFixed(1))} ★ (${escapeHtml(count)} تقييم)`;
+}
+
+/** The store's latest ratings in its file: stars per value, then each one. */
+function storeRatingsHtml(ratings) {
+  const list = Array.isArray(ratings?.ratings) ? ratings.ratings : [];
+  if (!list.length) return '<p class="muted">لم يقيّم أي زبون هذا المتجر بعد.</p>';
+  const stars = ratings.stars || {};
+  const spread = [5, 4, 3, 2, 1].map((n) => `${n}★: ${escapeHtml(stars[n] || 0)}`).join(' · ');
+  const rows = list.map((item) => `<div class="order-offer-row">
+      <div class="line"><strong>${'★'.repeat(item.rating)}${'☆'.repeat(5 - item.rating)}</strong><span class="muted">${escapeHtml(adminOrderDate(item.createdAt))}</span></div>
+      <div class="line"><span>${escapeHtml(item.customerName || 'زبون')}${item.customerPublicId ? ` <small dir="ltr">(ID ${escapeHtml(item.customerPublicId)})</small>` : ''}</span></div>
+      ${item.comment ? `<div class="line"><span>${escapeHtml(item.comment)}</span></div>` : ''}
+    </div>`).join('');
+  return `<p><strong>${storeRatingText(ratings)}</strong><br><small>${spread}</small></p>${rows}`;
 }
 
 function freezeStore(id, who) {

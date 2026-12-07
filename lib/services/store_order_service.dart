@@ -67,6 +67,12 @@ class StoreOrderItem {
   /// For an expired order, who did not answer: 'store' or 'customer'.
   final String expiredWaitingFor;
 
+  /// The customer's rating of the store for this order (1-5), or null; and
+  /// whether they can rate it now (the order is ready, not rated yet).
+  final int? myRating;
+  final String myComment;
+  final bool canRate;
+
   const StoreOrderItem({
     required this.id,
     required this.status,
@@ -85,6 +91,9 @@ class StoreOrderItem {
     this.customerGovernorate = '',
     this.answerBy,
     this.expiredWaitingFor = '',
+    this.myRating,
+    this.myComment = '',
+    this.canRate = false,
   });
 
   /// Still with the store: waiting for its price, the customer's answer or
@@ -101,6 +110,7 @@ class StoreOrderItem {
   factory StoreOrderItem.fromJson(Map<String, dynamic> json) {
     final store = json['store'];
     final customer = json['customer'];
+    final rating = json['myRating'];
     String field(Object? map, String key) =>
         map is Map ? map[key]?.toString() ?? '' : '';
     return StoreOrderItem(
@@ -121,6 +131,9 @@ class StoreOrderItem {
       customerGovernorate: field(customer, 'governorate'),
       answerBy: _dateOf(json['answerBy']),
       expiredWaitingFor: json['expiredWaitingFor']?.toString() ?? '',
+      myRating: rating is Map ? (rating['rating'] as num?)?.toInt() : null,
+      myComment: rating is Map ? rating['comment']?.toString() ?? '' : '',
+      canRate: json['canRate'] == true,
     );
   }
 }
@@ -253,6 +266,22 @@ class StoreOrderService {
   Future<StoreOrderItem> cancel(String token, String id) => _call(() async {
     final res = await _dio.put(
       '/store-orders/${Uri.encodeComponent(id)}/cancel',
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
+
+  /// The customer rates the store (1-5 stars, an optional comment) once the
+  /// order is ready; the order as it is now.
+  Future<StoreOrderItem> rate(
+    String token,
+    String id, {
+    required int rating,
+    String comment = '',
+  }) => _call(() async {
+    final res = await _dio.post(
+      '/store-orders/${Uri.encodeComponent(id)}/rating',
+      data: {'rating': rating, 'comment': comment},
       options: _bearer(token),
     );
     return _one(res);

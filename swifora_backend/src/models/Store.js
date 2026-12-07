@@ -18,6 +18,10 @@ const storeSchema = new mongoose.Schema({
   // Open for orders: the store's own switch. A newly approved store starts
   // closed until it opens itself.
   open: { type: Boolean, default: false },
+  // Its customers' ratings (StoreRating), kept here for the lists:
+  // the average is ratingSum / ratingCount (services/storeRatings.js).
+  ratingSum: { type: Number, default: 0 },
+  ratingCount: { type: Number, default: 0 },
   approvedAt: { type: Date, default: Date.now },
   createdAt: { type: Date, default: Date.now },
 });

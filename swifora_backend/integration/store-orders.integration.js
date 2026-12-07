@@ -33,6 +33,7 @@ const StoreOrderChatImage = require('../src/models/StoreOrderChatImage');
 const Order = require('../src/models/Order');
 const Notification = require('../src/models/Notification');
 const PushToken = require('../src/models/PushToken');
+const StoreRating = require('../src/models/StoreRating');
 const AccountActivity = require('../src/models/AccountActivity');
 const AppFeature = require('../src/models/AppFeature');
 const emptyBody = require('../src/middleware/emptyBody');
@@ -100,6 +101,7 @@ before(async () => {
   app.use('/api/store-orders', require('../src/routes/storeOrders'));
   app.use('/api/store-order-chat', require('../src/routes/storeOrderChat'));
   app.use('/api/users', require('../src/routes/users'));
+  app.use('/api/stores', require('../src/routes/stores'));
   app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));
   app.use('/admin', require('../src/routes/adminAuth'));
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
@@ -129,7 +131,7 @@ beforeEach(async () => {
   emitted.length = 0;
   await Promise.all([
     Admin, User, Store, StoreSection, StoreOrder, Order, Notification, AccountActivity, AppFeature,
-    StoreOrderChatMessage, StoreOrderChatImage, PushToken,
+    StoreOrderChatMessage, StoreOrderChatImage, PushToken, StoreRating,
   ].map((model) => model.collection.deleteMany({})));
   await setStoresEnabled(true);
 });
@@ -737,4 +739,76 @@ test('nobody answers in time: the store 10 minutes, the customer 30; then the or
   assert.equal(listed.body.total, 3);
   assert.deepEqual(listed.body.orders.map((order) => order.expiredWaitingFor).sort(), ['customer', 'store', 'store']);
   assert.equal(listed.body.counts.expired, 3);
+});
+
+test('the customer rates the store once per ready order; customers, the store and the dashboard see it', async () => {
+  const { store, user: storeUser, token: storeToken } = await openStore();
+  const { user: buyer, token: buyerToken } = await customer({ fullName: 'منى خالد' });
+  const { token: otherToken } = await customer();
+  const rate = (token, id, body) => request(app).post(`/api/store-orders/${id}/rating`)
+    .set('Authorization', `Bearer ${token}`).send(body);
+  const readyOrder = async (description) => {
+    const placed = await placeOrder(buyerToken, store, { description });
+    await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: 10 }).expect(200);
+    await api(buyerToken).put(`/${placed.id}/agree`).expect(200);
+    await api(storeToken).put(`/store/${placed.id}/ready`).expect(200);
+    return placed;
+  };
+
+  // Not before the order is ready.
+  const early = await placeOrder(buyerToken, store, { description: 'ماء' });
+  const tooEarly = await rate(buyerToken, early.id, { rating: 5 });
+  assert.equal(tooEarly.status, 409);
+  assert.equal(tooEarly.body.code, 'ORDER_NOT_RATEABLE');
+  assert.equal((await api(buyerToken).get(`/${early.id}`).expect(200)).body.order.canRate, false);
+
+  // Ready: the customer may rate it, once, 1 to 5 stars.
+  const first = await readyOrder('خبز');
+  assert.equal((await api(buyerToken).get(`/${first.id}`).expect(200)).body.order.canRate, true);
+  for (const bad of [0, 6, 2.5, 'abc', null]) {
+    assert.equal((await rate(buyerToken, first.id, { rating: bad })).status, 400, String(bad));
+  }
+  assert.equal((await rate(otherToken, first.id, { rating: 5 })).status, 404, 'not their order');
+  const rated = await rate(buyerToken, first.id, { rating: 5, comment: '  ممتاز وسريع  ' }).expect(201);
+  assert.deepEqual(
+    [rated.body.order.myRating.rating, rated.body.order.myRating.comment, rated.body.order.canRate],
+    [5, 'ممتاز وسريع', false],
+  );
+  const again = await rate(buyerToken, first.id, { rating: 1 });
+  assert.equal(again.status, 409);
+  assert.equal(again.body.code, 'RATING_EXISTS');
+  await waitForNotifications(storeUser, 5);
+  assert.ok((await notificationsOf(storeUser)).includes('store_new_rating'));
+
+  // Still possible after delivery (the delivery order completed).
+  const second = await readyOrder('حليب');
+  const secondRow = await StoreOrder.findById(second.id).lean();
+  await Order.updateOne({ _id: secondRow.orderId }, { $set: { status: 'completed' } });
+  await rate(buyerToken, second.id, { rating: 2 }).expect(201);
+
+  // Customers see the average under the store's name.
+  const listed = await request(app).get(`/api/stores/list?sectionId=${store.sectionId}&governorate=${encodeURIComponent(RAMALLAH)}`)
+    .set('Authorization', `Bearer ${otherToken}`).expect(200);
+  assert.deepEqual(listed.body.stores[0].rating, { average: 3.5, count: 2 });
+  const opened = await request(app).get(`/api/stores/${store._id}`).set('Authorization', `Bearer ${otherToken}`).expect(200);
+  assert.deepEqual(opened.body.store.rating, { average: 3.5, count: 2 });
+
+  // The store sees its stars and comments, with first names only.
+  const mine = await request(app).get('/api/stores/me/ratings').set('Authorization', `Bearer ${storeToken}`).expect(200);
+  assert.equal(mine.body.average, 3.5);
+  assert.equal(mine.body.count, 2);
+  assert.deepEqual(mine.body.stars, { 1: 0, 2: 1, 3: 0, 4: 0, 5: 1 });
+  assert.deepEqual(mine.body.ratings.map((row) => row.rating), [2, 5]);
+  assert.equal(mine.body.ratings[1].comment, 'ممتاز وسريع');
+  assert.equal(mine.body.ratings[1].customerName, 'منى');
+  assert.equal(mine.body.ratings[1].customerPublicId, undefined);
+  assert.deepEqual((await request(app).get('/api/stores/me').set('Authorization', `Bearer ${storeToken}`).expect(200)).body.store.rating, { average: 3.5, count: 2 });
+  assert.equal((await request(app).get('/api/stores/me/ratings').set('Authorization', `Bearer ${buyerToken}`)).status, 403);
+
+  // The dashboard: in the store's file, with the customer's full name and ID.
+  const owner = await ownerBrowser();
+  const file = await owner.get(`/admin/stores/${store._id}`).expect(200);
+  assert.equal(file.body.store.ratings.count, 2);
+  assert.equal(file.body.store.ratings.ratings[1].customerName, 'منى خالد');
+  assert.equal(file.body.store.ratings.ratings[1].customerPublicId, buyer.publicId);
 });

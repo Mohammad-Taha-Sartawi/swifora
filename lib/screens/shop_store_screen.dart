@@ -91,6 +91,72 @@ String shopStorePlace(BuildContext context, ShopStore store) {
 }
 
 /// One store as a customer opens it from تسوّق: its picture, name,
+/// [value] filled stars of 5 (the rest outlined), for a rating.
+class StoreRatingStars extends StatelessWidget {
+  final int value;
+  final double size;
+
+  const StoreRatingStars({super.key, required this.value, this.size = 16});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = appToneStyle(context, AppTone.warning).foreground;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 1; i <= 5; i++)
+          Icon(
+            i <= value ? Icons.star_rounded : Icons.star_outline_rounded,
+            size: size,
+            color: color,
+          ),
+      ],
+    );
+  }
+}
+
+/// A store's rating under its name: "★ 4.5 (12 تقييم)", or that nobody
+/// rated it yet. Read out as words, not stars alone.
+class StoreRatingLine extends StatelessWidget {
+  final StoreRatingSummary rating;
+
+  const StoreRatingLine({super.key, required this.rating});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (rating.count == 0) {
+      return Text(
+        AppLocalization.get(context, 'store_rating_none'),
+        style: theme.textTheme.bodySmall,
+      );
+    }
+    final count = AppLocalization.get(
+      context,
+      'store_rating_count',
+    ).replaceAll('{n}', '${rating.count}');
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.star_rounded,
+          size: 16,
+          color: appToneStyle(context, AppTone.warning).foreground,
+        ),
+        const SizedBox(width: AppSpacing.xxs),
+        Flexible(
+          child: Text(
+            '${rating.average.toStringAsFixed(1)} ($count)',
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// open or closed, description and place, and "اطلب من المتجر" while it is
 /// open (docs/stores/requirements.md).
 class ShopStoreScreen extends StatefulWidget {
@@ -218,6 +284,8 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
             fontWeight: FontWeight.w800,
           ),
         ),
+        const SizedBox(height: AppSpacing.xs),
+        Center(child: StoreRatingLine(rating: store.rating)),
         const SizedBox(height: AppSpacing.sm),
         Center(child: ShopOpenBadge(open: store.open)),
         if (store.sectionName.isNotEmpty) ...[

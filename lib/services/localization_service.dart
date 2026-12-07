@@ -982,6 +982,31 @@ class AppLocalization {
       'ar': 'انتهت المهلة: لم يوافق الزبون خلال 30 دقيقة',
       'en': 'Timed out: the customer did not agree within 30 minutes',
     },
+    'store_ratings_title': {'ar': 'تقييم متجري', 'en': 'My store\'s rating'},
+    'store_ratings_empty_title': {
+      'ar': 'لا تقييمات بعد',
+      'en': 'No ratings yet',
+    },
+    'store_ratings_empty_body': {
+      'ar': 'يقيّم الزبائن متجرك بعد أن تجهّز طلباتهم.',
+      'en': 'Customers rate your store after you get their orders ready.',
+    },
+    'store_rating_none': {'ar': 'لا تقييمات بعد', 'en': 'No ratings yet'},
+    'store_rating_count': {'ar': '{n} تقييم', 'en': '{n} ratings'},
+    'store_rate_button': {'ar': 'قيّم المتجر', 'en': 'Rate the store'},
+    'store_rate_title': {'ar': 'قيّم المتجر', 'en': 'Rate the store'},
+    'store_rate_body': {
+      'ar': 'كيف كانت تجربتك مع {store}؟ تقييمك يظهر للزبائن الآخرين.',
+      'en': 'How was {store}? Other customers see your rating.',
+    },
+    'store_rate_done': {
+      'ar': 'شكراً، وصل تقييمك للمتجر',
+      'en': 'Thank you, your rating was sent',
+    },
+    'store_rate_yours': {
+      'ar': 'تقييمك للمتجر',
+      'en': 'Your rating of the store',
+    },
     'store_order_reason': {
       'ar': 'السبب',
       'en': 'Reason',

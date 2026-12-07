@@ -15,6 +15,7 @@ import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/star_rating_dialog.dart';
 import 'order_chat_screen.dart';
 import 'order_offers_screen.dart';
 import 'shop_store_screen.dart';
@@ -400,6 +401,39 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
     }
   }
 
+  Future<void> _rate(StoreOrderItem order) async {
+    if (_busy) return;
+    final result = await showStarRatingWithCommentDialog(
+      context,
+      title: AppLocalization.get(context, 'store_rate_title'),
+      body: AppLocalization.get(
+        context,
+        'store_rate_body',
+      ).replaceAll('{store}', order.storeName),
+    );
+    if (result == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final rated = await _service.rate(
+        widget.token,
+        order.id,
+        rating: result.rating,
+        comment: result.comment,
+      );
+      if (!mounted) return;
+      setState(() => _order = rated);
+      AppFeedback.success(
+        context,
+        AppLocalization.get(context, 'store_rate_done'),
+      );
+    } on StoreRequestException catch (e) {
+      if (mounted) AppFeedback.error(context, e.message);
+      await _load();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   void _openOffers(String orderId) {
     Navigator.push(
       context,
@@ -575,6 +609,38 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
               onPressed: () => _openOffers(order.orderId!),
               icon: const Icon(Icons.local_offer_outlined),
               label: Text(t('store_order_view_offers')),
+            ),
+          ),
+        ],
+        if (order.myRating != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          Card(
+            key: const Key('storeOrderMyRating'),
+            child: ListTile(
+              leading: const Icon(Icons.star_rounded),
+              title: Text(t('store_rate_yours')),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: AppSpacing.xxs),
+                  StoreRatingStars(value: order.myRating!),
+                  if (order.myComment.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(order.myComment),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ] else if (order.canRate) ...[
+          const SizedBox(height: AppSpacing.md),
+          SizedBox(
+            height: 48,
+            child: OutlinedButton.icon(
+              key: const Key('storeOrderRate'),
+              onPressed: _busy ? null : () => _rate(order),
+              icon: const Icon(Icons.star_outline_rounded),
+              label: Text(t('store_rate_button')),
             ),
           ),
         ],

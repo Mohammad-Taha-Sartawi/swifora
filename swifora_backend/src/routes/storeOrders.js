@@ -19,6 +19,7 @@ const { INVALID_PHONE_MESSAGE, isValidPhoneNumber, normalizePhoneNumber } = requ
 const { canonicalGovernorate, isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { sendInternalServerError } = require('../security/errorResponse');
 const storeOrders = require('../services/storeOrders');
+const storeRatings = require('../services/storeRatings');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -36,7 +37,7 @@ function clientRequestIdOf(value) {
 }
 
 /** A store order as the app shows it, to the customer or to the store. */
-function storeOrderView(storeOrder, { store = null, customer = null, order = null } = {}) {
+function storeOrderView(storeOrder, { store = null, customer = null, order = null, rating } = {}) {
   return {
     id: String(storeOrder._id),
     status: storeOrder.status,
@@ -58,6 +59,11 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
     // Until when the store (a new order) or the customer (the price) can
     // answer; then the order ends as "expired".
     answerBy: storeOrders.answerDeadline(storeOrder),
+    // The customer's rating of the store for this order (customer only).
+    ...(rating !== undefined ? {
+      myRating: rating ? { rating: rating.rating, comment: rating.comment || '', createdAt: rating.createdAt } : null,
+      canRate: storeOrder.status === 'ready' && !rating,
+    } : {}),
     ...(store ? {
       store: {
         id: String(store._id),
@@ -88,9 +94,11 @@ async function withStores(rows) {
     ? await Order.find({ _id: { $in: orderIds } }).select('status').lean()
     : [];
   const orderMap = new Map(orders.map((order) => [String(order._id), order]));
+  const ratings = await storeRatings.ratingsOfOrders(rows.map((row) => row._id));
   return rows.map((row) => storeOrderView(row, {
     store: storeMap.get(String(row.storeId)) || { _id: row.storeId, name: '' },
     order: row.orderId ? orderMap.get(String(row.orderId)) : null,
+    rating: ratings.get(String(row._id)) || null,
   }));
 }
 
@@ -348,6 +356,27 @@ router.put('/:id/cancel', requireRole('customer'), async (req, res) => {
     if (!updated) return answerMissing(res, { customerId: req.userId, id: req.params.id });
     return res.json({ order: (await withStores([updated]))[0] });
   } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// The customer rates the store: 1-5 stars and an optional comment, once
+// the order is ready (also after delivery); once per order.
+router.post('/:id/rating', requireRole('customer'), async (req, res) => {
+  try {
+    await storeRatings.rateStore({
+      io: req.app.get('io'),
+      customerId: req.userId,
+      storeOrderId: req.params.id,
+      rating: req.body?.rating,
+      comment: req.body?.comment,
+    });
+    const row = await StoreOrder.findById(req.params.id).lean();
+    return res.status(201).json({ order: (await withStores([row]))[0] });
+  } catch (err) {
+    if (err instanceof storeRatings.StoreRatingError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
     return sendInternalServerError(res, err);
   }
 });
