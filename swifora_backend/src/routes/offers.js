@@ -41,6 +41,7 @@ const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 
 const { notificationExpiry } = require('../services/notificationWindow');
 const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
+const { emitStoreDeliveryChanged } = require('../services/storeContacts');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id', 'orderId']);
 
@@ -202,6 +203,7 @@ router.post('/:orderId/revoke-acceptance', auth, requireRole('customer'), accept
       io.to(`user:${driverId}`).emit('order_status_changed', { orderId: result.orderId, status: 'pending' });
       io.to(`user:${driverId}`).emit('earnings_changed', {});
     }
+    emitStoreDeliveryChanged(io, result.orderId);
     if (driverId) {
       await createUserNotification({
         io,
@@ -246,6 +248,7 @@ router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) 
     });
 
     const io = req.app.get('io');
+    emitStoreDeliveryChanged(io, order);
     const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
     const notices = [];
     if (assignedProviderId) {
@@ -411,6 +414,8 @@ router.post('/:id/accept', auth, requireRole('customer'), async (req, res) => {
         price: result.price,
       });
     }
+    // A store order: the store sees its driver at once.
+    emitStoreDeliveryChanged(io, result.orderId);
 
     await createUserNotification({
       io,

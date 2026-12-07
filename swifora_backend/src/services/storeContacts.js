@@ -3,6 +3,7 @@
 // the moment the order shows up, to call it while picking the goods up;
 // the store sees the driver's name and number once the customer accepted
 // the driver's offer. The customer's own number keeps its usual masking.
+const Order = require('../models/Order');
 const Store = require('../models/Store');
 const StoreOrder = require('../models/StoreOrder');
 const User = require('../models/User');
@@ -62,4 +63,27 @@ async function driversOfOrders(orders) {
   return result;
 }
 
-module.exports = { attachStoreContacts, driversOfOrders, DRIVER_STATUSES };
+/**
+ * The delivery order of a store order changed (a driver was accepted or
+ * taken back, the delivery started, ended or came back): the open apps of
+ * the store and the customer reload the store order, so the store sees its
+ * driver at once. [order] is the delivery order or its id. Never throws.
+ */
+async function emitStoreDeliveryChanged(io, order) {
+  if (!io || !order) return;
+  try {
+    const storeOrderId = order.storeOrderId !== undefined
+      ? order.storeOrderId
+      : (await Order.findById(order._id || order).select('storeOrderId').lean())?.storeOrderId;
+    if (!storeOrderId) return;
+    const storeOrder = await StoreOrder.findById(storeOrderId).select('customerId storeUserId status').lean();
+    if (!storeOrder) return;
+    const payload = { id: String(storeOrder._id), status: storeOrder.status };
+    io.to(`user:${storeOrder.customerId}`).emit('store_orders_changed', payload);
+    io.to(`user:${storeOrder.storeUserId}`).emit('store_orders_changed', payload);
+  } catch (error) {
+    console.error('Store delivery update failed:', error.message);
+  }
+}
+
+module.exports = { attachStoreContacts, driversOfOrders, emitStoreDeliveryChanged, DRIVER_STATUSES };

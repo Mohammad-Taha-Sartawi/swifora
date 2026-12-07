@@ -1,6 +1,7 @@
 const lifecycle = require('./orderLifecycle');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
+const { emitStoreDeliveryChanged } = require('./storeContacts');
 
 const AUTO_CONFIRM_MINUTES = Math.round(lifecycle.DELIVERY_AUTO_CONFIRM_MS / 60000);
 
@@ -27,6 +28,7 @@ async function notifyOrderCompleted({ io = null, order, by }) {
       io.to(`user:${driverId}`).emit('earnings_changed', {});
     }
   }
+  emitStoreDeliveryChanged(io, order);
 
   const notices = [];
   if (customerId) {

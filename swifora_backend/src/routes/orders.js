@@ -31,7 +31,7 @@ const {
   canProviderSeeOrder,
 } = require('../services/orderVisibility');
 const { attachCustomerRatings } = require('../services/customerRatings');
-const { attachStoreContacts } = require('../services/storeContacts');
+const { attachStoreContacts, emitStoreDeliveryChanged } = require('../services/storeContacts');
 const {
   createUserNotification,
 } = require('../services/mobileNotifications');
@@ -552,6 +552,7 @@ router.put('/:id/fulfilling', auth, requireRole('provider'), async (req, res) =>
 
     const io = req.app.get('io');
     if (io) io.to(`user:${order.customerId}`).emit('order_status_changed', { orderId: order._id, status: 'fulfilling' });
+    emitStoreDeliveryChanged(io, order);
 
     await createUserNotification({
       io,
@@ -618,6 +619,7 @@ router.put('/:id/confirm-delivery', auth, requireRole('customer'), async (req, r
         status: 'completed',
       });
     }
+    emitStoreDeliveryChanged(io, order);
 
     await createUserNotification({
       io,

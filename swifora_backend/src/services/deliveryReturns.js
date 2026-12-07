@@ -28,6 +28,7 @@ const { alertAdmins } = require('./adminAlerts');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 const { announceOrderToDrivers } = require('./orderAnnouncement');
+const { emitStoreDeliveryChanged } = require('./storeContacts');
 
 const RETURN_LIMIT = 3;
 const RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -190,6 +191,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
       io.to(`user:${customerId}`).emit('order_status_changed', { orderId: order._id.toString(), status: 'pending' });
       io.to(`user:${providerId}`).emit('earnings_changed', {});
     }
+    emitStoreDeliveryChanged(io, order);
     await createUserNotification({
       io,
       userId: customerId,
@@ -334,6 +336,7 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
       io.to(`user:${customerId}`).emit('order_status_changed', { orderId: String(orderId), status: 'completed' });
       io.to(`user:${driverId}`).emit('earnings_changed', {});
     }
+    emitStoreDeliveryChanged(io, orderId);
     await createUserNotification({
       io,
       userId: driverId,

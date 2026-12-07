@@ -104,6 +104,7 @@ before(async () => {
   app.use('/api/stores', require('../src/routes/stores'));
   app.use('/api/provider', require('../src/routes/provider'));
   app.use('/api/orders', require('../src/routes/orders'));
+  app.use('/api/offers', require('../src/routes/offers'));
   app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));
   app.use('/admin', require('../src/routes/adminAuth'));
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
@@ -877,4 +878,49 @@ test("phones on a store order: the driver sees the store's number; the store see
   // An ordinary order carries no store.
   await Order.updateOne({ _id: orderId }, { $set: { storeOrderId: null } });
   assert.equal((await asDriver('/api/provider/orders').expect(200)).body[0].store, undefined);
+});
+
+
+test('the store sees its driver at once: accepting an offer or taking it back reloads its open screens', async () => {
+  const { store, user: storeUser, token: storeToken } = await openStore();
+  const { user: buyer, token: buyerToken } = await customer();
+  const placed = await placeOrder(buyerToken, store);
+  await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: 20 }).expect(200);
+  await api(buyerToken).put(`/${placed.id}/agree`).expect(200);
+  const orderId = (await api(storeToken).put(`/store/${placed.id}/ready`).expect(200)).body.order.orderId;
+
+  const driver = await account('provider', { fullName: 'خالد يوسف' });
+  await User.updateOne({ _id: driver._id }, {
+    $set: { serviceTypes: ['product'], isAvailable: true, phoneNumbers: [{ number: '0598765432', primary: true }] },
+  });
+  const driverToken = await signIn(driver);
+  const offer = await request(app).post('/api/offers').set('Authorization', `Bearer ${driverToken}`)
+    .set('X-Forwarded-For', from()).send({ orderId, price: 12, estimatedTime: 15 });
+  assert.equal(offer.status, 201, offer.text);
+  const offerId = offer.body._id || offer.body.offer?._id || offer.body.id;
+  assert.ok(offerId, offer.text);
+
+  const storeTold = () => emitted.filter(([room, event, payload]) => room === `user:${storeUser._id}`
+    && event === 'store_orders_changed' && payload?.id === placed.id).length;
+  const customerTold = () => emitted.filter(([room, event, payload]) => room === `user:${buyer._id}`
+    && event === 'store_orders_changed' && payload?.id === placed.id).length;
+  const waitFor = async (check) => {
+    for (let i = 0; i < 50 && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.ok(check());
+  };
+
+  // The customer accepts: the store's open screens reload and show the driver.
+  const before = [storeTold(), customerTold()];
+  await request(app).post(`/api/offers/${offerId}/accept`).set('Authorization', `Bearer ${buyerToken}`).expect(200);
+  await waitFor(() => storeTold() > before[0] && customerTold() > before[1]);
+  let past = await api(storeToken).get('/store?tab=past').expect(200);
+  assert.deepEqual(past.body.orders[0].driver, { name: 'خالد يوسف', phone: '0598765432' });
+
+  // The customer takes the acceptance back: the driver disappears at once.
+  const afterAccept = storeTold();
+  await request(app).post(`/api/offers/${orderId}/revoke-acceptance`).set('Authorization', `Bearer ${buyerToken}`)
+    .set('X-Forwarded-For', from()).expect(200);
+  await waitFor(() => storeTold() > afterAccept);
+  past = await api(storeToken).get('/store?tab=past').expect(200);
+  assert.equal(past.body.orders[0].driver, null);
 });
