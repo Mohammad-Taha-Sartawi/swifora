@@ -11,15 +11,16 @@ name: Google Play internal testing
 #   SWIFORA_DEFINES_JSON         the full content of swifora-defines.json
 #   PLAY_SERVICE_ACCOUNT_JSON    JSON key of the Play Console service account
 #
-# The version code is the build number in pubspec.yaml (version: x.y.z+N).
-# Google Play refuses a version code it has already received, so raise N
-# before each upload, or pass a higher one in "build_number".
+# The version code is the build number in pubspec.yaml (version: x.y.z+N)
+# plus this workflow's run number, so every run sends a higher one: Google
+# Play refuses a code it has already received, and phones never move to a
+# lower one. "build_number" sets it by hand instead.
 
 on:
   workflow_dispatch:
     inputs:
       build_number:
-        description: 'Version code (empty = the build number in pubspec.yaml)'
+        description: 'Version code (empty = pubspec build number + run number)'
         required: false
         default: ''
       release_status:
@@ -135,15 +136,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ARGS=(--release "--dart-define-from-file=$SWIFORA_DEFINES_FILE")
-          if [ -n "$BUILD_NUMBER" ]; then
-            if ! [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
-              echo "::error::build_number must be a whole number."
+          if [ -z "$BUILD_NUMBER" ]; then
+            # pubspec's build number plus this workflow's run number: it goes
+            # up by itself on every run, so the same code is never sent twice.
+            PUBSPEC_BUILD="$(sed -n 's/^version:[^+]*+\([0-9]\+\).*/\1/p' pubspec.yaml)"
+            if [ -z "$PUBSPEC_BUILD" ]; then
+              echo "::error::No build number in pubspec.yaml (version: x.y.z+N)."
               exit 1
             fi
-            ARGS+=("--build-number=$BUILD_NUMBER")
+            BUILD_NUMBER=$((PUBSPEC_BUILD + GITHUB_RUN_NUMBER))
+          elif ! [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error::build_number must be a whole number."
+            exit 1
           fi
-          flutter build appbundle "${ARGS[@]}"
+          echo "::notice::Version code $BUILD_NUMBER"
+          flutter build appbundle --release \
+            "--dart-define-from-file=$SWIFORA_DEFINES_FILE" \
+            "--build-number=$BUILD_NUMBER"
 
       - name: Keep the bundle with the run
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
