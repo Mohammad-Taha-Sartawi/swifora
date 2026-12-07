@@ -20,6 +20,7 @@ const { canonicalGovernorate, isValidAreaForGovernorate } = require('../services
 const { sendInternalServerError } = require('../security/errorResponse');
 const storeOrders = require('../services/storeOrders');
 const storeRatings = require('../services/storeRatings');
+const { driversOfOrders } = require('../services/storeContacts');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -37,7 +38,7 @@ function clientRequestIdOf(value) {
 }
 
 /** A store order as the app shows it, to the customer or to the store. */
-function storeOrderView(storeOrder, { store = null, customer = null, order = null, rating } = {}) {
+function storeOrderView(storeOrder, { store = null, customer = null, order = null, rating, driver } = {}) {
   return {
     id: String(storeOrder._id),
     status: storeOrder.status,
@@ -75,6 +76,9 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
     } : {}),
     // The store sees the customer's first name and the delivery place to
     // prepare the order; the phone goes to the driver, not to the store.
+    // The store sees the driver who delivers it (name and number, to
+    // hand the goods over) once the customer accepted an offer.
+    ...(driver !== undefined ? { driver: driver || null } : {}),
     ...(customer ? {
       customer: {
         name: String(customer.fullName || '').trim().split(/\s+/)[0] || '',
@@ -106,8 +110,16 @@ async function withCustomers(rows) {
   const customers = await User.find({ _id: { $in: [...new Set(rows.map((row) => String(row.customerId)))] } })
     .select('fullName area governorate').lean();
   const customerMap = new Map(customers.map((customer) => [String(customer._id), customer]));
+  const orderIds = rows.map((row) => row.orderId).filter(Boolean);
+  const orders = orderIds.length
+    ? await Order.find({ _id: { $in: orderIds } }).select('status providerId').lean()
+    : [];
+  const orderMap = new Map(orders.map((order) => [String(order._id), order]));
+  const drivers = await driversOfOrders(orders);
   return rows.map((row) => storeOrderView(row, {
     customer: customerMap.get(String(row.customerId)) || {},
+    order: row.orderId ? orderMap.get(String(row.orderId)) : null,
+    driver: row.orderId ? drivers.get(String(row.orderId)) || null : null,
   }));
 }
 

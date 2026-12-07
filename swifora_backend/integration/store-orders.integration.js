@@ -102,6 +102,8 @@ before(async () => {
   app.use('/api/store-order-chat', require('../src/routes/storeOrderChat'));
   app.use('/api/users', require('../src/routes/users'));
   app.use('/api/stores', require('../src/routes/stores'));
+  app.use('/api/provider', require('../src/routes/provider'));
+  app.use('/api/orders', require('../src/routes/orders'));
   app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));
   app.use('/admin', require('../src/routes/adminAuth'));
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
@@ -811,4 +813,68 @@ test('the customer rates the store once per ready order; customers, the store an
   assert.equal(file.body.store.ratings.count, 2);
   assert.equal(file.body.store.ratings.ratings[1].customerName, 'منى خالد');
   assert.equal(file.body.store.ratings.ratings[1].customerPublicId, buyer.publicId);
+});
+
+
+test("phones on a store order: the driver sees the store's number; the store sees the driver once the customer accepts", async () => {
+  const { store, token: storeToken } = await openStore();
+  const { token: buyerToken } = await customer();
+  const placed = await placeOrder(buyerToken, store);
+  await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: 20 }).expect(200);
+  await api(buyerToken).put(`/${placed.id}/agree`).expect(200);
+  const ready = await api(storeToken).put(`/store/${placed.id}/ready`).expect(200);
+  const orderId = ready.body.order.orderId;
+  assert.equal(ready.body.order.driver, null, 'no driver yet');
+
+  const driver = await account('provider', { fullName: 'خالد يوسف' });
+  await User.updateOne({ _id: driver._id }, {
+    $set: { serviceTypes: ['product'], isAvailable: true, phoneNumbers: [{ number: '0598765432', primary: true }] },
+  });
+  const driverToken = await signIn(driver);
+  const asDriver = (url) => request(app).get(url).set('Authorization', `Bearer ${driverToken}`);
+  const STORE_CONTACT = {
+    name: 'مطعم الزيتون',
+    phone: '0599123456',
+    location: { lat: 31.9038, lng: 35.2034 },
+    area: 'Al-Bireh',
+    governorate: RAMALLAH,
+  };
+
+  // The new orders: the store's number in full, the customer's masked.
+  const pending = await asDriver('/api/provider/pending-orders').expect(200);
+  const listed = pending.body.find((row) => String(row._id) === orderId);
+  assert.ok(listed, 'the driver sees the order');
+  assert.deepEqual(listed.store, STORE_CONTACT);
+  assert.equal(listed.phone, '0599111***');
+  // The order's page, before the driver has it.
+  const page = await asDriver(`/api/orders/${orderId}`).expect(200);
+  assert.deepEqual(page.body.store, STORE_CONTACT);
+  assert.equal(page.body.phone, '0599111***');
+
+  // The customer never sees the store's number.
+  const mine = await api(buyerToken).get('').expect(200);
+  assert.equal(JSON.stringify(mine.body).includes('0599123456'), false);
+
+  // Still waiting for offers: the store sees no driver.
+  let past = await api(storeToken).get('/store?tab=past').expect(200);
+  assert.equal(past.body.orders[0].driver, null);
+  await Order.updateOne({ _id: orderId }, { $set: { status: 'offered' } });
+  past = await api(storeToken).get('/store?tab=past').expect(200);
+  assert.equal(past.body.orders[0].driver, null);
+
+  // The customer accepts the driver's offer: each side sees the other.
+  await Order.updateOne({ _id: orderId }, { $set: { status: 'accepted', providerId: driver._id } });
+  past = await api(storeToken).get('/store?tab=past').expect(200);
+  assert.deepEqual(past.body.orders[0].driver, { name: 'خالد يوسف', phone: '0598765432' });
+  assert.equal(past.body.orders[0].orderStatus, 'accepted');
+  assert.equal(JSON.stringify(past.body).includes(ORDER.phone), false, 'nor the customer\'s number to the store');
+  const active = await asDriver('/api/provider/orders').expect(200);
+  assert.deepEqual(active.body.map((row) => row.store), [STORE_CONTACT]);
+  const assigned = await asDriver(`/api/orders/${orderId}`).expect(200);
+  assert.deepEqual(assigned.body.store, STORE_CONTACT);
+  assert.equal(assigned.body.phone, ORDER.phone, 'the assigned driver gets the customer\'s number, as before');
+
+  // An ordinary order carries no store.
+  await Order.updateOne({ _id: orderId }, { $set: { storeOrderId: null } });
+  assert.equal((await asDriver('/api/provider/orders').expect(200)).body[0].store, undefined);
 });

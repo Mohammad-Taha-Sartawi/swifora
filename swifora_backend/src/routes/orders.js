@@ -31,6 +31,7 @@ const {
   canProviderSeeOrder,
 } = require('../services/orderVisibility');
 const { attachCustomerRatings } = require('../services/customerRatings');
+const { attachStoreContacts } = require('../services/storeContacts');
 const {
   createUserNotification,
 } = require('../services/mobileNotifications');
@@ -326,6 +327,9 @@ router.get('/:id', auth, async (req, res) => {
       order.rejected = Boolean(rejected);
       // How other drivers rated this customer (as on the new-orders list).
       await attachCustomerRatings([order]);
+      // A store order: the store's number, whether or not this driver
+      // has the order yet (the store has nothing to keep private).
+      await attachStoreContacts([order]);
       order.offerCooldownUntil =
         req.authUser.offerCooldownUntil
         && req.authUser.offerCooldownUntil > new Date()

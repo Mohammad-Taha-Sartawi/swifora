@@ -11,6 +11,7 @@ import '../services/responsive.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
+import '../widgets/store_contact_card.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_phone_link.dart';
@@ -411,6 +412,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
                     fontSize: 14,
                   ),
                 ),
+                // A store order, for its driver: the store to pick up from.
+                if (StoreContactCard.forDriver(context, order)
+                    case final store?) ...[
+                  const SizedBox(height: 10),
+                  store,
+                ],
                 if (customerName.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Row(

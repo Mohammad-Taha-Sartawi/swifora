@@ -14,6 +14,7 @@ import '../services/location_service.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
+import '../widgets/store_contact_card.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/cannot_deliver_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
@@ -492,6 +493,12 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                       ).colorScheme.onSurfaceVariant,
                                     ),
                                   ),
+                                  if (StoreContactCard.forDriver(context, o)
+                                      case final store?) ...[
+                                    const SizedBox(height: 8),
+                                    store,
+                                    const SizedBox(height: 4),
+                                  ],
                                   if (o['status'] == 'fulfilling' ||
                                       o['status'] == 'completed') ...[
                                     if (o['phone'] != null) ...[

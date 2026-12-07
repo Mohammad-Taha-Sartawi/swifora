@@ -10,6 +10,7 @@ import '../services/localization_service.dart';
 import '../services/provider_service.dart';
 import '../services/socket_service.dart';
 import '../models/user_model.dart';
+import '../widgets/store_contact_card.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_phone_link.dart';
@@ -628,6 +629,11 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
                                         ),
                                       ),
                                     ),
+                                    const SizedBox(height: 14),
+                                  ],
+                                  if (StoreContactCard.forDriver(context, o)
+                                      case final store?) ...[
+                                    store,
                                     const SizedBox(height: 14),
                                   ],
                                   _buildInfoRow(

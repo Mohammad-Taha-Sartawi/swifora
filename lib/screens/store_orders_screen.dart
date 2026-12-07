@@ -11,6 +11,7 @@ import '../services/socket_service.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/store_contact_card.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
@@ -41,8 +42,7 @@ class StoreOrdersScreen extends StatefulWidget {
 
 class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     with SingleTickerProviderStateMixin, StoreChatUnread {
-  late final StoreOrderService _service =
-      widget.service ?? StoreOrderService();
+  late final StoreOrderService _service = widget.service ?? StoreOrderService();
   late final TabController _tabs = TabController(
     length: StoreOrderTab.values.length,
     vsync: this,
@@ -332,6 +332,18 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 ),
               ),
             ],
+            if (order.driverName.isNotEmpty ||
+                order.driverPhone.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              StoreContactCard(
+                key: Key('storeOrderDriver-${order.id}'),
+                icon: Icons.delivery_dining_outlined,
+                title: t('store_contact_driver'),
+                name: order.driverName,
+                phone: order.driverPhone,
+                callLabel: t('store_contact_call_driver'),
+              ),
+            ],
             if (order.answerBy != null &&
                 (order.status == StoreOrderStatus.pending ||
                     order.status == StoreOrderStatus.priced)) ...[
@@ -423,18 +435,16 @@ class _GoodsPriceDialogState extends State<_GoodsPriceDialog> {
   /// The price as typed (Arabic digits and a comma too), or null.
   static double? parse(String value) {
     const arabic = '٠١٢٣٤٥٦٧٨٩';
-    final western = value
-        .trim()
-        .split('')
-        .map((ch) {
-          final index = arabic.indexOf(ch);
-          if (index >= 0) return '$index';
-          if (ch == '٫' || ch == ',') return '.';
-          return ch;
-        })
-        .join();
+    final western = value.trim().split('').map((ch) {
+      final index = arabic.indexOf(ch);
+      if (index >= 0) return '$index';
+      if (ch == '٫' || ch == ',') return '.';
+      return ch;
+    }).join();
     final price = double.tryParse(western);
-    if (price == null || price <= 0 || price > StoreOrderService.maxGoodsPrice) {
+    if (price == null ||
+        price <= 0 ||
+        price > StoreOrderService.maxGoodsPrice) {
       return null;
     }
     return (price * 100).round() / 100;

@@ -108,6 +108,11 @@ it never holds or moves the money between customer, store and driver.
 - A newly approved store starts closed until it opens itself.
 - The customer sees a store's name, picture, description, place and
   whether it is open; not its phone or its owner.
+- Phones on a store order (the owner, 2026-12-07): the driver sees the
+  store's full number from the moment the order shows up, with a call
+  button; the store sees the driver's name and number once the customer
+  accepts the driver's offer. Neither is private. The customer's number
+  keeps its usual masking until the customer accepts an offer.
 
 ## Not decided yet
 

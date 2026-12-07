@@ -60,6 +60,11 @@ class StoreOrderItem {
   final String customerArea;
   final String customerGovernorate;
 
+  /// The driver delivering it, for the store, once the customer accepted
+  /// an offer (empty before).
+  final String driverName;
+  final String driverPhone;
+
   /// Until when the side the order waits for can answer (the store a new
   /// order, the customer the price); then it ends as [StoreOrderStatus.expired].
   final DateTime? answerBy;
@@ -89,6 +94,8 @@ class StoreOrderItem {
     this.customerName = '',
     this.customerArea = '',
     this.customerGovernorate = '',
+    this.driverName = '',
+    this.driverPhone = '',
     this.answerBy,
     this.expiredWaitingFor = '',
     this.myRating,
@@ -110,6 +117,7 @@ class StoreOrderItem {
   factory StoreOrderItem.fromJson(Map<String, dynamic> json) {
     final store = json['store'];
     final customer = json['customer'];
+    final driver = json['driver'];
     final rating = json['myRating'];
     String field(Object? map, String key) =>
         map is Map ? map[key]?.toString() ?? '' : '';
@@ -129,6 +137,8 @@ class StoreOrderItem {
       customerName: field(customer, 'name'),
       customerArea: field(customer, 'area'),
       customerGovernorate: field(customer, 'governorate'),
+      driverName: field(driver, 'name'),
+      driverPhone: field(driver, 'phone'),
       answerBy: _dateOf(json['answerBy']),
       expiredWaitingFor: json['expiredWaitingFor']?.toString() ?? '',
       myRating: rating is Map ? (rating['rating'] as num?)?.toInt() : null,
@@ -193,7 +203,10 @@ class StoreOrderService {
   List<StoreOrderItem> _many(Object? list) => list is List
       ? list
             .whereType<Map>()
-            .map((item) => StoreOrderItem.fromJson(Map<String, dynamic>.from(item)))
+            .map(
+              (item) =>
+                  StoreOrderItem.fromJson(Map<String, dynamic>.from(item)),
+            )
             .toList()
       : const [];
 
@@ -329,15 +342,18 @@ class StoreOrderService {
       });
 
   /// The store refuses a new order, with an optional reason for the customer.
-  Future<StoreOrderItem> refuse(String token, String id, {String reason = ''}) =>
-      _call(() async {
-        final res = await _dio.put(
-          '/store-orders/store/${Uri.encodeComponent(id)}/refuse',
-          data: {if (reason.trim().isNotEmpty) 'reason': reason.trim()},
-          options: _bearer(token),
-        );
-        return _one(res);
-      });
+  Future<StoreOrderItem> refuse(
+    String token,
+    String id, {
+    String reason = '',
+  }) => _call(() async {
+    final res = await _dio.put(
+      '/store-orders/store/${Uri.encodeComponent(id)}/refuse',
+      data: {if (reason.trim().isNotEmpty) 'reason': reason.trim()},
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
 
   /// "جاهز للتسليم": the order goes to the drivers.
   Future<StoreOrderItem> ready(String token, String id) => _call(() async {

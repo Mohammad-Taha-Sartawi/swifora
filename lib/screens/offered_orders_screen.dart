@@ -13,6 +13,7 @@ import '../services/responsive.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
+import '../widgets/store_contact_card.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_notification_bell.dart';
@@ -411,6 +412,10 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
                   ),
                 ),
               ),
+              const SizedBox(height: 14),
+            ],
+            if (StoreContactCard.forDriver(context, o) case final store?) ...[
+              store,
               const SizedBox(height: 14),
             ],
             if (area.isNotEmpty)

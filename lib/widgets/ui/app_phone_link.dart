@@ -25,7 +25,8 @@ class AppPhoneLink extends StatelessWidget {
     return Uri(scheme: 'tel', path: digits);
   }
 
-  Future<void> _call(BuildContext context) async {
+  /// Opens the dialer on [phone]; tells the user when it cannot.
+  static Future<void> call(BuildContext context, String phone) async {
     final uri = telUri(phone);
     var opened = false;
     if (uri != null) {
@@ -57,7 +58,7 @@ class AppPhoneLink extends StatelessWidget {
       label: '$label $phone',
       excludeSemantics: true,
       child: InkWell(
-        onTap: telUri(phone) == null ? null : () => _call(context),
+        onTap: telUri(phone) == null ? null : () => call(context, phone),
         borderRadius: BorderRadius.circular(AppRadius.sm),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: AppSizes.minTouchTarget),
