@@ -18,6 +18,7 @@ import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
+import '../widgets/store_identity.dart';
 import '../widgets/brand/swifora_home_chrome.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
@@ -80,6 +81,8 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     _subs.add(socket.onStoreOrdersChanged.listen((_) => _loadCounts()));
     _subs.add(socket.onStoreOrderNew.listen((_) => _newOrderArrived()));
     _subs.add(socket.onStoreBillingChanged.listen((_) => _load()));
+    // The team verified the store (or took the badge off).
+    _subs.add(socket.onAccountChanged.listen((_) => _load()));
     if (widget.live) {
       WidgetsBinding.instance.addObserver(this);
       socket.connect(token: widget.token);
@@ -255,6 +258,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     showSwiforaAccountSheet(
       context,
       fullName: _store?.name ?? widget.user.fullName,
+      accountVerified: _store?.verified ?? widget.user.accountVerified,
       onProfile: () => Navigator.push(
         context,
         MaterialPageRoute(
@@ -325,13 +329,17 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          Text(
-            store.name,
-            textAlign: TextAlign.center,
+          StoreNameWithBadge(
+            key: const Key('storeHomeName'),
+            name: store.name,
+            verified: store.verified,
+            center: true,
+            maxLines: 2,
             style: theme.textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w800,
             ),
           ),
+          StoreIdText(publicId: store.publicId, center: true),
           if (store.sectionName.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xs),
             Center(

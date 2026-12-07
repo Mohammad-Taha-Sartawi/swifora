@@ -52,6 +52,10 @@ class StoreProfile {
   /// What it owes the platform and where collection stands (no lines).
   final StoreBilling billing;
 
+  /// Its ID (its account's), and whether the team verified it.
+  final String publicId;
+  final bool verified;
+
   const StoreProfile({
     required this.id,
     required this.name,
@@ -67,6 +71,8 @@ class StoreProfile {
     this.open = false,
     this.rating = const StoreRatingSummary(),
     this.billing = const StoreBilling(),
+    this.publicId = '',
+    this.verified = false,
   });
 
   factory StoreProfile.fromJson(Map<String, dynamic> json) {
@@ -88,6 +94,8 @@ class StoreProfile {
       open: json['open'] == true,
       rating: StoreRatingSummary.fromJson(json['rating']),
       billing: StoreBilling.fromJson(json['billing']),
+      publicId: json['publicId']?.toString() ?? '',
+      verified: json['verified'] == true,
     );
   }
 }
@@ -191,6 +199,10 @@ class ShopStore {
   /// Its customers' rating (stars under its name).
   final StoreRatingSummary rating;
 
+  /// Its ID, and the blue badge when the team verified it.
+  final String publicId;
+  final bool verified;
+
   const ShopStore({
     required this.id,
     required this.name,
@@ -203,6 +215,8 @@ class ShopStore {
     this.lng,
     this.open = false,
     this.rating = const StoreRatingSummary(),
+    this.publicId = '',
+    this.verified = false,
   });
 
   factory ShopStore.fromJson(Map<String, dynamic> json) {
@@ -221,6 +235,8 @@ class ShopStore {
       lng: coordinate('lng'),
       open: json['open'] == true,
       rating: StoreRatingSummary.fromJson(json['rating']),
+      publicId: json['publicId']?.toString() ?? '',
+      verified: json['verified'] == true,
     );
   }
 }

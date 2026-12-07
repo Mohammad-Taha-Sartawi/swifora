@@ -122,7 +122,7 @@ const ACTIONS = Object.freeze({
   selectUserFromList: ['فتح مستخدم من القائمة', 'users.view'],
   selectGovernorate: ['فتح محافظة في المناطق', 'areas.view'],
   clearProfileReports: ['مسح الإبلاغات من ملف حساب', byRole('drivers.clearReports', 'users.clearReports')],
-  toggleAccountVerified: ['تغيير شارة الحساب الموثّق', byRole('drivers.verify', 'users.verify')],
+  toggleAccountVerified: ['تغيير شارة الحساب الموثّق', (kind) => ({ user: 'users.verify', store: 'stores.verify' }[kind] || 'drivers.verify')],
   sendBroadcast: ['إرسال رسالة جماعية', (target) => (target === 'users' ? 'broadcast.users' : 'broadcast.drivers')],
   openListModal: ['فتح قائمة', (kind) => ({
     drivers: 'drivers.view',

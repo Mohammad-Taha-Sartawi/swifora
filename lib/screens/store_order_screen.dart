@@ -11,6 +11,7 @@ import '../services/socket_service.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/store_identity.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
@@ -486,10 +487,14 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: ShopStoreLogo(logoUrl: order.storeLogoUrl),
-          title: Text(
-            order.storeName,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
+          title: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: StoreNameWithBadge(
+              name: order.storeName,
+              verified: order.storeVerified,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
           subtitle: order.createdAt == null
@@ -802,10 +807,14 @@ class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen> {
                                 logoUrl: order.storeLogoUrl,
                                 radius: 22,
                               ),
-                              title: Text(
-                                order.storeName,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
+                              title: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: StoreNameWithBadge(
+                                  name: order.storeName,
+                                  verified: order.storeVerified,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                               subtitle: Column(

@@ -80,6 +80,10 @@ class StoreOrderItem {
   final String storeName;
   final String storeLogoUrl;
 
+  /// The store's ID and blue badge (the customer's side).
+  final String storePublicId;
+  final bool storeVerified;
+
   /// The customer's first name and place, for the store.
   final String customerName;
   final String customerArea;
@@ -126,6 +130,8 @@ class StoreOrderItem {
     this.storeId = '',
     this.storeName = '',
     this.storeLogoUrl = '',
+    this.storePublicId = '',
+    this.storeVerified = false,
     this.customerName = '',
     this.customerArea = '',
     this.customerGovernorate = '',
@@ -174,6 +180,8 @@ class StoreOrderItem {
       storeId: field(store, 'id'),
       storeName: field(store, 'name'),
       storeLogoUrl: field(store, 'logoUrl'),
+      storePublicId: field(store, 'publicId'),
+      storeVerified: store is Map && store['verified'] == true,
       customerName: field(customer, 'name'),
       customerArea: field(customer, 'area'),
       customerGovernorate: field(customer, 'governorate'),

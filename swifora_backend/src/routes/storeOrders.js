@@ -89,6 +89,8 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
         logoUrl: store.logoUrl || '',
         governorate: store.governorate,
         area: store.area,
+        publicId: store.publicId || '',
+        verified: store.verified === true,
       },
     } : {}),
     // The store sees the customer's first name and the delivery place to
@@ -108,8 +110,14 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
 
 async function withStores(rows) {
   const stores = await Store.find({ _id: { $in: [...new Set(rows.map((row) => String(row.storeId)))] } })
-    .select('name logoUrl governorate area').lean();
-  const storeMap = new Map(stores.map((store) => [String(store._id), store]));
+    .select('name logoUrl governorate area userId').lean();
+  const owners = await User.find({ _id: { $in: stores.map((store) => store.userId) } })
+    .select('publicId accountVerified').lean();
+  const ownerMap = new Map(owners.map((owner) => [String(owner._id), owner]));
+  const storeMap = new Map(stores.map((store) => {
+    const owner = ownerMap.get(String(store.userId));
+    return [String(store._id), { ...store, publicId: owner?.publicId || '', verified: owner?.accountVerified === true }];
+  }));
   const orderIds = rows.map((row) => row.orderId).filter(Boolean);
   const orders = orderIds.length
     ? await Order.find({ _id: { $in: orderIds } }).select('status').lean()

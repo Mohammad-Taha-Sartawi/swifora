@@ -39,6 +39,7 @@ const {
 } = require('../services/phoneNumbers');
 const { executeTransaction } = require('../services/transaction');
 const { generatePublicId } = require('../utils/publicId');
+const { setAccountVerified } = require('../services/accountVerification');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 const { deliveryStage } = require('../services/storeHandover');
@@ -284,7 +285,7 @@ router.get('/', async (req, res) => {
     ]);
     const [names, owners] = await Promise.all([
       sectionNames(stores.map((store) => store.sectionId)),
-      User.find({ _id: { $in: stores.map((store) => store.userId) } }).select('fullName email status publicId').lean(),
+      User.find({ _id: { $in: stores.map((store) => store.userId) } }).select('fullName email status publicId accountVerified').lean(),
     ]);
     const ownerById = new Map(owners.map((owner) => [String(owner._id), owner]));
     const orderCounts = await storeOrderCounts(stores.map((store) => store._id));
@@ -305,6 +306,7 @@ router.get('/', async (req, res) => {
           ownerName: owner.fullName || '',
           email: owner.email || '',
           publicId: owner.publicId || '',
+          accountVerified: owner.accountVerified === true,
           status: owner.status || '',
           open: store.open === true,
           approvedAt: store.approvedAt,
@@ -654,6 +656,7 @@ router.get('/:id', async (req, res) => {
         ownerName: owner.fullName || '',
         email: owner.email || '',
         publicId: owner.publicId || '',
+        accountVerified: owner.accountVerified === true,
         status: owner.status,
         freezeReason: owner.freezeReason || '',
         orders: {
@@ -787,6 +790,22 @@ router.put('/:id/password', async (req, res) => {
       success: true,
       message: 'تم تغيير كلمة المرور. سيُطلب من المتجر تغييرها عند أول تسجيل دخول.',
     });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// The blue "verified account" badge on a store, as customers and drivers
+// have it: { verified: true|false }. It shows next to the store's name for
+// the store, its customers and its drivers.
+router.put('/:id/account-verified', async (req, res) => {
+  try {
+    if (typeof req.body?.verified !== 'boolean') return fail(res, 400, 'قيمة التوثيق غير صالحة');
+    const found = await storeWithOwner(req.params.id);
+    if (!found) return fail(res, 404, STORE_NOT_FOUND);
+    const result = await setAccountVerified({ userId: found.owner._id, role: 'store', verified: req.body.verified });
+    if (!result) return fail(res, 404, STORE_NOT_FOUND);
+    return res.json({ success: true, ...result });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

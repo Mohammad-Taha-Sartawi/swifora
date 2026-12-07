@@ -610,6 +610,9 @@ test('a customer browses a section: their governorate first, a search looks ever
     open: true,
     // Nobody rated it yet.
     rating: { average: 0, count: 0 },
+    // Its ID (its account's); not verified by the team yet.
+    publicId: (await User.findById(zaytoon.userId).select('publicId').lean()).publicId,
+    verified: false,
   });
 
   // Another governorate, then a search by name in every governorate.

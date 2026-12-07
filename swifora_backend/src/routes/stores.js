@@ -186,6 +186,9 @@ function customerStore(store, sectionName = '') {
     open: store.open === true,
     // Shown under its name: stars and how many rated.
     rating: ratingSummary(store),
+    // Its ID and the blue badge, as customers and drivers have them.
+    publicId: store.owner?.[0]?.publicId || '',
+    verified: store.owner?.[0]?.accountVerified === true,
   };
 }
 
@@ -197,7 +200,7 @@ const ACTIVE_OWNER = [
       let: { owner: '$userId' },
       pipeline: [
         { $match: { $expr: { $eq: ['$_id', '$$owner'] }, status: 'active', deleted: { $ne: true } } },
-        { $project: { _id: 1 } },
+        { $project: { _id: 1, publicId: 1, accountVerified: 1 } },
       ],
       as: 'owner',
     },
@@ -274,7 +277,7 @@ router.get('/me', auth, requireRole('store'), async (req, res) => {
     const store = await Store.findOne({ userId: req.userId }).lean();
     if (!store) return res.status(404).json({ error: 'Store not found', code: 'STORE_NOT_FOUND' });
     const section = await StoreSection.findById(store.sectionId).select('name').lean();
-    const owner = await User.findById(req.userId).select('fullName').lean();
+    const owner = await User.findById(req.userId).select('fullName publicId accountVerified').lean();
     return res.json({
       store: {
         id: String(store._id),
@@ -287,6 +290,8 @@ router.get('/me', auth, requireRole('store'), async (req, res) => {
         area: store.area,
         location: { lat: store.location.lat, lng: store.location.lng },
         ownerName: owner?.fullName || '',
+        publicId: owner?.publicId || '',
+        verified: owner?.accountVerified === true,
         open: store.open === true,
         rating: ratingSummary(store),
         // What it owes the platform (the home's row; the details are in

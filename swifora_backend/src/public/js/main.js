@@ -637,7 +637,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   selectUserFromList: 'users.view',
   selectGovernorate: 'areas.view',
   clearProfileReports: (role) => (role === 'user' ? 'users.clearReports' : 'drivers.clearReports'),
-  toggleAccountVerified: (kind) => (kind === 'user' ? 'users.verify' : 'drivers.verify'),
+  toggleAccountVerified: (kind) => ({ user: 'users.verify', store: 'stores.verify' }[kind] || 'drivers.verify'),
   sendBroadcast: (target) => (target === 'users' ? 'broadcast.users' : 'broadcast.drivers'),
   openListModal: (kind) => LIST_MODAL_PERMISSIONS[kind] || 'owner',
   goToListPage: (list) => LIST_PAGER_PERMISSIONS[list] || 'owner',
@@ -6435,10 +6435,10 @@ function accountVerifiedButton(kind, account) {
   return `<button class="action-btn ${verified ? 'unverify' : 'verify'}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="toggleAccountVerified" data-admin-arg-count="3" data-admin-arg-1="${escapeHtml(kind)}" data-admin-arg-2="${escapeHtml(String(account._id))}" data-admin-arg-3="${verified ? 'true' : 'false'}"><i class="fas fa-circle-check"></i> ${verified ? 'إخفاء علامة التوثيق' : 'توثيق الحساب'}</button>`;
 }
 
-// kind: 'driver' or 'user'.
+// kind: 'driver', 'user' or 'store' (the store's id).
 async function toggleAccountVerified(kind, id, currentVerified) {
   const next = String(currentVerified) !== 'true';
-  const base = kind === 'driver' ? '/admin/drivers' : '/admin/users';
+  const base = { driver: '/admin/drivers', store: '/admin/stores' }[kind] || '/admin/users';
   try {
     const res = await adminFetch(`${base}/${encodeURIComponent(id)}/account-verified`, {
       method: 'PUT',
@@ -6449,7 +6449,10 @@ async function toggleAccountVerified(kind, id, currentVerified) {
     adminAlert(data.success
       ? (next ? 'تم توثيق الحساب وستظهر العلامة الزرقاء بجانب الاسم' : 'تم إخفاء علامة التوثيق')
       : (data.message || 'تعذر تحديث علامة التوثيق'));
-    if (kind === 'driver') {
+    if (kind === 'store') {
+      openStoreFile(id);
+      loadStoresList();
+    } else if (kind === 'driver') {
       searchDriver();
       loadDriversList();
     } else {
@@ -7863,7 +7866,7 @@ async function loadStoresList(page) {
       return;
     }
     const rows = stores.map((store) => `<tr>
-        <td>${storeImageHtml(store.logoUrl, store.name)}<strong>${escapeHtml(store.name)}</strong>${store.description ? `<br><small>${escapeHtml(store.description)}</small>` : ''}</td>
+        <td>${storeImageHtml(store.logoUrl, store.name)}<strong>${escapeHtml(store.name)}</strong>${verifiedBadge(store)}${store.publicId ? `<br><small dir="ltr">ID ${escapeHtml(store.publicId)}</small>` : ''}${store.description ? `<br><small>${escapeHtml(store.description)}</small>` : ''}</td>
         <td>${escapeHtml(store.sectionName || '—')}</td>
         <td>${escapeHtml(store.ownerName)}<br><small dir="ltr">${escapeHtml(store.email)}</small></td>
         <td dir="ltr">${escapeHtml(store.phone)}</td>
@@ -7936,9 +7939,9 @@ function renderStoreFile(store) {
     <article class="acct-card" data-account="store">
       ${accountHeader({
         name: store.name,
-        badge: '',
+        badge: verifiedBadge(store),
         sub: `متجر · ${store.sectionName || 'بدون قسم'} · ID ${store.publicId || ''}${approved ? ` · منذ ${approved}` : ''}`,
-        chips: [accountStatusChip(store.status), openChip],
+        chips: [accountStatusChip(store.status), accountVerifiedChip(store), openChip],
         phone: store.phone,
         email: store.email,
       })}
@@ -7946,6 +7949,7 @@ function renderStoreFile(store) {
         ${accountActionButton('openEditStore', [id], 'تعديل البيانات', 'pen-to-square', 'edit')}
         ${accountActionButton('viewStoreOrders', [id, store.name], 'طلبات المتجر', 'basket-shopping')}
         ${accountActionButton('openStoreBilling', [id], 'حسابه مع المنصة', 'file-invoice-dollar')}
+        ${accountVerifiedButton('store', { _id: id, accountVerified: store.accountVerified })}
         ${accountActivityButton(store.id, `المتجر ${store.name || ''} (${store.publicId || ''})`)}
       </div>
       <div class="acct-kpis">

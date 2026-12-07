@@ -7,6 +7,7 @@ import '../services/location_catalog.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/store_identity.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
@@ -277,13 +278,16 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
       children: [
         Center(child: ShopStoreLogo(logoUrl: store.logoUrl, radius: 52)),
         const SizedBox(height: AppSpacing.md),
-        Text(
-          store.name,
-          textAlign: TextAlign.center,
+        StoreNameWithBadge(
+          name: store.name,
+          verified: store.verified,
+          center: true,
+          maxLines: 2,
           style: theme.textTheme.headlineSmall?.copyWith(
             fontWeight: FontWeight.w800,
           ),
         ),
+        StoreIdText(publicId: store.publicId, center: true),
         const SizedBox(height: AppSpacing.xs),
         Center(child: StoreRatingLine(rating: store.rating)),
         const SizedBox(height: AppSpacing.sm),

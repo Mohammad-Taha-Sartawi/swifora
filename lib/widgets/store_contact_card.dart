@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
 import '../services/theme_service.dart';
+import 'store_identity.dart';
 import 'ui/app_phone_link.dart';
 
 /// Who to call on a store order (docs/stores/requirements.md, "Phones on a
@@ -17,6 +18,10 @@ class StoreContactCard extends StatelessWidget {
   final String phone;
   final String callLabel;
 
+  /// The store's ID and blue badge (the driver's card).
+  final String publicId;
+  final bool verified;
+
   const StoreContactCard({
     super.key,
     required this.icon,
@@ -25,6 +30,8 @@ class StoreContactCard extends StatelessWidget {
     required this.phone,
     required this.callLabel,
     this.subtitle = '',
+    this.publicId = '',
+    this.verified = false,
   });
 
   /// The store of a delivery order as the server sends it to drivers
@@ -36,6 +43,8 @@ class StoreContactCard extends StatelessWidget {
     final name = (store['name'] ?? '').toString();
     final phone = (store['phone'] ?? '').toString();
     if (name.isEmpty && phone.isEmpty) return null;
+    final publicId = (store['publicId'] ?? '').toString();
+    final verified = store['verified'] == true;
     final place = [
       LocationCatalog.localize(
         context,
@@ -51,6 +60,8 @@ class StoreContactCard extends StatelessWidget {
       subtitle: place,
       phone: phone,
       callLabel: AppLocalization.get(context, 'store_contact_call_store'),
+      publicId: publicId,
+      verified: verified,
     );
   }
 
@@ -86,12 +97,14 @@ class StoreContactCard extends StatelessWidget {
                       ),
                     ),
                     if (name.isNotEmpty)
-                      Text(
-                        name,
+                      StoreNameWithBadge(
+                        name: name,
+                        verified: verified,
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),
                       ),
+                    if (publicId.isNotEmpty) StoreIdText(publicId: publicId),
                     if (subtitle.isNotEmpty)
                       Text(subtitle, style: theme.textTheme.bodySmall),
                   ],

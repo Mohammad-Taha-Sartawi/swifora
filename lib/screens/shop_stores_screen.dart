@@ -6,6 +6,7 @@ import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/store_identity.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../widgets/ui/app_state_views.dart';
 import 'shop_store_screen.dart';
@@ -328,12 +329,14 @@ class _ShopStoreTile extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        store.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: StoreNameWithBadge(
+                          name: store.name,
+                          verified: store.verified,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ),

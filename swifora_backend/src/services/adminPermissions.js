@@ -154,6 +154,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['stores.edit', 'تعديل بيانات متجر'],
       ['stores.status', 'تجميد المتاجر وتفعيلها وإغلاق متجر مفتوح'],
       ['stores.password', 'تغيير كلمة مرور متجر'],
+      ['stores.verify', 'منح أو إزالة شارة الحساب الموثّق للمتجر'],
       ['stores.delete', 'حذف متجر'],
     ],
   },
@@ -284,6 +285,7 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/stores/:id/profile', 'stores.edit', 'تعديل بيانات متجر', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/status', 'stores.status', 'تجميد أو تفعيل متجر', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/close', 'stores.status', 'إغلاق متجر مفتوح', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/account-verified', 'stores.verify', 'تغيير شارة توثيق متجر', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/password', 'stores.password', 'تغيير كلمة مرور متجر', { target: ['store', 'id'] }),
   R('DELETE', '/admin/stores/:id', 'stores.delete', 'حذف متجر', { target: ['store', 'id'] }),
 

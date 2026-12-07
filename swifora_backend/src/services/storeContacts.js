@@ -13,7 +13,7 @@ const { primaryPhoneOf } = require('./phoneNumbers');
 const DRIVER_STATUSES = new Set(['accepted', 'fulfilling', 'completed']);
 
 /**
- * Adds `store: { name, phone, location, area }` to each delivery order that
+ * Adds `store: { name, phone, location, area, publicId, verified }` to each delivery order that
  * comes from a store order, in place. Returns the orders.
  */
 async function attachStoreContacts(orders) {
@@ -24,7 +24,10 @@ async function attachStoreContacts(orders) {
   const storeOrders = await StoreOrder.find({ _id: { $in: storeOrderIds } }).select('storeId').lean();
   const storeIdOf = new Map(storeOrders.map((row) => [String(row._id), String(row.storeId)]));
   const stores = await Store.find({ _id: { $in: [...new Set(storeIdOf.values())] } })
-    .select('name phone location area governorate').lean();
+    .select('name phone location area governorate userId').lean();
+  const owners = await User.find({ _id: { $in: stores.map((store) => store.userId) } })
+    .select('publicId accountVerified').lean();
+  const ownerMap = new Map(owners.map((owner) => [String(owner._id), owner]));
   const storeMap = new Map(stores.map((store) => [String(store._id), store]));
   for (const order of orders) {
     if (!order || !order.storeOrderId) continue;
@@ -36,6 +39,8 @@ async function attachStoreContacts(orders) {
       location: store.location,
       area: store.area || '',
       governorate: store.governorate || '',
+      publicId: ownerMap.get(String(store.userId))?.publicId || '',
+      verified: ownerMap.get(String(store.userId))?.accountVerified === true,
     };
   }
   return orders;

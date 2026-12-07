@@ -5,7 +5,8 @@
 const User = require('../models/User');
 
 /**
- * Grants ([verified] true) or removes the badge on a customer or a driver.
+ * Grants ([verified] true) or removes the badge on a customer, a driver or
+ * a store (its owner's account).
  * Returns `{ accountVerified, accountVerifiedAt }`, or null when no live
  * account of that [role] has that id.
  */

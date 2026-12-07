@@ -827,7 +827,7 @@ test('the customer rates the store once per ready order; customers, the store an
 
 
 test("phones on a store order: the driver sees the store's number; the store sees the driver once the customer accepts", async () => {
-  const { store, token: storeToken } = await openStore();
+  const { store, user: storeUser, token: storeToken } = await openStore();
   const { token: buyerToken } = await customer();
   const placed = await placeOrder(buyerToken, store);
   await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: 20 }).expect(200);
@@ -848,6 +848,8 @@ test("phones on a store order: the driver sees the store's number; the store see
     location: { lat: 31.9038, lng: 35.2034 },
     area: 'Al-Bireh',
     governorate: RAMALLAH,
+    publicId: storeUser.publicId,
+    verified: false,
   };
 
   // The new orders: the store's number in full, the customer's masked.
@@ -1159,4 +1161,44 @@ test('a store sends suggestions as customers and drivers do; the dashboard lists
   assert.equal(sent.status, 201, sent.text);
   const saved = await Feedback.findById(sent.body.id).lean();
   assert.equal(saved.role, 'store');
+});
+
+test('a store has its ID; the team verifies it and the badge shows for the store, customers and drivers', async () => {
+  const { store, storeUser, storeToken, buyerToken, placed, driverToken } = await readyWithOffer();
+  const get = (token, url) => request(app).get(url).set('Authorization', `Bearer ${token}`);
+
+  // Its ID from the start, no badge yet.
+  let me = (await get(storeToken, '/api/stores/me').expect(200)).body.store;
+  assert.equal(me.publicId, storeUser.publicId);
+  assert.equal(me.verified, false);
+
+  // The team verifies it (the dashboard's file shows it).
+  const owner = await ownerBrowser();
+  assert.equal((await owner.put(`/admin/stores/${store._id}/account-verified`, { verified: 'yes' })).status, 400);
+  const done = await owner.put(`/admin/stores/${store._id}/account-verified`, { verified: true }).expect(200);
+  assert.equal(done.body.accountVerified, true);
+  const file = (await owner.get(`/admin/stores/${store._id}`).expect(200)).body.store;
+  assert.equal(file.accountVerified, true);
+  const listed = (await owner.get('/admin/stores').expect(200)).body.stores;
+  assert.equal(listed[0].accountVerified, true);
+
+  // The store, its customers (the list, the store, their order) and the driver.
+  me = (await get(storeToken, '/api/stores/me').expect(200)).body.store;
+  assert.equal(me.verified, true);
+  const shop = (await get(buyerToken, `/api/stores/list?sectionId=${store.sectionId}&governorate=${encodeURIComponent(RAMALLAH)}`).expect(200)).body.stores[0];
+  assert.equal(shop.verified, true);
+  assert.equal(shop.publicId, storeUser.publicId);
+  const opened = (await get(buyerToken, `/api/stores/${store._id}`).expect(200)).body.store;
+  assert.equal(opened.verified, true);
+  const mine = (await get(buyerToken, `/api/store-orders/${placed.id}`).expect(200)).body.order.store;
+  assert.equal(mine.verified, true);
+  assert.equal(mine.publicId, storeUser.publicId);
+  const offered = (await get(driverToken, '/api/provider/offered-orders').expect(200)).body;
+  assert.equal(offered[0].store.verified, true);
+  assert.equal(offered[0].store.publicId, storeUser.publicId);
+
+  // Taken off again.
+  await owner.put(`/admin/stores/${store._id}/account-verified`, { verified: false }).expect(200);
+  me = (await get(storeToken, '/api/stores/me').expect(200)).body.store;
+  assert.equal(me.verified, false);
 });

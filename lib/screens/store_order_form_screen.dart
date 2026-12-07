@@ -6,6 +6,7 @@ import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../services/validators.dart';
+import '../widgets/store_identity.dart';
 import '../widgets/ui/app_feedback.dart';
 import 'shop_store_screen.dart';
 import 'store_order_screen.dart';
@@ -35,8 +36,7 @@ class StoreOrderFormScreen extends StatefulWidget {
 }
 
 class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
-  late final StoreOrderService _service =
-      widget.service ?? StoreOrderService();
+  late final StoreOrderService _service = widget.service ?? StoreOrderService();
   final _formKey = GlobalKey<FormState>();
   final _description = TextEditingController();
   final _location = TextEditingController();
@@ -125,10 +125,14 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: ShopStoreLogo(logoUrl: widget.store.logoUrl),
-                title: Text(
-                  widget.store.name,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
+                title: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: StoreNameWithBadge(
+                    name: widget.store.name,
+                    verified: widget.store.verified,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
                 subtitle: Text(shopStorePlace(context, widget.store)),
