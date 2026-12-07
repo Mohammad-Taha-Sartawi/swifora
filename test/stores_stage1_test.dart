@@ -15,6 +15,7 @@ import 'package:swifora/bloc/app/app_bloc.dart';
 import 'package:swifora/bloc/auth/auth_bloc.dart';
 import 'package:swifora/models/user_model.dart';
 import 'package:swifora/screens/login_screen.dart';
+import 'package:swifora/screens/store_account_screen.dart';
 import 'package:swifora/screens/store_home_screen.dart';
 import 'package:swifora/screens/store_location_picker_screen.dart';
 import 'package:swifora/screens/store_register_screen.dart';
@@ -445,7 +446,17 @@ void main() {
     expect(find.text('مطاعم'), findsOneWidget);
     expect(find.text('تمت الموافقة على متجرك'), findsOneWidget);
     expect(find.text('0599123456'), findsOneWidget);
-    expect(find.byKey(const Key('storeLogoutButton')), findsOneWidget);
+    // The account menu, as customers and drivers have it.
+    await tester.tap(find.byKey(const Key('storeAccountButton')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('accountSettings')), findsOneWidget);
+    expect(find.byKey(const Key('accountFeedback')), findsOneWidget);
+    expect(find.byKey(const Key('accountLogout')), findsOneWidget);
+    await tester.tap(find.text('الملف الشخصي'));
+    await tester.pumpAndSettle();
+    expect(find.byType(StoreAccountScreen), findsOneWidget);
+    expect(find.byKey(const Key('storeChangePassword')), findsOneWidget);
+    expect(find.text('محمد أحمد'), findsOneWidget);
   });
 
   testWidgets('the store home offers a retry when its details cannot load', (

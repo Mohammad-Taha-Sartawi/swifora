@@ -1,0 +1,42 @@
+const mongoose = require('mongoose');
+
+// A store's invoice, issued with each payment (services/storeBilling.js): the
+// lines it settles (commissions per order, subscriptions, adjustments since
+// the previous invoice), what was due, what was paid and what is left.
+const lineSchema = new mongoose.Schema({
+  kind: { type: String, required: true },
+  at: { type: Date, required: true },
+  amount: { type: Number, required: true },
+  description: { type: String, default: '' },
+  storeOrderId: { type: mongoose.Schema.Types.ObjectId, default: null },
+  goodsPrice: { type: Number, default: null },
+}, { _id: false });
+
+const storeInvoiceSchema = new mongoose.Schema({
+  number: { type: Number, required: true, unique: true },
+  code: { type: String, required: true },
+  storeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', required: true },
+  store: {
+    name: { type: String, default: '' },
+    publicId: { type: String, default: '' },
+    phone: { type: String, default: '' },
+    governorate: { type: String, default: '' },
+    area: { type: String, default: '' },
+  },
+  issuedAt: { type: Date, default: Date.now },
+  periodFrom: { type: Date, default: null },
+  periodTo: { type: Date, default: null },
+  method: { type: String, default: '' },
+  paymentId: { type: mongoose.Schema.Types.ObjectId, default: null },
+  lines: { type: [lineSchema], default: [] },
+  // Owed before this payment, paid now, left after it.
+  totalDue: { type: Number, default: 0 },
+  paidAmount: { type: Number, default: 0 },
+  remaining: { type: Number, default: 0 },
+  partial: { type: Boolean, default: false },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+});
+
+storeInvoiceSchema.index({ storeId: 1, issuedAt: -1 });
+
+module.exports = mongoose.model('StoreInvoice', storeInvoiceSchema);

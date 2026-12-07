@@ -1,0 +1,284 @@
+/// What a store pays the platform (swifora_backend/src/services/storeBilling.js):
+/// its plan (none, a subscription each cycle, or a commission on each order
+/// it makes ready), what it owes, the cycle and its deadlines, the latest
+/// lines and the invoices issued with its payments.
+library;
+
+/// Where collection stands: off (no collection), a running cycle, the grace
+/// days after a notice, or frozen (closed until it pays).
+enum StoreBillingStage { off, cycle, grace, frozen }
+
+StoreBillingStage _stageOf(Object? value) => switch (value) {
+  'cycle' => StoreBillingStage.cycle,
+  'grace' => StoreBillingStage.grace,
+  'frozen' => StoreBillingStage.frozen,
+  _ => StoreBillingStage.off,
+};
+
+DateTime? _date(Object? value) =>
+    value is String ? DateTime.tryParse(value)?.toLocal() : null;
+
+double _money(Object? value) => (value as num?)?.toDouble() ?? 0;
+
+double? _maybeMoney(Object? value) => (value as num?)?.toDouble();
+
+List<Map<String, dynamic>> _maps(Object? value) => value is List
+    ? value
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList()
+    : const [];
+
+/// "12.5" or "12": an amount as the store reads it.
+String storeMoneyText(double value) {
+  final rounded = (value * 100).round() / 100;
+  return rounded == rounded.roundToDouble()
+      ? rounded.toStringAsFixed(0)
+      : rounded.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
+}
+
+/// One line of the store's account: a commission, a subscription, an
+/// adjustment by the team, or a payment (negative).
+class StoreBillingEntry {
+  final String id;
+  final String kind;
+  final double amount;
+  final DateTime? at;
+  final String storeOrderId;
+  final double? goodsPrice;
+  final String rateType;
+  final double? rateValue;
+  final String method;
+  final String note;
+  final bool voided;
+  final bool invoiced;
+
+  const StoreBillingEntry({
+    required this.id,
+    required this.kind,
+    required this.amount,
+    this.at,
+    this.storeOrderId = '',
+    this.goodsPrice,
+    this.rateType = '',
+    this.rateValue,
+    this.method = '',
+    this.note = '',
+    this.voided = false,
+    this.invoiced = false,
+  });
+
+  factory StoreBillingEntry.fromJson(Map<String, dynamic> json) =>
+      StoreBillingEntry(
+        id: json['id']?.toString() ?? '',
+        kind: json['kind']?.toString() ?? '',
+        amount: _money(json['amount']),
+        at: _date(json['at']),
+        storeOrderId: json['storeOrderId']?.toString() ?? '',
+        goodsPrice: _maybeMoney(json['goodsPrice']),
+        rateType: json['rateType']?.toString() ?? '',
+        rateValue: _maybeMoney(json['rateValue']),
+        method: json['method']?.toString() ?? '',
+        note: json['note']?.toString() ?? '',
+        voided: json['voided'] == true,
+        invoiced: json['invoiced'] == true,
+      );
+}
+
+/// An invoice in the list.
+class StoreInvoiceSummary {
+  final String id;
+  final String code;
+  final DateTime? issuedAt;
+  final double totalDue;
+  final double paidAmount;
+  final double remaining;
+  final bool partial;
+
+  const StoreInvoiceSummary({
+    required this.id,
+    required this.code,
+    this.issuedAt,
+    this.totalDue = 0,
+    this.paidAmount = 0,
+    this.remaining = 0,
+    this.partial = false,
+  });
+
+  factory StoreInvoiceSummary.fromJson(Map<String, dynamic> json) =>
+      StoreInvoiceSummary(
+        id: json['id']?.toString() ?? '',
+        code: json['code']?.toString() ?? '',
+        issuedAt: _date(json['issuedAt']),
+        totalDue: _money(json['totalDue']),
+        paidAmount: _money(json['paidAmount']),
+        remaining: _money(json['remaining']),
+        partial: json['partial'] == true,
+      );
+}
+
+/// One line of an invoice.
+class StoreInvoiceLine {
+  final String kind;
+  final DateTime? at;
+  final double amount;
+  final String description;
+
+  const StoreInvoiceLine({
+    required this.kind,
+    required this.amount,
+    this.at,
+    this.description = '',
+  });
+
+  factory StoreInvoiceLine.fromJson(Map<String, dynamic> json) =>
+      StoreInvoiceLine(
+        kind: json['kind']?.toString() ?? '',
+        at: _date(json['at']),
+        amount: _money(json['amount']),
+        description: json['description']?.toString() ?? '',
+      );
+}
+
+/// An invoice opened: the store, its lines, what was due, paid and left.
+class StoreInvoice {
+  final String id;
+  final String code;
+  final DateTime? issuedAt;
+  final String method;
+  final String storeName;
+  final String storePublicId;
+  final List<StoreInvoiceLine> lines;
+  final double totalDue;
+  final double paidAmount;
+  final double remaining;
+  final bool partial;
+
+  const StoreInvoice({
+    required this.id,
+    required this.code,
+    this.issuedAt,
+    this.method = '',
+    this.storeName = '',
+    this.storePublicId = '',
+    this.lines = const [],
+    this.totalDue = 0,
+    this.paidAmount = 0,
+    this.remaining = 0,
+    this.partial = false,
+  });
+
+  factory StoreInvoice.fromJson(Map<String, dynamic> json) {
+    final store = json['store'];
+    return StoreInvoice(
+      id: json['id']?.toString() ?? '',
+      code: json['code']?.toString() ?? '',
+      issuedAt: _date(json['issuedAt']),
+      method: json['method']?.toString() ?? '',
+      storeName: store is Map ? store['name']?.toString() ?? '' : '',
+      storePublicId: store is Map ? store['publicId']?.toString() ?? '' : '',
+      lines: _maps(json['lines']).map(StoreInvoiceLine.fromJson).toList(),
+      totalDue: _money(json['totalDue']),
+      paidAmount: _money(json['paidAmount']),
+      remaining: _money(json['remaining']),
+      partial: json['partial'] == true,
+    );
+  }
+}
+
+/// The store's account with the platform.
+class StoreBilling {
+  /// none, subscription or commission.
+  final String plan;
+  final double? subscriptionAmount;
+
+  /// percent or fixed.
+  final String commissionType;
+  final double? commissionValue;
+  final bool enabled;
+  final StoreBillingStage stage;
+  final int cycleDays;
+  final DateTime? cycleEndsAt;
+  final DateTime? graceEndsAt;
+  final DateTime? frozenAt;
+
+  /// Wrong codes paused typing them until then.
+  final DateTime? codeLockedUntil;
+  final double owed;
+  final List<StoreBillingEntry> entries;
+  final List<StoreInvoiceSummary> invoices;
+
+  const StoreBilling({
+    this.plan = 'none',
+    this.subscriptionAmount,
+    this.commissionType = '',
+    this.commissionValue,
+    this.enabled = false,
+    this.stage = StoreBillingStage.off,
+    this.cycleDays = 30,
+    this.cycleEndsAt,
+    this.graceEndsAt,
+    this.frozenAt,
+    this.codeLockedUntil,
+    this.owed = 0,
+    this.entries = const [],
+    this.invoices = const [],
+  });
+
+  bool get frozen => stage == StoreBillingStage.frozen;
+  bool get due => stage == StoreBillingStage.grace || frozen;
+
+  factory StoreBilling.fromJson(Object? value) {
+    if (value is! Map) return const StoreBilling();
+    final json = Map<String, dynamic>.from(value);
+    return StoreBilling(
+      plan: json['plan']?.toString() ?? 'none',
+      subscriptionAmount: _maybeMoney(json['subscriptionAmount']),
+      commissionType: json['commissionType']?.toString() ?? '',
+      commissionValue: _maybeMoney(json['commissionValue']),
+      enabled: json['enabled'] == true,
+      stage: _stageOf(json['stage']),
+      cycleDays: (json['cycleDays'] as num?)?.toInt() ?? 30,
+      cycleEndsAt: _date(json['cycleEndsAt']),
+      graceEndsAt: _date(json['graceEndsAt']),
+      frozenAt: _date(json['frozenAt']),
+      codeLockedUntil: _date(json['codeLockedUntil']),
+      owed: _money(json['owed']),
+      entries: _maps(json['entries']).map(StoreBillingEntry.fromJson).toList(),
+      invoices: _maps(
+        json['invoices'],
+      ).map(StoreInvoiceSummary.fromJson).toList(),
+    );
+  }
+}
+
+/// A payment code the store typed was accepted.
+class StoreCodeResult {
+  final double amount;
+  final double remaining;
+  final bool partial;
+  final bool unfrozen;
+  final String invoiceCode;
+  final StoreBilling billing;
+
+  const StoreCodeResult({
+    required this.amount,
+    required this.remaining,
+    required this.billing,
+    this.partial = false,
+    this.unfrozen = false,
+    this.invoiceCode = '',
+  });
+
+  factory StoreCodeResult.fromJson(Map<String, dynamic> json) {
+    final invoice = json['invoice'];
+    return StoreCodeResult(
+      amount: _money(json['amount']),
+      remaining: _money(json['remaining']),
+      partial: json['partial'] == true,
+      unfrozen: json['unfrozen'] == true,
+      invoiceCode: invoice is Map ? invoice['code']?.toString() ?? '' : '',
+      billing: StoreBilling.fromJson(json['billing']),
+    );
+  }
+}

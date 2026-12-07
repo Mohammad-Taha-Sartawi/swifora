@@ -17,6 +17,8 @@ const { announceOrderToDrivers } = require('./orderAnnouncement');
 const { recordActivity } = require('./accountActivity');
 const { executeTransaction } = require('./transaction');
 const { arabicAreaName } = require('./locationCatalog');
+const { newHandoverCode } = require('./storeHandover');
+const { bookStoreCommission } = require('./storeBilling');
 const {
   PRIMARY_GOVERNORATES,
   canonicalGovernorate,
@@ -297,7 +299,7 @@ async function markStoreOrderReady({ io, storeUserId, storeOrderId }) {
       const [order] = await Order.create([{ ...fields, createdAt: readyAt }], { session });
       const updated = await StoreOrder.findOneAndUpdate(
         { _id: current._id, storeUserId, status: 'preparing' },
-        { $set: { status: 'ready', readyAt, orderId: order._id } },
+        { $set: { status: 'ready', readyAt, orderId: order._id, handoverCode: newHandoverCode() } },
         { new: true, session },
       ).lean();
       // The customer or a second tap got there first: nothing is made.
@@ -311,6 +313,7 @@ async function markStoreOrderReady({ io, storeUserId, storeOrderId }) {
   if (!result) return null;
 
   const { order, storeOrder } = result;
+  await bookStoreCommission(storeOrder);
   await recordActivity({
     type: 'order_created',
     at: order.createdAt,

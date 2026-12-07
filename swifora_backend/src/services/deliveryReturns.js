@@ -28,7 +28,7 @@ const { alertAdmins } = require('./adminAlerts');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 const { announceOrderToDrivers } = require('./orderAnnouncement');
-const { emitStoreDeliveryChanged } = require('./storeContacts');
+const { storeDeliveryEvent } = require('./storeHandover');
 
 const RETURN_LIMIT = 3;
 const RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -191,7 +191,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
       io.to(`user:${customerId}`).emit('order_status_changed', { orderId: order._id.toString(), status: 'pending' });
       io.to(`user:${providerId}`).emit('earnings_changed', {});
     }
-    emitStoreDeliveryChanged(io, order);
+    if (order.storeOrderId) await storeDeliveryEvent(io, order, 'driver_released');
     await createUserNotification({
       io,
       userId: customerId,
@@ -203,6 +203,8 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
     }).catch(() => {});
     announceOrderToDrivers(io, order.reopened).catch(() => {});
   } else {
+    // From a store: the driver brings the goods back, the store confirms.
+    if (order.storeOrderId) await storeDeliveryEvent(io, order, 'returning');
     // A report about the delivery, from the driver: the team can reply to
     // the driver and cancel or complete the order.
     const customer = await User.findById(order.customerId).select('publicId').lean();
@@ -336,7 +338,7 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
       io.to(`user:${customerId}`).emit('order_status_changed', { orderId: String(orderId), status: 'completed' });
       io.to(`user:${driverId}`).emit('earnings_changed', {});
     }
-    emitStoreDeliveryChanged(io, orderId);
+    await storeDeliveryEvent(io, orderId, 'delivered');
     await createUserNotification({
       io,
       userId: driverId,

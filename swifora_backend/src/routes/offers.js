@@ -41,7 +41,7 @@ const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 
 const { notificationExpiry } = require('../services/notificationWindow');
 const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
-const { emitStoreDeliveryChanged } = require('../services/storeContacts');
+const { storeDeliveryEvent } = require('../services/storeHandover');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id', 'orderId']);
 
@@ -203,7 +203,7 @@ router.post('/:orderId/revoke-acceptance', auth, requireRole('customer'), accept
       io.to(`user:${driverId}`).emit('order_status_changed', { orderId: result.orderId, status: 'pending' });
       io.to(`user:${driverId}`).emit('earnings_changed', {});
     }
-    emitStoreDeliveryChanged(io, result.orderId);
+    storeDeliveryEvent(io, result.orderId, 'driver_changed');
     if (driverId) {
       await createUserNotification({
         io,
@@ -241,6 +241,17 @@ router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) 
     if (reason && !Object.hasOwn(lifecycle.CUSTOMER_CANCEL_REASONS, reason)) {
       return res.status(400).json({ error: 'Invalid cancellation reason', code: 'CANCEL_REASON_INVALID' });
     }
+    // An order from a store the store already prepared: cancelling it
+    // needs a reason; the store is told and it is kept on the account.
+    if (!reason) {
+      const fromStore = await Order.exists({ _id: req.params.orderId, customerId: req.userId, storeOrderId: { $ne: null } });
+      if (fromStore) {
+        return res.status(400).json({
+          error: 'جهّز المتجر طلبيتك. اختر سبب الإلغاء، وسيُبلَّغ المتجر به.',
+          code: 'CANCEL_REASON_REQUIRED',
+        });
+      }
+    }
     const { order, assignedProviderId, closedOffers } = await lifecycle.cancelOrder({
       orderId: req.params.orderId,
       customerId: req.userId,
@@ -248,7 +259,12 @@ router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) 
     });
 
     const io = req.app.get('io');
-    emitStoreDeliveryChanged(io, order);
+    if (order.storeOrderId) {
+      await storeDeliveryEvent(io, order, 'customer_cancelled', {
+        reason,
+        reasonText: lifecycle.CUSTOMER_CANCEL_REASONS[reason] || '',
+      });
+    }
     const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
     const notices = [];
     if (assignedProviderId) {
@@ -414,8 +430,8 @@ router.post('/:id/accept', auth, requireRole('customer'), async (req, res) => {
         price: result.price,
       });
     }
-    // A store order: the store sees its driver at once.
-    emitStoreDeliveryChanged(io, result.orderId);
+    // A store order: the store sees its driver at once, and is told.
+    storeDeliveryEvent(io, result.orderId, 'driver_accepted');
 
     await createUserNotification({
       io,

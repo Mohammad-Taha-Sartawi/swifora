@@ -238,10 +238,17 @@ class ProviderService {
     }
   }
 
-  Future<void> markFulfilling(String token, String orderId) async {
+  /// Starts the delivery. A store order needs the store's 4-digit
+  /// hand-over [code], typed at pick-up.
+  Future<void> markFulfilling(
+    String token,
+    String orderId, {
+    String? code,
+  }) async {
     try {
       await _dio.put(
         '/orders/$orderId/fulfilling',
+        data: code == null ? null : {'code': code},
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
     } on DioException catch (e) {

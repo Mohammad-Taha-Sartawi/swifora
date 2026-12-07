@@ -31,6 +31,8 @@ const {
 const { endUnansweredOrdersAndNotify } = require('./services/unansweredOrders');
 const { createOrderSweep } = require('./services/orderSweep');
 const { expireStoreOrders } = require('./services/storeOrders');
+const { alertStoreOrdersWithoutDriver } = require('./services/storeHandover');
+const { runStoreBillingSweep } = require('./services/storeBilling');
 const { createAdminSessionMiddleware } = require('./middleware/adminSession');
 const requireAdminSession = require('./middleware/requireAdminSession');
 const emptyBody = require('./middleware/emptyBody');
@@ -350,6 +352,9 @@ function startOfferCleanup() {
     ['finalize expired orders', () => finalizeExpiredOrders()],
     // A store order nobody answered in time (10 min store, 30 min customer).
     ['expire unanswered store orders', () => expireStoreOrders({ io })],
+    ['store orders with no driver', () => alertStoreOrdersWithoutDriver({ io })],
+    // Store billing: cycles, notices, freezing (services/storeBilling.js).
+    ['store billing', () => runStoreBillingSweep({ io })],
   ]);
 
   offerCleanupTimer = setInterval(async () => {

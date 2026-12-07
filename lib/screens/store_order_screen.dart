@@ -115,7 +115,8 @@ mixin StoreChatUnread<T extends StatefulWidget> on State<T> {
 }
 
 /// The words and tone of a store order's step, for the customer.
-({String title, String body, IconData icon, AppTone tone}) customerStoreOrderStep(
+({String title, String body, IconData icon, AppTone tone})
+customerStoreOrderStep(
   BuildContext context,
   StoreOrderStatus status, {
   String expiredWaitingFor = '',
@@ -330,8 +331,7 @@ class StoreOrderScreen extends StatefulWidget {
 
 class _StoreOrderScreenState extends State<StoreOrderScreen>
     with StoreChatUnread {
-  late final StoreOrderService _service =
-      widget.service ?? StoreOrderService();
+  late final StoreOrderService _service = widget.service ?? StoreOrderService();
   late StoreOrderItem? _order = widget.initial;
   String? _error;
   bool _busy = false;
@@ -473,7 +473,11 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
     final tone = appToneStyle(context, step.tone);
     String t(String key) => AppLocalization.get(context, key);
     final price = order.goodsPrice;
-    final delivery = storeOrderDeliveryText(context, order.orderStatus);
+    final delivery = switch (order.deliveryStage) {
+      StoreDeliveryStage.returning => t('store_order_delivery_returning'),
+      StoreDeliveryStage.returned => t('store_order_delivery_returned'),
+      _ => storeOrderDeliveryText(context, order.orderStatus),
+    };
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -699,8 +703,7 @@ class CustomerStoreOrdersScreen extends StatefulWidget {
 }
 
 class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen> {
-  late final StoreOrderService _service =
-      widget.service ?? StoreOrderService();
+  late final StoreOrderService _service = widget.service ?? StoreOrderService();
   List<StoreOrderItem>? _orders;
   String? _error;
   StreamSubscription<void>? _changedSub;
@@ -754,7 +757,9 @@ class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen> {
     final orders = _orders;
     return Scaffold(
       appBar: AppBar(
-        title: Text(AppLocalization.get(context, 'customer_store_orders_title')),
+        title: Text(
+          AppLocalization.get(context, 'customer_store_orders_title'),
+        ),
       ),
       body: SafeArea(
         child: orders == null
@@ -779,9 +784,7 @@ class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen> {
                       )
                     : ListView.separated(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsetsDirectional.all(
-                          AppSpacing.lg,
-                        ),
+                        padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
                         itemCount: orders.length,
                         separatorBuilder: (_, _) =>
                             const SizedBox(height: AppSpacing.sm),

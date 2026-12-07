@@ -23,6 +23,7 @@ const { notifyOrderCompleted } = require('../services/deliveryCompletion');
 const { executeTransaction } = require('../services/transaction');
 const { orderForAdmin } = require('../services/moneyVisibility');
 const { overdueOrdersFilter } = require('../services/overdueOrders');
+const { storeDeliveryEvent } = require('../services/storeHandover');
 
 const router = express.Router();
 
@@ -262,6 +263,7 @@ router.post('/:id/cancel', async (req, res) => {
 
     // Tell the customer and the assigned driver (in the app and by push).
     const io = req.app.get('io');
+    await storeDeliveryEvent(io, order._id, 'admin_cancelled');
     // " «description»", or nothing for an order without one.
     const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
     const notices = [

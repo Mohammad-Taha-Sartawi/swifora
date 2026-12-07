@@ -439,10 +439,12 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
   Future<void> _cancelOrder(
     String orderId, {
     bool driverAssigned = false,
+    bool fromStore = false,
   }) async {
     final reason = await showCancelOrderReasonDialog(
       context,
       driverAssigned: driverAssigned,
+      fromStore: fromStore,
     );
 
     if (reason == null || !mounted) {
@@ -847,6 +849,8 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                             : () => _cancelOrder(
                                                 o['_id']?.toString() ?? '',
                                                 driverAssigned: true,
+                                                fromStore:
+                                                    o['storeOrderId'] != null,
                                               ),
                                         style: OutlinedButton.styleFrom(
                                           foregroundColor: scheme.error,
@@ -1347,6 +1351,9 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                                 ? null
                                                 : () => _cancelOrder(
                                                     o['_id']?.toString() ?? '',
+                                                    fromStore:
+                                                        o['storeOrderId'] !=
+                                                        null,
                                                   ),
                                             icon: const Icon(
                                               Icons.cancel_outlined,

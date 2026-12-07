@@ -118,6 +118,51 @@ it never holds or moves the money between customer, store and driver.
   store's and the customer's open screens reload.
 - The highest goods price a store can write stays 10000 ₪ (the owner,
   2026-12-07).
+- The hand-over between store, driver and customer (the owner, 2026-12-07,
+  from the options offered):
+  - The store's orders get a tab "مع السائق" between "قيد التحضير" and
+    "السابقة": ready orders the driver has not picked up yet. Their badge
+    follows the delivery: waiting for a driver, the driver on the way,
+    picked up, delivered.
+  - The store is notified when a driver is accepted, when the driver
+    picks the goods up and when the customer has them.
+  - A hand-over code: the store's card shows a 4-digit code; the driver
+    types it when picking up (and paying the goods price). That starts
+    the delivery.
+  - Once the store pressed "جاهز للتسليم" the customer cannot cancel the
+    whole order; to cancel anyway they give a reason, the store is told
+    and the dashboard records it against the customer.
+  - No offer within 10 minutes: the customer and the store are told, the
+    order goes out wider, and the dashboard is alerted.
+  - A driver who cannot deliver before pick-up: the order goes back to the
+    drivers and the store is told. After pick-up: the driver brings the
+    goods back to the store, which confirms "استلمت البضاعة المرتجعة" (and
+    pays the driver back the goods price); each step is recorded.
+- Store billing, like the drivers' (items 13 and 14; the owner,
+  2026-12-07), as built:
+  - Per store in the dashboard ("حسابات المتاجر", or "حسابه مع المنصة"
+    in the store's file): no fees, a subscription every cycle (30 days
+    by default), or a commission per order (a percentage of the goods
+    price, or a fixed amount, never more than the goods price).
+  - A commission is booked when the store presses "جاهز للتسليم" and
+    taken off if that delivery is cancelled or the goods come back.
+  - Collection is switched on per store. At the end of a cycle the
+    subscription is owed; anything owed brings a notice and 3 days'
+    grace (a reminder each day), then the store is frozen: closed, it
+    cannot open itself, customers cannot order. Paying in full reopens
+    it as it was and starts a new cycle.
+  - Payment: recorded in the dashboard, or an 8-digit code from the
+    dashboard (one store, once, 24 hours; 5 wrong codes pause it for an
+    hour) typed in the store's "حسابي مع المنصة". A partial payment while
+    due or frozen gives the store a number of days (1 to 30) for the
+    rest. The team can add or take off an amount with a reason.
+  - Every payment issues an invoice (SINV-000001...) with its lines; the
+    store and the dashboard can open it.
+  - Its own permissions: view, plan, record payments and adjust, make
+    codes; they count as money permissions.
+- The store's account menu, like customers' and drivers': its details,
+  change password, suggestions, settings (language, appearance), the
+  policies and signing out. Details changes go through the team.
 
 ## Not decided yet
 

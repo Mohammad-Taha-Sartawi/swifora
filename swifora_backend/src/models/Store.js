@@ -22,10 +22,33 @@ const storeSchema = new mongoose.Schema({
   // the average is ratingSum / ratingCount (services/storeRatings.js).
   ratingSum: { type: Number, default: 0 },
   ratingCount: { type: Number, default: 0 },
+  // What the store pays the platform and its collection
+  // (services/storeBilling.js): the plan chosen in the dashboard, then the
+  // cycle, the grace after a notice and the freeze, as for drivers.
+  billing: {
+    plan: { type: String, enum: ['none', 'subscription', 'commission'], default: 'none' },
+    subscriptionAmount: { type: Number, default: 0 },
+    commissionType: { type: String, enum: ['percent', 'fixed'], default: 'percent' },
+    commissionValue: { type: Number, default: 0 },
+    enabled: { type: Boolean, default: false },
+    cycleDays: { type: Number, default: 30 },
+    cycleStartedAt: { type: Date, default: null },
+    cycleEndsAt: { type: Date, default: null },
+    graceEndsAt: { type: Date, default: null },
+    frozenAt: { type: Date, default: null },
+    // Whether it was open when frozen: it opens again once it pays.
+    openAtFreeze: { type: Boolean, default: null },
+    lastReminderAt: { type: Date, default: null },
+    codeFailures: { type: Number, default: 0 },
+    codeLockedUntil: { type: Date, default: null },
+  },
   approvedAt: { type: Date, default: Date.now },
   createdAt: { type: Date, default: Date.now },
 });
 
 storeSchema.index({ sectionId: 1, governorate: 1 });
+// The billing sweep.
+storeSchema.index({ 'billing.enabled': 1, 'billing.cycleEndsAt': 1 });
+storeSchema.index({ 'billing.frozenAt': 1 });
 
 module.exports = mongoose.model('Store', storeSchema);

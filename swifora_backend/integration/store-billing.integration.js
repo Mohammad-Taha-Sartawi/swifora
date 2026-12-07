@@ -1,0 +1,361 @@
+// What stores pay the platform (docs/stores/requirements.md items 13 and
+// 14; services/storeBilling.js): per store a subscription or a commission
+// on every order, chosen in the dashboard; collection as for drivers
+// (cycle, notice, 3 days' grace, frozen), a payment code typed in the
+// store's app or a payment recorded in the dashboard, partial payments and
+// invoices. The real routes on a real MongoDB (in-memory replica set).
+const { after, before, beforeEach, test } = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+
+process.env.NODE_ENV = 'test';
+process.env.EMAIL_DOMAIN_CHECK = 'off';
+process.env.JWT_SECRET = 'swifora-integration-jwt-secret-2026-12-store-billing';
+process.env.SESSION_SECRET = 'swifora-integration-session-secret-2026-12-store-billing';
+
+const bcrypt = require('bcryptjs');
+const express = require('express');
+const cookieParser = require('cookie-parser');
+const session = require('express-session');
+const mongoose = require('mongoose');
+const request = require('supertest');
+const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
+
+const Admin = require('../src/models/Admin');
+const User = require('../src/models/User');
+const Store = require('../src/models/Store');
+const StoreSection = require('../src/models/StoreSection');
+const StoreOrder = require('../src/models/StoreOrder');
+const StoreBillingEntry = require('../src/models/StoreBillingEntry');
+const StorePaymentCode = require('../src/models/StorePaymentCode');
+const StoreInvoice = require('../src/models/StoreInvoice');
+const Order = require('../src/models/Order');
+const Notification = require('../src/models/Notification');
+const AccountActivity = require('../src/models/AccountActivity');
+const AppFeature = require('../src/models/AppFeature');
+const emptyBody = require('../src/middleware/emptyBody');
+const requireAdminSession = require('../src/middleware/requireAdminSession');
+const requireAdminPermission = require('../src/middleware/requireAdminPermission');
+const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
+const { adminCsrfProtection } = require('../src/security/adminCsrf');
+const { ensureAdminOwner } = require('../src/services/adminOwner');
+const { setStoresEnabled } = require('../src/services/storeFeature');
+const { runStoreBillingSweep } = require('../src/services/storeBilling');
+
+const OWNER_EMAIL = 'owner@billing.example.test';
+const OWNER_PASSWORD = 'Cedar!River2026#Owner';
+const PASSWORD = 'Olive!Branch2026#Store';
+const RAMALLAH = 'رام الله والبيرة';
+const DAY = 24 * 60 * 60 * 1000;
+
+let replSet;
+let app;
+
+function fakeIo() {
+  const room = () => {
+    const target = { except: () => target, emit: () => {}, disconnectSockets: () => {} };
+    return target;
+  };
+  return { to: room, in: room };
+}
+
+before(async () => {
+  replSet = await MongoMemoryReplSet.create({
+    replSet: { count: 1, storageEngine: 'wiredTiger' },
+    binary: { version: '8.2.6', downloadDir: path.join(os.tmpdir(), 'swifora-mongodb-binaries') },
+  });
+  await mongoose.connect(replSet.getUri('swifora_store_billing'));
+  await Promise.all([
+    Admin, User, Store, StoreSection, StoreOrder, StoreBillingEntry, StorePaymentCode, StoreInvoice,
+    Order, Notification, AccountActivity, AppFeature,
+  ].map((model) => model.createIndexes()));
+
+  app = express();
+  app.set('trust proxy', 'loopback');
+  app.set('io', fakeIo());
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'src', 'views', 'admin'));
+  app.locals.assetVersion = 'test';
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
+  app.use(emptyBody);
+  app.use(cookieParser());
+  app.use('/api/auth', require('../src/routes/auth'));
+  app.use('/api/store-orders', require('../src/routes/storeOrders'));
+  app.use('/api/stores', require('../src/routes/stores'));
+  app.use('/api/offers', require('../src/routes/offers'));
+  app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));
+  app.use('/admin', require('../src/routes/adminAuth'));
+  const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
+  app.use('/admin/stores', ...gate, require('../src/routes/adminStores'));
+  app.get('/admin', ...gate, (req, res) => {
+    res.render('index', {
+      page: 'dashboard',
+      adminTimeFormat: '12h',
+      adminAccount: {
+        fullName: req.adminUser.fullName,
+        isOwner: req.adminUser.isOwner === true,
+        permissions: req.adminUser.permissions,
+        mustChangePassword: req.adminUser.mustChangePassword === true,
+      },
+    });
+  });
+});
+
+after(async () => {
+  if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+  if (replSet) await replSet.stop();
+});
+
+beforeEach(async () => {
+  await Promise.all([
+    Admin, User, Store, StoreSection, StoreOrder, StoreBillingEntry, StorePaymentCode, StoreInvoice,
+    Order, Notification, AccountActivity, AppFeature,
+  ].map((model) => model.collection.deleteMany({})));
+  await setStoresEnabled(true);
+});
+
+let addressCount = 0;
+const from = () => {
+  addressCount += 1;
+  return `10.9.${Math.floor(addressCount / 250)}.${(addressCount % 250) + 1}`;
+};
+
+let accountCount = 0;
+async function account(role) {
+  accountCount += 1;
+  return User.create({
+    fullName: `حساب ${accountCount}`,
+    email: `${role}${accountCount}@billing.example.test`,
+    password: await bcrypt.hash(PASSWORD, 4),
+    role,
+    status: 'active',
+    governorate: RAMALLAH,
+    area: 'Al-Bireh',
+    publicId: String(90000 + accountCount),
+  });
+}
+
+async function signIn(user) {
+  const res = await request(app).post('/api/auth/login').set('X-Forwarded-For', from())
+    .send({ email: user.email, password: PASSWORD, role: user.role });
+  assert.equal(res.status, 200, res.text);
+  return res.body.token;
+}
+
+async function openStore() {
+  const section = await StoreSection.findOneAndUpdate(
+    { name: 'مطاعم' }, { $setOnInsert: { name: 'مطاعم' } }, { upsert: true, new: true },
+  );
+  const user = await account('store');
+  const store = await Store.create({
+    userId: user._id,
+    name: 'مطعم الزيتون',
+    sectionId: section._id,
+    phone: '0599123456',
+    governorate: RAMALLAH,
+    area: 'Al-Bireh',
+    location: { lat: 31.9038, lng: 35.2034 },
+    open: true,
+  });
+  return { store, user, token: await signIn(user) };
+}
+
+const as = (token) => ({
+  get: (url) => request(app).get(url).set('Authorization', `Bearer ${token}`),
+  put: (url, body = {}) => request(app).put(url).set('Authorization', `Bearer ${token}`).send(body),
+  post: (url, body = {}) => request(app).post(url).set('Authorization', `Bearer ${token}`).set('X-Forwarded-For', from()).send(body),
+});
+
+async function ownerBrowser() {
+  await Admin.create({ fullName: 'صاحب المنصة', email: OWNER_EMAIL, password: await bcrypt.hash(OWNER_PASSWORD, 4) });
+  assert.equal(await ensureAdminOwner({ env: {} }), OWNER_EMAIL);
+  const agent = request.agent(app);
+  const login = await agent.get('/admin/login').expect(200);
+  const csrf = login.text.match(/name="_csrf" value="([^"]+)"/)[1];
+  const signedIn = await agent.post('/admin/login').type('form').send({ identifier: OWNER_EMAIL, password: OWNER_PASSWORD, _csrf: csrf });
+  assert.equal(signedIn.status, 302, signedIn.text);
+  const page = await agent.get('/admin').expect(200);
+  const token = page.text.match(/<meta name="csrf-token" content="([^"]+)">/)[1];
+  const json = (call) => call.set('Accept', 'application/json').set('x-csrf-token', token);
+  return {
+    html: page.text,
+    get: (url) => json(agent.get(url)),
+    put: (url, body = {}) => json(agent.put(url)).send(body),
+    post: (url, body = {}) => json(agent.post(url)).send(body),
+  };
+}
+
+/** A store order made ready at [goodsPrice]: returns its delivery order id. */
+async function readyOrder(store, storeToken, goodsPrice) {
+  const buyer = await account('customer');
+  const buyerToken = await signIn(buyer);
+  const placed = await as(buyerToken).post('/api/store-orders', {
+    storeId: String(store._id), description: 'شاورما', phone: '0599111222', location: 'البيرة',
+  });
+  assert.equal(placed.status, 201, placed.text);
+  const id = placed.body.order.id;
+  await as(storeToken).put(`/api/store-orders/store/${id}/price`, { goodsPrice }).expect(200);
+  await as(buyerToken).put(`/api/store-orders/${id}/agree`).expect(200);
+  const ready = await as(storeToken).put(`/api/store-orders/store/${id}/ready`).expect(200);
+  return { storeOrderId: id, orderId: ready.body.order.orderId, buyerToken };
+}
+
+const owedOf = async (token) => (await as(token).get('/api/stores/me/billing').expect(200)).body.billing.owed;
+
+test('a commission store: each ready order books its share; a cancelled delivery takes it off', async () => {
+  const { store, token } = await openStore();
+  const owner = await ownerBrowser();
+  assert.match(owner.html, /id="page-store-billing"/);
+
+  // Bad plans are refused.
+  assert.equal((await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'commission', commissionType: 'percent', commissionValue: 150 })).status, 400);
+  assert.equal((await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'gold' })).status, 400);
+  const set = await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'commission', commissionType: 'percent', commissionValue: 10 }).expect(200);
+  assert.equal(set.body.billing.plan, 'commission');
+  assert.equal(set.body.billing.commissionValue, 10);
+
+  const first = await readyOrder(store, token, 45);
+  await readyOrder(store, token, 20);
+  assert.equal(await owedOf(token), 6.5);
+  const mine = (await as(token).get('/api/stores/me/billing').expect(200)).body.billing;
+  assert.equal(mine.entries.length, 2);
+  assert.equal(mine.entries.find((entry) => entry.goodsPrice === 45).amount, 4.5);
+
+  // The customer cancels the first delivery: no commission for it.
+  await as(first.buyerToken).post(`/api/offers/${first.orderId}/cancel`, { reason: 'changed_mind' }).expect(200);
+  assert.equal(await owedOf(token), 2);
+
+  // A fixed amount per order, never more than the goods price.
+  await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'commission', commissionType: 'fixed', commissionValue: 3 }).expect(200);
+  await readyOrder(store, token, 2);
+  assert.equal(await owedOf(token), 4);
+
+  // The home shows it too.
+  const me = (await as(token).get('/api/stores/me').expect(200)).body.store;
+  assert.equal(me.billing.owed, 4);
+  assert.equal(me.billing.stage, 'off');
+});
+
+test('a subscription store: the cycle ends, the notice and grace, then frozen; a code reopens it', async () => {
+  const { store, user, token } = await openStore();
+  const owner = await ownerBrowser();
+  await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'subscription', subscriptionAmount: 100, enabled: true, cycleDays: 30 }).expect(200);
+  let saved = await Store.findById(store._id).lean();
+  assert.ok(saved.billing.cycleEndsAt > new Date(Date.now() + 29 * DAY));
+
+  // Nothing yet in the middle of the cycle.
+  await runStoreBillingSweep({ now: new Date() });
+  assert.equal(await owedOf(token), 0);
+
+  // The cycle ends: the subscription is owed, the store is told, 3 days.
+  const end = new Date(saved.billing.cycleEndsAt.getTime() + 1000);
+  const swept = await runStoreBillingSweep({ now: end });
+  assert.equal(swept.notified, 1);
+  assert.equal(await owedOf(token), 100);
+  assert.ok(await Notification.exists({ userId: user._id, type: 'store_billing_due' }));
+  saved = await Store.findById(store._id).lean();
+  assert.ok(saved.billing.graceEndsAt);
+  // The same sweep again books nothing more.
+  await runStoreBillingSweep({ now: end });
+  assert.equal(await owedOf(token), 100);
+
+  // Grace over: frozen, closed; it cannot open and customers cannot order.
+  await runStoreBillingSweep({ now: new Date(saved.billing.graceEndsAt.getTime() + 1000) });
+  saved = await Store.findById(store._id).lean();
+  assert.ok(saved.billing.frozenAt);
+  assert.equal(saved.open, false);
+  assert.ok(await Notification.exists({ userId: user._id, type: 'store_billing_frozen' }));
+  const reopen = await as(token).put('/api/stores/me/open', { open: true });
+  assert.equal(reopen.status, 403);
+  assert.equal(reopen.body.code, 'STORE_BILLING_FROZEN');
+  await Store.updateOne({ _id: store._id }, { $set: { open: true } });
+  const buyer = await signIn(await account('customer'));
+  const refused = await as(buyer).post('/api/store-orders', { storeId: String(store._id), description: 'x', phone: '0599111222', location: 'البيرة' });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.code, 'STORE_CLOSED');
+  await Store.updateOne({ _id: store._id }, { $set: { open: false } });
+
+  // The dashboard makes a code; a wrong one first, then the right one.
+  const made = await owner.post(`/admin/stores/${store._id}/billing/code`, { kind: 'full' }).expect(200);
+  assert.match(made.body.code, /^\d{8}$/);
+  assert.equal(made.body.amount, 100);
+  const wrong = made.body.code === '00000000' ? '11111111' : '00000000';
+  const bad = await as(token).post('/api/stores/me/billing/confirm-code', { code: wrong });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.attemptsLeft, 4);
+  const paid = await as(token).post('/api/stores/me/billing/confirm-code', { code: made.body.code }).expect(200);
+  assert.equal(paid.body.amount, 100);
+  assert.equal(paid.body.remaining, 0);
+  assert.equal(paid.body.unfrozen, true);
+  assert.equal(paid.body.billing.stage, 'cycle');
+  saved = await Store.findById(store._id).lean();
+  assert.equal(saved.billing.frozenAt, null);
+  assert.equal(saved.open, true, 'open again, as it was when frozen');
+  assert.equal((await as(token).post('/api/stores/me/billing/confirm-code', { code: made.body.code })).status, 400, 'used');
+
+  // The invoice: the subscription line, all paid.
+  const invoice = (await as(token).get(`/api/stores/me/billing/invoices/${paid.body.invoice.id}`).expect(200)).body.invoice;
+  assert.match(invoice.code, /^SINV-\d{6}$/);
+  assert.deepEqual(invoice.lines.map((line) => [line.kind, line.amount]), [['subscription', 100]]);
+  assert.equal(invoice.paidAmount, 100);
+  assert.equal(invoice.remaining, 0);
+  const listed = await owner.get(`/admin/stores/${store._id}/billing/invoices/${paid.body.invoice.id}`).expect(200);
+  assert.equal(listed.body.invoice.code, invoice.code);
+  // Another store cannot open it.
+  const { token: otherToken } = await openStore();
+  assert.equal((await as(otherToken).get(`/api/stores/me/billing/invoices/${paid.body.invoice.id}`)).status, 404);
+});
+
+test('partial payments: a frozen store gets days for the rest; the dashboard records and adjusts', async () => {
+  const { store, user, token } = await openStore();
+  const owner = await ownerBrowser();
+  await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'subscription', subscriptionAmount: 80, enabled: true, cycleDays: 10 }).expect(200);
+  const saved = await Store.findById(store._id).lean();
+  const end = new Date(saved.billing.cycleEndsAt.getTime() + 1000);
+  await runStoreBillingSweep({ now: end });
+  await runStoreBillingSweep({ now: new Date(end.getTime() + 4 * DAY) });
+  assert.ok((await Store.findById(store._id).lean()).billing.frozenAt);
+
+  // A partial payment needs the days for the rest.
+  assert.equal((await owner.post(`/admin/stores/${store._id}/billing/payments`, { kind: 'partial', amount: 30 })).status, 400);
+  const part = await owner.post(`/admin/stores/${store._id}/billing/payments`, { kind: 'partial', amount: 30, graceDays: 5 }).expect(200);
+  assert.equal(part.body.remaining, 50);
+  assert.equal(part.body.billing.stage, 'grace');
+  assert.equal(part.body.billing.frozen, false);
+  assert.ok(await Notification.exists({ userId: user._id, type: 'store_billing_confirmed' }));
+
+  // The team adds a charge with its reason, then the store pays the rest.
+  assert.equal((await owner.post(`/admin/stores/${store._id}/billing/adjustments`, { amount: 10, note: '' })).status, 400);
+  await owner.post(`/admin/stores/${store._id}/billing/adjustments`, { amount: 10, note: 'رسوم إعلان' }).expect(200);
+  assert.equal(await owedOf(token), 60);
+  const rest = await owner.post(`/admin/stores/${store._id}/billing/payments`, { kind: 'full' }).expect(200);
+  assert.equal(rest.body.amount, 60);
+  assert.equal(rest.body.billing.stage, 'cycle');
+  assert.equal(await owedOf(token), 0);
+  assert.equal((await owner.post(`/admin/stores/${store._id}/billing/payments`, { kind: 'full' })).status, 409, 'nothing owed');
+
+  // The dashboard's list of stores and what they owe.
+  const list = await owner.get('/admin/stores/billing').expect(200);
+  assert.equal(list.body.stores[0].name, 'مطعم الزيتون');
+  assert.equal(list.body.stores[0].owed, 0);
+  assert.equal(list.body.stores[0].plan, 'subscription');
+  const invoices = (await owner.get(`/admin/stores/${store._id}/billing`).expect(200)).body.billing.invoices;
+  assert.equal(invoices.length, 2);
+  assert.equal(invoices.find((row) => row.paidAmount === 30).remaining, 50);
+});
+
+test('five wrong payment codes pause typing them for an hour', async () => {
+  const { store, token } = await openStore();
+  const owner = await ownerBrowser();
+  await owner.post(`/admin/stores/${store._id}/billing/adjustments`, { amount: 25, note: 'رسوم' }).expect(200);
+  const made = await owner.post(`/admin/stores/${store._id}/billing/code`, { kind: 'full' }).expect(200);
+  const wrong = made.body.code === '00000000' ? '11111111' : '00000000';
+  for (let i = 0; i < 4; i += 1) {
+    assert.equal((await as(token).post('/api/stores/me/billing/confirm-code', { code: wrong })).status, 400);
+  }
+  assert.equal((await as(token).post('/api/stores/me/billing/confirm-code', { code: wrong })).status, 429);
+  assert.equal((await as(token).post('/api/stores/me/billing/confirm-code', { code: made.body.code })).status, 429);
+  assert.equal((await as(token).post('/api/stores/me/billing/confirm-code', { code: '12' })).status, 400);
+});

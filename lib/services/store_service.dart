@@ -2,9 +2,12 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
+import '../models/store_billing.dart';
 import 'api_config.dart';
 import 'error_text.dart';
 import 'mobile_api_client.dart';
+
+export '../models/store_billing.dart';
 
 /// A section of the تسوّق page (restaurants, supermarkets...), managed in
 /// the dashboard.
@@ -46,6 +49,9 @@ class StoreProfile {
   /// Its customers' rating.
   final StoreRatingSummary rating;
 
+  /// What it owes the platform and where collection stands (no lines).
+  final StoreBilling billing;
+
   const StoreProfile({
     required this.id,
     required this.name,
@@ -60,6 +66,7 @@ class StoreProfile {
     required this.ownerName,
     this.open = false,
     this.rating = const StoreRatingSummary(),
+    this.billing = const StoreBilling(),
   });
 
   factory StoreProfile.fromJson(Map<String, dynamic> json) {
@@ -80,6 +87,7 @@ class StoreProfile {
       ownerName: json['ownerName']?.toString() ?? '',
       open: json['open'] == true,
       rating: StoreRatingSummary.fromJson(json['rating']),
+      billing: StoreBilling.fromJson(json['billing']),
     );
   }
 }
@@ -158,8 +166,9 @@ class StoreRatings {
           ? list
                 .whereType<Map>()
                 .map(
-                  (item) =>
-                      StoreRatingEntry.fromJson(Map<String, dynamic>.from(item)),
+                  (item) => StoreRatingEntry.fromJson(
+                    Map<String, dynamic>.from(item),
+                  ),
                 )
                 .toList()
           : const [],
@@ -271,7 +280,10 @@ class StoreRequestException implements Exception {
   final String message;
   final String? code;
 
-  const StoreRequestException(this.message, {this.code});
+  /// Wrong payment codes left before typing them pauses.
+  final int? attemptsLeft;
+
+  const StoreRequestException(this.message, {this.code, this.attemptsLeft});
 
   @override
   String toString() => message;
@@ -464,6 +476,53 @@ class StoreService {
     }
   }
 
+  /// The store's account with the platform: plan, what it owes, the
+  /// cycle and deadlines, the latest lines and invoices.
+  Future<StoreBilling> billing(String token) async {
+    try {
+      final res = await _dio.get('/stores/me/billing', options: _bearer(token));
+      final data = res.data;
+      return StoreBilling.fromJson(data is Map ? data['billing'] : null);
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// The store types the 8-digit payment code the team gave it.
+  Future<StoreCodeResult> confirmBillingCode(String token, String code) async {
+    try {
+      final res = await _dio.post(
+        '/stores/me/billing/confirm-code',
+        data: {'code': code},
+        options: _bearer(token),
+      );
+      final data = res.data;
+      return StoreCodeResult.fromJson(
+        data is Map ? Map<String, dynamic>.from(data) : const {},
+      );
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// One of the store's invoices.
+  Future<StoreInvoice> billingInvoice(String token, String id) async {
+    try {
+      final res = await _dio.get(
+        '/stores/me/billing/invoices/${Uri.encodeComponent(id)}',
+        options: _bearer(token),
+      );
+      final data = res.data;
+      final invoice = data is Map ? data['invoice'] : null;
+      if (invoice is! Map) {
+        throw const StoreRequestException('Invoice not found');
+      }
+      return StoreInvoice.fromJson(Map<String, dynamic>.from(invoice));
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
   Options _bearer(String token) =>
       Options(headers: {'Authorization': 'Bearer $token'});
 
@@ -473,6 +532,7 @@ class StoreService {
       return StoreRequestException(
         data['error'] as String,
         code: data['code']?.toString(),
+        attemptsLeft: (data['attemptsLeft'] as num?)?.toInt(),
       );
     }
     return StoreRequestException(ErrorText.of(e));

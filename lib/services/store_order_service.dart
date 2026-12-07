@@ -28,6 +28,31 @@ StoreOrderStatus _statusOf(Object? value) {
   return StoreOrderStatus.pending;
 }
 
+/// Where the delivery of a ready store order stands (the server's
+/// `delivery.stage`): waiting for a driver, the driver on the way to the
+/// store, picked up (with the hand-over code), delivered, the goods coming
+/// back to the store and back, or cancelled.
+enum StoreDeliveryStage {
+  waitingDriver,
+  driverOnWay,
+  pickedUp,
+  delivered,
+  returning,
+  returned,
+  cancelled,
+}
+
+StoreDeliveryStage? _stageOf(Object? value) => switch (value) {
+  'waiting_driver' => StoreDeliveryStage.waitingDriver,
+  'driver_on_way' => StoreDeliveryStage.driverOnWay,
+  'picked_up' => StoreDeliveryStage.pickedUp,
+  'delivered' => StoreDeliveryStage.delivered,
+  'returning' => StoreDeliveryStage.returning,
+  'returned' => StoreDeliveryStage.returned,
+  'cancelled' => StoreDeliveryStage.cancelled,
+  _ => null,
+};
+
 DateTime? _dateOf(Object? value) =>
     value is String ? DateTime.tryParse(value)?.toLocal() : null;
 
@@ -78,6 +103,16 @@ class StoreOrderItem {
   final String myComment;
   final bool canRate;
 
+  /// Once ready: where the delivery stands; for the store, the 4-digit
+  /// hand-over code it gives the driver at pick-up (until then), and the
+  /// customer's reason when they cancelled after it was ready.
+  final StoreDeliveryStage? deliveryStage;
+  final String handoverCode;
+  final String deliveryCancelReason;
+
+  /// No driver offered within 10 minutes: it was sent wider.
+  final bool noDriverAlert;
+
   const StoreOrderItem({
     required this.id,
     required this.status,
@@ -101,6 +136,10 @@ class StoreOrderItem {
     this.myRating,
     this.myComment = '',
     this.canRate = false,
+    this.deliveryStage,
+    this.handoverCode = '',
+    this.deliveryCancelReason = '',
+    this.noDriverAlert = false,
   });
 
   /// Still with the store: waiting for its price, the customer's answer or
@@ -119,6 +158,7 @@ class StoreOrderItem {
     final customer = json['customer'];
     final driver = json['driver'];
     final rating = json['myRating'];
+    final delivery = json['delivery'];
     String field(Object? map, String key) =>
         map is Map ? map[key]?.toString() ?? '' : '';
     return StoreOrderItem(
@@ -144,6 +184,10 @@ class StoreOrderItem {
       myRating: rating is Map ? (rating['rating'] as num?)?.toInt() : null,
       myComment: rating is Map ? rating['comment']?.toString() ?? '' : '',
       canRate: json['canRate'] == true,
+      deliveryStage: delivery is Map ? _stageOf(delivery['stage']) : null,
+      handoverCode: field(delivery, 'handoverCode'),
+      deliveryCancelReason: field(delivery, 'cancelReason'),
+      noDriverAlert: delivery is Map && delivery['noDriverAlertAt'] != null,
     );
   }
 }
@@ -155,16 +199,21 @@ class StoreOrderList {
   final int priced;
   final int preparing;
 
+  /// Ready orders the driver has not picked up yet (and goods coming back).
+  final int withDriver;
+
   const StoreOrderList({
     this.orders = const [],
     this.pending = 0,
     this.priced = 0,
     this.preparing = 0,
+    this.withDriver = 0,
   });
 }
 
-/// The store's three tabs.
-enum StoreOrderTab { newOrders, preparing, past }
+/// The store's tabs: new, being prepared, with the driver (ready, not
+/// picked up yet), past.
+enum StoreOrderTab { newOrders, preparing, withDriver, past }
 
 /// "1" for 1.0, "25.50" for 25.5.
 String storeOrderPrice(double price) => price == price.roundToDouble()
@@ -310,6 +359,7 @@ class StoreOrderService {
             'tab': switch (tab) {
               StoreOrderTab.newOrders => 'new',
               StoreOrderTab.preparing => 'preparing',
+              StoreOrderTab.withDriver => 'with_driver',
               StoreOrderTab.past => 'past',
             },
           },
@@ -327,6 +377,7 @@ class StoreOrderService {
           pending: count('pending'),
           priced: count('priced'),
           preparing: count('preparing'),
+          withDriver: count('withDriver'),
         );
       });
 
@@ -359,6 +410,16 @@ class StoreOrderService {
   Future<StoreOrderItem> ready(String token, String id) => _call(() async {
     final res = await _dio.put(
       '/store-orders/store/${Uri.encodeComponent(id)}/ready',
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
+
+  /// "استلمت البضاعة المرتجعة": the goods a driver could not deliver are
+  /// back (and the store paid the driver back): the order is closed.
+  Future<StoreOrderItem> returned(String token, String id) => _call(() async {
+    final res = await _dio.put(
+      '/store-orders/store/${Uri.encodeComponent(id)}/returned',
       options: _bearer(token),
     );
     return _one(res);

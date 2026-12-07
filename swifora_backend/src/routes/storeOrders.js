@@ -21,6 +21,7 @@ const { sendInternalServerError } = require('../security/errorResponse');
 const storeOrders = require('../services/storeOrders');
 const storeRatings = require('../services/storeRatings');
 const { driversOfOrders } = require('../services/storeContacts');
+const storeHandover = require('../services/storeHandover');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -38,7 +39,8 @@ function clientRequestIdOf(value) {
 }
 
 /** A store order as the app shows it, to the customer or to the store. */
-function storeOrderView(storeOrder, { store = null, customer = null, order = null, rating, driver } = {}) {
+function storeOrderView(storeOrder, { store = null, customer = null, order = null, rating, driver, forStore = false } = {}) {
+  const stage = storeHandover.deliveryStage(storeOrder, order);
   return {
     id: String(storeOrder._id),
     status: storeOrder.status,
@@ -57,6 +59,21 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
     cancelledAt: storeOrder.cancelledAt,
     expiredAt: storeOrder.expiredAt || null,
     expiredWaitingFor: storeOrder.expiredWaitingFor || null,
+    // Where the delivery stands once ready (storeHandover.DELIVERY_STAGES).
+    // The store also sees the hand-over code until the goods are picked up.
+    delivery: stage ? {
+      stage,
+      pickedUpAt: storeOrder.pickedUpAt || null,
+      deliveredAt: storeOrder.deliveredAt || null,
+      cancelledAt: storeOrder.deliveryCancelledAt || null,
+      noDriverAlertAt: storeOrder.noDriverAlertAt || null,
+      returnStartedAt: storeOrder.returnStartedAt || null,
+      returnedAt: storeOrder.returnedAt || null,
+      ...(forStore ? {
+        handoverCode: ['waiting_driver', 'driver_on_way'].includes(stage) ? storeOrder.handoverCode || null : null,
+        cancelReason: storeOrder.deliveryCancelReason || '',
+      } : {}),
+    } : null,
     // Until when the store (a new order) or the customer (the price) can
     // answer; then the order ends as "expired".
     answerBy: storeOrders.answerDeadline(storeOrder),
@@ -117,6 +134,7 @@ async function withCustomers(rows) {
   const orderMap = new Map(orders.map((order) => [String(order._id), order]));
   const drivers = await driversOfOrders(orders);
   return rows.map((row) => storeOrderView(row, {
+    forStore: true,
     customer: customerMap.get(String(row.customerId)) || {},
     order: row.orderId ? orderMap.get(String(row.orderId)) : null,
     driver: row.orderId ? drivers.get(String(row.orderId)) || null : null,
@@ -128,29 +146,41 @@ async function withCustomers(rows) {
 // ------------------------------------------------------------------
 
 // The store's orders. ?tab=new (waiting for its price, or for the
-// customer to agree), preparing, or past (ready, refused, cancelled,
-// expired: the latest 30).
+// customer to agree), preparing, with_driver (ready, not picked up yet, or
+// goods coming back), or past (the rest: the latest 30).
 router.get('/store', requireRole('store'), async (req, res) => {
   try {
     const tab = typeof req.query.tab === 'string' ? req.query.tab : 'new';
-    const statuses = {
-      new: ['pending', 'priced'],
-      preparing: ['preparing'],
-      past: ['ready', 'refused', 'cancelled', 'expired'],
+    const withDriver = storeHandover.withDriverFilter();
+    const filter = {
+      new: { status: { $in: ['pending', 'priced'] } },
+      preparing: { status: 'preparing' },
+      with_driver: withDriver,
+      past: { status: { $in: ['ready', 'refused', 'cancelled', 'expired'] }, $nor: [withDriver] },
     }[tab];
-    if (!statuses) return res.status(400).json({ error: 'قيمة غير صحيحة', code: 'INVALID_TAB' });
-    const query = StoreOrder.find({ storeUserId: req.userId, status: { $in: statuses } })
+    if (!filter) return res.status(400).json({ error: 'قيمة غير صحيحة', code: 'INVALID_TAB' });
+    await storeHandover.syncDeliveryStages(req.userId);
+    const query = StoreOrder.find({ storeUserId: req.userId, ...filter })
       .sort({ createdAt: tab === 'past' ? -1 : 1 });
     if (tab === 'past') query.limit(RECENT_LIMIT);
     const rows = await query.lean();
-    const counts = await StoreOrder.aggregate([
-      { $match: { storeUserId: new mongoose.Types.ObjectId(req.userId), status: { $in: ['pending', 'priced', 'preparing'] } } },
-      { $group: { _id: '$status', n: { $sum: 1 } } },
+    const storeUserId = new mongoose.Types.ObjectId(req.userId);
+    const [counts, withDriverCount] = await Promise.all([
+      StoreOrder.aggregate([
+        { $match: { storeUserId, status: { $in: ['pending', 'priced', 'preparing'] } } },
+        { $group: { _id: '$status', n: { $sum: 1 } } },
+      ]),
+      StoreOrder.countDocuments({ storeUserId, ...withDriver }),
     ]);
     const count = (status) => counts.find((row) => row._id === status)?.n || 0;
     return res.json({
       orders: await withCustomers(rows),
-      counts: { pending: count('pending'), priced: count('priced'), preparing: count('preparing') },
+      counts: {
+        pending: count('pending'),
+        priced: count('priced'),
+        preparing: count('preparing'),
+        withDriver: withDriverCount,
+      },
     });
   } catch (err) {
     return sendInternalServerError(res, err);
@@ -215,6 +245,22 @@ router.put('/store/:id/ready', requireRole('store'), async (req, res) => {
   }
 });
 
+// The store got back the goods a driver could not deliver after picking
+// them up (and paid the driver back the goods price): the order is closed.
+router.put('/store/:id/returned', requireRole('store'), async (req, res) => {
+  try {
+    const updated = await storeHandover.confirmGoodsReturned({
+      io: req.app.get('io'),
+      storeUserId: req.userId,
+      storeOrderId: req.params.id,
+    });
+    if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
+    return res.json({ order: (await withCustomers([updated]))[0] });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
 // ------------------------------------------------------------------
 // The customer's side
 // ------------------------------------------------------------------
@@ -265,7 +311,7 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
       ? await User.findOne({ _id: store.userId, status: 'active', deleted: { $ne: true } }).select('_id').lean()
       : null;
     if (!store || !owner) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
-    if (store.open !== true) {
+    if (store.open !== true || store.billing?.frozenAt) {
       return res.status(409).json({ error: 'المتجر مغلق الآن ولا يستقبل طلبات.', code: 'STORE_CLOSED' });
     }
 

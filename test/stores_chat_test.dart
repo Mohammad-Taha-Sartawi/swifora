@@ -48,6 +48,7 @@ class _FakeOrders extends StoreOrderService {
         o.status == StoreOrderStatus.pending ||
             o.status == StoreOrderStatus.priced,
       StoreOrderTab.preparing => o.status == StoreOrderStatus.preparing,
+      StoreOrderTab.withDriver => false,
       StoreOrderTab.past => !o.isActive,
     };
     return StoreOrderList(
@@ -137,160 +138,161 @@ void main() {
   // The fake chat is built on the real one (never asked: all overridden).
   setUpAll(() => ApiConfig.initForTesting('http://127.0.0.1:1'));
 
-  testWidgets('the customer: unread messages on the order open the store chat', (
-    tester,
-  ) async {
-    _tallView(tester);
-    final chat = _FakeChat(
-      role: 'customer',
-      summary: {'a': (total: 2, unread: 2)},
-      messages: [
-        {
-          '_id': 'm1',
-          'sender': 'store',
-          'text': 'هل تريدها بدون بصل؟',
-          'createdAt': '2026-12-05T09:58:00.000Z',
-        },
-      ],
-    );
-    await tester.pumpWidget(
-      _app(
-        StoreOrderScreen(
-          token: 't',
-          orderId: 'a',
-          service: _FakeOrders([_order('a', StoreOrderStatus.preparing)]),
-          chatService: chat,
+  testWidgets(
+    'the customer: unread messages on the order open the store chat',
+    (tester) async {
+      _tallView(tester);
+      final chat = _FakeChat(
+        role: 'customer',
+        summary: {'a': (total: 2, unread: 2)},
+        messages: [
+          {
+            '_id': 'm1',
+            'sender': 'store',
+            'text': 'هل تريدها بدون بصل؟',
+            'createdAt': '2026-12-05T09:58:00.000Z',
+          },
+        ],
+      );
+      await tester.pumpWidget(
+        _app(
+          StoreOrderScreen(
+            token: 't',
+            orderId: 'a',
+            service: _FakeOrders([_order('a', StoreOrderStatus.preparing)]),
+            chatService: chat,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    final button = find.byKey(const Key('storeOrderChat'));
-    expect(button, findsOneWidget);
-    expect(find.textContaining('رسائل جديدة: 2'), findsOneWidget);
+      final button = find.byKey(const Key('storeOrderChat'));
+      expect(button, findsOneWidget);
+      expect(find.textContaining('رسائل جديدة: 2'), findsOneWidget);
 
-    await tester.tap(button);
-    await tester.pumpAndSettle();
-    expect(find.byType(OrderChatScreen), findsOneWidget);
-    expect(find.text('محادثة المتجر'), findsOneWidget);
-    expect(find.text('هل تريدها بدون بصل؟'), findsOneWidget);
-    // The customer's suggestions for a store, not for a driver.
-    expect(
-      find.byKey(const Key('quickReply:qr_store_no_substitute')),
-      findsOneWidget,
-    );
-    expect(find.byKey(const Key('quickReply:qr_coming_now')), findsNothing);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.byType(OrderChatScreen), findsOneWidget);
+      expect(find.text('محادثة المتجر'), findsOneWidget);
+      expect(find.text('هل تريدها بدون بصل؟'), findsOneWidget);
+      // The customer's suggestions for a store, not for a driver.
+      expect(
+        find.byKey(const Key('quickReply:qr_store_no_substitute')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('quickReply:qr_coming_now')), findsNothing);
 
-    await tester.enterText(find.byKey(const Key('chatInput')), 'بدون بصل');
-    await tester.tap(find.byKey(const Key('chatSend')));
-    await tester.pumpAndSettle();
-    expect(chat.sent, ['a بدون بصل']);
-    expect(find.text('بدون بصل'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('chatInput')), 'بدون بصل');
+      await tester.tap(find.byKey(const Key('chatSend')));
+      await tester.pumpAndSettle();
+      expect(chat.sent, ['a بدون بصل']);
+      expect(find.text('بدون بصل'), findsOneWidget);
 
-    // Back on the order, the count is asked for again.
-    final before = chat.summaryCalls;
-    Navigator.of(tester.element(find.byType(OrderChatScreen))).pop();
-    await tester.pumpAndSettle();
-    expect(chat.summaryCalls, greaterThan(before));
-  });
+      // Back on the order, the count is asked for again.
+      final before = chat.summaryCalls;
+      Navigator.of(tester.element(find.byType(OrderChatScreen))).pop();
+      await tester.pumpAndSettle();
+      expect(chat.summaryCalls, greaterThan(before));
+    },
+  );
 
-  testWidgets('the customer: a ready order without messages has no chat button', (
-    tester,
-  ) async {
-    _tallView(tester);
-    await tester.pumpWidget(
-      _app(
-        StoreOrderScreen(
-          token: 't',
-          orderId: 'a',
-          service: _FakeOrders([_order('a', StoreOrderStatus.ready)]),
-          chatService: _FakeChat(role: 'customer'),
+  testWidgets(
+    'the customer: a ready order without messages has no chat button',
+    (tester) async {
+      _tallView(tester);
+      await tester.pumpWidget(
+        _app(
+          StoreOrderScreen(
+            token: 't',
+            orderId: 'a',
+            service: _FakeOrders([_order('a', StoreOrderStatus.ready)]),
+            chatService: _FakeChat(role: 'customer'),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('storeOrderChat')), findsNothing);
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeOrderChat')), findsNothing);
+    },
+  );
 
-  testWidgets('the store: chat with the customer on open orders; past ones only read', (
-    tester,
-  ) async {
-    _tallView(tester);
-    final chat = _FakeChat(
-      role: 'store',
-      summary: {
-        'a': (total: 1, unread: 1),
-        'r': (total: 3, unread: 0),
-      },
-    );
-    await tester.pumpWidget(
-      _app(
-        StoreOrdersScreen(
-          token: 't',
-          service: _FakeOrders([
-            _order('a', StoreOrderStatus.pending),
-            _order('r', StoreOrderStatus.ready),
-            _order('x', StoreOrderStatus.cancelled),
-          ]),
-          chatService: chat,
+  testWidgets(
+    'the store: chat with the customer on open orders; past ones only read',
+    (tester) async {
+      _tallView(tester);
+      final chat = _FakeChat(
+        role: 'store',
+        summary: {'a': (total: 1, unread: 1), 'r': (total: 3, unread: 0)},
+      );
+      await tester.pumpWidget(
+        _app(
+          StoreOrdersScreen(
+            token: 't',
+            service: _FakeOrders([
+              _order('a', StoreOrderStatus.pending),
+              _order('r', StoreOrderStatus.ready),
+              _order('x', StoreOrderStatus.cancelled),
+            ]),
+            chatService: chat,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('storeOrderChat-a')), findsOneWidget);
-    expect(find.textContaining('محادثة الزبون'), findsOneWidget);
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeOrderChat-a')), findsOneWidget);
+      expect(find.textContaining('محادثة الزبون'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('storeOrdersTab-past')));
-    await tester.pumpAndSettle();
-    // A past order with messages: read only. Without messages: no button.
-    expect(find.byKey(const Key('storeOrderChat-r')), findsOneWidget);
-    expect(find.textContaining('قراءة المحادثة'), findsOneWidget);
-    expect(find.byKey(const Key('storeOrderChat-x')), findsNothing);
-  });
+      await tester.tap(find.byKey(const Key('storeOrdersTab-past')));
+      await tester.pumpAndSettle();
+      // A past order with messages: read only. Without messages: no button.
+      expect(find.byKey(const Key('storeOrderChat-r')), findsOneWidget);
+      expect(find.textContaining('قراءة المحادثة'), findsOneWidget);
+      expect(find.byKey(const Key('storeOrderChat-x')), findsNothing);
+    },
+  );
 
-  testWidgets('the store chat: a message arrives live; the store\'s suggestions', (
-    tester,
-  ) async {
-    _tallView(tester);
-    final chat = _FakeChat(role: 'store');
-    await tester.pumpWidget(
-      _app(
-        OrderChatScreen(token: 't', orderId: 'a', store: true, service: chat),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('محادثة الزبون'), findsOneWidget);
-    expect(
-      find.byKey(const Key('quickReply:qr_store_item_unavailable')),
-      findsOneWidget,
-    );
+  testWidgets(
+    'the store chat: a message arrives live; the store\'s suggestions',
+    (tester) async {
+      _tallView(tester);
+      final chat = _FakeChat(role: 'store');
+      await tester.pumpWidget(
+        _app(
+          OrderChatScreen(token: 't', orderId: 'a', store: true, service: chat),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('محادثة الزبون'), findsOneWidget);
+      expect(
+        find.byKey(const Key('quickReply:qr_store_item_unavailable')),
+        findsOneWidget,
+      );
 
-    // Another order's message, and a delivery order's chat: not here.
-    SocketService.instance.debugReceiveStoreOrderChatMessage({
-      'orderId': 'other',
-      'message': {'_id': 'z', 'sender': 'customer', 'text': 'ليس هنا'},
-    });
-    SocketService.instance.debugReceiveOrderChatMessage({
-      'orderId': 'a',
-      'message': {'_id': 'y', 'sender': 'customer', 'text': 'من السائق'},
-    });
-    final live = {
-      '_id': 'n1',
-      'sender': 'customer',
-      'text': 'أي بديل مناسب',
-      'createdAt': '2026-12-05T10:01:00.000Z',
-    };
-    // On the server too: the screen reads the chat again to mark it read.
-    chat.messages.add(live);
-    SocketService.instance.debugReceiveStoreOrderChatMessage({
-      'orderId': 'a',
-      'message': live,
-    });
-    await tester.pumpAndSettle();
-    expect(find.text('أي بديل مناسب'), findsOneWidget);
-    expect(find.text('ليس هنا'), findsNothing);
-    expect(find.text('من السائق'), findsNothing);
-  });
+      // Another order's message, and a delivery order's chat: not here.
+      SocketService.instance.debugReceiveStoreOrderChatMessage({
+        'orderId': 'other',
+        'message': {'_id': 'z', 'sender': 'customer', 'text': 'ليس هنا'},
+      });
+      SocketService.instance.debugReceiveOrderChatMessage({
+        'orderId': 'a',
+        'message': {'_id': 'y', 'sender': 'customer', 'text': 'من السائق'},
+      });
+      final live = {
+        '_id': 'n1',
+        'sender': 'customer',
+        'text': 'أي بديل مناسب',
+        'createdAt': '2026-12-05T10:01:00.000Z',
+      };
+      // On the server too: the screen reads the chat again to mark it read.
+      chat.messages.add(live);
+      SocketService.instance.debugReceiveStoreOrderChatMessage({
+        'orderId': 'a',
+        'message': live,
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('أي بديل مناسب'), findsOneWidget);
+      expect(find.text('ليس هنا'), findsNothing);
+      expect(find.text('من السائق'), findsNothing);
+    },
+  );
 
   testWidgets('after "جاهز للتسليم" the store chat is read only', (
     tester,

@@ -158,6 +158,16 @@ const PERMISSION_GROUPS = Object.freeze([
     ],
   },
   {
+    key: 'storeBilling',
+    label: 'حسابات المتاجر مع المنصة',
+    permissions: [
+      ['storeBilling.view', 'عرض ما على المتاجر وفواتيرها'],
+      ['storeBilling.plan', 'اختيار اشتراك المتجر أو عمولته وتشغيل التحصيل'],
+      ['storeBilling.pay', 'تسجيل دفعة من متجر أو تعديل ما عليه'],
+      ['storeBilling.code', 'توليد رمز تأكيد الدفع لمتجر'],
+    ],
+  },
+  {
     key: 'areas',
     label: 'المناطق',
     permissions: [
@@ -261,6 +271,13 @@ const ROUTE_RULES = Object.freeze([
   R('DELETE', '/admin/stores/requests/:id/reject', 'stores.reject', 'رفض طلب تسجيل متجر', { target: ['pendingStore', 'id'] }),
   R('GET', '/admin/stores', 'stores.view', 'عرض المتاجر'),
   R('GET', '/admin/stores/orders', 'stores.view', 'عرض طلبات المتاجر'),
+  R('GET', '/admin/stores/billing', 'storeBilling.view', 'عرض حسابات المتاجر مع المنصة'),
+  R('GET', '/admin/stores/:id/billing', 'storeBilling.view', 'فتح حساب متجر مع المنصة', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/billing', 'storeBilling.plan', 'تغيير اشتراك متجر أو عمولته أو تحصيله', { target: ['store', 'id'] }),
+  R('POST', '/admin/stores/:id/billing/payments', 'storeBilling.pay', 'تسجيل دفعة من متجر', { target: ['store', 'id'] }),
+  R('POST', '/admin/stores/:id/billing/adjustments', 'storeBilling.pay', 'تعديل ما على متجر', { target: ['store', 'id'] }),
+  R('POST', '/admin/stores/:id/billing/code', 'storeBilling.code', 'توليد رمز تأكيد دفع لمتجر', { target: ['store', 'id'] }),
+  R('GET', '/admin/stores/:id/billing/invoices/:invoiceId', 'storeBilling.view', 'فتح فاتورة متجر', { target: ['store', 'id'] }),
   R('GET', '/admin/stores/orders/:id/chat', 'stores.view', 'قراءة محادثة طلب متجر', { log: true, view: true }),
   R('GET', '/admin/stores/orders/:id/chat/images/:imageId', 'stores.view', 'فتح صورة من محادثة طلب متجر'),
   R('GET', '/admin/stores/:id', 'stores.view', 'فتح ملف متجر', { target: ['store', 'id'] }),
@@ -430,7 +447,8 @@ const MONEY_PERMISSIONS = Object.freeze(ALL_PERMISSIONS.filter((key) => key === 
   || key.startsWith('commissions.')
   || key.startsWith('statements.')
   || key === 'invoices.view'
-  || key === 'paymentCodes.generate'));
+  || key === 'paymentCodes.generate'
+  || key.startsWith('storeBilling.')));
 
 /** Whether this admin (req.adminUser) holds [permission]. */
 function adminCan(adminUser, permission) {

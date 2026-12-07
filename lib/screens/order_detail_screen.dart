@@ -11,6 +11,7 @@ import '../services/responsive.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
+import '../widgets/handover_code_dialog.dart';
 import '../widgets/store_contact_card.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
@@ -177,6 +178,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
   }
 
   Future<void> _markFulfilling() async {
+    // A store order starts with the store's hand-over code.
+    if (_order?['storeOrderId'] != null) {
+      final code = await showHandoverCodeDialog(context, order: _order!);
+      if (code == null || !mounted) return;
+      await runBusyAction('trip', () => _sendFulfilling(code: code));
+      return;
+    }
     final confirmed = await showAppConfirmDialog(
       context,
       title: AppLocalization.get(context, 'start_delivery_confirm_title'),
@@ -187,9 +195,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
     await runBusyAction('trip', _sendFulfilling);
   }
 
-  Future<void> _sendFulfilling() async {
+  Future<void> _sendFulfilling({String? code}) async {
     try {
-      await _providerService.markFulfilling(widget.token, widget.orderId);
+      await _providerService.markFulfilling(
+        widget.token,
+        widget.orderId,
+        code: code,
+      );
       await _load();
       if (!mounted) return;
       AppFeedback.success(

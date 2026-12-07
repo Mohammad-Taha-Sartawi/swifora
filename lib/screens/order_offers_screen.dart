@@ -53,6 +53,9 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
   // The order's status, once loaded (null until then or if loading failed).
   String? _orderStatus;
 
+  /// An order a store prepared: cancelling it tells the store.
+  bool _fromStore = false;
+
   // The customer may cancel while offers are open and after accepting one
   // until the driver starts (the server's rule). Unknown: keep the button,
   // the server still decides.
@@ -161,6 +164,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
             order['offerWindowExpiredAt'] != null;
         _orderType = order['type']?.toString() ?? '';
         _orderStatus = order['status']?.toString();
+        _fromStore = order['storeOrderId'] != null;
         _rejectedByDriversCount =
             (order['rejectedByDriversCount'] as num?)?.toInt() ?? 0;
       });
@@ -903,6 +907,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
     final reason = await showCancelOrderReasonDialog(
       context,
       driverAssigned: driverAssigned,
+      fromStore: _fromStore,
     );
 
     if (reason == null || !mounted || _cancelRequested) {

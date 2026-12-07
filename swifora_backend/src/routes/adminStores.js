@@ -41,6 +41,10 @@ const { executeTransaction } = require('../services/transaction');
 const { generatePublicId } = require('../utils/publicId');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { sendInternalServerFailure } = require('../security/errorResponse');
+const { deliveryStage } = require('../services/storeHandover');
+const storeBilling = require('../services/storeBilling');
+const StoreInvoice = require('../models/StoreInvoice');
+const { CUSTOMER_CANCEL_REASONS } = require('../services/orderLifecycle');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
 const StoreRating = require('../models/StoreRating');
 const { storeRatings } = require('../services/storeRatings');
@@ -341,6 +345,43 @@ async function storeOrderCounts(storeIds) {
   return new Map(rows.map((row) => [String(row._id), row]));
 }
 
+// ---- What the stores owe the platform (services/storeBilling.js) -------
+
+function adminIdOfRequest(req) {
+  const id = req.session?.admin?.id || req.adminUser?._id;
+  return id && mongoose.isValidObjectId(id) ? id : null;
+}
+
+function billingFailure(res, err) {
+  if (err instanceof storeBilling.StoreBillingError) {
+    return res.status(err.status).json({ success: false, code: err.code, message: err.message, ...err.extra });
+  }
+  return sendInternalServerFailure(res, err);
+}
+
+// Every store with its plan, collection stage and what it owes, those that
+// owe the most first.
+router.get('/billing', async (req, res) => {
+  try {
+    const stores = await Store.find({}).select('name userId billing open').lean();
+    const owners = await User.find({ _id: { $in: stores.map((store) => store.userId) } }).select('publicId').lean();
+    const publicIdOf = new Map(owners.map((owner) => [String(owner._id), owner.publicId || '']));
+    const rows = await Promise.all(stores.map(async (store) => ({
+      id: String(store._id),
+      name: store.name,
+      publicId: publicIdOf.get(String(store.userId)) || '',
+      open: store.open === true,
+      ...storeBilling.billingState(store),
+      owed: await storeBilling.balanceOf(store._id),
+    })));
+    rows.sort((a, b) => b.owed - a.owed || a.name.localeCompare(b.name, 'ar'));
+    const totalOwed = Math.round(rows.reduce((sum, row) => sum + row.owed, 0) * 100) / 100;
+    return res.json({ success: true, stores: rows, totalOwed });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
 // The orders customers made from stores, newest first: ?status= one of
 // StoreOrder.STATUSES or "active" (still with the store), ?storeId= one
 // store. Once ready, the delivery order's own status is shown beside it.
@@ -383,6 +424,7 @@ router.get('/orders', async (req, res) => {
     return res.json({
       orders: rows.map((row) => {
         const customer = customerById.get(String(row.customerId)) || {};
+        const deliveryOrder = row.orderId ? orderById.get(String(row.orderId)) : null;
         return {
           id: String(row._id),
           status: row.status,
@@ -398,7 +440,16 @@ router.get('/orders', async (req, res) => {
           refuseReason: row.refuseReason || '',
           expiredWaitingFor: row.expiredWaitingFor || null,
           orderId: row.orderId ? String(row.orderId) : null,
-          orderStatus: row.orderId ? orderById.get(String(row.orderId))?.status || null : null,
+          orderStatus: deliveryOrder?.status || null,
+          // The hand-over (services/storeHandover.js).
+          deliveryStage: deliveryStage(row, deliveryOrder),
+          deliveryCancelReason: row.deliveryCancelReason
+            ? CUSTOMER_CANCEL_REASONS[row.deliveryCancelReason] || row.deliveryCancelReason
+            : '',
+          noDriverAlertAt: row.noDriverAlertAt || null,
+          pickedUpAt: row.pickedUpAt || null,
+          returnStartedAt: row.returnStartedAt || null,
+          returnedAt: row.returnedAt || null,
           createdAt: row.createdAt,
           pricedAt: row.pricedAt,
           agreedAt: row.agreedAt,
@@ -411,6 +462,91 @@ router.get('/orders', async (req, res) => {
       counts: Object.fromEntries(counts.map((row) => [row._id, row.n])),
       ...pageInfo(total, paging),
     });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// One store's account with the platform.
+router.get('/:id/billing', async (req, res) => {
+  try {
+    const store = await Store.findById(req.params.id).lean();
+    if (!store) return fail(res, 404, 'المتجر غير موجود');
+    return res.json({ success: true, name: store.name, billing: await storeBilling.billingSummary(store) });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+router.put('/:id/billing', async (req, res) => {
+  try {
+    const store = await storeBilling.configureStoreBilling(req.params.id, req.body || {});
+    return res.json({ success: true, billing: await storeBilling.billingSummary(store) });
+  } catch (err) {
+    return billingFailure(res, err);
+  }
+});
+
+// A payment the store made (cash, transfer...): all it owes, or ?amount.
+router.post('/:id/billing/payments', async (req, res) => {
+  try {
+    const full = req.body?.kind !== 'partial';
+    const result = await storeBilling.recordStorePayment({
+      io: req.app.get('io'),
+      storeId: req.params.id,
+      amount: full ? null : req.body?.amount,
+      graceDays: req.body?.graceDays,
+      method: 'manual_admin',
+      adminId: adminIdOfRequest(req),
+    });
+    const store = await Store.findById(req.params.id).lean();
+    return res.json({
+      success: true,
+      amount: result.amount,
+      remaining: result.remaining,
+      invoice: { id: String(result.invoice._id), code: result.invoice.code },
+      billing: await storeBilling.billingSummary(store),
+    });
+  } catch (err) {
+    return billingFailure(res, err);
+  }
+});
+
+router.post('/:id/billing/adjustments', async (req, res) => {
+  try {
+    await storeBilling.adjustStoreBalance(req.params.id, {
+      amount: req.body?.amount,
+      note: req.body?.note,
+      adminId: adminIdOfRequest(req),
+    });
+    const store = await Store.findById(req.params.id).lean();
+    return res.json({ success: true, billing: await storeBilling.billingSummary(store) });
+  } catch (err) {
+    return billingFailure(res, err);
+  }
+});
+
+// A payment code for the store's app: shown once.
+router.post('/:id/billing/code', async (req, res) => {
+  try {
+    const result = await storeBilling.generateStorePaymentCode(req.params.id, {
+      adminId: adminIdOfRequest(req),
+      kind: req.body?.kind === 'partial' ? 'partial' : 'full',
+      amount: req.body?.amount,
+      graceDays: req.body?.graceDays,
+    });
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return billingFailure(res, err);
+  }
+});
+
+router.get('/:id/billing/invoices/:invoiceId', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.invoiceId)) return fail(res, 404, 'الفاتورة غير موجودة');
+    const invoice = await StoreInvoice.findOne({ _id: req.params.invoiceId, storeId: req.params.id }).lean();
+    if (!invoice) return fail(res, 404, 'الفاتورة غير موجودة');
+    return res.json({ success: true, invoice: storeBilling.invoiceView(invoice) });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

@@ -137,6 +137,7 @@ class _FakeOrders extends StoreOrderService {
         o.status == StoreOrderStatus.pending ||
             o.status == StoreOrderStatus.priced,
       StoreOrderTab.preparing => o.status == StoreOrderStatus.preparing,
+      StoreOrderTab.withDriver => false,
       StoreOrderTab.past => !o.isActive,
     };
     int count(StoreOrderStatus s) => all.where((o) => o.status == s).length;

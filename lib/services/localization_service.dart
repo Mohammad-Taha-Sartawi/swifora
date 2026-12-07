@@ -1086,6 +1086,239 @@ class AppLocalization {
     'store_orders_tab_new': {'ar': 'جديدة', 'en': 'New'},
     'store_orders_tab_preparing': {'ar': 'قيد التحضير', 'en': 'Preparing'},
     'store_orders_tab_past': {'ar': 'السابقة', 'en': 'Past'},
+    'store_billing_title': {
+      'ar': 'حسابي مع المنصة',
+      'en': 'My account with the platform',
+    },
+    'store_billing_owed': {'ar': 'عليك الآن', 'en': 'You owe now'},
+    'store_billing_owed_short': {
+      'ar': 'عليك {amount} ₪',
+      'en': 'You owe {amount} ₪',
+    },
+    'store_billing_plan_none': {
+      'ar': 'بلا رسوم على متجرك حالياً',
+      'en': 'No fees on your store for now',
+    },
+    'store_billing_plan_subscription': {
+      'ar': 'اشتراك {amount} ₪ كل {days} يوماً',
+      'en': 'Subscription of {amount} ₪ every {days} days',
+    },
+    'store_billing_plan_percent': {
+      'ar': 'عمولة {rate}% من ثمن البضاعة لكل طلب',
+      'en': 'Commission of {rate}% of the goods price per order',
+    },
+    'store_billing_plan_fixed': {
+      'ar': 'عمولة {amount} ₪ لكل طلب',
+      'en': 'Commission of {amount} ₪ per order',
+    },
+    'store_billing_cycle_ends': {
+      'ar': 'تنتهي الدورة الحالية: {date}',
+      'en': 'The current cycle ends: {date}',
+    },
+    'store_billing_grace_ends': {
+      'ar': 'آخر موعد للدفع: {date}',
+      'en': 'Pay by: {date}',
+    },
+    'store_billing_frozen_since': {
+      'ar': 'المتجر مغلق لعدم الدفع منذ {date}',
+      'en': 'Closed for not paying since {date}',
+    },
+    'store_billing_due_notice': {
+      'ar': 'عليك {amount} ₪ للمنصة. ادفعها قبل {date} حتى لا يُغلق متجرك.',
+      'en':
+          'You owe the platform {amount} ₪. Pay by {date} so your store is not closed.',
+    },
+    'store_billing_frozen_notice': {
+      'ar':
+          'متجرك مغلق مؤقتاً لعدم دفع {amount} ₪ للمنصة. ادفعها وأدخل رمز تأكيد الدفع فيُفتح من جديد.',
+      'en':
+          'Your store is closed for not paying {amount} ₪ to the platform. Pay and enter the payment code to reopen it.',
+    },
+    'store_billing_how_to_pay': {
+      'ar':
+          'لدفع مستحقات المنصة تواصل مع فريق المبيعات على واتساب، وبعد الدفع يرسل لك رمز تأكيد تُدخله هنا.',
+      'en':
+          'To pay the platform, contact the sales team on WhatsApp. After you pay they send you a code to enter here.',
+    },
+    'store_billing_code_instructions': {
+      'ar':
+          'أدخل رمز تأكيد الدفع (8 أرقام) كما وصلك من فريق المبيعات. يعمل مرة واحدة ولمدة 24 ساعة.',
+      'en':
+          'Enter the 8-digit payment code the sales team sent you. It works once, for 24 hours.',
+    },
+    'store_billing_code_format': {
+      'ar': 'رمز تأكيد الدفع 8 أرقام.',
+      'en': 'The payment code is 8 digits.',
+    },
+    'store_billing_attempts_left': {
+      'ar': 'المحاولات المتبقية: {n}',
+      'en': 'Attempts left: {n}',
+    },
+    'store_billing_paid': {
+      'ar': 'تم تأكيد دفع {amount} ₪. الفاتورة {invoice}.',
+      'en': 'Payment of {amount} ₪ confirmed. Invoice {invoice}.',
+    },
+    'store_billing_paid_partial': {
+      'ar':
+          'تم تأكيد دفعة {amount} ₪. الباقي {remaining} ₪. الفاتورة {invoice}.',
+      'en':
+          'Payment of {amount} ₪ confirmed. {remaining} ₪ left. Invoice {invoice}.',
+    },
+    'store_billing_paid_label': {'ar': 'المدفوع', 'en': 'Paid'},
+    'store_billing_remaining_label': {'ar': 'الباقي', 'en': 'Left'},
+    'store_billing_no_invoices': {
+      'ar': 'لا توجد فواتير بعد: تصدر فاتورة مع كل دفعة.',
+      'en': 'No invoices yet: one is issued with each payment.',
+    },
+    'store_billing_entries': {'ar': 'الحركات', 'en': 'Activity'},
+    'store_billing_no_entries': {
+      'ar': 'لا توجد حركات بعد.',
+      'en': 'Nothing yet.',
+    },
+    'store_billing_kind_commission': {
+      'ar': 'عمولة طلب',
+      'en': 'Order commission',
+    },
+    'store_billing_kind_subscription': {
+      'ar': 'اشتراك الدورة',
+      'en': 'Cycle subscription',
+    },
+    'store_billing_kind_adjustment': {
+      'ar': 'تعديل من الإدارة',
+      'en': 'Adjustment by the team',
+    },
+    'store_billing_kind_payment': {'ar': 'دفعة', 'en': 'Payment'},
+    'store_billing_rate_percent': {
+      'ar': '{rate}% من {price}',
+      'en': '{rate}% of {price}',
+    },
+    'store_billing_rate_fixed': {
+      'ar': '{amount} للطلب',
+      'en': '{amount} per order',
+    },
+    'store_billing_voided': {
+      'ar': 'أُلغيت: أُلغي التوصيل',
+      'en': 'Cancelled: the delivery was cancelled',
+    },
+    'store_invoice_title': {'ar': 'الفاتورة', 'en': 'Invoice'},
+    'store_invoice_total_due': {'ar': 'المستحق', 'en': 'Due'},
+    'store_invoice_no_lines': {
+      'ar': 'دفعة من مستحقات سابقة.',
+      'en': 'A payment of earlier dues.',
+    },
+    'store_invoice_partial': {
+      'ar': 'دفعة جزئية: الباقي يبقى عليك حتى تدفعه.',
+      'en': 'A partial payment: the rest stays owed until paid.',
+    },
+    'store_account_menu': {
+      'ar': 'الحساب والإعدادات',
+      'en': 'Account and settings',
+    },
+    'store_account_title': {'ar': 'حساب المتجر', 'en': 'Store account'},
+    'store_account_store_name': {'ar': 'اسم المتجر', 'en': 'Store name'},
+    'store_account_section': {'ar': 'القسم', 'en': 'Section'},
+    'store_account_id': {'ar': 'رقم الحساب', 'en': 'Account number'},
+    'store_account_change_note': {
+      'ar':
+          'لتغيير اسم المتجر أو قسمه أو موقعه أو رقمه تواصل مع الدعم، وتعتمده الإدارة.',
+      'en':
+          'To change the store name, section, place or phone, contact support; the team approves it.',
+    },
+    'store_orders_tab_with_driver': {
+      'ar': 'مع السائق',
+      'en': 'With the driver',
+    },
+    'store_orders_with_driver_count': {
+      'ar': 'لم يستلمها السائق بعد: {n}',
+      'en': 'Not picked up yet: {n}',
+    },
+    'store_orders_empty_with_driver': {
+      'ar': 'لا توجد طلبات جاهزة بانتظار السائق.',
+      'en': 'No ready orders waiting for a driver.',
+    },
+    'store_delivery_waiting_driver': {
+      'ar': 'بانتظار سائق',
+      'en': 'Waiting for a driver',
+    },
+    'store_delivery_waiting_wider': {
+      'ar': 'بانتظار سائق (أُرسلت لسائقي المحافظة)',
+      'en': 'Waiting for a driver (sent to the whole governorate)',
+    },
+    'store_delivery_driver_on_way': {
+      'ar': 'السائق في الطريق إليك',
+      'en': 'The driver is on the way to you',
+    },
+    'store_delivery_picked_up': {
+      'ar': 'استلم السائق البضاعة',
+      'en': 'The driver picked the goods up',
+    },
+    'store_delivery_delivered': {'ar': 'تم التوصيل', 'en': 'Delivered'},
+    'store_delivery_returning': {
+      'ar': 'السائق يعيد البضاعة إليك',
+      'en': 'The driver is bringing the goods back',
+    },
+    'store_delivery_returned': {
+      'ar': 'استلمت البضاعة المرتجعة',
+      'en': 'The goods are back',
+    },
+    'store_delivery_cancelled': {
+      'ar': 'أُلغي التوصيل',
+      'en': 'Delivery cancelled',
+    },
+    'store_handover_code': {'ar': 'رمز التسليم', 'en': 'Hand-over code'},
+    'store_handover_code_note': {
+      'ar': 'أعطه للسائق عند استلام الطلبية فقط، بعد أن يدفع ثمن البضاعة.',
+      'en':
+          'Give it to the driver only when they pick up and pay for the goods.',
+    },
+    'store_goods_returned_title': {
+      'ar': 'استلمت البضاعة المرتجعة؟',
+      'en': 'Got the goods back?',
+    },
+    'store_goods_returned_body': {
+      'ar':
+          'أكّد فقط بعد أن تصلك البضاعة وتعيد للسائق ثمنها. يُغلق الطلب ويُبلَّغ السائق والزبون.',
+      'en':
+          'Confirm only once the goods are back and you paid the driver back. The order is closed and the driver and the customer are told.',
+    },
+    'store_goods_returned_button': {
+      'ar': 'استلمت البضاعة المرتجعة',
+      'en': 'I got the goods back',
+    },
+    'store_goods_returned_done': {
+      'ar': 'أُغلق الطلب.',
+      'en': 'The order is closed.',
+    },
+    'store_order_delivery_returning': {
+      'ar': 'تعذّر التوصيل، والسائق يعيد البضاعة للمتجر',
+      'en': 'Delivery failed; the driver is taking the goods back to the store',
+    },
+    'store_order_delivery_returned': {
+      'ar': 'أُعيدت البضاعة للمتجر وأُلغي الطلب',
+      'en': 'The goods went back to the store; the order is cancelled',
+    },
+    'handover_code_title': {
+      'ar': 'استلام الطلبية من المتجر',
+      'en': 'Picking the order up from the store',
+    },
+    'handover_code_note': {
+      'ar':
+          'ادفع لـ{store} ثمن البضاعة {price} ₪، واطلب منه رمز التسليم (4 أرقام) واكتبه هنا لبدء التوصيل.',
+      'en':
+          'Pay {store} the goods price, {price} ₪, ask for the 4-digit hand-over code and type it here to start the delivery.',
+    },
+    'handover_the_store': {'ar': 'المتجر', 'en': 'the store'},
+    'handover_code_label': {'ar': 'رمز التسليم', 'en': 'Hand-over code'},
+    'handover_code_send': {
+      'ar': 'استلمت، ابدأ التوصيل',
+      'en': 'Picked up: start delivering',
+    },
+    'cancel_order_store': {
+      'ar':
+          'جهّز المتجر طلبيتك. سيُبلَّغ المتجر بالإلغاء وسببه، ويُسجَّل الإلغاء على حسابك.',
+      'en':
+          'The store already prepared your order. The store is told you cancelled and why, and it is kept on your account.',
+    },
     'store_orders_open': {'ar': 'عرض الطلبات', 'en': 'Show the orders'},
     'store_orders_new_count': {'ar': 'جديدة: {n}', 'en': 'New: {n}'},
     'store_orders_waiting_count': {

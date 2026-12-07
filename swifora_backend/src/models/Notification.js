@@ -7,7 +7,13 @@ const notificationSchema = new mongoose.Schema({
     // Orders from stores (StoreOrder): the store's side, then the customer's.
     'store_new_order', 'store_order_agreed', 'store_order_cancelled',
     'store_order_priced', 'store_order_refused', 'store_order_ready',
-    'store_order_expired', 'store_order_expired_store', 'store_new_rating'], required: true },
+    'store_order_expired', 'store_order_expired_store', 'store_new_rating',
+    // The hand-over (services/storeHandover.js).
+    'store_driver_accepted', 'store_driver_released', 'store_order_picked_up',
+    'store_order_delivered', 'store_delivery_cancelled', 'store_goods_returning',
+    'store_order_no_driver', 'store_order_waiting_driver',
+    // The store's account with the platform (services/storeBilling.js).
+    'store_billing_due', 'store_billing_frozen', 'store_billing_confirmed'], required: true },
   title: { type: String, required: true },
   body: { type: String, required: true },
   read: { type: Boolean, default: false },

@@ -167,6 +167,7 @@
               <button type="button" class="quick-link" data-goto-page="store-requests"><i class="fas fa-store-slash" aria-hidden="true"></i><span>طلبات التسجيل</span></button>
               <button type="button" class="quick-link" data-goto-page="store-sections"><i class="fas fa-layer-group" aria-hidden="true"></i><span>الأقسام</span></button>
               <button type="button" class="quick-link" data-goto-page="store-orders"><i class="fas fa-basket-shopping" aria-hidden="true"></i><span>طلبات المتاجر</span></button>
+              <button type="button" class="quick-link" data-goto-page="store-billing"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i><span>حسابات المتاجر</span></button>
             </div>
           </div>
           <div class="quick-group">
@@ -303,9 +304,10 @@
           <option value="true">المنفّذة</option>
         </select>
         <select id="feedbackRoleFilter" aria-label="المرسل">
-          <option value="">السائقون والزبائن</option>
+          <option value="">الكل</option>
           <option value="provider">السائقون</option>
           <option value="customer">الزبائن</option>
+          <option value="store">المتاجر</option>
         </select>
         <button class="action-btn" data-admin-action="markAllFeedbackRead" data-admin-arg-count="0"><i class="fas fa-check-double"></i> تعليم الكل كمقروء</button>
       </div>
@@ -611,6 +613,15 @@
       </div>
       <p id="storeOrdersCounts" class="settings-message" role="status"></p>
       <div id="storeOrdersList" class="commissions-table-container"><p>جاري تحميل طلبات المتاجر...</p></div>
+    </div>
+
+    <!-- حسابات المتاجر مع المنصة (services/storeBilling.js) -->
+    <div id="page-store-billing" class="page-section">
+      <div class="top-header"><h1>حسابات المتاجر <small>اشتراك المتجر أو عمولته، وما عليه للمنصة، والدفعات والفواتير</small></h1></div>
+      <p class="payment-code-hint">لكل متجر: بلا رسوم، أو اشتراك ثابت كل دورة، أو عمولة على كل طلب يجهّزه (نسبة من ثمن البضاعة أو مبلغ ثابت، وتُلغى إن أُلغي التوصيل). عند تشغيل التحصيل: في نهاية الدورة يُبلَّغ المتجر بما عليه وله 3 أيام، ثم يُجمَّد ويُغلق حتى يدفع. الدفع يُسجَّل هنا، أو برمز تأكيد من 8 أرقام يكتبه المتجر في تطبيقه، ومع كل دفعة فاتورة.</p>
+      <p id="storeBillingTotals" class="settings-message" role="status"></p>
+      <div id="storeBillingList" class="commissions-table-container"><p>جاري تحميل حسابات المتاجر...</p></div>
+      <div id="storeBillingDetail" class="result-card"></div>
     </div>
 
     <!-- المناطق -->

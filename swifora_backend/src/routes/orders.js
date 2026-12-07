@@ -31,7 +31,8 @@ const {
   canProviderSeeOrder,
 } = require('../services/orderVisibility');
 const { attachCustomerRatings } = require('../services/customerRatings');
-const { attachStoreContacts, emitStoreDeliveryChanged } = require('../services/storeContacts');
+const { attachStoreContacts } = require('../services/storeContacts');
+const storeHandover = require('../services/storeHandover');
 const {
   createUserNotification,
 } = require('../services/mobileNotifications');
@@ -548,11 +549,14 @@ router.post('/:id/customer-rating', auth, requireRole('provider'), async (req, r
 
 router.put('/:id/fulfilling', auth, requireRole('provider'), async (req, res) => {
   try {
+    // A store order starts only with the hand-over code the store gives
+    // the driver at pick-up.
+    await storeHandover.checkPickupCode({ orderId: req.params.id, providerId: req.userId, code: req.body?.code });
     const order = await lifecycle.transitionOrder({ orderId: req.params.id, providerId: req.userId, from: 'accepted', to: 'fulfilling' });
 
     const io = req.app.get('io');
     if (io) io.to(`user:${order.customerId}`).emit('order_status_changed', { orderId: order._id, status: 'fulfilling' });
-    emitStoreDeliveryChanged(io, order);
+    if (order.storeOrderId) await storeHandover.storeDeliveryEvent(io, order, 'picked_up');
 
     await createUserNotification({
       io,
@@ -566,6 +570,9 @@ router.put('/:id/fulfilling', auth, requireRole('provider'), async (req, res) =>
 
     res.json(order);
   } catch (err) {
+    if (err instanceof storeHandover.HandoverError) {
+      return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
+    }
     if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
     sendInternalServerError(res, err);
@@ -619,7 +626,7 @@ router.put('/:id/confirm-delivery', auth, requireRole('customer'), async (req, r
         status: 'completed',
       });
     }
-    emitStoreDeliveryChanged(io, order);
+    if (order.storeOrderId) await storeHandover.storeDeliveryEvent(io, order, 'delivered');
 
     await createUserNotification({
       io,
@@ -701,7 +708,9 @@ router.post('/:id/cannot-deliver', auth, requireRole('provider'), async (req, re
       cannotDeliverAllowed: !result.limitReached,
       message: result.stage === 'before_start'
         ? 'أُعيد الطلب للزبون ليختار سائقاً آخر. لم يعد الطلب مسنداً إليك.'
-        : 'وصل بلاغك للإدارة وستتواصل معك ومع الزبون. الطلب ما زال قيد التوصيل حتى تقرر الإدارة.',
+        : result.order.storeOrderId
+          ? 'أعد البضاعة إلى المتجر، فيعيد لك ثمنها ويؤكد استلامها، فيُغلق الطلب. أبلغنا الإدارة أيضاً.'
+          : 'وصل بلاغك للإدارة وستتواصل معك ومع الزبون. الطلب ما زال قيد التوصيل حتى تقرر الإدارة.',
     });
   } catch (err) {
     sendDeliveryReturnError(res, err);

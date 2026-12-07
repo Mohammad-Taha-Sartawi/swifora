@@ -105,6 +105,7 @@ before(async () => {
   app.use('/api/provider', require('../src/routes/provider'));
   app.use('/api/orders', require('../src/routes/orders'));
   app.use('/api/offers', require('../src/routes/offers'));
+  app.use('/api/feedback', require('../src/routes/feedback'));
   app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));
   app.use('/admin', require('../src/routes/adminAuth'));
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
@@ -265,7 +266,7 @@ test('the whole flow: order, price, agree, ready; then an ordinary delivery orde
 
   const incoming = await api(storeToken).get('/store?tab=new').expect(200);
   assert.equal(incoming.body.orders.length, 1);
-  assert.deepEqual(incoming.body.counts, { pending: 1, priced: 0, preparing: 0 });
+  assert.deepEqual(incoming.body.counts, { pending: 1, priced: 0, preparing: 0, withDriver: 0 });
   // The store sees the customer's first name and place, not their phone.
   assert.deepEqual(incoming.body.orders[0].customer, { name: 'سامي', area: 'Al-Bireh', governorate: RAMALLAH });
   assert.equal(JSON.stringify(incoming.body).includes(ORDER.phone), false);
@@ -325,8 +326,16 @@ test('the whole flow: order, price, agree, ready; then an ordinary delivery orde
   const mine = await api(buyerToken).get('').expect(200);
   assert.equal(mine.body.orders[0].status, 'ready');
   assert.equal(mine.body.orders[0].orderStatus, 'pending');
-  const past = await api(storeToken).get('/store?tab=past').expect(200);
-  assert.deepEqual(past.body.orders.map((row) => row.status), ['ready']);
+  // The store's "مع السائق" tab: waiting for a driver, with its code.
+  const withDriver = await api(storeToken).get('/store?tab=with_driver').expect(200);
+  assert.deepEqual(withDriver.body.orders.map((row) => row.status), ['ready']);
+  assert.equal(withDriver.body.orders[0].delivery.stage, 'waiting_driver');
+  assert.match(withDriver.body.orders[0].delivery.handoverCode, /^\d{4}$/);
+  assert.equal(withDriver.body.counts.withDriver, 1);
+  assert.equal((await api(storeToken).get('/store?tab=past').expect(200)).body.orders.length, 0);
+  // The customer sees the stage, never the code.
+  assert.equal(mine.body.orders[0].delivery.stage, 'waiting_driver');
+  assert.equal(mine.body.orders[0].delivery.handoverCode, undefined);
 
   // A second tap makes nothing more.
   assert.equal((await api(storeToken).put(`/store/${placed.id}/ready`)).status, 409);
@@ -857,15 +866,15 @@ test("phones on a store order: the driver sees the store's number; the store see
   assert.equal(JSON.stringify(mine.body).includes('0599123456'), false);
 
   // Still waiting for offers: the store sees no driver.
-  let past = await api(storeToken).get('/store?tab=past').expect(200);
+  let past = await api(storeToken).get('/store?tab=with_driver').expect(200);
   assert.equal(past.body.orders[0].driver, null);
   await Order.updateOne({ _id: orderId }, { $set: { status: 'offered' } });
-  past = await api(storeToken).get('/store?tab=past').expect(200);
+  past = await api(storeToken).get('/store?tab=with_driver').expect(200);
   assert.equal(past.body.orders[0].driver, null);
 
   // The customer accepts the driver's offer: each side sees the other.
   await Order.updateOne({ _id: orderId }, { $set: { status: 'accepted', providerId: driver._id } });
-  past = await api(storeToken).get('/store?tab=past').expect(200);
+  past = await api(storeToken).get('/store?tab=with_driver').expect(200);
   assert.deepEqual(past.body.orders[0].driver, { name: 'خالد يوسف', phone: '0598765432' });
   assert.equal(past.body.orders[0].orderStatus, 'accepted');
   assert.equal(JSON.stringify(past.body).includes(ORDER.phone), false, 'nor the customer\'s number to the store');
@@ -913,7 +922,7 @@ test('the store sees its driver at once: accepting an offer or taking it back re
   const before = [storeTold(), customerTold()];
   await request(app).post(`/api/offers/${offerId}/accept`).set('Authorization', `Bearer ${buyerToken}`).expect(200);
   await waitFor(() => storeTold() > before[0] && customerTold() > before[1]);
-  let past = await api(storeToken).get('/store?tab=past').expect(200);
+  let past = await api(storeToken).get('/store?tab=with_driver').expect(200);
   assert.deepEqual(past.body.orders[0].driver, { name: 'خالد يوسف', phone: '0598765432' });
 
   // The customer takes the acceptance back: the driver disappears at once.
@@ -921,6 +930,233 @@ test('the store sees its driver at once: accepting an offer or taking it back re
   await request(app).post(`/api/offers/${orderId}/revoke-acceptance`).set('Authorization', `Bearer ${buyerToken}`)
     .set('X-Forwarded-For', from()).expect(200);
   await waitFor(() => storeTold() > afterAccept);
-  past = await api(storeToken).get('/store?tab=past').expect(200);
+  past = await api(storeToken).get('/store?tab=with_driver').expect(200);
   assert.equal(past.body.orders[0].driver, null);
+});
+
+// ------------------------------------------------------------------
+// The hand-over (services/storeHandover.js)
+// ------------------------------------------------------------------
+
+/** A ready store order with a driver's offer: { ids, tokens, users }. */
+async function readyWithOffer({ goodsPrice = 20 } = {}) {
+  const { store, user: storeUser, token: storeToken } = await openStore();
+  const { user: buyer, token: buyerToken } = await customer();
+  const placed = await placeOrder(buyerToken, store);
+  await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice }).expect(200);
+  await api(buyerToken).put(`/${placed.id}/agree`).expect(200);
+  const orderId = (await api(storeToken).put(`/store/${placed.id}/ready`).expect(200)).body.order.orderId;
+  const driver = await account('provider', { fullName: 'خالد يوسف' });
+  await User.updateOne({ _id: driver._id }, {
+    $set: { serviceTypes: ['product'], isAvailable: true, phoneNumbers: [{ number: '0598765432', primary: true }] },
+  });
+  const driverToken = await signIn(driver);
+  const offer = await request(app).post('/api/offers').set('Authorization', `Bearer ${driverToken}`)
+    .set('X-Forwarded-For', from()).send({ orderId, price: 12, estimatedTime: 15 });
+  assert.equal(offer.status, 201, offer.text);
+  const offerId = offer.body._id || offer.body.offer?._id || offer.body.id;
+  return { store, storeUser, storeToken, buyer, buyerToken, placed, orderId, driver, driverToken, offerId };
+}
+
+const asUser = (token) => ({
+  put: (url, body = {}) => request(app).put(url).set('Authorization', `Bearer ${token}`).set('X-Forwarded-For', from()).send(body),
+  post: (url, body = {}) => request(app).post(url).set('Authorization', `Bearer ${token}`).set('X-Forwarded-For', from()).send(body),
+});
+
+async function storeView(storeToken, id) {
+  for (const tab of ['with_driver', 'past']) {
+    const found = (await api(storeToken).get(`/store?tab=${tab}`).expect(200)).body.orders.find((row) => row.id === id);
+    if (found) return { tab, order: found };
+  }
+  return null;
+}
+
+/** Waits until [user] has a notification of [type]. */
+async function waitForType(user, type) {
+  for (let i = 0; i < 50; i += 1) {
+    if (await Notification.exists({ userId: user._id, type })) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.fail(`no ${type} notification; got ${(await notificationsOf(user)).join(', ')}`);
+}
+
+test('the hand-over: the driver types the store\'s code to pick up; the store is told at each step', async () => {
+  const ctx = await readyWithOffer();
+  const { storeUser, storeToken, buyerToken, placed, orderId, driverToken, offerId } = ctx;
+
+  await asUser(buyerToken).post(`/api/offers/${offerId}/accept`).expect(200);
+  await waitForType(storeUser, 'store_driver_accepted');
+  let shown = await storeView(storeToken, placed.id);
+  assert.equal(shown.tab, 'with_driver');
+  assert.equal(shown.order.delivery.stage, 'driver_on_way');
+  const code = shown.order.delivery.handoverCode;
+  assert.match(code, /^\d{4}$/);
+  const wrong = code === '0000' ? '1111' : '0000';
+
+  // No code, a wrong code: the delivery does not start.
+  const none = await asUser(driverToken).put(`/api/orders/${orderId}/fulfilling`);
+  assert.equal(none.status, 400);
+  assert.equal(none.body.code, 'HANDOVER_CODE_REQUIRED');
+  const bad = await asUser(driverToken).put(`/api/orders/${orderId}/fulfilling`, { code: wrong });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.code, 'HANDOVER_CODE_INVALID');
+  assert.equal(bad.body.attemptsLeft, 4);
+  assert.equal((await Order.findById(orderId).lean()).status, 'accepted');
+
+  // The right code: picked up; the store is told and the tab moves on.
+  await asUser(driverToken).put(`/api/orders/${orderId}/fulfilling`, { code }).expect(200);
+  await waitForType(storeUser, 'store_order_picked_up');
+  shown = await storeView(storeToken, placed.id);
+  assert.equal(shown.tab, 'past');
+  assert.equal(shown.order.delivery.stage, 'picked_up');
+  assert.equal(shown.order.delivery.handoverCode, null, 'the code is gone once used');
+  assert.equal((await api(storeToken).get('/store?tab=with_driver').expect(200)).body.counts.withDriver, 0);
+
+  // Delivered: the store is told.
+  await asUser(driverToken).put(`/api/orders/${orderId}/complete`).expect(200);
+  await asUser(buyerToken).put(`/api/orders/${orderId}/confirm-delivery`).expect(200);
+  await waitForType(storeUser, 'store_order_delivered');
+  shown = await storeView(storeToken, placed.id);
+  assert.equal(shown.order.delivery.stage, 'delivered');
+  const mine = (await api(buyerToken).get('').expect(200)).body.orders[0];
+  assert.equal(mine.delivery.stage, 'delivered');
+  // The dashboard's store orders page follows it too.
+  const owner = await ownerBrowser();
+  const listed = await owner.get('/admin/stores/orders').expect(200);
+  assert.equal(listed.body.orders[0].deliveryStage, 'delivered');
+  assert.ok(listed.body.orders[0].pickedUpAt);
+});
+
+test('the hand-over code: five wrong codes pause typing it for 15 minutes', async () => {
+  const { storeToken, buyerToken, placed, orderId, driverToken, offerId } = await readyWithOffer();
+  await asUser(buyerToken).post(`/api/offers/${offerId}/accept`).expect(200);
+  const code = (await storeView(storeToken, placed.id)).order.delivery.handoverCode;
+  const wrong = code === '0000' ? '1111' : '0000';
+  for (let i = 0; i < 4; i += 1) {
+    assert.equal((await asUser(driverToken).put(`/api/orders/${orderId}/fulfilling`, { code: wrong })).status, 400);
+  }
+  const fifth = await asUser(driverToken).put(`/api/orders/${orderId}/fulfilling`, { code: wrong });
+  assert.equal(fifth.status, 429);
+  assert.equal(fifth.body.code, 'HANDOVER_LOCKED');
+  // Even the right code waits now.
+  assert.equal((await asUser(driverToken).put(`/api/orders/${orderId}/fulfilling`, { code })).status, 429);
+  await StoreOrder.updateOne({ _id: placed.id }, { $set: { handoverLockedUntil: new Date(Date.now() - 1000) } });
+  await asUser(driverToken).put(`/api/orders/${orderId}/fulfilling`, { code }).expect(200);
+});
+
+test('after "جاهز للتسليم" cancelling needs a reason; the store is told and the account keeps it', async () => {
+  const { storeUser, storeToken, buyer, buyerToken, placed, orderId } = await readyWithOffer();
+
+  const noReason = await asUser(buyerToken).post(`/api/offers/${orderId}/cancel`);
+  assert.equal(noReason.status, 400);
+  assert.equal(noReason.body.code, 'CANCEL_REASON_REQUIRED');
+  assert.equal((await Order.findById(orderId).lean()).status, 'offered');
+
+  await asUser(buyerToken).post(`/api/offers/${orderId}/cancel`, { reason: 'changed_mind' }).expect(200);
+  await waitForType(storeUser, 'store_delivery_cancelled');
+  const notice = await Notification.findOne({ userId: storeUser._id, type: 'store_delivery_cancelled' }).lean();
+  assert.match(notice.body, /غيّر الزبون رأيه/);
+  const shown = await storeView(storeToken, placed.id);
+  assert.equal(shown.tab, 'past');
+  assert.equal(shown.order.delivery.stage, 'cancelled');
+  assert.equal(shown.order.delivery.cancelReason, 'changed_mind');
+  const owner = await ownerBrowser();
+  const listed = (await owner.get('/admin/stores/orders').expect(200)).body.orders[0];
+  assert.equal(listed.deliveryStage, 'cancelled');
+  assert.equal(listed.deliveryCancelReason, 'غيّر الزبون رأيه');
+  const logged = await AccountActivity.findOne({ customerId: buyer._id, type: 'order_cancelled', by: 'customer' }).lean();
+  assert.ok(logged, 'kept on the customer\'s account');
+
+  // An ordinary order still cancels without a reason (older apps).
+  const plain = await Order.create({
+    customerId: buyer._id, type: 'product', description: 'غرض', phone: '0599111222',
+    area: 'Al-Bireh', governorate: RAMALLAH, location: 'البيرة',
+  });
+  await asUser(buyerToken).post(`/api/offers/${plain._id}/cancel`).expect(200);
+});
+
+test('no offer within 10 minutes: the order goes to the whole governorate; the customer, the store and the dashboard are told', async () => {
+  const { alertStoreOrdersWithoutDriver } = require('../src/services/storeHandover');
+  const { store, user: storeUser, token: storeToken } = await openStore();
+  const { user: buyer, token: buyerToken } = await customer();
+  const placed = await placeOrder(buyerToken, store);
+  await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: 20 }).expect(200);
+  await api(buyerToken).put(`/${placed.id}/agree`).expect(200);
+  const orderId = (await api(storeToken).put(`/store/${placed.id}/ready`).expect(200)).body.order.orderId;
+
+  // A driver elsewhere in the governorate, on "my area only".
+  const far = await account('provider', { area: 'Ramallah' });
+  await User.updateOne({ _id: far._id }, { $set: { serviceTypes: ['product'], isAvailable: true } });
+  const farToken = await signIn(far);
+  const seen = async () => (await request(app).get('/api/provider/pending-orders')
+    .set('Authorization', `Bearer ${farToken}`).expect(200)).body.some((row) => String(row._id) === orderId);
+  assert.equal(await seen(), false, 'not yet: another area');
+
+  // Not 10 minutes yet: nothing.
+  assert.equal(await alertStoreOrdersWithoutDriver({ now: new Date() }), 0);
+  const later = new Date(Date.now() + 11 * 60 * 1000);
+  assert.equal(await alertStoreOrdersWithoutDriver({ io: app.get('io'), now: later }), 1);
+  assert.equal((await Order.findById(orderId).lean()).sentWider, true);
+  assert.equal(await seen(), true, 'sent wider: the whole governorate');
+  await waitForType(buyer, 'store_order_waiting_driver');
+  await waitForType(storeUser, 'store_order_no_driver');
+  const shown = await storeView(storeToken, placed.id);
+  assert.ok(shown.order.delivery.noDriverAlertAt);
+  // Once only.
+  assert.equal(await alertStoreOrdersWithoutDriver({ now: later }), 0);
+});
+
+test('a driver who cannot deliver: before pick-up the store is told; after it the goods come back and the store closes the order', async () => {
+  const { storeUser, storeToken, buyer, buyerToken, placed, orderId, driver, driverToken, offerId } = await readyWithOffer({ goodsPrice: 35 });
+  await asUser(buyerToken).post(`/api/offers/${offerId}/accept`).expect(200);
+
+  // Before pick-up: back to the drivers, the store is told.
+  await asUser(driverToken).post(`/api/orders/${orderId}/cannot-deliver`, { reason: 'vehicle_breakdown' }).expect(200);
+  await waitForType(storeUser, 'store_driver_released');
+  assert.equal((await storeView(storeToken, placed.id)).order.delivery.stage, 'waiting_driver');
+
+  // Another driver takes it and picks it up with the code.
+  const second = await account('provider', { fullName: 'ماهر' });
+  await User.updateOne({ _id: second._id }, { $set: { serviceTypes: ['product'], isAvailable: true } });
+  const secondToken = await signIn(second);
+  const offer = await asUser(secondToken).post('/api/offers', { orderId, price: 14, estimatedTime: 20 });
+  assert.equal(offer.status, 201, offer.text);
+  await asUser(buyerToken).post(`/api/offers/${offer.body._id || offer.body.offer?._id || offer.body.id}/accept`).expect(200);
+  const code = (await storeView(storeToken, placed.id)).order.delivery.handoverCode;
+  await asUser(secondToken).put(`/api/orders/${orderId}/fulfilling`, { code }).expect(200);
+
+  // After pick-up: the goods come back to the store.
+  const late = await asUser(secondToken).post(`/api/orders/${orderId}/cannot-deliver`, { reason: 'customer_unreachable' }).expect(200);
+  assert.match(late.body.message, /أعد البضاعة إلى المتجر/);
+  await waitForType(storeUser, 'store_goods_returning');
+  let shown = await storeView(storeToken, placed.id);
+  assert.equal(shown.tab, 'with_driver');
+  assert.equal(shown.order.delivery.stage, 'returning');
+
+  // Only the store, and only once.
+  assert.equal((await api(buyerToken).put(`/store/${placed.id}/returned`)).status, 403);
+  const confirmed = await api(storeToken).put(`/store/${placed.id}/returned`).expect(200);
+  assert.equal(confirmed.body.order.delivery.stage, 'returned');
+  assert.equal((await api(storeToken).put(`/store/${placed.id}/returned`)).status, 409);
+  const order = await Order.findById(orderId).lean();
+  assert.equal(order.status, 'cancelled');
+  assert.equal(order.cancelledBy, 'store');
+  assert.equal((await User.findById(second._id).lean()).blockedUntil, null, 'the driver is free again');
+  await waitForType(second, 'order_cancelled');
+  await waitForType(buyer, 'order_cancelled');
+  shown = await storeView(storeToken, placed.id);
+  assert.equal(shown.tab, 'past');
+  assert.ok(await AccountActivity.exists({ orderId, type: 'order_cancelled', reason: 'goods_returned_to_store' }));
+  assert.ok(driver);
+});
+
+test('a store sends suggestions as customers and drivers do; the dashboard lists them as from a store', async () => {
+  const Feedback = require('../src/models/Feedback');
+  await Feedback.deleteMany({});
+  const { token: storeToken } = await openStore();
+  const sent = await request(app).post('/api/feedback').set('Authorization', `Bearer ${storeToken}`)
+    .set('X-Forwarded-For', from()).send({ category: 'suggestion', message: 'أضيفوا ساعات الدوام للمتجر' });
+  assert.equal(sent.status, 201, sent.text);
+  const saved = await Feedback.findById(sent.body.id).lean();
+  assert.equal(saved.role, 'store');
 });

@@ -9,6 +9,9 @@ const orderSchema = new mongoose.Schema({
   area: { type: String, default: '' },
   governorate: { type: String, default: '' },
   governorateLevel: { type: Boolean, default: false },
+  // Sent to every driver of its governorate, whatever their own scope: a
+  // store order nobody offered on in time (services/storeHandover.js).
+  sentWider: { type: Boolean, default: false },
   location: { type: String, default: '', maxlength: 500 },
   // An order from another governorate than the customer's own: it goes only
   // to drivers registered in the customer's governorate who are in the
@@ -62,7 +65,8 @@ const orderSchema = new mongoose.Schema({
   // member and why are for the team only: not selected by default, so the
   // apps never receive them.
   cancelledAt: { type: Date, default: null },
-  cancelledBy: { type: String, enum: ['customer', 'admin', null], default: null },
+  // 'store': the store confirmed it got back goods a driver could not deliver.
+  cancelledBy: { type: String, enum: ['customer', 'admin', 'store', null], default: null },
   cancelledByAdminId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null, select: false },
   cancelReason: { type: String, default: '', maxlength: 300, select: false },
   // An order from a store (the stores feature): made when the store pressed

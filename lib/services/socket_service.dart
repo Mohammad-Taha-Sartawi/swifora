@@ -57,6 +57,9 @@ class SocketService {
     // a new one reached this store (it plays the new-order sound).
     'store_orders_changed': StreamController<void>.broadcast(),
     'store_order_new': StreamController<void>.broadcast(),
+    // The store's account with the platform changed (a notice, a freeze,
+    // a payment).
+    'store_billing_changed': StreamController<void>.broadcast(),
   };
 
   /// One of this account's store orders changed (the customer's or the
@@ -67,6 +70,10 @@ class SocketService {
   /// A new order reached this store.
   Stream<void> get onStoreOrderNew =>
       _liveControllers['store_order_new']!.stream;
+
+  /// The store's account with the platform changed: reload it.
+  Stream<void> get onStoreBillingChanged =>
+      _liveControllers['store_billing_changed']!.stream;
 
   /// The server wants this driver's location now (an order from another
   /// governorate is about to be sent out).

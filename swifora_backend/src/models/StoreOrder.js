@@ -41,6 +41,26 @@ const storeOrderSchema = new mongoose.Schema({
   refusedAt: { type: Date, default: null },
   cancelledAt: { type: Date, default: null },
   expiredAt: { type: Date, default: null },
+  // The hand-over (services/storeHandover.js): the 4-digit code the store
+  // gives the driver at pick-up, wrong codes typed in a row and the pause
+  // after too many.
+  handoverCode: { type: String, default: null },
+  handoverAttempts: { type: Number, default: 0 },
+  handoverLockedUntil: { type: Date, default: null },
+  // The delivery: picked up, delivered, cancelled by the customer (their
+  // reason, one of the order cancel reasons) and when nothing more is left
+  // for the store to do.
+  pickedUpAt: { type: Date, default: null },
+  deliveredAt: { type: Date, default: null },
+  deliveryCancelledAt: { type: Date, default: null },
+  deliveryCancelReason: { type: String, default: '', maxlength: 50 },
+  deliveryClosedAt: { type: Date, default: null },
+  // No offer 10 minutes after ready: when everyone was told.
+  noDriverAlertAt: { type: Date, default: null },
+  // A driver who could not deliver after pick-up brings the goods back;
+  // the store confirms it got them.
+  returnStartedAt: { type: Date, default: null },
+  returnedAt: { type: Date, default: null },
   // Who did not answer in time: the store (a new order) or the customer
   // (the price).
   expiredWaitingFor: { type: String, enum: ['store', 'customer', null], default: null },
@@ -54,6 +74,9 @@ storeOrderSchema.index({ customerId: 1, createdAt: -1 });
 // The sweep that ends orders nobody answered in time.
 storeOrderSchema.index({ status: 1, createdAt: 1 });
 storeOrderSchema.index({ status: 1, pricedAt: 1 });
+// The sweep that tells everyone when no driver offered in time.
+storeOrderSchema.index({ status: 1, noDriverAlertAt: 1, readyAt: 1 });
+storeOrderSchema.index({ orderId: 1 });
 storeOrderSchema.index(
   { customerId: 1, clientRequestId: 1 },
   { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } },

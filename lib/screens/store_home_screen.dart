@@ -18,11 +18,15 @@ import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
+import '../widgets/brand/swifora_home_chrome.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import 'feedback_screen.dart';
 import 'login_screen.dart';
+import 'store_account_screen.dart';
+import 'store_billing_screen.dart';
 import 'store_orders_screen.dart';
 import 'store_ratings_screen.dart';
 
@@ -75,6 +79,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     final socket = SocketService.instance;
     _subs.add(socket.onStoreOrdersChanged.listen((_) => _loadCounts()));
     _subs.add(socket.onStoreOrderNew.listen((_) => _newOrderArrived()));
+    _subs.add(socket.onStoreBillingChanged.listen((_) => _load()));
     if (widget.live) {
       WidgetsBinding.instance.addObserver(this);
       socket.connect(token: widget.token);
@@ -163,6 +168,17 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     await _load();
   }
 
+  Future<void> _openBilling() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            StoreBillingScreen(token: widget.token, service: _service),
+      ),
+    );
+    await _load();
+  }
+
   Future<void> _openOrders(StoreOrderTab tab) async {
     await Navigator.push(
       context,
@@ -198,12 +214,16 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     try {
       final kept = await _service.setOpen(widget.token, open);
       if (mounted) setState(() => _open = kept);
-    } on StoreRequestException catch (_) {
+    } on StoreRequestException catch (e) {
       if (mounted) {
+        // Frozen for not paying: the server says why and how to reopen.
         AppFeedback.error(
           context,
-          AppLocalization.get(context, 'store_open_failed'),
+          e.code == 'STORE_BILLING_FROZEN'
+              ? e.message
+              : AppLocalization.get(context, 'store_open_failed'),
         );
+        if (e.code == 'STORE_BILLING_FROZEN') unawaited(_load());
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -228,6 +248,31 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     );
   }
 
+  /// The account menu, as customers and drivers have it: the store's
+  /// account (details, password), suggestions, settings (language,
+  /// appearance), the policies and signing out.
+  void _openAccountMenu() {
+    showSwiforaAccountSheet(
+      context,
+      fullName: _store?.name ?? widget.user.fullName,
+      onProfile: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => StoreAccountScreen(
+            user: widget.user,
+            token: widget.token,
+            store: _store,
+          ),
+        ),
+      ),
+      onFeedback: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => FeedbackScreen(token: widget.token)),
+      ),
+      onLogout: _logout,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -235,10 +280,10 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
         title: Text(AppLocalization.get(context, 'store_home_title')),
         actions: [
           IconButton(
-            key: const Key('storeLogoutButton'),
-            tooltip: AppLocalization.get(context, 'logout'),
-            icon: const Icon(Icons.logout),
-            onPressed: _logout,
+            key: const Key('storeAccountButton'),
+            tooltip: AppLocalization.get(context, 'store_account_menu'),
+            icon: const Icon(Icons.account_circle_outlined),
+            onPressed: _openAccountMenu,
           ),
         ],
       ),
@@ -307,6 +352,10 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
             ),
           ],
           const SizedBox(height: AppSpacing.lg),
+          if (store.billing.due) ...[
+            StoreBillingNotice(billing: store.billing, onTap: _openBilling),
+            const SizedBox(height: AppSpacing.md),
+          ],
           Card(
             child: SwitchListTile(
               key: const Key('storeOpenSwitch'),
@@ -344,6 +393,25 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
                 ? AppLocalization.get(context, 'store_rating_none')
                 : '${store.rating.average.toStringAsFixed(1)} ★ · ${AppLocalization.get(context, 'store_rating_count').replaceAll('{n}', '${store.rating.count}')}',
             onTap: _openRatings,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SwiforaActionRow(
+            tapKey: const Key('storeBillingRow'),
+            icon: Icons.account_balance_wallet_outlined,
+            tone: store.billing.frozen
+                ? AppTone.danger
+                : store.billing.due
+                ? AppTone.warning
+                : AppTone.primary,
+            emphasized: store.billing.due,
+            title: AppLocalization.get(context, 'store_billing_title'),
+            subtitle: store.billing.owed > 0
+                ? AppLocalization.get(
+                    context,
+                    'store_billing_owed_short',
+                  ).replaceAll('{amount}', storeMoneyText(store.billing.owed))
+                : storeBillingPlanText(context, store.billing),
+            onTap: _openBilling,
           ),
           const SizedBox(height: AppSpacing.md),
           Card(
@@ -443,6 +511,18 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
               : count('store_orders_preparing_count', counts.preparing),
           count: (counts?.preparing ?? 0) > 0 ? counts!.preparing : null,
           onTap: () => _openOrders(StoreOrderTab.preparing),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        SwiforaActionRow(
+          tapKey: const Key('storeWithDriverOrdersRow'),
+          icon: Icons.delivery_dining_outlined,
+          tone: AppTone.primary,
+          title: AppLocalization.get(context, 'store_orders_tab_with_driver'),
+          subtitle: counts == null
+              ? null
+              : count('store_orders_with_driver_count', counts.withDriver),
+          count: (counts?.withDriver ?? 0) > 0 ? counts!.withDriver : null,
+          onTap: () => _openOrders(StoreOrderTab.withDriver),
         ),
         const SizedBox(height: AppSpacing.sm),
         SwiforaActionRow(

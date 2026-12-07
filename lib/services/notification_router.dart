@@ -9,6 +9,7 @@ import '../screens/order_offers_screen.dart';
 import '../screens/rejected_orders_screen.dart';
 import '../screens/support_chat_screen.dart';
 import '../screens/order_chat_screen.dart';
+import '../screens/store_billing_screen.dart';
 import '../screens/store_order_screen.dart';
 import '../screens/store_orders_screen.dart';
 import '../screens/store_ratings_screen.dart';
@@ -37,6 +38,8 @@ abstract final class NotificationRouter {
     'order_no_offers',
     // The store pressed "جاهز للتسليم": the delivery order's offers.
     'store_order_ready',
+    // No offer 10 minutes after it was ready: sent wider, offers to come.
+    'store_order_waiting_driver',
   };
 
   /// A store's notifications about its orders, and the tab each opens.
@@ -45,6 +48,21 @@ abstract final class NotificationRouter {
     'store_order_agreed': StoreOrderTab.preparing,
     'store_order_cancelled': StoreOrderTab.past,
     'store_order_expired_store': StoreOrderTab.past,
+    // The hand-over (the delivery of a ready order).
+    'store_driver_accepted': StoreOrderTab.withDriver,
+    'store_driver_released': StoreOrderTab.withDriver,
+    'store_order_no_driver': StoreOrderTab.withDriver,
+    'store_goods_returning': StoreOrderTab.withDriver,
+    'store_order_picked_up': StoreOrderTab.past,
+    'store_order_delivered': StoreOrderTab.past,
+    'store_delivery_cancelled': StoreOrderTab.past,
+  };
+
+  /// A store's notices about what it owes the platform: its account.
+  static const storeBillingTypes = {
+    'store_billing_due',
+    'store_billing_frozen',
+    'store_billing_confirmed',
   };
 
   /// Customer notifications about a store order that open it (its id).
@@ -61,6 +79,10 @@ abstract final class NotificationRouter {
     required String orderId,
     required String token,
   }) {
+    // No order: the store's account with the platform.
+    if (storeBillingTypes.contains(type)) {
+      return StoreBillingScreen(token: token);
+    }
     if (orderId.isEmpty) return null;
 
     if (type == 'delivery_confirmation') {

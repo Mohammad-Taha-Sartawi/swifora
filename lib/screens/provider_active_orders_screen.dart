@@ -14,6 +14,7 @@ import '../services/location_service.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
+import '../widgets/handover_code_dialog.dart';
 import '../widgets/store_contact_card.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/cannot_deliver_dialog.dart';
@@ -209,7 +210,20 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
     }
   }
 
-  Future<void> _markFulfilling(String orderId) async {
+  Future<void> _markFulfilling(
+    String orderId, {
+    Map<String, dynamic>? order,
+  }) async {
+    // A store order starts with the store's hand-over code.
+    if (order != null && order['storeOrderId'] != null) {
+      final code = await showHandoverCodeDialog(context, order: order);
+      if (code == null || !mounted) return;
+      await runBusyAction(
+        'trip:$orderId',
+        () => _sendFulfilling(orderId, code: code),
+      );
+      return;
+    }
     final confirmed = await showAppConfirmDialog(
       context,
       title: AppLocalization.get(context, 'start_delivery_confirm_title'),
@@ -220,9 +234,9 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
     await runBusyAction('trip:$orderId', () => _sendFulfilling(orderId));
   }
 
-  Future<void> _sendFulfilling(String orderId) async {
+  Future<void> _sendFulfilling(String orderId, {String? code}) async {
     try {
-      await _service.markFulfilling(widget.token, orderId);
+      await _service.markFulfilling(widget.token, orderId, code: code);
       _loadOrders();
       if (mounted) {
         context.read<ProviderBloc>().add(
@@ -557,6 +571,7 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                             ? null
                                             : () => _markFulfilling(
                                                 o['_id']?.toString() ?? '',
+                                                order: o,
                                               ),
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor: appToneStyle(

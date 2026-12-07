@@ -47,6 +47,7 @@ class _FakeOrders extends StoreOrderService {
         o.status == StoreOrderStatus.pending ||
             o.status == StoreOrderStatus.priced,
       StoreOrderTab.preparing => o.status == StoreOrderStatus.preparing,
+      StoreOrderTab.withDriver => false,
       StoreOrderTab.past => !o.isActive,
     };
     return StoreOrderList(
@@ -132,7 +133,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('باقي لك للموافقة على السعر 24:'), findsOneWidget);
+    expect(
+      find.textContaining('باقي لك للموافقة على السعر 24:'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('time up: it says so until the order ends', (tester) async {
@@ -154,7 +158,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('انتهت المهلة، يتم إلغاء الطلب'), findsOneWidget);
+    expect(
+      find.textContaining('انتهت المهلة، يتم إلغاء الطلب'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('an expired order says who did not answer, with no countdown', (
@@ -181,41 +188,49 @@ void main() {
     expect(find.byKey(const Key('storeOrderAgree')), findsNothing);
   });
 
-  testWidgets('the store sees its time on new orders and the expired ones in the past', (
-    tester,
-  ) async {
-    _tallView(tester);
-    await tester.pumpWidget(
-      _app(
-        StoreOrdersScreen(
-          token: 't',
-          service: _FakeOrders([
-            _order(
-              'n',
-              StoreOrderStatus.pending,
-              answerBy: DateTime.now().add(const Duration(minutes: 9)),
-            ),
-            _order(
-              'p',
-              StoreOrderStatus.priced,
-              answerBy: DateTime.now().add(const Duration(minutes: 20)),
-            ),
-            _order('e', StoreOrderStatus.expired, expiredWaitingFor: 'customer'),
-          ]),
-          chatService: _NoChat(),
+  testWidgets(
+    'the store sees its time on new orders and the expired ones in the past',
+    (tester) async {
+      _tallView(tester);
+      await tester.pumpWidget(
+        _app(
+          StoreOrdersScreen(
+            token: 't',
+            service: _FakeOrders([
+              _order(
+                'n',
+                StoreOrderStatus.pending,
+                answerBy: DateTime.now().add(const Duration(minutes: 9)),
+              ),
+              _order(
+                'p',
+                StoreOrderStatus.priced,
+                answerBy: DateTime.now().add(const Duration(minutes: 20)),
+              ),
+              _order(
+                'e',
+                StoreOrderStatus.expired,
+                expiredWaitingFor: 'customer',
+              ),
+            ]),
+            chatService: _NoChat(),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.textContaining('باقي لك للرد على الطلب 8:'), findsOneWidget);
-    expect(find.textContaining('باقي لموافقة الزبون 19:'), findsOneWidget);
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('باقي لك للرد على الطلب 8:'), findsOneWidget);
+      expect(find.textContaining('باقي لموافقة الزبون 19:'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('storeOrdersTab-past')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('storeOrder-e')), findsOneWidget);
-    expect(find.textContaining('لم يوافق الزبون خلال 30 دقيقة'), findsOneWidget);
-    expect(find.byKey(const Key('storeOrderCountdown-e')), findsNothing);
-  });
+      await tester.tap(find.byKey(const Key('storeOrdersTab-past')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeOrder-e')), findsOneWidget);
+      expect(
+        find.textContaining('لم يوافق الزبون خلال 30 دقيقة'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('storeOrderCountdown-e')), findsNothing);
+    },
+  );
 
   test('the timeout notifications open the right page', () {
     expect(

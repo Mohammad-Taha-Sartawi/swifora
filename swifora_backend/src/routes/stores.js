@@ -35,6 +35,8 @@ const { sendInternalServerError } = require('../security/errorResponse');
 const { escapeRegex } = require('../services/accountSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
+const storeBilling = require('../services/storeBilling');
+const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -248,6 +250,12 @@ router.get('/list', auth, requireRole('customer'), async (req, res) => {
 router.put('/me/open', auth, requireRole('store'), async (req, res) => {
   try {
     if (typeof req.body?.open !== 'boolean') return res.status(400).json({ error: 'قيمة غير صحيحة', code: 'INVALID_VALUE' });
+    if (req.body.open === true && await Store.exists({ userId: req.userId, 'billing.frozenAt': { $ne: null } })) {
+      return res.status(403).json({
+        error: 'متجرك مغلق مؤقتاً لعدم دفع مستحقات المنصة. ادفعها وأدخل رمز تأكيد الدفع، فيُفتح من جديد.',
+        code: 'STORE_BILLING_FROZEN',
+      });
+    }
     const store = await Store.findOneAndUpdate(
       { userId: req.userId },
       { $set: { open: req.body.open } },
@@ -281,8 +289,67 @@ router.get('/me', auth, requireRole('store'), async (req, res) => {
         ownerName: owner?.fullName || '',
         open: store.open === true,
         rating: ratingSummary(store),
+        // What it owes the platform (the home's row; the details are in
+        // /me/billing).
+        billing: {
+          ...storeBilling.billingState(store),
+          owed: await storeBilling.balanceOf(store._id),
+        },
       },
     });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// The signed-in store's account with the platform: its plan, what it
+// owes, the cycle and the deadlines, its latest lines and invoices.
+router.get('/me/billing', auth, requireRole('store'), async (req, res) => {
+  try {
+    const store = await Store.findOne({ userId: req.userId }).lean();
+    if (!store) return res.status(404).json({ error: 'Store not found', code: 'STORE_NOT_FOUND' });
+    return res.json({ billing: await storeBilling.billingSummary(store) });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// The store types the payment code the team gave it.
+router.post('/me/billing/confirm-code', auth, requireRole('store'), paymentCodeIpLimiter, async (req, res) => {
+  try {
+    const result = await storeBilling.confirmStorePaymentCode({
+      io: req.app.get('io'),
+      storeUserId: req.userId,
+      code: req.body?.code,
+    });
+    const store = await Store.findOne({ userId: req.userId }).lean();
+    return res.json({
+      success: true,
+      amount: result.amount,
+      remaining: result.remaining,
+      partial: result.partial,
+      unfrozen: result.unfrozen,
+      invoice: { id: String(result.invoice._id), code: result.invoice.code },
+      billing: await storeBilling.billingSummary(store),
+    });
+  } catch (err) {
+    if (err instanceof storeBilling.StoreBillingError) {
+      return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
+    }
+    return sendInternalServerError(res, err);
+  }
+});
+
+// One of the store's invoices.
+router.get('/me/billing/invoices/:invoiceId', auth, requireRole('store'), async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.invoiceId)) return res.status(404).json({ error: 'الفاتورة غير موجودة', code: 'INVOICE_NOT_FOUND' });
+    const store = await Store.findOne({ userId: req.userId }).select('_id').lean();
+    const invoice = store
+      ? await require('../models/StoreInvoice').findOne({ _id: req.params.invoiceId, storeId: store._id }).lean()
+      : null;
+    if (!invoice) return res.status(404).json({ error: 'الفاتورة غير موجودة', code: 'INVOICE_NOT_FOUND' });
+    return res.json({ invoice: storeBilling.invoiceView(invoice) });
   } catch (err) {
     return sendInternalServerError(res, err);
   }

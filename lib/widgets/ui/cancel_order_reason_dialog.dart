@@ -15,10 +15,12 @@ const List<String> customerCancelReasons = [
 /// Returns the chosen reason code, or `null` when the customer keeps the
 /// order. The confirm button stays disabled until a reason is picked.
 /// [driverAssigned] is for an accepted order: the message then says the
-/// driver will be told.
+/// driver will be told. [fromStore] is for an order a store prepared: the
+/// store is told the reason, and it stays on the customer's account.
 Future<String?> showCancelOrderReasonDialog(
   BuildContext context, {
   bool driverAssigned = false,
+  bool fromStore = false,
 }) {
   return showDialog<String>(
     context: context,
@@ -43,6 +45,17 @@ Future<String?> showCancelOrderReasonDialog(
                           : 'cancel_order_confirm',
                     ),
                   ),
+                  if (fromStore) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      AppLocalization.get(dialogContext, 'cancel_order_store'),
+                      key: const Key('cancelOrderStoreNote'),
+                      style: TextStyle(
+                        color: scheme.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   Text(
                     AppLocalization.get(dialogContext, 'cancel_reason_title'),

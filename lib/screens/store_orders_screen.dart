@@ -150,16 +150,33 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     );
   }
 
+  Future<void> _returned(StoreOrderItem order) async {
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: AppLocalization.get(context, 'store_goods_returned_title'),
+      message: AppLocalization.get(context, 'store_goods_returned_body'),
+      confirmLabel: AppLocalization.get(context, 'store_goods_returned_button'),
+    );
+    if (!confirmed || !mounted) return;
+    await _run(
+      order,
+      () => _service.returned(widget.token, order.id),
+      done: AppLocalization.get(context, 'store_goods_returned_done'),
+    );
+  }
+
   String _tabLabel(BuildContext context, StoreOrderTab tab) {
     final newCount = _lists[StoreOrderTab.newOrders];
     final label = AppLocalization.get(context, switch (tab) {
       StoreOrderTab.newOrders => 'store_orders_tab_new',
       StoreOrderTab.preparing => 'store_orders_tab_preparing',
+      StoreOrderTab.withDriver => 'store_orders_tab_with_driver',
       StoreOrderTab.past => 'store_orders_tab_past',
     });
     final count = switch (tab) {
       StoreOrderTab.newOrders => newCount?.pending ?? 0,
       StoreOrderTab.preparing => newCount?.preparing ?? 0,
+      StoreOrderTab.withDriver => newCount?.withDriver ?? 0,
       StoreOrderTab.past => 0,
     };
     return count > 0 ? '$label ($count)' : label;
@@ -172,6 +189,8 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
         title: Text(AppLocalization.get(context, 'store_orders_title')),
         bottom: TabBar(
           controller: _tabs,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           tabs: [
             for (final tab in StoreOrderTab.values)
               Tab(
@@ -212,6 +231,8 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                   title: AppLocalization.get(context, switch (tab) {
                     StoreOrderTab.newOrders => 'store_orders_empty_new',
                     StoreOrderTab.preparing => 'store_orders_empty_preparing',
+                    StoreOrderTab.withDriver =>
+                      'store_orders_empty_with_driver',
                     StoreOrderTab.past => 'store_orders_empty_past',
                   }),
                   icon: Icons.receipt_long_outlined,
@@ -247,10 +268,10 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
             icon: Icons.hourglass_top_outlined,
             tone: AppTone.warning,
           ),
-          StoreOrderStatus.ready => (
-            label: t('store_order_past_ready'),
-            icon: Icons.check_circle_outline,
-            tone: AppTone.success,
+          StoreOrderStatus.ready => storeDeliveryStep(
+            context,
+            order.deliveryStage,
+            noDriverAlert: order.noDriverAlert,
           ),
           StoreOrderStatus.refused => (
             label: t('store_order_past_refused'),
@@ -332,6 +353,21 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 ),
               ),
             ],
+            if (order.deliveryStage == StoreDeliveryStage.cancelled &&
+                order.deliveryCancelReason.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                '${t('store_order_reason')}: '
+                '${t('cancel_reason_${order.deliveryCancelReason}')}',
+              ),
+            ],
+            if (order.handoverCode.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              StoreHandoverCodeBox(
+                key: Key('storeOrderHandoverCode-${order.id}'),
+                code: order.handoverCode,
+              ),
+            ],
             if (order.driverName.isNotEmpty ||
                 order.driverPhone.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.md),
@@ -395,6 +431,18 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 ],
               ),
             ],
+            if (order.deliveryStage == StoreDeliveryStage.returning) ...[
+              const SizedBox(height: AppSpacing.md),
+              SizedBox(
+                height: 48,
+                child: ElevatedButton.icon(
+                  key: Key('storeOrderReturned-${order.id}'),
+                  onPressed: busy ? null : () => _returned(order),
+                  icon: const Icon(Icons.assignment_return_outlined),
+                  label: Text(t('store_goods_returned_button')),
+                ),
+              ),
+            ],
             if (order.status == StoreOrderStatus.preparing) ...[
               const SizedBox(height: AppSpacing.md),
               SizedBox(
@@ -409,6 +457,120 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The badge of a ready order: where its delivery stands.
+({String label, IconData icon, AppTone tone}) storeDeliveryStep(
+  BuildContext context,
+  StoreDeliveryStage? stage, {
+  bool noDriverAlert = false,
+}) {
+  String t(String key) => AppLocalization.get(context, key);
+  return switch (stage) {
+    StoreDeliveryStage.waitingDriver => (
+      label: t(
+        noDriverAlert
+            ? 'store_delivery_waiting_wider'
+            : 'store_delivery_waiting_driver',
+      ),
+      icon: Icons.hourglass_top_outlined,
+      tone: AppTone.warning,
+    ),
+    StoreDeliveryStage.driverOnWay => (
+      label: t('store_delivery_driver_on_way'),
+      icon: Icons.delivery_dining_outlined,
+      tone: AppTone.info,
+    ),
+    StoreDeliveryStage.pickedUp => (
+      label: t('store_delivery_picked_up'),
+      icon: Icons.local_shipping_outlined,
+      tone: AppTone.accent,
+    ),
+    StoreDeliveryStage.delivered => (
+      label: t('store_delivery_delivered'),
+      icon: Icons.check_circle_outline,
+      tone: AppTone.success,
+    ),
+    StoreDeliveryStage.returning => (
+      label: t('store_delivery_returning'),
+      icon: Icons.u_turn_left,
+      tone: AppTone.warning,
+    ),
+    StoreDeliveryStage.returned => (
+      label: t('store_delivery_returned'),
+      icon: Icons.assignment_return_outlined,
+      tone: AppTone.neutral,
+    ),
+    StoreDeliveryStage.cancelled => (
+      label: t('store_delivery_cancelled'),
+      icon: Icons.cancel_outlined,
+      tone: AppTone.danger,
+    ),
+    null => (
+      label: t('store_order_past_ready'),
+      icon: Icons.check_circle_outline,
+      tone: AppTone.success,
+    ),
+  };
+}
+
+/// The 4-digit hand-over code on the store's card: the driver types it
+/// when picking the goods up, which starts the delivery.
+class StoreHandoverCodeBox extends StatelessWidget {
+  final String code;
+
+  const StoreHandoverCodeBox({super.key, required this.code});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = appToneStyle(context, AppTone.info);
+    String t(String key) => AppLocalization.get(context, key);
+    return Container(
+      padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: style.background,
+        border: Border.all(color: style.border),
+        borderRadius: BorderRadiusDirectional.circular(AppRadius.sm),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.key_outlined, color: style.foreground),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  t('store_handover_code'),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: style.foreground,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  t('store_handover_code_note'),
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Text(
+              code,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+                letterSpacing: 6,
+                color: style.foreground,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

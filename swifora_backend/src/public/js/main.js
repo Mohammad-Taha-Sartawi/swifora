@@ -407,6 +407,7 @@ const pages = {
   'store-requests': document.getElementById('page-store-requests'),
   'store-sections': document.getElementById('page-store-sections'),
   'store-orders': document.getElementById('page-store-orders'),
+  'store-billing': document.getElementById('page-store-billing'),
   areas: document.getElementById('page-areas'),
   settings: document.getElementById('page-settings'),
   // The owner's pages (not on the page for other accounts).
@@ -450,7 +451,8 @@ function isMoneyPermission(permission) {
     || permission.startsWith('commissions.')
     || permission.startsWith('statements.')
     || permission === 'invoices.view'
-    || permission === 'paymentCodes.generate';
+    || permission === 'paymentCodes.generate'
+    || permission.startsWith('storeBilling.');
 }
 
 /** Tells the server (the staff activity log) what this account did. */
@@ -506,6 +508,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'store-requests': ['stores.view'],
   'store-sections': ['stores.view'],
   'store-orders': ['stores.view'],
+  'store-billing': ['storeBilling.view'],
   areas: ['areas.view'],
   staff: ['owner'],
   'staff-activity': ['owner'],
@@ -571,6 +574,12 @@ const ACTION_PERMISSIONS = Object.freeze({
   viewStoreOrders: 'stores.view',
   showAllStoreOrders: 'stores.view',
   viewStoreOrderChat: 'stores.view',
+  openStoreBilling: 'storeBilling.view',
+  saveStoreBillingPlan: 'storeBilling.plan',
+  recordStoreBillingPayment: 'storeBilling.pay',
+  addStoreBillingAdjustment: 'storeBilling.pay',
+  makeStoreBillingCode: 'storeBilling.code',
+  viewStoreInvoice: 'storeBilling.view',
   openEditStore: 'stores.edit',
   freezeStore: 'stores.status',
   activateStore: 'stores.status',
@@ -1389,6 +1398,7 @@ function loadPageData(page) {
       if (page === 'store-requests') loadStoreRequests();
       if (page === 'store-sections') loadStoreSections();
       if (page === 'store-orders') loadStoreOrders();
+      if (page === 'store-billing') loadStoreBilling();
       if (page === 'add-driver') {
         document.getElementById('formSuccessMsg').classList.remove('show');
         document.getElementById('formErrorMsg').classList.remove('show');
@@ -1690,6 +1700,12 @@ const adminActionHandlers = Object.freeze({
   viewStoreOrders,
   showAllStoreOrders,
   viewStoreOrderChat,
+  openStoreBilling,
+  saveStoreBillingPlan,
+  recordStoreBillingPayment,
+  addStoreBillingAdjustment,
+  makeStoreBillingCode,
+  viewStoreInvoice,
   openEditStore,
   closeStoreEdit,
   freezeStore,
@@ -4474,6 +4490,9 @@ function feedbackDoneCheckbox(item) {
   return `<input type="checkbox" class="feedback-done-check" title="تم تنفيذ الاقتراح" aria-label="تم تنفيذ الاقتراح"${item.implemented ? ' checked' : ''} data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="toggleFeedbackImplemented" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(item.id)}" data-admin-arg-2="${item.implemented ? 'true' : 'false'}">`;
 }
 
+// Who sent a suggestion.
+const FEEDBACK_ROLE_LABELS = Object.freeze({ customer: 'زبون', provider: 'سائق', store: 'متجر' });
+
 async function loadFeedback(page) {
   const container = document.getElementById('feedbackContent');
   if (!container) return;
@@ -4499,7 +4518,7 @@ async function loadFeedback(page) {
       return;
     }
     const rows = items.map((item) => {
-      const role = item.role === 'provider' ? 'سائق' : 'زبون';
+      const role = FEEDBACK_ROLE_LABELS[item.role] || 'زبون';
       const preview = String(item.message || '');
       const short = preview.length > 90 ? `${preview.slice(0, 90)}…` : preview;
       const classes = ['feedback-row'];
@@ -4515,7 +4534,7 @@ async function loadFeedback(page) {
 }
 
 function renderFeedbackDetail(item) {
-  const role = item.role === 'provider' ? 'سائق' : 'زبون';
+  const role = FEEDBACK_ROLE_LABELS[item.role] || 'زبون';
   document.getElementById('feedbackDetailTitle').textContent =
     `${FEEDBACK_CATEGORY_LABELS[item.category] || item.category || ''} من ${item.fullName || ''}`;
   document.getElementById('feedbackDetailContent').innerHTML = `
@@ -6209,7 +6228,7 @@ async function openOrderDetails(orderId) {
       ${order.completedBy === 'admin' ? `<div class="row"><span class="label">سبب الإكمال</span><span class="value">${escapeHtml(order.completeReason || 'غير مسجل')}</span></div>` : ''}` : ''}
       ${order.cancelledAt ? `
       <div class="row"><span class="label">تاريخ الإلغاء</span><span class="value">${escapeHtml(adminOrderDate(order.cancelledAt))}</span></div>
-      <div class="row"><span class="label">ألغاه</span><span class="value">${escapeHtml(order.cancelledBy === 'customer' ? 'الزبون' : (order.cancelledByAdminId?.fullName || 'الإدارة'))}</span></div>
+      <div class="row"><span class="label">ألغاه</span><span class="value">${escapeHtml(order.cancelledBy === 'customer' ? 'الزبون' : (order.cancelledBy === 'store' ? 'المتجر (أعاد السائق البضاعة)' : (order.cancelledByAdminId?.fullName || 'الإدارة')))}</span></div>
       <div class="row"><span class="label">سبب الإلغاء</span><span class="value">${escapeHtml(order.cancelReason || 'غير مسجل')}</span></div>` : ''}
     `;
 
@@ -7926,6 +7945,7 @@ function renderStoreFile(store) {
       <div class="acct-quick">
         ${accountActionButton('openEditStore', [id], 'تعديل البيانات', 'pen-to-square', 'edit')}
         ${accountActionButton('viewStoreOrders', [id, store.name], 'طلبات المتجر', 'basket-shopping')}
+        ${accountActionButton('openStoreBilling', [id], 'حسابه مع المنصة', 'file-invoice-dollar')}
         ${accountActivityButton(store.id, `المتجر ${store.name || ''} (${store.publicId || ''})`)}
       </div>
       <div class="acct-kpis">
@@ -8170,6 +8190,17 @@ const DELIVERY_ORDER_STATUS_LABELS = Object.freeze({
   expired: 'انتهت مدة العروض',
 });
 
+// Where the delivery of a ready store order stands (services/storeHandover.js).
+const STORE_DELIVERY_STAGE_LABELS = Object.freeze({
+  waiting_driver: 'بانتظار سائق',
+  driver_on_way: 'السائق في الطريق للمتجر',
+  picked_up: 'استلم السائق البضاعة (برمز التسليم)',
+  delivered: 'وصلت للزبون',
+  returning: 'السائق يعيد البضاعة للمتجر',
+  returned: 'أعاد السائق البضاعة وأكد المتجر استلامها',
+  cancelled: 'أُلغي التوصيل',
+});
+
 function storeOrderStatusBadge(status) {
   const cls = status === 'ready'
     ? 'paid-badge'
@@ -8218,6 +8249,9 @@ async function loadStoreOrders(page) {
     const rows = orders.map((order) => {
       const delivery = order.orderId
         ? `<br><small>التوصيل: ${escapeHtml(DELIVERY_ORDER_STATUS_LABELS[order.orderStatus] || order.orderStatus || '—')}</small>`
+          + (order.deliveryStage ? `<br><small>التسليم: ${escapeHtml(STORE_DELIVERY_STAGE_LABELS[order.deliveryStage] || order.deliveryStage)}</small>` : '')
+          + (order.deliveryCancelReason ? `<br><small>ألغاه الزبون بعد التجهيز: ${escapeHtml(order.deliveryCancelReason)}</small>` : '')
+          + (order.noDriverAlertAt ? '<br><small>لم يتقدم سائق خلال 10 دقائق: أُرسل للمحافظة كلها</small>' : '')
         : '';
       const refused = order.status === 'refused' && order.refuseReason
         ? `<br><small>السبب: ${escapeHtml(order.refuseReason)}</small>`
@@ -8245,6 +8279,324 @@ async function loadStoreOrders(page) {
 }
 
 document.getElementById('storeOrderStatusFilter')?.addEventListener('change', () => loadStoreOrders(1));
+
+// ---- What stores pay the platform (services/storeBilling.js) ----
+const STORE_BILLING_STAGE_LABELS = Object.freeze({
+  off: 'التحصيل متوقف',
+  cycle: 'دورة جارية',
+  grace: 'مهلة الدفع',
+  frozen: 'مجمّد لعدم الدفع',
+});
+const STORE_BILLING_KIND_LABELS = Object.freeze({
+  commission: 'عمولة طلب',
+  subscription: 'اشتراك الدورة',
+  adjustment: 'تعديل من الإدارة',
+  payment: 'دفعة',
+});
+const STORE_BILLING_METHOD_LABELS = Object.freeze({
+  manual_admin: 'سجّلتها الإدارة',
+  store_code: 'برمز تأكيد في التطبيق',
+  store_code_partial: 'دفعة جزئية برمز تأكيد',
+});
+let storeBillingOpenId = '';
+
+function storeMoney(value) {
+  return `${escapeHtml(Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }))} ₪`;
+}
+
+function storePlanText(billing) {
+  if (billing.plan === 'subscription') return `اشتراك ${storeMoney(billing.subscriptionAmount)} كل ${escapeHtml(billing.cycleDays)} يوماً`;
+  if (billing.plan === 'commission') {
+    return billing.commissionType === 'fixed'
+      ? `عمولة ${storeMoney(billing.commissionValue)} لكل طلب`
+      : `عمولة ${escapeHtml(billing.commissionValue)}% من ثمن البضاعة`;
+  }
+  return 'بلا رسوم';
+}
+
+function storeBillingStageBadge(billing) {
+  const cls = billing.stage === 'frozen' ? 'unpaid-badge' : (billing.stage === 'grace' ? 'reset-badge' : 'paid-badge');
+  return `<span class="${cls}">${escapeHtml(STORE_BILLING_STAGE_LABELS[billing.stage] || billing.stage)}</span>`;
+}
+
+function storeBillingDeadline(billing) {
+  if (billing.stage === 'grace' && billing.graceEndsAt) return `آخر موعد للدفع: ${escapeHtml(formatDisplayDate(billing.graceEndsAt))}`;
+  if (billing.stage === 'frozen' && billing.frozenAt) return `مجمّد منذ ${escapeHtml(formatDisplayDate(billing.frozenAt))}`;
+  if (billing.stage === 'cycle' && billing.cycleEndsAt) return `تنتهي الدورة ${escapeHtml(formatDisplayDate(billing.cycleEndsAt))}`;
+  return '';
+}
+
+async function loadStoreBilling() {
+  const container = document.getElementById('storeBillingList');
+  if (!container) return;
+  try {
+    const res = await adminFetch('/admin/stores/billing');
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      container.innerHTML = `<p class="store-billing-empty">${escapeHtml(data.message || 'تعذر تحميل حسابات المتاجر')}</p>`;
+      return;
+    }
+    const stores = Array.isArray(data.stores) ? data.stores : [];
+    const totals = document.getElementById('storeBillingTotals');
+    if (totals) {
+      const frozen = stores.filter((row) => row.stage === 'frozen').length;
+      const grace = stores.filter((row) => row.stage === 'grace').length;
+      totals.innerHTML = `مجموع ما على المتاجر: <strong>${storeMoney(data.totalOwed)}</strong> · في مهلة الدفع: ${escapeHtml(grace)} · مجمّدة: ${escapeHtml(frozen)}`;
+    }
+    if (stores.length === 0) {
+      container.innerHTML = '<p class="store-billing-empty">لا توجد متاجر بعد.</p>';
+      return;
+    }
+    const rows = stores.map((row) => {
+      const deadline = storeBillingDeadline(row);
+      return `<tr>
+        <td><strong>${escapeHtml(row.name)}</strong>${row.publicId ? `<br><small dir="ltr">ID ${escapeHtml(row.publicId)}</small>` : ''}</td>
+        <td>${storePlanText(row)}</td>
+        <td>${storeBillingStageBadge(row)}${deadline ? `<br><small>${deadline}</small>` : ''}</td>
+        <td><strong>${storeMoney(row.owed)}</strong></td>
+        <td>${accountActionButton('openStoreBilling', [row.id], 'فتح الحساب', 'file-invoice-dollar')}</td>
+      </tr>`;
+    }).join('');
+    container.innerHTML = `<table class="commissions-table">
+        <thead><tr><th>المتجر</th><th>الاشتراك</th><th>التحصيل</th><th>عليه الآن</th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+    if (storeBillingOpenId) loadStoreBillingDetail(storeBillingOpenId);
+  } catch (_) {
+    container.innerHTML = '<p class="store-billing-empty">حدث خطأ أثناء تحميل حسابات المتاجر</p>';
+  }
+}
+
+/** Opens one store's account (from the list or from the store's file). */
+function openStoreBilling(id) {
+  storeBillingOpenId = String(id || '');
+  if (!pages['store-billing']?.classList.contains('active-page')) {
+    // Opening the page loads the list, then this store.
+    navigateTo('store-billing');
+    return;
+  }
+  loadStoreBillingDetail(storeBillingOpenId);
+}
+
+async function loadStoreBillingDetail(id) {
+  const box = document.getElementById('storeBillingDetail');
+  if (!box || !id) return;
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}/billing`);
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      box.innerHTML = `<div class="not-found">${escapeHtml(data.message || 'تعذر فتح حساب المتجر')}</div>`;
+      box.classList.add('show');
+      return;
+    }
+    renderStoreBillingDetail(id, data.name, data.billing);
+  } catch (_) {
+    box.innerHTML = '<div class="not-found">حدث خطأ في فتح حساب المتجر</div>';
+    box.classList.add('show');
+  }
+}
+
+function storeBillingEntryRow(entry) {
+  let what = escapeHtml(STORE_BILLING_KIND_LABELS[entry.kind] || entry.kind);
+  if (entry.kind === 'commission') {
+    const rate = entry.rateType === 'fixed'
+      ? `${storeMoney(entry.rateValue)} للطلب`
+      : `${escapeHtml(entry.rateValue)}% من ${storeMoney(entry.goodsPrice)}`;
+    what = `${what} #${escapeHtml(String(entry.storeOrderId || '').slice(-8))} <small>(${rate})</small>`;
+  } else if (entry.kind === 'adjustment') {
+    what = `${what}: ${escapeHtml(entry.note)}`;
+  } else if (entry.kind === 'payment') {
+    what = `${what} <small>(${escapeHtml(STORE_BILLING_METHOD_LABELS[entry.method] || entry.method || '')})</small>`;
+  }
+  const state = entry.voided
+    ? `<small>ملغاة: ${escapeHtml(entry.voidReason || 'أُلغي التوصيل')}</small>`
+    : (entry.invoiced ? '<small>مفوترة</small>' : '');
+  return `<tr><td>${what}</td><td dir="ltr">${storeMoney(entry.amount)}</td>${timeCell(entry.at)}<td>${state}</td></tr>`;
+}
+
+function storeBillingOption(value, label, current) {
+  return `<option value="${value}"${current === value ? ' selected' : ''}>${label}</option>`;
+}
+
+function renderStoreBillingDetail(id, name, billing) {
+  const box = document.getElementById('storeBillingDetail');
+  const entries = Array.isArray(billing.entries) ? billing.entries : [];
+  const invoices = Array.isArray(billing.invoices) ? billing.invoices : [];
+  const due = ['grace', 'frozen'].includes(billing.stage);
+  const deadline = storeBillingDeadline(billing);
+  const canPlan = adminCan('storeBilling.plan');
+  const canPay = adminCan('storeBilling.pay');
+  const canCode = adminCan('storeBilling.code');
+  const invoiceRows = invoices.map((invoice) => `<tr>
+      <td dir="ltr">${escapeHtml(invoice.code)}${invoice.partial ? ' <small>(جزئية)</small>' : ''}</td>
+      <td>${storeMoney(invoice.totalDue)}</td><td>${storeMoney(invoice.paidAmount)}</td><td>${storeMoney(invoice.remaining)}</td>
+      ${timeCell(invoice.issuedAt)}
+      <td>${accountActionButton('viewStoreInvoice', [id, invoice.id], 'عرض', 'eye')}</td>
+    </tr>`).join('');
+  box.innerHTML = `
+    <article class="acct-card" data-account="store-billing">
+      <h2 class="store-billing-title"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i> حساب ${escapeHtml(name || 'المتجر')} مع المنصة</h2>
+      <div class="acct-kpis">
+        ${accountKpi('عليه الآن', storeMoney(billing.owed), billing.owed > 0 ? 'warn' : '')}
+        ${accountKpi('الاشتراك', storePlanText(billing))}
+        ${accountKpi('التحصيل', `${storeBillingStageBadge(billing)}${deadline ? `<br><small>${deadline}</small>` : ''}`)}
+      </div>
+      <div class="store-billing-grid">
+        ${canPlan ? `<section class="store-billing-box">
+          <h3><i class="fas fa-sliders" aria-hidden="true"></i> الاشتراك والتحصيل</h3>
+          <label>النوع <select id="storeBillingPlan">
+            ${storeBillingOption('none', 'بلا رسوم', billing.plan)}
+            ${storeBillingOption('subscription', 'اشتراك ثابت كل دورة', billing.plan)}
+            ${storeBillingOption('commission', 'عمولة على كل طلب', billing.plan)}
+          </select></label>
+          <label>مبلغ الاشتراك (₪) <input id="storeBillingSubscription" type="number" min="0" step="0.01" value="${escapeHtml(billing.subscriptionAmount ?? '')}"></label>
+          <label>نوع العمولة <select id="storeBillingCommissionType">
+            ${storeBillingOption('percent', 'نسبة % من ثمن البضاعة', billing.commissionType || 'percent')}
+            ${storeBillingOption('fixed', 'مبلغ ثابت لكل طلب', billing.commissionType)}
+          </select></label>
+          <label>قيمة العمولة <input id="storeBillingCommissionValue" type="number" min="0" step="0.01" value="${escapeHtml(billing.commissionValue ?? '')}"></label>
+          <label>مدة الدورة (يوم) <input id="storeBillingCycleDays" type="number" min="1" max="365" step="1" value="${escapeHtml(billing.cycleDays || 30)}"></label>
+          <label class="store-billing-check"><input id="storeBillingEnabled" type="checkbox"${billing.enabled ? ' checked' : ''}> تشغيل التحصيل: تنبيه في نهاية الدورة، ثم مهلة ${escapeHtml(billing.graceDays || 3)} أيام، ثم تجميد</label>
+          ${accountActionButton('saveStoreBillingPlan', [id], 'حفظ', 'save', 'edit')}
+        </section>` : ''}
+        ${canPay || canCode ? `<section class="store-billing-box">
+          <h3><i class="fas fa-money-bill-wave" aria-hidden="true"></i> الدفع</h3>
+          <label>المبلغ <select id="storeBillingPayKind">
+            <option value="full">كل المستحق (${storeMoney(billing.owed)})</option>
+            <option value="partial">دفعة جزئية</option>
+          </select></label>
+          <label>مبلغ الدفعة الجزئية (₪) <input id="storeBillingPayAmount" type="number" min="0" step="0.01"></label>
+          <label>مهلة دفع الباقي (يوم)${due ? '' : ' <small>تلزم عند المهلة أو التجميد فقط</small>'} <input id="storeBillingGraceDays" type="number" min="1" max="30" step="1" value="${due ? 3 : ''}"></label>
+          <div class="acct-quick">
+            ${canPay ? accountActionButton('recordStoreBillingPayment', [id], 'تسجيل دفعة استلمناها', 'check', 'activate') : ''}
+            ${canCode ? accountActionButton('makeStoreBillingCode', [id], 'توليد رمز تأكيد للتطبيق', 'key') : ''}
+          </div>
+          <div id="storeBillingCodeResult" role="status"></div>
+        </section>` : ''}
+        ${canPay ? `<section class="store-billing-box">
+          <h3><i class="fas fa-pen" aria-hidden="true"></i> تعديل ما على المتجر</h3>
+          <label>المبلغ (₪) <small>موجب يزيد ما عليه، سالب ينقصه</small> <input id="storeBillingAdjustAmount" type="number" step="0.01"></label>
+          <label>السبب <input id="storeBillingAdjustNote" type="text" maxlength="300" dir="auto"></label>
+          ${accountActionButton('addStoreBillingAdjustment', [id], 'إضافة التعديل', 'plus')}
+        </section>` : ''}
+      </div>
+      <h3><i class="fas fa-file-invoice" aria-hidden="true"></i> الفواتير</h3>
+      ${invoices.length === 0 ? '<p>لا توجد فواتير بعد: تصدر فاتورة مع كل دفعة.</p>' : `<table class="commissions-table">
+        <thead><tr><th>الفاتورة</th><th>المستحق</th><th>المدفوع</th><th>الباقي</th><th>التاريخ</th><th></th></tr></thead>
+        <tbody>${invoiceRows}</tbody></table>`}
+      <h3><i class="fas fa-list" aria-hidden="true"></i> الحركات</h3>
+      ${entries.length === 0 ? '<p>لا توجد حركات بعد.</p>' : `<table class="commissions-table">
+        <thead><tr><th>الحركة</th><th>المبلغ</th><th>الوقت</th><th></th></tr></thead>
+        <tbody>${entries.map(storeBillingEntryRow).join('')}</tbody></table>`}
+    </article>`;
+  box.classList.add('show');
+}
+
+function storeBillingValue(id) {
+  const element = document.getElementById(id);
+  return element ? String(element.value || '').trim() : '';
+}
+
+async function storeBillingRequest(id, path, body, success) {
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}/billing${path}`, {
+      method: path === '' ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      adminAlert(data.message || data.error || 'تعذر حفظ التغيير.');
+      return null;
+    }
+    if (success) adminAlert(success(data));
+    loadStoreBilling();
+    return data;
+  } catch (_) {
+    adminAlert('حدث خطأ في الاتصال. حاول مرة أخرى.');
+    return null;
+  }
+}
+
+function saveStoreBillingPlan(id) {
+  storeBillingRequest(id, '', {
+    plan: storeBillingValue('storeBillingPlan'),
+    subscriptionAmount: storeBillingValue('storeBillingSubscription'),
+    commissionType: storeBillingValue('storeBillingCommissionType'),
+    commissionValue: storeBillingValue('storeBillingCommissionValue'),
+    cycleDays: storeBillingValue('storeBillingCycleDays'),
+    enabled: document.getElementById('storeBillingEnabled')?.checked === true,
+  }, () => 'حُفظ اشتراك المتجر.');
+}
+
+function storeBillingPayBody() {
+  const partial = storeBillingValue('storeBillingPayKind') === 'partial';
+  const graceDays = storeBillingValue('storeBillingGraceDays');
+  return {
+    kind: partial ? 'partial' : 'full',
+    amount: partial ? storeBillingValue('storeBillingPayAmount') : undefined,
+    graceDays: graceDays === '' ? undefined : Number(graceDays),
+  };
+}
+
+async function recordStoreBillingPayment(id) {
+  const body = storeBillingPayBody();
+  const what = body.kind === 'partial' ? `دفعة ${body.amount || '؟'} ₪` : 'كل المستحق';
+  if (!await adminConfirm(`تسجيل أن المتجر دفع ${what}؟ تصدر فاتورة بها ويُبلَّغ المتجر.`)) return;
+  storeBillingRequest(id, '/payments', body,
+    (data) => `سُجّلت الدفعة (${data.amount} ₪). الباقي ${data.remaining} ₪. الفاتورة ${data.invoice?.code || ''}.`);
+}
+
+async function makeStoreBillingCode(id) {
+  const data = await storeBillingRequest(id, '/code', storeBillingPayBody());
+  if (!data) return;
+  // The list reloads the store's account; the code is shown after it.
+  setTimeout(() => {
+    const box = document.getElementById('storeBillingCodeResult');
+    if (!box) return;
+    box.innerHTML = `<div class="store-billing-code"><strong dir="ltr">${escapeHtml(data.code)}</strong>
+      <p>أرسل الرمز للمتجر ليكتبه في «حسابي مع المنصة» في تطبيقه. يؤكد ${storeMoney(data.amount)}${data.graceDays ? ` ويعطيه ${escapeHtml(data.graceDays)} يوماً للباقي` : ''}. يعمل مرة واحدة لمدة 24 ساعة ولا يظهر مرة أخرى.</p></div>`;
+  }, 800);
+}
+
+function addStoreBillingAdjustment(id) {
+  storeBillingRequest(id, '/adjustments', {
+    amount: storeBillingValue('storeBillingAdjustAmount'),
+    note: storeBillingValue('storeBillingAdjustNote'),
+  }, () => 'أُضيف التعديل.');
+}
+
+async function viewStoreInvoice(id, invoiceId) {
+  const modal = document.getElementById('listModal');
+  const content = document.getElementById('listModalContent');
+  document.getElementById('listModalTitle').textContent = 'فاتورة متجر';
+  document.getElementById('listModalSub').textContent = 'ما سدّده المتجر للمنصة بهذه الدفعة';
+  content.innerHTML = '<p class="loading">جاري التحميل...</p>';
+  modal.classList.add('show');
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}/billing/invoices/${encodeURIComponent(invoiceId)}`);
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      content.innerHTML = `<p class="not-found">${escapeHtml(data.message || 'تعذر فتح الفاتورة.')}</p>`;
+      return;
+    }
+    const invoice = data.invoice;
+    const store = invoice.store || {};
+    const lines = (invoice.lines || []).map((line) => `<tr>
+        <td>${escapeHtml(line.description || STORE_BILLING_KIND_LABELS[line.kind] || line.kind)}</td>
+        <td>${storeMoney(line.amount)}</td>${timeCell(line.at)}
+      </tr>`).join('');
+    content.innerHTML = `<div class="store-invoice">
+      <p><strong dir="ltr">${escapeHtml(invoice.code)}</strong> · ${escapeHtml(formatDisplayDate(invoice.issuedAt))}</p>
+      <p>${escapeHtml(store.name || '')}${store.publicId ? ` · ID ${escapeHtml(store.publicId)}` : ''}${store.phone ? ` · <span dir="ltr">${escapeHtml(store.phone)}</span>` : ''}</p>
+      <p>طريقة الدفع: ${escapeHtml(STORE_BILLING_METHOD_LABELS[invoice.method] || invoice.method || '—')}</p>
+      ${lines ? `<table class="commissions-table"><thead><tr><th>البند</th><th>المبلغ</th><th>الوقت</th></tr></thead><tbody>${lines}</tbody></table>` : '<p>لا بنود جديدة: دفعة من مستحقات سابقة.</p>'}
+      <p>المستحق: <strong>${storeMoney(invoice.totalDue)}</strong> · المدفوع: <strong>${storeMoney(invoice.paidAmount)}</strong> · الباقي: <strong>${storeMoney(invoice.remaining)}</strong>${invoice.partial ? ' (دفعة جزئية)' : ''}</p>
+    </div>`;
+  } catch (_) {
+    content.innerHTML = '<p class="not-found">حدث خطأ في فتح الفاتورة.</p>';
+  }
+}
 
 // The chat between the customer and the store about one order (read only).
 async function viewStoreOrderChat(id) {
@@ -8497,6 +8849,7 @@ const LIVE_PAGE_LOADERS = {
   'store-requests': () => loadStoreRequests(),
   'store-sections': () => loadStoreSections(),
   'store-orders': () => loadStoreOrders(),
+  'store-billing': () => loadStoreBilling(),
   ads: () => {
     const tracking = document.getElementById('adTrackingPanel');
     if (tracking && !tracking.hidden) loadAdStats();
