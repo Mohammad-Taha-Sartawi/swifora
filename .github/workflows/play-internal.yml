@@ -15,6 +15,8 @@ name: Google Play internal testing
 #   ANDROID_KEY_PASSWORD         keyPassword
 #   ANDROID_KEY_ALIAS            keyAlias
 #   SWIFORA_DEFINES_JSON         the full content of swifora-defines.json
+#   GOOGLE_SERVER_CLIENT_ID      optional: the Google web client ID, used
+#                                when SWIFORA_DEFINES_JSON has none
 #   PLAY_SERVICE_ACCOUNT_JSON    JSON key of the Play Console service account
 #
 # The version code is the build number in pubspec.yaml (version: x.y.z+N)
@@ -86,6 +88,7 @@ jobs:
       - name: Write and check the build settings
         env:
           SWIFORA_DEFINES_JSON: ${{ secrets.SWIFORA_DEFINES_JSON }}
+          GOOGLE_SERVER_CLIENT_ID_SECRET: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
         shell: bash
         run: |
           set -euo pipefail
@@ -114,8 +117,17 @@ jobs:
             exit 1
           fi
 
-          # Google sign-in is not set up yet: the app builds without the
-          # Google button until GOOGLE_SERVER_CLIENT_ID is added.
+          # The Google client ID may also be its own secret: it fills the
+          # value when SWIFORA_DEFINES_JSON has none.
+          if [ -z "$(value_of GOOGLE_SERVER_CLIENT_ID)" ] && [ -n "$GOOGLE_SERVER_CLIENT_ID_SECRET" ]; then
+            jq --arg v "$GOOGLE_SERVER_CLIENT_ID_SECRET" \
+              '.GOOGLE_SERVER_CLIENT_ID = ($v | gsub("^\\s+|\\s+$"; ""))' \
+              "$DEFINES" > "$DEFINES.tmp"
+            mv "$DEFINES.tmp" "$DEFINES"
+            echo "GOOGLE_SERVER_CLIENT_ID taken from its own secret."
+          fi
+
+          # Without it the app builds with no Google button.
           if [ -z "$(value_of GOOGLE_SERVER_CLIENT_ID)" ]; then
             echo "::warning::GOOGLE_SERVER_CLIENT_ID is empty: this build has no Google sign-in button."
           fi
