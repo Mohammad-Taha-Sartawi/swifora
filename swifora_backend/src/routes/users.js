@@ -64,7 +64,24 @@ const {
 } = require('../services/phoneNumbers');
 
 const router = express.Router();
-router.use(auth, requireRole('customer', 'provider'));
+
+// A store signs in to the app too, and needs two of these: its phone's
+// notifications (new orders, chat messages) and changing its password
+// (also the one the dashboard set, which it must change at sign-in). The
+// rest is for customers and drivers only.
+const STORE_ROUTES = new Set([
+  'POST /push-token',
+  'DELETE /push-token',
+  'PUT /password',
+]);
+const customersAndDrivers = requireRole('customer', 'provider');
+const withStores = requireRole('customer', 'provider', 'store');
+
+router.use(auth, (req, res, next) => (
+  STORE_ROUTES.has(`${req.method} ${req.path}`)
+    ? withStores(req, res, next)
+    : customersAndDrivers(req, res, next)
+));
 
 router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res) => {
   try {

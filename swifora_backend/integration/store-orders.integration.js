@@ -32,6 +32,7 @@ const StoreOrderChatMessage = require('../src/models/StoreOrderChatMessage');
 const StoreOrderChatImage = require('../src/models/StoreOrderChatImage');
 const Order = require('../src/models/Order');
 const Notification = require('../src/models/Notification');
+const PushToken = require('../src/models/PushToken');
 const AccountActivity = require('../src/models/AccountActivity');
 const AppFeature = require('../src/models/AppFeature');
 const emptyBody = require('../src/middleware/emptyBody');
@@ -98,6 +99,7 @@ before(async () => {
   app.use('/api/auth', require('../src/routes/auth'));
   app.use('/api/store-orders', require('../src/routes/storeOrders'));
   app.use('/api/store-order-chat', require('../src/routes/storeOrderChat'));
+  app.use('/api/users', require('../src/routes/users'));
   app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));
   app.use('/admin', require('../src/routes/adminAuth'));
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
@@ -127,7 +129,7 @@ beforeEach(async () => {
   emitted.length = 0;
   await Promise.all([
     Admin, User, Store, StoreSection, StoreOrder, Order, Notification, AccountActivity, AppFeature,
-    StoreOrderChatMessage, StoreOrderChatImage,
+    StoreOrderChatMessage, StoreOrderChatImage, PushToken,
   ].map((model) => model.collection.deleteMany({})));
   await setStoresEnabled(true);
 });
@@ -621,4 +623,48 @@ test('the customer and the store chat about an order until it is ready; then it 
   assert.equal((await owner.get(`/admin/stores/orders/${placed.id}/chat/images/${image}`).expect(200)).headers['content-type'], 'image/png');
   assert.equal((await owner.get(`/admin/stores/orders/${second.id}/chat/images/${image}`)).status, 404);
   assert.equal((await owner.get(`/admin/stores/orders/${new mongoose.Types.ObjectId()}/chat`)).status, 404);
+});
+
+test('a store registers its phone for notifications and changes the password the dashboard set', async () => {
+  const { store, user: storeUser, token: storeToken } = await openStore();
+  const users = (token) => ({
+    post: (url, body) => request(app).post(`/api/users${url}`).set('Authorization', `Bearer ${token}`).set('X-Forwarded-For', from()).send(body),
+    put: (url, body) => request(app).put(`/api/users${url}`).set('Authorization', `Bearer ${token}`).send(body),
+    get: (url) => request(app).get(`/api/users${url}`).set('Authorization', `Bearer ${token}`),
+    delete: (url, body) => request(app).delete(`/api/users${url}`).set('Authorization', `Bearer ${token}`).send(body),
+  });
+
+  // Notifications reach the store's phone (new orders, chat messages).
+  await users(storeToken).post('/push-token', { token: 'store-device-1', platform: 'android' }).expect(200);
+  assert.equal(String((await PushToken.findOne({ token: 'store-device-1' }).lean()).userId), String(storeUser._id));
+  // The customers' and drivers' own pages stay closed to a store.
+  assert.equal((await users(storeToken).get('/phones')).status, 403);
+  assert.equal((await users(storeToken).put('/area', { area: 'x' })).status, 403);
+
+  // The dashboard sets a new password: the store must change it at sign-in.
+  const owner = await ownerBrowser();
+  const SET = 'Fig!Garden2026#Store';
+  await owner.put(`/admin/stores/${store._id}/password`, { password: SET, confirmPassword: SET }).expect(200);
+  const signedIn = await request(app).post('/api/auth/login').set('X-Forwarded-For', from())
+    .send({ email: storeUser.email, password: SET, role: 'store' }).expect(200);
+  assert.equal(signedIn.body.user.mustChangePassword, true);
+  const forced = signedIn.body.token;
+  // Nothing else until it is changed...
+  assert.equal((await request(app).get('/api/store-orders/store?tab=new').set('Authorization', `Bearer ${forced}`)).status, 403);
+
+  // ...and the change goes through.
+  const MINE = 'Lemon!Tree2026#Mine';
+  assert.equal((await users(forced).put('/password', { currentPassword: 'wrong', newPassword: MINE, confirmPassword: MINE })).status, 400);
+  await users(forced).put('/password', { currentPassword: SET, newPassword: MINE, confirmPassword: MINE }).expect(200);
+  const changed = await User.findById(storeUser._id).select('+password').lean();
+  assert.equal(changed.mustChangePassword, false);
+  assert.equal(await bcrypt.compare(MINE, changed.password), true);
+
+  // The new password works, and the store reaches its orders again.
+  const again = await request(app).post('/api/auth/login').set('X-Forwarded-For', from())
+    .send({ email: storeUser.email, password: MINE, role: 'store' }).expect(200);
+  assert.equal(again.body.user.mustChangePassword, false);
+  await request(app).get('/api/store-orders/store?tab=new').set('Authorization', `Bearer ${again.body.token}`).expect(200);
+  await users(again.body.token).delete('/push-token', { token: 'store-device-1' }).expect(200);
+  assert.equal(await PushToken.countDocuments({ token: 'store-device-1' }), 0);
 });
