@@ -14,6 +14,7 @@ import '../services/location_service.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
+import '../widgets/delivery_code_dialog.dart';
 import '../widgets/handover_code_dialog.dart';
 import '../widgets/store_contact_card.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
@@ -252,7 +253,24 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
     }
   }
 
-  Future<void> _markComplete(String orderId) async {
+  Future<void> _markComplete(
+    String orderId, {
+    Map<String, dynamic>? order,
+  }) async {
+    // An order with the customer's delivery code: the driver types it.
+    if (order != null && order['deliveryCodeRequired'] == true) {
+      final answer = await showDeliveryCodeDialog(context);
+      if (answer == null || !mounted) return;
+      await runBusyAction(
+        'trip:$orderId',
+        () => _sendComplete(
+          orderId,
+          code: answer.code,
+          withoutCode: answer.withoutCode,
+        ),
+      );
+      return;
+    }
     final confirmed = await showAppConfirmDialog(
       context,
       title: AppLocalization.get(context, 'complete_delivery_confirm_title'),
@@ -266,18 +284,34 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
     await runBusyAction('trip:$orderId', () => _sendComplete(orderId));
   }
 
-  Future<void> _sendComplete(String orderId) async {
+  Future<void> _sendComplete(
+    String orderId, {
+    String? code,
+    bool withoutCode = false,
+  }) async {
     try {
-      await _service.markComplete(widget.token, orderId);
+      final completed = await _service.markComplete(
+        widget.token,
+        orderId,
+        code: code,
+        withoutCode: withoutCode,
+      );
       _loadOrders();
       if (mounted) {
         context.read<ProviderBloc>().add(
           LoadProviderStats(token: widget.token),
         );
-        AppFeedback.info(
-          context,
-          AppLocalization.get(context, 'waiting_customer_confirmation'),
-        );
+        if (completed) {
+          AppFeedback.success(
+            context,
+            AppLocalization.get(context, 'delivery_code_completed'),
+          );
+        } else {
+          AppFeedback.info(
+            context,
+            AppLocalization.get(context, 'waiting_customer_confirmation'),
+          );
+        }
       }
     } catch (e) {
       if (mounted) AppFeedback.error(context, ErrorText.of(e));
@@ -647,6 +681,10 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                               ? null
                                               : () => _markComplete(
                                                   o['_id']?.toString() ?? '',
+                                                  order:
+                                                      Map<String, dynamic>.from(
+                                                        o as Map,
+                                                      ),
                                                 ),
                                           style: ElevatedButton.styleFrom(
                                             backgroundColor: appToneStyle(

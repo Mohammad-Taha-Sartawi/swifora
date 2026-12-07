@@ -1014,9 +1014,12 @@ test('the hand-over: the driver types the store\'s code to pick up; the store is
   assert.equal(shown.order.delivery.handoverCode, null, 'the code is gone once used');
   assert.equal((await api(storeToken).get('/store?tab=with_driver').expect(200)).body.counts.withDriver, 0);
 
-  // Delivered: the store is told.
-  await asUser(driverToken).put(`/api/orders/${orderId}/complete`).expect(200);
-  await asUser(buyerToken).put(`/api/orders/${orderId}/confirm-delivery`).expect(200);
+  // The customer has the delivery code on their store order (the store
+  // does not); the driver types it and the order is delivered.
+  const onWay = (await api(buyerToken).get('').expect(200)).body.orders[0];
+  assert.match(onWay.delivery.deliveryCode, /^\d{4}$/);
+  assert.equal(shown.order.delivery.deliveryCode, undefined, 'the store does not see the customer code');
+  await asUser(driverToken).put(`/api/orders/${orderId}/complete`, { code: onWay.delivery.deliveryCode }).expect(200);
   await waitForType(storeUser, 'store_order_delivered');
   shown = await storeView(storeToken, placed.id);
   assert.equal(shown.order.delivery.stage, 'delivered');

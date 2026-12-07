@@ -1297,6 +1297,72 @@ class AppLocalization {
       'ar': 'أُعيدت البضاعة للمتجر وأُلغي الطلب',
       'en': 'The goods went back to the store; the order is cancelled',
     },
+    'delivery_code_title': {'ar': 'رمز الاستلام', 'en': 'Delivery code'},
+    'delivery_code_note_start': {
+      'ar': 'أعطِ هذا الرمز للسائق ',
+      'en': 'Give this code to the driver ',
+    },
+    'delivery_code_note_bold': {
+      'ar': 'فقط بعد ما تستلم طلبك وتتأكد منه',
+      'en': 'only once you have your order and checked it',
+    },
+    'delivery_code_note_end': {
+      'ar': '. الرمز هو تأكيدك على الاستلام، وبيحفظ حقك وحق السائق.',
+      'en':
+          '. The code is your confirmation that you received it, and it protects you and the driver.',
+    },
+    'delivery_code_someone_else': {
+      'ar': 'إذا حدا غيرك رح يستلم، ابعتله الرمز.',
+      'en': 'If someone else will receive it, send them the code.',
+    },
+    'delivery_code_copy': {'ar': 'نسخ الرمز', 'en': 'Copy code'},
+    'delivery_code_share': {'ar': 'إرسال الرمز', 'en': 'Send code'},
+    'delivery_code_copied': {'ar': 'تم نسخ الرمز', 'en': 'Code copied'},
+    'delivery_code_share_text': {
+      'ar':
+          'رمز استلام طلبي من سويفورا: {code}\nأعطِه للسائق فقط بعد ما تستلم الطلب وتتأكد منه.',
+      'en':
+          'My Swifora delivery code: {code}\nGive it to the driver only once you have the order and checked it.',
+    },
+    'delivery_code_share_copied': {
+      'ar': 'تم نسخ الرسالة مع الرمز، الصقها في المحادثة.',
+      'en': 'The message with the code is copied: paste it in a chat.',
+    },
+    'delivery_code_dialog_title': {
+      'ar': 'تسليم الطلب للزبون',
+      'en': 'Handing the order to the customer',
+    },
+    'delivery_code_dialog_note_start': {
+      'ar': 'بعد ما يستلم الزبون الطلب، اطلب منه ',
+      'en': 'Once the customer has the order, ask them for the ',
+    },
+    'delivery_code_dialog_note_end': {
+      'ar': ' (4 أرقام) واكتبه هنا لإنهاء التوصيل.',
+      'en': ' (4 digits) and type it here to finish the delivery.',
+    },
+    'delivery_code_send': {'ar': 'تم التسليم', 'en': 'Delivered'},
+    'delivery_without_code_link': {
+      'ar': 'الزبون ما معه الرمز',
+      'en': 'The customer has no code',
+    },
+    'delivery_without_code_title': {
+      'ar': 'التسليم بدون رمز',
+      'en': 'Delivering without the code',
+    },
+    'delivery_without_code_message': {
+      'ar':
+          'سنطلب من الزبون تأكيد الاستلام من التطبيق، وإذا ما ردّ خلال 15 دقيقة يكتمل الطلب تلقائياً. يُسجَّل عند الإدارة أن الطلب سُلّم بدون رمز.',
+      'en':
+          'The customer is asked to confirm in the app; with no answer in 15 minutes the order completes. The team sees it was delivered without the code.',
+    },
+    'delivery_without_code_send': {
+      'ar': 'اطلب التأكيد من الزبون',
+      'en': 'Ask the customer to confirm',
+    },
+    'delivery_code_completed': {
+      'ar': 'تم تسليم الطلب واكتمل بنجاح',
+      'en': 'Delivered: the order is complete',
+    },
     'handover_code_title': {
       'ar': 'استلام الطلبية من المتجر',
       'en': 'Picking the order up from the store',

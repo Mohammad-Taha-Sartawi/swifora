@@ -13,6 +13,7 @@ import '../services/localization_service.dart';
 import '../services/error_text.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/delivery_code_card.dart';
 import '../widgets/ui/app_busy_actions.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/cancel_order_reason_dialog.dart';
@@ -1068,6 +1069,21 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                           ),
                                         ),
                                       ],
+                                    ),
+                                  ),
+                                if (status == 'fulfilling' &&
+                                    (o['deliveryCode'] ?? '')
+                                        .toString()
+                                        .isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
+                                      12,
+                                    ),
+                                    child: DeliveryCodeCard(
+                                      code: o['deliveryCode'].toString(),
                                     ),
                                   ),
                                 if (awaitingConfirmation)

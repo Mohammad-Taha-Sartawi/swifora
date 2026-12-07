@@ -41,6 +41,19 @@ const orderSchema = new mongoose.Schema({
   deliveryConfirmedAt: { type: Date, default: null },
   deliveryRejectedAt: { type: Date, default: null },
   deliveryRejectionReason: { type: String, default: '' },
+  // The customer's delivery code (services/deliveryCode.js): given when the
+  // delivery starts (product and goods orders), shown to the customer only
+  // and typed by the driver to finish. Never selected by default, so the
+  // driver's answers do not carry it.
+  deliveryCode: { type: String, default: null, select: false },
+  deliveryCodeRequired: { type: Boolean, default: false },
+  deliveryCodeAttempts: { type: Number, default: 0 },
+  deliveryCodeLockedUntil: { type: Date, default: null },
+  // When the driver typed the customer's right code (completed with it).
+  deliveryCodeConfirmedAt: { type: Date, default: null },
+  // The driver said the customer had no code: completed by the customer's
+  // confirmation (or after 15 minutes) instead. Shown to the team.
+  deliveredWithoutCode: { type: Boolean, default: false },
   offerWindowExpiredAt: { type: Date, default: null },
   offerSuspendedUntil: { type: Date, default: null },
   // When the order was last sent out to the drivers: resent by the customer

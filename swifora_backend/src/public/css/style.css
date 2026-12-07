@@ -764,6 +764,7 @@ tr.feedback-implemented .feedback-message { text-decoration: line-through; opaci
 .order-status-badge.cancelled { background: color-mix(in srgb, var(--danger) 13%, transparent); color: var(--danger-text); }
 .order-status-badge.expired { background: color-mix(in srgb, var(--danger) 13%, transparent); color: var(--danger-text); }
 .order-meta { color: var(--text-muted); font-size: 12px; line-height: 1.7; }
+.order-without-code { color: var(--warning-text); font-weight: 700; }
 .order-section-title { color: var(--text-strong); font-weight: 700; margin: 18px 0 8px; font-size: 15px; }
 .order-chat-row.from-driver { border-inline-start: 3px solid var(--primary); }
 .order-chat-row .line span { white-space: pre-wrap; word-break: break-word; }

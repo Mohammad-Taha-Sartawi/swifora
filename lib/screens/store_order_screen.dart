@@ -11,6 +11,7 @@ import '../services/socket_service.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/delivery_code_card.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
@@ -552,6 +553,10 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
             ],
           ),
         ),
+        if (order.deliveryCode.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.md),
+          DeliveryCodeCard(code: order.deliveryCode),
+        ],
         if (storeOrderChatOpen(order.status) ||
             (chatSummary[order.id]?.total ?? 0) > 0) ...[
           const SizedBox(height: AppSpacing.md),

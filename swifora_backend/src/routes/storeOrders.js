@@ -22,6 +22,7 @@ const storeOrders = require('../services/storeOrders');
 const storeRatings = require('../services/storeRatings');
 const { driversOfOrders } = require('../services/storeContacts');
 const storeHandover = require('../services/storeHandover');
+const deliveryCodes = require('../services/deliveryCode');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -69,6 +70,10 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
       noDriverAlertAt: storeOrder.noDriverAlertAt || null,
       returnStartedAt: storeOrder.returnStartedAt || null,
       returnedAt: storeOrder.returnedAt || null,
+      // The customer's code to give the driver once they have the goods.
+      ...(!forStore && stage === 'picked_up' && order?.status === 'fulfilling' ? {
+        deliveryCode: order.deliveryCode || null,
+      } : {}),
       ...(forStore ? {
         handoverCode: ['waiting_driver', 'driver_on_way'].includes(stage) ? storeOrder.handoverCode || null : null,
         cancelReason: storeOrder.deliveryCancelReason || '',
@@ -120,8 +125,10 @@ async function withStores(rows) {
   }));
   const orderIds = rows.map((row) => row.orderId).filter(Boolean);
   const orders = orderIds.length
-    ? await Order.find({ _id: { $in: orderIds } }).select('status').lean()
+    ? await Order.find({ _id: { $in: orderIds } }).select('status customerId deliveryCodeRequired').lean()
     : [];
+  // The customer's delivery code while the driver brings the goods.
+  for (const order of orders) await deliveryCodes.attachDeliveryCodes([order], order.customerId);
   const orderMap = new Map(orders.map((order) => [String(order._id), order]));
   const ratings = await storeRatings.ratingsOfOrders(rows.map((row) => row._id));
   return rows.map((row) => storeOrderView(row, {

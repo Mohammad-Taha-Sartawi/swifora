@@ -11,6 +11,7 @@ import '../services/responsive.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
+import '../widgets/delivery_code_dialog.dart';
 import '../widgets/handover_code_dialog.dart';
 import '../widgets/store_contact_card.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
@@ -215,6 +216,16 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
   }
 
   Future<void> _markComplete() async {
+    // An order with the customer's delivery code: the driver types it.
+    if (_order?['deliveryCodeRequired'] == true) {
+      final answer = await showDeliveryCodeDialog(context);
+      if (answer == null || !mounted) return;
+      await runBusyAction(
+        'trip',
+        () => _sendComplete(code: answer.code, withoutCode: answer.withoutCode),
+      );
+      return;
+    }
     final confirmed = await showAppConfirmDialog(
       context,
       title: AppLocalization.get(context, 'complete_delivery_confirm_title'),
@@ -228,15 +239,27 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
     await runBusyAction('trip', _sendComplete);
   }
 
-  Future<void> _sendComplete() async {
+  Future<void> _sendComplete({String? code, bool withoutCode = false}) async {
     try {
-      await _providerService.markComplete(widget.token, widget.orderId);
+      final completed = await _providerService.markComplete(
+        widget.token,
+        widget.orderId,
+        code: code,
+        withoutCode: withoutCode,
+      );
       await _load();
       if (!mounted) return;
-      AppFeedback.info(
-        context,
-        AppLocalization.get(context, 'waiting_customer_confirmation'),
-      );
+      if (completed) {
+        AppFeedback.success(
+          context,
+          AppLocalization.get(context, 'delivery_code_completed'),
+        );
+      } else {
+        AppFeedback.info(
+          context,
+          AppLocalization.get(context, 'waiting_customer_confirmation'),
+        );
+      }
     } catch (error) {
       if (!mounted) return;
       AppFeedback.error(context, ErrorText.of(error));

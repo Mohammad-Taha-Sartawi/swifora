@@ -112,6 +112,9 @@ class StoreOrderItem {
   /// customer's reason when they cancelled after it was ready.
   final StoreDeliveryStage? deliveryStage;
   final String handoverCode;
+
+  /// The customer's delivery code while the driver brings the goods.
+  final String deliveryCode;
   final String deliveryCancelReason;
 
   /// No driver offered within 10 minutes: it was sent wider.
@@ -144,6 +147,7 @@ class StoreOrderItem {
     this.canRate = false,
     this.deliveryStage,
     this.handoverCode = '',
+    this.deliveryCode = '',
     this.deliveryCancelReason = '',
     this.noDriverAlert = false,
   });
@@ -194,6 +198,7 @@ class StoreOrderItem {
       canRate: json['canRate'] == true,
       deliveryStage: delivery is Map ? _stageOf(delivery['stage']) : null,
       handoverCode: field(delivery, 'handoverCode'),
+      deliveryCode: field(delivery, 'deliveryCode'),
       deliveryCancelReason: field(delivery, 'cancelReason'),
       noDriverAlert: delivery is Map && delivery['noDriverAlertAt'] != null,
     );

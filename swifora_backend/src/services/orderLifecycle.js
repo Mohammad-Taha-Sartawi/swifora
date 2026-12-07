@@ -1243,11 +1243,12 @@ async function transitionOrderTransaction({ orderId, providerId, from, to }) {
   });
 }
 
-async function requestDeliveryConfirmation({ orderId, providerId }) {
-  const updated = await requestDeliveryConfirmationTransaction({ orderId, providerId });
+async function requestDeliveryConfirmation({ orderId, providerId, withoutCode = false }) {
+  const updated = await requestDeliveryConfirmationTransaction({ orderId, providerId, withoutCode });
   await recordActivity({
     type: 'completion_requested',
     by: 'driver',
+    reason: withoutCode ? 'without_delivery_code' : '',
     orderId: updated._id,
     customerId: updated.customerId,
     providerId: updated.providerId,
@@ -1257,7 +1258,7 @@ async function requestDeliveryConfirmation({ orderId, providerId }) {
   return updated;
 }
 
-async function requestDeliveryConfirmationTransaction({ orderId, providerId }) {
+async function requestDeliveryConfirmationTransaction({ orderId, providerId, withoutCode = false }) {
   return inTransaction(async (session) => {
     const now = new Date();
     const updated = await Order.findOneAndUpdate(
@@ -1275,6 +1276,7 @@ async function requestDeliveryConfirmationTransaction({ orderId, providerId }) {
           completionRequestedAt: now,
           deliveryRejectedAt: null,
           deliveryRejectionReason: '',
+          ...(withoutCode ? { deliveredWithoutCode: true } : {}),
         },
       },
       { new: true, session },
@@ -1283,6 +1285,44 @@ async function requestDeliveryConfirmationTransaction({ orderId, providerId }) {
     if (!updated) throw new LifecycleConflict('INVALID_TRANSITION', orderId);
     return updated;
   });
+}
+
+// The driver typed the customer's right delivery code
+// (services/deliveryCode.js): that is the customer's confirmation, so the
+// order completes at once, also while a confirmation is still asked.
+async function completeWithDeliveryCode({ orderId, providerId }) {
+  const updated = await inTransaction(async (session) => {
+    const now = new Date();
+    const order = await Order.findOneAndUpdate(
+      { _id: orderId, providerId, status: 'fulfilling' },
+      {
+        $set: {
+          status: 'completed',
+          completedAt: now,
+          deliveryConfirmedAt: now,
+          deliveryCodeConfirmedAt: now,
+          deliveredWithoutCode: false,
+          deliveryRejectedAt: null,
+          deliveryRejectionReason: '',
+        },
+      },
+      { new: true, session },
+    ).lean();
+    if (!order) throw new LifecycleConflict('INVALID_TRANSITION', orderId);
+    await refreshProviderHold(order.providerId, session);
+    return order;
+  });
+  await recordActivity({
+    type: 'delivery_confirmed',
+    by: 'driver',
+    reason: 'delivery_code',
+    orderId: updated._id,
+    customerId: updated.customerId,
+    providerId: updated.providerId,
+    amount: updated.price,
+    commission: updated.platformCommission,
+  });
+  return updated;
 }
 
 async function confirmDelivery({ orderId, customerId }) {
@@ -1477,6 +1517,7 @@ module.exports = {
   CUSTOMER_CANCELLABLE_STATUSES,
   transitionOrder,
   requestDeliveryConfirmation,
+  completeWithDeliveryCode,
   confirmDelivery,
   autoConfirmDeliveries,
   adminCompleteOrder,

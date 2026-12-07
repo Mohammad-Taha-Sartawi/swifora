@@ -6183,7 +6183,7 @@ async function loadOrders(page) {
         <td>${escapeHtml(customer.name)}${verifiedBadge(customer)}${customer.publicId ? `<br><small>ID ${escapeHtml(customer.publicId)}</small>` : ''}</td>
         <td>${escapeHtml(provider.name)}${verifiedBadge(provider)}${provider.publicId ? `<br><small>ID ${escapeHtml(provider.publicId)}</small>` : ''}</td>
         <td>${escapeHtml(order.area || '')}</td>
-        <td>${adminOrderStatusBadge(order.status)}${suspended ? `<br><small class="order-meta">معلق حتى ${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</small>` : ''}</td>
+        <td>${adminOrderStatusBadge(order.status)}${suspended ? `<br><small class="order-meta">معلق حتى ${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</small>` : ''}${order.deliveredWithoutCode ? '<br><small class="order-meta order-without-code">سُلّم بدون رمز الاستلام</small>' : ''}</td>
         <td>${escapeHtml(String(order.price || 0))}</td>
         <td>${escapeHtml(formatDisplayDate(order.createdAt))}</td>
         ${timeCell(order.createdAt)}
@@ -6197,6 +6197,18 @@ async function loadOrders(page) {
     container.innerHTML = '<p data-presentation="p030">حدث خطأ في تحميل الطلبات.</p>';
     container.classList.add('show');
   }
+}
+
+// How the delivery was confirmed: with the customer's delivery code, or
+// without it (the driver said the customer had none).
+function adminDeliveryCodeRow(order) {
+  let text = '';
+  if (order.deliveryCodeConfirmedAt) text = `برمز الاستلام من الزبون (${adminOrderDate(order.deliveryCodeConfirmedAt)})`;
+  else if (order.deliveredWithoutCode) text = 'بدون رمز الاستلام: قال السائق إن الزبون ما معه الرمز، فطُلب من الزبون التأكيد';
+  else if (order.deliveryCodeRequired) text = 'بانتظار رمز الاستلام من الزبون';
+  if (!text) return '';
+  const cls = order.deliveredWithoutCode && !order.deliveryCodeConfirmedAt ? ' order-without-code' : '';
+  return `<div class="row"><span class="label">تأكيد التسليم</span><span class="value${cls}">${escapeHtml(text)}</span></div>`;
 }
 
 async function openOrderDetails(orderId) {
@@ -6223,6 +6235,7 @@ async function openOrderDetails(orderId) {
       <div class="row"><span class="label">انتهاء مهلة العرض</span><span class="value">${escapeHtml(adminOrderDate(order.offerWindowExpiredAt))}</span></div>
       <div class="row"><span class="label">نهاية التعليق</span><span class="value">${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</span></div>
       <div class="row"><span class="label">تاريخ الإنجاز</span><span class="value">${escapeHtml(adminOrderDate(order.completedAt))}</span></div>
+      ${adminDeliveryCodeRow(order)}
       ${order.completedBy ? `
       <div class="row"><span class="label">أكمله</span><span class="value">${escapeHtml(order.completedBy === 'system' ? 'النظام تلقائياً (لم يردّ الزبون على تأكيد الاستلام)' : (order.completedByAdminId?.fullName || 'الإدارة'))}</span></div>
       ${order.completedBy === 'admin' ? `<div class="row"><span class="label">سبب الإكمال</span><span class="value">${escapeHtml(order.completeReason || 'غير مسجل')}</span></div>` : ''}` : ''}

@@ -256,12 +256,25 @@ class ProviderService {
     }
   }
 
-  Future<void> markComplete(String token, String orderId) async {
+  /// Finishes the delivery. An order with a customer delivery code needs
+  /// the [code] the customer gave (completed at once), or [withoutCode]
+  /// (the customer is asked to confirm). Returns whether it is completed.
+  Future<bool> markComplete(
+    String token,
+    String orderId, {
+    String? code,
+    bool withoutCode = false,
+  }) async {
     try {
-      await _dio.put(
+      final response = await _dio.put(
         '/orders/$orderId/complete',
+        data: code != null
+            ? {'code': code}
+            : (withoutCode ? {'withoutCode': true} : null),
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
+      final data = response.data;
+      return data is Map && data['status'] == 'completed';
     } on DioException catch (e) {
       throw Exception(e.response?.data?['error'] ?? 'Failed to complete');
     }

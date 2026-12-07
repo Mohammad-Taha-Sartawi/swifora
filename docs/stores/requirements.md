@@ -163,6 +163,16 @@ it never holds or moves the money between customer, store and driver.
 - The store's account menu, like customers' and drivers': its details,
   change password, suggestions, settings (language, appearance), the
   policies and signing out. Details changes go through the team.
+- The customer's delivery code ("رمز الاستلام", 2026-12-07), for every
+  product and goods order (store orders included), not passengers:
+  - Made when the driver starts the delivery; only the customer sees it
+    (the order, the store order, the "السائق في الطريق" notification),
+    with copy and send (WhatsApp) for someone else receiving it.
+  - The driver types it to finish: the right code completes the order at
+    once. Five wrong codes pause typing for 15 minutes.
+  - "الزبون ما معه الرمز": the customer is asked to confirm as before
+    (completed after 15 minutes), and the dashboard shows the order was
+    delivered without the code.
 
 ## Not decided yet
 

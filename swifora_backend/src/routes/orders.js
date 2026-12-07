@@ -33,6 +33,7 @@ const {
 const { attachCustomerRatings } = require('../services/customerRatings');
 const { attachStoreContacts } = require('../services/storeContacts');
 const storeHandover = require('../services/storeHandover');
+const deliveryCodes = require('../services/deliveryCode');
 const {
   createUserNotification,
 } = require('../services/mobileNotifications');
@@ -250,6 +251,8 @@ router.get('/', auth, requireRole('customer'), async (req, res) => {
     for (const order of orders) {
       order.deliveryReturnQuestion = questions.get(order._id.toString()) || null;
     }
+    // The customer's own delivery codes, while the driver is on the way.
+    await deliveryCodes.attachDeliveryCodes(orders, req.userId);
 
     res.json(orders);
   } catch (err) {
@@ -354,6 +357,7 @@ router.get('/:id', auth, async (req, res) => {
         .select('rating comment createdAt')
         .lean();
       order.myRating = rating || null;
+      await deliveryCodes.attachDeliveryCodes([order], req.userId);
 
       if (
         ['accepted', 'fulfilling'].includes(order.status)
@@ -553,6 +557,8 @@ router.put('/:id/fulfilling', auth, requireRole('provider'), async (req, res) =>
     // the driver at pick-up.
     await storeHandover.checkPickupCode({ orderId: req.params.id, providerId: req.userId, code: req.body?.code });
     const order = await lifecycle.transitionOrder({ orderId: req.params.id, providerId: req.userId, from: 'accepted', to: 'fulfilling' });
+    // The customer's delivery code (not passengers): theirs only.
+    const deliveryCode = await deliveryCodes.issueDeliveryCode(order);
 
     const io = req.app.get('io');
     if (io) io.to(`user:${order.customerId}`).emit('order_status_changed', { orderId: order._id, status: 'fulfilling' });
@@ -563,12 +569,14 @@ router.put('/:id/fulfilling', auth, requireRole('provider'), async (req, res) =>
       userId: order.customerId,
       orderId: order._id,
       type: 'order_pending',
-      title: 'طلبك قيد التنفيذ',
-      body: 'بدأ السائق العمل على طلبك.',
+      title: deliveryCode ? 'السائق في الطريق إليك' : 'طلبك قيد التنفيذ',
+      body: deliveryCode
+        ? `رمز الاستلام: ${deliveryCode}. أعطِه للسائق فقط بعد ما تستلم طلبك وتتأكد منه.`
+        : 'بدأ السائق العمل على طلبك.',
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
-    res.json(order);
+    res.json({ ...order, deliveryCodeRequired: Boolean(deliveryCode) });
   } catch (err) {
     if (err instanceof storeHandover.HandoverError) {
       return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
@@ -579,29 +587,67 @@ router.put('/:id/fulfilling', auth, requireRole('provider'), async (req, res) =>
   }
 });
 
+// The driver finishes the delivery. An order with a delivery code needs
+// the customer's code ({ code }): it completes at once. Without it
+// ({ withoutCode: true }), or for an order with no code, the customer is
+// asked to confirm (completed after 15 minutes with no answer).
 router.put('/:id/complete', auth, requireRole('provider'), async (req, res) => {
   try {
-    const order = await lifecycle.requestDeliveryConfirmation({ orderId: req.params.id, providerId: req.userId });
-
+    const how = await deliveryCodes.checkDeliveryCode({
+      orderId: req.params.id,
+      providerId: req.userId,
+      code: req.body?.code,
+      withoutCode: req.body?.withoutCode === true,
+    });
     const io = req.app.get('io');
+
+    if (how === 'code') {
+      const order = await lifecycle.completeWithDeliveryCode({ orderId: req.params.id, providerId: req.userId });
+      if (io) {
+        io.to(`user:${order.customerId}`).emit('order_status_changed', { orderId: order._id, status: 'completed' });
+        io.to(`user:${order.providerId}`).emit('order_status_changed', { orderId: order._id, status: 'completed' });
+        io.to(`user:${order.providerId}`).emit('earnings_changed', {});
+      }
+      if (order.storeOrderId) await storeHandover.storeDeliveryEvent(io, order, 'delivered');
+      await createUserNotification({
+        io,
+        userId: order.customerId,
+        orderId: order._id,
+        type: 'order_completed',
+        title: 'اكتمل طلبك',
+        body: 'سلّمك السائق الطلب وأكّده برمز الاستلام. شكراً لك!',
+        expireAt: notificationExpiry(),
+      }).catch(() => {});
+      return res.json(order);
+    }
+
+    const withoutCode = how === 'without_code';
+    const order = await lifecycle.requestDeliveryConfirmation({ orderId: req.params.id, providerId: req.userId, withoutCode });
+
     if (io) {
       io.to(`user:${order.customerId}`).emit('delivery_confirmation_requested', {
         orderId: order._id,
       });
     }
 
+    const minutes = Math.round(lifecycle.DELIVERY_AUTO_CONFIRM_MS / 60000);
     await createUserNotification({
       io,
       userId: order.customerId,
       orderId: order._id,
       type: 'delivery_confirmation',
       title: 'السائق يطلب تأكيد التسليم',
-      body: `يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال ${Math.round(lifecycle.DELIVERY_AUTO_CONFIRM_MS / 60000)} دقيقة يكتمل الطلب تلقائياً.`,
+      body: withoutCode
+        ? `قال السائق إنه سلّمك الطلب بدون رمز الاستلام. أكّد الاستلام أو اعترض عليه. إذا لم تردّ خلال ${minutes} دقيقة يكتمل الطلب تلقائياً.`
+        : `يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال ${minutes} دقيقة يكتمل الطلب تلقائياً.`,
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
     res.json(order);
   } catch (err) {
+    if (err instanceof deliveryCodes.DeliveryCodeError) {
+      return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
+    }
     if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
     sendInternalServerError(res, err);

@@ -32,6 +32,20 @@ test('delivery starts on fulfilling and customer confirmation is required', () =
   assert.match(routes, /delivery_confirmation_result/);
 });
 
+test('the customer delivery code stays with the customer', () => {
+  const orders = source('src/models/Order.js');
+  const routes = source('src/routes/orders.js');
+  const service = source('src/services/deliveryCode.js');
+
+  // Never selected by default: the driver's answers do not carry it.
+  assert.match(orders, /deliveryCode: \{ type: String, default: null, select: false \}/);
+  assert.match(service, /DELIVERY_CODE_TYPES = Object\.freeze\(\['product', 'goods'\]\)/);
+  assert.match(service, /MAX_DELIVERY_CODE_ATTEMPTS = 5/);
+  assert.match(routes, /deliveryCodes\.issueDeliveryCode\(order\)/);
+  assert.match(routes, /deliveryCodes\.checkDeliveryCode/);
+  assert.match(routes, /deliveryCodes\.attachDeliveryCodes\(orders, req\.userId\)/);
+});
+
 test('mobile counters start from accomplishing delivery and expose confirmation actions', () => {
   const myOrders = source('../lib/screens/my_orders_screen.dart');
   const detail = source('../lib/screens/order_detail_screen.dart');

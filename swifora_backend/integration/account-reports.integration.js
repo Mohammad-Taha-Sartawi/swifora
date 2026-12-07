@@ -177,7 +177,7 @@ test('an order\'s whole life is logged for the customer and both drivers', async
   await offer(loser, orderId, 25);
   await customer.as(request(app).post(`/api/offers/${winningOffer}/accept`)).expect(200);
   await winner.as(request(app).put(`/api/orders/${orderId}/fulfilling`)).expect(200);
-  await winner.as(request(app).put(`/api/orders/${orderId}/complete`)).expect(200);
+  await winner.as(request(app).put(`/api/orders/${orderId}/complete`)).send({ withoutCode: true }).expect(200);
   await customer.as(request(app).put(`/api/orders/${orderId}/confirm-delivery`)).expect(200);
 
   assert.deepEqual(await types({ providerId: winner.id }), [
@@ -303,7 +303,7 @@ test('a dashboard payment issues a numbered invoice; undoing the payment voids i
     await offer(other, orderId, price + 5);
     await customer.as(request(app).post(`/api/offers/${offerId}/accept`)).expect(200);
     await driver.as(request(app).put(`/api/orders/${orderId}/fulfilling`)).expect(200);
-    await driver.as(request(app).put(`/api/orders/${orderId}/complete`)).expect(200);
+    await driver.as(request(app).put(`/api/orders/${orderId}/complete`)).send({ withoutCode: true }).expect(200);
     await customer.as(request(app).put(`/api/orders/${orderId}/confirm-delivery`)).expect(200);
   }
   const ignored = await newOrder(customer, 'Not for me');
