@@ -113,6 +113,11 @@ it never holds or moves the money between customer, store and driver.
   button; the store sees the driver's name and number once the customer
   accepts the driver's offer. Neither is private. The customer's number
   keeps its usual masking until the customer accepts an offer.
+- The store sees its driver at once: when the delivery order changes
+  (an offer accepted or taken back, cancelled, started, delivered), the
+  store's and the customer's open screens reload.
+- The highest goods price a store can write stays 10000 ₪ (the owner,
+  2026-12-07).
 
 ## Not decided yet
 
