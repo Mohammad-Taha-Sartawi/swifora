@@ -1,4 +1,3 @@
-
 import 'package:dio/dio.dart';
 
 import '../models/store_billing.dart';
@@ -206,6 +205,10 @@ class ShopStore {
   final String publicId;
   final bool verified;
 
+  /// The customer's order from this store that is not finished yet (with
+  /// the store, or with the driver): a new one waits until it is delivered.
+  final String? openOrderId;
+
   const ShopStore({
     required this.id,
     required this.name,
@@ -219,6 +222,7 @@ class ShopStore {
     this.rating = const StoreRatingSummary(),
     this.publicId = '',
     this.verified = false,
+    this.openOrderId,
   });
 
   factory ShopStore.fromJson(Map<String, dynamic> json) {
@@ -238,6 +242,9 @@ class ShopStore {
       rating: StoreRatingSummary.fromJson(json['rating']),
       publicId: json['publicId']?.toString() ?? '',
       verified: json['verified'] == true,
+      openOrderId: json['openOrderId'] is String
+          ? json['openOrderId'] as String
+          : null,
     );
   }
 }
@@ -296,7 +303,15 @@ class StoreRequestException implements Exception {
   /// Wrong payment codes left before typing them pauses.
   final int? attemptsLeft;
 
-  const StoreRequestException(this.message, {this.code, this.attemptsLeft});
+  /// The open order a new one waits for (code STORE_ORDER_OPEN).
+  final String? storeOrderId;
+
+  const StoreRequestException(
+    this.message, {
+    this.code,
+    this.attemptsLeft,
+    this.storeOrderId,
+  });
 
   @override
   String toString() => message;

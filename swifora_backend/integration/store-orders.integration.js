@@ -619,10 +619,11 @@ test('the customer and the store chat about an order until it is ready; then it 
   assert.equal(refused.body.code, 'CHAT_CLOSED');
   assert.equal((await chat(buyerToken).send(placed.id, 'شكراً')).status, 409);
 
-  // A cancelled order's chat is closed too.
-  const second = await placeOrder(buyerToken, store, { description: 'كنافة' });
-  await api(buyerToken).put(`/${second.id}/cancel`).expect(200);
-  assert.equal((await chat(buyerToken).send(second.id, 'مرحبا')).status, 409);
+  // A cancelled order's chat is closed too (another customer: the first
+  // one's order is still with the driver, so they cannot order again yet).
+  const second = await placeOrder(strangerToken, store, { description: 'كنافة' });
+  await api(strangerToken).put(`/${second.id}/cancel`).expect(200);
+  assert.equal((await chat(strangerToken).send(second.id, 'مرحبا')).status, 409);
 
   // The dashboard reads it (with the picture) in the store orders page.
   const owner = await ownerBrowser();
@@ -687,11 +688,13 @@ test('nobody answers in time: the store 10 minutes, the customer 30; then the or
   const { expireStoreOrders } = require('../src/services/storeOrders');
   const { store, user: storeUser, token: storeToken } = await openStore();
   const { user: buyer, token: buyerToken } = await customer();
+  const { token: neighbourToken } = await customer();
   const minutesAgo = (n) => new Date(Date.now() - n * 60 * 1000);
 
-  // A new order shows until when the store can answer.
+  // A new order shows until when the store can answer (one open order per
+  // customer and store: the second is a neighbour's).
   const late = await placeOrder(buyerToken, store, { description: 'خبز' });
-  const fresh = await placeOrder(buyerToken, store, { description: 'حليب' });
+  const fresh = await placeOrder(neighbourToken, store, { description: 'حليب' });
   const created = new Date((await StoreOrder.findById(late.id).lean()).createdAt).getTime();
   assert.equal(new Date(late.answerBy).getTime(), created + 10 * 60 * 1000);
 
@@ -773,6 +776,7 @@ test('the customer rates the store once per ready order; customers, the store an
   assert.equal(tooEarly.status, 409);
   assert.equal(tooEarly.body.code, 'ORDER_NOT_RATEABLE');
   assert.equal((await api(buyerToken).get(`/${early.id}`).expect(200)).body.order.canRate, false);
+  await api(buyerToken).put(`/${early.id}/cancel`).expect(200);
 
   // Ready: the customer may rate it, once, 1 to 5 stars.
   const first = await readyOrder('خبز');
@@ -792,7 +796,10 @@ test('the customer rates the store once per ready order; customers, the store an
   await waitForNotifications(storeUser, 5);
   assert.ok((await notificationsOf(storeUser)).includes('store_new_rating'));
 
-  // Still possible after delivery (the delivery order completed).
+  // Still possible after delivery (the delivery order completed). The first
+  // is delivered before the customer orders again from the same store.
+  const firstRow = await StoreOrder.findById(first.id).lean();
+  await Order.updateOne({ _id: firstRow.orderId }, { $set: { status: 'completed' } });
   const second = await readyOrder('حليب');
   const secondRow = await StoreOrder.findById(second.id).lean();
   await Order.updateOne({ _id: secondRow.orderId }, { $set: { status: 'completed' } });
@@ -1204,4 +1211,120 @@ test('a store has its ID; the team verifies it and the badge shows for the store
   await owner.put(`/admin/stores/${store._id}/account-verified`, { verified: false }).expect(200);
   me = (await get(storeToken, '/api/stores/me').expect(200)).body.store;
   assert.equal(me.verified, false);
+});
+
+test('one open order per customer and store: the next waits until it is delivered; others are free', async () => {
+  const { store, token: storeToken } = await openStore();
+  const { store: bakery } = await openStore({ name: 'مخبز الحارة' });
+  const { token: buyerToken } = await customer();
+  const { token: neighbourToken } = await customer();
+  const storePage = async (token, id = store._id) => (await request(app).get(`/api/stores/${id}`)
+    .set('Authorization', `Bearer ${token}`).expect(200)).body.store;
+
+  assert.equal((await storePage(buyerToken)).openOrderId, null);
+  const placed = await placeOrder(buyerToken, store);
+  assert.equal((await storePage(buyerToken)).openOrderId, placed.id);
+
+  // A second order from the same store is refused, with the open one.
+  const refused = await api(buyerToken).post('', { storeId: String(store._id), ...ORDER, description: 'ونسيت الخبز' });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.code, 'STORE_ORDER_OPEN');
+  assert.equal(refused.body.storeOrderId, placed.id);
+  assert.equal(await StoreOrder.countDocuments({ storeId: store._id }), 1);
+
+  // Another customer, or another store, is not held.
+  await placeOrder(neighbourToken, store);
+  await placeOrder(buyerToken, bakery);
+  assert.equal((await storePage(neighbourToken, bakery._id)).openOrderId, null);
+
+  // Ready and with the driver: still open until it is delivered.
+  await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: 20 }).expect(200);
+  await api(buyerToken).put(`/${placed.id}/agree`).expect(200);
+  const ready = await api(storeToken).put(`/store/${placed.id}/ready`).expect(200);
+  assert.equal((await storePage(buyerToken)).openOrderId, placed.id);
+  assert.equal((await api(buyerToken).post('', { storeId: String(store._id), ...ORDER })).body.code, 'STORE_ORDER_OPEN');
+
+  // Delivered: free to order again.
+  await Order.updateOne({ _id: ready.body.order.orderId }, { $set: { status: 'completed' } });
+  assert.equal((await storePage(buyerToken)).openOrderId, null);
+  await placeOrder(buyerToken, store, { description: 'طلب جديد بعد التوصيل' });
+});
+
+test('the store changes its price: before the customer agreed it replaces it, after it waits for their yes', async () => {
+  const { store, user: storeUser, token: storeToken } = await openStore();
+  const { user: buyer, token: buyerToken } = await customer();
+  const placed = await placeOrder(buyerToken, store);
+  const change = (body) => api(storeToken).put(`/store/${placed.id}/price-change`, body);
+
+  // Not before the store priced it.
+  assert.equal((await change({ goodsPrice: 25 })).status, 409);
+  await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: 20 }).expect(200);
+
+  // Checked: a price, a short reason, and a real change.
+  assert.equal((await change({ goodsPrice: 0 })).body.code, 'INVALID_GOODS_PRICE');
+  assert.equal((await change({ goodsPrice: 25, note: 'x'.repeat(201) })).body.code, 'INVALID_PRICE_NOTE');
+  assert.equal((await change({ goodsPrice: 20 })).body.code, 'SAME_GOODS_PRICE');
+  const { token: otherStoreToken } = await openStore({ name: 'متجر آخر' });
+  assert.equal((await api(otherStoreToken).put(`/store/${placed.id}/price-change`, { goodsPrice: 25 })).status, 404);
+
+  // Priced, not agreed yet: the new price replaces the old, and the
+  // customer's 30 minutes start again.
+  await StoreOrder.updateOne({ _id: placed.id }, { $set: { pricedAt: new Date(Date.now() - 20 * 60 * 1000) } });
+  const replaced = (await change({ goodsPrice: 25, note: '  زدت بيبسي  ' }).expect(200)).body.order;
+  assert.equal(replaced.status, 'priced');
+  assert.equal(replaced.goodsPrice, 25);
+  assert.equal(replaced.previousGoodsPrice, 20);
+  assert.equal(replaced.priceNote, 'زدت بيبسي');
+  assert.equal(replaced.priceChange, null);
+  assert.ok(new Date(replaced.answerBy).getTime() > Date.now() + 29 * 60 * 1000);
+  await waitForNotifications(buyer, 2);
+  assert.deepEqual(await notificationsOf(buyer), ['store_order_priced', 'store_order_priced']);
+
+  // Agreed: the new price waits for the customer; "جاهز للتسليم" waits too.
+  await api(buyerToken).put(`/${placed.id}/agree`).expect(200);
+  const asked = (await change({ goodsPrice: 31, note: 'زدت ٢ خبز' }).expect(200)).body.order;
+  assert.equal(asked.status, 'preparing');
+  assert.equal(asked.goodsPrice, 25);
+  assert.equal(asked.priceChange.goodsPrice, 31);
+  assert.equal(asked.priceChange.note, 'زدت ٢ خبز');
+  const seen = (await api(buyerToken).get(`/${placed.id}`).expect(200)).body.order;
+  assert.equal(seen.priceChange.goodsPrice, 31);
+  await waitForNotifications(buyer, 3);
+  assert.equal((await notificationsOf(buyer))[2], 'store_order_price_change');
+  const blocked = await api(storeToken).put(`/store/${placed.id}/ready`);
+  assert.equal(blocked.status, 409);
+  assert.equal(blocked.body.code, 'PRICE_CHANGE_PENDING');
+
+  // Only the order's customer answers.
+  const { token: strangerToken } = await customer();
+  assert.equal((await api(strangerToken).put(`/${placed.id}/price-change/accept`)).status, 404);
+
+  // "لا، خليه": the agreed price stays; the store is told.
+  const kept = (await api(buyerToken).put(`/${placed.id}/price-change/refuse`).expect(200)).body.order;
+  assert.equal(kept.goodsPrice, 25);
+  assert.equal(kept.priceChange, null);
+  assert.equal((await api(buyerToken).put(`/${placed.id}/price-change/accept`)).status, 409);
+  await waitForNotifications(storeUser, 3);
+  assert.ok((await notificationsOf(storeUser)).includes('store_order_price_refused'));
+
+  // Asked again, "موافق": the new price is the price.
+  await change({ goodsPrice: 33, note: 'زدت ٢ خبز' }).expect(200);
+  const taken = (await api(buyerToken).put(`/${placed.id}/price-change/accept`).expect(200)).body.order;
+  assert.equal(taken.goodsPrice, 33);
+  assert.equal(taken.previousGoodsPrice, 25);
+  assert.equal(taken.priceNote, 'زدت ٢ خبز');
+  await waitForNotifications(storeUser, 4);
+  assert.ok((await notificationsOf(storeUser)).includes('store_order_price_accepted'));
+
+  // No answer in 30 minutes: the agreed price stays and "جاهز" is free.
+  await change({ goodsPrice: 40 }).expect(200);
+  await StoreOrder.updateOne({ _id: placed.id }, { $set: { pendingPriceAt: new Date(Date.now() - 31 * 60 * 1000) } });
+  assert.equal((await api(buyerToken).get(`/${placed.id}`).expect(200)).body.order.priceChange, null);
+  assert.equal((await api(buyerToken).put(`/${placed.id}/price-change/accept`)).status, 409);
+  const ready = (await api(storeToken).put(`/store/${placed.id}/ready`).expect(200)).body.order;
+  assert.equal(ready.goodsPrice, 33);
+  assert.equal((await StoreOrder.findById(placed.id).lean()).pendingGoodsPrice, null);
+
+  // After "جاهز للتسليم" the price is final.
+  assert.equal((await change({ goodsPrice: 50 })).status, 409);
 });

@@ -18,7 +18,7 @@ const { recordActivity } = require('./accountActivity');
 const { executeTransaction } = require('./transaction');
 const { arabicAreaName } = require('./locationCatalog');
 const { newHandoverCode } = require('./storeHandover');
-const { bookStoreCommission } = require('./storeBilling');
+const { bookStoreCommission, rebookStoreCommission } = require('./storeBilling');
 const {
   PRIMARY_GOVERNORATES,
   canonicalGovernorate,
@@ -28,6 +28,7 @@ const {
 const MAX_DESCRIPTION = 1000;
 const MAX_LOCATION = 500;
 const MAX_REFUSE_REASON = 200;
+const MAX_PRICE_NOTE = 200;
 // A goods price in shekels: more than 0, at most 10,000, two decimals.
 const MAX_GOODS_PRICE = 10000;
 // How long each side has to answer (owner decision 2026-12-07): the store
@@ -283,6 +284,149 @@ async function cancelStoreOrder({ io, customerId, storeOrderId }) {
 }
 
 /**
+ * The customer's open order at [storeId], or null (the owner, 2026-12-08):
+ * one at a time per store, so a forgotten item is written in the order's
+ * chat and one driver delivers it all with one code. Open is: with the
+ * store (pending, priced, preparing), or ready and not yet delivered, with
+ * neither the delivery cancelled or ended nor the goods coming back.
+ * Orders nobody answered in time are ended first.
+ */
+async function openStoreOrderOf(customerId, storeId, { io = null } = {}) {
+  await expireStoreOrders({ io, match: { customerId, storeId } });
+  const rows = await StoreOrder.find({
+    customerId,
+    storeId,
+    $or: [
+      { status: { $in: ['pending', 'priced', 'preparing'] } },
+      { status: 'ready', deliveryClosedAt: null, returnStartedAt: null },
+    ],
+  }).select('_id status orderId').sort({ createdAt: -1 }).lean();
+  for (const row of rows) {
+    if (row.status !== 'ready') return row;
+    const order = row.orderId ? await Order.findById(row.orderId).select('status').lean() : null;
+    if (order && !['completed', 'cancelled', 'expired'].includes(order.status)) return row;
+  }
+  return null;
+}
+
+/**
+ * The store's price change waiting for the customer, or null: a new price
+ * written after the customer agreed, for 30 minutes.
+ */
+function pendingPriceChange(storeOrder, now = new Date()) {
+  if (storeOrder.status !== 'preparing' || storeOrder.pendingGoodsPrice == null || !storeOrder.pendingPriceAt) {
+    return null;
+  }
+  const expiresAt = new Date(new Date(storeOrder.pendingPriceAt).getTime() + CUSTOMER_ANSWER_MINUTES * MINUTE);
+  if (expiresAt <= now) return null;
+  return {
+    goodsPrice: storeOrder.pendingGoodsPrice,
+    note: storeOrder.pendingPriceNote || '',
+    requestedAt: storeOrder.pendingPriceAt,
+    expiresAt,
+  };
+}
+
+/** A price change still waiting for the customer blocks "جاهز للتسليم". */
+function noPendingPriceChange(now = new Date()) {
+  return {
+    $or: [
+      { pendingGoodsPrice: null },
+      { pendingPriceAt: { $lte: new Date(now.getTime() - CUSTOMER_ANSWER_MINUTES * MINUTE) } },
+    ],
+  };
+}
+
+/**
+ * The store changes its price (the owner, 2026-12-08), for what the
+ * customer added in the chat, say, until it presses "جاهز للتسليم".
+ * Before the customer agreed (priced) the new price replaces the old one
+ * and the customer's 30 minutes start again. Once agreed (preparing) it
+ * waits for the customer's yes (answerStoreOrderPriceChange); a newer
+ * change replaces one still waiting. Returns the order, { samePrice: true }
+ * when nothing would change, or null when the order is not in either step.
+ */
+async function changeStoreOrderPrice({ io, storeUserId, storeOrderId, goodsPrice, note = '' }) {
+  await expireStoreOrders({ io, match: { _id: storeOrderId } });
+  const current = await StoreOrder.findOne({
+    _id: storeOrderId,
+    storeUserId,
+    status: { $in: ['priced', 'preparing'] },
+  }).lean();
+  if (!current) return null;
+  if (goodsPrice === current.goodsPrice) return { samePrice: true };
+  const now = new Date();
+  const updated = current.status === 'priced'
+    ? await StoreOrder.findOneAndUpdate(
+      { _id: current._id, storeUserId, status: 'priced', goodsPrice: current.goodsPrice },
+      { $set: { goodsPrice, pricedAt: now, previousGoodsPrice: current.goodsPrice, priceNote: note } },
+      { new: true },
+    ).lean()
+    : await StoreOrder.findOneAndUpdate(
+      { _id: current._id, storeUserId, status: 'preparing' },
+      { $set: { pendingGoodsPrice: goodsPrice, pendingPriceNote: note, pendingPriceAt: now } },
+      { new: true },
+    ).lean();
+  if (!updated) return null;
+
+  const store = await Store.findById(updated.storeId).select('name').lean();
+  const storeName = store?.name || 'المتجر';
+  const change = `من ${priceText(current.goodsPrice)} إلى ${priceText(goodsPrice)} ₪${note ? ` (${note})` : ''}`;
+  emitChanged(io, updated);
+  notify(io, current.status === 'priced' ? {
+    userId: updated.customerId,
+    storeOrder: updated,
+    type: 'store_order_priced',
+    title: `${storeName} عدّل السعر`,
+    body: `${change}. وافق على السعر ليبدأ المتجر بالتحضير.`,
+  } : {
+    userId: updated.customerId,
+    storeOrder: updated,
+    type: 'store_order_price_change',
+    title: `${storeName} يطلب تعديل السعر`,
+    body: `${change}. وافق أو ارفض خلال ${CUSTOMER_ANSWER_MINUTES} دقيقة، وإلا بقي السعر كما هو.`,
+  });
+  return updated;
+}
+
+/**
+ * The customer answers the store's price change: [accept] takes the new
+ * price (and the commission follows it), otherwise the agreed price stays
+ * and the store goes on preparing. Null when there is no change waiting.
+ */
+async function answerStoreOrderPriceChange({ io, customerId, storeOrderId, accept }) {
+  const now = new Date();
+  const current = await StoreOrder.findOne({ _id: storeOrderId, customerId, status: 'preparing' }).lean();
+  const change = current ? pendingPriceChange(current, now) : null;
+  if (!change) return null;
+  const set = accept
+    ? { goodsPrice: change.goodsPrice, previousGoodsPrice: current.goodsPrice, priceNote: change.note }
+    : {};
+  const updated = await StoreOrder.findOneAndUpdate(
+    { _id: current._id, customerId, status: 'preparing', pendingPriceAt: current.pendingPriceAt },
+    { $set: { ...set, pendingGoodsPrice: null, pendingPriceNote: '', pendingPriceAt: null } },
+    { new: true },
+  ).lean();
+  if (!updated) return null;
+  if (accept) await rebookStoreCommission(updated, { previousPrice: current.goodsPrice, now });
+  emitChanged(io, updated);
+  notify(io, accept ? {
+    userId: updated.storeUserId,
+    storeOrder: updated,
+    type: 'store_order_price_accepted',
+    title: 'وافق الزبون على السعر الجديد',
+    body: `السعر الآن ${priceText(updated.goodsPrice)} ₪. أكمل التحضير.`,
+  } : {
+    userId: updated.storeUserId,
+    storeOrder: updated,
+    type: 'store_order_price_refused',
+    title: 'رفض الزبون تعديل السعر',
+    body: `يبقى السعر ${priceText(updated.goodsPrice)} ₪. أكمل تحضير الطلب كما اتُّفق عليه.`,
+  });
+  return updated;
+}
+
+/**
  * The store presses "جاهز للتسليم": its part is over. In one transaction
  * the store order becomes ready and the delivery order is made; then the
  * drivers are told about it and the customer is notified.
@@ -290,6 +434,9 @@ async function cancelStoreOrder({ io, customerId, storeOrderId }) {
 async function markStoreOrderReady({ io, storeUserId, storeOrderId }) {
   const current = await StoreOrder.findOne({ _id: storeOrderId, storeUserId, status: 'preparing' }).lean();
   if (!current) return null;
+  // The delivery order carries the price: not while the customer has not
+  // answered the store's new one.
+  if (pendingPriceChange(current)) return { priceChangePending: true };
   const [store, customer] = await Promise.all([
     Store.findById(current.storeId).lean(),
     User.findById(current.customerId).select('area governorate').lean(),
@@ -303,8 +450,19 @@ async function markStoreOrderReady({ io, storeUserId, storeOrderId }) {
       const readyAt = new Date();
       const [order] = await Order.create([{ ...fields, createdAt: readyAt }], { session });
       const updated = await StoreOrder.findOneAndUpdate(
-        { _id: current._id, storeUserId, status: 'preparing' },
-        { $set: { status: 'ready', readyAt, orderId: order._id, handoverCode: newHandoverCode() } },
+        { _id: current._id, storeUserId, status: 'preparing', goodsPrice: current.goodsPrice, ...noPendingPriceChange(readyAt) },
+        {
+          $set: {
+            status: 'ready',
+            readyAt,
+            orderId: order._id,
+            handoverCode: newHandoverCode(),
+            // A change the customer never answered is over.
+            pendingGoodsPrice: null,
+            pendingPriceNote: '',
+            pendingPriceAt: null,
+          },
+        },
         { new: true, session },
       ).lean();
       // The customer or a second tap got there first: nothing is made.
@@ -349,14 +507,19 @@ module.exports = {
   MAX_DESCRIPTION,
   MAX_GOODS_PRICE,
   MAX_LOCATION,
+  MAX_PRICE_NOTE,
   MAX_REFUSE_REASON,
   agreeToStoreOrder,
+  answerStoreOrderPriceChange,
   cancelStoreOrder,
+  changeStoreOrderPrice,
   deliveryOrderFields,
   emitChanged,
   goodsPriceOf,
   markStoreOrderReady,
   notify,
+  openStoreOrderOf,
+  pendingPriceChange,
   priceStoreOrder,
   priceText,
   refuseStoreOrder,

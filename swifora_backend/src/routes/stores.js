@@ -36,6 +36,7 @@ const { escapeRegex } = require('../services/accountSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const storeBilling = require('../services/storeBilling');
+const { openStoreOrderOf } = require('../services/storeOrders');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
 
 const router = express.Router();
@@ -403,7 +404,10 @@ router.get('/:id', auth, requireRole('customer'), async (req, res) => {
     if (!store) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
     const section = await StoreSection.findById(store.sectionId).select('name active').lean();
     if (!section?.active) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
-    return res.json({ store: customerStore(store, section.name) });
+    // The customer's open order there: one at a time per store, so the app
+    // shows it instead of a new order form.
+    const open = await openStoreOrderOf(req.userId, store._id, { io: req.app.get('io') });
+    return res.json({ store: { ...customerStore(store, section.name), openOrderId: open ? String(open._id) : null } });
   } catch (err) {
     return sendInternalServerError(res, err);
   }

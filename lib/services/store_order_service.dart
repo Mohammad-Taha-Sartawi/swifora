@@ -56,6 +56,33 @@ StoreDeliveryStage? _stageOf(Object? value) => switch (value) {
 DateTime? _dateOf(Object? value) =>
     value is String ? DateTime.tryParse(value)?.toLocal() : null;
 
+/// A new price the store wrote after the customer agreed, waiting for the
+/// customer's yes until [expiresAt] (then the agreed price stays).
+class StorePriceChange {
+  final double goodsPrice;
+
+  /// What changed, in the store's words ("زدت ٢ بيبسي").
+  final String note;
+  final DateTime? expiresAt;
+
+  const StorePriceChange({
+    required this.goodsPrice,
+    this.note = '',
+    this.expiresAt,
+  });
+
+  static StorePriceChange? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final price = (json['goodsPrice'] as num?)?.toDouble();
+    if (price == null) return null;
+    return StorePriceChange(
+      goodsPrice: price,
+      note: json['note']?.toString() ?? '',
+      expiresAt: _dateOf(json['expiresAt']),
+    );
+  }
+}
+
 /// A customer's order from a store, as the customer or the store sees it.
 class StoreOrderItem {
   final String id;
@@ -68,6 +95,13 @@ class StoreOrderItem {
   /// The goods price the store wrote, in shekels.
   final double? goodsPrice;
   final String refuseReason;
+
+  /// The price before the store's last change, and what changed.
+  final double? previousGoodsPrice;
+  final String priceNote;
+
+  /// A new price waiting for the customer's answer (while preparing).
+  final StorePriceChange? priceChange;
 
   /// The delivery order made when the store pressed "جاهز للتسليم", and its
   /// status (pending, offered, accepted, fulfilling, completed...).
@@ -126,6 +160,9 @@ class StoreOrderItem {
     this.location = '',
     this.goodsPrice,
     this.refuseReason = '',
+    this.previousGoodsPrice,
+    this.priceNote = '',
+    this.priceChange,
     this.orderId,
     this.orderStatus,
     this.createdAt,
@@ -161,6 +198,10 @@ class StoreOrderItem {
   bool get canCancel =>
       status == StoreOrderStatus.pending || status == StoreOrderStatus.priced;
 
+  /// The store may still change its price (until "جاهز للتسليم").
+  bool get canChangePrice =>
+      status == StoreOrderStatus.priced || status == StoreOrderStatus.preparing;
+
   factory StoreOrderItem.fromJson(Map<String, dynamic> json) {
     final store = json['store'];
     final customer = json['customer'];
@@ -176,6 +217,9 @@ class StoreOrderItem {
       location: json['location']?.toString() ?? '',
       goodsPrice: (json['goodsPrice'] as num?)?.toDouble(),
       refuseReason: json['refuseReason']?.toString() ?? '',
+      previousGoodsPrice: (json['previousGoodsPrice'] as num?)?.toDouble(),
+      priceNote: json['priceNote']?.toString() ?? '',
+      priceChange: StorePriceChange.fromJson(json['priceChange']),
       orderId: json['orderId']?.toString(),
       orderStatus: json['orderStatus']?.toString(),
       createdAt: _dateOf(json['createdAt']),
@@ -242,6 +286,7 @@ class StoreOrderService {
   static const maxLocationLength = 500;
   static const maxRefuseReasonLength = 200;
   static const maxGoodsPrice = 10000;
+  static const maxPriceNoteLength = 200;
 
   Dio get _dio => _client ??= MobileApiClient.create(
     baseUrl: ApiConfig.apiUrl,
@@ -278,6 +323,7 @@ class StoreOrderService {
         throw StoreRequestException(
           data['error'] as String,
           code: data['code']?.toString(),
+          storeOrderId: data['storeOrderId']?.toString(),
         );
       }
       throw StoreRequestException(ErrorText.of(e));
@@ -343,6 +389,21 @@ class StoreOrderService {
     return _one(res);
   });
 
+  /// The customer answers the store's new price: [accept] takes it, else
+  /// the agreed price stays.
+  Future<StoreOrderItem> answerPriceChange(
+    String token,
+    String id, {
+    required bool accept,
+  }) => _call(() async {
+    final res = await _dio.put(
+      '/store-orders/${Uri.encodeComponent(id)}/price-change/'
+      '${accept ? 'accept' : 'refuse'}',
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
+
   /// The customer rates the store (1-5 stars, an optional comment) once the
   /// order is ready; the order as it is now.
   Future<StoreOrderItem> rate(
@@ -401,6 +462,25 @@ class StoreOrderService {
         );
         return _one(res);
       });
+
+  /// The store changes its price before "جاهز للتسليم": priced, it replaces
+  /// the old one; preparing, it waits for the customer's yes.
+  Future<StoreOrderItem> changePrice(
+    String token,
+    String id,
+    double goodsPrice, {
+    String note = '',
+  }) => _call(() async {
+    final res = await _dio.put(
+      '/store-orders/store/${Uri.encodeComponent(id)}/price-change',
+      data: {
+        'goodsPrice': goodsPrice,
+        if (note.trim().isNotEmpty) 'note': note.trim(),
+      },
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
 
   /// The store refuses a new order, with an optional reason for the customer.
   Future<StoreOrderItem> refuse(

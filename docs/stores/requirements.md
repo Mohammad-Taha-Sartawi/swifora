@@ -177,6 +177,21 @@ it never holds or moves the money between customer, store and driver.
   - "الزبون ما معه الرمز": the customer is asked to confirm as before
     (completed after 15 minutes), and the dashboard shows the order was
     delivered without the code.
+- One open order per customer and store (2026-12-08): a new order waits
+  until the last one from that store ends (delivered, with or without the
+  code; refused, cancelled or expired; its delivery cancelled or the goods
+  back). One driver brings one order with one code. A forgotten item goes
+  in that order's chat; the store page shows "عندك طلب مفتوح" with the
+  order and its chat instead of "اطلب". Other stores are not held.
+- The store changes its price ("تعديل السعر", 2026-12-08), on its order
+  card and in the order's chat, until "جاهز للتسليم", with what changed:
+  - Before the customer agreed, the new price replaces the old one and
+    the customer's 30 minutes start again.
+  - After they agreed, it waits for their "موافق" or "لا، خليه" (a
+    notification and a question in the order). Refused, or no answer in
+    30 minutes, the agreed price stays. "جاهز للتسليم" waits meanwhile.
+  - Accepted, the commission follows the new price (a difference line if
+    the commission was invoiced already).
 
 ## Not decided yet
 

@@ -48,6 +48,11 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
     description: storeOrder.description,
     location: storeOrder.location,
     goodsPrice: storeOrder.goodsPrice ?? null,
+    // The price before the store's last change, and what it wrote it was
+    // for; a new price still waiting for the customer's yes (30 minutes).
+    previousGoodsPrice: storeOrder.previousGoodsPrice ?? null,
+    priceNote: storeOrder.priceNote || '',
+    priceChange: storeOrders.pendingPriceChange(storeOrder),
     refuseReason: storeOrder.refuseReason || '',
     orderId: storeOrder.orderId ? String(storeOrder.orderId) : null,
     // The delivery order's status once the store pressed ready.
@@ -245,6 +250,42 @@ router.put('/store/:id/refuse', requireRole('store'), async (req, res) => {
   }
 });
 
+// The store changes its price, until it presses "جاهز للتسليم" (the owner,
+// 2026-12-08): before the customer agreed it replaces the old one, after
+// it waits for the customer's yes. [note] says what changed ("٢ بيبسي").
+router.put('/store/:id/price-change', requireRole('store'), async (req, res) => {
+  try {
+    const goodsPrice = storeOrders.goodsPriceOf(req.body?.goodsPrice);
+    if (goodsPrice === null) {
+      return res.status(400).json({
+        error: `اكتب ثمن البضاعة بالشيكل (أكبر من 0 وحتى ${storeOrders.MAX_GOODS_PRICE}).`,
+        code: 'INVALID_GOODS_PRICE',
+      });
+    }
+    const note = optionalBoundedTrimmedString(req.body?.note, storeOrders.MAX_PRICE_NOTE);
+    if (note === null) {
+      return res.status(400).json({
+        error: `السبب ${storeOrders.MAX_PRICE_NOTE} حرفاً على الأكثر.`,
+        code: 'INVALID_PRICE_NOTE',
+      });
+    }
+    const updated = await storeOrders.changeStoreOrderPrice({
+      io: req.app.get('io'),
+      storeUserId: req.userId,
+      storeOrderId: req.params.id,
+      goodsPrice,
+      note: note || '',
+    });
+    if (updated?.samePrice) {
+      return res.status(400).json({ error: 'هذا هو السعر الحالي. اكتب السعر الجديد.', code: 'SAME_GOODS_PRICE' });
+    }
+    if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
+    return res.json({ order: (await withCustomers([updated]))[0] });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
 router.put('/store/:id/ready', requireRole('store'), async (req, res) => {
   try {
     const result = await storeOrders.markStoreOrderReady({
@@ -252,6 +293,12 @@ router.put('/store/:id/ready', requireRole('store'), async (req, res) => {
       storeUserId: req.userId,
       storeOrderId: req.params.id,
     });
+    if (result?.priceChangePending) {
+      return res.status(409).json({
+        error: 'الزبون لم يرد بعد على السعر الجديد. انتظر موافقته أو رفضه (30 دقيقة على الأكثر).',
+        code: 'PRICE_CHANGE_PENDING',
+      });
+    }
     if (!result) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
     return res.json({ order: (await withCustomers([result.storeOrder]))[0] });
   } catch (err) {
@@ -327,6 +374,16 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
     if (!store || !owner) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
     if (store.open !== true || store.billing?.frozenAt) {
       return res.status(409).json({ error: 'المتجر مغلق الآن ولا يستقبل طلبات.', code: 'STORE_CLOSED' });
+    }
+    // One open order per store (the owner, 2026-12-08): a forgotten item
+    // goes in that order's chat, and one driver brings it all.
+    const open = await storeOrders.openStoreOrderOf(req.userId, store._id, { io: req.app.get('io') });
+    if (open) {
+      return res.status(409).json({
+        error: 'لديك طلب مفتوح من هذا المتجر. إن نسيت شيئاً فاكتبه للمتجر في محادثة الطلب، ويمكنك الطلب من جديد بعد توصيله.',
+        code: 'STORE_ORDER_OPEN',
+        storeOrderId: String(open._id),
+      });
     }
 
     // The customer's place: the drivers who deliver it are chosen by it.
@@ -417,6 +474,25 @@ router.put('/:id/agree', requireRole('customer'), async (req, res) => {
     return sendInternalServerError(res, err);
   }
 });
+
+// The customer answers the store's new price (written after they agreed):
+// accept takes it, refuse keeps the agreed one.
+for (const [path, accept] of [['accept', true], ['refuse', false]]) {
+  router.put(`/:id/price-change/${path}`, requireRole('customer'), async (req, res) => {
+    try {
+      const updated = await storeOrders.answerStoreOrderPriceChange({
+        io: req.app.get('io'),
+        customerId: req.userId,
+        storeOrderId: req.params.id,
+        accept,
+      });
+      if (!updated) return answerMissing(res, { customerId: req.userId, id: req.params.id });
+      return res.json({ order: (await withStores([updated]))[0] });
+    } catch (err) {
+      return sendInternalServerError(res, err);
+    }
+  });
+}
 
 router.put('/:id/cancel', requireRole('customer'), async (req, res) => {
   try {

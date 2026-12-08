@@ -123,6 +123,32 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     await _run(order, () => _service.price(widget.token, order.id, price));
   }
 
+  /// "تعديل السعر" until "جاهز للتسليم": waiting for the customer's answer
+  /// to the first price, the new one replaces it; once they agreed, it goes
+  /// to them for a yes.
+  Future<void> _changePrice(StoreOrderItem order) async {
+    final agreed = order.status == StoreOrderStatus.preparing;
+    final change = await showDialog<({double price, String note})>(
+      context: context,
+      builder: (_) =>
+          _ChangePriceDialog(current: order.goodsPrice, agreed: agreed),
+    );
+    if (change == null || !mounted) return;
+    await _run(
+      order,
+      () => _service.changePrice(
+        widget.token,
+        order.id,
+        change.price,
+        note: change.note,
+      ),
+      done: AppLocalization.get(
+        context,
+        agreed ? 'store_price_change_sent' : 'store_price_change_done',
+      ),
+    );
+  }
+
   Future<void> _refuse(StoreOrderItem order) async {
     final reason = await showDialog<String>(
       context: context,
@@ -336,6 +362,19 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                   fontWeight: FontWeight.w800,
                 ),
               ),
+              if (order.previousGoodsPrice != null)
+                StorePriceChangedLine(
+                  key: Key('storeOrderPriceChanged-${order.id}'),
+                  previous: order.previousGoodsPrice!,
+                  note: order.priceNote,
+                ),
+            ],
+            if (order.priceChange != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _PendingPriceBox(
+                key: Key('storeOrderPriceChangePending-${order.id}'),
+                change: order.priceChange!,
+              ),
             ],
             if (order.status == StoreOrderStatus.refused &&
                 order.refuseReason.isNotEmpty) ...[
@@ -403,7 +442,21 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 label: t('store_chat_button_customer'),
                 unread: chatSummary[order.id]?.unread ?? 0,
                 open: storeOrderChatOpen(order.status),
-                onPressed: () => openStoreChat(order.id),
+                onPressed: () => openStoreChat(
+                  order.id,
+                  onChangePrice: order.canChangePrice
+                      ? () => _changePrice(order)
+                      : null,
+                ),
+              ),
+            ],
+            if (order.status == StoreOrderStatus.priced) ...[
+              const SizedBox(height: AppSpacing.sm),
+              OutlinedButton.icon(
+                key: Key('storeOrderChangePrice-${order.id}'),
+                onPressed: busy ? null : () => _changePrice(order),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: Text(t('store_price_change_button')),
               ),
             ],
             if (order.status == StoreOrderStatus.pending) ...[
@@ -447,11 +500,32 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
               const SizedBox(height: AppSpacing.md),
               SizedBox(
                 height: 48,
-                child: ElevatedButton.icon(
-                  key: Key('storeOrderReady-${order.id}'),
-                  onPressed: busy ? null : () => _ready(order),
-                  icon: const Icon(Icons.task_alt),
-                  label: Text(t('store_order_ready_button')),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: ElevatedButton.icon(
+                        key: Key('storeOrderReady-${order.id}'),
+                        // Not while the customer has a new price to answer.
+                        onPressed: busy || order.priceChange != null
+                            ? null
+                            : () => _ready(order),
+                        icon: const Icon(Icons.task_alt),
+                        label: Text(t('store_order_ready_button')),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      flex: 2,
+                      child: OutlinedButton.icon(
+                        key: Key('storeOrderChangePrice-${order.id}'),
+                        onPressed: busy ? null : () => _changePrice(order),
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        label: Text(t('store_price_change_button')),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -665,6 +739,187 @@ class _GoodsPriceDialogState extends State<_GoodsPriceDialog> {
           key: const Key('storeOrderPriceSend'),
           onPressed: _submit,
           child: Text(t('store_order_price_send')),
+        ),
+      ],
+    );
+  }
+}
+
+/// The store's new price waiting for the customer: "جاهز للتسليم" waits too.
+class _PendingPriceBox extends StatelessWidget {
+  final StorePriceChange change;
+
+  const _PendingPriceBox({super.key, required this.change});
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = appToneStyle(context, AppTone.warning);
+    final expiresAt = change.expiresAt;
+    return Container(
+      padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: tone.background,
+        border: Border.all(color: tone.border),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.hourglass_top_outlined, color: tone.foreground),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  '${AppLocalization.get(context, 'store_price_change_waiting')}'
+                  ' ${storeOrderPrice(change.goodsPrice)} ₪',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: tone.foreground,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(AppLocalization.get(context, 'store_price_change_waiting_body')),
+          if (expiresAt != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            StoreOrderCountdown(
+              answerBy: expiresAt,
+              labelKey: 'store_answer_left_customer',
+              timeUpKey: 'store_price_change_time_up',
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// "تعديل السعر": the price now, the new one and what changed.
+class _ChangePriceDialog extends StatefulWidget {
+  final double? current;
+
+  /// The customer agreed already: the new price goes to them for a yes.
+  final bool agreed;
+
+  const _ChangePriceDialog({required this.current, required this.agreed});
+
+  @override
+  State<_ChangePriceDialog> createState() => _ChangePriceDialogState();
+}
+
+class _ChangePriceDialogState extends State<_ChangePriceDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _price = TextEditingController();
+  final _note = TextEditingController();
+
+  @override
+  void dispose() {
+    _price.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  String? _validate(String? value) {
+    final price = _GoodsPriceDialogState.parse(value ?? '');
+    if (price == null) {
+      return AppLocalization.get(context, 'store_order_price_invalid');
+    }
+    if (price == widget.current) {
+      return AppLocalization.get(context, 'store_price_change_same');
+    }
+    return null;
+  }
+
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    Navigator.pop(context, (
+      price: _GoodsPriceDialogState.parse(_price.text)!,
+      note: _note.text.trim(),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String t(String key) => AppLocalization.get(context, key);
+    final theme = Theme.of(context);
+    final current = widget.current;
+    return AlertDialog(
+      title: Text(t('store_price_change_title')),
+      content: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (current != null)
+                Text(
+                  '${t('store_price_change_current')}: '
+                  '${storeOrderPrice(current)} ₪',
+                  key: const Key('storePriceChangeCurrent'),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              const SizedBox(height: AppSpacing.sm),
+              TextFormField(
+                key: const Key('storePriceChangeField'),
+                controller: _price,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩.,٫]')),
+                ],
+                decoration: InputDecoration(
+                  labelText: t('store_price_change_new'),
+                  suffixText: '₪',
+                  errorMaxLines: 2,
+                ),
+                validator: _validate,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                key: const Key('storePriceChangeNote'),
+                controller: _note,
+                maxLength: StoreOrderService.maxPriceNoteLength,
+                maxLines: 2,
+                decoration: InputDecoration(
+                  labelText: t('store_price_change_note'),
+                  hintText: t('store_price_change_note_hint'),
+                ),
+              ),
+              Text(
+                t(
+                  widget.agreed
+                      ? 'store_price_change_agreed_info'
+                      : 'store_price_change_priced_info',
+                ),
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(t('cancel')),
+        ),
+        ElevatedButton(
+          key: const Key('storePriceChangeSend'),
+          onPressed: _submit,
+          child: Text(
+            t(
+              widget.agreed
+                  ? 'store_price_change_send_ask'
+                  : 'store_price_change_send',
+            ),
+          ),
         ),
       ],
     );

@@ -11,7 +11,9 @@ import '../widgets/store_section_visual.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import 'order_chat_screen.dart';
 import 'store_order_form_screen.dart';
+import 'store_order_screen.dart';
 
 /// A store in a circle: its section's icon, in the section's colour, as on
 /// the تسوّق page. A store has no picture (the owner, 2026-12-08); without
@@ -232,6 +234,84 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
     if (mounted) await _refresh();
   }
 
+  /// The customer's open order from this store (with the store or the
+  /// driver), or its chat; then the store page again.
+  Future<void> _openOrder(String id, {bool chat = false}) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => chat
+            ? OrderChatScreen(token: widget.token, orderId: id, store: true)
+            : StoreOrderScreen(
+                token: widget.token,
+                orderId: id,
+                service: widget.orderService,
+              ),
+      ),
+    );
+    if (mounted) await _refresh();
+  }
+
+  /// One open order per store: what was forgotten goes in its chat, and
+  /// a new order waits until it is delivered.
+  Widget _openOrderNotice(BuildContext context, String id) {
+    final tone = appToneStyle(context, AppTone.info);
+    String t(String key) => AppLocalization.get(context, key);
+    return Container(
+      key: const Key('shopStoreOpenOrder'),
+      padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: tone.background,
+        border: Border.all(color: tone.border),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.receipt_long_outlined, color: tone.foreground),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  t('shop_open_order_title'),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: tone.foreground,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(t('shop_open_order_body')),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  key: const Key('shopStoreOpenOrderView'),
+                  onPressed: () => _openOrder(id),
+                  icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                  label: Text(t('shop_open_order_view')),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('shopStoreOpenOrderChat'),
+                  onPressed: () => _openOrder(id, chat: true),
+                  icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                  label: Text(t('shop_open_order_chat')),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _openMap() async {
     final lat = _store.lat;
     final lng = _store.lng;
@@ -276,7 +356,9 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
       children: [
-        Center(child: ShopStoreLogo(sectionName: store.sectionName, radius: 52)),
+        Center(
+          child: ShopStoreLogo(sectionName: store.sectionName, radius: 52),
+        ),
         const SizedBox(height: AppSpacing.md),
         StoreNameWithBadge(
           name: store.name,
@@ -344,7 +426,9 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        if (store.open) ...[
+        if (store.openOrderId != null)
+          _openOrderNotice(context, store.openOrderId!)
+        else if (store.open) ...[
           SizedBox(
             height: 52,
             child: ElevatedButton.icon(

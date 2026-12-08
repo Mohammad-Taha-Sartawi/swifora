@@ -8,6 +8,8 @@ const notificationSchema = new mongoose.Schema({
     'store_new_order', 'store_order_agreed', 'store_order_cancelled',
     'store_order_priced', 'store_order_refused', 'store_order_ready',
     'store_order_expired', 'store_order_expired_store', 'store_new_rating',
+    // The store changed its price after the customer agreed, and the answer.
+    'store_order_price_change', 'store_order_price_accepted', 'store_order_price_refused',
     // The hand-over (services/storeHandover.js).
     'store_driver_accepted', 'store_driver_released', 'store_order_picked_up',
     'store_order_delivered', 'store_delivery_cancelled', 'store_goods_returning',

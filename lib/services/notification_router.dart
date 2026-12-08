@@ -46,6 +46,8 @@ abstract final class NotificationRouter {
   static const storeOrderTabs = {
     'store_new_order': StoreOrderTab.newOrders,
     'store_order_agreed': StoreOrderTab.preparing,
+    'store_order_price_accepted': StoreOrderTab.preparing,
+    'store_order_price_refused': StoreOrderTab.preparing,
     'store_order_cancelled': StoreOrderTab.past,
     'store_order_expired_store': StoreOrderTab.past,
     // The hand-over (the delivery of a ready order).
@@ -68,6 +70,7 @@ abstract final class NotificationRouter {
   /// Customer notifications about a store order that open it (its id).
   static const customerStoreOrderTypes = {
     'store_order_priced',
+    'store_order_price_change',
     'store_order_refused',
     'store_order_expired',
   };

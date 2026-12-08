@@ -86,7 +86,23 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
         ),
       );
     } on StoreRequestException catch (e) {
-      if (mounted) AppFeedback.error(context, e.message);
+      if (!mounted) return;
+      AppFeedback.error(context, e.message);
+      // An order from this store is still open: show it (its chat takes
+      // what was forgotten).
+      final open = e.storeOrderId;
+      if (e.code == 'STORE_ORDER_OPEN' && open != null && open.isNotEmpty) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => StoreOrderScreen(
+              token: widget.token,
+              orderId: open,
+              service: _service,
+            ),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }

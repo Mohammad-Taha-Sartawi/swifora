@@ -70,6 +70,10 @@ class OrderChatScreen extends StatefulWidget {
   /// Replaced in tests; talks to the server otherwise.
   final OrderChatService? service;
 
+  /// The store's "تعديل السعر" in its chat with the customer, while it may
+  /// still change it (null otherwise).
+  final VoidCallback? onChangePrice;
+
   const OrderChatScreen({
     super.key,
     required this.token,
@@ -77,6 +81,7 @@ class OrderChatScreen extends StatefulWidget {
     this.store = false,
     this.pickImage,
     this.service,
+    this.onChangePrice,
   });
 
   @override
@@ -324,6 +329,17 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
           }),
         ),
         centerTitle: true,
+        actions: [
+          if (widget.onChangePrice != null)
+            TextButton.icon(
+              key: const Key('orderChatChangePrice'),
+              onPressed: widget.onChangePrice,
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: Text(
+                AppLocalization.get(context, 'store_price_change_button'),
+              ),
+            ),
+        ],
       ),
       body: Column(
         children: [
@@ -369,7 +385,10 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
         message: AppLocalization.get(context, switch (_role) {
           'provider' => 'order_chat_empty_provider',
           'store' => 'store_chat_empty_store',
-          _ => widget.store ? 'store_chat_empty_customer' : 'order_chat_empty_customer',
+          _ =>
+            widget.store
+                ? 'store_chat_empty_customer'
+                : 'order_chat_empty_customer',
         }),
       );
     }

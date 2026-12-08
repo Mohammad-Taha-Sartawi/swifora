@@ -31,6 +31,19 @@ const storeOrderSchema = new mongoose.Schema({
   // The goods price the store wrote, in shekels. The driver pays it to the
   // store on pick-up; the platform never holds it.
   goodsPrice: { type: Number, default: null },
+  // The store may change its price until it presses "جاهز للتسليم" (the
+  // owner, 2026-12-08), for what the customer added in the chat, say.
+  // Before the customer agreed the new price simply replaces the old one;
+  // after, it waits here for the customer's yes, 30 minutes at most, and
+  // meanwhile the store cannot press ready. Refused or unanswered, the
+  // agreed price stays (services/storeOrders.js, changeStoreOrderPrice).
+  pendingGoodsPrice: { type: Number, default: null },
+  pendingPriceNote: { type: String, default: '', maxlength: 200 },
+  pendingPriceAt: { type: Date, default: null },
+  // The last change the price took: the price before it and what the store
+  // wrote it was for, shown to both sides.
+  previousGoodsPrice: { type: Number, default: null },
+  priceNote: { type: String, default: '', maxlength: 200 },
   refuseReason: { type: String, default: '', maxlength: 200 },
   // The delivery order made when the store pressed "جاهز للتسليم".
   orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
@@ -71,6 +84,8 @@ const storeOrderSchema = new mongoose.Schema({
 
 storeOrderSchema.index({ storeUserId: 1, status: 1, createdAt: -1 });
 storeOrderSchema.index({ customerId: 1, createdAt: -1 });
+// A customer's open order at a store: one at a time (openStoreOrderOf).
+storeOrderSchema.index({ customerId: 1, storeId: 1, status: 1 });
 // The sweep that ends orders nobody answered in time.
 storeOrderSchema.index({ status: 1, createdAt: 1 });
 storeOrderSchema.index({ status: 1, pricedAt: 1 });

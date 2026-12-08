@@ -100,7 +100,11 @@ mixin StoreChatUnread<T extends StatefulWidget> on State<T> {
     }
   }
 
-  Future<void> openStoreChat(String storeOrderId) async {
+  /// [onChangePrice]: the store's "تعديل السعر" in the chat's bar.
+  Future<void> openStoreChat(
+    String storeOrderId, {
+    VoidCallback? onChangePrice,
+  }) async {
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -109,6 +113,7 @@ mixin StoreChatUnread<T extends StatefulWidget> on State<T> {
           orderId: storeOrderId,
           store: true,
           service: chatServiceOverride,
+          onChangePrice: onChangePrice,
         ),
       ),
     );
@@ -181,10 +186,14 @@ class StoreOrderCountdown extends StatefulWidget {
   final DateTime answerBy;
   final String labelKey;
 
+  /// What happens when the time is up.
+  final String timeUpKey;
+
   const StoreOrderCountdown({
     super.key,
     required this.answerBy,
     required this.labelKey,
+    this.timeUpKey = 'store_answer_time_up',
   });
 
   @override
@@ -220,7 +229,7 @@ class _StoreOrderCountdownState extends State<StoreOrderCountdown> {
     );
     String text;
     if (over) {
-      text = AppLocalization.get(context, 'store_answer_time_up');
+      text = AppLocalization.get(context, widget.timeUpKey);
     } else {
       final minutes = left.inMinutes;
       final seconds = (left.inSeconds % 60).toString().padLeft(2, '0');
@@ -241,6 +250,107 @@ class _StoreOrderCountdownState extends State<StoreOrderCountdown> {
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// "السعر تغيّر من X" under the price, with what changed.
+class StorePriceChangedLine extends StatelessWidget {
+  final double previous;
+  final String note;
+
+  const StorePriceChangedLine({
+    super.key,
+    required this.previous,
+    this.note = '',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final text =
+        '${AppLocalization.get(context, 'store_price_changed_from')} '
+        '${storeOrderPrice(previous)} ₪${note.isEmpty ? '' : ' · $note'}';
+    return Text(
+      text,
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: appToneStyle(context, AppTone.info).foreground,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+}
+
+/// The agreed price and the store's new one side by side, what changed and
+/// how long the customer has to answer.
+class StorePriceChangeCompare extends StatelessWidget {
+  final double? previous;
+  final StorePriceChange change;
+
+  const StorePriceChangeCompare({
+    super.key,
+    required this.previous,
+    required this.change,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    String t(String key) => AppLocalization.get(context, key);
+    final warning = appToneStyle(context, AppTone.warning);
+    Widget price(String label, double? value, {bool isNew = false}) => Expanded(
+      child: Column(
+        children: [
+          Text(label, style: theme.textTheme.bodySmall),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            value == null ? '—' : '${storeOrderPrice(value)} ₪',
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: isNew ? warning.foreground : null,
+              decoration: isNew ? null : TextDecoration.lineThrough,
+            ),
+          ),
+        ],
+      ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            price(t('store_price_change_old'), previous),
+            Icon(
+              Directionality.of(context) == TextDirection.rtl
+                  ? Icons.arrow_back
+                  : Icons.arrow_forward,
+              color: warning.foreground,
+            ),
+            price(t('store_price_change_new'), change.goodsPrice, isNew: true),
+          ],
+        ),
+        if (change.note.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            '${t('store_price_change_why')}: ${change.note}',
+            key: const Key('storePriceChangeWhy'),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          t('store_price_change_ask_body'),
+          style: theme.textTheme.bodySmall,
+        ),
+        if (change.expiresAt != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          StoreOrderCountdown(
+            answerBy: change.expiresAt!,
+            labelKey: 'store_answer_left_you',
+            timeUpKey: 'store_price_change_time_up',
+          ),
+        ],
       ],
     );
   }
@@ -370,9 +480,79 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
           _order = order;
           _error = null;
         });
+        _askPriceChange(order);
       }
     } on StoreRequestException catch (e) {
       if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  /// The price change the dialog was shown for (once each; the card stays).
+  String? _askedChange;
+
+  /// The store wrote a new price after the customer agreed: ask them once,
+  /// with the old and new price and what changed.
+  Future<void> _askPriceChange(StoreOrderItem order) async {
+    final change = order.priceChange;
+    if (change == null || _busy) return;
+    final key = '${order.id}@${change.expiresAt?.toIso8601String()}';
+    if (_askedChange == key) return;
+    _askedChange = key;
+    final accept = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('storePriceChangeDialog'),
+        title: Text(
+          AppLocalization.get(context, 'store_price_change_ask_title'),
+        ),
+        content: StorePriceChangeCompare(
+          previous: order.goodsPrice,
+          change: change,
+        ),
+        actions: [
+          TextButton(
+            key: const Key('storePriceChangeRefuse'),
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(
+              AppLocalization.get(context, 'store_price_change_keep'),
+            ),
+          ),
+          ElevatedButton(
+            key: const Key('storePriceChangeAccept'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(
+              AppLocalization.get(context, 'store_price_change_accept'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (accept != null && mounted) await _answerPriceChange(order, accept);
+  }
+
+  Future<void> _answerPriceChange(StoreOrderItem order, bool accept) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final updated = await _service.answerPriceChange(
+        widget.token,
+        order.id,
+        accept: accept,
+      );
+      if (!mounted) return;
+      setState(() => _order = updated);
+      AppFeedback.success(
+        context,
+        AppLocalization.get(
+          context,
+          accept ? 'store_price_change_accepted' : 'store_price_change_kept',
+        ),
+      );
+    } on StoreRequestException catch (e) {
+      if (mounted) AppFeedback.error(context, e.message);
+      await _load();
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -578,11 +758,73 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
               key: const Key('storeOrderPrice'),
               leading: const Icon(Icons.payments_outlined),
               title: Text(t('store_order_goods_price')),
+              subtitle: order.previousGoodsPrice == null
+                  ? null
+                  : StorePriceChangedLine(
+                      key: const Key('storeOrderPriceChanged'),
+                      previous: order.previousGoodsPrice!,
+                      note: order.priceNote,
+                    ),
               trailing: Text(
                 '${storeOrderPrice(price)} ₪',
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
+              ),
+            ),
+          ),
+        ],
+        if (order.priceChange != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          Card(
+            key: const Key('storeOrderPriceChange'),
+            shape: RoundedRectangleBorder(
+              side: BorderSide(
+                color: appToneStyle(context, AppTone.warning).border,
+              ),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    t('store_price_change_ask_title'),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  StorePriceChangeCompare(
+                    previous: price,
+                    change: order.priceChange!,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton(
+                          key: const Key('storeOrderPriceChangeAccept'),
+                          onPressed: _busy
+                              ? null
+                              : () => _answerPriceChange(order, true),
+                          child: Text(t('store_price_change_accept')),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: OutlinedButton(
+                          key: const Key('storeOrderPriceChangeRefuse'),
+                          onPressed: _busy
+                              ? null
+                              : () => _answerPriceChange(order, false),
+                          child: Text(t('store_price_change_keep')),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),

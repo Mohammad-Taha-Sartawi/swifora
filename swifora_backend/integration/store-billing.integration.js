@@ -388,3 +388,28 @@ test('five wrong payment codes pause typing them for an hour', async () => {
   assert.equal((await as(token).post('/api/stores/me/billing/confirm-code', { code: made.body.code })).status, 429);
   assert.equal((await as(token).post('/api/stores/me/billing/confirm-code', { code: '12' })).status, 400);
 });
+
+test('a price the customer accepts after agreeing moves the commission; a refused one does not', async () => {
+  const { store, token } = await openStore();
+  const owner = await ownerBrowser();
+  await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'commission', commissionType: 'percent', commissionValue: 10 }).expect(200);
+
+  const { storeOrderId: id, buyerToken } = await pricedOrder(store, token, 30);
+  await as(buyerToken).put(`/api/store-orders/${id}/agree`).expect(200);
+  assert.equal(await owedOf(token), 3);
+
+  // Refused: the share stays on the agreed price.
+  await as(token).put(`/api/store-orders/store/${id}/price-change`, { goodsPrice: 50 }).expect(200);
+  assert.equal(await owedOf(token), 3);
+  await as(buyerToken).put(`/api/store-orders/${id}/price-change/refuse`).expect(200);
+  assert.equal(await owedOf(token), 3);
+
+  // Accepted: the same line follows the new price (nothing invoiced yet).
+  await as(token).put(`/api/store-orders/store/${id}/price-change`, { goodsPrice: 50, note: 'زدت' }).expect(200);
+  await as(buyerToken).put(`/api/store-orders/${id}/price-change/accept`).expect(200);
+  assert.equal(await owedOf(token), 5);
+  const lines = await StoreBillingEntry.find({ storeOrderId: id, kind: 'commission' }).lean();
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].amount, 5);
+  assert.equal(lines[0].goodsPrice, 50);
+});

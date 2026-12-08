@@ -977,6 +977,100 @@ class AppLocalization {
       'ar': 'انتهت المهلة، يتم إلغاء الطلب…',
       'en': 'Time is up, the order is being cancelled…',
     },
+    'store_price_change_time_up': {
+      'ar': 'انتهت المهلة، يبقى السعر المتفق عليه',
+      'en': 'Time is up, the agreed price stays',
+    },
+    'store_price_change_button': {'ar': 'تعديل السعر', 'en': 'Change price'},
+    'store_price_change_title': {
+      'ar': 'تعديل سعر البضاعة',
+      'en': 'Change the goods price',
+    },
+    'store_price_change_current': {'ar': 'السعر الحالي', 'en': 'Price now'},
+    'store_price_change_new': {'ar': 'السعر الجديد', 'en': 'New price'},
+    'store_price_change_old': {'ar': 'السعر المتفق عليه', 'en': 'Agreed price'},
+    'store_price_change_note': {'ar': 'شو تغيّر؟', 'en': 'What changed?'},
+    'store_price_change_note_hint': {
+      'ar': 'مثلاً: زدت ٢ بيبسي حسب طلب الزبون',
+      'en': 'E.g. added 2 Pepsi as the customer asked',
+    },
+    'store_price_change_same': {
+      'ar': 'هذا هو السعر الحالي. اكتب السعر الجديد.',
+      'en': 'That is the price now. Write the new one.',
+    },
+    'store_price_change_priced_info': {
+      'ar':
+          'الزبون لم يوافق بعد: السعر الجديد يحل محل القديم ويبدأ وقت موافقته من جديد.',
+      'en':
+          'The customer has not agreed yet: the new price replaces the old one and their time starts again.',
+    },
+    'store_price_change_agreed_info': {
+      'ar':
+          'الزبون وافق على السعر: السعر الجديد يصله ليوافق عليه. إن رفض أو لم يرد خلال 30 دقيقة يبقى السعر القديم.',
+      'en':
+          'The customer agreed already: the new price goes to them to accept. If they refuse or do not answer within 30 minutes, the old price stays.',
+    },
+    'store_price_change_send': {'ar': 'حفظ السعر', 'en': 'Save price'},
+    'store_price_change_send_ask': {
+      'ar': 'أرسل للزبون',
+      'en': 'Send to the customer',
+    },
+    'store_price_change_done': {
+      'ar': 'تم تعديل السعر وأُبلغ الزبون.',
+      'en': 'The price was changed and the customer told.',
+    },
+    'store_price_change_sent': {
+      'ar': 'أُرسل السعر الجديد للزبون. انتظر موافقته قبل «جاهز للتسليم».',
+      'en':
+          'The new price was sent to the customer. Wait for their answer before "Ready for pick-up".',
+    },
+    'store_price_change_waiting': {
+      'ar': 'بانتظار موافقة الزبون على',
+      'en': 'Waiting for the customer to accept',
+    },
+    'store_price_change_waiting_body': {
+      'ar': 'لا يمكن «جاهز للتسليم» حتى يرد الزبون أو تنتهي المهلة.',
+      'en':
+          '"Ready for pick-up" waits until the customer answers or time is up.',
+    },
+    'store_price_change_ask_title': {
+      'ar': 'المتجر عدّل السعر',
+      'en': 'The store changed the price',
+    },
+    'store_price_change_ask_body': {
+      'ar': 'إن رفضت يبقى السعر المتفق عليه ويكمل المتجر طلبك.',
+      'en': 'If you refuse, the agreed price stays and the store goes on.',
+    },
+    'store_price_change_why': {'ar': 'السبب', 'en': 'Why'},
+    'store_price_change_accept': {'ar': 'موافق', 'en': 'Accept'},
+    'store_price_change_keep': {'ar': 'لا، خليه', 'en': 'No, keep it'},
+    'store_price_change_accepted': {
+      'ar': 'تم. السعر الجديد هو المعتمد الآن.',
+      'en': 'Done. The new price is the price now.',
+    },
+    'store_price_change_kept': {
+      'ar': 'بقي السعر المتفق عليه.',
+      'en': 'The agreed price stays.',
+    },
+    'store_price_changed_from': {
+      'ar': 'تغيّر السعر من',
+      'en': 'Price changed from',
+    },
+    'shop_open_order_title': {
+      'ar': 'عندك طلب مفتوح من هذا المتجر',
+      'en': 'You have an open order from this store',
+    },
+    'shop_open_order_body': {
+      'ar':
+          'إن نسيت شيئاً اكتبه للمتجر في محادثة الطلب، وسيعدّل السعر إن لزم. تقدر تطلب من جديد بعد توصيل طلبك.',
+      'en':
+          'If you forgot something, write it to the store in the order chat; it will change the price if needed. You can order again once it is delivered.',
+    },
+    'shop_open_order_view': {'ar': 'عرض الطلب', 'en': 'View order'},
+    'shop_open_order_chat': {
+      'ar': 'محادثة المتجر',
+      'en': 'Chat with the store',
+    },
     'store_order_past_expired_store': {
       'ar': 'انتهت المهلة: لم ترد خلال 10 دقائق',
       'en': 'Timed out: you did not answer within 10 minutes',

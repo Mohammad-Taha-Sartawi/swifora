@@ -245,6 +245,56 @@ async function voidStoreCommission(storeOrderId, reason, { now = new Date() } = 
   ).catch((error) => console.error('Store commission void failed:', error.message));
 }
 
+/**
+ * The customer agreed to a new goods price the store wrote while preparing
+ * (the owner, 2026-12-08): the order's commission follows it, at the rate
+ * it was booked with. A line not settled yet is changed; one already on an
+ * invoice stays, and the difference is added as an adjustment line. Never
+ * throws.
+ */
+async function rebookStoreCommission(storeOrder, { previousPrice = null, now = new Date() } = {}) {
+  try {
+    const entry = await StoreBillingEntry.findOne({
+      storeOrderId: storeOrder._id,
+      kind: 'commission',
+      voidedAt: null,
+    }).lean();
+    if (!entry) return await bookStoreCommission(storeOrder, { now });
+    if (!entry.rateType || !(entry.rateValue > 0)) return null;
+    const shareOf = (value) => {
+      const goods = round2(value);
+      const share = entry.rateType === 'fixed' ? round2(entry.rateValue) : round2((goods * entry.rateValue) / 100);
+      return Math.min(share, goods);
+    };
+    const price = round2(storeOrder.goodsPrice);
+    const amount = shareOf(price);
+    if (!entry.invoiceId) {
+      const changed = await StoreBillingEntry.findOneAndUpdate(
+        { _id: entry._id, invoiceId: null, voidedAt: null },
+        { $set: { amount, goodsPrice: price } },
+        { new: true },
+      ).lean();
+      if (changed) return changed;
+    }
+    // Settled already: the difference from the price just replaced (the
+    // invoiced line may be an earlier price, with its difference added).
+    const before = previousPrice ?? entry.goodsPrice;
+    const difference = round2(amount - (before != null ? shareOf(before) : entry.amount));
+    if (difference === 0) return null;
+    return await StoreBillingEntry.create({
+      storeId: entry.storeId,
+      kind: 'adjustment',
+      amount: difference,
+      at: now,
+      storeOrderId: null,
+      note: `فرق عمولة طلب بعد تعديل سعره${before != null ? ` من ${round2(before)}` : ''} إلى ${price} ₪`,
+    });
+  } catch (error) {
+    console.error('Store commission rebooking failed:', error.message);
+    return null;
+  }
+}
+
 /** The latest lines of a store's ledger, newest first. */
 async function recentEntries(storeId, limit = 50) {
   const rows = await StoreBillingEntry.find({ storeId }).sort({ at: -1 }).limit(limit).lean();
@@ -749,6 +799,7 @@ module.exports = {
   invoiceView,
   invoicesOf,
   planView,
+  rebookStoreCommission,
   recentEntries,
   recordStorePayment,
   runStoreBillingSweep,
