@@ -810,6 +810,107 @@ class AppLocalization {
       'en': 'Customers find your store in this section of the Shop page',
     },
     'store_section_search': {'ar': 'ابحث عن قسم', 'en': 'Search sections'},
+    'commission_plan_title': {'ar': 'خطة العمولة', 'en': 'Commission plan'},
+    'commission_plan_pick_hint': {
+      'ar':
+          'اختر كيف تدفع عمولة المنصة. يمكنك تغييرها لاحقاً من حسابك عندما لا تكون عليك مستحقات.',
+      'en':
+          'Choose how you pay the platform. You can change it later from your account when nothing is owed.',
+    },
+    'commission_plan_account_hint': {
+      'ar':
+          'تتغير الخطة فقط عندما لا تكون عليك مستحقات. الانتقال إلى الاشتراك يبدأ فوراً بدورة جديدة، والعودة إلى العمولة على كل طلب تبدأ عند نهاية دورة الاشتراك.',
+      'en':
+          'The plan changes only when nothing is owed. The subscription starts at once with a new cycle; going back to per order starts when the subscription\'s cycle ends.',
+    },
+    'commission_plan_required': {
+      'ar': 'اختر خطة العمولة',
+      'en': 'Choose a commission plan',
+    },
+    'commission_plan_per_order': {
+      'ar': 'عمولة على كل طلب ناجح',
+      'en': 'A fee per successful order',
+    },
+    'commission_plan_per_order_fixed': {
+      'ar': '{amount} ₪ على كل طلب ناجح + ضريبة القيمة المضافة {vat}%',
+      'en': '₪{amount} per successful order + {vat}% VAT',
+    },
+    'commission_plan_per_order_percent': {
+      'ar': '{amount}% من سعر كل طلب ناجح + ضريبة القيمة المضافة {vat}%',
+      'en': '{amount}% of each successful order + {vat}% VAT',
+    },
+    'commission_plan_subscription': {
+      'ar': 'اشتراك شهري ثابت',
+      'en': 'Fixed monthly subscription',
+    },
+    'commission_plan_subscription_details': {
+      'ar':
+          '{amount} ₪ كل {days} يوماً مهما كان عدد طلباتك. ضريبة القيمة المضافة: 0 ₪',
+      'en': '₪{amount} every {days} days, however many orders. VAT: ₪0',
+    },
+    'commission_plan_current': {'ar': 'خطتك الحالية', 'en': 'Your plan now'},
+    'commission_plan_pending': {
+      'ar': 'تبدأ في {date}',
+      'en': 'Starts on {date}',
+    },
+    'commission_plan_changed': {
+      'ar': 'تم تغيير خطة العمولة',
+      'en': 'Commission plan changed',
+    },
+    'commission_plan_scheduled': {
+      'ar': 'ستبدأ العمولة على كل طلب عند نهاية دورة اشتراكك الحالية.',
+      'en':
+          'The per-order fee starts when your current subscription cycle ends.',
+    },
+    'commission_plan_change_failed': {
+      'ar': 'تعذر تغيير الخطة. حاول مرة أخرى.',
+      'en': 'Could not change the plan. Try again.',
+    },
+    'commission_plan_load_failed': {
+      'ar': 'تعذر تحميل خطة العمولة',
+      'en': 'Could not load the commission plan',
+    },
+    'commission_plan_dues_title': {
+      'ar': 'لا يمكن تغيير الخطة الآن',
+      'en': 'The plan cannot change now',
+    },
+    'commission_plan_dues_body': {
+      'ar':
+          'لا يمكن تغيير عمولة المنصة إلا بعد دفع كامل المستحقات في محفظتك ({amount} ₪).',
+      'en':
+          'The platform commission can change only after all dues in your wallet are paid (₪{amount}).',
+    },
+    'commission_plan_pay_dues': {'ar': 'دفع المستحقات', 'en': 'Pay dues'},
+    'commission_plan_confirm_title': {
+      'ar': 'تغيير خطة العمولة؟',
+      'en': 'Change the commission plan?',
+    },
+    'commission_plan_confirm_subscription': {
+      'ar':
+          'يبدأ اشتراكك الشهري الآن بدورة جديدة مدتها {days} يوماً، ويُستحق {amount} ₪ في نهايتها. لا عمولة على الطلبات خلال الاشتراك.',
+      'en':
+          'Your subscription starts now with a new {days}-day cycle; ₪{amount} is due at its end. No fee per order meanwhile.',
+    },
+    'commission_plan_confirm_per_order': {
+      'ar':
+          'تبقى على الاشتراك حتى نهاية الدورة الحالية (يُستحق اشتراكها)، ثم تبدأ العمولة على كل طلب.',
+      'en':
+          'You stay on the subscription until the current cycle ends (its fee is due), then the per-order fee starts.',
+    },
+    'commission_plan_none': {'ar': 'لم تُحدد بعد', 'en': 'Not chosen yet'},
+    'invoice_vat_line': {
+      'ar': 'ضريبة القيمة المضافة {vat}%',
+      'en': 'VAT {vat}%',
+    },
+    'invoice_vat_zero': {'ar': 'ضريبة القيمة المضافة', 'en': 'VAT'},
+    'invoice_commission_before_vat': {
+      'ar': 'العمولة قبل الضريبة',
+      'en': 'Commission before VAT',
+    },
+    'invoice_subscription_line': {
+      'ar': 'الاشتراك الشهري',
+      'en': 'Monthly subscription',
+    },
     'store_section_no_match': {
       'ar': 'لا يوجد قسم بهذا الاسم',
       'en': 'No section has this name',

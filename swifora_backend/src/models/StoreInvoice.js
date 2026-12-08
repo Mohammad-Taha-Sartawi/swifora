@@ -10,6 +10,8 @@ const lineSchema = new mongoose.Schema({
   description: { type: String, default: '' },
   storeOrderId: { type: mongoose.Schema.Types.ObjectId, default: null },
   goodsPrice: { type: Number, default: null },
+  // The VAT inside [amount].
+  vat: { type: Number, default: 0 },
 }, { _id: false });
 
 const storeInvoiceSchema = new mongoose.Schema({
@@ -29,6 +31,11 @@ const storeInvoiceSchema = new mongoose.Schema({
   method: { type: String, default: '' },
   paymentId: { type: mongoose.Schema.Types.ObjectId, default: null },
   lines: { type: [lineSchema], default: [] },
+  // The store's plan when issued and the VAT of the lines (0 on the
+  // subscription): the invoice shows it on its own line.
+  plan: { type: String, default: '' },
+  vatPercent: { type: Number, default: 0 },
+  vatTotal: { type: Number, default: 0 },
   // Owed before this payment, paid now, left after it.
   totalDue: { type: Number, default: 0 },
   paidAmount: { type: Number, default: 0 },

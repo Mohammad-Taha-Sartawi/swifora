@@ -13,7 +13,8 @@ const backendRoot = path.resolve(__dirname, '..');
 
 const protectedFiles = new Map([
   ['src/index.js', 1],
-  ['src/routes/auth.js', 5],
+  // +1: the commission plans' values (public, for the sign-up).
+  ['src/routes/auth.js', 6],
   ['src/routes/passwordRecovery.js', 1],
   // +2: the support archive (list, one conversation).
   ['src/routes/chat.js', 14],
@@ -26,7 +27,8 @@ const protectedFiles = new Map([
   // +1: the driver withdraws a price offer.
   // +1: the driver confirms a commission payment with a code.
   // +2: the driver's invoices (list, one invoice).
-  ['src/routes/provider.js', 12],
+  // +2: the driver's commission plan (read, change).
+  ['src/routes/provider.js', 14],
   ['src/routes/reports.js', 2],
   // +3: the account deletion request (status, send, withdraw).
   // +2: drivers in other governorates (opt-in, the customer's counts).
@@ -273,7 +275,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
       // +2: privacy policy / terms of use get/put.
       // +1: the admin's own time format (12/24-hour).
       // +1: the "تحتاج متابعة" page (what waits for an admin's action).
-      { error: 11, failure: 0 },
+      // +2: the commission plans' values (get/put).
+      { error: 13, failure: 0 },
     ],
     [
       'src/routes/adminAreas.js',
@@ -371,11 +374,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +1 error: the "تحتاج متابعة" page (adminApi.js).
   // +1 error, +2 failure: a driver's documents (adminDrivers.js).
   // +1 failure: a driver's "confirm payment" window (adminPaymentConfirmation.js).
-  assert.equal(errorTotal, 31);
+  // +2 error: the commission plans' values (adminApi.js).
+  assert.equal(errorTotal, 33);
   assert.equal(failureTotal, 38);
   assert.equal(
     errorTotal + failureTotal,
-    69,
+    71,
   );
 });
 

@@ -51,6 +51,7 @@ class _Gateway implements AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     List<String> serviceTypes = const [],
+    String commissionPlan = '',
   }) async => registerReply!;
 
   @override

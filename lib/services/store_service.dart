@@ -280,6 +280,9 @@ class StoreRegistration {
   final double lat;
   final double lng;
 
+  /// The commission plan picked: per_order or subscription.
+  final String commissionPlan;
+
   const StoreRegistration({
     required this.ownerName,
     required this.email,
@@ -292,6 +295,7 @@ class StoreRegistration {
     required this.area,
     required this.lat,
     required this.lng,
+    this.commissionPlan = '',
   });
 }
 
@@ -377,6 +381,8 @@ class StoreService {
       'lat': store.lat.toStringAsFixed(6),
       'lng': store.lng.toStringAsFixed(6),
       'privacyPolicy': 'true',
+      if (store.commissionPlan.isNotEmpty)
+        'commissionPlan': store.commissionPlan,
     });
     try {
       final res = await _dio.post('/stores/register', data: form);

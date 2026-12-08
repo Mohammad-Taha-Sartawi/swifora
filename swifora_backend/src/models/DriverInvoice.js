@@ -19,6 +19,7 @@ const invoiceOrderSchema = new mongoose.Schema({
   statusKey: { type: String, default: '' },
   price: { type: Number, default: 0 },
   commission: { type: Number, default: 0 },
+  vat: { type: Number, default: 0 },
 }, { _id: false });
 
 const driverInvoiceSchema = new mongoose.Schema({
@@ -59,6 +60,12 @@ const driverInvoiceSchema = new mongoose.Schema({
   gross: { type: Number, default: 0 },
   commission: { type: Number, default: 0 },
   adjustment: { type: Number, default: 0 },
+  // The driver's plan when issued, the VAT inside [commission] (per-order
+  // plan) and the subscriptions charged in the period (VAT 0).
+  plan: { type: String, default: '' },
+  vat: { type: Number, default: 0 },
+  vatPercent: { type: Number, default: 0 },
+  subscription: { type: Number, default: 0 },
   // Partial payments made earlier in the period (each has its own invoice);
   // a partial invoice does not close the period.
   partial: { type: Boolean, default: false },

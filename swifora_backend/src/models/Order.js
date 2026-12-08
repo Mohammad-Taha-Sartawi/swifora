@@ -28,6 +28,11 @@ const orderSchema = new mongoose.Schema({
   price: { type: Number, default: 0 },
   providerEarning: { type: Number, default: 0 },
   platformCommission: { type: Number, default: 0 },
+  // The driver's plan when the commission was booked ('' before plans),
+  // and the VAT inside platformCommission with its percent (per order).
+  commissionPlan: { type: String, default: '' },
+  commissionVat: { type: Number, default: 0 },
+  commissionVatPercent: { type: Number, default: 0 },
   // A new price the driver asks for after the customer accepted the offer
   // (until "بدء التوصيل"), waiting for the customer's yes for 30 minutes
   // (services/orderPriceChange.js); then the price it replaced and why.

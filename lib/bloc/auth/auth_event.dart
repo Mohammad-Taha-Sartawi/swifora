@@ -37,6 +37,9 @@ class RegisterEvent extends AuthEvent {
   final bool privacyPolicy;
   final List<String> serviceTypes;
 
+  /// A driver's commission plan: per_order or subscription.
+  final String commissionPlan;
+
   const RegisterEvent({
     required this.fullName,
     required this.email,
@@ -47,6 +50,7 @@ class RegisterEvent extends AuthEvent {
     required this.governorate,
     this.privacyPolicy = true,
     this.serviceTypes = const [],
+    this.commissionPlan = '',
   });
 
   // Provider document bytes are intentionally omitted
@@ -62,6 +66,7 @@ class RegisterEvent extends AuthEvent {
     area,
     governorate,
     privacyPolicy,
+    commissionPlan,
   ];
 }
 

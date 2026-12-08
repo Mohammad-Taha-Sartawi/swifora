@@ -256,6 +256,7 @@ const CommissionPayment = require('./models/CommissionPayment');
 const Rating = require('./models/Rating');
 const CustomerRating = require('./models/CustomerRating');
 const CommissionSetting = require('./models/CommissionSetting');
+const DriverSubscriptionCharge = require('./models/DriverSubscriptionCharge');
 const PushToken = require('./models/PushToken');
 const AdminAuditLog = require('./models/AdminAuditLog');
 const Admin = require('./models/Admin');
@@ -307,6 +308,7 @@ async function ensureMongoIndexes() {
     Rating.createIndexes(),
     CustomerRating.createIndexes(),
     CommissionSetting.createIndexes(),
+    DriverSubscriptionCharge.createIndexes(),
     PushToken.createIndexes(),
     AdminAuditLog.createIndexes(),
     StaffActivity.createIndexes(),

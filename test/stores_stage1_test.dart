@@ -327,6 +327,11 @@ void main() {
         find.byKey(const Key('storeConfirmPasswordField')),
         'Olive!Branch2026#Store',
       );
+      final plan = find.byKey(const Key('commissionPlanOption:per_order'));
+      await tester.ensureVisible(plan);
+      await tester.tap(plan);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('storeRegisterSubmit')));
     }
 
     testWidgets(
@@ -350,6 +355,7 @@ void main() {
         expect(sent.lng, 35.2034);
         expect(sent.ownerName, 'محمد أحمد');
         expect(sent.email, 'shop@gmail.com');
+        expect(sent.commissionPlan, 'per_order');
 
         expect(results, hasLength(1));
         expect(results.single!.email, 'shop@gmail.com');

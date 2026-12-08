@@ -35,6 +35,11 @@ String _money(double value) => value == value.roundToDouble()
     ? value.toStringAsFixed(0)
     : value.toStringAsFixed(2);
 
+/// A percent as the invoice shows it: 16, 7.5.
+String _plainNumber(double value) => value == value.roundToDouble()
+    ? value.toStringAsFixed(0)
+    : value.toStringAsFixed(2);
+
 String _shekels(BuildContext context, double value) =>
     '${_money(value)} ${AppLocalization.get(context, 'shekel')}';
 
@@ -515,10 +520,38 @@ class _DriverInvoiceScreenState extends State<DriverInvoiceScreen> {
             label: AppLocalization.get(context, 'invoice_gross'),
             value: _shekels(context, invoice.gross),
           ),
-          _Row(
-            label: AppLocalization.get(context, 'invoice_commission'),
-            value: _shekels(context, invoice.commission),
-          ),
+          if (invoice.vat > 0) ...[
+            _Row(
+              label: AppLocalization.get(
+                context,
+                'invoice_commission_before_vat',
+              ),
+              value: _shekels(context, invoice.commissionBeforeVat),
+            ),
+            _Row(
+              key: const Key('invoiceVatRow'),
+              label: AppLocalization.get(
+                context,
+                'invoice_vat_line',
+              ).replaceAll('{vat}', _plainNumber(invoice.vatPercent)),
+              value: _shekels(context, invoice.vat),
+            ),
+          ] else
+            _Row(
+              label: AppLocalization.get(context, 'invoice_commission'),
+              value: _shekels(context, invoice.commission),
+            ),
+          if (invoice.subscription > 0)
+            _Row(
+              label: AppLocalization.get(context, 'invoice_subscription_line'),
+              value: _shekels(context, invoice.subscription),
+            ),
+          if (invoice.plan == 'subscription' || invoice.subscription > 0)
+            _Row(
+              key: const Key('invoiceVatZeroRow'),
+              label: AppLocalization.get(context, 'invoice_vat_zero'),
+              value: _shekels(context, 0),
+            ),
           if (invoice.adjustment != 0)
             _Row(
               label: AppLocalization.get(context, 'invoice_adjustment'),
@@ -616,6 +649,7 @@ class _Row extends StatelessWidget {
   final bool verified;
 
   const _Row({
+    super.key,
     required this.label,
     required this.value,
     this.ltr = false,

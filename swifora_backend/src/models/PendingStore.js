@@ -22,6 +22,8 @@ const pendingStoreSchema = new mongoose.Schema({
     lat: { type: Number, required: true },
     lng: { type: Number, required: true },
   },
+  // The commission plan picked at sign-up, applied on approval.
+  commissionPlan: { type: String, enum: ['per_order', 'subscription'], default: 'per_order' },
   createdAt: { type: Date, default: Date.now },
 });
 

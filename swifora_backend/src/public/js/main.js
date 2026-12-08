@@ -1377,10 +1377,12 @@ function loadPageData(page) {
       renderTimeFormatSettings();
       if (adminCan('settings.view')) {
         loadCommissionSettings();
+        loadCommissionPlanSettings();
         loadDriverDisplaySettings();
         loadLegalDocuments();
       } else if (adminCan('commissions.settings')) {
         loadCommissionSettings();
+        loadCommissionPlanSettings();
       }
     }
     if (page === 'driver-reports') loadDriverReports();
@@ -2421,7 +2423,11 @@ async function saveInlineDriverEdits(event) {
         {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ enabled: billing.enabled, cycleDays: billing.cycleDays }),
+          body: JSON.stringify({
+            enabled: billing.enabled,
+            cycleDays: billing.cycleDays,
+            ...(billing.planChanged ? { plan: billing.plan } : {}),
+          }),
         },
       );
       const billingData = await billingRes.json();
@@ -2478,6 +2484,13 @@ document.addEventListener('click', async (event) => {
 // the key figures, then one section per subject with its own buttons, and
 // deletion alone at the bottom. Money is a section of its own, left out for
 // an account without "رؤية أرباح المنصة" (the server sends no amounts).
+
+/** The driver's commission plan, as the card shows it. */
+function commissionPlanLabel(billing) {
+  const state = billing || {};
+  const label = state.plan === 'subscription' ? 'اشتراك شهري ثابت' : 'عمولة لكل طلب ناجح + ضريبة القيمة المضافة';
+  return state.pendingPlan ? `${label} (ينتقل إلى العمولة لكل طلب عند نهاية الدورة)` : label;
+}
 
 /** A button of the cards: [action] and its arguments as data-admin-*. */
 function accountActionButton(action, args, label, icon, extraClass = '') {
@@ -2674,6 +2687,7 @@ function renderDriverResultFromDB(data) {
       ['إجمالي الأرباح (صافي)', escapeHtml(netProfit)],
       ['أرباح آخر 30 يوم (صافي)', escapeHtml(last30Profit)],
       ['عمولة المنصة المستحقة', `<strong class="acct-money">${escapeHtml(commission)}</strong>`],
+      ['خطة العمولة', escapeHtml(commissionPlanLabel(driver.commissionBilling))],
       ['استحقاق العمولة', billingStatusHtml(driver.commissionBilling)],
       driver.lastCommissionAction && ['آخر عملية على العمولة', `${commissionActionLabel(driver.lastCommissionAction)} ${commissionUndoButton(driver.lastCommissionAction, driver._id)}`],
     ]),
@@ -3112,7 +3126,14 @@ function billingFormFields(billing) {
     <div class="form-group" id="inlineDriverBillingDaysGroup"${preset === 'custom' ? '' : ' hidden'}><label for="inlineDriverBillingDays">عدد الأيام (1–365)</label>
       <input id="inlineDriverBillingDays" type="number" min="1" max="365" step="1" value="${escapeHtml(String(days))}">
     </div>
-    <input type="hidden" id="inlineDriverBillingOriginal" value="${escapeHtml(`${state.enabled ? 1 : 0}:${days}`)}">`;
+    <div class="form-group"><label for="inlineDriverPlan">خطة العمولة</label>
+      <select id="inlineDriverPlan">
+        <option value="per_order"${state.plan !== 'subscription' ? ' selected' : ''}>عمولة لكل طلب ناجح (+ ضريبة القيمة المضافة)</option>
+        <option value="subscription"${state.plan === 'subscription' ? ' selected' : ''}>اشتراك شهري ثابت</option>
+      </select>
+      ${state.pendingPlan ? '<small>طلب السائق الانتقال إلى العمولة لكل طلب عند نهاية الدورة الحالية.</small>' : ''}
+    </div>
+    <input type="hidden" id="inlineDriverBillingOriginal" value="${escapeHtml(`${state.enabled ? 1 : 0}:${days}:${state.plan === 'subscription' ? 'subscription' : 'per_order'}`)}">`;
 }
 
 function readBillingFormFields() {
@@ -3123,10 +3144,13 @@ function readBillingFormFields() {
     ? Number(document.getElementById('inlineDriverBillingDays').value)
     : Number(preset);
   const original = document.getElementById('inlineDriverBillingOriginal').value;
+  const plan = document.getElementById('inlineDriverPlan')?.value || 'per_order';
   return {
     enabled: enabled.checked,
     cycleDays,
-    changed: original !== `${enabled.checked ? 1 : 0}:${cycleDays}`,
+    plan,
+    planChanged: !original.endsWith(`:${plan}`),
+    changed: original !== `${enabled.checked ? 1 : 0}:${cycleDays}:${plan}`,
   };
 }
 
@@ -3657,6 +3681,63 @@ async function saveCommissionSettings(event) {
 const commissionSettingsForm = document.getElementById('commissionSettingsForm');
 if (commissionSettingsForm) {
   commissionSettingsForm.addEventListener('submit', saveCommissionSettings);
+}
+
+// ---- Commission plans: the monthly subscription and the VAT ----
+async function loadCommissionPlanSettings() {
+  const amountEl = document.getElementById('planSubscriptionAmount');
+  const vatEl = document.getElementById('planVatPercent');
+  if (!amountEl || !vatEl) return;
+  try {
+    const res = await adminFetch('/admin/api/commission-plan-settings');
+    if (!res.ok) return;
+    const data = await res.json();
+    amountEl.value = data.subscriptionAmount;
+    vatEl.value = data.vatPercent;
+    const message = document.getElementById('commissionPlanSettingsMessage');
+    if (message) {
+      message.textContent = '';
+      message.className = 'settings-message';
+    }
+  } catch (err) {
+    console.error('Error loading commission plan settings:', err);
+  }
+}
+
+async function saveCommissionPlanSettings(event) {
+  event.preventDefault();
+  const amountEl = document.getElementById('planSubscriptionAmount');
+  const vatEl = document.getElementById('planVatPercent');
+  const message = document.getElementById('commissionPlanSettingsMessage');
+  if (!amountEl || !vatEl || !message) return;
+  try {
+    const res = await adminFetch('/admin/api/commission-plan-settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        subscriptionAmount: Number(amountEl.value),
+        vatPercent: Number(vatEl.value),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      message.textContent = data.message || 'تعذر حفظ خطط العمولة.';
+      message.className = 'settings-message error';
+      return;
+    }
+    amountEl.value = data.settings.subscriptionAmount;
+    vatEl.value = data.settings.vatPercent;
+    message.textContent = 'تم حفظ خطط العمولة.';
+    message.className = 'settings-message success';
+  } catch (err) {
+    message.textContent = 'تعذر حفظ خطط العمولة.';
+    message.className = 'settings-message error';
+  }
+}
+
+const commissionPlanSettingsForm = document.getElementById('commissionPlanSettingsForm');
+if (commissionPlanSettingsForm) {
+  commissionPlanSettingsForm.addEventListener('submit', saveCommissionPlanSettings);
 }
 
 // ---- Driver app: show/hide the "commission due" card ----
@@ -8328,11 +8409,14 @@ function storeMoney(value) {
 }
 
 function storePlanText(billing) {
-  if (billing.plan === 'subscription') return `اشتراك ${storeMoney(billing.subscriptionAmount)} كل ${escapeHtml(billing.cycleDays)} يوماً`;
+  if (billing.plan === 'subscription') {
+    const pending = billing.pendingPlan ? ' (ينتقل إلى العمولة لكل طلب عند نهاية الدورة)' : '';
+    return `اشتراك ${storeMoney(billing.subscriptionAmount)} كل ${escapeHtml(billing.cycleDays)} يوماً، ضريبته 0${pending}`;
+  }
   if (billing.plan === 'commission') {
     return billing.commissionType === 'fixed'
-      ? `عمولة ${storeMoney(billing.commissionValue)} لكل طلب`
-      : `عمولة ${escapeHtml(billing.commissionValue)}% من ثمن البضاعة`;
+      ? `عمولة ${storeMoney(billing.commissionValue)} لكل طلب + ضريبة القيمة المضافة`
+      : `عمولة ${escapeHtml(billing.commissionValue)}% من ثمن البضاعة + ضريبة القيمة المضافة`;
   }
   return 'بلا رسوم';
 }
@@ -8434,7 +8518,8 @@ function storeBillingEntryRow(entry) {
   const state = entry.voided
     ? `<small>ملغاة: ${escapeHtml(entry.voidReason || 'أُلغي التوصيل')}</small>`
     : (entry.invoiced ? '<small>مفوترة</small>' : '');
-  return `<tr><td>${what}</td><td dir="ltr">${storeMoney(entry.amount)}</td>${timeCell(entry.at)}<td>${state}</td></tr>`;
+  const vat = Number(entry.vat) > 0 ? ` <small>(منها ضريبة ${storeMoney(entry.vat)})</small>` : '';
+  return `<tr><td>${what}${vat}</td><td dir="ltr">${storeMoney(entry.amount)}</td>${timeCell(entry.at)}<td>${state}</td></tr>`;
 }
 
 function storeBillingOption(value, label, current) {
@@ -8606,14 +8691,19 @@ async function viewStoreInvoice(id, invoiceId) {
     const invoice = data.invoice;
     const store = invoice.store || {};
     const lines = (invoice.lines || []).map((line) => `<tr>
-        <td>${escapeHtml(line.description || STORE_BILLING_KIND_LABELS[line.kind] || line.kind)}</td>
+        <td>${escapeHtml(line.description || STORE_BILLING_KIND_LABELS[line.kind] || line.kind)}${Number(line.vat) > 0 ? ` <small>(منها ضريبة ${storeMoney(line.vat)})</small>` : ''}</td>
         <td>${storeMoney(line.amount)}</td>${timeCell(line.at)}
       </tr>`).join('');
+    // VAT: on the per-order commission; 0 on the subscription.
+    const vatLine = Number(invoice.vatTotal) > 0
+      ? `<p>المبلغ قبل الضريبة: <strong>${storeMoney(invoice.totalBeforeVat)}</strong> · ضريبة القيمة المضافة ${escapeHtml(invoice.vatPercent)}%: <strong>${storeMoney(invoice.vatTotal)}</strong></p>`
+      : (invoice.plan === 'subscription' ? '<p>ضريبة القيمة المضافة: <strong>0 ₪</strong></p>' : '');
     content.innerHTML = `<div class="store-invoice">
       <p><strong dir="ltr">${escapeHtml(invoice.code)}</strong> · ${escapeHtml(formatDisplayDate(invoice.issuedAt))}</p>
       <p>${escapeHtml(store.name || '')}${store.publicId ? ` · ID ${escapeHtml(store.publicId)}` : ''}${store.phone ? ` · <span dir="ltr">${escapeHtml(store.phone)}</span>` : ''}</p>
       <p>طريقة الدفع: ${escapeHtml(STORE_BILLING_METHOD_LABELS[invoice.method] || invoice.method || '—')}</p>
       ${lines ? `<table class="commissions-table"><thead><tr><th>البند</th><th>المبلغ</th><th>الوقت</th></tr></thead><tbody>${lines}</tbody></table>` : '<p>لا بنود جديدة: دفعة من مستحقات سابقة.</p>'}
+      ${vatLine}
       <p>المستحق: <strong>${storeMoney(invoice.totalDue)}</strong> · المدفوع: <strong>${storeMoney(invoice.paidAmount)}</strong> · الباقي: <strong>${storeMoney(invoice.remaining)}</strong>${invoice.partial ? ' (دفعة جزئية)' : ''}</p>
     </div>`;
   } catch (_) {

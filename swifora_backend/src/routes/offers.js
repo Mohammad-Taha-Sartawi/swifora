@@ -29,6 +29,7 @@ const {
 } = require('../services/mobileNotifications');
 const {
   getCommissionConfig,
+  getPlanSettings,
 } = require('../services/commissionSettings');
 const {
   driverCategoryForProvider,
@@ -453,10 +454,12 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
 router.post('/:id/accept', auth, requireRole('customer'), async (req, res) => {
   try {
     const commissionConfig = await getCommissionConfig();
+    const { vatPercent } = await getPlanSettings();
     const result = await lifecycle.acceptOffer({
       offerId: req.params.id,
       customerId: req.userId,
       commissionConfig,
+      vatPercent,
     });
 
     const io = req.app.get('io');

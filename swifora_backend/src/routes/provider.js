@@ -30,6 +30,9 @@ const {
   billingState,
   isCommissionFrozen,
   confirmPaymentCode,
+  changeDriverPlan,
+  driverPlanState,
+  PLAN_FIELDS,
 } = require('../services/commissionBilling');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
 const { attachPriceChanges } = require('../services/orderPriceChange');
@@ -101,6 +104,33 @@ router.post('/commission/confirm-code', paymentCodeIpLimiter, async (req, res) =
     }
     const { ok, status, ...body } = result;
     return res.json({ success: true, ...body });
+  } catch (err) {
+    sendInternalServerError(res, err);
+  }
+});
+
+// The driver's commission plan (per order with VAT, or the monthly
+// subscription), what is owed and both plans' values.
+router.get('/commission-plan', async (req, res) => {
+  try {
+    const driver = await User.findById(req.userId).select(PLAN_FIELDS).lean();
+    if (!driver) return res.status(404).json({ error: 'Driver not found' });
+    return res.json(await driverPlanState(driver));
+  } catch (err) {
+    sendInternalServerError(res, err);
+  }
+});
+
+// The driver changes the plan: refused with COMMISSION_DUE (and the
+// amount) while anything is owed.
+router.put('/commission-plan', async (req, res) => {
+  try {
+    const result = await changeDriverPlan(req.userId, req.body?.plan);
+    if (!result.ok) {
+      const { ok, status, ...body } = result;
+      return res.status(status).json(body);
+    }
+    return res.json({ success: true, ...result.state });
   } catch (err) {
     sendInternalServerError(res, err);
   }

@@ -31,6 +31,7 @@ import 'home_screen.dart';
 import 'provider_home_screen.dart';
 import 'store_home_screen.dart';
 import 'store_register_screen.dart';
+import '../widgets/commission_plan_picker.dart';
 import 'forgot_password_screen.dart';
 import 'google_complete_profile_screen.dart';
 import 'legal_document_screen.dart';
@@ -55,6 +56,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final _phoneController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   final Set<String> _serviceTypes = {'product', 'people', 'goods'};
+
+  /// The commission plan a new driver picks (per_order or subscription).
+  String? _commissionPlan;
 
   final GuestSupportService _guestSupport = GuestSupportService();
   final GoogleSignInService _googleSignIn = GoogleSignInService();
@@ -614,6 +618,11 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         )
                         .toList(),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  CommissionPlanPicker(
+                    value: _commissionPlan,
+                    onChanged: (plan) => setState(() => _commissionPlan = plan),
                   ),
                   const SizedBox(height: AppSpacing.lg),
                 ],
@@ -1344,6 +1353,14 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
+      if (_selectedRole == 'provider' && _commissionPlan == null) {
+        AppFeedback.error(
+          context,
+          AppLocalization.get(context, 'commission_plan_required'),
+        );
+        return;
+      }
+
       _showTermsOfService();
     }
   }
@@ -1423,6 +1440,9 @@ class _LoginScreenState extends State<LoginScreen> {
         area: _selectedArea ?? '',
         governorate: _currentGovernorate?.areaValue ?? '',
         serviceTypes: _serviceTypes.toList(),
+        commissionPlan: _selectedRole == 'provider'
+            ? (_commissionPlan ?? '')
+            : '',
       ),
     );
   }

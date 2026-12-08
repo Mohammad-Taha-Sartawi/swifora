@@ -24,6 +24,9 @@ const storeBillingEntrySchema = new mongoose.Schema({
   goodsPrice: { type: Number, default: null },
   rateType: { type: String, enum: ['percent', 'fixed', null], default: null },
   rateValue: { type: Number, default: null },
+  // A commission: the VAT inside [amount] and its percent.
+  vat: { type: Number, default: 0 },
+  vatPercent: { type: Number, default: 0 },
   // A subscription: the cycle it is for.
   periodFrom: { type: Date, default: null },
   periodTo: { type: Date, default: null },

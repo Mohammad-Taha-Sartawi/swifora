@@ -20,6 +20,8 @@ const { LEGAL_DOCUMENT_KEYS, LEGAL_DOCUMENT_MAX_LENGTH } = LegalDocument;
 const {
   normalizeCommissionConfig,
   getCommissionConfig,
+  getPlanSettings,
+  setPlanSettings,
   getDriverDisplaySettings,
   setDriverCommissionCardVisible,
 } = require('../services/commissionSettings');
@@ -386,6 +388,37 @@ router.put('/commission-settings', async (req, res) => {
       config,
       // For the staff log: the value before and after.
       message: `عمولة المنصة: من ${commissionText(previous)} إلى ${commissionText(config)}`,
+    });
+  } catch (err) {
+    sendInternalServerError(res, err);
+  }
+});
+
+// The commission plans' values: the monthly subscription and the VAT on
+// the per-order commission (the per-order fee is the setting above).
+router.get('/commission-plan-settings', async (req, res) => {
+  try {
+    if (!adminCan(req.adminUser, 'settings.view') && !adminCan(req.adminUser, 'commissions.settings')) {
+      return res.status(403).json({ success: false, message: 'ليس لديك صلاحية لهذا الإجراء.', code: 'ADMIN_PERMISSION_DENIED' });
+    }
+    res.json(await getPlanSettings());
+  } catch (err) {
+    sendInternalServerError(res, err);
+  }
+});
+
+router.put('/commission-plan-settings', async (req, res) => {
+  try {
+    const previous = await getPlanSettings();
+    const result = await setPlanSettings({
+      subscriptionAmount: req.body?.subscriptionAmount,
+      vatPercent: req.body?.vatPercent,
+    });
+    if (!result.ok) return res.status(400).json({ success: false, message: result.error });
+    res.json({
+      success: true,
+      settings: result.settings,
+      message: `خطط العمولة: الاشتراك من ${previous.subscriptionAmount} إلى ${result.settings.subscriptionAmount} شيكل، الضريبة من ${previous.vatPercent}% إلى ${result.settings.vatPercent}%`,
     });
   } catch (err) {
     sendInternalServerError(res, err);

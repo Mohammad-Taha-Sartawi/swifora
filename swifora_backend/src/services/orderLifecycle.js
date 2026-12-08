@@ -6,7 +6,7 @@ const User = require('../models/User');
 const { executeTransaction } = require('./transaction');
 const { ACCEPTABLE_OFFER_ORDER_STATES, canAcceptOfferRecord, nextProviderStatus } = require('./orderState');
 const { normalizeServiceTypes } = require('./providerServiceTypes');
-const { calculateCommission } = require('./commissionSettings');
+const { bookedCommission, planOf } = require('./commissionSettings');
 const { recordActivity } = require('./accountActivity');
 const { CLEARED: priceChangeCleared, noPendingOrderPriceChange } = require('./orderPriceChange');
 const {
@@ -492,7 +492,7 @@ function driverTakesOrders(driver) {
     && !driver.commissionBilling?.frozenAt;
 }
 
-async function acceptOffer({ offerId, customerId, commissionConfig }) {
+async function acceptOffer({ offerId, customerId, commissionConfig, vatPercent = 0 }) {
   try {
     const result = await inTransaction(async (session) => {
       const offer = await Offer.findOne({ _id: offerId })
@@ -559,9 +559,11 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
         .session(session)
         .lean();
 
-      const platformCommission = calculateCommission(
+      // Under the driver's plan: per order with VAT, or nothing on a
+      // subscription (charged when its cycle ends).
+      const { platformCommission, commissionVat, commissionVatPercent } = bookedCommission(
         offer.price,
-        commissionConfig,
+        { plan: planOf(provider), config: commissionConfig, vatPercent },
       );
       const providerEarning =
         Math.round(
@@ -580,6 +582,9 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
           price: offer.price,
           providerEarning,
           platformCommission,
+          commissionPlan: planOf(provider),
+          commissionVat,
+          commissionVatPercent,
           estimatedTime: offer.estimatedTime || 0,
           acceptedAt,
           offerWindowExpiredAt: null,

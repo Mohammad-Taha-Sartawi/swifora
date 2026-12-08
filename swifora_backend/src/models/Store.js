@@ -43,6 +43,9 @@ const storeSchema = new mongoose.Schema({
     lastReminderAt: { type: Date, default: null },
     codeFailures: { type: Number, default: 0 },
     codeLockedUntil: { type: Date, default: null },
+    // Leaving the subscription for the per-order plan waits for the end of
+    // the paid cycle (services/storeBilling.js).
+    pendingPlan: { type: String, enum: ['commission', null], default: null },
   },
   approvedAt: { type: Date, default: Date.now },
   createdAt: { type: Date, default: Date.now },

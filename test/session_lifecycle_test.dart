@@ -76,6 +76,7 @@ class FakeAuthGateway implements AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     List<String> serviceTypes = const [],
+    String commissionPlan = '',
   }) {
     throw UnimplementedError();
   }

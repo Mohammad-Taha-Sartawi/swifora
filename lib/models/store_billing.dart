@@ -154,6 +154,13 @@ class StoreInvoice {
   final double remaining;
   final bool partial;
 
+  /// The plan when issued (per_order, subscription or ''), the VAT of the
+  /// lines with its percent, and the lines' total before it.
+  final String plan;
+  final double vatPercent;
+  final double vatTotal;
+  final double totalBeforeVat;
+
   const StoreInvoice({
     required this.id,
     required this.code,
@@ -166,6 +173,10 @@ class StoreInvoice {
     this.paidAmount = 0,
     this.remaining = 0,
     this.partial = false,
+    this.plan = '',
+    this.vatPercent = 0,
+    this.vatTotal = 0,
+    this.totalBeforeVat = 0,
   });
 
   factory StoreInvoice.fromJson(Map<String, dynamic> json) {
@@ -182,6 +193,10 @@ class StoreInvoice {
       paidAmount: _money(json['paidAmount']),
       remaining: _money(json['remaining']),
       partial: json['partial'] == true,
+      plan: json['plan']?.toString() ?? '',
+      vatPercent: _money(json['vatPercent']),
+      vatTotal: _money(json['vatTotal']),
+      totalBeforeVat: _money(json['totalBeforeVat']),
     );
   }
 }

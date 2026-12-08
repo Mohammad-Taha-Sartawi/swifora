@@ -12,6 +12,7 @@ import '../services/theme_service.dart';
 import '../services/validators.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_password_toggle.dart';
+import 'commission_plan_screen.dart';
 
 /// The store's account (its "Profile" in the account menu, as customers and
 /// drivers have): the store's details as the team approved them, and the
@@ -205,6 +206,27 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
               t('store_account_change_note'),
               key: const Key('storeAccountChangeNote'),
               style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            // The commission plan: per order with VAT, or monthly.
+            Card(
+              child: ListTile(
+                key: const Key('storeAccountCommissionPlan'),
+                leading: const Icon(Icons.receipt_long_outlined),
+                title: Text(t('commission_plan_title')),
+                subtitle: Text(switch (store?.billing.plan) {
+                  'subscription' => t('commission_plan_subscription'),
+                  'commission' => t('commission_plan_per_order'),
+                  _ => t('commission_plan_none'),
+                }),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        CommissionPlanScreen(token: widget.token, store: true),
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: AppSpacing.lg),
             Card(

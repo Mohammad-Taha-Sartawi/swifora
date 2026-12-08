@@ -82,7 +82,8 @@ const {
   isValidMobileEmail,
 } = require('../security/mobileEmail');
 const { findAccounts, accountSummary } = require('../services/accountSearch');
-const { billingState, configureBilling } = require('../services/commissionBilling');
+const { approvedPlanFields, billingState, configureBilling, setDriverPlanByAdmin } = require('../services/commissionBilling');
+const { planOf } = require('../services/commissionSettings');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
 const { driverAnswerForAdmin, canSeeMoney } = require('../services/moneyVisibility');
@@ -125,6 +126,11 @@ router.put('/:id/availability', async (req, res) => {
 // Periodic commission collection: { enabled, cycleDays }.
 router.put('/:id/commission-billing', async (req, res) => {
   try {
+    // The team may set the plan too (now, whatever is owed).
+    if (req.body?.plan !== undefined) {
+      const planResult = await setDriverPlanByAdmin(req.params.id, req.body.plan);
+      if (!planResult.ok) return res.status(planResult.status).json({ error: planResult.error });
+    }
     const result = await configureBilling(req.params.id, {
       enabled: req.body?.enabled === true,
       cycleDays: req.body?.cycleDays,
@@ -409,7 +415,12 @@ router.get('/search', async (req, res) => {
       // The latest "paid"/"reset" that can be undone.
       lastCommissionAction: actionSummary(await latestUndoableAction(match._id)),
       // Periodic commission collection (cycle, grace, freeze).
-      commissionBilling: billingState(match),
+      commissionBilling: {
+        ...billingState(match),
+        // The plan picked by the driver (per order with VAT, or monthly).
+        plan: planOf(match),
+        pendingPlan: match.pendingCommissionPlan || null,
+      },
       financial: {
         paymentStatus,
         payments: commissionPayments.map((payment) => ({
@@ -1730,6 +1741,8 @@ router.post('/pending/:id/approve', async (req, res) => {
                 licenseType:
                   pending.licenseType || '',
                 publicId,
+                // The plan picked at sign-up, collection on.
+                ...approvedPlanFields(pending.commissionPlan),
                 primaryPhone:
                   pending.phone,
                 status:

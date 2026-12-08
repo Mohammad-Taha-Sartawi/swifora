@@ -763,6 +763,39 @@ class _StoreInvoiceScreenState extends State<StoreInvoiceScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
+                  // VAT: on the per-order commission; 0 on the subscription.
+                  if (invoice.vatTotal > 0) ...[
+                    row(
+                      'invoice_commission_before_vat',
+                      money(invoice.totalBeforeVat),
+                    ),
+                    Padding(
+                      key: const Key('storeInvoiceVat'),
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        vertical: AppSpacing.xs,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              AppLocalization.get(
+                                context,
+                                'invoice_vat_line',
+                              ).replaceAll(
+                                '{vat}',
+                                storeMoneyText(invoice.vatPercent),
+                              ),
+                            ),
+                          ),
+                          Text(
+                            money(invoice.vatTotal),
+                            textDirection: TextDirection.ltr,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ] else if (invoice.plan == 'subscription')
+                    row('invoice_vat_zero', money(0)),
                   row('store_invoice_total_due', money(invoice.totalDue)),
                   row(
                     'store_billing_paid_label',

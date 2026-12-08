@@ -246,6 +246,11 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('googleServiceType_goods')));
     await tester.pump();
+    // And a commission plan.
+    final plan = find.byKey(const Key('commissionPlanOption:subscription'));
+    await tester.ensureVisible(plan);
+    await tester.tap(plan);
+    await tester.pump();
 
     // Terms, then privacy policy, then the request (after the earlier
     // "choose a service" message has gone).
@@ -268,6 +273,7 @@ void main() {
     expect(sent['governorate'], governorates.first['name']);
     expect(sent['area'], firstCity);
     expect(sent['serviceTypes'], ['goods']);
+    expect(sent['commissionPlan'], 'subscription');
     expect(sent['privacyPolicy'], true);
 
     // Back on the sign-in screen with the "under review" message.

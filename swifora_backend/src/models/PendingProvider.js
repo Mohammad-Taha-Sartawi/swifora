@@ -52,6 +52,8 @@ const pendingProviderSchema = new mongoose.Schema({
   licenseNotAvailable: { type: Boolean, default: false },
   serviceTypes: [{ type: String, enum: ['product', 'people', 'goods'] }],
   licenseType: { type: String, default: '' },
+  // The commission plan picked at sign-up, applied on approval.
+  commissionPlan: { type: String, enum: ['per_order', 'subscription'], default: 'per_order' },
   providerDocuments: {
     type: [providerDocumentSchema],
     default: [],

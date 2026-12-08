@@ -15,6 +15,7 @@ import '../services/responsive.dart';
 import '../services/localization_service.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/ui/app_action_tile.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_password_toggle.dart';
@@ -22,6 +23,7 @@ import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/verified_badge.dart';
 import '../services/error_text.dart';
+import 'commission_plan_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final UserModel user;
@@ -596,6 +598,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 if (isProvider) ...[
                   const SizedBox(height: 12),
                   _buildServiceTypes(context),
+                  const SizedBox(height: 12),
+                  // The commission plan: per order with VAT, or monthly.
+                  AppActionTile(
+                    key: const Key('profileCommissionPlan'),
+                    icon: Icons.receipt_long_outlined,
+                    title: AppLocalization.get(
+                      context,
+                      'commission_plan_title',
+                    ),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            CommissionPlanScreen(token: widget.token),
+                      ),
+                    ),
+                  ),
                 ],
                 const SizedBox(height: 24),
                 _buildSection(

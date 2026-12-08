@@ -8,6 +8,7 @@ import '../services/location_catalog.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../services/validators.dart';
+import '../widgets/commission_plan_picker.dart';
 import '../widgets/store_section_picker.dart';
 import '../widgets/store_section_visual.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
@@ -92,6 +93,9 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
   bool _obscurePassword = true;
 
   String? _sectionId;
+
+  /// The commission plan picked (per_order or subscription).
+  String? _commissionPlan;
   String? _governorateName;
   String? _area;
   LatLng? _location;
@@ -186,6 +190,7 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
           area: _area ?? '',
           lat: _location!.latitude,
           lng: _location!.longitude,
+          commissionPlan: _commissionPlan ?? '',
         ),
       );
       if (!mounted) return;
@@ -473,6 +478,11 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
                   ? AppLocalization.get(context, 'password_mismatch')
                   : null;
             },
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          CommissionPlanPicker(
+            value: _commissionPlan,
+            onChanged: (plan) => setState(() => _commissionPlan = plan),
           ),
           const SizedBox(height: AppSpacing.xl),
           ElevatedButton(

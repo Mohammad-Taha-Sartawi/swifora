@@ -222,6 +222,9 @@ router.post('/requests/:id/approve', async (req, res) => {
       return fail(res, 409, 'البريد الإلكتروني لهذا الطلب أصبح مستخدماً بحساب آخر. ارفض الطلب واطلب من المتجر التسجيل ببريد آخر.');
     }
     const publicId = await generatePublicId();
+    const planOfRequest = (await PendingStore.findById(req.params.id).select('commissionPlan').lean())?.commissionPlan;
+    // The plan picked at sign-up, collection on.
+    const billing = await storeBilling.approvedStoreBilling(planOfRequest);
     const result = await executeTransaction({
       startSession: () => mongoose.startSession(),
       work: async (session) => {
@@ -248,6 +251,9 @@ router.post('/requests/:id/approve', async (req, res) => {
           governorate: pending.governorate,
           area: pending.area,
           location: { lat: pending.location.lat, lng: pending.location.lng },
+          billing: pending.commissionPlan === planOfRequest
+            ? billing
+            : await storeBilling.approvedStoreBilling(pending.commissionPlan),
         }], { session });
         const deletion = await PendingStore.deleteOne({ _id: pending._id }, { session });
         if (deletion.deletedCount !== 1) throw new Error('Pending store approval conflict');

@@ -821,6 +821,7 @@ class _RecordingSessionGateway implements AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     List<String> serviceTypes = const [],
+    String commissionPlan = '',
   }) async => {'error': 'unused'};
 
   @override

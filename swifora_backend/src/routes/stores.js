@@ -36,6 +36,7 @@ const { escapeRegex } = require('../services/accountSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const storeBilling = require('../services/storeBilling');
+const { DEFAULT_PLAN, normalizePlan } = require('../services/commissionSettings');
 const { openStoreOrderOf } = require('../services/storeOrders');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
 
@@ -161,6 +162,7 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
         governorate,
         area,
         location,
+        commissionPlan: normalizePlan(body.commissionPlan) || DEFAULT_PLAN,
       });
     } catch (error) {
       if (error?.code === 11000) return refuse('هذا البريد له طلب تسجيل قيد المراجعة.', 'EMAIL_PENDING');
@@ -334,6 +336,34 @@ router.get('/me/billing', auth, requireRole('store'), async (req, res) => {
     if (!store) return res.status(404).json({ error: 'Store not found', code: 'STORE_NOT_FOUND' });
     return res.json({ billing: await storeBilling.billingSummary(store) });
   } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// The store's commission plan (per order with VAT, or the monthly
+// subscription), what it owes and both plans' values.
+router.get('/me/billing/plan', auth, requireRole('store'), async (req, res) => {
+  try {
+    const store = await Store.findOne({ userId: req.userId }).lean();
+    if (!store) return res.status(404).json({ error: 'Store not found', code: 'STORE_NOT_FOUND' });
+    return res.json(await storeBilling.storePlanState(store));
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// The store changes its plan: refused with COMMISSION_DUE (and the amount)
+// while it owes anything.
+router.put('/me/billing/plan', auth, requireRole('store'), async (req, res) => {
+  try {
+    const store = await Store.findOne({ userId: req.userId }).select('_id').lean();
+    if (!store) return res.status(404).json({ error: 'Store not found', code: 'STORE_NOT_FOUND' });
+    const state = await storeBilling.changeStorePlan(store._id, req.body?.plan);
+    return res.json({ success: true, ...state });
+  } catch (err) {
+    if (err instanceof storeBilling.StoreBillingError) {
+      return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
+    }
     return sendInternalServerError(res, err);
   }
 });

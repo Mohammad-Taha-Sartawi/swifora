@@ -34,6 +34,8 @@ const Order = require('../src/models/Order');
 const Notification = require('../src/models/Notification');
 const AccountActivity = require('../src/models/AccountActivity');
 const AppFeature = require('../src/models/AppFeature');
+const CommissionSetting = require('../src/models/CommissionSetting');
+const PendingStore = require('../src/models/PendingStore');
 const emptyBody = require('../src/middleware/emptyBody');
 const requireAdminSession = require('../src/middleware/requireAdminSession');
 const requireAdminPermission = require('../src/middleware/requireAdminPermission');
@@ -41,7 +43,7 @@ const { createAdminSessionMiddleware } = require('../src/middleware/adminSession
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
 const { ensureAdminOwner } = require('../src/services/adminOwner');
 const { setStoresEnabled } = require('../src/services/storeFeature');
-const { runStoreBillingSweep } = require('../src/services/storeBilling');
+const { runStoreBillingSweep, changeStorePlan } = require('../src/services/storeBilling');
 
 const OWNER_EMAIL = 'owner@billing.example.test';
 const OWNER_PASSWORD = 'Cedar!River2026#Owner';
@@ -111,9 +113,11 @@ after(async () => {
 beforeEach(async () => {
   await Promise.all([
     Admin, User, Store, StoreSection, StoreOrder, StoreBillingEntry, StorePaymentCode, StoreInvoice,
-    Order, Notification, AccountActivity, AppFeature,
+    Order, Notification, AccountActivity, AppFeature, CommissionSetting, PendingStore,
   ].map((model) => model.collection.deleteMany({})));
   await setStoresEnabled(true);
+  // The amounts below are before VAT; the plans' test sets it.
+  await CommissionSetting.create({ key: 'platform', type: 'fixed', value: 1, vatPercent: 0 });
 });
 
 let addressCount = 0;
@@ -412,4 +416,97 @@ test('a price the customer accepts after agreeing moves the commission; a refuse
   assert.equal(lines.length, 1);
   assert.equal(lines[0].amount, 5);
   assert.equal(lines[0].goodsPrice, 50);
+});
+
+// ------------------------------------------------------------------
+// The commission plans (the owner, 2026-12-09): per order with VAT, or a
+// monthly subscription; picked at sign-up, changed only with nothing owed.
+// ------------------------------------------------------------------
+
+test('plans: the sign-up plan is applied on approval; per order adds VAT; the subscription has none', async () => {
+  await CommissionSetting.updateOne({ key: 'platform' }, { $set: { vatPercent: 16, subscriptionAmount: 149 } });
+  const owner = await ownerBrowser();
+  const section = await StoreSection.findOneAndUpdate(
+    { name: 'مطاعم' }, { $setOnInsert: { name: 'مطاعم' } }, { upsert: true, new: true },
+  );
+  const request1 = await PendingStore.create({
+    ownerName: 'صاحب المتجر', email: 'planstore@billing.example.test', password: await bcrypt.hash(PASSWORD, 4),
+    storeName: 'مطعم الخطة', sectionId: section._id, phone: '0599123400', governorate: RAMALLAH, area: 'Al-Bireh',
+    location: { lat: 31.9, lng: 35.2 }, commissionPlan: 'per_order',
+  });
+  await owner.post(`/admin/stores/requests/${request1._id}/approve`).expect(200);
+  await Store.updateOne({ name: 'مطعم الخطة' }, { $set: { open: true } });
+  let store = await Store.findOne({ name: 'مطعم الخطة' }).lean();
+  assert.equal(store.billing.plan, 'commission');
+  assert.equal(store.billing.commissionType, 'fixed');
+  assert.equal(store.billing.commissionValue, 1);
+  assert.equal(store.billing.enabled, true);
+  assert.equal(store.billing.cycleDays, 30);
+  assert.ok(store.billing.cycleEndsAt > new Date(Date.now() + 29 * DAY));
+
+  // An order: 1 ₪ + 16% VAT = 1.16 ₪.
+  const user = await User.findById(store.userId).lean();
+  const token = await signIn({ ...user, role: 'store' });
+  await readyOrder(store, token, 30);
+  assert.equal(await owedOf(token), 1.16);
+  const [entry] = await StoreBillingEntry.find({ storeId: store._id, kind: 'commission' }).lean();
+  assert.equal(entry.vat, 0.16);
+  assert.equal(entry.vatPercent, 16);
+
+  // Owing, the plan cannot change.
+  const refused = await as(token).put('/api/stores/me/billing/plan', { plan: 'subscription' });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.code, 'COMMISSION_DUE');
+  assert.equal(refused.body.amount, 1.16);
+
+  // Paid in the dashboard: the invoice shows the VAT.
+  const paid = await owner.post(`/admin/stores/${store._id}/billing/payments`, {}).expect(200);
+  const invoice = await StoreInvoice.findOne({ storeId: store._id }).lean();
+  assert.equal(invoice.vatTotal, 0.16);
+  assert.equal(invoice.vatPercent, 16);
+  assert.equal(invoice.plan, 'per_order');
+  assert.ok(paid.body.success);
+
+  // Nothing owed: the subscription starts now, a new cycle.
+  const moved = await as(token).put('/api/stores/me/billing/plan', { plan: 'subscription' }).expect(200);
+  assert.equal(moved.body.plan, 'subscription');
+  store = await Store.findById(store._id).lean();
+  assert.equal(store.billing.plan, 'subscription');
+  assert.equal(store.billing.subscriptionAmount, 149);
+  await readyOrder(store, token, 30);
+  assert.equal(await owedOf(token), 0, 'no commission on the subscription');
+
+  // Back to per order: waits for the end of the paid cycle.
+  const later = await as(token).put('/api/stores/me/billing/plan', { plan: 'per_order' }).expect(200);
+  assert.equal(later.body.plan, 'subscription');
+  assert.equal(later.body.pendingPlan, 'per_order');
+  const end = new Date(store.billing.cycleEndsAt.getTime() + 1000);
+  await runStoreBillingSweep({ now: end });
+  assert.equal(await owedOf(token), 149);
+  store = await Store.findById(store._id).lean();
+  assert.equal(store.billing.plan, 'commission');
+  assert.equal(store.billing.pendingPlan, null);
+  await owner.post(`/admin/stores/${store._id}/billing/payments`, {}).expect(200);
+  const second = await StoreInvoice.findOne({ storeId: store._id }).sort({ issuedAt: -1 }).lean();
+  assert.equal(second.vatTotal, 0, 'the subscription has no VAT');
+  assert.equal(second.lines.find((line) => line.kind === 'subscription').amount, 149);
+
+  // A request for the subscription is applied as one.
+  const request2 = await PendingStore.create({
+    ownerName: 'صاحب آخر', email: 'substore@billing.example.test', password: await bcrypt.hash(PASSWORD, 4),
+    storeName: 'مطعم الاشتراك', sectionId: section._id, phone: '0599123401', governorate: RAMALLAH, area: 'Al-Bireh',
+    location: { lat: 31.9, lng: 35.2 }, commissionPlan: 'subscription',
+  });
+  await owner.post(`/admin/stores/requests/${request2._id}/approve`).expect(200);
+  const subscribed = await Store.findOne({ name: 'مطعم الاشتراك' }).lean();
+  assert.equal(subscribed.billing.plan, 'subscription');
+  assert.equal(subscribed.billing.subscriptionAmount, 149);
+  assert.equal(subscribed.billing.enabled, true);
+  await assert.rejects(changeStorePlan(subscribed._id, 'gold'), /اختر خطة العمولة/);
+});
+
+test('plans: the store sign-up keeps the plan picked; the plans\' values are public', async () => {
+  await CommissionSetting.updateOne({ key: 'platform' }, { $set: { vatPercent: 16, subscriptionAmount: 149 } });
+  const plans = await request(app).get('/api/auth/commission-plans').expect(200);
+  assert.deepEqual(plans.body, { perOrder: { type: 'fixed', value: 1 }, subscriptionAmount: 149, vatPercent: 16, cycleDays: 30 });
 });

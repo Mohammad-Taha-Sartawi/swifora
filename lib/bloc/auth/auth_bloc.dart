@@ -141,6 +141,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         governorate: event.governorate,
         privacyPolicy: event.privacyPolicy,
         serviceTypes: event.serviceTypes,
+        commissionPlan: event.commissionPlan,
       );
 
       if (data['pending'] == true) {

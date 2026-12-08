@@ -241,6 +241,8 @@ const ROUTE_RULES = Object.freeze([
   // settings.view or commissions.settings: checked in the route.
   R('GET', '/admin/api/commission-settings', 'self', 'عرض إعداد العمولة'),
   R('PUT', '/admin/api/commission-settings', 'commissions.settings', 'تغيير عمولة المنصة'),
+  R('GET', '/admin/api/commission-plan-settings', 'self', 'عرض خطط العمولة'),
+  R('PUT', '/admin/api/commission-plan-settings', 'commissions.settings', 'تغيير خطط العمولة والضريبة'),
   R('GET', '/admin/api/legal/:key', 'settings.view', 'عرض نص قانوني'),
   R('PUT', '/admin/api/legal/:key', 'settings.legal', 'تعديل نص قانوني'),
 

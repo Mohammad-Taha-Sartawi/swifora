@@ -26,7 +26,7 @@ const Offer = require('../src/models/Offer');
 const RejectedOrder = require('../src/models/RejectedOrder');
 const Notification = require('../src/models/Notification');
 const AccountActivity = require('../src/models/AccountActivity');
-const { calculateCommission, getCommissionConfig } = require('../src/services/commissionSettings');
+const { bookedCommission, getCommissionConfig, getPlanSettings } = require('../src/services/commissionSettings');
 
 const PASSWORD = 'Cedar!River2026#Strong';
 const AREA = 'Al-Bireh';
@@ -192,7 +192,11 @@ test('after acceptance the new price waits for the customer; yes moves the commi
 
   emitted.length = 0;
   const yes = await answer(customer, orderId, true).expect(200);
-  const commission = calculateCommission(30, await getCommissionConfig());
+  // Per order, with the VAT on top (commission plans).
+  const { platformCommission: commission } = bookedCommission(30, {
+    config: await getCommissionConfig(),
+    vatPercent: (await getPlanSettings()).vatPercent,
+  });
   assert.equal(yes.body.price, 30);
   assert.equal(yes.body.previousPrice, 20);
   assert.equal(yes.body.priceNote, 'الطريق أبعد');

@@ -69,6 +69,7 @@ class _StubGateway implements AuthGateway {
     String governorate = '',
     bool privacyPolicy = true,
     List<String> serviceTypes = const [],
+    String commissionPlan = '',
   }) {
     lastArea = area;
     lastGovernorate = governorate;

@@ -73,6 +73,7 @@ class GoogleAuthApi {
     String governorate = '',
     String area = '',
     List<String> serviceTypes = const [],
+    String commissionPlan = '',
   }) {
     return _post('/auth/google/complete', {
       'registrationToken': registrationToken,
@@ -81,6 +82,7 @@ class GoogleAuthApi {
       'governorate': governorate,
       'area': area,
       'serviceTypes': serviceTypes,
+      if (commissionPlan.isNotEmpty) 'commissionPlan': commissionPlan,
       // Asked just before this call (terms, then privacy policy).
       'privacyPolicy': true,
     });

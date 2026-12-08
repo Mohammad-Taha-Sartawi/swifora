@@ -9,6 +9,7 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const User = require('../models/User');
 const PendingProvider = require('../models/PendingProvider');
+const { DEFAULT_PLAN, getPlanSettings, normalizePlan } = require('../services/commissionSettings');
 const PendingStore = require('../models/PendingStore');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
@@ -70,6 +71,16 @@ const mobileRegistrationLimiter =
 const { noteDriverSeen } = require('../services/driverPresence');
 
 const router = express.Router();
+
+// The two commission plans a driver or a store picks at sign-up, with the
+// values set in the dashboard (per-order fee, VAT, monthly subscription).
+router.get('/commission-plans', async (req, res) => {
+  try {
+    return res.json(await getPlanSettings());
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
 
 router.post('/register', mobileRegistrationLimiter, async (req, res) => {
   try {
@@ -149,6 +160,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
         area: registrationArea,
         governorate: registrationGovernorate,
         serviceTypes,
+        commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
       });
       alertAdmins('pending-driver');
 
@@ -566,6 +578,7 @@ router.post('/google/complete', mobileRegistrationLimiter, async (req, res) => {
         area,
         governorate,
         serviceTypes,
+        commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
       });
       alertAdmins('pending-driver');
       return res.status(201).json({

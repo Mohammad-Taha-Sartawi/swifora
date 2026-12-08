@@ -47,6 +47,106 @@ async function setDriverCommissionCardVisible(visible) {
   return { showCommissionCard: setting.showDriverCommissionCard !== false };
 }
 
+// ------------------------------------------------------------------
+// Commission plans (the owner, 2026-12-09): a driver or a store picks one
+// at sign-up and may change it from the account when nothing is owed.
+//   per_order    the per-order commission above (1 ₪ by default), with
+//                VAT added on top (16% by default);
+//   subscription a fixed amount each 30-day cycle (149 ₪ by default),
+//                charged when the cycle ends, VAT 0.
+// ------------------------------------------------------------------
+
+const COMMISSION_PLANS = Object.freeze(['per_order', 'subscription']);
+const DEFAULT_PLAN = 'per_order';
+const PLAN_CYCLE_DAYS = 30;
+const DEFAULT_PLAN_SETTINGS = Object.freeze({
+  subscriptionAmount: 149,
+  vatPercent: 16,
+});
+const MAX_SUBSCRIPTION = 100000;
+
+function round2(value) {
+  return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+function normalizePlan(value) {
+  return COMMISSION_PLANS.includes(value) ? value : null;
+}
+
+function planOf(account) {
+  return normalizePlan(account?.commissionPlan) || DEFAULT_PLAN;
+}
+
+function normalizePlanSettings(raw = {}) {
+  const amount = Number(raw.subscriptionAmount);
+  const vat = Number(raw.vatPercent);
+  return {
+    subscriptionAmount: Number.isFinite(amount) && amount >= 0 && amount <= MAX_SUBSCRIPTION
+      ? round2(amount)
+      : DEFAULT_PLAN_SETTINGS.subscriptionAmount,
+    vatPercent: Number.isFinite(vat) && vat >= 0 && vat <= 100
+      ? round2(vat)
+      : DEFAULT_PLAN_SETTINGS.vatPercent,
+  };
+}
+
+/** Both plans as the sign-up, the account and the dashboard show them. */
+async function getPlanSettings() {
+  let setting = null;
+  try {
+    setting = await CommissionSetting.findOne({ key: 'platform' }).lean();
+  } catch (_) {
+    setting = null;
+  }
+  const perOrder = normalizeCommissionConfig(setting || DEFAULT_COMMISSION);
+  return {
+    perOrder,
+    ...normalizePlanSettings(setting || DEFAULT_PLAN_SETTINGS),
+    cycleDays: PLAN_CYCLE_DAYS,
+  };
+}
+
+/** The dashboard saves the subscription amount and the VAT percent. */
+async function setPlanSettings({ subscriptionAmount, vatPercent }) {
+  const amount = Number(subscriptionAmount);
+  const vat = Number(vatPercent);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_SUBSCRIPTION) {
+    return { ok: false, error: 'اكتب مبلغ الاشتراك الشهري بالشيكل (أكبر من 0).' };
+  }
+  if (!Number.isFinite(vat) || vat < 0 || vat > 100) {
+    return { ok: false, error: 'نسبة ضريبة القيمة المضافة من 0 إلى 100.' };
+  }
+  await CommissionSetting.findOneAndUpdate(
+    { key: 'platform' },
+    { $set: { subscriptionAmount: round2(amount), vatPercent: round2(vat), updatedAt: new Date() } },
+    { upsert: true, new: true, setDefaultsOnInsert: true },
+  );
+  return { ok: true, settings: await getPlanSettings() };
+}
+
+/** The VAT on [amount] at [percent]. */
+function vatOf(amount, percent) {
+  return round2((round2(amount) * (Number(percent) || 0)) / 100);
+}
+
+/**
+ * What an order books for the platform under the driver's [plan]:
+ * per order, the commission plus its VAT; a subscription, nothing (the
+ * subscription is charged when the cycle ends).
+ */
+function bookedCommission(price, { plan = DEFAULT_PLAN, config = DEFAULT_COMMISSION, vatPercent = 0 } = {}) {
+  if (normalizePlan(plan) === 'subscription') {
+    return { platformCommission: 0, commissionVat: 0, commissionVatPercent: 0 };
+  }
+  const net = calculateCommission(price, config);
+  const vat = vatOf(net, vatPercent);
+  return {
+    platformCommission: round2(net + vat),
+    commissionVat: vat,
+    commissionVatPercent: vat > 0 ? round2(vatPercent) : 0,
+  };
+}
+
 function calculateCommission(price, config = DEFAULT_COMMISSION) {
   const normalized = normalizeCommissionConfig(config);
   const orderPrice = Number(price) || 0;
@@ -60,6 +160,16 @@ function calculateCommission(price, config = DEFAULT_COMMISSION) {
 }
 
 module.exports = {
+  COMMISSION_PLANS,
+  DEFAULT_PLAN,
+  PLAN_CYCLE_DAYS,
+  DEFAULT_PLAN_SETTINGS,
+  normalizePlan,
+  planOf,
+  getPlanSettings,
+  setPlanSettings,
+  vatOf,
+  bookedCommission,
   DEFAULT_COMMISSION,
   normalizeCommissionConfig,
   getCommissionConfig,

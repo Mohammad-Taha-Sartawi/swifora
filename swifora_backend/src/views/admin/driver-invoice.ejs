@@ -96,7 +96,18 @@
     <table>
       <tbody>
         <tr><td>إجمالي قيمة الطلبات (ما حصّله السائق)</td><td class="num"><%= money(invoice.gross) %> شيكل</td></tr>
-        <tr><td>عمولة المنصة على الطلبات</td><td class="num"><%= money(invoice.commission) %> شيكل</td></tr>
+        <% if (invoice.vat > 0) { %>
+          <tr><td>عمولة المنصة على الطلبات (قبل الضريبة)</td><td class="num"><%= money(invoice.commissionBeforeVat) %> شيكل</td></tr>
+          <tr><td>ضريبة القيمة المضافة <%= money(invoice.vatPercent) %>%</td><td class="num"><%= money(invoice.vat) %> شيكل</td></tr>
+        <% } else { %>
+          <tr><td>عمولة المنصة على الطلبات</td><td class="num"><%= money(invoice.commission) %> شيكل</td></tr>
+        <% } %>
+        <% if (invoice.subscription > 0) { %>
+          <tr><td>الاشتراك الشهري</td><td class="num"><%= money(invoice.subscription) %> شيكل</td></tr>
+        <% } %>
+        <% if (invoice.plan === 'subscription' || invoice.subscription > 0) { %>
+          <tr><td>ضريبة القيمة المضافة على الاشتراك</td><td class="num">0 شيكل</td></tr>
+        <% } %>
         <% if (invoice.adjustment) { %>
           <tr><td>تعديل يدوي على المستحقات</td><td class="num"><%= money(invoice.adjustment) %> شيكل</td></tr>
         <% } %>

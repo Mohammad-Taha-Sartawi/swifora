@@ -8,6 +8,7 @@ import '../services/location_catalog.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
+import '../widgets/commission_plan_picker.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
 
@@ -54,6 +55,9 @@ class _GoogleCompleteProfileScreenState
   String? _governorate;
   String? _area;
   final Set<String> _serviceTypes = {};
+
+  /// A driver's commission plan (per_order or subscription).
+  String? _commissionPlan;
   bool _submitting = false;
 
   bool get _isDriver => widget.role == 'provider';
@@ -108,6 +112,13 @@ class _GoogleCompleteProfileScreenState
       );
       return;
     }
+    if (_isDriver && _commissionPlan == null) {
+      AppFeedback.error(
+        context,
+        AppLocalization.get(context, 'commission_plan_required'),
+      );
+      return;
+    }
 
     // The same agreements as the email sign-up, in the same order.
     if (!await confirmSignUpAgreements(context) || !mounted) return;
@@ -121,6 +132,7 @@ class _GoogleCompleteProfileScreenState
         governorate: _governorate ?? '',
         area: _area ?? '',
         serviceTypes: _serviceTypes.toList(),
+        commissionPlan: _isDriver ? (_commissionPlan ?? '') : '',
       );
       if (!mounted) return;
       Navigator.of(context).pop(result);
@@ -335,6 +347,12 @@ class _GoogleCompleteProfileScreenState
                               ),
                             )
                             .toList(),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      CommissionPlanPicker(
+                        value: _commissionPlan,
+                        onChanged: (plan) =>
+                            setState(() => _commissionPlan = plan),
                       ),
                     ],
                     const SizedBox(height: AppSpacing.xl),

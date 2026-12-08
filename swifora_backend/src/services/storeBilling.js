@@ -26,6 +26,7 @@ const StoreInvoice = require('../models/StoreInvoice');
 const Counter = require('../models/Counter');
 const User = require('../models/User');
 const { createUserNotification } = require('./mobileNotifications');
+const { PLAN_CYCLE_DAYS, getPlanSettings, normalizePlan, vatOf } = require('./commissionSettings');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = 3;
@@ -128,6 +129,9 @@ function billingState(store, now = new Date()) {
   const locked = billing.codeLockedUntil && new Date(billing.codeLockedUntil) > now;
   return {
     ...planView(store),
+    // The plan as the app names it, and a move waiting for the cycle's end.
+    appPlan: storeAppPlan(store),
+    pendingPlan: billing.pendingPlan === 'commission' ? 'per_order' : null,
     enabled: billing.enabled === true,
     stage,
     cycleDays: billing.cycleDays || DEFAULT_CYCLE_DAYS,
@@ -217,13 +221,18 @@ function frozenNotice(amount) {
 async function bookStoreCommission(storeOrder, { now = new Date() } = {}) {
   try {
     const store = await Store.findById(storeOrder.storeId).lean();
-    const amount = commissionFor(store, storeOrder.goodsPrice);
-    if (!(amount > 0)) return null;
+    const share = commissionFor(store, storeOrder.goodsPrice);
+    if (!(share > 0)) return null;
     const plan = planView(store);
+    // VAT on top of the per-order commission (the owner, 2026-12-09).
+    const { vatPercent } = await getPlanSettings();
+    const vat = vatOf(share, vatPercent);
     return await StoreBillingEntry.create({
       storeId: store._id,
       kind: 'commission',
-      amount,
+      amount: round2(share + vat),
+      vat,
+      vatPercent: vat > 0 ? vatPercent : 0,
       at: storeOrder.agreedAt || now,
       storeOrderId: storeOrder._id,
       goodsPrice: storeOrder.goodsPrice,
@@ -261,17 +270,19 @@ async function rebookStoreCommission(storeOrder, { previousPrice = null, now = n
     }).lean();
     if (!entry) return await bookStoreCommission(storeOrder, { now });
     if (!entry.rateType || !(entry.rateValue > 0)) return null;
+    // The share with the VAT it was booked with.
     const shareOf = (value) => {
       const goods = round2(value);
-      const share = entry.rateType === 'fixed' ? round2(entry.rateValue) : round2((goods * entry.rateValue) / 100);
-      return Math.min(share, goods);
+      const share = Math.min(entry.rateType === 'fixed' ? round2(entry.rateValue) : round2((goods * entry.rateValue) / 100), goods);
+      return round2(share + vatOf(share, entry.vatPercent || 0));
     };
+    const vatIn = (total) => round2(total - total / (1 + (Number(entry.vatPercent) || 0) / 100));
     const price = round2(storeOrder.goodsPrice);
     const amount = shareOf(price);
     if (!entry.invoiceId) {
       const changed = await StoreBillingEntry.findOneAndUpdate(
         { _id: entry._id, invoiceId: null, voidedAt: null },
-        { $set: { amount, goodsPrice: price } },
+        { $set: { amount, vat: vatIn(amount), goodsPrice: price } },
         { new: true },
       ).lean();
       if (changed) return changed;
@@ -285,6 +296,8 @@ async function rebookStoreCommission(storeOrder, { previousPrice = null, now = n
       storeId: entry.storeId,
       kind: 'adjustment',
       amount: difference,
+      vat: vatIn(difference),
+      vatPercent: entry.vatPercent || 0,
       at: now,
       storeOrderId: null,
       note: `فرق عمولة طلب بعد تعديل سعره${before != null ? ` من ${round2(before)}` : ''} إلى ${price} ₪`,
@@ -311,6 +324,8 @@ function entryView(row) {
     goodsPrice: row.goodsPrice ?? null,
     rateType: row.rateType || null,
     rateValue: row.rateValue ?? null,
+    vat: round2(row.vat),
+    vatPercent: round2(row.vatPercent),
     periodFrom: row.periodFrom || null,
     periodTo: row.periodTo || null,
     method: row.method || null,
@@ -378,6 +393,128 @@ async function configureStoreBilling(storeId, input, { now = new Date() } = {}) 
   }
   const updated = await Store.findByIdAndUpdate(store._id, { $set: set }, { new: true }).lean();
   return updated;
+}
+
+// ------------------------------------------------------------------
+// The plan the store picks (the owner, 2026-12-09): per order (the
+// "commission" plan, at the platform's per-order fee, plus VAT) or the
+// monthly subscription. The app names them per_order and subscription.
+// ------------------------------------------------------------------
+
+/** per_order, subscription, or null (none chosen: a store of before). */
+function storeAppPlan(store) {
+  const plan = billingOf(store).plan;
+  if (plan === 'commission') return 'per_order';
+  if (plan === 'subscription') return 'subscription';
+  return null;
+}
+
+function perOrderPlanFields(settings) {
+  return {
+    'billing.plan': 'commission',
+    'billing.commissionType': settings.perOrder.type === 'percent' ? 'percent' : 'fixed',
+    'billing.commissionValue': settings.perOrder.value,
+  };
+}
+
+function subscriptionPlanFields(settings) {
+  return {
+    'billing.plan': 'subscription',
+    'billing.subscriptionAmount': settings.subscriptionAmount,
+  };
+}
+
+/**
+ * The billing of a store approved now with the plan picked at sign-up:
+ * collection on, a 30-day cycle starting now.
+ */
+async function approvedStoreBilling(plan, now = new Date()) {
+  const settings = await getPlanSettings();
+  const subscription = normalizePlan(plan) === 'subscription';
+  return {
+    plan: subscription ? 'subscription' : 'commission',
+    subscriptionAmount: subscription ? settings.subscriptionAmount : 0,
+    commissionType: settings.perOrder.type === 'percent' ? 'percent' : 'fixed',
+    commissionValue: subscription ? 0 : settings.perOrder.value,
+    enabled: true,
+    cycleDays: PLAN_CYCLE_DAYS,
+    cycleStartedAt: now,
+    cycleEndsAt: addDays(now, PLAN_CYCLE_DAYS),
+  };
+}
+
+/** The store's plan as its account shows it. */
+async function storePlanState(store, now = new Date()) {
+  const [settings, owed] = await Promise.all([getPlanSettings(), balanceOf(store._id)]);
+  const billing = billingOf(store);
+  return {
+    plan: storeAppPlan(store),
+    pendingPlan: billing.pendingPlan === 'commission' ? 'per_order' : null,
+    pendingFrom: billing.pendingPlan ? (billing.cycleEndsAt || null) : null,
+    cycleStartedAt: billing.cycleStartedAt || null,
+    cycleEndsAt: billing.cycleEndsAt || null,
+    owed,
+    canChange: !(owed > 0),
+    settings,
+    now,
+  };
+}
+
+/**
+ * The store changes its plan from its account: refused while anything is
+ * owed (COMMISSION_DUE). Per order moves to the subscription now, with a
+ * new cycle; the subscription moves to per order when its cycle ends
+ * (choosing the subscription again cancels that).
+ */
+async function changeStorePlan(storeId, plan, { now = new Date() } = {}) {
+  const wanted = normalizePlan(plan);
+  if (!wanted) throw new StoreBillingError('INVALID_PLAN', 400, 'اختر خطة العمولة.');
+  const store = await Store.findById(storeId).lean();
+  if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
+  const owed = await balanceOf(store._id);
+  if (owed > 0) {
+    throw new StoreBillingError(
+      'COMMISSION_DUE',
+      409,
+      'لا يمكن تغيير عمولة المنصة قبل دفع كامل المستحقات في محفظتك.',
+      { amount: owed },
+    );
+  }
+  const settings = await getPlanSettings();
+  const current = storeAppPlan(store);
+  const billing = billingOf(store);
+  let set;
+  if (wanted === current) {
+    set = { 'billing.pendingPlan': null };
+  } else if (wanted === 'subscription') {
+    set = {
+      ...subscriptionPlanFields(settings),
+      'billing.pendingPlan': null,
+      'billing.enabled': true,
+      'billing.cycleDays': PLAN_CYCLE_DAYS,
+      ...freshCycleFields({ billing: { cycleDays: PLAN_CYCLE_DAYS } }, now),
+      ...unfreezeFields(store),
+    };
+  } else if (current === 'subscription' && billing.enabled === true && billing.cycleStartedAt) {
+    // Leaving the subscription: at the end of the cycle it is paid for.
+    set = { 'billing.pendingPlan': 'commission' };
+  } else {
+    set = {
+      ...perOrderPlanFields(settings),
+      'billing.pendingPlan': null,
+      ...(billing.enabled === true ? {} : {
+        'billing.enabled': true,
+        'billing.cycleDays': PLAN_CYCLE_DAYS,
+        ...freshCycleFields({ billing: { cycleDays: PLAN_CYCLE_DAYS } }, now),
+      }),
+    };
+  }
+  const result = await Store.updateOne(
+    { _id: store._id, 'billing.plan': billing.plan ?? { $in: [null, 'none'] } },
+    { $set: set },
+  );
+  if (!result.matchedCount) throw new StoreBillingError('PLAN_CHANGED', 409, 'تغيّرت خطتك للتو. حدّث الصفحة.');
+  return storePlanState(await Store.findById(store._id).lean(), now);
 }
 
 /** A change to what the store owes, written by the team with a reason. */
@@ -456,7 +593,11 @@ async function issueStoreInvoice({ store, payment, totalDue, remaining, partial,
       description: entryDescription(row),
       storeOrderId: row.storeOrderId || null,
       goodsPrice: row.goodsPrice ?? null,
+      vat: round2(row.vat),
     })),
+    plan: storeAppPlan(store) || '',
+    vatPercent: round2(lines.find((row) => Number(row.vatPercent) > 0)?.vatPercent || 0),
+    vatTotal: round2(lines.reduce((sum, row) => sum + (Number(row.vat) || 0), 0)),
     totalDue: round2(totalDue),
     paidAmount: round2(-payment.amount),
     remaining: round2(remaining),
@@ -648,7 +789,13 @@ function invoiceView(invoice) {
       amount: round2(line.amount),
       description: line.description,
       goodsPrice: line.goodsPrice ?? null,
+      vat: round2(line.vat),
     })),
+    // The plan and the VAT of the lines (0 on the subscription).
+    plan: invoice.plan || '',
+    vatPercent: round2(invoice.vatPercent),
+    vatTotal: round2(invoice.vatTotal),
+    totalBeforeVat: round2((invoice.lines || []).reduce((sum, line) => sum + (Number(line.amount) || 0) - (Number(line.vat) || 0), 0)),
     totalDue: round2(invoice.totalDue),
     paidAmount: round2(invoice.paidAmount),
     remaining: round2(invoice.remaining),
@@ -725,6 +872,14 @@ async function runStoreBillingSweep({ io = null, now = new Date() } = {}) {
             periodTo: billing.cycleEndsAt,
           }).catch((error) => { if (error?.code !== 11000) throw error; });
         }
+        // Leaving the subscription waited for this moment.
+        if (billing.pendingPlan === 'commission') {
+          const settings = await getPlanSettings();
+          await Store.updateOne(
+            { _id: store._id, 'billing.pendingPlan': 'commission' },
+            { $set: { ...perOrderPlanFields(settings), 'billing.pendingPlan': null } },
+          );
+        }
         result.cycles += 1;
       }
       const owed = await balanceOf(store._id);
@@ -778,6 +933,10 @@ async function runStoreBillingSweep({ io = null, now = new Date() } = {}) {
 }
 
 module.exports = {
+  changeStorePlan,
+  approvedStoreBilling,
+  storeAppPlan,
+  storePlanState,
   CODE_LENGTH,
   DEFAULT_CYCLE_DAYS,
   GRACE_DAYS,
