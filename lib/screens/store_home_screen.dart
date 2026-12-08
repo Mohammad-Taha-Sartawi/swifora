@@ -26,14 +26,16 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import 'feedback_screen.dart';
 import 'login_screen.dart';
+import 'shop_store_screen.dart';
 import 'store_account_screen.dart';
 import 'store_billing_screen.dart';
 import 'store_orders_screen.dart';
 import 'store_ratings_screen.dart';
 
-/// A store's home once its sign-up was approved: the open/closed switch,
-/// its orders (new ones arrive live with the driver's new-order sound) and
-/// its details as the dashboard approved them (docs/stores/requirements.md).
+/// A store's home once its sign-up was approved: the store as customers
+/// see it, the open/closed switch, its orders by stage (new ones arrive
+/// live with the driver's new-order sound) and its pages as tiles
+/// (docs/stores/requirements.md).
 class StoreHomeScreen extends StatefulWidget {
   final UserModel user;
   final String token;
@@ -254,21 +256,26 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
   /// The account menu, as customers and drivers have it: the store's
   /// account (details, password), suggestions, settings (language,
   /// appearance), the policies and signing out.
+  /// The store's details as the team approved them, and the password.
+  void _openProfile() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoreAccountScreen(
+          user: widget.user,
+          token: widget.token,
+          store: _store,
+        ),
+      ),
+    );
+  }
+
   void _openAccountMenu() {
     showSwiforaAccountSheet(
       context,
       fullName: _store?.name ?? widget.user.fullName,
       accountVerified: _store?.verified ?? widget.user.accountVerified,
-      onProfile: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => StoreAccountScreen(
-            user: widget.user,
-            token: widget.token,
-            store: _store,
-          ),
-        ),
-      ),
+      onProfile: _openProfile,
       onFeedback: () => Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => FeedbackScreen(token: widget.token)),
@@ -295,6 +302,9 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     );
   }
 
+  /// The store at a glance (owner decision 2026-12-08): the store as
+  /// customers see it, the open switch, new orders when there are any, the
+  /// orders by stage, then the store's pages as tiles.
   Widget _body(BuildContext context) {
     final store = _store;
     if (store == null && _error != null) {
@@ -302,108 +312,352 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     }
     if (store == null) return const AppLoadingState();
 
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final place = [
-      LocationCatalog.localize(context, store.governorate),
-      LocationCatalog.localize(context, store.area),
-    ].where((part) => part.trim().isNotEmpty).toSet().join(' - ');
-
+    final newCount = _counts?.pending ?? 0;
     return RefreshIndicator(
       onRefresh: () => Future.wait([_load(), _loadCounts()]),
       child: ListView(
         padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
         children: [
-          Center(
-            child: CircleAvatar(
-              radius: 52,
-              backgroundColor: scheme.surfaceContainerHigh,
-              foregroundImage: store.logoUrl.isEmpty
-                  ? null
-                  : NetworkImage(ApiConfig.resolveMediaUrl(store.logoUrl)),
-              child: Icon(
-                Icons.storefront_outlined,
-                size: 40,
-                color: scheme.primary,
-              ),
-            ),
-          ),
+          _storeCard(context, store),
           const SizedBox(height: AppSpacing.md),
-          StoreNameWithBadge(
-            key: const Key('storeHomeName'),
-            name: store.name,
-            verified: store.verified,
-            center: true,
-            maxLines: 2,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w800,
+          if (store.billing.due) ...[
+            StoreBillingNotice(billing: store.billing, onTap: _openBilling),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          _openCard(context, store),
+          const SizedBox(height: AppSpacing.md),
+          if (newCount > 0) ...[
+            _newOrdersAlert(context, newCount),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          _ordersCounts(context),
+          const SizedBox(height: AppSpacing.md),
+          _pages(context, store),
+        ],
+      ),
+    );
+  }
+
+  /// The store as customers know it: logo, name and badge, ID, section,
+  /// place, rating and description.
+  Widget _storeCard(BuildContext context, StoreProfile store) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+    final place = [
+      LocationCatalog.localize(context, store.governorate),
+      LocationCatalog.localize(context, store.area),
+    ].where((part) => part.trim().isNotEmpty).toSet().join(' - ');
+
+    Widget line(IconData icon, String text) => Padding(
+      padding: const EdgeInsetsDirectional.only(top: AppSpacing.xxs),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: scheme.onSurfaceVariant),
+          const SizedBox(width: AppSpacing.xxs),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: muted,
             ),
           ),
-          StoreIdText(publicId: store.publicId, center: true),
-          if (store.sectionName.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Center(
-              child: Chip(
-                avatar: const Icon(Icons.category_outlined, size: 18),
-                label: Text(store.sectionName),
+        ],
+      ),
+    );
+
+    return SwiforaCard(
+      key: const Key('storeHomeCard'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.xxs),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: scheme.primary, width: 2),
+                ),
+                child: CircleAvatar(
+                  radius: 34,
+                  backgroundColor: scheme.surfaceContainerHigh,
+                  foregroundImage: store.logoUrl.isEmpty
+                      ? null
+                      : NetworkImage(ApiConfig.resolveMediaUrl(store.logoUrl)),
+                  onForegroundImageError: store.logoUrl.isEmpty
+                      ? null
+                      : (_, _) {},
+                  child: Icon(
+                    Icons.storefront_outlined,
+                    size: 30,
+                    color: scheme.primary,
+                  ),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    StoreNameWithBadge(
+                      key: const Key('storeHomeName'),
+                      name: store.name,
+                      verified: store.verified,
+                      maxLines: 2,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    StoreIdText(publicId: store.publicId),
+                    if (store.sectionName.isNotEmpty)
+                      line(Icons.category_outlined, store.sectionName),
+                    if (place.isNotEmpty) line(Icons.place_outlined, place),
+                    const SizedBox(height: AppSpacing.xs),
+                    StoreRatingLine(rating: store.rating),
+                  ],
+                ),
+              ),
+            ],
+          ),
           if (store.description.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.md),
             Text(
               store.description,
-              textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
             ),
           ],
-          const SizedBox(height: AppSpacing.lg),
-          if (store.billing.due) ...[
-            StoreBillingNotice(billing: store.billing, onTap: _openBilling),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          Card(
-            child: SwitchListTile(
-              key: const Key('storeOpenSwitch'),
-              value: _open ?? store.open,
-              onChanged: _saving ? null : _setOpen,
-              secondary: Icon(
-                (_open ?? store.open)
-                    ? Icons.storefront
-                    : Icons.storefront_outlined,
-                color: scheme.primary,
-              ),
-              title: Text(
-                AppLocalization.get(context, 'store_open_switch'),
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              subtitle: Text(
-                AppLocalization.get(
-                  context,
-                  (_open ?? store.open) ? 'store_open_on' : 'store_open_off',
-                ),
+        ],
+      ),
+    );
+  }
+
+  /// Open or closed, in the colour and the words of its state.
+  Widget _openCard(BuildContext context, StoreProfile store) {
+    final theme = Theme.of(context);
+    final open = _open ?? store.open;
+    final tone = appToneStyle(
+      context,
+      open ? AppTone.success : AppTone.neutral,
+    );
+    return SwiforaCard(
+      key: const Key('storeOpenCard'),
+      color: tone.background,
+      borderColor: tone.border,
+      padding: const EdgeInsetsDirectional.symmetric(vertical: AppSpacing.xs),
+      child: SwitchListTile(
+        key: const Key('storeOpenSwitch'),
+        value: open,
+        onChanged: _saving ? null : _setOpen,
+        secondary: Icon(
+          open ? Icons.storefront : Icons.storefront_outlined,
+          size: 30,
+          color: tone.foreground,
+        ),
+        title: Text(
+          AppLocalization.get(context, 'store_open_switch'),
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: tone.foreground,
+          ),
+        ),
+        subtitle: Text(
+          AppLocalization.get(
+            context,
+            open ? 'store_open_on' : 'store_open_off',
+          ),
+          style: theme.textTheme.bodyMedium?.copyWith(color: tone.foreground),
+        ),
+      ),
+    );
+  }
+
+  /// New orders waiting for a price: the one thing to do first.
+  Widget _newOrdersAlert(BuildContext context, int count) {
+    final theme = Theme.of(context);
+    final tone = appToneStyle(context, AppTone.warning);
+    final title = AppLocalization.get(
+      context,
+      'store_home_new_alert',
+    ).replaceAll('{n}', '$count');
+    final body = AppLocalization.get(context, 'store_home_new_alert_body');
+    void open() => _openOrders(StoreOrderTab.newOrders);
+    return Semantics(
+      button: true,
+      label: '$title. $body',
+      excludeSemantics: true,
+      onTap: open,
+      child: SwiforaCard(
+        key: const Key('storeNewOrdersAlert'),
+        color: tone.background,
+        borderColor: tone.border,
+        onTap: open,
+        padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+        child: Row(
+          children: [
+            Icon(
+              Icons.notifications_active_outlined,
+              size: 30,
+              color: tone.foreground,
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: tone.foreground,
+                    ),
+                  ),
+                  Text(
+                    body,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: tone.foreground,
+                    ),
+                  ),
+                ],
               ),
             ),
+            Icon(
+              Icons.arrow_forward_ios_rounded,
+              size: 16,
+              color: tone.foreground,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The orders by stage, each opening its list: new ones (with those
+  /// waiting for the customer under them), being prepared, with the driver.
+  Widget _ordersCounts(BuildContext context) {
+    final counts = _counts;
+    String count(String key, int n) =>
+        AppLocalization.get(context, key).replaceAll('{n}', '$n');
+    final newCount = counts?.pending ?? 0;
+    final priced = counts?.priced ?? 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _OrdersCountTile(
+                  tapKey: const Key('storeNewOrdersRow'),
+                  title: AppLocalization.get(context, 'store_orders_tab_new'),
+                  value: counts?.pending,
+                  label: count('store_orders_new_count', newCount),
+                  emphasized: newCount > 0,
+                  onTap: () => _openOrders(StoreOrderTab.newOrders),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _OrdersCountTile(
+                  tapKey: const Key('storePreparingOrdersRow'),
+                  title: AppLocalization.get(
+                    context,
+                    'store_orders_tab_preparing',
+                  ),
+                  value: counts?.preparing,
+                  label: count(
+                    'store_orders_preparing_count',
+                    counts?.preparing ?? 0,
+                  ),
+                  onTap: () => _openOrders(StoreOrderTab.preparing),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _OrdersCountTile(
+                  tapKey: const Key('storeWithDriverOrdersRow'),
+                  title: AppLocalization.get(
+                    context,
+                    'store_orders_tab_with_driver',
+                  ),
+                  value: counts?.withDriver,
+                  label: count(
+                    'store_orders_with_driver_count',
+                    counts?.withDriver ?? 0,
+                  ),
+                  onTap: () => _openOrders(StoreOrderTab.withDriver),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          _ordersCard(context),
-          const SizedBox(height: AppSpacing.sm),
-          SwiforaActionRow(
+        ),
+        if (priced > 0) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            count('store_orders_waiting_count', priced),
+            key: const Key('storeWaitingCount'),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// The store's pages, two by two: past orders, ratings, the account with
+  /// the platform, and the store's details with the password.
+  Widget _pages(BuildContext context, StoreProfile store) {
+    final rating = store.rating.count == 0
+        ? AppLocalization.get(context, 'store_rating_none')
+        : '${store.rating.average.toStringAsFixed(1)} ★ · ${AppLocalization.get(context, 'store_rating_count').replaceAll('{n}', '${store.rating.count}')}';
+    final billing = store.billing.owed > 0
+        ? AppLocalization.get(
+            context,
+            'store_billing_owed_short',
+          ).replaceAll('{amount}', storeMoneyText(store.billing.owed))
+        : storeBillingPlanText(context, store.billing);
+
+    Widget pair(Widget start, Widget end) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: start),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: end),
+        ],
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        pair(
+          _PageTile(
+            tapKey: const Key('storePastOrdersRow'),
+            icon: Icons.history,
+            tone: AppTone.neutral,
+            title: AppLocalization.get(context, 'store_home_past_orders'),
+            onTap: () => _openOrders(StoreOrderTab.past),
+          ),
+          _PageTile(
             tapKey: const Key('storeRatingsRow'),
             icon: Icons.star_outline_rounded,
-            tone: AppTone.primary,
+            tone: AppTone.warning,
             title: AppLocalization.get(context, 'store_ratings_title'),
-            subtitle: store.rating.count == 0
-                ? AppLocalization.get(context, 'store_rating_none')
-                : '${store.rating.average.toStringAsFixed(1)} ★ · ${AppLocalization.get(context, 'store_rating_count').replaceAll('{n}', '${store.rating.count}')}',
+            subtitle: rating,
             onTap: _openRatings,
           ),
-          const SizedBox(height: AppSpacing.sm),
-          SwiforaActionRow(
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        pair(
+          _PageTile(
             tapKey: const Key('storeBillingRow'),
             icon: Icons.account_balance_wallet_outlined,
             tone: store.billing.frozen
@@ -413,154 +667,162 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
                 : AppTone.primary,
             emphasized: store.billing.due,
             title: AppLocalization.get(context, 'store_billing_title'),
-            subtitle: store.billing.owed > 0
-                ? AppLocalization.get(
-                    context,
-                    'store_billing_owed_short',
-                  ).replaceAll('{amount}', storeMoneyText(store.billing.owed))
-                : storeBillingPlanText(context, store.billing),
+            subtitle: billing,
             onTap: _openBilling,
           ),
-          const SizedBox(height: AppSpacing.md),
-          Card(
-            child: Padding(
-              padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
-              child: Row(
-                children: [
-                  Icon(Icons.verified_outlined, color: scheme.primary),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          AppLocalization.get(context, 'store_approved_title'),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          AppLocalization.get(context, 'store_approved_body'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          _PageTile(
+            tapKey: const Key('storeInfoTile'),
+            icon: Icons.storefront_outlined,
+            tone: AppTone.primary,
+            title: AppLocalization.get(context, 'store_home_info'),
+            subtitle: AppLocalization.get(context, 'store_home_info_body'),
+            onTap: _openProfile,
           ),
-          const SizedBox(height: AppSpacing.md),
-          Card(
-            child: Column(
-              children: [
-                _detail(
-                  context,
-                  Icons.person_outline,
-                  'store_owner_name',
-                  store.ownerName,
-                ),
-                _detail(
-                  context,
-                  Icons.phone_outlined,
-                  'store_phone',
-                  store.phone,
-                  ltr: true,
-                ),
-                _detail(context, Icons.place_outlined, 'store_place', place),
-                _detail(
-                  context,
-                  Icons.email_outlined,
-                  'email',
-                  widget.user.email,
-                  ltr: true,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// The orders: new ones (and those waiting for the customer), those being
-  /// prepared, and the past ones.
-  Widget _ordersCard(BuildContext context) {
-    String count(String key, int n) =>
-        AppLocalization.get(context, key).replaceAll('{n}', '$n');
-    final counts = _counts;
-    final newCount = counts?.pending ?? 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SwiforaActionRow(
-          tapKey: const Key('storeNewOrdersRow'),
-          icon: Icons.notifications_active_outlined,
-          tone: newCount > 0 ? AppTone.warning : AppTone.primary,
-          emphasized: newCount > 0,
-          title: AppLocalization.get(context, 'store_orders_tab_new'),
-          subtitle: counts == null
-              ? AppLocalization.get(context, 'store_orders_open')
-              : [
-                  count('store_orders_new_count', counts.pending),
-                  count('store_orders_waiting_count', counts.priced),
-                ].join(' · '),
-          count: newCount > 0 ? newCount : null,
-          onTap: () => _openOrders(StoreOrderTab.newOrders),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        SwiforaActionRow(
-          tapKey: const Key('storePreparingOrdersRow'),
-          icon: Icons.soup_kitchen_outlined,
-          tone: AppTone.primary,
-          title: AppLocalization.get(context, 'store_orders_tab_preparing'),
-          subtitle: counts == null
-              ? null
-              : count('store_orders_preparing_count', counts.preparing),
-          count: (counts?.preparing ?? 0) > 0 ? counts!.preparing : null,
-          onTap: () => _openOrders(StoreOrderTab.preparing),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        SwiforaActionRow(
-          tapKey: const Key('storeWithDriverOrdersRow'),
-          icon: Icons.delivery_dining_outlined,
-          tone: AppTone.primary,
-          title: AppLocalization.get(context, 'store_orders_tab_with_driver'),
-          subtitle: counts == null
-              ? null
-              : count('store_orders_with_driver_count', counts.withDriver),
-          count: (counts?.withDriver ?? 0) > 0 ? counts!.withDriver : null,
-          onTap: () => _openOrders(StoreOrderTab.withDriver),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        SwiforaActionRow(
-          tapKey: const Key('storePastOrdersRow'),
-          icon: Icons.history,
-          tone: AppTone.neutral,
-          title: AppLocalization.get(context, 'store_orders_tab_past'),
-          onTap: () => _openOrders(StoreOrderTab.past),
         ),
       ],
     );
   }
+}
 
-  Widget _detail(
-    BuildContext context,
-    IconData icon,
-    String labelKey,
-    String value, {
-    bool ltr = false,
-  }) {
-    return ListTile(
-      leading: Icon(icon),
-      title: Text(AppLocalization.get(context, labelKey)),
-      // A phone number or an email reads left to right, on the same side
-      // as the label.
-      subtitle: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: Text(
-          value.isEmpty ? '—' : value,
-          textDirection: ltr ? TextDirection.ltr : null,
+/// One stage of the store's orders: how many, in large figures, and its
+/// name; tapping it opens that list.
+class _OrdersCountTile extends StatelessWidget {
+  final Key tapKey;
+  final String title;
+
+  /// Null while the counts load.
+  final int? value;
+
+  /// Read out in place of the figure and the name.
+  final String label;
+  final bool emphasized;
+  final VoidCallback onTap;
+
+  const _OrdersCountTile({
+    required this.tapKey,
+    required this.title,
+    required this.value,
+    required this.label,
+    required this.onTap,
+    this.emphasized = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tone = appToneStyle(context, AppTone.warning);
+    return Semantics(
+      button: true,
+      label: value == null ? title : label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: SwiforaCard(
+        key: tapKey,
+        onTap: onTap,
+        color: emphasized ? tone.background : null,
+        borderColor: emphasized ? tone.border : null,
+        padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: AppSpacing.xs,
+          vertical: AppSpacing.md,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              value == null ? '–' : '$value',
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: emphasized ? tone.foreground : scheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: emphasized ? tone.foreground : scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One of the store's pages as a tile: an icon in its tone, the page's
+/// name and a line about it.
+class _PageTile extends StatelessWidget {
+  final Key tapKey;
+  final IconData icon;
+  final AppTone tone;
+  final String title;
+  final String? subtitle;
+  final bool emphasized;
+  final VoidCallback onTap;
+
+  const _PageTile({
+    required this.tapKey,
+    required this.icon,
+    required this.tone,
+    required this.title,
+    required this.onTap,
+    this.subtitle,
+    this.emphasized = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = appToneStyle(context, tone);
+    final line = subtitle ?? '';
+    final hasLine = line.isNotEmpty;
+    return Semantics(
+      button: true,
+      label: hasLine ? '$title, $line' : title,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: SwiforaCard(
+        key: tapKey,
+        onTap: onTap,
+        color: emphasized ? style.background : null,
+        borderColor: emphasized ? style.border : null,
+        padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: style.background,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: Icon(icon, size: 22, color: style.foreground),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            if (hasLine) ...[
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                line,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ],
         ),
       ),
     );

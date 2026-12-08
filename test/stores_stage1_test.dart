@@ -405,8 +405,7 @@ void main() {
   });
 
   testWidgets("an approved store's home shows its details", (tester) async {
-    // The orders card (stage 3) sits above the details: a taller screen
-    // keeps them all built.
+    // A taller screen keeps every tile of the home built.
     tester.view.physicalSize = const Size(800, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -444,8 +443,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('مطعم الزيتون'), findsOneWidget);
     expect(find.text('مطاعم'), findsOneWidget);
-    expect(find.text('تمت الموافقة على متجرك'), findsOneWidget);
+    expect(find.text('مشاوي'), findsOneWidget);
+    // The details and the password are one tile away.
+    await tester.tap(find.byKey(const Key('storeInfoTile')));
+    await tester.pumpAndSettle();
+    expect(find.byType(StoreAccountScreen), findsOneWidget);
     expect(find.text('0599123456'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
     // The account menu, as customers and drivers have it.
     await tester.tap(find.byKey(const Key('storeAccountButton')));
     await tester.pumpAndSettle();

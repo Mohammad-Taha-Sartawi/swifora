@@ -872,11 +872,6 @@ class AppLocalization {
       'en': 'Couldn\'t open the map.',
     },
     // Orders from stores (stage 3).
-    'store_approved_body': {
-      'ar': 'تصلك طلبات الزبائن وأنت مفتوح، مع صوت تنبيه.',
-      'en':
-          'Customer orders reach you while you are open, with an alert sound.',
-    },
     'shop_order_button': {
       'ar': 'اطلب من المتجر',
       'en': 'Order from this store',
@@ -1401,7 +1396,6 @@ class AppLocalization {
       'en':
           'The store already prepared your order. The store is told you cancelled and why, and it is kept on your account.',
     },
-    'store_orders_open': {'ar': 'عرض الطلبات', 'en': 'Show the orders'},
     'store_orders_new_count': {'ar': 'جديدة: {n}', 'en': 'New: {n}'},
     'store_orders_waiting_count': {
       'ar': 'بانتظار الزبون: {n}',
@@ -1565,9 +1559,19 @@ class AppLocalization {
           'The store registration request was sent. Your account is under review.',
     },
     'store_home_title': {'ar': 'متجري', 'en': 'My store'},
-    'store_approved_title': {
-      'ar': 'تمت الموافقة على متجرك',
-      'en': 'Your store is approved',
+    'store_home_new_alert': {
+      'ar': 'طلبات جديدة بانتظارك: {n}',
+      'en': 'New orders waiting for you: {n}',
+    },
+    'store_home_new_alert_body': {
+      'ar': 'ردّ بالسعر حتى لا ينتظر الزبون.',
+      'en': 'Reply with a price so the customer is not kept waiting.',
+    },
+    'store_home_past_orders': {'ar': 'الطلبات السابقة', 'en': 'Past orders'},
+    'store_home_info': {'ar': 'معلومات المتجر', 'en': 'Store details'},
+    'store_home_info_body': {
+      'ar': 'الهاتف والموقع وكلمة المرور',
+      'en': 'Phone, place and password',
     },
 
     'service_types': {'ar': 'نوع الخدمة', 'en': 'Service Type'},

@@ -549,11 +549,14 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('storeNewOrdersRow')), findsOneWidget);
+        // Nothing new yet: no call to act.
+        expect(find.byKey(const Key('storeNewOrdersAlert')), findsNothing);
 
         service._orders['a'] = _order('a', StoreOrderStatus.pending);
         SocketService.instance.debugReceiveLiveEvent('store_order_new');
         await tester.pumpAndSettle();
         expect(played, 1);
+        expect(find.text('طلبات جديدة بانتظارك: 1'), findsOneWidget);
         expect(
           find.descendant(
             of: find.byKey(const Key('storeNewOrdersRow')),
