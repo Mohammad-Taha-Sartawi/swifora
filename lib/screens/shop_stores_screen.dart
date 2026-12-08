@@ -320,7 +320,7 @@ class _ShopStoreTile extends StatelessWidget {
       padding: const EdgeInsetsDirectional.all(AppSpacing.md),
       child: Row(
         children: [
-          ShopStoreLogo(logoUrl: store.logoUrl),
+          ShopStoreLogo(sectionName: store.sectionName),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(

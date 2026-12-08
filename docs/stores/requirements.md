@@ -49,8 +49,10 @@ it never holds or moves the money between customer, store and driver.
    account. The owner approves or refuses it from the dashboard, as with
    drivers.
 9. Registration asks for: store name, section (from the owner's list),
-   picture/logo, short description, store phone, governorate and area,
-   location on the map, owner's name. More can be added later.
+   short description, store phone, governorate and area, location on the
+   map, owner's name. More can be added later. A store has no picture or
+   logo, neither at sign-up nor in the app (the owner, 2026-12-08): the app
+   shows its section's icon instead.
 10. Every store account is one store. A business with several branches has
     one independent account per branch; there is no link between them and
     each sees only its own reports.

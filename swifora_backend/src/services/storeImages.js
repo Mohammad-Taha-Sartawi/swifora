@@ -1,7 +1,8 @@
-// Pictures of the stores feature: section pictures (from the dashboard)
-// and store logos (from the store's sign-up). One JPEG, PNG or WebP of at
-// most 3 MB, checked by its first bytes (not by the name or the type the
-// sender claims), saved under uploads/stores/ with a new random name.
+// Pictures of the stores feature: section pictures from the dashboard
+// (and the logos stores sent before 2026-12-08, deleted with their store).
+// One JPEG, PNG or WebP of at most 3 MB, checked by its first bytes (not by
+// the name or the type the sender claims), saved under uploads/stores/ with
+// a new random name.
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');

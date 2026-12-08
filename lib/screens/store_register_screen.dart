@@ -1,7 +1,4 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../services/legal_defaults.dart';
@@ -17,25 +14,9 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
 import 'store_location_picker_screen.dart';
 
-/// The store's logo: its bytes and file name.
-typedef PickedStoreLogo = ({Uint8List bytes, String name});
-
 /// What the sign-up screen returns once the request is sent: the email (to
 /// sign in with after approval) and the server's "under review" message.
 typedef StoreSignUpResult = ({String email, String message});
-
-Future<PickedStoreLogo?> _pickLogoFromGallery() async {
-  // Scaled on the phone: a logo does not need the camera's full size, and
-  // stays well under the server's 3 MB limit.
-  final file = await ImagePicker().pickImage(
-    source: ImageSource.gallery,
-    maxWidth: 1024,
-    maxHeight: 1024,
-    imageQuality: 85,
-  );
-  if (file == null) return null;
-  return (bytes: await file.readAsBytes(), name: file.name);
-}
 
 Future<LatLng?> _pickLocationOnMap(BuildContext context, LatLng? current) {
   return Navigator.of(context).push<LatLng>(
@@ -63,7 +44,7 @@ Future<bool> _agreeToLegalDocuments(BuildContext context) async {
   );
 }
 
-/// A store's sign-up: the store (logo, name, section, description, phone,
+/// A store's sign-up: the store (name, section, description, phone,
 /// governorate and area, place on the map) and its owner's account (name,
 /// email, password). The request is reviewed in the dashboard, as a
 /// driver's is.
@@ -71,7 +52,6 @@ class StoreRegisterScreen extends StatefulWidget {
   final StoreService? service;
 
   /// Replaced in tests.
-  final Future<PickedStoreLogo?> Function()? pickLogo;
   final Future<LatLng?> Function(BuildContext context, LatLng? current)?
   pickLocation;
   final Future<bool> Function(BuildContext context)? agreeToLegalDocuments;
@@ -80,7 +60,6 @@ class StoreRegisterScreen extends StatefulWidget {
   const StoreRegisterScreen({
     super.key,
     this.service,
-    this.pickLogo,
     this.pickLocation,
     this.agreeToLegalDocuments,
     this.loadGovernorates,
@@ -113,9 +92,8 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
   String? _sectionId;
   String? _governorateName;
   String? _area;
-  PickedStoreLogo? _logo;
   LatLng? _location;
-  // Shown under the logo and the map button once the form was sent.
+  // Shown under the map button once the form was sent.
   bool _triedToSend = false;
 
   GovernorateOption? get _governorate {
@@ -168,28 +146,6 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
     }
   }
 
-  Future<void> _chooseLogo() async {
-    try {
-      final logo = await (widget.pickLogo ?? _pickLogoFromGallery)();
-      if (logo == null || !mounted) return;
-      if (logo.bytes.length > 3 * 1024 * 1024) {
-        AppFeedback.error(
-          context,
-          AppLocalization.get(context, 'store_logo_too_large'),
-        );
-        return;
-      }
-      setState(() => _logo = logo);
-    } catch (_) {
-      if (mounted) {
-        AppFeedback.error(
-          context,
-          AppLocalization.get(context, 'store_logo_failed'),
-        );
-      }
-    }
-  }
-
   Future<void> _chooseLocation() async {
     final point = await (widget.pickLocation ?? _pickLocationOnMap)(
       context,
@@ -201,7 +157,7 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
   Future<void> _send() async {
     setState(() => _triedToSend = true);
     final formValid = _formKey.currentState!.validate();
-    if (!formValid || _logo == null || _location == null) {
+    if (!formValid || _location == null) {
       AppFeedback.error(
         context,
         AppLocalization.get(context, 'store_form_incomplete'),
@@ -222,8 +178,6 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
           password: _passwordController.text,
           storeName: _storeNameController.text.trim(),
           sectionId: _sectionId!,
-          logoBytes: _logo!.bytes,
-          logoName: _logo!.name,
           description: _descriptionController.text.trim(),
           phone: Validators.normalizePhone(_phoneController.text),
           governorate: _governorate?.areaValue ?? '',
@@ -296,8 +250,6 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
           ),
           const SizedBox(height: AppSpacing.lg),
           _sectionTitle(context, 'store_details'),
-          _logoPicker(context),
-          const SizedBox(height: AppSpacing.md),
           TextFormField(
             key: const Key('storeNameField'),
             controller: _storeNameController,
@@ -546,52 +498,6 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
       ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
     ),
   );
-
-  Widget _logoPicker(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final logo = _logo;
-    final missing = _triedToSend && logo == null;
-    return Column(
-      children: [
-        Semantics(
-          button: true,
-          label: AppLocalization.get(context, 'store_logo'),
-          child: InkWell(
-            key: const Key('storeLogoPicker'),
-            onTap: _chooseLogo,
-            customBorder: const CircleBorder(),
-            child: CircleAvatar(
-              radius: 48,
-              backgroundColor: scheme.surfaceContainerHigh,
-              backgroundImage: logo == null ? null : MemoryImage(logo.bytes),
-              child: logo == null
-                  ? Icon(
-                      Icons.add_a_photo_outlined,
-                      size: 32,
-                      color: missing ? scheme.error : scheme.primary,
-                    )
-                  : null,
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        TextButton(
-          onPressed: _chooseLogo,
-          child: Text(
-            AppLocalization.get(
-              context,
-              logo == null ? 'store_logo_add' : 'store_logo_change',
-            ),
-          ),
-        ),
-        if (missing)
-          Text(
-            AppLocalization.get(context, 'store_logo_required'),
-            style: TextStyle(color: scheme.error),
-          ),
-      ],
-    );
-  }
 
   Widget _locationButton(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;

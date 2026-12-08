@@ -784,24 +784,6 @@ class AppLocalization {
       'en': 'Store registration is not available right now.',
     },
     'store_details': {'ar': 'بيانات المتجر', 'en': 'Store details'},
-    'store_logo': {'ar': 'شعار المتجر أو صورته', 'en': 'Store logo or picture'},
-    'store_logo_add': {
-      'ar': 'أضف شعار المتجر أو صورته',
-      'en': 'Add the store\'s logo or picture',
-    },
-    'store_logo_change': {'ar': 'تغيير الصورة', 'en': 'Change the picture'},
-    'store_logo_required': {
-      'ar': 'صورة المتجر مطلوبة',
-      'en': 'The store picture is required',
-    },
-    'store_logo_too_large': {
-      'ar': 'حجم الصورة أكبر من 3 ميغابايت. اختر صورة أصغر.',
-      'en': 'The picture is larger than 3 MB. Choose a smaller one.',
-    },
-    'store_logo_failed': {
-      'ar': 'تعذر فتح الصورة. اختر صورة أخرى.',
-      'en': 'Could not open the picture. Choose another one.',
-    },
     'store_name': {'ar': 'اسم المتجر', 'en': 'Store name'},
     'store_name_short': {
       'ar': 'اسم المتجر حرفان على الأقل',

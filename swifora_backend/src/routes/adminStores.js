@@ -201,7 +201,6 @@ router.get('/requests', async (req, res) => {
       email: request.email,
       phone: request.phone,
       sectionName: names.get(String(request.sectionId)) || '',
-      logoUrl: request.logoUrl,
       description: request.description || '',
       governorate: request.governorate,
       area: request.area,
@@ -244,7 +243,6 @@ router.post('/requests/:id/approve', async (req, res) => {
           userId: user._id,
           name: pending.storeName,
           sectionId: pending.sectionId,
-          logoUrl: pending.logoUrl,
           description: pending.description || '',
           phone: pending.phone,
           governorate: pending.governorate,
@@ -253,10 +251,12 @@ router.post('/requests/:id/approve', async (req, res) => {
         }], { session });
         const deletion = await PendingStore.deleteOne({ _id: pending._id }, { session });
         if (deletion.deletedCount !== 1) throw new Error('Pending store approval conflict');
-        return { outcome: 'approved', storeName: pending.storeName };
+        return { outcome: 'approved', storeName: pending.storeName, logoUrl: pending.logoUrl };
       },
     });
     if (result.outcome === 'not_found') return fail(res, 404, 'طلب التسجيل غير موجود');
+    // A store has no picture: one a request sent before 2026-12-08 goes.
+    await deleteStoreImage(result.logoUrl);
     return res.json({ success: true, message: `تم قبول المتجر (${result.storeName}) بنجاح` });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -297,7 +297,6 @@ router.get('/', async (req, res) => {
           id: String(store._id),
           name: store.name,
           sectionName: names.get(String(store.sectionId)) || '',
-          logoUrl: store.logoUrl || '',
           description: store.description || '',
           phone: store.phone,
           governorate: store.governorate,
@@ -645,7 +644,6 @@ router.get('/:id', async (req, res) => {
         name: store.name,
         sectionId: String(store.sectionId),
         sectionName: names.get(String(store.sectionId)) || '',
-        logoUrl: store.logoUrl || '',
         description: store.description || '',
         phone: store.phone,
         governorate: store.governorate,

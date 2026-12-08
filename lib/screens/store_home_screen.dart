@@ -6,7 +6,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/auth/auth_bloc.dart';
 import '../bloc/auth/auth_event.dart';
 import '../models/user_model.dart';
-import '../services/api_config.dart';
 import '../services/auth_service.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
@@ -338,8 +337,8 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     );
   }
 
-  /// The store as customers know it: logo, name and badge, ID, section,
-  /// place, rating and description.
+  /// The store as customers know it: its section's icon, name and badge,
+  /// ID, section, place, rating and description.
   Widget _storeCard(BuildContext context, StoreProfile store) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -383,20 +382,9 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
                   shape: BoxShape.circle,
                   border: Border.all(color: scheme.primary, width: 2),
                 ),
-                child: CircleAvatar(
+                child: ShopStoreLogo(
+                  sectionName: store.sectionName,
                   radius: 34,
-                  backgroundColor: scheme.surfaceContainerHigh,
-                  foregroundImage: store.logoUrl.isEmpty
-                      ? null
-                      : NetworkImage(ApiConfig.resolveMediaUrl(store.logoUrl)),
-                  onForegroundImageError: store.logoUrl.isEmpty
-                      ? null
-                      : (_, _) {},
-                  child: Icon(
-                    Icons.storefront_outlined,
-                    size: 30,
-                    color: scheme.primary,
-                  ),
                 ),
               ),
               const SizedBox(width: AppSpacing.md),

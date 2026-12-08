@@ -91,7 +91,6 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
       store: {
         id: String(store._id),
         name: store.name,
-        logoUrl: store.logoUrl || '',
         governorate: store.governorate,
         area: store.area,
         publicId: store.publicId || '',
@@ -115,7 +114,7 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
 
 async function withStores(rows) {
   const stores = await Store.find({ _id: { $in: [...new Set(rows.map((row) => String(row.storeId)))] } })
-    .select('name logoUrl governorate area userId').lean();
+    .select('name governorate area userId').lean();
   const owners = await User.find({ _id: { $in: stores.map((store) => store.userId) } })
     .select('publicId accountVerified').lean();
   const ownerMap = new Map(owners.map((owner) => [String(owner._id), owner]));

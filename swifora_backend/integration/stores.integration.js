@@ -187,8 +187,9 @@ const from = () => {
 };
 
 let storeCount = 0;
-/** A store's sign-up from the app: the multipart form with its logo. */
-function registerStore(fields = {}, { logo = PNG } = {}) {
+/** A store's sign-up from the app: the multipart form, with no picture (a
+ * store has none); [logo] sends one as an older app did. */
+function registerStore(fields = {}, { logo = null } = {}) {
   storeCount += 1;
   const values = {
     ownerName: 'صاحب المتجر',
@@ -255,7 +256,7 @@ test('a store signs up, waits for review, is approved in the dashboard and signs
   const signedUp = await req;
   assert.equal(signedUp.status, 201, signedUp.text);
   assert.equal(signedUp.body.pending, true);
-  assert.equal(storedImages().length, 2, 'the section picture and the logo');
+  assert.equal(storedImages().length, 1, 'only the section picture: a store has none');
 
   // Before approval: "under review", not "wrong password".
   const waiting = await storeLogin('olive.store@example.test');
@@ -293,7 +294,7 @@ test('a store signs up, waits for review, is approved in the dashboard and signs
   assert.equal(me.body.store.sectionName, 'مطاعم');
   assert.equal(me.body.store.ownerName, 'صاحب المتجر');
   assert.equal(me.body.store.phone, '0599123456');
-  assert.match(me.body.store.logoUrl, /^\/uploads\/stores\/[0-9a-f-]{36}\.png$/);
+  assert.equal(me.body.store.logoUrl, undefined);
 
   // The store's account is not a customer's or a driver's.
   const asCustomer = await request(app).post('/api/auth/login').set('X-Forwarded-For', from())
@@ -301,18 +302,16 @@ test('a store signs up, waits for review, is approved in the dashboard and signs
   assert.equal(asCustomer.status, 400);
 });
 
-test('a refused sign-up is deleted with its logo; the email can sign up again', async () => {
+test('a refused sign-up is deleted; the email can sign up again', async () => {
   const owner = await ownerBrowser();
   const sectionId = await openWithSection(owner);
   const { req } = registerStore({ sectionId: String(sectionId), email: 'again@example.test' });
   assert.equal((await req).status, 201);
-  assert.equal(storedImages().length, 2);
 
   const [pending] = (await owner.get('/admin/stores/requests').expect(200)).body;
   const refused = await owner.del(`/admin/stores/requests/${pending.id}/reject`);
   assert.equal(refused.body.success, true, refused.text);
   assert.equal(await PendingStore.countDocuments(), 0);
-  assert.equal(storedImages().length, 1, 'only the section picture is left');
 
   const loginAfter = await storeLogin('again@example.test');
   assert.equal(loginAfter.status, 400);
@@ -320,6 +319,22 @@ test('a refused sign-up is deleted with its logo; the email can sign up again', 
 
   const second = registerStore({ sectionId: String(sectionId), email: 'again@example.test' });
   assert.equal((await second.req).status, 201);
+});
+
+test('a store has no picture: one an older app sends is neither stored nor shown', async () => {
+  const owner = await ownerBrowser();
+  const sectionId = String(await openWithSection(owner));
+  const { req } = registerStore({ sectionId, email: 'old.app@example.test' }, { logo: PNG });
+  assert.equal((await req).status, 201);
+  assert.equal(storedImages().length, 1, 'only the section picture');
+  assert.equal((await PendingStore.findOne({ email: 'old.app@example.test' }).lean()).logoUrl, '');
+
+  const [pending] = (await owner.get('/admin/stores/requests').expect(200)).body;
+  assert.equal(pending.logoUrl, undefined);
+  const approved = await owner.post(`/admin/stores/requests/${pending.id}/approve`);
+  assert.equal(approved.body.success, true, approved.text);
+  const [listed] = (await owner.get('/admin/stores').expect(200)).body.stores;
+  assert.equal(listed.logoUrl, undefined);
 });
 
 test('the sign-up checks every field and keeps no picture of a refused form', async () => {
@@ -339,8 +354,6 @@ test('the sign-up checks every field and keeps no picture of a refused form', as
     [{ sectionId, privacyPolicy: 'false' }, {}, 'PRIVACY_POLICY_REQUIRED'],
     [{ sectionId: String(hidden._id) }, {}, 'INVALID_SECTION'],
     [{ sectionId: 'nope' }, {}, 'INVALID_SECTION'],
-    [{ sectionId }, { logo: null }, 'LOGO_REQUIRED'],
-    [{ sectionId }, { logo: Buffer.from('<svg></svg>') }, 'INVALID_STORE_IMAGE'],
   ];
   for (const [fields, options, code] of cases) {
     const { req } = registerStore(fields, options);
@@ -610,7 +623,6 @@ test('a customer browses a section: their governorate first, a search looks ever
     name: 'مطعم الزيتون',
     sectionId: String(food._id),
     sectionName: 'مطاعم',
-    logoUrl: '',
     description: 'وصف مطعم الزيتون',
     governorate: RAMALLAH,
     area: 'Al-Bireh',

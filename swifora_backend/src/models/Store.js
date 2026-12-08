@@ -6,6 +6,8 @@ const storeSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
   name: { type: String, required: true, maxlength: 60 },
   sectionId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreSection', required: true },
+  // A store has no picture (the owner, 2026-12-08): kept only so the logo
+  // of a store approved before is deleted with it. Never sent out.
   logoUrl: { type: String, default: '' },
   description: { type: String, default: '', maxlength: 300 },
   phone: { type: String, required: true },

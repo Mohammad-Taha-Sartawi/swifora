@@ -76,7 +76,6 @@ class _FakeStoreService extends StoreService {
     id: 's1',
     name: 'مطعم الزيتون',
     sectionName: 'مطاعم',
-    logoUrl: '',
     description: '',
     phone: '0599123456',
     governorate: 'رام الله والبيرة',

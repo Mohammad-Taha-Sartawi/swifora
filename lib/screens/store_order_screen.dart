@@ -487,7 +487,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
       children: [
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: ShopStoreLogo(logoUrl: order.storeLogoUrl),
+          leading: const ShopStoreLogo(),
           title: Align(
             alignment: AlignmentDirectional.centerStart,
             child: StoreNameWithBadge(
@@ -808,10 +808,7 @@ class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen> {
                           return Card(
                             child: ListTile(
                               key: Key('customerStoreOrder-${order.id}'),
-                              leading: ShopStoreLogo(
-                                logoUrl: order.storeLogoUrl,
-                                radius: 22,
-                              ),
+                              leading: const ShopStoreLogo(radius: 22),
                               title: Align(
                                 alignment: AlignmentDirectional.centerStart,
                                 child: StoreNameWithBadge(

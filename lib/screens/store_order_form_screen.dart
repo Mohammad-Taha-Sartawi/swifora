@@ -124,7 +124,7 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
             children: [
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: ShopStoreLogo(logoUrl: widget.store.logoUrl),
+                leading: ShopStoreLogo(sectionName: widget.store.sectionName),
                 title: Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: StoreNameWithBadge(

@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
@@ -42,7 +41,6 @@ class StoreProfile {
   final String id;
   final String name;
   final String sectionName;
-  final String logoUrl;
   final String description;
   final String phone;
   final String governorate;
@@ -68,7 +66,6 @@ class StoreProfile {
     required this.id,
     required this.name,
     required this.sectionName,
-    required this.logoUrl,
     required this.description,
     required this.phone,
     required this.governorate,
@@ -91,7 +88,6 @@ class StoreProfile {
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
       sectionName: json['sectionName']?.toString() ?? '',
-      logoUrl: json['logoUrl']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
       phone: json['phone']?.toString() ?? '',
       governorate: json['governorate']?.toString() ?? '',
@@ -196,7 +192,6 @@ class ShopStore {
   final String id;
   final String name;
   final String sectionName;
-  final String logoUrl;
   final String description;
   final String governorate;
   final String area;
@@ -215,7 +210,6 @@ class ShopStore {
     required this.id,
     required this.name,
     this.sectionName = '',
-    this.logoUrl = '',
     this.description = '',
     this.governorate = '',
     this.area = '',
@@ -235,7 +229,6 @@ class ShopStore {
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
       sectionName: json['sectionName']?.toString() ?? '',
-      logoUrl: json['logoUrl']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
       governorate: json['governorate']?.toString() ?? '',
       area: json['area']?.toString() ?? '',
@@ -266,15 +259,13 @@ class ShopStorePage {
   bool get hasMore => page < pages;
 }
 
-/// What a store sends when it signs up; the logo is a JPEG, PNG or WebP.
+/// What a store sends when it signs up (a store has no picture).
 class StoreRegistration {
   final String ownerName;
   final String email;
   final String password;
   final String storeName;
   final String sectionId;
-  final Uint8List logoBytes;
-  final String logoName;
   final String description;
   final String phone;
   final String governorate;
@@ -288,8 +279,6 @@ class StoreRegistration {
     required this.password,
     required this.storeName,
     required this.sectionId,
-    required this.logoBytes,
-    required this.logoName,
     required this.description,
     required this.phone,
     required this.governorate,
@@ -360,12 +349,6 @@ class StoreService {
 
   /// Sends the sign-up; the server's message ("under review") on success.
   Future<String> register(StoreRegistration store) async {
-    final lower = store.logoName.toLowerCase();
-    final subtype = lower.endsWith('.png')
-        ? 'png'
-        : lower.endsWith('.webp')
-        ? 'webp'
-        : 'jpeg';
     final form = FormData.fromMap({
       'ownerName': store.ownerName,
       'email': store.email,
@@ -379,11 +362,6 @@ class StoreService {
       'lat': store.lat.toStringAsFixed(6),
       'lng': store.lng.toStringAsFixed(6),
       'privacyPolicy': 'true',
-      'logo': MultipartFile.fromBytes(
-        store.logoBytes,
-        filename: store.logoName,
-        contentType: DioMediaType('image', subtype),
-      ),
     });
     try {
       final res = await _dio.post('/stores/register', data: form);

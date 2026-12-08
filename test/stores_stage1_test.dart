@@ -93,11 +93,6 @@ const _ramallah = GovernorateOption(
   cities: ['Al-Bireh', 'Bir Zeit'],
 );
 
-// A real 1x1 PNG (the form shows the chosen logo).
-final _png = base64Decode(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-);
-
 Widget _app(Widget home, {AuthGateway? gateway}) => MultiBlocProvider(
   providers: [
     BlocProvider(create: (_) => AppBloc()),
@@ -266,7 +261,6 @@ void main() {
                         builder: (_) => StoreRegisterScreen(
                           service: service,
                           loadGovernorates: () async => const [_ramallah],
-                          pickLogo: () async => (bytes: _png, name: 'logo.png'),
                           pickLocation: (_, _) async => pickLocation
                               ? const LatLng(31.9038, 35.2034)
                               : null,
@@ -288,11 +282,7 @@ void main() {
       return service;
     }
 
-    Future<void> fill(WidgetTester tester, {bool logo = true}) async {
-      if (logo) {
-        await tester.tap(find.byKey(const Key('storeLogoPicker')));
-        await tester.pumpAndSettle();
-      }
+    Future<void> fill(WidgetTester tester) async {
       await tester.enterText(
         find.byKey(const Key('storeNameField')),
         'مطعم الزيتون',
@@ -338,7 +328,7 @@ void main() {
     }
 
     testWidgets(
-      'a complete form is sent with the logo and place, and returns the email',
+      'a complete form is sent with its place, and returns the email',
       (tester) async {
         final results = <StoreSignUpResult?>[];
         final service = await openForm(tester, results: results);
@@ -358,8 +348,6 @@ void main() {
         expect(sent.lng, 35.2034);
         expect(sent.ownerName, 'محمد أحمد');
         expect(sent.email, 'shop@gmail.com');
-        expect(sent.logoName, 'logo.png');
-        expect(sent.logoBytes, _png);
 
         expect(results, hasLength(1));
         expect(results.single!.email, 'shop@gmail.com');
@@ -367,15 +355,16 @@ void main() {
       },
     );
 
-    testWidgets('without the logo and the map place nothing is sent', (
+    testWidgets('without the map place nothing is sent', (
       tester,
     ) async {
       final service = await openForm(tester, pickLocation: false);
-      await fill(tester, logo: false);
+      await fill(tester);
+      // A store has no picture: nothing in the form asks for one.
+      expect(find.byIcon(Icons.add_a_photo_outlined), findsNothing);
       await tester.tap(find.byKey(const Key('storeRegisterSubmit')));
       await tester.pumpAndSettle();
       expect(service.sent, isEmpty);
-      expect(find.text('صورة المتجر مطلوبة'), findsOneWidget);
       expect(find.text('موقع المتجر على الخريطة مطلوب'), findsOneWidget);
     });
 
@@ -427,7 +416,6 @@ void main() {
               id: 's1',
               name: 'مطعم الزيتون',
               sectionName: 'مطاعم',
-              logoUrl: '',
               description: 'مشاوي',
               phone: '0599123456',
               governorate: 'رام الله والبيرة',

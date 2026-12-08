@@ -14,7 +14,7 @@ const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
 const { storesEnabled } = require('../services/storeFeature');
 const { ratingSummary, storeRatings } = require('../services/storeRatings');
-const { storeImageUpload, saveStoreImage, deleteStoreImage, STORE_IMAGE_MESSAGE } = require('../services/storeImages');
+const { storeImageUpload } = require('../services/storeImages');
 const { storeText, storeLocation, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
 const { personName, PERSON_NAME_MESSAGE } = require('../security/requestInput');
 const { normalizeMobileEmail, isValidMobileEmail } = require('../security/mobileEmail');
@@ -81,9 +81,11 @@ router.get('/sections', async (req, res) => {
 });
 
 // A store's sign-up: the owner's account (name, email, password) and the
-// store (name, section, logo, description, phone, governorate and area,
-// place on the map). Multipart, the logo in "logo". It waits for staff
-// approval; signing in before that answers "under review".
+// store (name, section, description, phone, governorate and area, place on
+// the map). It waits for staff approval; signing in before that answers
+// "under review". A store has no picture (the owner, 2026-12-08): the form
+// is still multipart, and a "logo" an older app sends is read in memory and
+// dropped, never stored.
 router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), async (req, res) => {
   const refuse = (error, code) => res.status(400).json({ error, code });
   try {
@@ -136,8 +138,6 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
       : null;
     if (!section) return refuse('اختر قسم المتجر.', 'INVALID_SECTION');
 
-    if (!req.file) return refuse('أضف صورة أو شعار المتجر.', 'LOGO_REQUIRED');
-
     // A complete address on a domain that really receives mail.
     const emailProblem = await newAccountEmailProblem(email);
     if (emailProblem) return res.status(400).json(emailProblem);
@@ -148,9 +148,6 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
       return refuse('هذا البريد له طلب تسجيل قيد المراجعة.', 'EMAIL_PENDING');
     }
 
-    const logoUrl = await saveStoreImage(req.file);
-    if (!logoUrl) return refuse(STORE_IMAGE_MESSAGE, 'INVALID_STORE_IMAGE');
-
     try {
       await PendingStore.create({
         ownerName,
@@ -158,7 +155,6 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
         password: await bcrypt.hash(body.password, PASSWORD_HASH_ROUNDS),
         storeName,
         sectionId: section._id,
-        logoUrl,
         description,
         phone,
         governorate,
@@ -166,7 +162,6 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
         location,
       });
     } catch (error) {
-      await deleteStoreImage(logoUrl);
       if (error?.code === 11000) return refuse('هذا البريد له طلب تسجيل قيد المراجعة.', 'EMAIL_PENDING');
       throw error;
     }
@@ -188,7 +183,6 @@ function customerStore(store, sectionName = '') {
     name: store.name,
     sectionId: String(store.sectionId),
     sectionName,
-    logoUrl: store.logoUrl || '',
     description: store.description || '',
     governorate: store.governorate,
     area: store.area,
@@ -308,7 +302,6 @@ router.get('/me', auth, requireRole('store'), async (req, res) => {
         id: String(store._id),
         name: store.name,
         sectionName: section?.name || '',
-        logoUrl: store.logoUrl || '',
         description: store.description || '',
         phone: store.phone,
         governorate: store.governorate,

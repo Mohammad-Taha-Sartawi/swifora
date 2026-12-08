@@ -1,40 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../services/api_config.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/store_identity.dart';
+import '../widgets/store_section_visual.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import 'store_order_form_screen.dart';
 
-/// A store's logo in a circle, with the store icon while there is none.
+/// A store in a circle: its section's icon, in the section's colour, as on
+/// the تسوّق page. A store has no picture (the owner, 2026-12-08); without
+/// a known section it is the plain store icon.
 class ShopStoreLogo extends StatelessWidget {
-  final String logoUrl;
+  final String sectionName;
   final double radius;
 
-  const ShopStoreLogo({super.key, required this.logoUrl, this.radius = 28});
+  const ShopStoreLogo({super.key, this.sectionName = '', this.radius = 28});
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: scheme.surfaceContainerHigh,
-      foregroundImage: logoUrl.isEmpty
-          ? null
-          : NetworkImage(ApiConfig.resolveMediaUrl(logoUrl)),
-      onForegroundImageError: logoUrl.isEmpty ? null : (_, _) {},
-      child: Icon(
-        Icons.storefront_outlined,
-        size: radius * 0.8,
-        color: scheme.primary,
+    final visual = StoreSectionVisual.forName(sectionName);
+    final tone = appToneStyle(context, visual.tone);
+    return Container(
+      width: radius * 2,
+      height: radius * 2,
+      decoration: BoxDecoration(
+        color: tone.background,
+        shape: BoxShape.circle,
+        border: Border.all(color: tone.border),
       ),
+      child: Icon(visual.icon, size: radius, color: tone.foreground),
     );
   }
 }
@@ -276,7 +276,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
       children: [
-        Center(child: ShopStoreLogo(logoUrl: store.logoUrl, radius: 52)),
+        Center(child: ShopStoreLogo(sectionName: store.sectionName, radius: 52)),
         const SizedBox(height: AppSpacing.md),
         StoreNameWithBadge(
           name: store.name,

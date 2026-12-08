@@ -11,7 +11,9 @@ const pendingStoreSchema = new mongoose.Schema({
   // The store.
   storeName: { type: String, required: true, maxlength: 60 },
   sectionId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreSection', required: true },
-  logoUrl: { type: String, required: true },
+  // Stores have no picture any more (the owner, 2026-12-08); only requests
+  // sent before that have one, deleted with the request.
+  logoUrl: { type: String, default: '' },
   description: { type: String, default: '', maxlength: 300 },
   phone: { type: String, required: true },
   governorate: { type: String, required: true },

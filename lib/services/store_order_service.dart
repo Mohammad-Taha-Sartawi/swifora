@@ -78,7 +78,6 @@ class StoreOrderItem {
   /// The store, for the customer.
   final String storeId;
   final String storeName;
-  final String storeLogoUrl;
 
   /// The store's ID and blue badge (the customer's side).
   final String storePublicId;
@@ -132,7 +131,6 @@ class StoreOrderItem {
     this.createdAt,
     this.storeId = '',
     this.storeName = '',
-    this.storeLogoUrl = '',
     this.storePublicId = '',
     this.storeVerified = false,
     this.customerName = '',
@@ -183,7 +181,6 @@ class StoreOrderItem {
       createdAt: _dateOf(json['createdAt']),
       storeId: field(store, 'id'),
       storeName: field(store, 'name'),
-      storeLogoUrl: field(store, 'logoUrl'),
       storePublicId: field(store, 'publicId'),
       storeVerified: store is Map && store['verified'] == true,
       customerName: field(customer, 'name'),

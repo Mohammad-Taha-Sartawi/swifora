@@ -7879,7 +7879,7 @@ async function loadStoresList(page) {
       return;
     }
     const rows = stores.map((store) => `<tr>
-        <td>${storeImageHtml(store.logoUrl, store.name)}<strong>${escapeHtml(store.name)}</strong>${verifiedBadge(store)}${store.publicId ? `<br><small dir="ltr">ID ${escapeHtml(store.publicId)}</small>` : ''}${store.description ? `<br><small>${escapeHtml(store.description)}</small>` : ''}</td>
+        <td><strong>${escapeHtml(store.name)}</strong>${verifiedBadge(store)}${store.publicId ? `<br><small dir="ltr">ID ${escapeHtml(store.publicId)}</small>` : ''}${store.description ? `<br><small>${escapeHtml(store.description)}</small>` : ''}</td>
         <td>${escapeHtml(store.sectionName || '—')}</td>
         <td>${escapeHtml(store.ownerName)}<br><small dir="ltr">${escapeHtml(store.email)}</small></td>
         <td dir="ltr">${escapeHtml(store.phone)}</td>
@@ -8672,7 +8672,7 @@ async function loadStoreRequests() {
     }
     const button = (action, id, tone, icon, label) => `<button class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(id)}" data-presentation="p034"><i class="fas ${icon}"></i> ${label}</button>`;
     const rows = list.map((request) => `<tr>
-        <td>${storeImageHtml(request.logoUrl, request.storeName)}<strong>${escapeHtml(request.storeName)}</strong>${request.description ? `<br><small>${escapeHtml(request.description)}</small>` : ''}</td>
+        <td><strong>${escapeHtml(request.storeName)}</strong>${request.description ? `<br><small>${escapeHtml(request.description)}</small>` : ''}</td>
         <td>${escapeHtml(request.sectionName || '—')}</td>
         <td>${escapeHtml(request.ownerName)}<br><small dir="ltr">${escapeHtml(request.email)}</small></td>
         <td dir="ltr">${escapeHtml(request.phone)}</td>
