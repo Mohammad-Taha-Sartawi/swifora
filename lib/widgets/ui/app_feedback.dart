@@ -28,8 +28,22 @@ abstract final class AppFeedback {
     _show(context, message, AppTone.warning, Icons.warning_amber_outlined);
   }
 
-  static void info(BuildContext context, String message) {
-    _show(context, message, AppTone.info, Icons.info_outline);
+  /// A note; [actionLabel]/[onAction] add a button (e.g. open what changed),
+  /// shown longer so there is time to press it.
+  static void info(
+    BuildContext context,
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    _show(
+      context,
+      message,
+      AppTone.info,
+      Icons.info_outline,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    );
   }
 
   static void _show(
@@ -53,6 +67,9 @@ abstract final class AppFeedback {
     messenger.showSnackBar(
       SnackBar(
         backgroundColor: toneStyle.background,
+        duration: onAction != null
+            ? const Duration(seconds: 8)
+            : const Duration(milliseconds: 4000),
         content: Row(
           children: [
             Icon(icon, color: toneStyle.foreground, size: AppSizes.iconMd),

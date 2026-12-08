@@ -8,6 +8,7 @@ const { ACCEPTABLE_OFFER_ORDER_STATES, canAcceptOfferRecord, nextProviderStatus 
 const { normalizeServiceTypes } = require('./providerServiceTypes');
 const { calculateCommission } = require('./commissionSettings');
 const { recordActivity } = require('./accountActivity');
+const { CLEARED: priceChangeCleared, noPendingOrderPriceChange } = require('./orderPriceChange');
 const {
   providerVisibilityFilter,
   orderResponderFilter,
@@ -583,6 +584,12 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
           acceptedAt,
           offerWindowExpiredAt: null,
           offerSuspendedUntil: null,
+          // Nothing left from an earlier acceptance's price change.
+          pendingPrice: null,
+          pendingPriceNote: '',
+          pendingPriceAt: null,
+          previousPrice: null,
+          priceNote: '',
         },
       }, { session });
       if (orderUpdate.modifiedCount !== 1) throw new LifecycleConflict('ORDER_NOT_AVAILABLE', order._id);
@@ -1232,9 +1239,15 @@ async function transitionOrderTransaction({ orderId, providerId, from, to }) {
       ? { status: to, completedAt: new Date() }
       : {
           status: to,
-          ...(to === 'fulfilling' ? { fulfillingAt: new Date() } : {}),
+          ...(to === 'fulfilling' ? { fulfillingAt: new Date(), ...priceChangeCleared } : {}),
         };
-    const updated = await Order.findOneAndUpdate({ _id: orderId, providerId, status: from }, { $set: updates }, { new: true, session }).lean();
+    const updated = await Order.findOneAndUpdate({
+      _id: orderId,
+      providerId,
+      status: from,
+      // "بدء التوصيل" waits for the customer's answer to a new price.
+      ...(to === 'fulfilling' ? noPendingOrderPriceChange() : {}),
+    }, { $set: updates }, { new: true, session }).lean();
     if (!updated) throw new LifecycleConflict('INVALID_TRANSITION', orderId);
     // Starting the delivery turns the open hold into 15 minutes from now;
     // completing it releases the driver unless another order still holds them.

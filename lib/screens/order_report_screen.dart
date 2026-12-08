@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/app/app_bloc.dart';
 import '../models/offer_model.dart';
-import '../services/location_catalog.dart';
 import '../services/date_format.dart';
 import '../services/localization_service.dart';
 import '../services/offer_service.dart';
 import '../services/order_service.dart';
 import '../services/responsive.dart';
+import '../widgets/order_card_parts.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
@@ -81,19 +81,6 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
         _error = ErrorText.of(error);
         _loading = false;
       });
-    }
-  }
-
-  String _typeLabel(String? type) {
-    switch (type) {
-      case 'product':
-        return AppLocalization.get(context, 'product');
-      case 'people':
-        return AppLocalization.get(context, 'people');
-      case 'goods':
-        return AppLocalization.get(context, 'goods');
-      default:
-        return type ?? '';
     }
   }
 
@@ -285,10 +272,6 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
     final outcome = _outcome(order);
     final outcomeTone = appToneStyle(context, outcome.tone);
     final price = (order['price'] as num?)?.toDouble() ?? 0;
-    final area = LocationCatalog.localize(
-      context,
-      order['area']?.toString() ?? '',
-    );
     final orderCompleted = order['status'] == 'completed';
     final suspendedUntil = DateTime.tryParse(
       order['offerSuspendedUntil']?.toString() ?? '',
@@ -337,24 +320,17 @@ class _OrderReportScreenState extends State<OrderReportScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  _typeLabel(order['type']?.toString()),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
+                // The order as every card reads it (the owner, 2026-12-08).
+                OrderCardHeader(order: order),
+                const SizedBox(height: 12),
+                OrderItemsBox(order: order),
                 const SizedBox(height: 10),
-                _infoRow(
-                  Icons.description_outlined,
-                  AppLocalization.get(context, 'description'),
-                  order['description']?.toString() ?? '',
-                ),
-                _infoRow(
-                  Icons.location_on_outlined,
-                  AppLocalization.get(context, 'area_region'),
-                  area,
-                ),
+                OrderRoute(order: order),
+                if (OrderCardParts.goodsPriceOf(order) != null) ...[
+                  const SizedBox(height: 10),
+                  GoodsPriceStrip(order: order, forDriver: false),
+                ],
+                const SizedBox(height: 10),
                 _infoRow(
                   Icons.calendar_today_outlined,
                   AppLocalization.get(context, 'order_date'),

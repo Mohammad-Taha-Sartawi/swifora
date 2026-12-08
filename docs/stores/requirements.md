@@ -192,6 +192,30 @@ it never holds or moves the money between customer, store and driver.
     30 minutes, the agreed price stays. "جاهز للتسليم" waits meanwhile.
   - Accepted, the commission follows the new price (a difference line if
     the commission was invoiced already).
+- What changes opens by itself (2026-12-08), as a new offer opens the
+  offers: the store's new price, an order that is ready or on its way
+  open the customer's order; a new or answered order opens the store's
+  orders on its tab. It opens only from the home screen or a list, never
+  over a form or a chat: there a message says what happened, with "عرض".
+  With the app closed the push notification does the same on tap.
+- The driver changes the delivery price too (2026-12-08), as the store:
+  - On an offer still waiting for the customer ("تعديل السعر" in the
+    offered orders): the new price replaces the old one at once, and the
+    offer gets its full 3 minutes again.
+  - After the customer accepted, until "بدء التوصيل" (on the order card
+    and in the chat): it waits for the customer's "موافق" or "لا، خليه",
+    on a screen that opens by itself. Refused, or no answer in 30
+    minutes, the accepted price stays. "بدء التوصيل" waits meanwhile.
+    Accepted, the commission and the driver's share follow it. A
+    commission already paid keeps the price.
+
+- Order cards read the same everywhere (2026-12-08), for the driver (new
+  orders, offers, active orders, the report, the order's details, the
+  price screen) and the customer (their orders, the order's report): what
+  it is ("طلبية من متجر"), the way ("الاستلام من" the store, with "اتصل"
+  and "الطريق للمتجر" for its driver, then "التوصيل إلى"), "الطلبية"
+  (only what the customer asked for), the goods price apart, then the
+  customer. The store's map link left the order's text.
 
 ## Not decided yet
 

@@ -3,14 +3,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/list_screen_navigation.dart';
 import '../services/date_format.dart';
 import '../services/localization_service.dart';
+import '../services/notification_router.dart';
 import '../services/location_catalog.dart';
 import '../services/order_chat_service.dart';
 import '../services/socket_service.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/price_change.dart';
 import '../widgets/store_contact_card.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
@@ -41,7 +44,10 @@ class StoreOrdersScreen extends StatefulWidget {
 }
 
 class _StoreOrdersScreenState extends State<StoreOrdersScreen>
-    with SingleTickerProviderStateMixin, StoreChatUnread {
+    with SingleTickerProviderStateMixin, StoreChatUnread, ListScreenNavigation {
+  @override
+  String get listScreenTag => 'store:orders';
+
   late final StoreOrderService _service = widget.service ?? StoreOrderService();
   late final TabController _tabs = TabController(
     length: StoreOrderTab.values.length,
@@ -69,11 +75,27 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     _changedSub = SocketService.instance.onStoreOrdersChanged.listen(
       (_) => _loadAll(),
     );
+    _notificationSub = SocketService.instance.onNotificationNew.listen(
+      _showTabOf,
+    );
+  }
+
+  StreamSubscription<Map<String, dynamic>>? _notificationSub;
+
+  /// Something happened to an order (a new one, the customer agreed or
+  /// answered the new price, the driver...): while this screen is on top it
+  /// moves to that order's tab, so the store sees it at once.
+  void _showTabOf(Map<String, dynamic> data) {
+    final tab = NotificationRouter.storeOrderTabs[data['type']];
+    if (tab == null || !mounted) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    if (_tabs.index != tab.index) _tabs.animateTo(tab.index);
   }
 
   @override
   void dispose() {
     _changedSub?.cancel();
+    _notificationSub?.cancel();
     stopChatUnread();
     _tabs.dispose();
     super.dispose();
@@ -128,10 +150,16 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   /// to them for a yes.
   Future<void> _changePrice(StoreOrderItem order) async {
     final agreed = order.status == StoreOrderStatus.preparing;
-    final change = await showDialog<({double price, String note})>(
-      context: context,
-      builder: (_) =>
-          _ChangePriceDialog(current: order.goodsPrice, agreed: agreed),
+    final change = await showPriceChangeDialog(
+      context,
+      current: order.goodsPrice,
+      max: StoreOrderService.maxGoodsPrice.toDouble(),
+      infoKey: agreed
+          ? 'store_price_change_agreed_info'
+          : 'store_price_change_priced_info',
+      sendKey: agreed
+          ? 'store_price_change_send_ask'
+          : 'store_price_change_send',
     );
     if (change == null || !mounted) return;
     await _run(
@@ -210,6 +238,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
 
   @override
   Widget build(BuildContext context) {
+    trackListItems(null);
     return Scaffold(
       appBar: AppBar(
         title: Text(AppLocalization.get(context, 'store_orders_title')),
@@ -371,9 +400,11 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
             ],
             if (order.priceChange != null) ...[
               const SizedBox(height: AppSpacing.sm),
-              _PendingPriceBox(
+              PendingPriceBox(
                 key: Key('storeOrderPriceChangePending-${order.id}'),
-                change: order.priceChange!,
+                price: order.priceChange!.goodsPrice,
+                expiresAt: order.priceChange!.expiresAt,
+                bodyKey: 'store_price_change_waiting_body',
               ),
             ],
             if (order.status == StoreOrderStatus.refused &&
@@ -739,187 +770,6 @@ class _GoodsPriceDialogState extends State<_GoodsPriceDialog> {
           key: const Key('storeOrderPriceSend'),
           onPressed: _submit,
           child: Text(t('store_order_price_send')),
-        ),
-      ],
-    );
-  }
-}
-
-/// The store's new price waiting for the customer: "جاهز للتسليم" waits too.
-class _PendingPriceBox extends StatelessWidget {
-  final StorePriceChange change;
-
-  const _PendingPriceBox({super.key, required this.change});
-
-  @override
-  Widget build(BuildContext context) {
-    final tone = appToneStyle(context, AppTone.warning);
-    final expiresAt = change.expiresAt;
-    return Container(
-      padding: const EdgeInsetsDirectional.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: tone.background,
-        border: Border.all(color: tone.border),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.hourglass_top_outlined, color: tone.foreground),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  '${AppLocalization.get(context, 'store_price_change_waiting')}'
-                  ' ${storeOrderPrice(change.goodsPrice)} ₪',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: tone.foreground,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(AppLocalization.get(context, 'store_price_change_waiting_body')),
-          if (expiresAt != null) ...[
-            const SizedBox(height: AppSpacing.xs),
-            StoreOrderCountdown(
-              answerBy: expiresAt,
-              labelKey: 'store_answer_left_customer',
-              timeUpKey: 'store_price_change_time_up',
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// "تعديل السعر": the price now, the new one and what changed.
-class _ChangePriceDialog extends StatefulWidget {
-  final double? current;
-
-  /// The customer agreed already: the new price goes to them for a yes.
-  final bool agreed;
-
-  const _ChangePriceDialog({required this.current, required this.agreed});
-
-  @override
-  State<_ChangePriceDialog> createState() => _ChangePriceDialogState();
-}
-
-class _ChangePriceDialogState extends State<_ChangePriceDialog> {
-  final _formKey = GlobalKey<FormState>();
-  final _price = TextEditingController();
-  final _note = TextEditingController();
-
-  @override
-  void dispose() {
-    _price.dispose();
-    _note.dispose();
-    super.dispose();
-  }
-
-  String? _validate(String? value) {
-    final price = _GoodsPriceDialogState.parse(value ?? '');
-    if (price == null) {
-      return AppLocalization.get(context, 'store_order_price_invalid');
-    }
-    if (price == widget.current) {
-      return AppLocalization.get(context, 'store_price_change_same');
-    }
-    return null;
-  }
-
-  void _submit() {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    Navigator.pop(context, (
-      price: _GoodsPriceDialogState.parse(_price.text)!,
-      note: _note.text.trim(),
-    ));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    String t(String key) => AppLocalization.get(context, key);
-    final theme = Theme.of(context);
-    final current = widget.current;
-    return AlertDialog(
-      title: Text(t('store_price_change_title')),
-      content: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (current != null)
-                Text(
-                  '${t('store_price_change_current')}: '
-                  '${storeOrderPrice(current)} ₪',
-                  key: const Key('storePriceChangeCurrent'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              const SizedBox(height: AppSpacing.sm),
-              TextFormField(
-                key: const Key('storePriceChangeField'),
-                controller: _price,
-                autofocus: true,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩.,٫]')),
-                ],
-                decoration: InputDecoration(
-                  labelText: t('store_price_change_new'),
-                  suffixText: '₪',
-                  errorMaxLines: 2,
-                ),
-                validator: _validate,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextField(
-                key: const Key('storePriceChangeNote'),
-                controller: _note,
-                maxLength: StoreOrderService.maxPriceNoteLength,
-                maxLines: 2,
-                decoration: InputDecoration(
-                  labelText: t('store_price_change_note'),
-                  hintText: t('store_price_change_note_hint'),
-                ),
-              ),
-              Text(
-                t(
-                  widget.agreed
-                      ? 'store_price_change_agreed_info'
-                      : 'store_price_change_priced_info',
-                ),
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(t('cancel')),
-        ),
-        ElevatedButton(
-          key: const Key('storePriceChangeSend'),
-          onPressed: _submit,
-          child: Text(
-            t(
-              widget.agreed
-                  ? 'store_price_change_send_ask'
-                  : 'store_price_change_send',
-            ),
-          ),
         ),
       ],
     );

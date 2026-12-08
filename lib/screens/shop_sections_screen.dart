@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/list_screen_navigation.dart';
 import '../services/api_config.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
@@ -37,7 +38,11 @@ class ShopSectionsScreen extends StatefulWidget {
   State<ShopSectionsScreen> createState() => _ShopSectionsScreenState();
 }
 
-class _ShopSectionsScreenState extends State<ShopSectionsScreen> {
+class _ShopSectionsScreenState extends State<ShopSectionsScreen>
+    with ListScreenNavigation {
+  @override
+  String get listScreenTag => 'shop:sections';
+
   late final StoreService _service = widget.service ?? StoreService();
   List<StoreSection>? _sections;
   String? _error;
@@ -76,6 +81,7 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    trackListItems(null);
     return Scaffold(
       appBar: AppBar(title: Text(AppLocalization.get(context, 'shop_title'))),
       body: SafeArea(child: _body(context)),

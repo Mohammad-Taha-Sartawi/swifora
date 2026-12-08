@@ -1,0 +1,219 @@
+// A driver changes the delivery price (the owner, 2026-12-08), as a store
+// does its goods price (services/storeOrders.js):
+// - While the offer waits for the customer, the driver writes a new price
+//   in its place: the customer sees the offer with the new price.
+// - Once the customer accepted it, until "بدء التوصيل", the new price waits
+//   for the customer's "موافق" (it becomes the price, and the commission
+//   follows it) or "لا، خليه" (the accepted price stays). With no answer in
+//   30 minutes the accepted price stays. "بدء التوصيل" waits meanwhile.
+const Order = require('../models/Order');
+const Offer = require('../models/Offer');
+const User = require('../models/User');
+const { calculateCommission, getCommissionConfig } = require('./commissionSettings');
+const { isCommissionDue } = require('./commissionLedger');
+const { createUserNotification } = require('./mobileNotifications');
+const { notificationExpiry } = require('./notificationWindow');
+
+const ANSWER_MINUTES = 30;
+const MINUTE = 60 * 1000;
+const MAX_PRICE_NOTE = 200;
+
+const priceText = (value) => String(Math.round(Number(value) * 100) / 100);
+
+/** The new price waiting for the customer's answer, or null. */
+function pendingOrderPriceChange(order, now = new Date()) {
+  if (!order || order.status !== 'accepted' || order.pendingPrice == null || !order.pendingPriceAt) {
+    return null;
+  }
+  const expiresAt = new Date(new Date(order.pendingPriceAt).getTime() + ANSWER_MINUTES * MINUTE);
+  if (expiresAt <= now) return null;
+  return {
+    price: order.pendingPrice,
+    note: order.pendingPriceNote || '',
+    requestedAt: order.pendingPriceAt,
+    expiresAt,
+  };
+}
+
+/** No answer is awaited (none asked, or its 30 minutes are over). */
+function noPendingOrderPriceChange(now = new Date()) {
+  return {
+    $or: [
+      { pendingPriceAt: null },
+      { pendingPriceAt: { $lte: new Date(now.getTime() - ANSWER_MINUTES * MINUTE) } },
+    ],
+  };
+}
+
+const CLEARED = { pendingPrice: null, pendingPriceNote: '', pendingPriceAt: null };
+
+/** Adds `priceChange` to orders read for the app. */
+function attachPriceChanges(orders, now = new Date()) {
+  for (const order of orders) order.priceChange = pendingOrderPriceChange(order, now);
+  return orders;
+}
+
+function notify(io, { userId, orderId, type, title, body }) {
+  return createUserNotification({
+    io,
+    userId,
+    orderId,
+    type,
+    title,
+    body,
+    expireAt: notificationExpiry(),
+  }).catch((error) => {
+    console.error('Price change notification failed:', error.message);
+  });
+}
+
+/**
+ * The driver writes a new price on their offer still waiting for the
+ * customer: it replaces the old one and the offer gets its full time
+ * again. Returns the offer, { samePrice: true }, or null when there is no
+ * such offer (taken back, expired, answered).
+ */
+async function changeOfferPrice({ io, providerId, offerId, price }) {
+  const { OFFER_VALIDITY_MS } = require('./orderLifecycle');
+  const now = new Date();
+  const current = await Offer.findOne({
+    _id: offerId,
+    providerId,
+    status: 'pending',
+    $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
+  }).lean();
+  if (!current) return null;
+  if (Number(current.price) === price) return { samePrice: true };
+  const order = await Order.findOne({ _id: current.orderId, status: { $in: ['pending', 'offered'] } })
+    .select('customerId')
+    .lean();
+  if (!order) return null;
+  const updated = await Offer.findOneAndUpdate(
+    { _id: current._id, providerId, status: 'pending', price: current.price },
+    { $set: { price, expiresAt: new Date(now.getTime() + OFFER_VALIDITY_MS) } },
+    { new: true },
+  ).lean();
+  if (!updated) return null;
+
+  const driver = await User.findById(providerId).select('fullName').lean();
+  const name = driver?.fullName || 'السائق';
+  if (io) {
+    // The offers screen reloads (and opens) as for a new offer.
+    io.to(`user:${order.customerId}`).emit('new_offer', {
+      orderId: String(order._id),
+      offerId: updated._id,
+      price,
+      estimatedTime: updated.estimatedTime,
+      providerName: name,
+      changed: true,
+    });
+  }
+  await notify(io, {
+    userId: order.customerId,
+    orderId: order._id,
+    type: 'offer_price_changed',
+    title: `${name} عدّل عرضه`,
+    body: `السعر الجديد ${priceText(price)} شيكل بدل ${priceText(current.price)}.`,
+  });
+  return updated;
+}
+
+/**
+ * The driver asks for a new price after the customer accepted the offer,
+ * until "بدء التوصيل". A newer one replaces one still waiting. Returns the
+ * order, { samePrice: true }, { commissionSettled: true } (its commission
+ * was paid already: the price stays as it was paid), or null.
+ */
+async function requestOrderPriceChange({ io, providerId, orderId, price, note = '' }) {
+  const current = await Order.findOne({ _id: orderId, providerId, status: 'accepted' }).lean();
+  if (!current) return null;
+  if (Number(current.price) === price) return { samePrice: true };
+  const driver = await User.findById(providerId).select('fullName commissionPaidAt commissionPaid').lean();
+  if (!isCommissionDue(current, driver)) return { commissionSettled: true };
+
+  const now = new Date();
+  const updated = await Order.findOneAndUpdate(
+    { _id: current._id, providerId, status: 'accepted' },
+    { $set: { pendingPrice: price, pendingPriceNote: note, pendingPriceAt: now } },
+    { new: true },
+  ).lean();
+  if (!updated) return null;
+
+  const change = `من ${priceText(current.price)} إلى ${priceText(price)} شيكل${note ? ` (${note})` : ''}`;
+  if (io) io.to(`user:${updated.customerId}`).emit('order_status_changed', { orderId: updated._id, status: 'accepted' });
+  await notify(io, {
+    userId: updated.customerId,
+    orderId: updated._id,
+    type: 'order_price_change',
+    title: `${driver?.fullName || 'السائق'} يطلب تعديل سعر التوصيل`,
+    body: `${change}. وافق أو ارفض خلال ${ANSWER_MINUTES} دقيقة، وإلا بقي السعر كما هو.`,
+  });
+  return updated;
+}
+
+/**
+ * The customer answers the driver's new price: [accept] takes it (the
+ * commission and the driver's share follow it), otherwise the accepted
+ * price stays. Null when no answer is awaited.
+ */
+async function answerOrderPriceChange({ io, customerId, orderId, accept }) {
+  const now = new Date();
+  const current = await Order.findOne({ _id: orderId, customerId, status: 'accepted' }).lean();
+  const change = pendingOrderPriceChange(current, now);
+  if (!change) return null;
+
+  let set = {};
+  let taken = accept;
+  if (accept) {
+    const driver = await User.findById(current.providerId).select('commissionPaidAt commissionPaid').lean();
+    if (isCommissionDue(current, driver)) {
+      const platformCommission = calculateCommission(change.price, await getCommissionConfig());
+      set = {
+        price: change.price,
+        platformCommission,
+        providerEarning: Math.round(Math.max(0, change.price - platformCommission) * 100) / 100,
+        previousPrice: current.price,
+        priceNote: change.note,
+      };
+    } else {
+      // Paid meanwhile: the price stays as it was paid.
+      taken = false;
+    }
+  }
+  const updated = await Order.findOneAndUpdate(
+    { _id: current._id, customerId, status: 'accepted', pendingPriceAt: current.pendingPriceAt },
+    { $set: { ...set, ...CLEARED } },
+    { new: true },
+  ).lean();
+  if (!updated) return null;
+
+  if (io && updated.providerId) {
+    io.to(`user:${updated.providerId}`).emit('order_status_changed', { orderId: updated._id, status: 'accepted' });
+  }
+  await notify(io, taken ? {
+    userId: updated.providerId,
+    orderId: updated._id,
+    type: 'order_price_accepted',
+    title: 'وافق الزبون على السعر الجديد',
+    body: `سعر التوصيل الآن ${priceText(updated.price)} شيكل.`,
+  } : {
+    userId: updated.providerId,
+    orderId: updated._id,
+    type: 'order_price_refused',
+    title: 'بقي سعر التوصيل كما هو',
+    body: `يبقى السعر ${priceText(updated.price)} شيكل كما قُبل.`,
+  });
+  return updated;
+}
+
+module.exports = {
+  ANSWER_MINUTES,
+  CLEARED,
+  MAX_PRICE_NOTE,
+  answerOrderPriceChange,
+  attachPriceChanges,
+  changeOfferPrice,
+  noPendingOrderPriceChange,
+  pendingOrderPriceChange,
+  requestOrderPriceChange,
+};

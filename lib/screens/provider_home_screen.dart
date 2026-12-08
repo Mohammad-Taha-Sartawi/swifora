@@ -179,6 +179,47 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     }
   }
 
+  /// The live types [_openForPriceAnswer] handles.
+  static const _priceAnswerTypes = {
+    'order_price_accepted',
+    'order_price_refused',
+  };
+
+  void _openForPriceAnswer(Map<String, dynamic> notice) {
+    if (!mounted || !_priceAnswerTypes.contains(notice['type'])) return;
+    final orderId = notice['orderId']?.toString() ?? '';
+    if (orderId.isEmpty) return;
+    final text = [
+      notice['title']?.toString() ?? '',
+      notice['body']?.toString() ?? '',
+    ].where((part) => part.trim().isNotEmpty).join(' — ');
+    final route = ModalRoute.of(context);
+    final onHome = route == null || route.isCurrent;
+    final visible = VisibleListScreen.tag;
+    // On the active orders the card shows the answer itself.
+    if (visible == 'driver:active') {
+      if (text.isNotEmpty) AppFeedback.info(context, text);
+      return;
+    }
+    if (onHome || visible != null) {
+      unawaited(_openAcceptedOrder(orderId));
+      return;
+    }
+    if (text.isEmpty) return;
+    AppFeedback.info(
+      context,
+      text,
+      actionLabel: AppLocalization.get(context, 'live_open_action'),
+      onAction: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              OrderDetailScreen(token: widget.token, orderId: orderId),
+        ),
+      ),
+    );
+  }
+
   Future<void> _setAvailability(bool value) async {
     if (_updatingAvailability) {
       return;
@@ -496,6 +537,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
           LoadProviderStats(token: widget.token),
         );
       }),
+      // The customer answered the driver's new price: the order opens (as an
+      // accepted offer does); over a form it is a message with "عرض".
+      SocketService.instance.onNotificationNew.listen(_openForPriceAnswer),
     ]);
 
     _broadcastSub = SocketService.instance.onBroadcast.listen((_) {
@@ -652,6 +696,11 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     _pushOpenedSub = push.onOpened.listen(_openFromPush);
     _pushForegroundSub = push.onForeground.listen((message) {
       if (!mounted) return;
+      // The live event opens it (or says it) already.
+      if (SocketService.instance.isConnected &&
+          _priceAnswerTypes.contains(message.data['type'])) {
+        return;
+      }
       final text = [
         message.title,
         message.body,

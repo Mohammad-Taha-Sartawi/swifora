@@ -307,7 +307,10 @@ test('the whole flow: order, price, agree, ready; then an ordinary delivery orde
   assert.match(order.description, /مطعم الزيتون/);
   assert.match(order.description, /2 شاورما وبيبسي/);
   assert.match(order.description, /25\.50 ₪/);
-  assert.match(order.description, /maps\/search\/\?api=1&query=31\.9038,35\.2034/);
+  // The store's map link is not in the text (the owner, 2026-12-08): the
+  // driver's card opens the way from order.store.location.
+  assert.doesNotMatch(order.description, /maps|موقع المتجر/);
+  assert.equal(order.storeItems, '2 شاورما وبيبسي');
   // The drivers of the customer's area are told, as for any order.
   for (let i = 0; i < 50 && !emitted.some(([, event]) => event === 'new_order'); i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 20));

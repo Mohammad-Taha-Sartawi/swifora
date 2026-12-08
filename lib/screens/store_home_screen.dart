@@ -8,6 +8,7 @@ import '../bloc/auth/auth_event.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
 import '../services/localization_service.dart';
+import '../services/list_screen_navigation.dart';
 import '../services/location_catalog.dart';
 import '../services/new_order_sound.dart';
 import '../services/notification_router.dart';
@@ -81,6 +82,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     final socket = SocketService.instance;
     _subs.add(socket.onStoreOrdersChanged.listen((_) => _loadCounts()));
     _subs.add(socket.onStoreOrderNew.listen((_) => _newOrderArrived()));
+    _subs.add(socket.onNotificationNew.listen(_openForNotification));
     _subs.add(socket.onStoreBillingChanged.listen((_) => _load()));
     // The team verified the store (or took the badge off).
     _subs.add(socket.onAccountChanged.listen((_) => _load()));
@@ -118,6 +120,11 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     _subs.add(
       push.onForeground.listen((message) {
         if (!mounted || message.data['type'] == 'store_new_order') return;
+        // The live event opens it (or says it) already.
+        if (SocketService.instance.isConnected &&
+            NotificationRouter.storeLiveTypes.contains(message.data['type'])) {
+          return;
+        }
         final text = [
           message.title,
           message.body,
@@ -181,6 +188,50 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
       ),
     );
     await _load();
+  }
+
+  /// The orders screen is being opened by a live notification.
+  bool _openingLive = false;
+
+  /// Something happened to an order (a new one, the customer agreed or
+  /// answered the new price, the driver took or brought it...): the orders
+  /// open on its tab when the store is on this screen or a list; already
+  /// open, they move to the tab themselves. Over a form or a chat it is a
+  /// short message with "عرض", so typing is never interrupted.
+  void _openForNotification(Map<String, dynamic> data) {
+    if (!mounted || _openingLive) return;
+    final tab = NotificationRouter.storeOrderTabs[data['type']];
+    if (tab == null) return;
+    final visible = VisibleListScreen.tag;
+    if (visible == 'store:orders') return;
+    final onHome = ModalRoute.of(context)?.isCurrent ?? true;
+    Future<void> open() async {
+      if (!mounted || _openingLive) return;
+      _openingLive = true;
+      try {
+        await _openOrders(tab);
+      } finally {
+        _openingLive = false;
+      }
+    }
+
+    if (onHome || visible != null) {
+      unawaited(open());
+      return;
+    }
+    // A new order has its own sound and message already.
+    if (data['type'] == 'store_new_order') return;
+    final text = [
+      data['title']?.toString() ?? '',
+      data['body']?.toString() ?? '',
+    ].where((part) => part.trim().isNotEmpty).join(' — ');
+    if (text.isEmpty) return;
+    AppFeedback.info(
+      context,
+      text,
+      actionLabel: AppLocalization.get(context, 'live_open_action'),
+      onAction: () => unawaited(open()),
+    );
   }
 
   Future<void> _openOrders(StoreOrderTab tab) async {

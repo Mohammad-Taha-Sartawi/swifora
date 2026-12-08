@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../bloc/offer/offer_bloc.dart';
+import '../services/list_screen_navigation.dart';
 import '../services/date_format.dart';
 import '../services/localization_service.dart';
 import '../services/order_chat_service.dart';
@@ -12,6 +13,7 @@ import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/delivery_code_card.dart';
+import '../widgets/price_change.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
@@ -281,81 +283,6 @@ class StorePriceChangedLine extends StatelessWidget {
   }
 }
 
-/// The agreed price and the store's new one side by side, what changed and
-/// how long the customer has to answer.
-class StorePriceChangeCompare extends StatelessWidget {
-  final double? previous;
-  final StorePriceChange change;
-
-  const StorePriceChangeCompare({
-    super.key,
-    required this.previous,
-    required this.change,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    String t(String key) => AppLocalization.get(context, key);
-    final warning = appToneStyle(context, AppTone.warning);
-    Widget price(String label, double? value, {bool isNew = false}) => Expanded(
-      child: Column(
-        children: [
-          Text(label, style: theme.textTheme.bodySmall),
-          const SizedBox(height: AppSpacing.xxs),
-          Text(
-            value == null ? '—' : '${storeOrderPrice(value)} ₪',
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: isNew ? warning.foreground : null,
-              decoration: isNew ? null : TextDecoration.lineThrough,
-            ),
-          ),
-        ],
-      ),
-    );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            price(t('store_price_change_old'), previous),
-            Icon(
-              Directionality.of(context) == TextDirection.rtl
-                  ? Icons.arrow_back
-                  : Icons.arrow_forward,
-              color: warning.foreground,
-            ),
-            price(t('store_price_change_new'), change.goodsPrice, isNew: true),
-          ],
-        ),
-        if (change.note.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            '${t('store_price_change_why')}: ${change.note}',
-            key: const Key('storePriceChangeWhy'),
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          t('store_price_change_ask_body'),
-          style: theme.textTheme.bodySmall,
-        ),
-        if (change.expiresAt != null) ...[
-          const SizedBox(height: AppSpacing.xs),
-          StoreOrderCountdown(
-            answerBy: change.expiresAt!,
-            labelKey: 'store_answer_left_you',
-            timeUpKey: 'store_price_change_time_up',
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 /// The delivery order's status in words, once the store handed it over.
 String storeOrderDeliveryText(BuildContext context, String? status) {
   const known = {
@@ -442,7 +369,10 @@ class StoreOrderScreen extends StatefulWidget {
 }
 
 class _StoreOrderScreenState extends State<StoreOrderScreen>
-    with StoreChatUnread {
+    with StoreChatUnread, ListScreenNavigation {
+  @override
+  String get listScreenTag => 'store_order:${widget.orderId}';
+
   late final StoreOrderService _service = widget.service ?? StoreOrderService();
   late StoreOrderItem? _order = widget.initial;
   String? _error;
@@ -505,9 +435,11 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
         title: Text(
           AppLocalization.get(context, 'store_price_change_ask_title'),
         ),
-        content: StorePriceChangeCompare(
+        content: PriceChangeCompare(
           previous: order.goodsPrice,
-          change: change,
+          price: change.goodsPrice,
+          note: change.note,
+          expiresAt: change.expiresAt,
         ),
         actions: [
           TextButton(
@@ -630,6 +562,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
 
   @override
   Widget build(BuildContext context) {
+    trackListItems(null);
     final order = _order;
     return Scaffold(
       appBar: AppBar(
@@ -796,9 +729,11 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                     ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  StorePriceChangeCompare(
+                  PriceChangeCompare(
                     previous: price,
-                    change: order.priceChange!,
+                    price: order.priceChange!.goodsPrice,
+                    note: order.priceChange!.note,
+                    expiresAt: order.priceChange!.expiresAt,
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Row(
@@ -954,7 +889,11 @@ class CustomerStoreOrdersScreen extends StatefulWidget {
       _CustomerStoreOrdersScreenState();
 }
 
-class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen> {
+class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen>
+    with ListScreenNavigation {
+  @override
+  String get listScreenTag => 'store_orders';
+
   late final StoreOrderService _service = widget.service ?? StoreOrderService();
   List<StoreOrderItem>? _orders;
   String? _error;
@@ -1006,6 +945,7 @@ class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    trackListItems(null);
     final orders = _orders;
     return Scaffold(
       appBar: AppBar(

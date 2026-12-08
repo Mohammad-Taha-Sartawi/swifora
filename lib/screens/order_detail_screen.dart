@@ -13,7 +13,7 @@ import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
 import '../widgets/delivery_code_dialog.dart';
 import '../widgets/handover_code_dialog.dart';
-import '../widgets/store_contact_card.dart';
+import '../widgets/order_card_parts.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_phone_link.dart';
@@ -23,8 +23,6 @@ import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/governorate_scope_warning.dart';
 import 'submit_offer_screen.dart';
-import '../widgets/ui/copyable_id.dart';
-import '../widgets/ui/verified_badge.dart';
 import '../services/error_text.dart';
 
 class OrderDetailScreen extends StatefulWidget {
@@ -128,19 +126,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
         _error = ErrorText.of(error);
         _loading = false;
       });
-    }
-  }
-
-  String _typeLabel(String? type) {
-    switch (type) {
-      case 'product':
-        return AppLocalization.get(context, 'product');
-      case 'people':
-        return AppLocalization.get(context, 'people');
-      case 'goods':
-        return AppLocalization.get(context, 'goods');
-      default:
-        return type ?? '';
     }
   }
 
@@ -392,20 +377,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
     final rejected = order['rejected'] == true;
     final price = (order['price'] as num?)?.toDouble() ?? 0;
     final phone = order['phone']?.toString() ?? '';
-    final area = LocationCatalog.localize(
-      context,
-      order['area']?.toString() ?? '',
-    );
-    final location = order['location']?.toString() ?? '';
-    final customer = order['customerId'];
-    final customerName = customer is Map
-        ? (customer['fullName'] ?? '').toString()
-        : '';
-    final customerPublicId = customer is Map
-        ? (customer['publicId'] ?? '').toString()
-        : '';
-    final customerVerified =
-        customer is Map && customer['accountVerified'] == true;
 
     return ListView(
       padding: EdgeInsets.symmetric(
@@ -422,115 +393,40 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _typeLabel(order['type']?.toString()),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                    ),
-                    AppStatusChip(
-                      label: _statusLabel(status),
-                      tone: _statusTone(status),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  order['description']?.toString() ?? '',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontSize: 14,
+                // The order as every card reads it (the owner, 2026-12-08).
+                OrderCardHeader(
+                  order: order,
+                  trailing: AppStatusChip(
+                    label: _statusLabel(status),
+                    tone: _statusTone(status),
                   ),
                 ),
-                // A store order, for its driver: the store to pick up from.
-                if (StoreContactCard.forDriver(context, order)
-                    case final store?) ...[
+                const SizedBox(height: 12),
+                OrderRoute(order: order, storeActions: true),
+                const SizedBox(height: 10),
+                OrderItemsBox(order: order),
+                if (OrderCardParts.goodsPriceOf(order) != null) ...[
                   const SizedBox(height: 10),
-                  store,
+                  GoodsPriceStrip(order: order, forDriver: true),
                 ],
-                if (customerName.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.person_outline,
-                        size: 15,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        customerName,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      if (customerVerified) ...[
-                        const SizedBox(width: 4),
-                        const VerifiedBadge(size: 15),
-                      ],
-                      if (customerPublicId.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        CopyableId(
-                          id: customerPublicId,
-                          child: Text(
-                            'ID $customerPublicId',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
+                if (order['customerId'] is Map) ...[
+                  const SizedBox(height: 12),
+                  OrderPersonRow.customerOf(
+                    context,
+                    order,
+                    contact: phone.isEmpty ? null : AppPhoneLink(phone: phone),
+                    // Shown when the server sends it (drivers only).
+                    below: order.containsKey('customerRatingSummary')
+                        ? RatingSummaryBar.fromSummary(
+                            order['customerRatingSummary'],
+                            positiveLabelKey: 'positive_ratings_by_drivers',
+                            noRatingsKey: 'customer_no_ratings',
+                          )
+                        : null,
                   ),
-                  // Shown when the server sends it (drivers only).
-                  if (order.containsKey('customerRatingSummary')) ...[
-                    const SizedBox(height: 8),
-                    RatingSummaryBar.fromSummary(
-                      order['customerRatingSummary'],
-                      positiveLabelKey: 'positive_ratings_by_drivers',
-                      noRatingsKey: 'customer_no_ratings',
-                    ),
-                  ],
-                ],
-                if (phone.isNotEmpty) ...[
-                  const SizedBox(height: 2),
+                ] else if (phone.isNotEmpty) ...[
+                  const SizedBox(height: 8),
                   AppPhoneLink(phone: phone),
-                ],
-                if (area.isNotEmpty || location.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.location_on,
-                        size: 14,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          [
-                            area,
-                            location,
-                          ].where((value) => value.isNotEmpty).join(' - '),
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
                 ],
                 if (price > 0) ...[
                   const SizedBox(height: 10),

@@ -982,17 +982,60 @@ class AppLocalization {
       'en': 'Time is up, the agreed price stays',
     },
     'store_price_change_button': {'ar': 'تعديل السعر', 'en': 'Change price'},
-    'store_price_change_title': {
-      'ar': 'تعديل سعر البضاعة',
-      'en': 'Change the goods price',
-    },
+    'price_change_title': {'ar': 'تعديل السعر', 'en': 'Change the price'},
     'store_price_change_current': {'ar': 'السعر الحالي', 'en': 'Price now'},
     'store_price_change_new': {'ar': 'السعر الجديد', 'en': 'New price'},
     'store_price_change_old': {'ar': 'السعر المتفق عليه', 'en': 'Agreed price'},
     'store_price_change_note': {'ar': 'شو تغيّر؟', 'en': 'What changed?'},
-    'store_price_change_note_hint': {
-      'ar': 'مثلاً: زدت ٢ بيبسي حسب طلب الزبون',
-      'en': 'E.g. added 2 Pepsi as the customer asked',
+    'price_change_note_hint': {
+      'ar': 'مثلاً: زدت ٢ بيبسي، أو الطريق أبعد من المتوقع',
+      'en': 'E.g. added 2 Pepsi, or the way is longer than expected',
+    },
+    'driver_price_change_invalid': {
+      'ar': 'اكتب سعراً بين 9 و 100000 شيكل.',
+      'en': 'Write a price between 9 and 100000 shekels.',
+    },
+    'driver_price_change_info': {
+      'ar':
+          'الزبون قبل عرضك: السعر الجديد يصله ليوافق عليه. إن رفض أو لم يرد خلال 30 دقيقة يبقى السعر المقبول.',
+      'en':
+          'The customer accepted your offer: the new price goes to them to accept. If they refuse or do not answer within 30 minutes, the accepted price stays.',
+    },
+    'driver_price_change_waiting_body': {
+      'ar': 'لا يمكن «بدء التوصيل» حتى يرد الزبون أو تنتهي المهلة.',
+      'en': '"Start delivery" waits until the customer answers or time is up.',
+    },
+    'driver_price_change_sent': {
+      'ar': 'أُرسل السعر الجديد للزبون. انتظر موافقته قبل «بدء التوصيل».',
+      'en':
+          'The new price was sent to the customer. Wait for their answer before "Start delivery".',
+    },
+    'driver_offer_price_info': {
+      'ar':
+          'السعر الجديد يحل محل عرضك ويصل للزبون فوراً، ويبدأ وقت العرض من جديد.',
+      'en':
+          'The new price replaces your offer and reaches the customer at once; the offer time starts again.',
+    },
+    'driver_offer_price_changed': {
+      'ar': 'تم تعديل سعر عرضك وأُبلغ الزبون.',
+      'en': 'Your offer price was changed and the customer told.',
+    },
+    'order_price_change_title': {
+      'ar': 'السائق يطلب تعديل سعر التوصيل',
+      'en': 'The driver asks to change the delivery price',
+    },
+    'order_price_change_body': {
+      'ar': 'إن رفضت يبقى السعر الذي قبلته ويكمل السائق التوصيل.',
+      'en':
+          'If you refuse, the price you accepted stays and the driver goes on.',
+    },
+    'order_price_change_none': {
+      'ar': 'لا يوجد سعر جديد بانتظار ردك.',
+      'en': 'No new price is waiting for your answer.',
+    },
+    'order_price_change_open': {
+      'ar': 'السائق طلب تعديل السعر — رد الآن',
+      'en': 'The driver asked to change the price — answer now',
     },
     'store_price_change_same': {
       'ar': 'هذا هو السعر الحالي. اكتب السعر الجديد.',
@@ -1544,6 +1587,7 @@ class AppLocalization {
       'ar': 'أُرسل الطلب للسائقين.',
       'en': 'The order went to the drivers.',
     },
+    'live_open_action': {'ar': 'عرض', 'en': 'View'},
     'store_order_new_arrived': {
       'ar': 'وصل طلب جديد',
       'en': 'A new order arrived',
@@ -1851,6 +1895,28 @@ class AppLocalization {
           'Choose the stars, add a comment if you like, then send the rating.',
     },
     'directions': {'ar': 'الاتجاهات', 'en': 'Directions'},
+    'directions_to_store': {'ar': 'الطريق للمتجر', 'en': 'Way to the store'},
+    // Order cards (the owner, 2026-12-08): from where to where, what, and
+    // the goods price to collect.
+    'order_from_store': {'ar': 'طلبية من متجر', 'en': 'Store order'},
+    'route_pickup_from': {'ar': 'الاستلام من', 'en': 'Pick up from'},
+    'route_deliver_to': {'ar': 'التوصيل إلى', 'en': 'Deliver to'},
+    'route_call_store': {'ar': 'اتصل', 'en': 'Call'},
+    'order_items': {'ar': 'الطلبية', 'en': 'The order'},
+    'goods_price_amount': {'ar': 'ثمن البضاعة %s ₪', 'en': 'Goods: %s ₪'},
+    'goods_price_driver_hint': {
+      'ar': 'تدفعه للمتجر، وتأخذه من الزبون مع أجرتك',
+      'en':
+          'You pay it to the store and take it from the customer with your fee',
+    },
+    'goods_price_customer_hint': {
+      'ar': 'تدفعه للسائق مع أجرة التوصيل',
+      'en': 'You pay it to the driver with the delivery price',
+    },
+    'directions_choose_app_store': {
+      'ar': 'افتح الطريق إلى المتجر في:',
+      'en': 'Open the way to the store in:',
+    },
     'directions_choose_app': {
       'ar': 'افتح الطريق إلى مكان التسليم في:',
       'en': 'Open the way to the delivery place in:',

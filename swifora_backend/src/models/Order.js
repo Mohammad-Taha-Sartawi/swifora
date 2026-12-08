@@ -28,6 +28,14 @@ const orderSchema = new mongoose.Schema({
   price: { type: Number, default: 0 },
   providerEarning: { type: Number, default: 0 },
   platformCommission: { type: Number, default: 0 },
+  // A new price the driver asks for after the customer accepted the offer
+  // (until "بدء التوصيل"), waiting for the customer's yes for 30 minutes
+  // (services/orderPriceChange.js); then the price it replaced and why.
+  pendingPrice: { type: Number, default: null },
+  pendingPriceNote: { type: String, default: '', maxlength: 200 },
+  pendingPriceAt: { type: Date, default: null },
+  previousPrice: { type: Number, default: null },
+  priceNote: { type: String, default: '', maxlength: 200 },
   commissionWaivedAt: { type: Date, default: null },
   estimatedTime: { type: Number, default: 0 },
   acceptedAt: { type: Date, default: null },
@@ -88,6 +96,9 @@ const orderSchema = new mongoose.Schema({
   storeOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreOrder', default: null },
   storeName: { type: String, default: '' },
   goodsPrice: { type: Number, default: null },
+  // What the customer asked the store for, on its own (the driver's card
+  // shows it apart from the store and the price; the description keeps all).
+  storeItems: { type: String, default: '', maxlength: 2000 },
   // Sent by the app with each new order and kept until it is created: the
   // same order sent again (a retry after a lost answer) is not a second one.
   clientRequestId: { type: String, default: null, select: false },

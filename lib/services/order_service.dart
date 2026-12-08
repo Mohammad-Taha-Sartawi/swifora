@@ -73,6 +73,29 @@ class OrderService {
     }
   }
 
+  /// The customer answers the driver's new price: [accept] takes it,
+  /// otherwise the accepted price stays. Returns the order as it is now.
+  Future<Map<String, dynamic>> answerPriceChange(
+    String token,
+    String orderId, {
+    required bool accept,
+  }) async {
+    try {
+      final response = await _dio.put(
+        '/orders/$orderId/price-change/${accept ? 'accept' : 'refuse'}',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      return Map<String, dynamic>.from(response.data);
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(
+        data is Map
+            ? (data['error'] ?? 'Failed to update')
+            : 'Failed to update',
+      );
+    }
+  }
+
   Future<Map<String, dynamic>> confirmDelivery(
     String token,
     String orderId,

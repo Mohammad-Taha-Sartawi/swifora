@@ -3,27 +3,21 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('new order cards use a clear hierarchy and labeled details', () {
+  // The order card (the owner, 2026-12-08): what it is, the way from
+  // pick-up to delivery, what was asked for, the goods price, the
+  // customer, then the two actions. The parts are shared by every order
+  // card (lib/widgets/order_card_parts.dart).
+  test('new order cards read from pick-up to delivery', () {
     final source = File(
       'lib/screens/pending_orders_screen.dart',
     ).readAsStringSync();
 
-    expect(source, contains("'description'"));
-
-    expect(source, contains("'customer'"));
-
-    expect(source, contains("'phone_number'"));
-
-    expect(source, contains("'area_region'"));
-
-    expect(source, contains('_buildInfoRow'));
-
-    expect(source, isNot(contains('_buildCustomerRow')));
-
-    expect(source, contains('fontSize: 18'));
-
-    expect(source, contains('fontSize: 16'));
-
+    expect(source, contains('OrderCardHeader('));
+    expect(source, contains('OrderRoute('));
+    expect(source, contains('OrderItemsBox('));
+    expect(source, contains('GoodsPriceStrip('));
+    expect(source, contains('OrderPersonRow.customerOf('));
+    expect(source, isNot(contains('_buildInfoRow')));
     expect(source, contains('height: 50'));
   });
 }

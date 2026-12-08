@@ -6,14 +6,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/app/app_bloc.dart';
 import '../bloc/notification/notification_bloc.dart';
 import '../bloc/notification/notification_event.dart';
-import '../services/location_catalog.dart';
 import '../services/localization_service.dart';
 import '../services/provider_service.dart';
 import '../services/responsive.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
-import '../widgets/store_contact_card.dart';
+import '../services/error_text.dart';
+import '../widgets/order_card_parts.dart';
+import '../widgets/price_change.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_notification_bell.dart';
@@ -22,8 +23,6 @@ import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/rating_summary_bar.dart';
 import 'rejected_orders_screen.dart';
 import '../services/list_screen_navigation.dart';
-import '../widgets/ui/copyable_id.dart';
-import '../widgets/ui/verified_badge.dart';
 
 class OfferedOrdersScreen extends StatefulWidget {
   final List<Map<String, dynamic>> orders;
@@ -50,6 +49,9 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
   final PollGate _poll = PollGate();
   bool _refreshing = false;
   final Set<String> _withdrawing = {};
+
+  /// Offers whose new price is being sent.
+  final Set<String> _changingPrice = {};
 
   @override
   void initState() {
@@ -246,40 +248,18 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
     );
   }
 
+  /// An offer waiting for the customer, read as a new order is (the owner,
+  /// 2026-12-08): the way, what was asked for, the goods price, the
+  /// customer, then the offer and its actions.
   Widget _buildOrderCard(
     BuildContext context,
     Map<String, dynamic> o,
     ColorScheme scheme,
   ) {
-    final typeLabels = {
-      'product': AppLocalization.get(context, 'product'),
-      'people': AppLocalization.get(context, 'people'),
-      'goods': AppLocalization.get(context, 'goods'),
-    };
-    final typeLabel = typeLabels[o['type']] ?? o['type'] ?? '';
-    final typeIcon = switch (o['type']) {
-      'product' => Icons.inventory_2_outlined,
-      'people' => Icons.groups_outlined,
-      'goods' => Icons.local_shipping_outlined,
-      _ => Icons.local_shipping_outlined,
-    };
-    final customer = o['customerId'];
-    final customerName = customer is Map
-        ? (customer['fullName'] ?? '').toString()
-        : '';
-    final customerPublicId = customer is Map
-        ? (customer['publicId'] ?? '').toString()
-        : '';
-    final customerVerified =
-        customer is Map && customer['accountVerified'] == true;
     final phone = (o['phone'] ?? '').toString();
-    final area = LocationCatalog.localize(
-      context,
-      (o['area'] ?? '').toString(),
-    );
-    final description = (o['description'] ?? '').toString();
     final offeredPrice = (o['offeredPrice'] as num?)?.toDouble() ?? 0;
     final offeredTime = (o['offeredTime'] as num?)?.toInt() ?? 0;
+    final goodsPrice = OrderCardParts.goodsPriceOf(o);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
@@ -290,167 +270,110 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
         side: BorderSide(color: scheme.outlineVariant),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    typeIcon,
-                    color: scheme.onPrimaryContainer,
-                    size: 24,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    typeLabel,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                ),
-                AppStatusChip(
-                  label: AppLocalization.get(context, 'awaiting_response'),
-                  tone: AppTone.info,
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            // Who the order is for comes first, then what, where, and how
-            // to reach them.
-            _buildInfoRow(
-              context,
-              icon: Icons.person_outline,
-              label: AppLocalization.get(context, 'customer'),
-              value: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      customerName.isNotEmpty
-                          ? customerName
-                          : AppLocalization.get(context, 'unknown'),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  if (customerVerified) ...[
-                    const SizedBox(width: 4),
-                    const VerifiedBadge(),
-                  ],
-                  if (customerPublicId.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    CopyableId(
-                      id: customerPublicId,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.secondaryContainer,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          'ID $customerPublicId',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: scheme.onSecondaryContainer,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+            OrderCardHeader(
+              order: o,
+              trailing: AppStatusChip(
+                label: AppLocalization.get(context, 'awaiting_response'),
+                tone: AppTone.info,
               ),
             ),
+            const SizedBox(height: 14),
+            OrderRoute(order: o, storeActions: true),
+            const SizedBox(height: 12),
+            OrderItemsBox(order: o),
+            if (goodsPrice != null) ...[
+              const SizedBox(height: 12),
+              GoodsPriceStrip(order: o, forDriver: true),
+            ],
+            const SizedBox(height: 12),
+            Divider(height: 1, color: scheme.outlineVariant),
+            const SizedBox(height: 12),
             // How other drivers rated this customer.
-            Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: 12),
-              child: RatingSummaryBar.fromSummary(
+            OrderPersonRow.customerOf(
+              context,
+              o,
+              below: RatingSummaryBar.fromSummary(
                 o['customerRatingSummary'],
                 positiveLabelKey: 'positive_ratings_by_drivers',
                 noRatingsKey: 'customer_no_ratings',
               ),
-            ),
-            if (description.isNotEmpty) ...[
-              Text(
-                AppLocalization.get(context, 'description'),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  description,
-                  style: TextStyle(
-                    fontSize: 16,
-                    height: 1.5,
-                    color: scheme.onSurface,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-            ],
-            if (StoreContactCard.forDriver(context, o) case final store?) ...[
-              store,
-              const SizedBox(height: 14),
-            ],
-            if (area.isNotEmpty)
-              _buildInfoRow(
-                context,
-                icon: Icons.location_on_outlined,
-                label: AppLocalization.get(context, 'area_region'),
-                value: Text(
-                  area,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            _buildInfoRow(
-              context,
-              icon: Icons.phone_outlined,
-              label: AppLocalization.get(context, 'phone_number'),
-              value: Text(
+              contact: Text(
                 phone.isNotEmpty
                     ? phone
                     : AppLocalization.get(context, 'hidden_phone'),
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                ),
+                textDirection: TextDirection.ltr,
+                style: TextStyle(color: scheme.onSurfaceVariant),
               ),
             ),
+            const SizedBox(height: 4),
             _buildOfferHighlight(context, scheme, offeredPrice, offeredTime),
+            _buildChangePriceButton(context, o),
             _buildWithdrawButton(context, scheme, (o['_id'] ?? '').toString()),
           ],
         ),
       ),
     );
+  }
+
+  /// "تعديل السعر" on an offer still waiting for the customer: the new
+  /// price replaces it and the customer's offers show it at once.
+  Widget _buildChangePriceButton(BuildContext context, Map<String, dynamic> o) {
+    final offerId = o['offerId']?.toString() ?? '';
+    if (offerId.isEmpty) return const SizedBox.shrink();
+    final busy = _changingPrice.contains(offerId);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SizedBox(
+        width: double.infinity,
+        height: AppSizes.buttonHeight,
+        child: OutlinedButton.icon(
+          key: Key('changeOfferPrice:${o['_id']}'),
+          onPressed: busy ? null : () => _changeOfferPrice(o),
+          icon: busy
+              ? const SizedBox.shrink()
+              : const Icon(Icons.edit_outlined),
+          label: busy
+              ? const AppButtonLoadingIndicator()
+              : Text(AppLocalization.get(context, 'store_price_change_button')),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _changeOfferPrice(Map<String, dynamic> o) async {
+    final offerId = o['offerId']?.toString() ?? '';
+    final change = await showPriceChangeDialog(
+      context,
+      current: (o['offeredPrice'] as num?)?.toDouble(),
+      min: 9,
+      max: 100000,
+      invalidKey: 'driver_price_change_invalid',
+      infoKey: 'driver_offer_price_info',
+      sendKey: 'store_price_change_send',
+    );
+    if (change == null || !mounted) return;
+    setState(() => _changingPrice.add(offerId));
+    try {
+      await _providerService.changeOfferPrice(
+        widget.token,
+        offerId,
+        change.price,
+      );
+      if (!mounted) return;
+      AppFeedback.success(
+        context,
+        AppLocalization.get(context, 'driver_offer_price_changed'),
+      );
+    } catch (e) {
+      if (mounted) AppFeedback.error(context, ErrorText.of(e));
+    } finally {
+      if (mounted) setState(() => _changingPrice.remove(offerId));
+    }
+    unawaited(_refresh());
   }
 
   Widget _buildWithdrawButton(
@@ -514,46 +437,6 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
       if (mounted) setState(() => _withdrawing.remove(orderId));
     }
     widget.onRefresh?.call();
-  }
-
-  Widget _buildInfoRow(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    required Widget value,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 20, color: scheme.primary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                DefaultTextStyle.merge(
-                  style: TextStyle(color: scheme.onSurface),
-                  child: value,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   Widget _buildOfferHighlight(

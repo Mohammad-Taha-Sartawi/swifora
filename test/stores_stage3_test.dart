@@ -569,5 +569,45 @@ void main() {
         expect(find.byKey(const Key('storeOrder-a')), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'what happens to an order opens it by itself on its tab; open, the tab moves',
+      (tester) async {
+        final service = _FakeOrders([
+          _order('a', StoreOrderStatus.preparing, price: 20),
+          _order('b', StoreOrderStatus.pending),
+        ]);
+        await tester.pumpWidget(
+          _app(
+            StoreHomeScreen(
+              live: false,
+              orderService: service,
+              user: UserModel.fromJson({'id': 'u1', 'role': 'store'}),
+              token: 't',
+              service: _FakeStoreService(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // The customer agreed: the orders open on "قيد التحضير".
+        SocketService.instance.debugReceiveNotificationNew({
+          'type': 'store_order_agreed',
+          'orderId': 'a',
+        });
+        await tester.pumpAndSettle();
+        expect(find.byType(StoreOrdersScreen), findsOneWidget);
+        expect(find.byKey(const Key('storeOrderReady-a')), findsOneWidget);
+
+        // A new order while they are open: no second screen, its tab shows.
+        SocketService.instance.debugReceiveNotificationNew({
+          'type': 'store_new_order',
+          'orderId': 'b',
+        });
+        await tester.pumpAndSettle();
+        expect(find.byType(StoreOrdersScreen), findsOneWidget);
+        expect(find.byKey(const Key('storeOrderPrice-b')), findsOneWidget);
+      },
+    );
   });
 }

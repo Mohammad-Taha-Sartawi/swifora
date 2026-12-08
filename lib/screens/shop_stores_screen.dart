@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../services/list_screen_navigation.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
 import '../services/store_service.dart';
@@ -40,7 +41,11 @@ class ShopStoresScreen extends StatefulWidget {
   State<ShopStoresScreen> createState() => _ShopStoresScreenState();
 }
 
-class _ShopStoresScreenState extends State<ShopStoresScreen> {
+class _ShopStoresScreenState extends State<ShopStoresScreen>
+    with ListScreenNavigation {
+  @override
+  String get listScreenTag => 'shop:stores';
+
   late final StoreService _service = widget.service ?? StoreService();
   late String _governorate = widget.governorate.trim();
   final _search = TextEditingController();
@@ -163,6 +168,7 @@ class _ShopStoresScreenState extends State<ShopStoresScreen> {
 
   @override
   Widget build(BuildContext context) {
+    trackListItems(null);
     return Scaffold(
       appBar: AppBar(title: Text(widget.section.name)),
       body: SafeArea(

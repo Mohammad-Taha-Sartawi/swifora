@@ -348,24 +348,18 @@ void main() {
       expect(find.text('السعر الحالي: 40 ₪'), findsOneWidget);
 
       // The same price is not a change.
-      await tester.enterText(
-        find.byKey(const Key('storePriceChangeField')),
-        '40',
-      );
-      await tester.tap(find.byKey(const Key('storePriceChangeSend')));
+      await tester.enterText(find.byKey(const Key('priceChangeField')), '40');
+      await tester.tap(find.byKey(const Key('priceChangeSend')));
       await tester.pumpAndSettle();
       expect(find.text('هذا هو السعر الحالي. اكتب السعر الجديد.'), findsOne);
       expect(orders.calls, isEmpty);
 
+      await tester.enterText(find.byKey(const Key('priceChangeField')), '٤٥');
       await tester.enterText(
-        find.byKey(const Key('storePriceChangeField')),
-        '٤٥',
-      );
-      await tester.enterText(
-        find.byKey(const Key('storePriceChangeNote')),
+        find.byKey(const Key('priceChangeNote')),
         'زدت بيبسي',
       );
-      await tester.tap(find.byKey(const Key('storePriceChangeSend')));
+      await tester.tap(find.byKey(const Key('priceChangeSend')));
       await tester.pumpAndSettle();
 
       expect(orders.calls, ['change a 45.0 زدت بيبسي']);
@@ -400,11 +394,8 @@ void main() {
       await tester.tap(find.byKey(const Key('storeOrderChangePrice-a')));
       await tester.pumpAndSettle();
       expect(find.text('أرسل للزبون'), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const Key('storePriceChangeField')),
-        '48',
-      );
-      await tester.tap(find.byKey(const Key('storePriceChangeSend')));
+      await tester.enterText(find.byKey(const Key('priceChangeField')), '48');
+      await tester.tap(find.byKey(const Key('priceChangeSend')));
       await tester.pumpAndSettle();
 
       expect(orders.calls, ['change a 48.0 ']);
@@ -437,11 +428,8 @@ void main() {
 
       await tester.tap(find.byKey(const Key('orderChatChangePrice')));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('storePriceChangeField')),
-        '52',
-      );
-      await tester.tap(find.byKey(const Key('storePriceChangeSend')));
+      await tester.enterText(find.byKey(const Key('priceChangeField')), '52');
+      await tester.tap(find.byKey(const Key('priceChangeSend')));
       await tester.pumpAndSettle();
       expect(orders.calls, ['change a 52.0 ']);
     });

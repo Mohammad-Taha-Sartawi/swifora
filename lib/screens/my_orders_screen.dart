@@ -4,6 +4,7 @@ import 'dart:async';
 import '../services/poll_gate.dart';
 import '../bloc/offer/offer_bloc.dart';
 import 'order_offers_screen.dart';
+import 'order_price_change_screen.dart';
 import 'order_report_screen.dart';
 import 'order_tracking_screen.dart';
 import '../services/order_service.dart';
@@ -14,6 +15,7 @@ import '../services/error_text.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/delivery_code_card.dart';
+import '../widgets/order_card_parts.dart';
 import '../widgets/ui/app_busy_actions.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/cancel_order_reason_dialog.dart';
@@ -476,6 +478,19 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
     }
   }
 
+  /// The driver's new price, to accept or refuse.
+  Future<void> _openPriceChange(String orderId) async {
+    if (orderId.isEmpty) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            OrderPriceChangeScreen(token: widget.token, orderId: orderId),
+      ),
+    );
+    if (mounted) await _loadOrders();
+  }
+
   Future<void> _revokeAcceptance(String orderId) async {
     final confirmed = await showAppConfirmDialog(
       context,
@@ -616,11 +631,6 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                         itemCount: _orders!.length,
                         itemBuilder: (_, i) {
                           final o = _orders![i];
-                          final typeLabels = {
-                            'product': AppLocalization.get(context, 'product'),
-                            'people': AppLocalization.get(context, 'people'),
-                            'goods': AppLocalization.get(context, 'goods'),
-                          };
                           final status = o['status']?.toString() ?? '';
                           final offerSuspendedUntil = DateTime.tryParse(
                             o['offerSuspendedUntil']?.toString() ?? '',
@@ -706,26 +716,13 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                             ),
                             child: Column(
                               children: [
-                                ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 8,
-                                  ),
-                                  title: Text(
-                                    typeLabels[o['type']] ?? o['type'] ?? '',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    o['description'] ?? '',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  trailing: AppStatusChip(
-                                    label: statusLabel,
-                                    tone: statusTone,
-                                  ),
+                                // The order as every card reads it (the
+                                // owner, 2026-12-08): what it is, what was
+                                // asked for, from where to where, and the
+                                // goods price to pay with the delivery.
+                                InkWell(
+                                  key: Key('myOrder:${o['_id']}'),
+                                  borderRadius: BorderRadius.circular(12),
                                   onTap: () {
                                     if (widget.readOnlyReport) {
                                       Navigator.push(
@@ -753,6 +750,39 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                       ),
                                     ).then((_) => _loadOrders());
                                   },
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      14,
+                                      16,
+                                      10,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        OrderCardHeader(
+                                          order: o,
+                                          trailing: AppStatusChip(
+                                            label: statusLabel,
+                                            tone: statusTone,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        OrderItemsBox(order: o, maxLines: 2),
+                                        const SizedBox(height: 10),
+                                        OrderRoute(order: o),
+                                        if (OrderCardParts.goodsPriceOf(o) !=
+                                            null) ...[
+                                          const SizedBox(height: 10),
+                                          GoodsPriceStrip(
+                                            order: o,
+                                            forDriver: false,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
                                 ),
                                 if (o['deliveryReturnQuestion'] is Map &&
                                     !widget.readOnlyReport)
@@ -1069,6 +1099,46 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                           ),
                                         ),
                                       ],
+                                    ),
+                                  ),
+                                // The driver asks for a new price: answer it.
+                                if (showWaitingStart && o['priceChange'] is Map)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
+                                      12,
+                                    ),
+                                    child: SizedBox(
+                                      width: double.infinity,
+                                      child: ElevatedButton.icon(
+                                        key: Key(
+                                          'orderPriceChangeOpen:${o['_id']}',
+                                        ),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: appToneStyle(
+                                            context,
+                                            AppTone.warning,
+                                          ).solid,
+                                          foregroundColor: appToneStyle(
+                                            context,
+                                            AppTone.warning,
+                                          ).onSolid,
+                                        ),
+                                        onPressed: () => _openPriceChange(
+                                          o['_id']?.toString() ?? '',
+                                        ),
+                                        icon: const Icon(
+                                          Icons.price_change_outlined,
+                                        ),
+                                        label: Text(
+                                          AppLocalization.get(
+                                            context,
+                                            'order_price_change_open',
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 if (status == 'fulfilling' &&

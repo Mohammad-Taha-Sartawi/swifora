@@ -5,6 +5,7 @@ import '../services/location_catalog.dart';
 import '../services/theme_service.dart';
 import 'store_identity.dart';
 import 'ui/app_phone_link.dart';
+import 'ui/directions_button.dart';
 
 /// Who to call on a store order (docs/stores/requirements.md, "Phones on a
 /// store order"): the store, for its driver (pick the goods up there), and
@@ -22,6 +23,9 @@ class StoreContactCard extends StatelessWidget {
   final String publicId;
   final bool verified;
 
+  /// The store's "lat,lng" (the driver's card): "الطريق للمتجر".
+  final String? destination;
+
   const StoreContactCard({
     super.key,
     required this.icon,
@@ -32,6 +36,7 @@ class StoreContactCard extends StatelessWidget {
     this.subtitle = '',
     this.publicId = '',
     this.verified = false,
+    this.destination,
   });
 
   /// The store of a delivery order as the server sends it to drivers
@@ -62,6 +67,7 @@ class StoreContactCard extends StatelessWidget {
       callLabel: AppLocalization.get(context, 'store_contact_call_store'),
       publicId: publicId,
       verified: verified,
+      destination: DirectionsButton.coordinatesOf(store['location']),
     );
   }
 
@@ -132,6 +138,8 @@ class StoreContactCard extends StatelessWidget {
               ],
             ),
           ],
+          if (destination case final place?)
+            DirectionsButton.toStore(destination: place),
         ],
       ),
     );

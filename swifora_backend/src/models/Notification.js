@@ -15,7 +15,10 @@ const notificationSchema = new mongoose.Schema({
     'store_order_delivered', 'store_delivery_cancelled', 'store_goods_returning',
     'store_order_no_driver', 'store_order_waiting_driver',
     // The store's account with the platform (services/storeBilling.js).
-    'store_billing_due', 'store_billing_frozen', 'store_billing_confirmed'], required: true },
+    'store_billing_due', 'store_billing_frozen', 'store_billing_confirmed',
+    // A driver changed the price: their live offer, or after the customer
+    // accepted it (waiting for the customer's answer), and the answer.
+    'offer_price_changed', 'order_price_change', 'order_price_accepted', 'order_price_refused'], required: true },
   title: { type: String, required: true },
   body: { type: String, required: true },
   read: { type: Boolean, default: false },

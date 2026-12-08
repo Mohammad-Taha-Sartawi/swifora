@@ -96,13 +96,11 @@ async function deliveryOrderFields(storeOrder, store, customer) {
     await arabicAreaName(store.governorate),
     await arabicAreaName(store.area),
   ].filter(Boolean).filter((part, index, all) => all.indexOf(part) === index).join(' - ');
-  const mapLink = `https://www.google.com/maps/search/?api=1&query=${store.location.lat},${store.location.lng}`;
   const price = priceText(storeOrder.goodsPrice);
   const description = [
     `طلبية من متجر «${store.name}»${storePlace ? ` (${storePlace})` : ''}:`,
     storeOrder.description,
     `ثمن البضاعة ${price} ₪: يدفعه السائق للمتجر عند الاستلام، ويأخذه من الزبون مع أجرة التوصيل.`,
-    `موقع المتجر: ${mapLink}`,
   ].join('\n');
 
   return {
@@ -119,6 +117,7 @@ async function deliveryOrderFields(storeOrder, store, customer) {
     storeOrderId: storeOrder._id,
     storeName: store.name,
     goodsPrice: storeOrder.goodsPrice,
+    storeItems: String(storeOrder.description || '').slice(0, 2000),
   };
 }
 

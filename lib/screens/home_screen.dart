@@ -268,6 +268,9 @@ class _HomeScreenState extends State<HomeScreen>
       SocketService.instance.onAccountChanged.listen((_) {
         if (mounted) unawaited(_refreshCurrentUser());
       }),
+      // A store priced the order, changed its price, refused it, or it is
+      // ready: its screen opens by itself, as a new offer does.
+      SocketService.instance.onNotificationNew.listen(_openForNotification),
     ]);
 
     _broadcastSub = SocketService.instance.onBroadcast.listen((_) {
@@ -334,6 +337,55 @@ class _HomeScreenState extends State<HomeScreen>
         _loadOrderCounts();
       }
     }
+  }
+
+  /// The screens a live notification is opening now (not twice at once).
+  final Set<String> _openingLiveTags = {};
+
+  /// A live notification about a store order: its screen opens on the home
+  /// screen or over a list; over a form or a chat it is a short message
+  /// with "عرض", so typing is never interrupted. Already on that screen,
+  /// the screen reloads itself.
+  void _openForNotification(Map<String, dynamic> notice) {
+    if (!mounted) return;
+    final type = notice['type']?.toString() ?? '';
+    final orderId = notice['orderId']?.toString() ?? '';
+    if (orderId.isEmpty ||
+        !NotificationRouter.customerLiveTypes.contains(type)) {
+      return;
+    }
+    final tag = NotificationRouter.liveTagFor(type, orderId);
+    if (VisibleListScreen.tag == tag || _openingLiveTags.contains(tag)) return;
+    Future<void> open() async {
+      final page = NotificationRouter.pageFor(
+        type: type,
+        orderId: orderId,
+        token: widget.token,
+      );
+      if (page == null || !mounted) return;
+      _openingLiveTags.add(tag);
+      try {
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+      } finally {
+        _openingLiveTags.remove(tag);
+      }
+    }
+
+    if (_canOpenForLiveEvent({tag})) {
+      unawaited(open());
+      return;
+    }
+    final text = [
+      notice['title']?.toString() ?? '',
+      notice['body']?.toString() ?? '',
+    ].where((part) => part.trim().isNotEmpty).join(' — ');
+    if (text.isEmpty) return;
+    AppFeedback.info(
+      context,
+      text,
+      actionLabel: AppLocalization.get(context, 'live_open_action'),
+      onAction: () => unawaited(open()),
+    );
   }
 
   /// Delivery started, or the driver asks the customer to confirm delivery:
@@ -571,6 +623,11 @@ class _HomeScreenState extends State<HomeScreen>
     _pushOpenedSub = push.onOpened.listen(_openFromPush);
     _pushForegroundSub = push.onForeground.listen((message) {
       if (!mounted) return;
+      // The live event opens it (or says it) already.
+      if (SocketService.instance.isConnected &&
+          NotificationRouter.customerLiveTypes.contains(message.data['type'])) {
+        return;
+      }
       final text = [
         message.title,
         message.body,

@@ -19,10 +19,12 @@ import 'package:swifora/screens/shop_sections_screen.dart';
 import 'package:swifora/screens/shop_store_screen.dart';
 import 'package:swifora/screens/shop_stores_screen.dart';
 import 'package:swifora/screens/store_home_screen.dart';
+import 'package:swifora/screens/store_order_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/auth_service.dart';
 import 'package:swifora/services/location_catalog.dart';
 import 'package:swifora/services/session_storage.dart';
+import 'package:swifora/services/socket_service.dart';
 import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
@@ -243,6 +245,59 @@ void main() {
     ) async {
       await pumpHome(tester, _FakeStoreService(sectionList: const []));
       expect(find.byKey(const Key('shopEntryRow')), findsNothing);
+    });
+
+    // The owner, 2026-12-08: what happens to a store order opens its
+    // screen by itself, as a new offer opens the offers.
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    testWidgets('a store\'s new price opens the order by itself, once', (
+      tester,
+    ) async {
+      await pumpHome(tester, _FakeStoreService());
+      final event = {
+        'type': 'store_order_price_change',
+        'orderId': 'so1',
+        'title': 'مطعم الزيتون يطلب تعديل السعر',
+        'body': 'من 40 إلى 46 ₪',
+      };
+      SocketService.instance.debugReceiveNotificationNew(event);
+      await settle(tester);
+      expect(find.byType(StoreOrderScreen), findsOneWidget);
+
+      // Already on it: it reloads itself, nothing opens over it.
+      SocketService.instance.debugReceiveNotificationNew(event);
+      await settle(tester);
+      expect(find.byType(StoreOrderScreen), findsOneWidget);
+    });
+
+    testWidgets('it opens over the shop pages too; other notices do not', (
+      tester,
+    ) async {
+      await pumpHome(tester, _FakeStoreService());
+      SocketService.instance.debugReceiveNotificationNew({
+        'type': 'support_reply',
+        'orderId': 'x',
+      });
+      await settle(tester);
+      expect(find.byType(StoreOrderScreen), findsNothing);
+
+      final card = find.byKey(const Key('shopEntryRow'));
+      await tester.ensureVisible(card);
+      await tester.tap(card);
+      await settle(tester);
+      expect(find.byType(ShopSectionsScreen), findsOneWidget);
+
+      SocketService.instance.debugReceiveNotificationNew({
+        'type': 'store_order_priced',
+        'orderId': 'so2',
+      });
+      await settle(tester);
+      expect(find.byType(StoreOrderScreen), findsOneWidget);
     });
   });
 
@@ -511,13 +566,15 @@ void main() {
     testWidgets('it starts closed and the switch opens it', (tester) async {
       final service = _FakeStoreService(profile: profile);
       await tester.pumpWidget(
-        _app(StoreHomeScreen(
+        _app(
+          StoreHomeScreen(
             live: false,
             orderService: _NoStoreOrders(),
             user: user,
             token: 't',
             service: service,
-          )),
+          ),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('متجرك مغلق ويظهر للزبائن مغلقاً.'), findsOneWidget);
@@ -532,13 +589,15 @@ void main() {
     ) async {
       final service = _FakeStoreService(profile: profile, openFails: true);
       await tester.pumpWidget(
-        _app(StoreHomeScreen(
+        _app(
+          StoreHomeScreen(
             live: false,
             orderService: _NoStoreOrders(),
             user: user,
             token: 't',
             service: service,
-          )),
+          ),
+        ),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('storeOpenSwitch')));

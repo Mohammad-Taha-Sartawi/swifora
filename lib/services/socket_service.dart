@@ -37,6 +37,8 @@ class SocketService {
       StreamController<Map<String, dynamic>>.broadcast();
   final _storeOrderChatController =
       StreamController<Map<String, dynamic>>.broadcast();
+  final _notificationNewController =
+      StreamController<Map<String, dynamic>>.broadcast();
   final _supportReplyController =
       StreamController<Map<String, dynamic>>.broadcast();
   final _broadcastController =
@@ -152,6 +154,16 @@ class SocketService {
   @visibleForTesting
   void debugReceiveStoreOrderChatMessage(Map<String, dynamic> event) =>
       _storeOrderChatController.add(event);
+
+  /// A new notification for this account, as it is written: `{id, type,
+  /// orderId, title, body}`. The open app may open its screen.
+  Stream<Map<String, dynamic>> get onNotificationNew =>
+      _notificationNewController.stream;
+
+  /// Delivers a new notification as if the server had sent it (tests only).
+  @visibleForTesting
+  void debugReceiveNotificationNew(Map<String, dynamic> event) =>
+      _notificationNewController.add(event);
   Stream<Map<String, dynamic>> get onSupportReply =>
       _supportReplyController.stream;
   Stream<Map<String, dynamic>> get onBroadcast => _broadcastController.stream;
@@ -319,6 +331,12 @@ class SocketService {
     _socket!.on('store_order_chat_message', (data) {
       if (data is Map) {
         _storeOrderChatController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
+    _socket!.on('notification_new', (data) {
+      if (data is Map) {
+        _notificationNewController.add(Map<String, dynamic>.from(data));
       }
     });
 

@@ -15,11 +15,15 @@ const { recordActivity } = require('../services/accountActivity');
 const {
   orderCreateLimiter,
   orderCreateIpLimiter,
+  priceChangeLimiter,
 } = require('../security/actionRateLimit');
 const {
+  boundedFiniteNumber,
   boundedTrimmedString,
   optionalBoundedTrimmedString,
 } = require('../security/requestInput');
+const { MIN_OFFER_PRICE, MAX_OFFER_PRICE } = require('../services/offerPricing');
+const priceChange = require('../services/orderPriceChange');
 const {
   PRIMARY_GOVERNORATES,
   canonicalGovernorate,
@@ -254,6 +258,8 @@ router.get('/', auth, requireRole('customer'), async (req, res) => {
     // The customer's own delivery codes, while the driver is on the way.
     await deliveryCodes.attachDeliveryCodes(orders, req.userId);
 
+    // A driver's new price waiting for the customer's answer.
+    priceChange.attachPriceChanges(orders);
     res.json(orders);
   } catch (err) {
     sendInternalServerError(res, err);
@@ -385,6 +391,7 @@ router.get('/:id', auth, async (req, res) => {
       }
     }
 
+    order.priceChange = priceChange.pendingOrderPriceChange(order);
     res.json(order);
   } catch (err) {
     sendInternalServerError(res, err);
@@ -551,8 +558,88 @@ router.post('/:id/customer-rating', auth, requireRole('provider'), async (req, r
   }
 });
 
+// The driver changes the delivery price after the customer accepted it,
+// until "بدء التوصيل" (the owner, 2026-12-08): it waits for the customer's
+// yes. [note] says why ("الطريق أبعد", "زاد الحمل").
+router.put('/:id/price-change', auth, requireRole('provider'), priceChangeLimiter, async (req, res) => {
+  try {
+    const price = boundedFiniteNumber(req.body?.price, { min: MIN_OFFER_PRICE, max: MAX_OFFER_PRICE });
+    if (price === null) {
+      return res.status(400).json({
+        error: `أدخل سعراً صحيحاً بالأرقام بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} شيكل.`,
+        code: 'INVALID_OFFER_INPUT',
+      });
+    }
+    const note = optionalBoundedTrimmedString(req.body?.note, priceChange.MAX_PRICE_NOTE);
+    if (note === null) {
+      return res.status(400).json({
+        error: `السبب ${priceChange.MAX_PRICE_NOTE} حرفاً على الأكثر.`,
+        code: 'INVALID_PRICE_NOTE',
+      });
+    }
+    const result = await priceChange.requestOrderPriceChange({
+      io: req.app.get('io'),
+      providerId: req.userId,
+      orderId: req.params.id,
+      price: Math.round(price * 100) / 100,
+      note: note || '',
+    });
+    if (result?.samePrice) {
+      return res.status(400).json({ error: 'هذا هو السعر الحالي. اكتب السعر الجديد.', code: 'SAME_PRICE' });
+    }
+    if (result?.commissionSettled) {
+      return res.status(409).json({
+        error: 'دُفعت عمولة هذا الطلب، فلا يتغير سعره.',
+        code: 'ORDER_COMMISSION_SETTLED',
+      });
+    }
+    if (!result) {
+      return res.status(409).json({
+        error: 'لا يمكن تعديل السعر الآن: الطلب ليس بانتظار بدء التوصيل.',
+        code: 'ORDER_STATE_CHANGED',
+      });
+    }
+    return res.json(priceChange.attachPriceChanges([result])[0]);
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// The customer answers the driver's new price: accept takes it, refuse
+// keeps the accepted one.
+for (const [path, accept] of [['accept', true], ['refuse', false]]) {
+  router.put(`/:id/price-change/${path}`, auth, requireRole('customer'), async (req, res) => {
+    try {
+      const updated = await priceChange.answerOrderPriceChange({
+        io: req.app.get('io'),
+        customerId: req.userId,
+        orderId: req.params.id,
+        accept,
+      });
+      if (!updated) {
+        return res.status(409).json({
+          error: 'لم يعد هناك سعر جديد بانتظار ردك.',
+          code: 'ORDER_STATE_CHANGED',
+        });
+      }
+      return res.json(priceChange.attachPriceChanges([updated])[0]);
+    } catch (err) {
+      return sendInternalServerError(res, err);
+    }
+  });
+}
+
 router.put('/:id/fulfilling', auth, requireRole('provider'), async (req, res) => {
   try {
+    // A new price is waiting for the customer: the delivery starts after
+    // their answer (or its 30 minutes).
+    const waiting = await Order.findOne({ _id: req.params.id, providerId: req.userId }).lean();
+    if (priceChange.pendingOrderPriceChange(waiting)) {
+      return res.status(409).json({
+        error: 'الزبون لم يرد بعد على السعر الجديد. انتظر موافقته أو رفضه (30 دقيقة على الأكثر).',
+        code: 'PRICE_CHANGE_PENDING',
+      });
+    }
     // A store order starts only with the hand-over code the store gives
     // the driver at pick-up.
     await storeHandover.checkPickupCode({ orderId: req.params.id, providerId: req.userId, code: req.body?.code });

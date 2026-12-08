@@ -13,6 +13,7 @@ const {
   acceptanceRevokeIpLimiter,
   offerCreateLimiter,
   offerCreateIpLimiter,
+  priceChangeLimiter,
   orderCreateLimiter,
   orderCreateIpLimiter,
 } = require('../security/actionRateLimit');
@@ -42,6 +43,7 @@ const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const { notificationExpiry } = require('../services/notificationWindow');
 const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
 const { storeDeliveryEvent } = require('../services/storeHandover');
+const { changeOfferPrice } = require('../services/orderPriceChange');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id', 'orderId']);
 
@@ -165,6 +167,40 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
     console.error('Create offer error:', err.message);
     sendInternalServerError(res, err);
+  }
+});
+
+// The driver writes a new price on their offer still waiting for the
+// customer (the owner, 2026-12-08): it replaces the old one, the offer gets
+// its full time again and the customer's offers reload.
+router.put('/:id/price', auth, requireRole('provider'), priceChangeLimiter, async (req, res) => {
+  try {
+    const price = boundedFiniteNumber(req.body?.price, { min: MIN_OFFER_PRICE, max: MAX_OFFER_PRICE });
+    if (price === null) {
+      return res.status(400).json({
+        error: `أدخل سعراً صحيحاً بالأرقام بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} شيكل.`,
+        code: 'INVALID_OFFER_INPUT',
+        minPrice: MIN_OFFER_PRICE,
+      });
+    }
+    const result = await changeOfferPrice({
+      io: req.app.get('io'),
+      providerId: req.userId,
+      offerId: req.params.id,
+      price: Math.round(price * 100) / 100,
+    });
+    if (result?.samePrice) {
+      return res.status(400).json({ error: 'هذا هو سعر عرضك الحالي. اكتب السعر الجديد.', code: 'SAME_PRICE' });
+    }
+    if (!result) {
+      return res.status(409).json({
+        error: 'لم يعد العرض بانتظار الزبون (قُبل أو انتهى أو سُحب).',
+        code: 'OFFER_NOT_AVAILABLE',
+      });
+    }
+    return res.json(result);
+  } catch (err) {
+    return sendInternalServerError(res, err);
   }
 });
 

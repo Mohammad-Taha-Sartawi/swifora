@@ -4,18 +4,16 @@ import '../services/poll_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/app/app_bloc.dart';
-import '../services/location_catalog.dart';
 import '../services/localization_service.dart';
 import '../services/provider_service.dart';
 import '../services/responsive.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
+import '../widgets/order_card_parts.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/star_rating_dialog.dart';
 import '../services/list_screen_navigation.dart';
-import '../widgets/ui/copyable_id.dart';
-import '../widgets/ui/verified_badge.dart';
 import '../services/error_text.dart';
 
 class RejectedOrdersScreen extends StatefulWidget {
@@ -169,10 +167,6 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
       itemCount: _orders.length,
       itemBuilder: (context, index) {
         final order = _orders[index];
-        final customer = order['customerId'];
-        final name = customer is Map ? (customer['fullName'] ?? '') : '';
-        final pid = customer is Map ? (customer['publicId'] ?? '') : '';
-        final verified = customer is Map && customer['accountVerified'] == true;
         final notSelected = order['recordType'] == 'offer_not_selected';
         final delivered = order['recordType'] == 'delivered';
         final phone = order['phone']?.toString() ?? '';
@@ -189,103 +183,54 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Text(
-                      typeLabels[order['type']] ?? order['type'] ?? '',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const Spacer(),
-                    AppStatusChip(
-                      label: AppLocalization.get(
-                        context,
-                        delivered
-                            ? 'status_completed'
-                            : notSelected
-                            ? 'offer_not_selected_status'
-                            : 'rejected',
-                      ),
-                      tone: delivered
-                          ? AppTone.success
+                OrderCardHeader(
+                  order: order,
+                  trailing: AppStatusChip(
+                    label: AppLocalization.get(
+                      context,
+                      delivered
+                          ? 'status_completed'
                           : notSelected
-                          ? AppTone.warning
-                          : AppTone.danger,
-                      icon: delivered
-                          ? Icons.check_circle_outline
-                          : notSelected
-                          ? Icons.person_off_outlined
-                          : Icons.cancel_outlined,
+                          ? 'offer_not_selected_status'
+                          : 'rejected',
                     ),
-                  ],
+                    tone: delivered
+                        ? AppTone.success
+                        : notSelected
+                        ? AppTone.warning
+                        : AppTone.danger,
+                    icon: delivered
+                        ? Icons.check_circle_outline
+                        : notSelected
+                        ? Icons.person_off_outlined
+                        : Icons.cancel_outlined,
+                  ),
                 ),
-                if (name.toString().isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.person_outline,
-                        size: 13,
-                        color: scheme.primary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        name.toString(),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      if (verified) ...[
-                        const SizedBox(width: 4),
-                        const VerifiedBadge(size: 14),
-                      ],
-                      if (pid.toString().isNotEmpty) ...[
-                        const SizedBox(width: 6),
-                        CopyableId(
-                          id: pid.toString(),
-                          child: Text(
-                            'ID $pid',
+                const SizedBox(height: 10),
+                OrderItemsBox(order: order, maxLines: 3),
+                const SizedBox(height: 8),
+                OrderRoute(order: order),
+                if (OrderCardParts.goodsPriceOf(order) != null) ...[
+                  const SizedBox(height: 8),
+                  GoodsPriceStrip(order: order, forDriver: true),
+                ],
+                if (order['customerId'] is Map) ...[
+                  const SizedBox(height: 10),
+                  OrderPersonRow.customerOf(
+                    context,
+                    order,
+                    contact: phone.isEmpty
+                        ? null
+                        : Text(
+                            phone,
+                            textDirection: TextDirection.ltr,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 13,
                               color: scheme.onSurfaceVariant,
                             ),
                           ),
-                        ),
-                      ],
-                    ],
                   ),
                 ],
-                if (phone.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.phone,
-                        size: 13,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        phone,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 6),
-                Text(
-                  order['description'] ?? '',
-                  style: TextStyle(
-                    color: scheme.onSurfaceVariant,
-                    fontSize: 13,
-                  ),
-                ),
                 if (notSelected) ...[
                   const SizedBox(height: 6),
                   Row(
@@ -407,30 +352,6 @@ class _RejectedOrdersScreenState extends State<RejectedOrdersScreen>
                         ),
                       ),
                     ),
-                ],
-                if (order['area'] != null &&
-                    order['area'].toString().isNotEmpty) ...[
-                  const SizedBox(height: 3),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.location_on,
-                        size: 13,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        LocationCatalog.localize(
-                          context,
-                          order['area'].toString(),
-                        ),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
                 ],
               ],
             ),

@@ -238,6 +238,53 @@ class ProviderService {
     }
   }
 
+  /// The driver writes a new price on their offer still waiting for the
+  /// customer ([offerId]): it replaces the old one.
+  Future<void> changeOfferPrice(
+    String token,
+    String offerId,
+    double price,
+  ) async {
+    try {
+      await _dio.put(
+        '/offers/$offerId/price',
+        data: {'price': price},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(
+        data is Map
+            ? (data['error'] ?? 'Failed to update')
+            : 'Failed to update',
+      );
+    }
+  }
+
+  /// After the customer accepted, until "بدء التوصيل": a new price that
+  /// waits for the customer's yes, with what changed ([note]).
+  Future<void> requestPriceChange(
+    String token,
+    String orderId,
+    double price, {
+    String note = '',
+  }) async {
+    try {
+      await _dio.put(
+        '/orders/$orderId/price-change',
+        data: {'price': price, if (note.trim().isNotEmpty) 'note': note.trim()},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(
+        data is Map
+            ? (data['error'] ?? 'Failed to update')
+            : 'Failed to update',
+      );
+    }
+  }
+
   /// Starts the delivery. A store order needs the store's 4-digit
   /// hand-over [code], typed at pick-up.
   Future<void> markFulfilling(

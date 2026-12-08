@@ -32,6 +32,7 @@ const {
   confirmPaymentCode,
 } = require('../services/commissionBilling');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
+const { attachPriceChanges } = require('../services/orderPriceChange');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['orderId']);
 router.use(auth, requireRole('provider'));
@@ -393,11 +394,13 @@ router.get('/offered-orders', async (req, res) => {
     await attachStoreContacts(orders);
 
     const offerMap = {};
-    offers.forEach(o => { offerMap[o.orderId.toString()] = { price: o.price, estimatedTime: o.estimatedTime || 0 }; });
+    offers.forEach(o => { offerMap[o.orderId.toString()] = { id: o._id, price: o.price, estimatedTime: o.estimatedTime || 0 }; });
 
     const masked = orders.map(o => ({
       ...o,
       phone: o.phone ? o.phone.slice(0, -3) + '***' : '',
+      // The driver may change its price while it waits (PUT /api/offers/:id/price).
+      offerId: offerMap[o._id.toString()]?.id || null,
       offeredPrice: offerMap[o._id.toString()]?.price || 0,
       offeredTime: offerMap[o._id.toString()]?.estimatedTime || 0,
     }));
@@ -609,6 +612,7 @@ router.get('/orders', async (req, res) => {
       .populate('customerId', 'fullName publicId accountVerified')
       .lean();
     await attachStoreContacts(orders);
+    attachPriceChanges(orders);
     res.json(orders);
   } catch (err) {
     sendInternalServerError(res, err);

@@ -1,0 +1,570 @@
+import 'package:flutter/material.dart';
+
+import '../services/localization_service.dart';
+import '../services/location_catalog.dart';
+import '../services/store_order_service.dart' show storeOrderPrice;
+import '../services/theme_service.dart';
+import 'store_identity.dart';
+import 'ui/app_phone_link.dart';
+import 'ui/app_tone.dart';
+import 'ui/copyable_id.dart';
+import 'ui/directions_button.dart';
+import 'ui/verified_badge.dart';
+
+/// The pieces every order card is made of (the owner, 2026-12-08): what it
+/// is, the way from pick-up to delivery, what was asked for, the goods
+/// price to collect, and the person. Driver and customer cards share them
+/// so an order reads the same everywhere.
+abstract final class OrderCardParts {
+  /// An order a store handed to drivers ("جاهز للتسليم").
+  static bool isStoreOrder(Map<String, dynamic> order) =>
+      (order['storeOrderId'] ?? '').toString().isNotEmpty ||
+      order['store'] is Map;
+
+  static IconData iconOf(Map<String, dynamic> order) {
+    if (isStoreOrder(order)) return Icons.storefront_outlined;
+    return switch (order['type']) {
+      'product' => Icons.inventory_2_outlined,
+      'people' => Icons.groups_outlined,
+      _ => Icons.local_shipping_outlined,
+    };
+  }
+
+  static String titleOf(BuildContext context, Map<String, dynamic> order) {
+    if (isStoreOrder(order)) {
+      return AppLocalization.get(context, 'order_from_store');
+    }
+    final type = (order['type'] ?? '').toString();
+    return switch (type) {
+      'product' || 'people' || 'goods' => AppLocalization.get(context, type),
+      _ => type,
+    };
+  }
+
+  /// What was asked for: the customer's own words for a store order (the
+  /// description also names the store and its price), else the description.
+  static String itemsOf(Map<String, dynamic> order) {
+    final items = (order['storeItems'] ?? '').toString().trim();
+    if (items.isNotEmpty) return items;
+    final description = (order['description'] ?? '').toString().trim();
+    if (!isStoreOrder(order)) return description;
+    // A store order from before 2026-12-08 keeps it all in the text: the
+    // store's line, the goods price and its map link are shown apart.
+    final lines = description.split('\n');
+    final own = [
+      for (final (index, line) in lines.indexed)
+        if (!(index == 0 && line.startsWith('طلبية من متجر')) &&
+            !line.startsWith('ثمن البضاعة') &&
+            !line.startsWith('موقع المتجر:'))
+          line,
+    ].join('\n').trim();
+    return own.isNotEmpty ? own : description;
+  }
+
+  /// The goods price of a store order, or null.
+  static double? goodsPriceOf(Map<String, dynamic> order) {
+    if (!isStoreOrder(order)) return null;
+    final price = order['goodsPrice'];
+    return price is num && price > 0 ? price.toDouble() : null;
+  }
+}
+
+/// Icon, title ("طلبية من متجر" or the order's type), a quiet line under
+/// it and the status at the end.
+class OrderCardHeader extends StatelessWidget {
+  final Map<String, dynamic> order;
+  final String subtitle;
+  final Widget? trailing;
+
+  const OrderCardHeader({
+    super.key,
+    required this.order,
+    this.subtitle = '',
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: scheme.primaryContainer,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          child: Icon(
+            OrderCardParts.iconOf(order),
+            color: scheme.onPrimaryContainer,
+            size: 22,
+          ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                OrderCardParts.titleOf(context, order),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: scheme.onSurface,
+                ),
+              ),
+              if (subtitle.isNotEmpty)
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        ?trailing,
+      ],
+    );
+  }
+}
+
+/// The way of the order: "الاستلام من" the store (with "اتصل" and
+/// "الطريق للمتجر" for its driver), then "التوصيل إلى" the area and the
+/// place the customer wrote. An order not from a store shows the delivery
+/// stop alone.
+class OrderRoute extends StatelessWidget {
+  final Map<String, dynamic> order;
+
+  /// The store's call and way buttons (its driver only).
+  final bool storeActions;
+
+  /// Under the delivery stop (the driver's "الاتجاهات", the phone).
+  final List<Widget> deliveryExtras;
+
+  /// Whether the place the customer wrote is shown (the area always is).
+  final bool showPlace;
+
+  const OrderRoute({
+    super.key,
+    required this.order,
+    this.storeActions = false,
+    this.deliveryExtras = const [],
+    this.showPlace = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final id = (order['_id'] ?? '').toString();
+    final area = LocationCatalog.localize(
+      context,
+      (order['area'] ?? '').toString(),
+    );
+    final place = showPlace ? (order['location'] ?? '').toString().trim() : '';
+    final pickup = OrderCardParts.isStoreOrder(order) ? _pickup(context) : null;
+
+    final delivery = _Stop(
+      marker: _Marker.end,
+      last: true,
+      label: AppLocalization.get(context, 'route_deliver_to'),
+      children: [
+        if (area.isNotEmpty)
+          Text(
+            area,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+        if (place.isNotEmpty)
+          Text(
+            place,
+            key: Key('pendingLocation:$id'),
+            style: TextStyle(fontSize: 14, color: scheme.onSurface),
+          ),
+        ...deliveryExtras,
+      ],
+    );
+
+    return Container(
+      key: Key('orderRoute:$id'),
+      width: double.infinity,
+      padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(children: [?pickup, delivery]),
+    );
+  }
+
+  Widget? _pickup(BuildContext context) {
+    final store = order['store'];
+    final Map info = store is Map ? store : const {};
+    final name = (info['name'] ?? order['storeName'] ?? '').toString().trim();
+    final phone = (info['phone'] ?? '').toString();
+    final publicId = (info['publicId'] ?? '').toString();
+    final place = [
+      LocationCatalog.localize(context, (info['governorate'] ?? '').toString()),
+      LocationCatalog.localize(context, (info['area'] ?? '').toString()),
+    ].where((part) => part.trim().isNotEmpty).toSet().join(' - ');
+    final destination = DirectionsButton.coordinatesOf(info['location']);
+    final canCall = storeActions && AppPhoneLink.telUri(phone) != null;
+    return _Stop(
+      key: Key('storeContact:${order['_id'] ?? ''}'),
+      marker: _Marker.start,
+      label: AppLocalization.get(context, 'route_pickup_from'),
+      children: [
+        if (name.isNotEmpty)
+          StoreNameWithBadge(
+            name: name,
+            verified: info['verified'] == true,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+        if (place.isNotEmpty)
+          Text(place, style: Theme.of(context).textTheme.bodySmall),
+        if (storeActions && publicId.isNotEmpty)
+          StoreIdText(publicId: publicId),
+        if (canCall || (storeActions && destination != null))
+          Row(
+            children: [
+              if (canCall)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: OutlinedButton.icon(
+                      key: const Key('storeContactCall'),
+                      onPressed: () => AppPhoneLink.call(context, phone),
+                      icon: const Icon(Icons.call, size: 18),
+                      label: Text(
+                        AppLocalization.get(context, 'route_call_store'),
+                      ),
+                    ),
+                  ),
+                ),
+              if (canCall && storeActions && destination != null)
+                const SizedBox(width: AppSpacing.sm),
+              if (storeActions && destination != null)
+                Expanded(
+                  child: DirectionsButton.toStore(destination: destination),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+enum _Marker { start, end }
+
+/// One stop of the way: its dot (a line down to the next stop), its label
+/// and what is there.
+class _Stop extends StatelessWidget {
+  final _Marker marker;
+  final bool last;
+  final String label;
+  final List<Widget> children;
+
+  const _Stop({
+    super.key,
+    required this.marker,
+    required this.label,
+    required this.children,
+    this.last = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final success = appToneStyle(context, AppTone.success).solid;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 18,
+            child: Column(
+              children: [
+                const SizedBox(height: 5),
+                Container(
+                  width: 11,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    color: marker == _Marker.start ? scheme.primary : success,
+                    shape: marker == _Marker.start
+                        ? BoxShape.circle
+                        : BoxShape.rectangle,
+                    borderRadius: marker == _Marker.start
+                        ? null
+                        : BorderRadius.circular(2),
+                  ),
+                ),
+                if (!last)
+                  Expanded(
+                    child: Container(
+                      width: 2,
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      color: scheme.outlineVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: last ? 0 : AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  ...children,
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "الطلبية": what was asked for, on a quiet surface.
+class OrderItemsBox extends StatelessWidget {
+  final Map<String, dynamic> order;
+  final int? maxLines;
+
+  const OrderItemsBox({super.key, required this.order, this.maxLines});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = OrderCardParts.itemsOf(order);
+    if (text.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          AppLocalization.get(
+            context,
+            OrderCardParts.isStoreOrder(order) ? 'order_items' : 'description',
+          ),
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Container(
+          key: Key('orderItems:${order['_id'] ?? ''}'),
+          width: double.infinity,
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm + 2,
+          ),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          child: Text(
+            text,
+            maxLines: maxLines,
+            overflow: maxLines == null ? null : TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 16,
+              height: 1.5,
+              color: scheme.onSurface,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The goods price of a store order, plain to see: the driver pays it to
+/// the store and takes it from the customer; the customer pays it to the
+/// driver with the delivery price.
+class GoodsPriceStrip extends StatelessWidget {
+  final Map<String, dynamic> order;
+  final bool forDriver;
+
+  const GoodsPriceStrip({
+    super.key,
+    required this.order,
+    required this.forDriver,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final price = OrderCardParts.goodsPriceOf(order);
+    if (price == null) return const SizedBox.shrink();
+    final tone = appToneStyle(context, AppTone.warning);
+    return Container(
+      key: Key('goodsPrice:${order['_id'] ?? ''}'),
+      width: double.infinity,
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + 2,
+      ),
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: tone.border),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.payments_outlined, color: tone.foreground),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  AppLocalization.get(
+                    context,
+                    'goods_price_amount',
+                  ).replaceFirst('%s', storeOrderPrice(price)),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: tone.foreground,
+                  ),
+                ),
+                Text(
+                  AppLocalization.get(
+                    context,
+                    forDriver
+                        ? 'goods_price_driver_hint'
+                        : 'goods_price_customer_hint',
+                  ),
+                  style: TextStyle(fontSize: 13, color: tone.foreground),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A person on the order (the customer for drivers): initial, name with
+/// the blue badge and ID, their number under it, then their rating, and
+/// something short at the end (the price).
+class OrderPersonRow extends StatelessWidget {
+  final String name;
+  final bool verified;
+  final String publicId;
+  final Widget? contact;
+  final Widget? below;
+  final Widget? trailing;
+
+  const OrderPersonRow({
+    super.key,
+    required this.name,
+    this.verified = false,
+    this.publicId = '',
+    this.contact,
+    this.below,
+    this.trailing,
+  });
+
+  /// The customer of [order] as the server sends it to drivers.
+  factory OrderPersonRow.customerOf(
+    BuildContext context,
+    Map<String, dynamic> order, {
+    Key? key,
+    Widget? contact,
+    Widget? below,
+    Widget? trailing,
+  }) {
+    final customer = order['customerId'];
+    final name = customer is Map
+        ? (customer['fullName'] ?? '').toString().trim()
+        : '';
+    return OrderPersonRow(
+      key: key,
+      name: name.isNotEmpty ? name : AppLocalization.get(context, 'unknown'),
+      verified: customer is Map && customer['accountVerified'] == true,
+      publicId: customer is Map ? (customer['publicId'] ?? '').toString() : '',
+      contact: contact,
+      below: below,
+      trailing: trailing,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final initial = name.isEmpty ? '?' : name.characters.first.toUpperCase();
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CircleAvatar(
+          radius: 18,
+          backgroundColor: scheme.secondaryContainer,
+          child: Text(
+            initial,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: scheme.onSecondaryContainer,
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xxs,
+                children: [
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (verified) const VerifiedBadge(size: 16),
+                  if (publicId.isNotEmpty)
+                    CopyableId(
+                      id: publicId,
+                      child: Text(
+                        'ID $publicId',
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              ?contact,
+              if (below != null) ...[
+                const SizedBox(height: AppSpacing.xs),
+                below!,
+              ],
+            ],
+          ),
+        ),
+        if (trailing != null) ...[
+          const SizedBox(width: AppSpacing.sm),
+          trailing!,
+        ],
+      ],
+    );
+  }
+}
