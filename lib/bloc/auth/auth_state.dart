@@ -10,6 +10,11 @@ class AuthInitial extends AuthState {}
 
 class AuthLoading extends AuthState {}
 
+/// The saved session is being checked when the app starts. The login screen
+/// stays covered by the logo meanwhile, so a signed-in person never sees the
+/// sign-in form on the way to their home screen.
+class AuthRestoring extends AuthLoading {}
+
 class AuthSuccess extends AuthState {
   final UserModel user;
   final String token;
