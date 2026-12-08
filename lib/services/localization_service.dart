@@ -816,6 +816,22 @@ class AppLocalization {
     'store_phone': {'ar': 'هاتف المتجر', 'en': 'Store phone'},
     'store_place': {'ar': 'موقع المتجر', 'en': 'Store location'},
     'shop_title': {'ar': 'تسوّق', 'en': 'Shop'},
+    'shop_section_soon': {'ar': 'قريباً', 'en': 'Coming soon'},
+    'shop_section_count_one': {'ar': 'متجر واحد', 'en': '1 store'},
+    'shop_section_count_two': {'ar': 'متجران', 'en': '2 stores'},
+    'shop_section_count_few': {'ar': '{n} متاجر', 'en': '{n} stores'},
+    'shop_section_more_than_hundreds': {
+      'ar': 'أكثر من {n} متجر',
+      'en': 'More than {n} stores',
+    },
+    'shop_section_more_than_few': {
+      'ar': 'أكثر من {n} متاجر',
+      'en': 'More than {n} stores',
+    },
+    'shop_section_more_than_many': {
+      'ar': 'أكثر من {n} متجراً',
+      'en': 'More than {n} stores',
+    },
     'shop_entry_title': {'ar': 'تسوّق من المتاجر', 'en': 'Shop from stores'},
     'shop_no_sections': {
       'ar': 'لا توجد أقسام متاجر حالياً.',

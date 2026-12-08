@@ -593,6 +593,14 @@ test('a customer browses a section: their governorate first, a search looks ever
   const customer = await account('customer', { password: CUSTOMER_PASSWORD });
   const token = await signIn(customer, 'customer', CUSTOMER_PASSWORD);
 
+  // Each section says how many stores customers can find in it, in every
+  // governorate, open or closed; blocked and deleted owners' are not counted.
+  const counted = await request(app).get('/api/stores/sections').expect(200);
+  assert.deepEqual(
+    counted.body.sections.map((section) => [section.name, section.storesCount]),
+    [['مطاعم', 3], ['مخابز', 1]],
+  );
+
   const home = await browse(token, { sectionId: String(food._id), governorate: RAMALLAH }).expect(200);
   assert.equal(home.body.enabled, true);
   assert.equal(home.body.total, 2);

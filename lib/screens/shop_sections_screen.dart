@@ -6,7 +6,9 @@ import '../services/location_catalog.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
+import '../widgets/store_section_visual.dart';
 import '../widgets/ui/app_state_views.dart';
+import '../widgets/ui/app_tone.dart';
 import 'shop_stores_screen.dart';
 
 /// The customer's تسوّق: the store sections set in the dashboard
@@ -101,7 +103,7 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen> {
           maxCrossAxisExtent: 220,
           mainAxisSpacing: AppSpacing.md,
           crossAxisSpacing: AppSpacing.md,
-          childAspectRatio: 1.05,
+          childAspectRatio: 0.9,
         ),
         itemCount: sections.length,
         itemBuilder: (context, index) => _SectionTile(
@@ -123,14 +125,23 @@ class _SectionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final icon = Icon(
-      Icons.storefront_outlined,
-      size: 36,
-      color: scheme.primary,
+    final visual = StoreSectionVisual.forName(section.name);
+    final tone = appToneStyle(context, visual.tone);
+    final count = storeSectionCountText(context, section.storesCount);
+    final icon = Container(
+      key: Key('shopSectionIcon:${section.id}'),
+      width: 64,
+      height: 64,
+      decoration: BoxDecoration(
+        color: tone.background,
+        shape: BoxShape.circle,
+        border: Border.all(color: tone.border),
+      ),
+      child: Icon(visual.icon, size: 34, color: tone.foreground),
     );
     return Semantics(
       button: true,
-      label: section.name,
+      label: '${section.name}, $count',
       excludeSemantics: true,
       onTap: onTap,
       child: SwiforaCard(
@@ -161,6 +172,20 @@ class _SectionTile extends StatelessWidget {
               textAlign: TextAlign.center,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              count,
+              key: Key('shopSectionCount:${section.id}'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: section.storesCount > 0
+                    ? tone.foreground
+                    : scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],

@@ -26,12 +26,13 @@ import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/widgets/store_section_visual.dart';
 
 import 'ux03_screen_harness.dart';
 
-const _food = StoreSection(id: 'sec1', name: 'مطاعم');
-const _bakeries = StoreSection(id: 'sec2', name: 'مخابز');
-const _pharmacies = StoreSection(id: 'sec3', name: 'صيدليات');
+const _food = StoreSection(id: 'sec1', name: 'مطاعم', storesCount: 3);
+const _bakeries = StoreSection(id: 'sec2', name: 'مخابز', storesCount: 83);
+const _pharmacies = StoreSection(id: 'sec3', name: 'صيدليات', storesCount: 1);
 const _clothes = StoreSection(id: 'sec4', name: 'ملابس');
 
 const _zaytoon = ShopStore(
@@ -289,6 +290,75 @@ void main() {
       );
     },
   );
+
+  group('each section on the تسوّق page', () {
+    testWidgets('says how many stores it has', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          ShopSectionsScreen(
+            token: 't',
+            governorate: 'Ramallah',
+            service: _FakeStoreService(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Text count(String id) =>
+          tester.widget<Text>(find.byKey(Key('shopSectionCount:$id')));
+      expect(count('sec1').data, '3 متاجر');
+      expect(count('sec2').data, 'أكثر من 80 متجراً');
+      expect(count('sec3').data, 'متجر واحد');
+      expect(count('sec4').data, 'قريباً');
+      expect(find.bySemanticsLabel('مطاعم, 3 متاجر'), findsOneWidget);
+    });
+
+    testWidgets('"أكثر من" a round ten below the count, in good Arabic', (
+      tester,
+    ) async {
+      late BuildContext context;
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (c) {
+              context = c;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      String text(int n) => storeSectionCountText(context, n);
+      expect(text(0), 'قريباً');
+      expect(text(2), 'متجران');
+      expect(text(10), '10 متاجر');
+      expect(text(11), 'أكثر من 10 متاجر');
+      expect(text(20), 'أكثر من 10 متاجر');
+      expect(text(21), 'أكثر من 20 متجراً');
+      expect(text(83), 'أكثر من 80 متجراً');
+      expect(text(101), 'أكثر من 100 متجر');
+      expect(text(111), 'أكثر من 110 متاجر');
+      expect(text(1250), 'أكثر من 1240 متجراً');
+    });
+
+    test('has an icon of its own kind', () {
+      IconData icon(String name) => StoreSectionVisual.forName(name).icon;
+      expect(icon('صيدليات'), Icons.local_pharmacy);
+      expect(icon('الصيدلية'), Icons.local_pharmacy);
+      expect(icon('سوبرماركت'), Icons.local_grocery_store);
+      expect(icon('مطاعم'), Icons.restaurant);
+      expect(icon('خضروات و فواكه'), Icons.eco);
+      expect(icon('مخابز'), Icons.breakfast_dining);
+      expect(icon('معجنات'), Icons.bakery_dining);
+      expect(icon('محمص'), Icons.coffee);
+      expect(icon('ملابس'), Icons.checkroom);
+      expect(icon('أحذية'), Icons.roller_skating);
+      expect(icon('ألعاب'), Icons.toys);
+      expect(icon('اكسسوارات وهدايا'), Icons.card_giftcard);
+      expect(icon('قرطاسيات'), Icons.edit);
+      expect(icon('Pharmacy'), Icons.local_pharmacy);
+      expect(icon('قسم جديد'), Icons.storefront_outlined);
+    });
+  });
 
   testWidgets(
     'another governorate, then a search by name in every governorate',

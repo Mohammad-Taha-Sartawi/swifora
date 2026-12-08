@@ -46,8 +46,13 @@ const SEARCH_MAX = 60;
 
 const DISABLED = { error: 'خدمة المتاجر غير متاحة حالياً.', code: 'STORES_DISABLED' };
 
-function publicSection(section) {
-  return { id: String(section._id), name: section.name, imageUrl: section.imageUrl || '' };
+function publicSection(section, storesCount = 0) {
+  return {
+    id: String(section._id),
+    name: section.name,
+    imageUrl: section.imageUrl || '',
+    storesCount,
+  };
 }
 
 router.get('/status', async (req, res) => {
@@ -59,12 +64,17 @@ router.get('/status', async (req, res) => {
 });
 
 // The sections a store chooses from when it signs up (and, later, the
-// customer's تسوّق page).
+// customer's تسوّق page), each with how many stores customers can find in
+// it, in every governorate (the app shows "أكثر من 80 متجراً").
 router.get('/sections', async (req, res) => {
   try {
     if (!await storesEnabled()) return res.json({ enabled: false, sections: [] });
     const sections = await StoreSection.find({ active: true }).sort({ sortOrder: 1, createdAt: 1 }).lean();
-    return res.json({ enabled: true, sections: sections.map(publicSection) });
+    const counts = await storeCountsBySection(sections.map((section) => section._id));
+    return res.json({
+      enabled: true,
+      sections: sections.map((section) => publicSection(section, counts.get(String(section._id)) || 0)),
+    });
   } catch (err) {
     return sendInternalServerError(res, err);
   }
@@ -207,6 +217,21 @@ const ACTIVE_OWNER = [
   },
   { $match: { 'owner.0': { $exists: true } } },
 ];
+
+/**
+ * How many stores customers can find in each of [sectionIds] (the same
+ * stores as the section's list: active, not deleted owners; open or
+ * closed; every governorate). A Map of section id to count.
+ */
+async function storeCountsBySection(sectionIds) {
+  if (sectionIds.length === 0) return new Map();
+  const rows = await Store.aggregate([
+    { $match: { sectionId: { $in: sectionIds } } },
+    ...ACTIVE_OWNER,
+    { $group: { _id: '$sectionId', count: { $sum: 1 } } },
+  ]);
+  return new Map(rows.map((row) => [String(row._id), row.count]));
+}
 
 // The customer's تسوّق: the stores of one section. Without a search they
 // are the stores of [governorate] (the app starts with the customer's

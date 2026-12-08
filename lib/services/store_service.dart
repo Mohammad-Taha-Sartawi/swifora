@@ -16,16 +16,24 @@ class StoreSection {
   final String name;
   final String imageUrl;
 
+  /// How many stores customers can find in it, in every governorate.
+  final int storesCount;
+
   const StoreSection({
     required this.id,
     required this.name,
     this.imageUrl = '',
+    this.storesCount = 0,
   });
 
   factory StoreSection.fromJson(Map<String, dynamic> json) => StoreSection(
     id: json['id']?.toString() ?? '',
     name: json['name']?.toString() ?? '',
     imageUrl: json['imageUrl']?.toString() ?? '',
+    storesCount: switch (json['storesCount']) {
+      final num count when count > 0 => count.toInt(),
+      _ => 0,
+    },
   );
 }
 
