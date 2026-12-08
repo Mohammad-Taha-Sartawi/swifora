@@ -169,12 +169,35 @@ class StoreSectionVisual {
       .replaceAll('ة', 'ه')
       .replaceAll('ى', 'ي');
 
+  /// The kind a folded section name is, or null when none matches.
+  static List<String>? _kindWords(String folded) {
+    for (final (words, _) in _kinds) {
+      if (words.any(folded.contains)) return words;
+    }
+    return null;
+  }
+
   static StoreSectionVisual forName(String name) {
     final folded = fold(name);
     for (final (words, visual) in _kinds) {
       if (words.any(folded.contains)) return visual;
     }
     return fallback;
+  }
+
+  /// Whether a customer's search finds this section: its name has the
+  /// words, or they name what its kind sells ("دواء" finds صيدليات،
+  /// "كيك" حلويات). Nothing typed finds every section.
+  static bool matches(String sectionName, String search) {
+    final query = fold(search.trim());
+    if (query.isEmpty) return true;
+    final name = fold(sectionName);
+    if (name.contains(query)) return true;
+    // Two letters ("ال") would name half the kinds.
+    if (query.length < 3) return false;
+    final kind = _kindWords(name);
+    if (kind == null) return false;
+    return kind.any((word) => word.contains(query) || query.contains(word));
   }
 }
 

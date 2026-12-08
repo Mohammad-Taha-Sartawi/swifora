@@ -46,11 +46,19 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
   late final StoreService _service = widget.service ?? StoreService();
   List<StoreSection>? _sections;
   String? _error;
+  final _searchController = TextEditingController();
+  String _search = '';
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -100,25 +108,121 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
         title: AppLocalization.get(context, 'shop_no_sections'),
       );
     }
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: GridView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 220,
-          mainAxisSpacing: AppSpacing.md,
-          crossAxisSpacing: AppSpacing.md,
-          childAspectRatio: 0.9,
+    final shown = sections
+        .where((section) => StoreSectionVisual.matches(section.name, _search))
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _searchBox(context),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _load,
+            child: shown.isEmpty
+                ? _noMatch(context)
+                : GridView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      AppSpacing.lg,
+                      AppSpacing.sm,
+                      AppSpacing.lg,
+                      AppSpacing.lg,
+                    ),
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 220,
+                          mainAxisSpacing: AppSpacing.md,
+                          crossAxisSpacing: AppSpacing.md,
+                          childAspectRatio: 0.9,
+                        ),
+                    itemCount: shown.length,
+                    itemBuilder: (context, index) => _SectionTile(
+                      section: shown[index],
+                      onTap: () => _open(shown[index]),
+                    ),
+                  ),
+          ),
         ),
-        itemCount: sections.length,
-        itemBuilder: (context, index) => _SectionTile(
-          section: sections[index],
-          onTap: () => _open(sections[index]),
-        ),
+      ],
+    );
+  }
+
+  /// What the search is for, then the box: a section's name or what the
+  /// customer wants to buy ("دواء" shows صيدليات).
+  Widget _searchBox(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        AppSpacing.xs,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            AppLocalization.get(context, 'shop_sections_search_intro'),
+            key: const Key('shopSectionSearchIntro'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextField(
+            key: const Key('shopSectionSearch'),
+            controller: _searchController,
+            textInputAction: TextInputAction.search,
+            onChanged: (value) => setState(() => _search = value),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: AppLocalization.get(
+                context,
+                'shop_sections_search_hint',
+              ),
+              suffixIcon: _search.isEmpty
+                  ? null
+                  : IconButton(
+                      key: const Key('shopSectionSearchClear'),
+                      tooltip: AppLocalization.get(
+                        context,
+                        'shop_clear_search',
+                      ),
+                      icon: const Icon(Icons.close),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _search = '');
+                      },
+                    ),
+            ),
+          ),
+        ],
       ),
     );
   }
+
+  Widget _noMatch(BuildContext context) => ListView(
+    physics: const AlwaysScrollableScrollPhysics(),
+    padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+    children: [
+      const SizedBox(height: AppSpacing.xl),
+      Icon(
+        Icons.search_off,
+        size: 48,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+      const SizedBox(height: AppSpacing.md),
+      Text(
+        AppLocalization.get(
+          context,
+          'shop_sections_no_match',
+        ).replaceAll('{q}', _search.trim()),
+        key: const Key('shopSectionNoMatch'),
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodyLarge,
+      ),
+    ],
+  );
 }
 
 class _SectionTile extends StatelessWidget {

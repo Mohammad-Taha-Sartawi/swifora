@@ -370,6 +370,76 @@ void main() {
       expect(find.bySemanticsLabel('مطاعم, 3 متاجر'), findsOneWidget);
     });
 
+    testWidgets('a search finds a section by name or by what it sells', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          ShopSectionsScreen(
+            token: 't',
+            governorate: 'Ramallah',
+            service: _FakeStoreService(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shopSectionSearchIntro')), findsOneWidget);
+      Finder section(String id) => find.byKey(Key('shopSection:$id'));
+
+      await tester.enterText(
+        find.byKey(const Key('shopSectionSearch')),
+        'دواء',
+      );
+      await tester.pumpAndSettle();
+      expect(section('sec3'), findsOneWidget);
+      expect(section('sec1'), findsNothing);
+      expect(section('sec2'), findsNothing);
+
+      await tester.enterText(find.byKey(const Key('shopSectionSearch')), 'خبز');
+      await tester.pumpAndSettle();
+      expect(section('sec2'), findsOneWidget);
+      expect(section('sec3'), findsNothing);
+
+      await tester.enterText(
+        find.byKey(const Key('shopSectionSearch')),
+        'ملابس',
+      );
+      await tester.pumpAndSettle();
+      expect(section('sec4'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('shopSectionSearch')),
+        'طائرات',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shopSectionNoMatch')), findsOneWidget);
+      expect(
+        find.text('لا يوجد قسم يناسب «طائرات». جرّب كلمة أخرى.'),
+        findsOne,
+      );
+
+      await tester.tap(find.byKey(const Key('shopSectionSearchClear')));
+      await tester.pumpAndSettle();
+      for (final id in ['sec1', 'sec2', 'sec3', 'sec4']) {
+        expect(section(id), findsOneWidget);
+      }
+    });
+
+    test('matches a search to a section', () {
+      bool match(String name, String search) =>
+          StoreSectionVisual.matches(name, search);
+      expect(match('صيدليات', ''), isTrue);
+      expect(match('صيدليات', 'صيدلية'), isTrue);
+      expect(match('صيدليات', 'ادوية'), isTrue);
+      expect(match('حلويات', 'كيك'), isTrue);
+      expect(match('مطاعم', 'اكل'), isTrue);
+      expect(match('مستلزمات أطفال', 'اطفال'), isTrue);
+      expect(match('مياه وغاز', 'غاز'), isTrue);
+      expect(match('مطاعم', 'دواء'), isFalse);
+      expect(match('ملابس', 'ال'), isFalse);
+      expect(match('قسم جديد', 'دواء'), isFalse);
+    });
+
     testWidgets('"أكثر من" a round ten below the count, in good Arabic', (
       tester,
     ) async {

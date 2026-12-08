@@ -848,6 +848,20 @@ class AppLocalization {
       'en': 'Search for a store by name',
     },
     'shop_clear_search': {'ar': 'مسح البحث', 'en': 'Clear the search'},
+    'shop_sections_search_intro': {
+      'ar':
+          'ابحث هنا عن اهتماماتك أو عمّا تريد شراءه (مثل: دواء، حلويات، هدايا) ونُظهر لك القسم المناسب.',
+      'en':
+          'Search here for what interests you or what you want to buy (like medicine, sweets, gifts) and we show you the right section.',
+    },
+    'shop_sections_search_hint': {
+      'ar': 'ماذا تريد أن تشتري اليوم؟',
+      'en': 'What do you want to buy today?',
+    },
+    'shop_sections_no_match': {
+      'ar': 'لا يوجد قسم يناسب «{q}». جرّب كلمة أخرى.',
+      'en': 'No section fits "{q}". Try another word.',
+    },
     'shop_search_everywhere': {
       'ar': 'البحث يشمل كل المحافظات.',
       'en': 'The search covers every governorate.',
