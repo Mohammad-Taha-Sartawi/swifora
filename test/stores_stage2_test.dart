@@ -599,7 +599,11 @@ void main() {
       expect(find.byKey(const Key('shopStoreOrderButton')), findsOneWidget);
       await tester.tap(find.byKey(const Key('shopStoreMapButton')));
       await tester.pumpAndSettle();
-      expect(opened.single, ShopStoreScreen.mapUri(31.9, 35.2));
+      // The customer picks the maps app; the place itself, not a route.
+      expect(find.text('افتح موقع المتجر في:'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('directionsGoogleMaps')));
+      await tester.pumpAndSettle();
+      expect(opened.single.path, '/maps/search/');
       expect(opened.single.queryParameters['query'], '31.9,35.2');
 
       // It closed meanwhile: the fresh answer says so.

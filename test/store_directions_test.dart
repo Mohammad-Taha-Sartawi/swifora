@@ -1,5 +1,6 @@
 // The store's map link left the order's description (the owner,
 // 2026-12-08): the driver opens the way to the store from its card.
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -69,6 +70,61 @@ void main() {
     await tester.tap(find.byKey(const Key('directionsGoogleMaps')));
     await tester.pumpAndSettle();
     expect(launched.last.queryParameters['destination'], '31.90143,35.19502');
+  });
+
+  testWidgets('"تطبيق خرائط آخر" offers every maps app on an Android phone', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await tester.pumpWidget(
+      _card({
+        '_id': 'o1',
+        'store': {
+          'name': 'nimer',
+          'phone': '0569571995',
+          'location': {'lat': 31.9, 'lng': 35.2},
+        },
+      }),
+    );
+    await tester.tap(find.byKey(const Key('directionsToStore')));
+    await tester.pumpAndSettle();
+    expect(find.text('تطبيق خرائط آخر'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('directionsOtherApp')));
+    await tester.pumpAndSettle();
+    expect(launched.single.toString(), 'geo:0,0?q=31.9%2C35.2');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('on an iPhone the other app is Apple Maps', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await tester.pumpWidget(
+      _card({
+        '_id': 'o1',
+        'store': {
+          'name': 'nimer',
+          'phone': '0569571995',
+          'location': {'lat': 31.9, 'lng': 35.2},
+        },
+      }),
+    );
+    await tester.tap(find.byKey(const Key('directionsToStore')));
+    await tester.pumpAndSettle();
+    expect(find.text('خرائط Apple'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('directionsOtherApp')));
+    await tester.pumpAndSettle();
+    expect(launched.single.host, 'maps.apple.com');
+    expect(launched.single.queryParameters['daddr'], '31.9,35.2');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('the place, not the way, when the customer only looks at it', () {
+    expect(
+      DirectionsButton.googleMapsUri('31.9,35.2', navigate: false).path,
+      '/maps/search/',
+    );
+    final waze = DirectionsButton.wazeUri('31.9,35.2', navigate: false);
+    expect(waze.queryParameters['ll'], '31.9,35.2');
+    expect(waze.queryParameters.containsKey('navigate'), isFalse);
   });
 
   testWidgets('without a location there is no button', (tester) async {

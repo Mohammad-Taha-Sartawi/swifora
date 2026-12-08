@@ -887,9 +887,9 @@ class AppLocalization {
       'ar': 'عرض الموقع على الخريطة',
       'en': 'Show on the map',
     },
-    'shop_map_failed': {
-      'ar': 'تعذّر فتح الخريطة.',
-      'en': 'Couldn\'t open the map.',
+    'shop_store_map_choose': {
+      'ar': 'افتح موقع المتجر في:',
+      'en': 'Open the store\'s place in:',
     },
     // Orders from stores (stage 3).
     'shop_order_button': {
@@ -1988,6 +1988,8 @@ class AppLocalization {
       'ar': 'افتح الطريق إلى مكان التسليم في:',
       'en': 'Open the way to the delivery place in:',
     },
+    'directions_other_app': {'ar': 'تطبيق خرائط آخر', 'en': 'Another maps app'},
+    'directions_apple_maps': {'ar': 'خرائط Apple', 'en': 'Apple Maps'},
     'directions_failed': {
       'ar': 'تعذّر فتح تطبيق الخرائط.',
       'en': "Couldn't open the maps app.",

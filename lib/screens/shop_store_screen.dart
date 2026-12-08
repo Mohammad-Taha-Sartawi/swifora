@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../services/list_screen_navigation.dart';
 import '../services/localization_service.dart';
@@ -9,9 +8,9 @@ import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/store_section_visual.dart';
-import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/directions_button.dart';
 import 'order_chat_screen.dart';
 import 'store_order_form_screen.dart';
 import 'store_order_screen.dart';
@@ -185,12 +184,6 @@ class ShopStoreScreen extends StatefulWidget {
     this.openMap,
   });
 
-  static Uri mapUri(double lat, double lng) => Uri.https(
-    'www.google.com',
-    '/maps/search/',
-    {'api': '1', 'query': '$lat,$lng'},
-  );
-
   @override
   State<ShopStoreScreen> createState() => _ShopStoreScreenState();
 }
@@ -321,21 +314,13 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
     final lat = _store.lat;
     final lng = _store.lng;
     if (lat == null || lng == null) return;
-    var opened = false;
-    try {
-      final open =
-          widget.openMap ??
-          (uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
-      opened = await open(ShopStoreScreen.mapUri(lat, lng));
-    } catch (_) {
-      opened = false;
-    }
-    if (!opened && mounted) {
-      AppFeedback.error(
-        context,
-        AppLocalization.get(context, 'shop_map_failed'),
-      );
-    }
+    await DirectionsButton.chooseMapsApp(
+      context,
+      destination: '$lat,$lng',
+      chooseKey: 'shop_store_map_choose',
+      navigate: false,
+      open: widget.openMap,
+    );
   }
 
   @override
