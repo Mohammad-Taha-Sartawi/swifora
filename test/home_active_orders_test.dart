@@ -92,6 +92,78 @@ void main() {
       expect(offersRow, findsNothing);
       expect(inProgressRow, findsOneWidget);
     });
+
+    // The owner, 2026-12-08: the store orders are part of "My orders".
+    testWidgets('store orders alone: the section with the store row inside', (
+      tester,
+    ) async {
+      harness.api.customerStoreOrders = [
+        {'id': 's1', 'status': 'preparing'},
+      ];
+      await harness.pumpCustomerHome(tester);
+      await settle(tester);
+      final storeRow = find.byKey(const Key('customerStoreOrdersRow'));
+      expect(myOrders, findsOneWidget);
+      expect(storeRow, findsOneWidget);
+      expect(find.text('My store orders'), findsOneWidget);
+      // Under the section's title, not somewhere else on the page.
+      expect(
+        tester.getTopLeft(storeRow).dy,
+        greaterThan(tester.getTopLeft(find.text('My orders').first).dy),
+      );
+    });
+
+    testWidgets('the store row comes after the in-progress row', (
+      tester,
+    ) async {
+      harness.api.customerOrders = [order('1', 'accepted')];
+      harness.api.customerStoreOrders = [
+        {'id': 's1', 'status': 'pending'},
+      ];
+      await harness.pumpCustomerHome(tester);
+      await settle(tester);
+      final storeRow = find.byKey(const Key('customerStoreOrdersRow'));
+      expect(inProgressRow, findsOneWidget);
+      expect(storeRow, findsOneWidget);
+      expect(
+        tester.getTopLeft(storeRow).dy,
+        greaterThan(tester.getBottomLeft(inProgressRow).dy),
+      );
+    });
+
+    testWidgets('drivers nearby: a tile with the count, no warning', (
+      tester,
+    ) async {
+      harness.api.availableDrivers = 4;
+      await harness.pumpCustomerHome(tester);
+      await settle(tester);
+      final tile = find.byKey(const Key('nearbyDriversTile'));
+      expect(tile, findsOneWidget);
+      expect(
+        find.descendant(of: tile, matching: find.text('4 drivers nearby')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: tile,
+          matching: find.textContaining('Available now'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('no driver nearby: the warning instead of the tile', (
+      tester,
+    ) async {
+      harness.api.availableDrivers = 0;
+      await harness.pumpCustomerHome(tester);
+      await settle(tester);
+      expect(find.byKey(const Key('nearbyDriversTile')), findsNothing);
+      expect(
+        find.text('No drivers are currently available in your area'),
+        findsOneWidget,
+      );
+    });
   });
 
   group('driver home', () {
@@ -108,24 +180,39 @@ void main() {
       };
     }
 
-    testWidgets('nothing under way: no order cards', (tester) async {
+    // Owner's decision (2026-12-08): the three always show, 0 included,
+    // so the driver sees at a glance that nothing is waiting.
+    testWidgets('nothing under way: the three cards show 0', (tester) async {
       stats();
       await harness.pumpProviderHome(tester);
       await settle(tester);
-      expect(newRequests, findsNothing);
-      expect(myOffers, findsNothing);
-      expect(active, findsNothing);
+      for (final card in [newRequests, myOffers, active]) {
+        expect(card, findsOneWidget);
+        expect(
+          find.descendant(of: card, matching: find.text('0')),
+          findsOneWidget,
+        );
+      }
       // The orders report (history) stays.
       expect(find.byKey(const Key('ordersReportRow')), findsOneWidget);
     });
 
-    testWidgets('only the cards that have orders', (tester) async {
+    testWidgets('each card has its own count', (tester) async {
       stats(offered: 2);
       await harness.pumpProviderHome(tester);
       await settle(tester);
-      expect(newRequests, findsNothing);
-      expect(myOffers, findsOneWidget);
-      expect(active, findsNothing);
+      expect(
+        find.descendant(of: myOffers, matching: find.text('2')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: newRequests, matching: find.text('0')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: active, matching: find.text('0')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('all three when all have orders', (tester) async {
@@ -135,6 +222,27 @@ void main() {
       expect(newRequests, findsOneWidget);
       expect(myOffers, findsOneWidget);
       expect(active, findsOneWidget);
+    });
+
+    testWidgets('a delivery under way: its route on the card', (tester) async {
+      stats(active: 1);
+      harness.api.activeOrders = [
+        {
+          '_id': 'a1',
+          'type': 'product',
+          'status': 'fulfilling',
+          'description': 'Order a1',
+          'area': 'Bethlehem',
+          'store': {'name': 'nimer'},
+          'createdAt': DateTime.now().toIso8601String(),
+        },
+      ];
+      await harness.pumpProviderHome(tester);
+      await settle(tester);
+      final route = tester.widget<Text>(
+        find.byKey(const Key('activeDeliveryRoute')),
+      );
+      expect(route.data, 'From nimer to Bethlehem');
     });
   });
 

@@ -256,12 +256,19 @@ class StoreOrderList {
   /// Ready orders the driver has not picked up yet (and goods coming back).
   final int withDriver;
 
+  /// Today's orders the customer agreed to (not cancelled or returned),
+  /// and what their goods came to.
+  final int todayOrders;
+  final double todaySales;
+
   const StoreOrderList({
     this.orders = const [],
     this.pending = 0,
     this.priced = 0,
     this.preparing = 0,
     this.withDriver = 0,
+    this.todayOrders = 0,
+    this.todaySales = 0,
   });
 }
 
@@ -449,6 +456,8 @@ class StoreOrderService {
           priced: count('priced'),
           preparing: count('preparing'),
           withDriver: count('withDriver'),
+          todayOrders: count('todayOrders'),
+          todaySales: (counts['todaySales'] as num?)?.toDouble() ?? 0,
         );
       });
 

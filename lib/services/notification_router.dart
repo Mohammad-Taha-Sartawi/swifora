@@ -15,6 +15,7 @@ import '../screens/store_order_screen.dart';
 import '../screens/store_orders_screen.dart';
 import '../screens/store_ratings_screen.dart';
 import 'store_order_service.dart';
+import 'store_service.dart';
 
 /// Screen to open for a notification, shared by the in-app notifications
 /// list and push-notification taps so both behave the same.
@@ -158,7 +159,11 @@ abstract final class NotificationRouter {
     }
     final storeTab = storeOrderTabs[type];
     if (storeTab != null) {
-      return StoreOrdersScreen(token: token, initialTab: storeTab);
+      return StoreOrdersScreen(
+        token: token,
+        initialTab: storeTab,
+        storeService: StoreService(),
+      );
     }
     if (customerStoreOrderTypes.contains(type)) {
       return StoreOrderScreen(token: token, orderId: orderId);

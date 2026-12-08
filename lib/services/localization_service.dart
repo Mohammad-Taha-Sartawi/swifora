@@ -1529,6 +1529,26 @@ class AppLocalization {
       'en':
           'No new orders. Orders reach you while you are open, with an alert sound.',
     },
+    'store_orders_empty_new_open': {
+      'ar': 'لا طلبات جديدة الآن',
+      'en': 'No new orders right now',
+    },
+    'store_orders_empty_new_open_body': {
+      'ar': 'متجرك مفتوح. عند وصول طلب تسمع تنبيهاً ويظهر هنا.',
+      'en':
+          'Your store is open. When an order arrives you hear an alert and it shows here.',
+    },
+    'store_orders_empty_new_closed': {
+      'ar': 'متجرك مغلق، لا تصلك طلبات',
+      'en': 'Your store is closed, no orders reach you',
+    },
+    'store_open_now': {'ar': 'افتح المتجر', 'en': 'Open the store'},
+    'store_today_orders': {'ar': 'طلبات اليوم', 'en': 'Today\'s orders'},
+    'store_today_sales': {'ar': 'مبيعات اليوم', 'en': 'Today\'s sales'},
+    'store_orders_preparing_link': {
+      'ar': 'لديك {n} قيد التحضير',
+      'en': 'You have {n} being prepared',
+    },
     'store_orders_empty_preparing': {
       'ar': 'لا توجد طلبات قيد التحضير.',
       'en': 'No orders being prepared.',
@@ -1899,6 +1919,20 @@ class AppLocalization {
     // Order cards (the owner, 2026-12-08): from where to where, what, and
     // the goods price to collect.
     'order_from_store': {'ar': 'طلبية من متجر', 'en': 'Store order'},
+    // Home screens (the owner, 2026-12-08).
+    'nearby_drivers_tile': {'ar': '%d سائق قربك', 'en': '%d drivers nearby'},
+    'availability_on_title': {
+      'ar': 'متاح لاستقبال الطلبات',
+      'en': 'Available for orders',
+    },
+    'availability_off_title': {
+      'ar': 'متوقف عن استقبال الطلبات',
+      'en': 'Not taking orders',
+    },
+    'active_delivery_route': {
+      'ar': 'من %from إلى %to',
+      'en': 'From %from to %to',
+    },
     'route_pickup_from': {'ar': 'الاستلام من', 'en': 'Pick up from'},
     'route_deliver_to': {'ar': 'التوصيل إلى', 'en': 'Deliver to'},
     'route_call_store': {'ar': 'اتصل', 'en': 'Call'},

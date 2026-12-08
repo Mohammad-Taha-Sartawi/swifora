@@ -242,10 +242,16 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
           token: widget.token,
           initialTab: tab,
           service: _orderService,
+          storeService: _service,
         ),
       ),
     );
     await _loadCounts();
+    // The store may have opened itself from the orders screen.
+    try {
+      final store = await _service.me(widget.token);
+      if (mounted) setState(() => _open = store.open);
+    } catch (_) {}
   }
 
   Future<void> _load() async {

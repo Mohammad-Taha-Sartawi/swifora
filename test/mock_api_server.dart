@@ -61,6 +61,14 @@ class MockApi {
   /// in other governorates (null answers 404).
   Map<String, dynamic>? awayDrivers;
 
+  /// `GET /api/users/available-providers`: drivers near the customer
+  /// (null answers 404).
+  int? availableDrivers;
+
+  /// `GET /api/store-orders`: the customer's store orders (null answers
+  /// 404).
+  List<Map<String, dynamic>>? customerStoreOrders;
+
   /// Trip updates sent by the driver: `/api/orders/<id>/fulfilling|complete`.
   final List<String> tripUpdates = [];
 
@@ -179,6 +187,8 @@ class MockApi {
     frequentItemsFailCode = null;
     frequentItemsLoadFails = false;
     awayDrivers = null;
+    availableDrivers = null;
+    customerStoreOrders = null;
     tripUpdates.clear();
     withdrawnOffers.clear();
     withdrawConflict = false;
@@ -318,6 +328,10 @@ class _MockApiAdapter implements HttpClientAdapter {
         }
       case '/api/users/away-drivers' when _api.awayDrivers != null:
         data = _api.awayDrivers;
+      case '/api/users/available-providers' when _api.availableDrivers != null:
+        data = {'count': _api.availableDrivers};
+      case '/api/store-orders' when _api.customerStoreOrders != null:
+        data = {'orders': _api.customerStoreOrders};
       case '/api/provider/stats':
         _api.statsRequests++;
         data = _api.statsJson;

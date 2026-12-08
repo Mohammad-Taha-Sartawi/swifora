@@ -166,8 +166,8 @@ void main() {
       expect(mockApi.statsRequests, 1);
       // The user greeting and dashboard header are localized English text.
       expect(find.text('Ann Provider'), findsOneWidget);
-      // Compact availability row: what it controls and its state.
-      expect(find.text('Receiving orders'), findsOneWidget);
+      // Compact availability row: it says the state itself (2026-12-08).
+      expect(find.text('Available for orders'), findsOneWidget);
       expect(find.text('On — new orders reach you'), findsOneWidget);
 
       // The loaded stats must survive the concurrent pending/offered loads.
@@ -703,7 +703,7 @@ void main() {
       );
       try {
         await tester.pumpAndSettle();
-        expect(find.text('Receiving orders'), findsOneWidget);
+        expect(find.text('Available for orders'), findsOneWidget);
         expect(tester.takeException(), isNull);
       } finally {
         tester.platformDispatcher.clearAllTestValues();

@@ -70,6 +70,10 @@ class ProviderHomeScreen extends StatefulWidget {
 class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     with WidgetsBindingObserver, BroadcastPopupHost {
   final ProviderService _providerService = ProviderService();
+  // The delivery under way, for its route on the dashboard card (loaded
+  // again when the count of active orders changes).
+  Map<String, dynamic>? _activeOrder;
+  int? _activeOrderFor;
   Timer? _notifTimer;
   Timer? _dashboardRefreshTimer;
   final PollGate _notifPoll = PollGate();
@@ -1359,73 +1363,70 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                             ),
                           ),
                         ),
-                      // Only what is under way: each card only while it
-                      // has something in it, none when all are empty.
-                      if (pendingWorkCount > 0)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: _withGaps([
-                            if (s.pendingOrdersCount > 0)
-                              _pausedWhenUnavailable(
-                                s,
-                                key: const Key('pausedPendingOrders'),
-                                child: _buildStatCard(
-                                  context,
-                                  key: const Key('statPendingOrders'),
-                                  count: s.pendingOrdersCount,
-                                  label: AppLocalization.get(
-                                    context,
-                                    'stat_new_requests',
-                                  ),
-                                  semanticTitle: AppLocalization.get(
-                                    context,
-                                    'pending_orders_btn',
-                                  ),
-                                  tone: AppTone.primary,
-                                  onTap: _openPendingOrders,
-                                ),
-                              ),
-                            if (s.offeredOrdersCount > 0)
-                              _pausedWhenUnavailable(
-                                s,
-                                key: const Key('pausedOfferedOrders'),
-                                child: _buildStatCard(
-                                  context,
-                                  key: const Key('statOfferedOrders'),
-                                  count: s.offeredOrdersCount,
-                                  label: AppLocalization.get(
-                                    context,
-                                    'stat_my_offers',
-                                  ),
-                                  semanticTitle: AppLocalization.get(
-                                    context,
-                                    'offered_orders_btn',
-                                  ),
-                                  tone: AppTone.warning,
-                                  onTap: _openOfferedOrders,
-                                ),
-                              ),
-                            if (s.activeOrdersCount > 0)
-                              _buildStatCard(
+                      // The three counts always, 0 included (the owner,
+                      // 2026-12-08): the driver sees at once what waits for
+                      // them, and each opens its list.
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: _withGaps([
+                          _pausedWhenUnavailable(
+                            s,
+                            key: const Key('pausedPendingOrders'),
+                            child: _buildStatCard(
+                              context,
+                              key: const Key('statPendingOrders'),
+                              count: s.pendingOrdersCount,
+                              label: AppLocalization.get(
                                 context,
-                                key: const Key('statActiveOrders'),
-                                count: s.activeOrdersCount,
-                                label: AppLocalization.get(
-                                  context,
-                                  'stat_active_delivery',
-                                ),
-                                semanticTitle: AppLocalization.get(
-                                  context,
-                                  'active_orders_btn',
-                                ),
-                                tone: AppTone.success,
-                                onTap: _openActiveOrders,
+                                'stat_new_requests',
                               ),
-                          ]),
-                        ),
+                              semanticTitle: AppLocalization.get(
+                                context,
+                                'pending_orders_btn',
+                              ),
+                              tone: AppTone.primary,
+                              onTap: _openPendingOrders,
+                            ),
+                          ),
+                          _pausedWhenUnavailable(
+                            s,
+                            key: const Key('pausedOfferedOrders'),
+                            child: _buildStatCard(
+                              context,
+                              key: const Key('statOfferedOrders'),
+                              count: s.offeredOrdersCount,
+                              label: AppLocalization.get(
+                                context,
+                                'stat_my_offers',
+                              ),
+                              semanticTitle: AppLocalization.get(
+                                context,
+                                'offered_orders_btn',
+                              ),
+                              tone: AppTone.warning,
+                              onTap: _openOfferedOrders,
+                            ),
+                          ),
+                          _buildStatCard(
+                            context,
+                            key: const Key('statActiveOrders'),
+                            count: s.activeOrdersCount,
+                            label: AppLocalization.get(
+                              context,
+                              'stat_active_delivery',
+                            ),
+                            semanticTitle: AppLocalization.get(
+                              context,
+                              'active_orders_btn',
+                            ),
+                            tone: AppTone.success,
+                            onTap: _openActiveOrders,
+                          ),
+                        ]),
+                      ),
                       if (s.activeOrdersCount > 0) ...[
                         const SizedBox(height: AppSpacing.md),
-                        _buildActiveDeliveryCard(context),
+                        _buildActiveDeliveryCard(context, s.activeOrdersCount),
                       ],
                       const SizedBox(height: AppSpacing.md),
                       SwiforaActionRow(
@@ -1586,8 +1587,13 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
 
   /// Shortcut to the delivery in progress (details live in the active
   /// orders screen; the dashboard only knows the count).
-  Widget _buildActiveDeliveryCard(BuildContext context) {
+  Widget _buildActiveDeliveryCard(BuildContext context, int activeCount) {
     final theme = Theme.of(context);
+    if (_activeOrderFor != activeCount) {
+      _activeOrderFor = activeCount;
+      unawaited(_loadActiveOrder());
+    }
+    final route = _activeRouteText(context);
     return SwiforaCard(
       borderColor: appToneStyle(context, AppTone.success).border,
       child: Column(
@@ -1612,8 +1618,16 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                       ),
                     ),
                     Text(
-                      AppLocalization.get(context, 'active_delivery_body'),
-                      style: theme.textTheme.bodySmall,
+                      route ??
+                          AppLocalization.get(context, 'active_delivery_body'),
+                      key: const Key('activeDeliveryRoute'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: route == null
+                          ? theme.textTheme.bodySmall
+                          : theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                     ),
                   ],
                 ),
@@ -1630,6 +1644,48 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         ],
       ),
     );
+  }
+
+  /// The first delivery under way (started first, else accepted).
+  Future<void> _loadActiveOrder() async {
+    try {
+      final orders = await _providerService.getMyOrders(widget.token);
+      Map<String, dynamic>? pick(String status) {
+        for (final order in orders) {
+          if (order['status'] == status) return order;
+        }
+        return null;
+      }
+
+      final order = pick('fulfilling') ?? pick('accepted');
+      if (mounted) setState(() => _activeOrder = order);
+    } catch (_) {
+      // The card keeps its general line.
+    }
+  }
+
+  /// "من nimer إلى بيت لحم" (a store order), or "التوصيل إلى: بيت لحم".
+  String? _activeRouteText(BuildContext context) {
+    final order = _activeOrder;
+    if (order == null) return null;
+    final to = [
+      LocationCatalog.localize(context, (order['area'] ?? '').toString()),
+      (order['location'] ?? '').toString().trim(),
+    ].where((part) => part.trim().isNotEmpty).join(' · ');
+    if (to.isEmpty) return null;
+    final store = order['store'];
+    final from =
+        (store is Map ? store['name'] : order['storeName'])
+            ?.toString()
+            .trim() ??
+        '';
+    if (from.isEmpty) {
+      return '${AppLocalization.get(context, 'route_deliver_to')}: $to';
+    }
+    return AppLocalization.get(
+      context,
+      'active_delivery_route',
+    ).replaceAll('%from', from).replaceAll('%to', to);
   }
 
   Widget _buildOrdersPausedCard(BuildContext context, ProviderStats s) {
@@ -1746,7 +1802,13 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       context,
       s.isAvailable ? AppTone.success : AppTone.danger,
     );
-    final title = AppLocalization.get(context, 'availability_title');
+    // Says the state itself (the owner, 2026-12-08): "متاح لاستقبال
+    // الطلبات" or "متوقف عن استقبال الطلبات", then what it means.
+    final title = AppLocalization.get(
+      context,
+      s.isAvailable ? 'availability_on_title' : 'availability_off_title',
+    );
+    final section = AppLocalization.get(context, 'availability_title');
     final status = AppLocalization.get(
       context,
       s.isAvailable ? 'availability_on_short' : 'availability_off_short',
@@ -1756,7 +1818,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       button: true,
       toggled: s.isAvailable,
       enabled: !_updatingAvailability,
-      label: '$title. $status',
+      label: '$section. $title. $status',
       excludeSemantics: true,
       child: Material(
         color: tone.background,

@@ -791,50 +791,46 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       const SizedBox(height: AppSpacing.xl),
                       _buildPrimaryOrderCard(context),
-                      // تسوّق: under the main card while the stores are on
-                      // (owner-approved place).
-                      if (_shopSections.isNotEmpty) ...[
+                      // تسوّق and the drivers nearby side by side under the
+                      // main card (the owner, 2026-12-08). With no driver
+                      // nearby the full card says why and what to do.
+                      if (_shopSections.isNotEmpty ||
+                          (_availableDriversCount ?? 0) > 0) ...[
                         const SizedBox(height: AppSpacing.md),
-                        SwiforaActionRow(
-                          tapKey: const Key('shopEntryRow'),
-                          icon: Icons.storefront_outlined,
-                          tone: AppTone.warning,
-                          title: AppLocalization.get(
-                            context,
-                            'shop_entry_title',
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (_shopSections.isNotEmpty)
+                                Expanded(
+                                  child: _buildHomeTile(
+                                    context,
+                                    key: const Key('shopEntryRow'),
+                                    icon: Icons.storefront_outlined,
+                                    tone: AppTone.warning,
+                                    title: AppLocalization.get(
+                                      context,
+                                      'shop_entry_title',
+                                    ),
+                                    subtitle: _shopSections
+                                        .take(3)
+                                        .map((section) => section.name)
+                                        .join('، '),
+                                    onTap: _openShop,
+                                  ),
+                                ),
+                              if (_shopSections.isNotEmpty &&
+                                  (_availableDriversCount ?? 0) > 0)
+                                const SizedBox(width: AppSpacing.md),
+                              if ((_availableDriversCount ?? 0) > 0)
+                                Expanded(
+                                  child: _buildNearbyDriversTile(context),
+                                ),
+                            ],
                           ),
-                          subtitle: _shopSections
-                              .take(3)
-                              .map((section) => section.name)
-                              .join('، '),
-                          onTap: _openShop,
                         ),
                       ],
-                      if (_storeOrdersCount > 0) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        SwiforaActionRow(
-                          tapKey: const Key('customerStoreOrdersRow'),
-                          icon: Icons.shopping_bag_outlined,
-                          tone: _activeStoreOrders > 0
-                              ? AppTone.primary
-                              : AppTone.neutral,
-                          title: AppLocalization.get(
-                            context,
-                            'customer_store_orders_title',
-                          ),
-                          subtitle: _activeStoreOrders > 0
-                              ? AppLocalization.get(
-                                  context,
-                                  'customer_store_orders_active',
-                                ).replaceAll('{n}', '$_activeStoreOrders')
-                              : null,
-                          count: _activeStoreOrders > 0
-                              ? _activeStoreOrders
-                              : null,
-                          onTap: _openStoreOrders,
-                        ),
-                      ],
-                      if (_availableDriversCount != null) ...[
+                      if (_availableDriversCount == 0) ...[
                         const SizedBox(height: AppSpacing.md),
                         _buildAvailableDriversBanner(context),
                       ],
@@ -852,7 +848,10 @@ class _HomeScreenState extends State<HomeScreen>
                       // Only what is under way: the section while the
                       // customer has orders not finished yet, each row only
                       // while it has something in it.
-                      if (_openOrdersCount + _inProgressOrdersCount > 0) ...[
+                      // The store orders are part of it (the owner,
+                      // 2026-12-08): one place for all the customer's orders.
+                      if (_openOrdersCount + _inProgressOrdersCount > 0 ||
+                          _storeOrdersCount > 0) ...[
                         const SizedBox(height: AppSpacing.lg),
                         SwiforaSectionTitle(
                           title: AppLocalization.get(
@@ -899,6 +898,32 @@ class _HomeScreenState extends State<HomeScreen>
                           count: _inProgressOrdersCount,
                           onTap: _openInProgressOrders,
                         ),
+                      if (_storeOrdersCount > 0) ...[
+                        if (_ordersWithOffersCount > 0 ||
+                            _inProgressOrdersCount > 0)
+                          const SizedBox(height: AppSpacing.md),
+                        SwiforaActionRow(
+                          tapKey: const Key('customerStoreOrdersRow'),
+                          icon: Icons.shopping_bag_outlined,
+                          tone: _activeStoreOrders > 0
+                              ? AppTone.primary
+                              : AppTone.neutral,
+                          title: AppLocalization.get(
+                            context,
+                            'customer_store_orders_title',
+                          ),
+                          subtitle: _activeStoreOrders > 0
+                              ? AppLocalization.get(
+                                  context,
+                                  'customer_store_orders_active',
+                                ).replaceAll('{n}', '$_activeStoreOrders')
+                              : null,
+                          count: _activeStoreOrders > 0
+                              ? _activeStoreOrders
+                              : null,
+                          onTap: _openStoreOrders,
+                        ),
+                      ],
                       if (_onTheWayCount > 0) ...[
                         const SizedBox(height: AppSpacing.md),
                         SwiforaActionRow(
@@ -1184,6 +1209,78 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   /// Nearby drivers: the count, or why there is none (with a next step).
+  /// A half-width tile under the main card: icon, title, a quiet line.
+  Widget _buildHomeTile(
+    BuildContext context, {
+    required Key key,
+    required IconData icon,
+    required AppTone tone,
+    required String title,
+    required String subtitle,
+    VoidCallback? onTap,
+    Color? color,
+  }) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: onTap != null,
+      label: '$title. $subtitle',
+      excludeSemantics: true,
+      child: SwiforaCard(
+        key: key,
+        onTap: onTap,
+        color: color,
+        padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SwiforaIconTile(icon: icon, tone: tone, size: 40),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              title,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// How many drivers are free nearby, beside "تسوّق".
+  Widget _buildNearbyDriversTile(BuildContext context) {
+    final count = _availableDriversCount ?? 0;
+    final area = LocationCatalog.localize(
+      context,
+      _user.governorate.trim().isNotEmpty ? _user.governorate : _user.area,
+    );
+    return _buildHomeTile(
+      context,
+      key: const Key('nearbyDriversTile'),
+      icon: Icons.location_on_outlined,
+      tone: AppTone.success,
+      title: AppLocalization.get(
+        context,
+        'nearby_drivers_tile',
+      ).replaceAll('%d', '$count'),
+      subtitle: [
+        if (area.trim().isNotEmpty) area,
+        AppLocalization.get(context, 'drivers_available_now'),
+      ].join(' • '),
+      color: appToneStyle(
+        context,
+        AppTone.info,
+      ).background.withValues(alpha: 0.55),
+    );
+  }
+
   Widget _buildAvailableDriversBanner(BuildContext context) {
     final theme = Theme.of(context);
     final noDrivers = _availableDriversCount == 0;

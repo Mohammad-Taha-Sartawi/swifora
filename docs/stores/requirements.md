@@ -217,6 +217,20 @@ it never holds or moves the money between customer, store and driver.
   (only what the customer asked for), the goods price apart, then the
   customer. The store's map link left the order's text.
 
+- The three home screens say more at a glance (2026-12-08):
+  - The store's orders show "مفتوح" or "مغلق" in the bar, and today's
+    orders (those the customer agreed to, not cancelled or returned) and
+    their sales above the tabs (`counts.todayOrders` and
+    `counts.todaySales` from `GET /store-orders/store`).
+  - The empty new tab says why: open, "لا طلبات جديدة الآن"; closed,
+    "متجرك مغلق، لا تصلك طلبات" with "افتح المتجر". While orders are being
+    prepared, a line on the new tab leads to them.
+  - The customer's store orders are a row inside "طلباتي". "تسوّق" sits
+    beside how many drivers are nearby; with none, the warning stays.
+  - The driver's availability says its state ("متاح لاستقبال الطلبات"),
+    the three counts always show (0 too), and the delivery under way
+    shows its way ("من المتجر إلى المنطقة").
+
 ## Not decided yet
 
 - The exact name of the account type on the sign-up screen.

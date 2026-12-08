@@ -266,7 +266,9 @@ test('the whole flow: order, price, agree, ready; then an ordinary delivery orde
 
   const incoming = await api(storeToken).get('/store?tab=new').expect(200);
   assert.equal(incoming.body.orders.length, 1);
-  assert.deepEqual(incoming.body.counts, { pending: 1, priced: 0, preparing: 0, withDriver: 0 });
+  assert.deepEqual(incoming.body.counts, {
+    pending: 1, priced: 0, preparing: 0, withDriver: 0, todayOrders: 0, todaySales: 0,
+  });
   // The store sees the customer's first name and place, not their phone.
   assert.deepEqual(incoming.body.orders[0].customer, { name: 'سامي', area: 'Al-Bireh', governorate: RAMALLAH });
   assert.equal(JSON.stringify(incoming.body).includes(ORDER.phone), false);
@@ -288,6 +290,9 @@ test('the whole flow: order, price, agree, ready; then an ordinary delivery orde
   assert.equal((await api(buyerToken).put(`/${placed.id}/cancel`)).status, 409);
   const preparing = await api(storeToken).get('/store?tab=preparing').expect(200);
   assert.deepEqual(preparing.body.orders.map((order) => order.id), [placed.id]);
+  // Agreed today: the store's day counts it with its goods price.
+  assert.equal(preparing.body.counts.todayOrders, 1);
+  assert.equal(preparing.body.counts.todaySales, 25.5);
 
   // 4. "جاهز للتسليم": the delivery order is made.
   const ready = await api(storeToken).put(`/store/${placed.id}/ready`).expect(200);

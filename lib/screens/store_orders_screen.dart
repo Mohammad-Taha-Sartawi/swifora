@@ -18,6 +18,7 @@ import '../widgets/store_contact_card.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
+import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import 'store_order_screen.dart';
 
@@ -31,12 +32,17 @@ class StoreOrdersScreen extends StatefulWidget {
   final StoreOrderService? service;
   final OrderChatService? chatService;
 
+  /// Where the store's open/closed state comes from (shown in the bar
+  /// and the empty new-orders tab); without it the state is not shown.
+  final StoreService? storeService;
+
   const StoreOrdersScreen({
     super.key,
     required this.token,
     this.initialTab = StoreOrderTab.newOrders,
     this.service,
     this.chatService,
+    this.storeService,
   });
 
   @override
@@ -61,6 +67,10 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   String? _busyId;
   StreamSubscription<void>? _changedSub;
 
+  /// Whether the store is open (null: not known, so not shown).
+  bool? _open;
+  bool _opening = false;
+
   @override
   String get chatToken => widget.token;
 
@@ -71,6 +81,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   void initState() {
     super.initState();
     _loadAll();
+    unawaited(_loadOpen());
     startChatUnread();
     _changedSub = SocketService.instance.onStoreOrdersChanged.listen(
       (_) => _loadAll(),
@@ -115,6 +126,39 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
       }
     } on StoreRequestException catch (e) {
       if (mounted) setState(() => _errors[tab] = e.message);
+    }
+  }
+
+  Future<void> _loadOpen() async {
+    final stores = widget.storeService;
+    if (stores == null) return;
+    try {
+      final store = await stores.me(widget.token);
+      if (mounted) setState(() => _open = store.open);
+    } catch (_) {
+      // Not known: the bar and the empty tab say nothing about it.
+    }
+  }
+
+  /// "افتح المتجر" from the empty new-orders tab.
+  Future<void> _openStore() async {
+    final stores = widget.storeService;
+    if (stores == null || _opening) return;
+    setState(() => _opening = true);
+    try {
+      final open = await stores.setOpen(widget.token, true);
+      if (mounted) setState(() => _open = open);
+    } on StoreRequestException catch (e) {
+      if (mounted) {
+        AppFeedback.error(
+          context,
+          e.code == 'STORE_BILLING_FROZEN'
+              ? e.message
+              : AppLocalization.get(context, 'store_open_failed'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _opening = false);
     }
   }
 
@@ -242,6 +286,23 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     return Scaffold(
       appBar: AppBar(
         title: Text(AppLocalization.get(context, 'store_orders_title')),
+        actions: [
+          if (_open != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: AppSpacing.md),
+              child: Center(
+                child: AppStatusChip(
+                  key: const Key('storeOpenChip'),
+                  label: AppLocalization.get(
+                    context,
+                    _open! ? 'shop_open' : 'shop_closed',
+                  ),
+                  tone: _open! ? AppTone.success : AppTone.neutral,
+                  icon: _open! ? Icons.storefront : Icons.lock_outline,
+                ),
+              ),
+            ),
+        ],
         bottom: TabBar(
           controller: _tabs,
           isScrollable: true,
@@ -256,12 +317,165 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
         ),
       ),
       body: SafeArea(
-        child: TabBarView(
-          controller: _tabs,
+        child: Column(
           children: [
-            for (final tab in StoreOrderTab.values) _tabBody(context, tab),
+            _todayStrip(context),
+            Expanded(
+              child: TabBarView(
+                controller: _tabs,
+                children: [
+                  for (final tab in StoreOrderTab.values)
+                    _tabBody(context, tab),
+                ],
+              ),
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Today at a glance: the orders the customers agreed to and their sales.
+  Widget _todayStrip(BuildContext context) {
+    final counts = _lists[StoreOrderTab.newOrders];
+    if (counts == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    Widget figure(Key key, String label, String value, IconData icon) =>
+        Expanded(
+          child: Semantics(
+            container: true,
+            label: '$label: $value',
+            excludeSemantics: true,
+            child: Row(
+              key: key,
+              children: [
+                Icon(icon, size: AppSizes.iconSm, color: scheme.primary),
+                const SizedBox(width: AppSpacing.xs),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Text(
+                  value,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+    return Container(
+      key: const Key('storeTodayStrip'),
+      width: double.infinity,
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.sm,
+      ),
+      color: scheme.surfaceContainerLow,
+      child: Row(
+        children: [
+          figure(
+            const Key('storeTodayOrders'),
+            AppLocalization.get(context, 'store_today_orders'),
+            '${counts.todayOrders}',
+            Icons.receipt_long_outlined,
+          ),
+          const SizedBox(width: AppSpacing.md),
+          figure(
+            const Key('storeTodaySales'),
+            AppLocalization.get(context, 'store_today_sales'),
+            '${storeOrderPrice(counts.todaySales)} ₪',
+            Icons.payments_outlined,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// On the new tab: "you have n being prepared", which opens that tab.
+  Widget? _preparingLink(BuildContext context, StoreOrderList list) {
+    if (list.preparing <= 0) return null;
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      margin: EdgeInsetsDirectional.zero,
+      child: InkWell(
+        key: const Key('storePreparingLink'),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: () => _tabs.animateTo(StoreOrderTab.preparing.index),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.soup_kitchen_outlined, color: scheme.primary),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    AppLocalization.get(
+                      context,
+                      'store_orders_preparing_link',
+                    ).replaceAll('{n}', '${list.preparing}'),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Directionality.of(context) == TextDirection.rtl
+                      ? Icons.chevron_left
+                      : Icons.chevron_right,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The empty new tab says why: open and waiting, or closed (with a way
+  /// to open).
+  Widget _emptyNew(BuildContext context) {
+    final open = _open;
+    if (open == null) {
+      return AppEmptyState(
+        title: AppLocalization.get(context, 'store_orders_empty_new'),
+        icon: Icons.receipt_long_outlined,
+      );
+    }
+    if (open) {
+      return AppEmptyState(
+        key: const Key('storeEmptyOpen'),
+        title: AppLocalization.get(context, 'store_orders_empty_new_open'),
+        message: AppLocalization.get(
+          context,
+          'store_orders_empty_new_open_body',
+        ),
+        icon: Icons.notifications_active_outlined,
+      );
+    }
+    return AppEmptyState(
+      key: const Key('storeEmptyClosed'),
+      title: AppLocalization.get(context, 'store_orders_empty_new_closed'),
+      icon: Icons.lock_outline,
+      action: FilledButton.icon(
+        key: const Key('storeOpenNow'),
+        onPressed: _opening ? null : _openStore,
+        icon: const Icon(Icons.storefront),
+        label: Text(AppLocalization.get(context, 'store_open_now')),
       ),
     );
   }
@@ -275,32 +489,45 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
           : const AppLoadingState();
     }
     final orders = list.orders;
+    final link = tab == StoreOrderTab.newOrders
+        ? _preparingLink(context, list)
+        : null;
     return RefreshIndicator(
-      onRefresh: () => _load(tab),
+      onRefresh: () => Future.wait([_load(tab), _loadOpen()]),
       child: orders.isEmpty
           ? ListView(
               physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
               children: [
-                const SizedBox(height: AppSpacing.xxxl),
-                AppEmptyState(
-                  title: AppLocalization.get(context, switch (tab) {
-                    StoreOrderTab.newOrders => 'store_orders_empty_new',
-                    StoreOrderTab.preparing => 'store_orders_empty_preparing',
-                    StoreOrderTab.withDriver =>
-                      'store_orders_empty_with_driver',
-                    StoreOrderTab.past => 'store_orders_empty_past',
-                  }),
-                  icon: Icons.receipt_long_outlined,
-                ),
+                ?link,
+                const SizedBox(height: AppSpacing.xxl),
+                if (tab == StoreOrderTab.newOrders)
+                  _emptyNew(context)
+                else
+                  AppEmptyState(
+                    title: AppLocalization.get(context, switch (tab) {
+                      StoreOrderTab.newOrders => 'store_orders_empty_new',
+                      StoreOrderTab.preparing => 'store_orders_empty_preparing',
+                      StoreOrderTab.withDriver =>
+                        'store_orders_empty_with_driver',
+                      StoreOrderTab.past => 'store_orders_empty_past',
+                    }),
+                    icon: Icons.receipt_long_outlined,
+                  ),
               ],
             )
           : ListView.separated(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
-              itemCount: orders.length,
+              itemCount: orders.length + (link == null ? 0 : 1),
               separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-              itemBuilder: (context, index) =>
-                  _orderCard(context, orders[index]),
+              itemBuilder: (context, index) {
+                if (link != null) {
+                  if (index == 0) return link;
+                  index -= 1;
+                }
+                return _orderCard(context, orders[index]);
+              },
             ),
     );
   }

@@ -23,6 +23,7 @@ const storeRatings = require('../services/storeRatings');
 const { driversOfOrders } = require('../services/storeContacts');
 const storeHandover = require('../services/storeHandover');
 const deliveryCodes = require('../services/deliveryCode');
+const { reportPeriod } = require('../services/commissionReport');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -184,12 +185,25 @@ router.get('/store', requireRole('store'), async (req, res) => {
     if (tab === 'past') query.limit(RECENT_LIMIT);
     const rows = await query.lean();
     const storeUserId = new mongoose.Types.ObjectId(req.userId);
-    const [counts, withDriverCount] = await Promise.all([
+    // Today (Palestine day): the orders customers agreed to, and their
+    // goods prices, without those cancelled or brought back (the owner,
+    // 2026-12-08: the store sees its day at a glance).
+    const today = reportPeriod('today');
+    const [counts, withDriverCount, todayRows] = await Promise.all([
       StoreOrder.aggregate([
         { $match: { storeUserId, status: { $in: ['pending', 'priced', 'preparing'] } } },
         { $group: { _id: '$status', n: { $sum: 1 } } },
       ]),
       StoreOrder.countDocuments({ storeUserId, ...withDriver }),
+      StoreOrder.aggregate([
+        { $match: {
+          storeUserId,
+          agreedAt: { $gte: today.from, $lt: today.to },
+          status: { $ne: 'cancelled' },
+          returnedAt: null,
+        } },
+        { $group: { _id: null, n: { $sum: 1 }, sales: { $sum: { $ifNull: ['$goodsPrice', 0] } } } },
+      ]),
     ]);
     const count = (status) => counts.find((row) => row._id === status)?.n || 0;
     return res.json({
@@ -199,6 +213,8 @@ router.get('/store', requireRole('store'), async (req, res) => {
         priced: count('priced'),
         preparing: count('preparing'),
         withDriver: withDriverCount,
+        todayOrders: todayRows[0]?.n || 0,
+        todaySales: Math.round((todayRows[0]?.sales || 0) * 100) / 100,
       },
     });
   } catch (err) {
