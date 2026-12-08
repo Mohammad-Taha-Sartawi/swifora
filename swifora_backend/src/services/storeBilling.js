@@ -5,9 +5,10 @@
 //   cycle, or a commission on every order (a percentage of the goods price
 //   or a fixed amount per order).
 // - What the store owes is its ledger (StoreBillingEntry): commissions
-//   booked at "جاهز للتسليم" (taken off again when the delivery is then
-//   cancelled or the goods come back), the subscription of each cycle that
-//   ended, the team's adjustments, minus payments.
+//   booked when the customer agrees to the store's price, as a driver's is
+//   when the customer accepts the driver's offer (taken off again when the
+//   delivery is then cancelled or the goods come back), the subscription
+//   of each cycle that ended, the team's adjustments, minus payments.
 // - Collection (on per store): when its cycle ends with something owed,
 //   the store is told to pay within GRACE_DAYS, then it is frozen: closed,
 //   it cannot open, customers see it closed. Orders it already has are
@@ -209,8 +210,9 @@ function frozenNotice(amount) {
 // ------------------------------------------------------------------
 
 /**
- * Books the commission of a store order the store just made ready, under
- * the store's plan. Once per order; nothing for other plans.
+ * Books the commission of a store order whose price the customer just
+ * agreed to, under the store's plan at that moment. Once per order;
+ * nothing for other plans.
  */
 async function bookStoreCommission(storeOrder, { now = new Date() } = {}) {
   try {
@@ -222,7 +224,7 @@ async function bookStoreCommission(storeOrder, { now = new Date() } = {}) {
       storeId: store._id,
       kind: 'commission',
       amount,
-      at: storeOrder.readyAt || now,
+      at: storeOrder.agreedAt || now,
       storeOrderId: storeOrder._id,
       goodsPrice: storeOrder.goodsPrice,
       rateType: plan.commissionType,

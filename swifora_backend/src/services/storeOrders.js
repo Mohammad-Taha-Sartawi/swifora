@@ -238,7 +238,11 @@ async function refuseStoreOrder({ io, storeUserId, storeOrderId, reason = '' }) 
   return updated;
 }
 
-/** The customer agrees to the price: the store starts preparing. */
+/**
+ * The customer agrees to the price: the store starts preparing, and the
+ * platform's commission on it is booked now, as a driver's is when the
+ * customer accepts the driver's offer (the owner, 2026-12-08).
+ */
 async function agreeToStoreOrder({ io, customerId, storeOrderId }) {
   await expireStoreOrders({ io, match: { _id: storeOrderId } });
   const updated = await StoreOrder.findOneAndUpdate(
@@ -247,6 +251,7 @@ async function agreeToStoreOrder({ io, customerId, storeOrderId }) {
     { new: true },
   ).lean();
   if (!updated) return null;
+  await bookStoreCommission(updated);
   emitChanged(io, updated);
   notify(io, {
     userId: updated.storeUserId,
@@ -313,7 +318,6 @@ async function markStoreOrderReady({ io, storeUserId, storeOrderId }) {
   if (!result) return null;
 
   const { order, storeOrder } = result;
-  await bookStoreCommission(storeOrder);
   await recordActivity({
     type: 'order_created',
     at: order.createdAt,

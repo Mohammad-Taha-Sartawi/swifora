@@ -187,8 +187,8 @@ async function ownerBrowser() {
   };
 }
 
-/** A store order made ready at [goodsPrice]: returns its delivery order id. */
-async function readyOrder(store, storeToken, goodsPrice) {
+/** A store order priced at [goodsPrice], not agreed to yet. */
+async function pricedOrder(store, storeToken, goodsPrice) {
   const buyer = await account('customer');
   const buyerToken = await signIn(buyer);
   const placed = await as(buyerToken).post('/api/store-orders', {
@@ -197,6 +197,12 @@ async function readyOrder(store, storeToken, goodsPrice) {
   assert.equal(placed.status, 201, placed.text);
   const id = placed.body.order.id;
   await as(storeToken).put(`/api/store-orders/store/${id}/price`, { goodsPrice }).expect(200);
+  return { storeOrderId: id, buyerToken };
+}
+
+/** A store order made ready at [goodsPrice]: returns its delivery order id. */
+async function readyOrder(store, storeToken, goodsPrice) {
+  const { storeOrderId: id, buyerToken } = await pricedOrder(store, storeToken, goodsPrice);
   await as(buyerToken).put(`/api/store-orders/${id}/agree`).expect(200);
   const ready = await as(storeToken).put(`/api/store-orders/store/${id}/ready`).expect(200);
   return { storeOrderId: id, orderId: ready.body.order.orderId, buyerToken };
@@ -204,7 +210,30 @@ async function readyOrder(store, storeToken, goodsPrice) {
 
 const owedOf = async (token) => (await as(token).get('/api/stores/me/billing').expect(200)).body.billing.owed;
 
-test('a commission store: each ready order books its share; a cancelled delivery takes it off', async () => {
+test('the commission is booked when the customer agrees to the price, as with a driver\'s offer', async () => {
+  const { store, token } = await openStore();
+  const owner = await ownerBrowser();
+  await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'commission', commissionType: 'percent', commissionValue: 10 }).expect(200);
+
+  // Priced only: the customer has not agreed, nothing is owed.
+  const { storeOrderId: id, buyerToken } = await pricedOrder(store, token, 30);
+  assert.equal(await owedOf(token), 0);
+
+  // The customer agrees: the commission is owed at once, dated then.
+  await as(buyerToken).put(`/api/store-orders/${id}/agree`).expect(200);
+  assert.equal(await owedOf(token), 3);
+  const entries = await StoreBillingEntry.find({ storeOrderId: id, kind: 'commission' }).lean();
+  assert.equal(entries.length, 1);
+  const agreed = await StoreOrder.findById(id).select('agreedAt').lean();
+  assert.equal(entries[0].at.getTime(), agreed.agreedAt.getTime());
+
+  // "جاهز للتسليم" books nothing more.
+  await as(token).put(`/api/store-orders/store/${id}/ready`).expect(200);
+  assert.equal(await owedOf(token), 3);
+  assert.equal(await StoreBillingEntry.countDocuments({ storeOrderId: id, kind: 'commission' }), 1);
+});
+
+test('a commission store: each agreed order books its share; a cancelled delivery takes it off', async () => {
   const { store, token } = await openStore();
   const owner = await ownerBrowser();
   assert.match(owner.html, /id="page-store-billing"/);

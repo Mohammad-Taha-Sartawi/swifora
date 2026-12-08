@@ -3,9 +3,9 @@ const mongoose = require('mongoose');
 // One line of a store's account with the platform (services/storeBilling.js,
 // docs/stores/requirements.md items 13 and 14). What the store owes is the
 // sum of the lines that are not voided:
-//   commission   + the platform's share of one order, booked when the store
-//                  pressed "جاهز للتسليم" (voided if the delivery was then
-//                  cancelled or the goods came back);
+//   commission   + the platform's share of one order, booked when the
+//                  customer agreed to the store's price (voided if the
+//                  delivery was then cancelled or the goods came back);
 //   subscription + the fixed subscription of one cycle, when it ends;
 //   adjustment   ± a change written by the team, with its reason;
 //   payment      - what the store paid (a code in the app, or recorded in

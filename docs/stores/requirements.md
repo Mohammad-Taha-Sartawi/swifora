@@ -144,8 +144,10 @@ it never holds or moves the money between customer, store and driver.
     in the store's file): no fees, a subscription every cycle (30 days
     by default), or a commission per order (a percentage of the goods
     price, or a fixed amount, never more than the goods price).
-  - A commission is booked when the store presses "جاهز للتسليم" and
-    taken off if that delivery is cancelled or the goods come back.
+  - A commission is booked when the customer agrees to the store's price,
+    as a driver's is when the customer accepts the driver's offer (the
+    owner, 2026-12-08; it was booked at "جاهز للتسليم" before), and taken
+    off if that delivery is cancelled or the goods come back.
   - Collection is switched on per store. At the end of a cycle the
     subscription is owed; anything owed brings a notice and 3 days'
     grace (a reminder each day), then the store is frozen: closed, it
