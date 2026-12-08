@@ -25,6 +25,7 @@ import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/google_sign_in_button.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
+import '../widgets/ui/startup_cover.dart';
 import '../widgets/brand/swifora_brand.dart';
 import 'home_screen.dart';
 import 'provider_home_screen.dart';
@@ -86,6 +87,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   StreamSubscription<ForegroundPush>? _pushSub;
+
+  /// The logo covers the form while the saved session is checked at start.
+  late bool _startupCover = context.read<AuthBloc>().state is AuthRestoring;
 
   @override
   void initState() {
@@ -204,7 +208,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final dark = theme.brightness == Brightness.dark;
     final scheme = theme.colorScheme;
 
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: scheme.surface,
       body: Stack(
         children: [
@@ -272,6 +276,21 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ],
+      ),
+    );
+
+    // While the saved session is checked at start, the logo covers the form
+    // (still built underneath, so its listener moves on to the home screen).
+    // A restored session keeps the cover until the home screen is in front.
+    return BlocListener<AuthBloc, AuthState>(
+      listener: (context, state) {
+        final cover =
+            state is AuthRestoring || (state is AuthSuccess && _startupCover);
+        if (cover != _startupCover) setState(() => _startupCover = cover);
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [page, if (_startupCover) const StartupCover()],
       ),
     );
   }
