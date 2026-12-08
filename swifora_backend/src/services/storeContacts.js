@@ -54,7 +54,7 @@ async function driversOfOrders(orders) {
   const withDriver = orders.filter((order) => order && order.providerId && DRIVER_STATUSES.has(order.status));
   if (withDriver.length === 0) return new Map();
   const drivers = await User.find({ _id: { $in: [...new Set(withDriver.map((order) => String(order.providerId)))] } })
-    .select('fullName phone phoneNumbers').lean();
+    .select('fullName phone phoneNumbers publicId').lean();
   const driverMap = new Map(drivers.map((driver) => [String(driver._id), driver]));
   const result = new Map();
   for (const order of withDriver) {
@@ -63,6 +63,8 @@ async function driversOfOrders(orders) {
     result.set(String(order._id), {
       name: String(driver.fullName || '').trim(),
       phone: primaryPhoneOf(driver),
+      // For a report about the driver ("إبلاغ" on the store's order).
+      publicId: driver.publicId || '',
     });
   }
   return result;

@@ -8,12 +8,14 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/bloc/app/app_bloc.dart';
+import 'package:swifora/bloc/notification/notification_bloc.dart';
 import 'package:swifora/bloc/auth/auth_bloc.dart';
 import 'package:swifora/models/user_model.dart';
 import 'package:swifora/screens/store_home_screen.dart';
 import 'package:swifora/screens/store_order_form_screen.dart';
 import 'package:swifora/screens/store_order_screen.dart';
 import 'package:swifora/screens/store_orders_screen.dart';
+import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/auth_service.dart';
 import 'package:swifora/services/new_order_sound.dart';
 import 'package:swifora/services/session_storage.dart';
@@ -212,6 +214,7 @@ class _NoGateway implements AuthGateway {
 Widget _app(Widget home) => MultiBlocProvider(
   providers: [
     BlocProvider(create: (_) => AppBloc()),
+    BlocProvider(create: (_) => NotificationBloc()),
     BlocProvider(
       create: (_) => AuthBloc(
         authService: _NoGateway(),
@@ -245,6 +248,8 @@ Future<void> _confirm(WidgetTester tester) async {
 }
 
 void main() {
+  setUpAll(() => ApiConfig.initForTesting('http://127.0.0.1:1'));
+
   group('the customer', () {
     testWidgets('writes an order; it is sent once and then followed', (
       tester,

@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/bloc/app/app_bloc.dart';
+import 'package:swifora/bloc/notification/notification_bloc.dart';
 import 'package:swifora/models/user_model.dart';
 import 'package:swifora/screens/store_home_screen.dart';
 import 'package:swifora/services/api_config.dart';
@@ -39,8 +40,11 @@ class _NoStoreOrders extends StoreOrderService {
       const StoreOrderList();
 }
 
-Widget _app(Widget home) => BlocProvider(
-  create: (_) => AppBloc(),
+Widget _app(Widget home) => MultiBlocProvider(
+  providers: [
+    BlocProvider(create: (_) => AppBloc()),
+    BlocProvider(create: (_) => NotificationBloc()),
+  ],
   child: MaterialApp(
     theme: AppTheme.light,
     locale: const Locale('ar'),

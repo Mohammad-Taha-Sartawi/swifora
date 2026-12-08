@@ -9,12 +9,14 @@ import '../services/localization_service.dart';
 import '../services/notification_router.dart';
 import '../services/location_catalog.dart';
 import '../services/order_chat_service.dart';
+import '../services/report_service.dart';
 import '../services/socket_service.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/price_change.dart';
 import '../widgets/store_contact_card.dart';
+import '../widgets/store_report.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
@@ -36,6 +38,9 @@ class StoreOrdersScreen extends StatefulWidget {
   /// and the empty new-orders tab); without it the state is not shown.
   final StoreService? storeService;
 
+  /// Sends the reports made from an order; a test passes its own.
+  final ReportService? reportService;
+
   const StoreOrdersScreen({
     super.key,
     required this.token,
@@ -43,6 +48,7 @@ class StoreOrdersScreen extends StatefulWidget {
     this.service,
     this.chatService,
     this.storeService,
+    this.reportService,
   });
 
   @override
@@ -532,6 +538,50 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     );
   }
 
+  /// "إبلاغ" about the order's customer or its driver, the ID filled in.
+  Widget _reportMenu(BuildContext context, StoreOrderItem order) {
+    return PopupMenuButton<String>(
+      key: Key('storeOrderMore-${order.id}'),
+      tooltip: AppLocalization.get(context, 'store_order_report'),
+      icon: const Icon(Icons.more_vert),
+      onSelected: (type) => openStoreReport(
+        context,
+        token: widget.token,
+        type: type,
+        publicId: type == 'driver'
+            ? order.driverPublicId
+            : order.customerPublicId,
+        service: widget.reportService,
+      ),
+      itemBuilder: (menuContext) => [
+        if (order.customerPublicId.isNotEmpty)
+          PopupMenuItem(
+            key: Key('storeOrderReportCustomer-${order.id}'),
+            value: 'user',
+            child: ListTile(
+              contentPadding: EdgeInsetsDirectional.zero,
+              leading: const Icon(Icons.flag_outlined),
+              title: Text(
+                AppLocalization.get(menuContext, 'store_order_report_customer'),
+              ),
+            ),
+          ),
+        if (order.driverPublicId.isNotEmpty)
+          PopupMenuItem(
+            key: Key('storeOrderReportDriver-${order.id}'),
+            value: 'driver',
+            child: ListTile(
+              contentPadding: EdgeInsetsDirectional.zero,
+              leading: const Icon(Icons.flag_outlined),
+              title: Text(
+                AppLocalization.get(menuContext, 'store_order_report_driver'),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _orderCard(BuildContext context, StoreOrderItem order) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -606,6 +656,9 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                     formatRecentTime(order.createdAt!),
                     style: theme.textTheme.bodySmall,
                   ),
+                if (order.customerPublicId.isNotEmpty ||
+                    order.driverPublicId.isNotEmpty)
+                  _reportMenu(context, order),
               ],
             ),
             const SizedBox(height: AppSpacing.sm),

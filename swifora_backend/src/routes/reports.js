@@ -11,7 +11,7 @@ const {
 } = require('../security/actionRateLimit');
 
 const router = express.Router();
-router.use(auth, requireRole('customer', 'provider'));
+router.use(auth, requireRole('customer', 'provider', 'store'));
 
 router.post('/', reportCreateLimiter, reportCreateIpLimiter, async (req, res) => {
   try {

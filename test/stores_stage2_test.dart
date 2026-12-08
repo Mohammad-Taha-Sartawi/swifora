@@ -12,6 +12,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/bloc/app/app_bloc.dart';
+import 'package:swifora/bloc/notification/notification_bloc.dart';
 import 'package:swifora/bloc/auth/auth_bloc.dart';
 import 'package:swifora/models/user_model.dart';
 import 'package:swifora/screens/home_screen.dart';
@@ -156,6 +157,7 @@ class _NoGateway implements AuthGateway {
 Widget _app(Widget home) => MultiBlocProvider(
   providers: [
     BlocProvider(create: (_) => AppBloc()),
+    BlocProvider(create: (_) => NotificationBloc()),
     BlocProvider(
       create: (_) => AuthBloc(
         authService: _NoGateway(),

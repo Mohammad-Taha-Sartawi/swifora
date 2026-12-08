@@ -17,11 +17,20 @@ class ReportScreen extends StatefulWidget {
   final String reportType; // 'driver' or 'user'
   final String title; // 'الابلاغ عن سائق' or 'الابلاغ عن زبون'
 
+  /// The reported person's ID, already known (a store's "إبلاغ" on an
+  /// order); the field starts with it.
+  final String initialPublicId;
+
+  /// Sends and lists the reports; a test passes its own.
+  final ReportService? service;
+
   const ReportScreen({
     super.key,
     required this.token,
     required this.reportType,
     required this.title,
+    this.initialPublicId = '',
+    this.service,
   });
 
   @override
@@ -30,9 +39,11 @@ class ReportScreen extends StatefulWidget {
 
 class _ReportScreenState extends State<ReportScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _idController = TextEditingController();
+  late final _idController = TextEditingController(
+    text: widget.initialPublicId,
+  );
   final _contentController = TextEditingController();
-  final _service = ReportService();
+  late final ReportService _service = widget.service ?? ReportService();
 
   List<Map<String, dynamic>> _history = [];
   bool _loadingHistory = true;

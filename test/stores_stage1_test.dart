@@ -12,6 +12,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:swifora/bloc/app/app_bloc.dart';
+import 'package:swifora/bloc/notification/notification_bloc.dart';
 import 'package:swifora/bloc/auth/auth_bloc.dart';
 import 'package:swifora/models/user_model.dart';
 import 'package:swifora/screens/login_screen.dart';
@@ -96,6 +97,7 @@ const _ramallah = GovernorateOption(
 Widget _app(Widget home, {AuthGateway? gateway}) => MultiBlocProvider(
   providers: [
     BlocProvider(create: (_) => AppBloc()),
+    BlocProvider(create: (_) => NotificationBloc()),
     BlocProvider(
       create: (_) => AuthBloc(
         authService: gateway ?? _NoGateway(),
@@ -439,8 +441,8 @@ void main() {
     expect(find.text('0599123456'), findsOneWidget);
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pumpAndSettle();
-    // The account menu, as customers and drivers have it.
-    await tester.tap(find.byKey(const Key('storeAccountButton')));
+    // The account menu, in the bottom bar as customers and drivers have it.
+    await tester.tap(find.text('حسابي'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('accountSettings')), findsOneWidget);
     expect(find.byKey(const Key('accountFeedback')), findsOneWidget);

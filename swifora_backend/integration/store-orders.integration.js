@@ -270,7 +270,7 @@ test('the whole flow: order, price, agree, ready; then an ordinary delivery orde
     pending: 1, priced: 0, preparing: 0, withDriver: 0, todayOrders: 0, todaySales: 0,
   });
   // The store sees the customer's first name and place, not their phone.
-  assert.deepEqual(incoming.body.orders[0].customer, { name: 'سامي', area: 'Al-Bireh', governorate: RAMALLAH });
+  assert.deepEqual(incoming.body.orders[0].customer, { name: 'سامي', area: 'Al-Bireh', governorate: RAMALLAH, publicId: buyer.publicId });
   assert.equal(JSON.stringify(incoming.body).includes(ORDER.phone), false);
 
   // The customer cannot agree before there is a price.
@@ -892,7 +892,7 @@ test("phones on a store order: the driver sees the store's number; the store see
   // The customer accepts the driver's offer: each side sees the other.
   await Order.updateOne({ _id: orderId }, { $set: { status: 'accepted', providerId: driver._id } });
   past = await api(storeToken).get('/store?tab=with_driver').expect(200);
-  assert.deepEqual(past.body.orders[0].driver, { name: 'خالد يوسف', phone: '0598765432' });
+  assert.deepEqual(past.body.orders[0].driver, { name: 'خالد يوسف', phone: '0598765432', publicId: driver.publicId });
   assert.equal(past.body.orders[0].orderStatus, 'accepted');
   assert.equal(JSON.stringify(past.body).includes(ORDER.phone), false, 'nor the customer\'s number to the store');
   const active = await asDriver('/api/provider/orders').expect(200);
@@ -940,7 +940,7 @@ test('the store sees its driver at once: accepting an offer or taking it back re
   await request(app).post(`/api/offers/${offerId}/accept`).set('Authorization', `Bearer ${buyerToken}`).expect(200);
   await waitFor(() => storeTold() > before[0] && customerTold() > before[1]);
   let past = await api(storeToken).get('/store?tab=with_driver').expect(200);
-  assert.deepEqual(past.body.orders[0].driver, { name: 'خالد يوسف', phone: '0598765432' });
+  assert.deepEqual(past.body.orders[0].driver, { name: 'خالد يوسف', phone: '0598765432', publicId: driver.publicId });
 
   // The customer takes the acceptance back: the driver disappears at once.
   const afterAccept = storeTold();

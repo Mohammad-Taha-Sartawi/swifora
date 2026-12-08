@@ -5,6 +5,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../bloc/auth/auth_bloc.dart';
 import '../bloc/auth/auth_event.dart';
+import '../bloc/notification/notification_bloc.dart';
+import '../bloc/notification/notification_event.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
 import '../services/localization_service.dart';
@@ -16,9 +18,12 @@ import '../services/push_notification_service.dart';
 import '../services/socket_service.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
+import '../services/report_service.dart';
+import '../services/support_chat_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../widgets/store_identity.dart';
+import '../widgets/store_report.dart';
 import '../widgets/brand/swifora_home_chrome.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
@@ -31,6 +36,7 @@ import 'store_account_screen.dart';
 import 'store_billing_screen.dart';
 import 'store_orders_screen.dart';
 import 'store_ratings_screen.dart';
+import 'support_chat_screen.dart';
 
 /// A store's home once its sign-up was approved: the store as customers
 /// see it, the open/closed switch, its orders by stage (new ones arrive
@@ -42,6 +48,12 @@ class StoreHomeScreen extends StatefulWidget {
   final StoreService? service;
   final StoreOrderService? orderService;
 
+  /// The support chat (its unread count); a test passes its own.
+  final ChatService? supportService;
+
+  /// Sends the store's reports; a test passes its own.
+  final ReportService? reportService;
+
   /// Opens the live connection and push notifications; off in tests.
   final bool live;
 
@@ -51,6 +63,8 @@ class StoreHomeScreen extends StatefulWidget {
     required this.token,
     this.service,
     this.orderService,
+    this.supportService,
+    this.reportService,
     this.live = true,
   });
 
@@ -72,6 +86,10 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
 
   /// How many orders wait on each step; null until known.
   StoreOrderList? _counts;
+
+  /// Unread replies from support, on the header's support button.
+  int _supportUnread = 0;
+  ChatService? _support;
   final List<StreamSubscription<dynamic>> _subs = [];
 
   @override
@@ -86,7 +104,15 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     _subs.add(socket.onStoreBillingChanged.listen((_) => _load()));
     // The team verified the store (or took the badge off).
     _subs.add(socket.onAccountChanged.listen((_) => _load()));
+    _subs.add(socket.onSupportReply.listen((_) => _loadSupportUnread()));
+    _support =
+        widget.supportService ??
+        (widget.live ? ChatService(widget.token) : null);
+    _loadSupportUnread();
     if (widget.live) {
+      _subs.add(socket.onNotificationNew.listen((_) => _loadNotifications()));
+      _subs.add(socket.onConnected.listen((_) => _loadNotifications()));
+      _loadNotifications();
       WidgetsBinding.instance.addObserver(this);
       socket.connect(token: widget.token);
       unawaited(PushNotificationService.instance.start(widget.token));
@@ -143,6 +169,32 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
   void _openFromPush(Map<String, dynamic> data) {
     if (!mounted) return;
     NotificationRouter.openFromPush(context, data: data, token: widget.token);
+  }
+
+  Future<void> _loadSupportUnread() async {
+    final support = _support;
+    if (support == null) return;
+    try {
+      final count = await support.getUnreadCount();
+      if (mounted) setState(() => _supportUnread = count);
+    } catch (_) {
+      // Offline: the badge keeps what it showed.
+    }
+  }
+
+  void _loadNotifications() {
+    if (!mounted) return;
+    context.read<NotificationBloc>().add(
+      LoadNotifications(token: widget.token),
+    );
+  }
+
+  Future<void> _openSupport() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => SupportChatScreen(token: widget.token)),
+    );
+    await _loadSupportUnread();
   }
 
   Future<void> _newOrderArrived() async {
@@ -342,15 +394,33 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    // Like the customer's and the driver's homes (the owner, 2026-12-08):
+    // notifications, support and reports at the top, the bar at the bottom.
     return Scaffold(
-      appBar: AppBar(
-        title: Text(AppLocalization.get(context, 'store_home_title')),
-        actions: [
-          IconButton(
-            key: const Key('storeAccountButton'),
-            tooltip: AppLocalization.get(context, 'store_account_menu'),
-            icon: const Icon(Icons.account_circle_outlined),
-            onPressed: _openAccountMenu,
+      bottomNavigationBar: SwiforaBottomNav(
+        items: [
+          const SwiforaNavItem(
+            icon: Icons.home_outlined,
+            selectedIcon: Icons.home_rounded,
+            labelKey: 'nav_home',
+          ),
+          SwiforaNavItem(
+            icon: Icons.receipt_long_outlined,
+            selectedIcon: Icons.receipt_long,
+            labelKey: 'nav_store_orders',
+            onTap: () => _openOrders(StoreOrderTab.newOrders),
+          ),
+          SwiforaNavItem(
+            icon: Icons.notifications_none_rounded,
+            selectedIcon: Icons.notifications,
+            labelKey: 'nav_notifications',
+            onTap: () => openSwiforaNotifications(context, widget.token),
+          ),
+          SwiforaNavItem(
+            icon: Icons.person_outline,
+            selectedIcon: Icons.person,
+            labelKey: 'nav_account',
+            onTap: _openAccountMenu,
           ),
         ],
       ),
@@ -358,22 +428,59 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     );
   }
 
+  Widget _header(BuildContext context) => SwiforaHeader(
+    actions: [
+      SwiforaNotificationButton(token: widget.token),
+      SwiforaHeaderAction(
+        key: const Key('storeSupportButton'),
+        icon: Icons.headset_mic_outlined,
+        tooltip: AppLocalization.get(context, 'contact_support'),
+        badgeCount: _supportUnread,
+        onPressed: _openSupport,
+      ),
+      SwiforaHeaderAction(
+        key: const Key('storeReportButton'),
+        icon: Icons.report_outlined,
+        tooltip: AppLocalization.get(context, 'store_report_title'),
+        onPressed: () => showStoreReportChooser(
+          context,
+          token: widget.token,
+          service: widget.reportService,
+        ),
+      ),
+    ],
+  );
+
   /// The store at a glance (owner decision 2026-12-08): the store as
   /// customers see it, the open switch, new orders when there are any, the
   /// orders by stage, then the store's pages as tiles.
   Widget _body(BuildContext context) {
     final store = _store;
-    if (store == null && _error != null) {
-      return AppErrorState(message: _error!, onRetry: _load);
+    if (store == null) {
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+            child: _header(context),
+          ),
+          Expanded(
+            child: _error != null
+                ? AppErrorState(message: _error!, onRetry: _load)
+                : const AppLoadingState(),
+          ),
+        ],
+      );
     }
-    if (store == null) return const AppLoadingState();
 
     final newCount = _counts?.pending ?? 0;
     return RefreshIndicator(
-      onRefresh: () => Future.wait([_load(), _loadCounts()]),
+      onRefresh: () =>
+          Future.wait([_load(), _loadCounts(), _loadSupportUnread()]),
       child: ListView(
         padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
         children: [
+          _header(context),
+          const SizedBox(height: AppSpacing.md),
           _storeCard(context, store),
           const SizedBox(height: AppSpacing.md),
           if (store.billing.due) ...[

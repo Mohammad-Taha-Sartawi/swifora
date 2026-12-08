@@ -3588,7 +3588,7 @@ function openFollowUpChat(userId, userName, userPublicId, role) {
   navigateTo('support-chat');
   // Waiting conversations are in the open ones, not the archive.
   if (supportChatView !== 'open') showSupportChatView('open');
-  const label = role === 'provider' ? 'سائق' : (role === 'guest' ? 'زائر' : 'مستخدم');
+  const label = supportRoleLabel(role);
   openSupportChat(String(userId || ''), userName || '', userPublicId || '', label);
 }
 
@@ -4321,6 +4321,12 @@ function selectGovernorate(gov) {
 // ================================================
 // 12. الإبلاغات
 // ================================================
+/** Who sent a report; a store's report says so (2026-12-08). */
+function reportReporterName(report) {
+  const name = report.reporterId?.fullName || report.reporter || 'غير معروف';
+  return report.reporterId?.role === 'store' ? `${name} (متجر)` : name;
+}
+
 async function loadDriverReports() {
   try {
     const res = await adminFetch('/admin/reports/driver');
@@ -4328,7 +4334,7 @@ async function loadDriverReports() {
     let rows = '';
     data.reports.forEach(report => {
       const replyCount = report.replies ? report.replies.length : 0;
-      const reporterName = report.reporterId?.fullName || report.reporter || 'غير معروف';
+      const reporterName = reportReporterName(report);
       const targetId = report.reportedPublicId || '';
       rows += `<tr><td><strong>${escapeHtml(report.reportId)}</strong></td><td>${escapeHtml(reporterName)}</td><td>ID ${escapeHtml(targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${report.status !== 'resolved' ? `<button class="action-btn success" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resolveReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حل</button>` : ''}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
@@ -4343,7 +4349,7 @@ async function loadUserReports() {
     let rows = '';
     data.reports.forEach(report => {
       const replyCount = report.replies ? report.replies.length : 0;
-      const reporterName = report.reporterId?.fullName || report.reporter || 'غير معروف';
+      const reporterName = reportReporterName(report);
       const targetId = report.reportedPublicId || '';
       rows += `<tr><td><strong>${escapeHtml(report.reportId)}</strong></td><td>${escapeHtml(reporterName)}</td><td>ID ${escapeHtml(targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${report.status !== 'resolved' ? `<button class="action-btn success" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resolveReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حل</button>` : ''}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
@@ -9117,6 +9123,7 @@ function renderConversations() {
     let role = 'مستخدم';
     if (conversation.userRole === 'provider') role = 'سائق';
     if (conversation.userRole === 'guest') role = 'زائر';
+    if (conversation.userRole === 'store') role = 'متجر';
 
     const item = document.createElement('div');
     item.className =
@@ -9411,6 +9418,7 @@ async function loadArchivedConversations() {
 function supportRoleLabel(role) {
   if (role === 'provider') return 'سائق';
   if (role === 'guest') return 'زائر';
+  if (role === 'store') return 'متجر';
   return 'مستخدم';
 }
 

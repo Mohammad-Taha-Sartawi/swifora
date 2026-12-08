@@ -555,6 +555,17 @@ class AppLocalization {
     'nav_earnings': {'ar': 'الأرباح', 'en': 'Earnings'},
     'nav_notifications': {'ar': 'الإشعارات', 'en': 'Notifications'},
     'nav_account': {'ar': 'حسابي', 'en': 'Account'},
+    'nav_store_orders': {'ar': 'الطلبات', 'en': 'Orders'},
+    'store_report_title': {'ar': 'الإبلاغ', 'en': 'Report'},
+    'store_order_report': {'ar': 'إبلاغ', 'en': 'Report'},
+    'store_order_report_customer': {
+      'ar': 'الإبلاغ عن الزبون',
+      'en': 'Report the customer',
+    },
+    'store_order_report_driver': {
+      'ar': 'الإبلاغ عن السائق',
+      'en': 'Report the driver',
+    },
     'delete_account': {'ar': 'حذف الحساب', 'en': 'Delete account'},
     'delete_account_title': {
       'ar': 'طلب حذف الحساب',
@@ -1340,10 +1351,6 @@ class AppLocalization {
       'ar': 'دفعة جزئية: الباقي يبقى عليك حتى تدفعه.',
       'en': 'A partial payment: the rest stays owed until paid.',
     },
-    'store_account_menu': {
-      'ar': 'الحساب والإعدادات',
-      'en': 'Account and settings',
-    },
     'store_account_title': {'ar': 'حساب المتجر', 'en': 'Store account'},
     'store_account_store_name': {'ar': 'اسم المتجر', 'en': 'Store name'},
     'store_account_section': {'ar': 'القسم', 'en': 'Section'},
@@ -1698,7 +1705,6 @@ class AppLocalization {
       'en':
           'The store registration request was sent. Your account is under review.',
     },
-    'store_home_title': {'ar': 'متجري', 'en': 'My store'},
     'store_home_new_alert': {
       'ar': 'طلبات جديدة بانتظارك: {n}',
       'en': 'New orders waiting for you: {n}',
@@ -1972,7 +1978,6 @@ class AppLocalization {
       'ar': 'تعليق اختياري عن الخدمة',
       'en': 'Optional comment about the service',
     },
-    'rate_customer': {'ar': 'قيّم الزبون', 'en': 'Rate the customer'},
     'guest_waiting_reply': {
       'ar':
           'وصلت رسالتك. سيظهر رد فريق الدعم هنا، وعلى بريدك الإلكتروني أيضاً.',
@@ -1992,10 +1997,6 @@ class AppLocalization {
     'rate_customer_body': {
       'ar': 'تقييمك يساعد السائقين الآخرين. اختر عدد النجوم.',
       'en': 'Your rating helps other drivers. Choose the stars.',
-    },
-    'your_customer_rating': {
-      'ar': 'تقييمك للزبون: %d من 5',
-      'en': 'Your rating: %d of 5',
     },
     'rating_received_live': {
       'ar': 'وصلك تقييم جديد: %d من 5.',
@@ -2631,6 +2632,28 @@ class AppLocalization {
     'no_orders': {'ar': 'لا توجد طلبات', 'en': 'No orders'},
     'order_details': {'ar': 'تفاصيل الطلب', 'en': 'Order Details'},
     'orders_report': {'ar': 'تقرير الطلبات', 'en': 'Orders Report'},
+    'report_filter_all': {'ar': 'الكل', 'en': 'All'},
+    'report_filter_active': {'ar': 'جارية', 'en': 'Under way'},
+    'report_filter_done': {'ar': 'مكتملة', 'en': 'Delivered'},
+    'report_filter_not_done': {'ar': 'لم تتم', 'en': 'Not done'},
+    'report_filter_empty': {
+      'ar': 'لا توجد طلبات هنا.',
+      'en': 'No orders here.',
+    },
+    'report_day_today': {'ar': 'اليوم', 'en': 'Today'},
+    'report_day_yesterday': {'ar': 'أمس', 'en': 'Yesterday'},
+    'report_store_order_from': {'ar': 'طلبية من %s', 'en': 'Order from %s'},
+    'report_items_to': {'ar': '%items ← %to', 'en': '%items → %to'},
+    'report_goods_price': {'ar': 'بضاعة %s ₪', 'en': 'Goods %s ₪'},
+    'report_delivery_price': {'ar': 'توصيل %s ₪', 'en': 'Delivery %s ₪'},
+    'report_order_again': {'ar': 'اطلب ثانية', 'en': 'Order again'},
+    'report_rate': {'ar': 'قيّم', 'en': 'Rate'},
+    'report_filter_delivered': {'ar': 'تم توصيلها', 'en': 'Delivered'},
+    'report_filter_not_selected': {
+      'ar': 'لم يُختر عرضي',
+      'en': 'Offer not chosen',
+    },
+    'report_filter_rejected': {'ar': 'مرفوضة', 'en': 'Refused'},
     'order_report': {'ar': 'تقرير الطلب', 'en': 'Order Report'},
     'offers_history': {'ar': 'سجل العروض', 'en': 'Offers History'},
     'order_rejected_by_drivers': {

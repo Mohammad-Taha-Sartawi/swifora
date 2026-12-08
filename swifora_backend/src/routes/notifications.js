@@ -12,7 +12,7 @@ const requireRole = require('../middleware/requireRole');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
-router.use(auth, requireRole('customer', 'provider'));
+router.use(auth, requireRole('customer', 'provider', 'store'));
 
 router.get('/', async (req, res) => {
   try {

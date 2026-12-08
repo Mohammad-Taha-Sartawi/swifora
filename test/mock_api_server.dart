@@ -69,6 +69,9 @@ class MockApi {
   /// 404).
   List<Map<String, dynamic>>? customerStoreOrders;
 
+  /// `GET /api/provider/rejected-orders`: the driver's orders report.
+  List<Map<String, dynamic>> driverReport = [];
+
   /// Trip updates sent by the driver: `/api/orders/<id>/fulfilling|complete`.
   final List<String> tripUpdates = [];
 
@@ -189,6 +192,7 @@ class MockApi {
     awayDrivers = null;
     availableDrivers = null;
     customerStoreOrders = null;
+    driverReport = [];
     tripUpdates.clear();
     withdrawnOffers.clear();
     withdrawConflict = false;
@@ -337,6 +341,8 @@ class _MockApiAdapter implements HttpClientAdapter {
         data = _api.statsJson;
       case '/api/provider/pending-orders':
         data = _api.pendingOrders;
+      case '/api/provider/rejected-orders':
+        data = _api.driverReport;
       case '/api/provider/offered-orders':
         data = _api.offeredOrders;
       case '/api/provider/orders':

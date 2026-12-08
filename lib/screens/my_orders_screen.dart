@@ -16,6 +16,7 @@ import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/delivery_code_card.dart';
 import '../widgets/order_card_parts.dart';
+import '../widgets/order_report_parts.dart';
 import '../widgets/ui/app_busy_actions.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/cancel_order_reason_dialog.dart';
@@ -580,6 +581,195 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
     }
   }
 
+  // ---------------------------------------------------------------------
+  // The orders report (the owner, 2026-12-08, design "ب"): filters with
+  // their counts, the orders by day, one short card each.
+  // ---------------------------------------------------------------------
+
+  _ReportFilter _reportFilter = _ReportFilter.all;
+
+  bool _isSuspended(Map<String, dynamic> o) {
+    final until = DateTime.tryParse(o['offerSuspendedUntil']?.toString() ?? '');
+    return o['status'] == 'pending' &&
+        until != null &&
+        until.isAfter(DateTime.now());
+  }
+
+  bool _isOfferExpired(Map<String, dynamic> o) {
+    final status = o['status']?.toString() ?? '';
+    return status == 'expired' ||
+        (status == 'pending' &&
+            o['offerWindowExpiredAt'] != null &&
+            !_isSuspended(o));
+  }
+
+  _ReportFilter _groupOf(Map<String, dynamic> o) {
+    final status = o['status']?.toString() ?? '';
+    if (status == 'completed') return _ReportFilter.done;
+    if (status == 'cancelled' || _isOfferExpired(o)) {
+      return _ReportFilter.notDone;
+    }
+    return _ReportFilter.active;
+  }
+
+  ({String label, AppTone tone}) _reportStatus(Map<String, dynamic> o) {
+    final status = o['status']?.toString() ?? '';
+    final awaiting =
+        status == 'fulfilling' &&
+        (o['completionRequestedAt']?.toString() ?? '').isNotEmpty;
+    if (awaiting) {
+      return (
+        label: AppLocalization.get(context, 'awaiting_delivery_confirmation'),
+        tone: AppTone.warning,
+      );
+    }
+    if (_isSuspended(o)) {
+      return (
+        label: AppLocalization.get(context, 'order_suspended'),
+        tone: AppTone.warning,
+      );
+    }
+    if (_isOfferExpired(o)) {
+      return (
+        label: AppLocalization.get(context, 'offer_window_expired_short'),
+        tone: AppTone.danger,
+      );
+    }
+    return (label: _statusLabel(status), tone: _statusTone(status));
+  }
+
+  DateTime? _createdOf(Map<String, dynamic> o) =>
+      DateTime.tryParse(o['createdAt']?.toString() ?? '')?.toLocal();
+
+  /// A tap: a finished order opens its report; one under way opens where
+  /// the customer acts on it (its offers, or the orders in progress).
+  Future<void> _openFromReport(Map<String, dynamic> o) async {
+    final id = o['_id']?.toString() ?? '';
+    final status = o['status']?.toString() ?? '';
+    final Widget page;
+    if (_groupOf(o) != _ReportFilter.active) {
+      page = OrderReportScreen(token: widget.token, orderId: id);
+    } else if (status == 'accepted' || status == 'fulfilling') {
+      page = MyOrdersScreen(
+        token: widget.token,
+        statuses: const {'accepted', 'fulfilling'},
+        titleKey: 'in_progress_orders_btn',
+        user: widget.user,
+      );
+    } else {
+      page = BlocProvider(
+        create: (_) => OfferBloc(),
+        child: OrderOffersScreen(token: widget.token, orderId: id),
+      );
+    }
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    if (mounted) await _loadOrders();
+  }
+
+  Widget _buildReport(BuildContext context) {
+    final orders = [..._orders!]
+      ..sort((a, b) {
+        final da = _createdOf(a), db = _createdOf(b);
+        if (da == null || db == null) return 0;
+        return db.compareTo(da);
+      });
+    int count(_ReportFilter f) => f == _ReportFilter.all
+        ? orders.length
+        : orders.where((o) => _groupOf(o) == f).length;
+    final shown = _reportFilter == _ReportFilter.all
+        ? orders
+        : orders.where((o) => _groupOf(o) == _reportFilter).toList();
+
+    return RefreshIndicator(
+      onRefresh: _loadOrders,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.symmetric(
+          horizontal: Responsive.paddingHorizontal(context),
+          vertical: Responsive.paddingVertical(context),
+        ),
+        children: [
+          ReportFilterBar(
+            filters: [
+              for (final filter in _ReportFilter.values)
+                (
+                  key: filter.name,
+                  label: AppLocalization.get(context, filter.labelKey),
+                  count: count(filter),
+                ),
+            ],
+            selected: _reportFilter.name,
+            onSelected: (name) => setState(
+              () => _reportFilter = _ReportFilter.values.byName(name),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          ...reportDayGroups(
+            context,
+            orders: shown,
+            dateOf: _createdOf,
+            card: (o) => _reportCard(context, o),
+            emptyTitle: AppLocalization.get(context, 'report_filter_empty'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _reportCard(BuildContext context, Map<String, dynamic> o) {
+    final id = o['_id']?.toString() ?? '';
+    final status = _reportStatus(o);
+    final goods = OrderCardParts.goodsPriceOf(o);
+    final delivery = (o['price'] as num?)?.toDouble() ?? 0;
+    final details = [
+      reportTimeOf(_createdOf(o)),
+      if (goods != null)
+        AppLocalization.get(
+          context,
+          'report_goods_price',
+        ).replaceAll('%s', reportMoney(goods)),
+      if (delivery > 0)
+        AppLocalization.get(
+          context,
+          'report_delivery_price',
+        ).replaceAll('%s', reportMoney(delivery)),
+    ].where((part) => part.isNotEmpty).join(' · ');
+
+    final completed = o['status'] == 'completed';
+    final rating = o['myRating'];
+    final canOrderAgain =
+        widget.user != null && _finishedStatuses.contains(o['status']);
+    return ReportOrderCard(
+      id: id,
+      order: o,
+      statusLabel: status.label,
+      statusTone: status.tone,
+      details: details,
+      onTap: () => _openFromReport(o),
+      actions: [
+        if (completed && rating is Map)
+          ReportRatingMark(
+            id: id,
+            rating: (rating['rating'] as num?)?.toInt() ?? 0,
+          )
+        else if (completed)
+          TextButton.icon(
+            key: Key('rateOrder:$id'),
+            onPressed: () => _rateOrder(id),
+            icon: const Icon(Icons.star_border_rounded, size: 18),
+            label: Text(AppLocalization.get(context, 'report_rate')),
+          ),
+        if (canOrderAgain)
+          TextButton.icon(
+            key: Key('orderAgain:$id'),
+            onPressed: () => _orderAgain(o),
+            icon: const Icon(Icons.replay_rounded, size: 18),
+            label: Text(AppLocalization.get(context, 'report_order_again')),
+          ),
+      ],
+    );
+  }
+
   @override
   String get listScreenTag =>
       'orders:${widget.statuses == null ? 'all' : (widget.statuses!.toList()..sort()).join(',')}';
@@ -621,6 +811,8 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                         'no_orders_customer_hint',
                       ),
                     )
+                  : widget.readOnlyReport
+                  ? _buildReport(context)
                   : RefreshIndicator(
                       onRefresh: _loadOrders,
                       child: ListView.builder(
@@ -1478,4 +1670,15 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
       ),
     );
   }
+}
+
+/// The orders report filters: all, under way, delivered, not done.
+enum _ReportFilter {
+  all('report_filter_all'),
+  active('report_filter_active'),
+  done('report_filter_done'),
+  notDone('report_filter_not_done');
+
+  const _ReportFilter(this.labelKey);
+  final String labelKey;
 }

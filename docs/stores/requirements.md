@@ -227,6 +227,21 @@ it never holds or moves the money between customer, store and driver.
     prepared, a line on the new tab leads to them.
   - The customer's store orders are a row inside "طلباتي". "تسوّق" sits
     beside how many drivers are nearby; with none, the warning stays.
+  - The store's home is laid out like the others (2026-12-08): the
+    notifications, "التواصل مع الدعم" (with its unread count) and
+    "الإبلاغ" (a customer or a driver) at the top, and the bottom bar
+    (الرئيسية، الطلبات، الإشعارات، حسابي). The server lets a store use
+    support, reports and its notifications; the dashboard marks a store's
+    conversations "متجر" and its reports "(متجر)". Each store order
+    carries its customer's and driver's ID, so "إبلاغ" on the order fills
+    it in.
+  - The orders reports, the customer's and the driver's, follow design
+    "ب" (2026-12-08): filters with their counts (customer: الكل، جارية،
+    مكتملة، لم تتم; driver: الكل، تم توصيلها، لم يُختر عرضي، مرفوضة), the
+    orders under their day (اليوم، أمس، the date), and one short card each
+    (store or kind, what ← where, time and prices, "قيّم" and "اطلب
+    ثانية"). The customer's card opens the order's report, or its live
+    screen while under way; the driver's opens in place to the whole order.
   - The driver's availability says its state ("متاح لاستقبال الطلبات"),
     the three counts always show (0 too), and the delivery under way
     shows its way ("من المتجر إلى المنطقة").

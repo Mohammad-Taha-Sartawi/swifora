@@ -88,7 +88,7 @@ const publicContactLimiter = rateLimit({
   },
 });
 
-router.get('/history', auth, requireRole('customer', 'provider'), async (req, res) => {
+router.get('/history', auth, requireRole('customer', 'provider', 'store'), async (req, res) => {
   try {
     const messages = await ChatMessage.find({ userId: req.userId, resolvedAt: null })
       .sort({ createdAt: 1 })
@@ -101,7 +101,7 @@ router.get('/history', auth, requireRole('customer', 'provider'), async (req, re
   }
 });
 
-router.post('/send', auth, requireRole('customer', 'provider'), chatSendLimiter, chatSendIpLimiter, async (req, res) => {
+router.post('/send', auth, requireRole('customer', 'provider', 'store'), chatSendLimiter, chatSendIpLimiter, async (req, res) => {
   try {
     const text = typeof req.body?.text === 'string'
       ? req.body.text.trim()
@@ -159,7 +159,7 @@ router.post('/send', auth, requireRole('customer', 'provider'), chatSendLimiter,
   }
 });
 
-router.get('/unread-count', auth, requireRole('customer', 'provider'), async (req, res) => {
+router.get('/unread-count', auth, requireRole('customer', 'provider', 'store'), async (req, res) => {
   try {
     const count = await ChatMessage.countDocuments({
       userId: req.userId,
@@ -174,7 +174,7 @@ router.get('/unread-count', auth, requireRole('customer', 'provider'), async (re
   }
 });
 
-router.put('/read', auth, requireRole('customer', 'provider'), async (req, res) => {
+router.put('/read', auth, requireRole('customer', 'provider', 'store'), async (req, res) => {
   try {
     await ChatMessage.updateMany(
       {

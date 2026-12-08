@@ -127,6 +127,11 @@ class StoreOrderItem {
   final String driverName;
   final String driverPhone;
 
+  /// The driver's and the customer's IDs, for a report about them (the
+  /// store's side only).
+  final String driverPublicId;
+  final String customerPublicId;
+
   /// Until when the side the order waits for can answer (the store a new
   /// order, the customer the price); then it ends as [StoreOrderStatus.expired].
   final DateTime? answerBy;
@@ -173,8 +178,10 @@ class StoreOrderItem {
     this.customerName = '',
     this.customerArea = '',
     this.customerGovernorate = '',
+    this.customerPublicId = '',
     this.driverName = '',
     this.driverPhone = '',
+    this.driverPublicId = '',
     this.answerBy,
     this.expiredWaitingFor = '',
     this.myRating,
@@ -230,8 +237,10 @@ class StoreOrderItem {
       customerName: field(customer, 'name'),
       customerArea: field(customer, 'area'),
       customerGovernorate: field(customer, 'governorate'),
+      customerPublicId: field(customer, 'publicId'),
       driverName: field(driver, 'name'),
       driverPhone: field(driver, 'phone'),
+      driverPublicId: field(driver, 'publicId'),
       answerBy: _dateOf(json['answerBy']),
       expiredWaitingFor: json['expiredWaitingFor']?.toString() ?? '',
       myRating: rating is Map ? (rating['rating'] as num?)?.toInt() : null,

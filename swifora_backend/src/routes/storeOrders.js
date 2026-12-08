@@ -113,6 +113,8 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
         name: String(customer.fullName || '').trim().split(/\s+/)[0] || '',
         area: customer.area || '',
         governorate: customer.governorate || '',
+        // For a report about the customer ("إبلاغ" on the store's order).
+        publicId: customer.publicId || '',
       },
     } : {}),
   };
@@ -145,7 +147,7 @@ async function withStores(rows) {
 
 async function withCustomers(rows) {
   const customers = await User.find({ _id: { $in: [...new Set(rows.map((row) => String(row.customerId)))] } })
-    .select('fullName area governorate').lean();
+    .select('fullName area governorate publicId').lean();
   const customerMap = new Map(customers.map((customer) => [String(customer._id), customer]));
   const orderIds = rows.map((row) => row.orderId).filter(Boolean);
   const orders = orderIds.length
