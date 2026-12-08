@@ -8,6 +8,8 @@ import '../services/location_catalog.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../services/validators.dart';
+import '../widgets/store_section_picker.dart';
+import '../widgets/store_section_visual.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
@@ -207,6 +209,49 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
         errorMaxLines: 3,
       );
 
+  /// The store's section: tapping opens every section with its icon and a
+  /// search, and the one chosen shows here with its icon.
+  Widget _sectionField(BuildContext context) => FormField<String>(
+    key: const Key('storeSectionField'),
+    initialValue: _sectionId,
+    validator: (value) =>
+        value == null ? AppLocalization.get(context, 'required') : null,
+    builder: (field) {
+      StoreSection? selected;
+      for (final section in _sections) {
+        if (section.id == field.value) selected = section;
+      }
+      final icon = selected == null
+          ? Icons.category_outlined
+          : StoreSectionVisual.forName(selected.name).icon;
+      return InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: () async {
+          final picked = await showStoreSectionPicker(
+            context,
+            sections: _sections,
+            selectedId: field.value,
+          );
+          if (picked == null || !mounted) return;
+          field.didChange(picked.id);
+          setState(() => _sectionId = picked.id);
+        },
+        child: InputDecorator(
+          isEmpty: selected == null,
+          decoration: _decoration('store_section', icon).copyWith(
+            errorText: field.errorText,
+            hintText: AppLocalization.get(context, 'store_section_pick_title'),
+            suffixIcon: const Icon(Icons.arrow_drop_down),
+          ),
+          child: Text(
+            selected?.name ?? '',
+            key: const Key('storeSectionChosen'),
+          ),
+        ),
+      );
+    },
+  );
+
   String? _required(String? value) => value == null || value.trim().isEmpty
       ? AppLocalization.get(context, 'required')
       : null;
@@ -265,23 +310,7 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
             },
           ),
           const SizedBox(height: AppSpacing.sm),
-          DropdownButtonFormField<String>(
-            key: const Key('storeSectionField'),
-            initialValue: _sectionId,
-            isExpanded: true,
-            decoration: _decoration('store_section', Icons.category_outlined),
-            items: _sections
-                .map(
-                  (section) => DropdownMenuItem(
-                    value: section.id,
-                    child: Text(section.name),
-                  ),
-                )
-                .toList(),
-            onChanged: (value) => setState(() => _sectionId = value),
-            validator: (value) =>
-                value == null ? AppLocalization.get(context, 'required') : null,
-          ),
+          _sectionField(context),
           const SizedBox(height: AppSpacing.md),
           TextFormField(
             key: const Key('storeDescriptionField'),

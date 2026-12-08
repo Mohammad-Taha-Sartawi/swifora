@@ -801,6 +801,19 @@ class AppLocalization {
       'en': 'The store name needs at least 2 letters',
     },
     'store_section': {'ar': 'قسم المتجر', 'en': 'Store section'},
+    'store_section_pick_title': {
+      'ar': 'اختر قسم متجرك',
+      'en': 'Choose your store\'s section',
+    },
+    'store_section_pick_hint': {
+      'ar': 'يظهر متجرك للزبائن داخل هذا القسم في صفحة تسوّق',
+      'en': 'Customers find your store in this section of the Shop page',
+    },
+    'store_section_search': {'ar': 'ابحث عن قسم', 'en': 'Search sections'},
+    'store_section_no_match': {
+      'ar': 'لا يوجد قسم بهذا الاسم',
+      'en': 'No section has this name',
+    },
     'store_description': {'ar': 'وصف المتجر', 'en': 'Store description'},
     'store_description_hint': {
       'ar': 'اختياري: ماذا يبيع متجرك؟',

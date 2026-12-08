@@ -246,6 +246,15 @@ it never holds or moves the money between customer, store and driver.
     the three counts always show (0 too), and the delivery under way
     shows its way ("من المتجر إلى المنطقة").
 
+- 2026-12-08: a store picks its section when it signs up from every
+  section, shown with their icons and a search (not a plain list). Twenty
+  more sections were added (`npm run stores:add-sections`, which skips a
+  name already there): حلويات، قهوة وكافيهات، عصائر ومشروبات، لحوم ودواجن،
+  أسماك، ألبان وأجبان، بهارات وعطارة، مياه وغاز، إلكترونيات وجوالات، أدوات
+  منزلية ومنظفات، أدوات بناء وعدة، أثاث ومفروشات، عطور وتجميل، ساعات
+  ومجوهرات، بصريات ونظارات، مستلزمات أطفال، رياضة ولياقة، ورود ونباتات،
+  مستلزمات حيوانات أليفة، قطع سيارات. Each has an icon of its own kind.
+
 ## Not decided yet
 
 - The exact name of the account type on the sign-up screen.

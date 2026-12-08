@@ -305,7 +305,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('رام الله').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>).at(2));
+      await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
       await tester.pumpAndSettle();
       await tester.tap(find.text('من رام الله نفسها').last);
       await tester.pumpAndSettle();
@@ -357,9 +357,7 @@ void main() {
       },
     );
 
-    testWidgets('without the map place nothing is sent', (
-      tester,
-    ) async {
+    testWidgets('without the map place nothing is sent', (tester) async {
       final service = await openForm(tester, pickLocation: false);
       await fill(tester);
       // A store has no picture: nothing in the form asks for one.

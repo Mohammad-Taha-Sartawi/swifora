@@ -48,8 +48,28 @@ class StoreSectionVisual {
       StoreSectionVisual(Icons.local_cafe, AppTone.warning),
     ),
     (
+      ['عصير', 'عصائر', 'مشروب', 'juice', 'drink'],
+      StoreSectionVisual(Icons.local_drink, AppTone.info),
+    ),
+    (
+      ['اسماك', 'سمك', 'fish', 'seafood'],
+      StoreSectionVisual(Icons.set_meal, AppTone.info),
+    ),
+    (
       ['لحوم', 'ملحمه', 'ملاحم', 'دواجن', 'meat', 'butcher'],
       StoreSectionVisual(Icons.kebab_dining, AppTone.danger),
+    ),
+    (
+      ['البان', 'اجبان', 'حليب', 'dairy', 'cheese'],
+      StoreSectionVisual(Icons.egg_alt, AppTone.accent),
+    ),
+    (
+      ['بهارات', 'عطاره', 'spice'],
+      StoreSectionVisual(Icons.soup_kitchen, AppTone.warning),
+    ),
+    (
+      ['مياه', 'غاز', 'water', 'gas'],
+      StoreSectionVisual(Icons.water_drop, AppTone.info),
     ),
     (
       ['خضار', 'خضر', 'فواكه', 'فاكهه', 'vegetable', 'fruit'],
@@ -72,12 +92,30 @@ class StoreSectionVisual {
       StoreSectionVisual(Icons.roller_skating, AppTone.info),
     ),
     (
-      ['الكترون', 'جوال', 'موبايل', 'هواتف', 'electronic', 'mobile', 'phone'],
+      [
+        'الكترون',
+        'جوال',
+        'موبايل',
+        'هواتف',
+        'كهربائي',
+        'electronic',
+        'mobile',
+        'phone',
+      ],
       StoreSectionVisual(Icons.devices, AppTone.info),
     ),
+    (['العاب', 'toy'], StoreSectionVisual(Icons.toys, AppTone.warning)),
     (
-      ['العاب', 'toy'],
-      StoreSectionVisual(Icons.toys, AppTone.warning),
+      ['اطفال', 'طفل', 'بيبي', 'baby', 'kids'],
+      StoreSectionVisual(Icons.child_friendly, AppTone.info),
+    ),
+    (
+      ['مجوهرات', 'ذهب', 'ساعات', 'jewel', 'watch', 'gold'],
+      StoreSectionVisual(Icons.watch, AppTone.accent),
+    ),
+    (
+      ['بصريات', 'نظارات', 'optic', 'glasses'],
+      StoreSectionVisual(Icons.visibility, AppTone.info),
     ),
     (
       ['هدايا', 'اكسسوار', 'gift', 'accessor'],
@@ -88,7 +126,7 @@ class StoreSectionVisual {
       StoreSectionVisual(Icons.edit, AppTone.primary),
     ),
     (
-      ['ورد', 'زهور', 'flower'],
+      ['ورد', 'زهور', 'نبات', 'flower', 'plant'],
       StoreSectionVisual(Icons.local_florist, AppTone.danger),
     ),
     (
@@ -104,6 +142,19 @@ class StoreSectionVisual {
       StoreSectionVisual(Icons.chair, AppTone.neutral),
     ),
     (
+      ['رياض', 'لياقه', 'sport', 'fitness'],
+      StoreSectionVisual(Icons.sports_soccer, AppTone.success),
+    ),
+    (
+      ['سيارات', 'سياره', 'قطع غيار', 'auto'],
+      StoreSectionVisual(Icons.car_repair, AppTone.neutral),
+    ),
+    // Before "ادوات": "أدوات منزلية" is not a hardware store.
+    (
+      ['منزلي', 'منظف', 'تنظيف', 'household', 'clean'],
+      StoreSectionVisual(Icons.cleaning_services, AppTone.info),
+    ),
+    (
       ['ادوات', 'بناء', 'hardware', 'tool'],
       StoreSectionVisual(Icons.hardware, AppTone.neutral),
     ),
@@ -111,7 +162,7 @@ class StoreSectionVisual {
 
   /// Arabic letters folded (أ إ آ to ا، ة to ه، ى to ي, no diacritics or
   /// tatweel) and English lower-cased, so "صيدلية" and "الصيدليات" match.
-  static String _fold(String name) => name
+  static String fold(String name) => name
       .toLowerCase()
       .replaceAll(RegExp('[ً-ْـ]'), '')
       .replaceAll(RegExp('[أإآ]'), 'ا')
@@ -119,7 +170,7 @@ class StoreSectionVisual {
       .replaceAll('ى', 'ي');
 
   static StoreSectionVisual forName(String name) {
-    final folded = _fold(name);
+    final folded = fold(name);
     for (final (words, visual) in _kinds) {
       if (words.any(folded.contains)) return visual;
     }
