@@ -1,0 +1,38 @@
+#!/bin/sh
+# Xcode Cloud runs this right after cloning. Its machines have no Flutter,
+# so it installs the same Flutter we use locally and generates what Xcode
+# needs before it builds: ios/Flutter/ephemeral (the plugin Swift package),
+# Generated.xcconfig with the compile-time settings, and the CocoaPods.
+#
+# The settings come from the workflow's environment variables (Xcode Cloud,
+# Workflow > Environment). SWIFORA_SERVER_URL is required; one left unset
+# leaves its feature out (no Firebase means no notifications, no
+# GOOGLE_IOS_CLIENT_ID means no Google button).
+set -e
+
+if [ -z "$SWIFORA_SERVER_URL" ]; then
+    echo "error: SWIFORA_SERVER_URL is not set in the workflow environment." >&2
+    exit 1
+fi
+
+git clone https://github.com/flutter/flutter.git --depth 1 -b 3.47.4 "$HOME/flutter"
+export PATH="$PATH:$HOME/flutter/bin"
+
+cd "$CI_PRIMARY_REPOSITORY_PATH"
+flutter precache --ios
+flutter pub get
+
+set --
+for name in SWIFORA_SERVER_URL FIREBASE_API_KEY FIREBASE_PROJECT_ID \
+    FIREBASE_MESSAGING_SENDER_ID FIREBASE_STORAGE_BUCKET \
+    FIREBASE_IOS_APP_ID FIREBASE_IOS_BUNDLE_ID FIREBASE_MEASUREMENT_ID \
+    GOOGLE_IOS_CLIENT_ID GOOGLE_SERVER_CLIENT_ID; do
+    value=$(printenv "$name" || true)
+    if [ -n "$value" ]; then
+        set -- "$@" "--dart-define=$name=$value"
+    fi
+done
+flutter build ios --config-only --release --no-codesign "$@"
+
+HOMEBREW_NO_AUTO_UPDATE=1 brew install cocoapods
+cd ios && pod install
