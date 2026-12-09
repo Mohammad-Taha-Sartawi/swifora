@@ -63,6 +63,7 @@ const chatRoutes = require('./routes/chat');
 const userRoutes = require('./routes/users');
 const adRoutes = require('./routes/ads');
 const locationRoutes = require('./routes/locations');
+const appUpdateRoutes = require('./routes/appUpdate');
 const { seedLocationCatalog } = require('./services/locationCatalog');
 const {
   dispatchLateCrossGovernorateOrders,
@@ -77,6 +78,7 @@ const adminReportRoutes = require('./routes/adminReports');
 const adminCommissionRoutes = require('./routes/adminCommissions');
 const adminAreaRoutes = require('./routes/adminAreas');
 const adminBroadcastRoutes = require('./routes/adminBroadcast');
+const adminAppUpdateRoutes = require('./routes/adminAppUpdate');
 const adminChatRoutes = require('./routes/adminChat');
 const adminOrderRoutes = require('./routes/adminOrders');
 const adminDeletionRequestRoutes = require('./routes/adminDeletionRequests');
@@ -689,6 +691,8 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/ads', adRoutes);
 app.use('/api/locations', locationRoutes);
+// Whether a newer version of the app is in the store (public).
+app.use('/api/app', appUpdateRoutes);
 // Privacy policy and terms of use (public, read-only).
 app.use('/api/legal', legalRoutes);
 app.get('/privacy', legalRoutes.legalPage('privacy'));
@@ -704,6 +708,7 @@ app.use('/admin/payment-confirmation', requireAdminSession, adminCsrfProtection,
 app.use('/admin/account-reports', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminAccountReportRoutes);
 app.use('/admin/areas', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminAreaRoutes);
 app.use('/admin/broadcast', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminBroadcastRoutes);
+app.use('/admin/app-update', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminAppUpdateRoutes);
 app.use('/admin/chat', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminChatRoutes);
 app.use('/admin/orders', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminOrderRoutes);
 app.use('/admin/ads', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminAdRoutes);

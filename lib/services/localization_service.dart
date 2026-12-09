@@ -114,6 +114,28 @@ class AppLocalization {
     },
     // Home: availability, broadcast pop-up
     'broadcast_confirm': {'ar': 'تم', 'en': 'OK'},
+    // A newer version of the app in Google Play (widgets/ui/app_update_gate.dart).
+    'app_update_now': {'ar': 'تحديث الآن', 'en': 'Update now'},
+    'app_update_later': {'ar': 'لاحقاً', 'en': 'Later'},
+    'app_update_default_title': {
+      'ar': 'تحديث جديد متوفر',
+      'en': 'A new update is available',
+    },
+    'app_update_default_body': {
+      'ar':
+          'نسخة جديدة من سويفورا متوفرة على Google Play. حدّث التطبيق لتحصل على أحدث الميزات والإصلاحات.',
+      'en':
+          'A new version of Swifora is available on Google Play. Update the app to get the latest features and fixes.',
+    },
+    'app_update_required_note': {
+      'ar': 'هذا التحديث مطلوب لمتابعة استخدام التطبيق.',
+      'en': 'This update is required to keep using the app.',
+    },
+    'app_update_store_failed': {
+      'ar': 'تعذر فتح Google Play. افتح متجر Google Play وابحث عن Swifora.',
+      'en':
+          'Could not open Google Play. Open the Google Play Store and search for Swifora.',
+    },
     'broadcast_confirm_in': {'ar': '%s (%d)', 'en': '%s (%d)'},
     'availability_title': {'ar': 'استقبال الطلبات', 'en': 'Receiving orders'},
     'availability_on_short': {
