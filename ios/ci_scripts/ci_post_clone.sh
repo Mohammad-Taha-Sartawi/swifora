@@ -3,9 +3,10 @@
 # so it installs the same Flutter we use locally and generates what Xcode
 # needs before it builds: ios/Flutter/ephemeral (the plugin Swift package),
 # Generated.xcconfig with the compile-time settings, and the CocoaPods.
-# The plugins themselves are Swift packages pinned in Runner.xcworkspace's
-# Package.resolved (Xcode Cloud does not resolve them itself), so commit
-# that file again whenever a plugin update changes it.
+# The plugins themselves are Swift packages pinned in Package.resolved
+# (Xcode Cloud does not resolve them itself). It needs the file in both
+# Runner.xcworkspace and Runner.xcodeproj/project.xcworkspace, so commit
+# both copies again whenever a plugin update changes them.
 #
 # The settings come from the workflow's environment variables (Xcode Cloud,
 # Workflow > Environment). SWIFORA_SERVER_URL is required; one left unset
