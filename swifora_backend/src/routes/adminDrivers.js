@@ -18,7 +18,6 @@ const {
   providerDocumentDownloadName,
 } = require('../services/providerDocumentStorage');
 const { executeTransaction } = require('../services/transaction');
-const { serviceTypesFromAdminLabel, normalizeServiceTypes, serviceTypesLabel } = require('../services/providerServiceTypes');
 const { splitCommission } = require('../services/commissionLedger');
 const { notAcceptedOrderIds } = require('../services/driverOrderStats');
 const {
@@ -84,7 +83,13 @@ const {
   isValidMobileEmail,
 } = require('../security/mobileEmail');
 const { findAccounts, accountSummary } = require('../services/accountSearch');
-const { approvedPlanFields, billingState, configureBilling, setDriverPlanByAdmin } = require('../services/commissionBilling');
+const {
+  approvedPlanFields,
+  billingState,
+  chargeSubscription,
+  configureBilling,
+  setDriverPlanByAdmin,
+} = require('../services/commissionBilling');
 const { planOf } = require('../services/commissionSettings');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
@@ -278,7 +283,7 @@ router.get('/', async (req, res) => {
     const paging = pageRequest(req.query);
     const [drivers, total] = await Promise.all([
       User.find(filter)
-        .select('fullName publicId email phoneNumbers phone area governorate status isAvailable serviceTypes licenseType licenseNotAvailable blockedUntil offerCooldownUntil createdAt deleted accountVerified')
+        .select('fullName publicId email phoneNumbers phone area governorate status isAvailable licenseNotAvailable blockedUntil offerCooldownUntil createdAt deleted accountVerified')
         .sort({ createdAt: -1, _id: -1 })
         .skip(paging.skip)
         .limit(paging.pageSize)
@@ -299,8 +304,6 @@ router.get('/', async (req, res) => {
         city: location.city,
         status: driver.status || '',
         isAvailable: driver.isAvailable !== false,
-        serviceTypes: driver.serviceTypes || [],
-        licenseType: driver.licenseType || '',
         licenseNotAvailable: driver.licenseNotAvailable === true,
         blockedUntil: driver.blockedUntil || null,
         offerCooldownUntil: driver.offerCooldownUntil || null,
@@ -394,9 +397,6 @@ router.get('/search', async (req, res) => {
       name: match.fullName || match.name,
       email: match.email,
       phone: primaryPhoneOf(match),
-      serviceType: serviceTypesLabel(match.serviceTypes),
-      serviceTypes: match.serviceTypes || [],
-      licenseType: match.licenseType || 'غير محدد',
       licenseNotAvailable: match.licenseNotAvailable === true,
       isAvailable: match.isAvailable !== false,
       blockedUntil: match.blockedUntil || null,
@@ -494,8 +494,6 @@ router.post('/', async (req, res) => {
       driverName,
       driverEmail,
       driverPhone,
-      driverServiceType,
-      driverLicenseType,
       driverGovernorate,
       driverArea,
       driverCustomId,
@@ -572,8 +570,12 @@ router.post('/', async (req, res) => {
       });
     }
 
+    // "No driving licence" is the one thing left of the driver's type
+    // (the owner, 2026-12-10: a driver is a driver, whatever he carries).
     const licenseNotAvailable =
-      String(driverLicenseType || '').trim() === 'بدون رخصة';
+      req.body.driverNoLicense === true
+      || req.body.driverNoLicense === 'true'
+      || req.body.driverNoLicense === 'on';
 
     const exists =
       await findActiveAccountByEmail(
@@ -639,8 +641,6 @@ router.post('/', async (req, res) => {
         governorate,
         governorateLevel: false,
         licenseNotAvailable,
-        serviceTypes: serviceTypesFromAdminLabel(driverServiceType),
-        licenseType: driverLicenseType || '',
         status: 'active',
         publicId,
       });
@@ -729,14 +729,6 @@ router.put('/:id/profile', async (req, res) => {
         message: 'المحافظة أو القرية/المدينة غير صالحة.',
       });
     }
-
-    const serviceTypes = body.serviceTypes === undefined
-      ? (driver.serviceTypes || [])
-      : normalizeServiceTypes(body.serviceTypes);
-
-    const licenseType = String(
-      body.licenseType ?? driver.licenseType ?? '',
-    ).trim().slice(0, 120);
 
     const licenseNotAvailable =
       body.licenseNotAvailable === true
@@ -846,8 +838,6 @@ router.put('/:id/profile', async (req, res) => {
       area: requestedArea,
       governorate,
       governorateLevel,
-      serviceTypes,
-      licenseType,
       licenseNotAvailable,
       isAvailable: status === 'active' ? isAvailableRequested : false,
       status,
@@ -915,8 +905,6 @@ router.put('/:id/profile', async (req, res) => {
     if (io && status === 'active') {
       const payload = {
         user: publicMobileUser(updated),
-        serviceTypes: updated.serviceTypes || [],
-        licenseType: updated.licenseType || '',
         licenseNotAvailable: updated.licenseNotAvailable === true,
         isAvailable: updated.isAvailable !== false,
         status: updated.status,
@@ -957,8 +945,6 @@ router.put('/:id/profile', async (req, res) => {
         phone,
         area: updated.area,
         governorate: updated.governorate,
-        serviceTypes: updated.serviceTypes || [],
-        licenseType: updated.licenseType || '',
         licenseNotAvailable: updated.licenseNotAvailable === true,
         isAvailable: updated.isAvailable !== false,
         governorateLevel: updated.governorateLevel === true,
@@ -1713,7 +1699,7 @@ router.post('/pending/:id/approve', async (req, res) => {
               };
             }
 
-            await User.create(
+            const [approved] = await User.create(
               [{
                 fullName:
                   pending.fullName,
@@ -1738,10 +1724,6 @@ router.post('/pending/:id/approve', async (req, res) => {
                   false,
                 licenseNotAvailable:
                   pending.licenseNotAvailable === true,
-                serviceTypes:
-                  pending.serviceTypes || [],
-                licenseType:
-                  pending.licenseType || '',
                 publicId,
                 // The plan picked at sign-up, collection on.
                 ...approvedPlanFields(pending.commissionPlan),
@@ -1789,6 +1771,8 @@ router.post('/pending/:id/approve', async (req, res) => {
                 'approved',
               fullName:
                 pending.fullName,
+              driverId:
+                approved._id,
             };
           },
       });
@@ -1803,6 +1787,9 @@ router.post('/pending/:id/approve', async (req, res) => {
           'طلب التسجيل غير موجود',
       });
     }
+
+    // A driver who picked the subscription: its first month is charged now.
+    await chargeSubscription(approvalResult.driverId);
 
     return res.json({
       success: true,

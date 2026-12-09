@@ -22,8 +22,6 @@ const {
   getCommissionConfig,
   getPlanSettings,
   setPlanSettings,
-  getDriverDisplaySettings,
-  setDriverCommissionCardVisible,
 } = require('../services/commissionSettings');
 const {
   orderStatBoundaries,
@@ -285,31 +283,6 @@ router.put('/preferences', async (req, res) => {
     }
     await Admin.updateOne({ _id: req.adminUser.id }, { $set: { timeFormat } });
     return res.json({ success: true, timeFormat });
-  } catch (err) {
-    return sendInternalServerError(res, err);
-  }
-});
-
-// Driver app: show or hide the "commission due" card.
-router.get('/driver-display-settings', async (req, res) => {
-  try {
-    res.json(await getDriverDisplaySettings());
-  } catch (err) {
-    sendInternalServerError(res, err);
-  }
-});
-
-router.put('/driver-display-settings', async (req, res) => {
-  try {
-    const visible = req.body?.showCommissionCard;
-    if (typeof visible !== 'boolean') {
-      return res.status(400).json({
-        success: false,
-        message: 'اختر إظهار مربع العمولة أو إخفاءه.',
-      });
-    }
-    const settings = await setDriverCommissionCardVisible(visible);
-    return res.json({ success: true, ...settings });
   } catch (err) {
     return sendInternalServerError(res, err);
   }

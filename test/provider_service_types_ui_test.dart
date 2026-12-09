@@ -2,30 +2,27 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+// The owner (2026-12-10): a driver signs up as a driver and gets every kind
+// of order (products, people, goods); there is no service type to pick.
 void main() {
-  test('provider registration lets the driver choose service types', () {
-    final screen = File('lib/screens/login_screen.dart').readAsStringSync();
-    final event = File('lib/bloc/auth/auth_event.dart').readAsStringSync();
-    final service = File('lib/services/auth_service.dart').readAsStringSync();
-
-    expect(screen, contains('_serviceTypes'));
-
-    expect(screen, contains('FilterChip'));
-
-    expect(screen, contains("'service_types'"));
-
-    expect(screen, contains("'service_type_required'"));
-
-    expect(event, contains('List<String> serviceTypes'));
-
-    expect(service, contains("'serviceTypes': serviceTypes"));
-
+  test('driver sign-up asks for no service types', () {
+    for (final path in [
+      'lib/screens/login_screen.dart',
+      'lib/screens/google_complete_profile_screen.dart',
+      'lib/screens/profile_screen.dart',
+      'lib/bloc/auth/auth_event.dart',
+      'lib/services/auth_service.dart',
+      'lib/services/google_auth_api.dart',
+      'lib/models/user_model.dart',
+    ]) {
+      final source = File(path).readAsStringSync();
+      expect(source, isNot(contains('serviceTypes')), reason: path);
+      expect(source, isNot(contains('_serviceTypes')), reason: path);
+    }
     final localization = File(
       'lib/services/localization_service.dart',
     ).readAsStringSync();
-
-    expect(localization, contains("'service_types'"));
-
-    expect(localization, contains("'service_type_required'"));
+    expect(localization, isNot(contains("'service_types'")));
+    expect(localization, isNot(contains("'service_type_required'")));
   });
 }

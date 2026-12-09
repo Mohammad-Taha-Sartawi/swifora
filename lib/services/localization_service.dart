@@ -887,9 +887,9 @@ class AppLocalization {
     },
     'commission_plan_account_hint': {
       'ar':
-          'تتغير الخطة فقط عندما لا تكون عليك مستحقات. الانتقال إلى الاشتراك يبدأ فوراً بدورة جديدة، والعودة إلى العمولة على كل طلب تبدأ عند نهاية دورة الاشتراك.',
+          'تتغير الخطة فوراً عندما لا تكون عليك مستحقات. الاشتراك يُحسب عليك أول كل شهر ويُدفع خلال الشهر، وإذا دفعته يمكنك العودة إلى العمولة على كل طلب متى شئت.',
       'en':
-          'The plan changes only when nothing is owed. The subscription starts at once with a new cycle; going back to per order starts when the subscription\'s cycle ends.',
+          'The plan changes at once when nothing is owed. The subscription is charged at the start of each month and paid during it; once paid you can go back to per order any time.',
     },
     'commission_plan_required': {
       'ar': 'اختر خطة العمولة',
@@ -913,8 +913,9 @@ class AppLocalization {
     },
     'commission_plan_subscription_details': {
       'ar':
-          '{amount} ₪ كل {days} يوماً مهما كان عدد طلباتك. ضريبة القيمة المضافة: 0 ₪',
-      'en': '₪{amount} every {days} days, however many orders. VAT: ₪0',
+          '{amount} ₪ كل {days} يوماً مهما كان عدد طلباتك، تُحسب أول كل شهر وتُدفع خلاله. ضريبة القيمة المضافة: 0 ₪',
+      'en':
+          '₪{amount} every {days} days, however many orders, charged at the start of each month and paid during it. VAT: ₪0',
     },
     'commission_plan_current': {'ar': 'خطتك الحالية', 'en': 'Your plan now'},
     'commission_plan_pending': {
@@ -955,15 +956,15 @@ class AppLocalization {
     },
     'commission_plan_confirm_subscription': {
       'ar':
-          'يبدأ اشتراكك الشهري الآن بدورة جديدة مدتها {days} يوماً، ويُستحق {amount} ₪ في نهايتها. لا عمولة على الطلبات خلال الاشتراك.',
+          'يبدأ اشتراكك الشهري الآن، ويُضاف {amount} ₪ إلى مستحقاتك فوراً، وتدفعه خلال {days} يوماً. بعدها يُضاف اشتراك الشهر الجديد في أوله. لا عمولة على الطلبات خلال الاشتراك.',
       'en':
-          'Your subscription starts now with a new {days}-day cycle; ₪{amount} is due at its end. No fee per order meanwhile.',
+          'Your subscription starts now: ₪{amount} is added to your dues at once, to pay within {days} days. Each new month\'s fee is added when it starts. No fee per order meanwhile.',
     },
     'commission_plan_confirm_per_order': {
       'ar':
-          'تبقى على الاشتراك حتى نهاية الدورة الحالية (يُستحق اشتراكها)، ثم تبدأ العمولة على كل طلب.',
+          'تبدأ العمولة على كل طلب من الآن، ولا يُحسب عليك اشتراك الشهر القادم.',
       'en':
-          'You stay on the subscription until the current cycle ends (its fee is due), then the per-order fee starts.',
+          'The per-order fee starts now, and no next month\'s subscription is charged.',
     },
     'commission_plan_none': {'ar': 'لم تُحدد بعد', 'en': 'Not chosen yet'},
     'invoice_vat_line': {
@@ -1389,9 +1390,15 @@ class AppLocalization {
       'en': 'Agree to the price?',
     },
     'store_order_agree_body': {
-      'ar': 'يبدأ المتجر بالتحضير، ولا يمكن إلغاء الطلب بعدها.',
+      'ar': 'يبدأ المتجر بالتحضير فوراً. بعد الموافقة لا يمكنك إلغاء الطلب.',
       'en':
-          'The store starts preparing and the order can\'t be cancelled after that.',
+          'The store starts preparing at once. After you agree you can\'t cancel the order.',
+    },
+    'store_order_agree_warning': {
+      'ar':
+          'انتبه: بعد الموافقة على السعر لا يمكنك إلغاء الطلب، فالمتجر يبدأ بتحضيره.',
+      'en':
+          'Note: once you agree to the price you can\'t cancel the order, as the store starts preparing it.',
     },
     'store_order_view_offers': {
       'ar': 'عرض عروض التوصيل',
@@ -1953,21 +1960,8 @@ class AppLocalization {
       'en': 'Phone, place and password',
     },
 
-    'service_types': {'ar': 'نوع الخدمة', 'en': 'Service Type'},
-    // The driver's own services, shown in the driver's profile.
-    'driver_service_product': {'ar': 'توصيل بضائع', 'en': 'Goods delivery'},
-    'driver_service_people': {'ar': 'توصيل ركاب', 'en': 'Passenger transport'},
-    'driver_service_goods': {'ar': 'شحن', 'en': 'Freight shipping'},
-    'driver_service_none': {
-      'ar': 'لم يُحدَّد نوع الخدمة بعد',
-      'en': 'No service type set yet',
-    },
     // The blue badge an admin grants to an account.
     'verified_account': {'ar': 'حساب موثّق', 'en': 'Verified account'},
-    'service_type_required': {
-      'ar': 'اختر نوع خدمة واحداً على الأقل',
-      'en': 'Select at least one service type',
-    },
 
     // Auth
     'sign_in': {'ar': 'تسجيل الدخول', 'en': 'Sign In'},
@@ -2128,17 +2122,6 @@ class AppLocalization {
     'positive_ratings_count': {
       'ar': 'أعجب به %d زبون',
       'en': '%d customers liked the service',
-    },
-    'driver_category_public': {'ar': 'سائق عمومي', 'en': 'Public driver'},
-    'driver_category_private': {'ar': 'سائق خاص', 'en': 'Private driver'},
-    'driver_category_truck': {'ar': 'سائق شاحنة', 'en': 'Truck driver'},
-    'driver_category_motorcycle': {
-      'ar': 'سائق دراجة',
-      'en': 'Motorcycle driver',
-    },
-    'driver_category_unknown': {
-      'ar': 'نوع السائق غير محدد',
-      'en': 'Driver type not specified',
     },
     'ad_label': {'ar': 'إعلان', 'en': 'Ad'},
     'ad_ends_in': {'ar': 'ينتهي بعد', 'en': 'Ends in'},

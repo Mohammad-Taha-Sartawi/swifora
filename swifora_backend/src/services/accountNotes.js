@@ -1,7 +1,9 @@
 // Team notes on a driver's, a customer's or a store's file in the dashboard.
 // Whoever may open the file reads its notes and adds one; a note is removed
-// by the one who wrote it or by the owner. The staff log records each note
-// added or removed (ROUTE_RULES in services/adminPermissions.js).
+// by the one who wrote it or by the owner. A removed note goes to the file's
+// notes archive (who removed it and when), which whoever may open the file
+// reads too. The staff log records each note added or removed (ROUTE_RULES
+// in services/adminPermissions.js).
 const express = require('express');
 const mongoose = require('mongoose');
 const AccountNote = require('../models/AccountNote');
@@ -43,6 +45,19 @@ function canRemove(note, adminUser) {
 
 /** A note as the dashboard shows it to [adminUser]. */
 function noteView(note, adminUser, timeFormat) {
+  if (note.removedAt) {
+    return {
+      id: String(note._id),
+      text: note.text,
+      authorName: note.authorName || 'حساب محذوف',
+      authorIsOwner: note.authorIsOwner === true,
+      createdAt: note.createdAt,
+      createdAtText: formatDateTime(note.createdAt, timeFormat),
+      removedAt: note.removedAt,
+      removedAtText: formatDateTime(note.removedAt, timeFormat),
+      removedByName: note.removedByName || 'حساب محذوف',
+    };
+  }
   return {
     id: String(note._id),
     text: note.text,
@@ -56,9 +71,26 @@ function noteView(note, adminUser, timeFormat) {
 }
 
 async function listNotes(kind, subject, adminUser) {
-  const query = { kind, subject };
-  const [notes, total] = await Promise.all([
+  // Notes written before the archive have no removedAt: null matches them.
+  const query = { kind, subject, removedAt: null };
+  const [notes, total, archived] = await Promise.all([
     AccountNote.find(query).sort({ createdAt: -1, _id: -1 }).limit(NOTES_SHOWN).lean(),
+    AccountNote.countDocuments(query),
+    AccountNote.countDocuments({ kind, subject, removedAt: { $ne: null } }),
+  ]);
+  return {
+    notes: notes.map((note) => noteView(note, adminUser, adminUser?.timeFormat)),
+    total,
+    shown: notes.length,
+    archived,
+  };
+}
+
+/** The removed notes of one file, the latest removed first. */
+async function listArchivedNotes(kind, subject, adminUser) {
+  const query = { kind, subject, removedAt: { $ne: null } };
+  const [notes, total] = await Promise.all([
+    AccountNote.find(query).sort({ removedAt: -1, _id: -1 }).limit(NOTES_SHOWN).lean(),
     AccountNote.countDocuments(query),
   ]);
   return {
@@ -80,6 +112,14 @@ function accountNotesRoutes(kind) {
   router.get('/:id/notes', async (req, res) => {
     try {
       res.json({ success: true, ...(await listNotes(kind, req.params.id, req.adminUser)) });
+    } catch (err) {
+      sendInternalServerError(res, err);
+    }
+  });
+
+  router.get('/:id/notes/archive', async (req, res) => {
+    try {
+      res.json({ success: true, ...(await listArchivedNotes(kind, req.params.id, req.adminUser)) });
     } catch (err) {
       sendInternalServerError(res, err);
     }
@@ -113,13 +153,26 @@ function accountNotesRoutes(kind) {
 
   router.delete('/:id/notes/:noteId', async (req, res) => {
     try {
-      const note = await AccountNote.findOne({ _id: req.params.noteId, kind, subject: req.params.id }).lean();
+      const note = await AccountNote.findOne({
+        _id: req.params.noteId, kind, subject: req.params.id, removedAt: null,
+      }).lean();
       if (!note) return res.status(404).json({ success: false, message: 'الملاحظة غير موجودة' });
       if (!canRemove(note, req.adminUser)) {
         return res.status(403).json({ success: false, message: 'يحذف الملاحظةَ كاتبُها أو المدير فقط' });
       }
-      await AccountNote.deleteOne({ _id: note._id });
-      return res.json({ success: true, message: 'حُذفت الملاحظة', note: note.text });
+      // Into the archive: kept with who removed it and when.
+      const admin = req.adminUser || {};
+      const moved = await AccountNote.updateOne({ _id: note._id, removedAt: null }, {
+        $set: {
+          removedAt: new Date(),
+          removedById: mongoose.isValidObjectId(admin.id) ? admin.id : null,
+          removedByName: admin.fullName || admin.email || '',
+        },
+      });
+      if (moved.modifiedCount === 0) {
+        return res.status(404).json({ success: false, message: 'الملاحظة غير موجودة' });
+      }
+      return res.json({ success: true, message: 'نُقلت الملاحظة إلى الأرشيف', note: note.text });
     } catch (err) {
       return sendInternalServerError(res, err);
     }
@@ -133,6 +186,7 @@ module.exports = {
   NOTE_MAX_LENGTH,
   accountNotesRoutes,
   listNotes,
+  listArchivedNotes,
   noteText,
   canRemove,
 };

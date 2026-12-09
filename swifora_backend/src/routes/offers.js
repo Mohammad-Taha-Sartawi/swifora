@@ -32,9 +32,6 @@ const {
   getPlanSettings,
 } = require('../services/commissionSettings');
 const {
-  driverCategoryForProvider,
-} = require('../services/providerServiceTypes');
-const {
   MIN_OFFER_PRICE,
   MAX_OFFER_PRICE,
 } = require('../services/offerPricing');
@@ -362,7 +359,7 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
     await lifecycle.finalizeExpiredOrders({ orderId: order._id });
 
     const allOffers = await Offer.find({ orderId: req.params.orderId })
-      .populate('providerId', 'fullName phone phoneNumbers area governorate publicId serviceTypes licenseType accountVerified status deleted isAvailable commissionBilling.frozenAt')
+      .populate('providerId', 'fullName phone phoneNumbers area governorate publicId accountVerified status deleted isAvailable commissionBilling.frozenAt')
       .populate('orderId', 'description area type')
       .sort({ createdAt: -1 })
       .lean();
@@ -441,7 +438,6 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
         providerArea,
         providerCity: providerLocation.city,
         providerGovernorate: providerLocation.governorate,
-        providerCategory: driverCategoryForProvider(provider),
         providerRating: {
           average: ratingCount > 0
             ? Math.round((ratingStars / ratingCount) * 10) / 10

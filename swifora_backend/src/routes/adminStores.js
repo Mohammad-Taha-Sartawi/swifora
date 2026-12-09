@@ -79,10 +79,8 @@ router.get('/feature', async (req, res) => {
 router.put('/feature', async (req, res) => {
   try {
     if (typeof req.body?.enabled !== 'boolean') return fail(res, 400, 'قيمة غير صحيحة');
-    const wasEnabled = await storesEnabled();
     const enabled = await setStoresEnabled(req.body.enabled);
-    // Back on after a pause: the paused days are not billed.
-    if (enabled && !wasEnabled) await storeBilling.restartStoreBillingAfterPause();
+    // The subscription's months go on whether the stores are on or off.
     return res.json({
       success: true,
       enabled,
@@ -248,7 +246,7 @@ router.post('/requests/:id/approve', async (req, res) => {
           publicId,
           status: 'active',
         }], { session });
-        await Store.create([{
+        const [created] = await Store.create([{
           userId: user._id,
           name: pending.storeName,
           sectionId: pending.sectionId,
@@ -263,12 +261,14 @@ router.post('/requests/:id/approve', async (req, res) => {
         }], { session });
         const deletion = await PendingStore.deleteOne({ _id: pending._id }, { session });
         if (deletion.deletedCount !== 1) throw new Error('Pending store approval conflict');
-        return { outcome: 'approved', storeName: pending.storeName, logoUrl: pending.logoUrl };
+        return { outcome: 'approved', storeName: pending.storeName, logoUrl: pending.logoUrl, storeId: created._id };
       },
     });
     if (result.outcome === 'not_found') return fail(res, 404, 'طلب التسجيل غير موجود');
     // A store has no picture: one a request sent before 2026-12-08 goes.
     await deleteStoreImage(result.logoUrl);
+    // A store that picked the subscription: its first month is charged now.
+    await storeBilling.chargeStoreSubscription(result.storeId);
     return res.json({ success: true, message: `تم قبول المتجر (${result.storeName}) بنجاح` });
   } catch (err) {
     return sendInternalServerFailure(res, err);

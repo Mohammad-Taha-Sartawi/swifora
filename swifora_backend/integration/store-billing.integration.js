@@ -271,28 +271,31 @@ test('a commission store: each agreed order books its share; a cancelled deliver
   assert.equal(me.billing.stage, 'off');
 });
 
-test('a subscription store: the cycle ends, the notice and grace, then frozen; a code reopens it', async () => {
+test('a subscription store: its month owed at once; unpaid at the end, the notice, then frozen; a code reopens it', async () => {
   const { store, user, token } = await openStore();
   const owner = await ownerBrowser();
   await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'subscription', subscriptionAmount: 100, enabled: true, cycleDays: 30 }).expect(200);
   let saved = await Store.findById(store._id).lean();
   assert.ok(saved.billing.cycleEndsAt > new Date(Date.now() + 29 * DAY));
 
-  // Nothing yet in the middle of the cycle.
+  // The month is owed when it starts (the owner, 2026-12-10), once.
+  assert.equal(await owedOf(token), 100);
   await runStoreBillingSweep({ now: new Date() });
-  assert.equal(await owedOf(token), 0);
+  assert.equal(await owedOf(token), 100);
 
-  // The cycle ends: the subscription is owed, the store is told, 3 days.
+  // The month ends unpaid: the store is told, 3 days; the next month is
+  // owed too (the months go on, the owner, 2026-12-10).
   const end = new Date(saved.billing.cycleEndsAt.getTime() + 1000);
   const swept = await runStoreBillingSweep({ now: end });
   assert.equal(swept.notified, 1);
-  assert.equal(await owedOf(token), 100);
+  assert.equal(await owedOf(token), 200);
   assert.ok(await Notification.exists({ userId: user._id, type: 'store_billing_due' }));
   saved = await Store.findById(store._id).lean();
   assert.ok(saved.billing.graceEndsAt);
   // The same sweep again books nothing more.
   await runStoreBillingSweep({ now: end });
-  assert.equal(await owedOf(token), 100);
+  assert.equal(await owedOf(token), 200);
+  const month = saved.billing.cycleStartedAt;
 
   // Grace over: frozen, closed; it cannot open and customers cannot order.
   await runStoreBillingSweep({ now: new Date(saved.billing.graceEndsAt.getTime() + 1000) });
@@ -313,13 +316,13 @@ test('a subscription store: the cycle ends, the notice and grace, then frozen; a
   // The dashboard makes a code; a wrong one first, then the right one.
   const made = await owner.post(`/admin/stores/${store._id}/billing/code`, { kind: 'full' }).expect(200);
   assert.match(made.body.code, /^\d{8}$/);
-  assert.equal(made.body.amount, 100);
+  assert.equal(made.body.amount, 200);
   const wrong = made.body.code === '00000000' ? '11111111' : '00000000';
   const bad = await as(token).post('/api/stores/me/billing/confirm-code', { code: wrong });
   assert.equal(bad.status, 400);
   assert.equal(bad.body.attemptsLeft, 4);
   const paid = await as(token).post('/api/stores/me/billing/confirm-code', { code: made.body.code }).expect(200);
-  assert.equal(paid.body.amount, 100);
+  assert.equal(paid.body.amount, 200);
   assert.equal(paid.body.remaining, 0);
   assert.equal(paid.body.unfrozen, true);
   assert.equal(paid.body.billing.stage, 'cycle');
@@ -327,12 +330,15 @@ test('a subscription store: the cycle ends, the notice and grace, then frozen; a
   assert.equal(saved.billing.frozenAt, null);
   assert.equal(saved.open, true, 'open again, as it was when frozen');
   assert.equal((await as(token).post('/api/stores/me/billing/confirm-code', { code: made.body.code })).status, 400, 'used');
+  // Paid: nothing owed, and the months keep their dates.
+  assert.equal(await owedOf(token), 0);
+  assert.equal(saved.billing.cycleStartedAt.getTime(), month.getTime());
 
   // The invoice: the subscription line, all paid.
   const invoice = (await as(token).get(`/api/stores/me/billing/invoices/${paid.body.invoice.id}`).expect(200)).body.invoice;
   assert.match(invoice.code, /^SINV-\d{6}$/);
-  assert.deepEqual(invoice.lines.map((line) => [line.kind, line.amount]), [['subscription', 100]]);
-  assert.equal(invoice.paidAmount, 100);
+  assert.deepEqual(invoice.lines.map((line) => [line.kind, line.amount]), [['subscription', 100], ['subscription', 100]]);
+  assert.equal(invoice.paidAmount, 200);
   assert.equal(invoice.remaining, 0);
   const listed = await owner.get(`/admin/stores/${store._id}/billing/invoices/${paid.body.invoice.id}`).expect(200);
   assert.equal(listed.body.invoice.code, invoice.code);
@@ -353,8 +359,10 @@ test('partial payments: a frozen store gets days for the rest; the dashboard rec
 
   // A partial payment needs the days for the rest.
   assert.equal((await owner.post(`/admin/stores/${store._id}/billing/payments`, { kind: 'partial', amount: 30 })).status, 400);
+  // Owed: the month that ended and the one it is in.
+  assert.equal(await owedOf(token), 160);
   const part = await owner.post(`/admin/stores/${store._id}/billing/payments`, { kind: 'partial', amount: 30, graceDays: 5 }).expect(200);
-  assert.equal(part.body.remaining, 50);
+  assert.equal(part.body.remaining, 130);
   assert.equal(part.body.billing.stage, 'grace');
   assert.equal(part.body.billing.frozen, false);
   assert.ok(await Notification.exists({ userId: user._id, type: 'store_billing_confirmed' }));
@@ -362,9 +370,9 @@ test('partial payments: a frozen store gets days for the rest; the dashboard rec
   // The team adds a charge with its reason, then the store pays the rest.
   assert.equal((await owner.post(`/admin/stores/${store._id}/billing/adjustments`, { amount: 10, note: '' })).status, 400);
   await owner.post(`/admin/stores/${store._id}/billing/adjustments`, { amount: 10, note: 'رسوم إعلان' }).expect(200);
-  assert.equal(await owedOf(token), 60);
+  assert.equal(await owedOf(token), 140);
   const rest = await owner.post(`/admin/stores/${store._id}/billing/payments`, { kind: 'full' }).expect(200);
-  assert.equal(rest.body.amount, 60);
+  assert.equal(rest.body.amount, 140);
   assert.equal(rest.body.billing.stage, 'cycle');
   assert.equal(await owedOf(token), 0);
   assert.equal((await owner.post(`/admin/stores/${store._id}/billing/payments`, { kind: 'full' })).status, 409, 'nothing owed');
@@ -376,7 +384,7 @@ test('partial payments: a frozen store gets days for the rest; the dashboard rec
   assert.equal(list.body.stores[0].plan, 'subscription');
   const invoices = (await owner.get(`/admin/stores/${store._id}/billing`).expect(200)).body.billing.invoices;
   assert.equal(invoices.length, 2);
-  assert.equal(invoices.find((row) => row.paidAmount === 30).remaining, 50);
+  assert.equal(invoices.find((row) => row.paidAmount === 30).remaining, 130);
 });
 
 test('five wrong payment codes pause typing them for an hour', async () => {
@@ -467,29 +475,38 @@ test('plans: the sign-up plan is applied on approval; per order adds VAT; the su
   assert.equal(invoice.plan, 'per_order');
   assert.ok(paid.body.success);
 
-  // Nothing owed: the subscription starts now, a new cycle.
+  // Nothing owed: the subscription starts now, its month owed at once.
   const moved = await as(token).put('/api/stores/me/billing/plan', { plan: 'subscription' }).expect(200);
   assert.equal(moved.body.plan, 'subscription');
+  assert.equal(moved.body.owed, 149);
   store = await Store.findById(store._id).lean();
   assert.equal(store.billing.plan, 'subscription');
   assert.equal(store.billing.subscriptionAmount, 149);
   await readyOrder(store, token, 30);
-  assert.equal(await owedOf(token), 0, 'no commission on the subscription');
+  assert.equal(await owedOf(token), 149, 'no commission on the subscription');
 
-  // Back to per order: waits for the end of the paid cycle.
-  const later = await as(token).put('/api/stores/me/billing/plan', { plan: 'per_order' }).expect(200);
-  assert.equal(later.body.plan, 'subscription');
-  assert.equal(later.body.pendingPlan, 'per_order');
-  const end = new Date(store.billing.cycleEndsAt.getTime() + 1000);
-  await runStoreBillingSweep({ now: end });
-  assert.equal(await owedOf(token), 149);
-  store = await Store.findById(store._id).lean();
-  assert.equal(store.billing.plan, 'commission');
-  assert.equal(store.billing.pendingPlan, null);
+  // The month not paid yet: no move back.
+  const unpaid = await as(token).put('/api/stores/me/billing/plan', { plan: 'per_order' });
+  assert.equal(unpaid.status, 409);
+  assert.equal(unpaid.body.code, 'COMMISSION_DUE');
+  assert.equal(unpaid.body.amount, 149);
+
+  // Paid early: the cycle does not move, and the move is made at once.
   await owner.post(`/admin/stores/${store._id}/billing/payments`, {}).expect(200);
   const second = await StoreInvoice.findOne({ storeId: store._id }).sort({ issuedAt: -1 }).lean();
   assert.equal(second.vatTotal, 0, 'the subscription has no VAT');
   assert.equal(second.lines.find((line) => line.kind === 'subscription').amount, 149);
+  const kept = await Store.findById(store._id).lean();
+  assert.equal(kept.billing.cycleStartedAt.getTime(), store.billing.cycleStartedAt.getTime());
+  assert.equal(await owedOf(token), 0);
+  const later = await as(token).put('/api/stores/me/billing/plan', { plan: 'per_order' }).expect(200);
+  assert.equal(later.body.plan, 'per_order');
+  assert.equal(later.body.pendingPlan, null);
+  store = await Store.findById(store._id).lean();
+  assert.equal(store.billing.plan, 'commission');
+  // Its end charges no subscription.
+  await runStoreBillingSweep({ now: new Date(store.billing.cycleEndsAt.getTime() + 1000) });
+  assert.equal(await StoreBillingEntry.countDocuments({ storeId: store._id, kind: 'subscription' }), 1);
 
   // A request for the subscription is applied as one.
   const request2 = await PendingStore.create({
@@ -502,6 +519,8 @@ test('plans: the sign-up plan is applied on approval; per order adds VAT; the su
   assert.equal(subscribed.billing.plan, 'subscription');
   assert.equal(subscribed.billing.subscriptionAmount, 149);
   assert.equal(subscribed.billing.enabled, true);
+  // Its first month is owed at once.
+  assert.equal(await StoreBillingEntry.countDocuments({ storeId: subscribed._id, kind: 'subscription' }), 1);
   await assert.rejects(changeStorePlan(subscribed._id, 'gold'), /اختر خطة العمولة/);
 });
 
@@ -568,8 +587,8 @@ test('the team cancels an order still with the store; one already paid for is cr
 });
 
 // Full-app review (2026-12-09): with stores switched off a store could still
-// open, and a subscription store was still charged and frozen.
-test('stores switched off: a store cannot open, and its subscription waits; back on, the cycle starts again', async () => {
+// open. The owner (2026-12-10): the subscription's months go on anyway.
+test('stores switched off: a store cannot open; its subscription months go on, unpaid it is frozen', async () => {
   const { store, token } = await openStore();
   const owner = await ownerBrowser();
   await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'subscription', subscriptionAmount: 80, enabled: true, cycleDays: 10 }).expect(200);
@@ -581,18 +600,25 @@ test('stores switched off: a store cannot open, and its subscription waits; back
   assert.equal(refused.status, 403);
   assert.equal(refused.body.code, 'STORES_DISABLED');
 
-  // The cycle ends while stores are off: nothing is charged.
+  // The month was owed when it started. While stores are off, 20 days
+  // after its end: two more months, the notice, then frozen.
+  assert.equal(await owedOf(token), 80);
   const saved = await Store.findById(store._id).lean();
   const later = new Date(saved.billing.cycleEndsAt.getTime() + 20 * DAY);
-  const paused = await runStoreBillingSweep({ now: later });
-  assert.equal(paused.paused, true);
-  assert.equal(await owedOf(token), 0);
+  const swept = await runStoreBillingSweep({ now: later });
+  assert.equal(swept.notified, 1);
+  assert.equal(await owedOf(token), 80 * 4);
+  const rolled = await Store.findById(store._id).lean();
+  assert.equal(rolled.billing.cycleStartedAt.getTime(), saved.billing.cycleEndsAt.getTime() + 20 * DAY);
+  await runStoreBillingSweep({ now: new Date(later.getTime() + 4 * DAY) });
+  assert.ok((await Store.findById(store._id).lean()).billing.frozenAt, 'frozen');
 
-  // Back on: a fresh cycle from now, the paused days not billed.
+  // Back on, and paid: unfrozen; the months keep their dates.
   await owner.put('/admin/stores/feature', { enabled: true }).expect(200);
-  const restarted = await Store.findById(store._id).lean();
-  assert.ok(restarted.billing.cycleEndsAt > new Date(Date.now() + 9 * DAY));
-  await runStoreBillingSweep();
+  await owner.post(`/admin/stores/${store._id}/billing/payments`, { kind: 'full' }).expect(200);
+  const paid = await Store.findById(store._id).lean();
+  assert.equal(paid.billing.frozenAt, null);
+  assert.equal(paid.billing.cycleStartedAt.getTime(), rolled.billing.cycleStartedAt.getTime());
   assert.equal(await owedOf(token), 0);
   await as(token).put('/api/stores/me/open', { open: true }).expect(200);
 });

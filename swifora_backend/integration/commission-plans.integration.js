@@ -148,6 +148,9 @@ test('the plans\' values are public; a driver\'s sign-up keeps the plan and appr
   assert.equal(driver.commissionBilling.enabled, true);
   assert.equal(driver.commissionBilling.cycleDays, 30);
   assert.ok(driver.commissionBilling.cycleEndsAt > new Date(Date.now() + 29 * DAY));
+  // Its first month is owed at once, due by the cycle's end.
+  assert.equal(driver.commissionAdjustment, 149);
+  assert.equal(await DriverSubscriptionCharge.countDocuments({ driverId: driver._id }), 1);
 
   // A sign-up that picks nothing (an older app) is per order.
   await request(app).post('/api/auth/register').set('X-Forwarded-For', from()).send({
@@ -181,7 +184,7 @@ test('per order books the commission with VAT; the subscription books none', asy
   assert.equal(third.platformCommission, 1.1);
 });
 
-test('the plan changes only with nothing owed; the subscription is charged at the cycle end', async () => {
+test('the plan changes only with nothing owed; the subscription is charged when each month starts', async () => {
   const customer = await account('customer');
   const driver = await account('provider');
   await acceptedOrder(customer, driver, 20);
@@ -200,39 +203,104 @@ test('the plan changes only with nothing owed; the subscription is charged at th
   assert.equal(invoice.vatPercent, 16);
   assert.equal(invoice.plan, 'per_order');
 
-  // Nothing owed: the subscription starts now, with a new cycle.
+  // Nothing owed: the subscription starts now, and its month is owed at once.
   const moved = await driver.as(request(app).put('/api/provider/commission-plan')).send({ plan: 'subscription' }).expect(200);
   assert.equal(moved.body.plan, 'subscription');
+  assert.equal(moved.body.owed, 149);
   let saved = await fresh(driver.id);
   assert.equal(saved.commissionPlan, 'subscription');
   assert.equal(saved.commissionBilling.enabled, true);
+  const month = saved.commissionBilling.cycleStartedAt;
+  assert.equal(await DriverSubscriptionCharge.countDocuments({ driverId: driver.id }), 1);
   const shown = await driver.as(request(app).get('/api/provider/commission-plan')).expect(200);
   assert.equal(shown.body.plan, 'subscription');
-  assert.equal(shown.body.owed, 0);
+  assert.equal(shown.body.owed, 149);
+  assert.equal(shown.body.canChange, false);
   assert.equal(shown.body.settings.subscriptionAmount, 149);
 
-  // Back to per order: waits for the end of the paid cycle.
-  const later = await driver.as(request(app).put('/api/provider/commission-plan')).send({ plan: 'per_order' }).expect(200);
-  assert.equal(later.body.plan, 'subscription');
-  assert.equal(later.body.pendingPlan, 'per_order');
+  // The month not paid yet: no move back.
+  const unpaid = await driver.as(request(app).put('/api/provider/commission-plan')).send({ plan: 'per_order' });
+  assert.equal(unpaid.status, 409);
+  assert.equal(unpaid.body.code, 'COMMISSION_DUE');
+  assert.equal(unpaid.body.amount, 149);
 
-  // The cycle ends: 149 owed, once, the notice, then per order.
-  const end = new Date(saved.commissionBilling.cycleEndsAt.getTime() + 1000);
-  await billing.runBillingSweep({ now: end });
-  await billing.runBillingSweep({ now: end });
-  saved = await fresh(driver.id);
-  assert.equal(saved.commissionAdjustment, 149);
-  assert.equal(saved.commissionPlan, 'per_order');
-  assert.equal(saved.pendingCommissionPlan, null);
-  assert.ok(saved.commissionBilling.graceEndsAt, 'told to pay');
-  assert.equal(await DriverSubscriptionCharge.countDocuments({ driverId: driver.id }), 1);
-
+  // Paid early: the invoice has the month, and the cycle does not move.
   await request(app).put(`/admin/commissions/pay/${driver.id}`).expect(200);
   const second = await DriverInvoice.findOne({ driverId: driver.id }).sort({ issuedAt: -1 }).lean();
   assert.equal(second.subscription, 149);
   assert.equal(second.adjustment, 0);
   assert.equal(second.vat, 0);
   assert.equal(second.totalDue, 149);
+  saved = await fresh(driver.id);
+  assert.equal(saved.commissionBilling.cycleStartedAt.getTime(), month.getTime());
+  assert.equal(await DriverSubscriptionCharge.countDocuments({ driverId: driver.id }), 1);
+
+  // The month ends: the next one is owed at once, with no notice (paid).
+  const end = new Date(saved.commissionBilling.cycleEndsAt.getTime() + 1000);
+  await billing.runBillingSweep({ now: end });
+  await billing.runBillingSweep({ now: end });
+  saved = await fresh(driver.id);
+  assert.equal(saved.commissionPlan, 'subscription');
+  assert.equal(saved.commissionAdjustment, 149);
+  assert.equal(saved.commissionBilling.graceEndsAt, null);
+  assert.ok(saved.commissionBilling.cycleStartedAt > month, 'a new month');
+  assert.equal(await DriverSubscriptionCharge.countDocuments({ driverId: driver.id }), 2);
+
+  // Paid: the move to per order is made at once, in the month it is in.
+  await request(app).put(`/admin/commissions/pay/${driver.id}`).expect(200);
+  const back = await driver.as(request(app).put('/api/provider/commission-plan')).send({ plan: 'per_order' }).expect(200);
+  assert.equal(back.body.plan, 'per_order');
+  assert.equal(back.body.pendingPlan, null);
+  saved = await fresh(driver.id);
+  assert.equal(saved.commissionPlan, 'per_order');
+
+  // Its end charges no subscription.
+  await billing.runBillingSweep({ now: new Date(saved.commissionBilling.cycleEndsAt.getTime() + 1000) });
+  assert.equal(await DriverSubscriptionCharge.countDocuments({ driverId: driver.id }), 2);
+  assert.equal((await fresh(driver.id)).commissionAdjustment, 0);
+});
+
+test('a month not paid by its end: the notice and the next month; frozen, the months go on; paying keeps the dates', async () => {
+  const driver = await account('provider');
+  await driver.as(request(app).put('/api/provider/commission-plan')).send({ plan: 'subscription' }).expect(200);
+  let saved = await fresh(driver.id);
+  const month = saved.commissionBilling.cycleStartedAt;
+
+  const end = new Date(saved.commissionBilling.cycleEndsAt.getTime() + 1000);
+  await billing.runBillingSweep({ now: end });
+  saved = await fresh(driver.id);
+  assert.ok(saved.commissionBilling.graceEndsAt, 'told to pay');
+  // The months go on (the owner, 2026-12-10): the next one is owed too.
+  assert.equal(saved.commissionAdjustment, 298);
+  assert.equal(await DriverSubscriptionCharge.countDocuments({ driverId: driver.id }), 2);
+  const second = saved.commissionBilling.cycleStartedAt;
+  assert.equal(second.getTime(), end.getTime() - 1000, 'the next month starts when the last one ended');
+
+  // Not paid in 3 days: frozen. Frozen, the months still go on.
+  await billing.runBillingSweep({ now: new Date(saved.commissionBilling.graceEndsAt.getTime() + 1000) });
+  saved = await fresh(driver.id);
+  assert.ok(saved.commissionBilling.frozenAt, 'frozen');
+  const twoMonthsOn = new Date(saved.commissionBilling.cycleEndsAt.getTime() + 30 * DAY + 1000);
+  await billing.runBillingSweep({ now: twoMonthsOn });
+  saved = await fresh(driver.id);
+  assert.ok(saved.commissionBilling.frozenAt, 'still frozen');
+  assert.equal(saved.commissionAdjustment, 149 * 4);
+  assert.equal(await DriverSubscriptionCharge.countDocuments({ driverId: driver.id }), 4);
+
+  // Paid in full with a code: unfrozen; the months keep their dates.
+  const code = await billing.generatePaymentCode(driver.id, { now: twoMonthsOn, amount: 149 * 4 });
+  assert.equal(code.ok, true, JSON.stringify(code));
+  const paid = await billing.confirmPaymentCode({ driverId: driver.id, code: code.code, now: new Date(twoMonthsOn.getTime() + 1000) });
+  assert.equal(paid.ok, true, JSON.stringify(paid));
+  const after = await fresh(driver.id);
+  assert.equal(after.commissionBilling.frozenAt, null);
+  assert.equal(after.commissionBilling.graceEndsAt, null);
+  assert.equal(after.commissionBilling.cycleStartedAt.getTime(), saved.commissionBilling.cycleStartedAt.getTime());
+  assert.equal(after.commissionAdjustment, 0);
+  assert.ok(month < second);
+  const invoice = await DriverInvoice.findOne({ driverId: driver.id }).sort({ issuedAt: -1 }).lean();
+  assert.equal(invoice.subscription, 149 * 4);
+  assert.equal(invoice.totalDue, 149 * 4);
 });
 
 test('the dashboard sets a driver\'s plan whatever is owed', async () => {
@@ -244,4 +312,5 @@ test('the dashboard sets a driver\'s plan whatever is owed', async () => {
   const saved = await fresh(driver.id);
   assert.equal(saved.commissionPlan, 'subscription');
   assert.equal(saved.commissionBilling.enabled, true);
+  assert.equal(await DriverSubscriptionCharge.countDocuments({ driverId: driver.id }), 1);
 });

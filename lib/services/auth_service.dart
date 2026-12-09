@@ -43,7 +43,6 @@ abstract interface class AuthGateway {
     String area, {
     String governorate = '',
     bool privacyPolicy = true,
-    List<String> serviceTypes = const [],
     String commissionPlan = '',
   });
 
@@ -97,7 +96,6 @@ class AuthService implements AuthGateway {
     String area, {
     String governorate = '',
     bool privacyPolicy = true,
-    List<String> serviceTypes = const [],
     String commissionPlan = '',
   }) async {
     try {
@@ -116,7 +114,6 @@ class AuthService implements AuthGateway {
         '/auth/register',
         data: {
           ...fields,
-          'serviceTypes': serviceTypes,
           // The commission plan a driver picks (per_order or subscription).
           if (commissionPlan.isNotEmpty) 'commissionPlan': commissionPlan,
         },

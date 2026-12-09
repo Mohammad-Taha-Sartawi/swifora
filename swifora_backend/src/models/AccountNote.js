@@ -16,6 +16,11 @@ const accountNoteSchema = new mongoose.Schema({
   // account is renamed or removed.
   authorName: { type: String, default: '' },
   authorIsOwner: { type: Boolean, default: false },
+  // Removing a note moves it to the file's notes archive, so the team can
+  // look back at what was written. Null while the note is shown.
+  removedAt: { type: Date, default: null },
+  removedById: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+  removedByName: { type: String, default: '' },
 }, { timestamps: { createdAt: true, updatedAt: false } });
 
 accountNoteSchema.index({ kind: 1, subject: 1, createdAt: -1 });

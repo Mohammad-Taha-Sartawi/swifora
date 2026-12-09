@@ -785,6 +785,8 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
         ],
         if (order.status == StoreOrderStatus.priced) ...[
           const SizedBox(height: AppSpacing.md),
+          _NoCancelAfterAgreeNote(text: t('store_order_agree_warning')),
+          const SizedBox(height: AppSpacing.md),
           SizedBox(
             height: 52,
             child: ElevatedButton.icon(
@@ -1044,6 +1046,44 @@ class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen>
                         },
                       ),
               ),
+      ),
+    );
+  }
+}
+
+/// Before the customer agrees to the store's price: after it the order
+/// cannot be cancelled (the owner, 2026-12-10).
+class _NoCancelAfterAgreeNote extends StatelessWidget {
+  const _NoCancelAfterAgreeNote({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = appToneStyle(context, AppTone.warning);
+    return Container(
+      key: const Key('storeOrderAgreeWarning'),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: tone.background,
+        border: Border.all(color: tone.border),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.warning_amber_rounded, color: tone.foreground),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              text,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: tone.foreground,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

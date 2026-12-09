@@ -54,7 +54,6 @@ class _GoogleCompleteProfileScreenState
   bool _areasFailed = false;
   String? _governorate;
   String? _area;
-  final Set<String> _serviceTypes = {};
 
   /// A driver's commission plan (per_order or subscription).
   String? _commissionPlan;
@@ -105,13 +104,6 @@ class _GoogleCompleteProfileScreenState
 
   Future<void> _submit() async {
     if (_submitting || !_formKey.currentState!.validate()) return;
-    if (_isDriver && _serviceTypes.isEmpty) {
-      AppFeedback.error(
-        context,
-        AppLocalization.get(context, 'service_type_required'),
-      );
-      return;
-    }
     if (_isDriver && _commissionPlan == null) {
       AppFeedback.error(
         context,
@@ -131,7 +123,6 @@ class _GoogleCompleteProfileScreenState
         phone: Validators.normalizePhone(_phoneController.text),
         governorate: _governorate ?? '',
         area: _area ?? '',
-        serviceTypes: _serviceTypes.toList(),
         commissionPlan: _isDriver ? (_commissionPlan ?? '') : '',
       );
       if (!mounted) return;
@@ -324,30 +315,6 @@ class _GoogleCompleteProfileScreenState
                       validator: (value) => value == null ? required : null,
                     ),
                     if (_isDriver) ...[
-                      const SizedBox(height: AppSpacing.lg),
-                      Text(
-                        AppLocalization.get(context, 'service_types'),
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.sm,
-                        children: ['product', 'people', 'goods']
-                            .map(
-                              (type) => FilterChip(
-                                key: Key('googleServiceType_$type'),
-                                label: Text(AppLocalization.get(context, type)),
-                                selected: _serviceTypes.contains(type),
-                                onSelected: (selected) => setState(() {
-                                  selected
-                                      ? _serviceTypes.add(type)
-                                      : _serviceTypes.remove(type);
-                                }),
-                              ),
-                            )
-                            .toList(),
-                      ),
                       const SizedBox(height: AppSpacing.lg),
                       CommissionPlanPicker(
                         value: _commissionPlan,

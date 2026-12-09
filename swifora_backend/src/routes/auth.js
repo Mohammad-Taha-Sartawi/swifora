@@ -1,6 +1,3 @@
-const {
-  normalizeServiceTypes,
-} = require('../services/providerServiceTypes');
 const { sendInternalServerError } = require('../security/errorResponse');
 const express = require('express');
 const { personName, PERSON_NAME_MESSAGE } = require('../security/requestInput');
@@ -136,11 +133,6 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       });
     }
 
-    const serviceTypes =
-      role === 'provider'
-        ? normalizeServiceTypes(req.body.serviceTypes)
-        : [];
-
     // A deleted account's email is released here, so it can be reused.
     const existingUser = await findActiveAccountByEmail(normalizedEmail);
     if (existingUser) return res.status(400).json({ error: 'Email already registered' });
@@ -159,7 +151,6 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
         password: hashed,
         area: registrationArea,
         governorate: registrationGovernorate,
-        serviceTypes,
         commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
       });
       alertAdmins('pending-driver');
@@ -209,7 +200,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
 
     res.status(201).json({
       token,
-      user: { id: user._id, fullName: user.fullName, email: user.email, phone, role: user.role, area: user.area, governorate: user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId, mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, serviceTypes: user.role === 'provider' ? [...(user.serviceTypes || [])] : [], crossGovernorateOptIn: user.crossGovernorateOptIn === true },
+      user: { id: user._id, fullName: user.fullName, email: user.email, phone, role: user.role, area: user.area, governorate: user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId, mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true },
     });
   } catch (err) {
     sendInternalServerError(res, err);
@@ -309,7 +300,7 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
 
     res.json({
       token,
-      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, serviceTypes: user.role === 'provider' ? [...(user.serviceTypes || [])] : [], crossGovernorateOptIn: user.crossGovernorateOptIn === true },
+      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true },
     });
   } catch (err) {
     sendInternalServerError(res, err);
@@ -322,10 +313,9 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
 //   existing account (same Google account, or same verified email): signs
 //   in, linking Google to it; a driver still under review gets "pending";
 //   a new person gets { needsProfile, registrationToken } so the app can
-//   ask for the details every account needs (phone, governorate, city and,
-//   for drivers, the service types).
+//   ask for the details every account needs (phone, governorate, city).
 // POST /google/complete { registrationToken, fullName, phone, governorate,
-//   area, serviceTypes, privacyPolicy }: creates the customer account (and
+//   area, privacyPolicy }: creates the customer account (and
 //   signs in) or the driver's sign-up request (admin review, as usual).
 const GOOGLE_REGISTRATION_PURPOSE = 'google-registration';
 const GOOGLE_PENDING_MESSAGE =
@@ -516,9 +506,6 @@ router.post('/google/complete', mobileRegistrationLimiter, async (req, res) => {
     const phone = normalizePhoneNumber(text(req.body.phone, 30));
     const governorate = text(req.body.governorate, 100);
     const area = text(req.body.area, 100);
-    const serviceTypes = isDriver
-      ? normalizeServiceTypes(req.body.serviceTypes)
-      : [];
 
     // A driver's request goes to admin review with every detail. A customer
     // goes straight in: phone and place are asked with the first order
@@ -534,7 +521,6 @@ router.post('/google/complete', mobileRegistrationLimiter, async (req, res) => {
       if (!area) missing.push('area');
       if (governorate && area && !isValidAreaForGovernorate(governorate, area)) missing.push('area');
     }
-    if (isDriver && serviceTypes.length === 0) missing.push('serviceTypes');
     if (missing.length > 0) {
       return res.status(400).json({
         error: missing.length === 1 && missing[0] === 'phone'
@@ -577,7 +563,6 @@ router.post('/google/complete', mobileRegistrationLimiter, async (req, res) => {
         googleId: claims.sub,
         area,
         governorate,
-        serviceTypes,
         commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
       });
       alertAdmins('pending-driver');

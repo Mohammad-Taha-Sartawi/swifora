@@ -5,7 +5,6 @@ const RejectedOrder = require('../models/RejectedOrder');
 const User = require('../models/User');
 const { executeTransaction } = require('./transaction');
 const { ACCEPTABLE_OFFER_ORDER_STATES, canAcceptOfferRecord, nextProviderStatus } = require('./orderState');
-const { normalizeServiceTypes } = require('./providerServiceTypes');
 const { bookedCommission, planOf } = require('./commissionSettings');
 const { recordActivity } = require('./accountActivity');
 const { primaryPhoneOf, maskPhone } = require('./phoneNumbers');
@@ -861,7 +860,6 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
         throw new LifecycleConflict('OFFER_NOT_AVAILABLE', orderId);
       }
 
-    const providerServiceTypes = normalizeServiceTypes(provider.serviceTypes);
     const orderFilter = {
       _id: orderId,
       status: { $in: ACCEPTABLE_ORDER_STATUSES },
@@ -877,10 +875,6 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
     const visibility = providerVisibilityFilter(provider);
     if (visibility) {
       orderFilter.$and.push(visibility);
-    }
-
-    if (providerServiceTypes.length > 0) {
-      orderFilter.type = { $in: providerServiceTypes };
     }
 
     const orderUpdate = await Order.updateOne(orderFilter, {

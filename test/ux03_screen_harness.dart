@@ -86,7 +86,6 @@ class _StubGateway implements AuthGateway {
     String area, {
     String governorate = '',
     bool privacyPolicy = true,
-    List<String> serviceTypes = const [],
     String commissionPlan = '',
   }) async => {'error': 'unused'};
 

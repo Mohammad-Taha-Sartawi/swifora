@@ -41,14 +41,8 @@ class _FakePlans implements CommissionPlanApi {
   }) async {
     changes.add(plan);
     if (refuse != null) throw refuse!;
-    state = plan == CommissionPlans.subscription
-        ? CommissionPlanState(plan: plan, settings: state.settings)
-        : CommissionPlanState(
-            plan: state.plan,
-            pendingPlan: plan,
-            pendingFrom: DateTime(2027, 1, 8),
-            settings: state.settings,
-          );
+    // The change is made at once (the owner, 2026-12-10).
+    state = CommissionPlanState(plan: plan, settings: state.settings);
     return state;
   }
 }
@@ -101,7 +95,7 @@ void main() {
     expect(find.text('اشتراك شهري ثابت'), findsOneWidget);
     expect(
       find.text(
-        '149 ₪ كل 30 يوماً مهما كان عدد طلباتك. ضريبة القيمة المضافة: 0 ₪',
+        '149 ₪ كل 30 يوماً مهما كان عدد طلباتك، تُحسب أول كل شهر وتُدفع خلاله. ضريبة القيمة المضافة: 0 ₪',
       ),
       findsOneWidget,
     );
@@ -155,7 +149,7 @@ void main() {
   });
 
   testWidgets('nothing owed: the subscription starts after confirming; '
-      'going back waits for the cycle end', (tester) async {
+      'going back is made at once too', (tester) async {
     final api = _FakePlans(
       const CommissionPlanState(plan: CommissionPlans.perOrder),
     );
@@ -175,11 +169,17 @@ void main() {
 
     await tester.tap(find.byKey(const Key('commissionPlanCard:per_order')));
     await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'تبدأ العمولة على كل طلب من الآن، ولا يُحسب عليك اشتراك الشهر القادم.',
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.text('تأكيد'));
     await tester.pumpAndSettle();
     expect(api.changes.last, CommissionPlans.perOrder);
-    expect(find.byKey(const Key('commissionPlanPending')), findsOneWidget);
-    expect(find.textContaining('تبدأ في'), findsOneWidget);
+    expect(find.byKey(const Key('commissionPlanPending')), findsNothing);
+    expect(find.text('تم تغيير خطة العمولة'), findsOneWidget);
   });
 
   testWidgets('a refusal from the server for dues opens the same popup', (

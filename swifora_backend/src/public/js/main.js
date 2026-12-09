@@ -1510,7 +1510,6 @@ function loadPageData(page) {
       if (adminCan('settings.view')) {
         loadCommissionSettings();
         loadCommissionPlanSettings();
-        loadDriverDisplaySettings();
       } else if (adminCan('commissions.settings')) {
         loadCommissionSettings();
         loadCommissionPlanSettings();
@@ -2083,12 +2082,7 @@ async function addNewDriver() {
       driverCustomId: String(
         formData.get('driverCustomId') || '',
       ).trim(),
-      driverServiceType: String(
-        formData.get('driverServiceType') || '',
-      ),
-      driverLicenseType: String(
-        formData.get('driverLicenseType') || '',
-      ),
+      driverNoLicense: formData.get('driverNoLicense') === 'on',
       driverGovernorate: governorate,
       driverArea: area,
       driverPassword: password,
@@ -2360,9 +2354,6 @@ async function openInlineDriverEdit(driverId) {
 // the commission and collection fields are left out (the server sent none).
 function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
   const container = document.getElementById('driverResult');
-  const serviceTypes = Array.isArray(driver.serviceTypes)
-    ? driver.serviceTypes
-    : [];
   const due = Number(driver.commissionDue ?? commission ?? 0);
   // "inactive" (old) and "blocked" both lock the account: shown as one.
   const status = ['inactive', 'blocked'].includes(driver.status)
@@ -2384,16 +2375,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
           <div class="form-group"><label>المحافظة</label><select id="inlineDriverGovernorate" required>${inlineGovernorateOptions(driver.governorate || '')}</select></div>
           <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(driver.governorate || '', driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
           <div class="form-group"><label>حالة الحساب</label><select id="inlineDriverStatus">${inlineOption('active', 'نشط', status)}${inlineOption('blocked', 'مجمّد', status)}</select></div>
-          <div class="form-group"><label>نوع الرخصة</label><input id="inlineDriverLicenseType" type="text" maxlength="120" value="${escapeHtml(driver.licenseType === 'غير محدد' ? '' : (driver.licenseType || ''))}"></div>
           ${moneyHidden ? '' : `<div class="form-group"><label>عمولة المنصة المستحقة (شيكل)</label><input id="inlineDriverCommissionDue" type="number" min="0" step="0.01" value="${escapeHtml(due.toFixed(2))}" required><small>تعديلها يسجّل تسوية على حساب السائق.</small></div>`}
-          <div class="form-group"><label>أنواع الخدمات</label>
-            <div class="service-checkboxes">
-              <label class="checkbox-line"><input id="inlineDriverServiceProduct" type="checkbox"${serviceTypes.includes('product') ? ' checked' : ''}> توصيل منتجات</label>
-              <label class="checkbox-line"><input id="inlineDriverServicePeople" type="checkbox"${serviceTypes.includes('people') ? ' checked' : ''}> توصيل ركاب</label>
-              <label class="checkbox-line"><input id="inlineDriverServiceGoods" type="checkbox"${serviceTypes.includes('goods') ? ' checked' : ''}> نقل بضائع</label>
-            </div>
-            <small>اترك الجميع فارغاً لاستقبال جميع الخدمات.</small>
-          </div>
           <div class="form-group full-width">
             <label class="checkbox-line"><input id="inlineDriverLicenseNotAvailable" type="checkbox"${driver.licenseNotAvailable === true ? ' checked' : ''}> لا يملك رخصة قيادة</label>
             <label class="checkbox-line"><input id="inlineDriverAvailable" type="checkbox"${driver.isAvailable !== false ? ' checked' : ''}> متاح لاستقبال الطلبات الآن</label>
@@ -2434,17 +2416,6 @@ async function saveInlineDriverEdits(event) {
   event.preventDefault();
   const msg = document.getElementById('inlineDriverMsg');
   const id = document.getElementById('inlineDriverId').value;
-  const serviceTypes = [];
-  if (document.getElementById('inlineDriverServiceProduct').checked) {
-    serviceTypes.push('product');
-  }
-  if (document.getElementById('inlineDriverServicePeople').checked) {
-    serviceTypes.push('people');
-  }
-  if (document.getElementById('inlineDriverServiceGoods').checked) {
-    serviceTypes.push('goods');
-  }
-
   const payload = {
     publicId: document.getElementById('inlineDriverPublicId').value.trim(),
     fullName: document.getElementById('inlineDriverName').value.trim(),
@@ -2453,13 +2424,11 @@ async function saveInlineDriverEdits(event) {
     governorate: document.getElementById('inlineDriverGovernorate').value,
     area: document.getElementById('inlineDriverArea').value,
     status: document.getElementById('inlineDriverStatus').value,
-    licenseType: document.getElementById('inlineDriverLicenseType').value.trim(),
     licenseNotAvailable:
       document.getElementById('inlineDriverLicenseNotAvailable').checked,
     isAvailable: document.getElementById('inlineDriverAvailable').checked,
     governorateLevel:
       document.getElementById('inlineDriverGovernorateLevel').checked,
-    serviceTypes,
   };
 
   const commissionInput = document.getElementById(
@@ -2661,7 +2630,42 @@ function accountNotesSection(kind, id) {
         <p class="acct-notes-message" role="status"></p>
       </form>
       <ol class="acct-notes-list" aria-label="ملاحظات الفريق، الأحدث أولاً"><li class="acct-notes-empty">جاري تحميل الملاحظات...</li></ol>
+      <details class="acct-notes-archive" hidden>
+        <summary><i class="fas fa-box-archive" aria-hidden="true"></i> أرشيف الملاحظات المحذوفة <span class="acct-notes-archive-total"></span></summary>
+        <ol class="acct-notes-list acct-notes-archive-list" aria-label="الملاحظات المحذوفة، الأحدث حذفاً أولاً"><li class="acct-notes-empty">جاري تحميل الأرشيف...</li></ol>
+      </details>
     </section>`;
+}
+
+function archivedAccountNoteItem(note) {
+  const role = note.authorIsOwner ? '<span class="acct-note-role">المدير</span>' : '';
+  return `
+    <li class="acct-note-item archived">
+      <div class="acct-note-meta"><strong>${escapeHtml(note.authorName)}</strong>${role}<time datetime="${escapeHtml(note.createdAt)}">${escapeHtml(note.createdAtText)}</time></div>
+      <p class="acct-note-text">${escapeHtml(note.text)}</p>
+      <p class="acct-note-removed"><i class="fas fa-trash" aria-hidden="true"></i> حذفها ${escapeHtml(note.removedByName)} — <time datetime="${escapeHtml(note.removedAt)}">${escapeHtml(note.removedAtText)}</time></p>
+    </li>`;
+}
+
+/** The file's removed notes, loaded when the archive is opened. */
+async function loadAccountNotesArchive(section) {
+  const list = section.querySelector('.acct-notes-archive-list');
+  if (!list) return;
+  try {
+    const res = await adminFetch(`${accountNotesUrl(section)}/archive`);
+    const data = await res.json();
+    if (!res.ok || data.success === false) throw new Error(data.message || 'archive');
+    if (!section.isConnected) return;
+    const more = data.total > data.shown
+      ? `<li class="acct-notes-empty">تظهر آخر ${escapeHtml(data.shown)} ملاحظة محذوفة من ${escapeHtml(data.total)}.</li>`
+      : '';
+    list.innerHTML = data.notes.length
+      ? data.notes.map(archivedAccountNoteItem).join('') + more
+      : '<li class="acct-notes-empty">لا توجد ملاحظات محذوفة.</li>';
+  } catch (_) {
+    if (!section.isConnected) return;
+    list.innerHTML = '<li class="acct-notes-empty error">تعذر تحميل الأرشيف. أغلقه وافتحه مرة أخرى.</li>';
+  }
 }
 
 function accountNoteItem(note) {
@@ -2708,6 +2712,13 @@ async function loadAccountNotes(container) {
       : '<li class="acct-notes-empty">لا توجد ملاحظات بعد. أول ملاحظة تكتبها يراها كل من يفتح هذا الملف.</li>';
     total.textContent = data.total;
     total.hidden = data.total === 0;
+    const archive = section.querySelector('.acct-notes-archive');
+    if (archive) {
+      const archived = Number(data.archived) || 0;
+      archive.hidden = archived === 0;
+      archive.querySelector('.acct-notes-archive-total').textContent = `(${archived})`;
+      if (archive.open) loadAccountNotesArchive(section);
+    }
   } catch (_) {
     if (!section.isConnected) return;
     list.innerHTML = '<li class="acct-notes-empty error">تعذر تحميل الملاحظات. افتح الملف مرة أخرى للمحاولة.</li>';
@@ -2749,7 +2760,7 @@ async function addAccountNote(form) {
 
 async function removeAccountNote(button) {
   const section = button.closest('.acct-notes');
-  if (!await adminConfirm('حذف هذه الملاحظة؟ لن يراها زملاؤك بعد الآن.')) return;
+  if (!await adminConfirm('حذف هذه الملاحظة؟ تنتقل إلى أرشيف الملاحظات في هذا الملف.')) return;
   button.disabled = true;
   try {
     const res = await adminFetch(accountNotesUrl(section, button.dataset.noteRemove), { method: 'DELETE' });
@@ -2759,7 +2770,7 @@ async function removeAccountNote(button) {
       button.disabled = false;
       return;
     }
-    accountNotesMessage(section, 'حُذفت الملاحظة.', 'success');
+    accountNotesMessage(section, 'نُقلت الملاحظة إلى أرشيف الملاحظات.', 'success');
     await loadAccountNotes(section.parentElement);
   } catch (_) {
     accountNotesMessage(section, 'تعذر حذف الملاحظة. حاول مرة أخرى.', 'error');
@@ -2948,8 +2959,6 @@ function renderDriverResultFromDB(data) {
             ['المحافظة', escapeHtml(driver.governorate || 'غير محدد')],
             ['المدينة / القرية', escapeHtml(driver.city || driver.area || 'غير محدد')],
             ['نطاق الطلبات', driver.governorateLevel ? 'كل المحافظة' : 'منطقته فقط'],
-            ['نوع الخدمة', escapeHtml(driver.serviceType || 'غير محدد')],
-            ['نوع السائق', escapeHtml(driver.licenseType || 'غير محدد')],
             ['رخصة القيادة', driver.licenseNotAvailable ? '<span class="unpaid-badge">غير متوفرة — سُجّل بدون رخصة</span>' : 'متوفرة'],
           ]),
         })}
@@ -3096,7 +3105,6 @@ function renderPaymentDriver(driver) {
     <div class="row"><span class="label">رقم الجوال</span><span class="value" dir="ltr">${escapeHtml(driver.phone || '')}</span></div>
     <div class="row"><span class="label">البريد الإلكتروني</span><span class="value" dir="ltr">${escapeHtml(driver.email || '')}</span></div>
     <div class="row"><span class="label">المحافظة / المدينة</span><span class="value">${escapeHtml(place || 'غير محدد')}</span></div>
-    <div class="row"><span class="label">نوع الخدمة</span><span class="value">${escapeHtml(driver.serviceType || 'غير محدد')}</span></div>
     <div class="row"><span class="label">حالة الحساب</span><span class="value">${getStatusBadge(driver.status)}</span></div>
     <div class="row"><span class="label">استحقاق العمولة</span><span class="value">${billingStatusHtml(driver.billing)}</span></div>
     <div class="row"><span class="label">عمولة المنصة المستحقة</span><span class="value"><strong>${escapeHtml(due.toFixed(2))} شيكل</strong></span></div>
@@ -3958,56 +3966,6 @@ if (commissionPlanSettingsForm) {
   commissionPlanSettingsForm.addEventListener('submit', saveCommissionPlanSettings);
 }
 
-// ---- Driver app: show/hide the "commission due" card ----
-async function loadDriverDisplaySettings() {
-  const select = document.getElementById('driverCommissionCardVisible');
-  const message = document.getElementById('driverDisplaySettingsMessage');
-  if (!select) return;
-  try {
-    const res = await adminFetch('/admin/api/driver-display-settings');
-    if (!res.ok) throw new Error('load');
-    const data = await res.json();
-    select.value = data.showCommissionCard === false ? 'false' : 'true';
-    if (message) {
-      message.textContent = '';
-      message.className = 'settings-message';
-    }
-  } catch (err) {
-    if (message) {
-      message.textContent = 'تعذر تحميل الإعداد.';
-      message.className = 'settings-message error';
-    }
-  }
-}
-
-async function saveDriverDisplaySettings(event) {
-  event.preventDefault();
-  const select = document.getElementById('driverCommissionCardVisible');
-  const message = document.getElementById('driverDisplaySettingsMessage');
-  if (!select || !message) return;
-  try {
-    const res = await adminFetch('/admin/api/driver-display-settings', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ showCommissionCard: select.value === 'true' }),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      message.textContent = data.message || 'تعذر حفظ الإعداد.';
-      message.className = 'settings-message error';
-      return;
-    }
-    select.value = data.showCommissionCard ? 'true' : 'false';
-    message.textContent = data.showCommissionCard
-      ? 'سيظهر مربع العمولة للسائقين.'
-      : 'تم إخفاء مربع العمولة عن السائقين.';
-    message.className = 'settings-message success';
-  } catch (err) {
-    message.textContent = 'تعذر حفظ الإعداد.';
-    message.className = 'settings-message error';
-  }
-}
-
 function renderTimeFormatSettings() {
   const select = document.getElementById('timeFormatSelect');
   const preview = document.getElementById('timeFormatPreview');
@@ -4048,10 +4006,6 @@ async function saveTimeFormat(event) {
 document.getElementById('timeFormatForm')?.addEventListener('submit', saveTimeFormat);
 renderTimeFormatSettings();
 
-const driverDisplaySettingsForm = document.getElementById('driverDisplaySettingsForm');
-if (driverDisplaySettingsForm) {
-  driverDisplaySettingsForm.addEventListener('submit', saveDriverDisplaySettings);
-}
 
 // ---- Privacy policy and terms of use ----
 // The editor always opens with the saved text; the admin edits it, or
@@ -4195,7 +4149,7 @@ async function loadCommissions() {
       const resetAction = `<button class="action-btn reset-commissions" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resetDriverCommission" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تصفير العداد</button>`;
       const undoAction = commissionUndoButton(driver.lastAction, driver._id);
       const actionHtml = `<div class="table-actions">${payAction}${resetAction}${undoAction}</div>`;
-      rows += `<tr data-commission-row="${escapeHtml(index)}"><td><strong>${escapeHtml(driver.name)}</strong><br><small data-presentation="p008">${escapeHtml(driver.driverId)}</small></td><td dir="${driver.phone ? 'ltr' : 'auto'}">${escapeHtml(driver.phone || 'غير متوفر')}</td><td>${escapeHtml(driver.serviceType)}</td><td>${escapeHtml(driver.commission)} شيكل</td><td>${statusText}</td><td>${actionHtml}</td></tr>`;
+      rows += `<tr data-commission-row="${escapeHtml(index)}"><td><strong>${escapeHtml(driver.name)}</strong><br><small data-presentation="p008">${escapeHtml(driver.driverId)}</small></td><td dir="${driver.phone ? 'ltr' : 'auto'}">${escapeHtml(driver.phone || 'غير متوفر')}</td><td>${escapeHtml(driver.commission)} شيكل</td><td>${statusText}</td><td>${actionHtml}</td></tr>`;
     });
 
     const resetAll = data.lastResetAll;
@@ -4213,7 +4167,7 @@ async function loadCommissions() {
       <div class="commissions-table-container">
         <h3>تفاصيل عمولات السائقين</h3>
         <table class="commissions-table">
-          <thead><tr><th>السائق</th><th>رقم الهاتف</th><th>نوع الخدمة</th><th>العمولة المستحقة</th><th>حالة الدفع</th><th>الإجراء</th></tr></thead>
+          <thead><tr><th>السائق</th><th>رقم الهاتف</th><th>العمولة المستحقة</th><th>حالة الدفع</th><th>الإجراء</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>
@@ -4988,12 +4942,6 @@ const DELETED_ACCOUNT_SOURCES = Object.freeze({
   deletion_request: 'بطلب من صاحب الحساب',
 });
 
-const DELETED_ACCOUNT_SERVICES = Object.freeze({
-  product: 'توصيل منتجات',
-  people: 'توصيل ركاب',
-  goods: 'نقل بضائع',
-});
-
 function deletedAccountInitials(name) {
   const words = String(name || '').trim().split(/\s+/).filter(Boolean);
   return words.slice(0, 2).map((word) => Array.from(word)[0]).join('') || '؟';
@@ -5147,7 +5095,6 @@ function renderDeletedAccount(account) {
     .map((phone) => `<bdi dir="ltr">${escapeHtml(phone.number)}</bdi>${phone.primary ? ' (أساسي)' : ''}`)
     .join('، ');
   const place = [personal.governorate, personal.area].filter(Boolean).join(' — ');
-  const services = (personal.serviceTypes || []).map((type) => DELETED_ACCOUNT_SERVICES[type] || type).join('، ');
 
   const reason = deletedAccountReason(account);
   let html = `<div class="dacc-banner"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> ${escapeHtml(deletedAccountHow(account))}. يُمسح نهائياً يوم ${escapeHtml(formatDisplayDate(account.purgeAt))}.${reason ? `<br>${escapeHtml(reason)}` : ''}</div>`;
@@ -5159,7 +5106,7 @@ function renderDeletedAccount(account) {
     ${deletedAccountKv('الإيميل', escapeHtml(personal.email))}
     ${deletedAccountKv('المحافظة والمنطقة', escapeHtml(place))}
     ${deletedAccountKv('تاريخ التسجيل', escapeHtml(formatDisplayDate(personal.createdAt)))}
-    ${isDriver ? deletedAccountKv('نوع الرخصة والخدمات', escapeHtml([personal.licenseType, services].filter(Boolean).join(' — '))) : ''}
+    ${isDriver && personal.licenseNotAvailable ? deletedAccountKv('رخصة القيادة', 'غير متوفرة') : ''}
     ${deletedAccountKv('آخر ظهور', escapeHtml(formatDisplayDateTime(personal.lastSeenAt)))}
   </div></section>`;
 
@@ -6881,7 +6828,6 @@ async function loadDriversList(page) {
         <td dir="ltr">${escapeHtml(driver.phone || '')}</td>
         <td>${escapeHtml(driver.governorate || 'غير محدد')}</td>
         <td>${escapeHtml(driver.city || driver.area || 'غير محدد')}</td>
-        <td>${escapeHtml(providerServiceTypesLabel(driver.serviceTypes))}</td>
         <td>${adminAccountStatusBadge(driver.status)}</td>
         <td>${availability}${busy ? ' <span class="order-status-badge pending">مشغول</span>' : ''}</td>
         <td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectDriverFromList" data-admin-arg-count="1" data-admin-arg-1="${id}"><i class="fas fa-eye"></i> عرض</button></td>
@@ -6889,7 +6835,7 @@ async function loadDriversList(page) {
     }).join('');
 
     container.innerHTML = `<h4 data-presentation="p017">قائمة السائقين</h4>
-      <table class="orders-table"><thead><tr><th>السائق</th><th>الجوال</th><th>المحافظة</th><th>المدينة / القرية</th><th>نوع الخدمة</th><th>الحالة</th><th>التوفر</th><th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('drivers', data)}`;
+      <table class="orders-table"><thead><tr><th>السائق</th><th>الجوال</th><th>المحافظة</th><th>المدينة / القرية</th><th>الحالة</th><th>التوفر</th><th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('drivers', data)}`;
     container.classList.add('show');
   } catch (err) {
     container.innerHTML = '<p data-presentation="p030">حدث خطأ في تحميل السائقين.</p>';
@@ -9224,6 +9170,12 @@ document.addEventListener('submit', (event) => {
 document.addEventListener('input', (event) => {
   if (event.target.classList?.contains('acct-notes-input')) updateAccountNoteCount(event.target);
 });
+// The notes archive loads when it is opened.
+document.addEventListener('toggle', (event) => {
+  const archive = event.target;
+  if (!archive.classList?.contains('acct-notes-archive') || !archive.open) return;
+  loadAccountNotesArchive(archive.closest('.acct-notes'));
+}, true);
 document.addEventListener('click', (event) => {
   const button = event.target.closest?.('[data-note-remove]');
   if (button) removeAccountNote(button);
@@ -9961,19 +9913,6 @@ function escapeHtml(value) {
 // ================================================
 // 19. طلبات تسجيل السائقين
 // ================================================
-function providerServiceTypesLabel(types) {
-  const labels = {
-    product: 'توصيل منتجات',
-    people: 'توصيل ركاب',
-    goods: 'نقل بضائع',
-  };
-  const values = Array.isArray(types) ? types : [];
-  if (values.length === 0 || values.length === 3) {
-    return 'جميع الخدمات';
-  }
-  return values.map((type) => labels[type] || type).join(' + ');
-}
-
 async function loadPendingProviders() {
   try {
     const res =
@@ -10123,7 +10062,6 @@ async function loadPendingProviders() {
           + `<td><strong>${escapeHtml(provider.fullName)}</strong></td>`
           + `<td>${escapeHtml(provider.email)}</td>`
           + `<td>${escapeHtml(provider.phone)}</td>`
-          + `<td>${escapeHtml(providerServiceTypesLabel(provider.serviceTypes))}</td>`
           + `<td>${escapeHtml(provider.governorate || 'غير محدد')}</td>`
           + `<td>${escapeHtml(provider.city || provider.area || 'غير محدد')}</td>`
           + `<td>${escapeHtml(formatDisplayDate(provider.createdAt))}</td>`
@@ -10163,7 +10101,6 @@ async function loadPendingProviders() {
         + `<th>الاسم</th>`
         + `<th>البريد</th>`
         + `<th>الجوال</th>`
-        + `<th>نوع الخدمة</th>`
         + `<th>المحافظة</th>`
         + `<th>المدينة / القرية</th>`
         + `<th>تاريخ التسجيل</th>`

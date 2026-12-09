@@ -245,7 +245,6 @@ void main() {
         'phone': '',
         'governorate': '',
         'area': '',
-        'serviceTypes': <dynamic>[],
         'privacyPolicy': true,
       });
       expect(find.byType(GoogleCompleteProfileScreen), findsNothing);

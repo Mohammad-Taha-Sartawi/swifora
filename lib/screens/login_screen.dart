@@ -55,7 +55,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
-  final Set<String> _serviceTypes = {'product', 'people', 'goods'};
 
   /// The commission plan a new driver picks (per_order or subscription).
   String? _commissionPlan;
@@ -593,33 +592,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 if (_selectedRole == 'provider') ...[
-                  Text(
-                    AppLocalization.get(context, 'service_types'),
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.sm,
-                    children: ['product', 'people', 'goods']
-                        .map(
-                          (type) => FilterChip(
-                            label: Text(AppLocalization.get(context, type)),
-                            selected: _serviceTypes.contains(type),
-                            onSelected: (selected) {
-                              setState(() {
-                                if (selected) {
-                                  _serviceTypes.add(type);
-                                } else {
-                                  _serviceTypes.remove(type);
-                                }
-                              });
-                            },
-                          ),
-                        )
-                        .toList(),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
                   CommissionPlanPicker(
                     value: _commissionPlan,
                     onChanged: (plan) => setState(() => _commissionPlan = plan),
@@ -1344,15 +1316,6 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
-      if (_selectedRole == 'provider' && _serviceTypes.isEmpty) {
-        AppFeedback.error(
-          context,
-          AppLocalization.get(context, 'service_type_required'),
-        );
-
-        return;
-      }
-
       if (_selectedRole == 'provider' && _commissionPlan == null) {
         AppFeedback.error(
           context,
@@ -1439,7 +1402,6 @@ class _LoginScreenState extends State<LoginScreen> {
         role: _selectedRole,
         area: _selectedArea ?? '',
         governorate: _currentGovernorate?.areaValue ?? '',
-        serviceTypes: _serviceTypes.toList(),
         commissionPlan: _selectedRole == 'provider'
             ? (_commissionPlan ?? '')
             : '',

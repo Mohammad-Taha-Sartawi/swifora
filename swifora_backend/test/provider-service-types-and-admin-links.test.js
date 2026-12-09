@@ -3,103 +3,35 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
-const {
-  normalizeServiceTypes,
-  serviceTypesFromAdminLabel,
-  serviceTypesLabel,
-  driverCategoryForProvider,
-} = require('../src/services/providerServiceTypes');
-
 const backendRoot = path.resolve(__dirname, '..');
 
 function source(file) {
   return fs.readFileSync(path.join(backendRoot, file), 'utf8');
 }
 
-test('provider service types normalize and map to dashboard labels', () => {
-  assert.deepEqual(
-    normalizeServiceTypes('people, product,product,unknown'),
-    ['people', 'product'],
-  );
-
-  assert.deepEqual(
-    serviceTypesFromAdminLabel('توصيل ركاب + منتجات'),
-    ['product', 'people'],
-  );
-
-  assert.deepEqual(
-    serviceTypesFromAdminLabel('الكل (ركاب + منتجات + بضائع)'),
-    ['product', 'people', 'goods'],
-  );
-
-  assert.equal(serviceTypesLabel([]), 'جميع الخدمات');
-  assert.equal(serviceTypesLabel(['goods']), 'نقل بضائع');
-});
-
-test('provider registration and approval preserve specialty data', () => {
-  const auth = source('src/routes/auth.js');
-  const adminDrivers = source('src/routes/adminDrivers.js');
-  const pendingModel = source('src/models/PendingProvider.js');
-  const userModel = source('src/models/User.js');
-
-  assert.match(auth, /normalizeServiceTypes/);
-  assert.match(auth, /serviceTypes,/);
-  assert.match(pendingModel, /serviceTypes/);
-  assert.match(userModel, /serviceTypes/);
-  assert.match(adminDrivers, /serviceTypesFromAdminLabel/);
-  assert.match(adminDrivers, /serviceTypes:\s*pending\.serviceTypes/);
-});
-
-test('driver category is derived from registered services and license type', () => {
-  assert.equal(
-    driverCategoryForProvider({ serviceTypes: ['product'] }),
-    'motorcycle',
-  );
-  assert.equal(
-    driverCategoryForProvider({ serviceTypes: ['people'] }),
-    'private',
-  );
-  assert.equal(
-    driverCategoryForProvider({ serviceTypes: ['goods'] }),
-    'truck',
-  );
-  assert.equal(
-    driverCategoryForProvider({ serviceTypes: ['product', 'people'] }),
-    'public',
-  );
-  assert.equal(
-    driverCategoryForProvider({
-      serviceTypes: ['goods'],
-      licenseType: 'سائق عمومي مرخص',
-    }),
-    'public',
-  );
-  assert.equal(
-    driverCategoryForProvider({
-      serviceTypes: [],
-      licenseType: 'سائق نقل بضائع خاص',
-    }),
-    'truck',
-  );
-  assert.equal(
-    driverCategoryForProvider({ serviceTypes: [] }),
-    'unknown',
-  );
-
-  const offers = source('src/routes/offers.js');
-  assert.match(offers, /driverCategoryForProvider/);
-  assert.match(offers, /providerCategory/);
-  assert.match(offers, /serviceTypes licenseType/);
-});
-
-test('provider order feed is scoped to the provider specialities', () => {
-  const provider = source('src/routes/provider.js');
-  const lifecycle = source('src/services/orderLifecycle.js');
-
-  assert.match(provider, /normalizeServiceTypes\(user\.serviceTypes\)/);
-  assert.match(provider, /areaFilter\.type = \{ \$in: serviceTypes \}/);
-  assert.match(lifecycle, /providerServiceTypes/);
-  assert.match(lifecycle, /orderFilter\.type = \{ \$in: providerServiceTypes \}/);
+// The owner (2026-12-10): a driver is a driver, whatever he carries. No
+// service types or driver category; every order reaches every driver.
+test('no service types anywhere: every order reaches every driver', () => {
+  assert.equal(fs.existsSync(path.join(backendRoot, 'src/services/providerServiceTypes.js')), false);
+  for (const file of [
+    'src/routes/provider.js',
+    'src/services/orderLifecycle.js',
+    'src/services/orderAnnouncement.js',
+    'src/services/crossGovernorate.js',
+    'src/routes/auth.js',
+    'src/routes/offers.js',
+    'src/routes/adminDrivers.js',
+    'src/services/mobileSession.js',
+  ]) {
+    const text = source(file);
+    assert.doesNotMatch(text, /serviceTypes|providerCategory|providerServiceTypes/, file);
+  }
+  const main = source('src/public/js/main.js');
+  assert.doesNotMatch(main, /driverServiceType|driverLicenseType|providerServiceTypesLabel/);
+  assert.match(main, /driverNoLicense/);
+  const index = source('src/views/admin/index.ejs');
+  assert.match(index, /name="driverNoLicense"/);
+  assert.doesNotMatch(index, /driverServiceType|driverLicenseType/);
 });
 
 test('dashboard exposes orders, driver availability and driver reports', () => {

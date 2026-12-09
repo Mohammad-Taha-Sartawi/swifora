@@ -186,29 +186,25 @@ test('an older account with an area and no governorate orders as before', async 
   assert.equal(res.body.area, 'Al-Bireh');
 });
 
-test('a new driver gives phone, governorate, city and services, then waits for review', async () => {
+test('a new driver gives phone, governorate and city (no services), then waits for review', async () => {
   const idToken = googleToken({ sub: 'g-drv-1', email: 'driver@example.test', name: 'Driver One' });
   const first = await google({ idToken, role: 'provider' }).expect(200);
   assert.equal(first.body.needsProfile, true);
 
-  const noServices = await complete({
-    registrationToken: first.body.registrationToken, phone: '0591234567', governorate: 'Salfit', area: 'Salfit', privacyPolicy: true,
-  }).expect(400);
-  assert.deepEqual(noServices.body.fields, ['serviceTypes']);
-
+  // An older app may still send service types: they are ignored.
   const done = await complete({
     registrationToken: first.body.registrationToken,
     phone: '0591234567',
     governorate: 'Salfit',
     area: 'Salfit',
-    serviceTypes: ['product', 'goods', 'bogus'],
+    serviceTypes: ['product', 'goods'],
     privacyPolicy: true,
   }).expect(201);
   assert.equal(done.body.pending, true);
   assert.equal(done.body.token, undefined);
   const pending = await PendingProvider.findOne({ email: 'driver@example.test' }).lean();
   assert.equal(pending.googleId, 'g-drv-1');
-  assert.deepEqual(pending.serviceTypes, ['product', 'goods']);
+  assert.deepEqual(pending.serviceTypes || [], []);
   assert.equal(pending.governorate, 'Salfit');
   assert.equal(await User.countDocuments(), 0);
 

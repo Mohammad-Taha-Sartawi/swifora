@@ -236,24 +236,20 @@ void main() {
         .didChange(firstCity);
     await tester.pumpAndSettle();
 
-    // A driver must choose at least one service.
+    // A driver must choose a commission plan (no service type: every
+    // driver gets every kind of order).
     await tester.ensureVisible(submit);
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(find.text('Agree'), findsNothing);
-    await tester.ensureVisible(
-      find.byKey(const Key('googleServiceType_goods')),
-    );
-    await tester.tap(find.byKey(const Key('googleServiceType_goods')));
-    await tester.pump();
-    // And a commission plan.
+    expect(find.byKey(const Key('googleServiceType_goods')), findsNothing);
     final plan = find.byKey(const Key('commissionPlanOption:subscription'));
     await tester.ensureVisible(plan);
     await tester.tap(plan);
     await tester.pump();
 
     // Terms, then privacy policy, then the request (after the earlier
-    // "choose a service" message has gone).
+    // "choose a plan" message has gone).
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
     await tester.ensureVisible(submit);
@@ -272,7 +268,7 @@ void main() {
     expect(sent['phone'], '0591234567');
     expect(sent['governorate'], governorates.first['name']);
     expect(sent['area'], firstCity);
-    expect(sent['serviceTypes'], ['goods']);
+    expect(sent.containsKey('serviceTypes'), isFalse);
     expect(sent['commissionPlan'], 'subscription');
     expect(sent['privacyPolicy'], true);
 

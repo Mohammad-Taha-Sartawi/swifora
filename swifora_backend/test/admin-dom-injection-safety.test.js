@@ -138,7 +138,6 @@ test('commission and area HTML builders encode displayed database values', () =>
     '${escapeHtml(driver.name)}',
     '${escapeHtml(driver.driverId)}',
     '${escapeHtml(driver.phone || \'غير متوفر\')}',
-    '${escapeHtml(driver.serviceType)}',
     '${escapeHtml(driver.commission)}',
     'data-gov="${escapeHtml(String(gov))}"',
     '${escapeHtml(city.name)}',

@@ -186,47 +186,6 @@ void main() {
     });
   });
 
-  group('commission card setting from the dashboard', () {
-    testWidgets('shown by default, hidden when the dashboard hides it', (
-      tester,
-    ) async {
-      mockApi.statsJson = <String, dynamic>{
-        'totalCommissionDue': 12.5,
-        'isAvailable': true,
-      };
-      await tester.pumpWidget(
-        screenHarness(themeMode: ThemeMode.light, locale: const Locale('en')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('driverCommissionCard')), findsOneWidget);
-
-      // The admin hides the card: the server says so and the app is told
-      // to reload its stats.
-      mockApi.statsJson = <String, dynamic>{
-        'totalCommissionDue': 12.5,
-        'isAvailable': true,
-        'showCommissionCard': false,
-      };
-      socket!.debugReceiveLiveEvent('earnings_changed');
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('driverCommissionCard')), findsNothing);
-      expect(find.byKey(const Key('payCommissionButton')), findsNothing);
-      // The rest of the finance section stays.
-      expect(find.text('Ann Provider'), findsOneWidget);
-
-      // Shown again.
-      mockApi.statsJson = <String, dynamic>{
-        'totalCommissionDue': 12.5,
-        'isAvailable': true,
-        'showCommissionCard': true,
-      };
-      socket!.debugReceiveLiveEvent('earnings_changed');
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('driverCommissionCard')), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-  });
-
   group('live updates from the dashboard', () {
     testWidgets('a recorded commission payment reloads the driver stats', (
       tester,
@@ -361,7 +320,6 @@ void main() {
           'totalCommissionDue': 12.5,
           'activeOrdersCount': 1,
           'pendingOrdersCount': 2,
-          'showCommissionCard': true,
           'isAvailable': false,
           'commissionBilling': <String, dynamic>{
             'enabled': true,
@@ -820,7 +778,6 @@ class _RecordingSessionGateway implements AuthGateway {
     String f, {
     String governorate = '',
     bool privacyPolicy = true,
-    List<String> serviceTypes = const [],
     String commissionPlan = '',
   }) async => {'error': 'unused'};
 

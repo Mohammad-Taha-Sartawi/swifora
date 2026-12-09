@@ -41,21 +41,18 @@ void main() {
     expect(bar, contains("'positive_ratings_count'"));
     expect(screen, contains('providerRatingAverage'));
     expect(screen, contains('providerPositiveRatingCount'));
-    expect(screen, contains('_driverCategoryLabel'));
-    expect(screen, contains("'driver_category_public'"));
-    expect(screen, contains("'driver_category_truck'"));
+    // No driver category on the offer (the owner, 2026-12-10).
+    expect(screen, isNot(contains('_driverCategoryLabel')));
 
     expect(model, contains('providerRatingAverage'));
     expect(model, contains('providerRatingCount'));
     expect(model, contains('providerPositiveRatingCount'));
-    expect(model, contains('providerCategory'));
+    expect(model, isNot(contains('providerCategory')));
     expect(model, contains("json['providerRating']"));
-    expect(model, contains("json['providerCategory']"));
 
     expect(localization, contains("'rating_average'"));
     expect(localization, contains("'positive_ratings_count'"));
-    expect(localization, contains("'driver_category_public'"));
-    expect(localization, contains("'driver_category_motorcycle'"));
+    expect(localization, isNot(contains("'driver_category_public'")));
   });
 
   test(

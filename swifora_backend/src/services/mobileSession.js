@@ -39,12 +39,6 @@ function publicMobileUser(user) {
     publicId: user.publicId || '',
     // The blue "verified account" badge (granted by an admin).
     accountVerified: user.accountVerified === true,
-    // What a driver delivers ('product', 'people', 'goods'); empty for
-    // customers.
-    serviceTypes:
-      user.role === 'provider' && Array.isArray(user.serviceTypes)
-        ? [...user.serviceTypes]
-        : [],
     // The driver receives orders while in other governorates.
     crossGovernorateOptIn: user.crossGovernorateOptIn === true,
   };

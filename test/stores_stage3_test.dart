@@ -340,7 +340,16 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('25.50 ₪'), findsOneWidget);
+      // Told before agreeing that the order cannot be cancelled after it.
+      expect(find.byKey(const Key('storeOrderAgreeWarning')), findsOneWidget);
+      expect(
+        find.text(
+          'انتبه: بعد الموافقة على السعر لا يمكنك إلغاء الطلب، فالمتجر يبدأ بتحضيره.',
+        ),
+        findsOneWidget,
+      );
 
+      await tester.ensureVisible(find.byKey(const Key('storeOrderAgree')));
       await tester.tap(find.byKey(const Key('storeOrderAgree')));
       await tester.pumpAndSettle();
       // Backing out of the question changes nothing.
@@ -348,11 +357,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(service.calls, isEmpty);
 
+      await tester.ensureVisible(find.byKey(const Key('storeOrderAgree')));
       await tester.tap(find.byKey(const Key('storeOrderAgree')));
       await tester.pumpAndSettle();
       await _confirm(tester);
       expect(service.calls, ['agree a']);
       expect(find.byKey(const Key('storeOrderAgree')), findsNothing);
+      expect(find.byKey(const Key('storeOrderAgreeWarning')), findsNothing);
       // Being prepared: too late to cancel.
       expect(find.byKey(const Key('storeOrderCancel')), findsNothing);
     });

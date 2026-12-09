@@ -17,7 +17,6 @@ const deliveryReturns = require('../services/deliveryReturns');
 const { recordActivity } = require('../services/accountActivity');
 const DriverInvoice = require('../models/DriverInvoice');
 const { invoiceView, invoiceListItem, invoiceDetails } = require('../services/driverInvoices');
-const { normalizeServiceTypes } = require('../services/providerServiceTypes');
 const { splitCommission } = require('../services/commissionLedger');
 const { reportPeriod, bookedInPeriodFilter } = require('../services/commissionReport');
 const {
@@ -25,7 +24,6 @@ const {
   canProviderSeeOrder,
 } = require('../services/orderVisibility');
 
-const { getDriverDisplaySettings } = require('../services/commissionSettings');
 const {
   billingState,
   isCommissionFrozen,
@@ -229,7 +227,6 @@ router.get('/stats', async (req, res) => {
     // Registered area is authoritative; GPS-detected area is a fallback only
     const qArea = user.area || req.query.area || '';
     const blocked = Boolean(user.blockedUntil && user.blockedUntil > now);
-    const serviceTypes = normalizeServiceTypes(user.serviceTypes);
     const areaFilter = {
       status: { $in: ['pending', 'offered'] },
       offerSuspendedUntil: null,
@@ -242,9 +239,6 @@ router.get('/stats', async (req, res) => {
     });
     if (visibility) {
       areaFilter.$or = visibility.$or;
-    }
-    if (serviceTypes.length > 0) {
-      areaFilter.type = { $in: serviceTypes };
     }
     // Exclude orders this provider already offered on or rejected
     const [offeredIds, rejectedIds, rejectedReportCount, lostOfferOrderIds] = await Promise.all([
@@ -348,8 +342,6 @@ router.get('/stats', async (req, res) => {
       blockedUntil: blocked ? user.blockedUntil : null,
       offerCooldownUntil,
       isAvailable: user.isAvailable !== false,
-      // Dashboard setting: show the "commission due" card in the app.
-      showCommissionCard: (await getDriverDisplaySettings()).showCommissionCard,
       // Periodic collection: notice, grace deadline and freeze.
       commissionBilling: billingState(user, now),
     });
@@ -373,7 +365,6 @@ router.get('/pending-orders', async (req, res) => {
 
     // Registered area is authoritative; GPS-detected area is a fallback only
     const qArea = user.area || req.query.area || '';
-    const serviceTypes = normalizeServiceTypes(user.serviceTypes);
     const areaFilter = {
       status: { $in: ['pending', 'offered'] },
       offerSuspendedUntil: null,
@@ -386,9 +377,6 @@ router.get('/pending-orders', async (req, res) => {
     });
     if (visibility) {
       areaFilter.$or = visibility.$or;
-    }
-    if (serviceTypes.length > 0) {
-      areaFilter.type = { $in: serviceTypes };
     }
     // Exclude orders where this provider already submitted an offer or rejected
     const excludedIds = await excludedOrderIds(req.userId);

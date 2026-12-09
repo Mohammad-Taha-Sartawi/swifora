@@ -393,24 +393,7 @@
             <div class="form-group"><label><span class="required">*</span> رقم الجوال</label><input type="text" name="driverPhone" placeholder="أدخل رقم الجوال" required></div>
             <div class="form-group"><label><span class="required">*</span> كلمة المرور الأولية <small>(للإضافة المباشرة)</small></label><input type="password" name="driverPassword" minlength="12" maxlength="128" autocomplete="new-password" placeholder="12 حرفاً على الأقل"></div>
             <div class="form-group"><label><span class="required">*</span> تأكيد كلمة المرور <small>(للإضافة المباشرة)</small></label><input type="password" name="driverPasswordConfirm" minlength="12" maxlength="128" autocomplete="new-password" placeholder="أعد إدخال كلمة المرور"></div>
-            <div class="form-group"><label><span class="required">*</span> نوع الخدمة</label>
-              <select name="driverServiceType" required>
-                <option value="توصيل ركاب">توصيل ركاب</option><option value="نقل بضائع">نقل بضائع</option>
-                <option value="توصيل منتجات">توصيل منتجات</option><option value="توصيل ركاب + منتجات">توصيل ركاب + منتجات</option>
-                <option value="توصيل ركاب + بضائع">توصيل ركاب + بضائع</option><option value="توصيل منتجات + بضائع">توصيل منتجات + بضائع</option>
-                <option value="توصيل ركاب + منتجات + بضائع">الكل (ركاب + منتجات + بضائع)</option>
-              </select>
-            </div>
-            <div class="form-group"><label><span class="required">*</span> نوع السائق</label>
-              <select name="driverLicenseType" required>
-                <option value="بدون رخصة">بدون رخصة</option>
-                <option value="سائق عمومي مرخص">سائق عمومي مرخص</option>
-                <option value="سائق نقل ركاب خاص">سائق نقل ركاب خاص</option>
-                <option value="سائق نقل بضائع خاص">سائق نقل بضائع خاص</option>
-                <option value="سائق توصيل منتجات خاص">سائق توصيل منتجات خاص</option>
-                <option value="سائق متعدد (مرخص لجميع الخدمات)">سائق متعدد (مرخص لجميع الخدمات)</option>
-              </select>
-            </div>
+            <div class="form-group"><label class="checkbox-line"><input type="checkbox" name="driverNoLicense"> لا يملك رخصة قيادة</label><small>يستقبل السائق كل الطلبات: منتجات وأشخاص وبضائع.</small></div>
             <div class="form-group"><label><span class="required">*</span> المحافظة</label>
               <select name="driverGovernorate" id="driverGovernorateSelect" required>
                 <option value="">اختر المحافظة...</option>
@@ -657,7 +640,7 @@
     <!-- حسابات المتاجر مع المنصة (services/storeBilling.js) -->
     <div id="page-store-billing" class="page-section">
       <div class="top-header"><h1>حسابات المتاجر <small>اشتراك المتجر أو عمولته، وما عليه للمنصة، والدفعات والفواتير</small></h1></div>
-      <p class="payment-code-hint">لكل متجر: بلا رسوم، أو اشتراك ثابت كل دورة، أو عمولة على كل طلب يجهّزه (نسبة من ثمن البضاعة أو مبلغ ثابت، وتُلغى إن أُلغي التوصيل). عند تشغيل التحصيل: في نهاية الدورة يُبلَّغ المتجر بما عليه وله 3 أيام، ثم يُجمَّد ويُغلق حتى يدفع. الدفع يُسجَّل هنا، أو برمز تأكيد من 8 أرقام يكتبه المتجر في تطبيقه، ومع كل دفعة فاتورة.</p>
+      <p class="payment-code-hint">لكل متجر: بلا رسوم، أو اشتراك ثابت يُحسب عليه أول كل دورة، أو عمولة على كل طلب يجهّزه (نسبة من ثمن البضاعة أو مبلغ ثابت، وتُلغى إن أُلغي التوصيل). عند تشغيل التحصيل: في نهاية الدورة يُبلَّغ المتجر بما عليه وله 3 أيام، ثم يُجمَّد ويُغلق حتى يدفع. الدفع يُسجَّل هنا، أو برمز تأكيد من 8 أرقام يكتبه المتجر في تطبيقه، ومع كل دفعة فاتورة.</p>
       <p id="storeBillingTotals" class="settings-message" role="status"></p>
       <div id="storeBillingList" class="commissions-table-container"><p>جاري تحميل حسابات المتاجر...</p></div>
       <div id="storeBillingDetail" class="result-card"></div>
@@ -698,7 +681,7 @@
         <div class="settings-card" data-perm-any="settings.view commissions.settings">
           <div class="icon"><i class="fas fa-layer-group"></i></div>
           <h3>خطط العمولة وضريبة القيمة المضافة</h3>
-          <p>يختار السائق والمتجر عند التسجيل: عمولة لكل طلب ناجح (المبلغ أعلاه) تُضاف عليها ضريبة القيمة المضافة، أو اشتراك شهري ثابت كل 30 يوماً (ضريبته 0). تُطبق القيم الجديدة على الطلبات والدورات الجديدة.</p>
+          <p>يختار السائق والمتجر عند التسجيل: عمولة لكل طلب ناجح (المبلغ أعلاه) تُضاف عليها ضريبة القيمة المضافة، أو اشتراك شهري ثابت كل 30 يوماً (ضريبته 0) يُحسب عليه أول كل شهر ويدفعه خلاله، ويغيّر خطته فوراً متى لم تكن عليه مستحقات. تُطبق القيم الجديدة على الطلبات والدورات الجديدة.</p>
           <form id="commissionPlanSettingsForm">
             <label for="planSubscriptionAmount">الاشتراك الشهري (شيكل)</label>
             <input id="planSubscriptionAmount" type="number" min="0.01" step="0.01" required data-perm-disable="commissions.settings">
@@ -707,19 +690,6 @@
             <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
           </form>
           <p id="commissionPlanSettingsMessage" class="settings-message" role="status"></p>
-        </div>
-        <div class="settings-card" data-perm="settings.view">
-          <div class="icon"><i class="fas fa-mobile-screen"></i></div>
-          <h3>مربع العمولة المستحقة عند السائق</h3>
-          <p>إظهار أو إخفاء مربع «العمولة المستحقة» وزر «ادفع الآن» في الشاشة الرئيسية لتطبيق السائق. يُطبق على جميع السائقين فوراً.</p>
-          <form id="driverDisplaySettingsForm">
-            <select id="driverCommissionCardVisible" aria-label="مربع العمولة في تطبيق السائق" data-perm-disable="settings.driverDisplay">
-              <option value="true">ظاهر للسائقين</option>
-              <option value="false">مخفي عن السائقين</option>
-            </select>
-            <button type="submit" class="btn-action reset" data-perm-disable="settings.driverDisplay"><i class="fas fa-save"></i> حفظ</button>
-          </form>
-          <p id="driverDisplaySettingsMessage" class="settings-message" role="status"></p>
         </div>
       </div>
     </div>

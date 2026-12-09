@@ -68,13 +68,6 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
         { blockedUntil: { $lte: new Date() } },
       ],
     },
-    {
-      $or: [
-        { serviceTypes: { $exists: false } },
-        { serviceTypes: { $size: 0 } },
-        { serviceTypes: value.type },
-      ],
-    },
   ];
   const responderVisibility = orderResponderFilter(value);
   if (responderVisibility) {

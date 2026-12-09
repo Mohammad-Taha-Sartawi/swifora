@@ -7,7 +7,6 @@ const User = require('../models/User');
 const Order = require('../models/Order');
 const CommissionPayment = require('../models/CommissionPayment');
 const { splitCommission, isCommissionDue } = require('../services/commissionLedger');
-const { serviceTypesLabel } = require('../services/providerServiceTypes');
 const crypto = require('crypto');
 const CommissionAction = require('../models/CommissionAction');
 const mongoose = require('mongoose');
@@ -22,7 +21,7 @@ const {
   latestUndoableBatch,
   CommissionUndoError,
 } = require('../services/commissionActions');
-const { settleBilling } = require('../services/commissionBilling');
+const { chargeSubscription, settleBilling } = require('../services/commissionBilling');
 const { recordActivity } = require('../services/accountActivity');
 const { issueDriverInvoice } = require('../services/driverInvoices');
 const { primaryPhoneOf } = require('../services/phoneNumbers');
@@ -84,7 +83,6 @@ router.get('/', async (req, res) => {
         // Every number and the email, for the search box above the table.
         phones: (driver.phoneNumbers || []).map((entry) => entry && entry.number).filter(Boolean),
         email: driver.email || '',
-        serviceType: serviceTypesLabel(driver.serviceTypes),
         commission: unpaid,
         paidCommission: paid,
         earnings: totalEarnings,
@@ -226,6 +224,8 @@ async function resetDriverCommissionById(driverId, { batchId = null, adminId = n
       meta: { orders: dueOrders.length },
     });
   }
+  // A subscription month that starts now is charged.
+  await chargeSubscription(driver._id, now);
 
   return {
     success: true,
@@ -391,6 +391,8 @@ router.put('/pay/:id', async (req, res) => {
         meta: { invoiceId: invoice?._id || null, invoiceCode: invoice?.code || null },
       });
     }
+    // Paid after the month ended: the next month starts, and is charged.
+    await chargeSubscription(driver._id, now);
 
     res.json({
       success: true,

@@ -21,9 +21,11 @@ const protectedFiles = new Map([
   ['src/routes/adminChat.js', 2],
   ['src/routes/notifications.js', 5],
   // +1: the customer takes back an accepted offer.
-  ['src/routes/offers.js', 6],
+  // +1: the driver changes the price of an accepted order.
+  ['src/routes/offers.js', 7],
   // +1 each: the driver cannot deliver (orders), its weekly status (provider).
-  ['src/routes/orders.js', 10],
+  // +2: the driver's new price and the customer's answer to it.
+  ['src/routes/orders.js', 12],
   // +1: the driver withdraws a price offer.
   // +1: the driver confirms a commission payment with a code.
   // +2: the driver's invoices (list, one invoice).
@@ -112,7 +114,7 @@ test('all STARS-009A HTTP 500 sites use the safe helper', () => {
     total += calls.length;
   }
 
-  assert.equal(total, 80);
+  assert.equal(total, 86);
 });
 
 test('controlled non-500 application errors remain intact', () => {
@@ -271,12 +273,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   const adminFiles = new Map([
     [
       'src/routes/adminApi.js',
-      // +2: driver display settings (commission card) get/put.
+      // -2: the commission card setting is gone (the owner, 2026-12-10).
       // +2: privacy policy / terms of use get/put.
       // +1: the admin's own time format (12/24-hour).
       // +1: the "تحتاج متابعة" page (what waits for an admin's action).
       // +2: the commission plans' values (get/put).
-      { error: 13, failure: 0 },
+      { error: 11, failure: 0 },
     ],
     [
       'src/routes/adminAreas.js',
@@ -375,11 +377,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +1 error, +2 failure: a driver's documents (adminDrivers.js).
   // +1 failure: a driver's "confirm payment" window (adminPaymentConfirmation.js).
   // +2 error: the commission plans' values (adminApi.js).
-  assert.equal(errorTotal, 33);
+  // -2 error: the commission card setting is gone (adminApi.js).
+  assert.equal(errorTotal, 31);
   assert.equal(failureTotal, 38);
   assert.equal(
     errorTotal + failureTotal,
-    71,
+    69,
   );
 });
 

@@ -39,7 +39,7 @@ test('the commissions page shows its totals and each commission in shekels', asy
     unpaidDrivers: 1,
     totalPaid: 120,
     paidDrivers: 2,
-    driverRows: [{ _id: 'd1', name: 'خالد', driverId: '50001', phone: '0599000001', serviceType: 'منتجات', commission: 45.5, paymentStatus: 'unpaid' }],
+    driverRows: [{ _id: 'd1', name: 'خالد', driverId: '50001', phone: '0599000001', commission: 45.5, paymentStatus: 'unpaid' }],
   }, {
     adminCan: () => true,
     adminAccountRestricted: () => false,
@@ -53,7 +53,7 @@ test('the commissions page shows its totals and each commission in shekels', asy
   const shown = text(elements.commissionsContent.innerHTML);
   assert.match(shown, /إجمالي العمولات المستحقة 45\.5 شيكل/);
   assert.match(shown, /إجمالي العمولات المدفوعة 120 شيكل/);
-  assert.match(shown, /منتجات 45\.5 شيكل غير مدفوع \(45\.5 شيكل\)/);
+  assert.match(shown, /0599000001 45\.5 شيكل غير مدفوع \(45\.5 شيكل\)/);
 });
 
 test("a driver's earnings window shows every amount in shekels", async () => {

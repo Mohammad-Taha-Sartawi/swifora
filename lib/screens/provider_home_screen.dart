@@ -1452,11 +1452,8 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                       ),
                       _buildEarnings(context, s),
                       const SizedBox(height: AppSpacing.md),
-                      // Shown or hidden from the dashboard (Settings).
-                      if (s.showCommissionCard) ...[
-                        _buildCommissionCard(context, s),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
+                      _buildCommissionCard(context, s),
+                      const SizedBox(height: AppSpacing.md),
                       const SizedBox(height: AppSpacing.sm),
                       SwiforaSectionTitle(
                         title: AppLocalization.get(

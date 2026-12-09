@@ -201,10 +201,7 @@ router.get('/:id', async (req, res) => {
         createdAt: account.createdAt || null,
         lastSeenAt: account.lastSeenAt || null,
         status: account.status || '',
-        ...(isDriver ? {
-          licenseType: account.licenseType || '',
-          serviceTypes: Array.isArray(account.serviceTypes) ? account.serviceTypes : [],
-        } : {}),
+        ...(isDriver ? { licenseNotAvailable: account.licenseNotAvailable === true } : {}),
       },
       documents: (archive.documents || [])
         .map(providerDocumentMetadata)

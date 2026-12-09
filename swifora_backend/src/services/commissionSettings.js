@@ -25,28 +25,6 @@ async function getCommissionConfig() {
   }
 }
 
-/** App display options for drivers (stored with the commission setting). */
-async function getDriverDisplaySettings() {
-  try {
-    const setting = await CommissionSetting.findOne({ key: 'platform' })
-      .select('showDriverCommissionCard')
-      .lean();
-    return { showCommissionCard: setting?.showDriverCommissionCard !== false };
-  } catch (_) {
-    // Fall back to showing the card: hiding money owed by mistake is worse.
-    return { showCommissionCard: true };
-  }
-}
-
-async function setDriverCommissionCardVisible(visible) {
-  const setting = await CommissionSetting.findOneAndUpdate(
-    { key: 'platform' },
-    { $set: { showDriverCommissionCard: visible === true, updatedAt: new Date() } },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
-  ).lean();
-  return { showCommissionCard: setting.showDriverCommissionCard !== false };
-}
-
 // ------------------------------------------------------------------
 // Commission plans (the owner, 2026-12-09): a driver or a store picks one
 // at sign-up and may change it from the account when nothing is owed.
@@ -174,6 +152,4 @@ module.exports = {
   normalizeCommissionConfig,
   getCommissionConfig,
   calculateCommission,
-  getDriverDisplaySettings,
-  setDriverCommissionCardVisible,
 };

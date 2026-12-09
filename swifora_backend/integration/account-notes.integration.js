@@ -234,8 +234,49 @@ test('only the writer or the owner removes a note', async () => {
 
   await rana.staff.del(`${url}/${first}`).expect(200);
   await owner.del(`${url}/${second}`).expect(200);
-  assert.equal(await AccountNote.countDocuments(), 0);
+  // Removed notes go to the archive: no longer shown, still kept.
+  assert.equal(await AccountNote.countDocuments({ removedAt: null }), 0);
+  assert.equal(await AccountNote.countDocuments(), 2);
   await owner.del(`${url}/${second}`).expect(404);
+});
+
+test('a removed note goes to the file\'s archive, with who removed it and when', async () => {
+  await seedOwner();
+  const driver = await seedDriver();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const rana = await createStaff(owner, 'rana@example.test', ['drivers.view']);
+  const sami = await createStaff(owner, 'sami@example.test', ['drivers.view']);
+  const nobody = await createStaff(owner, 'nobody@example.test', ['users.view']);
+  const url = `/admin/drivers/${driver._id}/notes`;
+
+  const kept = (await rana.staff.post(url, { note: 'ملاحظة باقية' }).expect(201)).body.note.id;
+  const gone = (await rana.staff.post(url, { note: 'ملاحظة للأرشيف' }).expect(201)).body.note.id;
+  let shown = (await sami.staff.get(url).expect(200)).body;
+  assert.equal(shown.total, 2);
+  assert.equal(shown.archived, 0);
+  assert.deepEqual((await sami.staff.get(`${url}/archive`).expect(200)).body.notes, []);
+
+  await owner.del(`${url}/${gone}`).expect(200);
+
+  shown = (await sami.staff.get(url).expect(200)).body;
+  assert.deepEqual(shown.notes.map((n) => n.id), [kept]);
+  assert.equal(shown.total, 1);
+  assert.equal(shown.archived, 1);
+
+  const archive = (await sami.staff.get(`${url}/archive`).expect(200)).body;
+  assert.equal(archive.total, 1);
+  const [note] = archive.notes;
+  assert.equal(note.id, gone);
+  assert.equal(note.text, 'ملاحظة للأرشيف');
+  assert.ok(note.removedAt);
+  assert.ok(note.removedAtText);
+  assert.ok(note.removedByName);
+  assert.equal(note.canRemove, undefined, 'an archived note is not removed again');
+
+  // The archive needs the same permission as the file.
+  await nobody.staff.get(`${url}/archive`).expect(403);
+  // An archived note cannot be removed twice.
+  await owner.del(`${url}/${gone}`).expect(404);
 });
 
 test('a note needs text, a real file of the right kind, and the permission to open it', async () => {

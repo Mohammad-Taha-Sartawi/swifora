@@ -180,8 +180,7 @@ const PERMISSION_GROUPS = Object.freeze([
     key: 'settings',
     label: 'إعدادات المنصة',
     permissions: [
-      ['settings.view', 'عرض إعدادات المنصة (العمولة، مربع العمولة عند السائق، النصوص القانونية)'],
-      ['settings.driverDisplay', 'إظهار أو إخفاء مربع العمولة المستحقة في تطبيق السائق'],
+      ['settings.view', 'عرض إعدادات المنصة (العمولة والنصوص القانونية)'],
       ['settings.legal', 'تعديل سياسة الخصوصية وشروط الاستخدام'],
     ],
   },
@@ -237,8 +236,6 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/api/top-driver', 'dashboard.money', 'عرض أفضل سائق'),
 
   // Platform settings.
-  R('GET', '/admin/api/driver-display-settings', 'settings.view', 'عرض إعداد مربع العمولة'),
-  R('PUT', '/admin/api/driver-display-settings', 'settings.driverDisplay', 'تغيير إظهار مربع العمولة عند السائق'),
   // settings.view or commissions.settings: checked in the route.
   R('GET', '/admin/api/commission-settings', 'self', 'عرض إعداد العمولة'),
   R('PUT', '/admin/api/commission-settings', 'commissions.settings', 'تغيير عمولة المنصة'),
@@ -257,12 +254,15 @@ const ROUTE_RULES = Object.freeze([
   // Team notes on a file: whoever may open the file reads and adds them; a
   // note is removed by its writer or the owner (services/accountNotes.js).
   R('GET', '/admin/drivers/:id/notes', 'drivers.view', 'عرض ملاحظات الفريق على سائق'),
+  R('GET', '/admin/drivers/:id/notes/archive', 'drivers.view', 'عرض أرشيف الملاحظات على سائق'),
   R('POST', '/admin/drivers/:id/notes', 'drivers.view', 'كتابة ملاحظة على سائق', { target: ['driver', 'id'] }),
   R('DELETE', '/admin/drivers/:id/notes/:noteId', 'drivers.view', 'حذف ملاحظة عن سائق', { target: ['driver', 'id'] }),
   R('GET', '/admin/users/:id/notes', 'users.view', 'عرض ملاحظات الفريق على زبون'),
+  R('GET', '/admin/users/:id/notes/archive', 'users.view', 'عرض أرشيف الملاحظات على زبون'),
   R('POST', '/admin/users/:id/notes', 'users.view', 'كتابة ملاحظة على زبون', { target: ['user', 'id'] }),
   R('DELETE', '/admin/users/:id/notes/:noteId', 'users.view', 'حذف ملاحظة عن زبون', { target: ['user', 'id'] }),
   R('GET', '/admin/stores/:id/notes', 'stores.view', 'عرض ملاحظات الفريق على متجر'),
+  R('GET', '/admin/stores/:id/notes/archive', 'stores.view', 'عرض أرشيف الملاحظات على متجر'),
   R('POST', '/admin/stores/:id/notes', 'stores.view', 'كتابة ملاحظة على متجر', { target: ['store', 'id'] }),
   R('DELETE', '/admin/stores/:id/notes/:noteId', 'stores.view', 'حذف ملاحظة عن متجر', { target: ['store', 'id'] }),
 

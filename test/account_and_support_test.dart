@@ -50,7 +50,6 @@ class _Gateway implements AuthGateway {
     String area, {
     String governorate = '',
     bool privacyPolicy = true,
-    List<String> serviceTypes = const [],
     String commissionPlan = '',
   }) async => registerReply!;
 
@@ -142,7 +141,6 @@ void main() {
           role: 'provider',
           area: 'Al-Bireh',
           governorate: 'رام الله والبيرة',
-          serviceTypes: const ['product'],
         ),
       );
       await Future<void>.delayed(Duration.zero);
