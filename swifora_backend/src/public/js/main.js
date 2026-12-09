@@ -404,6 +404,7 @@ const pages = {
   'broadcast-users': document.getElementById('page-broadcast-users'),
   ads: document.getElementById('page-ads'),
   areas: document.getElementById('page-areas'),
+  'app-update': document.getElementById('page-app-update'),
   settings: document.getElementById('page-settings'),
   // The owner's pages (not on the page for other accounts).
   staff: document.getElementById('page-staff'),
@@ -499,6 +500,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'deleted-accounts': ['deletedAccounts.view'],
   ads: ['ads.view'],
   areas: ['areas.view'],
+  'app-update': ['appUpdate.send', 'appUpdate.view'],
   staff: ['owner'],
   'staff-activity': ['owner'],
 });
@@ -538,6 +540,7 @@ const LIST_PAGER_PERMISSIONS = Object.freeze({
   'deletion-requests': 'deletionRequests.view',
   'broadcast-drivers': 'broadcast.view',
   'broadcast-users': 'broadcast.view',
+  'app-update': 'appUpdate.view',
   chat: 'chat.view',
 });
 
@@ -607,6 +610,8 @@ const ACTION_PERMISSIONS = Object.freeze({
   clearProfileReports: (role) => (role === 'user' ? 'users.clearReports' : 'drivers.clearReports'),
   toggleAccountVerified: (kind) => (kind === 'user' ? 'users.verify' : 'drivers.verify'),
   sendBroadcast: (target) => (target === 'users' ? 'broadcast.users' : 'broadcast.drivers'),
+  sendAppUpdate: 'appUpdate.send',
+  withdrawAppUpdate: 'appUpdate.send',
   openListModal: (kind) => LIST_MODAL_PERMISSIONS[kind] || 'owner',
   goToListPage: (list) => LIST_PAGER_PERMISSIONS[list] || 'owner',
   openFollowUpList: (key) => FOLLOW_UP_PERMISSIONS[key] || 'owner',
@@ -1369,6 +1374,12 @@ function loadPageData(page) {
       el.textContent = '';
       if (adminCan('broadcast.view')) loadBroadcastArchive(page === 'broadcast-drivers' ? 'drivers' : 'users');
     }
+    if (page === 'app-update') {
+      const el = document.getElementById('appUpdateResult');
+      el.className = 'broadcast-result';
+      el.textContent = '';
+      if (adminCan('appUpdate.view')) loadAppUpdates();
+    }
 }
 
 // Open the page named in the address on first load (e.g. /admin#ads), once
@@ -1702,6 +1713,8 @@ const adminActionHandlers = Object.freeze({
   markAllFeedbackRead,
   selectGovernorate,
   sendBroadcast,
+  sendAppUpdate,
+  withdrawAppUpdate,
   sendChatMessage,
   sendReply,
   adminCancelOrder,
@@ -5024,6 +5037,129 @@ async function loadBroadcastArchive(target, page) {
 }
 
 // ================================================
+// 13b. إشعار تحديث التطبيق
+// ================================================
+// Sent by hand once the new version is live in Google Play
+// (routes/adminAppUpdate.js); a second click does not send it again.
+let appUpdateSending = false;
+
+async function sendAppUpdate() {
+  if (appUpdateSending) return;
+  const resultDiv = document.getElementById('appUpdateResult');
+  const versionText = document.getElementById('appUpdateVersionCode').value.trim();
+  const title = document.getElementById('appUpdateTitle').value.trim();
+  const body = document.getElementById('appUpdateBody').value.trim();
+  const mandatory = document.getElementById('appUpdateMandatory').checked;
+
+  if (!/^\d+$/.test(versionText) || Number(versionText) < 1) {
+    resultDiv.className = 'broadcast-result error';
+    resultDiv.textContent = 'الرجاء إدخال رقم النسخة (Version code) كما يظهر في Google Play.';
+    return;
+  }
+  if (!title || !body) {
+    resultDiv.className = 'broadcast-result error';
+    resultDiv.textContent = 'الرجاء إدخال عنوان ونص للإشعار.';
+    return;
+  }
+  const question = mandatory
+    ? `إرسال إشعار تحديث إجباري للنسخة ${versionText}؟\nمن عليه نسخة أقدم لن يستطيع استخدام التطبيق حتى يحدّثه. تأكد أن النسخة ظاهرة للمستخدمين في Google Play.`
+    : `إرسال إشعار تحديث للنسخة ${versionText} إلى كل من عليه نسخة أقدم؟`;
+  if (!(await adminConfirm(question))) return;
+
+  appUpdateSending = true;
+  const button = document.getElementById('appUpdateSendButton');
+  if (button) button.disabled = true;
+  try {
+    const res = await adminFetch('/admin/app-update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ versionCode: Number(versionText), title, body, mandatory }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      resultDiv.className = 'broadcast-result success';
+      resultDiv.innerHTML = `تم إرسال إشعار التحديث إلى <strong>${escapeHtml(data.count)}</strong> جهاز.<br><span>النسخة: ${escapeHtml(versionText)}${mandatory ? ' (إجباري)' : ''}</span>`;
+      document.getElementById('appUpdateMandatory').checked = false;
+      loadAppUpdates(1);
+    } else {
+      resultDiv.className = 'broadcast-result error';
+      resultDiv.textContent = data.message || 'تعذر إرسال الإشعار';
+    }
+  } catch (err) {
+    resultDiv.className = 'broadcast-result error';
+    resultDiv.textContent = 'حدث خطأ في الإرسال';
+  } finally {
+    appUpdateSending = false;
+    if (button) button.disabled = false;
+  }
+}
+
+async function withdrawAppUpdate(id) {
+  if (!(await adminConfirm('إلغاء إشعار التحديث هذا؟ لن تطلب التطبيقات هذه النسخة بعد الآن، وإن كان إجبارياً يعود من عليه نسخة أقدم إلى استخدام التطبيق.'))) return;
+  try {
+    const res = await adminFetch(`/admin/app-update/${encodeURIComponent(id)}/withdraw`, { method: 'POST' });
+    const data = await res.json();
+    adminAlert(data.message || (data.success ? 'تم الإلغاء' : 'تعذر الإلغاء'));
+    loadAppUpdates();
+  } catch (err) {
+    adminAlert('حدث خطأ');
+  }
+}
+
+async function loadAppUpdates(page) {
+  const container = document.getElementById('appUpdateArchive');
+  const newest = document.getElementById('appUpdateNewestDevice');
+  if (!container) return;
+  const list = 'app-update';
+
+  try {
+    const res = await adminFetch(`/admin/app-update?page=${listPageToLoad(list, page)}`);
+    const data = await res.json();
+    const notices = data && Array.isArray(data.notices) ? data.notices : [];
+
+    if (newest) {
+      newest.textContent = data && data.newestDeviceBuild
+        ? `أحدث نسخة على أجهزة المستخدمين الآن: ${data.newestDeviceBuild}`
+        : '';
+    }
+
+    if (listPagePastEnd(data, notices)) {
+      await loadAppUpdates(data.pages);
+      return;
+    }
+
+    if (notices.length === 0) {
+      container.innerHTML = '<p>لم يُرسل أي إشعار تحديث بعد.</p>';
+      return;
+    }
+
+    const canWithdraw = adminCan('appUpdate.send');
+    container.innerHTML = notices
+      .map((notice) => {
+        const sentAt = notice.sentAt ? formatDisplayDateTime(notice.sentAt) : '';
+        const state = notice.withdrawnAt
+          ? `<span class="app-update-state withdrawn">أُلغي${notice.withdrawnBy ? ` (${escapeHtml(notice.withdrawnBy)})` : ''}</span>`
+          : (notice.mandatory ? '<span class="app-update-state mandatory">إجباري</span>' : '<span class="app-update-state">اختياري</span>');
+        const withdraw = !notice.withdrawnAt && canWithdraw
+          ? `<button type="button" class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="withdrawAppUpdate" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(notice._id)}">إلغاء</button>`
+          : '';
+        return `<div class="archive-item">
+          <div class="archive-title">النسخة ${escapeHtml(notice.versionCode)} ${state}</div>
+          <div class="archive-body"><strong>${escapeHtml(notice.title)}</strong><br>${escapeHtml(notice.body)}</div>
+          <div class="archive-meta">
+            <span>${escapeHtml(notice.recipientCount)} جهاز</span>
+            <span>${escapeHtml(sentAt)}${notice.sentBy ? ` · ${escapeHtml(notice.sentBy)}` : ''}</span>
+            ${withdraw}
+          </div>
+        </div>`;
+      })
+      .join('') + listPagerHtml(list, data);
+  } catch (err) {
+    container.innerHTML = '<p>تعذر تحميل إشعارات التحديث.</p>';
+  }
+}
+
+// ================================================
 // 14. إجراءات السائقين والمستخدمين
 // ================================================
 // Freezing: a window with an optional reason (typed, or one of the
@@ -6018,6 +6154,7 @@ const LIST_PAGER_LOADERS = Object.freeze({
   'deletion-requests': (page) => loadDeletionRequests(page),
   'broadcast-drivers': (page) => loadBroadcastArchive('drivers', page),
   'broadcast-users': (page) => loadBroadcastArchive('users', page),
+  'app-update': (page) => loadAppUpdates(page),
   chat: (page) => refreshLegacyChat(page),
 });
 
@@ -7689,6 +7826,7 @@ const LIVE_PAGE_LOADERS = {
   'support-chat': () => loadConversations(),
   'broadcast-drivers': () => loadBroadcastArchive('drivers'),
   'broadcast-users': () => loadBroadcastArchive('users'),
+  'app-update': () => loadAppUpdates(),
   ads: () => {
     const tracking = document.getElementById('adTrackingPanel');
     if (tracking && !tracking.hidden) loadAdStats();
