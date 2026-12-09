@@ -33,6 +33,9 @@ import 'order_chat_screen.dart';
 import 'create_order_screen.dart';
 import '../bloc/order/order_bloc.dart';
 import '../models/user_model.dart';
+import '../services/store_order_service.dart';
+import '../services/store_service.dart';
+import 'shop_store_screen.dart';
 
 class MyOrdersScreen extends StatefulWidget {
   final String token;
@@ -42,6 +45,11 @@ class MyOrdersScreen extends StatefulWidget {
 
   /// The signed-in customer: with it, finished orders offer "order again".
   final UserModel? user;
+
+  /// "Order again" on an order from a store opens that store; replaced in
+  /// tests.
+  final StoreOrderService? storeOrderService;
+  final StoreService? storeService;
   const MyOrdersScreen({
     super.key,
     required this.token,
@@ -49,6 +57,8 @@ class MyOrdersScreen extends StatefulWidget {
     this.titleKey = 'my_orders',
     this.readOnlyReport = false,
     this.user,
+    this.storeOrderService,
+    this.storeService,
   });
   @override
   State<MyOrdersScreen> createState() => _MyOrdersScreenState();
@@ -165,6 +175,14 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
   Future<void> _orderAgain(Map<String, dynamic> order) async {
     final user = widget.user;
     if (user == null) return;
+    // The delivery of an order from a store: ordering again goes to the
+    // store, not to the drivers with the old goods price (full-app review,
+    // 2026-12-09).
+    final storeOrderId = order['storeOrderId']?.toString() ?? '';
+    if (storeOrderId.isNotEmpty) {
+      await _orderAgainFromStore(user, storeOrderId);
+      return;
+    }
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -175,6 +193,38 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
             token: widget.token,
             draft: OrderDraft.fromOrder(order),
           ),
+        ),
+      ),
+    );
+    if (mounted) _loadOrders();
+  }
+
+  /// Opens the store of [storeOrderId], where the customer writes the new
+  /// order and the store prices it again.
+  Future<void> _orderAgainFromStore(UserModel user, String storeOrderId) async {
+    final StoreService stores = widget.storeService ?? StoreService();
+    final ShopStore store;
+    try {
+      final storeOrder = await (widget.storeOrderService ?? StoreOrderService())
+          .one(widget.token, storeOrderId);
+      store = await stores.store(widget.token, storeOrder.storeId);
+    } catch (error) {
+      if (!mounted) return;
+      AppFeedback.error(
+        context,
+        error is StoreRequestException ? error.message : ErrorText.of(error),
+      );
+      return;
+    }
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ShopStoreScreen(
+          token: widget.token,
+          store: store,
+          service: stores,
+          customerPhone: user.phone,
         ),
       ),
     );

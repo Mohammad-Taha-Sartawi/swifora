@@ -275,6 +275,13 @@ router.get('/list', auth, requireRole('customer'), async (req, res) => {
 router.put('/me/open', auth, requireRole('store'), async (req, res) => {
   try {
     if (typeof req.body?.open !== 'boolean') return res.status(400).json({ error: 'قيمة غير صحيحة', code: 'INVALID_VALUE' });
+    // Stores switched off in the dashboard: a store may close, not open.
+    if (req.body.open === true && !await storesEnabled()) {
+      return res.status(403).json({
+        error: 'المتاجر متوقفة مؤقتاً في التطبيق، فلا يمكن فتح المتجر الآن.',
+        code: 'STORES_DISABLED',
+      });
+    }
     if (req.body.open === true && await Store.exists({ userId: req.userId, 'billing.frozenAt': { $ne: null } })) {
       return res.status(403).json({
         error: 'متجرك مغلق مؤقتاً لعدم دفع مستحقات المنصة. ادفعها وأدخل رمز تأكيد الدفع، فيُفتح من جديد.',

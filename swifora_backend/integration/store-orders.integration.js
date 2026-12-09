@@ -34,6 +34,7 @@ const Order = require('../src/models/Order');
 const Notification = require('../src/models/Notification');
 const PushToken = require('../src/models/PushToken');
 const StoreRating = require('../src/models/StoreRating');
+const StoreBillingEntry = require('../src/models/StoreBillingEntry');
 const AccountActivity = require('../src/models/AccountActivity');
 const AppFeature = require('../src/models/AppFeature');
 const emptyBody = require('../src/middleware/emptyBody');
@@ -552,6 +553,22 @@ test("the dashboard's store file: details, edit, freeze, password, close, delete
   assert.equal(blocked.status, 409);
   assert.equal(blocked.body.code, 'STORE_HAS_ACTIVE_ORDERS');
   await StoreOrder.updateOne({ _id: placed.id }, { $set: { status: 'cancelled' } });
+
+  // Nor while it owes the platform (full-app review, 2026-12-09).
+  await StoreBillingEntry.create({ storeId: store._id, kind: 'adjustment', amount: 5, note: 'رسوم' });
+  const owes = await owner.delete(file());
+  assert.equal(owes.status, 409);
+  assert.equal(owes.body.code, 'STORE_OWES');
+  await StoreBillingEntry.deleteMany({ storeId: store._id });
+
+  // Nor while goods are out with a driver.
+  const out = await placeOrder(buyerToken, store, { description: 'كعك' });
+  await StoreOrder.updateOne({ _id: out.id }, { $set: { status: 'ready', pickedUpAt: new Date() } });
+  const carrying = await owner.delete(file());
+  assert.equal(carrying.status, 409);
+  assert.equal(carrying.body.code, 'STORE_HAS_OPEN_DELIVERIES');
+  await StoreOrder.updateOne({ _id: out.id }, { $set: { deliveredAt: new Date() } });
+
   await owner.delete(file()).expect(200);
   assert.equal(await Store.exists({ _id: store._id }), null);
   assert.equal(await User.exists({ _id: storeUser._id }), null);
@@ -812,6 +829,15 @@ test('the customer rates the store once per ready order; customers, the store an
   const secondRow = await StoreOrder.findById(second.id).lean();
   await Order.updateOne({ _id: secondRow.orderId }, { $set: { status: 'completed' } });
   await rate(buyerToken, second.id, { rating: 2 }).expect(201);
+
+  // Not once the delivery was cancelled (full-app review, 2026-12-09).
+  const third = await readyOrder('جبنة');
+  const thirdRow = await StoreOrder.findById(third.id).lean();
+  await Order.updateOne({ _id: thirdRow.orderId }, { $set: { status: 'cancelled' } });
+  assert.equal((await api(buyerToken).get(`/${third.id}`).expect(200)).body.order.canRate, false);
+  const afterCancel = await rate(buyerToken, third.id, { rating: 1 });
+  assert.equal(afterCancel.status, 409);
+  assert.equal(afterCancel.body.code, 'ORDER_NOT_RATEABLE');
 
   // Customers see the average under the store's name.
   const listed = await request(app).get(`/api/stores/list?sectionId=${store.sectionId}&governorate=${encodeURIComponent(RAMALLAH)}`)

@@ -129,6 +129,7 @@ customerStoreOrderStep(
   BuildContext context,
   StoreOrderStatus status, {
   String expiredWaitingFor = '',
+  String cancelledBy = '',
 }) {
   String t(String key) => AppLocalization.get(context, key);
   return switch (status) {
@@ -163,8 +164,16 @@ customerStoreOrderStep(
       tone: AppTone.danger,
     ),
     StoreOrderStatus.cancelled => (
-      title: t('store_order_status_cancelled'),
-      body: t('store_order_status_cancelled_body'),
+      title: t(switch (cancelledBy) {
+        'store' => 'store_order_status_cancelled_store',
+        'admin' => 'store_order_status_cancelled_admin',
+        _ => 'store_order_status_cancelled',
+      }),
+      body: t(switch (cancelledBy) {
+        'store' => 'store_order_status_cancelled_store_body',
+        'admin' => 'store_order_status_cancelled_admin_body',
+        _ => 'store_order_status_cancelled_body',
+      }),
       icon: Icons.cancel_outlined,
       tone: AppTone.neutral,
     ),
@@ -584,6 +593,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
       context,
       order.status,
       expiredWaitingFor: order.expiredWaitingFor,
+      cancelledBy: order.cancelledBy,
     );
     final tone = appToneStyle(context, step.tone);
     String t(String key) => AppLocalization.get(context, key);
@@ -657,6 +667,15 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                       const SizedBox(height: AppSpacing.xs),
                       Text(
                         '${t('store_order_reason')}: ${order.refuseReason}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                    if (order.status == StoreOrderStatus.cancelled &&
+                        order.cancelReason.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        '${t('store_order_reason')}: ${order.cancelReason}',
+                        key: const Key('storeOrderCancelReason'),
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ],
@@ -986,6 +1005,7 @@ class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen>
                             context,
                             order.status,
                             expiredWaitingFor: order.expiredWaitingFor,
+                            cancelledBy: order.cancelledBy,
                           );
                           return Card(
                             child: ListTile(

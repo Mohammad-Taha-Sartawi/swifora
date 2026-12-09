@@ -55,6 +55,8 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
     priceNote: storeOrder.priceNote || '',
     priceChange: storeOrders.pendingPriceChange(storeOrder),
     refuseReason: storeOrder.refuseReason || '',
+    cancelledBy: storeOrder.cancelledBy || null,
+    cancelReason: storeOrder.cancelReason || '',
     orderId: storeOrder.orderId ? String(storeOrder.orderId) : null,
     // The delivery order's status once the store pressed ready.
     orderStatus: order?.status || null,
@@ -91,7 +93,7 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
     // The customer's rating of the store for this order (customer only).
     ...(rating !== undefined ? {
       myRating: rating ? { rating: rating.rating, comment: rating.comment || '', createdAt: rating.createdAt } : null,
-      canRate: storeOrder.status === 'ready' && !rating,
+      canRate: !rating && storeRatings.canRateStoreOrder(storeOrder, order),
     } : {}),
     ...(store ? {
       store: {
@@ -260,6 +262,30 @@ router.put('/store/:id/refuse', requireRole('store'), async (req, res) => {
       storeUserId: req.userId,
       storeOrderId: req.params.id,
       reason: reason || '',
+    });
+    if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
+    return res.json({ order: (await withCustomers([updated]))[0] });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// The store cannot finish an order it is preparing: it cancels it and
+// says why (required, the customer reads it).
+router.put('/store/:id/cancel', requireRole('store'), async (req, res) => {
+  try {
+    const reason = boundedTrimmedString(req.body?.reason, storeOrders.MAX_REFUSE_REASON);
+    if (!reason || reason.length < 3) {
+      return res.status(400).json({
+        error: `اكتب سبب الإلغاء للزبون (من 3 إلى ${storeOrders.MAX_REFUSE_REASON} حرف).`,
+        code: 'INVALID_REASON',
+      });
+    }
+    const updated = await storeOrders.storeCancelStoreOrder({
+      io: req.app.get('io'),
+      storeUserId: req.userId,
+      storeOrderId: req.params.id,
+      reason,
     });
     if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
     return res.json({ order: (await withCustomers([updated]))[0] });

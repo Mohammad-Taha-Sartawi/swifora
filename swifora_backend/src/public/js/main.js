@@ -584,6 +584,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   freezeStore: 'stores.status',
   activateStore: 'stores.status',
   closeStoreNow: 'stores.status',
+  cancelStoreOrderByAdmin: 'stores.cancelOrder',
   changeStorePassword: 'stores.password',
   deleteStore: 'stores.delete',
   rejectStoreRequest: 'stores.reject',
@@ -1713,6 +1714,7 @@ const adminActionHandlers = Object.freeze({
   freezeStore,
   activateStore,
   closeStoreNow,
+  cancelStoreOrderByAdmin,
   changeStorePassword,
   deleteStore,
   rejectStoreRequest,
@@ -8165,6 +8167,24 @@ async function closeStoreNow(id) {
   storeRequest(id, '/close', { method: 'PUT' });
 }
 
+async function cancelStoreOrderByAdmin(id) {
+  const reason = await adminPrompt('سبب إلغاء الطلب (يصل للزبون والمتجر):');
+  if (reason === null || reason === undefined) return;
+  if (reason.trim().length < 3) { adminAlert('اكتب سبب الإلغاء (3 أحرف على الأقل).'); return; }
+  try {
+    const res = await adminFetch(`/admin/stores/orders/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: reason.trim() }),
+    });
+    const data = await res.json().catch(() => ({}));
+    adminAlert(data.message || (res.ok ? 'تم' : 'تعذر إلغاء الطلب.'));
+    if (res.ok) loadStoreOrders();
+  } catch (_) {
+    adminAlert('حدث خطأ');
+  }
+}
+
 async function changeStorePassword(id) {
   const password = await adminPrompt('أدخل كلمة المرور الجديدة للمتجر:', { password: true });
   if (!password || password.trim() === '') { adminAlert('كلمة المرور لا يمكن أن تكون فارغة.'); return; }
@@ -8281,9 +8301,16 @@ const STORE_ORDER_STATUS_LABELS = Object.freeze({
   preparing: 'قيد التحضير',
   ready: 'جاهزة وأُرسلت للسائقين',
   refused: 'رفضها المتجر',
-  cancelled: 'ألغاها الزبون',
+  cancelled: 'أُلغيت',
   expired: 'انتهت المهلة',
 });
+const STORE_ORDER_CANCELLED_BY = Object.freeze({
+  customer: 'ألغاها الزبون',
+  store: 'ألغاها المتجر أثناء التحضير',
+  admin: 'ألغتها الإدارة',
+});
+// Still with the store: the team can cancel it (routes/adminStores.js).
+const STORE_ORDER_CANCELLABLE = new Set(['pending', 'priced', 'preparing']);
 const DELIVERY_ORDER_STATUS_LABELS = Object.freeze({
   pending: 'بانتظار عروض السائقين',
   offered: 'عروض متوفرة',
@@ -8357,9 +8384,15 @@ async function loadStoreOrders(page) {
           + (order.deliveryCancelReason ? `<br><small>ألغاه الزبون بعد التجهيز: ${escapeHtml(order.deliveryCancelReason)}</small>` : '')
           + (order.noDriverAlertAt ? '<br><small>لم يتقدم سائق خلال 10 دقائق: أُرسل للمحافظة كلها</small>' : '')
         : '';
+      const cancelled = order.status === 'cancelled'
+        ? `<br><small>${escapeHtml(STORE_ORDER_CANCELLED_BY[order.cancelledBy] || STORE_ORDER_CANCELLED_BY.customer)}${order.cancelReason ? `: ${escapeHtml(order.cancelReason)}` : ''}</small>`
+        : '';
+      const cancelButton = STORE_ORDER_CANCELLABLE.has(order.status)
+        ? `<br>${accountActionButton('cancelStoreOrderByAdmin', [order.id], 'إلغاء الطلب', 'ban')}`
+        : '';
       const refused = order.status === 'refused' && order.refuseReason
         ? `<br><small>السبب: ${escapeHtml(order.refuseReason)}</small>`
-        : (order.status === 'expired'
+        : cancelled || (order.status === 'expired'
           ? `<br><small>${order.expiredWaitingFor === 'customer' ? 'لم يوافق الزبون على السعر خلال 30 دقيقة' : 'لم يرد المتجر خلال 10 دقائق'}</small>`
           : '');
       return `<tr>
@@ -8367,7 +8400,7 @@ async function loadStoreOrders(page) {
         <td>${escapeHtml(order.customerName || '—')}${order.customerPublicId ? `<br><small dir="ltr">${escapeHtml(order.customerPublicId)}</small>` : ''}<br><small dir="ltr">${escapeHtml(order.phone)}</small></td>
         <td>${escapeHtml(order.description)}<br><small>العنوان: ${escapeHtml(order.location)}</small></td>
         <td>${storeOrderPrice(order.goodsPrice)}</td>
-        <td>${storeOrderStatusBadge(order.status)}${refused}${delivery}</td>
+        <td>${storeOrderStatusBadge(order.status)}${refused}${delivery}${cancelButton}</td>
         ${timeCell(order.createdAt)}
         <td>${order.chatMessages > 0 ? accountActionButton('viewStoreOrderChat', [order.id], `${order.chatMessages} رسالة`, 'comments') : '<small>لا توجد رسائل</small>'}</td>
       </tr>`;

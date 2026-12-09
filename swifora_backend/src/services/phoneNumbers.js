@@ -46,6 +46,17 @@ function primaryPhoneOf(user) {
   return (primary && primary.number) || (user && user.phone) || '';
 }
 
+/**
+ * [number] with its last three digits hidden (0599123***), for a driver's
+ * number shown to a customer before the customer accepted their offer.
+ */
+function maskPhone(number) {
+  const value = typeof number === 'string' ? number : '';
+  if (!value) return '';
+  if (value.length <= 4) return '***';
+  return `${value.slice(0, -3)}***`;
+}
+
 const INVALID_PHONE_MESSAGE =
   'رقم الهاتف غير صحيح. أدخل رقم جوال من 10 أرقام يبدأ بـ 05، مثل 0599123456، أو بالصيغة الدولية ‎+970599123456.';
 
@@ -54,5 +65,6 @@ module.exports = {
   isValidPhoneNumber,
   replacePrimaryPhone,
   primaryPhoneOf,
+  maskPhone,
   INVALID_PHONE_MESSAGE,
 };

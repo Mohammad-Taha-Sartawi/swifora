@@ -40,6 +40,7 @@ const {
 } = require('../services/offerPricing');
 
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
+const { primaryPhoneOf, maskPhone } = require('../services/phoneNumbers');
 
 const { notificationExpiry } = require('../services/notificationWindow');
 const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
@@ -361,7 +362,7 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
     await lifecycle.finalizeExpiredOrders({ orderId: order._id });
 
     const allOffers = await Offer.find({ orderId: req.params.orderId })
-      .populate('providerId', 'fullName phone area governorate publicId serviceTypes licenseType accountVerified status deleted isAvailable commissionBilling.frozenAt')
+      .populate('providerId', 'fullName phone phoneNumbers area governorate publicId serviceTypes licenseType accountVerified status deleted isAvailable commissionBilling.frozenAt')
       .populate('orderId', 'description area type')
       .sort({ createdAt: -1 })
       .lean();
@@ -372,8 +373,13 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
       .map((offer) => {
         if (!offer.providerId) return offer;
         const {
-          status: _status, deleted: _deleted, isAvailable: _isAvailable, commissionBilling: _billing, ...provider
+          status: _status, deleted: _deleted, isAvailable: _isAvailable, commissionBilling: _billing,
+          phoneNumbers: _phoneNumbers, ...provider
         } = offer.providerId;
+        // The driver's main number: in full once the customer accepted this
+        // offer, otherwise with its last digits hidden.
+        const phone = primaryPhoneOf(offer.providerId);
+        provider.phone = offer.status === 'accepted' ? phone : maskPhone(phone);
         return { ...offer, providerId: provider };
       });
 

@@ -207,7 +207,9 @@ router.get('/', auth, requireRole('customer'), async (req, res) => {
     await lifecycle.expireStaleOffers();
     await lifecycle.finalizeExpiredOrders();
 
-    const orders = await Order.find({ customerId: req.userId, status: { $ne: 'cancelled' } }).sort({ createdAt: -1 }).lean();
+    // Cancelled orders are listed too: the app shows them under «لم تتم»,
+    // where the customer can order them again.
+    const orders = await Order.find({ customerId: req.userId }).sort({ createdAt: -1 }).lean();
 
     for (const order of orders) {
       if (

@@ -139,6 +139,11 @@ class StoreOrderItem {
   /// For an expired order, who did not answer: 'store' or 'customer'.
   final String expiredWaitingFor;
 
+  /// For a cancelled order, who cancelled it ('customer', 'store' or
+  /// 'admin') and the reason the store or the team wrote.
+  final String cancelledBy;
+  final String cancelReason;
+
   /// The customer's rating of the store for this order (1-5), or null; and
   /// whether they can rate it now (the order is ready, not rated yet).
   final int? myRating;
@@ -184,6 +189,8 @@ class StoreOrderItem {
     this.driverPublicId = '',
     this.answerBy,
     this.expiredWaitingFor = '',
+    this.cancelledBy = '',
+    this.cancelReason = '',
     this.myRating,
     this.myComment = '',
     this.canRate = false,
@@ -243,6 +250,8 @@ class StoreOrderItem {
       driverPublicId: field(driver, 'publicId'),
       answerBy: _dateOf(json['answerBy']),
       expiredWaitingFor: json['expiredWaitingFor']?.toString() ?? '',
+      cancelledBy: json['cancelledBy']?.toString() ?? '',
+      cancelReason: json['cancelReason']?.toString() ?? '',
       myRating: rating is Map ? (rating['rating'] as num?)?.toInt() : null,
       myComment: rating is Map ? rating['comment']?.toString() ?? '' : '',
       canRate: json['canRate'] == true,
@@ -509,6 +518,21 @@ class StoreOrderService {
     final res = await _dio.put(
       '/store-orders/store/${Uri.encodeComponent(id)}/refuse',
       data: {if (reason.trim().isNotEmpty) 'reason': reason.trim()},
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
+
+  /// The store cannot finish an order it is preparing: it cancels it, with
+  /// the reason the customer reads (required).
+  Future<StoreOrderItem> cancelPreparing(
+    String token,
+    String id, {
+    required String reason,
+  }) => _call(() async {
+    final res = await _dio.put(
+      '/store-orders/store/${Uri.encodeComponent(id)}/cancel',
+      data: {'reason': reason.trim()},
       options: _bearer(token),
     );
     return _one(res);

@@ -8,6 +8,7 @@ const { ACCEPTABLE_OFFER_ORDER_STATES, canAcceptOfferRecord, nextProviderStatus 
 const { normalizeServiceTypes } = require('./providerServiceTypes');
 const { bookedCommission, planOf } = require('./commissionSettings');
 const { recordActivity } = require('./accountActivity');
+const { primaryPhoneOf, maskPhone } = require('./phoneNumbers');
 const { CLEARED: priceChangeCleared, noPendingOrderPriceChange } = require('./orderPriceChange');
 const {
   providerVisibilityFilter,
@@ -906,7 +907,13 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
     }
 
     const order = await Order.findById(orderId).select('customerId').session(session).lean();
-    return { offer: offer.toObject(), customerId: order.customerId, providerName: provider.fullName, providerPhone: provider.phone };
+    return {
+      offer: offer.toObject(),
+      customerId: order.customerId,
+      providerName: provider.fullName,
+      // Hidden in part until the customer accepts this offer.
+      providerPhone: maskPhone(primaryPhoneOf(provider)),
+    };
   });
 }
 

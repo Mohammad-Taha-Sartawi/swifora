@@ -46,6 +46,7 @@ const { deliveryStage } = require('../services/storeHandover');
 const storeBilling = require('../services/storeBilling');
 const StoreInvoice = require('../models/StoreInvoice');
 const { CUSTOMER_CANCEL_REASONS } = require('../services/orderLifecycle');
+const { adminCancelStoreOrder } = require('../services/storeOrders');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
 const StoreRating = require('../models/StoreRating');
 const { storeRatings } = require('../services/storeRatings');
@@ -76,7 +77,10 @@ router.get('/feature', async (req, res) => {
 router.put('/feature', async (req, res) => {
   try {
     if (typeof req.body?.enabled !== 'boolean') return fail(res, 400, 'قيمة غير صحيحة');
+    const wasEnabled = await storesEnabled();
     const enabled = await setStoresEnabled(req.body.enabled);
+    // Back on after a pause: the paused days are not billed.
+    if (enabled && !wasEnabled) await storeBilling.restartStoreBillingAfterPause();
     return res.json({
       success: true,
       enabled,
@@ -445,6 +449,8 @@ router.get('/orders', async (req, res) => {
           location: row.location,
           goodsPrice: row.goodsPrice ?? null,
           refuseReason: row.refuseReason || '',
+          cancelledBy: row.cancelledBy || null,
+          cancelReason: row.cancelReason || '',
           expiredWaitingFor: row.expiredWaitingFor || null,
           orderId: row.orderId ? String(row.orderId) : null,
           orderStatus: deliveryOrder?.status || null,
@@ -469,6 +475,24 @@ router.get('/orders', async (req, res) => {
       counts: Object.fromEntries(counts.map((row) => [row._id, row.n])),
       ...pageInfo(total, paging),
     });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// The team cancels an order still with the store (full-app review,
+// 2026-12-09: one being prepared could not be ended by anyone). The reason
+// is sent to the customer and the store.
+router.post('/orders/:id/cancel', async (req, res) => {
+  try {
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.replace(/\s+/g, ' ').trim() : '';
+    if (reason.length < 3 || reason.length > 200) return fail(res, 400, 'اكتب سبب الإلغاء (من 3 إلى 200 حرف).');
+    const updated = await adminCancelStoreOrder({ io: req.app.get('io'), storeOrderId: req.params.id, reason });
+    if (!updated) {
+      const exists = await StoreOrder.exists({ _id: req.params.id });
+      return fail(res, exists ? 409 : 404, exists ? 'الطلب لم يعد لدى المتجر، فلا يمكن إلغاؤه من هنا.' : 'الطلب غير موجود');
+    }
+    return res.json({ success: true, message: 'أُلغي الطلب وأُبلغ الزبون والمتجر.' });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -841,6 +865,30 @@ router.delete('/:id', async (req, res) => {
         success: false,
         code: 'STORE_HAS_ACTIVE_ORDERS',
         message: `لا يمكن حذف المتجر لأن عنده ${active} طلب لم يُسلَّم بعد. انتظر حتى ينتهي أو يُلغى، أو جمّد المتجر بدل الحذف.`,
+      });
+    }
+    // Nor while goods are out with a driver or on their way back: only the
+    // store can confirm getting them back (full-app review, 2026-12-09).
+    const ready = await StoreOrder.find({ storeId: store._id, status: 'ready', returnedAt: null }).lean();
+    const deliveries = await Order.find({ _id: { $in: ready.map((row) => row.orderId).filter(Boolean) } })
+      .select('status').lean();
+    const deliveryById = new Map(deliveries.map((row) => [String(row._id), row]));
+    const outWithDriver = ready.filter((row) => ['waiting_driver', 'driver_on_way', 'picked_up', 'returning']
+      .includes(deliveryStage(row, deliveryById.get(String(row.orderId)))));
+    if (outWithDriver.length > 0) {
+      return res.status(409).json({
+        success: false,
+        code: 'STORE_HAS_OPEN_DELIVERIES',
+        message: `لا يمكن حذف المتجر لأن عنده ${outWithDriver.length} طلب جاهز لم ينتهِ توصيله أو بضاعته في طريق العودة. انتظر حتى ينتهي، أو جمّد المتجر بدل الحذف.`,
+      });
+    }
+    // Nor while it owes the platform: the debt would be lost with it.
+    const owed = await storeBilling.balanceOf(store._id);
+    if (owed > 0) {
+      return res.status(409).json({
+        success: false,
+        code: 'STORE_OWES',
+        message: `لا يمكن حذف المتجر لأن عليه ${owed} ₪ للمنصة. سجّل دفعها، أو أسقطها بتعديل من الإدارة مع السبب، ثم احذفه.`,
       });
     }
     const io = req.app.get('io');

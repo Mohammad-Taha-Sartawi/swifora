@@ -12,6 +12,7 @@ import '../services/auth_service.dart';
 import '../services/localization_service.dart';
 import '../services/list_screen_navigation.dart';
 import '../services/location_catalog.dart';
+import '../services/mobile_session_failure.dart';
 import '../services/new_order_sound.dart';
 import '../services/notification_router.dart';
 import '../services/push_notification_service.dart';
@@ -91,6 +92,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
   int _supportUnread = 0;
   ChatService? _support;
   final List<StreamSubscription<dynamic>> _subs = [];
+  bool _sessionExitStarted = false;
 
   @override
   void initState() {
@@ -105,6 +107,16 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     // The team verified the store (or took the badge off).
     _subs.add(socket.onAccountChanged.listen((_) => _load()));
     _subs.add(socket.onSupportReply.listen((_) => _loadSupportUnread()));
+    // The team blocked or deleted the store, or changed its password, or
+    // the session ended: back to the sign-in screen, as customers and
+    // drivers are (full-app review, 2026-12-09).
+    _subs.add(socket.onAccountDeleted.listen((_) => _endSession()));
+    _subs.add(socket.onSessionRevoked.listen((_) => _endSession()));
+    _subs.add(
+      MobileSessionFailure.instance.onRejected.listen((event) {
+        if (event.belongsTo(widget.token)) _endSession();
+      }),
+    );
     _support =
         widget.supportService ??
         (widget.live ? ChatService(widget.token) : null);
@@ -341,6 +353,19 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// The session is over (not the store's own choice): signs out at once.
+  void _endSession() {
+    if (!mounted || _sessionExitStarted) return;
+    _sessionExitStarted = true;
+    SocketService.instance.disconnect();
+    context.read<AuthBloc>().add(LogoutEvent());
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
   }
 
   Future<void> _logout() async {

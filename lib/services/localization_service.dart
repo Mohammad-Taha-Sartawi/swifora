@@ -1080,6 +1080,22 @@ class AppLocalization {
       'ar': 'أُبلغ المتجر بالإلغاء.',
       'en': 'The store was told.',
     },
+    'store_order_status_cancelled_store': {
+      'ar': 'اعتذر المتجر عن إكمال طلبك',
+      'en': 'The store could not finish your order',
+    },
+    'store_order_status_cancelled_store_body': {
+      'ar': 'يمكنك الطلب من متجر آخر.',
+      'en': 'You can order from another store.',
+    },
+    'store_order_status_cancelled_admin': {
+      'ar': 'ألغت إدارة سويفورا هذا الطلب',
+      'en': 'Swifora cancelled this order',
+    },
+    'store_order_status_cancelled_admin_body': {
+      'ar': 'تواصل مع الدعم إذا احتجت المساعدة.',
+      'en': 'Contact support if you need help.',
+    },
     'store_order_status_expired': {
       'ar': 'انتهت مهلة الطلب',
       'en': 'The order timed out',
@@ -1755,6 +1771,27 @@ class AppLocalization {
     'store_order_past_cancelled': {
       'ar': 'ألغاه الزبون',
       'en': 'The customer cancelled it',
+    },
+    'store_order_past_cancelled_store': {
+      'ar': 'ألغيته أثناء التحضير',
+      'en': 'You cancelled it while preparing',
+    },
+    'store_order_past_cancelled_admin': {
+      'ar': 'ألغته الإدارة',
+      'en': 'Swifora cancelled it',
+    },
+    'store_order_cancel_preparing': {'ar': 'إلغاء الطلب', 'en': 'Cancel order'},
+    'store_order_cancel_preparing_title': {
+      'ar': 'لا تستطيع إكمال الطلب؟',
+      'en': 'Can\'t finish the order?',
+    },
+    'store_order_cancel_preparing_hint': {
+      'ar': 'السبب (يراه الزبون)، مثل: نفدت الكمية',
+      'en': 'Reason (the customer sees it), e.g. out of stock',
+    },
+    'store_order_cancel_preparing_required': {
+      'ar': 'اكتب السبب للزبون.',
+      'en': 'Write the reason for the customer.',
     },
     'shop_store_closed_note': {
       'ar': 'المتجر مغلق الآن ولا يستقبل طلبات.',

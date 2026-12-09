@@ -2,7 +2,11 @@
 // details; the customer reviews it and sends it themselves.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:swifora/screens/create_order_screen.dart';
 import 'package:swifora/screens/my_orders_screen.dart';
+import 'package:swifora/screens/shop_store_screen.dart';
+import 'package:swifora/services/store_order_service.dart';
+import 'package:swifora/services/store_service.dart';
 
 import 'ux03_screen_harness.dart';
 
@@ -19,6 +23,8 @@ Map<String, dynamic> _order(String id, String status) => {
 };
 
 void main() {
+  group('order from a store', storeOrderAgainTests);
+
   late Ux03Harness harness;
 
   setUp(() {
@@ -158,5 +164,68 @@ void main() {
     }
     expect(ids[1], isNot(ids[0]), reason: 'a changed order is a new one');
     expect(ids[2], ids[1], reason: 'the same order again');
+  });
+}
+
+class _OneStoreOrder extends StoreOrderService {
+  @override
+  Future<StoreOrderItem> one(String token, String id) async => StoreOrderItem(
+    id: id,
+    status: StoreOrderStatus.ready,
+    description: 'شاورما',
+    storeId: 's1',
+  );
+}
+
+class _OneShopStore extends StoreService {
+  @override
+  Future<ShopStore> store(String token, String id) async =>
+      ShopStore(id: id, name: 'مطعم الزيتون');
+}
+
+void storeOrderAgainTests() {
+  late Ux03Harness harness;
+
+  setUp(() {
+    harness = Ux03Harness();
+    harness.api.reset();
+  });
+  tearDown(() => harness.dispose());
+
+  // Full-app review (2026-12-09): "order again" on an order from a store
+  // made a plain delivery order with the old goods price.
+  testWidgets('"order again" on an order from a store opens that store', (
+    tester,
+  ) async {
+    harness.api.customerOrders = [
+      {..._order('fromStore', 'completed'), 'storeOrderId': 'so1'},
+    ];
+    await tester.pumpWidget(
+      harness.app(
+        MyOrdersScreen(
+          token: 'test-token',
+          titleKey: 'orders_report',
+          readOnlyReport: true,
+          user: Ux03Harness.customer,
+          storeOrderService: _OneStoreOrder(),
+          storeService: _OneShopStore(),
+        ),
+        themeMode: ThemeMode.light,
+        locale: const Locale('en'),
+      ),
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final again = find.byKey(const Key('orderAgain:fromStore'));
+    await tester.ensureVisible(again);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(again);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(find.byType(ShopStoreScreen), findsOneWidget);
+    expect(find.byType(CreateOrderScreen), findsNothing);
   });
 }

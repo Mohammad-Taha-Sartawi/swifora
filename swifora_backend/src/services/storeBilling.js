@@ -25,7 +25,9 @@ const StorePaymentCode = require('../models/StorePaymentCode');
 const StoreInvoice = require('../models/StoreInvoice');
 const Counter = require('../models/Counter');
 const User = require('../models/User');
+const StoreOrder = require('../models/StoreOrder');
 const { createUserNotification } = require('./mobileNotifications');
+const { storesEnabled } = require('./storeFeature');
 const { PLAN_CYCLE_DAYS, getPlanSettings, normalizePlan, vatOf } = require('./commissionSettings');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -246,12 +248,57 @@ async function bookStoreCommission(storeOrder, { now = new Date() } = {}) {
   }
 }
 
-/** The order was not sold after all: its commission is taken off. */
+/** A commission line's share of [goodsPrice] with its VAT, at the line's own rate. */
+function lineShareOf(entry, goodsPrice) {
+  const goods = round2(goodsPrice);
+  const share = Math.min(entry.rateType === 'fixed' ? round2(entry.rateValue) : round2((goods * entry.rateValue) / 100), goods);
+  return round2(share + vatOf(share, entry.vatPercent || 0));
+}
+
+/** The VAT inside [total] at a line's percent. */
+function vatInside(entry, total) {
+  return round2(total - total / (1 + (Number(entry.vatPercent) || 0) / 100));
+}
+
+/**
+ * The order was not sold after all: its commission is taken off. A line not
+ * paid yet is voided; one already paid on an invoice is given back once, as
+ * a credit line on the store's account (full-app review, 2026-12-09: the
+ * store used to keep paying for an order that never happened). Never throws.
+ */
 async function voidStoreCommission(storeOrderId, reason, { now = new Date() } = {}) {
-  await StoreBillingEntry.updateOne(
-    { storeOrderId, kind: 'commission', voidedAt: null, invoiceId: null },
-    { $set: { voidedAt: now, voidReason: reason } },
-  ).catch((error) => console.error('Store commission void failed:', error.message));
+  try {
+    const voided = await StoreBillingEntry.updateOne(
+      { storeOrderId, kind: 'commission', voidedAt: null, invoiceId: null },
+      { $set: { voidedAt: now, voidReason: reason } },
+    );
+    if (voided.modifiedCount > 0) return;
+    const entry = await StoreBillingEntry.findOneAndUpdate(
+      { storeOrderId, kind: 'commission', voidedAt: null, invoiceId: { $ne: null }, creditedAt: null },
+      { $set: { creditedAt: now, voidReason: reason } },
+      { new: true },
+    ).lean();
+    if (!entry) return;
+    // What the order cost the store in all: at its last price, when the
+    // price changed after the line was paid (the difference was its own line).
+    const storeOrder = await StoreOrder.findById(storeOrderId).select('goodsPrice').lean();
+    const amount = entry.rateType && entry.rateValue > 0 && storeOrder?.goodsPrice != null
+      ? lineShareOf(entry, storeOrder.goodsPrice)
+      : round2(entry.amount);
+    if (!(amount > 0)) return;
+    await StoreBillingEntry.create({
+      storeId: entry.storeId,
+      kind: 'adjustment',
+      amount: -amount,
+      vat: -vatInside(entry, amount),
+      vatPercent: entry.vatPercent || 0,
+      at: now,
+      storeOrderId: null,
+      note: `إرجاع عمولة طلب #${String(storeOrderId).slice(-8)} لم يتم (دُفعت سابقاً)`,
+    });
+  } catch (error) {
+    console.error('Store commission void failed:', error.message);
+  }
 }
 
 /**
@@ -271,12 +318,8 @@ async function rebookStoreCommission(storeOrder, { previousPrice = null, now = n
     if (!entry) return await bookStoreCommission(storeOrder, { now });
     if (!entry.rateType || !(entry.rateValue > 0)) return null;
     // The share with the VAT it was booked with.
-    const shareOf = (value) => {
-      const goods = round2(value);
-      const share = Math.min(entry.rateType === 'fixed' ? round2(entry.rateValue) : round2((goods * entry.rateValue) / 100), goods);
-      return round2(share + vatOf(share, entry.vatPercent || 0));
-    };
-    const vatIn = (total) => round2(total - total / (1 + (Number(entry.vatPercent) || 0) / 100));
+    const shareOf = (value) => lineShareOf(entry, value);
+    const vatIn = (total) => vatInside(entry, total);
     const price = round2(storeOrder.goodsPrice);
     const amount = shareOf(price);
     if (!entry.invoiceId) {
@@ -837,11 +880,36 @@ async function billingSummary(store, { now = new Date() } = {}) {
 // ------------------------------------------------------------------
 
 /**
+ * The stores were switched back on after a pause: every running cycle
+ * starts afresh from [now], so the paused days are not charged, and a
+ * store that owed something when they stopped gets its grace again.
+ * Returns how many stores were changed.
+ */
+async function restartStoreBillingAfterPause({ now = new Date() } = {}) {
+  const stores = await Store.find({ 'billing.enabled': true, 'billing.frozenAt': null }).lean();
+  let changed = 0;
+  for (const store of stores) {
+    const billing = billingOf(store);
+    const set = billing.graceEndsAt
+      ? { 'billing.graceEndsAt': addDays(now, GRACE_DAYS) }
+      : freshCycleFields(store, now);
+    const updated = await Store.updateOne({ _id: store._id, 'billing.frozenAt': null }, { $set: set });
+    changed += updated.modifiedCount;
+  }
+  return changed;
+}
+
+/**
  * Ends the stores' cycles that are over (booking the subscription of the
  * cycle), tells the stores that owe something, reminds them daily, and
  * freezes those whose grace is over. Returns what it did.
  */
 async function runStoreBillingSweep({ io = null, now = new Date() } = {}) {
+  // Stores switched off in the dashboard: no cycle ends, no notice, no
+  // freeze (full-app review, 2026-12-09: a subscription store was charged
+  // and frozen while it could take no orders). Switching them back on
+  // starts the cycles afresh (restartStoreBillingAfterPause).
+  if (!await storesEnabled()) return { cycles: 0, notified: 0, reminded: 0, frozen: 0, settled: 0, paused: true };
   const stores = await Store.find({
     $or: [
       { 'billing.enabled': true, 'billing.cycleEndsAt': { $lte: now } },
@@ -963,4 +1031,5 @@ module.exports = {
   recordStorePayment,
   runStoreBillingSweep,
   voidStoreCommission,
+  restartStoreBillingAfterPause,
 };

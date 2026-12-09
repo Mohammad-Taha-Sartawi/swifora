@@ -8,7 +8,9 @@ const mongoose = require('mongoose');
 //   ready     the store pressed "جاهز للتسليم": a delivery order was made
 //             ([orderId]) and sent to the drivers as any other order;
 //   refused   the store refused it (before pricing);
-//   cancelled the customer cancelled it (before agreeing to the price);
+//   cancelled the customer cancelled it (before agreeing to the price),
+//             the store could not finish it while preparing, or the team
+//             cancelled it from the dashboard ([cancelledBy], [cancelReason]);
 //   expired   nobody answered in time: the store did not price a new order
 //             within 10 minutes, or the customer did not agree to the price
 //             within 30 (services/storeOrders.js, expireStoreOrders).
@@ -45,6 +47,9 @@ const storeOrderSchema = new mongoose.Schema({
   previousGoodsPrice: { type: Number, default: null },
   priceNote: { type: String, default: '', maxlength: 200 },
   refuseReason: { type: String, default: '', maxlength: 200 },
+  // Who cancelled it, and why (the store and the team must say).
+  cancelledBy: { type: String, enum: ['customer', 'store', 'admin', null], default: null },
+  cancelReason: { type: String, default: '', maxlength: 200 },
   // The delivery order made when the store pressed "جاهز للتسليم".
   orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
   createdAt: { type: Date, default: Date.now },

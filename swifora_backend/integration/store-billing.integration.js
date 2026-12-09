@@ -510,3 +510,89 @@ test('plans: the store sign-up keeps the plan picked; the plans\' values are pub
   const plans = await request(app).get('/api/auth/commission-plans').expect(200);
   assert.deepEqual(plans.body, { perOrder: { type: 'fixed', value: 1 }, subscriptionAmount: 149, vatPercent: 16, cycleDays: 30 });
 });
+
+// Full-app review (2026-12-09): once the customer agreed, nobody could end
+// a store order, so it could hang in "preparing" for ever.
+test('the store cancels an order it is preparing, with a reason; its commission is taken off', async () => {
+  const { store, user, token } = await openStore();
+  const owner = await ownerBrowser();
+  await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'commission', commissionType: 'fixed', commissionValue: 2 }).expect(200);
+  const { storeOrderId: id, buyerToken } = await pricedOrder(store, token, 30);
+  await as(buyerToken).put(`/api/store-orders/${id}/agree`).expect(200);
+  assert.equal(await owedOf(token), 2);
+
+  // The customer cannot cancel it any more; the store must say why.
+  assert.equal((await as(buyerToken).put(`/api/store-orders/${id}/cancel`)).status, 409);
+  assert.equal((await as(token).put(`/api/store-orders/store/${id}/cancel`, { reason: ' ' })).status, 400);
+  const cancelled = await as(token).put(`/api/store-orders/store/${id}/cancel`, { reason: 'نفدت الكمية' }).expect(200);
+  assert.equal(cancelled.body.order.status, 'cancelled');
+  assert.equal(cancelled.body.order.cancelledBy, 'store');
+  assert.equal(cancelled.body.order.cancelReason, 'نفدت الكمية');
+  assert.equal(await owedOf(token), 0);
+  const seen = (await as(buyerToken).get(`/api/store-orders/${id}`).expect(200)).body.order;
+  assert.equal(seen.cancelledBy, 'store');
+  assert.ok(await Notification.exists({ type: 'store_order_cancelled', title: /اعتذر عن إكمال طلبك/ }));
+  assert.equal(String((await StoreOrder.findById(id).lean()).storeUserId), String(user._id));
+
+  // Twice is refused; a ready order cannot be cancelled this way.
+  assert.equal((await as(token).put(`/api/store-orders/store/${id}/cancel`, { reason: 'مرة ثانية' })).status, 409);
+  const ready = await readyOrder(store, token, 10);
+  assert.equal((await as(token).put(`/api/store-orders/store/${ready.storeOrderId}/cancel`, { reason: 'متأخر' })).status, 409);
+});
+
+test('the team cancels an order still with the store; one already paid for is credited back', async () => {
+  const { store, token } = await openStore();
+  const owner = await ownerBrowser();
+  await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'commission', commissionType: 'fixed', commissionValue: 2 }).expect(200);
+
+  const { storeOrderId: id, buyerToken } = await pricedOrder(store, token, 30);
+  await as(buyerToken).put(`/api/store-orders/${id}/agree`).expect(200);
+  // The store pays its 2 ₪ before the order ends.
+  await owner.post(`/admin/stores/${store._id}/billing/payments`, { kind: 'full' }).expect(200);
+  assert.equal(await owedOf(token), 0);
+
+  assert.equal((await owner.post(`/admin/stores/orders/${id}/cancel`, { reason: '' })).status, 400);
+  await owner.post(`/admin/stores/orders/${id}/cancel`, { reason: 'المتجر لا يرد' }).expect(200);
+  const row = await StoreOrder.findById(id).lean();
+  assert.equal(row.status, 'cancelled');
+  assert.equal(row.cancelledBy, 'admin');
+  // Paid already: given back once, as a credit line.
+  assert.equal(await owedOf(token), -2);
+  assert.equal((await owner.post(`/admin/stores/orders/${id}/cancel`, { reason: 'مرة ثانية' })).status, 409);
+  const { voidStoreCommission } = require('../src/services/storeBilling');
+  await voidStoreCommission(id, 'again');
+  assert.equal(await owedOf(token), -2, 'never credited twice');
+  const listed = (await owner.get('/admin/stores/orders?status=cancelled').expect(200)).body.orders[0];
+  assert.equal(listed.cancelledBy, 'admin');
+  assert.equal(listed.cancelReason, 'المتجر لا يرد');
+});
+
+// Full-app review (2026-12-09): with stores switched off a store could still
+// open, and a subscription store was still charged and frozen.
+test('stores switched off: a store cannot open, and its subscription waits; back on, the cycle starts again', async () => {
+  const { store, token } = await openStore();
+  const owner = await ownerBrowser();
+  await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'subscription', subscriptionAmount: 80, enabled: true, cycleDays: 10 }).expect(200);
+  await owner.put('/admin/stores/feature', { enabled: false }).expect(200);
+
+  // It may close, not open.
+  await as(token).put('/api/stores/me/open', { open: false }).expect(200);
+  const refused = await as(token).put('/api/stores/me/open', { open: true });
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.code, 'STORES_DISABLED');
+
+  // The cycle ends while stores are off: nothing is charged.
+  const saved = await Store.findById(store._id).lean();
+  const later = new Date(saved.billing.cycleEndsAt.getTime() + 20 * DAY);
+  const paused = await runStoreBillingSweep({ now: later });
+  assert.equal(paused.paused, true);
+  assert.equal(await owedOf(token), 0);
+
+  // Back on: a fresh cycle from now, the paused days not billed.
+  await owner.put('/admin/stores/feature', { enabled: true }).expect(200);
+  const restarted = await Store.findById(store._id).lean();
+  assert.ok(restarted.billing.cycleEndsAt > new Date(Date.now() + 9 * DAY));
+  await runStoreBillingSweep();
+  assert.equal(await owedOf(token), 0);
+  await as(token).put('/api/stores/me/open', { open: true }).expect(200);
+});

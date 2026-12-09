@@ -38,6 +38,9 @@ const storeBillingEntrySchema = new mongoose.Schema({
   invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreInvoice', default: null },
   voidedAt: { type: Date, default: null },
   voidReason: { type: String, default: '', maxlength: 100 },
+  // A commission already paid on an invoice when its order was not sold
+  // after all: when it was given back, as a credit adjustment line.
+  creditedAt: { type: Date, default: null },
 });
 
 storeBillingEntrySchema.index({ storeId: 1, at: 1 });

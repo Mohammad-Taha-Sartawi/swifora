@@ -21,6 +21,7 @@ const MODELS = {
   pendingStore: 'PendingStore',
   storeSection: 'StoreSection',
   store: 'Store',
+  storeOrder: 'StoreOrder',
   staff: 'Admin',
   invoice: 'DriverInvoice',
 };

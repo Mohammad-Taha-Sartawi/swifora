@@ -18,7 +18,7 @@ const { recordActivity } = require('./accountActivity');
 const { executeTransaction } = require('./transaction');
 const { arabicAreaName } = require('./locationCatalog');
 const { newHandoverCode } = require('./storeHandover');
-const { bookStoreCommission, rebookStoreCommission } = require('./storeBilling');
+const { bookStoreCommission, rebookStoreCommission, voidStoreCommission } = require('./storeBilling');
 const {
   PRIMARY_GOVERNORATES,
   canonicalGovernorate,
@@ -267,7 +267,7 @@ async function agreeToStoreOrder({ io, customerId, storeOrderId }) {
 async function cancelStoreOrder({ io, customerId, storeOrderId }) {
   const updated = await StoreOrder.findOneAndUpdate(
     { _id: storeOrderId, customerId, status: { $in: ['pending', 'priced'] } },
-    { $set: { status: 'cancelled', cancelledAt: new Date() } },
+    { $set: { status: 'cancelled', cancelledAt: new Date(), cancelledBy: 'customer' } },
     { new: true },
   ).lean();
   if (!updated) return null;
@@ -278,6 +278,79 @@ async function cancelStoreOrder({ io, customerId, storeOrderId }) {
     type: 'store_order_cancelled',
     title: 'ألغى الزبون الطلب',
     body: updated.description.slice(0, 300),
+  });
+  return updated;
+}
+
+// Ends a store order still with the store (full-app review, 2026-12-09:
+// once the customer agreed, nobody could end it, so it could hang for ever
+// and keep the customer from ordering at that store again). A change of
+// price waiting for the customer's answer is dropped with it, and its
+// commission is taken off (given back if the store already paid it).
+async function endStoreOrder(match, { by, reason }) {
+  const updated = await StoreOrder.findOneAndUpdate(match, {
+    $set: {
+      status: 'cancelled',
+      cancelledAt: new Date(),
+      cancelledBy: by,
+      cancelReason: reason,
+      pendingGoodsPrice: null,
+      pendingPriceNote: '',
+      pendingPriceAt: null,
+    },
+  }, { new: true }).lean();
+  if (updated && updated.agreedAt) await voidStoreCommission(updated._id, `${by}_cancelled`);
+  return updated;
+}
+
+/**
+ * The store cannot finish an order it is preparing (an item ran out, it
+ * has to close): it says why, and the customer is told.
+ */
+async function storeCancelStoreOrder({ io, storeUserId, storeOrderId, reason }) {
+  const updated = await endStoreOrder(
+    { _id: storeOrderId, storeUserId, status: 'preparing' },
+    { by: 'store', reason },
+  );
+  if (!updated) return null;
+  const store = await Store.findById(updated.storeId).select('name').lean();
+  emitChanged(io, updated);
+  notify(io, {
+    userId: updated.customerId,
+    storeOrder: updated,
+    type: 'store_order_cancelled',
+    title: `${store?.name || 'المتجر'} اعتذر عن إكمال طلبك`,
+    body: `السبب: ${reason}. يمكنك الطلب من متجر آخر.`.slice(0, 300),
+  });
+  return updated;
+}
+
+/**
+ * The team cancels an order still with the store (waiting for its price,
+ * the customer's answer, or being prepared), from the dashboard. Both sides
+ * are told why.
+ */
+async function adminCancelStoreOrder({ io, storeOrderId, reason }) {
+  const updated = await endStoreOrder(
+    { _id: storeOrderId, status: { $in: ['pending', 'priced', 'preparing'] } },
+    { by: 'admin', reason },
+  );
+  if (!updated) return null;
+  emitChanged(io, updated);
+  const body = `السبب: ${reason}`.slice(0, 300);
+  notify(io, {
+    userId: updated.customerId,
+    storeOrder: updated,
+    type: 'store_order_cancelled',
+    title: 'ألغت إدارة سويفورا طلبك من المتجر',
+    body,
+  });
+  notify(io, {
+    userId: updated.storeUserId,
+    storeOrder: updated,
+    type: 'store_order_cancelled',
+    title: 'ألغت إدارة سويفورا طلباً لديك',
+    body,
   });
   return updated;
 }
@@ -508,9 +581,11 @@ module.exports = {
   MAX_LOCATION,
   MAX_PRICE_NOTE,
   MAX_REFUSE_REASON,
+  adminCancelStoreOrder,
   agreeToStoreOrder,
   answerStoreOrderPriceChange,
   cancelStoreOrder,
+  storeCancelStoreOrder,
   changeStoreOrderPrice,
   deliveryOrderFields,
   emitChanged,

@@ -156,6 +156,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['stores.password', 'تغيير كلمة مرور متجر'],
       ['stores.verify', 'منح أو إزالة شارة الحساب الموثّق للمتجر'],
       ['stores.delete', 'حذف متجر'],
+      ['stores.cancelOrder', 'إلغاء طلب زبون ما زال لدى المتجر'],
     ],
   },
   {
@@ -281,6 +282,7 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/stores/:id/billing/adjustments', 'storeBilling.pay', 'تعديل ما على متجر', { target: ['store', 'id'] }),
   R('POST', '/admin/stores/:id/billing/code', 'storeBilling.code', 'توليد رمز تأكيد دفع لمتجر', { target: ['store', 'id'] }),
   R('GET', '/admin/stores/:id/billing/invoices/:invoiceId', 'storeBilling.view', 'فتح فاتورة متجر', { target: ['store', 'id'] }),
+  R('POST', '/admin/stores/orders/:id/cancel', 'stores.cancelOrder', 'إلغاء طلب زبون من متجر', { target: ['storeOrder', 'id'] }),
   R('GET', '/admin/stores/orders/:id/chat', 'stores.view', 'قراءة محادثة طلب متجر', { log: true, view: true }),
   R('GET', '/admin/stores/orders/:id/chat/images/:imageId', 'stores.view', 'فتح صورة من محادثة طلب متجر'),
   R('GET', '/admin/stores/:id', 'stores.view', 'فتح ملف متجر', { target: ['store', 'id'] }),

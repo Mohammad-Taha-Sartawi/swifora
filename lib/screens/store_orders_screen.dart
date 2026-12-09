@@ -227,6 +227,19 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     );
   }
 
+  /// The store cannot finish an order it is preparing: it says why.
+  Future<void> _cancelPreparing(StoreOrderItem order) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => const _RefuseDialog(cancelling: true),
+    );
+    if (reason == null || !mounted) return;
+    await _run(
+      order,
+      () => _service.cancelPreparing(widget.token, order.id, reason: reason),
+    );
+  }
+
   Future<void> _refuse(StoreOrderItem order) async {
     final reason = await showDialog<String>(
       context: context,
@@ -611,7 +624,11 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
             tone: AppTone.danger,
           ),
           StoreOrderStatus.cancelled => (
-            label: t('store_order_past_cancelled'),
+            label: t(switch (order.cancelledBy) {
+              'store' => 'store_order_past_cancelled_store',
+              'admin' => 'store_order_past_cancelled_admin',
+              _ => 'store_order_past_cancelled',
+            }),
             icon: Icons.cancel_outlined,
             tone: AppTone.neutral,
           ),
@@ -691,6 +708,11 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 order.refuseReason.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.xs),
               Text('${t('store_order_reason')}: ${order.refuseReason}'),
+            ],
+            if (order.status == StoreOrderStatus.cancelled &&
+                order.cancelReason.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text('${t('store_order_reason')}: ${order.cancelReason}'),
             ],
             if (step != null) ...[
               const SizedBox(height: AppSpacing.sm),
@@ -837,6 +859,20 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                       ),
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                  key: Key('storeOrderCancelPreparing-${order.id}'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: scheme.error,
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: busy ? null : () => _cancelPreparing(order),
+                  icon: const Icon(Icons.cancel_outlined, size: 18),
+                  label: Text(t('store_order_cancel_preparing')),
                 ),
               ),
             ],
@@ -1057,8 +1093,12 @@ class _GoodsPriceDialogState extends State<_GoodsPriceDialog> {
 }
 
 /// Refusing an order, with an optional reason the customer reads.
+/// Asks the store why: when refusing a new order (optional), or when
+/// cancelling one it is preparing ([cancelling], required).
 class _RefuseDialog extends StatefulWidget {
-  const _RefuseDialog();
+  const _RefuseDialog({this.cancelling = false});
+
+  final bool cancelling;
 
   @override
   State<_RefuseDialog> createState() => _RefuseDialogState();
@@ -1066,6 +1106,7 @@ class _RefuseDialog extends StatefulWidget {
 
 class _RefuseDialogState extends State<_RefuseDialog> {
   final _reason = TextEditingController();
+  bool _tooShort = false;
 
   @override
   void dispose() {
@@ -1073,18 +1114,42 @@ class _RefuseDialogState extends State<_RefuseDialog> {
     super.dispose();
   }
 
+  void _send() {
+    final reason = _reason.text.trim();
+    if (widget.cancelling && reason.length < 3) {
+      setState(() => _tooShort = true);
+      return;
+    }
+    Navigator.pop(context, reason);
+  }
+
   @override
   Widget build(BuildContext context) {
     String t(String key) => AppLocalization.get(context, key);
     final scheme = Theme.of(context).colorScheme;
     return AlertDialog(
-      title: Text(t('store_order_refuse_title')),
+      title: Text(
+        t(
+          widget.cancelling
+              ? 'store_order_cancel_preparing_title'
+              : 'store_order_refuse_title',
+        ),
+      ),
       content: TextField(
         key: const Key('storeOrderRefuseReason'),
         controller: _reason,
         maxLength: StoreOrderService.maxRefuseReasonLength,
         maxLines: 2,
-        decoration: InputDecoration(hintText: t('store_order_refuse_hint')),
+        decoration: InputDecoration(
+          hintText: t(
+            widget.cancelling
+                ? 'store_order_cancel_preparing_hint'
+                : 'store_order_refuse_hint',
+          ),
+          errorText: _tooShort
+              ? t('store_order_cancel_preparing_required')
+              : null,
+        ),
       ),
       actions: [
         TextButton(
@@ -1097,8 +1162,14 @@ class _RefuseDialogState extends State<_RefuseDialog> {
             backgroundColor: scheme.error,
             foregroundColor: scheme.onError,
           ),
-          onPressed: () => Navigator.pop(context, _reason.text.trim()),
-          child: Text(t('store_order_refuse')),
+          onPressed: _send,
+          child: Text(
+            t(
+              widget.cancelling
+                  ? 'store_order_cancel_preparing'
+                  : 'store_order_refuse',
+            ),
+          ),
         ),
       ],
     );

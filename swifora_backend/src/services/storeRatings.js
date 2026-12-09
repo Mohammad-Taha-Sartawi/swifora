@@ -8,10 +8,24 @@ const Store = require('../models/Store');
 const StoreOrder = require('../models/StoreOrder');
 const StoreRating = require('../models/StoreRating');
 const User = require('../models/User');
+const Order = require('../models/Order');
 const { createUserNotification } = require('./mobileNotifications');
+const { deliveryStage } = require('./storeHandover');
 
 const MAX_COMMENT = 500;
 const RATEABLE_STATUSES = Object.freeze(['ready']);
+// Not when the delivery was cancelled or the goods went back (full-app
+// review, 2026-12-09: a customer who cancelled could still rate the store).
+const UNRATEABLE_STAGES = Object.freeze(['cancelled', 'returning', 'returned']);
+
+/**
+ * Whether the customer may rate the store for [storeOrder] (its delivery
+ * order [order], { status }): ready, and the delivery not called off.
+ */
+function canRateStoreOrder(storeOrder, order) {
+  if (!storeOrder || !RATEABLE_STATUSES.includes(storeOrder.status)) return false;
+  return !UNRATEABLE_STAGES.includes(deliveryStage(storeOrder, order));
+}
 
 class StoreRatingError extends Error {
   constructor(code, status, message) {
@@ -60,6 +74,10 @@ async function rateStore({ io = null, customerId, storeOrderId, rating, comment 
   if (!order) throw new StoreRatingError('STORE_ORDER_NOT_FOUND', 404, 'الطلب غير موجود.');
   if (!RATEABLE_STATUSES.includes(order.status)) {
     throw new StoreRatingError('ORDER_NOT_RATEABLE', 409, 'يمكنك تقييم المتجر بعد أن يجهّز طلبك.');
+  }
+  const delivery = order.orderId ? await Order.findById(order.orderId).select('status').lean() : null;
+  if (!canRateStoreOrder(order, delivery)) {
+    throw new StoreRatingError('ORDER_NOT_RATEABLE', 409, 'لا يمكن تقييم المتجر على طلب أُلغي توصيله أو أُرجعت بضاعته.');
   }
   let saved;
   try {
@@ -132,6 +150,7 @@ async function storeRatings(storeId, { skip = 0, limit = 30, forTeam = false } =
 module.exports = {
   MAX_COMMENT,
   StoreRatingError,
+  canRateStoreOrder,
   rateStore,
   ratingSummary,
   ratingsOfOrders,
