@@ -54,6 +54,8 @@ const storeOrderChat = require('../services/storeOrderChat');
 const { sendImage } = require('../services/orderChat');
 
 const router = express.Router();
+// Team notes on this kind of file (services/accountNotes.js).
+router.use(require('../services/accountNotes').accountNotesRoutes('store'));
 rejectInvalidObjectIdParams(router, ['id']);
 
 const fail = (res, status, message) => res.status(status).json({ success: false, message });

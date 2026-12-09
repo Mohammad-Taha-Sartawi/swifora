@@ -16,6 +16,7 @@ const {
   pushTokenIpLimiter,
 } = require('../security/actionRateLimit');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
+const { deletionReasonFrom } = require('../services/deletionReasons');
 
 // Sending and withdrawing a deletion request: a few times an hour is plenty.
 const deletionRequestLimiter = createActionLimiter({
@@ -918,6 +919,8 @@ router.post('/deletion-request', deletionRequestLimiter, async (req, res) => {
     if (!user) return res.status(404).json({ error: 'User not found' });
     const existing = await AccountDeletionRequest.findOne({ userId: user._id, status: 'pending' }).lean();
     if (existing) return res.json({ request: deletionRequestView(existing) });
+    const { reason, reasonText, error } = deletionReasonFrom(user.role, req.body);
+    if (error) return res.status(400).json({ error, code: 'INVALID_DELETION_REASON' });
 
     let request;
     try {
@@ -927,6 +930,8 @@ router.post('/deletion-request', deletionRequestLimiter, async (req, res) => {
         fullName: user.fullName || '',
         email: user.email || '',
         publicId: user.publicId || '',
+        reason,
+        reasonText,
       });
       alertAdmins('deletion-request');
     } catch (err) {

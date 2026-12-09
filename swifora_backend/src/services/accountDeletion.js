@@ -41,7 +41,7 @@ class AccountDeletionBlockedError extends Error {
  * the staff member (req.adminUser), [source] where it was deleted from
  * (drivers_page, users_page, deletion_request). Returns a summary.
  */
-async function deleteAccount(user, { io = null, deletedBy = null, source = 'other' } = {}) {
+async function deleteAccount(user, { io = null, deletedBy = null, source = 'other', reason = null } = {}) {
   if (!user || !['customer', 'provider'].includes(user.role)) {
     throw new Error('Only customer and driver accounts can be deleted here.');
   }
@@ -62,7 +62,7 @@ async function deleteAccount(user, { io = null, deletedBy = null, source = 'othe
   }
 
   // Kept first: if this fails nothing is deleted.
-  const archive = await archiveAccount(user._id, { deletedBy, source });
+  const archive = await archiveAccount(user._id, { deletedBy, source, reason });
   if (!archive) {
     throw new Error('Account not found.');
   }

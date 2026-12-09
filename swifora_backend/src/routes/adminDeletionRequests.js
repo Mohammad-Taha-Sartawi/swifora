@@ -10,6 +10,7 @@ const express = require('express');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
+const { deletionReasonLabel } = require('../services/deletionReasons');
 const User = require('../models/User');
 const Order = require('../models/Order');
 const { splitCommission } = require('../services/commissionLedger');
@@ -71,6 +72,9 @@ router.get('/', async (req, res) => {
       fullName: request.fullName,
       email: request.email,
       publicId: request.publicId,
+      reason: request.reason || '',
+      reasonLabel: deletionReasonLabel(request.role, request.reason),
+      reasonText: request.reasonText || '',
       status: request.status,
       requestedAt: request.requestedAt,
       cancelledAt: request.cancelledAt,
@@ -101,6 +105,7 @@ router.post('/:id/approve', async (req, res) => {
         io: req.app.get('io'),
         deletedBy: req.adminUser,
         source: 'deletion_request',
+        reason: { label: deletionReasonLabel(request.role, request.reason), text: request.reasonText || '' },
       });
     }
 

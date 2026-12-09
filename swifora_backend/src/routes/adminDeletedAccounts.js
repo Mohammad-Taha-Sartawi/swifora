@@ -85,6 +85,10 @@ function summary(archive) {
     purgeAt: archive.purgeAt,
     daysLeft: daysLeft(archive.purgeAt),
     source: archive.source || 'other',
+    deletionReason: {
+      label: archive.deletionReason?.label || '',
+      text: archive.deletionReason?.text || '',
+    },
     deletedBy: {
       name: archive.deletedBy?.name || '',
       isOwner: archive.deletedBy?.isOwner === true,

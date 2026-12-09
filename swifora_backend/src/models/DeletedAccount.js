@@ -35,6 +35,11 @@ const deletedAccountSchema = new mongoose.Schema(
       enum: ['drivers_page', 'users_page', 'deletion_request', 'other'],
       default: 'other',
     },
+    // The owner's reason when they asked for the deletion themselves.
+    deletionReason: {
+      label: { type: String, default: '' },
+      text: { type: String, default: '' },
+    },
     deletedBy: {
       id: { type: mongoose.Schema.Types.ObjectId, default: null },
       name: { type: String, default: '' },

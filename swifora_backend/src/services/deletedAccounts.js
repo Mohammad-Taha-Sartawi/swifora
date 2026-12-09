@@ -62,7 +62,7 @@ function deletedByOf(admin) {
  * Returns the archive document. Reads the stored account itself (with the
  * fields the callers never load: password hash, documents...).
  */
-async function archiveAccount(userId, { deletedBy = null, source = 'other', now = new Date() } = {}) {
+async function archiveAccount(userId, { deletedBy = null, source = 'other', reason = null, now = new Date() } = {}) {
   const account = await User.collection.findOne({ _id: userId });
   if (!account) return null;
 
@@ -100,6 +100,7 @@ async function archiveAccount(userId, { deletedBy = null, source = 'other', now 
     deletedAt: now,
     purgeAt: new Date(now.getTime() + DELETED_ACCOUNT_RETENTION_MS),
     source: SOURCES.has(source) ? source : 'other',
+    deletionReason: { label: String(reason?.label || ''), text: String(reason?.text || '') },
     deletedBy: deletedByOf(deletedBy),
   });
 }

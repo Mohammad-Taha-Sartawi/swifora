@@ -30,6 +30,8 @@ const { sendInternalServerError, sendInternalServerFailure } = require('../secur
 const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const router = express.Router();
+// Team notes on this kind of file (services/accountNotes.js).
+router.use(require('../services/accountNotes').accountNotesRoutes('driver'));
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { adminCan } = require('../services/adminPermissions');

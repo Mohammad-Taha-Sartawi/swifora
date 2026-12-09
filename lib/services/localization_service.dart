@@ -591,6 +591,74 @@ class AppLocalization {
       'ar': 'إرسال طلب الحذف',
       'en': 'Send deletion request',
     },
+    // Why the account is being deleted (keys match
+    // swifora_backend/src/services/deletionReasons.js).
+    'delete_reason_title': {
+      'ar': 'لماذا تريد حذف حسابك؟',
+      'en': 'Why do you want to delete your account?',
+    },
+    'delete_reason_hint': {
+      'ar': 'اختيارك يساعدنا على تحسين سويفورا.',
+      'en': 'Your answer helps us improve Swifora.',
+    },
+    'delete_reason_not_using': {
+      'ar': 'لم أعد أستخدم التطبيق',
+      'en': 'I no longer use the app',
+    },
+    'delete_reason_not_using_driver': {
+      'ar': 'لم أعد أعمل في التوصيل',
+      'en': 'I no longer work in delivery',
+    },
+    'delete_reason_cost': {'ar': 'الأسعار مرتفعة', 'en': 'Prices are too high'},
+    'delete_reason_cost_driver': {
+      'ar': 'العمولة أو الاشتراك مرتفع',
+      'en': 'The commission or subscription is too high',
+    },
+    'delete_reason_service': {
+      'ar': 'التوصيل بطيء أو الخدمة غير جيدة',
+      'en': 'Delivery is slow or the service is poor',
+    },
+    'delete_reason_few_orders': {
+      'ar': 'الطلبات قليلة',
+      'en': 'There are too few orders',
+    },
+    'delete_reason_other_app': {
+      'ar': 'أستخدم تطبيقاً آخر',
+      'en': 'I use another app',
+    },
+    'delete_reason_other_app_driver': {
+      'ar': 'أعمل مع تطبيق آخر',
+      'en': 'I work with another app',
+    },
+    'delete_reason_bad_experience': {
+      'ar': 'تجربة سيئة مع الزبائن',
+      'en': 'A bad experience with customers',
+    },
+    'delete_reason_privacy': {
+      'ar': 'مخاوف على خصوصيتي وبياناتي',
+      'en': 'Concerns about my privacy and data',
+    },
+    'delete_reason_new_account': {
+      'ar': 'سأنشئ حساباً جديداً',
+      'en': 'I will create a new account',
+    },
+    'delete_reason_other': {'ar': 'سبب آخر', 'en': 'Another reason'},
+    'delete_reason_text_label': {
+      'ar': 'أخبرنا أكثر (اختياري)',
+      'en': 'Tell us more (optional)',
+    },
+    'delete_reason_text_label_required': {
+      'ar': 'اكتب السبب',
+      'en': 'Write the reason',
+    },
+    'delete_reason_pick_first': {
+      'ar': 'اختر سبب حذف الحساب أولاً',
+      'en': 'Choose a reason first',
+    },
+    'delete_reason_write_first': {
+      'ar': 'اكتب سبب حذف الحساب',
+      'en': 'Write the reason for deleting the account',
+    },
     'delete_account_confirm_title': {
       'ar': 'حذف حسابك؟',
       'en': 'Delete your account?',

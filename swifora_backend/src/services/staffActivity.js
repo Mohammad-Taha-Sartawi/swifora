@@ -60,6 +60,7 @@ const IGNORED_FIELDS = new Set([
 
 const FIELD_LABELS = {
   fullName: 'الاسم',
+  note: 'الملاحظة',
   name: 'الاسم',
   email: 'البريد الإلكتروني',
   phone: 'الهاتف',
@@ -411,6 +412,10 @@ function logOnFinish(req, res, { matched, permission, before, denied = false }) 
       ? responseBody.message
       : typeof responseBody?.error === 'string' ? responseBody.error : '';
     const details = req.method === 'GET' ? [] : requestDetails(req.body);
+    // A team note that was removed: what it said (services/accountNotes.js).
+    if (ok && !denied && req.method === 'DELETE' && typeof responseBody?.note === 'string') {
+      details.push({ key: 'note', label: FIELD_LABELS.note, value: clip(responseBody.note) });
+    }
     // The money a payment or a reset moved, as the server counted it.
     if (ok && !denied && Number.isFinite(responseBody?.amount)) {
       details.push({ key: 'amount', label: 'المبلغ', value: `${Math.round(responseBody.amount * 100) / 100} شيكل` });

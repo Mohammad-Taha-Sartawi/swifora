@@ -2641,6 +2641,137 @@ function accountSection({ key, icon, title, note = '', fields, actions = [] }) {
     </section>`;
 }
 
+// ---- Team notes on a file (driver, customer, store) ----
+// Whoever opens the file reads them and adds one; colleagues see it the next
+// time they open the same file. The account itself never sees them.
+const ACCOUNT_NOTE_PATHS = Object.freeze({ driver: '/admin/drivers', user: '/admin/users', store: '/admin/stores' });
+const ACCOUNT_NOTE_MAX = 1000;
+
+function accountNotesSection(kind, id) {
+  const key = `${kind}-${id}`;
+  return `
+    <section class="acct-section acct-notes" data-section="notes" data-notes-kind="${escapeHtml(kind)}" data-notes-id="${escapeHtml(id)}" aria-labelledby="acctNotesTitle-${escapeHtml(key)}">
+      <h5 id="acctNotesTitle-${escapeHtml(key)}"><i class="fas fa-note-sticky" aria-hidden="true"></i> ملاحظات الفريق <span class="acct-notes-total" hidden></span><span class="acct-note">يراها زملاؤك فقط، لا يراها صاحب الحساب</span></h5>
+      <form class="acct-notes-form" novalidate>
+        <textarea class="acct-notes-input" rows="2" maxlength="${ACCOUNT_NOTE_MAX}" aria-label="ملاحظة جديدة لزملائك" placeholder="اكتب ملاحظة لزملائك عن هذا الحساب (مثلاً: اتصل يشتكي من تأخير، وعدناه بالمتابعة)"></textarea>
+        <div class="acct-notes-form-row">
+          <span class="acct-notes-count">0 / ${ACCOUNT_NOTE_MAX}</span>
+          <button type="submit" class="action-btn acct-notes-add"><i class="fas fa-plus" aria-hidden="true"></i> إضافة الملاحظة</button>
+        </div>
+        <p class="acct-notes-message" role="status"></p>
+      </form>
+      <ol class="acct-notes-list" aria-label="ملاحظات الفريق، الأحدث أولاً"><li class="acct-notes-empty">جاري تحميل الملاحظات...</li></ol>
+    </section>`;
+}
+
+function accountNoteItem(note) {
+  const who = `${escapeHtml(note.authorName)}${note.mine ? ' <small>(أنت)</small>' : ''}`;
+  const role = note.authorIsOwner ? '<span class="acct-note-role">المدير</span>' : '';
+  const remove = note.canRemove
+    ? `<button type="button" class="acct-note-remove" data-note-remove="${escapeHtml(note.id)}" aria-label="حذف ملاحظة ${escapeHtml(note.authorName)}"><i class="fas fa-trash" aria-hidden="true"></i></button>`
+    : '';
+  return `
+    <li class="acct-note-item">
+      <div class="acct-note-meta"><strong>${who}</strong>${role}<time datetime="${escapeHtml(note.createdAt)}">${escapeHtml(note.createdAtText)}</time>${remove}</div>
+      <p class="acct-note-text">${escapeHtml(note.text)}</p>
+    </li>`;
+}
+
+function accountNotesUrl(section, noteId = '') {
+  const base = ACCOUNT_NOTE_PATHS[section.dataset.notesKind];
+  const id = encodeURIComponent(section.dataset.notesId);
+  return `${base}/${id}/notes${noteId ? `/${encodeURIComponent(noteId)}` : ''}`;
+}
+
+function accountNotesMessage(section, text, tone = '') {
+  const message = section.querySelector('.acct-notes-message');
+  message.textContent = text;
+  message.className = `acct-notes-message${tone ? ` ${tone}` : ''}`;
+}
+
+async function loadAccountNotes(container) {
+  const section = typeof container?.querySelector === 'function' ? container.querySelector('.acct-notes') : null;
+  if (!section) return;
+  const list = section.querySelector('.acct-notes-list');
+  const total = section.querySelector('.acct-notes-total');
+  try {
+    const res = await adminFetch(accountNotesUrl(section));
+    const data = await res.json();
+    if (!res.ok || data.success === false) throw new Error(data.message || 'notes');
+    // The file may have been replaced by another one while this loaded.
+    if (!section.isConnected) return;
+    const more = data.total > data.shown
+      ? `<li class="acct-notes-empty">تظهر أحدث ${escapeHtml(data.shown)} ملاحظة من ${escapeHtml(data.total)}.</li>`
+      : '';
+    list.innerHTML = data.notes.length
+      ? data.notes.map(accountNoteItem).join('') + more
+      : '<li class="acct-notes-empty">لا توجد ملاحظات بعد. أول ملاحظة تكتبها يراها كل من يفتح هذا الملف.</li>';
+    total.textContent = data.total;
+    total.hidden = data.total === 0;
+  } catch (_) {
+    if (!section.isConnected) return;
+    list.innerHTML = '<li class="acct-notes-empty error">تعذر تحميل الملاحظات. افتح الملف مرة أخرى للمحاولة.</li>';
+  }
+}
+
+async function addAccountNote(form) {
+  const section = form.closest('.acct-notes');
+  const input = form.querySelector('.acct-notes-input');
+  const button = form.querySelector('.acct-notes-add');
+  const note = input.value.trim();
+  if (!note) {
+    accountNotesMessage(section, 'اكتب الملاحظة أولاً', 'error');
+    input.focus();
+    return;
+  }
+  button.disabled = true;
+  try {
+    const res = await adminFetch(accountNotesUrl(section), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ note }),
+    });
+    const data = await res.json();
+    if (!res.ok || data.success === false) {
+      accountNotesMessage(section, data.message || 'تعذر حفظ الملاحظة', 'error');
+      return;
+    }
+    input.value = '';
+    updateAccountNoteCount(input);
+    accountNotesMessage(section, 'أُضيفت الملاحظة، وسيراها زملاؤك.', 'success');
+    await loadAccountNotes(section.parentElement);
+  } catch (_) {
+    accountNotesMessage(section, 'تعذر حفظ الملاحظة. تحقق من الاتصال وحاول مرة أخرى.', 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function removeAccountNote(button) {
+  const section = button.closest('.acct-notes');
+  if (!await adminConfirm('حذف هذه الملاحظة؟ لن يراها زملاؤك بعد الآن.')) return;
+  button.disabled = true;
+  try {
+    const res = await adminFetch(accountNotesUrl(section, button.dataset.noteRemove), { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok || data.success === false) {
+      accountNotesMessage(section, data.message || 'تعذر حذف الملاحظة', 'error');
+      button.disabled = false;
+      return;
+    }
+    accountNotesMessage(section, 'حُذفت الملاحظة.', 'success');
+    await loadAccountNotes(section.parentElement);
+  } catch (_) {
+    accountNotesMessage(section, 'تعذر حذف الملاحظة. حاول مرة أخرى.', 'error');
+    button.disabled = false;
+  }
+}
+
+function updateAccountNoteCount(input) {
+  const count = input.closest('.acct-notes-form')?.querySelector('.acct-notes-count');
+  if (count) count.textContent = `${input.value.length} / ${ACCOUNT_NOTE_MAX}`;
+}
+
 function accountDangerZone(button) {
   return `
     <div class="acct-danger" role="group" aria-label="منطقة خطرة">
@@ -2807,6 +2938,7 @@ function renderDriverResultFromDB(data) {
         ${moneyHidden ? '' : accountKpi('عمولة مستحقة', `${escapeHtml(commission)} <small>₪</small>`, 'money')}
       </div>
       <p class="acct-hint">المقبولة: الطلبات التي قبلها الزبون وأُسندت للسائق. غير المقبولة: الطلبات التي رفضها السائق، أو لم يقبل الزبون عرضه، أو انتهت مهلة قبول عرض السعر.</p>
+      ${accountNotesSection('driver', id)}
       <div class="acct-sections">
         ${accountSection({
           key: 'personal',
@@ -2847,6 +2979,7 @@ function renderDriverResultFromDB(data) {
     </article>
   `;
   container.classList.add('show');
+  loadAccountNotes(container);
 }
 
 // ================================================
@@ -3307,6 +3440,7 @@ function renderUserResultFromDB(user) {
           : '<small>لا توجد تقييمات بعد</small>')}
         ${accountKpi('بلاغات ضده', escapeHtml(reports), reports > 0 ? 'bad' : '')}
       </div>
+      ${accountNotesSection('user', id)}
       <div class="acct-sections">
         ${accountSection({
           key: 'personal',
@@ -3339,6 +3473,7 @@ function renderUserResultFromDB(user) {
     </article>
   `;
   container.classList.add('show');
+  loadAccountNotes(container);
 }
 
 // ================================================
@@ -4804,10 +4939,16 @@ async function loadDeletionRequests(page) {
       const action = request.status === 'pending'
         ? `<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="approveDeletionRequest" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(request.id)}" data-presentation="p020">موافقة وحذف الحساب</button>`
         : deletionStatusBadge(request.status);
-      return `<tr><td><strong>${escapeHtml(request.fullName || '')}</strong><br><small>${escapeHtml(request.email || '')}</small></td><td>${role}</td><td>ID ${escapeHtml(request.publicId || '')}</td><td>${escapeHtml(formatDisplayDate(request.requestedAt))}</td>${timeCell(request.requestedAt)}<td>${deletionStatusBadge(request.status)}</td><td>${deletionCheckText(request)}</td><td>${action}</td></tr>`;
+      return `<tr><td><strong>${escapeHtml(request.fullName || '')}</strong><br><small>${escapeHtml(request.email || '')}</small></td><td>${role}</td><td>ID ${escapeHtml(request.publicId || '')}</td><td>${deletionReasonCell(request.reasonLabel, request.reasonText)}</td><td>${escapeHtml(formatDisplayDate(request.requestedAt))}</td>${timeCell(request.requestedAt)}<td>${deletionStatusBadge(request.status)}</td><td>${deletionCheckText(request)}</td><td>${action}</td></tr>`;
     }).join('');
-    container.innerHTML = `<div class="commissions-table-container"><h3>قائمة طلبات حذف الحسابات</h3><table class="commissions-table"><thead><tr><th>صاحب الحساب</th><th>النوع</th><th>ID</th><th>تاريخ الطلب</th><th>وقت الطلب</th><th>الحالة</th><th>قبل الموافقة</th><th>الإجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('deletion-requests', data)}</div>`;
+    container.innerHTML = `<div class="commissions-table-container"><h3>قائمة طلبات حذف الحسابات</h3><table class="commissions-table"><thead><tr><th>صاحب الحساب</th><th>النوع</th><th>ID</th><th>سبب الحذف</th><th>تاريخ الطلب</th><th>وقت الطلب</th><th>الحالة</th><th>قبل الموافقة</th><th>الإجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('deletion-requests', data)}</div>`;
   } catch (err) { console.error('Error loading deletion requests:', err); }
+}
+
+/** Why the owner asked: the reason picked in the app, and their own words. */
+function deletionReasonCell(label, text) {
+  if (!label && !text) return '<small class="deletion-reason-none">لم يُذكر (نسخة قديمة من التطبيق)</small>';
+  return `<div class="deletion-reason"><strong>${escapeHtml(label || 'سبب آخر')}</strong>${text ? `<p>«${escapeHtml(text)}»</p>` : ''}</div>`;
 }
 
 async function approveDeletionRequest(requestId) {
@@ -4868,6 +5009,14 @@ function deletedAccountHow(account) {
   return parts.join(' · ');
 }
 
+/** "سبب الحذف: الطلبات قليلة — «...»", or '' when none was given. */
+function deletedAccountReason(account) {
+  const label = String(account.deletionReason?.label || '').trim();
+  const text = String(account.deletionReason?.text || '').trim();
+  if (!label && !text) return '';
+  return `سبب الحذف: ${label || 'سبب آخر'}${text ? ` — «${text}»` : ''}`;
+}
+
 function deletedAccountPurgeChip(account) {
   const days = Math.max(0, Number(account.daysLeft) || 0);
   const text = days === 0 ? 'يُمسح اليوم' : days === 1 ? 'يُمسح خلال يوم' : `يُمسح بعد ${days} يوماً`;
@@ -4890,6 +5039,7 @@ function deletedAccountRow(account) {
       <span class="dacc-name">${escapeHtml(account.fullName || 'بدون اسم')}</span>
       <span class="dacc-meta">${meta}</span>
       <span class="dacc-gone">${escapeHtml(deletedAccountHow(account))}</span>
+      ${deletedAccountReason(account) ? `<span class="dacc-reason"><i class="fas fa-comment-dots" aria-hidden="true"></i> ${escapeHtml(deletedAccountReason(account))}</span>` : ''}
     </div>
     ${deletedAccountPurgeChip(account)}
     <div class="dacc-acts">
@@ -4999,7 +5149,8 @@ function renderDeletedAccount(account) {
   const place = [personal.governorate, personal.area].filter(Boolean).join(' — ');
   const services = (personal.serviceTypes || []).map((type) => DELETED_ACCOUNT_SERVICES[type] || type).join('، ');
 
-  let html = `<div class="dacc-banner"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> ${escapeHtml(deletedAccountHow(account))}. يُمسح نهائياً يوم ${escapeHtml(formatDisplayDate(account.purgeAt))}.</div>`;
+  const reason = deletedAccountReason(account);
+  let html = `<div class="dacc-banner"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> ${escapeHtml(deletedAccountHow(account))}. يُمسح نهائياً يوم ${escapeHtml(formatDisplayDate(account.purgeAt))}.${reason ? `<br>${escapeHtml(reason)}` : ''}</div>`;
 
   html += `<section class="dacc-sec"><h3><i class="fas fa-id-card" aria-hidden="true"></i> البيانات الشخصية</h3><div class="dacc-grid">
     ${deletedAccountKv('الاسم', escapeHtml(personal.fullName))}
@@ -8157,6 +8308,7 @@ function renderStoreFile(store) {
         ${accountKpi('أُرسلت للسائقين', escapeHtml(orders.ready || 0))}
         ${accountKpi('التقييم', storeRatingText(store.ratings))}
       </div>
+      ${accountNotesSection('store', id)}
       <div class="acct-sections">
         ${accountSection({
           key: 'store',
@@ -8209,6 +8361,7 @@ function renderStoreFile(store) {
     </article>
   `;
   container.classList.add('show');
+  loadAccountNotes(container);
 }
 
 /** "4.5 ★ (12 تقييم)", or that nobody rated it yet. */
@@ -9061,6 +9214,20 @@ async function saveStoreSection(event) {
 }
 
 document.getElementById('storeFeatureEnabled')?.addEventListener('click', saveStoreFeature);
+// Team notes on a file: add, count the characters, remove.
+document.addEventListener('submit', (event) => {
+  const form = event.target.closest?.('.acct-notes-form');
+  if (!form) return;
+  event.preventDefault();
+  addAccountNote(form);
+});
+document.addEventListener('input', (event) => {
+  if (event.target.classList?.contains('acct-notes-input')) updateAccountNoteCount(event.target);
+});
+document.addEventListener('click', (event) => {
+  const button = event.target.closest?.('[data-note-remove]');
+  if (button) removeAccountNote(button);
+});
 document.getElementById('storeSectionForm')?.addEventListener('submit', saveStoreSection);
 document.getElementById('storeSectionCancel')?.addEventListener('click', resetStoreSectionForm);
 

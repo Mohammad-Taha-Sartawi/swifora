@@ -17,6 +17,49 @@ class AccountDeletionRequest {
   }
 }
 
+/// The reasons a customer or a driver can give, in the order they are shown.
+/// The keys are the server's (swifora_backend/src/services/deletionReasons.js).
+class AccountDeletionReasons {
+  const AccountDeletionReasons._();
+
+  static const String other = 'other';
+  static const int maxTextLength = 300;
+
+  static const List<String> customer = [
+    'not_using',
+    'cost',
+    'service',
+    'other_app',
+    'privacy',
+    'new_account',
+    other,
+  ];
+
+  static const List<String> driver = [
+    'not_using',
+    'few_orders',
+    'cost',
+    'other_app',
+    'bad_experience',
+    'privacy',
+    'new_account',
+    other,
+  ];
+
+  static List<String> forRole(String role) =>
+      role == 'provider' ? driver : customer;
+
+  /// The localization key of [reason] for [role]: a driver's wording differs
+  /// for a few of them.
+  static String labelKey(String reason, String role) {
+    const driverWording = {'not_using', 'cost', 'other_app'};
+    if (role == 'provider' && driverWording.contains(reason)) {
+      return 'delete_reason_${reason}_driver';
+    }
+    return 'delete_reason_$reason';
+  }
+}
+
 class AccountDeletionException implements Exception {
   const AccountDeletionException(this.message);
   final String message;
@@ -45,8 +88,19 @@ class AccountDeletionService {
   Future<AccountDeletionRequest?> status(String token) =>
       _call(() => _dio.get(_path, options: _auth(token)));
 
-  Future<AccountDeletionRequest?> send(String token) =>
-      _call(() => _dio.post(_path, options: _auth(token)));
+  /// Sends the request with why: [reason] is one of the keys in
+  /// [AccountDeletionReasons], [reasonText] the user's own words.
+  Future<AccountDeletionRequest?> send(
+    String token, {
+    required String reason,
+    String reasonText = '',
+  }) => _call(
+    () => _dio.post(
+      _path,
+      data: {'reason': reason, 'reasonText': reasonText.trim()},
+      options: _auth(token),
+    ),
+  );
 
   /// Withdraws the open request.
   Future<void> withdraw(String token) async {

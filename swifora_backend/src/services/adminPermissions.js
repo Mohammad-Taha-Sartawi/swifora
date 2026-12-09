@@ -254,6 +254,18 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/account-reports/:kind/:id/export.csv', 'statements.export', 'تنزيل كشف حساب Excel', { log: true, target: ['account', 'id'] }),
 
   // Ads.
+  // Team notes on a file: whoever may open the file reads and adds them; a
+  // note is removed by its writer or the owner (services/accountNotes.js).
+  R('GET', '/admin/drivers/:id/notes', 'drivers.view', 'عرض ملاحظات الفريق على سائق'),
+  R('POST', '/admin/drivers/:id/notes', 'drivers.view', 'كتابة ملاحظة على سائق', { target: ['driver', 'id'] }),
+  R('DELETE', '/admin/drivers/:id/notes/:noteId', 'drivers.view', 'حذف ملاحظة عن سائق', { target: ['driver', 'id'] }),
+  R('GET', '/admin/users/:id/notes', 'users.view', 'عرض ملاحظات الفريق على زبون'),
+  R('POST', '/admin/users/:id/notes', 'users.view', 'كتابة ملاحظة على زبون', { target: ['user', 'id'] }),
+  R('DELETE', '/admin/users/:id/notes/:noteId', 'users.view', 'حذف ملاحظة عن زبون', { target: ['user', 'id'] }),
+  R('GET', '/admin/stores/:id/notes', 'stores.view', 'عرض ملاحظات الفريق على متجر'),
+  R('POST', '/admin/stores/:id/notes', 'stores.view', 'كتابة ملاحظة على متجر', { target: ['store', 'id'] }),
+  R('DELETE', '/admin/stores/:id/notes/:noteId', 'stores.view', 'حذف ملاحظة عن متجر', { target: ['store', 'id'] }),
+
   R('GET', '/admin/ads/stats', 'ads.view', 'عرض إحصائيات الإعلانات'),
   R('GET', '/admin/ads/stats/:id', 'ads.view', 'عرض إحصائيات إعلان'),
   R('GET', '/admin/ads', 'ads.view', 'عرض الإعلانات'),
