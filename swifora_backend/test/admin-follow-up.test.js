@@ -75,13 +75,12 @@ test('the API is open to every signed-in account and filters inside', () => {
   assert.match(service, /ATTENTION_GROUPS\.filter\(\(group\) => adminCan\(adminUser, group\.permission\)\)/);
 });
 
-test('the page: in the menu and the shortcuts, linked from the home box, gated like the box', () => {
+test('the page: a tab of the home subject, linked from the home box, gated like the box', () => {
   const html = renderDashboard({ isOwner: true, permissions: [] });
-  assert.match(html, /<li data-page="follow-up">/);
+  assert.match(html, /class="subject-tab" data-page="follow-up"/);
   assert.match(html, /id="page-follow-up" class="page-section"/);
   assert.match(html, /id="followUpContent"/);
   assert.match(html, /class="dash-section-link" data-goto-page="follow-up"/);
-  assert.match(html, /class="quick-link" data-goto-page="follow-up"/);
 
   const main = read('src/public/js/main.js');
   const box = html.match(/aria-labelledby="dashAttentionTitle" data-perm-any="([^"]+)"/)[1].split(' ');
@@ -105,6 +104,6 @@ test('the page: in the menu and the shortcuts, linked from the home box, gated l
   // A staff account: the page is in the menu like every page; opening one
   // it may not open says so (test/admin-activity-log.test.js).
   const staff = renderDashboard({ isOwner: false, permissions: ['drivers.view'] });
-  assert.match(staff, /<li data-page="follow-up">/);
-  assert.match(main, /each\('li\[data-page\]', \(element\) => \{ if \(pageHidden\(element\.dataset\.page\)\) hide\(element\); \}\);/);
+  assert.match(staff, /class="subject-tab" data-page="follow-up"/);
+  assert.match(main, /each\('\.subject-tab\[data-page\]', \(element\) => \{ if \(pageHidden\(element\.dataset\.page\)\) hide\(element\); \}\);/);
 });

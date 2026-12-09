@@ -392,7 +392,6 @@ const pages = {
   users: document.getElementById('page-users'),
   commissions: document.getElementById('page-commissions'),
   'payment-confirmation': document.getElementById('page-payment-confirmation'),
-  'add-driver': document.getElementById('page-add-driver'),
   'pending-providers': document.getElementById('page-pending-providers'),
   'driver-reports': document.getElementById('page-driver-reports'),
   'user-reports': document.getElementById('page-user-reports'),
@@ -410,6 +409,7 @@ const pages = {
   'store-billing': document.getElementById('page-store-billing'),
   areas: document.getElementById('page-areas'),
   settings: document.getElementById('page-settings'),
+  legal: document.getElementById('page-legal'),
   // The owner's pages (not on the page for other accounts).
   staff: document.getElementById('page-staff'),
   'staff-activity': document.getElementById('page-staff-activity'),
@@ -482,8 +482,8 @@ function adminCanAny(list) {
   return list.some((permission) => adminCan(permission));
 }
 
-// Any one of the listed permissions opens the page. Pages not listed
-// (home, settings with the account's own password) are open to everyone.
+// Any one of the listed permissions opens the page. Pages not listed (home)
+// are open to everyone; the account's own settings are in "حسابي".
 const PAGE_PERMISSIONS = Object.freeze({
   // Any section that has waiting items (as the home page "needs attention"
   // box); the server sends only the kinds the account may see.
@@ -510,6 +510,8 @@ const PAGE_PERMISSIONS = Object.freeze({
   'store-orders': ['stores.view'],
   'store-billing': ['storeBilling.view'],
   areas: ['areas.view'],
+  settings: ['settings.view', 'commissions.settings'],
+  legal: ['settings.view'],
   staff: ['owner'],
   'staff-activity': ['owner'],
 });
@@ -721,7 +723,7 @@ function applyPermissionVisibility(root = document) {
   });
   each('[data-perm-disable]', (element) => { if (!adminCan(element.dataset.permDisable)) lockField(element); });
   // Pages stay in the menus; opening one says "أنت غير مخوّل" (except money).
-  each('li[data-page]', (element) => { if (pageHidden(element.dataset.page)) hide(element); });
+  each('.subject-tab[data-page]', (element) => { if (pageHidden(element.dataset.page)) hide(element); });
   each('[data-nav-page]', (element) => { if (pageHidden(element.dataset.navPage)) hide(element); });
   each('[data-goto-page]', (element) => { if (pageHidden(element.dataset.gotoPage)) hide(element); });
   Object.entries(FIELD_PERMISSIONS).forEach(([id, permission]) => {
@@ -730,16 +732,15 @@ function applyPermissionVisibility(root = document) {
   });
 }
 
-/** Menu groups and shortcut groups with nothing left in them disappear. */
+/** A subject with none of its sections left disappears from the menu. */
 function hideEmptyPermissionGroups() {
   if (adminAccount.isOwner) return;
-  document.querySelectorAll('.sidebar .nav-group[data-nav-group]').forEach((group) => {
-    const items = [...group.querySelectorAll('li[data-page]')];
-    group.classList.toggle('perm-hidden', items.length > 0 && items.every((li) => li.classList.contains('perm-hidden')));
-  });
-  document.querySelectorAll('.quick-group').forEach((group) => {
-    const links = [...group.querySelectorAll('[data-goto-page]')];
-    group.classList.toggle('perm-hidden', links.length > 0 && links.every((link) => link.classList.contains('perm-hidden')));
+  document.querySelectorAll('.subject-head[data-subject]').forEach((head) => {
+    const tabs = [...head.querySelectorAll('.subject-tab[data-page]')];
+    const empty = tabs.length > 0 && tabs.every((tab) => tab.classList.contains('perm-hidden'));
+    head.classList.toggle('perm-hidden', empty);
+    document.querySelectorAll(`.subject-item[data-subject="${CSS.escape(head.dataset.subject)}"]`)
+      .forEach((item) => item.closest('li')?.classList.toggle('perm-hidden', empty));
   });
 }
 
@@ -1253,7 +1254,7 @@ function setUpAlertsPanel() {
   setUpAlertsPanel();
 
   // Signing out stops this device's notifications first.
-  document.querySelector('.sidebar-logout')?.addEventListener('submit', function stopAlertsThenSignOut(event) {
+  document.querySelector('.account-logout')?.addEventListener('submit', function stopAlertsThenSignOut(event) {
     if (!adminAlertState.pushActive) return;
     event.preventDefault();
     const form = this;
@@ -1285,38 +1286,61 @@ function setUpAlertsPanel() {
     .catch(() => {});
 })();
 
-/** The app bar shows the title and subtitle of the page on screen. */
+// Layout A: each subject of the menu is one page whose sections are tabs.
+// The tab of a page names its subject (the .subject-head around it).
+function subjectTabOf(pageId) {
+  return document.querySelector(`.subject-tab[data-page="${CSS.escape(pageId)}"]`);
+}
+
+function subjectHeadOf(pageId) {
+  const tab = subjectTabOf(pageId);
+  return tab ? tab.closest('.subject-head') : null;
+}
+
+/** The app bar names the subject and the open section. */
 function updatePageTitle(pageId) {
-  const section = pages[pageId] || pages.dashboard;
-  const heading = section ? section.querySelector('.top-header h1') : null;
+  const tab = subjectTabOf(pageId);
+  const head = tab ? tab.closest('.subject-head') : null;
   const titleEl = document.getElementById('pageTitle');
   const subtitleEl = document.getElementById('pageSubtitle');
-  if (!heading || !titleEl || !subtitleEl) return;
-  const subtitle = heading.querySelector('small');
-  const title = [...heading.childNodes]
-    .filter((node) => node.nodeType === Node.TEXT_NODE)
-    .map((node) => node.textContent)
-    .join(' ')
-    .trim();
-  titleEl.textContent = title;
-  subtitleEl.textContent = subtitle ? subtitle.textContent.trim() : '';
-  setBaseDocumentTitle(`${title} — سويفورا`);
+  if (!tab || !head || !titleEl || !subtitleEl) return;
+  const subject = head.querySelector('h2')?.textContent.trim() || '';
+  const section = tab.querySelector('.subject-tab-name')?.textContent.trim() || '';
+  titleEl.textContent = subject;
+  subtitleEl.textContent = section;
+  setBaseDocumentTitle(`${section} — ${subject} — سويفورا`);
 }
 
 function markActiveNavigation(pageId) {
-  document.querySelectorAll('.sidebar ul li[data-page]').forEach((li) => {
-    const active = li.dataset.page === pageId;
-    li.classList.toggle('active', active);
-    if (active) li.setAttribute('aria-current', 'page');
-    else li.removeAttribute('aria-current');
+  const tab = subjectTabOf(pageId);
+  const head = tab ? tab.closest('.subject-head') : null;
+  const subject = head ? head.dataset.subject : '';
+  document.querySelectorAll('.subject-head[data-subject]').forEach((element) => {
+    element.hidden = element !== head;
+  });
+  document.querySelectorAll('.subject-tab[data-page]').forEach((element) => {
+    const active = element === tab;
+    element.setAttribute('aria-selected', String(active));
+    element.tabIndex = active ? 0 : -1;
+  });
+  if (head && tab) {
+    head.querySelector('.subject-about-name').textContent = `${tab.querySelector('.subject-tab-name')?.textContent.trim() || ''}:`;
+    head.querySelector('.subject-about-text').textContent = tab.dataset.about || '';
+    tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  document.querySelectorAll('.subject-item[data-subject]').forEach((item) => {
+    const active = item.dataset.subject === subject;
+    item.classList.toggle('active', active);
+    if (active) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
   });
   document.querySelectorAll('.bottom-nav-item[data-nav-page]').forEach((button) => {
-    const active = button.dataset.navPage === pageId;
+    const itsHead = subjectHeadOf(button.dataset.navPage);
+    const active = Boolean(itsHead) && itsHead === head;
     button.classList.toggle('active', active);
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
-  unfoldNavGroupOf(pageId);
 }
 
 /**
@@ -1325,6 +1349,17 @@ function markActiveNavigation(pageId) {
  * return to it.
  */
 function navigateTo(pageId, { push = true } = {}) {
+  // إضافة سائق is a side panel over السائقون.
+  if (pageId === 'add-driver') {
+    if (!adminCanOpenPage('add-driver')) {
+      if (push) refuseAdminAttempt('page', 'add-driver');
+      else navigateTo('dashboard', { push: false });
+      return;
+    }
+    if (!pages.drivers.classList.contains('active-page')) navigateTo('drivers', { push });
+    openAddDriverPanel();
+    return;
+  }
   // A page this account may not open: a click stays where it is and says
   // so; an address (reload, back button) goes to the home page.
   if (pages[pageId] && !adminCanOpenPage(pageId) && push) {
@@ -1332,6 +1367,7 @@ function navigateTo(pageId, { push = true } = {}) {
     return;
   }
   const page = pages[pageId] && adminCanOpenPage(pageId) ? pageId : 'dashboard';
+  closeAddDriverPanel({ restoreFocus: false });
   if (push || page !== 'dashboard') reportAdminActivity('/admin/activity/page', { page });
   switchPage(page);
   markActiveNavigation(page);
@@ -1349,15 +1385,111 @@ window.addEventListener('popstate', () => {
   navigateTo((location.hash || '#dashboard').slice(1), { push: false });
 });
 
-document.querySelectorAll('.sidebar ul li[data-page]').forEach(item => {
-  item.addEventListener('click', function () {
-    navigateTo(this.dataset.page);
+/** A subject opens its first section this account may open. */
+function openSubject(subjectId) {
+  const head = document.querySelector(`.subject-head[data-subject="${CSS.escape(subjectId)}"]`);
+  if (!head) return;
+  const tabs = [...head.querySelectorAll('.subject-tab[data-page]')].filter((tab) => !tab.classList.contains('perm-hidden'));
+  const first = tabs.find((tab) => adminCanOpenPage(tab.dataset.page)) || tabs[0];
+  if (first) navigateTo(first.dataset.page);
+}
+
+document.querySelectorAll('.subject-item[data-subject]').forEach((item) => {
+  item.addEventListener('click', () => openSubject(item.dataset.subject));
+});
+
+document.querySelectorAll('.subject-tab[data-page]').forEach((tab) => {
+  tab.addEventListener('click', () => navigateTo(tab.dataset.page));
+  // Arrow keys move between the tabs of a subject (right-to-left).
+  tab.addEventListener('keydown', (event) => {
+    const keys = { ArrowLeft: 1, ArrowRight: -1, Home: 'first', End: 'last' };
+    if (!(event.key in keys)) return;
+    event.preventDefault();
+    const tabs = [...tab.parentElement.querySelectorAll('.subject-tab[data-page]')]
+      .filter((element) => !element.classList.contains('perm-hidden'));
+    const at = tabs.indexOf(tab);
+    const step = keys[event.key];
+    const next = step === 'first' ? tabs[0]
+      : step === 'last' ? tabs[tabs.length - 1]
+        : tabs[(at + step + tabs.length) % tabs.length];
+    if (next) { next.focus(); next.click(); }
   });
+});
+
+document.querySelectorAll('[data-subject-action]').forEach((button) => {
+  button.addEventListener('click', () => navigateTo(button.dataset.subjectAction));
 });
 
 document.querySelectorAll('.bottom-nav-item[data-nav-page]').forEach((button) => {
   button.addEventListener('click', () => navigateTo(button.dataset.navPage));
 });
+
+// The إضافة سائق side panel: opens over السائقون, closes with its button,
+// the backdrop or Escape, and gives the focus back to what opened it.
+let addDriverPanelOpener = null;
+
+function openAddDriverPanel() {
+  const panel = document.getElementById('page-add-driver');
+  const backdrop = document.getElementById('addDriverBackdrop');
+  if (!panel) return;
+  if (panel.hidden) addDriverPanelOpener = document.activeElement;
+  reportAdminActivity('/admin/activity/page', { page: 'add-driver' });
+  document.getElementById('formSuccessMsg')?.classList.remove('show');
+  document.getElementById('formErrorMsg')?.classList.remove('show');
+  panel.hidden = false;
+  if (backdrop) backdrop.hidden = false;
+  document.body.classList.add('side-panel-open');
+  panel.focus();
+}
+
+function closeAddDriverPanel({ restoreFocus = true } = {}) {
+  const panel = document.getElementById('page-add-driver');
+  const backdrop = document.getElementById('addDriverBackdrop');
+  if (!panel || panel.hidden) return;
+  panel.hidden = true;
+  if (backdrop) backdrop.hidden = true;
+  document.body.classList.remove('side-panel-open');
+  if (restoreFocus && addDriverPanelOpener && document.contains(addDriverPanelOpener)) addDriverPanelOpener.focus();
+  addDriverPanelOpener = null;
+}
+
+document.getElementById('addDriverClose')?.addEventListener('click', () => closeAddDriverPanel());
+document.getElementById('addDriverBackdrop')?.addEventListener('click', () => closeAddDriverPanel());
+document.addEventListener('keydown', (event) => {
+  const panel = document.getElementById('page-add-driver');
+  if (event.key === 'Escape' && panel && !panel.hidden) closeAddDriverPanel();
+});
+
+// حسابي: the account's own settings (password, two-step sign-in, time
+// format) and sign-out, in a panel from the app bar.
+(function setUpAccountPanel() {
+  const toggle = document.getElementById('accountToggle');
+  const panel = document.getElementById('accountPanel');
+  if (!toggle || !panel) return;
+  function setOpen(open) {
+    panel.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) {
+      renderTimeFormatSettings();
+      document.getElementById('timeFormatMessage').textContent = '';
+      panel.focus();
+    }
+  }
+  toggle.addEventListener('click', () => setOpen(panel.hidden));
+  document.addEventListener('click', (event) => {
+    if (!panel.hidden && !panel.contains(event.target) && !toggle.contains(event.target)) setOpen(false);
+  });
+  // A button that opens a window (password, two-step sign-in) closes it.
+  panel.querySelectorAll('[data-admin-action]').forEach((button) => {
+    button.addEventListener('click', () => setOpen(false));
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !panel.hidden) {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+})();
 
 function loadPageData(page) {
     if (adminAccountRestricted()) return;
@@ -1375,17 +1507,16 @@ function loadPageData(page) {
       else document.getElementById('paymentDriverSearchInput').focus();
     }
     if (page === 'settings') {
-      renderTimeFormatSettings();
       if (adminCan('settings.view')) {
         loadCommissionSettings();
         loadCommissionPlanSettings();
         loadDriverDisplaySettings();
-        loadLegalDocuments();
       } else if (adminCan('commissions.settings')) {
         loadCommissionSettings();
         loadCommissionPlanSettings();
       }
     }
+    if (page === 'legal') loadLegalDocuments();
     if (page === 'driver-reports') loadDriverReports();
       if (page === 'user-reports') loadUserReports();
       if (page === 'deletion-requests') loadDeletionRequests();
@@ -1402,10 +1533,6 @@ function loadPageData(page) {
       if (page === 'store-sections') loadStoreSections();
       if (page === 'store-orders') loadStoreOrders();
       if (page === 'store-billing') loadStoreBilling();
-      if (page === 'add-driver') {
-        document.getElementById('formSuccessMsg').classList.remove('show');
-        document.getElementById('formErrorMsg').classList.remove('show');
-      }
       if (page === 'pending-providers') loadPendingProviders();
     if (page === 'broadcast-drivers' || page === 'broadcast-users') {
       const el = document.getElementById(page === 'broadcast-drivers' ? 'driverBroadcastResult' : 'userBroadcastResult');
@@ -1427,7 +1554,9 @@ document.addEventListener('DOMContentLoaded', function openInitialPage() {
     return;
   }
   const initial = (location.hash || '').slice(1);
-  if (initial && initial !== 'dashboard' && pages[initial] && adminCanOpenPage(initial)) {
+  if (initial === 'add-driver') {
+    navigateTo('add-driver', { push: false });
+  } else if (initial && initial !== 'dashboard' && pages[initial] && adminCanOpenPage(initial)) {
     history.replaceState({ page: initial }, '', `#${initial}`);
     navigateTo(initial, { push: false });
   } else {
@@ -1453,21 +1582,12 @@ document.addEventListener('DOMContentLoaded', function openInitialPage() {
     toggle.setAttribute('aria-expanded', String(open));
     toggle.setAttribute('aria-label', open ? 'إغلاق القائمة' : 'فتح القائمة');
     if (open) {
-      const active = sidebar.querySelector('li.active') || sidebar.querySelector('li');
+      const active = sidebar.querySelector('.subject-item.active') || sidebar.querySelector('.subject-item');
       if (active) active.focus({ preventScroll: true });
     }
   }
 
-  // Keyboard access to the menu items (they are list items, not buttons).
-  sidebar.querySelectorAll('ul li[data-page]').forEach(item => {
-    item.setAttribute('tabindex', '0');
-    item.setAttribute('role', 'button');
-    item.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        item.click();
-      }
-    });
+  sidebar.querySelectorAll('.subject-item').forEach((item) => {
     item.addEventListener('click', () => {
       if (drawerQuery.matches) setOpen(false);
     });
@@ -1501,7 +1621,7 @@ document.addEventListener('keydown', (event) => {
   target.click();
 });
 
-// Phone bottom bar: "More" opens the full menu; badges mirror the sidebar.
+// Phone bottom bar: "More" opens the full menu; badges mirror the sections.
 (function setUpBottomNav() {
   const more = document.querySelector('.bottom-nav-item[data-nav-menu]');
   const toggle = document.getElementById('navToggle');
@@ -1531,7 +1651,7 @@ document.addEventListener('keydown', (event) => {
   sync();
 })();
 
-/** The number a sidebar badge shows, or 0 while it is hidden. */
+/** The number a section's badge shows, or 0 while it is hidden. */
 function visibleBadgeCount(badge) {
   if (!badge || badge.classList.contains('csp-hidden')) return 0;
   const count = Number(badge.textContent || 0);
@@ -1546,67 +1666,28 @@ document.addEventListener('click', (event) => {
   navigateTo(target.dataset.gotoPage);
 });
 
-// Menu groups fold from their title. Folded groups are remembered on this
-// device; the group of the open page is always unfolded, and a folded group
-// shows the total of its badges so nothing waiting is hidden.
-const NAV_FOLDED_KEY = 'swifora-admin-nav-folded';
-
-function readFoldedNavGroups() {
-  try {
-    const value = JSON.parse(localStorage.getItem(NAV_FOLDED_KEY) || '[]');
-    return new Set(Array.isArray(value) ? value : []);
-  } catch (_) {
-    return new Set();
-  }
-}
-
-function setNavGroupFolded(group, folded, { remember = true } = {}) {
-  group.classList.toggle('folded', folded);
-  const toggle = group.querySelector('.nav-group-toggle');
-  if (toggle) toggle.setAttribute('aria-expanded', String(!folded));
-  if (!remember) return;
-  const foldedGroups = readFoldedNavGroups();
-  if (folded) foldedGroups.add(group.dataset.navGroup);
-  else foldedGroups.delete(group.dataset.navGroup);
-  try { localStorage.setItem(NAV_FOLDED_KEY, JSON.stringify([...foldedGroups])); } catch (_) {}
-}
-
-function unfoldNavGroupOf(pageId) {
-  const item = document.querySelector(`.sidebar li[data-page="${CSS.escape(pageId)}"]`);
-  const group = item ? item.closest('.nav-group[data-nav-group]') : null;
-  if (group && group.classList.contains('folded')) setNavGroupFolded(group, false, { remember: false });
-}
-
-(function setUpNavGroups() {
-  const groups = [...document.querySelectorAll('.sidebar .nav-group[data-nav-group]')];
-  const folded = readFoldedNavGroups();
-  groups.forEach((group) => {
-    if (folded.has(group.dataset.navGroup) && !group.querySelector('li.active')) {
-      setNavGroupFolded(group, true, { remember: false });
-    }
-    const toggle = group.querySelector('.nav-group-toggle');
-    if (toggle) {
-      toggle.addEventListener('click', () => setNavGroupFolded(group, !group.classList.contains('folded')));
-    }
-  });
-
-  function syncGroupCounts() {
-    groups.forEach((group) => {
-      const counter = group.querySelector('.nav-group-count');
-      if (!counter) return;
-      const total = [...group.querySelectorAll('.badge-counter')].reduce((sum, badge) => sum + visibleBadgeCount(badge), 0);
-      counter.textContent = total > 99 ? '99+' : String(total);
-      counter.hidden = total === 0;
+// Each subject in the menu shows the total waiting in its sections (the
+// counts on its tabs), so nothing waiting is out of sight.
+(function setUpSubjectCounts() {
+  const heads = [...document.querySelectorAll('.subject-head[data-subject]')];
+  function sync() {
+    heads.forEach((head) => {
+      const total = [...head.querySelectorAll('.badge-counter')].reduce((sum, badge) => sum + visibleBadgeCount(badge), 0);
+      document.querySelectorAll(`.subject-item[data-subject="${CSS.escape(head.dataset.subject)}"] .subject-count`).forEach((counter) => {
+        counter.textContent = total > 99 ? '99+' : String(total);
+        counter.hidden = total === 0;
+        counter.setAttribute('aria-label', `${total} بانتظارك`);
+      });
     });
   }
-  const observer = new MutationObserver(syncGroupCounts);
-  document.querySelectorAll('.sidebar .badge-counter').forEach((badge) => {
+  const observer = new MutationObserver(sync);
+  document.querySelectorAll('.subject-head .badge-counter').forEach((badge) => {
     observer.observe(badge, { attributes: true, childList: true, characterData: true, subtree: true });
   });
-  syncGroupCounts();
+  sync();
 })();
 
-// Home page "needs attention" cards mirror the sidebar badges.
+// Home page "needs attention" cards mirror the sections' badges.
 (function setUpAttentionCards() {
   const cards = [...document.querySelectorAll('.attention-card[data-attention-source]')];
   const summary = document.getElementById('attentionSummary');
@@ -3509,11 +3590,11 @@ async function loadDashboardStats() {
 // account may see, each with its count and newest items.
 // ================================================
 const FOLLOW_UP_GROUPS = Object.freeze({
-  registrations: { title: 'طلبات تسجيل السائقين', hint: 'بانتظار المراجعة والقبول', icon: 'fa-user-clock', tone: 'warning', page: 'pending-providers' },
+  registrations: { title: 'طلبات انضمام السائقين', hint: 'بانتظار المراجعة والقبول', icon: 'fa-user-clock', tone: 'warning', page: 'pending-providers' },
   support: { title: 'محادثات الدعم', hint: 'رسائل لم تُقرأ بعد', icon: 'fa-comments', tone: 'primary', page: 'support-chat' },
-  'driver-reports': { title: 'إبلاغات السائقين', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'driver-reports', reportType: 'driver' },
-  'user-reports': { title: 'إبلاغات المستخدمين', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'user-reports', reportType: 'user' },
-  'deletion-requests': { title: 'طلبات حذف الحسابات', hint: 'راجع المستحقات قبل الموافقة', icon: 'fa-user-slash', tone: 'warning', page: 'deletion-requests' },
+  'driver-reports': { title: 'بلاغات من السائقين', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'driver-reports', reportType: 'driver' },
+  'user-reports': { title: 'بلاغات من الزبائن', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'user-reports', reportType: 'user' },
+  'deletion-requests': { title: 'طلبات حذف الحساب', hint: 'راجع المستحقات قبل الموافقة', icon: 'fa-user-slash', tone: 'warning', page: 'deletion-requests' },
   'staff-activity': { title: 'حركات الموظفين الجديدة', hint: 'لم تراجعها بعد في سجل الحركات', icon: 'fa-clock-rotate-left', tone: 'primary', page: 'staff-activity' },
   feedback: { title: 'الاقتراحات الجديدة', hint: 'لم تُراجع بعد', icon: 'fa-lightbulb', tone: 'gold', page: 'feedback' },
   'overdue-orders': { title: 'طلبات طوّلت', hint: 'مقبولة منذ 6 ساعات ولم تبدأ، أو قيد التوصيل منذ 3 ساعات', icon: 'fa-hourglass-half', tone: 'danger', page: 'orders', orderStatus: 'overdue' },
@@ -7898,41 +7979,55 @@ async function refreshStoreRequestsBadge(count) {
 }
 
 // ---- The on/off switch (top of the stores page) ----
+/** Shows on or off on the switch; null while it is unknown (loading, or it could not be read). */
+function showStoreFeatureState(enabled) {
+  const toggle = document.getElementById('storeFeatureEnabled');
+  const bar = document.getElementById('storeFeatureBar');
+  const label = document.getElementById('storeFeatureState');
+  const known = enabled === true || enabled === false;
+  bar.dataset.state = known ? (enabled ? 'on' : 'off') : 'unknown';
+  toggle.setAttribute('aria-checked', enabled === true ? 'true' : 'false');
+  label.textContent = known ? (enabled ? 'مفعّلة' : 'متوقفة') : 'غير معروفة';
+  // Locked for an account without the permission (lockField), and while unknown.
+  toggle.disabled = !known || toggle.classList.contains('perm-locked');
+}
+
+function storeFeatureNote(message, text, tone) {
+  message.textContent = text;
+  message.className = `feature-bar-message${tone ? ` ${tone}` : ''}`;
+}
+
 async function loadStoreFeature() {
-  const select = document.getElementById('storeFeatureEnabled');
   const message = document.getElementById('storeFeatureMessage');
-  if (!select) return;
+  if (!message) return;
   try {
     const res = await adminFetch('/admin/stores/feature');
     const data = await res.json();
-    select.value = data.enabled === true ? 'true' : 'false';
-    const noSections = data.enabled === true && data.visibleSections === 0;
-    if (noSections) {
-      message.textContent = 'المتاجر مفعّلة، لكن لا يوجد أي قسم ظاهر، فصفحة تسجيل المتجر في التطبيق فارغة. أضف قسماً واحداً على الأقل (مثل: مطاعم) من «أقسام المتاجر».';
+    if (!res.ok) throw new Error('feature');
+    showStoreFeatureState(data.enabled === true);
+    if (data.enabled === true && data.visibleSections === 0) {
+      storeFeatureNote(message, 'مفعّلة، لكن لا يوجد أي قسم ظاهر، فصفحة تسجيل المتجر في التطبيق فارغة. أضف قسماً واحداً على الأقل من «أقسام المتاجر».', 'error');
     } else {
-      message.textContent = data.enabled === true
-        ? 'المتاجر مفعّلة: تظهر للمستخدمين في التطبيق.'
-        : 'المتاجر متوقفة: لا تظهر في التطبيق، ولا يستطيع أحد تسجيل متجر.';
+      storeFeatureNote(message, data.enabled === true
+        ? 'تظهر للزبائن في التطبيق، ويمكن تسجيل متاجر جديدة.'
+        : 'مخفية عن الزبائن، ولا يمكن تسجيل متجر جديد. المتاجر المقبولة تبقى محفوظة.');
     }
-    message.className = `settings-message${noSections ? ' error' : ''}`;
   } catch (_) {
-    message.textContent = 'تعذر تحميل حالة المتاجر';
-    message.className = 'settings-message error';
+    showStoreFeatureState(null);
+    storeFeatureNote(message, 'تعذر معرفة حالة المتاجر. حدّث الصفحة للمحاولة مرة أخرى.', 'error');
   }
 }
 
-async function saveStoreFeature(event) {
-  event.preventDefault();
-  const select = document.getElementById('storeFeatureEnabled');
+async function saveStoreFeature() {
+  const toggle = document.getElementById('storeFeatureEnabled');
   const message = document.getElementById('storeFeatureMessage');
-  const enabled = select.value === 'true';
+  if (toggle.disabled) return;
+  const enabled = toggle.getAttribute('aria-checked') !== 'true';
   const question = enabled
     ? 'تشغيل المتاجر يجعلها تظهر لكل مستخدمي التطبيق. هل تريد المتابعة؟'
     : 'إيقاف المتاجر يخفيها من التطبيق ويمنع تسجيل متاجر جديدة. هل تريد المتابعة؟';
-  if (!await adminConfirm(question)) {
-    loadStoreFeature();
-    return;
-  }
+  if (!await adminConfirm(question)) return;
+  toggle.disabled = true;
   try {
     const res = await adminFetch('/admin/stores/feature', {
       method: 'PUT',
@@ -7940,14 +8035,16 @@ async function saveStoreFeature(event) {
       body: JSON.stringify({ enabled }),
     });
     const data = await res.json();
-    message.textContent = data.message || (data.success ? 'تم الحفظ' : 'تعذر الحفظ');
-    message.className = `settings-message ${data.success ? 'success' : 'error'}`;
-    if (data.success) select.value = data.enabled === true ? 'true' : 'false';
-    // Switched on without a visible section: say so straight away.
-    if (data.success && data.enabled === true) await loadStoreFeature();
+    if (!data.success) {
+      storeFeatureNote(message, data.message || 'تعذر الحفظ', 'error');
+      toggle.disabled = toggle.classList.contains('perm-locked');
+      return;
+    }
+    // The bar then says what it means now (and warns when no section shows).
+    await loadStoreFeature();
   } catch (_) {
-    message.textContent = 'حدث خطأ';
-    message.className = 'settings-message error';
+    storeFeatureNote(message, 'تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.', 'error');
+    toggle.disabled = toggle.classList.contains('perm-locked');
   }
 }
 
@@ -8963,7 +9060,7 @@ async function saveStoreSection(event) {
   }
 }
 
-document.getElementById('storeFeatureForm')?.addEventListener('submit', saveStoreFeature);
+document.getElementById('storeFeatureEnabled')?.addEventListener('click', saveStoreFeature);
 document.getElementById('storeSectionForm')?.addEventListener('submit', saveStoreSection);
 document.getElementById('storeSectionCancel')?.addEventListener('click', resetStoreSectionForm);
 

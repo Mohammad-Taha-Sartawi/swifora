@@ -275,11 +275,10 @@ test('a staff account gets only the kinds it may see; nothing else is counted', 
 test('the page is in the menu and the home box links to it; signed out, nothing is told', async () => {
   await seedOwner();
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
-  assert.match(owner.html, /<li data-page="follow-up"><span><i class="fas fa-list-check"><\/i> تحتاج متابعة<\/span><\/li>/);
+  assert.match(owner.html, /class="subject-tab" data-page="follow-up" aria-selected="false" aria-controls="page-follow-up" data-about="[^"]+"><span class="subject-tab-name">بانتظار قرارك<\/span>/);
   assert.match(owner.html, /id="page-follow-up" class="page-section"/);
   assert.match(owner.html, /<h1>تحتاج متابعة <small>/);
   assert.match(owner.html, /aria-labelledby="dashAttentionTitle"[\s\S]*?class="dash-section-link" data-goto-page="follow-up"/);
-  assert.match(owner.html, /class="quick-link" data-goto-page="follow-up"/);
 
   const res = await request(app).get('/admin/api/attention').set('Accept', 'application/json');
   assert.ok([401, 302, 403].includes(res.status), String(res.status));

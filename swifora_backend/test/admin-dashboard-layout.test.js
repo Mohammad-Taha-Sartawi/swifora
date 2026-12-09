@@ -1,6 +1,6 @@
-// Dashboard v3 layout: Android-matched day/dark themes, menu grouped by kind
-// of service, and a home page with "needs attention" cards and every
-// service one click away.
+// Dashboard layout: Android-matched day/dark themes, the menu's eight
+// subjects whose sections are tabs (layout A, approved 2026-12-09), and a
+// home page with "needs attention" cards.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -18,48 +18,58 @@ function renderDashboard() {
   }, { filename: path.join(root, 'src/views/admin/index.ejs') });
 }
 
-test('the menu groups similar services; every page appears once', () => {
+test('the menu has the eight subjects; every page is one tab of one subject', () => {
   const html = renderDashboard();
-  const groups = [...html.matchAll(/data-nav-group="([a-z-]+)"[\s\S]*?<\/ul>/g)]
+  const subjects = [...html.matchAll(/<section class="subject-head" data-subject="([a-z-]+)"[\s\S]*?<\/section>/g)]
     .map((match) => ({
       id: match[1],
-      pages: [...match[0].matchAll(/data-page="([a-z-]+)"/g)].map((m) => m[1]),
+      pages: [...match[0].matchAll(/class="subject-tab" data-page="([a-z-]+)"/g)].map((m) => m[1]),
     }));
-  const byId = Object.fromEntries(groups.map((group) => [group.id, group.pages]));
+  const byId = Object.fromEntries(subjects.map((subject) => [subject.id, subject.pages]));
 
+  assert.deepEqual(Object.keys(byId), ['home', 'orders', 'drivers', 'customers', 'stores', 'support', 'settings', 'staff']);
+  assert.deepEqual(byId.home, ['dashboard', 'follow-up', 'areas']);
   assert.deepEqual(byId.orders, ['orders', 'commissions', 'payment-confirmation']);
-  assert.deepEqual(byId.drivers, ['drivers', 'pending-providers', 'add-driver', 'driver-reports', 'broadcast-drivers']);
-  assert.deepEqual(byId.users, ['users', 'user-reports', 'broadcast-users']);
+  assert.deepEqual(byId.drivers, ['drivers', 'pending-providers', 'driver-reports', 'broadcast-drivers']);
+  assert.deepEqual(byId.customers, ['users', 'user-reports', 'broadcast-users']);
+  assert.deepEqual(byId.stores, ['stores', 'store-requests', 'store-orders', 'store-billing', 'store-sections']);
   assert.deepEqual(byId.support, ['support-chat', 'feedback', 'deletion-requests', 'deleted-accounts']);
-  assert.deepEqual(byId.system, ['ads', 'areas', 'settings']);
+  assert.deepEqual(byId.settings, ['settings', 'ads', 'legal']);
+  assert.deepEqual(byId.staff, ['staff', 'staff-activity']);
 
+  // The menu lists the same subjects, each with what it is for.
+  const menu = [...html.matchAll(/class="subject-item" data-subject="([a-z-]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(menu, Object.keys(byId));
+  assert.equal((html.match(/class="subject-desc"/g) || []).length, menu.length);
+
+  // Every page is a tab exactly once, and every tab says what it is for.
   const pages = [...html.matchAll(/id="page-([a-z-]+)" class="page-section/g)].map((m) => m[1]);
-  const menu = [...html.matchAll(/<li[^>]*data-page="([a-z-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual([...menu].sort(), [...pages].sort());
+  const tabs = subjects.flatMap((subject) => subject.pages);
+  assert.deepEqual([...tabs].sort(), [...pages].sort());
+  const abouts = [...html.matchAll(/class="subject-tab" data-page="[a-z-]+"[^>]*data-about="([^"]*)"/g)].map((m) => m[1]);
+  assert.equal(abouts.length, tabs.length);
+  for (const about of abouts) assert.ok(about.length > 20, about);
 
-  // Each group folds from a real button that says whether it is open.
-  for (const group of groups) {
-    assert.match(html, new RegExp(`aria-controls="navGroup-${group.id}"`));
-    assert.match(html, new RegExp(`<ul id="navGroup-${group.id}">`));
-  }
+  // إضافة سائق: the drivers' button, opening a side panel.
+  assert.match(html, /class="subject-action" data-subject-action="add-driver"/);
+  assert.match(html, /id="page-add-driver" class="side-panel" role="dialog" aria-modal="true"/);
+  // The account's own settings and sign-out are in حسابي.
+  assert.match(html, /id="accountPanel"[\s\S]*data-admin-action="openResetPassword"[\s\S]*data-admin-action="manageTwoFactor"[\s\S]*id="timeFormatForm"[\s\S]*class="account-logout"/);
 });
 
-test('home page: attention cards follow the sidebar badges and open their page', () => {
+test('home page: attention cards follow the sections\' badges and open their page', () => {
   const html = renderDashboard();
   const cards = [...html.matchAll(/class="attention-card[^"]*" data-goto-page="([a-z-]+)" data-attention-source="([A-Za-z]+)"/g)]
     .map((m) => ({ page: m[1], badge: m[2] }));
   // Six for every account, and the owner's new staff activity.
   assert.equal(cards.length, 7);
   for (const card of cards) {
-    // The badge exists, and it sits on the menu item of the same page.
-    const item = html.match(new RegExp(`<li data-page="${card.page}">[^\\n]*id="${card.badge}"`));
+    // The badge exists, and it sits on the tab of the same page.
+    const item = html.match(new RegExp(`class="subject-tab" data-page="${card.page}"[^\\n]*id="${card.badge}"`));
     assert.ok(item, `${card.badge} belongs to ${card.page}`);
   }
-
-  // Every quick link opens an existing page; every page but the home page has one.
-  const pages = [...html.matchAll(/id="page-([a-z-]+)" class="page-section/g)].map((m) => m[1]);
-  const quick = [...html.matchAll(/class="quick-link" data-goto-page="([a-z-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(quick)].sort(), pages.filter((page) => page !== 'dashboard').sort());
+  // The menu is the way to every service: no second grid of links.
+  assert.doesNotMatch(html, /class="quick-link"/);
 
   // The figures keep their ids (filled by main.js).
   for (const id of ['totalDrivers', 'activeDrivers', 'inactiveDrivers', 'totalUsers', 'activeUsers', 'inactiveUsers',
@@ -72,7 +82,8 @@ test('home page: attention cards follow the sidebar badges and open their page',
   assert.match(main, /closest\('\[data-goto-page\]'\)/);
   assert.match(main, /navigateTo\(target\.dataset\.gotoPage\)/);
   assert.match(main, /function visibleBadgeCount\(badge\)/);
-  assert.match(main, /unfoldNavGroupOf\(pageId\)/);
+  assert.match(main, /function openSubject\(subjectId\)/);
+  assert.match(main, /\(function setUpSubjectCounts\(\)/);
 });
 
 test('day and dark themes use the Android palette and only theme tokens', () => {
