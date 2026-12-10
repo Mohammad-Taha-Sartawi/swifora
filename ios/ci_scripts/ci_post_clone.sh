@@ -11,7 +11,8 @@
 # The settings come from the workflow's environment variables (Xcode Cloud,
 # Workflow > Environment). SWIFORA_SERVER_URL is required; one left unset
 # leaves its feature out (no Firebase means no notifications, no
-# GOOGLE_IOS_CLIENT_ID means no Google button).
+# GOOGLE_IOS_CLIENT_ID means no Google button). Sign in with Apple needs
+# no setting here, only the capability on the app's identifier at Apple.
 set -e
 
 if [ -z "$SWIFORA_SERVER_URL" ]; then
@@ -37,3 +38,11 @@ for name in SWIFORA_SERVER_URL FIREBASE_API_KEY FIREBASE_PROJECT_ID \
     fi
 done
 flutter build ios --config-only --release --no-codesign "$@"
+
+# Google sends the person back to the app through the reversed iOS client
+# ID (com.googleusercontent.apps.N-x for N-x.apps.googleusercontent.com),
+# a URL scheme in Info.plist that reads it from this file.
+if [ -n "$GOOGLE_IOS_CLIENT_ID" ]; then
+    reversed=$(printf '%s' "$GOOGLE_IOS_CLIENT_ID" | awk -F. '{ for (i = NF; i > 0; i--) printf "%s%s", $i, (i > 1 ? "." : "") }')
+    printf 'GOOGLE_REVERSED_CLIENT_ID = %s\n' "$reversed" > ios/Flutter/GoogleSignIn.xcconfig
+fi

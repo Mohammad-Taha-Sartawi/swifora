@@ -162,13 +162,28 @@ void main() {
 
   test('iOS push configuration is present', () {
     final plist = File('ios/Runner/Info.plist').readAsStringSync();
-    final podfile = File('ios/Podfile').readAsStringSync();
+    // No CocoaPods: the minimum iOS version is in the Xcode project.
+    final project = File(
+      'ios/Runner.xcodeproj/project.pbxproj',
+    ).readAsStringSync();
     final debugEntitlements = File(
       'ios/Runner/DebugProfile.entitlements',
     ).readAsStringSync();
+    final releaseEntitlements = File(
+      'ios/Runner/Release.entitlements',
+    ).readAsStringSync();
     expect(plist, contains('remote-notification'));
-    expect(podfile, contains("platform :ios, '15.0'"));
+    final targets = RegExp(
+      r'IPHONEOS_DEPLOYMENT_TARGET = ([\d.]+);',
+    ).allMatches(project).map((m) => m.group(1)).toSet();
+    expect(targets, {'15.0'});
     expect(debugEntitlements, contains('aps-environment'));
+    // Sign in with Apple in every build.
+    for (final entitlements in [debugEntitlements, releaseEntitlements]) {
+      expect(entitlements, contains('com.apple.developer.applesignin'));
+    }
+    // Google sign-in's return address comes from the build settings.
+    expect(plist, contains(r'$(GOOGLE_REVERSED_CLIENT_ID)'));
   });
 
   test('commission settings are editable from the admin dashboard', () {

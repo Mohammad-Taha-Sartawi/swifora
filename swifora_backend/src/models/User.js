@@ -70,6 +70,8 @@ const userSchema = new mongoose.Schema({
   password: { type: String, required: true, select: false },
   // Google account id (the token's "sub") for "Sign in with Google".
   googleId: { type: String },
+  // Apple account id (the token's "sub") for "Sign in with Apple".
+  appleId: { type: String },
   sessionVersion: { type: Number, default: 0, min: 0 },
   mustChangePassword: { type: Boolean, default: false },
   adminTotpSecret: { type: String, default: '', select: false },
@@ -164,6 +166,11 @@ const userSchema = new mongoose.Schema({
 userSchema.index(
   { googleId: 1 },
   { unique: true, partialFilterExpression: { googleId: { $type: 'string' } } },
+);
+// One account per Apple account (only accounts that have one).
+userSchema.index(
+  { appleId: 1 },
+  { unique: true, partialFilterExpression: { appleId: { $type: 'string' } } },
 );
 
 module.exports = mongoose.model('User', userSchema);

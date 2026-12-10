@@ -39,12 +39,14 @@ class GoogleAuthResult {
   }
 }
 
-/// Server calls for "Sign in with Google" (see swifora_backend
-/// src/routes/auth.js: POST /auth/google and /auth/google/complete).
+/// Server calls for "Sign in with Google" and "Sign in with Apple" (see
+/// swifora_backend src/routes/auth.js: POST /auth/google, /auth/apple and
+/// their /complete). [provider] picks which one: 'google' or 'apple'.
 class GoogleAuthApi {
   late final Dio _dio;
+  final String provider;
 
-  GoogleAuthApi() {
+  GoogleAuthApi({this.provider = 'google'}) {
     _dio = MobileApiClient.create(
       baseUrl: ApiConfig.apiUrl,
       connectTimeout: const Duration(seconds: 30),
@@ -63,6 +65,23 @@ class GoogleAuthApi {
     return GoogleAuthResult.fromJson(data);
   }
 
+  /// Apple: the identity token, the nonce whose hash Apple put in it, and
+  /// the name Apple gave (only the first time; empty otherwise).
+  Future<GoogleAuthResult> signInWithApple({
+    required String identityToken,
+    required String rawNonce,
+    required String fullName,
+    required String role,
+  }) async {
+    final data = await _post('/auth/apple', {
+      'identityToken': identityToken,
+      'nonce': rawNonce,
+      'fullName': fullName,
+      'role': role,
+    });
+    return GoogleAuthResult.fromJson(data);
+  }
+
   /// Creates the account (customer: signed in) or the driver's sign-up
   /// request; returns the session-shaped reply. A customer may leave phone
   /// and place empty: they are asked with the first order.
@@ -74,7 +93,7 @@ class GoogleAuthApi {
     String area = '',
     List<String> serviceTypes = const [],
   }) {
-    return _post('/auth/google/complete', {
+    return _post('/auth/$provider/complete', {
       'registrationToken': registrationToken,
       'fullName': fullName,
       'phone': phone,
