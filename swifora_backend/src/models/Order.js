@@ -80,6 +80,9 @@ const orderSchema = new mongoose.Schema({
   deliveredWithoutCode: { type: Boolean, default: false },
   offerWindowExpiredAt: { type: Date, default: null },
   offerSuspendedUntil: { type: Date, default: null },
+  // The offerSuspendedUntil the customer was told about, so each
+  // suspension is told once (services/unansweredOrders.js).
+  noDriversNoticeFor: { type: Date, default: null, select: false },
   // When the order was last sent out to the drivers: resent by the customer
   // or the team, or reopened after an acceptance was taken back. Null means
   // never since creation (createdAt). An order with no offer within 30

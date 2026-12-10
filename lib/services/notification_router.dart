@@ -43,6 +43,9 @@ abstract final class NotificationRouter {
     'offer_price_changed',
     // No offer within 30 minutes: the offers page offers resend and cancel.
     'order_no_offers',
+    // No driver can take it (all turned it down, or none available): the
+    // same choice.
+    'order_no_drivers',
     // The store pressed "جاهز للتسليم": the delivery order's offers.
     'store_order_ready',
     // No offer 10 minutes after it was ready: sent wider, offers to come.

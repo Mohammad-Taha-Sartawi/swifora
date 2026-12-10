@@ -31,7 +31,12 @@ void main() {
     });
 
     test('customer offer events open the order offers', () {
-      for (final type in ['new_offer', 'driver_taken', 'order_no_offers']) {
+      for (final type in [
+        'new_offer',
+        'driver_taken',
+        'order_no_offers',
+        'order_no_drivers',
+      ]) {
         expect(page(type), isA<BlocProvider>(), reason: type);
       }
     });

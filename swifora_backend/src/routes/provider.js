@@ -13,6 +13,7 @@ const { attachStoreContacts } = require('../services/storeContacts');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
+const { notifyOrdersWithoutDrivers } = require('../services/unansweredOrders');
 const deliveryReturns = require('../services/deliveryReturns');
 const { recordActivity } = require('../services/accountActivity');
 const DriverInvoice = require('../models/DriverInvoice');
@@ -485,7 +486,10 @@ router.post('/orders/:orderId/reject', async (req, res) => {
       providerId: req.userId,
     });
 
-    await lifecycle.suspendIfUnanswered(order);
+    // The last driver who could take it: the customer is told now.
+    if (await lifecycle.suspendIfUnanswered(order)) {
+      await notifyOrdersWithoutDrivers({ io: req.app.get('io'), orderId: order._id }).catch(() => {});
+    }
 
     return res.json({ success: true, message: 'تم رفض الطلب' });
   } catch (err) {

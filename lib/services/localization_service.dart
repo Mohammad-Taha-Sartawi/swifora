@@ -1284,9 +1284,9 @@ class AppLocalization {
     },
     'driver_price_change_info': {
       'ar':
-          'الزبون قبل عرضك: السعر الجديد يصله ليوافق عليه. إن رفض أو لم يرد خلال 30 دقيقة يبقى السعر المقبول.',
+          'الزبون قبل عرضك: السعر الجديد يصله، فيوافق عليه، أو يبقي السعر القديم، أو يختار سائقاً آخر، أو يلغي الطلب. إن لم يرد خلال 30 دقيقة يبقى السعر المقبول.',
       'en':
-          'The customer accepted your offer: the new price goes to them to accept. If they refuse or do not answer within 30 minutes, the accepted price stays.',
+          'The customer accepted your offer: the new price goes to them to accept, keep the old price, choose another driver or cancel the order. With no answer within 30 minutes, the accepted price stays.',
     },
     'driver_price_change_waiting_body': {
       'ar': 'لا يمكن «بدء التوصيل» حتى يرد الزبون أو تنتهي المهلة.',
@@ -1348,9 +1348,9 @@ class AppLocalization {
     },
     'store_price_change_agreed_info': {
       'ar':
-          'الزبون وافق على السعر: السعر الجديد يصله ليوافق عليه. إن رفض أو لم يرد خلال 30 دقيقة يبقى السعر القديم.',
+          'الزبون وافق على السعر: السعر الجديد يصله، فيوافق عليه، أو يبقي السعر القديم، أو يلغي الطلب. إن لم يرد خلال 30 دقيقة يبقى السعر القديم.',
       'en':
-          'The customer agreed already: the new price goes to them to accept. If they refuse or do not answer within 30 minutes, the old price stays.',
+          'The customer agreed already: the new price goes to them to accept, keep the old price or cancel the order. With no answer within 30 minutes, the old price stays.',
     },
     'store_price_change_send': {'ar': 'حفظ السعر', 'en': 'Save price'},
     'store_price_change_send_ask': {

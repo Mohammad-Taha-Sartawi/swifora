@@ -40,7 +40,9 @@ const BLOCKING_REJECTION = Object.freeze({ reason: { $ne: 'offer_expired' } });
 // open order they see (owner decision). The cooldown mechanism stays in
 // place, set to zero, so it can be brought back by changing this value.
 const OFFER_COOLDOWN_MS = 0;
-const OFFER_SUSPENSION_MS = 300 * 1000;
+// How long the customer may resend an order no driver can take (the
+// owner, 2026-12-10: 5 minutes was too short for a closed app).
+const OFFER_SUSPENSION_MS = 15 * 60 * 1000;
 // An order nobody offered on within this long of being sent to the drivers
 // ends its offer period (owner decision: 30 minutes).
 const UNANSWERED_ORDER_MS = 30 * 60 * 1000;
@@ -392,12 +394,15 @@ async function endUnansweredOrders({ now = new Date() } = {}) {
     if (openOffer) continue;
     // Conditional: an offer arriving meanwhile moves the order to 'offered',
     // and a suspended order takes no offers, so only one of them wins.
+    const suspendedUntil = new Date(now.getTime() + OFFER_SUSPENSION_MS);
     const updated = await Order.findOneAndUpdate(
       { ...filter, _id: candidate._id },
       {
         $set: {
           offerWindowExpiredAt: now,
-          offerSuspendedUntil: new Date(now.getTime() + OFFER_SUSPENSION_MS),
+          offerSuspendedUntil: suspendedUntil,
+          // Told by endUnansweredOrdersAndNotify ("no offers").
+          noDriversNoticeFor: suspendedUntil,
         },
       },
       { returnDocument: 'after' },
