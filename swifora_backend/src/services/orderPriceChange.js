@@ -91,7 +91,7 @@ async function changeOfferPrice({ io, providerId, offerId, price }) {
   const updated = await Offer.findOneAndUpdate(
     { _id: current._id, providerId, status: 'pending', price: current.price },
     { $set: { price, expiresAt: new Date(now.getTime() + OFFER_VALIDITY_MS) } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
 
@@ -135,7 +135,7 @@ async function requestOrderPriceChange({ io, providerId, orderId, price, note = 
   const updated = await Order.findOneAndUpdate(
     { _id: current._id, providerId, status: 'accepted' },
     { $set: { pendingPrice: price, pendingPriceNote: note, pendingPriceAt: now } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
 
@@ -190,7 +190,7 @@ async function answerOrderPriceChange({ io, customerId, orderId, accept }) {
   const updated = await Order.findOneAndUpdate(
     { _id: current._id, customerId, status: 'accepted', pendingPriceAt: current.pendingPriceAt },
     { $set: { ...set, ...CLEARED } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
 

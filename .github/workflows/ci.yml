@@ -89,7 +89,9 @@ jobs:
       - name: Run Flutter tests
         run: flutter test
 
-      - name: Enforce approved Flutter analyzer baseline
+      # The 10 old analyzer issues were all fixed (2026-12): the code must
+      # now stay with none.
+      - name: Enforce a clean Flutter analyzer
         shell: bash
         run: |
           set +e
@@ -122,9 +124,9 @@ jobs:
           echo "Analyzer issues: ${ANALYZE_COUNT:-UNKNOWN}"
           echo "Analyzer errors: ${ANALYZE_ERRORS:-UNKNOWN}"
 
-          if [ "$ANALYZE_RC" -ne 1 ] ||
-             [ "$ANALYZE_COUNT" != "10" ] ||
+          if [ "$ANALYZE_RC" -ne 0 ] ||
+             [ -n "$ANALYZE_COUNT" ] ||
              [ "$ANALYZE_ERRORS" != "0" ]; then
-            echo "::error::Flutter analyzer baseline drifted from the approved 10 non-error issues."
+            echo "::error::Flutter analyzer must report no issues."
             exit 1
           fi

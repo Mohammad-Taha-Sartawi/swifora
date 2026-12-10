@@ -243,7 +243,7 @@ async function storeDeliveryEvent(io, order, event, { reasonText = '', reason = 
     if (event === 'returning') set.returnStartedAt = now;
     if (event === 'expired') set.deliveryClosedAt = now;
     const storeOrder = Object.keys(set).length
-      ? await StoreOrder.findOneAndUpdate({ _id: delivery.storeOrderId }, { $set: set }, { new: true }).lean()
+      ? await StoreOrder.findOneAndUpdate({ _id: delivery.storeOrderId }, { $set: set }, { returnDocument: 'after' }).lean()
       : await StoreOrder.findById(delivery.storeOrderId).lean();
     if (!storeOrder) return;
     // Not sold after all: the store owes no commission for it.
@@ -287,7 +287,7 @@ async function confirmGoodsReturned({ io = null, storeUserId, storeOrderId, now 
       const updated = await StoreOrder.findOneAndUpdate(
         { _id: current._id, returnedAt: null },
         { $set: { returnedAt: now, deliveryClosedAt: now } },
-        { new: true, session },
+        { returnDocument: 'after', session },
       ).lean();
       if (!updated) return null;
       const order = await Order.findOneAndUpdate(
@@ -302,7 +302,7 @@ async function confirmGoodsReturned({ io = null, storeUserId, storeOrderId, now 
             offerWindowExpiredAt: null,
           },
         },
-        { new: true, session },
+        { returnDocument: 'after', session },
       ).lean();
       if (order) {
         await Offer.updateMany(
@@ -389,7 +389,7 @@ async function alertStoreOrdersWithoutDriver({ io = null, now = new Date() } = {
     const storeOrder = await StoreOrder.findOneAndUpdate(
       { orderId: order._id, noDriverAlertAt: null },
       { $set: { noDriverAlertAt: now } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
     if (!storeOrder) continue;
     alerted += 1;
@@ -398,7 +398,7 @@ async function alertStoreOrdersWithoutDriver({ io = null, now = new Date() } = {
       wider = await Order.findOneAndUpdate(
         { _id: order._id, status: 'pending' },
         { $set: { sentWider: true } },
-        { new: true },
+        { returnDocument: 'after' },
       ).lean() || order;
       announceOrderToDrivers(io, wider).catch((error) => {
         console.error('Store order wider announcement failed:', error.message);

@@ -369,7 +369,7 @@ async function linkGoogle(req, user, googleId) {
       $set: { googleId, verified: true, password: await unusablePasswordHash() },
       $inc: { sessionVersion: 1 },
     },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!linked) return null;
   req.app.get('io')?.in(`user:${linked._id}`).disconnectSockets(true);

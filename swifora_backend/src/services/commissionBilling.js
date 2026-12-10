@@ -498,7 +498,7 @@ async function confirmCode({ driverId, code, io, now }) {
   const claimed = await PaymentCode.findOneAndUpdate(
     { _id: active._id, usedAt: null, cancelledAt: null },
     { $set: { usedAt: now } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!claimed) {
     return failure(409, 'CODE_USED', 'تم استخدام رمز التأكيد هذا مسبقاً.');

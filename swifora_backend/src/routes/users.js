@@ -114,7 +114,7 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
         },
         $setOnInsert: { createdAt: new Date() },
       },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: 'after' },
     );
 
     res.json({ success: true });
@@ -740,7 +740,7 @@ router.put('/profile', async (req, res) => {
         req.userId,
         update,
         {
-          new: true,
+          returnDocument: 'after',
         },
       );
 
@@ -951,7 +951,7 @@ router.delete('/deletion-request', deletionRequestLimiter, async (req, res) => {
     const request = await AccountDeletionRequest.findOneAndUpdate(
       { userId: req.userId, status: 'pending' },
       { $set: { status: 'cancelled', cancelledAt: new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
     if (!request) {
       return res.status(404).json({ error: 'لا يوجد طلب حذف قيد المراجعة.', code: 'NO_DELETION_REQUEST' });

@@ -432,7 +432,7 @@ async function voidStoreCommission(storeOrderId, reason, { now = new Date() } = 
     const entry = await StoreBillingEntry.findOneAndUpdate(
       { storeOrderId, kind: 'commission', voidedAt: null, invoiceId: { $ne: null }, creditedAt: null },
       { $set: { creditedAt: now, voidReason: reason } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
     if (!entry) return;
     // What the order cost the store in all: at its last price, when the
@@ -482,7 +482,7 @@ async function rebookStoreCommission(storeOrder, { previousPrice = null, now = n
       const changed = await StoreBillingEntry.findOneAndUpdate(
         { _id: entry._id, invoiceId: null, voidedAt: null },
         { $set: { amount, vat: vatIn(amount), goodsPrice: price } },
-        { new: true },
+        { returnDocument: 'after' },
       ).lean();
       if (changed) return changed;
     }
@@ -740,7 +740,7 @@ async function nextInvoiceNumber() {
   const counter = await Counter.findOneAndUpdate(
     { _id: 'storeInvoice' },
     { $inc: { seq: 1 } },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: 'after' },
   ).lean();
   return counter.seq;
 }
@@ -962,7 +962,7 @@ async function confirmStorePaymentCode({ io = null, storeUserId, code, now = new
   const used = await StorePaymentCode.findOneAndUpdate(
     { _id: latest._id, usedAt: null, cancelledAt: null },
     { $set: { usedAt: now } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!used) throw new StoreBillingError('CODE_USED', 409, 'استُخدم هذا الرمز من قبل.');
   await Store.updateOne({ _id: store._id }, { $set: { 'billing.codeFailures': 0, 'billing.codeLockedUntil': null } });

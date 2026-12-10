@@ -32,7 +32,7 @@ async function nextInvoiceNumber() {
   const counter = await Counter.findOneAndUpdate(
     { _id: 'driverInvoice' },
     { $inc: { seq: 1 } },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: 'after' },
   ).lean();
   return counter.seq;
 }

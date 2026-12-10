@@ -19,7 +19,7 @@ async function setAccountVerified({ userId, role, verified }) {
         accountVerifiedAt: verified ? new Date() : null,
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .select('accountVerified accountVerifiedAt')
     .lean();

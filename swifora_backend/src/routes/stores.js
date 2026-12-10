@@ -291,7 +291,7 @@ router.put('/me/open', auth, requireRole('store'), async (req, res) => {
     const store = await Store.findOneAndUpdate(
       { userId: req.userId },
       { $set: { open: req.body.open } },
-      { new: true },
+      { returnDocument: 'after' },
     ).select('open').lean();
     if (!store) return res.status(404).json({ error: 'Store not found', code: 'STORE_NOT_FOUND' });
     return res.json({ open: store.open === true });

@@ -38,6 +38,8 @@ async function applyRetentionPolicies({
   const broadcasts = await BroadcastModel.updateMany(
     { $expr: { $lt: ['$expireAt', { $add: ['$sentAt', RETENTION_MS] }] } },
     [{ $set: { expireAt: { $add: ['$sentAt', RETENTION_MS] } } }],
+    // An update pipeline, here and below (Mongoose 9 asks for it by name).
+    { updatePipeline: true },
   );
   const contacts = await ContactModel.updateMany(
     { resolved: true, $or: [{ expiresAt: null }, { expiresAt: { $exists: false } }] },
@@ -48,6 +50,7 @@ async function applyRetentionPolicies({
         },
       },
     }],
+    { updatePipeline: true },
   );
   const reports = await ReportModel.updateMany(
     { status: { $in: CLOSED_REPORT_STATUSES }, $or: [{ expiresAt: null }, { expiresAt: { $exists: false } }] },
@@ -59,6 +62,7 @@ async function applyRetentionPolicies({
         },
       },
     }],
+    { updatePipeline: true },
   );
   return {
     broadcasts: broadcasts.modifiedCount || 0,

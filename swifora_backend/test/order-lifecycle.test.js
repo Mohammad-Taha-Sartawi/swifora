@@ -817,7 +817,7 @@ test('resetOrderWithOffers enforces customer ownership and pre-acceptance states
       assert.equal(update.$set.status, 'pending');
       assert.equal(update.$set.providerId, null);
       assert.equal(options.session, session);
-      assert.equal(options.new, true);
+      assert.equal(options.returnDocument, 'after');
 
       return {
         lean: async () => ({

@@ -97,7 +97,7 @@ async function setPlanSettings({ subscriptionAmount, vatPercent }) {
   await CommissionSetting.findOneAndUpdate(
     { key: 'platform' },
     { $set: { subscriptionAmount: round2(amount), vatPercent: round2(vat), updatedAt: new Date() } },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
   );
   return { ok: true, settings: await getPlanSettings() };
 }

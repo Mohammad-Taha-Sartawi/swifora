@@ -177,7 +177,7 @@ async function openStore({ name = 'مطعم الزيتون', governorate = RAMAL
   const section = await StoreSection.findOneAndUpdate(
     { name: 'مطاعم' },
     { $setOnInsert: { name: 'مطاعم' } },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: 'after' },
   );
   const user = await account('store', { status: 'active' });
   const store = await Store.create({

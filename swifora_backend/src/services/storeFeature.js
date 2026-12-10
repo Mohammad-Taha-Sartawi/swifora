@@ -14,7 +14,7 @@ async function setStoresEnabled(enabled) {
   const feature = await AppFeature.findOneAndUpdate(
     { key: STORES },
     { $set: { enabled: enabled === true, updatedAt: new Date() } },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
   ).lean();
   return feature.enabled === true;
 }

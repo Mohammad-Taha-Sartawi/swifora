@@ -264,7 +264,7 @@ router.put('/:id/profile', async (req, res) => {
           publicId,
         },
       },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean();
 
     res.json({

@@ -346,7 +346,7 @@ router.post('/:id/end-suspension', async (req, res) => {
         offerSuspendedUntil: { $ne: null },
       },
       { $set: { status: 'expired' } },
-      { new: true },
+      { returnDocument: 'after' },
     ).select('_id customerId').lean();
 
     if (ended) {
@@ -429,7 +429,7 @@ router.post('/:id/offers/:offerId/reject', async (req, res) => {
         status: 'pending',
       },
       { $set: { status: 'rejected' } },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (!offer) {

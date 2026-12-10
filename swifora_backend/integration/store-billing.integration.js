@@ -150,7 +150,7 @@ async function signIn(user) {
 
 async function openStore() {
   const section = await StoreSection.findOneAndUpdate(
-    { name: 'مطاعم' }, { $setOnInsert: { name: 'مطاعم' } }, { upsert: true, new: true },
+    { name: 'مطاعم' }, { $setOnInsert: { name: 'مطاعم' } }, { upsert: true, returnDocument: 'after' },
   );
   const user = await account('store');
   const store = await Store.create({
@@ -435,7 +435,7 @@ test('plans: the sign-up plan is applied on approval; per order adds VAT; the su
   await CommissionSetting.updateOne({ key: 'platform' }, { $set: { vatPercent: 16, subscriptionAmount: 149 } });
   const owner = await ownerBrowser();
   const section = await StoreSection.findOneAndUpdate(
-    { name: 'مطاعم' }, { $setOnInsert: { name: 'مطاعم' } }, { upsert: true, new: true },
+    { name: 'مطاعم' }, { $setOnInsert: { name: 'مطاعم' } }, { upsert: true, returnDocument: 'after' },
   );
   const request1 = await PendingStore.create({
     ownerName: 'صاحب المتجر', email: 'planstore@billing.example.test', password: await bcrypt.hash(PASSWORD, 4),

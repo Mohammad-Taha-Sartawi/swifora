@@ -156,7 +156,7 @@ async function expireStoreOrders({ io = null, now = new Date(), match = {} } = {
     const updated = await StoreOrder.findOneAndUpdate(
       { _id: row._id, status: row.status },
       { $set: { status: 'expired', expiredAt: now, expiredWaitingFor: waitingFor } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
     if (!updated) continue;
     ended += 1;
@@ -206,7 +206,7 @@ async function priceStoreOrder({ io, storeUserId, storeOrderId, goodsPrice }) {
   const updated = await StoreOrder.findOneAndUpdate(
     { _id: storeOrderId, storeUserId, status: 'pending' },
     { $set: { status: 'priced', goodsPrice, pricedAt: new Date() } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
   const store = await Store.findById(updated.storeId).select('name').lean();
@@ -226,7 +226,7 @@ async function refuseStoreOrder({ io, storeUserId, storeOrderId, reason = '' }) 
   const updated = await StoreOrder.findOneAndUpdate(
     { _id: storeOrderId, storeUserId, status: 'pending' },
     { $set: { status: 'refused', refuseReason: reason, refusedAt: new Date() } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
   const store = await Store.findById(updated.storeId).select('name').lean();
@@ -251,7 +251,7 @@ async function agreeToStoreOrder({ io, customerId, storeOrderId }) {
   const updated = await StoreOrder.findOneAndUpdate(
     { _id: storeOrderId, customerId, status: 'priced' },
     { $set: { status: 'preparing', agreedAt: new Date() } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
   await bookStoreCommission(updated);
@@ -271,7 +271,7 @@ async function cancelStoreOrder({ io, customerId, storeOrderId }) {
   const updated = await StoreOrder.findOneAndUpdate(
     { _id: storeOrderId, customerId, status: { $in: ['pending', 'priced'] } },
     { $set: { status: 'cancelled', cancelledAt: new Date(), cancelledBy: 'customer' } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
   emitChanged(io, updated);
@@ -307,7 +307,7 @@ async function cancelStoreOrdersOfDeletedCustomer({ io = null, customerId }) {
           pendingPriceAt: null,
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
     if (!updated) continue;
     cancelled += 1;
@@ -339,7 +339,7 @@ async function endStoreOrder(match, { by, reason }) {
       pendingPriceNote: '',
       pendingPriceAt: null,
     },
-  }, { new: true }).lean();
+  }, { returnDocument: 'after' }).lean();
   if (updated && updated.agreedAt) await voidStoreCommission(updated._id, `${by}_cancelled`);
   return updated;
 }
@@ -473,12 +473,12 @@ async function changeStoreOrderPrice({ io, storeUserId, storeOrderId, goodsPrice
     ? await StoreOrder.findOneAndUpdate(
       { _id: current._id, storeUserId, status: 'priced', goodsPrice: current.goodsPrice },
       { $set: { goodsPrice, pricedAt: now, previousGoodsPrice: current.goodsPrice, priceNote: note } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean()
     : await StoreOrder.findOneAndUpdate(
       { _id: current._id, storeUserId, status: 'preparing' },
       { $set: { pendingGoodsPrice: goodsPrice, pendingPriceNote: note, pendingPriceAt: now } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
   if (!updated) return null;
 
@@ -518,7 +518,7 @@ async function answerStoreOrderPriceChange({ io, customerId, storeOrderId, accep
   const updated = await StoreOrder.findOneAndUpdate(
     { _id: current._id, customerId, status: 'preparing', pendingPriceAt: current.pendingPriceAt },
     { $set: { ...set, pendingGoodsPrice: null, pendingPriceNote: '', pendingPriceAt: null } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
   if (accept) await rebookStoreCommission(updated, { previousPrice: current.goodsPrice, now });
@@ -576,7 +576,7 @@ async function markStoreOrderReady({ io, storeUserId, storeOrderId }) {
             pendingPriceAt: null,
           },
         },
-        { new: true, session },
+        { returnDocument: 'after', session },
       ).lean();
       // The customer or a second tap got there first: nothing is made.
       if (!updated) throw Object.assign(new Error('store order moved on'), { storeOrderMoved: true });
