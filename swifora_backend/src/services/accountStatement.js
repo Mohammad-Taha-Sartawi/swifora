@@ -275,7 +275,8 @@ async function driverMoneyRecords(driverId) {
     entries.push({
       type: 'commission_paid',
       at: payment.paidAt,
-      by: payment.method === 'driver_code' ? 'driver' : 'admin',
+      // Paid by the driver with an app code, in full or in part.
+      by: ['driver_code', 'driver_code_partial'].includes(payment.method) ? 'driver' : 'admin',
       providerId: driverId,
       amount: payment.amount,
       refId: payment._id,

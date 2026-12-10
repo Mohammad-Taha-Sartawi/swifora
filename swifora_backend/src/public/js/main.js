@@ -7208,7 +7208,10 @@ function openAccountActivity(accountId, label) {
 const INVOICE_METHOD_LABELS = {
   manual_admin: 'لوحة التحكم',
   driver_code: 'رمز في التطبيق',
+  driver_code_partial: 'دفعة جزئية برمز في التطبيق',
 };
+// A method with no name here yet reads as this, never its raw code.
+const OTHER_METHOD_LABEL = 'طريقة أخرى';
 
 // The driver's invoices (one per commission payment) in the list window.
 async function openDriverInvoices(driverId) {
@@ -7245,7 +7248,7 @@ async function loadDriverInvoicesPage(page) {
         <td>${escapeHtml(invoice.ordersCount)}</td>
         <td class="amount">${escapeHtml(Number(invoice.gross || 0).toFixed(2))}</td>
         <td class="amount">${escapeHtml(Number(invoice.paidAmount || 0).toFixed(2))}</td>
-        <td>${escapeHtml(INVOICE_METHOD_LABELS[invoice.method] || invoice.method || '')}</td>
+        <td>${escapeHtml(INVOICE_METHOD_LABELS[invoice.method] || (invoice.method ? OTHER_METHOD_LABEL : ''))}</td>
         <td>${invoice.voided ? 'ملغاة' : 'صالحة'}</td>
         <td><a class="order-action-btn details" href="/admin/account-reports/invoices/${encodeURIComponent(invoice.id)}" target="_blank" rel="noopener">عرض / طباعة</a></td>
       </tr>`).join('');
@@ -8757,7 +8760,7 @@ function storeBillingEntryRow(entry) {
   } else if (entry.kind === 'adjustment') {
     what = `${what}: ${escapeHtml(entry.note)}`;
   } else if (entry.kind === 'payment') {
-    what = `${what} <small>(${escapeHtml(STORE_BILLING_METHOD_LABELS[entry.method] || entry.method || '')})</small>`;
+    what = `${what} <small>(${escapeHtml(STORE_BILLING_METHOD_LABELS[entry.method] || (entry.method ? OTHER_METHOD_LABEL : ''))})</small>`;
   }
   const state = entry.voided
     ? `<small>ملغاة: ${escapeHtml(entry.voidReason || 'أُلغي التوصيل')}</small>`
@@ -8945,7 +8948,7 @@ async function viewStoreInvoice(id, invoiceId) {
     content.innerHTML = `<div class="store-invoice">
       <p><strong dir="ltr">${escapeHtml(invoice.code)}</strong> · ${escapeHtml(formatDisplayDate(invoice.issuedAt))}</p>
       <p>${escapeHtml(store.name || '')}${store.publicId ? ` · ID ${escapeHtml(store.publicId)}` : ''}${store.phone ? ` · <span dir="ltr">${escapeHtml(store.phone)}</span>` : ''}</p>
-      <p>طريقة الدفع: ${escapeHtml(STORE_BILLING_METHOD_LABELS[invoice.method] || invoice.method || '—')}</p>
+      <p>طريقة الدفع: ${escapeHtml(STORE_BILLING_METHOD_LABELS[invoice.method] || (invoice.method ? OTHER_METHOD_LABEL : '—'))}</p>
       ${lines ? `<table class="commissions-table"><thead><tr><th>البند</th><th>المبلغ</th><th>الوقت</th></tr></thead><tbody>${lines}</tbody></table>` : '<p>لا بنود جديدة: دفعة من مستحقات سابقة.</p>'}
       ${vatLine}
       <p>المستحق: <strong>${storeMoney(invoice.totalDue)}</strong> · المدفوع: <strong>${storeMoney(invoice.paidAmount)}</strong> · الباقي: <strong>${storeMoney(invoice.remaining)}</strong>${invoice.partial ? ' (دفعة جزئية)' : ''}</p>

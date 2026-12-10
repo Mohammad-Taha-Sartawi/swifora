@@ -519,3 +519,19 @@ test('orders from before the log are rebuilt from the stored records', async () 
   assert.equal(cancelled.by, 'غير مسجل');
   assert.match(cancelled.details, /الجهة الملغية غير مسجلة/);
 });
+
+// Audit 2026-12-10: a part payment the driver made with an app code is the
+// driver's on the statement, like a full one; only a dashboard record is
+// the admin's.
+test('a part payment with an app code is the driver\'s on the statement', async () => {
+  const driver = await account('provider');
+  const paidAt = new Date(Date.now() - 60 * 60 * 1000);
+  await CommissionPayment.create([
+    { driverId: driver.id, amount: 3, method: 'driver_code_partial', paidAt },
+    { driverId: driver.id, amount: 4, method: 'driver_code', paidAt: new Date(paidAt.getTime() + 1000) },
+    { driverId: driver.id, amount: 5, method: 'manual_admin', paidAt: new Date(paidAt.getTime() + 2000) },
+  ]);
+  const statement = await buildStatement(await User.findById(driver.id).lean(), {});
+  const paid = statement.entries.filter((entry) => entry.type === 'commission_paid');
+  assert.deepEqual(paid.map((entry) => entry.by), ['السائق', 'السائق', 'الإدارة']);
+});

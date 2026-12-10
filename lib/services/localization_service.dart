@@ -2540,6 +2540,12 @@ class AppLocalization {
       'ar': 'رمز تأكيد في التطبيق',
       'en': 'Confirmation code in the app',
     },
+    'invoice_method_driver_code_partial': {
+      'ar': 'دفعة جزئية برمز تأكيد في التطبيق',
+      'en': 'Part payment with a confirmation code in the app',
+    },
+    // A method this app has no name for yet: never the raw code.
+    'invoice_method_other': {'ar': 'طريقة أخرى', 'en': 'Another method'},
     'invoice_activity': {'ar': 'ملخص النشاط', 'en': 'Activity summary'},
     'invoice_partial_note': {
       'ar':

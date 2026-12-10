@@ -262,7 +262,7 @@ Future<Uint8List> buildDriverInvoicePdf(
         ),
         pair(
           t('invoice_method'),
-          say(t('invoice_method_${invoice.method}', invoice.method)),
+          say(t('invoice_method_${invoice.method}', t('invoice_method_other'))),
         ),
         heading(t('invoice_activity')),
         if (invoice.partialBefore != null)

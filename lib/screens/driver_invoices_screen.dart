@@ -54,8 +54,13 @@ String _label(BuildContext context, String key, String fallback) {
   return text == key ? fallback : text;
 }
 
-String _methodLabel(BuildContext context, String method) =>
-    _label(context, 'invoice_method_$method', method);
+/// The payment method's name; one this app does not know yet reads
+/// "طريقة أخرى", never its raw code (audit 2026-12-10).
+String _methodLabel(BuildContext context, String method) => _label(
+  context,
+  'invoice_method_$method',
+  AppLocalization.get(context, 'invoice_method_other'),
+);
 
 /// "My invoices": one sales invoice per confirmed commission payment.
 class DriverInvoicesScreen extends StatefulWidget {
