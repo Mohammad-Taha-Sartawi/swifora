@@ -97,6 +97,8 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
       myRating: rating ? { rating: rating.rating, comment: rating.comment || '', createdAt: rating.createdAt } : null,
       canRate: !rating && storeRatings.canRateStoreOrder(storeOrder, order),
     } : {}),
+    // The number the customer gave, to fill in their next order.
+    ...(!forStore ? { phone: storeOrder.phone || '' } : {}),
     ...(store ? {
       store: {
         id: String(store._id),
@@ -512,9 +514,67 @@ router.get('/:id', requireRole('customer'), async (req, res) => {
   }
 });
 
+/** The price the app showed (sent by newer apps); null when not sent. */
+function seenPriceOf(body) {
+  if (body?.goodsPrice === undefined || body?.goodsPrice === null) return null;
+  const price = Number(body.goodsPrice);
+  return Number.isFinite(price) ? price : NaN;
+}
+
+/** The store changed the price after the one the customer saw. */
+async function priceChangedReply(res, order) {
+  return res.status(409).json({
+    error: 'غيّر المتجر السعر. راجع السعر الجديد قبل الموافقة.',
+    code: 'PRICE_CHANGED',
+    order: (await withStores([order]))[0],
+  });
+}
+
 router.put('/:id/agree', requireRole('customer'), async (req, res) => {
   try {
+    const seenPrice = seenPriceOf(req.body);
+    if (Number.isNaN(seenPrice)) return res.status(400).json({ error: 'Invalid price' });
     const updated = await storeOrders.agreeToStoreOrder({
+      io: req.app.get('io'),
+      customerId: req.userId,
+      storeOrderId: req.params.id,
+      seenPrice,
+    });
+    if (!updated) return answerMissing(res, { customerId: req.userId, id: req.params.id });
+    if (updated.priceChanged) return priceChangedReply(res, updated.order);
+    return res.json({ order: (await withStores([updated]))[0] });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// The customer answers the store's new price (written after they agreed):
+// accept takes it, refuse keeps the agreed one (older apps), cancel ends
+// the order.
+for (const [path, accept] of [['accept', true], ['refuse', false]]) {
+  router.put(`/:id/price-change/${path}`, requireRole('customer'), async (req, res) => {
+    try {
+      const seenPrice = seenPriceOf(req.body);
+      if (Number.isNaN(seenPrice)) return res.status(400).json({ error: 'Invalid price' });
+      const updated = await storeOrders.answerStoreOrderPriceChange({
+        io: req.app.get('io'),
+        customerId: req.userId,
+        storeOrderId: req.params.id,
+        accept,
+        seenPrice,
+      });
+      if (!updated) return answerMissing(res, { customerId: req.userId, id: req.params.id });
+      if (updated.priceChanged) return priceChangedReply(res, updated.order);
+      return res.json({ order: (await withStores([updated]))[0] });
+    } catch (err) {
+      return sendInternalServerError(res, err);
+    }
+  });
+}
+
+router.put('/:id/price-change/cancel', requireRole('customer'), async (req, res) => {
+  try {
+    const updated = await storeOrders.cancelStoreOrderOverPriceChange({
       io: req.app.get('io'),
       customerId: req.userId,
       storeOrderId: req.params.id,
@@ -525,25 +585,6 @@ router.put('/:id/agree', requireRole('customer'), async (req, res) => {
     return sendInternalServerError(res, err);
   }
 });
-
-// The customer answers the store's new price (written after they agreed):
-// accept takes it, refuse keeps the agreed one.
-for (const [path, accept] of [['accept', true], ['refuse', false]]) {
-  router.put(`/:id/price-change/${path}`, requireRole('customer'), async (req, res) => {
-    try {
-      const updated = await storeOrders.answerStoreOrderPriceChange({
-        io: req.app.get('io'),
-        customerId: req.userId,
-        storeOrderId: req.params.id,
-        accept,
-      });
-      if (!updated) return answerMissing(res, { customerId: req.userId, id: req.params.id });
-      return res.json({ order: (await withStores([updated]))[0] });
-    } catch (err) {
-      return sendInternalServerError(res, err);
-    }
-  });
-}
 
 router.put('/:id/cancel', requireRole('customer'), async (req, res) => {
   try {

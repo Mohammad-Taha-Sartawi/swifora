@@ -624,16 +624,28 @@ router.put('/:id/price-change', auth, requireRole('provider'), priceChangeLimite
 for (const [path, accept] of [['accept', true], ['refuse', false]]) {
   router.put(`/:id/price-change/${path}`, auth, requireRole('customer'), async (req, res) => {
     try {
+      let seenPrice = null;
+      if (accept && req.body?.price !== undefined && req.body?.price !== null) {
+        seenPrice = Number(req.body.price);
+        if (!Number.isFinite(seenPrice)) return res.status(400).json({ error: 'Invalid price' });
+      }
       const updated = await priceChange.answerOrderPriceChange({
         io: req.app.get('io'),
         customerId: req.userId,
         orderId: req.params.id,
         accept,
+        seenPrice,
       });
       if (!updated) {
         return res.status(409).json({
           error: 'لم يعد هناك سعر جديد بانتظار ردك.',
           code: 'ORDER_STATE_CHANGED',
+        });
+      }
+      if (updated.priceChanged) {
+        return res.status(409).json({
+          error: 'غيّر السائق السعر مرة أخرى. راجع السعر الجديد قبل الموافقة.',
+          code: 'PRICE_CHANGED',
         });
       }
       return res.json(priceChange.attachPriceChanges([updated])[0]);

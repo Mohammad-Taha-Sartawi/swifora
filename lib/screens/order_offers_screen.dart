@@ -1114,6 +1114,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
         token: widget.token,
         offerId: offer.id,
         orderId: widget.orderId,
+        price: offer.price,
       ),
     );
   }

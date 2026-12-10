@@ -22,6 +22,7 @@ import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/star_rating_dialog.dart';
 import 'order_chat_screen.dart';
 import 'order_offers_screen.dart';
+import 'shop_sections_screen.dart';
 import 'shop_store_screen.dart';
 
 /// Whether the customer and the store can still write in a store order's
@@ -103,9 +104,11 @@ mixin StoreChatUnread<T extends StatefulWidget> on State<T> {
   }
 
   /// [onChangePrice]: the store's "تعديل السعر" in the chat's bar.
+  /// [pinned]: shown above the messages (the customer's price question).
   Future<void> openStoreChat(
     String storeOrderId, {
     VoidCallback? onChangePrice,
+    Widget? pinned,
   }) async {
     await Navigator.push(
       context,
@@ -116,6 +119,7 @@ mixin StoreChatUnread<T extends StatefulWidget> on State<T> {
           store: true,
           service: chatServiceOverride,
           onChangePrice: onChangePrice,
+          pinned: pinned,
         ),
       ),
     );
@@ -388,6 +392,18 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
   bool _busy = false;
   StreamSubscription<void>? _changedSub;
 
+  /// [_order] for the chat opened over this screen (its pinned question
+  /// follows the order as this screen reloads it).
+  late final ValueNotifier<StoreOrderItem?> _live = ValueNotifier(_order);
+
+  /// The chat is open over this screen.
+  bool _inChat = false;
+
+  void _show(StoreOrderItem order) {
+    setState(() => _order = order);
+    _live.value = order;
+  }
+
   @override
   String get chatToken => widget.token;
 
@@ -408,6 +424,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
   void dispose() {
     _changedSub?.cancel();
     stopChatUnread();
+    _live.dispose();
     super.dispose();
   }
 
@@ -415,10 +432,8 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
     try {
       final order = await _service.one(widget.token, widget.orderId);
       if (mounted) {
-        setState(() {
-          _order = order;
-          _error = null;
-        });
+        _error = null;
+        _show(order);
         _askPriceChange(order);
       }
     } on StoreRequestException catch (e) {
@@ -429,46 +444,100 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
   /// The price change the dialog was shown for (once each; the card stays).
   String? _askedChange;
 
-  /// The store wrote a new price after the customer agreed: ask them once,
-  /// with the old and new price and what changed.
+  /// The store wrote a new price after the customer agreed (the owner,
+  /// 2026-12-10): ask them once, with the old and new price and what
+  /// changed: "موافق على السعر الجديد", or talk about it in the chat (where
+  /// the new price stays pinned with "موافق" and "إلغاء الطلب").
   Future<void> _askPriceChange(StoreOrderItem order) async {
     final change = order.priceChange;
     if (change == null || _busy) return;
     final key = '${order.id}@${change.expiresAt?.toIso8601String()}';
     if (_askedChange == key) return;
     _askedChange = key;
-    final accept = await showDialog<bool>(
+    final answer = await showDialog<_PriceAnswer>(
       context: context,
       builder: (context) => AlertDialog(
         key: const Key('storePriceChangeDialog'),
         title: Text(
-          AppLocalization.get(context, 'store_price_change_ask_title'),
+          AppLocalization.get(context, 'store_price_change_again_title'),
         ),
         content: PriceChangeCompare(
           previous: order.goodsPrice,
           price: change.goodsPrice,
           note: change.note,
           expiresAt: change.expiresAt,
+          bodyKey: 'store_price_change_again_body',
         ),
         actions: [
+          TextButton.icon(
+            key: const Key('storePriceChangeDiscuss'),
+            onPressed: () => Navigator.pop(context, _PriceAnswer.discuss),
+            icon: const Icon(Icons.chat_bubble_outline, size: 18),
+            label: Text(
+              AppLocalization.get(context, 'store_price_change_discuss'),
+            ),
+          ),
           TextButton(
-            key: const Key('storePriceChangeRefuse'),
-            onPressed: () => Navigator.pop(context, false),
+            key: const Key('storePriceChangeKeep'),
+            onPressed: () => Navigator.pop(context, _PriceAnswer.keep),
             child: Text(
-              AppLocalization.get(context, 'store_price_change_keep'),
+              AppLocalization.get(context, 'store_price_change_keep_old'),
             ),
           ),
           ElevatedButton(
             key: const Key('storePriceChangeAccept'),
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(context, _PriceAnswer.accept),
             child: Text(
-              AppLocalization.get(context, 'store_price_change_accept'),
+              AppLocalization.get(context, 'store_price_change_accept_new'),
             ),
           ),
         ],
       ),
     );
-    if (accept != null && mounted) await _answerPriceChange(order, accept);
+    if (!mounted) return;
+    switch (answer) {
+      case _PriceAnswer.accept:
+        await _answerPriceChange(order, true);
+      case _PriceAnswer.keep:
+        await _answerPriceChange(order, false);
+      case _PriceAnswer.discuss:
+        // Already in the chat (the store changed it again while talking):
+        // its pinned question shows the new price.
+        if (!_inChat) await _openChat(order.id);
+      case null:
+        break;
+    }
+  }
+
+  /// The chat with the store; while a new price waits for the customer it
+  /// stays pinned above the messages.
+  Future<void> _openChat(String orderId) async {
+    _inChat = true;
+    try {
+      await openStoreChat(
+        orderId,
+        pinned: ValueListenableBuilder<StoreOrderItem?>(
+          valueListenable: _live,
+          builder: (context, order, _) {
+            if (order == null || order.priceChange == null) {
+              return const SizedBox.shrink();
+            }
+            return _PinnedPriceChange(
+              order: order,
+              onAccept: () => _answerPriceChange(order, true),
+              onKeep: () => _answerPriceChange(order, false),
+              onCancel: () async {
+                final cancelled = await _cancelOverPriceChange(order);
+                // The order is over: back to it from the closed chat.
+                if (cancelled && context.mounted) Navigator.pop(context);
+              },
+            );
+          },
+        ),
+      );
+    } finally {
+      _inChat = false;
+    }
   }
 
   Future<void> _answerPriceChange(StoreOrderItem order, bool accept) async {
@@ -479,9 +548,10 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
         widget.token,
         order.id,
         accept: accept,
+        seenPrice: order.priceChange?.goodsPrice,
       );
       if (!mounted) return;
-      setState(() => _order = updated);
+      _show(updated);
       AppFeedback.success(
         context,
         AppLocalization.get(
@@ -492,6 +562,39 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
     } on StoreRequestException catch (e) {
       if (mounted) AppFeedback.error(context, e.message);
       await _load();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// "إلغاء الطلب" rather than the store's new price: asked first, as it
+  /// cannot be undone. True once cancelled.
+  Future<bool> _cancelOverPriceChange(StoreOrderItem order) async {
+    if (_busy) return false;
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: AppLocalization.get(context, 'store_price_change_cancel_title'),
+      message: AppLocalization.get(context, 'store_price_change_cancel_body'),
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return false;
+    setState(() => _busy = true);
+    try {
+      final updated = await _service.cancelOverPriceChange(
+        widget.token,
+        order.id,
+      );
+      if (!mounted) return true;
+      _show(updated);
+      AppFeedback.success(
+        context,
+        AppLocalization.get(context, 'store_price_change_cancelled'),
+      );
+      return true;
+    } on StoreRequestException catch (e) {
+      if (mounted) AppFeedback.error(context, e.message);
+      await _load();
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -514,11 +617,14 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
     setState(() => _busy = true);
     try {
       final order = await action();
-      if (mounted) setState(() => _order = order);
+      if (mounted) _show(order);
     } on StoreRequestException catch (e) {
       if (mounted) AppFeedback.error(context, e.message);
-      // Changed meanwhile (the store refused, say): show what it is now.
-      if (e.code == 'STORE_ORDER_STATE_CHANGED') await _load();
+      // Changed meanwhile (the store refused, or wrote another price): show
+      // what it is now.
+      if (e.code == 'STORE_ORDER_STATE_CHANGED' || e.code == 'PRICE_CHANGED') {
+        await _load();
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -544,7 +650,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
         comment: result.comment,
       );
       if (!mounted) return;
-      setState(() => _order = rated);
+      _show(rated);
       AppFeedback.success(
         context,
         AppLocalization.get(context, 'store_rate_done'),
@@ -583,6 +689,30 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                   ? AppErrorState(message: _error!, onRetry: _load)
                   : const AppLoadingState())
             : RefreshIndicator(onRefresh: _load, child: _body(context, order)),
+      ),
+    );
+  }
+
+  /// Ended on the store's side (or the team's): the customer may want
+  /// another store.
+  static bool _endedByStore(StoreOrderItem order) => switch (order.status) {
+    StoreOrderStatus.refused => true,
+    StoreOrderStatus.expired => order.expiredWaitingFor != 'customer',
+    StoreOrderStatus.cancelled => order.cancelledBy != 'customer',
+    _ => false,
+  };
+
+  /// The shop's sections, in the store's governorate, with the customer's
+  /// number filled in.
+  Future<void> _otherStore(StoreOrderItem order) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ShopSectionsScreen(
+          token: widget.token,
+          governorate: order.storeGovernorate,
+          customerPhone: order.phone,
+        ),
       ),
     );
   }
@@ -685,6 +815,20 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
             ],
           ),
         ),
+        // The store could not take it (refused, no answer, or ended it):
+        // straight to the stores, not left waiting (audit 2026-12-10).
+        if (_endedByStore(order)) ...[
+          const SizedBox(height: AppSpacing.md),
+          SizedBox(
+            height: 48,
+            child: ElevatedButton.icon(
+              key: const Key('storeOrderOtherStore'),
+              onPressed: () => _otherStore(order),
+              icon: const Icon(Icons.storefront_outlined),
+              label: Text(t('store_order_other_store')),
+            ),
+          ),
+        ],
         if (order.deliveryCode.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.md),
           DeliveryCodeCard(code: order.deliveryCode),
@@ -699,7 +843,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
               label: t('store_chat_button'),
               unread: chatSummary[order.id]?.unread ?? 0,
               open: storeOrderChatOpen(order.status),
-              onPressed: () => openStoreChat(order.id),
+              onPressed: () => _openChat(order.id),
             ),
           ),
         ],
@@ -742,7 +886,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    t('store_price_change_ask_title'),
+                    t('store_price_change_again_title'),
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
@@ -753,6 +897,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                     price: order.priceChange!.goodsPrice,
                     note: order.priceChange!.note,
                     expiresAt: order.priceChange!.expiresAt,
+                    bodyKey: 'store_price_change_again_body',
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Row(
@@ -763,20 +908,26 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                           onPressed: _busy
                               ? null
                               : () => _answerPriceChange(order, true),
-                          child: Text(t('store_price_change_accept')),
+                          child: Text(t('store_price_change_accept_new')),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: OutlinedButton(
-                          key: const Key('storeOrderPriceChangeRefuse'),
+                          key: const Key('storeOrderPriceChangeKeep'),
                           onPressed: _busy
                               ? null
                               : () => _answerPriceChange(order, false),
-                          child: Text(t('store_price_change_keep')),
+                          child: Text(t('store_price_change_keep_old')),
                         ),
                       ),
                     ],
+                  ),
+                  TextButton.icon(
+                    key: const Key('storeOrderPriceChangeDiscuss'),
+                    onPressed: _busy ? null : () => _openChat(order.id),
+                    icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                    label: Text(t('store_price_change_discuss')),
                   ),
                 ],
               ),
@@ -794,7 +945,11 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
               onPressed: _busy
                   ? null
                   : () => _act(
-                      () => _service.agree(widget.token, order.id),
+                      () => _service.agree(
+                        widget.token,
+                        order.id,
+                        seenPrice: order.goodsPrice,
+                      ),
                       title: t('store_order_agree_title'),
                       message: t('store_order_agree_body'),
                     ),
@@ -1084,6 +1239,111 @@ class _NoCancelAfterAgreeNote extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+enum _PriceAnswer { accept, keep, discuss }
+
+/// The store's new price above the chat's messages, while it waits for the
+/// customer: what it was, what it is now and why; "موافق", "خلّيه على
+/// السعر القديم" or "إلغاء الطلب".
+class _PinnedPriceChange extends StatelessWidget {
+  final StoreOrderItem order;
+  final VoidCallback onAccept;
+  final VoidCallback onKeep;
+  final VoidCallback onCancel;
+
+  const _PinnedPriceChange({
+    required this.order,
+    required this.onAccept,
+    required this.onKeep,
+    required this.onCancel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final warning = appToneStyle(context, AppTone.warning);
+    String t(String key) => AppLocalization.get(context, key);
+    final change = order.priceChange!;
+    return Material(
+      key: const Key('storeChatPinnedPrice'),
+      color: warning.background,
+      child: SafeArea(
+        bottom: false,
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: warning.border)),
+          ),
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.md,
+            AppSpacing.sm,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                t('store_price_change_pinned_title'),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                t('store_price_change_from_to')
+                    .replaceAll(
+                      '{old}',
+                      '${storeOrderPrice(order.goodsPrice ?? 0)} ₪',
+                    )
+                    .replaceAll(
+                      '{new}',
+                      '${storeOrderPrice(change.goodsPrice)} ₪',
+                    ),
+                key: const Key('storeChatPinnedPriceText'),
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (change.note.isNotEmpty)
+                Text(
+                  '${t('store_price_change_why')}: ${change.note}',
+                  style: theme.textTheme.bodyMedium,
+                ),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton(
+                      key: const Key('storeChatPinnedAccept'),
+                      onPressed: onAccept,
+                      child: Text(t('store_price_change_accept_new')),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: OutlinedButton(
+                      key: const Key('storeChatPinnedKeep'),
+                      onPressed: onKeep,
+                      child: Text(t('store_price_change_keep_old')),
+                    ),
+                  ),
+                ],
+              ),
+              TextButton(
+                key: const Key('storeChatPinnedCancel'),
+                style: TextButton.styleFrom(
+                  foregroundColor: theme.colorScheme.error,
+                ),
+                onPressed: onCancel,
+                child: Text(t('store_price_change_cancel_order')),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

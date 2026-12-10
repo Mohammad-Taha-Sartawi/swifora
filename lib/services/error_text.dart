@@ -112,6 +112,7 @@ class ErrorText {
     'OFFER_COOLDOWN': 'offer_cooldown',
     'INVALID_TRANSITION': 'invalid_transition',
     'DELIVERY_STARTED': 'delivery_started',
+    'OFFER_PRICE_CHANGED': 'offer_price_changed',
     'RATE_LIMITED': 'rate_limited',
     'AUTH_RATE_LIMITED': 'rate_limited',
     'CONTACT_RATE_LIMITED': 'rate_limited',
@@ -238,6 +239,11 @@ class ErrorText {
     'offer_not_available': {
       'ar': 'العرض لم يعد متاحاً.',
       'en': 'This offer is no longer available.',
+    },
+    'offer_price_changed': {
+      'ar': 'غيّر السائق سعر عرضه. راجع السعر الجديد قبل القبول.',
+      'en':
+          'The driver changed the offer price. Check the new price before accepting.',
     },
     'provider_busy': {
       'ar': 'السائق مشغول حالياً بطلب آخر.',

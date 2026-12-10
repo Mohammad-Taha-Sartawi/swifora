@@ -267,3 +267,64 @@ test('a commission already paid keeps the price', async () => {
   assert.equal(settled.body.code, 'ORDER_COMMISSION_SETTLED');
   assert.equal((await Order.findById(orderId).lean()).pendingPrice, null);
 });
+
+// Audit 2026-12-10: the customer agrees only to the price on their screen.
+test('accepting an offer for a price the driver changed meanwhile accepts nothing', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const { orderId, offerId } = await offeredOrder(customer, driver, 20);
+  await driver.as(request(app).put(`/api/offers/${offerId}/price`)).send({ price: 28 }).expect(200);
+
+  const bad = await customer.as(request(app).post(`/api/offers/${offerId}/accept`)).send({ price: 'x' });
+  assert.equal(bad.status, 400);
+  const stale = await customer.as(request(app).post(`/api/offers/${offerId}/accept`)).send({ price: 20 });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.code, 'OFFER_PRICE_CHANGED');
+  const waiting = await Order.findById(orderId).lean();
+  assert.notEqual(waiting.status, 'accepted');
+  assert.equal(waiting.providerId ?? null, null);
+  assert.equal((await User.findById(driver.id).lean()).blockedUntil ?? null, null, 'the driver is not held');
+
+  await customer.as(request(app).post(`/api/offers/${offerId}/accept`)).send({ price: 28 }).expect(200);
+  assert.equal((await Order.findById(orderId).lean()).price, 28);
+});
+
+test('a new price after accepting: yes counts only for the price on the screen', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const orderId = await acceptedOrder(customer, driver, 20);
+  await ask(driver, orderId, { price: 30 }).expect(200);
+  await ask(driver, orderId, { price: 35 }).expect(200);
+
+  const stale = await answer(customer, orderId, true).send({ price: 30 });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.code, 'PRICE_CHANGED');
+  let order = await Order.findById(orderId).lean();
+  assert.equal(order.price, 20);
+  assert.equal(order.pendingPrice, 35, 'the newer price still waits');
+
+  await answer(customer, orderId, true).send({ price: 35 }).expect(200);
+  order = await Order.findById(orderId).lean();
+  assert.equal(order.price, 35);
+});
+
+test('a new price after accepting: the customer may choose another driver or cancel instead', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const orderId = await acceptedOrder(customer, driver, 20);
+  await ask(driver, orderId, { price: 30 }).expect(200);
+  await customer.as(request(app).post(`/api/offers/${orderId}/revoke-acceptance`)).expect(200);
+  let order = await Order.findById(orderId).lean();
+  assert.equal(order.status, 'pending');
+  assert.equal(order.providerId ?? null, null);
+  assert.equal(order.platformCommission, 0, 'no commission on the driver');
+  assert.equal((await notified(driver.id, 'acceptance_revoked')).length, 1);
+
+  const second = await account('customer');
+  const otherOrder = await acceptedOrder(second, driver, 20);
+  await ask(driver, otherOrder, { price: 30 }).expect(200);
+  await second.as(request(app).post(`/api/offers/${otherOrder}/cancel`)).send({ reason: 'changed_mind' }).expect(200);
+  order = await Order.findById(otherOrder).lean();
+  assert.equal(order.status, 'cancelled');
+  assert.equal((await notified(driver.id, 'order_cancelled')).length, 1);
+});

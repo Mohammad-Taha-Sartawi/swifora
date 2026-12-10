@@ -145,8 +145,8 @@ async function requestOrderPriceChange({ io, providerId, orderId, price, note = 
     userId: updated.customerId,
     orderId: updated._id,
     type: 'order_price_change',
-    title: `${driver?.fullName || 'السائق'} يطلب تعديل سعر التوصيل`,
-    body: `${change}. وافق أو ارفض خلال ${ANSWER_MINUTES} دقيقة، وإلا بقي السعر كما هو.`,
+    title: `${driver?.fullName || 'السائق'} غيّر سعر التوصيل`,
+    body: `${change}. وافق على السعر الجديد أو ناقشه مع السائق خلال ${ANSWER_MINUTES} دقيقة، وإلا بقي السعر القديم.`,
   });
   return updated;
 }
@@ -156,11 +156,15 @@ async function requestOrderPriceChange({ io, providerId, orderId, price, note = 
  * commission and the driver's share follow it), otherwise the accepted
  * price stays. Null when no answer is awaited.
  */
-async function answerOrderPriceChange({ io, customerId, orderId, accept }) {
+async function answerOrderPriceChange({ io, customerId, orderId, accept, seenPrice = null }) {
   const now = new Date();
   const current = await Order.findOne({ _id: orderId, customerId, status: 'accepted' }).lean();
   const change = pendingOrderPriceChange(current, now);
   if (!change) return null;
+  // The driver wrote another price after the one on the customer's screen.
+  if (accept && seenPrice != null && seenPrice !== change.price) {
+    return { priceChanged: true, order: current };
+  }
 
   let set = {};
   let taken = accept;

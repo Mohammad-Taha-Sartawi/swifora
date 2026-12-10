@@ -82,10 +82,12 @@ class OrderService {
     String token,
     String orderId, {
     required bool accept,
+    double? seenPrice,
   }) async {
     try {
       final response = await _dio.put(
         '/orders/$orderId/price-change/${accept ? 'accept' : 'refuse'}',
+        data: {if (accept) 'price': ?seenPrice},
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
       return Map<String, dynamic>.from(response.data);

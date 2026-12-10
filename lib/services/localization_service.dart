@@ -1308,13 +1308,25 @@ class AppLocalization {
       'en': 'Your offer price was changed and the customer told.',
     },
     'order_price_change_title': {
-      'ar': 'السائق يطلب تعديل سعر التوصيل',
-      'en': 'The driver asks to change the delivery price',
+      'ar': 'غيّر السائق سعر التوصيل',
+      'en': 'The driver changed the delivery price',
     },
     'order_price_change_body': {
-      'ar': 'إن رفضت يبقى السعر الذي قبلته ويكمل السائق التوصيل.',
+      'ar':
+          'وافق على السعر الجديد، أو أبقِ السعر القديم بلا زيادة، أو ناقشه '
+          'مع السائق في المحادثة. إن لم ترد خلال المهلة يبقى السعر القديم.',
       'en':
-          'If you refuse, the price you accepted stays and the driver goes on.',
+          'Accept the new price, keep the old one with no increase, or talk '
+          'it over with the driver in the chat. With no answer in time, the '
+          'old price stays.',
+    },
+    'order_price_change_discuss': {
+      'ar': 'ناقش السعر مع السائق في المحادثة',
+      'en': 'Discuss it with the driver in the chat',
+    },
+    'order_price_change_other_driver': {
+      'ar': 'اختيار سائق آخر',
+      'en': 'Choose another driver',
     },
     'order_price_change_none': {
       'ar': 'لا يوجد سعر جديد بانتظار ردك.',
@@ -1363,17 +1375,67 @@ class AppLocalization {
       'en':
           '"Ready for pick-up" waits until the customer answers or time is up.',
     },
-    'store_price_change_ask_title': {
-      'ar': 'المتجر عدّل السعر',
-      'en': 'The store changed the price',
-    },
     'store_price_change_ask_body': {
       'ar': 'إن رفضت يبقى السعر المتفق عليه ويكمل المتجر طلبك.',
       'en': 'If you refuse, the agreed price stays and the store goes on.',
     },
+    // A new price after the customer agreed (the owner, 2026-12-10).
+    'store_price_change_again_title': {
+      'ar': 'غيّر المتجر السعر مرة أخرى',
+      'en': 'The store changed the price again',
+    },
+    'store_price_change_again_body': {
+      'ar':
+          'وافق على السعر الجديد، أو أبقِ السعر القديم بلا زيادة، أو ناقشه '
+          'مع المتجر في المحادثة. إن لم ترد خلال المهلة يبقى السعر القديم.',
+      'en':
+          'Accept the new price, keep the old one with no increase, or talk '
+          'it over with the store in the chat. With no answer in time, the '
+          'old price stays.',
+    },
+    'store_price_change_accept_new': {
+      'ar': 'موافق على السعر الجديد',
+      'en': 'Accept the new price',
+    },
+    'store_order_other_store': {
+      'ar': 'اطلب من متجر ثاني',
+      'en': 'Order from another store',
+    },
+    'store_price_change_keep_old': {
+      'ar': 'خلّيه على السعر القديم',
+      'en': 'Keep the old price',
+    },
+    'store_price_change_discuss': {
+      'ar': 'ناقش السعر في المحادثة',
+      'en': 'Discuss it in the chat',
+    },
+    'store_price_change_pinned_title': {
+      'ar': 'السعر الجديد بانتظار موافقتك',
+      'en': 'The new price waits for your answer',
+    },
+    'store_price_change_from_to': {
+      'ar': 'من {old} إلى {new}',
+      'en': 'From {old} to {new}',
+    },
+    'store_price_change_cancel_order': {
+      'ar': 'إلغاء الطلب',
+      'en': 'Cancel the order',
+    },
+    'store_price_change_cancel_title': {
+      'ar': 'إلغاء الطلب؟',
+      'en': 'Cancel the order?',
+    },
+    'store_price_change_cancel_body': {
+      'ar': 'سيتوقف المتجر عن تحضير طلبك ويُلغى. لا يمكن التراجع عن ذلك.',
+      'en':
+          'The store stops preparing your order and it is cancelled. '
+          'This cannot be undone.',
+    },
+    'store_price_change_cancelled': {
+      'ar': 'تم إلغاء الطلب.',
+      'en': 'The order is cancelled.',
+    },
     'store_price_change_why': {'ar': 'السبب', 'en': 'Why'},
-    'store_price_change_accept': {'ar': 'موافق', 'en': 'Accept'},
-    'store_price_change_keep': {'ar': 'لا، خليه', 'en': 'No, keep it'},
     'store_price_change_accepted': {
       'ar': 'تم. السعر الجديد هو المعتمد الآن.',
       'en': 'Done. The new price is the price now.',

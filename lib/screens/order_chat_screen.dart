@@ -74,6 +74,10 @@ class OrderChatScreen extends StatefulWidget {
   /// still change it (null otherwise).
   final VoidCallback? onChangePrice;
 
+  /// Shown above the messages (the customer's side of a store order: the
+  /// store's new price, with "موافق" and "إلغاء الطلب").
+  final Widget? pinned;
+
   const OrderChatScreen({
     super.key,
     required this.token,
@@ -82,6 +86,7 @@ class OrderChatScreen extends StatefulWidget {
     this.pickImage,
     this.service,
     this.onChangePrice,
+    this.pinned,
   });
 
   @override
@@ -343,6 +348,7 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
       ),
       body: Column(
         children: [
+          ?widget.pinned,
           Container(
             key: const Key('orderChatNote'),
             width: double.infinity,

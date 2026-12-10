@@ -16,8 +16,10 @@ class LoadOffersEvent extends OfferEvent {
 }
 class AcceptOfferEvent extends OfferEvent {
   final String token, offerId, orderId;
-  const AcceptOfferEvent({required this.token, required this.offerId, required this.orderId});
-  @override List<Object?> get props => [token, offerId, orderId];
+  /// The price on the customer's screen.
+  final double? price;
+  const AcceptOfferEvent({required this.token, required this.offerId, required this.orderId, this.price});
+  @override List<Object?> get props => [token, offerId, orderId, price];
 }
 class ResendOrderEvent extends OfferEvent {
   final String token, orderId;

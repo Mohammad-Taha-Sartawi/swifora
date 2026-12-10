@@ -54,6 +54,7 @@ const CONFLICT_MESSAGES = {
   OFFER_COOLDOWN: 'You cannot submit another offer yet.',
   INVALID_TRANSITION: 'The order cannot move to that status.',
   DELIVERY_STARTED: 'The driver has already started the delivery.',
+  OFFER_PRICE_CHANGED: 'The driver changed the offer price. Check the new price before accepting.',
 };
 
 class LifecycleConflict extends Error {
@@ -498,7 +499,7 @@ function driverTakesOrders(driver) {
     && !driver.commissionBilling?.frozenAt;
 }
 
-async function acceptOffer({ offerId, customerId, commissionConfig, vatPercent = 0 }) {
+async function acceptOffer({ offerId, customerId, commissionConfig, vatPercent = 0, seenPrice = null }) {
   try {
     const result = await inTransaction(async (session) => {
       const offer = await Offer.findOne({ _id: offerId })
@@ -529,6 +530,13 @@ async function acceptOffer({ offerId, customerId, commissionConfig, vatPercent =
 
       if (!canAcceptOfferRecord(offer.status, order.status)) {
         throw new LifecycleConflict('ORDER_NOT_AVAILABLE', order._id);
+      }
+
+      // [seenPrice]: the price on the customer's screen. The driver may
+      // have changed it meanwhile (audit 2026-12-10): then nothing is
+      // accepted and the customer sees the new price.
+      if (seenPrice != null && Number(offer.price) !== seenPrice) {
+        throw new LifecycleConflict('OFFER_PRICE_CHANGED', order._id);
       }
 
       // Held until the delivery starts (then 15 more minutes) or is confirmed.

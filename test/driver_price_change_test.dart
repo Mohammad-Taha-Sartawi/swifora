@@ -1,7 +1,11 @@
 // The driver changes the delivery price (the owner, 2026-12-08). After the
-// customer accepted the offer the new price waits for the customer's
-// "موافق" / "لا، خليه" on its own screen, which opens by itself when the
-// driver asks (notification "order_price_change").
+// customer accepted the offer the new price waits for the customer's answer
+// on its own screen, which opens by itself when the driver asks
+// (notification "order_price_change"). Since 2026-12-10: "موافق على السعر
+// الجديد", "خلّيه على السعر القديم", or the chat, where the price stays
+// pinned with those two, "اختيار سائق آخر" and "إلغاء الطلب".
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -10,6 +14,8 @@ import 'package:swifora/bloc/app/app_bloc.dart';
 import 'package:swifora/screens/order_price_change_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/notification_router.dart';
+import 'package:swifora/services/offer_service.dart';
+import 'package:swifora/services/order_chat_service.dart';
 import 'package:swifora/services/order_service.dart';
 import 'package:swifora/services/theme_service.dart';
 import 'package:swifora/widgets/price_change.dart';
@@ -48,8 +54,9 @@ class _FakeOrders extends OrderService {
     String token,
     String orderId, {
     required bool accept,
+    double? seenPrice,
   }) async {
-    calls.add('answer:$orderId:$accept');
+    calls.add('answer:$orderId:$accept:$seenPrice');
     final failure = failAnswer;
     if (failure != null) throw failure;
     final change = order['priceChange'] as Map<String, dynamic>;
@@ -61,6 +68,47 @@ class _FakeOrders extends OrderService {
     };
     return order;
   }
+}
+
+class _FakeOffers extends OfferService {
+  final List<String> calls = [];
+
+  @override
+  Future<void> revokeAcceptance(String token, String orderId) async {
+    calls.add('revoke:$orderId');
+  }
+
+  @override
+  Future<void> cancelOrder(
+    String token,
+    String orderId, {
+    String? reason,
+  }) async {
+    calls.add('cancel:$orderId:$reason');
+  }
+}
+
+class _FakeChat extends OrderChatService {
+  _FakeChat() : super('t');
+
+  @override
+  Future<Map<String, dynamic>> getChat(String orderId) async => {
+    'open': true,
+    'role': 'customer',
+    'status': 'accepted',
+    'messages': const <Map<String, dynamic>>[],
+  };
+
+  @override
+  Future<Map<String, dynamic>> send(
+    String orderId, {
+    String text = '',
+    Uint8List? imageBytes,
+    String imageName = 'picture.jpg',
+  }) async => const {};
+
+  @override
+  Future<Map<String, ({int total, int unread})>> summary() async => const {};
 }
 
 Widget _app(Widget home) => BlocProvider(
@@ -80,7 +128,7 @@ Widget _app(Widget home) => BlocProvider(
 
 /// A page with a button that opens the answer screen, as the live event
 /// does: it must close itself after the answer.
-Widget _host(_FakeOrders service) => _app(
+Widget _host(_FakeOrders service, [_FakeOffers? offers]) => _app(
   Builder(
     builder: (context) => Scaffold(
       body: Center(
@@ -92,6 +140,8 @@ Widget _host(_FakeOrders service) => _app(
                 token: 't',
                 orderId: 'o1',
                 service: service,
+                offerService: offers ?? _FakeOffers(),
+                chatService: _FakeChat(),
               ),
             ),
           ),
@@ -102,11 +152,15 @@ Widget _host(_FakeOrders service) => _app(
   ),
 );
 
-Future<void> _open(WidgetTester tester, _FakeOrders service) async {
+Future<void> _open(
+  WidgetTester tester,
+  _FakeOrders service, [
+  _FakeOffers? offers,
+]) async {
   tester.view.physicalSize = const Size(800, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(_host(service));
+  await tester.pumpWidget(_host(service, offers));
   await tester.tap(find.byKey(const Key('openPriceChange')));
   await tester.pumpAndSettle();
 }
@@ -130,18 +184,21 @@ void main() {
 
       await tester.tap(find.byKey(const Key('orderPriceChangeAccept')));
       await tester.pumpAndSettle();
-      expect(service.calls, contains('answer:o1:true'));
+      expect(service.calls, contains('answer:o1:true:30.0'));
       expect(find.byType(OrderPriceChangeScreen), findsNothing);
       expect(find.byKey(const Key('openPriceChange')), findsOneWidget);
     });
 
-    testWidgets('"لا، خليه" keeps the accepted price', (tester) async {
+    testWidgets('"خلّيه على السعر القديم" keeps the accepted price', (
+      tester,
+    ) async {
       final service = _FakeOrders(_order(change: _change(25)));
       await _open(tester, service);
 
+      expect(find.text('خلّيه على السعر القديم'), findsOneWidget);
       await tester.tap(find.byKey(const Key('orderPriceChangeRefuse')));
       await tester.pumpAndSettle();
-      expect(service.calls, contains('answer:o1:false'));
+      expect(service.calls, contains('answer:o1:false:25.0'));
       expect(service.order['price'], 20);
       expect(find.byType(OrderPriceChangeScreen), findsNothing);
     });
@@ -157,6 +214,87 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(OrderPriceChangeScreen), findsOneWidget);
       expect(service.calls.where((c) => c == 'get:o1').length, 2);
+    });
+
+    testWidgets('the chat keeps the new price pinned; "موافق" there takes it', (
+      tester,
+    ) async {
+      final service = _FakeOrders(_order(change: _change(30, note: 'زحمة')));
+      await _open(tester, service);
+
+      await tester.tap(find.byKey(const Key('orderPriceChangeDiscuss')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('orderChatPinnedPrice')), findsOneWidget);
+      expect(find.textContaining('زحمة'), findsOneWidget);
+      expect(
+        find.byKey(const Key('orderChatPinnedOtherDriver')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('orderChatPinnedCancel')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('orderChatPinnedAccept')));
+      await tester.pumpAndSettle();
+      expect(service.calls, contains('answer:o1:true:30.0'));
+      // The answer is in: the pin goes, the chat stays open.
+      expect(find.byKey(const Key('orderChatPinnedPrice')), findsNothing);
+    });
+
+    testWidgets('"خلّيه على السعر القديم" in the chat keeps the price', (
+      tester,
+    ) async {
+      final service = _FakeOrders(_order(change: _change(30)));
+      await _open(tester, service);
+      await tester.tap(find.byKey(const Key('orderPriceChangeDiscuss')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('orderChatPinnedKeep')));
+      await tester.pumpAndSettle();
+      expect(service.calls, contains('answer:o1:false:30.0'));
+      expect(service.order['price'], 20);
+      expect(find.byKey(const Key('orderChatPinnedPrice')), findsNothing);
+    });
+
+    testWidgets('"اختيار سائق آخر" asks first, then goes back to the orders', (
+      tester,
+    ) async {
+      final service = _FakeOrders(_order(change: _change(30)));
+      final offers = _FakeOffers();
+      await _open(tester, service, offers);
+      await tester.tap(find.byKey(const Key('orderPriceChangeDiscuss')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('orderChatPinnedOtherDriver')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('اختيار سائق آخر'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(offers.calls, ['revoke:o1']);
+      expect(find.byType(OrderPriceChangeScreen), findsNothing);
+      expect(find.byKey(const Key('openPriceChange')), findsOneWidget);
+    });
+
+    testWidgets('"إلغاء الطلب" in the chat asks why, then cancels', (
+      tester,
+    ) async {
+      final service = _FakeOrders(_order(change: _change(30)));
+      final offers = _FakeOffers();
+      await _open(tester, service, offers);
+      await tester.tap(find.byKey(const Key('orderPriceChangeDiscuss')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('orderChatPinnedCancel')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cancelOrderReasonDialog')), findsOneWidget);
+      // Backing out cancels nothing.
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(offers.calls, isEmpty);
+      expect(find.byKey(const Key('orderChatPinnedPrice')), findsOneWidget);
     });
 
     testWidgets('with nothing waiting it says so, without buttons', (

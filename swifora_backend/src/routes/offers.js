@@ -455,6 +455,12 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
 
 router.post('/:id/accept', auth, requireRole('customer'), async (req, res) => {
   try {
+    // The price the app showed (newer apps send it).
+    let seenPrice = null;
+    if (req.body?.price !== undefined && req.body?.price !== null) {
+      seenPrice = Number(req.body.price);
+      if (!Number.isFinite(seenPrice)) return res.status(400).json({ error: 'Invalid price' });
+    }
     const commissionConfig = await getCommissionConfig();
     const { vatPercent } = await getPlanSettings();
     const result = await lifecycle.acceptOffer({
@@ -462,6 +468,7 @@ router.post('/:id/accept', auth, requireRole('customer'), async (req, res) => {
       customerId: req.userId,
       commissionConfig,
       vatPercent,
+      seenPrice,
     });
 
     const io = req.app.get('io');

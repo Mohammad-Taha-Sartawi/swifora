@@ -1381,6 +1381,68 @@ test('the store changes its price: before the customer agreed it replaces it, af
   assert.equal((await change({ goodsPrice: 50 })).status, 409);
 });
 
+// Audit 2026-12-10: the store changed 20 to 200 while the customer's
+// screen still said 20, and "موافق" agreed to 200.
+test('the customer agrees only to the price they saw; a newer one is shown instead', async () => {
+  const { store, token: storeToken } = await openStore();
+  const { token: buyerToken } = await customer();
+  const placed = await placeOrder(buyerToken, store);
+  await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: 20 }).expect(200);
+  await api(storeToken).put(`/store/${placed.id}/price-change`, { goodsPrice: 200 }).expect(200);
+
+  // The screen said 20: nothing is agreed, the new price comes back.
+  const stale = await api(buyerToken).put(`/${placed.id}/agree`, { goodsPrice: 20 });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.code, 'PRICE_CHANGED');
+  assert.equal(stale.body.order.goodsPrice, 200);
+  assert.equal(stale.body.order.status, 'priced');
+  assert.equal((await StoreOrder.findById(placed.id).lean()).status, 'priced');
+  assert.equal((await api(buyerToken).put(`/${placed.id}/agree`, { goodsPrice: 'abc' })).status, 400);
+
+  // Agreeing to what is shown now goes through.
+  const agreed = (await api(buyerToken).put(`/${placed.id}/agree`, { goodsPrice: 200 }).expect(200)).body.order;
+  assert.equal(agreed.status, 'preparing');
+  assert.equal(agreed.goodsPrice, 200);
+
+  // The same after agreeing: "موافق" on a change replaced meanwhile.
+  await api(storeToken).put(`/store/${placed.id}/price-change`, { goodsPrice: 210 }).expect(200);
+  await api(storeToken).put(`/store/${placed.id}/price-change`, { goodsPrice: 260 }).expect(200);
+  const staleChange = await api(buyerToken).put(`/${placed.id}/price-change/accept`, { goodsPrice: 210 });
+  assert.equal(staleChange.status, 409);
+  assert.equal(staleChange.body.code, 'PRICE_CHANGED');
+  assert.equal(staleChange.body.order.priceChange.goodsPrice, 260);
+  const taken = (await api(buyerToken).put(`/${placed.id}/price-change/accept`, { goodsPrice: 260 }).expect(200)).body.order;
+  assert.equal(taken.goodsPrice, 260);
+});
+
+test('a new price after agreeing: the customer may cancel the order instead; the store is told', async () => {
+  const { store, user: storeUser, token: storeToken } = await openStore();
+  const { token: buyerToken } = await customer();
+  const placed = await placeOrder(buyerToken, store);
+  await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: 20 }).expect(200);
+  await api(buyerToken).put(`/${placed.id}/agree`).expect(200);
+
+  // No change waiting: this way of cancelling is closed.
+  assert.equal((await api(buyerToken).put(`/${placed.id}/price-change/cancel`)).status, 409);
+
+  await api(storeToken).put(`/store/${placed.id}/price-change`, { goodsPrice: 45, note: 'غلي' }).expect(200);
+  const { token: strangerToken } = await customer();
+  assert.equal((await api(strangerToken).put(`/${placed.id}/price-change/cancel`)).status, 404);
+
+  const cancelled = (await api(buyerToken).put(`/${placed.id}/price-change/cancel`).expect(200)).body.order;
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(cancelled.cancelledBy, 'customer');
+  assert.equal(cancelled.priceChange, null);
+  const saved = await StoreOrder.findById(placed.id).lean();
+  assert.equal(saved.pendingGoodsPrice, null);
+  assert.equal(saved.cancelReason, 'ألغى الزبون الطلب بعد تعديل السعر');
+
+  await waitForType(storeUser, 'store_order_cancelled');
+  const notice = await Notification.findOne({ userId: storeUser._id, type: 'store_order_cancelled' }).lean();
+  assert.match(notice.title, /بعد تعديل السعر/);
+  assert.equal((await api(storeToken).put(`/store/${placed.id}/ready`)).status, 409);
+});
+
 test('a customer with a store order being prepared is not deleted; one not agreed is cancelled and the store told', async () => {
   const { deleteAccount } = require('../src/services/accountDeletion');
   const DeletedAccount = require('../src/models/DeletedAccount');

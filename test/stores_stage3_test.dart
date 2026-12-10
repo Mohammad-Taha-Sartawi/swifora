@@ -11,6 +11,7 @@ import 'package:swifora/bloc/app/app_bloc.dart';
 import 'package:swifora/bloc/notification/notification_bloc.dart';
 import 'package:swifora/bloc/auth/auth_bloc.dart';
 import 'package:swifora/models/user_model.dart';
+import 'package:swifora/screens/shop_sections_screen.dart';
 import 'package:swifora/screens/store_home_screen.dart';
 import 'package:swifora/screens/store_order_form_screen.dart';
 import 'package:swifora/screens/store_order_screen.dart';
@@ -18,6 +19,7 @@ import 'package:swifora/screens/store_orders_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/auth_service.dart';
 import 'package:swifora/services/new_order_sound.dart';
+import 'package:swifora/services/notification_router.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/socket_service.dart';
 import 'package:swifora/services/store_order_service.dart';
@@ -59,6 +61,7 @@ class _FakeOrders extends StoreOrderService {
 
   final Map<String, StoreOrderItem> _orders;
   final List<String> calls = [];
+  double? agreedSeenPrice;
   Map<String, String>? placed;
 
   /// The answer the next change gets instead of succeeding.
@@ -119,8 +122,13 @@ class _FakeOrders extends StoreOrderService {
       _orders.values.toList();
 
   @override
-  Future<StoreOrderItem> agree(String token, String id) async {
+  Future<StoreOrderItem> agree(
+    String token,
+    String id, {
+    double? seenPrice,
+  }) async {
     calls.add('agree $id');
+    agreedSeenPrice = seenPrice;
     _maybeFail();
     return _set(id, StoreOrderStatus.preparing);
   }
@@ -387,10 +395,87 @@ void main() {
       await tester.pumpAndSettle();
       await _confirm(tester);
       expect(service.calls, ['agree a']);
+      // For the price on the screen (the store may have changed it).
+      expect(service.agreedSeenPrice, 25.5);
       expect(find.byKey(const Key('storeOrderAgree')), findsNothing);
       expect(find.byKey(const Key('storeOrderAgreeWarning')), findsNothing);
       // Being prepared: too late to cancel.
       expect(find.byKey(const Key('storeOrderCancel')), findsNothing);
+    });
+
+    testWidgets(
+      'ended by the store: the reason, and "اطلب من متجر ثاني" opens the shop',
+      (tester) async {
+        final service = _FakeOrders([
+          StoreOrderItem(
+            id: 'a',
+            status: StoreOrderStatus.cancelled,
+            description: 'شاورما عدد 2',
+            location: 'البيرة',
+            storeName: 'مطعم الزيتون',
+            cancelledBy: 'store',
+            cancelReason: 'نفدت الكمية',
+            storeGovernorate: 'Ramallah',
+            phone: '0599123456',
+          ),
+          StoreOrderItem(
+            id: 'b',
+            status: StoreOrderStatus.cancelled,
+            description: 'خبز',
+            location: 'البيرة',
+            storeName: 'مطعم الزيتون',
+            cancelledBy: 'customer',
+          ),
+        ]);
+        await tester.pumpWidget(
+          _app(StoreOrderScreen(token: 't', orderId: 'b', service: service)),
+        );
+        await tester.pumpAndSettle();
+        // The customer cancelled it themself: no button.
+        expect(find.byKey(const Key('storeOrderOtherStore')), findsNothing);
+
+        await tester.pumpWidget(
+          _app(StoreOrderScreen(
+              key: UniqueKey(),
+              token: 't', orderId: 'a', service: service)),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('نفدت الكمية'), findsOneWidget);
+        await tester.ensureVisible(
+          find.byKey(const Key('storeOrderOtherStore')),
+        );
+        await tester.tap(find.byKey(const Key('storeOrderOtherStore')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        final shop = tester.widget<ShopSectionsScreen>(
+          find.byType(ShopSectionsScreen),
+        );
+        expect(shop.governorate, 'Ramallah');
+        expect(shop.customerPhone, '0599123456');
+      },
+    );
+
+    test('a customer notice of an ended order opens that order', () {
+      expect(
+        NotificationRouter.pageFor(
+          type: 'store_order_cancelled_customer',
+          orderId: 'so1',
+          token: 't',
+        ),
+        isA<StoreOrderScreen>(),
+      );
+      expect(
+        NotificationRouter.pageFor(
+          type: 'store_order_cancelled',
+          orderId: 'so1',
+          token: 't',
+        ),
+        isA<StoreOrdersScreen>(),
+      );
+      expect(
+        NotificationRouter.customerLiveTypes,
+        contains('store_order_cancelled_customer'),
+      );
     });
 
     testWidgets('cancels before agreeing', (tester) async {

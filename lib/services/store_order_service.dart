@@ -117,6 +117,11 @@ class StoreOrderItem {
   final String storePublicId;
   final bool storeVerified;
 
+  /// The store's governorate, and the number the customer gave (the
+  /// customer's side): where "اطلب من متجر ثاني" starts.
+  final String storeGovernorate;
+  final String phone;
+
   /// The customer's first name and place, for the store.
   final String customerName;
   final String customerArea;
@@ -180,6 +185,8 @@ class StoreOrderItem {
     this.storeName = '',
     this.storePublicId = '',
     this.storeVerified = false,
+    this.storeGovernorate = '',
+    this.phone = '',
     this.customerName = '',
     this.customerArea = '',
     this.customerGovernorate = '',
@@ -241,6 +248,8 @@ class StoreOrderItem {
       storeName: field(store, 'name'),
       storePublicId: field(store, 'publicId'),
       storeVerified: store is Map && store['verified'] == true,
+      storeGovernorate: field(store, 'governorate'),
+      phone: json['phone']?.toString() ?? '',
       customerName: field(customer, 'name'),
       customerArea: field(customer, 'area'),
       customerGovernorate: field(customer, 'governorate'),
@@ -400,13 +409,17 @@ class StoreOrderService {
   });
 
   /// The customer agrees to the store's price: the store starts preparing.
-  Future<StoreOrderItem> agree(String token, String id) => _call(() async {
-    final res = await _dio.put(
-      '/store-orders/${Uri.encodeComponent(id)}/agree',
-      options: _bearer(token),
-    );
-    return _one(res);
-  });
+  /// [seenPrice] is the price on their screen: if the store changed it
+  /// meanwhile, nothing is agreed and the error's code is PRICE_CHANGED.
+  Future<StoreOrderItem> agree(String token, String id, {double? seenPrice}) =>
+      _call(() async {
+        final res = await _dio.put(
+          '/store-orders/${Uri.encodeComponent(id)}/agree',
+          data: {'goodsPrice': ?seenPrice},
+          options: _bearer(token),
+        );
+        return _one(res);
+      });
 
   /// The customer cancels before agreeing to the price.
   Future<StoreOrderItem> cancel(String token, String id) => _call(() async {
@@ -418,19 +431,32 @@ class StoreOrderService {
   });
 
   /// The customer answers the store's new price: [accept] takes it, else
-  /// the agreed price stays.
+  /// the agreed price stays. [seenPrice]: the new price on their screen.
   Future<StoreOrderItem> answerPriceChange(
     String token,
     String id, {
     required bool accept,
+    double? seenPrice,
   }) => _call(() async {
     final res = await _dio.put(
       '/store-orders/${Uri.encodeComponent(id)}/price-change/'
       '${accept ? 'accept' : 'refuse'}',
+      data: {if (accept && seenPrice != null) 'goodsPrice': seenPrice},
       options: _bearer(token),
     );
     return _one(res);
   });
+
+  /// The customer cancels rather than pay the store's new price (only while
+  /// that change waits for them): the store stops, its commission goes.
+  Future<StoreOrderItem> cancelOverPriceChange(String token, String id) =>
+      _call(() async {
+        final res = await _dio.put(
+          '/store-orders/${Uri.encodeComponent(id)}/price-change/cancel',
+          options: _bearer(token),
+        );
+        return _one(res);
+      });
 
   /// The customer rates the store (1-5 stars, an optional comment) once the
   /// order is ready; the order as it is now.

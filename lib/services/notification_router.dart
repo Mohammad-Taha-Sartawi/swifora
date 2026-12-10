@@ -80,6 +80,9 @@ abstract final class NotificationRouter {
     'store_order_price_change',
     'store_order_refused',
     'store_order_expired',
+    // The store or the team ended it (audit 2026-12-10: it used to share
+    // the store's type and open the store's orders).
+    'store_order_cancelled_customer',
   };
 
   /// What opens its screen by itself when it arrives while the app is open

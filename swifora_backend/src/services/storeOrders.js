@@ -246,14 +246,27 @@ async function refuseStoreOrder({ io, storeUserId, storeOrderId, reason = '' }) 
  * platform's commission on it is booked now, as a driver's is when the
  * customer accepts the driver's offer (the owner, 2026-12-08).
  */
-async function agreeToStoreOrder({ io, customerId, storeOrderId }) {
+async function agreeToStoreOrder({ io, customerId, storeOrderId, seenPrice = null }) {
   await expireStoreOrders({ io, match: { _id: storeOrderId } });
+  // [seenPrice]: the price on the customer's screen. The store may have
+  // changed it meanwhile (audit 2026-12-10: the customer agreed to 200
+  // while their screen still said 20): then nothing is agreed, and the
+  // customer is shown the new price.
   const updated = await StoreOrder.findOneAndUpdate(
-    { _id: storeOrderId, customerId, status: 'priced' },
+    {
+      _id: storeOrderId,
+      customerId,
+      status: 'priced',
+      ...(seenPrice == null ? {} : { goodsPrice: seenPrice }),
+    },
     { $set: { status: 'preparing', agreedAt: new Date() } },
     { returnDocument: 'after' },
   ).lean();
-  if (!updated) return null;
+  if (!updated) {
+    if (seenPrice == null) return null;
+    const current = await StoreOrder.findOne({ _id: storeOrderId, customerId, status: 'priced' }).lean();
+    return current ? { priceChanged: true, order: current } : null;
+  }
   await bookStoreCommission(updated);
   emitChanged(io, updated);
   notify(io, {
@@ -359,7 +372,9 @@ async function storeCancelStoreOrder({ io, storeUserId, storeOrderId, reason }) 
   notify(io, {
     userId: updated.customerId,
     storeOrder: updated,
-    type: 'store_order_cancelled',
+    // The customer's own type: it opens their order, not the store's
+    // orders (audit 2026-12-10).
+    type: 'store_order_cancelled_customer',
     title: `${store?.name || 'المتجر'} اعتذر عن إكمال طلبك`,
     body: `السبب: ${reason}. يمكنك الطلب من متجر آخر.`.slice(0, 300),
   });
@@ -382,7 +397,7 @@ async function adminCancelStoreOrder({ io, storeOrderId, reason }) {
   notify(io, {
     userId: updated.customerId,
     storeOrder: updated,
-    type: 'store_order_cancelled',
+    type: 'store_order_cancelled_customer',
     title: 'ألغت إدارة سويفورا طلبك من المتجر',
     body,
   });
@@ -496,8 +511,8 @@ async function changeStoreOrderPrice({ io, storeUserId, storeOrderId, goodsPrice
     userId: updated.customerId,
     storeOrder: updated,
     type: 'store_order_price_change',
-    title: `${storeName} يطلب تعديل السعر`,
-    body: `${change}. وافق أو ارفض خلال ${CUSTOMER_ANSWER_MINUTES} دقيقة، وإلا بقي السعر كما هو.`,
+    title: `${storeName} غيّر السعر مرة أخرى`,
+    body: `${change}. وافق على السعر الجديد أو ناقشه مع المتجر خلال ${CUSTOMER_ANSWER_MINUTES} دقيقة، وإلا بقي السعر المتفق عليه.`,
   });
   return updated;
 }
@@ -507,11 +522,15 @@ async function changeStoreOrderPrice({ io, storeUserId, storeOrderId, goodsPrice
  * price (and the commission follows it), otherwise the agreed price stays
  * and the store goes on preparing. Null when there is no change waiting.
  */
-async function answerStoreOrderPriceChange({ io, customerId, storeOrderId, accept }) {
+async function answerStoreOrderPriceChange({ io, customerId, storeOrderId, accept, seenPrice = null }) {
   const now = new Date();
   const current = await StoreOrder.findOne({ _id: storeOrderId, customerId, status: 'preparing' }).lean();
   const change = current ? pendingPriceChange(current, now) : null;
   if (!change) return null;
+  // The store wrote another price after the one on the customer's screen.
+  if (accept && seenPrice != null && seenPrice !== change.goodsPrice) {
+    return { priceChanged: true, order: current };
+  }
   const set = accept
     ? { goodsPrice: change.goodsPrice, previousGoodsPrice: current.goodsPrice, priceNote: change.note }
     : {};
@@ -535,6 +554,33 @@ async function answerStoreOrderPriceChange({ io, customerId, storeOrderId, accep
     type: 'store_order_price_refused',
     title: 'رفض الزبون تعديل السعر',
     body: `يبقى السعر ${priceText(updated.goodsPrice)} ₪. أكمل تحضير الطلب كما اتُّفق عليه.`,
+  });
+  return updated;
+}
+
+/**
+ * The customer would rather cancel than pay the store's new price (the
+ * owner, 2026-12-10: "accept" or "discuss in the chat"; from the chat,
+ * "accept" or "cancel the order"). Only while that change waits for their
+ * answer. The commission booked at the first agreement is taken off (given
+ * back if the store already paid it). Null when there is no change waiting.
+ */
+async function cancelStoreOrderOverPriceChange({ io, customerId, storeOrderId }) {
+  const now = new Date();
+  const current = await StoreOrder.findOne({ _id: storeOrderId, customerId, status: 'preparing' }).lean();
+  if (!current || !pendingPriceChange(current, now)) return null;
+  const updated = await endStoreOrder(
+    { _id: current._id, customerId, status: 'preparing', pendingPriceAt: current.pendingPriceAt },
+    { by: 'customer', reason: 'ألغى الزبون الطلب بعد تعديل السعر' },
+  );
+  if (!updated) return null;
+  emitChanged(io, updated);
+  notify(io, {
+    userId: updated.storeUserId,
+    storeOrder: updated,
+    type: 'store_order_cancelled',
+    title: 'ألغى الزبون الطلب بعد تعديل السعر',
+    body: `لم يوافق على ${priceText(current.pendingGoodsPrice)} ₪: ${updated.description}`.slice(0, 300),
   });
   return updated;
 }
@@ -626,6 +672,7 @@ module.exports = {
   agreeToStoreOrder,
   answerStoreOrderPriceChange,
   cancelStoreOrder,
+  cancelStoreOrderOverPriceChange,
   cancelStoreOrdersOfDeletedCustomer,
   storeCancelStoreOrder,
   changeStoreOrderPrice,

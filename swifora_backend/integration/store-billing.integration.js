@@ -426,6 +426,22 @@ test('a price the customer accepts after agreeing moves the commission; a refuse
   assert.equal(lines[0].goodsPrice, 50);
 });
 
+test('a customer who cancels over a new price takes the commission off the store', async () => {
+  const { store, token } = await openStore();
+  const owner = await ownerBrowser();
+  await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'commission', commissionType: 'percent', commissionValue: 10 }).expect(200);
+
+  const { storeOrderId: id, buyerToken } = await pricedOrder(store, token, 30);
+  await as(buyerToken).put(`/api/store-orders/${id}/agree`).expect(200);
+  assert.equal(await owedOf(token), 3);
+
+  await as(token).put(`/api/store-orders/store/${id}/price-change`, { goodsPrice: 50 }).expect(200);
+  await as(buyerToken).put(`/api/store-orders/${id}/price-change/cancel`).expect(200);
+  assert.equal(await owedOf(token), 0);
+  const line = await StoreBillingEntry.findOne({ storeOrderId: id, kind: 'commission' }).lean();
+  assert.ok(line.voidedAt);
+});
+
 // ------------------------------------------------------------------
 // The commission plans (the owner, 2026-12-09): per order with VAT, or a
 // monthly subscription; picked at sign-up, changed only with nothing owed.
@@ -550,7 +566,7 @@ test('the store cancels an order it is preparing, with a reason; its commission 
   assert.equal(await owedOf(token), 0);
   const seen = (await as(buyerToken).get(`/api/store-orders/${id}`).expect(200)).body.order;
   assert.equal(seen.cancelledBy, 'store');
-  assert.ok(await Notification.exists({ type: 'store_order_cancelled', title: /اعتذر عن إكمال طلبك/ }));
+  assert.ok(await Notification.exists({ type: 'store_order_cancelled_customer', title: /اعتذر عن إكمال طلبك/ }));
   assert.equal(String((await StoreOrder.findById(id).lean()).storeUserId), String(user._id));
 
   // Twice is refused; a ready order cannot be cancelled this way.
