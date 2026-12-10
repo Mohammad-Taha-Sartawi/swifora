@@ -35,6 +35,15 @@ class AppLocalization {
       'ar': 'تعذّر تسجيل الدخول عبر Google. حاول مرة أخرى.',
       'en': "Couldn't sign in with Google. Please try again.",
     },
+    // Sign in with Apple (iPhone), in Apple's own wording.
+    'continue_with_apple': {
+      'ar': 'المتابعة باستخدام Apple',
+      'en': 'Continue with Apple',
+    },
+    'apple_sign_in_failed': {
+      'ar': 'تعذّر تسجيل الدخول عبر Apple. حاول مرة أخرى.',
+      'en': "Couldn't sign in with Apple. Please try again.",
+    },
     'google_complete_title': {'ar': 'إكمال التسجيل', 'en': 'Complete sign-up'},
     'google_complete_hint_customer': {
       'ar': 'خطوة أخيرة: أضف رقم هاتفك ومنطقتك ليصلك السائقون.',

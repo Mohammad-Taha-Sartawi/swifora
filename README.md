@@ -118,6 +118,7 @@ npm run dev
 | `SMTP_*` | إرسال البريد (استعادة كلمة السر) |
 | `FIREBASE_SERVICE_ACCOUNT_PATH` | الإشعارات الفورية |
 | `GOOGLE_OAUTH_CLIENT_IDS` | تسجيل الدخول بحساب Google |
+| `APPLE_CLIENT_IDS` | تسجيل الدخول بحساب Apple (iPhone) |
 
 ### تشغيل التطبيق
 
@@ -275,6 +276,7 @@ Main settings in `.env`:
 | `SMTP_*` | Sending email (password recovery) |
 | `FIREBASE_SERVICE_ACCOUNT_PATH` | Push notifications |
 | `GOOGLE_OAUTH_CLIENT_IDS` | Google sign-in |
+| `APPLE_CLIENT_IDS` | Apple sign-in (iPhone) |
 
 ### Run the app
 

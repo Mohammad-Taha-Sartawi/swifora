@@ -12,6 +12,7 @@ import '../bloc/provider/provider_bloc.dart';
 import '../services/responsive.dart';
 import '../services/guest_support_service.dart';
 import '../services/auth_service.dart';
+import '../services/apple_sign_in_service.dart';
 import '../services/google_auth_api.dart';
 import '../services/google_sign_in_service.dart';
 import '../services/legal_defaults.dart';
@@ -24,6 +25,7 @@ import '../services/validators.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
+import '../widgets/ui/apple_sign_in_button.dart';
 import '../widgets/ui/google_sign_in_button.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
 import '../widgets/brand/swifora_brand.dart';
@@ -64,6 +66,9 @@ class _LoginScreenState extends State<LoginScreen> {
   // Created on first use (the server address is ready by then).
   late final GoogleAuthApi _googleAuthApi = GoogleAuthApi();
   bool _googleLoading = false;
+  final AppleSignInService _appleSignIn = AppleSignInService();
+  late final GoogleAuthApi _appleAuthApi = GoogleAuthApi(provider: 'apple');
+  bool _appleLoading = false;
   // The stores (تسوّق): a store signs in here with the role 'store' and
   // signs up on its own screen. Nothing about stores shows while the
   // feature is off in the dashboard.
@@ -805,17 +810,32 @@ class _LoginScreenState extends State<LoginScreen> {
                   );
                 },
               ),
-              // Sign in / sign up with Google (shown once it is configured).
-              // Stores sign in with their email and password only.
-              if (GoogleSignInService.isAvailable &&
+              // Sign in / sign up with Apple (iPhone) and Google, each
+              // shown once it is configured. Stores sign in with their email
+              // and password only.
+              if ((AppleSignInService.isAvailable ||
+                      GoogleSignInService.isAvailable) &&
                   _selectedRole != 'store') ...[
                 const SizedBox(height: AppSpacing.md),
                 _buildOrDivider(context),
-                const SizedBox(height: AppSpacing.md),
-                GoogleSignInButton(
-                  onPressed: _continueWithGoogle,
-                  loading: _googleLoading,
-                ),
+                if (AppleSignInService.isAvailable) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  AppleSignInButton(
+                    onPressed: _continueWithApple,
+                    loading: _appleLoading,
+                  ),
+                ],
+                if (GoogleSignInService.isAvailable) ...[
+                  SizedBox(
+                    height: AppleSignInService.isAvailable
+                        ? AppSpacing.sm
+                        : AppSpacing.md,
+                  ),
+                  GoogleSignInButton(
+                    onPressed: _continueWithGoogle,
+                    loading: _googleLoading,
+                  ),
+                ],
               ],
               const SizedBox(height: AppSpacing.sm),
               TextButton(
@@ -963,38 +983,14 @@ class _LoginScreenState extends State<LoginScreen> {
   /// policy and is in (phone and place come with the first order); a new
   /// driver completes phone, governorate, city and services for review.
   Future<void> _continueWithGoogle() async {
-    if (_googleLoading) return;
+    if (_googleLoading || _appleLoading) return;
     setState(() => _googleLoading = true);
     try {
       final idToken = await _googleSignIn.signInForIdToken();
       if (idToken == null || !mounted) return;
       final role = _selectedRole;
       final result = await _googleAuthApi.signIn(idToken: idToken, role: role);
-      if (!mounted) return;
-      var session = result.session;
-      if (result.needsProfile && role == 'customer') {
-        if (!await confirmSignUpAgreements(context) || !mounted) return;
-        session = await _googleAuthApi.complete(
-          registrationToken: result.registrationToken!,
-          fullName: result.fullName,
-        );
-        if (!mounted) return;
-      } else if (result.needsProfile) {
-        session = await Navigator.of(context).push<Map<String, dynamic>>(
-          MaterialPageRoute(
-            builder: (_) => GoogleCompleteProfileScreen(
-              role: role,
-              registrationToken: result.registrationToken!,
-              fullName: result.fullName,
-              email: result.email,
-              api: _googleAuthApi,
-            ),
-          ),
-        );
-        if (session == null || !mounted) return;
-      }
-      // The same path as the email sign-in: home, or "under review".
-      context.read<AuthBloc>().add(AuthResponseReceivedEvent(session!));
+      await _finishSocialSignIn(result, _googleAuthApi, role);
     } on AuthRequestException catch (error) {
       if (mounted) AppFeedback.error(context, error.message);
     } catch (_) {
@@ -1007,6 +1003,69 @@ class _LoginScreenState extends State<LoginScreen> {
     } finally {
       if (mounted) setState(() => _googleLoading = false);
     }
+  }
+
+  /// Apple (iPhone), the same way as Google.
+  Future<void> _continueWithApple() async {
+    if (_googleLoading || _appleLoading) return;
+    setState(() => _appleLoading = true);
+    try {
+      final credential = await _appleSignIn.signIn();
+      if (credential == null || !mounted) return;
+      final role = _selectedRole;
+      final result = await _appleAuthApi.signInWithApple(
+        identityToken: credential.identityToken,
+        rawNonce: credential.rawNonce,
+        fullName: credential.fullName,
+        role: role,
+      );
+      await _finishSocialSignIn(result, _appleAuthApi, role);
+    } on AuthRequestException catch (error) {
+      if (mounted) AppFeedback.error(context, error.message);
+    } catch (_) {
+      if (mounted) {
+        AppFeedback.error(
+          context,
+          AppLocalization.get(context, 'apple_sign_in_failed'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _appleLoading = false);
+    }
+  }
+
+  /// After Google or Apple answered: signed in, or the new person's
+  /// agreements (customer) or details (driver) first.
+  Future<void> _finishSocialSignIn(
+    GoogleAuthResult result,
+    GoogleAuthApi api,
+    String role,
+  ) async {
+    if (!mounted) return;
+    var session = result.session;
+    if (result.needsProfile && role == 'customer') {
+      if (!await confirmSignUpAgreements(context) || !mounted) return;
+      session = await api.complete(
+        registrationToken: result.registrationToken!,
+        fullName: result.fullName,
+      );
+      if (!mounted) return;
+    } else if (result.needsProfile) {
+      session = await Navigator.of(context).push<Map<String, dynamic>>(
+        MaterialPageRoute(
+          builder: (_) => GoogleCompleteProfileScreen(
+            role: role,
+            registrationToken: result.registrationToken!,
+            fullName: result.fullName,
+            email: result.email,
+            api: api,
+          ),
+        ),
+      );
+      if (session == null || !mounted) return;
+    }
+    // The same path as the email sign-in: home, or "under review".
+    context.read<AuthBloc>().add(AuthResponseReceivedEvent(session!));
   }
 
   String get selectedRole => _selectedRole;

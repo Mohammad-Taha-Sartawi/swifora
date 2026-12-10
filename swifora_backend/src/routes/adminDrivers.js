@@ -1714,6 +1714,7 @@ router.post('/pending/:id/approve', async (req, res) => {
                 password:
                   pending.password,
                 ...(pending.googleId ? { googleId: pending.googleId } : {}),
+                ...(pending.appleId ? { appleId: pending.appleId } : {}),
                 role:
                   'provider',
                 area:

@@ -1,0 +1,7 @@
+// Sign in with Google on iPhone: the iOS OAuth client's "reversed client ID"
+// (com.googleusercontent.apps.<number>-<id>), from Google Cloud Console. It
+// is not a secret. Info.plist registers it as a URL scheme so Google can
+// return to the app. Until it is set (with GOOGLE_IOS_CLIENT_ID in the
+// build's defines) the app shows no Google button on iPhone.
+// Steps: docs/google-sign-in-setup.md, section 4.
+GOOGLE_REVERSED_CLIENT_ID = swifora-google-not-configured

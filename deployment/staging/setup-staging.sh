@@ -104,7 +104,7 @@ if [ ! -f "$ENV_FILE" ]; then
       # Same host as the live dashboard: its cookies get their own names.
       echo "ADMIN_COOKIE_NAMESPACE=staging"
       for key in SMTP_HOST SMTP_PORT SMTP_SECURE SMTP_USER SMTP_PASS SMTP_FROM \
-                 GOOGLE_OAUTH_CLIENT_IDS IMGBB_API_KEY ADMIN_OWNER_EMAIL \
+                 GOOGLE_OAUTH_CLIENT_IDS APPLE_CLIENT_IDS IMGBB_API_KEY ADMIN_OWNER_EMAIL \
                  REPORT_TIME_ZONE EMAIL_DOMAIN_CHECK; do
         value=$(live_value "$key")
         if [ -n "$value" ]; then echo "$key=$value"; fi
