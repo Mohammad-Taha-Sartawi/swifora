@@ -48,4 +48,9 @@ test('in-page dialogs are accessible and safe by default', () => {
   assert.match(css, /\.admin-dialog-overlay \{/);
   // Password prompts are masked.
   assert.match(browser, /adminPrompt\('أدخل كلمة المرور الجديدة للسائق:', \{ password: true \}\)/);
+  // Cancelling an order: the team chooses whether the reason is shown
+  // to the customer and the driver (the owner, 2026-12-10).
+  assert.match(browser, /checkbox: 'أظهر السبب للزبون والسائق/);
+  assert.match(browser, /showReason: answer\.checked === true/);
+  assert.match(css, /\.admin-dialog-check \{/);
 });

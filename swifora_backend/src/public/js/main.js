@@ -6,7 +6,9 @@
 // set to "block dialogs"). A blocked confirm() returns false, so a
 // destructive action such as "delete driver" was silently cancelled and
 // never reached the server. These dialogs are part of the page instead.
-function adminDialog({ message, kind, danger = false, password = false }) {
+// [checkbox]: a prompt with a tick box under its field; it then answers
+// { text, checked }.
+function adminDialog({ message, kind, danger = false, password = false, checkbox = '' }) {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'admin-dialog-overlay';
@@ -33,6 +35,16 @@ function adminDialog({ message, kind, danger = false, password = false }) {
       box.append(input);
     }
 
+    let check = null;
+    if (kind === 'prompt' && checkbox) {
+      const label = document.createElement('label');
+      label.className = 'admin-dialog-check';
+      check = document.createElement('input');
+      check.type = 'checkbox';
+      label.append(check, document.createTextNode(String(checkbox)));
+      box.append(label);
+    }
+
     const actions = document.createElement('div');
     actions.className = 'admin-dialog-actions';
     const ok = document.createElement('button');
@@ -56,7 +68,7 @@ function adminDialog({ message, kind, danger = false, password = false }) {
 
     const previousFocus = document.activeElement;
     const okValue = () => {
-      if (kind === 'prompt') return input.value;
+      if (kind === 'prompt') return check ? { text: input.value, checked: check.checked } : input.value;
       if (kind === 'confirm') return true;
       return undefined;
     };
@@ -99,8 +111,8 @@ function adminAlert(message) {
   return adminDialog({ message, kind: 'alert' });
 }
 
-function adminPrompt(message, { password = false } = {}) {
-  return adminDialog({ message, kind: 'prompt', password });
+function adminPrompt(message, { password = false, checkbox = '' } = {}) {
+  return adminDialog({ message, kind: 'prompt', password, checkbox });
 }
 
 const adminCsrfToken =
@@ -6595,15 +6607,18 @@ async function openOrderDetails(orderId) {
 }
 
 async function adminCancelOrder(orderId) {
-  // Typing the reason is the confirmation; it is kept for the team only.
-  const typed = await adminPrompt('لإلغاء الطلب نهائياً اكتب سبب الإلغاء (يظهر للإدارة فقط، ولا يصل للزبون أو السائق):');
-  if (typed === null || typed === undefined) return;
-  const reason = String(typed).replace(/\s+/g, ' ').trim();
+  // Typing the reason is the confirmation. It stays with the team unless
+  // the box is ticked (the owner, 2026-12-10).
+  const answer = await adminPrompt('لإلغاء الطلب نهائياً اكتب سبب الإلغاء:', {
+    checkbox: 'أظهر السبب للزبون والسائق في إشعار الإلغاء (وإلا يبقى للإدارة فقط)',
+  });
+  if (answer === null || answer === undefined) return;
+  const reason = String(answer.text).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
     adminAlert('لم يُلغَ الطلب: اكتب سبب الإلغاء (3 أحرف على الأقل).');
     return;
   }
-  await runOrderAction(orderId, 'cancel', { reason });
+  await runOrderAction(orderId, 'cancel', { reason, showReason: answer.checked === true });
 }
 
 async function adminCompleteOrder(orderId) {

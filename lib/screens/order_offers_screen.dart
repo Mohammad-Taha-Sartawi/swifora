@@ -41,6 +41,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
   StreamSubscription? _newOfferSub;
   StreamSubscription? _offerCancelledSub;
   StreamSubscription? _offerWithdrawnSub;
+  StreamSubscription? _statusSub;
   bool _cancelRequested = false;
   bool _resendRequested = false;
   // Set while an accept request is on its way; blocks a second tap.
@@ -108,6 +109,21 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
       _loadOrderWindowState();
       _showDriverTakenDialog();
     });
+    // The team cancelled the order (audit 2026-12-10): the screen says so
+    // and closes, instead of waiting on offers that are closed.
+    _statusSub = SocketService.instance.onOrderStatusChanged.listen((data) {
+      if (!mounted || data['orderId']?.toString() != widget.orderId) return;
+      if (data['status']?.toString() == 'cancelled') {
+        if (_cancelRequested) return;
+        AppFeedback.info(
+          context,
+          AppLocalization.get(context, 'order_cancelled'),
+        );
+        Navigator.maybePop(context);
+        return;
+      }
+      _loadOrderWindowState();
+    });
     _offerTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) {
         return;
@@ -147,6 +163,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
     _newOfferSub?.cancel();
     _offerCancelledSub?.cancel();
     _offerWithdrawnSub?.cancel();
+    _statusSub?.cancel();
     super.dispose();
   }
 

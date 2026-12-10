@@ -137,6 +137,11 @@ class SocketService {
   void debugReceiveRating(Map<String, dynamic> event) =>
       _ratingReceivedController.add(event);
 
+  /// Delivers an order status change as if the server had sent it (tests only).
+  @visibleForTesting
+  void debugReceiveOrderStatus(Map<String, dynamic> event) =>
+      _orderStatusController.add(event);
+
   /// A message in an order's chat: `{orderId, message}`.
   Stream<Map<String, dynamic>> get onOrderChatMessage =>
       _orderChatController.stream;

@@ -896,6 +896,8 @@ tr.feedback-implemented .feedback-message { text-decoration: line-through; opaci
 .admin-dialog { width: min(440px, 100%); background: var(--surface-raised); border: 1px solid var(--border); border-radius: 16px; padding: 22px; box-shadow: 0 20px 50px color-mix(in srgb, var(--shadow-color) 45%, transparent); color: var(--text); }
 .admin-dialog.danger { border-color: var(--danger); }
 .admin-dialog-message { margin: 0 0 16px; line-height: 1.8; white-space: pre-line; font-size: 15px; }
+.admin-dialog-check { display: flex; gap: 8px; align-items: flex-start; margin: -4px 0 16px; cursor: pointer; line-height: 1.5; }
+.admin-dialog-check input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
 .admin-dialog-input { width: 100%; box-sizing: border-box; margin-bottom: 16px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; }
 .admin-dialog-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .admin-dialog-actions button { flex: 1 1 120px; min-height: 44px; border-radius: 10px; border: none; font: inherit; font-weight: 700; cursor: pointer; }

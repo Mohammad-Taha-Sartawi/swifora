@@ -481,3 +481,76 @@ test('the driver profile form freezes and activates too: no stale reason, old no
   assert.equal(user.freezeReason, '');
   assert.ok(user.frozenByStaffAt);
 });
+
+// Audit 2026-12-10: a cancel from the dashboard updates the open screens at
+// once, tells the drivers whose offers it closed, frees the driver only if
+// nothing else holds them, and shows the reason only when the team asks.
+const Offer = require('../src/models/Offer');
+
+test('a cancelled order tells the drivers whose offers it closed, and open screens hear it', async () => {
+  const second = await User.create({
+    fullName: 'Driver Two', email: 'driver2@gmail.com', password: 'x', role: 'provider',
+    status: 'active', isAvailable: true, area: 'Al-Bireh', publicId: '33333',
+    phoneNumbers: [{ number: '0599123457', primary: true }],
+  });
+  await PushToken.create({ userId: second._id, token: 'second-phone', platform: 'android' });
+  const order = await Order.create({
+    customerId: customer._id, type: 'goods', description: 'خبز', phone: '0527123456',
+    area: 'Al-Bireh', status: 'offered',
+  });
+  await Offer.create([
+    { orderId: order._id, providerId: driver._id, price: 15, estimatedTime: 10, status: 'pending' },
+    { orderId: order._id, providerId: second._id, price: 18, estimatedTime: 10, status: 'pending' },
+  ]);
+  await request(app).post(`/admin/orders/${order._id}/cancel`).send({ reason: 'طلب الزبون بالهاتف' }).expect(200);
+
+  for (const token of ['driver-phone', 'second-phone']) {
+    const [told] = await pushesTo(token);
+    assert.equal(told.notification.title, 'أُغلق عرضك');
+    assert.match(told.notification.body, /فأُغلق عرض سعرك عليه/);
+  }
+  assert.equal(await Offer.countDocuments({ orderId: order._id, status: 'pending' }), 0);
+  const live = emitted.find((e) => e.event === 'order_status_changed' && e.room === `user:${customer._id}`);
+  assert.equal(live?.payload.status, 'cancelled');
+  assert.ok(emitted.some((e) => e.event === 'earnings_changed' && e.room === `user:${second._id}`));
+});
+
+test('the reason reaches the customer and the driver only when the team ticks it', async () => {
+  const order = await Order.create({
+    customerId: customer._id, providerId: driver._id, type: 'goods', description: 'خبز',
+    phone: '0527123456', area: 'Al-Bireh', status: 'accepted', acceptedAt: new Date(),
+  });
+  await request(app).post(`/admin/orders/${order._id}/cancel`)
+    .send({ reason: 'المتجر مغلق اليوم', showReason: true }).expect(200);
+  const [toCustomer] = await pushesTo('customer-phone');
+  const [toDriver] = await pushesTo('driver-phone');
+  assert.equal(toCustomer.notification.body, 'ألغت إدارة سويفورا طلبك «خبز». السبب: المتجر مغلق اليوم. للاستفسار تواصل مع الدعم.');
+  assert.equal(toDriver.notification.body, 'ألغت إدارة سويفورا الطلب «خبز». السبب: المتجر مغلق اليوم. لا حاجة لتوصيله.');
+  const toDriverLive = emitted.find((e) => e.event === 'order_status_changed' && e.room === `user:${driver._id}`);
+  assert.equal(toDriverLive?.payload.status, 'cancelled');
+});
+
+test('a driver still delivering another order stays held after a cancel', async () => {
+  const now = new Date();
+  await Order.create({
+    customerId: customer._id, providerId: driver._id, type: 'goods', description: 'ماء',
+    phone: '0527123456', area: 'Al-Bireh', status: 'fulfilling', acceptedAt: now, fulfillingAt: now,
+  });
+  const order = await Order.create({
+    customerId: customer._id, providerId: driver._id, type: 'goods', description: 'خبز',
+    phone: '0527123456', area: 'Al-Bireh', status: 'accepted', acceptedAt: now,
+  });
+  await User.updateOne({ _id: driver._id }, { $set: { blockedUntil: new Date(now.getTime() + 60 * 60 * 1000) } });
+  await request(app).post(`/admin/orders/${order._id}/cancel`).send({ reason: 'طلب الزبون بالهاتف' }).expect(200);
+  const held = (await User.findById(driver._id).lean()).blockedUntil;
+  assert.ok(held && new Date(held) > new Date(), 'the other delivery still holds the driver');
+
+  // With nothing else, the driver is free.
+  await Order.updateMany({ providerId: driver._id, status: 'fulfilling' }, { $set: { status: 'completed' } });
+  const last = await Order.create({
+    customerId: customer._id, providerId: driver._id, type: 'goods', description: 'حليب',
+    phone: '0527123456', area: 'Al-Bireh', status: 'accepted', acceptedAt: new Date(),
+  });
+  await request(app).post(`/admin/orders/${last._id}/cancel`).send({ reason: 'طلب الزبون بالهاتف' }).expect(200);
+  assert.equal((await User.findById(driver._id).lean()).blockedUntil, null);
+});
