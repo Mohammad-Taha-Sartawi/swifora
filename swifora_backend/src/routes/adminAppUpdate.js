@@ -156,7 +156,7 @@ router.post('/:id/withdraw', async (req, res) => {
     const notice = await AppUpdateNotice.findOneAndUpdate(
       { _id: req.params.id, withdrawnAt: null },
       { $set: { withdrawnAt: new Date(), withdrawnBy: staffName(req) } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
     if (!notice) {
       return res.status(404).json({ success: false, message: 'الإشعار غير موجود أو أُلغي من قبل' });

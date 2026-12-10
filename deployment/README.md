@@ -80,7 +80,7 @@ Install and verify:
 
 - Linux with systemd;
 - Nginx;
-- Node.js 24.13.1, matching the CI production baseline;
+- Node.js 24.24.0 (the 2026-12-07 security release) or a later 24.x security release;
 - npm;
 - MongoDB Database Tools providing `mongodump` and `mongorestore`;
 - a valid TLS certificate for the API hostname.
@@ -186,7 +186,7 @@ as:
 
 `/etc/systemd/system/swifora.service`
 
-Verify `/usr/bin/node` is the intended Node.js 24.13.1 executable.
+Verify `/usr/bin/node` is the intended Node.js 24.24.0 executable.
 
 Then reload systemd and enable the service.
 
@@ -350,7 +350,7 @@ Launch only when all of the following are true:
 
 - approved Git SHA deployed;
 - CI is green on that SHA;
-- Node.js 24.13.1 available;
+- Node.js 24.24.0 or a later 24.x security release available;
 - production npm dependencies installed;
 - `NODE_ENV=production`;
 - MongoDB reachable;

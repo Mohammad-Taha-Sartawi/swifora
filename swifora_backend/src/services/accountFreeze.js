@@ -72,6 +72,8 @@ async function settleFreezeNotices(userId, now = new Date()) {
         acknowledgedAt: { $ifNull: ['$acknowledgedAt', now] },
       },
     }],
+    // A pipeline (keeps an existing acknowledgedAt); Mongoose 9 needs this.
+    { updatePipeline: true },
   );
 }
 

@@ -820,8 +820,8 @@ test(
             );
 
             assert.equal(
-              options.new,
-              false,
+              options.returnDocument,
+              'before',
             );
 
             if (
