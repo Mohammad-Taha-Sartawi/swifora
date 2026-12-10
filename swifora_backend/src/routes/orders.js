@@ -54,6 +54,8 @@ const MAX_ORDER_DESCRIPTION = 2000;
 const MAX_ORDER_LOCATION = 500;
 
 const { notificationExpiry } = require('../services/notificationWindow');
+const { dropoffPoint } = require('../services/storeFields');
+
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
 
@@ -79,8 +81,13 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
     // An order from another governorate than the customer's own (sent only
     // to drivers of the customer's governorate who are there right now).
     const requestedPickupGovernorate = optionalBoundedTrimmedString(req.body?.pickupGovernorate, 100);
+    // The exact place on the map, when the customer set it.
+    const dropoff = dropoffPoint(req.body?.dropoff);
 
     const invalid = (error, code) => res.status(400).json({ error, code });
+    if (dropoff === null) {
+      return invalid('موقع التسليم على الخريطة غير صالح. اختر المكان داخل فلسطين.', 'INVALID_DROPOFF');
+    }
     if (
       !type
       || !['product', 'people', 'goods'].includes(type)
@@ -170,6 +177,7 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
         governorate: crossGovernorate ? pickupGovernorate : orderGovernorate,
         governorateLevel: orderGovernorateLevel,
         location: requestedLocation,
+        dropoff: dropoff || null,
         crossGovernorate,
         customerGovernorate: orderGovernorate,
         clientRequestId,
@@ -278,6 +286,7 @@ router.get('/:id', auth, async (req, res) => {
     await lifecycle.finalizeExpiredOrders({ orderId: req.params.id });
 
     const order = await Order.findById(req.params.id)
+      .select('+dropoff')
       .populate('customerId', 'fullName publicId accountVerified')
       .lean();
 
@@ -297,6 +306,9 @@ router.get('/:id', auth, async (req, res) => {
     if (!isCustomer && !isAssignedProvider && !isAvailableProvider) {
       return res.status(403).json({ error: 'Order not available' });
     }
+    // The exact place: the customer's own, and the driver's once the order
+    // is theirs; drivers still pricing it see the written address only.
+    if (!isCustomer && !isAssignedProvider) delete order.dropoff;
 
     if (
       isCustomer

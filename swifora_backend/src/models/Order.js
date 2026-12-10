@@ -13,6 +13,17 @@ const orderSchema = new mongoose.Schema({
   // store order nobody offered on in time (services/storeHandover.js).
   sentWider: { type: Boolean, default: false },
   location: { type: String, default: '', maxlength: 500 },
+  // The exact delivery place the customer set on the map ({ lat, lng }),
+  // or null. Private: never read unless asked for (`+dropoff`); only the
+  // customer and the driver whose offer was accepted see it.
+  dropoff: {
+    type: new mongoose.Schema(
+      { lat: { type: Number, required: true }, lng: { type: Number, required: true } },
+      { _id: false },
+    ),
+    default: null,
+    select: false,
+  },
   // An order from another governorate than the customer's own: it goes only
   // to drivers registered in the customer's governorate who are in the
   // order's governorate right now ([targetProviderIds]).

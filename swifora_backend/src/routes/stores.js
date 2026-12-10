@@ -390,7 +390,7 @@ router.post('/me/billing/confirm-code', auth, requireRole('store'), paymentCodeI
       remaining: result.remaining,
       partial: result.partial,
       unfrozen: result.unfrozen,
-      invoice: { id: String(result.invoice._id), code: result.invoice.code },
+      invoice: result.invoice ? { id: String(result.invoice._id), code: result.invoice.code } : null,
       billing: await storeBilling.billingSummary(store),
     });
   } catch (err) {

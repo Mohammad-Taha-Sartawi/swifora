@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../services/localization_service.dart';
 import '../services/order_request_id.dart';
@@ -6,6 +7,7 @@ import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../services/validators.dart';
+import '../widgets/dropoff_pin_card.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/ui/app_feedback.dart';
 import 'shop_store_screen.dart';
@@ -42,6 +44,8 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
   final _location = TextEditingController();
   late final _phone = TextEditingController(text: widget.phone);
   final _requestId = OrderRequestId();
+  // The exact delivery place on the map, when the customer sets it.
+  LatLng? _dropoff;
   bool _sending = false;
 
   @override
@@ -58,6 +62,7 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
     final description = _description.text.trim();
     final location = _location.text.trim();
     final phone = _phone.text.trim();
+    final dropoff = DropoffPinCard.toJson(_dropoff);
     try {
       final order = await _service.place(
         token: widget.token,
@@ -65,8 +70,15 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
         description: description,
         phone: phone,
         location: location,
+        dropoff: dropoff,
         requestId: _requestId.forContent(
-          [widget.store.id, description, phone, location].join('\n'),
+          [
+            widget.store.id,
+            description,
+            phone,
+            location,
+            if (dropoff != null) '${dropoff['lat']},${dropoff['lng']}',
+          ].join('\n'),
         ),
       );
       if (!mounted) return;
@@ -189,6 +201,10 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
                 maxLines: 2,
                 maxLength: StoreOrderService.maxLocationLength,
                 validator: required,
+              ),
+              DropoffPinCard(
+                value: _dropoff,
+                onChanged: (point) => setState(() => _dropoff = point),
               ),
               _label(context, 'contact_phone_label'),
               TextFormField(

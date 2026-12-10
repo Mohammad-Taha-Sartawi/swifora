@@ -122,6 +122,7 @@ class _FakeOrders extends StoreOrderService {
     required String phone,
     required String location,
     String? requestId,
+    Map<String, double>? dropoff,
   }) async {
     calls.add('place');
     throw failPlace!;

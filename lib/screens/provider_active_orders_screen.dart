@@ -59,7 +59,7 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
         (_) => _loadChatSummary(),
       ),
     );
-    _locationTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+    _locationTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (mounted && (_orders?.isNotEmpty ?? false) && GpsSyncThrottle.take()) {
         LocationService.syncToBackend(widget.token);
       }

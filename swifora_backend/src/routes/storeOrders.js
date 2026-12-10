@@ -25,6 +25,8 @@ const storeHandover = require('../services/storeHandover');
 const deliveryCodes = require('../services/deliveryCode');
 const { reportPeriod } = require('../services/commissionReport');
 
+const { dropoffPoint } = require('../services/storeFields');
+
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
 router.use(auth);
@@ -398,6 +400,10 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
     const chosenGovernorate = optionalBoundedTrimmedString(req.body?.governorate, 100);
     const chosenArea = optionalBoundedTrimmedString(req.body?.area, 100);
     if (chosenGovernorate === null || chosenArea === null) return invalid('بيانات الطلب غير صالحة.', 'INVALID_ORDER_INPUT');
+    const dropoff = dropoffPoint(req.body?.dropoff);
+    if (dropoff === null) {
+      return invalid('موقع التسليم على الخريطة غير صالح. اختر المكان داخل فلسطين.', 'INVALID_DROPOFF');
+    }
 
     const customer = await User.findById(req.userId);
     if (!customer) return res.status(404).json({ error: 'User not found' });
@@ -451,6 +457,7 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
         description,
         phone,
         location,
+        dropoff: dropoff || null,
         clientRequestId,
       });
     } catch (error) {

@@ -52,12 +52,13 @@ class PollGate {
 }
 
 /// The routine GPS updates of a driver on a delivery (the dashboard and the
-/// active orders screen both send one every 30 seconds): one at most every
-/// [gap], whichever screen asks.
+/// active orders screen both send one every 10 seconds, so the customer
+/// follows the driver closely): one at most every [gap], whichever screen
+/// asks.
 class GpsSyncThrottle {
   GpsSyncThrottle._();
 
-  static const Duration gap = Duration(seconds: 25);
+  static const Duration gap = Duration(seconds: 8);
   static DateTime? _last;
 
   /// True when a routine update is due now (and counts it as sent).

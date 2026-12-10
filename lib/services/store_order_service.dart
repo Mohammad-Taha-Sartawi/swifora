@@ -366,6 +366,7 @@ class StoreOrderService {
     required String phone,
     required String location,
     String? requestId,
+    Map<String, double>? dropoff,
   }) => _call(() async {
     final res = await _dio.post(
       '/store-orders',
@@ -375,6 +376,8 @@ class StoreOrderService {
         'phone': phone,
         'location': location,
         'requestId': ?requestId,
+        // The exact delivery place, when the customer set it.
+        'dropoff': ?dropoff,
       },
       options: _bearer(token),
     );

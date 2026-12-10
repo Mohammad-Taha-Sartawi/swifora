@@ -622,3 +622,63 @@ test('stores switched off: a store cannot open; its subscription months go on, u
   assert.equal(await owedOf(token), 0);
   await as(token).put('/api/stores/me/open', { open: true }).expect(200);
 });
+
+test('a full code pays what it was made for: dues added after it stay owed, a drop becomes a credit', async () => {
+  const { store, token } = await openStore();
+  const owner = await ownerBrowser();
+  await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'commission', commissionType: 'fixed', commissionValue: 5 }).expect(200);
+
+  // 10 owed; the code is made for 10, then a new order adds 5.
+  await readyOrder(store, token, 30);
+  await readyOrder(store, token, 40);
+  assert.equal(await owedOf(token), 10);
+  const made = await owner.post(`/admin/stores/${store._id}/billing/code`, { kind: 'full' }).expect(200);
+  assert.equal(made.body.amount, 10);
+  await readyOrder(store, token, 50);
+  assert.equal(await owedOf(token), 15);
+
+  const paid = await as(token).post('/api/stores/me/billing/confirm-code', { code: made.body.code }).expect(200);
+  assert.equal(paid.body.amount, 10, 'the money handed over, not what was owed when typed');
+  assert.equal(paid.body.partial, true);
+  assert.equal(paid.body.remaining, 5);
+  assert.equal(await owedOf(token), 5);
+
+  // A code for 5, then that order's delivery is cancelled: nothing is owed
+  // when it is typed, so the 5 are the store's credit.
+  const second = await owner.post(`/admin/stores/${store._id}/billing/code`, { kind: 'full' }).expect(200);
+  assert.equal(second.body.amount, 5);
+  const last = await StoreOrder.findOne({ storeId: store._id, goodsPrice: 50 }).lean();
+  const buyerToken = await signIn(await User.findById(last.customerId));
+  await as(buyerToken)
+    .post(`/api/offers/${last.orderId}/cancel`, { reason: 'changed_mind' }).expect(200);
+  assert.equal(await owedOf(token), 0);
+  const credited = await as(token).post('/api/stores/me/billing/confirm-code', { code: second.body.code }).expect(200);
+  assert.equal(credited.body.invoice, null);
+  assert.equal(credited.body.amount, 5);
+  assert.equal(await owedOf(token), -5);
+  const credit = await StoreBillingEntry.findOne({ storeId: store._id, kind: 'adjustment', amount: -5 }).lean();
+  assert.match(credit.note, /رصيد للمتجر/);
+});
+
+test('a ready order whose delivery expires with no driver: no commission, and the store is told at once', async () => {
+  const { store, token, user } = await openStore();
+  const owner = await ownerBrowser();
+  await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'commission', commissionType: 'fixed', commissionValue: 5 }).expect(200);
+  const { storeOrderId, orderId } = await readyOrder(store, token, 30);
+  assert.equal(await owedOf(token), 5);
+
+  // Nobody answered: the order's last wait is over.
+  await Order.updateOne({ _id: orderId }, { $set: { status: 'pending', offerSuspendedUntil: new Date(Date.now() - 1000) } });
+  const lifecycle = require('../src/services/orderLifecycle');
+  assert.equal(await lifecycle.finalizeExpiredOrders({ io: fakeIo() }), 1);
+
+  // Without the store opening its list.
+  const entry = await StoreBillingEntry.findOne({ storeOrderId, kind: 'commission' }).lean();
+  assert.ok(entry.voidedAt);
+  const row = await StoreOrder.findById(storeOrderId).lean();
+  assert.ok(row.deliveryClosedAt);
+  const notice = await Notification.findOne({ userId: user._id, type: 'store_delivery_cancelled' }).lean();
+  assert.ok(notice);
+  assert.match(notice.title, /سائق/);
+  assert.equal(await owedOf(token), 0);
+});

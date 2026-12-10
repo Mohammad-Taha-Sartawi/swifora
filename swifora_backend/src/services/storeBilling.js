@@ -966,15 +966,39 @@ async function confirmStorePaymentCode({ io = null, storeUserId, code, now = new
   ).lean();
   if (!used) throw new StoreBillingError('CODE_USED', 409, 'استُخدم هذا الرمز من قبل.');
   await Store.updateOne({ _id: store._id }, { $set: { 'billing.codeFailures': 0, 'billing.codeLockedUntil': null } });
-  return recordStorePayment({
+  // The code is for the money the store handed over: [used.amount], what
+  // was owed when it was made. Dues added since stay owed; when less is owed
+  // now (a commission dropped meanwhile), the rest is kept as a credit.
+  const owedNow = await balanceOf(store._id);
+  const handed = round2(used.amount);
+  const paying = cents(handed) > cents(owedNow) ? Math.max(0, owedNow) : handed;
+  const extra = round2(handed - paying);
+  if (extra > 0) {
+    await StoreBillingEntry.create({
+      storeId: store._id,
+      kind: 'adjustment',
+      amount: -extra,
+      at: now,
+      note: 'رصيد للمتجر: دفع برمز التأكيد أكثر مما بقي عليه',
+      adminId: used.createdBy,
+    });
+  }
+  if (!(paying > 0)) {
+    return { amount: handed, remaining: 0, invoice: null, unfrozen: false, partial: false, credit: extra };
+  }
+  const partial = cents(paying) < cents(owedNow);
+  const result = await recordStorePayment({
     io,
     storeId: store._id,
-    amount: used.kind === 'partial' ? used.amount : null,
-    method: used.kind === 'partial' ? 'store_code_partial' : 'store_code',
+    amount: paying,
+    method: partial ? 'store_code_partial' : 'store_code',
     adminId: used.createdBy,
-    graceDays: used.graceDays,
+    // A full code that no longer covers everything: the usual days to pay
+    // the rest.
+    graceDays: used.graceDays ?? GRACE_DAYS,
     now,
   });
+  return { ...result, credit: extra };
 }
 
 function invoiceView(invoice) {

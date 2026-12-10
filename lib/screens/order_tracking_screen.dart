@@ -13,15 +13,36 @@ import '../widgets/ui/verified_badge.dart';
 import '../services/error_text.dart';
 import '../services/date_format.dart';
 
+/// The customer follows the driver on the map: the driver's last position
+/// (sent every 10 seconds on a delivery) and, when the customer set it, the
+/// exact delivery place, with the distance between them.
 class OrderTrackingScreen extends StatefulWidget {
   final String token;
   final String orderId;
+  final OrderService? service;
 
   const OrderTrackingScreen({
     super.key,
     required this.token,
     required this.orderId,
+    this.service,
   });
+
+  /// "2.4 km" or "350 m" between the driver and the delivery place.
+  static String distanceText(BuildContext context, LatLng a, LatLng b) {
+    final meters = const Distance().as(LengthUnit.Meter, a, b);
+    if (meters < 1000) {
+      final rounded = ((meters / 10).round() * 10).clamp(10, 990);
+      return AppLocalization.get(
+        context,
+        'driver_distance_m',
+      ).replaceAll('%s', '$rounded');
+    }
+    return AppLocalization.get(
+      context,
+      'driver_distance_km',
+    ).replaceAll('%s', (meters / 1000).toStringAsFixed(1));
+  }
 
   @override
   State<OrderTrackingScreen> createState() => _OrderTrackingScreenState();
@@ -30,12 +51,15 @@ class OrderTrackingScreen extends StatefulWidget {
 class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   static const _defaultCenter = LatLng(31.7054, 35.2024);
 
-  final OrderService _orderService = OrderService();
+  late final OrderService _orderService = widget.service ?? OrderService();
   final MapController _mapController = MapController();
   Timer? _refreshTimer;
   // The driver's position does not come live: every tick while on screen.
-  final PollGate _poll = PollGate(whenLive: const Duration(seconds: 15));
+  final PollGate _poll = PollGate(whenLive: const Duration(seconds: 10));
   LatLng? _driverLocation;
+  // Where the order goes, when the customer set it on the map.
+  LatLng? _dropoff;
+  bool _framed = false;
   String _driverName = '';
   bool _driverVerified = false;
   String? _updatedAt;
@@ -46,7 +70,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   void initState() {
     super.initState();
     _loadLocation();
-    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+    _refreshTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (_poll.shouldRun(context)) _loadLocation(showLoading: false);
     });
   }
@@ -68,6 +92,14 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
 
       final location = order['providerLocation'];
       final providerName = order['providerName']?.toString() ?? '';
+      final pin = order['dropoff'];
+      LatLng? dropoff;
+      if (pin is Map && pin['lat'] is num && pin['lng'] is num) {
+        dropoff = LatLng(
+          (pin['lat'] as num).toDouble(),
+          (pin['lng'] as num).toDouble(),
+        );
+      }
       final previousLocation = _driverLocation;
       LatLng? nextLocation;
 
@@ -82,6 +114,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
 
       setState(() {
         _driverLocation = nextLocation;
+        _dropoff = dropoff;
         _driverName = providerName;
         _driverVerified = order['providerAccountVerified'] == true;
         _error = null;
@@ -96,7 +129,20 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
 
       if (locationChanged) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
+          if (!mounted) return;
+          // The first time both are known: show both; afterwards the map
+          // stays where the customer moved it, following the driver only
+          // when there is no delivery place.
+          if (dropoff != null && !_framed) {
+            _framed = true;
+            _mapController.fitCamera(
+              CameraFit.coordinates(
+                coordinates: [nextLocation!, dropoff],
+                padding: const EdgeInsets.fromLTRB(48, 170, 48, 48),
+                maxZoom: 16,
+              ),
+            );
+          } else if (dropoff == null) {
             _mapController.move(nextLocation!, 15);
           }
         });
@@ -120,7 +166,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   Widget build(BuildContext context) {
     final isAr = context.watch<AppBloc>().state.locale.languageCode == 'ar';
     final scheme = Theme.of(context).colorScheme;
-    final center = _driverLocation ?? _defaultCenter;
+    final center = _driverLocation ?? _dropoff ?? _defaultCenter;
+    final driver = _driverLocation;
+    final dropoff = _dropoff;
 
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
@@ -144,11 +192,39 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.swifora.app',
                 ),
-                if (_driverLocation != null)
-                  MarkerLayer(
-                    markers: [
+                if (driver != null && dropoff != null)
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(
+                        points: [driver, dropoff],
+                        strokeWidth: 4,
+                        color: scheme.primary.withValues(alpha: 0.55),
+                        pattern: StrokePattern.dashed(segments: const [12, 8]),
+                      ),
+                    ],
+                  ),
+                MarkerLayer(
+                  markers: [
+                    if (dropoff != null)
                       Marker(
-                        point: _driverLocation!,
+                        key: const Key('trackingDropoff'),
+                        point: dropoff,
+                        width: 48,
+                        height: 48,
+                        alignment: Alignment.topCenter,
+                        child: Semantics(
+                          label: AppLocalization.get(context, 'your_place'),
+                          child: Icon(
+                            Icons.location_on,
+                            size: 44,
+                            color: scheme.error,
+                          ),
+                        ),
+                      ),
+                    if (driver != null)
+                      Marker(
+                        key: const Key('trackingDriver'),
+                        point: driver,
                         width: 56,
                         height: 56,
                         child: Icon(
@@ -157,8 +233,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                           color: scheme.primary,
                         ),
                       ),
-                    ],
-                  ),
+                  ],
+                ),
               ],
             ),
             Positioned(
@@ -235,6 +311,21 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                                 ),
                               ],
                             ),
+                            if (driver != null && dropoff != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                OrderTrackingScreen.distanceText(
+                                  context,
+                                  driver,
+                                  dropoff,
+                                ),
+                                key: const Key('trackingDistance'),
+                                style: TextStyle(
+                                  color: scheme.primary,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 6),
                             Text(
                               _driverLocation == null

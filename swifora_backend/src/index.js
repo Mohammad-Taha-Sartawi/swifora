@@ -351,7 +351,7 @@ function startOfferCleanup() {
     ['expire stale offers', () => expireStaleOffers()],
     ['reopen orders without a live offer', () => reopenOrdersWithoutLiveOffers()],
     ['end unanswered orders', () => endUnansweredOrdersAndNotify({ io })],
-    ['finalize expired orders', () => finalizeExpiredOrders()],
+    ['finalize expired orders', () => finalizeExpiredOrders({ io })],
     // A store order nobody answered in time (10 min store, 30 min customer).
     ['expire unanswered store orders', () => expireStoreOrders({ io })],
     ['store orders with no driver', () => alertStoreOrdersWithoutDriver({ io })],

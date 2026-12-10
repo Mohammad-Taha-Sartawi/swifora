@@ -112,6 +112,9 @@ async function deliveryOrderFields(storeOrder, store, customer) {
     governorate: crossGovernorate ? storeGovernorate : (customerGovernorate || storeGovernorate),
     governorateLevel: false,
     location: storeOrder.location,
+    dropoff: storeOrder.dropoff
+      ? { lat: storeOrder.dropoff.lat, lng: storeOrder.dropoff.lng }
+      : null,
     crossGovernorate,
     customerGovernorate,
     storeOrderId: storeOrder._id,
@@ -280,6 +283,44 @@ async function cancelStoreOrder({ io, customerId, storeOrderId }) {
     body: updated.description.slice(0, 300),
   });
   return updated;
+}
+
+/**
+ * The customer's account is deleted: its store orders not agreed yet
+ * (pending, priced) are cancelled and each store told. Returns how many.
+ */
+async function cancelStoreOrdersOfDeletedCustomer({ io = null, customerId }) {
+  const rows = await StoreOrder.find({ customerId, status: { $in: ['pending', 'priced'] } })
+    .select('_id').lean();
+  let cancelled = 0;
+  for (const row of rows) {
+    const updated = await StoreOrder.findOneAndUpdate(
+      { _id: row._id, status: { $in: ['pending', 'priced'] } },
+      {
+        $set: {
+          status: 'cancelled',
+          cancelledAt: new Date(),
+          cancelledBy: 'customer',
+          cancelReason: 'حُذف حساب الزبون',
+          pendingGoodsPrice: null,
+          pendingPriceNote: '',
+          pendingPriceAt: null,
+        },
+      },
+      { new: true },
+    ).lean();
+    if (!updated) continue;
+    cancelled += 1;
+    emitChanged(io, updated);
+    notify(io, {
+      userId: updated.storeUserId,
+      storeOrder: updated,
+      type: 'store_order_cancelled',
+      title: 'أُلغي الطلب',
+      body: `حُذف حساب الزبون، فأُلغي طلبه: ${updated.description.slice(0, 250)}`,
+    });
+  }
+  return cancelled;
 }
 
 // Ends a store order still with the store (full-app review, 2026-12-09:
@@ -585,6 +626,7 @@ module.exports = {
   agreeToStoreOrder,
   answerStoreOrderPriceChange,
   cancelStoreOrder,
+  cancelStoreOrdersOfDeletedCustomer,
   storeCancelStoreOrder,
   changeStoreOrderPrice,
   deliveryOrderFields,

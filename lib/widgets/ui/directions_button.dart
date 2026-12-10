@@ -182,8 +182,17 @@ class DirectionsButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final destination = this.destination ?? destinationOf(order);
+    // The customer's exact place, when they set it on the map (sent to the
+    // driver only once the order is theirs); else the address as written.
+    final pin = this.destination == null
+        ? coordinatesOf(order['dropoff'])
+        : null;
+    final destination = this.destination ?? pin ?? destinationOf(order);
     if (destination.isEmpty) return const SizedBox.shrink();
+    final labelKey = pin != null ? 'directions_to_customer' : this.labelKey;
+    final chooseKey = pin != null
+        ? 'directions_choose_app_customer'
+        : this.chooseKey;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: SizedBox(

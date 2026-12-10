@@ -75,7 +75,7 @@ test('the server runs all its steps through the sweep, without swallowing errors
     'expireStaleOffers()',
     'reopenOrdersWithoutLiveOffers()',
     'endUnansweredOrdersAndNotify({ io })',
-    'finalizeExpiredOrders()',
+    'finalizeExpiredOrders({ io })',
   ]) {
     assert.ok(body.includes(step), step);
   }

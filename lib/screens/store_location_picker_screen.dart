@@ -17,10 +17,25 @@ bool isStoreLocationInPalestine(LatLng point) =>
 
 /// The store's place on the map: a tap on the map, or the phone's current
 /// location. Returns the chosen point, or null when left without choosing.
+/// Also the customer's exact delivery place ([forDelivery]).
 class StoreLocationPickerScreen extends StatefulWidget {
   final LatLng? initial;
 
-  const StoreLocationPickerScreen({super.key, this.initial});
+  /// The texts: the store's place, or the customer's delivery place.
+  final String titleKey;
+  final String hintKey;
+  final String outsideKey;
+
+  const StoreLocationPickerScreen({super.key, this.initial})
+    : titleKey = 'store_location_title',
+      hintKey = 'store_location_hint',
+      outsideKey = 'store_location_outside';
+
+  /// Where the driver should deliver the customer's order.
+  const StoreLocationPickerScreen.forDelivery({super.key, this.initial})
+    : titleKey = 'dropoff_title',
+      hintKey = 'dropoff_picker_hint',
+      outsideKey = 'dropoff_outside';
 
   @override
   State<StoreLocationPickerScreen> createState() =>
@@ -45,7 +60,7 @@ class _StoreLocationPickerScreenState extends State<StoreLocationPickerScreen> {
     if (!isStoreLocationInPalestine(point)) {
       AppFeedback.error(
         context,
-        AppLocalization.get(context, 'store_location_outside'),
+        AppLocalization.get(context, widget.outsideKey),
       );
       return;
     }
@@ -92,14 +107,14 @@ class _StoreLocationPickerScreenState extends State<StoreLocationPickerScreen> {
     final point = _point;
     return Scaffold(
       appBar: AppBar(
-        title: Text(AppLocalization.get(context, 'store_location_title')),
+        title: Text(AppLocalization.get(context, widget.titleKey)),
       ),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsetsDirectional.all(AppSpacing.md),
             child: Text(
-              AppLocalization.get(context, 'store_location_hint'),
+              AppLocalization.get(context, widget.hintKey),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ),

@@ -209,6 +209,11 @@ const STORE_NOTICES = {
     title: 'أُلغي توصيل الطلبية',
     body: 'ألغت إدارة سويفورا توصيل الطلبية. للاستفسار تواصل مع الدعم.',
   }),
+  expired: () => ({
+    type: 'store_delivery_cancelled',
+    title: 'لم يقبل أي سائق التوصيل',
+    body: 'انتهت مدة طلب التوصيل دون سائق، فأُغلق الطلب ولا عمولة عليك فيه. للاستفسار تواصل مع الدعم.',
+  }),
   returning: () => ({
     type: 'store_goods_returning',
     title: 'السائق سيعيد البضاعة',
@@ -236,6 +241,7 @@ async function storeDeliveryEvent(io, order, event, { reasonText = '', reason = 
       if (event === 'customer_cancelled') set.deliveryCancelReason = reason || '';
     }
     if (event === 'returning') set.returnStartedAt = now;
+    if (event === 'expired') set.deliveryClosedAt = now;
     const storeOrder = Object.keys(set).length
       ? await StoreOrder.findOneAndUpdate({ _id: delivery.storeOrderId }, { $set: set }, { new: true }).lean()
       : await StoreOrder.findById(delivery.storeOrderId).lean();
@@ -244,6 +250,7 @@ async function storeDeliveryEvent(io, order, event, { reasonText = '', reason = 
     if (event === 'customer_cancelled' || event === 'admin_cancelled') {
       await voidStoreCommission(storeOrder._id, 'delivery_cancelled');
     }
+    if (event === 'expired') await voidStoreCommission(storeOrder._id, 'delivery_closed');
 
     await emitStoreDeliveryChanged(io, { _id: delivery._id, storeOrderId: delivery.storeOrderId });
     const notice = STORE_NOTICES[event];

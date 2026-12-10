@@ -29,6 +29,15 @@ const storeOrderSchema = new mongoose.Schema({
   // The number the driver will call, and where to deliver (as on an order).
   phone: { type: String, required: true, maxlength: 30 },
   location: { type: String, required: true, maxlength: 500 },
+  // The exact delivery place on the map ({ lat, lng }), or null: goes on
+  // the delivery order, for the driver who takes it.
+  dropoff: {
+    type: new mongoose.Schema(
+      { lat: { type: Number, required: true }, lng: { type: Number, required: true } },
+      { _id: false },
+    ),
+    default: null,
+  },
   status: { type: String, enum: STORE_ORDER_STATUSES, default: 'pending' },
   // The goods price the store wrote, in shekels. The driver pays it to the
   // store on pick-up; the platform never holds it.

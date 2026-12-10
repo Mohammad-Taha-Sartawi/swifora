@@ -22,6 +22,30 @@ Map<String, dynamic> _order(String id, String status) => {
   'price': 20,
 };
 
+/// Scrolls [finder] to the middle of the form (building it first when it
+/// is further down), clear of the keyboard and of any message.
+Future<void> _reveal(
+  WidgetTester tester,
+  Finder finder, {
+  double step = 200,
+}) async {
+  // As a person would: the keyboard closed, the last message gone.
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pumpAndSettle();
+  if (finder.evaluate().isNotEmpty) {
+    ScaffoldMessenger.maybeOf(tester.element(finder))?.removeCurrentSnackBar();
+  }
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      finder,
+      step,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   group('order from a store', storeOrderAgainTests);
 
@@ -131,7 +155,7 @@ void main() {
 
     harness.api.createOrderFails = true;
     final send = find.byKey(const Key('submitOrderButton'));
-    await tester.ensureVisible(send);
+    await _reveal(tester, send);
     await settle(tester);
     await tester.tap(send);
     await settle(tester);
@@ -142,7 +166,7 @@ void main() {
       find.text('Al-Masyoun, next to the bakery'),
       'Al-Tireh, building 4',
     );
-    await tester.ensureVisible(send);
+    await _reveal(tester, send);
     await settle(tester);
     await tester.tap(send);
     await settle(tester);
@@ -150,7 +174,7 @@ void main() {
 
     // The same again: the same id.
     harness.api.createOrderFails = false;
-    await tester.ensureVisible(send);
+    await _reveal(tester, send);
     await settle(tester);
     await tester.tap(send);
     await settle(tester);

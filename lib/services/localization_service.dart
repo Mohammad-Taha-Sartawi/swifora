@@ -814,6 +814,60 @@ class AppLocalization {
       'ar': 'المدينة، الحي، وأقرب معلم واضح',
       'en': 'City, neighbourhood and the nearest clear landmark',
     },
+    // The exact delivery place on the map (the owner, 2026-12-10).
+    'dropoff_ask_title': {
+      'ar': 'حدّد موقعك الدقيق على الخريطة',
+      'en': 'Set your exact place on the map',
+    },
+    'dropoff_ask_body': {
+      'ar':
+          'لسرعة ودقة وصول السائق إليك، حدّد مكان التسليم بالضبط. يظهر للسائق فقط بعد أن تقبل عرضه.',
+      'en':
+          'So the driver reaches you quickly and exactly, set the delivery place. The driver sees it only after you accept their offer.',
+    },
+    'dropoff_set_title': {
+      'ar': 'تم تحديد موقعك على الخريطة',
+      'en': 'Your place is set on the map',
+    },
+    'dropoff_set_body': {
+      'ar': 'سيصل السائق إلى هذه النقطة بالضبط بعد قبول عرضه.',
+      'en': 'The driver will come to this exact point once you accept.',
+    },
+    'dropoff_pick': {
+      'ar': 'حدّد موقعي على الخريطة',
+      'en': 'Set my place on the map',
+    },
+    'dropoff_change': {'ar': 'تعديل الموقع', 'en': 'Change the place'},
+    'dropoff_clear': {'ar': 'إزالة', 'en': 'Remove'},
+    'dropoff_title': {'ar': 'مكان التسليم', 'en': 'Delivery place'},
+    'dropoff_picker_hint': {
+      'ar':
+          'اضغط على مكان التسليم بالضبط (بيتك أو مدخل العمارة)، أو استخدم موقعك الحالي إذا كنت هناك.',
+      'en':
+          'Tap the exact delivery place (your home or the building entrance), or use your current location if you are there.',
+    },
+    'dropoff_outside': {
+      'ar': 'الموقع خارج فلسطين. اختر مكان التسليم على الخريطة.',
+      'en':
+          'This place is outside Palestine. Choose the delivery place on the map.',
+    },
+    'directions_to_customer': {
+      'ar': 'الطريق للزبون',
+      'en': 'Way to the customer',
+    },
+    'directions_choose_app_customer': {
+      'ar': 'افتح الطريق إلى موقع الزبون في:',
+      'en': "Open the way to the customer's place in:",
+    },
+    'driver_distance_km': {
+      'ar': 'السائق على بعد %s كم منك',
+      'en': 'The driver is %s km away',
+    },
+    'driver_distance_m': {
+      'ar': 'السائق على بعد %s متر منك',
+      'en': 'The driver is %s m away',
+    },
+    'your_place': {'ar': 'موقعك', 'en': 'Your place'},
     'clearer_description_helper': {
       'ar': 'كلما كان الوصف أوضح، كانت عروض السائقين أدق.',
       'en': 'The clearer the description, the more accurate the offers.',

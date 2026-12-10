@@ -97,6 +97,7 @@ class _FakeOrders extends StoreOrderService {
     required String phone,
     required String location,
     String? requestId,
+    Map<String, double>? dropoff,
   }) async {
     calls.add('place');
     _maybeFail();
@@ -247,6 +248,30 @@ Future<void> _confirm(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Scrolls [finder] to the middle of the form (building it first when it
+/// is further down), clear of the keyboard and of any message.
+Future<void> _reveal(
+  WidgetTester tester,
+  Finder finder, {
+  double step = 200,
+}) async {
+  // As a person would: the keyboard closed, the last message gone.
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pumpAndSettle();
+  if (finder.evaluate().isNotEmpty) {
+    ScaffoldMessenger.maybeOf(tester.element(finder))?.removeCurrentSnackBar();
+  }
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      finder,
+      step,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(() => ApiConfig.initForTesting('http://127.0.0.1:1'));
 
@@ -268,7 +293,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Nothing written: nothing sent.
-      await tester.ensureVisible(find.byKey(const Key('storeOrderSend')));
+      await _reveal(tester, find.byKey(const Key('storeOrderSend')));
       await tester.tap(find.byKey(const Key('storeOrderSend')));
       await tester.pumpAndSettle();
       expect(service.calls, isEmpty);
@@ -281,7 +306,7 @@ void main() {
         find.byKey(const Key('storeOrderLocation')),
         'البيرة، قرب الدوار',
       );
-      await tester.ensureVisible(find.byKey(const Key('storeOrderSend')));
+      await _reveal(tester, find.byKey(const Key('storeOrderSend')));
       await tester.tap(find.byKey(const Key('storeOrderSend')));
       await tester.pumpAndSettle();
 
@@ -324,7 +349,7 @@ void main() {
         find.byKey(const Key('storeOrderLocation')),
         'البيرة',
       );
-      await tester.ensureVisible(find.byKey(const Key('storeOrderSend')));
+      await _reveal(tester, find.byKey(const Key('storeOrderSend')));
       await tester.tap(find.byKey(const Key('storeOrderSend')));
       await tester.pumpAndSettle();
       expect(find.text('المتجر مغلق الآن'), findsOneWidget);

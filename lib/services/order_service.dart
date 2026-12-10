@@ -23,6 +23,7 @@ class OrderService {
     String? location,
     String? pickupGovernorate,
     String? requestId,
+    Map<String, double>? dropoff,
   }) async {
     try {
       final response = await _dio.post(
@@ -39,6 +40,8 @@ class OrderService {
           'pickupGovernorate': ?pickupGovernorate,
           // A retry of the same order is not a second one.
           'requestId': ?requestId,
+          // The exact delivery place, when the customer set it.
+          'dropoff': ?dropoff,
         },
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );

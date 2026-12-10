@@ -30,8 +30,20 @@ function storeLocation(lat, lng) {
   return { lat: round(latitude), lng: round(longitude) };
 }
 
+/**
+ * The exact delivery place a customer sent with an order: undefined when
+ * none was sent, the point, or null when it is not a usable point inside
+ * Palestine.
+ */
+function dropoffPoint(value) {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'object' || Array.isArray(value)) return null;
+  return storeLocation(value.lat, value.lng);
+}
+
 module.exports = {
   SECTION_NAME_MAX,
+  dropoffPoint,
   STORE_DESCRIPTION_MAX,
   STORE_NAME_MAX,
   storeLocation,

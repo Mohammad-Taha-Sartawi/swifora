@@ -406,7 +406,7 @@ async function endUnansweredOrders({ now = new Date() } = {}) {
   return ended;
 }
 
-async function finalizeExpiredOrders({ orderId } = {}) {
+async function finalizeExpiredOrders({ orderId, io = null } = {}) {
   const now = new Date();
   const filter = {
     status: 'pending',
@@ -425,8 +425,14 @@ async function finalizeExpiredOrders({ orderId } = {}) {
       { ...filter, _id: candidate._id },
       { $set: { status: 'expired' } },
       { new: true },
-    ).select('_id customerId offerSuspendedUntil').lean();
+    ).select('_id customerId offerSuspendedUntil storeOrderId').lean();
     if (!updated) continue;
+    // The delivery of a store order: the store is told now, and owes no
+    // commission for it (review, 2026-12-10).
+    if (updated.storeOrderId) {
+      const { storeDeliveryEvent } = require('./storeHandover');
+      await storeDeliveryEvent(io, updated, 'expired');
+    }
     expiredLog.push({
       type: 'order_expired',
       at: updated.offerSuspendedUntil || now,

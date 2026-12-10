@@ -477,6 +477,24 @@ test('a store in another governorate: the delivery order goes out as an order fr
   assert.match(order.description, /40 ₪/);
 });
 
+test('the exact place the customer set goes on the delivery order, not to the store', async () => {
+  const { store, token: storeToken } = await openStore();
+  const { token: buyerToken } = await customer();
+  const placed = await placeOrder(buyerToken, store, { dropoff: { lat: 31.9101, lng: 35.2155 } });
+  assert.equal(JSON.stringify(placed).includes('"dropoff"'), false, 'the store order view has no point');
+  const storeList = await api(storeToken).get('/store').expect(200);
+  assert.equal(JSON.stringify(storeList.body).includes('"dropoff"'), false, 'the store never sees it');
+  await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: 40 }).expect(200);
+  await api(buyerToken).put(`/${placed.id}/agree`).expect(200);
+  await api(storeToken).put(`/store/${placed.id}/ready`).expect(200);
+
+  const order = await Order.findOne().select('+dropoff').lean();
+  assert.deepEqual(order.dropoff, { lat: 31.9101, lng: 35.2155 });
+  const bad = await api(buyerToken).post('', { storeId: String(store._id), ...ORDER, dropoff: { lat: 0, lng: 0 } });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.code, 'INVALID_DROPOFF');
+});
+
 test('two "ready" taps at once make one delivery order', async () => {
   const { store, token: storeToken } = await openStore();
   const { token: buyerToken } = await customer();
@@ -1361,4 +1379,46 @@ test('the store changes its price: before the customer agreed it replaces it, af
 
   // After "جاهز للتسليم" the price is final.
   assert.equal((await change({ goodsPrice: 50 })).status, 409);
+});
+
+test('a customer with a store order being prepared is not deleted; one not agreed is cancelled and the store told', async () => {
+  const { deleteAccount } = require('../src/services/accountDeletion');
+  const DeletedAccount = require('../src/models/DeletedAccount');
+  await DeletedAccount.collection.deleteMany({});
+  const { store, user: storeUser, token: storeToken } = await openStore();
+  const second = await openStore({ name: 'مخبز الحارة' });
+
+  // Agreed and being prepared at the first store: deleting is refused.
+  const { user: buyer, token: buyerToken } = await customer();
+  const preparing = await placeOrder(buyerToken, store);
+  await api(storeToken).put(`/store/${preparing.id}/price`, { goodsPrice: 25 }).expect(200);
+  await api(buyerToken).put(`/${preparing.id}/agree`).expect(200);
+  await assert.rejects(
+    deleteAccount(await User.findById(buyer._id), { io: fakeIo(), source: 'users_page' }),
+    { code: 'ACCOUNT_HAS_ACTIVE_ORDERS' },
+  );
+  assert.ok(await User.exists({ _id: buyer._id }));
+
+  // Ready, with the delivery still open: refused too.
+  await api(storeToken).put(`/store/${preparing.id}/ready`).expect(200);
+  await assert.rejects(
+    deleteAccount(await User.findById(buyer._id), { io: fakeIo(), source: 'users_page' }),
+    { code: 'ACCOUNT_HAS_ACTIVE_ORDERS' },
+  );
+
+  // Another customer with an order only priced at the second store: the
+  // account goes, the order is cancelled and that store is told.
+  const { user: other, token: otherToken } = await customer();
+  const priced = await placeOrder(otherToken, second.store);
+  await api(second.token).put(`/store/${priced.id}/price`, { goodsPrice: 12 }).expect(200);
+  await deleteAccount(await User.findById(other._id), { io: fakeIo(), source: 'users_page' });
+  assert.equal(await User.exists({ _id: other._id }), null);
+  const cancelled = await StoreOrder.findById(priced.id).lean();
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(cancelled.cancelReason, 'حُذف حساب الزبون');
+  const told = await Notification.findOne({ userId: second.user._id, type: 'store_order_cancelled' }).lean();
+  assert.ok(told);
+  assert.match(told.body, /حُذف حساب الزبون/);
+  // The first store heard nothing about it.
+  assert.equal(await Notification.countDocuments({ userId: storeUser._id, type: 'store_order_cancelled' }), 0);
 });
