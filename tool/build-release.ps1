@@ -1,5 +1,6 @@
-# Builds the release APKs with the compile-time settings (server URL,
-# Firebase for notifications, Google sign-in). Without them Flutter still
+# Builds the release with the compile-time settings (server URL,
+# Firebase for notifications, Google sign-in): the APK, to install on a
+# phone directly, and the app bundle (AAB) that Google Play takes. Without them Flutter still
 # builds, but the app silently has no Google button and no notifications,
 # so this script refuses to build when a setting is missing.
 #
@@ -82,6 +83,12 @@ try {
     try {
         flutter build apk --release "--dart-define-from-file=$definesPath" @buildArgs
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        # Google Play takes only an app bundle; the staging copy is never
+        # published there, so it gets the APK only.
+        if (-not $Staging) {
+            flutter build appbundle --release "--dart-define-from-file=$definesPath"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
     } finally {
         if ($stagingDefines) { Remove-Item -Force -ErrorAction SilentlyContinue $stagingDefines }
     }
@@ -100,7 +107,10 @@ try {
     if ($changedBefore.Count -gt 0) {
         Write-Output ("Left as they were (changed before the build): " + ($changedBefore -join ', '))
     }
-    Write-Output "APKs: $root\build\app\outputs\flutter-apk"
+    Write-Output "APK: $root\build\app\outputs\flutter-apk"
+    if (-not $Staging) {
+        Write-Output "Google Play bundle: $root\build\app\outputs\bundle\release\app-release.aab"
+    }
 } finally {
     Pop-Location
 }

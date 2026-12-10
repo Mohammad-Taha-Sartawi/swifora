@@ -40,4 +40,14 @@ void main() {
     expect(script, contains("\$stagingSettings['SWIFORA_SERVER_URL'] = \$StagingServerUrl"));
     expect(script, contains('swifora-staging.apk'));
   });
+
+  test('a real release also builds the bundle Google Play takes', () {
+    expect(
+      script,
+      contains(
+        r'flutter build appbundle --release "--dart-define-from-file=$definesPath"',
+      ),
+    );
+    expect(script, contains(r'if (-not $Staging) {'));
+  });
 }

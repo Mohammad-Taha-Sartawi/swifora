@@ -147,7 +147,7 @@ npm run test:integration  # اختبارات التكامل (تشغّل MongoDB 
 powershell -ExecutionPolicy Bypass -File tool/build-release.ps1
 ```
 
-يحتوي ملف `swifora-defines.json` على عنوان الخادم ومفاتيح Firebase و Google، ويُحفظ خارج المستودع بجانب مجلد المشروع (`..\swifora-defines.json`). يرفض السكربت البناء إذا كان الملف أو أحد مفاتيحه ناقصاً: بدونها يُبنى التطبيق بلا زر Google وبلا إشعارات دون أي خطأ. ينتج عن الأمر ملف واحد `build/app/outputs/flutter-apk/app-release.apk` (نحو 62 ميجابايت) يعمل على كل هواتف أندرويد من الإصدار 7 فما فوق، القديمة والحديثة. أجهزة iPhone و iPad تحتاج نسخة iOS منفصلة تُبنى على جهاز Mac. للنشر على Google Play استخدم `flutter build appbundle`.
+يحتوي ملف `swifora-defines.json` على عنوان الخادم ومفاتيح Firebase و Google، ويُحفظ خارج المستودع بجانب مجلد المشروع (`..\swifora-defines.json`). يرفض السكربت البناء إذا كان الملف أو أحد مفاتيحه ناقصاً: بدونها يُبنى التطبيق بلا زر Google وبلا إشعارات دون أي خطأ. ينتج عن الأمر ملفان: `build/app/outputs/flutter-apk/app-release.apk` (نحو 62 ميجابايت) للتثبيت المباشر على الهاتف، ويعمل على كل هواتف أندرويد من الإصدار 7 فما فوق؛ و`build/app/outputs/bundle/release/app-release.aab` الذي يُرفع إلى Google Play (لا يقبل Google Play ملف APK). أجهزة iPhone و iPad تحتاج نسخة iOS منفصلة تُبنى على جهاز Mac.
 
 ## وثائق إضافية
 
@@ -304,7 +304,7 @@ These tests also run on GitHub Actions for every change.
 powershell -ExecutionPolicy Bypass -File tool/build-release.ps1
 ```
 
-`swifora-defines.json` holds the server address and the Firebase and Google keys, and is kept outside the repository, next to the project folder (`..\swifora-defines.json`). The script refuses to build when the file or one of its keys is missing: without them Flutter builds an app with no Google button and no notifications, and says nothing. The command builds one APK, `build/app/outputs/flutter-apk/app-release.apk` (about 62MB), that runs on every Android phone from Android 7 up, old or new. iPhone and iPad need a separate iOS build, made on a Mac. For Google Play, use `flutter build appbundle`.
+`swifora-defines.json` holds the server address and the Firebase and Google keys, and is kept outside the repository, next to the project folder (`..\swifora-defines.json`). The script refuses to build when the file or one of its keys is missing: without them Flutter builds an app with no Google button and no notifications, and says nothing. The command builds two files: `build/app/outputs/flutter-apk/app-release.apk` (about 62MB), to install on a phone directly, which runs on every Android phone from Android 7 up; and `build/app/outputs/bundle/release/app-release.aab`, the one uploaded to Google Play (Play does not take an APK). iPhone and iPad need a separate iOS build, made on a Mac.
 
 ## Further documentation
 
