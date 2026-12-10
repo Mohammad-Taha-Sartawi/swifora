@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../services/location_catalog.dart';
 import '../services/localization_service.dart';
 import '../services/order_request_id.dart';
 import '../services/store_order_service.dart';
@@ -17,6 +18,12 @@ import 'store_order_screen.dart';
 /// written today ("2 شاورما وبيبسي"; there is no product catalogue), with
 /// the delivery address and the number the driver will call. It goes to the
 /// store first, which writes the goods price (docs/stores/requirements.md).
+///
+/// An account with no area yet (a Google or Apple sign-up) is asked for it
+/// here once, as on a delivery order: the server answers
+/// LOCATION_REQUIRED_PLACE, the governorate and city fields appear (the
+/// store's governorate to start with), and the server keeps the choice
+/// (audit 2026-12-10: there was nowhere to choose it).
 class StoreOrderFormScreen extends StatefulWidget {
   final String token;
   final ShopStore store;
@@ -48,6 +55,55 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
   LatLng? _dropoff;
   bool _sending = false;
 
+  // The customer's area, asked only when the account has none.
+  bool _needsPlace = false;
+  bool _placeLoading = false;
+  bool _placeFailed = false;
+  List<GovernorateOption> _governorates = const [];
+  String? _governorate;
+  String? _area;
+  final _cityFieldKey = GlobalKey<FormFieldState<String>>();
+
+  GovernorateOption? get _currentGovernorate {
+    for (final option in _governorates) {
+      if (option.name == _governorate) return option;
+    }
+    return null;
+  }
+
+  Future<void> _loadPlaces() async {
+    setState(() {
+      _placeLoading = true;
+      _placeFailed = false;
+    });
+    try {
+      final options = await LocationCatalog.load();
+      if (!mounted) return;
+      final start = widget.store.governorate.trim();
+      setState(() {
+        _governorates = options;
+        _placeLoading = false;
+        if (_governorate == null && start.isNotEmpty) {
+          for (final option in options) {
+            if (start == option.name ||
+                start == option.nativeName ||
+                start == option.areaValue) {
+              _governorate = option.name;
+              break;
+            }
+          }
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _placeLoading = false;
+          _placeFailed = true;
+        });
+      }
+    }
+  }
+
   @override
   void dispose() {
     _description.dispose();
@@ -58,11 +114,20 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
 
   Future<void> _send() async {
     if (_sending || !(_formKey.currentState?.validate() ?? false)) return;
+    if (_needsPlace && _governorates.isEmpty) {
+      AppFeedback.error(
+        context,
+        AppLocalization.get(context, 'profile_areas_failed'),
+      );
+      return;
+    }
     setState(() => _sending = true);
     final description = _description.text.trim();
     final location = _location.text.trim();
     final phone = _phone.text.trim();
     final dropoff = DropoffPinCard.toJson(_dropoff);
+    final governorate = _needsPlace ? _governorate : null;
+    final area = _needsPlace ? _area : null;
     try {
       final order = await _service.place(
         token: widget.token,
@@ -71,6 +136,8 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
         phone: phone,
         location: location,
         dropoff: dropoff,
+        governorate: governorate,
+        area: area,
         requestId: _requestId.forContent(
           [
             widget.store.id,
@@ -78,6 +145,8 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
             phone,
             location,
             if (dropoff != null) '${dropoff['lat']},${dropoff['lng']}',
+            ?governorate,
+            ?area,
           ].join('\n'),
         ),
       );
@@ -99,6 +168,16 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
       );
     } on StoreRequestException catch (e) {
       if (!mounted) return;
+      // No area on the account yet: ask for it here, then send again.
+      if (e.code == 'LOCATION_REQUIRED_PLACE' && !_needsPlace) {
+        setState(() => _needsPlace = true);
+        AppFeedback.info(
+          context,
+          AppLocalization.get(context, 'store_order_place_needed'),
+        );
+        await _loadPlaces();
+        return;
+      }
       AppFeedback.error(context, e.message);
       // An order from this store is still open: show it (its chat takes
       // what was forgotten).
@@ -118,6 +197,102 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  /// The governorate, then its city or village (or the whole governorate),
+  /// as on a delivery order.
+  List<Widget> _placeFields(BuildContext context) {
+    final theme = Theme.of(context);
+    final isAr = AppLocalization.isArabic(context);
+    final required = AppLocalization.get(context, 'required');
+    final governorate = _currentGovernorate;
+    return [
+      _label(context, 'order_place_label'),
+      Text(
+        AppLocalization.get(context, 'order_place_hint'),
+        style: theme.textTheme.bodySmall,
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      if (_placeLoading)
+        const LinearProgressIndicator()
+      else if (_placeFailed && _governorates.isEmpty)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            key: const Key('storeOrderPlaceRetry'),
+            onPressed: _loadPlaces,
+            icon: const Icon(Icons.refresh),
+            label: Text(AppLocalization.get(context, 'profile_areas_failed')),
+          ),
+        )
+      else ...[
+        DropdownButtonFormField<String>(
+          key: const Key('storeOrderGovernorate'),
+          initialValue: _governorate,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: AppLocalization.get(context, 'governorate'),
+            prefixIcon: const Icon(Icons.map_outlined),
+          ),
+          items: _governorates
+              .map(
+                (option) => DropdownMenuItem(
+                  value: option.name,
+                  child: Text(isAr ? option.nativeName : option.displayName),
+                ),
+              )
+              .toList(),
+          onChanged: (value) {
+            _cityFieldKey.currentState?.didChange(null);
+            setState(() {
+              _governorate = value;
+              _area = null;
+            });
+          },
+          validator: (value) => value == null ? required : null,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        DropdownButtonFormField<String>(
+          key: _cityFieldKey,
+          initialValue: _area,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: AppLocalization.get(context, 'city_village'),
+            prefixIcon: const Icon(Icons.location_city_outlined),
+          ),
+          items: governorate == null
+              ? const <DropdownMenuItem<String>>[]
+              : [
+                  DropdownMenuItem(
+                    value: governorate.areaValue,
+                    child: Text(
+                      AppLocalization.get(
+                        context,
+                        'profile_whole_governorate',
+                      ).replaceFirst(
+                        '%s',
+                        isAr ? governorate.nativeName : governorate.displayName,
+                      ),
+                    ),
+                  ),
+                  ...governorate
+                      .citiesSortedFor(arabic: isAr)
+                      .map(
+                        (city) => DropdownMenuItem(
+                          value: city,
+                          child: Text(
+                            governorate.cityLabel(city, arabic: isAr),
+                          ),
+                        ),
+                      ),
+                ],
+          onChanged: governorate == null
+              ? null
+              : (value) => setState(() => _area = value),
+          validator: (value) => value == null ? required : null,
+        ),
+      ],
+    ];
   }
 
   Widget _label(BuildContext context, String key) => Padding(
@@ -206,6 +381,7 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
                 value: _dropoff,
                 onChanged: (point) => setState(() => _dropoff = point),
               ),
+              if (_needsPlace) ..._placeFields(context),
               _label(context, 'contact_phone_label'),
               TextFormField(
                 key: const Key('storeOrderPhone'),

@@ -3,6 +3,10 @@
 // it with the goods price or refuses it, the customer agrees or cancels
 // before agreeing, the store prepares it and presses "جاهز للتسليم"; a new
 // order reaches the store live with the new-order sound.
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -18,6 +22,8 @@ import 'package:swifora/screens/store_order_screen.dart';
 import 'package:swifora/screens/store_orders_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/auth_service.dart';
+import 'package:swifora/services/location_catalog.dart';
+import 'package:swifora/services/mobile_api_client.dart';
 import 'package:swifora/services/new_order_sound.dart';
 import 'package:swifora/services/notification_router.dart';
 import 'package:swifora/services/session_storage.dart';
@@ -25,6 +31,40 @@ import 'package:swifora/services/socket_service.dart';
 import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
+
+/// Serves the governorates and cities, as the server does.
+class _Places implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => ResponseBody.fromString(
+    jsonEncode([
+      {
+        'name': 'Ramallah',
+        'native': 'رام الله والبيرة',
+        'cities': [
+          {'name': 'Al-Bireh', 'native': 'البيرة'},
+        ],
+      },
+      {
+        'name': 'Nablus',
+        'native': 'نابلس',
+        'cities': [
+          {'name': 'Huwara', 'native': 'حوارة'},
+        ],
+      },
+    ]),
+    200,
+    headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    },
+  );
+
+  @override
+  void close({bool force = false}) {}
+}
 
 const _store = ShopStore(
   id: 's1',
@@ -64,6 +104,9 @@ class _FakeOrders extends StoreOrderService {
   double? agreedSeenPrice;
   Map<String, String>? placed;
 
+  /// The account has no area yet: the server asks for it.
+  bool requirePlace = false;
+
   /// The answer the next change gets instead of succeeding.
   StoreRequestException? failNext;
 
@@ -101,15 +144,25 @@ class _FakeOrders extends StoreOrderService {
     required String location,
     String? requestId,
     Map<String, double>? dropoff,
+    String? governorate,
+    String? area,
   }) async {
     calls.add('place');
     _maybeFail();
+    if (requirePlace && (governorate == null || area == null)) {
+      throw const StoreRequestException(
+        'اختر المحافظة والمدينة أو القرية.',
+        code: 'LOCATION_REQUIRED_PLACE',
+      );
+    }
     placed = {
       'storeId': storeId,
       'description': description,
       'phone': phone,
       'location': location,
       'requestId': requestId ?? '',
+      'governorate': ?governorate,
+      'area': ?area,
     };
     return _orders['new'] = _order('new', StoreOrderStatus.pending);
   }
@@ -329,6 +382,69 @@ void main() {
       expect(find.byKey(const Key('storeOrderAgree')), findsNothing);
     });
 
+    testWidgets(
+      'an account with no area is asked for it once, starting from the store governorate',
+      (tester) async {
+        LocationCatalog.clearCache();
+        MobileApiClient.testAdapter = _Places();
+        addTearDown(() {
+          MobileApiClient.testAdapter = null;
+          LocationCatalog.clearCache();
+        });
+        final service = _FakeOrders(const [])..requirePlace = true;
+        await tester.pumpWidget(
+          _app(
+            StoreOrderFormScreen(
+              token: 't',
+              store: _store,
+              phone: '0599111222',
+              service: service,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        // Not asked before the server says it is needed.
+        expect(find.byKey(const Key('storeOrderGovernorate')), findsNothing);
+
+        await tester.enterText(
+          find.byKey(const Key('storeOrderDescription')),
+          'شاورما عدد 2',
+        );
+        await tester.enterText(
+          find.byKey(const Key('storeOrderLocation')),
+          'البيرة، قرب الدوار',
+        );
+        await _reveal(tester, find.byKey(const Key('storeOrderSend')));
+        await tester.tap(find.byKey(const Key('storeOrderSend')));
+        await tester.pumpAndSettle();
+        expect(service.placed, isNull);
+        expect(find.byKey(const Key('storeOrderGovernorate')), findsOneWidget);
+        expect(find.byType(StoreOrderFormScreen), findsOneWidget);
+        // The store's governorate to start with.
+        final field = tester.widget<DropdownButtonFormField<String>>(
+          find.byKey(const Key('storeOrderGovernorate')),
+        );
+        expect(field.initialValue, 'Ramallah');
+
+        // The city is still needed.
+        await _reveal(tester, find.byKey(const Key('storeOrderSend')));
+        await tester.tap(find.byKey(const Key('storeOrderSend')));
+        await tester.pumpAndSettle();
+        expect(service.placed, isNull);
+
+        await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('البيرة').last);
+        await tester.pumpAndSettle();
+        await _reveal(tester, find.byKey(const Key('storeOrderSend')));
+        await tester.tap(find.byKey(const Key('storeOrderSend')));
+        await tester.pumpAndSettle();
+        expect(service.placed!['governorate'], 'Ramallah');
+        expect(service.placed!['area'], 'Al-Bireh');
+        expect(find.byType(StoreOrderScreen), findsOneWidget);
+      },
+    );
+
     testWidgets('a closed store: the form says why and stays', (tester) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1;
@@ -435,9 +551,14 @@ void main() {
         expect(find.byKey(const Key('storeOrderOtherStore')), findsNothing);
 
         await tester.pumpWidget(
-          _app(StoreOrderScreen(
+          _app(
+            StoreOrderScreen(
               key: UniqueKey(),
-              token: 't', orderId: 'a', service: service)),
+              token: 't',
+              orderId: 'a',
+              service: service,
+            ),
+          ),
         );
         await tester.pumpAndSettle();
         expect(find.textContaining('نفدت الكمية'), findsOneWidget);

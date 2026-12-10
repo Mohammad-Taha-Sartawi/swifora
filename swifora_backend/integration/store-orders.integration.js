@@ -1484,3 +1484,21 @@ test('a customer with a store order being prepared is not deleted; one not agree
   // The first store heard nothing about it.
   assert.equal(await Notification.countDocuments({ userId: storeUser._id, type: 'store_order_cancelled' }), 0);
 });
+
+// Audit 2026-12-10: a customer with no area yet (a Google or Apple sign-up)
+// is asked for it on the store order itself; the server keeps it.
+test('a customer with no area chooses it on the store order, once', async () => {
+  const { store } = await openStore();
+  const { user, token } = await customer({ governorate: '', area: '' });
+
+  const asked = await api(token).post('', { storeId: String(store._id), ...ORDER });
+  assert.equal(asked.status, 400);
+  assert.equal(asked.body.code, 'LOCATION_REQUIRED_PLACE');
+  const wrong = await api(token).post('', { storeId: String(store._id), ...ORDER, governorate: 'Ramallah', area: 'Huwara' });
+  assert.equal(wrong.body.code, 'LOCATION_REQUIRED_PLACE', 'a city of another governorate is refused');
+
+  await placeOrder(token, store, { governorate: 'Ramallah', area: 'Al-Bireh' });
+  const saved = await User.findById(user._id).lean();
+  assert.equal(saved.area, 'Al-Bireh');
+  assert.ok(saved.governorate);
+});

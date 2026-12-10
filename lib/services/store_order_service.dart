@@ -376,6 +376,8 @@ class StoreOrderService {
     required String location,
     String? requestId,
     Map<String, double>? dropoff,
+    String? governorate,
+    String? area,
   }) => _call(() async {
     final res = await _dio.post(
       '/store-orders',
@@ -387,6 +389,10 @@ class StoreOrderService {
         'requestId': ?requestId,
         // The exact delivery place, when the customer set it.
         'dropoff': ?dropoff,
+        // The customer's area, for an account without one (a Google or
+        // Apple sign-up): the server keeps it on the account.
+        'governorate': ?governorate,
+        'area': ?area,
       },
       options: _bearer(token),
     );

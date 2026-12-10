@@ -1397,6 +1397,11 @@ class AppLocalization {
       'ar': 'موافق على السعر الجديد',
       'en': 'Accept the new price',
     },
+    'store_order_place_needed': {
+      'ar': 'اختر منطقتك مرة واحدة ليصل طلبك إلى السائقين القريبين، ثم أرسله.',
+      'en':
+          'Choose your area once so nearby drivers get your order, then send it.',
+    },
     'store_order_other_store': {
       'ar': 'اطلب من متجر ثاني',
       'en': 'Order from another store',
