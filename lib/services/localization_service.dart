@@ -30,6 +30,15 @@ class AppLocalization {
       'ar': 'المتابعة باستخدام Google',
       'en': 'Continue with Google',
     },
+    // Sign in with Apple (iPhone)
+    'continue_with_apple': {
+      'ar': 'المتابعة باستخدام Apple',
+      'en': 'Continue with Apple',
+    },
+    'apple_sign_in_failed': {
+      'ar': 'تعذّر تسجيل الدخول عبر Apple. حاول مرة أخرى.',
+      'en': "Couldn't sign in with Apple. Please try again.",
+    },
     'or_divider': {'ar': 'أو', 'en': 'or'},
     'google_sign_in_failed': {
       'ar': 'تعذّر تسجيل الدخول عبر Google. حاول مرة أخرى.',
