@@ -130,7 +130,8 @@ class _GoogleCompleteProfileScreenState
     } on AuthRequestException catch (error) {
       if (!mounted) return;
       AppFeedback.error(context, error.message);
-      if (error.code == 'GOOGLE_REGISTRATION_EXPIRED' ||
+      // GOOGLE_ or APPLE_REGISTRATION_EXPIRED.
+      if ((error.code ?? '').endsWith('_REGISTRATION_EXPIRED') ||
           error.code == 'ACCOUNT_EXISTS') {
         Navigator.of(context).pop();
       }

@@ -355,7 +355,8 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
 // ---- Sign in with Google or Apple --------------------------------------
 //
 // POST /google { idToken, role }
-// POST /apple { identityToken, rawNonce, fullName, role }
+// POST /apple { identityToken, rawNonce, fullName, role }  (the app of the
+//   parallel release 1b296a6 sends the raw nonce as `nonce`: both work)
 //   existing account (same Google/Apple account, or same verified email):
 //   signs in, linking it to the account; a driver still under review gets
 //   "pending"; a new person gets { needsProfile, registrationToken } so the
@@ -387,7 +388,7 @@ const SOCIAL_PROVIDERS = {
     isConfigured: () => isAppleSignInConfigured(),
     TokenError: AppleTokenError,
     async verify(body) {
-      const profile = await verifyAppleIdentityToken(body?.identityToken, body?.rawNonce);
+      const profile = await verifyAppleIdentityToken(body?.identityToken, body?.rawNonce ?? body?.nonce);
       // Apple gives the name to the app, on the first sign-in only.
       const name = typeof body?.fullName === 'string' ? body.fullName.trim().slice(0, 80) : '';
       return { ...profile, name };

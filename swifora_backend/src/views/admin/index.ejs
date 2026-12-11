@@ -70,6 +70,7 @@
       { page: 'settings', name: 'العمولة والاشتراك', about: 'عمولة المنصة على كل طلب (مبلغ أو نسبة)، والاشتراك الشهري، وضريبة القيمة المضافة، وهل يظهر مربع العمولة للسائق.' },
       { page: 'ads', name: 'الإعلانات في التطبيق', about: 'إعلانات بتظهر للزبائن أو السائقين في التطبيق: إضافتها وتعديلها، وكم واحد شافها وضغط عليها.' },
       { page: 'legal', name: 'الشروط والخصوصية', about: 'نص «شروط الاستخدام» و«سياسة الخصوصية» اللي بيقرأه المستخدم في التطبيق.' },
+      { page: 'app-update', name: 'تحديث التطبيق', about: 'لما تنزل نسخة جديدة على Google Play: إشعار للأجهزة اللي عليها نسخة أقدم، ورسالة تحديث بالتطبيق (عادية أو إجبارية).' },
     ] },
   ];
   if (isOwner) {
@@ -484,6 +485,24 @@
       <div class="broadcast-archive">
         <div class="archive-header"><h3><i class="fas fa-box-archive"></i> أرشيف الرسائل المرسلة</h3><span>يُحذف تلقائياً بعد سنة من الإرسال</span></div>
         <div id="userBroadcastArchive" class="archive-list"><p>جاري التحميل...</p></div>
+      </div>
+    </div>
+
+    <!-- إشعار تحديث التطبيق -->
+    <div id="page-app-update" class="page-section">
+      <div class="top-header"><h1>تحديث التطبيق <small>إشعار الزبائن والسائقين بنسخة جديدة على Google Play</small></h1></div>
+      <div class="broadcast-form">
+        <p class="app-update-hint">أرسل الإشعار بعد أن تظهر النسخة الجديدة للمستخدمين في Google Play، لا قبل ذلك. يصل فقط إلى الأجهزة التي عليها نسخة أقدم، وتظهر رسالة التحديث في التطبيق عند فتحه مع زر يفتح صفحة التطبيق في Google Play.</p>
+        <div class="form-group"><label for="appUpdateVersionCode">رقم النسخة (Version code)</label><input type="number" id="appUpdateVersionCode" min="1" step="1" inputmode="numeric" placeholder="مثال: 3013"><small id="appUpdateNewestDevice" class="app-update-newest"></small></div>
+        <div class="form-group"><label for="appUpdateTitle">عنوان الإشعار</label><input type="text" id="appUpdateTitle" maxlength="150" value="تحديث جديد لتطبيق سويفورا"></div>
+        <div class="form-group"><label for="appUpdateBody">نص الإشعار</label><textarea id="appUpdateBody" maxlength="1000">نسخة جديدة من التطبيق متوفرة الآن على Google Play. حدّث التطبيق لتحصل على أحدث الميزات والإصلاحات.</textarea></div>
+        <label class="app-update-mandatory"><input type="checkbox" id="appUpdateMandatory"> تحديث إجباري: لا يمكن استخدام النسخ الأقدم حتى تُحدَّث</label>
+        <button class="btn-send" id="appUpdateSendButton" data-admin-action="sendAppUpdate"><i class="fas fa-paper-plane"></i> إرسال إشعار التحديث</button>
+        <div id="appUpdateResult" class="broadcast-result"></div>
+      </div>
+      <div class="broadcast-archive">
+        <div class="archive-header"><h3><i class="fas fa-box-archive"></i> إشعارات التحديث المرسلة</h3></div>
+        <div id="appUpdateArchive" class="archive-list"><p>جاري التحميل...</p></div>
       </div>
     </div>
 

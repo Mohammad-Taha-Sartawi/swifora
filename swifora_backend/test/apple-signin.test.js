@@ -47,10 +47,12 @@ function token(claims = {}, { key = privateKey, kid = 'test-key-1', expiresIn = 
 
 const refused = (promise) => assert.rejects(promise, AppleTokenError);
 
-test('the app ids come from APPLE_CLIENT_IDS', () => {
+test("the app ids come from APPLE_CLIENT_IDS, else the app's bundle ID", () => {
   assert.deepEqual(configuredClientIds(env), ['com.swifora.app', 'com.swifora.app.staging']);
   assert.equal(isAppleSignInConfigured(env), true);
-  assert.equal(isAppleSignInConfigured({}), false);
+  // As on the live server (release 1b296a6): no setting, the bundle ID.
+  assert.deepEqual(configuredClientIds({}), ['com.swifora.app']);
+  assert.equal(isAppleSignInConfigured({}), true);
 });
 
 test("a token Apple signed for our app is accepted, with Apple's id and the email", async () => {
@@ -84,8 +86,9 @@ test('forged, foreign, expired or replayed tokens are refused', async () => {
   await refused(verifyAppleIdentityToken(token(), '', env));
 });
 
-test('not configured: nothing is accepted', async () => {
-  await refused(verifyAppleIdentityToken(token(), RAW_NONCE, {}));
+test("without APPLE_CLIENT_IDS only a token for the app's bundle ID is accepted", async () => {
+  await verifyAppleIdentityToken(token(), RAW_NONCE, {});
+  await refused(verifyAppleIdentityToken(token({ aud: 'com.someone.else' }), RAW_NONCE, {}));
 });
 
 test("Apple's keys are fetched once and kept, then again for a new key", async () => {

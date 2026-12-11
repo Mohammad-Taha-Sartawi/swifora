@@ -49,7 +49,7 @@ GOOGLE_OAUTH_CLIENT_IDS=<معرّف الويب>
    - انسخ **Client ID** و **iOS URL scheme** (هو المعرّف مقلوباً، مثل `com.googleusercontent.apps.1234-abcd`).
 2. ضع القيمتين في مكانهما:
    - في `swifora-defines.json`: `"GOOGLE_IOS_CLIENT_ID": "<معرّف iOS>"`
-   - في `ios/Flutter/SignIn.xcconfig`: `GOOGLE_REVERSED_CLIENT_ID = <المعرّف مقلوباً>`
+   - في `ios/Flutter/GoogleSignIn.xcconfig` (يكتبه `ios/ci_scripts/ci_post_clone.sh` في Xcode Cloud، أو باليد للبناء المحلي): `GOOGLE_REVERSED_CLIENT_ID = <المعرّف مقلوباً>`
 
 بدون هاتين الخطوتين لا يظهر زر Google على iPhone.
 

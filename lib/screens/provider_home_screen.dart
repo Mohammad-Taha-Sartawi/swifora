@@ -1262,7 +1262,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     // navigation/gesture inset on the bottom edge (UX01-006/007).
     return SafeArea(
       top: false,
-      child: Center(
+      // Centred across, at the top down: centred both ways, a page shorter
+      // than the screen sat mid-screen and jumped up as cards arrived.
+      child: Align(
+        alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(
             maxWidth: Responsive.maxReadableContentWidth,

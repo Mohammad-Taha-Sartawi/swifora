@@ -14,11 +14,16 @@ const APPLE_ISSUER = 'https://appleid.apple.com';
 const APPLE_KEYS_URL = 'https://appleid.apple.com/auth/keys';
 const KEYS_TTL_MS = 24 * 60 * 60 * 1000;
 
+// The app's bundle ID, when APPLE_CLIENT_IDS is not set (as on the live
+// server since the parallel release 1b296a6, 2026-12-11).
+const DEFAULT_CLIENT_IDS = ['com.swifora.app'];
+
 function configuredClientIds(env = process.env) {
-  return String(env.APPLE_CLIENT_IDS || '')
+  const ids = String(env.APPLE_CLIENT_IDS || '')
     .split(',')
     .map((id) => id.trim())
     .filter(Boolean);
+  return ids.length > 0 ? ids : DEFAULT_CLIENT_IDS;
 }
 
 function isAppleSignInConfigured(env = process.env) {

@@ -22,7 +22,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     bool checkOnStart = true,
   }) : _authService = authService ?? AuthService(),
        _sessionStorage = sessionStorage ?? SessionStorage(),
-       super(AuthInitial()) {
+       super(checkOnStart ? AuthRestoring() : AuthInitial()) {
     on<CheckAuthEvent>(_onCheckAuth);
     on<LoginEvent>(_onLogin);
     on<RegisterEvent>(_onRegister);
@@ -54,7 +54,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     CheckAuthEvent event,
     Emitter<AuthState> emit,
   ) async {
-    emit(AuthLoading());
+    emit(AuthRestoring());
 
     try {
       final savedToken = await _sessionStorage.readToken();

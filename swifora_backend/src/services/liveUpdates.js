@@ -31,6 +31,7 @@ const COLLECTION_TOPICS = Object.freeze({
   chatmessages: ['support-chat'],
   contactrequests: ['support-chat'],
   broadcastmessages: ['broadcast-drivers', 'broadcast-users'],
+  appupdatenotices: ['app-update'],
   ads: ['ads'],
   accountdeletionrequests: ['dashboard', 'deletion-requests'],
   deletedaccounts: ['deleted-accounts'],

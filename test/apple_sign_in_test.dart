@@ -290,20 +290,25 @@ void main() {
         read('ios/Runner/Info.plist'),
         contains(r'<string>$(GOOGLE_REVERSED_CLIENT_ID)</string>'),
       );
+      // A placeholder until ci_scripts/ci_post_clone.sh (Xcode Cloud) writes
+      // the real one to GoogleSignIn.xcconfig, which is not in Git.
       for (final file in [
         'ios/Flutter/Debug.xcconfig',
         'ios/Flutter/Release.xcconfig',
       ]) {
+        final config = read(file);
+        expect(config, contains('GOOGLE_REVERSED_CLIENT_ID = '), reason: file);
         expect(
-          read(file),
-          contains('#include "SignIn.xcconfig"'),
+          config,
+          contains('#include? "GoogleSignIn.xcconfig"'),
           reason: file,
         );
       }
       expect(
-        read('ios/Flutter/SignIn.xcconfig'),
-        contains('GOOGLE_REVERSED_CLIENT_ID = '),
+        read('ios/ci_scripts/ci_post_clone.sh'),
+        contains('ios/Flutter/GoogleSignIn.xcconfig'),
       );
+      expect(read('ios/.gitignore'), contains('Flutter/GoogleSignIn.xcconfig'));
     });
   });
 }

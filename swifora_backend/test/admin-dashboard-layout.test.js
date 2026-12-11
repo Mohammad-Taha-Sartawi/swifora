@@ -34,7 +34,7 @@ test('the menu has the eight subjects; every page is one tab of one subject', ()
   assert.deepEqual(byId.customers, ['users', 'user-reports', 'broadcast-users']);
   assert.deepEqual(byId.stores, ['stores', 'store-requests', 'store-orders', 'store-billing', 'store-sections']);
   assert.deepEqual(byId.support, ['support-chat', 'feedback', 'deletion-requests', 'deleted-accounts']);
-  assert.deepEqual(byId.settings, ['settings', 'ads', 'legal']);
+  assert.deepEqual(byId.settings, ['settings', 'ads', 'legal', 'app-update']);
   assert.deepEqual(byId.staff, ['staff', 'staff-activity']);
 
   // The menu lists the same subjects, each with what it is for.

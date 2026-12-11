@@ -52,6 +52,7 @@ const {
   governorateKey,
 } = require('../services/registrationLocation');
 const { moveDriverRooms } = require('../services/driverRooms');
+const { parseAppBuild } = require('../services/appUpdates');
 const {
   MIN_MOBILE_PASSWORD_LENGTH,
   MAX_MOBILE_PASSWORD_LENGTH,
@@ -102,6 +103,8 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
         code: 'PUSH_TOKEN_REQUIRED',
       });
     }
+    // The app's build number; older apps do not send it.
+    const appBuild = parseAppBuild(req.body?.appBuild);
 
     await PushToken.findOneAndUpdate(
       { token },
@@ -111,6 +114,7 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
           platform: ['android', 'ios', 'web'].includes(platform)
             ? platform
             : 'unknown',
+          appBuild,
           updatedAt: new Date(),
         },
         $setOnInsert: { createdAt: new Date() },

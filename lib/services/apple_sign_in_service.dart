@@ -28,13 +28,17 @@ class AppleCredential {
 
 /// "Sign in with Apple" on iPhone.
 ///
-/// Switched on at build time with `APPLE_SIGN_IN=true`, once the App ID has
-/// the "Sign in with Apple" capability (Apple Developer) and the server has
-/// `APPLE_CLIENT_IDS`. Until then [isAvailable] is false and the app shows
-/// no Apple button (never a button that does nothing). Android and the web
-/// build show none: Apple requires it beside Google on iPhone only.
+/// The App ID has the "Sign in with Apple" capability (Apple Developer); the
+/// server accepts tokens for the app's bundle ID (or `APPLE_CLIENT_IDS`).
+/// Android and the web build show no button: Apple requires it beside
+/// Google on iPhone only.
 class AppleSignInService {
-  static const enabled = bool.fromEnvironment('APPLE_SIGN_IN');
+  /// On by default, as in the app already on the stores (release 1b296a6);
+  /// `APPLE_SIGN_IN=false` hides the button.
+  static const enabled = bool.fromEnvironment(
+    'APPLE_SIGN_IN',
+    defaultValue: true,
+  );
 
   /// Tests switch the button on and supply Apple's answer.
   @visibleForTesting

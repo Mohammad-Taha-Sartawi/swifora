@@ -33,6 +33,7 @@ const PAGES = Object.freeze({
   areas: ['المسجّلون حسب المنطقة', ['areas.view']],
   settings: ['العمولة والاشتراك', ['settings.view', 'commissions.settings']],
   legal: ['الشروط والخصوصية', ['settings.view']],
+  'app-update': ['تحديث التطبيق', ['appUpdate.send', 'appUpdate.view']],
   staff: ['حسابات الموظفين', ['owner']],
   'staff-activity': ['سجل حركات الموظفين', ['owner']],
 });
@@ -127,6 +128,8 @@ const ACTIONS = Object.freeze({
   clearProfileReports: ['مسح الإبلاغات من ملف حساب', byRole('drivers.clearReports', 'users.clearReports')],
   toggleAccountVerified: ['تغيير شارة الحساب الموثّق', (kind) => ({ user: 'users.verify', store: 'stores.verify' }[kind] || 'drivers.verify')],
   sendBroadcast: ['إرسال رسالة جماعية', (target) => (target === 'users' ? 'broadcast.users' : 'broadcast.drivers')],
+  sendAppUpdate: ['إرسال إشعار تحديث التطبيق', 'appUpdate.send'],
+  withdrawAppUpdate: ['إلغاء إشعار تحديث التطبيق', 'appUpdate.send'],
   openListModal: ['فتح قائمة', (kind) => ({
     drivers: 'drivers.view',
     users: 'users.view',
@@ -143,6 +146,7 @@ const ACTIONS = Object.freeze({
     'deletion-requests': 'deletionRequests.view',
     'broadcast-drivers': 'broadcast.view',
     'broadcast-users': 'broadcast.view',
+    'app-update': 'appUpdate.view',
     chat: 'chat.view',
   })[list] || 'owner'],
   openFollowUpList: ['فتح قائمة من تحتاج متابعة', (key) => ({

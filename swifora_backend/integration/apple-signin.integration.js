@@ -188,12 +188,16 @@ test('a wrong nonce, a foreign app, a Google registration and stores are refused
   assert.equal(crossed.body.code, 'APPLE_REGISTRATION_EXPIRED');
 });
 
-test('not configured: Apple sign-in says so', async () => {
+// The app already on the stores (release 1b296a6) sends the raw nonce as
+// `nonce`, and the live server has no APPLE_CLIENT_IDS: both still work.
+test('the app on the stores sends "nonce": it signs in as well, with no APPLE_CLIENT_IDS', async () => {
   const saved = process.env.APPLE_CLIENT_IDS;
   process.env.APPLE_CLIENT_IDS = '';
   try {
-    const res = await apple({ identityToken: appleToken({ sub: 'a-1' }), role: 'customer' }).expect(503);
-    assert.equal(res.body.code, 'APPLE_NOT_CONFIGURED');
+    const res = await request(app).post('/api/auth/apple').set('X-Forwarded-For', from())
+      .send({ nonce: RAW_NONCE, identityToken: appleToken({ sub: 'store-app-1', email: 'store.app@privaterelay.appleid.com' }), fullName: 'زبون أبل', role: 'customer' })
+      .expect(200);
+    assert.equal(res.body.needsProfile, true, JSON.stringify(res.body));
   } finally {
     process.env.APPLE_CLIENT_IDS = saved;
   }

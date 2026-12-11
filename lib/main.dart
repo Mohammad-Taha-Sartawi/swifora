@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'bloc/auth/auth_bloc.dart';
+import 'bloc/auth/auth_state.dart';
 import 'bloc/app/app_bloc.dart';
 import 'bloc/app/app_state.dart';
 import 'bloc/notification/notification_bloc.dart';
@@ -14,6 +15,7 @@ import 'services/locale_preferences.dart';
 import 'package:swifora/services/api_config.dart';
 import 'services/location_service.dart';
 import 'screens/login_screen.dart';
+import 'widgets/ui/app_update_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -75,6 +77,16 @@ class SwiforaApp extends StatelessWidget {
               GlobalCupertinoLocalizations.delegate,
             ],
             home: const LoginScreen(),
+            // A newer version in Google Play is offered above every screen;
+            // an optional one waits while the saved session is checked.
+            builder: (context, child) => BlocBuilder<AuthBloc, AuthState>(
+              buildWhen: (previous, current) =>
+                  (previous is AuthRestoring) != (current is AuthRestoring),
+              builder: (context, auth) => AppUpdateGate(
+                holdOptional: auth is AuthRestoring,
+                child: child ?? const SizedBox.shrink(),
+              ),
+            ),
           );
         },
       ),
