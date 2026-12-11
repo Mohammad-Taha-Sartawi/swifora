@@ -22,6 +22,9 @@ const KINDS = Object.freeze({
   'user-report': { title: 'بلاغ جديد عن زبون', body: 'وصل بلاغ جديد عن زبون.', page: 'user-reports' },
   'deletion-request': { title: 'طلب حذف حساب جديد', body: 'وصل طلب جديد لحذف حساب.', page: 'deletion-requests' },
   feedback: { title: 'اقتراح جديد من مستخدم', body: 'وصل اقتراح أو ملاحظة جديدة على التطبيق.', page: 'feedback' },
+  // Blocked phones and numbers (services/accountBans.js).
+  'account-review': { title: 'حساب جديد ينتظر المراجعة', body: 'سجّل زبون من جهاز أو برقم محظور، وحسابه ينتظر موافقتك.', page: 'users' },
+  'blocked-device-login': { title: 'دخول من جهاز محظور', body: 'دخل حساب فعّال من جهاز محظور بسبب حساب آخر مجمّد. راجع أجهزة الحساب.', page: 'users' },
   // Security: to the owner, and to the account concerned.
   'new-device': { title: 'دخول من جهاز جديد', body: 'سُجّل دخول إلى لوحة التحكم من جهاز أو متصفح جديد. راجع سجل النشاط.', page: 'staff-activity' },
   'new-device-self': { title: 'دخول إلى حسابك من جهاز جديد', body: 'سُجّل دخول إلى حسابك في لوحة التحكم من جهاز جديد. إن لم تكن أنت فأبلغ المسؤول فوراً.', page: 'dashboard' },
@@ -42,6 +45,8 @@ const KIND_PERMISSIONS = Object.freeze({
   'user-report': 'reports.view',
   'deletion-request': 'deletionRequests.view',
   feedback: 'feedback.view',
+  'account-review': 'users.status',
+  'blocked-device-login': 'users.status',
   'new-device': 'owner',
   'new-device-self': 'self',
   'login-lockout': 'owner',

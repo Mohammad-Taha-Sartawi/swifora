@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'api_config.dart';
+import 'device_identity.dart';
 import 'error_text.dart';
 import 'mobile_session_failure.dart';
 import 'session_token.dart';
@@ -62,6 +63,7 @@ class MobileApiClient {
       ),
     );
 
+    dio.interceptors.add(DeviceIdentityInterceptor());
     dio.interceptors.add(
       MobileSessionInterceptor(sessionFailure: sessionFailure),
     );

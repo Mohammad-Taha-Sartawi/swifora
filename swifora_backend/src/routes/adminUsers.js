@@ -5,7 +5,10 @@ const mongoose = require('mongoose');
 const router = express.Router();
 // Team notes on this kind of file (services/accountNotes.js).
 router.use(require('../services/accountNotes').accountNotesRoutes('user'));
+// The file's phones and blocks (services/accountBans.js).
+router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('user'));
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
+const { applyAccountBlocks } = require('../services/accountBans');
 rejectInvalidObjectIdParams(router, ['id']);
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
@@ -360,6 +363,8 @@ router.put('/:id/status', async (req, res) => {
       });
     }
 
+    const blocks = await applyAccountBlocks(user, newStatus, req.body, freeze.reason, req.adminUser);
+
     const io = req.app.get('io');
     const shouldDisconnect =
       Boolean(io)
@@ -387,6 +392,7 @@ router.put('/:id/status', async (req, res) => {
       success: true,
       status: newStatus,
       freezeReason: statusChanged ? freeze.reason : (user.freezeReason || ''),
+      blocks,
     });
   } catch (err) {
     sendInternalServerFailure(res, err);

@@ -35,6 +35,16 @@ const {
 const { governorateKey, isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { findActiveAccountByEmail } = require('../services/accountRelease');
 const { inactiveAccountMessage } = require('../services/accountFreeze');
+const { requestDevice } = require('../services/deviceIdentity');
+const {
+  PHONE_IN_USE,
+  UNDER_REVIEW,
+  alertIfBlockedDevice,
+  findBlocks,
+  holdRecord,
+  noteDevices,
+  phoneInUse,
+} = require('../services/accountBans');
 const { alertAdmins } = require('../services/adminAlerts');
 const {
   isGoogleSignInConfigured,
@@ -145,6 +155,13 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       || await PendingStore.exists({ email: normalizedEmail });
     if (existingPending) return res.status(400).json({ error: 'Email already pending review' });
 
+    // One number, one live account of each kind (services/accountBans.js).
+    if (await phoneInUse(phone, role)) return res.status(409).json(PHONE_IN_USE);
+    // From a phone, or with a number, blocked when another account was
+    // frozen: the sign-up waits for the team's review.
+    const device = requestDevice(req);
+    const blocks = await findBlocks({ device, phone });
+
     const hashed = await bcrypt.hash(password, PASSWORD_HASH_ROUNDS);
 
     // Providers go through admin approval flow.
@@ -157,6 +174,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
         area: registrationArea,
         governorate: registrationGovernorate,
         commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
+        banMatch: holdRecord(blocks),
       });
       alertAdmins('pending-driver');
 
@@ -180,7 +198,14 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       publicId,
       phoneNumbers: [{ number: phone, primary: true }],
       privacyPolicy: privacyPolicy || false,
+      ...(blocks ? { status: 'pending', reviewHold: holdRecord(blocks) } : {}),
     });
+    await noteDevices(user, device).catch(() => {});
+
+    if (blocks) {
+      alertAdmins('account-review');
+      return res.status(201).json(UNDER_REVIEW);
+    }
 
     const sessionVersion =
       mobileSessionVersion(user);
@@ -302,6 +327,10 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
     const primaryPhone = primaryPhoneOf(user);
     // Signing in is using the app: the driver counts as around.
     await noteDriverSeen(user);
+    // The phone it signed in on; from a blocked phone the team is told.
+    const device = requestDevice(req);
+    await noteDevices(user, device).catch(() => {});
+    alertIfBlockedDevice(user, device).catch(() => {});
 
     res.json({
       token,
@@ -489,6 +518,9 @@ function socialSignIn(provider) {
           }
         }
         await noteDriverSeen(user);
+        const device = requestDevice(req);
+        await noteDevices(user, device).catch(() => {});
+        alertIfBlockedDevice(user, device).catch(() => {});
         return res.json(issueMobileSession(user));
       }
 
@@ -603,6 +635,14 @@ function socialComplete(provider) {
       const password = await unusablePasswordHash();
       const cleanPhone = phone.replace(/[\s-]/g, '');
 
+      // As in /register: one number per live account of each kind, and a
+      // sign-up from a blocked phone or number waits for review.
+      if (cleanPhone && await phoneInUse(cleanPhone, claims.role)) {
+        return res.status(409).json(PHONE_IN_USE);
+      }
+      const device = requestDevice(req);
+      const blocks = await findBlocks({ device, phone: cleanPhone });
+
       if (claims.role === 'provider') {
         await PendingProvider.create({
           fullName,
@@ -613,6 +653,7 @@ function socialComplete(provider) {
           area,
           governorate,
           commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
+          banMatch: holdRecord(blocks),
         });
         alertAdmins('pending-driver');
         return res.status(201).json({
@@ -633,7 +674,13 @@ function socialComplete(provider) {
         publicId: await generatePublicId(),
         phoneNumbers: cleanPhone ? [{ number: cleanPhone, primary: true }] : [],
         privacyPolicy: true,
+        ...(blocks ? { status: 'pending', reviewHold: holdRecord(blocks) } : {}),
       });
+      await noteDevices(user, device).catch(() => {});
+      if (blocks) {
+        alertAdmins('account-review');
+        return res.status(201).json(UNDER_REVIEW);
+      }
       await noteDriverSeen(user);
       return res.status(201).json(issueMobileSession(user));
     } catch (err) {

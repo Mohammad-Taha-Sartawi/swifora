@@ -8,6 +8,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -29,6 +30,22 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 if (call.method == "playNewOrder") {
                     result.success(playNewOrderSound())
+                } else {
+                    result.notImplemented()
+                }
+            }
+        // ANDROID_ID: the same for this phone and this app until a factory
+        // reset (lib/services/device_identity.dart).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "androidId") {
+                    result.success(
+                        try {
+                            Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+                        } catch (error: Exception) {
+                            null
+                        },
+                    )
                 } else {
                     result.notImplemented()
                 }
@@ -97,5 +114,6 @@ class MainActivity : FlutterActivity() {
         const val ORDER_CHANNEL_ID = "swifora_default"
         const val NEW_ORDER_CHANNEL_ID = "swifora_new_order"
         const val SOUND_CHANNEL = "swifora/sound"
+        const val DEVICE_CHANNEL = "swifora/device"
     }
 }

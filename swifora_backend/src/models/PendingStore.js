@@ -24,6 +24,17 @@ const pendingStoreSchema = new mongoose.Schema({
   },
   // The commission plan picked at sign-up, applied on approval.
   commissionPlan: { type: String, enum: ['per_order', 'subscription'], default: 'per_order' },
+  // The sign-up came from a blocked phone or with a blocked number
+  // (services/accountBans.js): shown to the team reviewing it. Null if not.
+  banMatch: {
+    type: new mongoose.Schema({
+      at: { type: Date, required: true },
+      device: { type: Boolean, default: false },
+      phone: { type: Boolean, default: false },
+      sourceUserIds: { type: [mongoose.Schema.Types.ObjectId], default: [] },
+    }, { _id: false }),
+    default: null,
+  },
   createdAt: { type: Date, default: Date.now },
 });
 

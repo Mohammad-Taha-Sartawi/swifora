@@ -31,7 +31,10 @@ const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const router = express.Router();
 // Team notes on this kind of file (services/accountNotes.js).
 router.use(require('../services/accountNotes').accountNotesRoutes('driver'));
+// The file's phones and blocks (services/accountBans.js).
+router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('driver'));
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
+const { applyAccountBlocks } = require('../services/accountBans');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { adminCan } = require('../services/adminPermissions');
 rejectInvalidObjectIdParams(router, ['id']);
@@ -1028,6 +1031,8 @@ router.put('/:id/status', async (req, res) => {
       });
     }
 
+    const blocks = await applyAccountBlocks(driver, newStatus, req.body, freeze.reason, req.adminUser);
+
     const io = req.app.get('io');
     const shouldDisconnect =
       Boolean(io)
@@ -1055,6 +1060,7 @@ router.put('/:id/status', async (req, res) => {
       success: true,
       status: newStatus,
       freezeReason: statusChanged ? freeze.reason : (driver.freezeReason || ''),
+      blocks,
     });
   } catch (err) {
     sendInternalServerFailure(res, err);

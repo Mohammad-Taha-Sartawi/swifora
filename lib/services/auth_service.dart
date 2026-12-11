@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import 'api_config.dart';
+import 'device_identity.dart';
 
 class SessionRejectedException implements Exception {
   final int? statusCode;
@@ -63,6 +64,7 @@ class AuthService implements AuthGateway {
             receiveTimeout: const Duration(seconds: 30),
           ),
         );
+    if (dio == null) _dio.interceptors.add(DeviceIdentityInterceptor());
   }
 
   @override
