@@ -53,7 +53,7 @@ router.put('/:id/ack', async (req, res) => {
     const notif = await Notification.findOneAndUpdate(
       { _id: req.params.id, userId: req.userId, type: 'broadcast' },
       { $set: { acknowledgedAt: new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
     if (!notif) return res.status(404).json({ error: 'Not found' });
     res.json({ acknowledgedAt: notif.acknowledgedAt });

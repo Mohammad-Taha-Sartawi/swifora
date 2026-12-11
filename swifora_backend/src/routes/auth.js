@@ -392,7 +392,7 @@ async function linkSocialAccount(req, user, idField, providerId) {
       $set: { [idField]: providerId, verified: true, password: await unusablePasswordHash() },
       $inc: { sessionVersion: 1 },
     },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!linked) return null;
   req.app.get('io')?.in(`user:${linked._id}`).disconnectSockets(true);

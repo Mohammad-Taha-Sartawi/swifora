@@ -106,7 +106,7 @@ router.put('/:id/availability', async (req, res) => {
         deleted: { $ne: true },
       },
       { $set: { isAvailable: available } },
-      { new: true },
+      { returnDocument: 'after' },
     ).select('isAvailable').lean();
 
     if (!driver) {
@@ -863,7 +863,7 @@ router.put('/:id/profile', async (req, res) => {
         ...(shouldRevokeSession ? { $inc: { sessionVersion: 1 } } : {}),
       },
       {
-        new: true,
+        returnDocument: 'after',
         runValidators: true,
       },
     ).lean();

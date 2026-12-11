@@ -738,7 +738,7 @@ test(
 
     assert.match(
       block,
-      /new:\s*false/,
+      /returnDocument:\s*'before'/,
     );
 
     assert.doesNotMatch(

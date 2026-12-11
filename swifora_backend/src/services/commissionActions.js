@@ -215,7 +215,7 @@ async function undoCommissionActionOnly(actionId, adminId) {
         const claimed = await CommissionAction.findOneAndUpdate(
           { _id: action._id, undoneAt: null },
           { $set: { undoneAt: new Date(), undoneBy: validId(adminId) } },
-          { new: true, session },
+          { returnDocument: 'after', session },
         ).lean();
         if (!claimed) throw new CommissionUndoError('تم التراجع عن هذه العملية مسبقاً.');
 

@@ -304,7 +304,7 @@ router.post(
           },
           {
             upsert: true,
-            new: true,
+            returnDocument: 'after',
             runValidators: true,
             setDefaultsOnInsert: true,
           },
@@ -460,7 +460,7 @@ router.post(
             {
               // The pre-decrement document contains the digest
               // associated with the attempt being claimed.
-              new: false,
+              returnDocument: 'before',
               runValidators: true,
             },
           )
