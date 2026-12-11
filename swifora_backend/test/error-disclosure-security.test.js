@@ -14,7 +14,7 @@ const backendRoot = path.resolve(__dirname, '..');
 const protectedFiles = new Map([
   ['src/index.js', 1],
   // +1: the commission plans' values (public, for the sign-up).
-  ['src/routes/auth.js', 6],
+  ['src/routes/auth.js', 8],
   ['src/routes/passwordRecovery.js', 1],
   // +2: the support archive (list, one conversation).
   ['src/routes/chat.js', 14],
@@ -114,7 +114,7 @@ test('all STARS-009A HTTP 500 sites use the safe helper', () => {
     total += calls.length;
   }
 
-  assert.equal(total, 86);
+  assert.equal(total, 88);
 });
 
 test('controlled non-500 application errors remain intact', () => {

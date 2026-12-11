@@ -35,6 +35,11 @@ const pendingStoreSchema = new mongoose.Schema({
     }, { _id: false }),
     default: null,
   },
+  // Email confirmation (services/emailVerification.js), carried to the
+  // account on approval.
+  emailVerificationRequired: { type: Boolean, default: false },
+  emailVerified: { type: Boolean, default: false },
+  emailVerifiedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
 });
 

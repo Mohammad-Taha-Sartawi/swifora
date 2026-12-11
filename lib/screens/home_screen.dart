@@ -20,6 +20,7 @@ import '../services/location_service.dart';
 import '../services/order_service.dart';
 import '../services/user_service.dart';
 import '../widgets/away_drivers_card.dart';
+import '../widgets/email_verification_notice.dart';
 import '../services/notification_router.dart';
 import '../services/push_notification_service.dart';
 import '../services/support_chat_service.dart';
@@ -764,6 +765,11 @@ class _HomeScreenState extends State<HomeScreen>
                             onPressed: _openReportDriver,
                           ),
                         ],
+                      ),
+                      // Until the sign-up email's link is opened.
+                      EmailVerificationNotice(
+                        user: widget.user,
+                        token: widget.token,
                       ),
                       const SizedBox(height: AppSpacing.xl),
                       Text.rich(

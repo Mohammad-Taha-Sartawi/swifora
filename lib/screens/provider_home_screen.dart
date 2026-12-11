@@ -25,6 +25,7 @@ import '../services/socket_service.dart';
 import '../services/mobile_session_failure.dart';
 import '../services/notification_router.dart';
 import '../services/push_notification_service.dart';
+import '../widgets/email_verification_notice.dart';
 import '../widgets/ui/ad_banner_carousel.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
@@ -823,6 +824,16 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                       onPressed: _openReportCustomer,
                     ),
                   ],
+                ),
+              ),
+              // Until the sign-up email's link is opened.
+              Padding(
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: Responsive.paddingHorizontal(context),
+                ),
+                child: EmailVerificationNotice(
+                  user: widget.user,
+                  token: widget.token,
                 ),
               ),
               Expanded(

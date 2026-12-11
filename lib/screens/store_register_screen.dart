@@ -19,7 +19,14 @@ import 'store_location_picker_screen.dart';
 
 /// What the sign-up screen returns once the request is sent: the email (to
 /// sign in with after approval) and the server's "under review" message.
-typedef StoreSignUpResult = ({String email, String message});
+/// [password] lets the sign-in screen ask for a new confirmation email;
+/// [confirmEmail] says one was sent.
+typedef StoreSignUpResult = ({
+  String email,
+  String password,
+  String message,
+  bool confirmEmail,
+});
 
 Future<LatLng?> _pickLocationOnMap(BuildContext context, LatLng? current) {
   return Navigator.of(context).push<LatLng>(
@@ -196,6 +203,8 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
       if (!mounted) return;
       Navigator.pop<StoreSignUpResult>(context, (
         email: email,
+        password: _passwordController.text,
+        confirmEmail: _service.lastSignUpConfirmsEmail,
         message: message.isNotEmpty
             ? message
             : AppLocalization.get(context, 'store_request_sent'),

@@ -2894,6 +2894,17 @@ function banMatchNote(match) {
   return `<br><span class="acct-chip" data-tone="bad"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> ${escapeHtml(why)}، لحساب جمّدتموه</span>`;
 }
 
+/** Whether a sign-up request's email was confirmed (services/emailVerification.js). */
+function emailConfirmNote(request) {
+  if (request?.emailVerified === true) {
+    return '<br><span class="acct-chip" data-tone="ok"><i class="fas fa-envelope-circle-check" aria-hidden="true"></i> البريد مؤكَّد</span>';
+  }
+  if (request?.emailVerificationRequired === true) {
+    return '<br><span class="acct-chip" data-tone="warn"><i class="fas fa-envelope" aria-hidden="true"></i> لم يؤكّد بريده بعد</span>';
+  }
+  return '';
+}
+
 async function loadAccountDevices(container) {
   const section = typeof container?.querySelector === 'function' ? container.querySelector('.acct-devices') : null;
   if (!section) return;
@@ -9368,7 +9379,7 @@ async function loadStoreRequests() {
     const rows = list.map((request) => `<tr>
         <td><strong>${escapeHtml(request.storeName)}</strong>${request.description ? `<br><small>${escapeHtml(request.description)}</small>` : ''}${banMatchNote(request.banMatch)}</td>
         <td>${escapeHtml(request.sectionName || '—')}</td>
-        <td>${escapeHtml(request.ownerName)}<br><small dir="ltr">${escapeHtml(request.email)}</small></td>
+        <td>${escapeHtml(request.ownerName)}<br><small dir="ltr">${escapeHtml(request.email)}</small>${emailConfirmNote(request)}</td>
         <td dir="ltr">${escapeHtml(request.phone)}</td>
         <td>${escapeHtml(request.governorate)}<br><small>${escapeHtml(request.area)}</small></td>
         <td>${storeMapLink(request.location)}</td>
@@ -10452,7 +10463,7 @@ async function loadPendingProviders() {
         rows +=
           `<tr>`
           + `<td><strong>${escapeHtml(provider.fullName)}</strong>${banMatchNote(provider.banMatch)}</td>`
-          + `<td>${escapeHtml(provider.email)}</td>`
+          + `<td>${escapeHtml(provider.email)}${emailConfirmNote(provider)}</td>`
           + `<td>${escapeHtml(provider.phone)}</td>`
           + `<td>${escapeHtml(provider.governorate || 'غير محدد')}</td>`
           + `<td>${escapeHtml(provider.city || provider.area || 'غير محدد')}</td>`

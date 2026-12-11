@@ -14,6 +14,11 @@ const {
   isActiveMobileAccount,
   mobileSessionVersionMatches,
 } = require('../services/mobileSession');
+const {
+  NOT_VERIFIED,
+  emailVerificationPending,
+  isAllowedWhileUnverified,
+} = require('../services/emailVerification');
 
 const JWT_SECRET =
   loadSecurityConfig().jwtSecret;
@@ -78,7 +83,7 @@ function createAuthMiddleware({
     try {
       user = await UserModel.findById(
         decoded.id,
-        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil accountVerified crossGovernorateOptIn lastSeenAt',
+        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil accountVerified crossGovernorateOptIn lastSeenAt verified emailVerificationRequired',
       );
     } catch (err) {
       return next(err);
@@ -130,6 +135,15 @@ function createAuthMiddleware({
           code: 'PASSWORD_CHANGE_REQUIRED',
         });
       }
+    }
+
+    // A new account whose email is not confirmed yet only browses
+    // (services/emailVerification.js).
+    if (
+      emailVerificationPending(user)
+      && !isAllowedWhileUnverified(req)
+    ) {
+      return res.status(403).json(NOT_VERIFIED);
     }
 
     req.userId =

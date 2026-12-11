@@ -1,3 +1,6 @@
+// New accounts here are not held for email confirmation
+// (services/emailVerification.js, tested in email-verification.integration.js).
+process.env.EMAIL_VERIFICATION = 'off';
 // Blocking a frozen account's phones and number (services/accountBans.js):
 // the app sends its device id, the dashboard freezes with "block the phones"
 // and "block the number", a new customer from that phone waits for review,

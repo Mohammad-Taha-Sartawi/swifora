@@ -39,6 +39,7 @@ const {
   mobileSessionRotationFilter,
   publicMobileUser,
 } = require('../services/mobileSession');
+const { sendVerificationEmail } = require('../services/emailVerification');
 const {
   customerProviderVisibilityFilter,
 } = require('../services/orderVisibility');
@@ -673,11 +674,23 @@ router.put('/email', async (req, res) => {
       ).disconnectSockets(true);
     }
 
+    // An account that must confirm its email confirms the new one
+    // (services/emailVerification.js).
+    const emailVerification =
+      user.emailVerificationRequired === true
+        ? await sendVerificationEmail({
+          email: newEmail,
+          name: user.fullName,
+          req,
+        })
+        : null;
+
     return res.json({
       message:
         'Email updated. Sign in again with the new email.',
       email: newEmail,
       verified: false,
+      emailVerification,
     });
   } catch (err) {
     if (err?.code === 11000) {

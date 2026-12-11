@@ -23,6 +23,7 @@ import '../services/report_service.dart';
 import '../services/support_chat_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
+import '../widgets/email_verification_notice.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/store_report.dart';
 import '../widgets/brand/swifora_home_chrome.dart';
@@ -505,6 +506,8 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
         padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
         children: [
           _header(context),
+          // Until the sign-up email's link is opened.
+          EmailVerificationNotice(user: widget.user, token: widget.token),
           const SizedBox(height: AppSpacing.md),
           _storeCard(context, store),
           const SizedBox(height: AppSpacing.md),

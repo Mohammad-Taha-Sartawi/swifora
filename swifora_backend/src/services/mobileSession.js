@@ -41,6 +41,10 @@ function publicMobileUser(user) {
     accountVerified: user.accountVerified === true,
     // The driver receives orders while in other governorates.
     crossGovernorateOptIn: user.crossGovernorateOptIn === true,
+    // Signed up but has not opened the email's link yet: may only browse
+    // (services/emailVerification.js).
+    emailVerificationPending:
+      user.emailVerificationRequired === true && user.verified !== true,
   };
 }
 

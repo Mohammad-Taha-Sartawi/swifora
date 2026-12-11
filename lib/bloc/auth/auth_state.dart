@@ -42,8 +42,14 @@ class AuthError extends AuthState {
 class AuthPendingApproval extends AuthState {
   final String message;
 
-  AuthPendingApproval({required this.message});
+  /// The sign-up's email still has to be confirmed with the emailed link.
+  final bool emailVerificationPending;
+
+  AuthPendingApproval({
+    required this.message,
+    this.emailVerificationPending = false,
+  });
 
   @override
-  List<Object?> get props => [message];
+  List<Object?> get props => [message, emailVerificationPending];
 }

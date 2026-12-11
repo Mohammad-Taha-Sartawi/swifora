@@ -238,6 +238,22 @@ test('customer and provider JWTs authenticate mobile sockets', () => {
   }
 });
 
+test('an app token decides its socket even beside a dashboard session cookie', () => {
+  // The web app served next to the dashboard sends the dashboard's cookie
+  // too: the app's own token names the account, not the cookie.
+  const token = jwt.sign({ id: 'customer-id', role: 'customer' }, secret);
+  const identity = authenticateSocket({
+    request: { session: { admin: { id: '507f1f77bcf86cd799439011', role: 'admin', sessionVersion: 0 } } },
+    handshake: { auth: { token } },
+  }, secret);
+  assert.deepEqual(identity, { id: 'customer-id', role: 'customer' });
+
+  assertThrows(() => authenticateSocket({
+    request: { session: { admin: { id: '507f1f77bcf86cd799439011', role: 'admin', sessionVersion: 0 } } },
+    handshake: { auth: { token: 'not-a-token' } },
+  }, secret), 'Invalid authentication');
+});
+
 test('admin and unknown JWT roles are rejected from mobile sockets', () => {
   for (const role of ['admin', 'unknown']) {
     const token = jwt.sign({ id: `${role}-id`, role }, secret);

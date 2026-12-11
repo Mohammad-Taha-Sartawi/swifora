@@ -104,6 +104,8 @@ class ErrorText {
   /// Server codes whose text is English or too technical.
   static const Map<String, String> _codeKeys = {
     'ORDER_NOT_AVAILABLE': 'order_not_available',
+    'EMAIL_NOT_VERIFIED': 'email_not_verified',
+    'EMAIL_VERIFICATION_RATE_LIMITED': 'rate_limited',
     'OFFER_NOT_AVAILABLE': 'offer_not_available',
     'PROVIDER_BUSY': 'provider_busy',
     'PROVIDER_TAKEN': 'provider_taken',
@@ -191,6 +193,12 @@ class ErrorText {
   };
 
   static const Map<String, Map<String, String>> _strings = {
+    'email_not_verified': {
+      'ar':
+          'أكّد بريدك الإلكتروني أولاً: افتح الرسالة التي أرسلناها إلى بريدك واضغط رابط التأكيد. حتى ذلك يمكنك تصفّح التطبيق فقط.',
+      'en':
+          'Confirm your email first: open the message we sent you and tap the link. Until then you can only browse the app.',
+    },
     'generic': {
       'ar': 'تعذّر إتمام العملية. حاول مرة أخرى.',
       'en': 'Something went wrong. Please try again.',

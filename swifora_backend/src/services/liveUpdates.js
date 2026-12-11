@@ -54,6 +54,8 @@ const ACCOUNT_FIELDS = Object.freeze([
   'governorateLevel', 'licenseNotAvailable',
   'isAvailable', 'status', 'publicId', 'accountVerified',
   'crossGovernorateOptIn',
+  // The email was confirmed: the app drops its "confirm your email" notice.
+  'verified',
 ]);
 
 const ADMIN_DELAY_MS = 1000;

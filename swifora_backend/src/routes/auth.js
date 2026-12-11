@@ -38,6 +38,12 @@ const { inactiveAccountMessage } = require('../services/accountFreeze');
 const { requestDevice } = require('../services/deviceIdentity');
 const { rejectionFor, rejectionMessage, clearRejection } = require('../services/signupRejections');
 const {
+  isEmailVerificationOn,
+  emailVerificationPending,
+  newAccountVerificationFields,
+  sendVerificationEmail,
+} = require('../services/emailVerification');
+const {
   PHONE_IN_USE,
   UNDER_REVIEW,
   alertIfBlockedDevice,
@@ -68,6 +74,7 @@ const {
   createMobileLoginLimiter,
   createMobileLoginAccountLimiter,
   createMobileRegistrationLimiter,
+  createEmailVerificationResendIpLimiter,
 } = require('../security/mobileAuthRateLimit');
 
 const JWT_SECRET = loadSecurityConfig().jwtSecret;
@@ -176,14 +183,19 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
         governorate: registrationGovernorate,
         commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
         banMatch: holdRecord(blocks),
+        ...(isEmailVerificationOn() ? { emailVerificationRequired: true } : {}),
       });
       alertAdmins('pending-driver');
       await clearRejection(normalizedEmail);
+      const emailVerification = isEmailVerificationOn()
+        ? await sendVerificationEmail({ email: normalizedEmail, name, req })
+        : null;
 
       return res.status(201).json({
         pending: true,
         message:
           'تم تقديم طلب التسجيل بنجاح. حسابك قيد المراجعة من قبل الإدارة.',
+        emailVerification,
       });
     }
 
@@ -200,13 +212,18 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       publicId,
       phoneNumbers: [{ number: phone, primary: true }],
       privacyPolicy: privacyPolicy || false,
+      ...newAccountVerificationFields(),
       ...(blocks ? { status: 'pending', reviewHold: holdRecord(blocks) } : {}),
     });
     await noteDevices(user, device).catch(() => {});
+    // The link that confirms the email; the account browses until it is opened.
+    const emailVerification = user.emailVerificationRequired === true
+      ? await sendVerificationEmail({ email: normalizedEmail, name, req })
+      : null;
 
     if (blocks) {
       alertAdmins('account-review');
-      return res.status(201).json(UNDER_REVIEW);
+      return res.status(201).json({ ...UNDER_REVIEW, emailVerification });
     }
 
     const sessionVersion =
@@ -232,7 +249,8 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
 
     res.status(201).json({
       token,
-      user: { id: user._id, fullName: user.fullName, email: user.email, phone, role: user.role, area: user.area, governorate: user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId, mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true },
+      user: { id: user._id, fullName: user.fullName, email: user.email, phone, role: user.role, area: user.area, governorate: user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId, mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, emailVerificationPending: user.emailVerificationRequired === true && user.verified !== true },
+      emailVerification,
     });
   } catch (err) {
     sendInternalServerError(res, err);
@@ -281,11 +299,14 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
         pending
         && await bcrypt.compare(suppliedPassword, pending.password || DUMMY_PASSWORD_HASH)
       ) {
+        const confirmEmail = pending.emailVerificationRequired === true && pending.emailVerified !== true;
         return res.json({
           pending: true,
           code: 'ACCOUNT_PENDING_APPROVAL',
-          message:
-            'حسابك قيد المراجعة من قبل الإدارة. ستتمكن من تسجيل الدخول بعد الموافقة عليه.',
+          message: confirmEmail
+            ? 'حسابك قيد المراجعة من قبل الإدارة. أكّد بريدك الإلكتروني من الرابط الذي أرسلناه إليه، وستتمكن من تسجيل الدخول بعد الموافقة.'
+            : 'حسابك قيد المراجعة من قبل الإدارة. ستتمكن من تسجيل الدخول بعد الموافقة عليه.',
+          emailVerificationPending: confirmEmail,
         });
       }
       // Refused by the team: say so, with the reason (not "wrong password").
@@ -345,7 +366,7 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
 
     res.json({
       token,
-      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true },
+      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, emailVerificationPending: user.emailVerificationRequired === true && user.verified !== true },
     });
   } catch (err) {
     sendInternalServerError(res, err);
@@ -666,6 +687,9 @@ function socialComplete(provider) {
           governorate,
           commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
           banMatch: holdRecord(blocks),
+          // Google or Apple proved the email.
+          emailVerified: true,
+          emailVerifiedAt: new Date(),
         });
         alertAdmins('pending-driver');
         await clearRejection(email);
@@ -687,6 +711,8 @@ function socialComplete(provider) {
         publicId: await generatePublicId(),
         phoneNumbers: cleanPhone ? [{ number: cleanPhone, primary: true }] : [],
         privacyPolicy: true,
+        // Google or Apple proved the email.
+        ...newAccountVerificationFields({ proved: true }),
         ...(blocks ? { status: 'pending', reviewHold: holdRecord(blocks) } : {}),
       });
       await noteDevices(user, device).catch(() => {});
@@ -713,6 +739,73 @@ router.post('/apple/complete', mobileRegistrationLimiter, socialComplete(SOCIAL_
 router.use(
   '/password-recovery',
   passwordRecoveryRouter,
+);
+
+// ---- Email confirmation (services/emailVerification.js) ------------------
+//
+// POST /email-verification/resend (signed in): a new link to the account's
+//   email.
+// POST /email-verification/resend-pending { email, password, role }: the
+//   same for a driver's or store's sign-up waiting for review (it cannot
+//   sign in yet).
+// Answers { sent: true, email }, { alreadyVerified: true }, 429 with
+// retryAfterSeconds over a limit, or 503 when the mail server failed.
+const emailVerificationResendIpLimiter = createEmailVerificationResendIpLimiter();
+
+function sendResendResult(res, result) {
+  if (result.sent) return res.json({ sent: true, email: result.email });
+  if (result.code === 'EMAIL_VERIFICATION_SEND_FAILED') return res.status(503).json(result);
+  return res.status(429).json(result);
+}
+
+router.post(
+  '/email-verification/resend',
+  emailVerificationResendIpLimiter,
+  auth,
+  requireRole('customer', 'provider', 'store'),
+  async (req, res) => {
+    try {
+      const user = req.authUser;
+      if (!emailVerificationPending(user)) return res.json({ alreadyVerified: true });
+      const result = await sendVerificationEmail({ email: user.email, name: user.fullName, req });
+      return sendResendResult(res, result);
+    } catch (err) {
+      return sendInternalServerError(res, err);
+    }
+  },
+);
+
+router.post(
+  '/email-verification/resend-pending',
+  emailVerificationResendIpLimiter,
+  async (req, res) => {
+    try {
+      const { password, role } = req.body || {};
+      const email = normalizeMobileEmail(req.body?.email);
+      const Model = role === 'store' ? PendingStore : role === 'provider' ? PendingProvider : null;
+      const pending = Model && isValidMobileEmail(email)
+        ? await Model.findOne({ email }).select('+password')
+        : null;
+      const match = await bcrypt.compare(
+        typeof password === 'string' ? password : '',
+        pending?.password || DUMMY_PASSWORD_HASH,
+      );
+      if (!pending || !match) {
+        return res.status(400).json({ error: invalidCredentialsMessage, code: 'INVALID_CREDENTIALS' });
+      }
+      if (pending.emailVerificationRequired !== true || pending.emailVerified === true) {
+        return res.json({ alreadyVerified: true });
+      }
+      const result = await sendVerificationEmail({
+        email,
+        name: pending.fullName || pending.ownerName || '',
+        req,
+      });
+      return sendResendResult(res, result);
+    } catch (err) {
+      return sendInternalServerError(res, err);
+    }
+  },
 );
 
 router.post(

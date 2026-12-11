@@ -20,6 +20,7 @@ import '../services/legal_service.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
 import '../services/push_notification_service.dart';
+import '../services/email_verification_service.dart';
 import '../services/store_service.dart';
 import '../services/validators.dart';
 import '../services/theme_service.dart';
@@ -483,7 +484,55 @@ class _LoginScreenState extends State<LoginScreen> {
       _emailController.text = result.email;
       _passwordController.clear();
     });
-    _showPendingApproval(result.message);
+    _showPendingApproval(
+      result.message,
+      confirmEmail: result.confirmEmail,
+      password: result.password,
+    );
+  }
+
+  void _openHome(AuthSuccess state) {
+    final home = state.user.role == 'store'
+        ? StoreHomeScreen(user: state.user, token: state.token)
+        : state.user.role == 'provider'
+        ? BlocProvider(
+            create: (_) => ProviderBloc(),
+            child: ProviderHomeScreen(user: state.user, token: state.token),
+          )
+        : HomeScreen(
+            user: state.user,
+            role: state.user.role,
+            token: state.token,
+          );
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => home));
+  }
+
+  /// After signing up: the confirmation email went to [state]'s address;
+  /// open it and tap the link. Then the account's home (browse only until
+  /// the link is opened; its card there can send the email again).
+  Future<void> _showCheckEmail(AuthSuccess state) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('checkEmailDialog'),
+        icon: const Icon(Icons.mark_email_unread_outlined),
+        title: Text(
+          AppLocalization.get(dialogContext, 'email_verify_signup_title'),
+        ),
+        content: Text(
+          '${AppLocalization.get(dialogContext, 'email_verify_signup_body').replaceAll('{email}', state.user.email)}'
+          '\n\n${AppLocalization.get(dialogContext, 'email_verify_signup_browse')}',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(AppLocalization.get(dialogContext, 'ok')),
+          ),
+        ],
+      ),
+    );
+    if (mounted) _openHome(state);
   }
 
   Widget _buildFormCard(BuildContext context) {
@@ -762,28 +811,19 @@ class _LoginScreenState extends State<LoginScreen> {
                       );
                       return;
                     }
-                    final home = state.user.role == 'store'
-                        ? StoreHomeScreen(user: state.user, token: state.token)
-                        : state.user.role == 'provider'
-                        ? BlocProvider(
-                            create: (_) => ProviderBloc(),
-                            child: ProviderHomeScreen(
-                              user: state.user,
-                              token: state.token,
-                            ),
-                          )
-                        : HomeScreen(
-                            user: state.user,
-                            role: state.user.role,
-                            token: state.token,
-                          );
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(builder: (_) => home),
-                    );
+                    // Just signed up: first, open your email and tap the
+                    // link (until then the account only browses).
+                    if (!_isLogin && state.user.emailVerificationPending) {
+                      unawaited(_showCheckEmail(state));
+                      return;
+                    }
+                    _openHome(state);
                   }
                   if (state is AuthPendingApproval) {
-                    _showPendingApproval(state.message);
+                    _showPendingApproval(
+                      state.message,
+                      confirmEmail: state.emailVerificationPending,
+                    );
                   }
                   if (state is AuthError) {
                     AppFeedback.error(
@@ -1336,7 +1376,15 @@ class _LoginScreenState extends State<LoginScreen> {
   /// A driver's sign-up waits for admin approval. Move to the sign-in form
   /// with the email and password kept, so signing in after approval is one
   /// tap, and say clearly that this is not an error.
-  void _showPendingApproval(String message) {
+  void _showPendingApproval(
+    String message, {
+    bool confirmEmail = false,
+    String? password,
+  }) {
+    // For a new confirmation email while the request waits for review.
+    final email = _emailController.text.trim();
+    final secret = password ?? _passwordController.text;
+    final role = _selectedRole == 'store' ? 'store' : 'provider';
     if (!_isLogin) {
       setState(() {
         _isLogin = true;
@@ -1349,8 +1397,14 @@ class _LoginScreenState extends State<LoginScreen> {
       builder: (dialogContext) => AlertDialog(
         icon: const Icon(Icons.hourglass_top_rounded),
         title: Text(AppLocalization.get(dialogContext, 'account_under_review')),
-        content: Text(message),
+        content: Text(
+          confirmEmail
+              ? '$message\n\n${AppLocalization.get(dialogContext, 'email_verify_signup_body').replaceAll('{email}', email)}'
+              : message,
+        ),
         actions: [
+          if (confirmEmail && email.isNotEmpty && secret.isNotEmpty)
+            _PendingResendButton(email: email, password: secret, role: role),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
             child: Text(AppLocalization.get(dialogContext, 'ok')),
@@ -1618,6 +1672,91 @@ class _RoleCard extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// «أعد إرسال رسالة التأكيد» in the "under review" dialog: a driver's or
+/// store's sign-up cannot sign in yet, so it asks with its email and
+/// password. Waits a minute between emails, as the server does.
+class _PendingResendButton extends StatefulWidget {
+  final String email;
+  final String password;
+  final String role;
+
+  const _PendingResendButton({
+    required this.email,
+    required this.password,
+    required this.role,
+  });
+
+  @override
+  State<_PendingResendButton> createState() => _PendingResendButtonState();
+}
+
+class _PendingResendButtonState extends State<_PendingResendButton> {
+  final EmailVerificationService _service = EmailVerificationService();
+  bool _sending = false;
+  int _wait = 0;
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _startWait(int seconds) {
+    _timer?.cancel();
+    setState(() => _wait = seconds);
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) return timer.cancel();
+      setState(() => _wait = _wait > 0 ? _wait - 1 : 0);
+      if (_wait == 0) timer.cancel();
+    });
+  }
+
+  Future<void> _resend() async {
+    setState(() => _sending = true);
+    final result = await _service.resendPending(
+      email: widget.email,
+      password: widget.password,
+      role: widget.role,
+    );
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (result.alreadyVerified) {
+      AppFeedback.success(
+        context,
+        AppLocalization.get(context, 'email_verify_done'),
+      );
+    } else if (result.sent) {
+      _startWait(60);
+      AppFeedback.success(
+        context,
+        AppLocalization.get(context, 'email_verify_sent'),
+      );
+    } else {
+      if (result.retryAfterSeconds > 0 && result.retryAfterSeconds <= 3600) {
+        _startWait(result.retryAfterSeconds);
+      }
+      AppFeedback.error(context, result.error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      key: const Key('pendingResendEmail'),
+      onPressed: _sending || _wait > 0 ? null : _resend,
+      child: Text(
+        _wait > 0
+            ? AppLocalization.get(
+                context,
+                'email_verify_resend_wait',
+              ).replaceAll('{seconds}', '$_wait')
+            : AppLocalization.get(context, 'email_verify_resend'),
+      ),
     );
   }
 }
