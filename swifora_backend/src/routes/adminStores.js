@@ -19,6 +19,8 @@ const { findActiveAccountByEmail } = require('../services/accountRelease');
 const bcrypt = require('bcryptjs');
 const PushToken = require('../models/PushToken');
 const Notification = require('../models/Notification');
+const { createUserNotification } = require('../services/mobileNotifications');
+const { notificationExpiry } = require('../services/notificationWindow');
 const ChatMessage = require('../models/ChatMessage');
 const PasswordRecoveryChallenge = require('../models/PasswordRecoveryChallenge');
 const { freezeFields, normalizeFreezeReason, notifyAccountStatus } = require('../services/accountFreeze');
@@ -527,6 +529,11 @@ router.get('/:id/billing', async (req, res) => {
 router.put('/:id/billing', async (req, res) => {
   try {
     const store = await storeBilling.configureStoreBilling(req.params.id, req.body || {});
+    await tellStore(req.app.get('io'), store.userId, {
+      type: 'store_billing_changed',
+      title: 'تغيّر حساب متجرك',
+      body: 'عدّل فريق Swifora طريقة حساب متجرك مع المنصة (الاشتراك أو العمولة). افتح «حساب المتجر» لترى التفاصيل.',
+    });
     return res.json({ success: true, billing: await storeBilling.billingSummary(store) });
   } catch (err) {
     return billingFailure(res, err);
@@ -644,6 +651,17 @@ router.get('/orders/:id/chat/images/:imageId', async (req, res) => {
 const STORE_NOT_FOUND = 'المتجر غير موجود';
 
 /** The store and its account, or null. */
+/**
+ * Tells the store about a change the team made (audit 2026-12-10: plan and
+ * close changes were silent): a notification, and its home and account
+ * screens reload (they listen to store_billing_changed, open switch too).
+ */
+async function tellStore(io, userId, notice) {
+  await createUserNotification({ io, userId, expireAt: notificationExpiry(), ...notice })
+    .catch((error) => console.error('Store notification failed:', error.message));
+  if (io) io.to(`user:${userId}`).emit('store_billing_changed', {});
+}
+
 async function storeWithOwner(id) {
   const store = await Store.findById(id);
   if (!store) return null;
@@ -863,7 +881,12 @@ router.put('/:id/close', async (req, res) => {
     const found = await storeWithOwner(req.params.id);
     if (!found) return fail(res, 404, STORE_NOT_FOUND);
     await Store.updateOne({ _id: found.store._id }, { $set: { open: false } });
-    return res.json({ success: true, message: 'تم إغلاق المتجر. يستطيع فتحه من جديد من التطبيق.' });
+    await tellStore(req.app.get('io'), found.owner._id, {
+      type: 'store_closed',
+      title: 'أُغلق متجرك',
+      body: 'أغلق فريق Swifora متجرك. تقدر تفتحه من جديد من التطبيق لما تكون جاهزاً لاستقبال الطلبات.',
+    });
+    return res.json({ success: true, message: 'تم إغلاق المتجر، ووصل إشعار لصاحبه. يستطيع فتحه من جديد من التطبيق.' });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

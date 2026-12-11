@@ -93,7 +93,12 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
       _loadOrderWindowState();
       AppFeedback.info(
         context,
-        AppLocalization.get(context, 'offer_withdrawn_by_driver'),
+        AppLocalization.get(
+          context,
+          data['byAdmin'] == true
+              ? 'offer_removed_by_team'
+              : 'offer_withdrawn_by_driver',
+        ),
       );
     });
     _offerCancelledSub = SocketService.instance.onOfferCancelled.listen((data) {

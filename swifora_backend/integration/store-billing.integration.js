@@ -36,6 +36,8 @@ const AccountActivity = require('../src/models/AccountActivity');
 const AppFeature = require('../src/models/AppFeature');
 const CommissionSetting = require('../src/models/CommissionSetting');
 const PendingStore = require('../src/models/PendingStore');
+const Report = require('../src/models/Report');
+const BroadcastMessage = require('../src/models/BroadcastMessage');
 const emptyBody = require('../src/middleware/emptyBody');
 const requireAdminSession = require('../src/middleware/requireAdminSession');
 const requireAdminPermission = require('../src/middleware/requireAdminPermission');
@@ -54,9 +56,10 @@ const DAY = 24 * 60 * 60 * 1000;
 let replSet;
 let app;
 
+const emitted = [];
 function fakeIo() {
-  const room = () => {
-    const target = { except: () => target, emit: () => {}, disconnectSockets: () => {} };
+  const room = (name) => {
+    const target = { except: () => target, emit: (event, data) => emitted.push({ room: name, event, data }), disconnectSockets: () => {} };
     return target;
   };
   return { to: room, in: room };
@@ -87,10 +90,13 @@ before(async () => {
   app.use('/api/store-orders', require('../src/routes/storeOrders'));
   app.use('/api/stores', require('../src/routes/stores'));
   app.use('/api/offers', require('../src/routes/offers'));
+  app.use('/api/reports', require('../src/routes/reports'));
   app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));
   app.use('/admin', require('../src/routes/adminAuth'));
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
   app.use('/admin/stores', ...gate, require('../src/routes/adminStores'));
+  app.use('/admin/broadcast', ...gate, require('../src/routes/adminBroadcast'));
+  app.use('/admin/reports', ...gate, require('../src/routes/adminReports'));
   app.get('/admin', ...gate, (req, res) => {
     res.render('index', {
       page: 'dashboard',
@@ -113,8 +119,9 @@ after(async () => {
 beforeEach(async () => {
   await Promise.all([
     Admin, User, Store, StoreSection, StoreOrder, StoreBillingEntry, StorePaymentCode, StoreInvoice,
-    Order, Notification, AccountActivity, AppFeature, CommissionSetting, PendingStore,
+    Order, Notification, AccountActivity, AppFeature, CommissionSetting, PendingStore, Report, BroadcastMessage,
   ].map((model) => model.collection.deleteMany({})));
+  emitted.length = 0;
   await setStoresEnabled(true);
   // The amounts below are before VAT; the plans' test sets it.
   await CommissionSetting.create({ key: 'platform', type: 'fixed', value: 1, vatPercent: 0 });
@@ -697,4 +704,74 @@ test('a ready order whose delivery expires with no driver: no commission, and th
   assert.ok(notice);
   assert.match(notice.title, /سائق/);
   assert.equal(await owedOf(token), 0);
+});
+
+// Audit 2026-12-10: the team's changes to a store were silent, a store
+// could not be reported, and no message could go to every store.
+test("the team changing a store's plan or closing it tells the store at once", async () => {
+  const owner = await ownerBrowser();
+  const { store, user, token } = await openStore();
+
+  await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'commission', commissionType: 'percent', commissionValue: 10 }).expect(200);
+  const planNotice = await Notification.findOne({ userId: user._id, type: 'store_billing_changed' }).lean();
+  assert.equal(planNotice.title, 'تغيّر حساب متجرك');
+  assert.ok(planNotice.expireAt);
+  assert.ok(emitted.some((e) => e.room === `user:${user._id}` && e.event === 'store_billing_changed'), 'its screens reload');
+
+  emitted.length = 0;
+  const closed = await owner.put(`/admin/stores/${store._id}/close`).expect(200);
+  assert.match(closed.body.message, /وصل إشعار لصاحبه/);
+  assert.equal((await Store.findById(store._id).lean()).open, false);
+  const closeNotice = await Notification.findOne({ userId: user._id, type: 'store_closed' }).lean();
+  assert.equal(closeNotice.title, 'أُغلق متجرك');
+  assert.ok(emitted.some((e) => e.room === `user:${user._id}` && e.event === 'store_billing_changed'), 'the open switch reloads');
+
+  // The store sees both in its notifications.
+  const list = await as(token).get('/api/notifications');
+  if (list.status === 200) assert.ok(JSON.stringify(list.body).includes('أُغلق متجرك'));
+});
+
+test('a customer or a driver can report a store; the team sees it with the store reports', async () => {
+  const owner = await ownerBrowser();
+  const { user: storeUser } = await openStore();
+  const customer = await account('customer');
+  const driver = await account('provider');
+
+  const sent = await as(await signIn(customer)).post('/api/reports', {
+    reportType: 'store', reportedPublicId: storeUser.publicId, content: 'الطلب وصل ناقص',
+  });
+  assert.equal(sent.status, 201, sent.text);
+  const byDriver = await as(await signIn(driver)).post('/api/reports', {
+    reportType: 'store', reportedPublicId: storeUser.publicId, content: 'تأخر تجهيز الطلب ساعة',
+  });
+  assert.equal(byDriver.status, 201, byDriver.text);
+  // A store ID that is not a store is refused, as with drivers and customers.
+  const wrong = await as(await signIn(driver)).post('/api/reports', {
+    reportType: 'store', reportedPublicId: customer.publicId, content: 'خطأ',
+  });
+  assert.equal(wrong.status, 400);
+
+  const reports = await Report.find({ reportType: 'store' }).sort({ createdAt: 1 }).lean();
+  assert.equal(reports.length, 2);
+  assert.equal(reports[0].category, 'الابلاغ عن متجر');
+  const list = (await owner.get('/admin/reports/store').expect(200)).body;
+  assert.equal(list.reports.length, 2);
+});
+
+test('a message to every store reaches the active stores only, and is in the stores archive', async () => {
+  const owner = await ownerBrowser();
+  const { user: first } = await openStore();
+  const { user: second } = await openStore();
+  await User.updateOne({ _id: second._id }, { $set: { status: 'frozen' } });
+  await account('customer');
+
+  const sent = await owner.post('/admin/broadcast/stores', { title: 'تحديث للمتاجر', body: 'نظام جديد للطلبات' }).expect(200);
+  assert.equal(sent.body.count, 1);
+  const notices = await Notification.find({ type: 'broadcast' }).lean();
+  assert.deepEqual(notices.map((n) => String(n.userId)), [String(first._id)]);
+  const archive = (await owner.get('/admin/broadcast/archive/stores').expect(200)).body;
+  assert.equal(archive.messages.length, 1);
+  assert.equal(archive.messages[0].title, 'تحديث للمتاجر');
+  assert.equal(archive.messages[0].recipientCount, 1);
+  assert.equal((await owner.post('/admin/broadcast/everyone', { title: 'x', body: 'y' })).status, 400);
 });

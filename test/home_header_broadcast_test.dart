@@ -126,17 +126,18 @@ void main() {
     expect(find.text('Help & reports'), findsNothing);
   });
 
-  testWidgets('driver header: notifications, support, report customer', (
-    tester,
-  ) async {
-    await harness.pumpProviderHome(tester);
-    await tester.pump(const Duration(milliseconds: 200));
+  testWidgets(
+    'driver header: notifications, support, report (a customer or a store)',
+    (tester) async {
+      await harness.pumpProviderHome(tester);
+      await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.byKey(const Key('headerSupportButton')), findsOneWidget);
-    expect(find.byTooltip('Report a Customer'), findsWidgets);
-    expect(find.byKey(const Key('accountMenuButton')), findsNothing);
-    expect(find.text('Provider One'), findsOneWidget);
-  });
+      expect(find.byKey(const Key('headerSupportButton')), findsOneWidget);
+      expect(find.byTooltip('Report'), findsWidgets);
+      expect(find.byKey(const Key('accountMenuButton')), findsNothing);
+      expect(find.text('Provider One'), findsOneWidget);
+    },
+  );
 
   testWidgets('new orders wait until the driver confirms the message', (
     tester,

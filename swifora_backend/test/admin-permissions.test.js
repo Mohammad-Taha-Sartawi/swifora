@@ -101,7 +101,7 @@ test('every permission the owner can give is used by at least one route', () => 
   const used = new Set();
   for (const rule of ROUTE_RULES) {
     if (typeof rule.permission === 'function') {
-      ['drivers', 'users'].forEach((target) => used.add(rule.permission({ target })));
+      ['drivers', 'users', 'stores'].forEach((target) => used.add(rule.permission({ target })));
     } else {
       used.add(rule.permission);
     }

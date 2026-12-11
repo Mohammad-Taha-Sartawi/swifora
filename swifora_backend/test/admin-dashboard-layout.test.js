@@ -32,7 +32,7 @@ test('the menu has the eight subjects; every page is one tab of one subject', ()
   assert.deepEqual(byId.orders, ['orders', 'commissions', 'payment-confirmation']);
   assert.deepEqual(byId.drivers, ['drivers', 'pending-providers', 'driver-reports', 'broadcast-drivers']);
   assert.deepEqual(byId.customers, ['users', 'user-reports', 'broadcast-users']);
-  assert.deepEqual(byId.stores, ['stores', 'store-requests', 'store-orders', 'store-billing', 'store-sections']);
+  assert.deepEqual(byId.stores, ['stores', 'store-requests', 'store-orders', 'store-billing', 'store-sections', 'store-reports', 'broadcast-stores']);
   assert.deepEqual(byId.support, ['support-chat', 'feedback', 'deletion-requests', 'deleted-accounts']);
   assert.deepEqual(byId.settings, ['settings', 'ads', 'legal', 'app-update']);
   assert.deepEqual(byId.staff, ['staff', 'staff-activity']);
@@ -62,7 +62,7 @@ test('home page: attention cards follow the sections\' badges and open their pag
   const cards = [...html.matchAll(/class="attention-card[^"]*" data-goto-page="([a-z-]+)" data-attention-source="([A-Za-z]+)"/g)]
     .map((m) => ({ page: m[1], badge: m[2] }));
   // Six for every account, and the owner's new staff activity.
-  assert.equal(cards.length, 7);
+  assert.equal(cards.length, 9);
   for (const card of cards) {
     // The badge exists, and it sits on the tab of the same page.
     const item = html.match(new RegExp(`class="subject-tab" data-page="${card.page}"[^\\n]*id="${card.badge}"`));

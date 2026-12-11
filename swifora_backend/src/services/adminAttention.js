@@ -15,10 +15,13 @@
 //   feedback          suggestions not read yet
 //   overdue-orders    orders taken by a driver that have taken too long
 //                     (services/overdueOrders.js; the orders list, "طوّلت")
+//   store-requests    stores' sign-ups not approved or rejected yet
+//   store-reports     reports about stores still in review or in progress
 //
 // A kind is counted only for an account allowed to see it, so the answer
 // never tells anyone how many items wait in a section they may not open.
 const PendingProvider = require('../models/PendingProvider');
+const PendingStore = require('../models/PendingStore');
 const ChatMessage = require('../models/ChatMessage');
 const ContactRequest = require('../models/ContactRequest');
 const User = require('../models/User');
@@ -49,7 +52,8 @@ function preview(text) {
   return value.length > PREVIEW_LENGTH ? `${value.slice(0, PREVIEW_LENGTH)}…` : value;
 }
 
-const roleLabel = (role) => (role === 'provider' ? 'سائق' : role === 'customer' ? 'زبون' : 'زائر');
+const ROLE_LABELS = Object.freeze({ provider: 'سائق', customer: 'زبون', store: 'متجر' });
+const roleLabel = (role) => ROLE_LABELS[role] || 'زائر';
 
 async function registrations() {
   const [count, items] = await Promise.all([
@@ -63,6 +67,23 @@ async function registrations() {
       id: String(item._id),
       title: item.fullName || '',
       detail: [item.governorate, item.area].filter(Boolean).join(' - '),
+      at: item.createdAt || null,
+    })),
+  };
+}
+
+async function storeRequests() {
+  const [count, items] = await Promise.all([
+    PendingStore.countDocuments({}),
+    PendingStore.find({}).sort({ createdAt: -1 }).limit(ITEMS_PER_GROUP)
+      .select('storeName ownerName governorate area createdAt').lean(),
+  ]);
+  return {
+    count,
+    items: items.map((item) => ({
+      id: String(item._id),
+      title: item.storeName || item.ownerName || '',
+      detail: [item.ownerName, [item.governorate, item.area].filter(Boolean).join(' - ')].filter(Boolean).join(' · '),
       at: item.createdAt || null,
     })),
   };
@@ -242,6 +263,8 @@ const ATTENTION_GROUPS = Object.freeze([
   { key: 'staff-activity', permission: 'owner', load: staffActivity },
   { key: 'feedback', permission: 'feedback.view', load: feedback },
   { key: 'overdue-orders', permission: 'orders.view', load: overdueOrders },
+  { key: 'store-requests', permission: 'stores.view', load: storeRequests },
+  { key: 'store-reports', permission: 'reports.view', load: reports('store') },
 ].map((group) => Object.freeze(group)));
 
 /**

@@ -167,9 +167,10 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // its edit window (its other buttons use accountActionButton).
   // +1: "رفض الطلب" on an account deletion request.
   // +2: app update notices: send one, withdraw one from the list.
+  // +1: "إرسال إلى جميع المتاجر" on the stores' broadcast page.
   assert.equal(
     clickActions.length,
-    90,
+    91,
   );
 
   assert.equal(

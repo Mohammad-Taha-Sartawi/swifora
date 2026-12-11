@@ -11,11 +11,18 @@ const { pageRequest, pageInfo } = require('../services/listPage');
 // Broadcast messages stay pinned in the apps' notifications for 72 hours.
 const BROADCAST_PIN_MS = 72 * 60 * 60 * 1000;
 
+// Who a broadcast reaches, by the dashboard's target (stores: audit 2026-12-10).
+const BROADCAST_AUDIENCES = Object.freeze({
+  drivers: { role: 'provider', label: 'سائق' },
+  users: { role: 'customer', label: 'مستخدم' },
+  stores: { role: 'store', label: 'متجر' },
+});
+
 router.post('/:target', async (req, res) => {
   try {
-    // Only the two audiences exist; anything else must not fall through to
+    // Only these audiences exist; anything else must not fall through to
     // "customers".
-    if (req.params.target !== 'drivers' && req.params.target !== 'users') {
+    if (!BROADCAST_AUDIENCES[req.params.target]) {
       return res.status(400).json({ success: false, message: 'جهة الإرسال غير صالحة' });
     }
 
@@ -41,8 +48,7 @@ router.post('/:target', async (req, res) => {
     const normalizedTitle = title.trim();
     const normalizedBody = body.trim();
 
-    const role = req.params.target === 'drivers' ? 'provider' : 'customer';
-    const label = req.params.target === 'drivers' ? 'سائق' : 'مستخدم';
+    const { role, label } = BROADCAST_AUDIENCES[req.params.target];
 
     // Active accounts only: not deleted, and not frozen from the dashboard
     // (they cannot open the app). A driver frozen for unpaid commission
@@ -108,7 +114,7 @@ router.post('/:target', async (req, res) => {
 router.get('/archive/:target', async (req, res) => {
   try {
     const target = req.params.target;
-    if (target !== 'drivers' && target !== 'users') {
+    if (!BROADCAST_AUDIENCES[target]) {
       return res.status(400).json({ error: 'Invalid broadcast target' });
     }
 

@@ -32,6 +32,8 @@ const HOME_CARDS = {
   'staff-activity': 'staff-activity',
   feedback: 'feedback',
   'overdue-orders': 'orders',
+  'store-requests': 'store-requests',
+  'store-reports': 'store-reports',
 };
 
 test('the kinds are the home page cards, in their order, each behind its page permission', () => {

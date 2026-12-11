@@ -75,6 +75,8 @@ abstract final class NotificationRouter {
     'store_billing_due',
     'store_billing_frozen',
     'store_billing_confirmed',
+    // The team changed the store's plan (audit 2026-12-10).
+    'store_billing_changed',
   };
 
   /// Customer notifications about a store order that open it (its id).
