@@ -9,10 +9,14 @@ const {
 
 const router = express.Router();
 
+// Generous on purpose: mobile carriers put many phones behind one shared IP
+// (CGNAT), and every app start reads the catalog before login, so a tight
+// per-IP limit would block real users on the same network. These routes are
+// cheap (~2 ms, cached), so 600 a minute per IP still stops floods.
 const locationCatalogLimiter = createIpActionLimiter({
   prefix: 'location-catalog',
   windowMs: 60 * 1000,
-  limit: 60,
+  limit: 600,
 });
 
 router.use(locationCatalogLimiter);

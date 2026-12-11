@@ -45,10 +45,14 @@ dependencies:
   firebase_core: ^5.1.0
   firebase_messaging: ^17.0.1
   url_launcher: ^6.3.1
+  # The app's build number, sent with the update check and the push token.
+  package_info_plus: ^10.2.0
   google_sign_in: ^7.2.0
   image_picker: ^1.2.4
   pdf: ^3.13.1
   printing: ^5.15.1
+  sign_in_with_apple: ^8.2.0
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:
@@ -79,6 +83,9 @@ flutter:
     # other files in assets/branding (see flutter_launcher_icons.yaml and
     # flutter_native_splash.yaml) and do not need to be bundled.
     - assets/branding/logo_tile.png
+    # The splash logo again, for the cover shown while the saved session is
+    # checked at start (lib/widgets/ui/startup_cover.dart).
+    - assets/branding/splash_logo_android12.png
     # The Arabic font of the driver's invoice PDF (SIL OFL 1.1; the license
     # is shown in the app's licenses, see main.dart).
     - assets/fonts/NotoNaskhArabic-Regular.ttf

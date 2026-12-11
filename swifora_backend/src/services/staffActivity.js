@@ -29,6 +29,7 @@ const SECRET_FIELDS = new Set([
   'adminTotpRecoveryCodeHashes',
   'adminTotpLastStep',
   'googleId',
+  'appleId',
 ]);
 
 // Bookkeeping that is not a change anyone made on purpose.

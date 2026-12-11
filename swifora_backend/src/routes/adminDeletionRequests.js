@@ -108,7 +108,7 @@ router.post('/:id/approve', async (req, res) => {
     const updated = await AccountDeletionRequest.findOneAndUpdate(
       { _id: request._id, status: 'pending' },
       { $set: { status: 'approved', approvedAt: new Date(), approvedBy: req.adminUser?.id || null } },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!updated && user) {
       // Withdrawn at the same moment, but the account is already gone.

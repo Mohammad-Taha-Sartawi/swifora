@@ -249,7 +249,7 @@ async function dispatchCrossGovernorateOrder(io, order, { late = false } = {}) {
         ...(late ? { offersWaitFrom: now } : {}),
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!updated) return 0;
 

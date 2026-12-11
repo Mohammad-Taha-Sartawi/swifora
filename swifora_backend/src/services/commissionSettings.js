@@ -42,7 +42,7 @@ async function setDriverCommissionCardVisible(visible) {
   const setting = await CommissionSetting.findOneAndUpdate(
     { key: 'platform' },
     { $set: { showDriverCommissionCard: visible === true, updatedAt: new Date() } },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
   ).lean();
   return { showCommissionCard: setting.showDriverCommissionCard !== false };
 }

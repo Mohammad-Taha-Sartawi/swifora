@@ -50,6 +50,7 @@ const {
   governorateKey,
 } = require('../services/registrationLocation');
 const { moveDriverRooms } = require('../services/driverRooms');
+const { parseAppBuild } = require('../services/appUpdates');
 const {
   MIN_MOBILE_PASSWORD_LENGTH,
   MAX_MOBILE_PASSWORD_LENGTH,
@@ -82,6 +83,8 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
         code: 'PUSH_TOKEN_REQUIRED',
       });
     }
+    // The app's build number; older apps do not send it.
+    const appBuild = parseAppBuild(req.body?.appBuild);
 
     await PushToken.findOneAndUpdate(
       { token },
@@ -91,11 +94,12 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
           platform: ['android', 'ios', 'web'].includes(platform)
             ? platform
             : 'unknown',
+          appBuild,
           updatedAt: new Date(),
         },
         $setOnInsert: { createdAt: new Date() },
       },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: 'after' },
     );
 
     res.json({ success: true });
@@ -716,7 +720,7 @@ router.put('/profile', async (req, res) => {
         req.userId,
         update,
         {
-          new: true,
+          returnDocument: 'after',
         },
       );
 
@@ -923,7 +927,7 @@ router.delete('/deletion-request', deletionRequestLimiter, async (req, res) => {
     const request = await AccountDeletionRequest.findOneAndUpdate(
       { userId: req.userId, status: 'pending' },
       { $set: { status: 'cancelled', cancelledAt: new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
     if (!request) {
       return res.status(404).json({ error: 'لا يوجد طلب حذف قيد المراجعة.', code: 'NO_DELETION_REQUEST' });

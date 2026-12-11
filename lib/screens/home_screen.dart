@@ -571,7 +571,11 @@ class _HomeScreenState extends State<HomeScreen>
           ],
         ),
         body: SafeArea(
-          child: Center(
+          // Centred across, at the top down: centred both ways, a page
+          // shorter than the screen sat mid-screen and jumped up as the
+          // drivers card, ads and orders arrived.
+          child: Align(
+            alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(
                 maxWidth: Responsive.maxReadableContentWidth,

@@ -66,7 +66,7 @@ router.put('/availability', async (req, res) => {
         deleted: { $ne: true },
       },
       { $set: { isAvailable: available } },
-      { new: true },
+      { returnDocument: 'after' },
     ).select('isAvailable').lean();
 
     if (!provider) {

@@ -196,7 +196,7 @@ router.put('/:id', uploadMiddleware, async (req, res) => {
           images,
         },
       },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean();
 
     if (!ad) {
@@ -239,7 +239,7 @@ router.put('/:id/countdown', async (req, res) => {
     const ad = await Ad.findByIdAndUpdate(
       req.params.id,
       { $set: { showCountdown } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
     if (!ad) {
       return res.status(404).json({ success: false, message: 'الإعلان غير موجود.' });
@@ -274,7 +274,7 @@ router.put('/:id/status', async (req, res) => {
     const ad = await Ad.findByIdAndUpdate(
       req.params.id,
       { $set: { isActive } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
 
     if (!ad) {

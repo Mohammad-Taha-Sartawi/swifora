@@ -127,6 +127,8 @@ const PERMISSION_GROUPS = Object.freeze([
       ['broadcast.view', 'عرض أرشيف الرسائل الجماعية'],
       ['broadcast.drivers', 'إرسال رسالة جماعية لكل السائقين'],
       ['broadcast.users', 'إرسال رسالة جماعية لكل المستخدمين'],
+      ['appUpdate.view', 'عرض إشعارات تحديث التطبيق المرسلة'],
+      ['appUpdate.send', 'إرسال إشعار تحديث التطبيق لكل الزبائن والسائقين، وإلغاؤه'],
       ['feedback.view', 'قراءة الاقتراحات'],
       ['feedback.manage', 'تعليم الاقتراحات كمقروءة أو منفّذة'],
     ],
@@ -237,6 +239,9 @@ const ROUTE_RULES = Object.freeze([
   // Broadcast messages.
   R('POST', '/admin/broadcast/:target', (params) => (params.target === 'drivers' ? 'broadcast.drivers' : 'broadcast.users'), 'إرسال رسالة جماعية'),
   R('GET', '/admin/broadcast/archive/:target', 'broadcast.view', 'عرض أرشيف الرسائل الجماعية'),
+  R('GET', '/admin/app-update', 'appUpdate.view', 'عرض إشعارات تحديث التطبيق'),
+  R('POST', '/admin/app-update', 'appUpdate.send', 'إرسال إشعار تحديث التطبيق'),
+  R('POST', '/admin/app-update/:id/withdraw', 'appUpdate.send', 'إلغاء إشعار تحديث التطبيق'),
 
   // Support chat.
   R('GET', '/admin/chat/messages/:type/:id', 'chat.view', 'قراءة محادثة دعم', { log: true, view: true, target: ['account', 'id'] }),

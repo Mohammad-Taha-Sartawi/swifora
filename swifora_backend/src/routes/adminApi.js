@@ -364,7 +364,7 @@ router.put('/commission-settings', async (req, res) => {
       },
       {
         upsert: true,
-        new: true,
+        returnDocument: 'after',
         setDefaultsOnInsert: true,
       },
     ).lean();
@@ -439,7 +439,7 @@ router.put('/legal/:key', async (req, res) => {
           updatedBy: mongoose.isValidObjectId(adminId) ? adminId : null,
         },
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
     ).lean();
     return res.json({ success: true, ...legalDocumentPayload(key, doc) });
   } catch (err) {

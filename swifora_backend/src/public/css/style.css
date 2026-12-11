@@ -305,6 +305,14 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .archive-title { font-weight: 700; color: var(--text); font-size: 14px; }
 .archive-body { color: var(--text-label); font-size: 13px; line-height: 1.6; margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .archive-meta { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; color: var(--text-muted); font-size: 12px; flex-wrap: wrap; }
+/* Update notices (page-app-update). */
+.app-update-hint { margin: 0 0 20px; padding: 12px 14px; border-radius: 12px; background: var(--bg-sunken); color: var(--text-label); font-size: 13px; line-height: 1.7; }
+.app-update-newest { color: var(--text-muted); font-size: 12px; }
+.broadcast-form .app-update-mandatory { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; cursor: pointer; }
+.broadcast-form .app-update-mandatory input { width: auto; }
+.app-update-state { display: inline-block; margin-inline-start: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--surface); color: var(--text-muted); border: 1px solid var(--border-subtle); }
+.app-update-state.mandatory { color: var(--danger); border-color: currentColor; }
+.app-update-state.withdrawn { text-decoration: line-through; }
 
 /* Areas */
 .areas-legend { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-top: 10px; color: var(--text-muted); font-size: 13px; }

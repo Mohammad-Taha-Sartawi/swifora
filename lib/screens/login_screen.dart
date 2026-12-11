@@ -11,6 +11,7 @@ import '../bloc/app/app_event.dart';
 import '../bloc/provider/provider_bloc.dart';
 import '../services/responsive.dart';
 import '../services/guest_support_service.dart';
+import '../services/apple_sign_in_service.dart';
 import '../services/auth_service.dart';
 import '../services/google_auth_api.dart';
 import '../services/google_sign_in_service.dart';
@@ -21,10 +22,12 @@ import '../services/location_catalog.dart';
 import '../services/push_notification_service.dart';
 import '../services/validators.dart';
 import '../services/theme_service.dart';
+import '../widgets/ui/apple_sign_in_button.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/google_sign_in_button.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
+import '../widgets/ui/startup_cover.dart';
 import '../widgets/brand/swifora_brand.dart';
 import 'home_screen.dart';
 import 'provider_home_screen.dart';
@@ -54,7 +57,10 @@ class _LoginScreenState extends State<LoginScreen> {
   final GoogleSignInService _googleSignIn = GoogleSignInService();
   // Created on first use (the server address is ready by then).
   late final GoogleAuthApi _googleAuthApi = GoogleAuthApi();
-  bool _googleLoading = false;
+  final AppleSignInService _appleSignIn = AppleSignInService();
+  late final GoogleAuthApi _appleAuthApi = GoogleAuthApi(provider: 'apple');
+  // 'google' or 'apple' while that sign-in runs (one at a time).
+  String? _socialLoading;
   bool _isLogin = true;
   bool _obscurePassword = true;
   String _selectedRole = 'customer';
@@ -86,6 +92,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   StreamSubscription<ForegroundPush>? _pushSub;
+
+  /// The logo covers the form while the saved session is checked at start.
+  late bool _startupCover = context.read<AuthBloc>().state is AuthRestoring;
 
   @override
   void initState() {
@@ -204,7 +213,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final dark = theme.brightness == Brightness.dark;
     final scheme = theme.colorScheme;
 
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: scheme.surface,
       body: Stack(
         children: [
@@ -272,6 +281,21 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ],
+      ),
+    );
+
+    // While the saved session is checked at start, the logo covers the form
+    // (still built underneath, so its listener moves on to the home screen).
+    // A restored session keeps the cover until the home screen is in front.
+    return BlocListener<AuthBloc, AuthState>(
+      listener: (context, state) {
+        final cover =
+            state is AuthRestoring || (state is AuthSuccess && _startupCover);
+        if (cover != _startupCover) setState(() => _startupCover = cover);
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [page, if (_startupCover) const StartupCover()],
       ),
     );
   }
@@ -766,15 +790,30 @@ class _LoginScreenState extends State<LoginScreen> {
                   );
                 },
               ),
-              // Sign in / sign up with Google (shown once it is configured).
-              if (GoogleSignInService.isAvailable) ...[
+              // Sign in / sign up with Apple (iPhone) and Google (shown once
+              // it is configured).
+              if (AppleSignInService.isAvailable ||
+                  GoogleSignInService.isAvailable) ...[
                 const SizedBox(height: AppSpacing.md),
                 _buildOrDivider(context),
-                const SizedBox(height: AppSpacing.md),
-                GoogleSignInButton(
-                  onPressed: _continueWithGoogle,
-                  loading: _googleLoading,
-                ),
+                if (AppleSignInService.isAvailable) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  AppleSignInButton(
+                    onPressed: _socialLoading == null
+                        ? _continueWithApple
+                        : null,
+                    loading: _socialLoading == 'apple',
+                  ),
+                ],
+                if (GoogleSignInService.isAvailable) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  GoogleSignInButton(
+                    onPressed: _socialLoading == null
+                        ? _continueWithGoogle
+                        : null,
+                    loading: _socialLoading == 'google',
+                  ),
+                ],
               ],
               const SizedBox(height: AppSpacing.sm),
               TextButton(
@@ -910,23 +949,55 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  /// Google for the selected role (customer or driver). Existing accounts
-  /// sign in. A new customer only agrees to the terms and the privacy
-  /// policy and is in (phone and place come with the first order); a new
-  /// driver completes phone, governorate, city and services for review.
-  Future<void> _continueWithGoogle() async {
-    if (_googleLoading) return;
-    setState(() => _googleLoading = true);
-    try {
+  Future<void> _continueWithGoogle() => _continueWithProvider(
+    provider: 'google',
+    api: _googleAuthApi,
+    failedKey: 'google_sign_in_failed',
+    signIn: (role) async {
       final idToken = await _googleSignIn.signInForIdToken();
-      if (idToken == null || !mounted) return;
+      if (idToken == null || !mounted) return null;
+      return _googleAuthApi.signIn(idToken: idToken, role: role);
+    },
+  );
+
+  Future<void> _continueWithApple() => _continueWithProvider(
+    provider: 'apple',
+    api: _appleAuthApi,
+    failedKey: 'apple_sign_in_failed',
+    signIn: (role) async {
+      final credential = await _appleSignIn.signIn();
+      if (credential == null || !mounted) return null;
+      return _appleAuthApi.signInWithApple(
+        identityToken: credential.identityToken,
+        rawNonce: credential.rawNonce,
+        fullName: credential.fullName,
+        role: role,
+      );
+    },
+  );
+
+  /// Google or Apple for the selected role (customer or driver). Existing
+  /// accounts sign in. A new customer only agrees to the terms and the
+  /// privacy policy and is in (phone and place come with the first order);
+  /// a new driver completes phone, governorate, city and services for
+  /// review. [signIn] returns null when the person closed the provider's
+  /// sheet.
+  Future<void> _continueWithProvider({
+    required String provider,
+    required GoogleAuthApi api,
+    required String failedKey,
+    required Future<GoogleAuthResult?> Function(String role) signIn,
+  }) async {
+    if (_socialLoading != null) return;
+    setState(() => _socialLoading = provider);
+    try {
       final role = _selectedRole;
-      final result = await _googleAuthApi.signIn(idToken: idToken, role: role);
-      if (!mounted) return;
+      final result = await signIn(role);
+      if (result == null || !mounted) return;
       var session = result.session;
       if (result.needsProfile && role == 'customer') {
         if (!await confirmSignUpAgreements(context) || !mounted) return;
-        session = await _googleAuthApi.complete(
+        session = await api.complete(
           registrationToken: result.registrationToken!,
           fullName: result.fullName,
         );
@@ -939,7 +1010,7 @@ class _LoginScreenState extends State<LoginScreen> {
               registrationToken: result.registrationToken!,
               fullName: result.fullName,
               email: result.email,
-              api: _googleAuthApi,
+              api: api,
             ),
           ),
         );
@@ -951,13 +1022,10 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted) AppFeedback.error(context, error.message);
     } catch (_) {
       if (mounted) {
-        AppFeedback.error(
-          context,
-          AppLocalization.get(context, 'google_sign_in_failed'),
-        );
+        AppFeedback.error(context, AppLocalization.get(context, failedKey));
       }
     } finally {
-      if (mounted) setState(() => _googleLoading = false);
+      if (mounted) setState(() => _socialLoading = null);
     }
   }
 

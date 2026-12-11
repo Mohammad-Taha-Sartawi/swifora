@@ -6,6 +6,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
 import 'api_config.dart';
+import 'app_update_service.dart';
 import 'firebase_bootstrap.dart';
 import 'location_service.dart';
 import 'mobile_api_client.dart';
@@ -86,6 +87,11 @@ class PushNotificationService {
 
   @visibleForTesting
   void handleOpened(Map<String, dynamic> data) {
+    // An update notice opens the update message, not a screen.
+    if (data['type']?.toString() == appUpdatePushType) {
+      AppUpdateService.instance.requestCheck();
+      return;
+    }
     if (_openedController.hasListener) {
       _openedController.add(data);
     } else {
@@ -107,6 +113,11 @@ class PushNotificationService {
     if (push.data['type']?.toString() == locationRefreshPushType) {
       final token = _authToken;
       if (token != null) unawaited(LocationService.syncToBackend(token));
+      return;
+    }
+    // An update notice: the app shows its own update message.
+    if (push.data['type']?.toString() == appUpdatePushType) {
+      AppUpdateService.instance.requestCheck();
       return;
     }
     if (shownByLiveConnection.contains(push.data['type']?.toString())) return;
@@ -203,9 +214,15 @@ class PushNotificationService {
 
     try {
       final dio = _client(auth);
+      // The app's version, so an update notice reaches only older ones.
+      final appBuild = await AppUpdateService.instance.currentBuild();
       await dio.post(
         '/users/push-token',
-        data: {'token': token, 'platform': Platform.isIOS ? 'ios' : 'android'},
+        data: {
+          'token': token,
+          'platform': Platform.isIOS ? 'ios' : 'android',
+          'appBuild': ?appBuild,
+        },
       );
     } catch (_) {
       // Registration retries on the next token refresh or app start.

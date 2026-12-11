@@ -1,1 +1,7 @@
 #include "Generated.xcconfig"
+
+// Google sign-in's return address: the reversed iOS client ID, written to
+// GoogleSignIn.xcconfig by ci_scripts/ci_post_clone.sh (or by hand for a
+// local build). Without it Google sign-in stays off (no button).
+GOOGLE_REVERSED_CLIENT_ID = com.swifora.app.google-not-configured
+#include? "GoogleSignIn.xcconfig"

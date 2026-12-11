@@ -26,6 +26,7 @@ const PAGES = Object.freeze({
   'deleted-accounts': ['حسابات محذوفة', ['deletedAccounts.view']],
   ads: ['الإعلانات', ['ads.view']],
   areas: ['المناطق', ['areas.view']],
+  'app-update': ['تحديث التطبيق', ['appUpdate.send', 'appUpdate.view']],
   settings: ['الإعدادات', []],
   staff: ['حسابات الموظفين', ['owner']],
   'staff-activity': ['سجل الحركات', ['owner']],
@@ -99,6 +100,8 @@ const ACTIONS = Object.freeze({
   clearProfileReports: ['مسح الإبلاغات من ملف حساب', byRole('drivers.clearReports', 'users.clearReports')],
   toggleAccountVerified: ['تغيير شارة الحساب الموثّق', byRole('drivers.verify', 'users.verify')],
   sendBroadcast: ['إرسال رسالة جماعية', (target) => (target === 'users' ? 'broadcast.users' : 'broadcast.drivers')],
+  sendAppUpdate: ['إرسال إشعار تحديث التطبيق', 'appUpdate.send'],
+  withdrawAppUpdate: ['إلغاء إشعار تحديث التطبيق', 'appUpdate.send'],
   openListModal: ['فتح قائمة', (kind) => ({
     drivers: 'drivers.view',
     users: 'users.view',
@@ -115,6 +118,7 @@ const ACTIONS = Object.freeze({
     'deletion-requests': 'deletionRequests.view',
     'broadcast-drivers': 'broadcast.view',
     'broadcast-users': 'broadcast.view',
+    'app-update': 'appUpdate.view',
     chat: 'chat.view',
   })[list] || 'owner'],
   openFollowUpList: ['فتح قائمة من تحتاج متابعة', (key) => ({

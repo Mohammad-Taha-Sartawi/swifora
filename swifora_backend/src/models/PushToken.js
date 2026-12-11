@@ -16,6 +16,13 @@ const pushTokenSchema = new mongoose.Schema({
     enum: ['android', 'ios', 'web', 'unknown'],
     default: 'unknown',
   },
+  // The app's build number (Android versionCode) on this device, so an
+  // update notice reaches only older versions. Null: a version from before
+  // the app reported it, older than any notice.
+  appBuild: {
+    type: Number,
+    default: null,
+  },
   createdAt: {
     type: Date,
     default: Date.now,

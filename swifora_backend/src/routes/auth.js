@@ -42,6 +42,10 @@ const {
   verifyGoogleIdToken,
   GoogleTokenError,
 } = require('../services/googleSignIn');
+const {
+  verifyAppleIdentityToken,
+  AppleTokenError,
+} = require('../services/appleSignIn');
 const PushToken = require('../models/PushToken');
 const {
   MIN_MOBILE_PASSWORD_LENGTH,
@@ -301,20 +305,43 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
   }
 });
 
-// ---- Sign in with Google ----------------------------------------------
+// ---- Sign in with Google / Apple --------------------------------------
 //
 // POST /google { idToken, role }
-//   existing account (same Google account, or same verified email): signs
-//   in, linking Google to it; a driver still under review gets "pending";
-//   a new person gets { needsProfile, registrationToken } so the app can
-//   ask for the details every account needs (phone, governorate, city and,
-//   for drivers, the service types).
-// POST /google/complete { registrationToken, fullName, phone, governorate,
-//   area, serviceTypes, privacyPolicy }: creates the customer account (and
-//   signs in) or the driver's sign-up request (admin review, as usual).
-const GOOGLE_REGISTRATION_PURPOSE = 'google-registration';
-const GOOGLE_PENDING_MESSAGE =
+// POST /apple { identityToken, nonce, fullName, role }  (iPhone; fullName
+//   only the first time, Apple does not give it again)
+//   existing account (same Google/Apple account, or same verified email):
+//   signs in, linking the provider to it; a driver still under review gets
+//   "pending"; a new person gets { needsProfile, registrationToken } so the
+//   app can ask for the details every account needs (phone, governorate,
+//   city and, for drivers, the service types).
+// POST /google/complete, /apple/complete { registrationToken, fullName,
+//   phone, governorate, area, serviceTypes, privacyPolicy }: creates the
+//   customer account (and signs in) or the driver's sign-up request (admin
+//   review, as usual).
+const SOCIAL_PENDING_MESSAGE =
   'حسابك قيد المراجعة من قبل الإدارة. ستتمكن من تسجيل الدخول بعد الموافقة عليه.';
+
+const SOCIAL_PROVIDERS = {
+  google: {
+    label: 'Google',
+    code: 'GOOGLE',
+    idField: 'googleId',
+    purpose: 'google-registration',
+    isConfigured: isGoogleSignInConfigured,
+    verify: (body) => verifyGoogleIdToken(body?.idToken),
+    TokenError: GoogleTokenError,
+  },
+  apple: {
+    label: 'Apple',
+    code: 'APPLE',
+    idField: 'appleId',
+    purpose: 'apple-registration',
+    isConfigured: () => true,
+    verify: (body) => verifyAppleIdentityToken(body?.identityToken, body?.nonce, body?.fullName),
+    TokenError: AppleTokenError,
+  },
+};
 
 function issueMobileSession(user) {
   const sessionVersion = mobileSessionVersion(user);
@@ -335,36 +362,37 @@ function issueMobileSession(user) {
   };
 }
 
-/** A password nobody knows: Google accounts sign in with Google (or set
- *  a password later through "forgot password"). */
+/** A password nobody knows: Google/Apple accounts sign in with them (or
+ *  set a password later through "forgot password"). */
 async function unusablePasswordHash() {
   return bcrypt.hash(crypto.randomBytes(32).toString('hex'), PASSWORD_HASH_ROUNDS);
 }
 
 /**
- * Links Google to an account found by its email. Google has just proved
- * this person owns the address; the account's email was never proved
- * (registering asks for none), so its password may be someone else's who
- * registered with this address first, waiting for its owner to arrive.
- * Then the password stops working and every other session of the account
- * ends: the account is the mailbox owner's alone. A proved email (a
- * recovery code reached it) is linked as it is.
+ * Links Google or Apple ([idField]) to an account found by its email. The
+ * provider has just proved this person owns the address; the account's
+ * email was never proved (registering asks for none), so its password may
+ * be someone else's who registered with this address first, waiting for
+ * its owner to arrive. Then the password stops working and every other
+ * session of the account ends: the account is the mailbox owner's alone.
+ * A proved email (a recovery code reached it, or a provider already did) is
+ * linked as it is.
  * Returns the account as it now is, or null if it changed meanwhile.
  */
-async function linkGoogle(req, user, googleId) {
+async function linkSocialAccount(req, user, idField, providerId) {
   if (user.verified === true) {
-    await User.updateOne({ _id: user._id }, { $set: { googleId } });
+    await User.updateOne({ _id: user._id }, { $set: { [idField]: providerId } });
     return user;
   }
   const rotationFilter = mobileSessionRotationFilter(user);
   if (!rotationFilter) throw new Error('Invalid mobile session version');
   const linked = await User.findOneAndUpdate(
-    { _id: user._id, role: user.role, googleId: { $in: [null, ''] }, ...rotationFilter },
+    { _id: user._id, role: user.role, [idField]: { $in: [null, ''] }, ...rotationFilter },
     {
-      $set: { googleId, verified: true, password: await unusablePasswordHash() },
+      $set: { [idField]: providerId, verified: true, password: await unusablePasswordHash() },
       $inc: { sessionVersion: 1 },
     },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!linked) return null;
   req.app.get('io')?.in(`user:${linked._id}`).disconnectSockets(true);
@@ -377,224 +405,236 @@ function roleMismatchMessage(accountRole) {
     : 'هذا الحساب مسجّل كزبون. اختر «زبون» ثم سجّل الدخول.';
 }
 
-router.post('/google', mobileLoginLimiter, async (req, res) => {
-  try {
-    if (!isGoogleSignInConfigured()) {
-      return res.status(503).json({
-        error: 'تسجيل الدخول عبر Google غير متاح حالياً.',
-        code: 'GOOGLE_NOT_CONFIGURED',
-      });
-    }
-    const { idToken, role } = req.body || {};
-    if (!isMobileRole(role)) {
-      return res.status(400).json({ error: 'Invalid login role' });
-    }
-
-    let profile;
+function socialSignInHandler(provider) {
+  const { label, code, idField, purpose } = provider;
+  return async (req, res) => {
     try {
-      profile = await verifyGoogleIdToken(idToken);
-    } catch (error) {
-      if (!(error instanceof GoogleTokenError)) throw error;
-      return res.status(401).json({
-        error: 'تعذّر التحقق من حساب Google. حاول مرة أخرى.',
-        code: 'GOOGLE_TOKEN_INVALID',
-      });
-    }
-
-    const email = normalizeMobileEmail(profile.email);
-    if (!isValidMobileEmail(email) || isReservedGuestEmail(email)) {
-      return res.status(400).json({ error: 'Invalid email address' });
-    }
-
-    // Same Google account, or an account with the same verified email.
-    let user = await User.findOne({ googleId: profile.sub, deleted: { $ne: true } });
-    if (!user) {
-      user = await findActiveAccountByEmail(email);
-      if (user && user.googleId && user.googleId !== profile.sub) {
-        return res.status(409).json({
-          error: 'هذا البريد مرتبط بحساب Google آخر.',
-          code: 'GOOGLE_ACCOUNT_MISMATCH',
+      if (!provider.isConfigured()) {
+        return res.status(503).json({
+          error: `تسجيل الدخول عبر ${label} غير متاح حالياً.`,
+          code: `${code}_NOT_CONFIGURED`,
         });
       }
-    }
+      const { role } = req.body || {};
+      if (!isMobileRole(role)) {
+        return res.status(400).json({ error: 'Invalid login role' });
+      }
 
-    if (user) {
-      if (user.role !== role) {
-        return res.status(400).json({
-          error: roleMismatchMessage(user.role),
-          code: 'ROLE_MISMATCH',
+      let profile;
+      try {
+        profile = await provider.verify(req.body);
+      } catch (error) {
+        if (!(error instanceof provider.TokenError)) throw error;
+        return res.status(401).json({
+          error: `تعذّر التحقق من حساب ${label}. حاول مرة أخرى.`,
+          code: `${code}_TOKEN_INVALID`,
         });
       }
-      if (!isActiveMobileAccount(user, role)) {
-        return res.status(403).json({
-          error: inactiveAccountMessage(user),
-          code: 'ACCOUNT_INACTIVE',
-        });
+
+      const email = normalizeMobileEmail(profile.email);
+      if (!isValidMobileEmail(email) || isReservedGuestEmail(email)) {
+        return res.status(400).json({ error: 'Invalid email address' });
       }
-      if (!user.googleId) {
-        user = await linkGoogle(req, user, profile.sub);
-        if (!user) {
-          return res.status(409).json({ error: 'حاول مرة أخرى.', code: 'GOOGLE_LINK_CONFLICT' });
+
+      // Same provider account, or an account with the same verified email.
+      let user = await User.findOne({ [idField]: profile.sub, deleted: { $ne: true } });
+      if (!user) {
+        user = await findActiveAccountByEmail(email);
+        if (user && user[idField] && user[idField] !== profile.sub) {
+          return res.status(409).json({
+            error: `هذا البريد مرتبط بحساب ${label} آخر.`,
+            code: `${code}_ACCOUNT_MISMATCH`,
+          });
         }
       }
-      await noteDriverSeen(user);
-      return res.json(issueMobileSession(user));
-    }
 
-    const pending = await PendingProvider.findOne({
-      $or: [{ googleId: profile.sub }, { email }],
-    }).lean();
-    if (pending) {
-      if (role !== 'provider') {
-        return res.status(400).json({
-          error: roleMismatchMessage('provider'),
-          code: 'ROLE_MISMATCH',
+      if (user) {
+        if (user.role !== role) {
+          return res.status(400).json({
+            error: roleMismatchMessage(user.role),
+            code: 'ROLE_MISMATCH',
+          });
+        }
+        if (!isActiveMobileAccount(user, role)) {
+          return res.status(403).json({
+            error: inactiveAccountMessage(user),
+            code: 'ACCOUNT_INACTIVE',
+          });
+        }
+        if (!user[idField]) {
+          user = await linkSocialAccount(req, user, idField, profile.sub);
+          if (!user) {
+            return res.status(409).json({ error: 'حاول مرة أخرى.', code: `${code}_LINK_CONFLICT` });
+          }
+        }
+        await noteDriverSeen(user);
+        return res.json(issueMobileSession(user));
+      }
+
+      const pending = await PendingProvider.findOne({
+        $or: [{ [idField]: profile.sub }, { email }],
+      }).lean();
+      if (pending) {
+        if (role !== 'provider') {
+          return res.status(400).json({
+            error: roleMismatchMessage('provider'),
+            code: 'ROLE_MISMATCH',
+          });
+        }
+        return res.json({
+          pending: true,
+          code: 'ACCOUNT_PENDING_APPROVAL',
+          message: SOCIAL_PENDING_MESSAGE,
         });
       }
+
+      // New: the app asks for the remaining details, then calls /complete.
+      const registrationToken = jwt.sign(
+        { purpose, sub: profile.sub, email, name: profile.name, role },
+        JWT_SECRET,
+        { expiresIn: '30m' },
+      );
       return res.json({
-        pending: true,
-        code: 'ACCOUNT_PENDING_APPROVAL',
-        message: GOOGLE_PENDING_MESSAGE,
+        needsProfile: true,
+        registrationToken,
+        profile: { fullName: profile.name, email, role },
       });
+    } catch (err) {
+      return sendInternalServerError(res, err);
     }
+  };
+}
 
-    // New: the app asks for the remaining details, then calls /complete.
-    const registrationToken = jwt.sign(
-      { purpose: GOOGLE_REGISTRATION_PURPOSE, sub: profile.sub, email, name: profile.name, role },
-      JWT_SECRET,
-      { expiresIn: '30m' },
-    );
-    return res.json({
-      needsProfile: true,
-      registrationToken,
-      profile: { fullName: profile.name, email, role },
-    });
-  } catch (err) {
-    return sendInternalServerError(res, err);
-  }
-});
-
-router.post('/google/complete', mobileRegistrationLimiter, async (req, res) => {
-  try {
-    let claims;
+function socialCompleteHandler(provider) {
+  const { label, code, idField, purpose } = provider;
+  return async (req, res) => {
     try {
-      claims = jwt.verify(String(req.body?.registrationToken || ''), JWT_SECRET, { algorithms: ['HS256'] });
-    } catch (_) {
-      claims = null;
-    }
-    if (!claims || claims.purpose !== GOOGLE_REGISTRATION_PURPOSE || !isMobileRole(claims.role)) {
-      return res.status(401).json({
-        error: 'انتهت صلاحية التسجيل عبر Google. ابدأ من جديد.',
-        code: 'GOOGLE_REGISTRATION_EXPIRED',
-      });
-    }
+      let claims;
+      try {
+        claims = jwt.verify(String(req.body?.registrationToken || ''), JWT_SECRET, { algorithms: ['HS256'] });
+      } catch (_) {
+        claims = null;
+      }
+      if (!claims || claims.purpose !== purpose || !isMobileRole(claims.role)) {
+        return res.status(401).json({
+          error: `انتهت صلاحية التسجيل عبر ${label}. ابدأ من جديد.`,
+          code: `${code}_REGISTRATION_EXPIRED`,
+        });
+      }
 
-    const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
-    const isDriver = claims.role === 'provider';
-    // The name Google gave (or the corrected one); the email's first part
-    // when Google has no usable name.
-    const fullName = personName(req.body.fullName)
-      || personName(claims.name)
-      || personName(String(claims.email || '').split('@')[0])
-      || '';
-    const phone = normalizePhoneNumber(text(req.body.phone, 30));
-    const governorate = text(req.body.governorate, 100);
-    const area = text(req.body.area, 100);
-    const serviceTypes = isDriver
-      ? normalizeServiceTypes(req.body.serviceTypes)
-      : [];
+      const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+      const isDriver = claims.role === 'provider';
+      // The name the provider gave (or the corrected one); the email's first
+      // part when there is no usable name.
+      const fullName = personName(req.body.fullName)
+        || personName(claims.name)
+        || personName(String(claims.email || '').split('@')[0])
+        || '';
+      const phone = normalizePhoneNumber(text(req.body.phone, 30));
+      const governorate = text(req.body.governorate, 100);
+      const area = text(req.body.area, 100);
+      const serviceTypes = isDriver
+        ? normalizeServiceTypes(req.body.serviceTypes)
+        : [];
 
-    // A driver's request goes to admin review with every detail. A customer
-    // goes straight in: phone and place are asked with the first order
-    // (orders.js) and saved then. When a customer does send them, they
-    // must be right.
-    const missing = [];
-    if (fullName.length < 2) missing.push('fullName');
-    if (isDriver || phone) {
-      if (!isValidPhoneNumber(phone)) missing.push('phone');
-    }
-    if (isDriver || governorate || area) {
-      if (!governorate) missing.push('governorate');
-      if (!area) missing.push('area');
-      if (governorate && area && !isValidAreaForGovernorate(governorate, area)) missing.push('area');
-    }
-    if (isDriver && serviceTypes.length === 0) missing.push('serviceTypes');
-    if (missing.length > 0) {
-      return res.status(400).json({
-        error: missing.length === 1 && missing[0] === 'phone'
-          ? INVALID_PHONE_MESSAGE
-          : 'أكمل البيانات المطلوبة.',
-        code: 'PROFILE_INCOMPLETE',
-        fields: missing,
-      });
-    }
-    if (req.body.privacyPolicy !== true) {
-      return res.status(400).json({
-        error: 'يجب الموافقة على شروط الاستخدام وسياسة الخصوصية.',
-        code: 'TERMS_REQUIRED',
-      });
-    }
+      // A driver's request goes to admin review with every detail. A customer
+      // goes straight in: phone and place are asked with the first order
+      // (orders.js) and saved then. When a customer does send them, they
+      // must be right.
+      const missing = [];
+      if (fullName.length < 2) missing.push('fullName');
+      if (isDriver || phone) {
+        if (!isValidPhoneNumber(phone)) missing.push('phone');
+      }
+      if (isDriver || governorate || area) {
+        if (!governorate) missing.push('governorate');
+        if (!area) missing.push('area');
+        if (governorate && area && !isValidAreaForGovernorate(governorate, area)) missing.push('area');
+      }
+      if (isDriver && serviceTypes.length === 0) missing.push('serviceTypes');
+      if (missing.length > 0) {
+        return res.status(400).json({
+          error: missing.length === 1 && missing[0] === 'phone'
+            ? INVALID_PHONE_MESSAGE
+            : 'أكمل البيانات المطلوبة.',
+          code: 'PROFILE_INCOMPLETE',
+          fields: missing,
+        });
+      }
+      if (req.body.privacyPolicy !== true) {
+        return res.status(400).json({
+          error: 'يجب الموافقة على شروط الاستخدام وسياسة الخصوصية.',
+          code: 'TERMS_REQUIRED',
+        });
+      }
 
-    const email = claims.email;
-    if (
-      await User.exists({ googleId: claims.sub, deleted: { $ne: true } })
-      || await findActiveAccountByEmail(email)
-    ) {
-      return res.status(409).json({
-        error: 'يوجد حساب بهذا البريد. سجّل الدخول عبر Google.',
+      const accountExists = {
+        error: `يوجد حساب بهذا البريد. سجّل الدخول عبر ${label}.`,
         code: 'ACCOUNT_EXISTS',
-      });
-    }
-    if (await PendingProvider.exists({ $or: [{ googleId: claims.sub }, { email }] })) {
-      return res.status(409).json({ error: 'Email already pending review', code: 'ACCOUNT_PENDING_APPROVAL' });
-    }
+      };
+      const email = claims.email;
+      if (
+        await User.exists({ [idField]: claims.sub, deleted: { $ne: true } })
+        || await findActiveAccountByEmail(email)
+      ) {
+        return res.status(409).json(accountExists);
+      }
+      if (await PendingProvider.exists({ $or: [{ [idField]: claims.sub }, { email }] })) {
+        return res.status(409).json({ error: 'Email already pending review', code: 'ACCOUNT_PENDING_APPROVAL' });
+      }
 
-    const password = await unusablePasswordHash();
-    const cleanPhone = phone.replace(/[\s-]/g, '');
+      const password = await unusablePasswordHash();
+      const cleanPhone = phone.replace(/[\s-]/g, '');
 
-    if (claims.role === 'provider') {
-      await PendingProvider.create({
+      if (claims.role === 'provider') {
+        await PendingProvider.create({
+          fullName,
+          email,
+          phone: cleanPhone,
+          password,
+          [idField]: claims.sub,
+          area,
+          governorate,
+          serviceTypes,
+        });
+        alertAdmins('pending-driver');
+        return res.status(201).json({
+          pending: true,
+          message: 'تم تقديم طلب التسجيل بنجاح. حسابك قيد المراجعة من قبل الإدارة.',
+        });
+      }
+
+      const user = await User.create({
         fullName,
         email,
-        phone: cleanPhone,
         password,
-        googleId: claims.sub,
+        [idField]: claims.sub,
+        role: 'customer',
         area,
         governorate,
-        serviceTypes,
+        governorateLevel: false,
+        publicId: await generatePublicId(),
+        phoneNumbers: cleanPhone ? [{ number: cleanPhone, primary: true }] : [],
+        privacyPolicy: true,
       });
-      alertAdmins('pending-driver');
-      return res.status(201).json({
-        pending: true,
-        message: 'تم تقديم طلب التسجيل بنجاح. حسابك قيد المراجعة من قبل الإدارة.',
-      });
+      await noteDriverSeen(user);
+      return res.status(201).json(issueMobileSession(user));
+    } catch (err) {
+      if (err?.code === 11000) {
+        return res.status(409).json({
+          error: `يوجد حساب بهذا البريد. سجّل الدخول عبر ${label}.`,
+          code: 'ACCOUNT_EXISTS',
+        });
+      }
+      return sendInternalServerError(res, err);
     }
+  };
+}
 
-    const user = await User.create({
-      fullName,
-      email,
-      password,
-      googleId: claims.sub,
-      role: 'customer',
-      area,
-      governorate,
-      governorateLevel: false,
-      publicId: await generatePublicId(),
-      phoneNumbers: cleanPhone ? [{ number: cleanPhone, primary: true }] : [],
-      privacyPolicy: true,
-    });
-    await noteDriverSeen(user);
-    return res.status(201).json(issueMobileSession(user));
-  } catch (err) {
-    if (err?.code === 11000) {
-      return res.status(409).json({
-        error: 'يوجد حساب بهذا البريد. سجّل الدخول عبر Google.',
-        code: 'ACCOUNT_EXISTS',
-      });
-    }
-    return sendInternalServerError(res, err);
-  }
-});
+router.post('/google', mobileLoginLimiter, socialSignInHandler(SOCIAL_PROVIDERS.google));
+router.post('/google/complete', mobileRegistrationLimiter, socialCompleteHandler(SOCIAL_PROVIDERS.google));
+router.post('/apple', mobileLoginLimiter, socialSignInHandler(SOCIAL_PROVIDERS.apple));
+router.post('/apple/complete', mobileRegistrationLimiter, socialCompleteHandler(SOCIAL_PROVIDERS.apple));
 
 router.use(
   '/password-recovery',

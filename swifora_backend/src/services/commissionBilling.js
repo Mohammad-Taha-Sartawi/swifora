@@ -202,7 +202,7 @@ async function configureBilling(driverId, { enabled, cycleDays }, now = new Date
     Object.assign(set, unfreezeFields(driver));
   }
 
-  const updated = await User.findByIdAndUpdate(driverId, { $set: set }, { new: true })
+  const updated = await User.findByIdAndUpdate(driverId, { $set: set }, { returnDocument: 'after' })
     .select('commissionBilling')
     .lean();
   return { ok: true, billing: billingState(updated, now) };
@@ -442,7 +442,7 @@ async function confirmPaymentCode({ driverId, code, io = null, now = new Date() 
   const claimed = await PaymentCode.findOneAndUpdate(
     { _id: active._id, usedAt: null, cancelledAt: null },
     { $set: { usedAt: now } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!claimed) {
     return failure(409, 'CODE_USED', 'تم استخدام رمز التأكيد هذا مسبقاً.');

@@ -47,6 +47,8 @@ const pendingProviderSchema = new mongoose.Schema({
   password: { type: String, required: true, select: false },
   // Google account id (the token's "sub") for "Sign in with Google".
   googleId: { type: String },
+  // Apple account id (the token's "sub") for "Sign in with Apple".
+  appleId: { type: String },
   area: { type: String, default: '' },
   governorate: { type: String, default: '' },
   licenseNotAvailable: { type: Boolean, default: false },

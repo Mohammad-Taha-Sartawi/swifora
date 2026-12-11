@@ -157,9 +157,10 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // +2: a driver's documents window uploads a document and deletes one.
   // +6: deleted accounts: two tabs, the details window's close button, each
   // row's buttons, "عرض المزيد" under the list and under its orders.
+  // +2: app update notices: send one, withdraw one from the list.
   assert.equal(
     clickActions.length,
-    83,
+    85,
   );
 
   assert.equal(
@@ -222,14 +223,15 @@ test('delegated admin actions require the admin session capability', () => {
   // +1: delete a document in a driver's documents window.
   // +3: deleted accounts: each row's buttons, "عرض المزيد" under the list
   // and under the orders in the details window.
+  // +1: withdraw an app update notice.
   assert.equal(
     generatedActions.length,
-    47,
+    48,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    47,
+    48,
   );
 
   const generatedActionLines = browserSource

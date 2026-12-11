@@ -132,7 +132,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
             sentToDriversAt: now,
           },
         },
-        { new: true, session },
+        { returnDocument: 'after', session },
       ).lean();
       if (!reopened) {
         throw new DeliveryReturnError('ORDER_NOT_AVAILABLE', 409, 'لم يعد هذا الطلب مسنداً إليك أو انتهى. حدّث الصفحة.');
@@ -276,7 +276,7 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
   const record = await DeliveryReturn.findOneAndUpdate(
     openQuestionFilter(orderId, customerId, now),
     { $set: { customerAnswer: answer, answeredAt: now } },
-    { new: true, sort: { createdAt: -1 } },
+    { returnDocument: 'after', sort: { createdAt: -1 } },
   ).lean();
   if (!record) {
     throw new DeliveryReturnError('QUESTION_NOT_OPEN', 409, 'لا يوجد سؤال مفتوح عن هذا الطلب.');
@@ -306,7 +306,7 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
           offerSuspendedUntil: null,
         },
       },
-      { new: true, session },
+      { returnDocument: 'after', session },
     ).lean();
     if (!order) return null;
     await Offer.updateMany(
