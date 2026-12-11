@@ -162,12 +162,17 @@ void main() {
 
   test('iOS push configuration is present', () {
     final plist = File('ios/Runner/Info.plist').readAsStringSync();
-    final podfile = File('ios/Podfile').readAsStringSync();
+    // No Podfile: every plugin is a Swift package, and the minimum iOS
+    // version is the project's own.
+    final project = File(
+      'ios/Runner.xcodeproj/project.pbxproj',
+    ).readAsStringSync();
     final debugEntitlements = File(
       'ios/Runner/DebugProfile.entitlements',
     ).readAsStringSync();
     expect(plist, contains('remote-notification'));
-    expect(podfile, contains("platform :ios, '15.0'"));
+    expect(project, contains('IPHONEOS_DEPLOYMENT_TARGET = 15.0'));
+    expect(File('ios/Podfile').existsSync(), isFalse);
     expect(debugEntitlements, contains('aps-environment'));
   });
 
