@@ -23,6 +23,7 @@ const ChatMessage = require('../models/ChatMessage');
 const PasswordRecoveryChallenge = require('../models/PasswordRecoveryChallenge');
 const { freezeFields, normalizeFreezeReason, notifyAccountStatus } = require('../services/accountFreeze');
 const { applyAccountBlocks } = require('../services/accountBans');
+const { rejectionReasonFrom, recordRejection } = require('../services/signupRejections');
 const { mobileSessionRotationFilter } = require('../services/mobileSession');
 const {
   MIN_MOBILE_PASSWORD_LENGTH,
@@ -281,10 +282,18 @@ router.post('/requests/:id/approve', async (req, res) => {
 
 router.delete('/requests/:id/reject', async (req, res) => {
   try {
-    const pending = await PendingStore.findOneAndDelete({ _id: req.params.id }).lean();
+    // The reason reaches the owner (signing in and email).
+    const { reason, error } = rejectionReasonFrom(req.body);
+    if (error) return fail(res, 400, error);
+    const pending = await PendingStore.findOneAndDelete({ _id: req.params.id }).select('+password').lean();
     if (!pending) return fail(res, 404, 'طلب التسجيل غير موجود');
     await deleteStoreImage(pending.logoUrl);
-    return res.json({ success: true, message: `تم رفض طلب المتجر (${pending.storeName})` });
+    const { emailed } = await recordRejection({ pending, role: 'store', reason });
+    return res.json({
+      success: true,
+      emailed,
+      message: `تم رفض طلب المتجر (${pending.storeName})${emailed ? '، وأُرسل السبب إلى بريد صاحبه' : ''}. يرى السبب عند تسجيل الدخول.`,
+    });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

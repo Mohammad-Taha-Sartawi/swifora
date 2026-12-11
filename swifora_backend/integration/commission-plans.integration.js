@@ -32,6 +32,7 @@ const CommissionSetting = require('../src/models/CommissionSetting');
 const DriverInvoice = require('../src/models/DriverInvoice');
 const DriverSubscriptionCharge = require('../src/models/DriverSubscriptionCharge');
 const PendingProvider = require('../src/models/PendingProvider');
+const RejectedSignup = require('../src/models/RejectedSignup');
 const billing = require('../src/services/commissionBilling');
 
 const PASSWORD = 'Cedar!River2026#Strong';
@@ -78,7 +79,7 @@ before(async () => {
 afterEach(async () => {
   await Promise.all([
     User, Order, Offer, Notification, PaymentCode, CommissionPayment, CommissionAction,
-    CommissionSetting, DriverInvoice, DriverSubscriptionCharge, PendingProvider,
+    CommissionSetting, DriverInvoice, DriverSubscriptionCharge, PendingProvider, RejectedSignup,
   ].map((model) => model.deleteMany({})));
 });
 
@@ -313,4 +314,41 @@ test('the dashboard sets a driver\'s plan whatever is owed', async () => {
   assert.equal(saved.commissionPlan, 'subscription');
   assert.equal(saved.commissionBilling.enabled, true);
   assert.equal(await DriverSubscriptionCharge.countDocuments({ driverId: driver.id }), 1);
+});
+
+// Audit 2026-12-10: a refused driver was told "wrong password".
+test('a refused driver is told why when signing in, and can sign up again', async () => {
+  const signUp = () => request(app).post('/api/auth/register').set('X-Forwarded-For', from()).send({
+    fullName: 'سائق مرفوض', email: 'refused.driver@example.test', password: PASSWORD, role: 'provider',
+    phone: '0599600088', area: AREA, governorate: GOVERNORATE, serviceTypes: ['product'], privacyPolicy: true,
+  });
+  const signIn = (password = PASSWORD) => request(app).post('/api/auth/login').set('X-Forwarded-For', from())
+    .send({ email: 'refused.driver@example.test', password, role: 'provider' });
+  assert.equal((await signUp()).status, 201);
+  const pending = await PendingProvider.findOne({ email: 'refused.driver@example.test' }).lean();
+
+  // No reason, no refusal.
+  await request(app).delete(`/admin/drivers/pending/${pending._id}/reject`).send({ reason: ' ' }).expect(400);
+  assert.equal(await PendingProvider.countDocuments(), 1);
+  const refused = await request(app).delete(`/admin/drivers/pending/${pending._id}/reject`)
+    .send({ reason: 'صورة الرخصة غير واضحة' }).expect(200);
+  assert.match(refused.body.message, /يرى السبب عند تسجيل الدخول/);
+  assert.equal(await PendingProvider.countDocuments(), 0);
+  const kept = await RejectedSignup.findOne({ email: 'refused.driver@example.test' }).select('+password').lean();
+  assert.equal(kept.role, 'provider');
+  assert.ok(kept.password.startsWith('$2'), 'only the hash is kept');
+
+  const told = await signIn();
+  assert.equal(told.status, 403);
+  assert.equal(told.body.code, 'SIGNUP_REJECTED');
+  assert.match(told.body.error, /تم رفض طلب تسجيلك. السبب: صورة الرخصة غير واضحة/);
+  // Someone without the password learns nothing.
+  const stranger = await signIn('Wrong!Password2026#x');
+  assert.equal(stranger.status, 400);
+  assert.notEqual(stranger.body.code, 'SIGNUP_REJECTED');
+
+  // Signing up again: waiting for review, the refusal is gone.
+  assert.equal((await signUp()).status, 201);
+  assert.equal((await signIn()).body.code, 'ACCOUNT_PENDING_APPROVAL');
+  assert.equal(await RejectedSignup.countDocuments(), 0);
 });

@@ -30,6 +30,7 @@ const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
 const Admin = require('../src/models/Admin');
 const User = require('../src/models/User');
 const PendingStore = require('../src/models/PendingStore');
+const RejectedSignup = require('../src/models/RejectedSignup');
 const Store = require('../src/models/Store');
 const StoreSection = require('../src/models/StoreSection');
 const AppFeature = require('../src/models/AppFeature');
@@ -113,6 +114,7 @@ beforeEach(async () => {
     Admin.collection.deleteMany({}),
     User.collection.deleteMany({}),
     PendingStore.collection.deleteMany({}),
+    RejectedSignup.collection.deleteMany({}),
     Store.collection.deleteMany({}),
     StoreSection.collection.deleteMany({}),
     AppFeature.collection.deleteMany({}),
@@ -143,7 +145,7 @@ async function browser(email, password) {
     get: (url) => call('get', url),
     put: (url, body = {}) => call('put', url).send(body),
     post: (url, body = {}) => call('post', url).send(body),
-    del: (url) => call('delete', url),
+    del: (url, body) => (body ? call('delete', url).send(body) : call('delete', url)),
     /** The section form as main.js sends it (FormData). */
     section: (method, url, { name, sortOrder = '0', active = 'true', image } = {}) => {
       let req = call(method, url).field('name', name).field('sortOrder', sortOrder).field('active', active);
@@ -302,23 +304,36 @@ test('a store signs up, waits for review, is approved in the dashboard and signs
   assert.equal(asCustomer.status, 400);
 });
 
-test('a refused sign-up is deleted; the email can sign up again', async () => {
+test('a refused sign-up is deleted and told why; the email can sign up again', async () => {
   const owner = await ownerBrowser();
   const sectionId = await openWithSection(owner);
   const { req } = registerStore({ sectionId: String(sectionId), email: 'again@example.test' });
   assert.equal((await req).status, 201);
 
   const [pending] = (await owner.get('/admin/stores/requests').expect(200)).body;
-  const refused = await owner.del(`/admin/stores/requests/${pending.id}/reject`);
+  // A reason is required: it reaches the owner.
+  const noReason = await owner.del(`/admin/stores/requests/${pending.id}/reject`);
+  assert.equal(noReason.status, 400);
+  assert.equal(await PendingStore.countDocuments(), 1);
+  const refused = await owner.del(`/admin/stores/requests/${pending.id}/reject`, { reason: 'الموقع خارج مناطق الخدمة' });
   assert.equal(refused.body.success, true, refused.text);
   assert.equal(await PendingStore.countDocuments(), 0);
 
+  // The owner is told why, not "wrong password"; a stranger is not.
   const loginAfter = await storeLogin('again@example.test');
-  assert.equal(loginAfter.status, 400);
-  assert.equal(loginAfter.body.code, 'INVALID_CREDENTIALS');
+  assert.equal(loginAfter.status, 403);
+  assert.equal(loginAfter.body.code, 'SIGNUP_REJECTED');
+  assert.match(loginAfter.body.error, /الموقع خارج مناطق الخدمة/);
+  const stranger = await storeLogin('again@example.test', 'not-the-password-1');
+  assert.equal(stranger.status, 400);
+  assert.equal(stranger.body.code, 'INVALID_CREDENTIALS');
 
   const second = registerStore({ sectionId: String(sectionId), email: 'again@example.test' });
   assert.equal((await second.req).status, 201);
+  // Waiting for review again: no longer refused.
+  const waiting = await storeLogin('again@example.test');
+  assert.equal(waiting.body.code, 'ACCOUNT_PENDING_APPROVAL');
+  assert.equal(await RejectedSignup.countDocuments(), 0);
 });
 
 test('a store has no picture: one an older app sends is neither stored nor shown', async () => {

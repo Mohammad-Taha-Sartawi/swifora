@@ -22,6 +22,7 @@ const { isReservedGuestEmail } = require('../services/contactRequest');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { normalizePhoneNumber, isValidPhoneNumber, INVALID_PHONE_MESSAGE } = require('../services/phoneNumbers');
 const { requestDevice } = require('../services/deviceIdentity');
+const { clearRejection } = require('../services/signupRejections');
 const { PHONE_IN_USE, findBlocks, holdRecord, phoneInUse } = require('../services/accountBans');
 const { isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { findActiveAccountByEmail } = require('../services/accountRelease');
@@ -177,6 +178,8 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
       throw error;
     }
     alertAdmins('pending-store');
+    // A new request replaces an earlier refusal.
+    await clearRejection(email);
 
     return res.status(201).json({
       pending: true,
