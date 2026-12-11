@@ -336,6 +336,18 @@ class AppLocalization {
       'en':
           "You used \"I can't deliver\" 3 times this week. For a problem with this order, contact support.",
     },
+    'delivery_issue_note': {
+      'ar':
+          'أبلغ السائق عن مشكلة في توصيل طلبك (%s). فريق سويفورا يتابع الموضوع ويتواصل معك.',
+      'en':
+          'The driver reported a problem delivering your order (%s). The Swifora team is following it up and will contact you.',
+    },
+    'delivery_issue_unreachable': {
+      'ar':
+          'حاول السائق الوصول إليك ولم يتمكن. ردّ على هاتفك أو راسله من محادثة الطلب، وفريق سويفورا يتابع الموضوع.',
+      'en':
+          'The driver tried to reach you and could not. Answer your phone or message them in the order chat; the Swifora team is following it up.',
+    },
     'delivery_return_question': {
       'ar': 'أبلغ السائق أنه لا يستطيع توصيل طلبك (%s). هل وصلك الطلب؟',
       'en':

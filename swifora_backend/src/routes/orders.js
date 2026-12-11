@@ -265,6 +265,11 @@ router.get('/', auth, requireRole('customer'), async (req, res) => {
     for (const order of orders) {
       order.deliveryReturnQuestion = questions.get(order._id.toString()) || null;
     }
+    // The driver reported a problem after starting: the team is following.
+    const issues = await deliveryReturns.deliveryIssuesFor(req.userId, orders);
+    for (const order of orders) {
+      order.deliveryIssue = issues.get(order._id.toString()) || null;
+    }
     // The customer's own delivery codes, while the driver is on the way.
     await deliveryCodes.attachDeliveryCodes(orders, req.userId);
 

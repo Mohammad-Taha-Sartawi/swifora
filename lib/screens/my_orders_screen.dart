@@ -361,6 +361,42 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
     });
   }
 
+  /// The driver reported a problem after starting the delivery: the team
+  /// is following it (audit 2026-12-10: the customer was told nothing).
+  Widget _buildDeliveryIssue(BuildContext context, Map<String, dynamic> o) {
+    final issue = o['deliveryIssue'] as Map;
+    final id = o['_id']?.toString() ?? '';
+    final reasonCode = issue['reason']?.toString() ?? 'other';
+    final tone = appToneStyle(context, AppTone.warning);
+    final text = reasonCode == 'customer_unreachable'
+        ? AppLocalization.get(context, 'delivery_issue_unreachable')
+        : AppLocalization.get(context, 'delivery_issue_note').replaceFirst(
+            '%s',
+            AppLocalization.get(context, 'return_reason_$reasonCode'),
+          );
+    return Container(
+      key: Key('deliveryIssue:$id'),
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadiusDirectional.circular(AppRadius.sm),
+        border: Border.all(color: tone.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, color: tone.foreground, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text, style: TextStyle(color: tone.foreground)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildDeliveryReturnQuestion(
     BuildContext context,
     Map<String, dynamic> o,
@@ -1029,6 +1065,9 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                 if (o['deliveryReturnQuestion'] is Map &&
                                     !widget.readOnlyReport)
                                   _buildDeliveryReturnQuestion(context, o),
+                                if (o['deliveryIssue'] is Map &&
+                                    !widget.readOnlyReport)
+                                  _buildDeliveryIssue(context, o),
                                 if (!widget.readOnlyReport)
                                   _buildChatButton(context, o),
                                 if ((o['status'] == 'accepted' ||

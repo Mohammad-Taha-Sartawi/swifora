@@ -51,6 +51,11 @@ void main() {
         'fulfilling',
       });
 
+      // The driver reported a problem after starting: the order in delivery.
+      final issue = page('delivery_issue');
+      expect(issue, isA<MyOrdersScreen>());
+      expect((issue! as MyOrdersScreen).statuses, {'accepted', 'fulfilling'});
+
       final completed = page('order_completed');
       expect(completed, isA<MyOrdersScreen>());
       expect((completed! as MyOrdersScreen).readOnlyReport, isTrue);

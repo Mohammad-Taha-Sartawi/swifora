@@ -144,6 +144,14 @@ abstract final class NotificationRouter {
         readOnlyReport: true,
       );
     }
+    // The driver reported a problem after starting: the order in delivery.
+    if (type == 'delivery_issue') {
+      return MyOrdersScreen(
+        token: token,
+        statuses: const {'accepted', 'fulfilling'},
+        titleKey: 'in_progress_orders_btn',
+      );
+    }
     if (type == 'delivery_returned') {
       return MyOrdersScreen(
         token: token,

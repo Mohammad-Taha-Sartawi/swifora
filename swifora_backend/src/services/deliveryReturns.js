@@ -5,7 +5,9 @@
 //    acceptance back): the driver is freed, the order's price and commission
 //    are dropped, and the driver will not see this order again.
 //  * After the start nothing changes on the order: the team gets a report
-//    about the delivery and decides (cancel, or complete it).
+//    about the delivery and decides (cancel, or complete it), and the
+//    customer is told there is a problem the team is following (audit
+//    2026-12-10: they were left waiting with no word).
 //
 // Kept honest without anyone watching the dashboard (owner decision):
 //  1. The customer is asked whether the order arrived after all. "It did"
@@ -205,6 +207,22 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
   } else {
     // From a store: the driver brings the goods back, the store confirms.
     if (order.storeOrderId) await storeDeliveryEvent(io, order, 'returning');
+    // The customer is told, and their order shows the note.
+    const customerId = order.customerId.toString();
+    if (io) {
+      io.to(`user:${customerId}`).emit('order_status_changed', { orderId: order._id.toString(), status: order.status });
+    }
+    await createUserNotification({
+      io,
+      userId: customerId,
+      orderId: order._id,
+      type: 'delivery_issue',
+      title: 'مشكلة في توصيل طلبك',
+      body: reason === 'customer_unreachable'
+        ? `حاول السائق الوصول إليك لتوصيل طلبك${what} ولم يتمكن. ردّ على هاتفك أو راسله من محادثة الطلب، وفريق سويفورا يتابع الموضوع.`
+        : `أبلغ السائق أنه لا يستطيع إكمال توصيل طلبك${what} (${reasonText}). فريق سويفورا يتابع الموضوع ويتواصل معك.`,
+      expireAt: notificationExpiry(),
+    }).catch(() => {});
     // A report about the delivery, from the driver: the team can reply to
     // the driver and cancel or complete the order.
     const customer = await User.findById(order.customerId).select('publicId').lean();
@@ -244,6 +262,28 @@ function openQuestionFilter(orderId, customerId, now) {
     customerAnswer: null,
     createdAt: { $gt: new Date(now.getTime() - ANSWER_WINDOW_MS) },
   };
+}
+
+/**
+ * Problems the driver reported after starting the delivery, for the
+ * customer's orders still with that driver in delivery, keyed by order id.
+ */
+async function deliveryIssuesFor(customerId, orders) {
+  const inDelivery = orders.filter((order) => order.status === 'fulfilling' && order.providerId);
+  if (!inDelivery.length) return new Map();
+  const issues = await DeliveryReturn.find({
+    customerId,
+    orderId: { $in: inDelivery.map((order) => order._id) },
+    stage: 'after_start',
+  }).sort({ createdAt: -1 }).select('orderId providerId reason createdAt').lean();
+  const byOrder = new Map();
+  for (const order of inDelivery) {
+    const key = order._id.toString();
+    const issue = issues.find((item) => item.orderId.toString() === key
+      && item.providerId.toString() === order.providerId.toString());
+    if (issue) byOrder.set(key, { reason: issue.reason, reasonText: RETURN_REASONS[issue.reason], at: issue.createdAt });
+  }
+  return byOrder;
 }
 
 /** Open questions for the customer's orders, keyed by order id. */
@@ -375,6 +415,7 @@ module.exports = {
   DeliveryReturnError,
   returnsInWindow,
   cannotDeliver,
+  deliveryIssuesFor,
   openQuestionsFor,
   answerReturn,
   returnsOfOrder,
