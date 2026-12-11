@@ -36,6 +36,7 @@ const { governorateKey, isValidAreaForGovernorate } = require('../services/regis
 const { findActiveAccountByEmail } = require('../services/accountRelease');
 const { inactiveAccountMessage } = require('../services/accountFreeze');
 const { requestDevice } = require('../services/deviceIdentity');
+const { rejectionFor, rejectionMessage, clearRejection } = require('../services/signupRejections');
 const {
   PHONE_IN_USE,
   UNDER_REVIEW,
@@ -177,6 +178,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
         banMatch: holdRecord(blocks),
       });
       alertAdmins('pending-driver');
+      await clearRejection(normalizedEmail);
 
       return res.status(201).json({
         pending: true,
@@ -284,6 +286,15 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
           code: 'ACCOUNT_PENDING_APPROVAL',
           message:
             'حسابك قيد المراجعة من قبل الإدارة. ستتمكن من تسجيل الدخول بعد الموافقة عليه.',
+        });
+      }
+      // Refused by the team: say so, with the reason (not "wrong password").
+      const rejection = !pending && await rejectionFor({ email: normalizedEmail, role, password: suppliedPassword });
+      if (rejection) {
+        return res.status(403).json({
+          error: rejectionMessage(rejection.reason),
+          code: 'SIGNUP_REJECTED',
+          reason: rejection.reason,
         });
       }
     }
@@ -656,6 +667,7 @@ function socialComplete(provider) {
           banMatch: holdRecord(blocks),
         });
         alertAdmins('pending-driver');
+        await clearRejection(email);
         return res.status(201).json({
           pending: true,
           message: 'تم تقديم طلب التسجيل بنجاح. حسابك قيد المراجعة من قبل الإدارة.',

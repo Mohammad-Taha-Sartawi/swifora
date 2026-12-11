@@ -98,6 +98,28 @@ function createPasswordRecoveryMailer({
     });
   }
 
+  // A driver's or store's sign-up the team refused, with the reason.
+  async function sendSignupRejected({
+    to,
+    name,
+    kind,
+    reason,
+  }) {
+    const what = kind === 'store' ? 'طلب تسجيل متجرك' : 'طلب تسجيلك كسائق';
+    return transporter.sendMail({
+      from: smtpFrom,
+      to,
+      subject:
+        'طلب التسجيل في Swifora',
+      text:
+        `مرحباً ${name || ''}،\n\n`
+        + `نأسف، لم تتم الموافقة على ${what} في Swifora.\n`
+        + `السبب: ${reason}\n\n`
+        + 'يمكنك التسجيل من جديد من التطبيق بعد معالجة السبب.\n\n'
+        + 'فريق Swifora',
+    });
+  }
+
   // Notices to whoever runs the server (for example a failed backup).
   async function sendOperatorAlert({
     to,
@@ -116,6 +138,7 @@ function createPasswordRecoveryMailer({
     sendRecoveryCode,
     sendPasswordChangedNotice,
     sendSupportReply,
+    sendSignupRejected,
     sendOperatorAlert,
   };
 }

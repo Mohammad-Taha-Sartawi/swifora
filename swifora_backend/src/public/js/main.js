@@ -9166,10 +9166,28 @@ async function approveStoreRequest(id) {
   }
 }
 
+// The reason a sign-up is refused: it reaches the person (signing in and
+// email), so they know why and can sign up again.
+async function askRejectionReason(what) {
+  const answer = await adminPrompt(`سبب رفض ${what} (يصل إلى صاحب الطلب عند تسجيل الدخول وإلى بريده):`);
+  if (answer === null || answer === undefined) return null;
+  const reason = String(answer).replace(/s+/g, ' ').trim();
+  if (reason.length < 3) {
+    adminAlert('لم يُرفض الطلب: اكتب سبب الرفض (3 أحرف على الأقل).');
+    return null;
+  }
+  return reason;
+}
+
 async function rejectStoreRequest(id) {
-  if (!await adminConfirm('هل أنت متأكد من رفض طلب هذا المتجر؟ سيُحذف الطلب وصورته.')) return;
+  const reason = await askRejectionReason('طلب هذا المتجر');
+  if (!reason) return;
   try {
-    const res = await adminFetch(`/admin/stores/requests/${encodeURIComponent(String(id))}/reject`, { method: 'DELETE' });
+    const res = await adminFetch(`/admin/stores/requests/${encodeURIComponent(String(id))}/reject`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason }),
+    });
     const data = await res.json();
     adminAlert(data.message || (data.success ? 'تم رفض الطلب' : 'تعذر رفض الطلب'));
     if (data.success) loadStoreRequests();
@@ -10303,9 +10321,14 @@ async function approveProvider(id) {
 }
 
 async function rejectProvider(id) {
-  if (!await adminConfirm('هل أنت متأكد من رفض طلب هذا السائق؟')) return;
+  const reason = await askRejectionReason('طلب هذا السائق');
+  if (!reason) return;
   try {
-    const res = await adminFetch(`/admin/drivers/pending/${id}/reject`, { method: 'DELETE' });
+    const res = await adminFetch(`/admin/drivers/pending/${id}/reject`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason }),
+    });
     const data = await res.json();
     if (data.success) {
       adminAlert(data.message);

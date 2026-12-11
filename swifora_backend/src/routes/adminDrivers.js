@@ -35,6 +35,7 @@ router.use(require('../services/accountNotes').accountNotesRoutes('driver'));
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('driver'));
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
 const { applyAccountBlocks } = require('../services/accountBans');
+const { rejectionReasonFrom, recordRejection } = require('../services/signupRejections');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { adminCan } = require('../services/adminPermissions');
 rejectInvalidObjectIdParams(router, ['id']);
@@ -1810,13 +1811,18 @@ router.post('/pending/:id/approve', async (req, res) => {
 
 router.delete('/pending/:id/reject', async (req, res) => {
     try {
+      // The reason reaches the driver (signing in and email).
+      const { reason, error } = rejectionReasonFrom(req.body);
+      if (error) {
+        return res.status(400).json({ success: false, message: error, code: 'REJECTION_REASON_REQUIRED' });
+      }
       const pending =
         await PendingProvider
           .findOneAndDelete({
             _id: req.params.id,
           })
           .select(
-            '+providerDocuments',
+            '+providerDocuments +password',
           );
 
       if (!pending) {
@@ -1837,10 +1843,12 @@ router.delete('/pending/:id/reject', async (req, res) => {
         );
       }
 
+      const { emailed } = await recordRejection({ pending, role: 'provider', reason });
       return res.json({
         success: true,
+        emailed,
         message:
-          `تم رفض طلب السائق (${pending.fullName})`,
+          `تم رفض طلب السائق (${pending.fullName})${emailed ? '، وأُرسل السبب إلى بريده' : ''}. يرى السبب عند تسجيل الدخول.`,
       });
     } catch (_) {
       return sendInternalServerFailure(res, _);
