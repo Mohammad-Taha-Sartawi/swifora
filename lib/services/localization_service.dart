@@ -3224,6 +3224,52 @@ class AppLocalization {
           'Agreeing to the Terms of Service and Privacy Policy is a required part of using this app. You cannot create an account without agreeing to them.',
     },
     'ok': {'ar': 'حسناً', 'en': 'OK'},
+    'email_verify_title': {
+      'ar': 'أكّد بريدك الإلكتروني',
+      'en': 'Confirm your email',
+    },
+    'email_verify_body': {
+      'ar':
+          'أرسلنا رابط تأكيد إلى {email}. افتح بريدك واضغط الرابط. حتى ذلك يمكنك تصفّح التطبيق فقط، دون طلبات أو إجراءات. إن لم تجد الرسالة فابحث في مجلد الرسائل غير المرغوب فيها.',
+      'en':
+          'We sent a confirmation link to {email}. Open your email and tap the link. Until then you can only browse the app, with no orders or actions. If you cannot find it, look in your spam folder.',
+    },
+    'email_verify_resend': {
+      'ar': 'أعد إرسال رسالة التأكيد',
+      'en': 'Resend the email',
+    },
+    'email_verify_resend_wait': {
+      'ar': 'أعد الإرسال بعد {seconds} ث',
+      'en': 'Resend in {seconds}s',
+    },
+    'email_verify_check': {'ar': 'أكّدت بريدي', 'en': 'I confirmed it'},
+    'email_verify_sent': {
+      'ar': 'أرسلنا رسالة تأكيد جديدة. الرابط السابق لم يعد يعمل.',
+      'en': 'We sent a new email. The earlier link no longer works.',
+    },
+    'email_verify_done': {
+      'ar': 'تم تأكيد بريدك. يمكنك الآن استخدام التطبيق كاملاً.',
+      'en': 'Your email is confirmed. You can now use the whole app.',
+    },
+    'email_verify_not_yet': {
+      'ar': 'لم يُؤكَّد بريدك بعد. افتح الرسالة واضغط الرابط الذي فيها.',
+      'en': 'Your email is not confirmed yet. Open the email and tap its link.',
+    },
+    'email_verify_signup_title': {
+      'ar': 'افتح بريدك الإلكتروني',
+      'en': 'Open your email',
+    },
+    'email_verify_signup_body': {
+      'ar':
+          'أرسلنا رابط تأكيد إلى {email}. افتح بريدك واضغط الرابط ليتأكّد أن البريد لك. صلاحية الرابط 24 ساعة.',
+      'en':
+          'We sent a confirmation link to {email}. Open your email and tap the link to confirm it is yours. The link works for 24 hours.',
+    },
+    'email_verify_signup_browse': {
+      'ar': 'حتى تضغط الرابط يمكنك تصفّح التطبيق فقط، دون طلبات أو إجراءات.',
+      'en':
+          'Until you tap the link you can only browse the app, with no orders or actions.',
+    },
     'account_under_review': {
       'ar': 'حسابك قيد المراجعة',
       'en': 'Your account is under review',

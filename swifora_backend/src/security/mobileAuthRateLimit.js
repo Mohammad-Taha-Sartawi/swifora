@@ -177,7 +177,27 @@ function createPasswordRecoveryResetIpLimiter() {
   });
 }
 
+// Resending the email-confirmation link, per network address (each address
+// also has its own limits: services/emailVerification.js).
+const EMAIL_VERIFICATION_RESEND_IP_LIMIT = 20;
+
+function createEmailVerificationResendIpLimiter() {
+  return rateLimit({
+    windowMs: MOBILE_AUTH_WINDOW_MS,
+    limit: EMAIL_VERIFICATION_RESEND_IP_LIMIT,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler: (_req, res) =>
+      res.status(429).json({
+        error: 'محاولات كثيرة. حاول بعد قليل.',
+        code: 'EMAIL_VERIFICATION_RATE_LIMITED',
+      }),
+  });
+}
+
 module.exports = {
+  EMAIL_VERIFICATION_RESEND_IP_LIMIT,
+  createEmailVerificationResendIpLimiter,
   MOBILE_AUTH_WINDOW_MS,
   MOBILE_LOGIN_ATTEMPT_LIMIT,
   MOBILE_LOGIN_ACCOUNT_ATTEMPT_LIMIT,

@@ -153,6 +153,11 @@ const userSchema = new mongoose.Schema({
   privacyPolicy: { type: Boolean, default: false },
   // Email ownership (password recovery, email change). Not the blue badge.
   verified: { type: Boolean, default: false },
+  emailVerifiedAt: { type: Date, default: null },
+  // Signed up after email confirmation began (services/emailVerification.js):
+  // until `verified`, the account may only browse. Older accounts and
+  // accounts made in the dashboard keep false and are never asked.
+  emailVerificationRequired: { type: Boolean, default: false },
   // The blue "verified account" badge, granted and removed by an admin and
   // shown next to the user's name in the app and the dashboard.
   accountVerified: { type: Boolean, default: false },

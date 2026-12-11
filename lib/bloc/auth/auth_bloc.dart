@@ -105,7 +105,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       );
 
       if (data['pending'] == true) {
-        emit(AuthPendingApproval(message: _pendingMessage(data)));
+        emit(_pendingState(data));
         return;
       }
 
@@ -144,7 +144,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       );
 
       if (data['pending'] == true) {
-        emit(AuthPendingApproval(message: _pendingMessage(data)));
+        emit(_pendingState(data));
         return;
       }
 
@@ -173,7 +173,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     final data = event.data;
     try {
       if (data['pending'] == true) {
-        emit(AuthPendingApproval(message: _pendingMessage(data)));
+        emit(_pendingState(data));
         return;
       }
       final user = UserModel.fromJson(Map<String, dynamic>.from(data['user']));
@@ -187,6 +187,16 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       emit(AuthError(message: ErrorText.of(e)));
     }
   }
+
+  /// A sign-up under review; the email confirmation still owed, if any
+  /// (just sent at sign-up, or not yet opened when signing in).
+  static AuthPendingApproval _pendingState(Map<String, dynamic> data) =>
+      AuthPendingApproval(
+        message: _pendingMessage(data),
+        emailVerificationPending:
+            data['emailVerificationPending'] == true ||
+            data['emailVerification'] is Map,
+      );
 
   static String _pendingMessage(Map<String, dynamic> data) {
     final message = data['message'];

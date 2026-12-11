@@ -120,6 +120,27 @@ function createPasswordRecoveryMailer({
     });
   }
 
+  // The link that confirms a new account's email (services/emailVerification.js).
+  async function sendEmailVerification({
+    to,
+    name,
+    link,
+  }) {
+    return transporter.sendMail({
+      from: smtpFrom,
+      to,
+      subject:
+        'أكّد بريدك الإلكتروني في Swifora',
+      text:
+        `مرحباً ${name || ''}،\n\n`
+        + 'شكراً لتسجيلك في Swifora. لتأكيد أن هذا البريد لك، افتح الرابط التالي:\n\n'
+        + `${link}\n\n`
+        + 'الرابط صالح لمدة 24 ساعة ويعمل مرة واحدة فقط.\n'
+        + 'إن لم تسجّل في Swifora فتجاهل هذه الرسالة.\n\n'
+        + 'فريق Swifora',
+    });
+  }
+
   // Notices to whoever runs the server (for example a failed backup).
   async function sendOperatorAlert({
     to,
@@ -139,6 +160,7 @@ function createPasswordRecoveryMailer({
     sendPasswordChangedNotice,
     sendSupportReply,
     sendSignupRejected,
+    sendEmailVerification,
     sendOperatorAlert,
   };
 }

@@ -17,6 +17,10 @@ class UserModel {
   /// minutes while the app runs).
   final bool crossGovernorateOptIn;
 
+  /// Signed up but has not opened the link in the confirmation email yet:
+  /// the account may only browse until then.
+  final bool emailVerificationPending;
+
   UserModel({
     required this.id,
     required this.fullName,
@@ -30,6 +34,7 @@ class UserModel {
     this.mustChangePassword = false,
     this.accountVerified = false,
     this.crossGovernorateOptIn = false,
+    this.emailVerificationPending = false,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -46,6 +51,7 @@ class UserModel {
       mustChangePassword: json['mustChangePassword'] == true,
       accountVerified: json['accountVerified'] == true,
       crossGovernorateOptIn: json['crossGovernorateOptIn'] == true,
+      emailVerificationPending: json['emailVerificationPending'] == true,
     );
   }
 
@@ -62,5 +68,6 @@ class UserModel {
     'mustChangePassword': mustChangePassword,
     'accountVerified': accountVerified,
     'crossGovernorateOptIn': crossGovernorateOptIn,
+    'emailVerificationPending': emailVerificationPending,
   };
 }

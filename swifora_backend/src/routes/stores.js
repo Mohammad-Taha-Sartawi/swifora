@@ -23,6 +23,7 @@ const { newAccountEmailProblem } = require('../services/emailCheck');
 const { normalizePhoneNumber, isValidPhoneNumber, INVALID_PHONE_MESSAGE } = require('../services/phoneNumbers');
 const { requestDevice } = require('../services/deviceIdentity');
 const { clearRejection } = require('../services/signupRejections');
+const { isEmailVerificationOn, sendVerificationEmail } = require('../services/emailVerification');
 const { PHONE_IN_USE, findBlocks, holdRecord, phoneInUse } = require('../services/accountBans');
 const { isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { findActiveAccountByEmail } = require('../services/accountRelease');
@@ -172,6 +173,7 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
         location,
         commissionPlan: normalizePlan(body.commissionPlan) || DEFAULT_PLAN,
         banMatch: holdRecord(blocks),
+        ...(isEmailVerificationOn() ? { emailVerificationRequired: true } : {}),
       });
     } catch (error) {
       if (error?.code === 11000) return refuse('هذا البريد له طلب تسجيل قيد المراجعة.', 'EMAIL_PENDING');
@@ -180,10 +182,15 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
     alertAdmins('pending-store');
     // A new request replaces an earlier refusal.
     await clearRejection(email);
+    // The link that confirms the email (services/emailVerification.js).
+    const emailVerification = isEmailVerificationOn()
+      ? await sendVerificationEmail({ email, name: ownerName, req })
+      : null;
 
     return res.status(201).json({
       pending: true,
       message: 'تم تقديم طلب تسجيل المتجر بنجاح. حسابك قيد المراجعة من قبل الإدارة.',
+      emailVerification,
     });
   } catch (err) {
     return sendInternalServerError(res, err);

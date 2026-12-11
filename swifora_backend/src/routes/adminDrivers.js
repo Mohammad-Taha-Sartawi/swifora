@@ -36,6 +36,7 @@ router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('drive
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
 const { applyAccountBlocks } = require('../services/accountBans');
 const { rejectionReasonFrom, recordRejection } = require('../services/signupRejections');
+const { approvedAccountVerificationFields } = require('../services/emailVerification');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { adminCan } = require('../services/adminPermissions');
 rejectInvalidObjectIdParams(router, ['id']);
@@ -1722,6 +1723,8 @@ router.post('/pending/:id/approve', async (req, res) => {
                   pending.password,
                 ...(pending.googleId ? { googleId: pending.googleId } : {}),
                 ...(pending.appleId ? { appleId: pending.appleId } : {}),
+                // Whether the email was confirmed (services/emailVerification.js).
+                ...approvedAccountVerificationFields(pending),
                 role:
                   'provider',
                 area:

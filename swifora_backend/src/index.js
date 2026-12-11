@@ -94,6 +94,7 @@ const feedbackRoutes = require('./routes/feedback');
 const adminPushRoutes = require('./routes/adminPush');
 const adminApiRoutes = require('./routes/adminApi');
 const legalRoutes = require('./routes/legal');
+const { verifyEmailPage } = require('./services/emailVerification');
 const adminAdRoutes = require('./routes/adminAds');
 const adminStoreRoutes = require('./routes/adminStores');
 const adminPaymentConfirmationRoutes = require('./routes/adminPaymentConfirmation');
@@ -718,6 +719,8 @@ app.use('/api/app', appUpdateRoutes);
 app.use('/api/legal', legalRoutes);
 app.get('/privacy', legalRoutes.legalPage('privacy'));
 app.get('/terms', legalRoutes.legalPage('terms'));
+// The link in the sign-up email: confirms the address (public, one use).
+app.get('/verify-email', verifyEmailPage);
 
 app.use('/admin', adminAuthRoutes);
 

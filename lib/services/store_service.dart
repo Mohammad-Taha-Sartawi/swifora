@@ -366,8 +366,13 @@ class StoreService {
     }
   }
 
+  /// Whether the last sign-up from [register] was sent a confirmation email
+  /// whose link the owner must open.
+  bool lastSignUpConfirmsEmail = false;
+
   /// Sends the sign-up; the server's message ("under review") on success.
   Future<String> register(StoreRegistration store) async {
+    lastSignUpConfirmsEmail = false;
     final form = FormData.fromMap({
       'ownerName': store.ownerName,
       'email': store.email,
@@ -387,6 +392,7 @@ class StoreService {
     try {
       final res = await _dio.post('/stores/register', data: form);
       final data = res.data;
+      lastSignUpConfirmsEmail = data is Map && data['emailVerification'] is Map;
       return data is Map ? data['message']?.toString() ?? '' : '';
     } on DioException catch (e) {
       throw _refusal(e);

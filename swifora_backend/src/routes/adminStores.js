@@ -26,6 +26,7 @@ const PasswordRecoveryChallenge = require('../models/PasswordRecoveryChallenge')
 const { freezeFields, normalizeFreezeReason, notifyAccountStatus } = require('../services/accountFreeze');
 const { applyAccountBlocks } = require('../services/accountBans');
 const { rejectionReasonFrom, recordRejection } = require('../services/signupRejections');
+const { approvedAccountVerificationFields } = require('../services/emailVerification');
 const { mobileSessionRotationFilter } = require('../services/mobileSession');
 const {
   MIN_MOBILE_PASSWORD_LENGTH,
@@ -216,6 +217,8 @@ router.get('/requests', async (req, res) => {
       area: request.area,
       location: request.location,
       banMatch: request.banMatch || null,
+      emailVerificationRequired: request.emailVerificationRequired === true,
+      emailVerified: request.emailVerified === true,
       createdAt: request.createdAt,
     })));
   } catch (err) {
@@ -252,6 +255,8 @@ router.post('/requests/:id/approve', async (req, res) => {
           governorateLevel: false,
           publicId,
           status: 'active',
+          // Whether the email was confirmed (services/emailVerification.js).
+          ...approvedAccountVerificationFields(pending),
         }], { session });
         const [created] = await Store.create([{
           userId: user._id,
