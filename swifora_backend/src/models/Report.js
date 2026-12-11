@@ -9,7 +9,8 @@ const replySchema = new mongoose.Schema({
 
 const reportSchema = new mongoose.Schema({
   reportId: { type: String, required: true, unique: true },
-  reportType: { type: String, enum: ['driver', 'user'], required: true },
+  // About whom: a driver, a customer ('user') or a store.
+  reportType: { type: String, enum: ['driver', 'user', 'store'], required: true },
   reporterId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   reporter: { type: String, required: true },
   reportedPublicId: { type: String, required: true, maxlength: 50 },

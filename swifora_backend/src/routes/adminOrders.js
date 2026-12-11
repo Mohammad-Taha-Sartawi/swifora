@@ -18,6 +18,7 @@ const { orderSearchFilter } = require('../services/orderSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const { createUserNotification } = require('../services/mobileNotifications');
+const { notificationExpiry } = require('../services/notificationWindow');
 const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
 const { notifyOrderCompleted } = require('../services/deliveryCompletion');
 const { executeTransaction } = require('../services/transaction');
@@ -490,7 +491,33 @@ router.post('/:id/offers/:offerId/reject', async (req, res) => {
       );
     }
 
-    res.json({ success: true, message: 'تم رفض عرض السعر' });
+    // Audit 2026-12-10: the refusal was silent. The driver is told (the
+    // offer leaves their lists) and the customer's offers list updates;
+    // byAdmin lets the apps say it was the team, not another driver.
+    const io = req.app.get('io');
+    const orderId = String(offer.orderId);
+    if (io) {
+      io.to(`user:${offer.providerId}`).emit('offer_not_selected', { orderId, price: offer.price, byAdmin: true });
+      if (offerOrder?.customerId) {
+        io.to(`user:${offerOrder.customerId}`).emit('offer_withdrawn', {
+          orderId,
+          offerId: String(offer._id),
+          orderStatus: remainingOffer ? 'offered' : 'pending',
+          byAdmin: true,
+        });
+      }
+    }
+    await createUserNotification({
+      io,
+      userId: offer.providerId,
+      orderId: offer.orderId,
+      type: 'offer_not_selected',
+      title: 'رفض فريق Swifora عرض السعر',
+      body: `رفض فريق الدعم عرضك على هذا الطلب (${offer.price} شيكل). تقدر تتابع الطلبات الثانية، أو تتواصل مع الدعم إذا عندك سؤال.`,
+      expireAt: notificationExpiry(),
+    }).catch(() => {});
+
+    res.json({ success: true, message: 'تم رفض عرض السعر، ووصل إشعار للسائق.' });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }

@@ -236,6 +236,25 @@ test('the team rejecting the last offer after minute 30 gives a fresh 30 minutes
   await assertFreshWindow(order);
 });
 
+// Audit 2026-12-10: the team's refusal was silent.
+test("the team rejecting an offer tells the driver, and the customer's offers list updates", async () => {
+  const { customer, driver, order, offer } = await offeredLongAgo();
+  const res = await request(app).post(`/admin/orders/${order._id}/offers/${offer._id}/reject`).expect(200);
+  assert.match(res.body.message, /إشعار للسائق/);
+
+  const toDriver = emitted.find((e) => e.room === `user:${driver.id}` && e.event === 'offer_not_selected');
+  assert.deepEqual(toDriver.data, { orderId: String(order._id), price: 20, byAdmin: true });
+  const toCustomer = emitted.find((e) => e.room === `user:${customer.id}` && e.event === 'offer_withdrawn');
+  assert.deepEqual(toCustomer.data, { orderId: String(order._id), offerId: String(offer._id), orderStatus: 'pending', byAdmin: true });
+
+  const notice = await Notification.findOne({ userId: driver.id, type: 'offer_not_selected' }).lean();
+  assert.equal(notice.title, 'رفض فريق Swifora عرض السعر');
+  assert.match(notice.body, /20 شيكل/);
+  assert.ok(notice.expireAt, 'it goes away like the other notices');
+  // Nothing for the customer: the offer only leaves the list.
+  assert.equal(await Notification.countDocuments({ userId: customer.id }), 0);
+});
+
 test('an order reopened long ago, with no offer since, still ends', async () => {
   const customer = await account('customer');
   await account('provider');

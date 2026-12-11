@@ -36,10 +36,10 @@ router.post('/', reportCreateLimiter, reportCreateIpLimiter, async (req, res) =>
       });
     }
 
+    // About a driver (the default), a customer ('user') or a store.
     const normalizedReportType =
-      reportType === 'user' ? 'user' : 'driver';
-    const targetRole =
-      normalizedReportType === 'driver' ? 'provider' : 'customer';
+      reportType === 'user' || reportType === 'store' ? reportType : 'driver';
+    const targetRole = { driver: 'provider', user: 'customer', store: 'store' }[normalizedReportType];
     const target = await User.findOne({
       publicId: reportedPublicId,
       role: targetRole,
@@ -61,10 +61,10 @@ router.post('/', reportCreateLimiter, reportCreateIpLimiter, async (req, res) =>
       reporter: req.userId,
       reportedPublicId,
       reportedUserId: target._id,
-      category: normalizedReportType === 'driver' ? 'الابلاغ عن سائق' : 'الابلاغ عن زبون',
+      category: { driver: 'الابلاغ عن سائق', user: 'الابلاغ عن زبون', store: 'الابلاغ عن متجر' }[normalizedReportType],
       content,
     });
-    alertAdmins(normalizedReportType === 'driver' ? 'driver-report' : 'user-report');
+    alertAdmins(`${normalizedReportType}-report`);
 
     res.status(201).json({ success: true, report });
   } catch (err) {

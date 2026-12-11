@@ -111,7 +111,7 @@ const PERMISSION_GROUPS = Object.freeze([
     key: 'reports',
     label: 'الإبلاغات',
     permissions: [
-      ['reports.view', 'عرض الإبلاغات عن السائقين والمستخدمين'],
+      ['reports.view', 'عرض الإبلاغات عن السائقين والزبائن والمتاجر'],
       ['reports.reply', 'الرد على بلاغ'],
       ['reports.status', 'تغيير حالة بلاغ'],
       ['reports.delete', 'حذف بلاغ'],
@@ -127,6 +127,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['broadcast.view', 'عرض أرشيف الرسائل الجماعية'],
       ['broadcast.drivers', 'إرسال رسالة جماعية لكل السائقين'],
       ['broadcast.users', 'إرسال رسالة جماعية لكل المستخدمين'],
+      ['broadcast.stores', 'إرسال رسالة جماعية لكل المتاجر'],
       ['appUpdate.view', 'عرض إشعارات تحديث التطبيق المرسلة'],
       ['appUpdate.send', 'إرسال إشعار تحديث التطبيق لكل الزبائن والسائقين، وإلغاؤه'],
       ['feedback.view', 'قراءة الاقتراحات'],
@@ -317,7 +318,7 @@ const ROUTE_RULES = Object.freeze([
   R('DELETE', '/admin/stores/:id', 'stores.delete', 'حذف متجر', { target: ['store', 'id'] }),
 
   // Broadcast messages.
-  R('POST', '/admin/broadcast/:target', (params) => (params.target === 'drivers' ? 'broadcast.drivers' : 'broadcast.users'), 'إرسال رسالة جماعية'),
+  R('POST', '/admin/broadcast/:target', (params) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[params.target] || 'broadcast.users', 'إرسال رسالة جماعية'),
   R('GET', '/admin/broadcast/archive/:target', 'broadcast.view', 'عرض أرشيف الرسائل الجماعية'),
   R('GET', '/admin/app-update', 'appUpdate.view', 'عرض إشعارات تحديث التطبيق'),
   R('POST', '/admin/app-update', 'appUpdate.send', 'إرسال إشعار تحديث التطبيق'),

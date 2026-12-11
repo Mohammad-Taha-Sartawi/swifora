@@ -23,6 +23,7 @@ const { MongoMemoryServer } = require('mongodb-memory-server-core');
 const Admin = require('../src/models/Admin');
 const User = require('../src/models/User');
 const PendingProvider = require('../src/models/PendingProvider');
+const PendingStore = require('../src/models/PendingStore');
 const ChatMessage = require('../src/models/ChatMessage');
 const ContactRequest = require('../src/models/ContactRequest');
 const Report = require('../src/models/Report');
@@ -39,7 +40,7 @@ const { ensureAdminOwner } = require('../src/services/adminOwner');
 const OWNER_EMAIL = 'owner@example.test';
 const OWNER_PASSWORD = 'Cedar!River2026#Owner';
 const STAFF_PASSWORD = 'Maple!Stone2026#Staff';
-const ALL_KINDS = ['registrations', 'support', 'driver-reports', 'user-reports', 'deletion-requests', 'staff-activity', 'feedback', 'overdue-orders'];
+const ALL_KINDS = ['registrations', 'support', 'driver-reports', 'user-reports', 'deletion-requests', 'staff-activity', 'feedback', 'overdue-orders', 'store-requests', 'store-reports'];
 
 let mongoServer;
 let app;
@@ -93,7 +94,7 @@ beforeEach(async () => {
     Admin.collection.deleteMany({}), User.collection.deleteMany({}), PendingProvider.collection.deleteMany({}),
     ChatMessage.collection.deleteMany({}), ContactRequest.collection.deleteMany({}), Report.collection.deleteMany({}),
     AccountDeletionRequest.collection.deleteMany({}), Feedback.collection.deleteMany({}),
-    StaffActivity.collection.deleteMany({}), Order.collection.deleteMany({}),
+    StaffActivity.collection.deleteMany({}), Order.collection.deleteMany({}), PendingStore.collection.deleteMany({}),
   ]);
 });
 
@@ -175,7 +176,14 @@ async function seedWaitingItems() {
   await Report.insertMany([
     report(1, 'driver', 'in-review'), report(2, 'driver', 'in-progress'), report(3, 'driver', 'resolved'),
     report(4, 'user', 'in-review'), report(5, 'user', 'rejected'),
+    report(6, 'store', 'in-review'), report(7, 'store', 'resolved'),
   ]);
+
+  await PendingStore.collection.insertOne({
+    ownerName: 'صاحب متجر جديد', email: 's1@example.test', password: 'x', storeName: 'مخبز الحارة',
+    sectionId: new mongoose.Types.ObjectId(), phone: '0599000009', governorate: 'رام الله والبيرة', area: 'البيرة',
+    location: { lat: 31.9, lng: 35.2 }, createdAt: minutesAgo(3),
+  });
 
   await AccountDeletionRequest.insertMany([
     { userId: customer._id, role: 'customer', fullName: customer.fullName, publicId: '61001', status: 'pending' },
@@ -216,12 +224,19 @@ test('the owner sees every kind, counted as the home page cards count it', async
   assert.equal(groups['deletion-requests'].count, 1);
   assert.equal(groups['staff-activity'].count, 1, 'the staff, not the owner');
   assert.equal(groups.feedback.count, 2);
-  assert.equal(res.body.total, 12);
+  assert.equal(groups['store-requests'].count, 1);
+  assert.equal(groups['store-reports'].count, 1);
+  assert.equal(res.body.total, 14);
+  // A store's join request and the report about a store, with what opens them.
+  assert.equal(groups['store-requests'].items[0].title, 'مخبز الحارة');
+  assert.match(groups['store-requests'].items[0].detail, /صاحب متجر جديد/);
+  assert.deepEqual(groups['store-reports'].items.map((item) => item.id), ['R-6']);
 
   // The same numbers as the badges' own sources.
   const stats = (await owner.get('/admin/api/stats').expect(200)).body;
   assert.equal(groups['driver-reports'].count, stats.driverReportsPending);
   assert.equal(groups['user-reports'].count, stats.userReportsPending);
+  assert.equal(groups['store-reports'].count, stats.storeReportsPending);
   assert.equal(groups['deletion-requests'].count, stats.deletionRequestsPending);
   assert.equal(groups.feedback.count, stats.feedbackNew);
   const pending = (await owner.get('/admin/drivers/pending').expect(200)).body;
@@ -255,8 +270,8 @@ test('a staff account gets only the kinds it may see; nothing else is counted', 
 
   const reports = await staffWith(owner, ['reports.view']);
   const body = (await reports.get('/admin/api/attention').expect(200)).body;
-  assert.deepEqual(body.groups.map((group) => group.key), ['driver-reports', 'user-reports']);
-  assert.equal(body.total, 3);
+  assert.deepEqual(body.groups.map((group) => group.key), ['driver-reports', 'user-reports', 'store-reports']);
+  assert.equal(body.total, 4);
   const text = JSON.stringify(body);
   for (const hidden of ['سائق جديد', 'زائر جديد', 'فكرة جديدة', 'موظف سابق', 'registrations', 'support', 'feedback', 'staff-activity', 'deletion-requests']) {
     assert.equal(text.includes(hidden), false, hidden);

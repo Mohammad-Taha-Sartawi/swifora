@@ -35,7 +35,7 @@ import 'create_order_screen.dart';
 import 'my_orders_screen.dart';
 import 'order_offers_screen.dart';
 import 'login_screen.dart';
-import 'report_screen.dart';
+import '../widgets/store_report.dart';
 import 'profile_screen.dart';
 import 'support_chat_screen.dart';
 import '../services/socket_service.dart';
@@ -759,7 +759,7 @@ class _HomeScreenState extends State<HomeScreen>
                             icon: Icons.report_outlined,
                             tooltip: AppLocalization.get(
                               context,
-                              'report_driver',
+                              'store_report_title',
                             ),
                             onPressed: _openReportDriver,
                           ),
@@ -973,16 +973,12 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  /// "الإبلاغ": about a driver or a store (audit 2026-12-10).
   void _openReportDriver() {
-    Navigator.push(
+    showReportChooser(
       context,
-      MaterialPageRoute(
-        builder: (_) => ReportScreen(
-          token: widget.token,
-          reportType: 'driver',
-          title: AppLocalization.get(context, 'report_driver'),
-        ),
-      ),
+      token: widget.token,
+      types: const ['driver', 'store'],
     );
   }
 

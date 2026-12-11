@@ -84,10 +84,12 @@ class _OfferedOrdersScreenState extends State<OfferedOrdersScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppLocalization.get(
-              context,
-              'another_driver_selected_body',
-            ).replaceAll('%d', '$price'),
+            data['byAdmin'] == true
+                ? AppLocalization.get(context, 'offer_rejected_by_team_body')
+                : AppLocalization.get(
+                    context,
+                    'another_driver_selected_body',
+                  ).replaceAll('%d', '$price'),
           ),
           action: SnackBarAction(
             label: AppLocalization.get(context, 'view_reports'),

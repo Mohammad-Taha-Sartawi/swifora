@@ -2923,6 +2923,14 @@ class AppLocalization {
       'en':
           'This driver took another order, so their offer was cancelled. You can resend the order to another available driver, or accept another driver offer.',
     },
+    'offer_rejected_by_team_body': {
+      'ar': 'رفض فريق Swifora عرضك على هذا الطلب.',
+      'en': 'The Swifora team declined your offer on this order.',
+    },
+    'offer_removed_by_team': {
+      'ar': 'أزال فريق Swifora أحد العروض على طلبك.',
+      'en': 'The Swifora team removed an offer on your order.',
+    },
     'another_driver_selected_body': {
       'ar': 'تم قبول عرض سائق آخر لهذا الطلب بقيمة %d شيكل.',
       'en': 'Another driver offer was accepted for this order at %d shekels.',
@@ -3090,6 +3098,7 @@ class AppLocalization {
     // Reports
     'report_driver': {'ar': 'الابلاغ عن سائق', 'en': 'Report a Driver'},
     'report_customer': {'ar': 'الابلاغ عن زبون', 'en': 'Report a Customer'},
+    'report_store': {'ar': 'الابلاغ عن متجر', 'en': 'Report a Store'},
     'report_sent': {
       'ar': 'تم إرسال البلاغ بنجاح',
       'en': 'Report sent successfully',

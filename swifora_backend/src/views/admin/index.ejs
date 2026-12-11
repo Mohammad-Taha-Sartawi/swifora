@@ -45,12 +45,12 @@
     { id: 'drivers', icon: 'fa-car-side', name: 'السائقون', desc: 'حسابات السائقين وانضمامهم وبلاغاتهم', action: { page: 'add-driver', icon: 'fa-user-plus', label: 'إضافة سائق' }, tabs: [
       { page: 'drivers', name: 'كل السائقين', about: 'ابحث عن سائق بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، ووثائقه، وعمولته، وإيقاف أو حذف حسابه.' },
       { page: 'pending-providers', name: 'طلبات الانضمام', badge: 'pendingBadge', about: 'سائقون سجّلوا من التطبيق وينتظرون مراجعتك: شوف وثائقهم، ثم اقبل أو ارفض.' },
-      { page: 'driver-reports', name: 'بلاغات من السائقين', badge: 'driverReportsBadge', about: 'شكاوى وملاحظات أرسلها السائقون من التطبيق. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
+      { page: 'driver-reports', name: 'بلاغات عن السائقين', badge: 'driverReportsBadge', about: 'شكاوى أرسلها الزبائن والمتاجر من التطبيق عن سائقين. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
       { page: 'broadcast-drivers', name: 'رسالة لكل السائقين', about: 'إشعار يوصل لكل السائقين على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
     ] },
     { id: 'customers', icon: 'fa-user', name: 'الزبائن', desc: 'حسابات الزبائن وبلاغاتهم', tabs: [
       { page: 'users', name: 'كل الزبائن', about: 'ابحث عن زبون بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، وطلباته، وإيقاف أو حذف حسابه.' },
-      { page: 'user-reports', name: 'بلاغات من الزبائن', badge: 'userReportsBadge', about: 'شكاوى وملاحظات أرسلها الزبائن من التطبيق. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
+      { page: 'user-reports', name: 'بلاغات عن الزبائن', badge: 'userReportsBadge', about: 'شكاوى أرسلها السائقون والمتاجر من التطبيق عن زبائن. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
       { page: 'broadcast-users', name: 'رسالة لكل الزبائن', about: 'إشعار يوصل لكل الزبائن على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
     ] },
     { id: 'stores', icon: 'fa-store', name: 'المتاجر', desc: 'المتاجر وطلبات الشراء منها وحساباتها', tabs: [
@@ -59,6 +59,8 @@
       { page: 'store-orders', name: 'طلبات الشراء', about: 'كل ما طلبه الزبائن من المتاجر: بانتظار السعر، قيد التحضير، جاهز للسائق، أو ملغى. وتقدر تلغي طلباً مع ذكر السبب.' },
       { page: 'store-billing', name: 'حسابات المتاجر المالية', about: 'لكل متجر: بلا رسوم، أو اشتراك، أو عمولة على كل طلب. وكم عليه للمنصة، وتسجيل دفعاته وفواتيره.' },
       { page: 'store-sections', name: 'أقسام المتاجر', about: 'الأقسام اللي بيتصفّح منها الزبون المتاجر (مطاعم، صيدليات، بقالة…): الاسم والصورة والترتيب.' },
+      { page: 'store-reports', name: 'بلاغات عن المتاجر', badge: 'storeReportsBadge', about: 'شكاوى أرسلها الزبائن والسائقون من التطبيق عن متاجر. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
+      { page: 'broadcast-stores', name: 'رسالة لكل المتاجر', about: 'إشعار يوصل لكل المتاجر على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
     ] },
     { id: 'support', icon: 'fa-headset', name: 'الدعم', desc: 'محادثات الدعم والاقتراحات وحذف الحسابات', tabs: [
       { page: 'support-chat', name: 'محادثات الدعم', badge: 'chatBadge', about: 'رسائل الزبائن والسائقين والمتاجر لفريق الدعم، والرد عليها. المحادثات المنتهية في «الأرشيف».' },
@@ -175,7 +177,7 @@
       </section>
       <% } %>
 
-      <section class="dash-section" aria-labelledby="dashAttentionTitle" data-perm-any="registrations.view chat.view reports.view deletionRequests.view feedback.view">
+      <section class="dash-section" aria-labelledby="dashAttentionTitle" data-perm-any="registrations.view chat.view reports.view deletionRequests.view feedback.view stores.view">
         <div class="dash-section-head">
           <h2 id="dashAttentionTitle"><i class="fas fa-bell" aria-hidden="true"></i> يحتاج إلى متابعة</h2>
           <span class="dash-section-note" id="attentionSummary" role="status" aria-live="polite">لا شيء بانتظارك الآن</span>
@@ -184,12 +186,14 @@
         <div class="attention-grid">
           <button type="button" class="attention-card tone-warning" data-goto-page="pending-providers" data-attention-source="pendingBadge"><span class="attention-icon"><i class="fas fa-user-clock" aria-hidden="true"></i></span><span class="attention-text"><strong>طلبات انضمام السائقين</strong><small>بانتظار المراجعة والقبول</small></span><span class="attention-count">0</span></button>
           <button type="button" class="attention-card tone-primary" data-goto-page="support-chat" data-attention-source="chatBadge"><span class="attention-icon"><i class="fas fa-comments" aria-hidden="true"></i></span><span class="attention-text"><strong>محادثات الدعم</strong><small>رسائل لم تُقرأ بعد</small></span><span class="attention-count">0</span></button>
-          <button type="button" class="attention-card tone-danger" data-goto-page="driver-reports" data-attention-source="driverReportsBadge"><span class="attention-icon"><i class="fas fa-flag" aria-hidden="true"></i></span><span class="attention-text"><strong>بلاغات من السائقين</strong><small>بانتظار المعالجة</small></span><span class="attention-count">0</span></button>
-          <button type="button" class="attention-card tone-danger" data-goto-page="user-reports" data-attention-source="userReportsBadge"><span class="attention-icon"><i class="fas fa-flag" aria-hidden="true"></i></span><span class="attention-text"><strong>بلاغات من الزبائن</strong><small>بانتظار المعالجة</small></span><span class="attention-count">0</span></button>
+          <button type="button" class="attention-card tone-danger" data-goto-page="driver-reports" data-attention-source="driverReportsBadge"><span class="attention-icon"><i class="fas fa-flag" aria-hidden="true"></i></span><span class="attention-text"><strong>بلاغات عن السائقين</strong><small>بانتظار المعالجة</small></span><span class="attention-count">0</span></button>
+          <button type="button" class="attention-card tone-danger" data-goto-page="user-reports" data-attention-source="userReportsBadge"><span class="attention-icon"><i class="fas fa-flag" aria-hidden="true"></i></span><span class="attention-text"><strong>بلاغات عن الزبائن</strong><small>بانتظار المعالجة</small></span><span class="attention-count">0</span></button>
           <button type="button" class="attention-card tone-warning" data-goto-page="deletion-requests" data-attention-source="deletionRequestsBadge"><span class="attention-icon"><i class="fas fa-user-slash" aria-hidden="true"></i></span><span class="attention-text"><strong>طلبات حذف الحساب</strong><small>راجع المستحقات قبل الموافقة</small></span><span class="attention-count">0</span></button>
           <% if (isOwner) { %><button type="button" class="attention-card tone-primary" data-goto-page="staff-activity" data-attention-source="staffActivityBadge"><span class="attention-icon"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i></span><span class="attention-text"><strong>حركات الموظفين الجديدة</strong><small>لم تراجعها بعد في سجل الحركات</small></span><span class="attention-count">0</span></button><% } %>
           <button type="button" class="attention-card tone-gold" data-goto-page="feedback" data-attention-source="feedbackBadge"><span class="attention-icon"><i class="fas fa-lightbulb" aria-hidden="true"></i></span><span class="attention-text"><strong>الاقتراحات الجديدة</strong><small>لم تُراجع بعد</small></span><span class="attention-count">0</span></button>
           <button type="button" class="attention-card tone-danger" data-goto-page="orders" data-order-status="overdue" data-attention-source="overdueOrdersBadge"><span class="attention-icon"><i class="fas fa-hourglass-half" aria-hidden="true"></i></span><span class="attention-text"><strong>طلبات طوّلت</strong><small>مقبولة ولم تبدأ، أو قيد التوصيل منذ مدة</small></span><span class="attention-count">0</span></button>
+          <button type="button" class="attention-card tone-warning" data-goto-page="store-requests" data-attention-source="storeRequestsBadge"><span class="attention-icon"><i class="fas fa-store" aria-hidden="true"></i></span><span class="attention-text"><strong>طلبات انضمام المتاجر</strong><small>بانتظار المراجعة والقبول</small></span><span class="attention-count">0</span></button>
+          <button type="button" class="attention-card tone-danger" data-goto-page="store-reports" data-attention-source="storeReportsBadge"><span class="attention-icon"><i class="fas fa-flag" aria-hidden="true"></i></span><span class="attention-text"><strong>بلاغات عن المتاجر</strong><small>بانتظار المعالجة</small></span><span class="attention-count">0</span></button>
         </div>
       </section>
 
@@ -421,14 +425,20 @@
 
     <!-- إبلاغات السائقين -->
     <div id="page-driver-reports" class="page-section">
-      <div class="top-header"><h1>إبلاغات السائقين <small>الشكاوى والملاحظات المقدمة من السائقين — البلاغ المغلق (تم الحل أو مرفوض) يُحذف تلقائياً بعد سنة من إغلاقه</small></h1></div>
+      <div class="top-header"><h1>البلاغات عن السائقين <small>شكاوى الزبائن والمتاجر عن السائقين — البلاغ المغلق (تم الحل أو مرفوض) يُحذف تلقائياً بعد سنة من إغلاقه</small></h1></div>
       <div id="driverReportsContent"></div>
     </div>
 
     <!-- إبلاغات المستخدمين -->
     <div id="page-user-reports" class="page-section">
-      <div class="top-header"><h1>إبلاغات المستخدمين <small>الشكاوى والملاحظات المقدمة من المستخدمين — البلاغ المغلق (تم الحل أو مرفوض) يُحذف تلقائياً بعد سنة من إغلاقه</small></h1></div>
+      <div class="top-header"><h1>البلاغات عن الزبائن <small>شكاوى السائقين والمتاجر عن الزبائن — البلاغ المغلق (تم الحل أو مرفوض) يُحذف تلقائياً بعد سنة من إغلاقه</small></h1></div>
       <div id="userReportsContent"></div>
+    </div>
+
+    <!-- البلاغات عن المتاجر -->
+    <div id="page-store-reports" class="page-section">
+      <div class="top-header"><h1>البلاغات عن المتاجر <small>شكاوى الزبائن والسائقين عن المتاجر — البلاغ المغلق (تم الحل أو مرفوض) يُحذف تلقائياً بعد سنة من إغلاقه</small></h1></div>
+      <div id="storeReportsContent"></div>
     </div>
 
     <!-- محادثات الدعم -->
@@ -485,6 +495,21 @@
       <div class="broadcast-archive">
         <div class="archive-header"><h3><i class="fas fa-box-archive"></i> أرشيف الرسائل المرسلة</h3><span>يُحذف تلقائياً بعد سنة من الإرسال</span></div>
         <div id="userBroadcastArchive" class="archive-list"><p>جاري التحميل...</p></div>
+      </div>
+    </div>
+
+    <!-- إرسال رسالة للمتاجر -->
+    <div id="page-broadcast-stores" class="page-section">
+      <div class="top-header"><h1>إرسال رسالة للمتاجر <small>إرسال إشعار جماعي لجميع المتاجر</small></h1></div>
+      <div class="broadcast-form">
+        <div class="form-group"><label>عنوان الرسالة</label><input type="text" id="storeBroadcastTitle" placeholder="أدخل عنوان الرسالة"></div>
+        <div class="form-group"><label>نص الرسالة</label><textarea id="storeBroadcastBody" placeholder="أدخل محتوى الرسالة..."></textarea></div>
+        <button class="btn-send" data-admin-action="sendBroadcast" data-admin-arg-count="1" data-admin-arg-1="stores"><i class="fas fa-paper-plane"></i> إرسال إلى جميع المتاجر</button>
+        <div id="storeBroadcastResult" class="broadcast-result"></div>
+      </div>
+      <div class="broadcast-archive">
+        <div class="archive-header"><h3><i class="fas fa-box-archive"></i> أرشيف الرسائل المرسلة</h3><span>يُحذف تلقائياً بعد سنة من الإرسال</span></div>
+        <div id="storeBroadcastArchive" class="archive-list"><p>جاري التحميل...</p></div>
       </div>
     </div>
 

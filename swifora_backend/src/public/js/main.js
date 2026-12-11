@@ -407,12 +407,14 @@ const pages = {
   'pending-providers': document.getElementById('page-pending-providers'),
   'driver-reports': document.getElementById('page-driver-reports'),
   'user-reports': document.getElementById('page-user-reports'),
+  'store-reports': document.getElementById('page-store-reports'),
   'deletion-requests': document.getElementById('page-deletion-requests'),
   'deleted-accounts': document.getElementById('page-deleted-accounts'),
   feedback: document.getElementById('page-feedback'),
   'support-chat': document.getElementById('page-support-chat'),
   'broadcast-drivers': document.getElementById('page-broadcast-drivers'),
   'broadcast-users': document.getElementById('page-broadcast-users'),
+  'broadcast-stores': document.getElementById('page-broadcast-stores'),
   ads: document.getElementById('page-ads'),
   stores: document.getElementById('page-stores'),
   'store-requests': document.getElementById('page-store-requests'),
@@ -500,7 +502,7 @@ function adminCanAny(list) {
 const PAGE_PERMISSIONS = Object.freeze({
   // Any section that has waiting items (as the home page "needs attention"
   // box); the server sends only the kinds the account may see.
-  'follow-up': ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view'],
+  'follow-up': ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view', 'stores.view'],
   orders: ['orders.view'],
   commissions: ['commissions.view'],
   'payment-confirmation': ['paymentCodes.generate'],
@@ -512,6 +514,8 @@ const PAGE_PERMISSIONS = Object.freeze({
   'broadcast-drivers': ['broadcast.drivers', 'broadcast.view'],
   users: ['users.view'],
   'broadcast-users': ['broadcast.users', 'broadcast.view'],
+  'store-reports': ['reports.view'],
+  'broadcast-stores': ['broadcast.stores', 'broadcast.view'],
   'support-chat': ['chat.view'],
   feedback: ['feedback.view'],
   'deletion-requests': ['deletionRequests.view'],
@@ -552,6 +556,8 @@ const FOLLOW_UP_PERMISSIONS = Object.freeze({
   'staff-activity': 'owner',
   feedback: 'feedback.view',
   'overdue-orders': 'orders.view',
+  'store-requests': 'stores.view',
+  'store-reports': 'reports.view',
 });
 
 // The pager of each paged list needs what the list itself needs.
@@ -565,6 +571,7 @@ const LIST_PAGER_PERMISSIONS = Object.freeze({
   'deletion-requests': 'deletionRequests.view',
   'broadcast-drivers': 'broadcast.view',
   'broadcast-users': 'broadcast.view',
+  'broadcast-stores': 'broadcast.view',
   'app-update': 'appUpdate.view',
   chat: 'chat.view',
   stores: 'stores.view',
@@ -657,7 +664,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   selectGovernorate: 'areas.view',
   clearProfileReports: (role) => (role === 'user' ? 'users.clearReports' : 'drivers.clearReports'),
   toggleAccountVerified: (kind) => ({ user: 'users.verify', store: 'stores.verify' }[kind] || 'drivers.verify'),
-  sendBroadcast: (target) => (target === 'users' ? 'broadcast.users' : 'broadcast.drivers'),
+  sendBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
   sendAppUpdate: 'appUpdate.send',
   withdrawAppUpdate: 'appUpdate.send',
   openListModal: (kind) => LIST_MODAL_PERMISSIONS[kind] || 'owner',
@@ -788,6 +795,7 @@ const ALERT_SOURCES = [
   { badge: 'storeRequestsBadge', text: 'متجر جديد ينتظر الموافقة', page: 'store-requests' },
   { badge: 'driverReportsBadge', text: 'بلاغ جديد عن سائق', page: 'driver-reports' },
   { badge: 'userReportsBadge', text: 'بلاغ جديد عن زبون', page: 'user-reports' },
+  { badge: 'storeReportsBadge', text: 'بلاغ جديد عن متجر', page: 'store-reports' },
   { badge: 'deletionRequestsBadge', text: 'طلب حذف حساب جديد', page: 'deletion-requests' },
   { badge: 'feedbackBadge', text: 'اقتراح جديد من مستخدم', page: 'feedback' },
   { badge: 'staffActivityBadge', text: 'حركة جديدة لموظف', page: 'staff-activity' },
@@ -1536,6 +1544,7 @@ function loadPageData(page) {
     if (page === 'legal') loadLegalDocuments();
     if (page === 'driver-reports') loadDriverReports();
       if (page === 'user-reports') loadUserReports();
+      if (page === 'store-reports') loadStoreReports();
       if (page === 'deletion-requests') loadDeletionRequests();
       if (page === 'deleted-accounts') loadDeletedAccounts();
       if (page === 'feedback') loadFeedback();
@@ -1551,11 +1560,12 @@ function loadPageData(page) {
       if (page === 'store-orders') loadStoreOrders();
       if (page === 'store-billing') loadStoreBilling();
       if (page === 'pending-providers') loadPendingProviders();
-    if (page === 'broadcast-drivers' || page === 'broadcast-users') {
-      const el = document.getElementById(page === 'broadcast-drivers' ? 'driverBroadcastResult' : 'userBroadcastResult');
+    const broadcastTarget = BROADCAST_PAGES[page];
+    if (broadcastTarget) {
+      const el = document.getElementById(BROADCAST_TARGETS[broadcastTarget].result);
       el.className = 'broadcast-result';
       el.textContent = '';
-      if (adminCan('broadcast.view')) loadBroadcastArchive(page === 'broadcast-drivers' ? 'drivers' : 'users');
+      if (adminCan('broadcast.view')) loadBroadcastArchive(broadcastTarget);
     }
     if (page === 'app-update') {
       const el = document.getElementById('appUpdateResult');
@@ -1653,7 +1663,7 @@ document.addEventListener('keydown', (event) => {
   const chatBadge = document.getElementById('chatBadge');
   const bottomChatBadge = document.getElementById('bottomChatBadge');
   const moreDot = document.getElementById('bottomMoreDot');
-  const otherBadges = ['pendingBadge', 'storeRequestsBadge', 'driverReportsBadge', 'userReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge', 'overdueOrdersBadge']
+  const otherBadges = ['pendingBadge', 'storeRequestsBadge', 'driverReportsBadge', 'userReportsBadge', 'storeReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge', 'overdueOrdersBadge']
     .map((id) => document.getElementById(id))
     .filter(Boolean);
   const visible = (badge) => badge && !badge.classList.contains('csp-hidden')
@@ -3810,6 +3820,10 @@ async function loadDashboardStats() {
     if (data.userReportsPending > 0) { userBadge.textContent = data.userReportsPending; setInlineDisplay(userBadge, true); }
     else { setInlineDisplay(userBadge, false); }
 
+    const storeReportsBadge = document.getElementById('storeReportsBadge');
+    if (storeReportsBadge) setInlineDisplay(storeReportsBadge, data.storeReportsPending > 0);
+    if (storeReportsBadge && data.storeReportsPending > 0) storeReportsBadge.textContent = data.storeReportsPending;
+
     const feedbackBadge = document.getElementById('feedbackBadge');
     if (feedbackBadge) {
       const newFeedback = Number(data.feedbackNew) || 0;
@@ -3867,12 +3881,14 @@ async function loadDashboardStats() {
 const FOLLOW_UP_GROUPS = Object.freeze({
   registrations: { title: 'طلبات انضمام السائقين', hint: 'بانتظار المراجعة والقبول', icon: 'fa-user-clock', tone: 'warning', page: 'pending-providers' },
   support: { title: 'محادثات الدعم', hint: 'رسائل لم تُقرأ بعد', icon: 'fa-comments', tone: 'primary', page: 'support-chat' },
-  'driver-reports': { title: 'بلاغات من السائقين', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'driver-reports', reportType: 'driver' },
-  'user-reports': { title: 'بلاغات من الزبائن', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'user-reports', reportType: 'user' },
+  'driver-reports': { title: 'بلاغات عن السائقين', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'driver-reports', reportType: 'driver' },
+  'user-reports': { title: 'بلاغات عن الزبائن', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'user-reports', reportType: 'user' },
   'deletion-requests': { title: 'طلبات حذف الحساب', hint: 'راجع المستحقات قبل الموافقة', icon: 'fa-user-slash', tone: 'warning', page: 'deletion-requests' },
   'staff-activity': { title: 'حركات الموظفين الجديدة', hint: 'لم تراجعها بعد في سجل الحركات', icon: 'fa-clock-rotate-left', tone: 'primary', page: 'staff-activity' },
   feedback: { title: 'الاقتراحات الجديدة', hint: 'لم تُراجع بعد', icon: 'fa-lightbulb', tone: 'gold', page: 'feedback' },
   'overdue-orders': { title: 'طلبات طوّلت', hint: 'مقبولة منذ 6 ساعات ولم تبدأ، أو قيد التوصيل منذ 3 ساعات', icon: 'fa-hourglass-half', tone: 'danger', page: 'orders', orderStatus: 'overdue' },
+  'store-requests': { title: 'طلبات انضمام المتاجر', hint: 'بانتظار المراجعة والقبول', icon: 'fa-store', tone: 'warning', page: 'store-requests' },
+  'store-reports': { title: 'بلاغات عن المتاجر', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'store-reports', reportType: 'store' },
 });
 
 /** The button that opens one waiting item where it can be handled. */
@@ -4712,6 +4728,34 @@ function reportReporterName(report) {
   return report.reporterId?.role === 'store' ? `${name} (متجر)` : name;
 }
 
+// The reports about drivers, customers ('user') and stores: where each list
+// goes and what its ID column is.
+const REPORT_LISTS = Object.freeze({
+  driver: { content: 'driverReportsContent', heading: 'البلاغات عن السائقين', idLabel: 'ID السائق' },
+  user: { content: 'userReportsContent', heading: 'البلاغات عن الزبائن', idLabel: 'ID الزبون' },
+  store: { content: 'storeReportsContent', heading: 'البلاغات عن المتاجر', idLabel: 'ID المتجر' },
+});
+
+function reloadReports(type) {
+  if (type === 'store') loadStoreReports();
+  else if (type === 'user') loadUserReports();
+  else loadDriverReports();
+}
+
+async function loadStoreReports() {
+  const list = REPORT_LISTS.store;
+  try {
+    const res = await adminFetch('/admin/reports/store');
+    const data = await res.json();
+    const rows = (data.reports || []).map((report) => {
+      const replyCount = report.replies ? report.replies.length : 0;
+      const content = String(report.content || '');
+      return `<tr><td><strong>${escapeHtml(report.reportId)}</strong></td><td>${escapeHtml(reportReporterName(report))}</td><td>ID ${escapeHtml(report.reportedPublicId || '')}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(content.substring(0, 40))}${content.length > 40 ? '...' : ''}</td><td>${accountActionButton('viewReportDetail', ['store', report.reportId], 'عرض', 'eye', 'info')}${accountActionButton('openReplyModal', ['store', report.reportId], `رد (${replyCount})`, 'reply', 'reply')}${report.status !== 'resolved' ? accountActionButton('resolveReport', ['store', report.reportId], 'حل', 'check', 'success') : ''}${accountActionButton('deleteReport', ['store', report.reportId], 'حذف', 'trash', 'danger')}</td></tr>`;
+    }).join('');
+    document.getElementById(list.content).innerHTML = `<div class="commissions-table-container"><h3>${list.heading}</h3>${rows ? `<table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>${list.idLabel}</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>لا توجد بلاغات عن المتاجر.</p>'}</div>`;
+  } catch (err) { console.error('Error loading store reports:', err); }
+}
+
 async function loadDriverReports() {
   try {
     const res = await adminFetch('/admin/reports/driver');
@@ -4723,7 +4767,7 @@ async function loadDriverReports() {
       const targetId = report.reportedPublicId || '';
       rows += `<tr><td><strong>${escapeHtml(report.reportId)}</strong></td><td>${escapeHtml(reporterName)}</td><td>ID ${escapeHtml(targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${report.status !== 'resolved' ? `<button class="action-btn success" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resolveReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حل</button>` : ''}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
-    document.getElementById('driverReportsContent').innerHTML = `<div class="commissions-table-container"><h3>قائمة إبلاغات السائقين</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID السائق</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    document.getElementById('driverReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن السائقين</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID السائق</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   } catch (err) { console.error('Error loading driver reports:', err); }
 }
 
@@ -4738,7 +4782,7 @@ async function loadUserReports() {
       const targetId = report.reportedPublicId || '';
       rows += `<tr><td><strong>${escapeHtml(report.reportId)}</strong></td><td>${escapeHtml(reporterName)}</td><td>ID ${escapeHtml(targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${report.status !== 'resolved' ? `<button class="action-btn success" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resolveReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حل</button>` : ''}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
-    document.getElementById('userReportsContent').innerHTML = `<div class="commissions-table-container"><h3>قائمة إبلاغات المستخدمين</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID المستخدم</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    document.getElementById('userReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن الزبائن</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID الزبون</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   } catch (err) { console.error('Error loading user reports:', err); }
 }
 
@@ -4807,7 +4851,7 @@ async function resolveReport(type, reportId) {
   if (!await adminConfirm('هل أنت متأكد من تغيير الحالة إلى "تم الحل"؟')) return;
   try {
     await adminFetch(`/admin/reports/${reportId}/status`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'resolved' }) });
-    if (type === 'driver') loadDriverReports(); else loadUserReports();
+    reloadReports(type);
     loadDashboardStats();
     adminAlert('تم تغيير الحالة بنجاح.');
   } catch (err) { adminAlert('حدث خطأ'); }
@@ -4817,7 +4861,7 @@ async function deleteReport(type, reportId) {
   if (!await adminConfirm('هل أنت متأكد من حذف هذا الإبلاغ نهائياً؟')) return;
   try {
     await adminFetch(`/admin/reports/${reportId}`, { method: 'DELETE' });
-    if (type === 'driver') loadDriverReports(); else loadUserReports();
+    reloadReports(type);
     loadDashboardStats();
     adminAlert('تم حذف الإبلاغ بنجاح.');
   } catch (err) { adminAlert('حدث خطأ'); }
@@ -5424,6 +5468,14 @@ async function purgeDeletedAccount(id) {
 // Audiences with a broadcast on its way: a second click does not send it again.
 const broadcastsSending = new Set();
 
+// Each broadcast audience: its form's fields and how a recipient is called.
+const BROADCAST_TARGETS = Object.freeze({
+  drivers: { title: 'driverBroadcastTitle', body: 'driverBroadcastBody', result: 'driverBroadcastResult', archive: 'driverBroadcastArchive', label: 'سائق' },
+  users: { title: 'userBroadcastTitle', body: 'userBroadcastBody', result: 'userBroadcastResult', archive: 'userBroadcastArchive', label: 'مستخدم' },
+  stores: { title: 'storeBroadcastTitle', body: 'storeBroadcastBody', result: 'storeBroadcastResult', archive: 'storeBroadcastArchive', label: 'متجر' },
+});
+const BROADCAST_PAGES = Object.freeze({ 'broadcast-drivers': 'drivers', 'broadcast-users': 'users', 'broadcast-stores': 'stores' });
+
 function setBroadcastButtonBusy(target, busy) {
   document.querySelectorAll('button.btn-send').forEach((button) => {
     if (
@@ -5437,9 +5489,11 @@ function setBroadcastButtonBusy(target, busy) {
 
 async function sendBroadcast(target) {
   if (broadcastsSending.has(target)) return;
-  const titleInput = document.getElementById(target === 'drivers' ? 'driverBroadcastTitle' : 'userBroadcastTitle');
-  const bodyInput = document.getElementById(target === 'drivers' ? 'driverBroadcastBody' : 'userBroadcastBody');
-  const resultDiv = document.getElementById(target === 'drivers' ? 'driverBroadcastResult' : 'userBroadcastResult');
+  const fields = BROADCAST_TARGETS[target];
+  if (!fields) return;
+  const titleInput = document.getElementById(fields.title);
+  const bodyInput = document.getElementById(fields.body);
+  const resultDiv = document.getElementById(fields.result);
   const title = titleInput.value.trim();
   const body = bodyInput.value.trim();
 
@@ -5460,7 +5514,7 @@ async function sendBroadcast(target) {
     const data = await res.json();
     if (data.success) {
       resultDiv.className = 'broadcast-result success';
-      resultDiv.innerHTML = `تم إرسال الرسالة بنجاح إلى <strong>${escapeHtml(data.count)}</strong> ${target === 'drivers' ? 'سائق' : 'مستخدم'}.<br><span data-presentation="p028">العنوان: ${escapeHtml(title)}</span><br><span data-presentation="p028">تم الإرسال في: ${escapeHtml(formatDisplayDateTime(data.sentAt))}</span>`;
+      resultDiv.innerHTML = `تم إرسال الرسالة بنجاح إلى <strong>${escapeHtml(data.count)}</strong> ${fields.label}.<br><span data-presentation="p028">العنوان: ${escapeHtml(title)}</span><br><span data-presentation="p028">تم الإرسال في: ${escapeHtml(formatDisplayDateTime(data.sentAt))}</span>`;
       // The new message is at the top of the first page.
       loadBroadcastArchive(target, 1);
     } else {
@@ -5477,11 +5531,10 @@ async function sendBroadcast(target) {
 }
 
 async function loadBroadcastArchive(target, page) {
-  const container = document.getElementById(
-    target === 'drivers' ? 'driverBroadcastArchive' : 'userBroadcastArchive',
-  );
+  const fields = BROADCAST_TARGETS[target];
+  const container = fields && document.getElementById(fields.archive);
   if (!container) return;
-  const list = `broadcast-${target === 'drivers' ? 'drivers' : 'users'}`;
+  const list = `broadcast-${target}`;
 
   try {
     const res = await adminFetch(`/admin/broadcast/archive/${target}?page=${listPageToLoad(list, page)}`);
@@ -5509,7 +5562,7 @@ async function loadBroadcastArchive(target, page) {
           <div class="archive-title">${escapeHtml(message.title)}</div>
           <div class="archive-body">${escapeHtml(message.body)}</div>
           <div class="archive-meta">
-            <span>${escapeHtml(message.recipientCount)} ${target === 'drivers' ? 'سائق' : 'مستخدم'}</span>
+            <span>${escapeHtml(message.recipientCount)} ${fields.label}</span>
             <span>${escapeHtml(sentAt)}</span>
           </div>
         </div>`;
@@ -6664,6 +6717,7 @@ const LIST_PAGER_LOADERS = Object.freeze({
   'deletion-requests': (page) => loadDeletionRequests(page),
   'broadcast-drivers': (page) => loadBroadcastArchive('drivers', page),
   'broadcast-users': (page) => loadBroadcastArchive('users', page),
+  'broadcast-stores': (page) => loadBroadcastArchive('stores', page),
   'app-update': (page) => loadAppUpdates(page),
   chat: (page) => refreshLegacyChat(page),
   stores: (page) => loadStoresList(page),
@@ -9113,9 +9167,12 @@ function renderStoreBillingDetail(id, name, billing) {
         </section>` : ''}
         ${canPay ? `<section class="store-billing-box">
           <h3><i class="fas fa-pen" aria-hidden="true"></i> تعديل ما على المتجر</h3>
-          <label>المبلغ (₪) <small>موجب يزيد ما عليه، سالب ينقصه</small> <input id="storeBillingAdjustAmount" type="number" step="0.01"></label>
-          <label>السبب <input id="storeBillingAdjustNote" type="text" maxlength="300" dir="auto"></label>
-          ${accountActionButton('addStoreBillingAdjustment', [id], 'إضافة التعديل', 'plus')}
+          <label>المبلغ (₪) <input id="storeBillingAdjustAmount" type="number" min="0.01" step="0.01"></label>
+          <label>السبب <small>يظهر للمتجر في حركات حسابه</small> <input id="storeBillingAdjustNote" type="text" maxlength="300" dir="auto"></label>
+          <div class="acct-quick">
+            ${accountActionButton('addStoreBillingAdjustment', [id, 'add'], 'زيادة على المتجر', 'plus', 'danger')}
+            ${accountActionButton('addStoreBillingAdjustment', [id, 'subtract'], 'خصم عن المتجر', 'minus', 'activate')}
+          </div>
         </section>` : ''}
       </div>
       <h3><i class="fas fa-file-invoice" aria-hidden="true"></i> الفواتير</h3>
@@ -9197,11 +9254,22 @@ async function makeStoreBillingCode(id) {
   }, 800);
 }
 
-function addStoreBillingAdjustment(id) {
+// "زيادة على المتجر" adds to what it owes, "خصم عن المتجر" takes off it:
+// the amount is typed once, positive (the server keeps the sign).
+async function addStoreBillingAdjustment(id, direction) {
+  const amount = Number(storeBillingValue('storeBillingAdjustAmount'));
+  const note = storeBillingValue('storeBillingAdjustNote');
+  if (!(amount > 0)) { adminAlert('اكتب مبلغاً أكبر من صفر.'); return; }
+  if (!note) { adminAlert('اكتب السبب: يظهر للمتجر في حركات حسابه.'); return; }
+  const subtract = direction === 'subtract';
+  const question = subtract
+    ? `خصم ${storeMoney(amount)} عن المتجر من المبلغ المستحق عليه؟`
+    : `زيادة ${storeMoney(amount)} على المبلغ المستحق على المتجر؟`;
+  if (!await adminConfirm(question)) return;
   storeBillingRequest(id, '/adjustments', {
-    amount: storeBillingValue('storeBillingAdjustAmount'),
-    note: storeBillingValue('storeBillingAdjustNote'),
-  }, () => 'أُضيف التعديل.');
+    amount: String(subtract ? -amount : amount),
+    note,
+  }, () => (subtract ? 'تم الخصم عن المتجر.' : 'تمت الزيادة على المتجر.'));
 }
 
 async function viewStoreInvoice(id, invoiceId) {
@@ -9518,6 +9586,7 @@ const LIVE_PAGE_LOADERS = {
   'pending-providers': () => loadPendingProviders(),
   'driver-reports': () => loadDriverReports(),
   'user-reports': () => loadUserReports(),
+  'store-reports': () => loadStoreReports(),
   'deletion-requests': () => loadDeletionRequests(),
   'deleted-accounts': () => loadDeletedAccounts(),
   feedback: () => loadFeedback(),
@@ -9525,6 +9594,7 @@ const LIVE_PAGE_LOADERS = {
   'support-chat': () => loadConversations(),
   'broadcast-drivers': () => loadBroadcastArchive('drivers'),
   'broadcast-users': () => loadBroadcastArchive('users'),
+  'broadcast-stores': () => loadBroadcastArchive('stores'),
   stores: () => {
     loadStoreFeature();
     loadStoresList();
@@ -9542,7 +9612,7 @@ const LIVE_PAGE_LOADERS = {
 };
 
 // Topics whose changes move the sidebar badges or the main counters.
-const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'store-requests', 'driver-reports', 'user-reports', 'deletion-requests', 'feedback'];
+const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'store-requests', 'driver-reports', 'user-reports', 'store-reports', 'deletion-requests', 'feedback'];
 
 let liveTopics = new Set();
 let liveConnectedBefore = false;

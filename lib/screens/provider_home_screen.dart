@@ -47,7 +47,7 @@ import 'offered_orders_screen.dart';
 import 'rejected_orders_screen.dart';
 import 'order_detail_screen.dart';
 import 'profile_screen.dart';
-import 'report_screen.dart';
+import '../widgets/store_report.dart';
 import 'support_chat_screen.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/verified_badge.dart';
@@ -424,10 +424,12 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalization.get(
-                context,
-                'another_driver_selected_body',
-              ).replaceAll('%d', '$price'),
+              data['byAdmin'] == true
+                  ? AppLocalization.get(context, 'offer_rejected_by_team_body')
+                  : AppLocalization.get(
+                      context,
+                      'another_driver_selected_body',
+                    ).replaceAll('%d', '$price'),
             ),
             action: SnackBarAction(
               label: AppLocalization.get(context, 'view_reports'),
@@ -814,7 +816,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                     SwiforaHeaderAction(
                       key: const Key('headerReportButton'),
                       icon: Icons.report_outlined,
-                      tooltip: AppLocalization.get(context, 'report_customer'),
+                      tooltip: AppLocalization.get(
+                        context,
+                        'store_report_title',
+                      ),
                       onPressed: _openReportCustomer,
                     ),
                   ],
@@ -1772,16 +1777,12 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     );
   }
 
+  /// "الإبلاغ": about a customer or a store (audit 2026-12-10).
   void _openReportCustomer() {
-    Navigator.push(
+    showReportChooser(
       context,
-      MaterialPageRoute(
-        builder: (_) => ReportScreen(
-          token: widget.token,
-          reportType: 'user',
-          title: AppLocalization.get(context, 'report_customer'),
-        ),
-      ),
+      token: widget.token,
+      types: const ['user', 'store'],
     );
   }
 

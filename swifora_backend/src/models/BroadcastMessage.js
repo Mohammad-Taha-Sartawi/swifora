@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const broadcastMessageSchema = new mongoose.Schema({
   target: {
     type: String,
-    enum: ['drivers', 'users'],
+    enum: ['drivers', 'users', 'stores'],
     required: true,
   },
   title: { type: String, required: true, maxlength: 150 },

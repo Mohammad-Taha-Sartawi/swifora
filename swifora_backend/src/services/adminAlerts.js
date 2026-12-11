@@ -20,6 +20,7 @@ const KINDS = Object.freeze({
   'store-no-driver': { title: 'طلبية متجر بلا سائق', body: 'طلبية جاهزة في متجر لم يتقدم لها سائق خلال 10 دقائق، فأُرسلت للمحافظة كلها.', page: 'store-orders' },
   'driver-report': { title: 'بلاغ جديد عن سائق', body: 'وصل بلاغ جديد عن سائق.', page: 'driver-reports' },
   'user-report': { title: 'بلاغ جديد عن زبون', body: 'وصل بلاغ جديد عن زبون.', page: 'user-reports' },
+  'store-report': { title: 'بلاغ جديد عن متجر', body: 'وصل بلاغ جديد عن متجر.', page: 'store-reports' },
   'deletion-request': { title: 'طلب حذف حساب جديد', body: 'وصل طلب جديد لحذف حساب.', page: 'deletion-requests' },
   feedback: { title: 'اقتراح جديد من مستخدم', body: 'وصل اقتراح أو ملاحظة جديدة على التطبيق.', page: 'feedback' },
   // Blocked phones and numbers (services/accountBans.js).
@@ -43,6 +44,7 @@ const KIND_PERMISSIONS = Object.freeze({
   'store-no-driver': 'stores.view',
   'driver-report': 'reports.view',
   'user-report': 'reports.view',
+  'store-report': 'reports.view',
   'deletion-request': 'deletionRequests.view',
   feedback: 'feedback.view',
   'account-review': 'users.status',
