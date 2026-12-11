@@ -43,7 +43,9 @@ test('a note is trimmed text of at most 1000 characters; its writer or the owner
 });
 
 test('the driver, customer and store files show the notes, loaded when the file opens', () => {
-  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'public', 'js', 'main.js'), 'utf8');
+  // Line ends as Git checks the file out on Windows (CRLF) or elsewhere.
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'public', 'js', 'main.js'), 'utf8')
+    .replace(/\r\n/g, '\n');
   for (const [head, kind] of [
     ['function renderDriverResultFromDB(data) {', 'driver'],
     ['function renderUserResultFromDB(user) {', 'user'],

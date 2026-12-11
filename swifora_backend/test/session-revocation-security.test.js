@@ -628,9 +628,11 @@ test(
         'lib/screens/profile_screen.dart',
       );
 
+    // Only a disconnect by the server is handled: the app connects again
+    // with the current token (test/socket_session_reconnect_test.dart).
     assert.match(
       socketService,
-      /reason == 'io server disconnect'/,
+      /reason != 'io server disconnect'\) return;/,
     );
 
     for (
