@@ -98,6 +98,18 @@ const userSchema = new mongoose.Schema({
   // and when. Cleared on activation (services/accountFreeze.js).
   freezeReason: { type: String, default: '', maxlength: 300 },
   frozenByStaffAt: { type: Date, default: null },
+  // A customer who signed up from a blocked phone or with a blocked number
+  // (services/accountBans.js): the account waits as 'pending' until the team
+  // approves it. Which blocks matched, and the frozen accounts they came from.
+  reviewHold: {
+    type: new mongoose.Schema({
+      at: { type: Date, required: true },
+      device: { type: Boolean, default: false },
+      phone: { type: Boolean, default: false },
+      sourceUserIds: { type: [mongoose.Schema.Types.ObjectId], default: [] },
+    }, { _id: false }),
+    default: null,
+  },
   serviceTypes: [{ type: String, enum: ['product', 'people', 'goods'] }],
   licenseType: { type: String, default: '' },
   isAvailable: { type: Boolean, default: true },

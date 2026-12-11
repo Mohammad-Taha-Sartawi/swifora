@@ -22,6 +22,7 @@ const Notification = require('../models/Notification');
 const ChatMessage = require('../models/ChatMessage');
 const PasswordRecoveryChallenge = require('../models/PasswordRecoveryChallenge');
 const { freezeFields, normalizeFreezeReason, notifyAccountStatus } = require('../services/accountFreeze');
+const { applyAccountBlocks } = require('../services/accountBans');
 const { mobileSessionRotationFilter } = require('../services/mobileSession');
 const {
   MIN_MOBILE_PASSWORD_LENGTH,
@@ -56,6 +57,8 @@ const { sendImage } = require('../services/orderChat');
 const router = express.Router();
 // Team notes on this kind of file (services/accountNotes.js).
 router.use(require('../services/accountNotes').accountNotesRoutes('store'));
+// The file's phones and blocks (services/accountBans.js).
+router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('store'));
 rejectInvalidObjectIdParams(router, ['id']);
 
 const fail = (res, status, message) => res.status(status).json({ success: false, message });
@@ -209,6 +212,7 @@ router.get('/requests', async (req, res) => {
       governorate: request.governorate,
       area: request.area,
       location: request.location,
+      banMatch: request.banMatch || null,
       createdAt: request.createdAt,
     })));
   } catch (err) {
@@ -786,9 +790,12 @@ router.put('/:id/status', async (req, res) => {
         if (status === 'blocked') signOut(io, owner._id);
       }
     }
+    // The owner's phones and number (services/accountBans.js).
+    const blocks = await applyAccountBlocks(owner, status, req.body, freeze.reason, req.adminUser);
     return res.json({
       success: true,
       status,
+      blocks,
       message: status === 'blocked'
         ? 'تم تجميد المتجر وإغلاقه. لا يظهر للزبائن ولا يستقبل طلبات حتى يُفعَّل.'
         : 'تم تفعيل المتجر. يفتح نفسه من التطبيق عندما يريد.',

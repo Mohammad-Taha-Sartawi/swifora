@@ -2803,6 +2803,107 @@ function accountDangerZone(button) {
     </div>`;
 }
 
+// ---- Phones and blocks on a file (driver, customer, store) ----
+// The phones the account was used on, other accounts on the same phones,
+// the blocks that concern it, and a sign-up held for review
+// (services/accountBans.js).
+const ACCOUNT_STATUS_PERMISSION = Object.freeze({ driver: 'drivers.status', user: 'users.status', store: 'stores.status' });
+
+function accountDevicesSection(kind, id) {
+  return `
+    <section class="acct-section acct-devices" data-section="devices" data-devices-kind="${escapeHtml(kind)}" data-devices-id="${escapeHtml(id)}" aria-label="الأجهزة والحظر">
+      <h5><i class="fas fa-mobile-screen" aria-hidden="true"></i> الأجهزة والحظر<span class="acct-note">لا يراها صاحب الحساب</span></h5>
+      <div class="acct-devices-body"><p class="acct-notes-empty">جاري تحميل الأجهزة...</p></div>
+    </section>`;
+}
+
+function deviceAccountLink(account) {
+  if (!account.id) return `<span class="acct-device-account">${escapeHtml(account.name)}</span>`;
+  const status = account.status === 'deleted' ? ' (محذوف)' : account.status === 'active' ? '' : ' (مجمّد)';
+  return `<span class="acct-device-account">${escapeHtml(account.roleLabel)}: ${escapeHtml(account.name || 'بدون اسم')}${account.publicId ? ` · ID ${escapeHtml(account.publicId)}` : ''}${escapeHtml(status)}</span>`;
+}
+
+function accountDevicesHtml(kind, data) {
+  const parts = [];
+  if (data.reviewHold) {
+    const why = [data.reviewHold.device ? 'من جهاز محظور' : '', data.reviewHold.phone ? 'برقم محظور' : ''].filter(Boolean).join(' و');
+    parts.push(`
+      <div class="acct-review-hold" role="note">
+        <strong><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> حساب قيد المراجعة: سُجّل ${escapeHtml(why)} (${escapeHtml(data.reviewHold.atText)})</strong>
+        ${data.reviewHold.sources.length ? `<p>الحساب المحظور: ${data.reviewHold.sources.map(deviceAccountLink).join('، ')}</p>` : ''}
+        <p>إذا كان صاحبه شخصاً آخر (فرد من العائلة مثلاً) اضغط "تفعيل" لفتح الحساب.</p>
+      </div>`);
+  }
+  const canLift = adminCan(ACCOUNT_STATUS_PERMISSION[kind]);
+  if (data.blocks.length) {
+    parts.push(`<h6 class="acct-devices-title">الحظر</h6><ul class="acct-devices-list">${data.blocks.map((block) => `
+      <li class="acct-device-item blocked">
+        <div><i class="fas fa-${block.kind === 'phone' ? 'phone' : 'mobile-screen'}" aria-hidden="true"></i> <strong dir="auto">${escapeHtml(block.label)}</strong>
+          ${block.fromThisAccount ? '' : ` · من حساب ${deviceAccountLink(block.source)}`}</div>
+        <small>${escapeHtml(block.byName ? `حظره ${block.byName}` : 'محظور')} — ${escapeHtml(block.atText)}${block.reason ? ` — ${escapeHtml(block.reason)}` : ''}</small>
+        ${canLift ? `<button type="button" class="action-btn activate acct-block-lift" data-block-lift="${escapeHtml(block.id)}"><i class="fas fa-unlock" aria-hidden="true"></i> رفع الحظر</button>` : ''}
+      </li>`).join('')}</ul>`);
+  }
+  parts.push(`<h6 class="acct-devices-title">الأجهزة (${data.devices.length})</h6>`);
+  parts.push(data.devices.length
+    ? `<ul class="acct-devices-list">${data.devices.map((device) => `
+      <li class="acct-device-item${device.blocked ? ' blocked' : ''}">
+        <div><i class="fab fa-${device.platform === 'ios' ? 'apple' : 'android'}" aria-hidden="true"></i> <strong>${device.platform === 'ios' ? 'iPhone' : 'Android'}</strong>${device.blocked ? ' <span class="acct-chip" data-tone="bad">محظور</span>' : ''}</div>
+        <small>أول استخدام ${escapeHtml(device.firstSeenText)} · آخر استخدام ${escapeHtml(device.lastSeenText)}</small>
+        ${device.otherAccounts.length ? `<p class="acct-device-others"><i class="fas fa-users" aria-hidden="true"></i> حسابات أخرى على هذا الجهاز: ${device.otherAccounts.map(deviceAccountLink).join('، ')}</p>` : ''}
+      </li>`).join('')}</ul>`
+    : '<p class="acct-notes-empty">لا توجد أجهزة مسجّلة بعد. تظهر هنا بعد أول دخول من نسخة التطبيق الجديدة.</p>');
+  return parts.join('');
+}
+
+function accountDevicesUrl(section, blockId = '') {
+  const base = ACCOUNT_NOTE_PATHS[section.dataset.devicesKind];
+  const id = encodeURIComponent(section.dataset.devicesId);
+  return `${base}/${id}/${blockId ? `blocks/${encodeURIComponent(blockId)}` : 'devices'}`;
+}
+
+/** A sign-up from a blocked phone or with a blocked number (services/accountBans.js). */
+function banMatchNote(match) {
+  if (!match || (!match.device && !match.phone)) return '';
+  const why = [match.device ? 'من جهاز محظور' : '', match.phone ? 'برقم محظور' : ''].filter(Boolean).join(' و');
+  return `<br><span class="acct-chip" data-tone="bad"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> ${escapeHtml(why)}، لحساب جمّدتموه</span>`;
+}
+
+async function loadAccountDevices(container) {
+  const section = typeof container?.querySelector === 'function' ? container.querySelector('.acct-devices') : null;
+  if (!section) return;
+  const body = section.querySelector('.acct-devices-body');
+  try {
+    const res = await adminFetch(accountDevicesUrl(section));
+    const data = await res.json();
+    if (!res.ok || data.success === false) throw new Error(data.message || 'devices');
+    if (!section.isConnected) return;
+    body.innerHTML = accountDevicesHtml(section.dataset.devicesKind, data);
+  } catch (_) {
+    if (!section.isConnected) return;
+    body.innerHTML = '<p class="acct-notes-empty error">تعذر تحميل الأجهزة. افتح الملف مرة أخرى للمحاولة.</p>';
+  }
+}
+
+async function liftAccountBlock(button) {
+  const section = button.closest('.acct-devices');
+  if (!await adminConfirm('رفع هذا الحظر؟ يستطيع من يستخدم هذا الجهاز أو الرقم فتح حساب جديد دون مراجعة.')) return;
+  button.disabled = true;
+  try {
+    const res = await adminFetch(accountDevicesUrl(section, button.dataset.blockLift), { method: 'DELETE' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success === false) {
+      adminAlert(data.message || 'تعذر رفع الحظر');
+      button.disabled = false;
+      return;
+    }
+    await loadAccountDevices(section.parentElement);
+  } catch (_) {
+    adminAlert('تعذر رفع الحظر. حاول مرة أخرى.');
+    button.disabled = false;
+  }
+}
+
 function accountStatusChip(status) {
   if (status === 'active') return accountChip('نشط', 'ok', 'check');
   if (status === 'pending') return accountChip('قيد المراجعة', 'warn', 'hourglass-half');
@@ -2996,10 +3097,12 @@ function renderDriverResultFromDB(data) {
           ],
         })}
       </div>
+      ${accountDevicesSection('driver', id)}
       ${accountDangerZone(accountActionButton('deleteDriver', [id], 'حذف السائق', 'trash', 'delete'))}
     </article>
   `;
   container.classList.add('show');
+  loadAccountDevices(container);
   loadAccountNotes(container);
 }
 
@@ -3489,10 +3592,12 @@ function renderUserResultFromDB(user) {
           ],
         })}
       </div>
+      ${accountDevicesSection('user', id)}
       ${accountDangerZone(accountActionButton('deleteUser', [id], 'حذف الزبون', 'trash', 'delete'))}
     </article>
   `;
   container.classList.add('show');
+  loadAccountDevices(container);
   loadAccountNotes(container);
 }
 
@@ -5451,6 +5556,12 @@ function openFreezeWindow(kind, id, who) {
         <textarea id="freezeReasonInput" rows="3" maxlength="${FREEZE_REASON_MAX}" placeholder="اكتب السبب أو اختر من المقترحات"></textarea>
         <small class="freeze-count" id="freezeReasonCount" aria-live="polite">0 / ${FREEZE_REASON_MAX}</small>
       </div>
+      <fieldset class="freeze-blocks">
+        <legend class="freeze-label">حتى لا يعود بحساب جديد</legend>
+        <label><input type="checkbox" id="freezeBlockDevices" checked> احظر الأجهزة التي استخدمها</label>
+        <label><input type="checkbox" id="freezeBlockPhone" checked> احظر رقم هاتفه</label>
+        <small>أي حساب جديد من هذه الأجهزة أو بهذا الرقم ينتظر موافقتكم. تُرفع عند تفعيل الحساب.</small>
+      </fieldset>
       <div class="freeze-preview">
         <span class="freeze-label">الرسالة التي تصله</span>
         <p id="freezePreview">${escapeHtml(frozenNoticeText(''))}</p>
@@ -5498,7 +5609,12 @@ async function submitFreeze(kind, id, reasonText) {
     const res = await adminFetch(`/admin/${config.path}/${id}/status`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'blocked', reason }),
+      body: JSON.stringify({
+        status: 'blocked',
+        reason,
+        blockDevices: Boolean(document.getElementById('freezeBlockDevices')?.checked),
+        blockPhone: Boolean(document.getElementById('freezeBlockPhone')?.checked),
+      }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
@@ -8321,10 +8437,12 @@ function renderStoreFile(store) {
           ],
         })}
       </div>
+      ${accountDevicesSection('store', id)}
       ${accountDangerZone(accountActionButton('deleteStore', [id, store.name], 'حذف المتجر', 'trash', 'delete'))}
     </article>
   `;
   container.classList.add('show');
+  loadAccountDevices(container);
   loadAccountNotes(container);
 }
 
@@ -9015,7 +9133,7 @@ async function loadStoreRequests() {
     }
     const button = (action, id, tone, icon, label) => `<button class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(id)}" data-presentation="p034"><i class="fas ${icon}"></i> ${label}</button>`;
     const rows = list.map((request) => `<tr>
-        <td><strong>${escapeHtml(request.storeName)}</strong>${request.description ? `<br><small>${escapeHtml(request.description)}</small>` : ''}</td>
+        <td><strong>${escapeHtml(request.storeName)}</strong>${request.description ? `<br><small>${escapeHtml(request.description)}</small>` : ''}${banMatchNote(request.banMatch)}</td>
         <td>${escapeHtml(request.sectionName || '—')}</td>
         <td>${escapeHtml(request.ownerName)}<br><small dir="ltr">${escapeHtml(request.email)}</small></td>
         <td dir="ltr">${escapeHtml(request.phone)}</td>
@@ -9197,6 +9315,8 @@ document.addEventListener('toggle', (event) => {
 document.addEventListener('click', (event) => {
   const button = event.target.closest?.('[data-note-remove]');
   if (button) removeAccountNote(button);
+  const lift = event.target.closest?.('[data-block-lift]');
+  if (lift) liftAccountBlock(lift);
 });
 document.getElementById('storeSectionForm')?.addEventListener('submit', saveStoreSection);
 document.getElementById('storeSectionCancel')?.addEventListener('click', resetStoreSectionForm);
@@ -10077,7 +10197,7 @@ async function loadPendingProviders() {
 
         rows +=
           `<tr>`
-          + `<td><strong>${escapeHtml(provider.fullName)}</strong></td>`
+          + `<td><strong>${escapeHtml(provider.fullName)}</strong>${banMatchNote(provider.banMatch)}</td>`
           + `<td>${escapeHtml(provider.email)}</td>`
           + `<td>${escapeHtml(provider.phone)}</td>`
           + `<td>${escapeHtml(provider.governorate || 'غير محدد')}</td>`

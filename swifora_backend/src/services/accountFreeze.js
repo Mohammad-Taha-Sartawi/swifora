@@ -43,6 +43,10 @@ function frozenMessage(reason) {
 function inactiveAccountMessage(user) {
   if (user?.deleted) return 'تم حذف هذا الحساب. يرجى إنشاء حساب جديد.';
   if (['blocked', 'inactive'].includes(user?.status)) return frozenMessage(user.freezeReason);
+  // Signed up from a blocked phone or number (services/accountBans.js).
+  if (user?.status === 'pending' && user.reviewHold) {
+    return 'حسابك قيد المراجعة من قبل الإدارة. ستتمكن من تسجيل الدخول بعد الموافقة عليه.';
+  }
   return 'هذا الحساب غير نشط حالياً.';
 }
 

@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { noteDriverSeen } = require('../services/driverPresence');
+const { requestDevice } = require('../services/deviceIdentity');
+const { noteDevicesNow } = require('../services/accountBans');
 const {
   loadSecurityConfig,
 } = require('../config');
@@ -137,6 +139,9 @@ function createAuthMiddleware({
     req.authUser = user;
     // A driver using the app is around (counts as available for 24 hours).
     noteDriverSeen(user, { UserModel });
+    // The phone in use, for blocking it if the account is frozen
+    // (services/accountBans.js): every few hours at most, never waited on.
+    noteDevicesNow(user, requestDevice(req));
 
     return next();
   };

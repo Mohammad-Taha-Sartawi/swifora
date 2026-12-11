@@ -63,6 +63,7 @@ const {
   isValidPhoneNumber,
   INVALID_PHONE_MESSAGE,
 } = require('../services/phoneNumbers');
+const { PHONE_IN_USE, phoneInUse } = require('../services/accountBans');
 
 const router = express.Router();
 
@@ -828,6 +829,10 @@ router.post('/phones', async (req, res) => {
       return res.status(400).json({ error: INVALID_PHONE_MESSAGE, code: 'INVALID_PHONE' });
     }
     const user = await User.findById(req.userId);
+    // One number, one live account of each kind (services/accountBans.js).
+    if (await phoneInUse(number, user.role, { exceptUserId: user._id })) {
+      return res.status(409).json(PHONE_IN_USE);
+    }
     if (!user.phoneNumbers.some(p => p.number === number)) {
       user.phoneNumbers.push({ number, primary: false });
       await user.save();
@@ -856,6 +861,9 @@ router.put('/phones', async (req, res) => {
     }
     if (number !== newNumber && user.phoneNumbers.some(p => p.number === newNumber)) {
       return res.status(409).json({ error: 'هذا الرقم مضاف إلى حسابك بالفعل.', code: 'PHONE_EXISTS' });
+    }
+    if (number !== newNumber && await phoneInUse(newNumber, user.role, { exceptUserId: user._id })) {
+      return res.status(409).json(PHONE_IN_USE);
     }
     entry.number = newNumber;
     user.markModified('phoneNumbers');

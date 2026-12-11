@@ -49,6 +49,7 @@ const {
   isValidPhoneNumber,
   normalizePhoneNumber,
 } = require('../services/phoneNumbers');
+const { phoneInUse } = require('../services/accountBans');
 
 const MAX_ORDER_DESCRIPTION = 2000;
 const MAX_ORDER_LOCATION = 500;
@@ -156,9 +157,11 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
     );
 
     // The first number a customer gives becomes the account's number.
+    // Not when another live account has it (one number, one account,
+    // services/accountBans.js): the order still goes, with the number.
     const hasPhone = Array.isArray(user.phoneNumbers)
       && user.phoneNumbers.some((entry) => entry?.number);
-    if (!hasPhone) {
+    if (!hasPhone && !await phoneInUse(phone, user.role, { exceptUserId: user._id })) {
       user.phoneNumbers = [{ number: phone, primary: true }];
     }
     if (user.isModified()) await user.save();

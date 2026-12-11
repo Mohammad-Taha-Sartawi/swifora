@@ -265,6 +265,15 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/stores/:id/notes/archive', 'stores.view', 'عرض أرشيف الملاحظات على متجر'),
   R('POST', '/admin/stores/:id/notes', 'stores.view', 'كتابة ملاحظة على متجر', { target: ['store', 'id'] }),
   R('DELETE', '/admin/stores/:id/notes/:noteId', 'stores.view', 'حذف ملاحظة عن متجر', { target: ['store', 'id'] }),
+  // A file's phones and blocks: whoever may open the file sees them; lifting
+  // a block or approving a held account is part of freezing and activating
+  // (services/accountBans.js).
+  R('GET', '/admin/drivers/:id/devices', 'drivers.view', 'عرض أجهزة سائق'),
+  R('DELETE', '/admin/drivers/:id/blocks/:blockId', 'drivers.status', 'رفع حظر جهاز أو رقم عن سائق', { target: ['driver', 'id'] }),
+  R('GET', '/admin/users/:id/devices', 'users.view', 'عرض أجهزة زبون'),
+  R('DELETE', '/admin/users/:id/blocks/:blockId', 'users.status', 'رفع حظر جهاز أو رقم عن زبون', { target: ['user', 'id'] }),
+  R('GET', '/admin/stores/:id/devices', 'stores.view', 'عرض أجهزة متجر'),
+  R('DELETE', '/admin/stores/:id/blocks/:blockId', 'stores.status', 'رفع حظر جهاز أو رقم عن متجر', { target: ['store', 'id'] }),
 
   R('GET', '/admin/ads/stats', 'ads.view', 'عرض إحصائيات الإعلانات'),
   R('GET', '/admin/ads/stats/:id', 'ads.view', 'عرض إحصائيات إعلان'),

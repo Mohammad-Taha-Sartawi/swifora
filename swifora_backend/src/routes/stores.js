@@ -21,6 +21,8 @@ const { normalizeMobileEmail, isValidMobileEmail } = require('../security/mobile
 const { isReservedGuestEmail } = require('../services/contactRequest');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { normalizePhoneNumber, isValidPhoneNumber, INVALID_PHONE_MESSAGE } = require('../services/phoneNumbers');
+const { requestDevice } = require('../services/deviceIdentity');
+const { PHONE_IN_USE, findBlocks, holdRecord, phoneInUse } = require('../services/accountBans');
 const { isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { findActiveAccountByEmail } = require('../services/accountRelease');
 const { alertAdmins } = require('../services/adminAlerts');
@@ -150,6 +152,11 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
       return refuse('هذا البريد له طلب تسجيل قيد المراجعة.', 'EMAIL_PENDING');
     }
 
+    // One number per live store account; a sign-up from a blocked phone or
+    // number is marked for the reviewer (services/accountBans.js).
+    if (await phoneInUse(phone, 'store')) return res.status(409).json(PHONE_IN_USE);
+    const blocks = await findBlocks({ device: requestDevice(req), phone });
+
     try {
       await PendingStore.create({
         ownerName,
@@ -163,6 +170,7 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
         area,
         location,
         commissionPlan: normalizePlan(body.commissionPlan) || DEFAULT_PLAN,
+        banMatch: holdRecord(blocks),
       });
     } catch (error) {
       if (error?.code === 11000) return refuse('هذا البريد له طلب تسجيل قيد المراجعة.', 'EMAIL_PENDING');
