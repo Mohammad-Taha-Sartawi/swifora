@@ -4,6 +4,7 @@ const { personName, PERSON_NAME_MESSAGE, boundedTrimmedString } = require('../se
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const PendingProvider = require('../models/PendingProvider');
+const PendingStore = require('../models/PendingStore');
 const PushToken = require('../models/PushToken');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
@@ -15,6 +16,7 @@ const {
   pushTokenIpLimiter,
 } = require('../security/actionRateLimit');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
+const { deletionReasonFrom } = require('../services/deletionReasons');
 
 // Sending and withdrawing a deletion request: a few times an hour is plenty.
 const deletionRequestLimiter = createActionLimiter({
@@ -63,7 +65,24 @@ const {
 } = require('../services/phoneNumbers');
 
 const router = express.Router();
-router.use(auth, requireRole('customer', 'provider'));
+
+// A store signs in to the app too, and needs two of these: its phone's
+// notifications (new orders, chat messages) and changing its password
+// (also the one the dashboard set, which it must change at sign-in). The
+// rest is for customers and drivers only.
+const STORE_ROUTES = new Set([
+  'POST /push-token',
+  'DELETE /push-token',
+  'PUT /password',
+]);
+const customersAndDrivers = requireRole('customer', 'provider');
+const withStores = requireRole('customer', 'provider', 'store');
+
+router.use(auth, (req, res, next) => (
+  STORE_ROUTES.has(`${req.method} ${req.path}`)
+    ? withStores(req, res, next)
+    : customersAndDrivers(req, res, next)
+));
 
 router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res) => {
   try {
@@ -95,7 +114,7 @@ router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res
         },
         $setOnInsert: { createdAt: new Date() },
       },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: 'after' },
     );
 
     res.json({ success: true });
@@ -577,6 +596,7 @@ router.put('/email', async (req, res) => {
     const [
       existingUser,
       existingPending,
+      existingPendingStore,
     ] =
       await Promise.all([
         User.exists({
@@ -588,11 +608,15 @@ router.put('/email', async (req, res) => {
         PendingProvider.exists({
           email: newEmail,
         }),
+        PendingStore.exists({
+          email: newEmail,
+        }),
       ]);
 
     if (
       existingUser
       || existingPending
+      || existingPendingStore
     ) {
       return res.status(409).json({
         error: 'Email is already in use',
@@ -716,7 +740,7 @@ router.put('/profile', async (req, res) => {
         req.userId,
         update,
         {
-          new: true,
+          returnDocument: 'after',
         },
       );
 
@@ -895,6 +919,8 @@ router.post('/deletion-request', deletionRequestLimiter, async (req, res) => {
     if (!user) return res.status(404).json({ error: 'User not found' });
     const existing = await AccountDeletionRequest.findOne({ userId: user._id, status: 'pending' }).lean();
     if (existing) return res.json({ request: deletionRequestView(existing) });
+    const { reason, reasonText, error } = deletionReasonFrom(user.role, req.body);
+    if (error) return res.status(400).json({ error, code: 'INVALID_DELETION_REASON' });
 
     let request;
     try {
@@ -904,6 +930,8 @@ router.post('/deletion-request', deletionRequestLimiter, async (req, res) => {
         fullName: user.fullName || '',
         email: user.email || '',
         publicId: user.publicId || '',
+        reason,
+        reasonText,
       });
       alertAdmins('deletion-request');
     } catch (err) {
@@ -923,7 +951,7 @@ router.delete('/deletion-request', deletionRequestLimiter, async (req, res) => {
     const request = await AccountDeletionRequest.findOneAndUpdate(
       { userId: req.userId, status: 'pending' },
       { $set: { status: 'cancelled', cancelledAt: new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
     if (!request) {
       return res.status(404).json({ error: 'لا يوجد طلب حذف قيد المراجعة.', code: 'NO_DELETION_REQUEST' });

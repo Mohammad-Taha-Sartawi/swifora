@@ -115,6 +115,14 @@ const offerCreateLimiter = createActionLimiter({
   limit: OFFER_CREATE_LIMIT,
 });
 
+// A driver changing a price (an offer, or an accepted order's): each one
+// tells the customer, so not without end.
+const priceChangeLimiter = createActionLimiter({
+  prefix: 'price-change',
+  windowMs: OFFER_CREATE_WINDOW_MS,
+  limit: OFFER_CREATE_LIMIT,
+});
+
 const offerCreateIpLimiter = createIpActionLimiter({
   prefix: 'offer-create',
   windowMs: OFFER_CREATE_WINDOW_MS,
@@ -237,6 +245,7 @@ module.exports = {
   orderCreateIpLimiter,
   offerCreateLimiter,
   offerCreateIpLimiter,
+  priceChangeLimiter,
   chatSendLimiter,
   chatSendIpLimiter,
   orderChatSendLimiter,

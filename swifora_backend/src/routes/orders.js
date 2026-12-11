@@ -15,11 +15,15 @@ const { recordActivity } = require('../services/accountActivity');
 const {
   orderCreateLimiter,
   orderCreateIpLimiter,
+  priceChangeLimiter,
 } = require('../security/actionRateLimit');
 const {
+  boundedFiniteNumber,
   boundedTrimmedString,
   optionalBoundedTrimmedString,
 } = require('../security/requestInput');
+const { MIN_OFFER_PRICE, MAX_OFFER_PRICE } = require('../services/offerPricing');
+const priceChange = require('../services/orderPriceChange');
 const {
   PRIMARY_GOVERNORATES,
   canonicalGovernorate,
@@ -31,6 +35,9 @@ const {
   canProviderSeeOrder,
 } = require('../services/orderVisibility');
 const { attachCustomerRatings } = require('../services/customerRatings');
+const { attachStoreContacts } = require('../services/storeContacts');
+const storeHandover = require('../services/storeHandover');
+const deliveryCodes = require('../services/deliveryCode');
 const {
   createUserNotification,
 } = require('../services/mobileNotifications');
@@ -47,6 +54,8 @@ const MAX_ORDER_DESCRIPTION = 2000;
 const MAX_ORDER_LOCATION = 500;
 
 const { notificationExpiry } = require('../services/notificationWindow');
+const { dropoffPoint } = require('../services/storeFields');
+
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
 
@@ -72,8 +81,13 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
     // An order from another governorate than the customer's own (sent only
     // to drivers of the customer's governorate who are there right now).
     const requestedPickupGovernorate = optionalBoundedTrimmedString(req.body?.pickupGovernorate, 100);
+    // The exact place on the map, when the customer set it.
+    const dropoff = dropoffPoint(req.body?.dropoff);
 
     const invalid = (error, code) => res.status(400).json({ error, code });
+    if (dropoff === null) {
+      return invalid('موقع التسليم على الخريطة غير صالح. اختر المكان داخل فلسطين.', 'INVALID_DROPOFF');
+    }
     if (
       !type
       || !['product', 'people', 'goods'].includes(type)
@@ -163,6 +177,7 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
         governorate: crossGovernorate ? pickupGovernorate : orderGovernorate,
         governorateLevel: orderGovernorateLevel,
         location: requestedLocation,
+        dropoff: dropoff || null,
         crossGovernorate,
         customerGovernorate: orderGovernorate,
         clientRequestId,
@@ -200,7 +215,9 @@ router.get('/', auth, requireRole('customer'), async (req, res) => {
     await lifecycle.expireStaleOffers();
     await lifecycle.finalizeExpiredOrders();
 
-    const orders = await Order.find({ customerId: req.userId, status: { $ne: 'cancelled' } }).sort({ createdAt: -1 }).lean();
+    // Cancelled orders are listed too: the app shows them under «لم تتم»,
+    // where the customer can order them again.
+    const orders = await Order.find({ customerId: req.userId }).sort({ createdAt: -1 }).lean();
 
     for (const order of orders) {
       if (
@@ -248,7 +265,16 @@ router.get('/', auth, requireRole('customer'), async (req, res) => {
     for (const order of orders) {
       order.deliveryReturnQuestion = questions.get(order._id.toString()) || null;
     }
+    // The driver reported a problem after starting: the team is following.
+    const issues = await deliveryReturns.deliveryIssuesFor(req.userId, orders);
+    for (const order of orders) {
+      order.deliveryIssue = issues.get(order._id.toString()) || null;
+    }
+    // The customer's own delivery codes, while the driver is on the way.
+    await deliveryCodes.attachDeliveryCodes(orders, req.userId);
 
+    // A driver's new price waiting for the customer's answer.
+    priceChange.attachPriceChanges(orders);
     res.json(orders);
   } catch (err) {
     sendInternalServerError(res, err);
@@ -265,6 +291,7 @@ router.get('/:id', auth, async (req, res) => {
     await lifecycle.finalizeExpiredOrders({ orderId: req.params.id });
 
     const order = await Order.findById(req.params.id)
+      .select('+dropoff')
       .populate('customerId', 'fullName publicId accountVerified')
       .lean();
 
@@ -284,6 +311,9 @@ router.get('/:id', auth, async (req, res) => {
     if (!isCustomer && !isAssignedProvider && !isAvailableProvider) {
       return res.status(403).json({ error: 'Order not available' });
     }
+    // The exact place: the customer's own, and the driver's once the order
+    // is theirs; drivers still pricing it see the written address only.
+    if (!isCustomer && !isAssignedProvider) delete order.dropoff;
 
     if (
       isCustomer
@@ -326,6 +356,9 @@ router.get('/:id', auth, async (req, res) => {
       order.rejected = Boolean(rejected);
       // How other drivers rated this customer (as on the new-orders list).
       await attachCustomerRatings([order]);
+      // A store order: the store's number, whether or not this driver
+      // has the order yet (the store has nothing to keep private).
+      await attachStoreContacts([order]);
       order.offerCooldownUntil =
         req.authUser.offerCooldownUntil
         && req.authUser.offerCooldownUntil > new Date()
@@ -349,6 +382,7 @@ router.get('/:id', auth, async (req, res) => {
         .select('rating comment createdAt')
         .lean();
       order.myRating = rating || null;
+      await deliveryCodes.attachDeliveryCodes([order], req.userId);
 
       if (
         ['accepted', 'fulfilling'].includes(order.status)
@@ -376,6 +410,7 @@ router.get('/:id', auth, async (req, res) => {
       }
     }
 
+    order.priceChange = priceChange.pendingOrderPriceChange(order);
     res.json(order);
   } catch (err) {
     sendInternalServerError(res, err);
@@ -542,54 +577,195 @@ router.post('/:id/customer-rating', auth, requireRole('provider'), async (req, r
   }
 });
 
+// The driver changes the delivery price after the customer accepted it,
+// until "بدء التوصيل" (the owner, 2026-12-08): it waits for the customer's
+// yes. [note] says why ("الطريق أبعد", "زاد الحمل").
+router.put('/:id/price-change', auth, requireRole('provider'), priceChangeLimiter, async (req, res) => {
+  try {
+    const price = boundedFiniteNumber(req.body?.price, { min: MIN_OFFER_PRICE, max: MAX_OFFER_PRICE });
+    if (price === null) {
+      return res.status(400).json({
+        error: `أدخل سعراً صحيحاً بالأرقام بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} شيكل.`,
+        code: 'INVALID_OFFER_INPUT',
+      });
+    }
+    const note = optionalBoundedTrimmedString(req.body?.note, priceChange.MAX_PRICE_NOTE);
+    if (note === null) {
+      return res.status(400).json({
+        error: `السبب ${priceChange.MAX_PRICE_NOTE} حرفاً على الأكثر.`,
+        code: 'INVALID_PRICE_NOTE',
+      });
+    }
+    const result = await priceChange.requestOrderPriceChange({
+      io: req.app.get('io'),
+      providerId: req.userId,
+      orderId: req.params.id,
+      price: Math.round(price * 100) / 100,
+      note: note || '',
+    });
+    if (result?.samePrice) {
+      return res.status(400).json({ error: 'هذا هو السعر الحالي. اكتب السعر الجديد.', code: 'SAME_PRICE' });
+    }
+    if (result?.commissionSettled) {
+      return res.status(409).json({
+        error: 'دُفعت عمولة هذا الطلب، فلا يتغير سعره.',
+        code: 'ORDER_COMMISSION_SETTLED',
+      });
+    }
+    if (!result) {
+      return res.status(409).json({
+        error: 'لا يمكن تعديل السعر الآن: الطلب ليس بانتظار بدء التوصيل.',
+        code: 'ORDER_STATE_CHANGED',
+      });
+    }
+    return res.json(priceChange.attachPriceChanges([result])[0]);
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// The customer answers the driver's new price: accept takes it, refuse
+// keeps the accepted one.
+for (const [path, accept] of [['accept', true], ['refuse', false]]) {
+  router.put(`/:id/price-change/${path}`, auth, requireRole('customer'), async (req, res) => {
+    try {
+      let seenPrice = null;
+      if (accept && req.body?.price !== undefined && req.body?.price !== null) {
+        seenPrice = Number(req.body.price);
+        if (!Number.isFinite(seenPrice)) return res.status(400).json({ error: 'Invalid price' });
+      }
+      const updated = await priceChange.answerOrderPriceChange({
+        io: req.app.get('io'),
+        customerId: req.userId,
+        orderId: req.params.id,
+        accept,
+        seenPrice,
+      });
+      if (!updated) {
+        return res.status(409).json({
+          error: 'لم يعد هناك سعر جديد بانتظار ردك.',
+          code: 'ORDER_STATE_CHANGED',
+        });
+      }
+      if (updated.priceChanged) {
+        return res.status(409).json({
+          error: 'غيّر السائق السعر مرة أخرى. راجع السعر الجديد قبل الموافقة.',
+          code: 'PRICE_CHANGED',
+        });
+      }
+      return res.json(priceChange.attachPriceChanges([updated])[0]);
+    } catch (err) {
+      return sendInternalServerError(res, err);
+    }
+  });
+}
+
 router.put('/:id/fulfilling', auth, requireRole('provider'), async (req, res) => {
   try {
+    // A new price is waiting for the customer: the delivery starts after
+    // their answer (or its 30 minutes).
+    const waiting = await Order.findOne({ _id: req.params.id, providerId: req.userId }).lean();
+    if (priceChange.pendingOrderPriceChange(waiting)) {
+      return res.status(409).json({
+        error: 'الزبون لم يرد بعد على السعر الجديد. انتظر موافقته أو رفضه (30 دقيقة على الأكثر).',
+        code: 'PRICE_CHANGE_PENDING',
+      });
+    }
+    // A store order starts only with the hand-over code the store gives
+    // the driver at pick-up.
+    await storeHandover.checkPickupCode({ orderId: req.params.id, providerId: req.userId, code: req.body?.code });
     const order = await lifecycle.transitionOrder({ orderId: req.params.id, providerId: req.userId, from: 'accepted', to: 'fulfilling' });
+    // The customer's delivery code (not passengers): theirs only.
+    const deliveryCode = await deliveryCodes.issueDeliveryCode(order);
 
     const io = req.app.get('io');
     if (io) io.to(`user:${order.customerId}`).emit('order_status_changed', { orderId: order._id, status: 'fulfilling' });
+    if (order.storeOrderId) await storeHandover.storeDeliveryEvent(io, order, 'picked_up');
 
     await createUserNotification({
       io,
       userId: order.customerId,
       orderId: order._id,
       type: 'order_pending',
-      title: 'طلبك قيد التنفيذ',
-      body: 'بدأ السائق العمل على طلبك.',
+      title: deliveryCode ? 'السائق في الطريق إليك' : 'طلبك قيد التنفيذ',
+      body: deliveryCode
+        ? `رمز الاستلام: ${deliveryCode}. أعطِه للسائق فقط بعد ما تستلم طلبك وتتأكد منه.`
+        : 'بدأ السائق العمل على طلبك.',
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
-    res.json(order);
+    res.json({ ...order, deliveryCodeRequired: Boolean(deliveryCode) });
   } catch (err) {
+    if (err instanceof storeHandover.HandoverError) {
+      return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
+    }
     if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
     sendInternalServerError(res, err);
   }
 });
 
+// The driver finishes the delivery. An order with a delivery code needs
+// the customer's code ({ code }): it completes at once. Without it
+// ({ withoutCode: true }), or for an order with no code, the customer is
+// asked to confirm (completed after 15 minutes with no answer).
 router.put('/:id/complete', auth, requireRole('provider'), async (req, res) => {
   try {
-    const order = await lifecycle.requestDeliveryConfirmation({ orderId: req.params.id, providerId: req.userId });
-
+    const how = await deliveryCodes.checkDeliveryCode({
+      orderId: req.params.id,
+      providerId: req.userId,
+      code: req.body?.code,
+      withoutCode: req.body?.withoutCode === true,
+    });
     const io = req.app.get('io');
+
+    if (how === 'code') {
+      const order = await lifecycle.completeWithDeliveryCode({ orderId: req.params.id, providerId: req.userId });
+      if (io) {
+        io.to(`user:${order.customerId}`).emit('order_status_changed', { orderId: order._id, status: 'completed' });
+        io.to(`user:${order.providerId}`).emit('order_status_changed', { orderId: order._id, status: 'completed' });
+        io.to(`user:${order.providerId}`).emit('earnings_changed', {});
+      }
+      if (order.storeOrderId) await storeHandover.storeDeliveryEvent(io, order, 'delivered');
+      await createUserNotification({
+        io,
+        userId: order.customerId,
+        orderId: order._id,
+        type: 'order_completed',
+        title: 'اكتمل طلبك',
+        body: 'سلّمك السائق الطلب وأكّده برمز الاستلام. شكراً لك!',
+        expireAt: notificationExpiry(),
+      }).catch(() => {});
+      return res.json(order);
+    }
+
+    const withoutCode = how === 'without_code';
+    const order = await lifecycle.requestDeliveryConfirmation({ orderId: req.params.id, providerId: req.userId, withoutCode });
+
     if (io) {
       io.to(`user:${order.customerId}`).emit('delivery_confirmation_requested', {
         orderId: order._id,
       });
     }
 
+    const minutes = Math.round(lifecycle.DELIVERY_AUTO_CONFIRM_MS / 60000);
     await createUserNotification({
       io,
       userId: order.customerId,
       orderId: order._id,
       type: 'delivery_confirmation',
       title: 'السائق يطلب تأكيد التسليم',
-      body: `يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال ${Math.round(lifecycle.DELIVERY_AUTO_CONFIRM_MS / 60000)} دقيقة يكتمل الطلب تلقائياً.`,
+      body: withoutCode
+        ? `قال السائق إنه سلّمك الطلب بدون رمز الاستلام. أكّد الاستلام أو اعترض عليه. إذا لم تردّ خلال ${minutes} دقيقة يكتمل الطلب تلقائياً.`
+        : `يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال ${minutes} دقيقة يكتمل الطلب تلقائياً.`,
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
     res.json(order);
   } catch (err) {
+    if (err instanceof deliveryCodes.DeliveryCodeError) {
+      return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
+    }
     if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
     sendInternalServerError(res, err);
@@ -614,6 +790,7 @@ router.put('/:id/confirm-delivery', auth, requireRole('customer'), async (req, r
         status: 'completed',
       });
     }
+    if (order.storeOrderId) await storeHandover.storeDeliveryEvent(io, order, 'delivered');
 
     await createUserNotification({
       io,
@@ -695,7 +872,9 @@ router.post('/:id/cannot-deliver', auth, requireRole('provider'), async (req, re
       cannotDeliverAllowed: !result.limitReached,
       message: result.stage === 'before_start'
         ? 'أُعيد الطلب للزبون ليختار سائقاً آخر. لم يعد الطلب مسنداً إليك.'
-        : 'وصل بلاغك للإدارة وستتواصل معك ومع الزبون. الطلب ما زال قيد التوصيل حتى تقرر الإدارة.',
+        : result.order.storeOrderId
+          ? 'أعد البضاعة إلى المتجر، فيعيد لك ثمنها ويؤكد استلامها، فيُغلق الطلب. أبلغنا الإدارة أيضاً.'
+          : 'وصل بلاغك للإدارة وستتواصل معك ومع الزبون. الطلب ما زال قيد التوصيل حتى تقرر الإدارة.',
     });
   } catch (err) {
     sendDeliveryReturnError(res, err);

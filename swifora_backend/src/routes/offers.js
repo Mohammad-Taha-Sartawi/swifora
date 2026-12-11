@@ -13,6 +13,7 @@ const {
   acceptanceRevokeIpLimiter,
   offerCreateLimiter,
   offerCreateIpLimiter,
+  priceChangeLimiter,
   orderCreateLimiter,
   orderCreateIpLimiter,
 } = require('../security/actionRateLimit');
@@ -28,19 +29,20 @@ const {
 } = require('../services/mobileNotifications');
 const {
   getCommissionConfig,
+  getPlanSettings,
 } = require('../services/commissionSettings');
-const {
-  driverCategoryForProvider,
-} = require('../services/providerServiceTypes');
 const {
   MIN_OFFER_PRICE,
   MAX_OFFER_PRICE,
 } = require('../services/offerPricing');
 
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
+const { primaryPhoneOf, maskPhone } = require('../services/phoneNumbers');
 
 const { notificationExpiry } = require('../services/notificationWindow');
 const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
+const { storeDeliveryEvent } = require('../services/storeHandover');
+const { changeOfferPrice } = require('../services/orderPriceChange');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id', 'orderId']);
 
@@ -167,6 +169,40 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
   }
 });
 
+// The driver writes a new price on their offer still waiting for the
+// customer (the owner, 2026-12-08): it replaces the old one, the offer gets
+// its full time again and the customer's offers reload.
+router.put('/:id/price', auth, requireRole('provider'), priceChangeLimiter, async (req, res) => {
+  try {
+    const price = boundedFiniteNumber(req.body?.price, { min: MIN_OFFER_PRICE, max: MAX_OFFER_PRICE });
+    if (price === null) {
+      return res.status(400).json({
+        error: `أدخل سعراً صحيحاً بالأرقام بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} شيكل.`,
+        code: 'INVALID_OFFER_INPUT',
+        minPrice: MIN_OFFER_PRICE,
+      });
+    }
+    const result = await changeOfferPrice({
+      io: req.app.get('io'),
+      providerId: req.userId,
+      offerId: req.params.id,
+      price: Math.round(price * 100) / 100,
+    });
+    if (result?.samePrice) {
+      return res.status(400).json({ error: 'هذا هو سعر عرضك الحالي. اكتب السعر الجديد.', code: 'SAME_PRICE' });
+    }
+    if (!result) {
+      return res.status(409).json({
+        error: 'لم يعد العرض بانتظار الزبون (قُبل أو انتهى أو سُحب).',
+        code: 'OFFER_NOT_AVAILABLE',
+      });
+    }
+    return res.json(result);
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
 // Resend rejected order to other providers
 router.post('/:orderId/resend', auth, requireRole('customer'), orderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
   try {
@@ -202,6 +238,7 @@ router.post('/:orderId/revoke-acceptance', auth, requireRole('customer'), accept
       io.to(`user:${driverId}`).emit('order_status_changed', { orderId: result.orderId, status: 'pending' });
       io.to(`user:${driverId}`).emit('earnings_changed', {});
     }
+    storeDeliveryEvent(io, result.orderId, 'driver_changed');
     if (driverId) {
       await createUserNotification({
         io,
@@ -239,6 +276,17 @@ router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) 
     if (reason && !Object.hasOwn(lifecycle.CUSTOMER_CANCEL_REASONS, reason)) {
       return res.status(400).json({ error: 'Invalid cancellation reason', code: 'CANCEL_REASON_INVALID' });
     }
+    // An order from a store the store already prepared: cancelling it
+    // needs a reason; the store is told and it is kept on the account.
+    if (!reason) {
+      const fromStore = await Order.exists({ _id: req.params.orderId, customerId: req.userId, storeOrderId: { $ne: null } });
+      if (fromStore) {
+        return res.status(400).json({
+          error: 'جهّز المتجر طلبيتك. اختر سبب الإلغاء، وسيُبلَّغ المتجر به.',
+          code: 'CANCEL_REASON_REQUIRED',
+        });
+      }
+    }
     const { order, assignedProviderId, closedOffers } = await lifecycle.cancelOrder({
       orderId: req.params.orderId,
       customerId: req.userId,
@@ -246,6 +294,12 @@ router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) 
     });
 
     const io = req.app.get('io');
+    if (order.storeOrderId) {
+      await storeDeliveryEvent(io, order, 'customer_cancelled', {
+        reason,
+        reasonText: lifecycle.CUSTOMER_CANCEL_REASONS[reason] || '',
+      });
+    }
     const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
     const notices = [];
     if (assignedProviderId) {
@@ -305,7 +359,7 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
     await lifecycle.finalizeExpiredOrders({ orderId: order._id });
 
     const allOffers = await Offer.find({ orderId: req.params.orderId })
-      .populate('providerId', 'fullName phone area governorate publicId serviceTypes licenseType accountVerified status deleted isAvailable commissionBilling.frozenAt')
+      .populate('providerId', 'fullName phone phoneNumbers area governorate publicId accountVerified status deleted isAvailable commissionBilling.frozenAt')
       .populate('orderId', 'description area type')
       .sort({ createdAt: -1 })
       .lean();
@@ -316,8 +370,13 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
       .map((offer) => {
         if (!offer.providerId) return offer;
         const {
-          status: _status, deleted: _deleted, isAvailable: _isAvailable, commissionBilling: _billing, ...provider
+          status: _status, deleted: _deleted, isAvailable: _isAvailable, commissionBilling: _billing,
+          phoneNumbers: _phoneNumbers, ...provider
         } = offer.providerId;
+        // The driver's main number: in full once the customer accepted this
+        // offer, otherwise with its last digits hidden.
+        const phone = primaryPhoneOf(offer.providerId);
+        provider.phone = offer.status === 'accepted' ? phone : maskPhone(phone);
         return { ...offer, providerId: provider };
       });
 
@@ -379,7 +438,6 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
         providerArea,
         providerCity: providerLocation.city,
         providerGovernorate: providerLocation.governorate,
-        providerCategory: driverCategoryForProvider(provider),
         providerRating: {
           average: ratingCount > 0
             ? Math.round((ratingStars / ratingCount) * 10) / 10
@@ -397,11 +455,20 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
 
 router.post('/:id/accept', auth, requireRole('customer'), async (req, res) => {
   try {
+    // The price the app showed (newer apps send it).
+    let seenPrice = null;
+    if (req.body?.price !== undefined && req.body?.price !== null) {
+      seenPrice = Number(req.body.price);
+      if (!Number.isFinite(seenPrice)) return res.status(400).json({ error: 'Invalid price' });
+    }
     const commissionConfig = await getCommissionConfig();
+    const { vatPercent } = await getPlanSettings();
     const result = await lifecycle.acceptOffer({
       offerId: req.params.id,
       customerId: req.userId,
       commissionConfig,
+      vatPercent,
+      seenPrice,
     });
 
     const io = req.app.get('io');
@@ -411,6 +478,8 @@ router.post('/:id/accept', auth, requireRole('customer'), async (req, res) => {
         price: result.price,
       });
     }
+    // A store order: the store sees its driver at once, and is told.
+    storeDeliveryEvent(io, result.orderId, 'driver_accepted');
 
     await createUserNotification({
       io,

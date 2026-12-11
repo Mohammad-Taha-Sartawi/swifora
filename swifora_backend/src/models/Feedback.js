@@ -11,7 +11,7 @@ const FEEDBACK_MIN_LENGTH = 5;
 
 const feedbackSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  role: { type: String, enum: ['customer', 'provider'], required: true },
+  role: { type: String, enum: ['customer', 'provider', 'store'], required: true },
   fullName: { type: String, default: '' },
   publicId: { type: String, default: '' },
   category: { type: String, enum: FEEDBACK_CATEGORIES, required: true },

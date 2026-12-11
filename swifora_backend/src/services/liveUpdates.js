@@ -17,6 +17,12 @@ const COLLECTION_TOPICS = Object.freeze({
   rejectedorders: ['orders'],
   users: ['dashboard', 'drivers', 'users', 'areas'],
   pendingproviders: ['dashboard', 'pending-providers'],
+  pendingstores: ['dashboard', 'store-requests', 'store-sections'],
+  // A store opening or closing changes the home page's stores row.
+  stores: ['dashboard', 'stores', 'store-sections'],
+  storeorders: ['stores', 'store-orders'],
+  storesections: ['store-sections'],
+  appfeatures: ['stores'],
   reports: ['dashboard', 'driver-reports', 'user-reports'],
   commissionpayments: ['dashboard', 'commissions', 'drivers', 'deletion-requests'],
   commissionsettings: ['commissions'],
@@ -36,7 +42,7 @@ const COLLECTION_TOPICS = Object.freeze({
 // available now" figure).
 const AVAILABILITY_FIELDS = Object.freeze([
   'isAvailable', 'blockedUntil', 'status', 'deleted',
-  'area', 'governorate', 'governorateLevel', 'serviceTypes',
+  'area', 'governorate', 'governorateLevel',
   // Drivers working in other governorates (the customers' card).
   'crossGovernorateOptIn', 'currentGovernorate',
 ]);
@@ -44,7 +50,7 @@ const AVAILABILITY_FIELDS = Object.freeze([
 // User fields shown in the app's own account (changed by an admin, say).
 const ACCOUNT_FIELDS = Object.freeze([
   'fullName', 'phoneNumbers', 'phone', 'email', 'area', 'governorate',
-  'governorateLevel', 'serviceTypes', 'licenseType', 'licenseNotAvailable',
+  'governorateLevel', 'licenseNotAvailable',
   'isAvailable', 'status', 'publicId', 'accountVerified',
   'crossGovernorateOptIn',
 ]);

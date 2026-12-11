@@ -25,7 +25,7 @@ const Order = require('../src/models/Order');
 const Offer = require('../src/models/Offer');
 const Notification = require('../src/models/Notification');
 const lifecycle = require('../src/services/orderLifecycle');
-const { endUnansweredOrdersAndNotify } = require('../src/services/unansweredOrders');
+const { endUnansweredOrdersAndNotify, notifyOrdersWithoutDrivers } = require('../src/services/unansweredOrders');
 
 const PASSWORD = 'Cedar!River2026#Strong';
 const AREA = 'Al-Bireh';
@@ -173,7 +173,7 @@ test('resending starts the 30 minutes again; unanswered it then closes', async (
 
   // Not resent within the time left: the order closes.
   const late = await openOrder(customer, { minutesAgo: 60, description: 'Milk' });
-  assert.equal(await sweep(ago(6)), 1);
+  assert.equal(await sweep(ago(16)), 1);
   assert.equal(await lifecycle.finalizeExpiredOrders({ orderId: late._id }), 1);
   assert.equal((await Order.findById(late._id).lean()).status, 'expired');
 });
@@ -242,4 +242,39 @@ test('an order reopened long ago, with no offer since, still ends', async () => 
   const order = await openOrder(customer, { minutesAgo: 90 });
   await Order.updateOne({ _id: order._id }, { $set: { offersWaitFrom: ago(31) } });
   assert.equal(await sweep(), 1);
+});
+
+// Audit 2026-12-10: suspended because no driver can take it (here the only
+// driver turned it down), the customer is told at once, once, with 15
+// minutes to resend (the owner, 2026-12-10).
+test('the last driver turning an order down tells the customer, once, with 15 minutes to resend', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const order = await openOrder(customer, { minutesAgo: 2 });
+
+  await driver.as(request(app).post(`/api/provider/orders/${order._id}/reject`)).send({}).expect(200);
+
+  const suspended = await Order.findById(order._id).lean();
+  assert.equal(suspended.status, 'pending');
+  assert.equal(suspended.offerSuspendedUntil - suspended.offerWindowExpiredAt, 15 * MINUTE);
+  const notes = await Notification.find({ userId: customer.id, type: 'order_no_drivers' }).lean();
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].title, 'لا يوجد سائقون متاحون لطلبك');
+  assert.match(notes[0].body, /«Bread»/);
+  assert.match(notes[0].body, /15 دقيقة/);
+  assert.ok(emitted.some((e) => e.room === `user:${customer.id}` && e.event === 'order_status_changed'
+    && e.data.orderId === order._id.toString()));
+
+  // The sweep tells nobody again.
+  assert.equal(await notifyOrdersWithoutDrivers({ io: app.get('io') }), 0);
+  assert.equal(await Notification.countDocuments({ type: 'order_no_drivers' }), 1);
+});
+
+test('an order told "no offers" is not told "no drivers" too', async () => {
+  const customer = await account('customer');
+  await account('provider');
+  await openOrder(customer, { minutesAgo: 31 });
+  assert.equal(await sweep(), 1);
+  assert.equal(await notifyOrdersWithoutDrivers({ io: app.get('io') }), 0);
+  assert.equal(await Notification.countDocuments({ type: 'order_no_drivers' }), 0);
 });

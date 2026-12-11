@@ -23,6 +23,7 @@ const { notifyOrderCompleted } = require('../services/deliveryCompletion');
 const { executeTransaction } = require('../services/transaction');
 const { orderForAdmin } = require('../services/moneyVisibility');
 const { overdueOrdersFilter } = require('../services/overdueOrders');
+const { storeDeliveryEvent } = require('../services/storeHandover');
 
 const router = express.Router();
 
@@ -177,6 +178,9 @@ router.post('/:id/cancel', async (req, res) => {
         message: `اكتب سبب الإلغاء (من ${CANCEL_REASON_MIN} إلى ${CANCEL_REASON_MAX} حرفاً).`,
       });
     }
+    // The team may show the reason to the customer and the driver
+    // (the owner, 2026-12-10); otherwise it stays with the team.
+    const showReason = req.body?.showReason === true;
 
     // Cancel only the order as it was just read: if a driver finished it,
     // or the customer accepted an offer meanwhile, nothing is changed and
@@ -237,7 +241,7 @@ router.post('/:id/cancel', async (req, res) => {
         providerId: order.providerId,
         amount: order.providerId ? order.price : null,
         commission: order.providerId ? order.platformCommission : null,
-        meta: { cancelReason: reason },
+        meta: { cancelReason: reason, reasonShown: showReason },
       },
       ...openOffers.map((offer) => ({
         type: 'offer_cancelled',
@@ -253,17 +257,29 @@ router.post('/:id/cancel', async (req, res) => {
       })),
     ]);
 
+    // The driver is free again unless another order of theirs still holds
+    // them (audit 2026-12-10: this used to free them outright).
     if (order.providerId) {
       await User.updateOne(
         { _id: order.providerId },
-        { $set: { blockedUntil: null } },
+        { $set: { blockedUntil: await lifecycle.providerHoldUntil(order.providerId) } },
       );
     }
 
-    // Tell the customer and the assigned driver (in the app and by push).
+    // Tell the customer, the assigned driver and the drivers whose offers
+    // were open (in the app and by push); open screens update at once.
     const io = req.app.get('io');
+    if (io) {
+      io.to(`user:${order.customerId}`).emit('order_status_changed', { orderId: order._id, status: 'cancelled' });
+      if (order.providerId) {
+        io.to(`user:${order.providerId}`).emit('order_status_changed', { orderId: order._id, status: 'cancelled' });
+        io.to(`user:${order.providerId}`).emit('earnings_changed', {});
+      }
+    }
+    await storeDeliveryEvent(io, order._id, 'admin_cancelled');
     // " «description»", or nothing for an order without one.
     const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
+    const why = showReason ? ` السبب: ${reason}.` : '';
     const notices = [
       createUserNotification({
         io,
@@ -271,7 +287,7 @@ router.post('/:id/cancel', async (req, res) => {
         orderId: order._id,
         type: 'order_cancelled',
         title: 'تم إلغاء طلبك',
-        body: `ألغت إدارة سويفورا طلبك${what}. للاستفسار تواصل مع الدعم.`,
+        body: `ألغت إدارة سويفورا طلبك${what}.${why} للاستفسار تواصل مع الدعم.`,
       }),
     ];
     if (order.providerId) {
@@ -281,7 +297,20 @@ router.post('/:id/cancel', async (req, res) => {
         orderId: order._id,
         type: 'order_cancelled',
         title: 'تم إلغاء طلب',
-        body: `ألغت إدارة سويفورا الطلب${what}. لا حاجة لتوصيله.`,
+        body: `ألغت إدارة سويفورا الطلب${what}.${why} لا حاجة لتوصيله.`,
+      }));
+    }
+    const offered = new Set(openOffers.map((offer) => String(offer.providerId)));
+    if (order.providerId) offered.delete(String(order.providerId));
+    for (const providerId of offered) {
+      if (io) io.to(`user:${providerId}`).emit('earnings_changed', {});
+      notices.push(createUserNotification({
+        io,
+        userId: providerId,
+        orderId: order._id,
+        type: 'order_cancelled',
+        title: 'أُغلق عرضك',
+        body: `ألغت إدارة سويفورا طلباً قدّمت عليه عرضاً${what}، فأُغلق عرض سعرك عليه.`,
       }));
     }
     await Promise.allSettled(notices);
@@ -344,7 +373,7 @@ router.post('/:id/end-suspension', async (req, res) => {
         offerSuspendedUntil: { $ne: null },
       },
       { $set: { status: 'expired' } },
-      { new: true },
+      { returnDocument: 'after' },
     ).select('_id customerId').lean();
 
     if (ended) {
@@ -427,7 +456,7 @@ router.post('/:id/offers/:offerId/reject', async (req, res) => {
         status: 'pending',
       },
       { $set: { status: 'rejected' } },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (!offer) {

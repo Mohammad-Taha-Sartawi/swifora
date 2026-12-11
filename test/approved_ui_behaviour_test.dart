@@ -53,7 +53,7 @@ class _Gateway implements AuthGateway {
     String area, {
     String governorate = '',
     bool privacyPolicy = true,
-    List<String> serviceTypes = const [],
+    String commissionPlan = '',
   }) => throw UnimplementedError();
 
   @override

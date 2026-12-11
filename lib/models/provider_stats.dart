@@ -17,9 +17,6 @@ class ProviderStats {
   final String? offerCooldownUntil;
   final bool isAvailable;
 
-  /// Dashboard setting: show the "commission due" card on the home screen.
-  final bool showCommissionCard;
-
   /// Periodic commission collection set for this driver from the dashboard.
   final CommissionBilling commissionBilling;
 
@@ -41,7 +38,6 @@ class ProviderStats {
     this.blockedUntil,
     this.offerCooldownUntil,
     this.isAvailable = true,
-    this.showCommissionCard = true,
     this.commissionBilling = const CommissionBilling(),
   });
 
@@ -64,8 +60,6 @@ class ProviderStats {
       blockedUntil: json['blockedUntil']?.toString(),
       offerCooldownUntil: json['offerCooldownUntil']?.toString(),
       isAvailable: json['isAvailable'] != false,
-      // Older servers do not send it: keep showing the card.
-      showCommissionCard: json['showCommissionCard'] != false,
       commissionBilling: CommissionBilling.fromJson(json['commissionBilling']),
     );
   }

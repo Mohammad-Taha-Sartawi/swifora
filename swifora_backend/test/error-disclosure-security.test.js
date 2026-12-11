@@ -13,20 +13,24 @@ const backendRoot = path.resolve(__dirname, '..');
 
 const protectedFiles = new Map([
   ['src/index.js', 1],
-  ['src/routes/auth.js', 5],
+  // +1: the commission plans' values (public, for the sign-up).
+  ['src/routes/auth.js', 6],
   ['src/routes/passwordRecovery.js', 1],
   // +2: the support archive (list, one conversation).
   ['src/routes/chat.js', 14],
   ['src/routes/adminChat.js', 2],
   ['src/routes/notifications.js', 5],
   // +1: the customer takes back an accepted offer.
-  ['src/routes/offers.js', 6],
+  // +1: the driver changes the price of an accepted order.
+  ['src/routes/offers.js', 7],
   // +1 each: the driver cannot deliver (orders), its weekly status (provider).
-  ['src/routes/orders.js', 10],
+  // +2: the driver's new price and the customer's answer to it.
+  ['src/routes/orders.js', 12],
   // +1: the driver withdraws a price offer.
   // +1: the driver confirms a commission payment with a code.
   // +2: the driver's invoices (list, one invoice).
-  ['src/routes/provider.js', 12],
+  // +2: the driver's commission plan (read, change).
+  ['src/routes/provider.js', 14],
   ['src/routes/reports.js', 2],
   // +3: the account deletion request (status, send, withdraw).
   // +2: drivers in other governorates (opt-in, the customer's counts).
@@ -110,7 +114,7 @@ test('all STARS-009A HTTP 500 sites use the safe helper', () => {
     total += calls.length;
   }
 
-  assert.equal(total, 80);
+  assert.equal(total, 86);
 });
 
 test('controlled non-500 application errors remain intact', () => {
@@ -269,10 +273,11 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   const adminFiles = new Map([
     [
       'src/routes/adminApi.js',
-      // +2: driver display settings (commission card) get/put.
+      // -2: the commission card setting is gone (the owner, 2026-12-10).
       // +2: privacy policy / terms of use get/put.
       // +1: the admin's own time format (12/24-hour).
       // +1: the "تحتاج متابعة" page (what waits for an admin's action).
+      // +2: the commission plans' values (get/put).
       { error: 11, failure: 0 },
     ],
     [
@@ -371,6 +376,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +1 error: the "تحتاج متابعة" page (adminApi.js).
   // +1 error, +2 failure: a driver's documents (adminDrivers.js).
   // +1 failure: a driver's "confirm payment" window (adminPaymentConfirmation.js).
+  // +2 error: the commission plans' values (adminApi.js).
+  // -2 error: the commission card setting is gone (adminApi.js).
   assert.equal(errorTotal, 31);
   assert.equal(failureTotal, 38);
   assert.equal(

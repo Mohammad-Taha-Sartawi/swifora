@@ -12,12 +12,25 @@
 //   dashboard for that driver only. It settles the commission due when it
 //   was generated, unfreezes the driver and starts a new cycle.
 // - A payment or reset recorded from the dashboard does the same.
+// - The monthly subscription (the owner, 2026-12-10) runs in months of 30
+//   days from when it started, whatever happens: frozen or not, working or
+//   not. Each month is charged when it starts and is due by its end. A
+//   month ended unpaid: the notice (pay within 3 days), then the freeze
+//   until it is paid; the months go on meanwhile. A payment never moves
+//   the months. With nothing owed the driver may change plan at once.
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const Order = require('../models/Order');
 const PaymentCode = require('../models/PaymentCode');
 const CommissionPayment = require('../models/CommissionPayment');
+const DriverSubscriptionCharge = require('../models/DriverSubscriptionCharge');
+const {
+  PLAN_CYCLE_DAYS,
+  getPlanSettings,
+  normalizePlan,
+  planOf,
+} = require('./commissionSettings');
 const { splitCommission, commissionCutoff } = require('./commissionLedger');
 const { snapshot, commissionStateFilter, recordAction } = require('./commissionActions');
 const { executeTransaction } = require('./transaction');
@@ -116,6 +129,28 @@ function unfreezeFields(user) {
   return billing.availableAtFreeze === true ? { isAvailable: true } : {};
 }
 
+/** A driver on the subscription, whose months are running. */
+function onSubscription(user) {
+  const billing = user?.commissionBilling || {};
+  return planOf(user) === 'subscription'
+    && billing.enabled === true
+    && Boolean(billing.cycleStartedAt)
+    && Boolean(billing.cycleEndsAt);
+}
+
+/**
+ * $set fields once what is due is paid: a new cycle starts, except on the
+ * subscription, whose months never move.
+ */
+function cycleAfterPaymentFields(user, now = new Date()) {
+  if (!onSubscription(user)) return freshCycleFields(user, now);
+  return {
+    'commissionBilling.graceEndsAt': null,
+    'commissionBilling.frozenAt': null,
+    'commissionBilling.lastReminderAt': null,
+  };
+}
+
 async function commissionOrders(driverId) {
   return Order.find({
     providerId: driverId,
@@ -128,6 +163,20 @@ async function commissionOrders(driverId) {
 async function unpaidCommission(driver) {
   const orders = await commissionOrders(driver._id);
   return splitCommission(orders, driver).unpaid;
+}
+
+/**
+ * What is overdue: all that is owed, except, on the subscription, the
+ * month the driver is in (it is due by its end).
+ */
+async function overdueCommission(driver) {
+  const unpaid = await unpaidCommission(driver);
+  if (!onSubscription(driver) || !(unpaid > 0)) return unpaid;
+  const month = await DriverSubscriptionCharge.findOne({
+    driverId: driver._id,
+    periodFrom: driver.commissionBilling.cycleStartedAt,
+  }).select('amount').lean();
+  return Math.max(0, round2(unpaid - (Number(month?.amount) || 0)));
 }
 
 /** Cancels the driver's codes that are not used yet. */
@@ -147,13 +196,13 @@ async function cancelActiveCodes(driverId, now = new Date()) {
  */
 async function settleBilling(driverId, now = new Date(), { adminId = null } = {}) {
   const driver = await User.findById(driverId)
-    .select('commissionBilling isAvailable')
+    .select('commissionPlan commissionBilling isAvailable')
     .lean();
   if (!driver) return;
   await cancelActiveCodes(driverId, now);
   await User.updateOne(
     { _id: driverId },
-    { $set: { ...freshCycleFields(driver, now), ...unfreezeFields(driver) } },
+    { $set: { ...cycleAfterPaymentFields(driver, now), ...unfreezeFields(driver) } },
   );
   if (driver.commissionBilling?.frozenAt) {
     await recordActivity({
@@ -202,9 +251,9 @@ async function configureBilling(driverId, { enabled, cycleDays }, now = new Date
     Object.assign(set, unfreezeFields(driver));
   }
 
-  const updated = await User.findByIdAndUpdate(driverId, { $set: set }, { new: true })
-    .select('commissionBilling')
-    .lean();
+  await User.updateOne({ _id: driverId }, { $set: set });
+  await chargeSubscription(driverId, now);
+  const updated = await User.findById(driverId).select('commissionBilling').lean();
   return { ok: true, billing: billingState(updated, now) };
 }
 
@@ -380,6 +429,13 @@ function failure(status, code, error, extra = {}) {
  * new cycle. Wrong codes count; too many lock the box for an hour.
  */
 async function confirmPaymentCode({ driverId, code, io = null, now = new Date() }) {
+  const result = await confirmCode({ driverId, code, io, now });
+  // Paid after the month ended: the new month starts, and is charged.
+  if (result?.ok) await chargeSubscription(driverId, now);
+  return result;
+}
+
+async function confirmCode({ driverId, code, io, now }) {
   const value = typeof code === 'string' ? code.trim() : '';
   if (!new RegExp(`^\\d{${CODE_LENGTH}}$`).test(value)) {
     return failure(400, 'CODE_FORMAT', 'أدخل رمز التأكيد المكوّن من 8 أرقام.');
@@ -442,7 +498,7 @@ async function confirmPaymentCode({ driverId, code, io = null, now = new Date() 
   const claimed = await PaymentCode.findOneAndUpdate(
     { _id: active._id, usedAt: null, cancelledAt: null },
     { $set: { usedAt: now } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!claimed) {
     return failure(409, 'CODE_USED', 'تم استخدام رمز التأكيد هذا مسبقاً.');
@@ -519,10 +575,8 @@ async function confirmPaymentCode({ driverId, code, io = null, now = new Date() 
   // a payment recorded meanwhile from the dashboard stays as it is.
   const current = driver.commissionBilling || {};
   const wasFrozen = Boolean(current.frozenAt);
-  const fresh = freshCycleFields(driver, now);
   const billingUpdate = {
-    'commissionBilling.cycleStartedAt': fresh['commissionBilling.cycleStartedAt'],
-    'commissionBilling.cycleEndsAt': fresh['commissionBilling.cycleEndsAt'],
+    ...cycleAfterPaymentFields(driver, now),
     'commissionBilling.graceEndsAt': null,
     'commissionBilling.frozenAt': null,
     'commissionBilling.lastReminderAt': null,
@@ -678,7 +732,7 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
   let unfrozen = false;
   if (remaining <= 0) {
     // Nothing left after all: as a full payment, a new cycle starts.
-    Object.assign(billingUpdate, freshCycleFields(driver, now));
+    Object.assign(billingUpdate, cycleAfterPaymentFields(driver, now));
     unfrozen = wasFrozen;
   } else if (
     current.enabled === true
@@ -826,6 +880,8 @@ async function notify(io, driverId, notice, expireAt) {
  * frozen. Safe to run often: every step is guarded on the state it read.
  */
 async function runBillingSweep({ io = null, now = new Date() } = {}) {
+  await applyPendingPlans(now);
+  const rolled = await rollSubscriptionMonths({ io, now });
   const drivers = await User.find({
     role: 'provider',
     deleted: { $ne: true },
@@ -835,10 +891,10 @@ async function runBillingSweep({ io = null, now = new Date() } = {}) {
       { 'commissionBilling.frozenAt': { $ne: null } },
     ],
   })
-    .select('commissionPaid commissionPaidAt commissionAdjustment commissionBilling isAvailable')
+    .select('commissionPlan commissionPaid commissionPaidAt commissionAdjustment commissionBilling isAvailable')
     .lean();
 
-  const summary = { checked: drivers.length, noticed: 0, reminded: 0, frozen: 0, cleared: 0 };
+  const summary = { checked: drivers.length, noticed: rolled.noticed, reminded: 0, frozen: 0, cleared: 0 };
 
   for (const driver of drivers) {
     const billing = driver.commissionBilling || {};
@@ -847,12 +903,13 @@ async function runBillingSweep({ io = null, now = new Date() } = {}) {
       'commissionBilling.graceEndsAt': billing.graceEndsAt || null,
       'commissionBilling.frozenAt': billing.frozenAt || null,
     };
-    const unpaid = await unpaidCommission(driver);
+    const unpaid = await overdueCommission(driver);
 
-    // Turned off, or nothing due: start over (lifting any notice or freeze).
+    // Turned off, or nothing due: start over (lifting any notice or freeze;
+    // the subscription's months stay as they are).
     if (!billing.enabled || unpaid <= 0) {
       const result = await User.updateOne(guard, {
-        $set: { ...freshCycleFields(driver, now), ...unfreezeFields(driver) },
+        $set: { ...cycleAfterPaymentFields(driver, now), ...unfreezeFields(driver) },
       });
       if (result.modifiedCount && (billing.graceEndsAt || billing.frozenAt)) summary.cleared += 1;
       continue;
@@ -909,7 +966,274 @@ async function runBillingSweep({ io = null, now = new Date() } = {}) {
     }
   }
 
+  // Months that started (just now, or before this was deployed) are charged.
+  summary.charged = await chargeStartedSubscriptions(now);
   return summary;
+}
+
+/**
+ * Books one subscription month [from, to) for the driver, once. Codes not
+ * used yet are cancelled: they were for less. Returns the amount, or 0.
+ */
+async function bookSubscriptionMonth(driverId, from, to, amount, now = new Date()) {
+  if (!(amount > 0)) return 0;
+  try {
+    const booked = await executeTransaction({
+      startSession: () => mongoose.startSession(),
+      work: async (session) => {
+        const exists = await DriverSubscriptionCharge.exists({ driverId, periodFrom: from }).session(session);
+        if (exists) return false;
+        await DriverSubscriptionCharge.create([{
+          driverId,
+          amount,
+          periodFrom: from,
+          periodTo: to,
+          bookedAt: now,
+        }], { session });
+        await User.updateOne({ _id: driverId }, { $inc: { commissionAdjustment: amount } }, { session });
+        return true;
+      },
+    });
+    if (!booked) return 0;
+    await cancelActiveCodes(driverId, now);
+    return amount;
+  } catch (error) {
+    if (error?.code !== 11000) {
+      console.error('Driver subscription charge failed:', String(error?.message || error).split('\n')[0]);
+    }
+    return 0;
+  }
+}
+
+/**
+ * Charges the subscription month the driver is in, once (the owner,
+ * 2026-12-10): when it starts, due by its end, frozen or not. Returns the
+ * amount charged, or 0.
+ */
+async function chargeSubscription(driverId, now = new Date()) {
+  if (!mongoose.isValidObjectId(driverId)) return 0;
+  const driver = await User.findOne({ _id: driverId, role: 'provider', deleted: { $ne: true } })
+    .select('commissionPlan commissionBilling')
+    .lean();
+  if (!driver || !onSubscription(driver)) return 0;
+  const billing = driver.commissionBilling;
+  if (new Date(billing.cycleEndsAt) <= now) return 0; // the sweep rolls it first
+  const { subscriptionAmount } = await getPlanSettings();
+  return bookSubscriptionMonth(driver._id, billing.cycleStartedAt, billing.cycleEndsAt, subscriptionAmount, now);
+}
+
+/** Charges every running subscription month not charged yet. */
+async function chargeStartedSubscriptions(now = new Date()) {
+  const drivers = await User.find({
+    role: 'provider',
+    deleted: { $ne: true },
+    commissionPlan: 'subscription',
+    'commissionBilling.enabled': true,
+    'commissionBilling.cycleStartedAt': { $ne: null },
+    'commissionBilling.cycleEndsAt': { $gt: now },
+  })
+    .select('commissionBilling.cycleStartedAt')
+    .lean();
+  if (!drivers.length) return 0;
+  const charged = await DriverSubscriptionCharge.find({
+    $or: drivers.map((driver) => ({
+      driverId: driver._id,
+      periodFrom: driver.commissionBilling.cycleStartedAt,
+    })),
+  }).select('driverId').lean();
+  const done = new Set(charged.map((charge) => String(charge.driverId)));
+  let count = 0;
+  for (const driver of drivers) {
+    if (done.has(String(driver._id))) continue;
+    if (await chargeSubscription(driver._id, now) > 0) count += 1;
+  }
+  return count;
+}
+
+/**
+ * The subscription months that ended: the next ones start straight after
+ * (every month missed is charged), frozen or not. A month that ended with
+ * something unpaid starts the notice: pay within GRACE_DAYS, then frozen.
+ */
+async function rollSubscriptionMonths({ io = null, now = new Date() } = {}) {
+  const drivers = await User.find({
+    role: 'provider',
+    deleted: { $ne: true },
+    commissionPlan: 'subscription',
+    'commissionBilling.enabled': true,
+    'commissionBilling.cycleStartedAt': { $ne: null },
+    'commissionBilling.cycleEndsAt': { $lte: now },
+  })
+    .select('commissionPlan commissionPaid commissionPaidAt commissionAdjustment commissionBilling')
+    .lean();
+  const summary = { rolled: 0, noticed: 0 };
+  if (!drivers.length) return summary;
+  const { subscriptionAmount } = await getPlanSettings();
+  for (const driver of drivers) {
+    const billing = driver.commissionBilling;
+    const days = normalizeCycleDays(billing.cycleDays) || DEFAULT_CYCLE_DAYS;
+    // What was due by the month's end.
+    const unpaid = await unpaidCommission(driver);
+    const months = [];
+    let from = new Date(billing.cycleEndsAt);
+    while (from <= now) {
+      months.push([from, addDays(from, days)]);
+      from = addDays(from, days);
+    }
+    const [lastFrom, lastTo] = months[months.length - 1];
+    const notice = unpaid > 0 && !billing.graceEndsAt && !billing.frozenAt;
+    const graceEndsAt = addDays(now, GRACE_DAYS);
+    const set = {
+      'commissionBilling.cycleStartedAt': lastFrom,
+      'commissionBilling.cycleEndsAt': lastTo,
+      ...(notice ? { 'commissionBilling.graceEndsAt': graceEndsAt, 'commissionBilling.lastReminderAt': now } : {}),
+    };
+    const moved = await User.updateOne(
+      { _id: driver._id, 'commissionBilling.cycleEndsAt': billing.cycleEndsAt },
+      { $set: set },
+    );
+    if (!moved.modifiedCount) continue;
+    summary.rolled += 1;
+    for (const [monthFrom, monthTo] of months) {
+      await bookSubscriptionMonth(driver._id, monthFrom, monthTo, subscriptionAmount, now);
+    }
+    if (notice) {
+      summary.noticed += 1;
+      await notify(io, driver._id, dueNotice(unpaid, graceEndsAt), graceEndsAt);
+    }
+  }
+  return summary;
+}
+
+/**
+ * A move to per order asked for before 2026-12-10 waited for the cycle's
+ * end: it is made then. (Now the move is made at once.)
+ */
+async function applyPendingPlans(now = new Date()) {
+  const result = await User.updateMany(
+    {
+      role: 'provider',
+      pendingCommissionPlan: 'per_order',
+      'commissionBilling.cycleEndsAt': { $lte: now },
+    },
+    { $set: { commissionPlan: 'per_order', pendingCommissionPlan: null, commissionPlanChangedAt: now } },
+  );
+  return result.modifiedCount || 0;
+}
+
+/** The driver's plan as the app and the dashboard show it. */
+async function driverPlanState(driver, now = new Date()) {
+  const [settings, owed] = await Promise.all([getPlanSettings(), unpaidCommission(driver)]);
+  const billing = driver.commissionBilling || {};
+  return {
+    plan: planOf(driver),
+    pendingPlan: normalizePlan(driver.pendingCommissionPlan),
+    pendingFrom: driver.pendingCommissionPlan ? (billing.cycleEndsAt || null) : null,
+    cycleStartedAt: billing.cycleStartedAt || null,
+    cycleEndsAt: billing.cycleEndsAt || null,
+    owed,
+    canChange: !(owed > 0),
+    settings,
+    now,
+  };
+}
+
+const PLAN_FIELDS = 'commissionPlan pendingCommissionPlan commissionPaid commissionPaidAt commissionAdjustment commissionBilling isAvailable';
+
+/**
+ * The driver changes the plan from the account (the owner, 2026-12-09 and
+ * 2026-12-10): refused while anything is owed (COMMISSION_DUE, with the
+ * amount), so a subscription month must be paid first. The change is made
+ * at once: the subscription starts a new month and charges it now; per
+ * order keeps the cycle the driver is in.
+ */
+async function changeDriverPlan(driverId, plan, now = new Date()) {
+  const wanted = normalizePlan(plan);
+  if (!wanted) return { ok: false, status: 400, code: 'INVALID_PLAN', error: 'اختر خطة العمولة.' };
+  const driver = await User.findOne({ _id: driverId, role: 'provider' }).select(PLAN_FIELDS).lean();
+  if (!driver) return { ok: false, status: 404, code: 'NOT_FOUND', error: 'السائق غير موجود' };
+  const owed = await unpaidCommission(driver);
+  if (owed > 0) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'COMMISSION_DUE',
+      amount: owed,
+      error: 'لا يمكن تغيير عمولة المنصة قبل دفع كامل المستحقات في محفظتك.',
+    };
+  }
+
+  const current = planOf(driver);
+  const guard = { _id: driver._id, commissionPlan: driver.commissionPlan ?? { $in: [null, 'per_order'] } };
+  let set;
+  if (wanted === current) {
+    // Staying: a move waiting for the cycle's end is cancelled.
+    set = { pendingCommissionPlan: null };
+  } else if (wanted === 'subscription') {
+    set = {
+      commissionPlan: 'subscription',
+      pendingCommissionPlan: null,
+      commissionPlanChangedAt: now,
+      'commissionBilling.enabled': true,
+      'commissionBilling.cycleDays': PLAN_CYCLE_DAYS,
+      ...freshCycleFields({ commissionBilling: { enabled: true, cycleDays: PLAN_CYCLE_DAYS } }, now),
+      ...unfreezeFields(driver),
+    };
+  } else {
+    set = { commissionPlan: 'per_order', pendingCommissionPlan: null, commissionPlanChangedAt: now };
+  }
+  const result = await User.updateOne(guard, { $set: set });
+  if (!result.matchedCount) {
+    return { ok: false, status: 409, code: 'PLAN_CHANGED', error: 'تغيّرت خطتك للتو. حدّث الصفحة.' };
+  }
+  await chargeSubscription(driver._id, now);
+  const updated = await User.findById(driver._id).select(PLAN_FIELDS).lean();
+  return { ok: true, state: await driverPlanState(updated, now) };
+}
+
+/**
+ * The team sets a driver's plan from the dashboard: at once, whatever is
+ * owed; a move to the subscription starts its cycle now.
+ */
+async function setDriverPlanByAdmin(driverId, plan, now = new Date()) {
+  const wanted = normalizePlan(plan);
+  if (!wanted) return { ok: false, status: 400, error: 'اختر خطة العمولة.' };
+  const driver = await User.findOne({ _id: driverId, role: 'provider' }).select(PLAN_FIELDS).lean();
+  if (!driver) return { ok: false, status: 404, error: 'السائق غير موجود' };
+  if (planOf(driver) === wanted) {
+    await User.updateOne({ _id: driver._id }, { $set: { pendingCommissionPlan: null } });
+    return { ok: true };
+  }
+  const set = { commissionPlan: wanted, pendingCommissionPlan: null, commissionPlanChangedAt: now };
+  if (wanted === 'subscription') {
+    Object.assign(set, {
+      'commissionBilling.enabled': true,
+      'commissionBilling.cycleDays': PLAN_CYCLE_DAYS,
+      ...(driver.commissionBilling?.graceEndsAt || driver.commissionBilling?.frozenAt
+        ? {}
+        : freshCycleFields({ commissionBilling: { enabled: true, cycleDays: PLAN_CYCLE_DAYS } }, now)),
+    });
+  }
+  await User.updateOne({ _id: driver._id }, { $set: set });
+  await chargeSubscription(driver._id, now);
+  return { ok: true };
+}
+
+/**
+ * The plan picked at sign-up, applied when the dashboard approves the
+ * driver: collection on, a 30-day cycle starting now.
+ */
+function approvedPlanFields(plan, now = new Date()) {
+  return {
+    commissionPlan: normalizePlan(plan) || 'per_order',
+    commissionPlanChangedAt: now,
+    commissionBilling: {
+      enabled: true,
+      cycleDays: PLAN_CYCLE_DAYS,
+      cycleStartedAt: now,
+      cycleEndsAt: addDays(now, PLAN_CYCLE_DAYS),
+    },
+  };
 }
 
 let sweepTimer = null;
@@ -965,6 +1289,18 @@ module.exports = {
   recentCodes,
   confirmPaymentCode,
   runBillingSweep,
+  onSubscription,
+  cycleAfterPaymentFields,
+  overdueCommission,
+  rollSubscriptionMonths,
+  chargeSubscription,
+  chargeStartedSubscriptions,
+  applyPendingPlans,
+  driverPlanState,
+  changeDriverPlan,
+  setDriverPlanByAdmin,
+  approvedPlanFields,
+  PLAN_FIELDS,
   startBillingSweep,
   stopBillingSweep,
   hashCode,

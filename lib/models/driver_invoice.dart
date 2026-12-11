@@ -139,6 +139,14 @@ class DriverInvoice {
   final List<DriverInvoiceOrder> orders;
   final double gross;
   final double commission;
+
+  /// The plan when issued (per_order or subscription), the VAT inside
+  /// [commission] with its percent, and the subscriptions charged.
+  final String plan;
+  final double commissionBeforeVat;
+  final double vat;
+  final double vatPercent;
+  final double subscription;
   final double adjustment;
   final double totalDue;
   final double net;
@@ -161,6 +169,11 @@ class DriverInvoice {
     this.orders = const [],
     this.gross = 0,
     this.commission = 0,
+    this.plan = 'per_order',
+    this.commissionBeforeVat = 0,
+    this.vat = 0,
+    this.vatPercent = 0,
+    this.subscription = 0,
     this.adjustment = 0,
     this.totalDue = 0,
     this.net = 0,
@@ -200,6 +213,13 @@ class DriverInvoice {
           .toList(),
       gross: _money(json['gross']),
       commission: _money(json['commission']),
+      plan: json['plan'] == 'subscription' ? 'subscription' : 'per_order',
+      commissionBeforeVat: json['commissionBeforeVat'] == null
+          ? _money(json['commission'])
+          : _money(json['commissionBeforeVat']),
+      vat: _money(json['vat']),
+      vatPercent: _money(json['vatPercent']),
+      subscription: _money(json['subscription']),
       adjustment: _money(json['adjustment']),
       totalDue: _money(json['totalDue']),
       net: _money(json['net']),

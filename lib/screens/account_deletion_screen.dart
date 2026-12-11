@@ -11,10 +11,10 @@ import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 
-/// "Delete account": the customer or driver asks the admins to delete the
-/// account. A driver's request is checked for platform commission still
-/// owed, a customer's waits for unfinished orders; until an admin approves
-/// it, the request can be withdrawn here.
+/// "Delete account": the customer or driver says why and asks the admins to
+/// delete the account. A driver's request is checked for platform commission
+/// still owed, a customer's waits for unfinished orders; until an admin
+/// approves it, the request can be withdrawn here.
 class AccountDeletionScreen extends StatefulWidget {
   const AccountDeletionScreen({
     super.key,
@@ -42,12 +42,33 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
   bool _busy = false;
   AccountDeletionRequest? _request;
 
+  /// The reason picked, and the user's own words about it.
+  String? _reason;
+  final TextEditingController _reasonText = TextEditingController();
+  String? _reasonError;
+
   bool get _isDriver => widget.role == 'provider';
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _reasonText.dispose();
+    super.dispose();
+  }
+
+  /// The message to show under the reasons, or null when they are complete.
+  String? _reasonProblem() {
+    if (_reason == null) return 'delete_reason_pick_first';
+    if (_reason == AccountDeletionReasons.other &&
+        _reasonText.text.trim().isEmpty) {
+      return 'delete_reason_write_first';
+    }
+    return null;
   }
 
   Future<void> _load() async {
@@ -72,6 +93,11 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
   }
 
   Future<void> _send() async {
+    final problem = _reasonProblem();
+    if (problem != null) {
+      setState(() => _reasonError = AppLocalization.get(context, problem));
+      return;
+    }
     final confirmed = await showAppConfirmDialog(
       context,
       title: AppLocalization.get(context, 'delete_account_confirm_title'),
@@ -81,7 +107,11 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
     );
     if (!confirmed || !mounted) return;
     await _run(() async {
-      final request = await _service.send(widget.token);
+      final request = await _service.send(
+        widget.token,
+        reason: _reason!,
+        reasonText: _reasonText.text,
+      );
       if (!mounted) return;
       setState(() => _request = request);
       AppFeedback.success(
@@ -187,6 +217,8 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.xl),
+        _buildReasons(context),
+        const SizedBox(height: AppSpacing.xl),
         SizedBox(
           height: AppSizes.buttonHeight,
           child: ElevatedButton.icon(
@@ -204,6 +236,94 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
                 : Text(AppLocalization.get(context, 'delete_account_send')),
           ),
         ),
+      ],
+    );
+  }
+
+  /// "Why?": one reason from the list, and a few words (needed for "سبب آخر").
+  Widget _buildReasons(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final other = _reason == AccountDeletionReasons.other;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            AppLocalization.get(context, 'delete_reason_title'),
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          AppLocalization.get(context, 'delete_reason_hint'),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            for (final reason in AccountDeletionReasons.forRole(widget.role))
+              ChoiceChip(
+                key: Key('deleteReason:$reason'),
+                label: Text(
+                  AppLocalization.get(
+                    context,
+                    AccountDeletionReasons.labelKey(reason, widget.role),
+                  ),
+                ),
+                selected: _reason == reason,
+                onSelected: _busy
+                    ? null
+                    : (_) => setState(() {
+                        _reason = reason;
+                        _reasonError = null;
+                      }),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          key: const Key('deleteReasonText'),
+          controller: _reasonText,
+          enabled: !_busy,
+          minLines: 2,
+          maxLines: 4,
+          maxLength: AccountDeletionReasons.maxTextLength,
+          textInputAction: TextInputAction.newline,
+          onChanged: (_) {
+            if (_reasonError != null) setState(() => _reasonError = null);
+          },
+          decoration: InputDecoration(
+            labelText: AppLocalization.get(
+              context,
+              other
+                  ? 'delete_reason_text_label_required'
+                  : 'delete_reason_text_label',
+            ),
+            alignLabelWithHint: true,
+          ),
+        ),
+        if (_reasonError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                _reasonError!,
+                key: const Key('deleteReasonError'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.error,
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

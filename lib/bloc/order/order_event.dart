@@ -21,6 +21,9 @@ class CreateOrderEvent extends OrderEvent {
   /// The same for a retry of the same order (see OrderRequestId).
   final String? requestId;
 
+  /// The exact delivery place on the map ({lat, lng}), when chosen.
+  final Map<String, double>? dropoff;
+
   const CreateOrderEvent({
     required this.token,
     required this.type,
@@ -31,6 +34,7 @@ class CreateOrderEvent extends OrderEvent {
     this.location,
     this.pickupGovernorate,
     this.requestId,
+    this.dropoff,
   });
 
   @override
@@ -44,5 +48,6 @@ class CreateOrderEvent extends OrderEvent {
     location,
     pickupGovernorate,
     requestId,
+    dropoff,
   ];
 }

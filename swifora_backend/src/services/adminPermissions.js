@@ -143,6 +143,33 @@ const PERMISSION_GROUPS = Object.freeze([
     ],
   },
   {
+    key: 'stores',
+    label: 'المتاجر',
+    permissions: [
+      ['stores.view', 'عرض المتاجر وطلبات تسجيلها وأقسامها وطلبات الزبائن منها'],
+      ['stores.approve', 'قبول طلب تسجيل متجر'],
+      ['stores.reject', 'رفض طلب تسجيل متجر'],
+      ['stores.sections', 'إضافة أقسام المتاجر وتعديلها وحذفها'],
+      ['stores.toggle', 'تشغيل أو إيقاف المتاجر في التطبيق'],
+      ['stores.edit', 'تعديل بيانات متجر'],
+      ['stores.status', 'تجميد المتاجر وتفعيلها وإغلاق متجر مفتوح'],
+      ['stores.password', 'تغيير كلمة مرور متجر'],
+      ['stores.verify', 'منح أو إزالة شارة الحساب الموثّق للمتجر'],
+      ['stores.delete', 'حذف متجر'],
+      ['stores.cancelOrder', 'إلغاء طلب زبون ما زال لدى المتجر'],
+    ],
+  },
+  {
+    key: 'storeBilling',
+    label: 'حسابات المتاجر مع المنصة',
+    permissions: [
+      ['storeBilling.view', 'عرض ما على المتاجر وفواتيرها'],
+      ['storeBilling.plan', 'اختيار اشتراك المتجر أو عمولته وتشغيل التحصيل'],
+      ['storeBilling.pay', 'تسجيل دفعة من متجر أو تعديل ما عليه'],
+      ['storeBilling.code', 'توليد رمز تأكيد الدفع لمتجر'],
+    ],
+  },
+  {
     key: 'areas',
     label: 'المناطق',
     permissions: [
@@ -153,8 +180,7 @@ const PERMISSION_GROUPS = Object.freeze([
     key: 'settings',
     label: 'إعدادات المنصة',
     permissions: [
-      ['settings.view', 'عرض إعدادات المنصة (العمولة، مربع العمولة عند السائق، النصوص القانونية)'],
-      ['settings.driverDisplay', 'إظهار أو إخفاء مربع العمولة المستحقة في تطبيق السائق'],
+      ['settings.view', 'عرض إعدادات المنصة (العمولة والنصوص القانونية)'],
       ['settings.legal', 'تعديل سياسة الخصوصية وشروط الاستخدام'],
     ],
   },
@@ -210,11 +236,11 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/api/top-driver', 'dashboard.money', 'عرض أفضل سائق'),
 
   // Platform settings.
-  R('GET', '/admin/api/driver-display-settings', 'settings.view', 'عرض إعداد مربع العمولة'),
-  R('PUT', '/admin/api/driver-display-settings', 'settings.driverDisplay', 'تغيير إظهار مربع العمولة عند السائق'),
   // settings.view or commissions.settings: checked in the route.
   R('GET', '/admin/api/commission-settings', 'self', 'عرض إعداد العمولة'),
   R('PUT', '/admin/api/commission-settings', 'commissions.settings', 'تغيير عمولة المنصة'),
+  R('GET', '/admin/api/commission-plan-settings', 'self', 'عرض خطط العمولة'),
+  R('PUT', '/admin/api/commission-plan-settings', 'commissions.settings', 'تغيير خطط العمولة والضريبة'),
   R('GET', '/admin/api/legal/:key', 'settings.view', 'عرض نص قانوني'),
   R('PUT', '/admin/api/legal/:key', 'settings.legal', 'تعديل نص قانوني'),
 
@@ -225,6 +251,21 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/account-reports/:kind/:id/export.csv', 'statements.export', 'تنزيل كشف حساب Excel', { log: true, target: ['account', 'id'] }),
 
   // Ads.
+  // Team notes on a file: whoever may open the file reads and adds them; a
+  // note is removed by its writer or the owner (services/accountNotes.js).
+  R('GET', '/admin/drivers/:id/notes', 'drivers.view', 'عرض ملاحظات الفريق على سائق'),
+  R('GET', '/admin/drivers/:id/notes/archive', 'drivers.view', 'عرض أرشيف الملاحظات على سائق'),
+  R('POST', '/admin/drivers/:id/notes', 'drivers.view', 'كتابة ملاحظة على سائق', { target: ['driver', 'id'] }),
+  R('DELETE', '/admin/drivers/:id/notes/:noteId', 'drivers.view', 'حذف ملاحظة عن سائق', { target: ['driver', 'id'] }),
+  R('GET', '/admin/users/:id/notes', 'users.view', 'عرض ملاحظات الفريق على زبون'),
+  R('GET', '/admin/users/:id/notes/archive', 'users.view', 'عرض أرشيف الملاحظات على زبون'),
+  R('POST', '/admin/users/:id/notes', 'users.view', 'كتابة ملاحظة على زبون', { target: ['user', 'id'] }),
+  R('DELETE', '/admin/users/:id/notes/:noteId', 'users.view', 'حذف ملاحظة عن زبون', { target: ['user', 'id'] }),
+  R('GET', '/admin/stores/:id/notes', 'stores.view', 'عرض ملاحظات الفريق على متجر'),
+  R('GET', '/admin/stores/:id/notes/archive', 'stores.view', 'عرض أرشيف الملاحظات على متجر'),
+  R('POST', '/admin/stores/:id/notes', 'stores.view', 'كتابة ملاحظة على متجر', { target: ['store', 'id'] }),
+  R('DELETE', '/admin/stores/:id/notes/:noteId', 'stores.view', 'حذف ملاحظة عن متجر', { target: ['store', 'id'] }),
+
   R('GET', '/admin/ads/stats', 'ads.view', 'عرض إحصائيات الإعلانات'),
   R('GET', '/admin/ads/stats/:id', 'ads.view', 'عرض إحصائيات إعلان'),
   R('GET', '/admin/ads', 'ads.view', 'عرض الإعلانات'),
@@ -233,6 +274,36 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/ads/:id/countdown', 'ads.edit', 'تعديل مؤقّت إعلان', { target: ['ad', 'id'] }),
   R('PUT', '/admin/ads/:id/status', 'ads.toggle', 'تشغيل أو إيقاف إعلان', { target: ['ad', 'id'] }),
   R('DELETE', '/admin/ads/:id', 'ads.delete', 'حذف إعلان', { target: ['ad', 'id'] }),
+
+  // Stores.
+  R('GET', '/admin/stores/feature', 'stores.view', 'عرض حالة المتاجر'),
+  R('PUT', '/admin/stores/feature', 'stores.toggle', 'تشغيل أو إيقاف المتاجر في التطبيق'),
+  R('GET', '/admin/stores/sections', 'stores.view', 'عرض أقسام المتاجر'),
+  R('POST', '/admin/stores/sections', 'stores.sections', 'إضافة قسم متاجر'),
+  R('PUT', '/admin/stores/sections/:id', 'stores.sections', 'تعديل قسم متاجر', { target: ['storeSection', 'id'] }),
+  R('DELETE', '/admin/stores/sections/:id', 'stores.sections', 'حذف قسم متاجر', { target: ['storeSection', 'id'] }),
+  R('GET', '/admin/stores/requests', 'stores.view', 'عرض طلبات تسجيل المتاجر'),
+  R('POST', '/admin/stores/requests/:id/approve', 'stores.approve', 'قبول طلب تسجيل متجر', { target: ['pendingStore', 'id'] }),
+  R('DELETE', '/admin/stores/requests/:id/reject', 'stores.reject', 'رفض طلب تسجيل متجر', { target: ['pendingStore', 'id'] }),
+  R('GET', '/admin/stores', 'stores.view', 'عرض المتاجر'),
+  R('GET', '/admin/stores/orders', 'stores.view', 'عرض طلبات المتاجر'),
+  R('GET', '/admin/stores/billing', 'storeBilling.view', 'عرض حسابات المتاجر مع المنصة'),
+  R('GET', '/admin/stores/:id/billing', 'storeBilling.view', 'فتح حساب متجر مع المنصة', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/billing', 'storeBilling.plan', 'تغيير اشتراك متجر أو عمولته أو تحصيله', { target: ['store', 'id'] }),
+  R('POST', '/admin/stores/:id/billing/payments', 'storeBilling.pay', 'تسجيل دفعة من متجر', { target: ['store', 'id'] }),
+  R('POST', '/admin/stores/:id/billing/adjustments', 'storeBilling.pay', 'تعديل ما على متجر', { target: ['store', 'id'] }),
+  R('POST', '/admin/stores/:id/billing/code', 'storeBilling.code', 'توليد رمز تأكيد دفع لمتجر', { target: ['store', 'id'] }),
+  R('GET', '/admin/stores/:id/billing/invoices/:invoiceId', 'storeBilling.view', 'فتح فاتورة متجر', { target: ['store', 'id'] }),
+  R('POST', '/admin/stores/orders/:id/cancel', 'stores.cancelOrder', 'إلغاء طلب زبون من متجر', { target: ['storeOrder', 'id'] }),
+  R('GET', '/admin/stores/orders/:id/chat', 'stores.view', 'قراءة محادثة طلب متجر', { log: true, view: true }),
+  R('GET', '/admin/stores/orders/:id/chat/images/:imageId', 'stores.view', 'فتح صورة من محادثة طلب متجر'),
+  R('GET', '/admin/stores/:id', 'stores.view', 'فتح ملف متجر', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/profile', 'stores.edit', 'تعديل بيانات متجر', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/status', 'stores.status', 'تجميد أو تفعيل متجر', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/close', 'stores.status', 'إغلاق متجر مفتوح', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/account-verified', 'stores.verify', 'تغيير شارة توثيق متجر', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/password', 'stores.password', 'تغيير كلمة مرور متجر', { target: ['store', 'id'] }),
+  R('DELETE', '/admin/stores/:id', 'stores.delete', 'حذف متجر', { target: ['store', 'id'] }),
 
   // Broadcast messages.
   R('POST', '/admin/broadcast/:target', (params) => (params.target === 'drivers' ? 'broadcast.drivers' : 'broadcast.users'), 'إرسال رسالة جماعية'),
@@ -394,7 +465,8 @@ const MONEY_PERMISSIONS = Object.freeze(ALL_PERMISSIONS.filter((key) => key === 
   || key.startsWith('commissions.')
   || key.startsWith('statements.')
   || key === 'invoices.view'
-  || key === 'paymentCodes.generate'));
+  || key === 'paymentCodes.generate'
+  || key.startsWith('storeBilling.')));
 
 /** Whether this admin (req.adminUser) holds [permission]. */
 function adminCan(adminUser, permission) {

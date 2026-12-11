@@ -158,7 +158,7 @@ test('the page hides what the account may not use, and every permission it names
     'closeChat', 'closeDocuments', 'closeDriverReport', 'closeListModal', 'closeOrderDetails', 'closeReport',
     'closeReportDetail', 'closeResetPassword', 'closeUserOrders', 'closeUserEdit', 'closeFeedbackDetail',
     'showAdTab', 'handleResetPassword', 'manageTwoFactor', 'openResetPassword',
-    'closeDeletedAccount', 'showDeletedAccountsTab',
+    'closeDeletedAccount', 'showDeletedAccountsTab', 'closeStoreEdit',
   ]);
   const actionMap = main.match(/const ACTION_PERMISSIONS = Object\.freeze\(\{([\s\S]*?)\n\}\);/)[1];
   for (const handler of handlers) {

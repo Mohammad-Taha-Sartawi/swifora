@@ -5,7 +5,9 @@
 //    acceptance back): the driver is freed, the order's price and commission
 //    are dropped, and the driver will not see this order again.
 //  * After the start nothing changes on the order: the team gets a report
-//    about the delivery and decides (cancel, or complete it).
+//    about the delivery and decides (cancel, or complete it), and the
+//    customer is told there is a problem the team is following (audit
+//    2026-12-10: they were left waiting with no word).
 //
 // Kept honest without anyone watching the dashboard (owner decision):
 //  1. The customer is asked whether the order arrived after all. "It did"
@@ -28,6 +30,7 @@ const { alertAdmins } = require('./adminAlerts');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 const { announceOrderToDrivers } = require('./orderAnnouncement');
+const { storeDeliveryEvent } = require('./storeHandover');
 
 const RETURN_LIMIT = 3;
 const RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -132,7 +135,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
             sentToDriversAt: now,
           },
         },
-        { new: true, session },
+        { returnDocument: 'after', session },
       ).lean();
       if (!reopened) {
         throw new DeliveryReturnError('ORDER_NOT_AVAILABLE', 409, 'لم يعد هذا الطلب مسنداً إليك أو انتهى. حدّث الصفحة.');
@@ -190,6 +193,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
       io.to(`user:${customerId}`).emit('order_status_changed', { orderId: order._id.toString(), status: 'pending' });
       io.to(`user:${providerId}`).emit('earnings_changed', {});
     }
+    if (order.storeOrderId) await storeDeliveryEvent(io, order, 'driver_released');
     await createUserNotification({
       io,
       userId: customerId,
@@ -201,6 +205,24 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
     }).catch(() => {});
     announceOrderToDrivers(io, order.reopened).catch(() => {});
   } else {
+    // From a store: the driver brings the goods back, the store confirms.
+    if (order.storeOrderId) await storeDeliveryEvent(io, order, 'returning');
+    // The customer is told, and their order shows the note.
+    const customerId = order.customerId.toString();
+    if (io) {
+      io.to(`user:${customerId}`).emit('order_status_changed', { orderId: order._id.toString(), status: order.status });
+    }
+    await createUserNotification({
+      io,
+      userId: customerId,
+      orderId: order._id,
+      type: 'delivery_issue',
+      title: 'مشكلة في توصيل طلبك',
+      body: reason === 'customer_unreachable'
+        ? `حاول السائق الوصول إليك لتوصيل طلبك${what} ولم يتمكن. ردّ على هاتفك أو راسله من محادثة الطلب، وفريق سويفورا يتابع الموضوع.`
+        : `أبلغ السائق أنه لا يستطيع إكمال توصيل طلبك${what} (${reasonText}). فريق سويفورا يتابع الموضوع ويتواصل معك.`,
+      expireAt: notificationExpiry(),
+    }).catch(() => {});
     // A report about the delivery, from the driver: the team can reply to
     // the driver and cancel or complete the order.
     const customer = await User.findById(order.customerId).select('publicId').lean();
@@ -242,6 +264,28 @@ function openQuestionFilter(orderId, customerId, now) {
   };
 }
 
+/**
+ * Problems the driver reported after starting the delivery, for the
+ * customer's orders still with that driver in delivery, keyed by order id.
+ */
+async function deliveryIssuesFor(customerId, orders) {
+  const inDelivery = orders.filter((order) => order.status === 'fulfilling' && order.providerId);
+  if (!inDelivery.length) return new Map();
+  const issues = await DeliveryReturn.find({
+    customerId,
+    orderId: { $in: inDelivery.map((order) => order._id) },
+    stage: 'after_start',
+  }).sort({ createdAt: -1 }).select('orderId providerId reason createdAt').lean();
+  const byOrder = new Map();
+  for (const order of inDelivery) {
+    const key = order._id.toString();
+    const issue = issues.find((item) => item.orderId.toString() === key
+      && item.providerId.toString() === order.providerId.toString());
+    if (issue) byOrder.set(key, { reason: issue.reason, reasonText: RETURN_REASONS[issue.reason], at: issue.createdAt });
+  }
+  return byOrder;
+}
+
 /** Open questions for the customer's orders, keyed by order id. */
 async function openQuestionsFor(customerId, orderIds, { now = new Date() } = {}) {
   if (!orderIds.length) return new Map();
@@ -276,7 +320,7 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
   const record = await DeliveryReturn.findOneAndUpdate(
     openQuestionFilter(orderId, customerId, now),
     { $set: { customerAnswer: answer, answeredAt: now } },
-    { new: true, sort: { createdAt: -1 } },
+    { returnDocument: 'after', sort: { createdAt: -1 } },
   ).lean();
   if (!record) {
     throw new DeliveryReturnError('QUESTION_NOT_OPEN', 409, 'لا يوجد سؤال مفتوح عن هذا الطلب.');
@@ -306,7 +350,7 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
           offerSuspendedUntil: null,
         },
       },
-      { new: true, session },
+      { returnDocument: 'after', session },
     ).lean();
     if (!order) return null;
     await Offer.updateMany(
@@ -334,6 +378,7 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
       io.to(`user:${customerId}`).emit('order_status_changed', { orderId: String(orderId), status: 'completed' });
       io.to(`user:${driverId}`).emit('earnings_changed', {});
     }
+    await storeDeliveryEvent(io, orderId, 'delivered');
     await createUserNotification({
       io,
       userId: driverId,
@@ -370,6 +415,7 @@ module.exports = {
   DeliveryReturnError,
   returnsInWindow,
   cannotDeliver,
+  deliveryIssuesFor,
   openQuestionsFor,
   answerReturn,
   returnsOfOrder,

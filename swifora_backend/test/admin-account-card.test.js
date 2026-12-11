@@ -106,10 +106,11 @@ test('the driver card: header, quick buttons, figures, sections in order, deleti
     ['openChat', 'openInlineDriverEdit', 'viewDriverOrdersViaDB', 'viewDocuments', 'openAccountStatement', 'openAccountActivity']);
 
   // The figures, then the sections.
+  // The team's notes come first, so the next colleague reads them before acting.
   const kpis = between(html, 'class="acct-kpis"', 'class="acct-hint"');
   for (const figure of ['طلبات مقبولة', 'طلبات غير مقبولة', 'بلاغات ضده', 'عمولة مستحقة']) assert.ok(kpis.includes(figure), figure);
   assert.match(kpis, /<strong>132<\/strong>/);
-  assert.deepEqual(sections(html), ['personal', 'money', 'reports', 'manage']);
+  assert.deepEqual(sections(html), ['notes', 'personal', 'money', 'reports', 'manage']);
 
   // Each section carries its own buttons.
   assert.deepEqual(actions(between(html, 'data-section="money"', 'data-section="reports"')),
@@ -143,7 +144,7 @@ test('without "رؤية أرباح المنصة" the driver card has no money at
   for (const field of ['commission', 'netProfit', 'last30Profit']) delete answer[field];
   answer.driver.financial = { paymentStatus: '', payments: [], transactions: [] };
   const html = draw('driver', answer);
-  assert.deepEqual(sections(html), ['personal', 'reports', 'manage']);
+  assert.deepEqual(sections(html), ['notes', 'personal', 'reports', 'manage']);
   assert.doesNotMatch(html, /عمولة|أرباح|حالة الدفع|المستحقات|undefined/);
   for (const action of ['markPaid', 'resetDriverCommission', 'openDriverInvoices', 'openPaymentCodeWindow']) {
     assert.equal(actions(html).includes(action), false, action);
@@ -210,7 +211,7 @@ test('the customer card follows the same layout, without money', () => {
     ['openChat', 'openEditUser', 'viewUserOrdersViaDB', 'openAccountStatement', 'openAccountActivity']);
   assert.match(html, /<strong>3<\/strong>/);
   assert.match(html, /4\.6 <small>من 5 \(12 تقييم\)<\/small>/);
-  assert.deepEqual(sections(html), ['personal', 'reports', 'manage']);
+  assert.deepEqual(sections(html), ['notes', 'personal', 'reports', 'manage']);
   assert.deepEqual(actions(between(html, 'data-section="manage"', 'class="acct-danger"')),
     ['toggleAccountVerified', 'changeUserPassword', 'freezeUser']);
   assert.deepEqual(actions(html.slice(html.indexOf('class="acct-danger"'))), ['deleteUser']);

@@ -146,6 +146,14 @@ async function waitForDispatch(orderId) {
 
 const ids = (res) => res.body.map((o) => String(o._id));
 
+// The order is saved as dispatched a moment before the drivers are told.
+async function waitForNewOrderEvent() {
+  for (let i = 0; i < 50; i += 1) {
+    if (emitted.some((e) => e.event === 'new_order')) return;
+    await new Promise((r) => { setTimeout(r, 20); });
+  }
+}
+
 test('the opt-in needs consent, and only drivers have it', async () => {
   const driver = await account('provider');
   const customer = await account('customer');
@@ -234,6 +242,7 @@ test('an order from another governorate goes only to the customer\'s drivers the
 
   const order = await waitForDispatch(created.body._id);
   assert.deepEqual(order.targetProviderIds.map(String), [String(target.id)]);
+  await waitForNewOrderEvent();
 
   // The opted-in drivers of Ramallah were asked for a fresh location first.
   const refreshed = emitted.filter((e) => e.event === 'location_refresh_requested').map((e) => e.room);

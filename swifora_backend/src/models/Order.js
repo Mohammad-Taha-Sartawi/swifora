@@ -9,7 +9,21 @@ const orderSchema = new mongoose.Schema({
   area: { type: String, default: '' },
   governorate: { type: String, default: '' },
   governorateLevel: { type: Boolean, default: false },
+  // Sent to every driver of its governorate, whatever their own scope: a
+  // store order nobody offered on in time (services/storeHandover.js).
+  sentWider: { type: Boolean, default: false },
   location: { type: String, default: '', maxlength: 500 },
+  // The exact delivery place the customer set on the map ({ lat, lng }),
+  // or null. Private: never read unless asked for (`+dropoff`); only the
+  // customer and the driver whose offer was accepted see it.
+  dropoff: {
+    type: new mongoose.Schema(
+      { lat: { type: Number, required: true }, lng: { type: Number, required: true } },
+      { _id: false },
+    ),
+    default: null,
+    select: false,
+  },
   // An order from another governorate than the customer's own: it goes only
   // to drivers registered in the customer's governorate who are in the
   // order's governorate right now ([targetProviderIds]).
@@ -25,6 +39,19 @@ const orderSchema = new mongoose.Schema({
   price: { type: Number, default: 0 },
   providerEarning: { type: Number, default: 0 },
   platformCommission: { type: Number, default: 0 },
+  // The driver's plan when the commission was booked ('' before plans),
+  // and the VAT inside platformCommission with its percent (per order).
+  commissionPlan: { type: String, default: '' },
+  commissionVat: { type: Number, default: 0 },
+  commissionVatPercent: { type: Number, default: 0 },
+  // A new price the driver asks for after the customer accepted the offer
+  // (until "بدء التوصيل"), waiting for the customer's yes for 30 minutes
+  // (services/orderPriceChange.js); then the price it replaced and why.
+  pendingPrice: { type: Number, default: null },
+  pendingPriceNote: { type: String, default: '', maxlength: 200 },
+  pendingPriceAt: { type: Date, default: null },
+  previousPrice: { type: Number, default: null },
+  priceNote: { type: String, default: '', maxlength: 200 },
   commissionWaivedAt: { type: Date, default: null },
   estimatedTime: { type: Number, default: 0 },
   acceptedAt: { type: Date, default: null },
@@ -38,8 +65,24 @@ const orderSchema = new mongoose.Schema({
   deliveryConfirmedAt: { type: Date, default: null },
   deliveryRejectedAt: { type: Date, default: null },
   deliveryRejectionReason: { type: String, default: '' },
+  // The customer's delivery code (services/deliveryCode.js): given when the
+  // delivery starts (product and goods orders), shown to the customer only
+  // and typed by the driver to finish. Never selected by default, so the
+  // driver's answers do not carry it.
+  deliveryCode: { type: String, default: null, select: false },
+  deliveryCodeRequired: { type: Boolean, default: false },
+  deliveryCodeAttempts: { type: Number, default: 0 },
+  deliveryCodeLockedUntil: { type: Date, default: null },
+  // When the driver typed the customer's right code (completed with it).
+  deliveryCodeConfirmedAt: { type: Date, default: null },
+  // The driver said the customer had no code: completed by the customer's
+  // confirmation (or after 15 minutes) instead. Shown to the team.
+  deliveredWithoutCode: { type: Boolean, default: false },
   offerWindowExpiredAt: { type: Date, default: null },
   offerSuspendedUntil: { type: Date, default: null },
+  // The offerSuspendedUntil the customer was told about, so each
+  // suspension is told once (services/unansweredOrders.js).
+  noDriversNoticeFor: { type: Date, default: null, select: false },
   // When the order was last sent out to the drivers: resent by the customer
   // or the team, or reopened after an acceptance was taken back. Null means
   // never since creation (createdAt). An order with no offer within 30
@@ -62,9 +105,19 @@ const orderSchema = new mongoose.Schema({
   // member and why are for the team only: not selected by default, so the
   // apps never receive them.
   cancelledAt: { type: Date, default: null },
-  cancelledBy: { type: String, enum: ['customer', 'admin', null], default: null },
+  // 'store': the store confirmed it got back goods a driver could not deliver.
+  cancelledBy: { type: String, enum: ['customer', 'admin', 'store', null], default: null },
   cancelledByAdminId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null, select: false },
   cancelReason: { type: String, default: '', maxlength: 300, select: false },
+  // An order from a store (the stores feature): made when the store pressed
+  // "جاهز للتسليم" (StoreOrder). The driver pays the store [goodsPrice] on
+  // pick-up and takes it from the customer with the delivery price.
+  storeOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreOrder', default: null },
+  storeName: { type: String, default: '' },
+  goodsPrice: { type: Number, default: null },
+  // What the customer asked the store for, on its own (the driver's card
+  // shows it apart from the store and the price; the description keeps all).
+  storeItems: { type: String, default: '', maxlength: 2000 },
   // Sent by the app with each new order and kept until it is created: the
   // same order sent again (a retry after a lost answer) is not a second one.
   clientRequestId: { type: String, default: null, select: false },

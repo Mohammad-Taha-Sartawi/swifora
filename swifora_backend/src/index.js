@@ -28,8 +28,11 @@ const {
   finalizeExpiredOrders,
   reopenOrdersWithoutLiveOffers,
 } = require('./services/orderLifecycle');
-const { endUnansweredOrdersAndNotify } = require('./services/unansweredOrders');
+const { endUnansweredOrdersAndNotify, notifyOrdersWithoutDrivers } = require('./services/unansweredOrders');
 const { createOrderSweep } = require('./services/orderSweep');
+const { expireStoreOrders } = require('./services/storeOrders');
+const { alertStoreOrdersWithoutDriver } = require('./services/storeHandover');
+const { runStoreBillingSweep } = require('./services/storeBilling');
 const { createAdminSessionMiddleware } = require('./middleware/adminSession');
 const requireAdminSession = require('./middleware/requireAdminSession');
 const emptyBody = require('./middleware/emptyBody');
@@ -63,6 +66,9 @@ const chatRoutes = require('./routes/chat');
 const userRoutes = require('./routes/users');
 const adRoutes = require('./routes/ads');
 const locationRoutes = require('./routes/locations');
+const storeRoutes = require('./routes/stores');
+const storeOrderRoutes = require('./routes/storeOrders');
+const storeOrderChatRoutes = require('./routes/storeOrderChat');
 const { seedLocationCatalog } = require('./services/locationCatalog');
 const {
   dispatchLateCrossGovernorateOrders,
@@ -87,6 +93,7 @@ const adminPushRoutes = require('./routes/adminPush');
 const adminApiRoutes = require('./routes/adminApi');
 const legalRoutes = require('./routes/legal');
 const adminAdRoutes = require('./routes/adminAds');
+const adminStoreRoutes = require('./routes/adminStores');
 const adminPaymentConfirmationRoutes = require('./routes/adminPaymentConfirmation');
 const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
@@ -249,6 +256,7 @@ const CommissionPayment = require('./models/CommissionPayment');
 const Rating = require('./models/Rating');
 const CustomerRating = require('./models/CustomerRating');
 const CommissionSetting = require('./models/CommissionSetting');
+const DriverSubscriptionCharge = require('./models/DriverSubscriptionCharge');
 const PushToken = require('./models/PushToken');
 const AdminAuditLog = require('./models/AdminAuditLog');
 const Admin = require('./models/Admin');
@@ -300,6 +308,7 @@ async function ensureMongoIndexes() {
     Rating.createIndexes(),
     CustomerRating.createIndexes(),
     CommissionSetting.createIndexes(),
+    DriverSubscriptionCharge.createIndexes(),
     PushToken.createIndexes(),
     AdminAuditLog.createIndexes(),
     StaffActivity.createIndexes(),
@@ -342,7 +351,14 @@ function startOfferCleanup() {
     ['expire stale offers', () => expireStaleOffers()],
     ['reopen orders without a live offer', () => reopenOrdersWithoutLiveOffers()],
     ['end unanswered orders', () => endUnansweredOrdersAndNotify({ io })],
-    ['finalize expired orders', () => finalizeExpiredOrders()],
+    // Suspended because no driver can take it: the customer is told.
+    ['tell orders without drivers', () => notifyOrdersWithoutDrivers({ io })],
+    ['finalize expired orders', () => finalizeExpiredOrders({ io })],
+    // A store order nobody answered in time (10 min store, 30 min customer).
+    ['expire unanswered store orders', () => expireStoreOrders({ io })],
+    ['store orders with no driver', () => alertStoreOrdersWithoutDriver({ io })],
+    // Store billing: cycles, notices, freezing (services/storeBilling.js).
+    ['store billing', () => runStoreBillingSweep({ io })],
   ]);
 
   offerCleanupTimer = setInterval(async () => {
@@ -689,6 +705,11 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/ads', adRoutes);
 app.use('/api/locations', locationRoutes);
+// The stores (تسوّق): sign-up, sections, the store's own details.
+app.use('/api/stores', storeRoutes);
+// Orders from stores: the customer's and the store's sides.
+app.use('/api/store-orders', storeOrderRoutes);
+app.use('/api/store-order-chat', storeOrderChatRoutes);
 // Privacy policy and terms of use (public, read-only).
 app.use('/api/legal', legalRoutes);
 app.get('/privacy', legalRoutes.legalPage('privacy'));
@@ -707,6 +728,7 @@ app.use('/admin/broadcast', requireAdminSession, adminCsrfProtection, requireAdm
 app.use('/admin/chat', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminChatRoutes);
 app.use('/admin/orders', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminOrderRoutes);
 app.use('/admin/ads', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminAdRoutes);
+app.use('/admin/stores', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStoreRoutes);
 app.use('/admin/deletion-requests', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDeletionRequestRoutes);
 app.use('/admin/deleted-accounts', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDeletedAccountRoutes);
 app.use('/admin/feedback', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminFeedbackRoutes);

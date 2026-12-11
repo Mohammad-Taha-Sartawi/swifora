@@ -3,6 +3,8 @@ const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const mongoose = require('mongoose');
 const router = express.Router();
+// Team notes on this kind of file (services/accountNotes.js).
+router.use(require('../services/accountNotes').accountNotesRoutes('user'));
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
 rejectInvalidObjectIdParams(router, ['id']);
 const bcrypt = require('bcryptjs');
@@ -262,7 +264,7 @@ router.put('/:id/profile', async (req, res) => {
           publicId,
         },
       },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean();
 
     res.json({

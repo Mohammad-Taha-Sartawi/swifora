@@ -70,6 +70,8 @@ const userSchema = new mongoose.Schema({
   password: { type: String, required: true, select: false },
   // Google account id (the token's "sub") for "Sign in with Google".
   googleId: { type: String },
+  // Apple account id (the token's "sub") for "Sign in with Apple".
+  appleId: { type: String },
   sessionVersion: { type: Number, default: 0, min: 0 },
   mustChangePassword: { type: Boolean, default: false },
   adminTotpSecret: { type: String, default: '', select: false },
@@ -85,7 +87,7 @@ const userSchema = new mongoose.Schema({
     default: [],
     select: false,
   },
-  role: { type: String, enum: ['customer', 'provider', 'admin'], required: true },
+  role: { type: String, enum: ['customer', 'provider', 'store', 'admin'], required: true },
   area: { type: String, default: '' },
   governorate: { type: String, default: '' },
   governorateLevel: { type: Boolean, default: false },
@@ -106,6 +108,13 @@ const userSchema = new mongoose.Schema({
   commissionPaidAt: { type: Date, default: null },
   commissionResetAt: { type: Date, default: null },
   commissionAdjustment: { type: Number, default: 0 },
+  // The commission plan (services/commissionSettings.js): per order (with
+  // VAT) or a monthly subscription. Picked at sign-up; changed from the
+  // account only when nothing is owed. Leaving the subscription waits for
+  // the end of the paid cycle (pendingCommissionPlan).
+  commissionPlan: { type: String, enum: ['per_order', 'subscription'], default: 'per_order' },
+  pendingCommissionPlan: { type: String, enum: ['per_order', 'subscription', null], default: null },
+  commissionPlanChangedAt: { type: Date, default: null },
   // Periodic commission collection, set per driver from the dashboard
   // (services/commissionBilling.js). When a cycle ends with commission due,
   // the driver has a grace period to pay; after it the service is frozen
@@ -164,6 +173,11 @@ const userSchema = new mongoose.Schema({
 userSchema.index(
   { googleId: 1 },
   { unique: true, partialFilterExpression: { googleId: { $type: 'string' } } },
+);
+// And per Apple account.
+userSchema.index(
+  { appleId: 1 },
+  { unique: true, partialFilterExpression: { appleId: { $type: 'string' } } },
 );
 
 module.exports = mongoose.model('User', userSchema);

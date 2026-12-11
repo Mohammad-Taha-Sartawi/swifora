@@ -94,7 +94,9 @@ if [ ! -f "$ENV_FILE" ]; then
       echo "# Staging (https://$HOST:$PUBLIC_PORT). Made by deployment/staging/setup-staging.sh."
       echo "NODE_ENV=production"
       echo "PORT=$PORT"
-      echo "MONGODB_URI=mongodb://$DB_USER:$MONGO_STAGING_PASSWORD@127.0.0.1:27017/$DB?replicaSet=rs0&authSource=admin"
+      # Quoted: the "&" would otherwise cut the line when the file is loaded
+      # with ". file" (README, the owner's account).
+      echo "MONGODB_URI=\"mongodb://$DB_USER:$MONGO_STAGING_PASSWORD@127.0.0.1:27017/$DB?replicaSet=rs0&authSource=admin\""
       echo "JWT_SECRET=$(openssl rand -hex 32)"
       echo "SESSION_SECRET=$(openssl rand -hex 32)"
       echo "PASSWORD_RECOVERY_SECRET=$(openssl rand -hex 32)"
@@ -102,7 +104,7 @@ if [ ! -f "$ENV_FILE" ]; then
       # Same host as the live dashboard: its cookies get their own names.
       echo "ADMIN_COOKIE_NAMESPACE=staging"
       for key in SMTP_HOST SMTP_PORT SMTP_SECURE SMTP_USER SMTP_PASS SMTP_FROM \
-                 GOOGLE_OAUTH_CLIENT_IDS IMGBB_API_KEY ADMIN_OWNER_EMAIL \
+                 GOOGLE_OAUTH_CLIENT_IDS APPLE_CLIENT_IDS IMGBB_API_KEY ADMIN_OWNER_EMAIL \
                  REPORT_TIME_ZONE EMAIL_DOMAIN_CHECK; do
         value=$(live_value "$key")
         if [ -n "$value" ]; then echo "$key=$value"; fi

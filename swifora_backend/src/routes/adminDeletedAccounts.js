@@ -85,6 +85,10 @@ function summary(archive) {
     purgeAt: archive.purgeAt,
     daysLeft: daysLeft(archive.purgeAt),
     source: archive.source || 'other',
+    deletionReason: {
+      label: archive.deletionReason?.label || '',
+      text: archive.deletionReason?.text || '',
+    },
     deletedBy: {
       name: archive.deletedBy?.name || '',
       isOwner: archive.deletedBy?.isOwner === true,
@@ -197,10 +201,7 @@ router.get('/:id', async (req, res) => {
         createdAt: account.createdAt || null,
         lastSeenAt: account.lastSeenAt || null,
         status: account.status || '',
-        ...(isDriver ? {
-          licenseType: account.licenseType || '',
-          serviceTypes: Array.isArray(account.serviceTypes) ? account.serviceTypes : [],
-        } : {}),
+        ...(isDriver ? { licenseNotAvailable: account.licenseNotAvailable === true } : {}),
       },
       documents: (archive.documents || [])
         .map(providerDocumentMetadata)

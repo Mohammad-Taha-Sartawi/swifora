@@ -47,7 +47,9 @@ class JwtToken {
     final expiry = expiresAt(token);
 
     if (id is! String || id.trim().isEmpty) return false;
-    if (role != 'customer' && role != 'provider') return false;
+    if (role != 'customer' && role != 'provider' && role != 'store') {
+      return false;
+    }
     if (expiry == null) return false;
 
     final current = (now ?? DateTime.now()).toUtc();

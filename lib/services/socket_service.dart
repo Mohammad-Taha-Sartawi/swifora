@@ -35,6 +35,10 @@ class SocketService {
       StreamController<Map<String, dynamic>>.broadcast();
   final _orderChatController =
       StreamController<Map<String, dynamic>>.broadcast();
+  final _storeOrderChatController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final _notificationNewController =
+      StreamController<Map<String, dynamic>>.broadcast();
   final _supportReplyController =
       StreamController<Map<String, dynamic>>.broadcast();
   final _broadcastController =
@@ -51,7 +55,27 @@ class SocketService {
     'account_changed': StreamController<void>.broadcast(),
     'earnings_changed': StreamController<void>.broadcast(),
     'location_refresh_requested': StreamController<void>.broadcast(),
+    // Orders from stores: one of this account's changed (both sides), and
+    // a new one reached this store (it plays the new-order sound).
+    'store_orders_changed': StreamController<void>.broadcast(),
+    'store_order_new': StreamController<void>.broadcast(),
+    // The store's account with the platform changed (a notice, a freeze,
+    // a payment).
+    'store_billing_changed': StreamController<void>.broadcast(),
   };
+
+  /// One of this account's store orders changed (the customer's or the
+  /// store's side): reload it.
+  Stream<void> get onStoreOrdersChanged =>
+      _liveControllers['store_orders_changed']!.stream;
+
+  /// A new order reached this store.
+  Stream<void> get onStoreOrderNew =>
+      _liveControllers['store_order_new']!.stream;
+
+  /// The store's account with the platform changed: reload it.
+  Stream<void> get onStoreBillingChanged =>
+      _liveControllers['store_billing_changed']!.stream;
 
   /// The server wants this driver's location now (an order from another
   /// governorate is about to be sent out).
@@ -113,6 +137,11 @@ class SocketService {
   void debugReceiveRating(Map<String, dynamic> event) =>
       _ratingReceivedController.add(event);
 
+  /// Delivers an order status change as if the server had sent it (tests only).
+  @visibleForTesting
+  void debugReceiveOrderStatus(Map<String, dynamic> event) =>
+      _orderStatusController.add(event);
+
   /// A message in an order's chat: `{orderId, message}`.
   Stream<Map<String, dynamic>> get onOrderChatMessage =>
       _orderChatController.stream;
@@ -121,6 +150,25 @@ class SocketService {
   @visibleForTesting
   void debugReceiveOrderChatMessage(Map<String, dynamic> event) =>
       _orderChatController.add(event);
+
+  /// A message in a store order's chat (customer and store): `{orderId, message}`.
+  Stream<Map<String, dynamic>> get onStoreOrderChatMessage =>
+      _storeOrderChatController.stream;
+
+  /// Delivers a store order chat message as if the server had sent it (tests only).
+  @visibleForTesting
+  void debugReceiveStoreOrderChatMessage(Map<String, dynamic> event) =>
+      _storeOrderChatController.add(event);
+
+  /// A new notification for this account, as it is written: `{id, type,
+  /// orderId, title, body}`. The open app may open its screen.
+  Stream<Map<String, dynamic>> get onNotificationNew =>
+      _notificationNewController.stream;
+
+  /// Delivers a new notification as if the server had sent it (tests only).
+  @visibleForTesting
+  void debugReceiveNotificationNew(Map<String, dynamic> event) =>
+      _notificationNewController.add(event);
   Stream<Map<String, dynamic>> get onSupportReply =>
       _supportReplyController.stream;
   Stream<Map<String, dynamic>> get onBroadcast => _broadcastController.stream;
@@ -276,6 +324,18 @@ class SocketService {
       }
     });
 
+    _socket!.on('store_order_chat_message', (data) {
+      if (data is Map) {
+        _storeOrderChatController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
+    _socket!.on('notification_new', (data) {
+      if (data is Map) {
+        _notificationNewController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
     _socket!.on('support_reply', (data) {
       if (data is Map) {
         _supportReplyController.add(Map<String, dynamic>.from(data));
@@ -374,6 +434,7 @@ class SocketService {
     _deliveryConfirmationResultController.close();
     _notifCountController.close();
     _orderChatController.close();
+    _storeOrderChatController.close();
     _supportReplyController.close();
     _broadcastController.close();
     _accountDeletedController.close();

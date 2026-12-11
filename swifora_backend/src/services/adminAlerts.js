@@ -16,6 +16,8 @@ const { adminCan } = require('./adminPermissions');
 const KINDS = Object.freeze({
   support: { title: 'رسالة دعم جديدة', body: 'وصلت رسالة جديدة إلى محادثات الدعم.', page: 'support-chat' },
   'pending-driver': { title: 'سائق جديد ينتظر الموافقة', body: 'وصل طلب تسجيل سائق جديد.', page: 'pending-providers' },
+  'pending-store': { title: 'متجر جديد ينتظر الموافقة', body: 'وصل طلب تسجيل متجر جديد.', page: 'store-requests' },
+  'store-no-driver': { title: 'طلبية متجر بلا سائق', body: 'طلبية جاهزة في متجر لم يتقدم لها سائق خلال 10 دقائق، فأُرسلت للمحافظة كلها.', page: 'store-orders' },
   'driver-report': { title: 'بلاغ جديد عن سائق', body: 'وصل بلاغ جديد عن سائق.', page: 'driver-reports' },
   'user-report': { title: 'بلاغ جديد عن زبون', body: 'وصل بلاغ جديد عن زبون.', page: 'user-reports' },
   'deletion-request': { title: 'طلب حذف حساب جديد', body: 'وصل طلب جديد لحذف حساب.', page: 'deletion-requests' },
@@ -34,6 +36,8 @@ const KINDS = Object.freeze({
 const KIND_PERMISSIONS = Object.freeze({
   support: 'chat.view',
   'pending-driver': 'registrations.view',
+  'pending-store': 'stores.view',
+  'store-no-driver': 'stores.view',
   'driver-report': 'reports.view',
   'user-report': 'reports.view',
   'deletion-request': 'deletionRequests.view',

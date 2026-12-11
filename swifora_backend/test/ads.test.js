@@ -194,11 +194,10 @@ test('ad model and routes keep public previews limited to active ads', () => {
 });
 
 test('admin dashboard uploads ad images and no longer accepts image URLs', () => {
-  const sidebar = source('src/views/admin/partials/sidebar.ejs');
   const page = source('src/views/admin/index.ejs');
   const browser = source('src/public/js/main.js');
 
-  assert.match(sidebar, /data-page="ads"/);
+  assert.match(page, /\{ page: 'ads', name: 'الإعلانات في التطبيق'/);
   assert.match(page, /id="page-ads"/);
   assert.match(page, /id="adForm"/);
   assert.match(page, /id="adsList"/);

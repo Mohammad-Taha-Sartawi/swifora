@@ -43,7 +43,7 @@ abstract interface class AuthGateway {
     String area, {
     String governorate = '',
     bool privacyPolicy = true,
-    List<String> serviceTypes = const [],
+    String commissionPlan = '',
   });
 
   Future<Map<String, dynamic>> validateSession(String token);
@@ -96,7 +96,7 @@ class AuthService implements AuthGateway {
     String area, {
     String governorate = '',
     bool privacyPolicy = true,
-    List<String> serviceTypes = const [],
+    String commissionPlan = '',
   }) async {
     try {
       final fields = <String, dynamic>{
@@ -112,7 +112,11 @@ class AuthService implements AuthGateway {
 
       final response = await _dio.post(
         '/auth/register',
-        data: {...fields, 'serviceTypes': serviceTypes},
+        data: {
+          ...fields,
+          // The commission plan a driver picks (per_order or subscription).
+          if (commissionPlan.isNotEmpty) 'commissionPlan': commissionPlan,
+        },
       );
 
       return _asMap(response.data);

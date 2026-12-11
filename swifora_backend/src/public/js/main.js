@@ -6,7 +6,9 @@
 // set to "block dialogs"). A blocked confirm() returns false, so a
 // destructive action such as "delete driver" was silently cancelled and
 // never reached the server. These dialogs are part of the page instead.
-function adminDialog({ message, kind, danger = false, password = false }) {
+// [checkbox]: a prompt with a tick box under its field; it then answers
+// { text, checked }.
+function adminDialog({ message, kind, danger = false, password = false, checkbox = '' }) {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'admin-dialog-overlay';
@@ -33,6 +35,16 @@ function adminDialog({ message, kind, danger = false, password = false }) {
       box.append(input);
     }
 
+    let check = null;
+    if (kind === 'prompt' && checkbox) {
+      const label = document.createElement('label');
+      label.className = 'admin-dialog-check';
+      check = document.createElement('input');
+      check.type = 'checkbox';
+      label.append(check, document.createTextNode(String(checkbox)));
+      box.append(label);
+    }
+
     const actions = document.createElement('div');
     actions.className = 'admin-dialog-actions';
     const ok = document.createElement('button');
@@ -56,7 +68,7 @@ function adminDialog({ message, kind, danger = false, password = false }) {
 
     const previousFocus = document.activeElement;
     const okValue = () => {
-      if (kind === 'prompt') return input.value;
+      if (kind === 'prompt') return check ? { text: input.value, checked: check.checked } : input.value;
       if (kind === 'confirm') return true;
       return undefined;
     };
@@ -99,8 +111,8 @@ function adminAlert(message) {
   return adminDialog({ message, kind: 'alert' });
 }
 
-function adminPrompt(message, { password = false } = {}) {
-  return adminDialog({ message, kind: 'prompt', password });
+function adminPrompt(message, { password = false, checkbox = '' } = {}) {
+  return adminDialog({ message, kind: 'prompt', password, checkbox });
 }
 
 const adminCsrfToken =
@@ -392,7 +404,6 @@ const pages = {
   users: document.getElementById('page-users'),
   commissions: document.getElementById('page-commissions'),
   'payment-confirmation': document.getElementById('page-payment-confirmation'),
-  'add-driver': document.getElementById('page-add-driver'),
   'pending-providers': document.getElementById('page-pending-providers'),
   'driver-reports': document.getElementById('page-driver-reports'),
   'user-reports': document.getElementById('page-user-reports'),
@@ -403,8 +414,14 @@ const pages = {
   'broadcast-drivers': document.getElementById('page-broadcast-drivers'),
   'broadcast-users': document.getElementById('page-broadcast-users'),
   ads: document.getElementById('page-ads'),
+  stores: document.getElementById('page-stores'),
+  'store-requests': document.getElementById('page-store-requests'),
+  'store-sections': document.getElementById('page-store-sections'),
+  'store-orders': document.getElementById('page-store-orders'),
+  'store-billing': document.getElementById('page-store-billing'),
   areas: document.getElementById('page-areas'),
   settings: document.getElementById('page-settings'),
+  legal: document.getElementById('page-legal'),
   // The owner's pages (not on the page for other accounts).
   staff: document.getElementById('page-staff'),
   'staff-activity': document.getElementById('page-staff-activity'),
@@ -446,7 +463,8 @@ function isMoneyPermission(permission) {
     || permission.startsWith('commissions.')
     || permission.startsWith('statements.')
     || permission === 'invoices.view'
-    || permission === 'paymentCodes.generate';
+    || permission === 'paymentCodes.generate'
+    || permission.startsWith('storeBilling.');
 }
 
 /** Tells the server (the staff activity log) what this account did. */
@@ -476,8 +494,8 @@ function adminCanAny(list) {
   return list.some((permission) => adminCan(permission));
 }
 
-// Any one of the listed permissions opens the page. Pages not listed
-// (home, settings with the account's own password) are open to everyone.
+// Any one of the listed permissions opens the page. Pages not listed (home)
+// are open to everyone; the account's own settings are in "حسابي".
 const PAGE_PERMISSIONS = Object.freeze({
   // Any section that has waiting items (as the home page "needs attention"
   // box); the server sends only the kinds the account may see.
@@ -498,7 +516,14 @@ const PAGE_PERMISSIONS = Object.freeze({
   'deletion-requests': ['deletionRequests.view'],
   'deleted-accounts': ['deletedAccounts.view'],
   ads: ['ads.view'],
+  stores: ['stores.view'],
+  'store-requests': ['stores.view'],
+  'store-sections': ['stores.view'],
+  'store-orders': ['stores.view'],
+  'store-billing': ['storeBilling.view'],
   areas: ['areas.view'],
+  settings: ['settings.view', 'commissions.settings'],
+  legal: ['settings.view'],
   staff: ['owner'],
   'staff-activity': ['owner'],
 });
@@ -539,6 +564,7 @@ const LIST_PAGER_PERMISSIONS = Object.freeze({
   'broadcast-drivers': 'broadcast.view',
   'broadcast-users': 'broadcast.view',
   chat: 'chat.view',
+  stores: 'stores.view',
 });
 
 // The permission each button (data-admin-action) needs; a function gets
@@ -557,6 +583,27 @@ const ACTION_PERMISSIONS = Object.freeze({
   deleteReport: 'reports.delete',
   deleteAd: 'ads.delete',
   editAd: 'ads.edit',
+  approveStoreRequest: 'stores.approve',
+  selectStoreFromList: 'stores.view',
+  viewStoreOrders: 'stores.view',
+  showAllStoreOrders: 'stores.view',
+  viewStoreOrderChat: 'stores.view',
+  openStoreBilling: 'storeBilling.view',
+  saveStoreBillingPlan: 'storeBilling.plan',
+  recordStoreBillingPayment: 'storeBilling.pay',
+  addStoreBillingAdjustment: 'storeBilling.pay',
+  makeStoreBillingCode: 'storeBilling.code',
+  viewStoreInvoice: 'storeBilling.view',
+  openEditStore: 'stores.edit',
+  freezeStore: 'stores.status',
+  activateStore: 'stores.status',
+  closeStoreNow: 'stores.status',
+  cancelStoreOrderByAdmin: 'stores.cancelOrder',
+  changeStorePassword: 'stores.password',
+  deleteStore: 'stores.delete',
+  rejectStoreRequest: 'stores.reject',
+  editStoreSection: 'stores.sections',
+  deleteStoreSection: 'stores.sections',
   toggleAdCountdown: 'ads.edit',
   toggleAd: 'ads.toggle',
   loadAdStats: 'ads.view',
@@ -605,7 +652,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   selectUserFromList: 'users.view',
   selectGovernorate: 'areas.view',
   clearProfileReports: (role) => (role === 'user' ? 'users.clearReports' : 'drivers.clearReports'),
-  toggleAccountVerified: (kind) => (kind === 'user' ? 'users.verify' : 'drivers.verify'),
+  toggleAccountVerified: (kind) => ({ user: 'users.verify', store: 'stores.verify' }[kind] || 'drivers.verify'),
   sendBroadcast: (target) => (target === 'users' ? 'broadcast.users' : 'broadcast.drivers'),
   openListModal: (kind) => LIST_MODAL_PERMISSIONS[kind] || 'owner',
   goToListPage: (list) => LIST_PAGER_PERMISSIONS[list] || 'owner',
@@ -688,7 +735,7 @@ function applyPermissionVisibility(root = document) {
   });
   each('[data-perm-disable]', (element) => { if (!adminCan(element.dataset.permDisable)) lockField(element); });
   // Pages stay in the menus; opening one says "أنت غير مخوّل" (except money).
-  each('li[data-page]', (element) => { if (pageHidden(element.dataset.page)) hide(element); });
+  each('.subject-tab[data-page]', (element) => { if (pageHidden(element.dataset.page)) hide(element); });
   each('[data-nav-page]', (element) => { if (pageHidden(element.dataset.navPage)) hide(element); });
   each('[data-goto-page]', (element) => { if (pageHidden(element.dataset.gotoPage)) hide(element); });
   Object.entries(FIELD_PERMISSIONS).forEach(([id, permission]) => {
@@ -697,16 +744,15 @@ function applyPermissionVisibility(root = document) {
   });
 }
 
-/** Menu groups and shortcut groups with nothing left in them disappear. */
+/** A subject with none of its sections left disappears from the menu. */
 function hideEmptyPermissionGroups() {
   if (adminAccount.isOwner) return;
-  document.querySelectorAll('.sidebar .nav-group[data-nav-group]').forEach((group) => {
-    const items = [...group.querySelectorAll('li[data-page]')];
-    group.classList.toggle('perm-hidden', items.length > 0 && items.every((li) => li.classList.contains('perm-hidden')));
-  });
-  document.querySelectorAll('.quick-group').forEach((group) => {
-    const links = [...group.querySelectorAll('[data-goto-page]')];
-    group.classList.toggle('perm-hidden', links.length > 0 && links.every((link) => link.classList.contains('perm-hidden')));
+  document.querySelectorAll('.subject-head[data-subject]').forEach((head) => {
+    const tabs = [...head.querySelectorAll('.subject-tab[data-page]')];
+    const empty = tabs.length > 0 && tabs.every((tab) => tab.classList.contains('perm-hidden'));
+    head.classList.toggle('perm-hidden', empty);
+    document.querySelectorAll(`.subject-item[data-subject="${CSS.escape(head.dataset.subject)}"]`)
+      .forEach((item) => item.closest('li')?.classList.toggle('perm-hidden', empty));
   });
 }
 
@@ -733,6 +779,7 @@ if (!adminAccount.isOwner) {
 const ALERT_SOURCES = [
   { badge: 'chatBadge', text: 'رسالة دعم جديدة', page: 'support-chat' },
   { badge: 'pendingBadge', text: 'سائق جديد ينتظر الموافقة', page: 'pending-providers' },
+  { badge: 'storeRequestsBadge', text: 'متجر جديد ينتظر الموافقة', page: 'store-requests' },
   { badge: 'driverReportsBadge', text: 'بلاغ جديد عن سائق', page: 'driver-reports' },
   { badge: 'userReportsBadge', text: 'بلاغ جديد عن زبون', page: 'user-reports' },
   { badge: 'deletionRequestsBadge', text: 'طلب حذف حساب جديد', page: 'deletion-requests' },
@@ -1219,7 +1266,7 @@ function setUpAlertsPanel() {
   setUpAlertsPanel();
 
   // Signing out stops this device's notifications first.
-  document.querySelector('.sidebar-logout')?.addEventListener('submit', function stopAlertsThenSignOut(event) {
+  document.querySelector('.account-logout')?.addEventListener('submit', function stopAlertsThenSignOut(event) {
     if (!adminAlertState.pushActive) return;
     event.preventDefault();
     const form = this;
@@ -1251,38 +1298,61 @@ function setUpAlertsPanel() {
     .catch(() => {});
 })();
 
-/** The app bar shows the title and subtitle of the page on screen. */
+// Layout A: each subject of the menu is one page whose sections are tabs.
+// The tab of a page names its subject (the .subject-head around it).
+function subjectTabOf(pageId) {
+  return document.querySelector(`.subject-tab[data-page="${CSS.escape(pageId)}"]`);
+}
+
+function subjectHeadOf(pageId) {
+  const tab = subjectTabOf(pageId);
+  return tab ? tab.closest('.subject-head') : null;
+}
+
+/** The app bar names the subject and the open section. */
 function updatePageTitle(pageId) {
-  const section = pages[pageId] || pages.dashboard;
-  const heading = section ? section.querySelector('.top-header h1') : null;
+  const tab = subjectTabOf(pageId);
+  const head = tab ? tab.closest('.subject-head') : null;
   const titleEl = document.getElementById('pageTitle');
   const subtitleEl = document.getElementById('pageSubtitle');
-  if (!heading || !titleEl || !subtitleEl) return;
-  const subtitle = heading.querySelector('small');
-  const title = [...heading.childNodes]
-    .filter((node) => node.nodeType === Node.TEXT_NODE)
-    .map((node) => node.textContent)
-    .join(' ')
-    .trim();
-  titleEl.textContent = title;
-  subtitleEl.textContent = subtitle ? subtitle.textContent.trim() : '';
-  setBaseDocumentTitle(`${title} — سويفورا`);
+  if (!tab || !head || !titleEl || !subtitleEl) return;
+  const subject = head.querySelector('h2')?.textContent.trim() || '';
+  const section = tab.querySelector('.subject-tab-name')?.textContent.trim() || '';
+  titleEl.textContent = subject;
+  subtitleEl.textContent = section;
+  setBaseDocumentTitle(`${section} — ${subject} — سويفورا`);
 }
 
 function markActiveNavigation(pageId) {
-  document.querySelectorAll('.sidebar ul li[data-page]').forEach((li) => {
-    const active = li.dataset.page === pageId;
-    li.classList.toggle('active', active);
-    if (active) li.setAttribute('aria-current', 'page');
-    else li.removeAttribute('aria-current');
+  const tab = subjectTabOf(pageId);
+  const head = tab ? tab.closest('.subject-head') : null;
+  const subject = head ? head.dataset.subject : '';
+  document.querySelectorAll('.subject-head[data-subject]').forEach((element) => {
+    element.hidden = element !== head;
+  });
+  document.querySelectorAll('.subject-tab[data-page]').forEach((element) => {
+    const active = element === tab;
+    element.setAttribute('aria-selected', String(active));
+    element.tabIndex = active ? 0 : -1;
+  });
+  if (head && tab) {
+    head.querySelector('.subject-about-name').textContent = `${tab.querySelector('.subject-tab-name')?.textContent.trim() || ''}:`;
+    head.querySelector('.subject-about-text').textContent = tab.dataset.about || '';
+    tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  document.querySelectorAll('.subject-item[data-subject]').forEach((item) => {
+    const active = item.dataset.subject === subject;
+    item.classList.toggle('active', active);
+    if (active) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
   });
   document.querySelectorAll('.bottom-nav-item[data-nav-page]').forEach((button) => {
-    const active = button.dataset.navPage === pageId;
+    const itsHead = subjectHeadOf(button.dataset.navPage);
+    const active = Boolean(itsHead) && itsHead === head;
     button.classList.toggle('active', active);
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
-  unfoldNavGroupOf(pageId);
 }
 
 /**
@@ -1291,6 +1361,17 @@ function markActiveNavigation(pageId) {
  * return to it.
  */
 function navigateTo(pageId, { push = true } = {}) {
+  // إضافة سائق is a side panel over السائقون.
+  if (pageId === 'add-driver') {
+    if (!adminCanOpenPage('add-driver')) {
+      if (push) refuseAdminAttempt('page', 'add-driver');
+      else navigateTo('dashboard', { push: false });
+      return;
+    }
+    if (!pages.drivers.classList.contains('active-page')) navigateTo('drivers', { push });
+    openAddDriverPanel();
+    return;
+  }
   // A page this account may not open: a click stays where it is and says
   // so; an address (reload, back button) goes to the home page.
   if (pages[pageId] && !adminCanOpenPage(pageId) && push) {
@@ -1298,6 +1379,7 @@ function navigateTo(pageId, { push = true } = {}) {
     return;
   }
   const page = pages[pageId] && adminCanOpenPage(pageId) ? pageId : 'dashboard';
+  closeAddDriverPanel({ restoreFocus: false });
   if (push || page !== 'dashboard') reportAdminActivity('/admin/activity/page', { page });
   switchPage(page);
   markActiveNavigation(page);
@@ -1315,15 +1397,111 @@ window.addEventListener('popstate', () => {
   navigateTo((location.hash || '#dashboard').slice(1), { push: false });
 });
 
-document.querySelectorAll('.sidebar ul li[data-page]').forEach(item => {
-  item.addEventListener('click', function () {
-    navigateTo(this.dataset.page);
+/** A subject opens its first section this account may open. */
+function openSubject(subjectId) {
+  const head = document.querySelector(`.subject-head[data-subject="${CSS.escape(subjectId)}"]`);
+  if (!head) return;
+  const tabs = [...head.querySelectorAll('.subject-tab[data-page]')].filter((tab) => !tab.classList.contains('perm-hidden'));
+  const first = tabs.find((tab) => adminCanOpenPage(tab.dataset.page)) || tabs[0];
+  if (first) navigateTo(first.dataset.page);
+}
+
+document.querySelectorAll('.subject-item[data-subject]').forEach((item) => {
+  item.addEventListener('click', () => openSubject(item.dataset.subject));
+});
+
+document.querySelectorAll('.subject-tab[data-page]').forEach((tab) => {
+  tab.addEventListener('click', () => navigateTo(tab.dataset.page));
+  // Arrow keys move between the tabs of a subject (right-to-left).
+  tab.addEventListener('keydown', (event) => {
+    const keys = { ArrowLeft: 1, ArrowRight: -1, Home: 'first', End: 'last' };
+    if (!(event.key in keys)) return;
+    event.preventDefault();
+    const tabs = [...tab.parentElement.querySelectorAll('.subject-tab[data-page]')]
+      .filter((element) => !element.classList.contains('perm-hidden'));
+    const at = tabs.indexOf(tab);
+    const step = keys[event.key];
+    const next = step === 'first' ? tabs[0]
+      : step === 'last' ? tabs[tabs.length - 1]
+        : tabs[(at + step + tabs.length) % tabs.length];
+    if (next) { next.focus(); next.click(); }
   });
+});
+
+document.querySelectorAll('[data-subject-action]').forEach((button) => {
+  button.addEventListener('click', () => navigateTo(button.dataset.subjectAction));
 });
 
 document.querySelectorAll('.bottom-nav-item[data-nav-page]').forEach((button) => {
   button.addEventListener('click', () => navigateTo(button.dataset.navPage));
 });
+
+// The إضافة سائق side panel: opens over السائقون, closes with its button,
+// the backdrop or Escape, and gives the focus back to what opened it.
+let addDriverPanelOpener = null;
+
+function openAddDriverPanel() {
+  const panel = document.getElementById('page-add-driver');
+  const backdrop = document.getElementById('addDriverBackdrop');
+  if (!panel) return;
+  if (panel.hidden) addDriverPanelOpener = document.activeElement;
+  reportAdminActivity('/admin/activity/page', { page: 'add-driver' });
+  document.getElementById('formSuccessMsg')?.classList.remove('show');
+  document.getElementById('formErrorMsg')?.classList.remove('show');
+  panel.hidden = false;
+  if (backdrop) backdrop.hidden = false;
+  document.body.classList.add('side-panel-open');
+  panel.focus();
+}
+
+function closeAddDriverPanel({ restoreFocus = true } = {}) {
+  const panel = document.getElementById('page-add-driver');
+  const backdrop = document.getElementById('addDriverBackdrop');
+  if (!panel || panel.hidden) return;
+  panel.hidden = true;
+  if (backdrop) backdrop.hidden = true;
+  document.body.classList.remove('side-panel-open');
+  if (restoreFocus && addDriverPanelOpener && document.contains(addDriverPanelOpener)) addDriverPanelOpener.focus();
+  addDriverPanelOpener = null;
+}
+
+document.getElementById('addDriverClose')?.addEventListener('click', () => closeAddDriverPanel());
+document.getElementById('addDriverBackdrop')?.addEventListener('click', () => closeAddDriverPanel());
+document.addEventListener('keydown', (event) => {
+  const panel = document.getElementById('page-add-driver');
+  if (event.key === 'Escape' && panel && !panel.hidden) closeAddDriverPanel();
+});
+
+// حسابي: the account's own settings (password, two-step sign-in, time
+// format) and sign-out, in a panel from the app bar.
+(function setUpAccountPanel() {
+  const toggle = document.getElementById('accountToggle');
+  const panel = document.getElementById('accountPanel');
+  if (!toggle || !panel) return;
+  function setOpen(open) {
+    panel.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) {
+      renderTimeFormatSettings();
+      document.getElementById('timeFormatMessage').textContent = '';
+      panel.focus();
+    }
+  }
+  toggle.addEventListener('click', () => setOpen(panel.hidden));
+  document.addEventListener('click', (event) => {
+    if (!panel.hidden && !panel.contains(event.target) && !toggle.contains(event.target)) setOpen(false);
+  });
+  // A button that opens a window (password, two-step sign-in) closes it.
+  panel.querySelectorAll('[data-admin-action]').forEach((button) => {
+    button.addEventListener('click', () => setOpen(false));
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !panel.hidden) {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+})();
 
 function loadPageData(page) {
     if (adminAccountRestricted()) return;
@@ -1341,15 +1519,15 @@ function loadPageData(page) {
       else document.getElementById('paymentDriverSearchInput').focus();
     }
     if (page === 'settings') {
-      renderTimeFormatSettings();
       if (adminCan('settings.view')) {
         loadCommissionSettings();
-        loadDriverDisplaySettings();
-        loadLegalDocuments();
+        loadCommissionPlanSettings();
       } else if (adminCan('commissions.settings')) {
         loadCommissionSettings();
+        loadCommissionPlanSettings();
       }
     }
+    if (page === 'legal') loadLegalDocuments();
     if (page === 'driver-reports') loadDriverReports();
       if (page === 'user-reports') loadUserReports();
       if (page === 'deletion-requests') loadDeletionRequests();
@@ -1358,10 +1536,14 @@ function loadPageData(page) {
       if (page === 'support-chat') initSupportChat();
       if (page === 'areas') loadAreas();
       if (page === 'ads') loadAds();
-      if (page === 'add-driver') {
-        document.getElementById('formSuccessMsg').classList.remove('show');
-        document.getElementById('formErrorMsg').classList.remove('show');
+      if (page === 'stores') {
+        loadStoreFeature();
+        loadStoresList();
       }
+      if (page === 'store-requests') loadStoreRequests();
+      if (page === 'store-sections') loadStoreSections();
+      if (page === 'store-orders') loadStoreOrders();
+      if (page === 'store-billing') loadStoreBilling();
       if (page === 'pending-providers') loadPendingProviders();
     if (page === 'broadcast-drivers' || page === 'broadcast-users') {
       const el = document.getElementById(page === 'broadcast-drivers' ? 'driverBroadcastResult' : 'userBroadcastResult');
@@ -1383,7 +1565,9 @@ document.addEventListener('DOMContentLoaded', function openInitialPage() {
     return;
   }
   const initial = (location.hash || '').slice(1);
-  if (initial && initial !== 'dashboard' && pages[initial] && adminCanOpenPage(initial)) {
+  if (initial === 'add-driver') {
+    navigateTo('add-driver', { push: false });
+  } else if (initial && initial !== 'dashboard' && pages[initial] && adminCanOpenPage(initial)) {
     history.replaceState({ page: initial }, '', `#${initial}`);
     navigateTo(initial, { push: false });
   } else {
@@ -1409,21 +1593,12 @@ document.addEventListener('DOMContentLoaded', function openInitialPage() {
     toggle.setAttribute('aria-expanded', String(open));
     toggle.setAttribute('aria-label', open ? 'إغلاق القائمة' : 'فتح القائمة');
     if (open) {
-      const active = sidebar.querySelector('li.active') || sidebar.querySelector('li');
+      const active = sidebar.querySelector('.subject-item.active') || sidebar.querySelector('.subject-item');
       if (active) active.focus({ preventScroll: true });
     }
   }
 
-  // Keyboard access to the menu items (they are list items, not buttons).
-  sidebar.querySelectorAll('ul li[data-page]').forEach(item => {
-    item.setAttribute('tabindex', '0');
-    item.setAttribute('role', 'button');
-    item.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        item.click();
-      }
-    });
+  sidebar.querySelectorAll('.subject-item').forEach((item) => {
     item.addEventListener('click', () => {
       if (drawerQuery.matches) setOpen(false);
     });
@@ -1457,7 +1632,7 @@ document.addEventListener('keydown', (event) => {
   target.click();
 });
 
-// Phone bottom bar: "More" opens the full menu; badges mirror the sidebar.
+// Phone bottom bar: "More" opens the full menu; badges mirror the sections.
 (function setUpBottomNav() {
   const more = document.querySelector('.bottom-nav-item[data-nav-menu]');
   const toggle = document.getElementById('navToggle');
@@ -1466,7 +1641,7 @@ document.addEventListener('keydown', (event) => {
   const chatBadge = document.getElementById('chatBadge');
   const bottomChatBadge = document.getElementById('bottomChatBadge');
   const moreDot = document.getElementById('bottomMoreDot');
-  const otherBadges = ['pendingBadge', 'driverReportsBadge', 'userReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge', 'overdueOrdersBadge']
+  const otherBadges = ['pendingBadge', 'storeRequestsBadge', 'driverReportsBadge', 'userReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge', 'overdueOrdersBadge']
     .map((id) => document.getElementById(id))
     .filter(Boolean);
   const visible = (badge) => badge && !badge.classList.contains('csp-hidden')
@@ -1487,7 +1662,7 @@ document.addEventListener('keydown', (event) => {
   sync();
 })();
 
-/** The number a sidebar badge shows, or 0 while it is hidden. */
+/** The number a section's badge shows, or 0 while it is hidden. */
 function visibleBadgeCount(badge) {
   if (!badge || badge.classList.contains('csp-hidden')) return 0;
   const count = Number(badge.textContent || 0);
@@ -1502,67 +1677,28 @@ document.addEventListener('click', (event) => {
   navigateTo(target.dataset.gotoPage);
 });
 
-// Menu groups fold from their title. Folded groups are remembered on this
-// device; the group of the open page is always unfolded, and a folded group
-// shows the total of its badges so nothing waiting is hidden.
-const NAV_FOLDED_KEY = 'swifora-admin-nav-folded';
-
-function readFoldedNavGroups() {
-  try {
-    const value = JSON.parse(localStorage.getItem(NAV_FOLDED_KEY) || '[]');
-    return new Set(Array.isArray(value) ? value : []);
-  } catch (_) {
-    return new Set();
-  }
-}
-
-function setNavGroupFolded(group, folded, { remember = true } = {}) {
-  group.classList.toggle('folded', folded);
-  const toggle = group.querySelector('.nav-group-toggle');
-  if (toggle) toggle.setAttribute('aria-expanded', String(!folded));
-  if (!remember) return;
-  const foldedGroups = readFoldedNavGroups();
-  if (folded) foldedGroups.add(group.dataset.navGroup);
-  else foldedGroups.delete(group.dataset.navGroup);
-  try { localStorage.setItem(NAV_FOLDED_KEY, JSON.stringify([...foldedGroups])); } catch (_) {}
-}
-
-function unfoldNavGroupOf(pageId) {
-  const item = document.querySelector(`.sidebar li[data-page="${CSS.escape(pageId)}"]`);
-  const group = item ? item.closest('.nav-group[data-nav-group]') : null;
-  if (group && group.classList.contains('folded')) setNavGroupFolded(group, false, { remember: false });
-}
-
-(function setUpNavGroups() {
-  const groups = [...document.querySelectorAll('.sidebar .nav-group[data-nav-group]')];
-  const folded = readFoldedNavGroups();
-  groups.forEach((group) => {
-    if (folded.has(group.dataset.navGroup) && !group.querySelector('li.active')) {
-      setNavGroupFolded(group, true, { remember: false });
-    }
-    const toggle = group.querySelector('.nav-group-toggle');
-    if (toggle) {
-      toggle.addEventListener('click', () => setNavGroupFolded(group, !group.classList.contains('folded')));
-    }
-  });
-
-  function syncGroupCounts() {
-    groups.forEach((group) => {
-      const counter = group.querySelector('.nav-group-count');
-      if (!counter) return;
-      const total = [...group.querySelectorAll('.badge-counter')].reduce((sum, badge) => sum + visibleBadgeCount(badge), 0);
-      counter.textContent = total > 99 ? '99+' : String(total);
-      counter.hidden = total === 0;
+// Each subject in the menu shows the total waiting in its sections (the
+// counts on its tabs), so nothing waiting is out of sight.
+(function setUpSubjectCounts() {
+  const heads = [...document.querySelectorAll('.subject-head[data-subject]')];
+  function sync() {
+    heads.forEach((head) => {
+      const total = [...head.querySelectorAll('.badge-counter')].reduce((sum, badge) => sum + visibleBadgeCount(badge), 0);
+      document.querySelectorAll(`.subject-item[data-subject="${CSS.escape(head.dataset.subject)}"] .subject-count`).forEach((counter) => {
+        counter.textContent = total > 99 ? '99+' : String(total);
+        counter.hidden = total === 0;
+        counter.setAttribute('aria-label', `${total} بانتظارك`);
+      });
     });
   }
-  const observer = new MutationObserver(syncGroupCounts);
-  document.querySelectorAll('.sidebar .badge-counter').forEach((badge) => {
+  const observer = new MutationObserver(sync);
+  document.querySelectorAll('.subject-head .badge-counter').forEach((badge) => {
     observer.observe(badge, { attributes: true, childList: true, characterData: true, subtree: true });
   });
-  syncGroupCounts();
+  sync();
 })();
 
-// Home page "needs attention" cards mirror the sidebar badges.
+// Home page "needs attention" cards mirror the sections' badges.
 (function setUpAttentionCards() {
   const cards = [...document.querySelectorAll('.attention-card[data-attention-source]')];
   const summary = document.getElementById('attentionSummary');
@@ -1654,6 +1790,28 @@ const adminActionHandlers = Object.freeze({
   deleteUser,
   deleteAd,
   editAd,
+  approveStoreRequest,
+  selectStoreFromList,
+  viewStoreOrders,
+  showAllStoreOrders,
+  viewStoreOrderChat,
+  openStoreBilling,
+  saveStoreBillingPlan,
+  recordStoreBillingPayment,
+  addStoreBillingAdjustment,
+  makeStoreBillingCode,
+  viewStoreInvoice,
+  openEditStore,
+  closeStoreEdit,
+  freezeStore,
+  activateStore,
+  closeStoreNow,
+  cancelStoreOrderByAdmin,
+  changeStorePassword,
+  deleteStore,
+  rejectStoreRequest,
+  editStoreSection,
+  deleteStoreSection,
   showAdTab,
   toggleAdCountdown,
   loadAdStats,
@@ -1936,12 +2094,7 @@ async function addNewDriver() {
       driverCustomId: String(
         formData.get('driverCustomId') || '',
       ).trim(),
-      driverServiceType: String(
-        formData.get('driverServiceType') || '',
-      ),
-      driverLicenseType: String(
-        formData.get('driverLicenseType') || '',
-      ),
+      driverNoLicense: formData.get('driverNoLicense') === 'on',
       driverGovernorate: governorate,
       driverArea: area,
       driverPassword: password,
@@ -2213,9 +2366,6 @@ async function openInlineDriverEdit(driverId) {
 // the commission and collection fields are left out (the server sent none).
 function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
   const container = document.getElementById('driverResult');
-  const serviceTypes = Array.isArray(driver.serviceTypes)
-    ? driver.serviceTypes
-    : [];
   const due = Number(driver.commissionDue ?? commission ?? 0);
   // "inactive" (old) and "blocked" both lock the account: shown as one.
   const status = ['inactive', 'blocked'].includes(driver.status)
@@ -2237,16 +2387,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
           <div class="form-group"><label>المحافظة</label><select id="inlineDriverGovernorate" required>${inlineGovernorateOptions(driver.governorate || '')}</select></div>
           <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(driver.governorate || '', driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
           <div class="form-group"><label>حالة الحساب</label><select id="inlineDriverStatus">${inlineOption('active', 'نشط', status)}${inlineOption('blocked', 'مجمّد', status)}</select></div>
-          <div class="form-group"><label>نوع الرخصة</label><input id="inlineDriverLicenseType" type="text" maxlength="120" value="${escapeHtml(driver.licenseType === 'غير محدد' ? '' : (driver.licenseType || ''))}"></div>
           ${moneyHidden ? '' : `<div class="form-group"><label>عمولة المنصة المستحقة (شيكل)</label><input id="inlineDriverCommissionDue" type="number" min="0" step="0.01" value="${escapeHtml(due.toFixed(2))}" required><small>تعديلها يسجّل تسوية على حساب السائق.</small></div>`}
-          <div class="form-group"><label>أنواع الخدمات</label>
-            <div class="service-checkboxes">
-              <label class="checkbox-line"><input id="inlineDriverServiceProduct" type="checkbox"${serviceTypes.includes('product') ? ' checked' : ''}> توصيل منتجات</label>
-              <label class="checkbox-line"><input id="inlineDriverServicePeople" type="checkbox"${serviceTypes.includes('people') ? ' checked' : ''}> توصيل ركاب</label>
-              <label class="checkbox-line"><input id="inlineDriverServiceGoods" type="checkbox"${serviceTypes.includes('goods') ? ' checked' : ''}> نقل بضائع</label>
-            </div>
-            <small>اترك الجميع فارغاً لاستقبال جميع الخدمات.</small>
-          </div>
           <div class="form-group full-width">
             <label class="checkbox-line"><input id="inlineDriverLicenseNotAvailable" type="checkbox"${driver.licenseNotAvailable === true ? ' checked' : ''}> لا يملك رخصة قيادة</label>
             <label class="checkbox-line"><input id="inlineDriverAvailable" type="checkbox"${driver.isAvailable !== false ? ' checked' : ''}> متاح لاستقبال الطلبات الآن</label>
@@ -2287,17 +2428,6 @@ async function saveInlineDriverEdits(event) {
   event.preventDefault();
   const msg = document.getElementById('inlineDriverMsg');
   const id = document.getElementById('inlineDriverId').value;
-  const serviceTypes = [];
-  if (document.getElementById('inlineDriverServiceProduct').checked) {
-    serviceTypes.push('product');
-  }
-  if (document.getElementById('inlineDriverServicePeople').checked) {
-    serviceTypes.push('people');
-  }
-  if (document.getElementById('inlineDriverServiceGoods').checked) {
-    serviceTypes.push('goods');
-  }
-
   const payload = {
     publicId: document.getElementById('inlineDriverPublicId').value.trim(),
     fullName: document.getElementById('inlineDriverName').value.trim(),
@@ -2306,13 +2436,11 @@ async function saveInlineDriverEdits(event) {
     governorate: document.getElementById('inlineDriverGovernorate').value,
     area: document.getElementById('inlineDriverArea').value,
     status: document.getElementById('inlineDriverStatus').value,
-    licenseType: document.getElementById('inlineDriverLicenseType').value.trim(),
     licenseNotAvailable:
       document.getElementById('inlineDriverLicenseNotAvailable').checked,
     isAvailable: document.getElementById('inlineDriverAvailable').checked,
     governorateLevel:
       document.getElementById('inlineDriverGovernorateLevel').checked,
-    serviceTypes,
   };
 
   const commissionInput = document.getElementById(
@@ -2359,7 +2487,11 @@ async function saveInlineDriverEdits(event) {
         {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ enabled: billing.enabled, cycleDays: billing.cycleDays }),
+          body: JSON.stringify({
+            enabled: billing.enabled,
+            cycleDays: billing.cycleDays,
+            ...(billing.planChanged ? { plan: billing.plan } : {}),
+          }),
         },
       );
       const billingData = await billingRes.json();
@@ -2416,6 +2548,13 @@ document.addEventListener('click', async (event) => {
 // the key figures, then one section per subject with its own buttons, and
 // deletion alone at the bottom. Money is a section of its own, left out for
 // an account without "رؤية أرباح المنصة" (the server sends no amounts).
+
+/** The driver's commission plan, as the card shows it. */
+function commissionPlanLabel(billing) {
+  const state = billing || {};
+  const label = state.plan === 'subscription' ? 'اشتراك شهري ثابت' : 'عمولة لكل طلب ناجح + ضريبة القيمة المضافة';
+  return state.pendingPlan ? `${label} (ينتقل إلى العمولة لكل طلب عند نهاية الدورة)` : label;
+}
 
 /** A button of the cards: [action] and its arguments as data-admin-*. */
 function accountActionButton(action, args, label, icon, extraClass = '') {
@@ -2481,6 +2620,179 @@ function accountSection({ key, icon, title, note = '', fields, actions = [] }) {
       ${fields}
       ${buttons.length ? `<div class="acct-actions">${buttons.join('')}</div>` : ''}
     </section>`;
+}
+
+// ---- Team notes on a file (driver, customer, store) ----
+// Whoever opens the file reads them and adds one; colleagues see it the next
+// time they open the same file. The account itself never sees them.
+const ACCOUNT_NOTE_PATHS = Object.freeze({ driver: '/admin/drivers', user: '/admin/users', store: '/admin/stores' });
+const ACCOUNT_NOTE_MAX = 1000;
+
+function accountNotesSection(kind, id) {
+  const key = `${kind}-${id}`;
+  return `
+    <section class="acct-section acct-notes" data-section="notes" data-notes-kind="${escapeHtml(kind)}" data-notes-id="${escapeHtml(id)}" aria-labelledby="acctNotesTitle-${escapeHtml(key)}">
+      <h5 id="acctNotesTitle-${escapeHtml(key)}"><i class="fas fa-note-sticky" aria-hidden="true"></i> ملاحظات الفريق <span class="acct-notes-total" hidden></span><span class="acct-note">يراها زملاؤك فقط، لا يراها صاحب الحساب</span></h5>
+      <form class="acct-notes-form" novalidate>
+        <textarea class="acct-notes-input" rows="2" maxlength="${ACCOUNT_NOTE_MAX}" aria-label="ملاحظة جديدة لزملائك" placeholder="اكتب ملاحظة لزملائك عن هذا الحساب (مثلاً: اتصل يشتكي من تأخير، وعدناه بالمتابعة)"></textarea>
+        <div class="acct-notes-form-row">
+          <span class="acct-notes-count">0 / ${ACCOUNT_NOTE_MAX}</span>
+          <button type="submit" class="action-btn acct-notes-add"><i class="fas fa-plus" aria-hidden="true"></i> إضافة الملاحظة</button>
+        </div>
+        <p class="acct-notes-message" role="status"></p>
+      </form>
+      <ol class="acct-notes-list" aria-label="ملاحظات الفريق، الأحدث أولاً"><li class="acct-notes-empty">جاري تحميل الملاحظات...</li></ol>
+      <details class="acct-notes-archive" hidden>
+        <summary><i class="fas fa-box-archive" aria-hidden="true"></i> أرشيف الملاحظات المحذوفة <span class="acct-notes-archive-total"></span></summary>
+        <ol class="acct-notes-list acct-notes-archive-list" aria-label="الملاحظات المحذوفة، الأحدث حذفاً أولاً"><li class="acct-notes-empty">جاري تحميل الأرشيف...</li></ol>
+      </details>
+    </section>`;
+}
+
+function archivedAccountNoteItem(note) {
+  const role = note.authorIsOwner ? '<span class="acct-note-role">المدير</span>' : '';
+  return `
+    <li class="acct-note-item archived">
+      <div class="acct-note-meta"><strong>${escapeHtml(note.authorName)}</strong>${role}<time datetime="${escapeHtml(note.createdAt)}">${escapeHtml(note.createdAtText)}</time></div>
+      <p class="acct-note-text">${escapeHtml(note.text)}</p>
+      <p class="acct-note-removed"><i class="fas fa-trash" aria-hidden="true"></i> حذفها ${escapeHtml(note.removedByName)} — <time datetime="${escapeHtml(note.removedAt)}">${escapeHtml(note.removedAtText)}</time></p>
+    </li>`;
+}
+
+/** The file's removed notes, loaded when the archive is opened. */
+async function loadAccountNotesArchive(section) {
+  const list = section.querySelector('.acct-notes-archive-list');
+  if (!list) return;
+  try {
+    const res = await adminFetch(`${accountNotesUrl(section)}/archive`);
+    const data = await res.json();
+    if (!res.ok || data.success === false) throw new Error(data.message || 'archive');
+    if (!section.isConnected) return;
+    const more = data.total > data.shown
+      ? `<li class="acct-notes-empty">تظهر آخر ${escapeHtml(data.shown)} ملاحظة محذوفة من ${escapeHtml(data.total)}.</li>`
+      : '';
+    list.innerHTML = data.notes.length
+      ? data.notes.map(archivedAccountNoteItem).join('') + more
+      : '<li class="acct-notes-empty">لا توجد ملاحظات محذوفة.</li>';
+  } catch (_) {
+    if (!section.isConnected) return;
+    list.innerHTML = '<li class="acct-notes-empty error">تعذر تحميل الأرشيف. أغلقه وافتحه مرة أخرى.</li>';
+  }
+}
+
+function accountNoteItem(note) {
+  const who = `${escapeHtml(note.authorName)}${note.mine ? ' <small>(أنت)</small>' : ''}`;
+  const role = note.authorIsOwner ? '<span class="acct-note-role">المدير</span>' : '';
+  const remove = note.canRemove
+    ? `<button type="button" class="acct-note-remove" data-note-remove="${escapeHtml(note.id)}" aria-label="حذف ملاحظة ${escapeHtml(note.authorName)}"><i class="fas fa-trash" aria-hidden="true"></i></button>`
+    : '';
+  return `
+    <li class="acct-note-item">
+      <div class="acct-note-meta"><strong>${who}</strong>${role}<time datetime="${escapeHtml(note.createdAt)}">${escapeHtml(note.createdAtText)}</time>${remove}</div>
+      <p class="acct-note-text">${escapeHtml(note.text)}</p>
+    </li>`;
+}
+
+function accountNotesUrl(section, noteId = '') {
+  const base = ACCOUNT_NOTE_PATHS[section.dataset.notesKind];
+  const id = encodeURIComponent(section.dataset.notesId);
+  return `${base}/${id}/notes${noteId ? `/${encodeURIComponent(noteId)}` : ''}`;
+}
+
+function accountNotesMessage(section, text, tone = '') {
+  const message = section.querySelector('.acct-notes-message');
+  message.textContent = text;
+  message.className = `acct-notes-message${tone ? ` ${tone}` : ''}`;
+}
+
+async function loadAccountNotes(container) {
+  const section = typeof container?.querySelector === 'function' ? container.querySelector('.acct-notes') : null;
+  if (!section) return;
+  const list = section.querySelector('.acct-notes-list');
+  const total = section.querySelector('.acct-notes-total');
+  try {
+    const res = await adminFetch(accountNotesUrl(section));
+    const data = await res.json();
+    if (!res.ok || data.success === false) throw new Error(data.message || 'notes');
+    // The file may have been replaced by another one while this loaded.
+    if (!section.isConnected) return;
+    const more = data.total > data.shown
+      ? `<li class="acct-notes-empty">تظهر أحدث ${escapeHtml(data.shown)} ملاحظة من ${escapeHtml(data.total)}.</li>`
+      : '';
+    list.innerHTML = data.notes.length
+      ? data.notes.map(accountNoteItem).join('') + more
+      : '<li class="acct-notes-empty">لا توجد ملاحظات بعد. أول ملاحظة تكتبها يراها كل من يفتح هذا الملف.</li>';
+    total.textContent = data.total;
+    total.hidden = data.total === 0;
+    const archive = section.querySelector('.acct-notes-archive');
+    if (archive) {
+      const archived = Number(data.archived) || 0;
+      archive.hidden = archived === 0;
+      archive.querySelector('.acct-notes-archive-total').textContent = `(${archived})`;
+      if (archive.open) loadAccountNotesArchive(section);
+    }
+  } catch (_) {
+    if (!section.isConnected) return;
+    list.innerHTML = '<li class="acct-notes-empty error">تعذر تحميل الملاحظات. افتح الملف مرة أخرى للمحاولة.</li>';
+  }
+}
+
+async function addAccountNote(form) {
+  const section = form.closest('.acct-notes');
+  const input = form.querySelector('.acct-notes-input');
+  const button = form.querySelector('.acct-notes-add');
+  const note = input.value.trim();
+  if (!note) {
+    accountNotesMessage(section, 'اكتب الملاحظة أولاً', 'error');
+    input.focus();
+    return;
+  }
+  button.disabled = true;
+  try {
+    const res = await adminFetch(accountNotesUrl(section), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ note }),
+    });
+    const data = await res.json();
+    if (!res.ok || data.success === false) {
+      accountNotesMessage(section, data.message || 'تعذر حفظ الملاحظة', 'error');
+      return;
+    }
+    input.value = '';
+    updateAccountNoteCount(input);
+    accountNotesMessage(section, 'أُضيفت الملاحظة، وسيراها زملاؤك.', 'success');
+    await loadAccountNotes(section.parentElement);
+  } catch (_) {
+    accountNotesMessage(section, 'تعذر حفظ الملاحظة. تحقق من الاتصال وحاول مرة أخرى.', 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function removeAccountNote(button) {
+  const section = button.closest('.acct-notes');
+  if (!await adminConfirm('حذف هذه الملاحظة؟ تنتقل إلى أرشيف الملاحظات في هذا الملف.')) return;
+  button.disabled = true;
+  try {
+    const res = await adminFetch(accountNotesUrl(section, button.dataset.noteRemove), { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok || data.success === false) {
+      accountNotesMessage(section, data.message || 'تعذر حذف الملاحظة', 'error');
+      button.disabled = false;
+      return;
+    }
+    accountNotesMessage(section, 'نُقلت الملاحظة إلى أرشيف الملاحظات.', 'success');
+    await loadAccountNotes(section.parentElement);
+  } catch (_) {
+    accountNotesMessage(section, 'تعذر حذف الملاحظة. حاول مرة أخرى.', 'error');
+    button.disabled = false;
+  }
+}
+
+function updateAccountNoteCount(input) {
+  const count = input.closest('.acct-notes-form')?.querySelector('.acct-notes-count');
+  if (count) count.textContent = `${input.value.length} / ${ACCOUNT_NOTE_MAX}`;
 }
 
 function accountDangerZone(button) {
@@ -2612,6 +2924,7 @@ function renderDriverResultFromDB(data) {
       ['إجمالي الأرباح (صافي)', escapeHtml(netProfit)],
       ['أرباح آخر 30 يوم (صافي)', escapeHtml(last30Profit)],
       ['عمولة المنصة المستحقة', `<strong class="acct-money">${escapeHtml(commission)}</strong>`],
+      ['خطة العمولة', escapeHtml(commissionPlanLabel(driver.commissionBilling))],
       ['استحقاق العمولة', billingStatusHtml(driver.commissionBilling)],
       driver.lastCommissionAction && ['آخر عملية على العمولة', `${commissionActionLabel(driver.lastCommissionAction)} ${commissionUndoButton(driver.lastCommissionAction, driver._id)}`],
     ]),
@@ -2648,6 +2961,7 @@ function renderDriverResultFromDB(data) {
         ${moneyHidden ? '' : accountKpi('عمولة مستحقة', `${escapeHtml(commission)} <small>₪</small>`, 'money')}
       </div>
       <p class="acct-hint">المقبولة: الطلبات التي قبلها الزبون وأُسندت للسائق. غير المقبولة: الطلبات التي رفضها السائق، أو لم يقبل الزبون عرضه، أو انتهت مهلة قبول عرض السعر.</p>
+      ${accountNotesSection('driver', id)}
       <div class="acct-sections">
         ${accountSection({
           key: 'personal',
@@ -2657,8 +2971,6 @@ function renderDriverResultFromDB(data) {
             ['المحافظة', escapeHtml(driver.governorate || 'غير محدد')],
             ['المدينة / القرية', escapeHtml(driver.city || driver.area || 'غير محدد')],
             ['نطاق الطلبات', driver.governorateLevel ? 'كل المحافظة' : 'منطقته فقط'],
-            ['نوع الخدمة', escapeHtml(driver.serviceType || 'غير محدد')],
-            ['نوع السائق', escapeHtml(driver.licenseType || 'غير محدد')],
             ['رخصة القيادة', driver.licenseNotAvailable ? '<span class="unpaid-badge">غير متوفرة — سُجّل بدون رخصة</span>' : 'متوفرة'],
           ]),
         })}
@@ -2688,6 +3000,7 @@ function renderDriverResultFromDB(data) {
     </article>
   `;
   container.classList.add('show');
+  loadAccountNotes(container);
 }
 
 // ================================================
@@ -2804,7 +3117,6 @@ function renderPaymentDriver(driver) {
     <div class="row"><span class="label">رقم الجوال</span><span class="value" dir="ltr">${escapeHtml(driver.phone || '')}</span></div>
     <div class="row"><span class="label">البريد الإلكتروني</span><span class="value" dir="ltr">${escapeHtml(driver.email || '')}</span></div>
     <div class="row"><span class="label">المحافظة / المدينة</span><span class="value">${escapeHtml(place || 'غير محدد')}</span></div>
-    <div class="row"><span class="label">نوع الخدمة</span><span class="value">${escapeHtml(driver.serviceType || 'غير محدد')}</span></div>
     <div class="row"><span class="label">حالة الحساب</span><span class="value">${getStatusBadge(driver.status)}</span></div>
     <div class="row"><span class="label">استحقاق العمولة</span><span class="value">${billingStatusHtml(driver.billing)}</span></div>
     <div class="row"><span class="label">عمولة المنصة المستحقة</span><span class="value"><strong>${escapeHtml(due.toFixed(2))} شيكل</strong></span></div>
@@ -3050,7 +3362,14 @@ function billingFormFields(billing) {
     <div class="form-group" id="inlineDriverBillingDaysGroup"${preset === 'custom' ? '' : ' hidden'}><label for="inlineDriverBillingDays">عدد الأيام (1–365)</label>
       <input id="inlineDriverBillingDays" type="number" min="1" max="365" step="1" value="${escapeHtml(String(days))}">
     </div>
-    <input type="hidden" id="inlineDriverBillingOriginal" value="${escapeHtml(`${state.enabled ? 1 : 0}:${days}`)}">`;
+    <div class="form-group"><label for="inlineDriverPlan">خطة العمولة</label>
+      <select id="inlineDriverPlan">
+        <option value="per_order"${state.plan !== 'subscription' ? ' selected' : ''}>عمولة لكل طلب ناجح (+ ضريبة القيمة المضافة)</option>
+        <option value="subscription"${state.plan === 'subscription' ? ' selected' : ''}>اشتراك شهري ثابت</option>
+      </select>
+      ${state.pendingPlan ? '<small>طلب السائق الانتقال إلى العمولة لكل طلب عند نهاية الدورة الحالية.</small>' : ''}
+    </div>
+    <input type="hidden" id="inlineDriverBillingOriginal" value="${escapeHtml(`${state.enabled ? 1 : 0}:${days}:${state.plan === 'subscription' ? 'subscription' : 'per_order'}`)}">`;
 }
 
 function readBillingFormFields() {
@@ -3061,10 +3380,13 @@ function readBillingFormFields() {
     ? Number(document.getElementById('inlineDriverBillingDays').value)
     : Number(preset);
   const original = document.getElementById('inlineDriverBillingOriginal').value;
+  const plan = document.getElementById('inlineDriverPlan')?.value || 'per_order';
   return {
     enabled: enabled.checked,
     cycleDays,
-    changed: original !== `${enabled.checked ? 1 : 0}:${cycleDays}`,
+    plan,
+    planChanged: !original.endsWith(`:${plan}`),
+    changed: original !== `${enabled.checked ? 1 : 0}:${cycleDays}:${plan}`,
   };
 }
 
@@ -3138,6 +3460,7 @@ function renderUserResultFromDB(user) {
           : '<small>لا توجد تقييمات بعد</small>')}
         ${accountKpi('بلاغات ضده', escapeHtml(reports), reports > 0 ? 'bad' : '')}
       </div>
+      ${accountNotesSection('user', id)}
       <div class="acct-sections">
         ${accountSection({
           key: 'personal',
@@ -3170,6 +3493,7 @@ function renderUserResultFromDB(user) {
     </article>
   `;
   container.classList.add('show');
+  loadAccountNotes(container);
 }
 
 // ================================================
@@ -3319,6 +3643,11 @@ async function loadDashboardStats() {
     ['totalDrivers', 'activeDrivers', 'inactiveDrivers', 'totalUsers', 'activeUsers', 'inactiveUsers'].forEach((key) => {
       document.getElementById(key).textContent = Number(data[key]) || 0;
     });
+    // The stores' row (only for an account that may see the stores).
+    ['totalStores', 'openStores', 'closedStores'].forEach((key) => {
+      const element = document.getElementById(key);
+      if (element) element.textContent = Number(data[key]) || 0;
+    });
     const orderCounts = data.orderTypeCounts || {};
     const productOrders = orderCounts.product || {};
     const peopleOrders = orderCounts.people || {};
@@ -3394,6 +3723,7 @@ async function loadDashboardStats() {
         setInlineDisplay(pendingBadge, pendingCount > 0);
       } catch (_) {}
     }
+    await refreshStoreRequestsBadge();
     adminAlertsReady('stats');
 
     if (!adminCan('dashboard.money')) return;
@@ -3415,11 +3745,11 @@ async function loadDashboardStats() {
 // account may see, each with its count and newest items.
 // ================================================
 const FOLLOW_UP_GROUPS = Object.freeze({
-  registrations: { title: 'طلبات تسجيل السائقين', hint: 'بانتظار المراجعة والقبول', icon: 'fa-user-clock', tone: 'warning', page: 'pending-providers' },
+  registrations: { title: 'طلبات انضمام السائقين', hint: 'بانتظار المراجعة والقبول', icon: 'fa-user-clock', tone: 'warning', page: 'pending-providers' },
   support: { title: 'محادثات الدعم', hint: 'رسائل لم تُقرأ بعد', icon: 'fa-comments', tone: 'primary', page: 'support-chat' },
-  'driver-reports': { title: 'إبلاغات السائقين', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'driver-reports', reportType: 'driver' },
-  'user-reports': { title: 'إبلاغات المستخدمين', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'user-reports', reportType: 'user' },
-  'deletion-requests': { title: 'طلبات حذف الحسابات', hint: 'راجع المستحقات قبل الموافقة', icon: 'fa-user-slash', tone: 'warning', page: 'deletion-requests' },
+  'driver-reports': { title: 'بلاغات من السائقين', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'driver-reports', reportType: 'driver' },
+  'user-reports': { title: 'بلاغات من الزبائن', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'user-reports', reportType: 'user' },
+  'deletion-requests': { title: 'طلبات حذف الحساب', hint: 'راجع المستحقات قبل الموافقة', icon: 'fa-user-slash', tone: 'warning', page: 'deletion-requests' },
   'staff-activity': { title: 'حركات الموظفين الجديدة', hint: 'لم تراجعها بعد في سجل الحركات', icon: 'fa-clock-rotate-left', tone: 'primary', page: 'staff-activity' },
   feedback: { title: 'الاقتراحات الجديدة', hint: 'لم تُراجع بعد', icon: 'fa-lightbulb', tone: 'gold', page: 'feedback' },
   'overdue-orders': { title: 'طلبات طوّلت', hint: 'مقبولة منذ 6 ساعات ولم تبدأ، أو قيد التوصيل منذ 3 ساعات', icon: 'fa-hourglass-half', tone: 'danger', page: 'orders', orderStatus: 'overdue' },
@@ -3520,7 +3850,7 @@ function openFollowUpChat(userId, userName, userPublicId, role) {
   navigateTo('support-chat');
   // Waiting conversations are in the open ones, not the archive.
   if (supportChatView !== 'open') showSupportChatView('open');
-  const label = role === 'provider' ? 'سائق' : (role === 'guest' ? 'زائر' : 'مستخدم');
+  const label = supportRoleLabel(role);
   openSupportChat(String(userId || ''), userName || '', userPublicId || '', label);
 }
 
@@ -3591,54 +3921,61 @@ if (commissionSettingsForm) {
   commissionSettingsForm.addEventListener('submit', saveCommissionSettings);
 }
 
-// ---- Driver app: show/hide the "commission due" card ----
-async function loadDriverDisplaySettings() {
-  const select = document.getElementById('driverCommissionCardVisible');
-  const message = document.getElementById('driverDisplaySettingsMessage');
-  if (!select) return;
+// ---- Commission plans: the monthly subscription and the VAT ----
+async function loadCommissionPlanSettings() {
+  const amountEl = document.getElementById('planSubscriptionAmount');
+  const vatEl = document.getElementById('planVatPercent');
+  if (!amountEl || !vatEl) return;
   try {
-    const res = await adminFetch('/admin/api/driver-display-settings');
-    if (!res.ok) throw new Error('load');
+    const res = await adminFetch('/admin/api/commission-plan-settings');
+    if (!res.ok) return;
     const data = await res.json();
-    select.value = data.showCommissionCard === false ? 'false' : 'true';
+    amountEl.value = data.subscriptionAmount;
+    vatEl.value = data.vatPercent;
+    const message = document.getElementById('commissionPlanSettingsMessage');
     if (message) {
       message.textContent = '';
       message.className = 'settings-message';
     }
   } catch (err) {
-    if (message) {
-      message.textContent = 'تعذر تحميل الإعداد.';
-      message.className = 'settings-message error';
-    }
+    console.error('Error loading commission plan settings:', err);
   }
 }
 
-async function saveDriverDisplaySettings(event) {
+async function saveCommissionPlanSettings(event) {
   event.preventDefault();
-  const select = document.getElementById('driverCommissionCardVisible');
-  const message = document.getElementById('driverDisplaySettingsMessage');
-  if (!select || !message) return;
+  const amountEl = document.getElementById('planSubscriptionAmount');
+  const vatEl = document.getElementById('planVatPercent');
+  const message = document.getElementById('commissionPlanSettingsMessage');
+  if (!amountEl || !vatEl || !message) return;
   try {
-    const res = await adminFetch('/admin/api/driver-display-settings', {
+    const res = await adminFetch('/admin/api/commission-plan-settings', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ showCommissionCard: select.value === 'true' }),
+      body: JSON.stringify({
+        subscriptionAmount: Number(amountEl.value),
+        vatPercent: Number(vatEl.value),
+      }),
     });
     const data = await res.json();
     if (!res.ok || !data.success) {
-      message.textContent = data.message || 'تعذر حفظ الإعداد.';
+      message.textContent = data.message || 'تعذر حفظ خطط العمولة.';
       message.className = 'settings-message error';
       return;
     }
-    select.value = data.showCommissionCard ? 'true' : 'false';
-    message.textContent = data.showCommissionCard
-      ? 'سيظهر مربع العمولة للسائقين.'
-      : 'تم إخفاء مربع العمولة عن السائقين.';
+    amountEl.value = data.settings.subscriptionAmount;
+    vatEl.value = data.settings.vatPercent;
+    message.textContent = 'تم حفظ خطط العمولة.';
     message.className = 'settings-message success';
   } catch (err) {
-    message.textContent = 'تعذر حفظ الإعداد.';
+    message.textContent = 'تعذر حفظ خطط العمولة.';
     message.className = 'settings-message error';
   }
+}
+
+const commissionPlanSettingsForm = document.getElementById('commissionPlanSettingsForm');
+if (commissionPlanSettingsForm) {
+  commissionPlanSettingsForm.addEventListener('submit', saveCommissionPlanSettings);
 }
 
 function renderTimeFormatSettings() {
@@ -3681,10 +4018,6 @@ async function saveTimeFormat(event) {
 document.getElementById('timeFormatForm')?.addEventListener('submit', saveTimeFormat);
 renderTimeFormatSettings();
 
-const driverDisplaySettingsForm = document.getElementById('driverDisplaySettingsForm');
-if (driverDisplaySettingsForm) {
-  driverDisplaySettingsForm.addEventListener('submit', saveDriverDisplaySettings);
-}
 
 // ---- Privacy policy and terms of use ----
 // The editor always opens with the saved text; the admin edits it, or
@@ -3828,7 +4161,7 @@ async function loadCommissions() {
       const resetAction = `<button class="action-btn reset-commissions" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resetDriverCommission" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تصفير العداد</button>`;
       const undoAction = commissionUndoButton(driver.lastAction, driver._id);
       const actionHtml = `<div class="table-actions">${payAction}${resetAction}${undoAction}</div>`;
-      rows += `<tr data-commission-row="${escapeHtml(index)}"><td><strong>${escapeHtml(driver.name)}</strong><br><small data-presentation="p008">${escapeHtml(driver.driverId)}</small></td><td dir="${driver.phone ? 'ltr' : 'auto'}">${escapeHtml(driver.phone || 'غير متوفر')}</td><td>${escapeHtml(driver.serviceType)}</td><td>${escapeHtml(driver.commission)} شيكل</td><td>${statusText}</td><td>${actionHtml}</td></tr>`;
+      rows += `<tr data-commission-row="${escapeHtml(index)}"><td><strong>${escapeHtml(driver.name)}</strong><br><small data-presentation="p008">${escapeHtml(driver.driverId)}</small></td><td dir="${driver.phone ? 'ltr' : 'auto'}">${escapeHtml(driver.phone || 'غير متوفر')}</td><td>${escapeHtml(driver.commission)} شيكل</td><td>${statusText}</td><td>${actionHtml}</td></tr>`;
     });
 
     const resetAll = data.lastResetAll;
@@ -3846,7 +4179,7 @@ async function loadCommissions() {
       <div class="commissions-table-container">
         <h3>تفاصيل عمولات السائقين</h3>
         <table class="commissions-table">
-          <thead><tr><th>السائق</th><th>رقم الهاتف</th><th>نوع الخدمة</th><th>العمولة المستحقة</th><th>حالة الدفع</th><th>الإجراء</th></tr></thead>
+          <thead><tr><th>السائق</th><th>رقم الهاتف</th><th>العمولة المستحقة</th><th>حالة الدفع</th><th>الإجراء</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>
@@ -4253,6 +4586,12 @@ function selectGovernorate(gov) {
 // ================================================
 // 12. الإبلاغات
 // ================================================
+/** Who sent a report; a store's report says so (2026-12-08). */
+function reportReporterName(report) {
+  const name = report.reporterId?.fullName || report.reporter || 'غير معروف';
+  return report.reporterId?.role === 'store' ? `${name} (متجر)` : name;
+}
+
 async function loadDriverReports() {
   try {
     const res = await adminFetch('/admin/reports/driver');
@@ -4260,7 +4599,7 @@ async function loadDriverReports() {
     let rows = '';
     data.reports.forEach(report => {
       const replyCount = report.replies ? report.replies.length : 0;
-      const reporterName = report.reporterId?.fullName || report.reporter || 'غير معروف';
+      const reporterName = reportReporterName(report);
       const targetId = report.reportedPublicId || '';
       rows += `<tr><td><strong>${escapeHtml(report.reportId)}</strong></td><td>${escapeHtml(reporterName)}</td><td>ID ${escapeHtml(targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${report.status !== 'resolved' ? `<button class="action-btn success" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resolveReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حل</button>` : ''}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
@@ -4275,7 +4614,7 @@ async function loadUserReports() {
     let rows = '';
     data.reports.forEach(report => {
       const replyCount = report.replies ? report.replies.length : 0;
-      const reporterName = report.reporterId?.fullName || report.reporter || 'غير معروف';
+      const reporterName = reportReporterName(report);
       const targetId = report.reportedPublicId || '';
       rows += `<tr><td><strong>${escapeHtml(report.reportId)}</strong></td><td>${escapeHtml(reporterName)}</td><td>ID ${escapeHtml(targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${report.status !== 'resolved' ? `<button class="action-btn success" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resolveReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حل</button>` : ''}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
@@ -4422,6 +4761,9 @@ function feedbackDoneCheckbox(item) {
   return `<input type="checkbox" class="feedback-done-check" title="تم تنفيذ الاقتراح" aria-label="تم تنفيذ الاقتراح"${item.implemented ? ' checked' : ''} data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="toggleFeedbackImplemented" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(item.id)}" data-admin-arg-2="${item.implemented ? 'true' : 'false'}">`;
 }
 
+// Who sent a suggestion.
+const FEEDBACK_ROLE_LABELS = Object.freeze({ customer: 'زبون', provider: 'سائق', store: 'متجر' });
+
 async function loadFeedback(page) {
   const container = document.getElementById('feedbackContent');
   if (!container) return;
@@ -4447,7 +4789,7 @@ async function loadFeedback(page) {
       return;
     }
     const rows = items.map((item) => {
-      const role = item.role === 'provider' ? 'سائق' : 'زبون';
+      const role = FEEDBACK_ROLE_LABELS[item.role] || 'زبون';
       const preview = String(item.message || '');
       const short = preview.length > 90 ? `${preview.slice(0, 90)}…` : preview;
       const classes = ['feedback-row'];
@@ -4463,7 +4805,7 @@ async function loadFeedback(page) {
 }
 
 function renderFeedbackDetail(item) {
-  const role = item.role === 'provider' ? 'سائق' : 'زبون';
+  const role = FEEDBACK_ROLE_LABELS[item.role] || 'زبون';
   document.getElementById('feedbackDetailTitle').textContent =
     `${FEEDBACK_CATEGORY_LABELS[item.category] || item.category || ''} من ${item.fullName || ''}`;
   document.getElementById('feedbackDetailContent').innerHTML = `
@@ -4563,10 +4905,16 @@ async function loadDeletionRequests(page) {
       const action = request.status === 'pending'
         ? `<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="approveDeletionRequest" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(request.id)}" data-presentation="p020">موافقة وحذف الحساب</button>`
         : deletionStatusBadge(request.status);
-      return `<tr><td><strong>${escapeHtml(request.fullName || '')}</strong><br><small>${escapeHtml(request.email || '')}</small></td><td>${role}</td><td>ID ${escapeHtml(request.publicId || '')}</td><td>${escapeHtml(formatDisplayDate(request.requestedAt))}</td>${timeCell(request.requestedAt)}<td>${deletionStatusBadge(request.status)}</td><td>${deletionCheckText(request)}</td><td>${action}</td></tr>`;
+      return `<tr><td><strong>${escapeHtml(request.fullName || '')}</strong><br><small>${escapeHtml(request.email || '')}</small></td><td>${role}</td><td>ID ${escapeHtml(request.publicId || '')}</td><td>${deletionReasonCell(request.reasonLabel, request.reasonText)}</td><td>${escapeHtml(formatDisplayDate(request.requestedAt))}</td>${timeCell(request.requestedAt)}<td>${deletionStatusBadge(request.status)}</td><td>${deletionCheckText(request)}</td><td>${action}</td></tr>`;
     }).join('');
-    container.innerHTML = `<div class="commissions-table-container"><h3>قائمة طلبات حذف الحسابات</h3><table class="commissions-table"><thead><tr><th>صاحب الحساب</th><th>النوع</th><th>ID</th><th>تاريخ الطلب</th><th>وقت الطلب</th><th>الحالة</th><th>قبل الموافقة</th><th>الإجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('deletion-requests', data)}</div>`;
+    container.innerHTML = `<div class="commissions-table-container"><h3>قائمة طلبات حذف الحسابات</h3><table class="commissions-table"><thead><tr><th>صاحب الحساب</th><th>النوع</th><th>ID</th><th>سبب الحذف</th><th>تاريخ الطلب</th><th>وقت الطلب</th><th>الحالة</th><th>قبل الموافقة</th><th>الإجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('deletion-requests', data)}</div>`;
   } catch (err) { console.error('Error loading deletion requests:', err); }
+}
+
+/** Why the owner asked: the reason picked in the app, and their own words. */
+function deletionReasonCell(label, text) {
+  if (!label && !text) return '<small class="deletion-reason-none">لم يُذكر (نسخة قديمة من التطبيق)</small>';
+  return `<div class="deletion-reason"><strong>${escapeHtml(label || 'سبب آخر')}</strong>${text ? `<p>«${escapeHtml(text)}»</p>` : ''}</div>`;
 }
 
 async function approveDeletionRequest(requestId) {
@@ -4606,12 +4954,6 @@ const DELETED_ACCOUNT_SOURCES = Object.freeze({
   deletion_request: 'بطلب من صاحب الحساب',
 });
 
-const DELETED_ACCOUNT_SERVICES = Object.freeze({
-  product: 'توصيل منتجات',
-  people: 'توصيل ركاب',
-  goods: 'نقل بضائع',
-});
-
 function deletedAccountInitials(name) {
   const words = String(name || '').trim().split(/\s+/).filter(Boolean);
   return words.slice(0, 2).map((word) => Array.from(word)[0]).join('') || '؟';
@@ -4625,6 +4967,14 @@ function deletedAccountHow(account) {
   if (DELETED_ACCOUNT_SOURCES[account.source]) parts.push(DELETED_ACCOUNT_SOURCES[account.source]);
   if (who) parts.push(account.source === 'deletion_request' ? `بموافقة: ${who}` : `بواسطة: ${who}`);
   return parts.join(' · ');
+}
+
+/** "سبب الحذف: الطلبات قليلة — «...»", or '' when none was given. */
+function deletedAccountReason(account) {
+  const label = String(account.deletionReason?.label || '').trim();
+  const text = String(account.deletionReason?.text || '').trim();
+  if (!label && !text) return '';
+  return `سبب الحذف: ${label || 'سبب آخر'}${text ? ` — «${text}»` : ''}`;
 }
 
 function deletedAccountPurgeChip(account) {
@@ -4649,6 +4999,7 @@ function deletedAccountRow(account) {
       <span class="dacc-name">${escapeHtml(account.fullName || 'بدون اسم')}</span>
       <span class="dacc-meta">${meta}</span>
       <span class="dacc-gone">${escapeHtml(deletedAccountHow(account))}</span>
+      ${deletedAccountReason(account) ? `<span class="dacc-reason"><i class="fas fa-comment-dots" aria-hidden="true"></i> ${escapeHtml(deletedAccountReason(account))}</span>` : ''}
     </div>
     ${deletedAccountPurgeChip(account)}
     <div class="dacc-acts">
@@ -4756,9 +5107,9 @@ function renderDeletedAccount(account) {
     .map((phone) => `<bdi dir="ltr">${escapeHtml(phone.number)}</bdi>${phone.primary ? ' (أساسي)' : ''}`)
     .join('، ');
   const place = [personal.governorate, personal.area].filter(Boolean).join(' — ');
-  const services = (personal.serviceTypes || []).map((type) => DELETED_ACCOUNT_SERVICES[type] || type).join('، ');
 
-  let html = `<div class="dacc-banner"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> ${escapeHtml(deletedAccountHow(account))}. يُمسح نهائياً يوم ${escapeHtml(formatDisplayDate(account.purgeAt))}.</div>`;
+  const reason = deletedAccountReason(account);
+  let html = `<div class="dacc-banner"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> ${escapeHtml(deletedAccountHow(account))}. يُمسح نهائياً يوم ${escapeHtml(formatDisplayDate(account.purgeAt))}.${reason ? `<br>${escapeHtml(reason)}` : ''}</div>`;
 
   html += `<section class="dacc-sec"><h3><i class="fas fa-id-card" aria-hidden="true"></i> البيانات الشخصية</h3><div class="dacc-grid">
     ${deletedAccountKv('الاسم', escapeHtml(personal.fullName))}
@@ -4767,7 +5118,7 @@ function renderDeletedAccount(account) {
     ${deletedAccountKv('الإيميل', escapeHtml(personal.email))}
     ${deletedAccountKv('المحافظة والمنطقة', escapeHtml(place))}
     ${deletedAccountKv('تاريخ التسجيل', escapeHtml(formatDisplayDate(personal.createdAt)))}
-    ${isDriver ? deletedAccountKv('نوع الرخصة والخدمات', escapeHtml([personal.licenseType, services].filter(Boolean).join(' — '))) : ''}
+    ${isDriver && personal.licenseNotAvailable ? deletedAccountKv('رخصة القيادة', 'غير متوفرة') : ''}
     ${deletedAccountKv('آخر ظهور', escapeHtml(formatDisplayDateTime(personal.lastSeenAt)))}
   </div></section>`;
 
@@ -5053,6 +5404,21 @@ const FREEZE_KINDS = {
     reasons: FREEZE_REASONS.filter((reason) => reason !== 'عدم دفع عمولة المنصة')
       .map((reason) => (reason === 'سلوك غير لائق مع الزبائن' ? 'سلوك غير لائق مع السائقين' : reason)),
     refresh: (id) => searchUserById(id),
+  },
+  store: {
+    path: 'stores',
+    title: 'تجميد المتجر',
+    done: 'تم تجميد المتجر وإغلاقه. لا يظهر للزبائن ولا يستقبل طلبات حتى يُفعَّل.',
+    reasons: [
+      'كثرة البلاغات',
+      'مخالفة شروط الاستخدام',
+      'سلوك غير لائق مع الزبائن',
+      'معلومات غير صحيحة عن المتجر',
+      'لا يرد على الطلبات',
+      'نشاط مشبوه',
+      'بطلب من صاحب المتجر',
+    ],
+    refresh: (id) => afterStoreChange(id),
   },
 };
 
@@ -6019,6 +6385,8 @@ const LIST_PAGER_LOADERS = Object.freeze({
   'broadcast-drivers': (page) => loadBroadcastArchive('drivers', page),
   'broadcast-users': (page) => loadBroadcastArchive('users', page),
   chat: (page) => refreshLegacyChat(page),
+  stores: (page) => loadStoresList(page),
+  'store-orders': (page) => loadStoreOrders(page),
 });
 
 async function goToListPage(list, page) {
@@ -6095,7 +6463,7 @@ async function loadOrders(page) {
         <td>${escapeHtml(customer.name)}${verifiedBadge(customer)}${customer.publicId ? `<br><small>ID ${escapeHtml(customer.publicId)}</small>` : ''}</td>
         <td>${escapeHtml(provider.name)}${verifiedBadge(provider)}${provider.publicId ? `<br><small>ID ${escapeHtml(provider.publicId)}</small>` : ''}</td>
         <td>${escapeHtml(order.area || '')}</td>
-        <td>${adminOrderStatusBadge(order.status)}${suspended ? `<br><small class="order-meta">معلق حتى ${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</small>` : ''}</td>
+        <td>${adminOrderStatusBadge(order.status)}${suspended ? `<br><small class="order-meta">معلق حتى ${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</small>` : ''}${order.deliveredWithoutCode ? '<br><small class="order-meta order-without-code">سُلّم بدون رمز الاستلام</small>' : ''}</td>
         <td>${escapeHtml(String(order.price || 0))}</td>
         <td>${escapeHtml(formatDisplayDate(order.createdAt))}</td>
         ${timeCell(order.createdAt)}
@@ -6109,6 +6477,18 @@ async function loadOrders(page) {
     container.innerHTML = '<p data-presentation="p030">حدث خطأ في تحميل الطلبات.</p>';
     container.classList.add('show');
   }
+}
+
+// How the delivery was confirmed: with the customer's delivery code, or
+// without it (the driver said the customer had none).
+function adminDeliveryCodeRow(order) {
+  let text = '';
+  if (order.deliveryCodeConfirmedAt) text = `برمز الاستلام من الزبون (${adminOrderDate(order.deliveryCodeConfirmedAt)})`;
+  else if (order.deliveredWithoutCode) text = 'بدون رمز الاستلام: قال السائق إن الزبون ما معه الرمز، فطُلب من الزبون التأكيد';
+  else if (order.deliveryCodeRequired) text = 'بانتظار رمز الاستلام من الزبون';
+  if (!text) return '';
+  const cls = order.deliveredWithoutCode && !order.deliveryCodeConfirmedAt ? ' order-without-code' : '';
+  return `<div class="row"><span class="label">تأكيد التسليم</span><span class="value${cls}">${escapeHtml(text)}</span></div>`;
 }
 
 async function openOrderDetails(orderId) {
@@ -6135,12 +6515,13 @@ async function openOrderDetails(orderId) {
       <div class="row"><span class="label">انتهاء مهلة العرض</span><span class="value">${escapeHtml(adminOrderDate(order.offerWindowExpiredAt))}</span></div>
       <div class="row"><span class="label">نهاية التعليق</span><span class="value">${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</span></div>
       <div class="row"><span class="label">تاريخ الإنجاز</span><span class="value">${escapeHtml(adminOrderDate(order.completedAt))}</span></div>
+      ${adminDeliveryCodeRow(order)}
       ${order.completedBy ? `
       <div class="row"><span class="label">أكمله</span><span class="value">${escapeHtml(order.completedBy === 'system' ? 'النظام تلقائياً (لم يردّ الزبون على تأكيد الاستلام)' : (order.completedByAdminId?.fullName || 'الإدارة'))}</span></div>
       ${order.completedBy === 'admin' ? `<div class="row"><span class="label">سبب الإكمال</span><span class="value">${escapeHtml(order.completeReason || 'غير مسجل')}</span></div>` : ''}` : ''}
       ${order.cancelledAt ? `
       <div class="row"><span class="label">تاريخ الإلغاء</span><span class="value">${escapeHtml(adminOrderDate(order.cancelledAt))}</span></div>
-      <div class="row"><span class="label">ألغاه</span><span class="value">${escapeHtml(order.cancelledBy === 'customer' ? 'الزبون' : (order.cancelledByAdminId?.fullName || 'الإدارة'))}</span></div>
+      <div class="row"><span class="label">ألغاه</span><span class="value">${escapeHtml(order.cancelledBy === 'customer' ? 'الزبون' : (order.cancelledBy === 'store' ? 'المتجر (أعاد السائق البضاعة)' : (order.cancelledByAdminId?.fullName || 'الإدارة')))}</span></div>
       <div class="row"><span class="label">سبب الإلغاء</span><span class="value">${escapeHtml(order.cancelReason || 'غير مسجل')}</span></div>` : ''}
     `;
 
@@ -6226,15 +6607,18 @@ async function openOrderDetails(orderId) {
 }
 
 async function adminCancelOrder(orderId) {
-  // Typing the reason is the confirmation; it is kept for the team only.
-  const typed = await adminPrompt('لإلغاء الطلب نهائياً اكتب سبب الإلغاء (يظهر للإدارة فقط، ولا يصل للزبون أو السائق):');
-  if (typed === null || typed === undefined) return;
-  const reason = String(typed).replace(/\s+/g, ' ').trim();
+  // Typing the reason is the confirmation. It stays with the team unless
+  // the box is ticked (the owner, 2026-12-10).
+  const answer = await adminPrompt('لإلغاء الطلب نهائياً اكتب سبب الإلغاء:', {
+    checkbox: 'أظهر السبب للزبون والسائق في إشعار الإلغاء (وإلا يبقى للإدارة فقط)',
+  });
+  if (answer === null || answer === undefined) return;
+  const reason = String(answer.text).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
     adminAlert('لم يُلغَ الطلب: اكتب سبب الإلغاء (3 أحرف على الأقل).');
     return;
   }
-  await runOrderAction(orderId, 'cancel', { reason });
+  await runOrderAction(orderId, 'cancel', { reason, showReason: answer.checked === true });
 }
 
 async function adminCompleteOrder(orderId) {
@@ -6347,10 +6731,10 @@ function accountVerifiedButton(kind, account) {
   return `<button class="action-btn ${verified ? 'unverify' : 'verify'}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="toggleAccountVerified" data-admin-arg-count="3" data-admin-arg-1="${escapeHtml(kind)}" data-admin-arg-2="${escapeHtml(String(account._id))}" data-admin-arg-3="${verified ? 'true' : 'false'}"><i class="fas fa-circle-check"></i> ${verified ? 'إخفاء علامة التوثيق' : 'توثيق الحساب'}</button>`;
 }
 
-// kind: 'driver' or 'user'.
+// kind: 'driver', 'user' or 'store' (the store's id).
 async function toggleAccountVerified(kind, id, currentVerified) {
   const next = String(currentVerified) !== 'true';
-  const base = kind === 'driver' ? '/admin/drivers' : '/admin/users';
+  const base = { driver: '/admin/drivers', store: '/admin/stores' }[kind] || '/admin/users';
   try {
     const res = await adminFetch(`${base}/${encodeURIComponent(id)}/account-verified`, {
       method: 'PUT',
@@ -6361,7 +6745,10 @@ async function toggleAccountVerified(kind, id, currentVerified) {
     adminAlert(data.success
       ? (next ? 'تم توثيق الحساب وستظهر العلامة الزرقاء بجانب الاسم' : 'تم إخفاء علامة التوثيق')
       : (data.message || 'تعذر تحديث علامة التوثيق'));
-    if (kind === 'driver') {
+    if (kind === 'store') {
+      openStoreFile(id);
+      loadStoresList();
+    } else if (kind === 'driver') {
       searchDriver();
       loadDriversList();
     } else {
@@ -6456,7 +6843,6 @@ async function loadDriversList(page) {
         <td dir="ltr">${escapeHtml(driver.phone || '')}</td>
         <td>${escapeHtml(driver.governorate || 'غير محدد')}</td>
         <td>${escapeHtml(driver.city || driver.area || 'غير محدد')}</td>
-        <td>${escapeHtml(providerServiceTypesLabel(driver.serviceTypes))}</td>
         <td>${adminAccountStatusBadge(driver.status)}</td>
         <td>${availability}${busy ? ' <span class="order-status-badge pending">مشغول</span>' : ''}</td>
         <td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectDriverFromList" data-admin-arg-count="1" data-admin-arg-1="${id}"><i class="fas fa-eye"></i> عرض</button></td>
@@ -6464,7 +6850,7 @@ async function loadDriversList(page) {
     }).join('');
 
     container.innerHTML = `<h4 data-presentation="p017">قائمة السائقين</h4>
-      <table class="orders-table"><thead><tr><th>السائق</th><th>الجوال</th><th>المحافظة</th><th>المدينة / القرية</th><th>نوع الخدمة</th><th>الحالة</th><th>التوفر</th><th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('drivers', data)}`;
+      <table class="orders-table"><thead><tr><th>السائق</th><th>الجوال</th><th>المحافظة</th><th>المدينة / القرية</th><th>الحالة</th><th>التوفر</th><th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('drivers', data)}`;
     container.classList.add('show');
   } catch (err) {
     container.innerHTML = '<p data-presentation="p030">حدث خطأ في تحميل السائقين.</p>';
@@ -6822,7 +7208,10 @@ function openAccountActivity(accountId, label) {
 const INVOICE_METHOD_LABELS = {
   manual_admin: 'لوحة التحكم',
   driver_code: 'رمز في التطبيق',
+  driver_code_partial: 'دفعة جزئية برمز في التطبيق',
 };
+// A method with no name here yet reads as this, never its raw code.
+const OTHER_METHOD_LABEL = 'طريقة أخرى';
 
 // The driver's invoices (one per commission payment) in the list window.
 async function openDriverInvoices(driverId) {
@@ -6859,7 +7248,7 @@ async function loadDriverInvoicesPage(page) {
         <td>${escapeHtml(invoice.ordersCount)}</td>
         <td class="amount">${escapeHtml(Number(invoice.gross || 0).toFixed(2))}</td>
         <td class="amount">${escapeHtml(Number(invoice.paidAmount || 0).toFixed(2))}</td>
-        <td>${escapeHtml(INVOICE_METHOD_LABELS[invoice.method] || invoice.method || '')}</td>
+        <td>${escapeHtml(INVOICE_METHOD_LABELS[invoice.method] || (invoice.method ? OTHER_METHOD_LABEL : ''))}</td>
         <td>${invoice.voided ? 'ملغاة' : 'صالحة'}</td>
         <td><a class="order-action-btn details" href="/admin/account-reports/invoices/${encodeURIComponent(invoice.id)}" target="_blank" rel="noopener">عرض / طباعة</a></td>
       </tr>`).join('');
@@ -7669,6 +8058,1150 @@ function initSupportChat() {
 }
 
 // ================================================
+// المتاجر: التشغيل والإيقاف، الأقسام، طلبات التسجيل، المتاجر المقبولة
+// (docs/stores/requirements.md)
+// ================================================
+function storeMapLink(location) {
+  const lat = Number(location?.lat);
+  const lng = Number(location?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return '—';
+  const url = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`;
+  return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"><i class="fas fa-location-dot" aria-hidden="true"></i> الخريطة</a>`;
+}
+
+function storeImageHtml(url, alt) {
+  return url
+    ? `<img class="ad-thumb" src="${escapeHtml(url)}" alt="${escapeHtml(alt || '')}" loading="lazy">`
+    : '';
+}
+
+async function refreshStoreRequestsBadge(count) {
+  const badge = document.getElementById('storeRequestsBadge');
+  if (!badge) return;
+  let total = count;
+  if (total === undefined) {
+    if (!adminCan('stores.view')) return;
+    try {
+      const res = await adminFetch('/admin/stores/requests');
+      const data = await res.json();
+      total = Array.isArray(data) ? data.length : 0;
+    } catch (_) {
+      return;
+    }
+  }
+  badge.textContent = total;
+  setInlineDisplay(badge, total > 0);
+}
+
+// ---- The on/off switch (top of the stores page) ----
+/** Shows on or off on the switch; null while it is unknown (loading, or it could not be read). */
+function showStoreFeatureState(enabled) {
+  const toggle = document.getElementById('storeFeatureEnabled');
+  const bar = document.getElementById('storeFeatureBar');
+  const label = document.getElementById('storeFeatureState');
+  const known = enabled === true || enabled === false;
+  bar.dataset.state = known ? (enabled ? 'on' : 'off') : 'unknown';
+  toggle.setAttribute('aria-checked', enabled === true ? 'true' : 'false');
+  label.textContent = known ? (enabled ? 'مفعّلة' : 'متوقفة') : 'غير معروفة';
+  // Locked for an account without the permission (lockField), and while unknown.
+  toggle.disabled = !known || toggle.classList.contains('perm-locked');
+}
+
+function storeFeatureNote(message, text, tone) {
+  message.textContent = text;
+  message.className = `feature-bar-message${tone ? ` ${tone}` : ''}`;
+}
+
+async function loadStoreFeature() {
+  const message = document.getElementById('storeFeatureMessage');
+  if (!message) return;
+  try {
+    const res = await adminFetch('/admin/stores/feature');
+    const data = await res.json();
+    if (!res.ok) throw new Error('feature');
+    showStoreFeatureState(data.enabled === true);
+    if (data.enabled === true && data.visibleSections === 0) {
+      storeFeatureNote(message, 'مفعّلة، لكن لا يوجد أي قسم ظاهر، فصفحة تسجيل المتجر في التطبيق فارغة. أضف قسماً واحداً على الأقل من «أقسام المتاجر».', 'error');
+    } else {
+      storeFeatureNote(message, data.enabled === true
+        ? 'تظهر للزبائن في التطبيق، ويمكن تسجيل متاجر جديدة.'
+        : 'مخفية عن الزبائن، ولا يمكن تسجيل متجر جديد. المتاجر المقبولة تبقى محفوظة.');
+    }
+  } catch (_) {
+    showStoreFeatureState(null);
+    storeFeatureNote(message, 'تعذر معرفة حالة المتاجر. حدّث الصفحة للمحاولة مرة أخرى.', 'error');
+  }
+}
+
+async function saveStoreFeature() {
+  const toggle = document.getElementById('storeFeatureEnabled');
+  const message = document.getElementById('storeFeatureMessage');
+  if (toggle.disabled) return;
+  const enabled = toggle.getAttribute('aria-checked') !== 'true';
+  const question = enabled
+    ? 'تشغيل المتاجر يجعلها تظهر لكل مستخدمي التطبيق. هل تريد المتابعة؟'
+    : 'إيقاف المتاجر يخفيها من التطبيق ويمنع تسجيل متاجر جديدة. هل تريد المتابعة؟';
+  if (!await adminConfirm(question)) return;
+  toggle.disabled = true;
+  try {
+    const res = await adminFetch('/admin/stores/feature', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    });
+    const data = await res.json();
+    if (!data.success) {
+      storeFeatureNote(message, data.message || 'تعذر الحفظ', 'error');
+      toggle.disabled = toggle.classList.contains('perm-locked');
+      return;
+    }
+    // The bar then says what it means now (and warns when no section shows).
+    await loadStoreFeature();
+  } catch (_) {
+    storeFeatureNote(message, 'تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.', 'error');
+    toggle.disabled = toggle.classList.contains('perm-locked');
+  }
+}
+
+// ---- Approved stores ----
+async function loadStoresList(page) {
+  const container = document.getElementById('storesList');
+  if (!container) return;
+  try {
+    const res = await adminFetch(`/admin/stores?page=${listPageToLoad('stores', page)}`);
+    const data = await res.json();
+    const stores = Array.isArray(data.stores) ? data.stores : [];
+    if (listPagePastEnd(data, stores)) {
+      loadStoresList(data.pages);
+      return;
+    }
+    if (stores.length === 0) {
+      container.innerHTML = '<p data-presentation="p006">لا توجد متاجر مقبولة بعد. تظهر هنا بعد قبول طلبات التسجيل.</p>';
+      return;
+    }
+    const rows = stores.map((store) => `<tr>
+        <td><strong>${escapeHtml(store.name)}</strong>${verifiedBadge(store)}${store.publicId ? `<br><small dir="ltr">ID ${escapeHtml(store.publicId)}</small>` : ''}${store.description ? `<br><small>${escapeHtml(store.description)}</small>` : ''}</td>
+        <td>${escapeHtml(store.sectionName || '—')}</td>
+        <td>${escapeHtml(store.ownerName)}<br><small dir="ltr">${escapeHtml(store.email)}</small></td>
+        <td dir="ltr">${escapeHtml(store.phone)}</td>
+        <td>${escapeHtml(store.governorate)}<br><small>${escapeHtml(store.area)}</small></td>
+        <td>${storeMapLink(store.location)}</td>
+        <td>${adminAccountStatusBadge(store.status)}<br>${store.open ? '<span class="paid-badge">مفتوح</span>' : '<span class="unpaid-badge">مغلق</span>'}</td>
+        <td>${storeOrderCountsHtml(store.orders)}</td>
+        ${timeCell(store.approvedAt)}
+        <td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectStoreFromList" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(store.id)}"><i class="fas fa-eye"></i> عرض</button></td>
+      </tr>`).join('');
+    container.innerHTML = `<h3>المتاجر المقبولة</h3>
+      <table class="commissions-table">
+        <thead><tr><th>المتجر</th><th>القسم</th><th>صاحب المتجر</th><th>هاتف المتجر</th><th>المحافظة والمنطقة</th><th>الموقع</th><th>الحالة</th><th>الطلبات</th><th>تاريخ القبول</th><th>إجراء</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      ${listPagerHtml('stores', data, { onlyWhenSeveral: true })}`;
+  } catch (_) {
+    container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل المتاجر</p>';
+  }
+}
+
+// ---- One store's file (like a driver's or a customer's card) ----
+// Opened from the stores list: its details, owner and orders, and what
+// staff may do with it (edit, freeze or activate, close it now, a new
+// password, delete). Each button needs its own permission.
+let storeFileId = '';
+let storeFileSections = [];
+
+function selectStoreFromList(id) {
+  openStoreFile(id);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function openStoreFile(id) {
+  const container = document.getElementById('storeResult');
+  if (!container) return;
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}`);
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      container.innerHTML = `<div class="not-found">${escapeHtml(data.message || 'المتجر غير موجود')}</div>`;
+      container.classList.add('show');
+      return;
+    }
+    storeFileId = data.store.id;
+    storeFileSections = Array.isArray(data.sections) ? data.sections : [];
+    renderStoreFile(data.store);
+  } catch (_) {
+    container.innerHTML = '<div class="not-found">حدث خطأ في تحميل ملف المتجر</div>';
+    container.classList.add('show');
+  }
+}
+
+function storeStatusButton(store) {
+  const active = store.status === 'active';
+  return active
+    ? accountActionButton('freezeStore', [store.id, `${store.name} · ID ${store.publicId || ''}`], 'تجميد', 'snowflake', 'freeze')
+    : accountActionButton('activateStore', [store.id], 'تفعيل', 'unlock', 'activate');
+}
+
+function renderStoreFile(store) {
+  const container = document.getElementById('storeResult');
+  const id = store.id;
+  const orders = store.orders || {};
+  const approved = store.approvedAt ? formatDisplayDate(store.approvedAt) : '';
+  const lastOrder = orders.last ? formatDisplayDate(orders.last) : '';
+  const openChip = store.open ? accountChip('مفتوح الآن', 'ok', 'door-open') : accountChip('مغلق', '', 'door-closed');
+
+  container.innerHTML = `
+    <article class="acct-card" data-account="store">
+      ${accountHeader({
+        name: store.name,
+        badge: verifiedBadge(store),
+        sub: `متجر · ${store.sectionName || 'بدون قسم'} · ID ${store.publicId || ''}${approved ? ` · منذ ${approved}` : ''}`,
+        chips: [accountStatusChip(store.status), accountVerifiedChip(store), openChip],
+        phone: store.phone,
+        email: store.email,
+      })}
+      <div class="acct-quick">
+        ${accountActionButton('openEditStore', [id], 'تعديل البيانات', 'pen-to-square', 'edit')}
+        ${accountActionButton('viewStoreOrders', [id, store.name], 'طلبات المتجر', 'basket-shopping')}
+        ${accountActionButton('openStoreBilling', [id], 'حسابه مع المنصة', 'file-invoice-dollar')}
+        ${accountVerifiedButton('store', { _id: id, accountVerified: store.accountVerified })}
+        ${accountActivityButton(store.id, `المتجر ${store.name || ''} (${store.publicId || ''})`)}
+      </div>
+      <div class="acct-kpis">
+        ${accountKpi('كل الطلبات', escapeHtml(orders.total || 0))}
+        ${accountKpi('عند المتجر الآن', escapeHtml(orders.active || 0), orders.active > 0 ? 'warn' : '')}
+        ${accountKpi('أُرسلت للسائقين', escapeHtml(orders.ready || 0))}
+        ${accountKpi('التقييم', storeRatingText(store.ratings))}
+      </div>
+      ${accountNotesSection('store', id)}
+      <div class="acct-sections">
+        ${accountSection({
+          key: 'store',
+          icon: 'store',
+          title: 'بيانات المتجر',
+          fields: accountFields([
+            ['القسم', escapeHtml(store.sectionName || '—')],
+            ['الوصف', escapeHtml(store.description || '—')],
+            ['المحافظة', escapeHtml(store.governorate || '—')],
+            ['المنطقة', escapeHtml(store.area || '—')],
+            ['الموقع على الخريطة', storeMapLink(store.location)],
+            ['آخر طلب', escapeHtml(lastOrder || 'لا توجد طلبات بعد')],
+          ]),
+        })}
+        ${accountSection({
+          key: 'ratings',
+          icon: 'star',
+          title: 'تقييمات الزبائن',
+          note: 'آخر 20 تقييماً',
+          fields: storeRatingsHtml(store.ratings),
+        })}
+        ${accountSection({
+          key: 'owner',
+          icon: 'user',
+          title: 'صاحب المتجر',
+          fields: accountFields([
+            ['الاسم', escapeHtml(store.ownerName || '—')],
+            ['البريد الإلكتروني', `<span dir="ltr">${escapeHtml(store.email || '—')}</span>`],
+            ['تاريخ القبول', escapeHtml(approved || '—')],
+          ]),
+        })}
+        ${accountSection({
+          key: 'manage',
+          icon: 'sliders',
+          title: 'إدارة الحساب',
+          note: 'المتجر المجمّد يُغلق ولا يظهر للزبائن ولا يستقبل طلبات',
+          fields: accountFields([
+            ['حالة الحساب', getStatusBadge(store.status)],
+            ['المتجر الآن', store.open ? 'مفتوح ويستقبل طلبات' : 'مغلق'],
+            freezeReasonField(store),
+          ]),
+          actions: [
+            accountActionButton('changeStorePassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
+            store.open ? accountActionButton('closeStoreNow', [id], 'إغلاق المتجر الآن', 'door-closed') : '',
+            storeStatusButton(store),
+          ],
+        })}
+      </div>
+      ${accountDangerZone(accountActionButton('deleteStore', [id, store.name], 'حذف المتجر', 'trash', 'delete'))}
+    </article>
+  `;
+  container.classList.add('show');
+  loadAccountNotes(container);
+}
+
+/** "4.5 ★ (12 تقييم)", or that nobody rated it yet. */
+function storeRatingText(ratings) {
+  const count = Number(ratings?.count) || 0;
+  if (!count) return 'لا تقييمات بعد';
+  return `${escapeHtml(Number(ratings.average).toFixed(1))} ★ (${escapeHtml(count)} تقييم)`;
+}
+
+/** The store's latest ratings in its file: stars per value, then each one. */
+function storeRatingsHtml(ratings) {
+  const list = Array.isArray(ratings?.ratings) ? ratings.ratings : [];
+  if (!list.length) return '<p class="muted">لم يقيّم أي زبون هذا المتجر بعد.</p>';
+  const stars = ratings.stars || {};
+  const spread = [5, 4, 3, 2, 1].map((n) => `${n}★: ${escapeHtml(stars[n] || 0)}`).join(' · ');
+  const rows = list.map((item) => `<div class="order-offer-row">
+      <div class="line"><strong>${'★'.repeat(item.rating)}${'☆'.repeat(5 - item.rating)}</strong><span class="muted">${escapeHtml(adminOrderDate(item.createdAt))}</span></div>
+      <div class="line"><span>${escapeHtml(item.customerName || 'زبون')}${item.customerPublicId ? ` <small dir="ltr">(ID ${escapeHtml(item.customerPublicId)})</small>` : ''}</span></div>
+      ${item.comment ? `<div class="line"><span>${escapeHtml(item.comment)}</span></div>` : ''}
+    </div>`).join('');
+  return `<p><strong>${storeRatingText(ratings)}</strong><br><small>${spread}</small></p>${rows}`;
+}
+
+function freezeStore(id, who) {
+  openFreezeWindow('store', id, who);
+}
+
+function activateStore(id) {
+  return activateAccount('stores', id, 'تم تفعيل المتجر. يفتح نفسه من التطبيق عندما يريد.', afterStoreChange);
+}
+
+/** After a change: the card and the list show it. */
+function afterStoreChange(id) {
+  openStoreFile(id);
+  loadStoresList();
+}
+
+async function storeRequest(id, path, options, refresh = true) {
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}${path}`, options);
+    const data = await res.json().catch(() => ({}));
+    adminAlert(data.message || (res.ok ? 'تم' : 'تعذر تنفيذ العملية.'));
+    if (res.ok && data.success && refresh) afterStoreChange(id);
+    return res.ok && data.success;
+  } catch (_) {
+    adminAlert('حدث خطأ');
+    return false;
+  }
+}
+
+async function closeStoreNow(id) {
+  if (!await adminConfirm('إغلاق المتجر الآن؟ لا يستقبل طلبات جديدة حتى يفتح نفسه من التطبيق.')) return;
+  storeRequest(id, '/close', { method: 'PUT' });
+}
+
+async function cancelStoreOrderByAdmin(id) {
+  const reason = await adminPrompt('سبب إلغاء الطلب (يصل للزبون والمتجر):');
+  if (reason === null || reason === undefined) return;
+  if (reason.trim().length < 3) { adminAlert('اكتب سبب الإلغاء (3 أحرف على الأقل).'); return; }
+  try {
+    const res = await adminFetch(`/admin/stores/orders/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: reason.trim() }),
+    });
+    const data = await res.json().catch(() => ({}));
+    adminAlert(data.message || (res.ok ? 'تم' : 'تعذر إلغاء الطلب.'));
+    if (res.ok) loadStoreOrders();
+  } catch (_) {
+    adminAlert('حدث خطأ');
+  }
+}
+
+async function changeStorePassword(id) {
+  const password = await adminPrompt('أدخل كلمة المرور الجديدة للمتجر:', { password: true });
+  if (!password || password.trim() === '') { adminAlert('كلمة المرور لا يمكن أن تكون فارغة.'); return; }
+  const confirmPassword = await adminPrompt('أعد إدخال كلمة المرور الجديدة للتأكيد:', { password: true });
+  if (!confirmPassword || password !== confirmPassword) { adminAlert('كلمة المرور وتأكيدها غير متطابقين.'); return; }
+  storeRequest(id, '/password', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password, confirmPassword }),
+  });
+}
+
+const STORE_DELETE_WARNING =
+  'سيُحذف المتجر وحسابه نهائياً ولا يمكن استرجاعه.\n'
+  + 'تبقى طلباته السابقة كسجلات باسم «متجر محذوف».\n'
+  + 'إن أردت إيقافه مؤقتاً فاستعمل «تجميد» بدل الحذف.\n\nهل تريد المتابعة؟';
+
+async function deleteStore(id, name) {
+  if (!await adminConfirm(`${name ? `${name}\n\n` : ''}${STORE_DELETE_WARNING}`)) return;
+  const deleted = await storeRequest(id, '', { method: 'DELETE' }, false);
+  if (!deleted) return;
+  const container = document.getElementById('storeResult');
+  container.classList.remove('show');
+  container.innerHTML = '';
+  storeFileId = '';
+  loadStoresList();
+  loadDashboardStats();
+}
+
+// ---- Editing a store: its name, section, phone, description, owner and email ----
+async function openEditStore(id) {
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}`);
+    const data = await res.json();
+    if (!res.ok || !data.success) { adminAlert(data.message || 'تعذر تحميل بيانات المتجر.'); return; }
+    const store = data.store;
+    document.getElementById('storeEditId').value = store.id;
+    document.getElementById('storeEditSub').textContent = `${store.name} — ID ${store.publicId || ''}`;
+    document.getElementById('storeEditName').value = store.name || '';
+    document.getElementById('storeEditPhone').value = store.phone || '';
+    document.getElementById('storeEditDescription').value = store.description || '';
+    document.getElementById('storeEditOwner').value = store.ownerName || '';
+    document.getElementById('storeEditEmail').value = store.email || '';
+    const section = document.getElementById('storeEditSection');
+    section.innerHTML = (data.sections || [])
+      .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`)
+      .join('');
+    section.value = store.sectionId;
+    const msg = document.getElementById('storeEditMsg');
+    msg.textContent = '';
+    msg.className = 'msg';
+    document.getElementById('storeEditModal').classList.add('show');
+  } catch (_) {
+    adminAlert('تعذر تحميل بيانات المتجر.');
+  }
+}
+
+function closeStoreEdit() {
+  document.getElementById('storeEditModal').classList.remove('show');
+}
+
+document.getElementById('storeEditForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const id = document.getElementById('storeEditId').value;
+  const msg = document.getElementById('storeEditMsg');
+  msg.textContent = 'جاري الحفظ...';
+  msg.className = 'msg';
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}/profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: document.getElementById('storeEditName').value,
+        sectionId: document.getElementById('storeEditSection').value,
+        phone: document.getElementById('storeEditPhone').value,
+        description: document.getElementById('storeEditDescription').value,
+        ownerName: document.getElementById('storeEditOwner').value,
+        email: document.getElementById('storeEditEmail').value,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      msg.textContent = data.message || 'تعذر حفظ التعديلات.';
+      msg.className = 'msg error';
+      return;
+    }
+    closeStoreEdit();
+    adminAlert(data.message || 'تم تحديث بيانات المتجر.');
+    afterStoreChange(id);
+  } catch (_) {
+    msg.textContent = 'تعذر الاتصال بالخادم.';
+    msg.className = 'msg error';
+  }
+});
+
+// ---- One store's orders: the store orders page, for that store only ----
+let storeOrdersStore = null;
+
+function viewStoreOrders(id, name) {
+  storeOrdersStore = { id, name: name || '' };
+  // Opening the page loads its orders (for this store).
+  navigateTo('store-orders');
+}
+
+function showAllStoreOrders() {
+  storeOrdersStore = null;
+  loadStoreOrders(1);
+}
+
+// ---- Orders from stores ----
+const STORE_ORDER_STATUS_LABELS = Object.freeze({
+  pending: 'بانتظار سعر المتجر',
+  priced: 'بانتظار موافقة الزبون',
+  preparing: 'قيد التحضير',
+  ready: 'جاهزة وأُرسلت للسائقين',
+  refused: 'رفضها المتجر',
+  cancelled: 'أُلغيت',
+  expired: 'انتهت المهلة',
+});
+const STORE_ORDER_CANCELLED_BY = Object.freeze({
+  customer: 'ألغاها الزبون',
+  store: 'ألغاها المتجر أثناء التحضير',
+  admin: 'ألغتها الإدارة',
+});
+// Still with the store: the team can cancel it (routes/adminStores.js).
+const STORE_ORDER_CANCELLABLE = new Set(['pending', 'priced', 'preparing']);
+const DELIVERY_ORDER_STATUS_LABELS = Object.freeze({
+  pending: 'بانتظار عروض السائقين',
+  offered: 'عروض متوفرة',
+  accepted: 'تم قبول عرض سائق',
+  fulfilling: 'السائق في الطريق',
+  completed: 'تم التوصيل',
+  cancelled: 'أُلغي التوصيل',
+  expired: 'انتهت مدة العروض',
+});
+
+// Where the delivery of a ready store order stands (services/storeHandover.js).
+const STORE_DELIVERY_STAGE_LABELS = Object.freeze({
+  waiting_driver: 'بانتظار سائق',
+  driver_on_way: 'السائق في الطريق للمتجر',
+  picked_up: 'استلم السائق البضاعة (برمز التسليم)',
+  delivered: 'وصلت للزبون',
+  returning: 'السائق يعيد البضاعة للمتجر',
+  returned: 'أعاد السائق البضاعة وأكد المتجر استلامها',
+  cancelled: 'أُلغي التوصيل',
+});
+
+function storeOrderStatusBadge(status) {
+  const cls = status === 'ready'
+    ? 'paid-badge'
+    : (['refused', 'cancelled', 'expired'].includes(status) ? 'unpaid-badge' : 'reset-badge');
+  return `<span class="${cls}">${escapeHtml(STORE_ORDER_STATUS_LABELS[status] || status)}</span>`;
+}
+
+/** A store's order counts in the stores list. */
+function storeOrderCountsHtml(orders) {
+  const counts = orders || {};
+  if (!counts.total) return '<small>لا توجد طلبات</small>';
+  return `${escapeHtml(counts.total)} طلب<br><small>عند المتجر: ${escapeHtml(counts.active || 0)} · أُرسلت للسائقين: ${escapeHtml(counts.ready || 0)}</small>`;
+}
+
+function storeOrderPrice(value) {
+  return value === null || value === undefined ? '—' : `${escapeHtml(value)} ₪`;
+}
+
+async function loadStoreOrders(page) {
+  const container = document.getElementById('storeOrdersList');
+  if (!container) return;
+  const status = document.getElementById('storeOrderStatusFilter')?.value || 'all';
+  try {
+    const storeFilter = storeOrdersStore ? `&storeId=${encodeURIComponent(storeOrdersStore.id)}` : '';
+    const res = await adminFetch(`/admin/stores/orders?status=${encodeURIComponent(status)}${storeFilter}&page=${listPageToLoad('store-orders', page)}`);
+    const data = await res.json();
+    const orders = Array.isArray(data.orders) ? data.orders : [];
+    if (listPagePastEnd(data, orders)) {
+      loadStoreOrders(data.pages);
+      return;
+    }
+    const counts = data.counts || {};
+    const countsBox = document.getElementById('storeOrdersCounts');
+    if (countsBox) {
+      const summary = Object.keys(STORE_ORDER_STATUS_LABELS)
+        .map((key) => `${STORE_ORDER_STATUS_LABELS[key]}: ${counts[key] || 0}`)
+        .join(' · ');
+      countsBox.innerHTML = storeOrdersStore
+        ? `<strong>طلبات متجر ${escapeHtml(storeOrdersStore.name)} فقط</strong> ${accountActionButton('showAllStoreOrders', [], 'عرض كل المتاجر', 'list')}<br>${escapeHtml(summary)}`
+        : escapeHtml(summary);
+    }
+    if (orders.length === 0) {
+      container.innerHTML = '<p data-presentation="p006">لا توجد طلبات من المتاجر بهذه الحالة.</p>';
+      return;
+    }
+    const rows = orders.map((order) => {
+      const delivery = order.orderId
+        ? `<br><small>التوصيل: ${escapeHtml(DELIVERY_ORDER_STATUS_LABELS[order.orderStatus] || order.orderStatus || '—')}</small>`
+          + (order.deliveryStage ? `<br><small>التسليم: ${escapeHtml(STORE_DELIVERY_STAGE_LABELS[order.deliveryStage] || order.deliveryStage)}</small>` : '')
+          + (order.deliveryCancelReason ? `<br><small>ألغاه الزبون بعد التجهيز: ${escapeHtml(order.deliveryCancelReason)}</small>` : '')
+          + (order.noDriverAlertAt ? '<br><small>لم يتقدم سائق خلال 10 دقائق: أُرسل للمحافظة كلها</small>' : '')
+        : '';
+      const cancelled = order.status === 'cancelled'
+        ? `<br><small>${escapeHtml(STORE_ORDER_CANCELLED_BY[order.cancelledBy] || STORE_ORDER_CANCELLED_BY.customer)}${order.cancelReason ? `: ${escapeHtml(order.cancelReason)}` : ''}</small>`
+        : '';
+      const cancelButton = STORE_ORDER_CANCELLABLE.has(order.status)
+        ? `<br>${accountActionButton('cancelStoreOrderByAdmin', [order.id], 'إلغاء الطلب', 'ban')}`
+        : '';
+      const refused = order.status === 'refused' && order.refuseReason
+        ? `<br><small>السبب: ${escapeHtml(order.refuseReason)}</small>`
+        : cancelled || (order.status === 'expired'
+          ? `<br><small>${order.expiredWaitingFor === 'customer' ? 'لم يوافق الزبون على السعر خلال 30 دقيقة' : 'لم يرد المتجر خلال 10 دقائق'}</small>`
+          : '');
+      return `<tr>
+        <td><strong>${escapeHtml(order.storeName || '—')}</strong></td>
+        <td>${escapeHtml(order.customerName || '—')}${order.customerPublicId ? `<br><small dir="ltr">${escapeHtml(order.customerPublicId)}</small>` : ''}<br><small dir="ltr">${escapeHtml(order.phone)}</small></td>
+        <td>${escapeHtml(order.description)}<br><small>العنوان: ${escapeHtml(order.location)}</small></td>
+        <td>${storeOrderPrice(order.goodsPrice)}</td>
+        <td>${storeOrderStatusBadge(order.status)}${refused}${delivery}${cancelButton}</td>
+        ${timeCell(order.createdAt)}
+        <td>${order.chatMessages > 0 ? accountActionButton('viewStoreOrderChat', [order.id], `${order.chatMessages} رسالة`, 'comments') : '<small>لا توجد رسائل</small>'}</td>
+      </tr>`;
+    }).join('');
+    container.innerHTML = `<table class="commissions-table">
+        <thead><tr><th>المتجر</th><th>الزبون</th><th>الطلب</th><th>ثمن البضاعة</th><th>الحالة</th><th>وقت الطلب</th><th>المحادثة</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      ${listPagerHtml('store-orders', data, { onlyWhenSeveral: true })}`;
+  } catch (_) {
+    container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل طلبات المتاجر</p>';
+  }
+}
+
+document.getElementById('storeOrderStatusFilter')?.addEventListener('change', () => loadStoreOrders(1));
+
+// ---- What stores pay the platform (services/storeBilling.js) ----
+const STORE_BILLING_STAGE_LABELS = Object.freeze({
+  off: 'التحصيل متوقف',
+  cycle: 'دورة جارية',
+  grace: 'مهلة الدفع',
+  frozen: 'مجمّد لعدم الدفع',
+});
+const STORE_BILLING_KIND_LABELS = Object.freeze({
+  commission: 'عمولة طلب',
+  subscription: 'اشتراك الدورة',
+  adjustment: 'تعديل من الإدارة',
+  payment: 'دفعة',
+});
+const STORE_BILLING_METHOD_LABELS = Object.freeze({
+  manual_admin: 'سجّلتها الإدارة',
+  store_code: 'برمز تأكيد في التطبيق',
+  store_code_partial: 'دفعة جزئية برمز تأكيد',
+});
+let storeBillingOpenId = '';
+
+function storeMoney(value) {
+  return `${escapeHtml(Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }))} ₪`;
+}
+
+function storePlanText(billing) {
+  if (billing.plan === 'subscription') {
+    const pending = billing.pendingPlan ? ' (ينتقل إلى العمولة لكل طلب عند نهاية الدورة)' : '';
+    return `اشتراك ${storeMoney(billing.subscriptionAmount)} كل ${escapeHtml(billing.cycleDays)} يوماً، ضريبته 0${pending}`;
+  }
+  if (billing.plan === 'commission') {
+    return billing.commissionType === 'fixed'
+      ? `عمولة ${storeMoney(billing.commissionValue)} لكل طلب + ضريبة القيمة المضافة`
+      : `عمولة ${escapeHtml(billing.commissionValue)}% من ثمن البضاعة + ضريبة القيمة المضافة`;
+  }
+  return 'بلا رسوم';
+}
+
+function storeBillingStageBadge(billing) {
+  const cls = billing.stage === 'frozen' ? 'unpaid-badge' : (billing.stage === 'grace' ? 'reset-badge' : 'paid-badge');
+  return `<span class="${cls}">${escapeHtml(STORE_BILLING_STAGE_LABELS[billing.stage] || billing.stage)}</span>`;
+}
+
+function storeBillingDeadline(billing) {
+  if (billing.stage === 'grace' && billing.graceEndsAt) return `آخر موعد للدفع: ${escapeHtml(formatDisplayDate(billing.graceEndsAt))}`;
+  if (billing.stage === 'frozen' && billing.frozenAt) return `مجمّد منذ ${escapeHtml(formatDisplayDate(billing.frozenAt))}`;
+  if (billing.stage === 'cycle' && billing.cycleEndsAt) return `تنتهي الدورة ${escapeHtml(formatDisplayDate(billing.cycleEndsAt))}`;
+  return '';
+}
+
+async function loadStoreBilling() {
+  const container = document.getElementById('storeBillingList');
+  if (!container) return;
+  try {
+    const res = await adminFetch('/admin/stores/billing');
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      container.innerHTML = `<p class="store-billing-empty">${escapeHtml(data.message || 'تعذر تحميل حسابات المتاجر')}</p>`;
+      return;
+    }
+    const stores = Array.isArray(data.stores) ? data.stores : [];
+    const totals = document.getElementById('storeBillingTotals');
+    if (totals) {
+      const frozen = stores.filter((row) => row.stage === 'frozen').length;
+      const grace = stores.filter((row) => row.stage === 'grace').length;
+      totals.innerHTML = `مجموع ما على المتاجر: <strong>${storeMoney(data.totalOwed)}</strong> · في مهلة الدفع: ${escapeHtml(grace)} · مجمّدة: ${escapeHtml(frozen)}`;
+    }
+    if (stores.length === 0) {
+      container.innerHTML = '<p class="store-billing-empty">لا توجد متاجر بعد.</p>';
+      return;
+    }
+    const rows = stores.map((row) => {
+      const deadline = storeBillingDeadline(row);
+      return `<tr>
+        <td><strong>${escapeHtml(row.name)}</strong>${row.publicId ? `<br><small dir="ltr">ID ${escapeHtml(row.publicId)}</small>` : ''}</td>
+        <td>${storePlanText(row)}</td>
+        <td>${storeBillingStageBadge(row)}${deadline ? `<br><small>${deadline}</small>` : ''}</td>
+        <td><strong>${storeMoney(row.owed)}</strong></td>
+        <td>${accountActionButton('openStoreBilling', [row.id], 'فتح الحساب', 'file-invoice-dollar')}</td>
+      </tr>`;
+    }).join('');
+    container.innerHTML = `<table class="commissions-table">
+        <thead><tr><th>المتجر</th><th>الاشتراك</th><th>التحصيل</th><th>عليه الآن</th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+    if (storeBillingOpenId) loadStoreBillingDetail(storeBillingOpenId);
+  } catch (_) {
+    container.innerHTML = '<p class="store-billing-empty">حدث خطأ أثناء تحميل حسابات المتاجر</p>';
+  }
+}
+
+/** Opens one store's account (from the list or from the store's file). */
+function openStoreBilling(id) {
+  storeBillingOpenId = String(id || '');
+  if (!pages['store-billing']?.classList.contains('active-page')) {
+    // Opening the page loads the list, then this store.
+    navigateTo('store-billing');
+    return;
+  }
+  loadStoreBillingDetail(storeBillingOpenId);
+}
+
+async function loadStoreBillingDetail(id) {
+  const box = document.getElementById('storeBillingDetail');
+  if (!box || !id) return;
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}/billing`);
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      box.innerHTML = `<div class="not-found">${escapeHtml(data.message || 'تعذر فتح حساب المتجر')}</div>`;
+      box.classList.add('show');
+      return;
+    }
+    renderStoreBillingDetail(id, data.name, data.billing);
+  } catch (_) {
+    box.innerHTML = '<div class="not-found">حدث خطأ في فتح حساب المتجر</div>';
+    box.classList.add('show');
+  }
+}
+
+function storeBillingEntryRow(entry) {
+  let what = escapeHtml(STORE_BILLING_KIND_LABELS[entry.kind] || entry.kind);
+  if (entry.kind === 'commission') {
+    const rate = entry.rateType === 'fixed'
+      ? `${storeMoney(entry.rateValue)} للطلب`
+      : `${escapeHtml(entry.rateValue)}% من ${storeMoney(entry.goodsPrice)}`;
+    what = `${what} #${escapeHtml(String(entry.storeOrderId || '').slice(-8))} <small>(${rate})</small>`;
+  } else if (entry.kind === 'adjustment') {
+    what = `${what}: ${escapeHtml(entry.note)}`;
+  } else if (entry.kind === 'payment') {
+    what = `${what} <small>(${escapeHtml(STORE_BILLING_METHOD_LABELS[entry.method] || (entry.method ? OTHER_METHOD_LABEL : ''))})</small>`;
+  }
+  const state = entry.voided
+    ? `<small>ملغاة: ${escapeHtml(entry.voidReason || 'أُلغي التوصيل')}</small>`
+    : (entry.invoiced ? '<small>مفوترة</small>' : '');
+  const vat = Number(entry.vat) > 0 ? ` <small>(منها ضريبة ${storeMoney(entry.vat)})</small>` : '';
+  return `<tr><td>${what}${vat}</td><td dir="ltr">${storeMoney(entry.amount)}</td>${timeCell(entry.at)}<td>${state}</td></tr>`;
+}
+
+function storeBillingOption(value, label, current) {
+  return `<option value="${value}"${current === value ? ' selected' : ''}>${label}</option>`;
+}
+
+function renderStoreBillingDetail(id, name, billing) {
+  const box = document.getElementById('storeBillingDetail');
+  const entries = Array.isArray(billing.entries) ? billing.entries : [];
+  const invoices = Array.isArray(billing.invoices) ? billing.invoices : [];
+  const due = ['grace', 'frozen'].includes(billing.stage);
+  const deadline = storeBillingDeadline(billing);
+  const canPlan = adminCan('storeBilling.plan');
+  const canPay = adminCan('storeBilling.pay');
+  const canCode = adminCan('storeBilling.code');
+  const invoiceRows = invoices.map((invoice) => `<tr>
+      <td dir="ltr">${escapeHtml(invoice.code)}${invoice.partial ? ' <small>(جزئية)</small>' : ''}</td>
+      <td>${storeMoney(invoice.totalDue)}</td><td>${storeMoney(invoice.paidAmount)}</td><td>${storeMoney(invoice.remaining)}</td>
+      ${timeCell(invoice.issuedAt)}
+      <td>${accountActionButton('viewStoreInvoice', [id, invoice.id], 'عرض', 'eye')}</td>
+    </tr>`).join('');
+  box.innerHTML = `
+    <article class="acct-card" data-account="store-billing">
+      <h2 class="store-billing-title"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i> حساب ${escapeHtml(name || 'المتجر')} مع المنصة</h2>
+      <div class="acct-kpis">
+        ${accountKpi('عليه الآن', storeMoney(billing.owed), billing.owed > 0 ? 'warn' : '')}
+        ${accountKpi('الاشتراك', storePlanText(billing))}
+        ${accountKpi('التحصيل', `${storeBillingStageBadge(billing)}${deadline ? `<br><small>${deadline}</small>` : ''}`)}
+      </div>
+      <div class="store-billing-grid">
+        ${canPlan ? `<section class="store-billing-box">
+          <h3><i class="fas fa-sliders" aria-hidden="true"></i> الاشتراك والتحصيل</h3>
+          <label>النوع <select id="storeBillingPlan">
+            ${storeBillingOption('none', 'بلا رسوم', billing.plan)}
+            ${storeBillingOption('subscription', 'اشتراك ثابت كل دورة', billing.plan)}
+            ${storeBillingOption('commission', 'عمولة على كل طلب', billing.plan)}
+          </select></label>
+          <label>مبلغ الاشتراك (₪) <input id="storeBillingSubscription" type="number" min="0" step="0.01" value="${escapeHtml(billing.subscriptionAmount ?? '')}"></label>
+          <label>نوع العمولة <select id="storeBillingCommissionType">
+            ${storeBillingOption('percent', 'نسبة % من ثمن البضاعة', billing.commissionType || 'percent')}
+            ${storeBillingOption('fixed', 'مبلغ ثابت لكل طلب', billing.commissionType)}
+          </select></label>
+          <label>قيمة العمولة <input id="storeBillingCommissionValue" type="number" min="0" step="0.01" value="${escapeHtml(billing.commissionValue ?? '')}"></label>
+          <label>مدة الدورة (يوم) <input id="storeBillingCycleDays" type="number" min="1" max="365" step="1" value="${escapeHtml(billing.cycleDays || 30)}"></label>
+          <label class="store-billing-check"><input id="storeBillingEnabled" type="checkbox"${billing.enabled ? ' checked' : ''}> تشغيل التحصيل: تنبيه في نهاية الدورة، ثم مهلة ${escapeHtml(billing.graceDays || 3)} أيام، ثم تجميد</label>
+          ${accountActionButton('saveStoreBillingPlan', [id], 'حفظ', 'save', 'edit')}
+        </section>` : ''}
+        ${canPay || canCode ? `<section class="store-billing-box">
+          <h3><i class="fas fa-money-bill-wave" aria-hidden="true"></i> الدفع</h3>
+          <label>المبلغ <select id="storeBillingPayKind">
+            <option value="full">كل المستحق (${storeMoney(billing.owed)})</option>
+            <option value="partial">دفعة جزئية</option>
+          </select></label>
+          <label>مبلغ الدفعة الجزئية (₪) <input id="storeBillingPayAmount" type="number" min="0" step="0.01"></label>
+          <label>مهلة دفع الباقي (يوم)${due ? '' : ' <small>تلزم عند المهلة أو التجميد فقط</small>'} <input id="storeBillingGraceDays" type="number" min="1" max="30" step="1" value="${due ? 3 : ''}"></label>
+          <div class="acct-quick">
+            ${canPay ? accountActionButton('recordStoreBillingPayment', [id], 'تسجيل دفعة استلمناها', 'check', 'activate') : ''}
+            ${canCode ? accountActionButton('makeStoreBillingCode', [id], 'توليد رمز تأكيد للتطبيق', 'key') : ''}
+          </div>
+          <div id="storeBillingCodeResult" role="status"></div>
+        </section>` : ''}
+        ${canPay ? `<section class="store-billing-box">
+          <h3><i class="fas fa-pen" aria-hidden="true"></i> تعديل ما على المتجر</h3>
+          <label>المبلغ (₪) <small>موجب يزيد ما عليه، سالب ينقصه</small> <input id="storeBillingAdjustAmount" type="number" step="0.01"></label>
+          <label>السبب <input id="storeBillingAdjustNote" type="text" maxlength="300" dir="auto"></label>
+          ${accountActionButton('addStoreBillingAdjustment', [id], 'إضافة التعديل', 'plus')}
+        </section>` : ''}
+      </div>
+      <h3><i class="fas fa-file-invoice" aria-hidden="true"></i> الفواتير</h3>
+      ${invoices.length === 0 ? '<p>لا توجد فواتير بعد: تصدر فاتورة مع كل دفعة.</p>' : `<table class="commissions-table">
+        <thead><tr><th>الفاتورة</th><th>المستحق</th><th>المدفوع</th><th>الباقي</th><th>التاريخ</th><th></th></tr></thead>
+        <tbody>${invoiceRows}</tbody></table>`}
+      <h3><i class="fas fa-list" aria-hidden="true"></i> الحركات</h3>
+      ${entries.length === 0 ? '<p>لا توجد حركات بعد.</p>' : `<table class="commissions-table">
+        <thead><tr><th>الحركة</th><th>المبلغ</th><th>الوقت</th><th></th></tr></thead>
+        <tbody>${entries.map(storeBillingEntryRow).join('')}</tbody></table>`}
+    </article>`;
+  box.classList.add('show');
+}
+
+function storeBillingValue(id) {
+  const element = document.getElementById(id);
+  return element ? String(element.value || '').trim() : '';
+}
+
+async function storeBillingRequest(id, path, body, success) {
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}/billing${path}`, {
+      method: path === '' ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      adminAlert(data.message || data.error || 'تعذر حفظ التغيير.');
+      return null;
+    }
+    if (success) adminAlert(success(data));
+    loadStoreBilling();
+    return data;
+  } catch (_) {
+    adminAlert('حدث خطأ في الاتصال. حاول مرة أخرى.');
+    return null;
+  }
+}
+
+function saveStoreBillingPlan(id) {
+  storeBillingRequest(id, '', {
+    plan: storeBillingValue('storeBillingPlan'),
+    subscriptionAmount: storeBillingValue('storeBillingSubscription'),
+    commissionType: storeBillingValue('storeBillingCommissionType'),
+    commissionValue: storeBillingValue('storeBillingCommissionValue'),
+    cycleDays: storeBillingValue('storeBillingCycleDays'),
+    enabled: document.getElementById('storeBillingEnabled')?.checked === true,
+  }, () => 'حُفظ اشتراك المتجر.');
+}
+
+function storeBillingPayBody() {
+  const partial = storeBillingValue('storeBillingPayKind') === 'partial';
+  const graceDays = storeBillingValue('storeBillingGraceDays');
+  return {
+    kind: partial ? 'partial' : 'full',
+    amount: partial ? storeBillingValue('storeBillingPayAmount') : undefined,
+    graceDays: graceDays === '' ? undefined : Number(graceDays),
+  };
+}
+
+async function recordStoreBillingPayment(id) {
+  const body = storeBillingPayBody();
+  const what = body.kind === 'partial' ? `دفعة ${body.amount || '؟'} ₪` : 'كل المستحق';
+  if (!await adminConfirm(`تسجيل أن المتجر دفع ${what}؟ تصدر فاتورة بها ويُبلَّغ المتجر.`)) return;
+  storeBillingRequest(id, '/payments', body,
+    (data) => `سُجّلت الدفعة (${data.amount} ₪). الباقي ${data.remaining} ₪. الفاتورة ${data.invoice?.code || ''}.`);
+}
+
+async function makeStoreBillingCode(id) {
+  const data = await storeBillingRequest(id, '/code', storeBillingPayBody());
+  if (!data) return;
+  // The list reloads the store's account; the code is shown after it.
+  setTimeout(() => {
+    const box = document.getElementById('storeBillingCodeResult');
+    if (!box) return;
+    box.innerHTML = `<div class="store-billing-code"><strong dir="ltr">${escapeHtml(data.code)}</strong>
+      <p>أرسل الرمز للمتجر ليكتبه في «حسابي مع المنصة» في تطبيقه. يؤكد ${storeMoney(data.amount)}${data.graceDays ? ` ويعطيه ${escapeHtml(data.graceDays)} يوماً للباقي` : ''}. يعمل مرة واحدة لمدة 24 ساعة ولا يظهر مرة أخرى.</p></div>`;
+  }, 800);
+}
+
+function addStoreBillingAdjustment(id) {
+  storeBillingRequest(id, '/adjustments', {
+    amount: storeBillingValue('storeBillingAdjustAmount'),
+    note: storeBillingValue('storeBillingAdjustNote'),
+  }, () => 'أُضيف التعديل.');
+}
+
+async function viewStoreInvoice(id, invoiceId) {
+  const modal = document.getElementById('listModal');
+  const content = document.getElementById('listModalContent');
+  document.getElementById('listModalTitle').textContent = 'فاتورة متجر';
+  document.getElementById('listModalSub').textContent = 'ما سدّده المتجر للمنصة بهذه الدفعة';
+  content.innerHTML = '<p class="loading">جاري التحميل...</p>';
+  modal.classList.add('show');
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}/billing/invoices/${encodeURIComponent(invoiceId)}`);
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      content.innerHTML = `<p class="not-found">${escapeHtml(data.message || 'تعذر فتح الفاتورة.')}</p>`;
+      return;
+    }
+    const invoice = data.invoice;
+    const store = invoice.store || {};
+    const lines = (invoice.lines || []).map((line) => `<tr>
+        <td>${escapeHtml(line.description || STORE_BILLING_KIND_LABELS[line.kind] || line.kind)}${Number(line.vat) > 0 ? ` <small>(منها ضريبة ${storeMoney(line.vat)})</small>` : ''}</td>
+        <td>${storeMoney(line.amount)}</td>${timeCell(line.at)}
+      </tr>`).join('');
+    // VAT: on the per-order commission; 0 on the subscription.
+    const vatLine = Number(invoice.vatTotal) > 0
+      ? `<p>المبلغ قبل الضريبة: <strong>${storeMoney(invoice.totalBeforeVat)}</strong> · ضريبة القيمة المضافة ${escapeHtml(invoice.vatPercent)}%: <strong>${storeMoney(invoice.vatTotal)}</strong></p>`
+      : (invoice.plan === 'subscription' ? '<p>ضريبة القيمة المضافة: <strong>0 ₪</strong></p>' : '');
+    content.innerHTML = `<div class="store-invoice">
+      <p><strong dir="ltr">${escapeHtml(invoice.code)}</strong> · ${escapeHtml(formatDisplayDate(invoice.issuedAt))}</p>
+      <p>${escapeHtml(store.name || '')}${store.publicId ? ` · ID ${escapeHtml(store.publicId)}` : ''}${store.phone ? ` · <span dir="ltr">${escapeHtml(store.phone)}</span>` : ''}</p>
+      <p>طريقة الدفع: ${escapeHtml(STORE_BILLING_METHOD_LABELS[invoice.method] || (invoice.method ? OTHER_METHOD_LABEL : '—'))}</p>
+      ${lines ? `<table class="commissions-table"><thead><tr><th>البند</th><th>المبلغ</th><th>الوقت</th></tr></thead><tbody>${lines}</tbody></table>` : '<p>لا بنود جديدة: دفعة من مستحقات سابقة.</p>'}
+      ${vatLine}
+      <p>المستحق: <strong>${storeMoney(invoice.totalDue)}</strong> · المدفوع: <strong>${storeMoney(invoice.paidAmount)}</strong> · الباقي: <strong>${storeMoney(invoice.remaining)}</strong>${invoice.partial ? ' (دفعة جزئية)' : ''}</p>
+    </div>`;
+  } catch (_) {
+    content.innerHTML = '<p class="not-found">حدث خطأ في فتح الفاتورة.</p>';
+  }
+}
+
+// The chat between the customer and the store about one order (read only).
+async function viewStoreOrderChat(id) {
+  const modal = document.getElementById('listModal');
+  const content = document.getElementById('listModalContent');
+  document.getElementById('listModalTitle').textContent = 'محادثة الزبون والمتجر';
+  document.getElementById('listModalSub').textContent = 'للقراءة فقط: تنتهي المحادثة عندما يصبح الطلب جاهزاً للتسليم';
+  content.innerHTML = '<p class="loading">جاري التحميل...</p>';
+  modal.classList.add('show');
+  try {
+    const res = await adminFetch(`/admin/stores/orders/${encodeURIComponent(String(id))}/chat`);
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      content.innerHTML = `<p class="not-found">${escapeHtml(data.error || data.message || 'تعذر تحميل المحادثة.')}</p>`;
+      return;
+    }
+    const messages = Array.isArray(data.messages) ? data.messages : [];
+    if (messages.length === 0) {
+      content.innerHTML = '<p class="not-found">لا توجد رسائل في هذه المحادثة.</p>';
+      return;
+    }
+    const safeId = encodeURIComponent(String(id));
+    content.innerHTML = messages.map((message) => {
+      const who = message.sender === 'store'
+        ? `المتجر ${data.storeName || ''}`
+        : `الزبون ${data.customerName || ''}`;
+      const src = message.imageId
+        ? `/admin/stores/orders/${safeId}/chat/images/${encodeURIComponent(String(message.imageId))}`
+        : '';
+      const image = src
+        ? `<a href="${src}" target="_blank" rel="noopener"><img class="order-chat-image" src="${src}" alt="صورة من المحادثة" loading="lazy"></a>`
+        : '';
+      return `<div class="order-offer-row order-chat-row ${message.sender === 'store' ? 'from-driver' : 'from-customer'}">
+          <div class="line"><strong>${escapeHtml(who)}</strong><span class="muted">${escapeHtml(adminOrderDate(message.createdAt))}</span></div>
+          ${message.text ? `<div class="line"><span>${escapeHtml(message.text)}</span></div>` : ''}
+          ${image}
+        </div>`;
+    }).join('');
+  } catch (_) {
+    content.innerHTML = '<p class="not-found">تعذر تحميل المحادثة.</p>';
+  }
+}
+
+// ---- New store sign-ups ----
+async function loadStoreRequests() {
+  const container = document.getElementById('storeRequestsContent');
+  try {
+    const res = await adminFetch('/admin/stores/requests');
+    const requests = await res.json();
+    const list = Array.isArray(requests) ? requests : [];
+    refreshStoreRequestsBadge(list.length);
+    if (!container) return;
+    if (list.length === 0) {
+      container.innerHTML = '<p data-presentation="p006">لا توجد طلبات تسجيل متاجر جديدة</p>';
+      return;
+    }
+    const button = (action, id, tone, icon, label) => `<button class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(id)}" data-presentation="p034"><i class="fas ${icon}"></i> ${label}</button>`;
+    const rows = list.map((request) => `<tr>
+        <td><strong>${escapeHtml(request.storeName)}</strong>${request.description ? `<br><small>${escapeHtml(request.description)}</small>` : ''}</td>
+        <td>${escapeHtml(request.sectionName || '—')}</td>
+        <td>${escapeHtml(request.ownerName)}<br><small dir="ltr">${escapeHtml(request.email)}</small></td>
+        <td dir="ltr">${escapeHtml(request.phone)}</td>
+        <td>${escapeHtml(request.governorate)}<br><small>${escapeHtml(request.area)}</small></td>
+        <td>${storeMapLink(request.location)}</td>
+        ${timeCell(request.createdAt)}
+        <td>${button('approveStoreRequest', request.id, 'success', 'fa-check', 'قبول')}${button('rejectStoreRequest', request.id, 'danger', 'fa-times', 'رفض')}</td>
+      </tr>`).join('');
+    container.innerHTML = `<div class="commissions-table-container">
+      <h3>طلبات تسجيل المتاجر</h3>
+      <table class="commissions-table">
+        <thead><tr><th>المتجر</th><th>القسم</th><th>صاحب المتجر</th><th>هاتف المتجر</th><th>المحافظة والمنطقة</th><th>الموقع</th><th>وقت الطلب</th><th>الإجراءات</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+  } catch (_) {
+    if (container) container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل طلبات المتاجر</p>';
+  }
+}
+
+async function approveStoreRequest(id) {
+  if (!await adminConfirm('هل أنت متأكد من قبول طلب هذا المتجر؟ سيتمكن صاحبه من الدخول إلى التطبيق كمتجر.')) return;
+  try {
+    const res = await adminFetch(`/admin/stores/requests/${encodeURIComponent(String(id))}/approve`, { method: 'POST' });
+    const data = await res.json();
+    adminAlert(data.message || (data.success ? 'تم قبول المتجر' : 'تعذر قبول المتجر'));
+    if (data.success) loadStoreRequests();
+  } catch (_) {
+    adminAlert('حدث خطأ');
+  }
+}
+
+async function rejectStoreRequest(id) {
+  if (!await adminConfirm('هل أنت متأكد من رفض طلب هذا المتجر؟ سيُحذف الطلب وصورته.')) return;
+  try {
+    const res = await adminFetch(`/admin/stores/requests/${encodeURIComponent(String(id))}/reject`, { method: 'DELETE' });
+    const data = await res.json();
+    adminAlert(data.message || (data.success ? 'تم رفض الطلب' : 'تعذر رفض الطلب'));
+    if (data.success) loadStoreRequests();
+  } catch (_) {
+    adminAlert('حدث خطأ');
+  }
+}
+
+// ---- Sections of the تسوّق page ----
+let storeSectionsCache = [];
+
+function setStoreSectionMessage(message, type = '') {
+  const element = document.getElementById('storeSectionMsg');
+  if (!element) return;
+  element.textContent = message || '';
+  element.className = `settings-message full-width ${type}`.trim();
+}
+
+function resetStoreSectionForm() {
+  const form = document.getElementById('storeSectionForm');
+  if (!form) return;
+  form.reset();
+  form.dataset.editingId = '';
+  document.getElementById('storeSectionOrder').value = '0';
+  document.getElementById('storeSectionActive').value = 'true';
+  setStoreSectionMessage('');
+}
+
+async function loadStoreSections() {
+  const container = document.getElementById('storeSectionsList');
+  if (!container) return;
+  try {
+    const res = await adminFetch('/admin/stores/sections');
+    const sections = await res.json();
+    storeSectionsCache = Array.isArray(sections) ? sections : [];
+    if (storeSectionsCache.length === 0) {
+      container.innerHTML = '<p data-presentation="p006">لا توجد أقسام بعد. أضف أول قسم (مثل: مطاعم) من النموذج أعلاه.</p>';
+      return;
+    }
+    const button = (action, id, tone, icon, label) => `<button class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(id)}" data-presentation="p034"><i class="fas ${icon}"></i> ${label}</button>`;
+    const rows = storeSectionsCache.map((section) => `<tr>
+        <td>${storeImageHtml(section.imageUrl, section.name)}<strong>${escapeHtml(section.name)}</strong></td>
+        <td>${escapeHtml(section.sortOrder)}</td>
+        <td>${section.active ? '<span class="paid-badge">ظاهر</span>' : '<span class="unpaid-badge">مخفي</span>'}</td>
+        <td>${escapeHtml(section.stores)}</td>
+        <td>${escapeHtml(section.pending)}</td>
+        <td>${button('editStoreSection', section.id, 'info', 'fa-pen', 'تعديل')}${button('deleteStoreSection', section.id, 'danger', 'fa-trash', 'حذف')}</td>
+      </tr>`).join('');
+    container.innerHTML = `<h3>الأقسام</h3>
+      <table class="commissions-table">
+        <thead><tr><th>القسم</th><th>الترتيب</th><th>الحالة</th><th>المتاجر</th><th>طلبات تنتظر</th><th>الإجراءات</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  } catch (_) {
+    container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل الأقسام</p>';
+  }
+}
+
+function editStoreSection(id) {
+  const section = storeSectionsCache.find((item) => item.id === String(id));
+  const form = document.getElementById('storeSectionForm');
+  if (!section || !form) return;
+  form.dataset.editingId = section.id;
+  document.getElementById('storeSectionName').value = section.name;
+  document.getElementById('storeSectionImage').value = '';
+  document.getElementById('storeSectionOrder').value = String(section.sortOrder);
+  document.getElementById('storeSectionActive').value = section.active ? 'true' : 'false';
+  setStoreSectionMessage(`تعديل القسم: ${section.name}. اترك الصورة فارغة للإبقاء على الحالية.`);
+  form.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+async function deleteStoreSection(id) {
+  const section = storeSectionsCache.find((item) => item.id === String(id));
+  if (!await adminConfirm(`هل أنت متأكد من حذف القسم${section ? ` (${section.name})` : ''}؟`)) return;
+  try {
+    const res = await adminFetch(`/admin/stores/sections/${encodeURIComponent(String(id))}`, { method: 'DELETE' });
+    const data = await res.json();
+    adminAlert(data.message || (data.success ? 'تم حذف القسم' : 'تعذر حذف القسم'));
+    if (data.success) {
+      if (document.getElementById('storeSectionForm')?.dataset.editingId === String(id)) resetStoreSectionForm();
+      loadStoreSections();
+    }
+  } catch (_) {
+    adminAlert('حدث خطأ');
+  }
+}
+
+async function saveStoreSection(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const editingId = form.dataset.editingId || '';
+  const body = new FormData();
+  body.append('name', document.getElementById('storeSectionName').value.trim());
+  body.append('sortOrder', document.getElementById('storeSectionOrder').value || '0');
+  body.append('active', document.getElementById('storeSectionActive').value);
+  const image = document.getElementById('storeSectionImage').files[0];
+  if (image) {
+    if (image.size > 3 * 1024 * 1024) {
+      setStoreSectionMessage('حجم الصورة أكبر من 3 ميغابايت', 'error');
+      return;
+    }
+    body.append('image', image);
+  }
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit) submit.disabled = true;
+  try {
+    const res = await adminFetch(
+      editingId ? `/admin/stores/sections/${encodeURIComponent(editingId)}` : '/admin/stores/sections',
+      { method: editingId ? 'PUT' : 'POST', body },
+    );
+    const data = await res.json();
+    if (data.success) {
+      resetStoreSectionForm();
+      setStoreSectionMessage(data.message, 'success');
+      loadStoreSections();
+    } else {
+      setStoreSectionMessage(data.message || 'تعذر حفظ القسم', 'error');
+    }
+  } catch (_) {
+    setStoreSectionMessage('حدث خطأ أثناء حفظ القسم', 'error');
+  } finally {
+    if (submit) submit.disabled = false;
+  }
+}
+
+document.getElementById('storeFeatureEnabled')?.addEventListener('click', saveStoreFeature);
+// Team notes on a file: add, count the characters, remove.
+document.addEventListener('submit', (event) => {
+  const form = event.target.closest?.('.acct-notes-form');
+  if (!form) return;
+  event.preventDefault();
+  addAccountNote(form);
+});
+document.addEventListener('input', (event) => {
+  if (event.target.classList?.contains('acct-notes-input')) updateAccountNoteCount(event.target);
+});
+// The notes archive loads when it is opened.
+document.addEventListener('toggle', (event) => {
+  const archive = event.target;
+  if (!archive.classList?.contains('acct-notes-archive') || !archive.open) return;
+  loadAccountNotesArchive(archive.closest('.acct-notes'));
+}, true);
+document.addEventListener('click', (event) => {
+  const button = event.target.closest?.('[data-note-remove]');
+  if (button) removeAccountNote(button);
+});
+document.getElementById('storeSectionForm')?.addEventListener('submit', saveStoreSection);
+document.getElementById('storeSectionCancel')?.addEventListener('click', resetStoreSectionForm);
+
+// ================================================
 // Live updates: the server sends admin_update { topics } whenever data
 // changes; the page on screen (and the sidebar badges) reload at once.
 // ================================================
@@ -7689,6 +9222,14 @@ const LIVE_PAGE_LOADERS = {
   'support-chat': () => loadConversations(),
   'broadcast-drivers': () => loadBroadcastArchive('drivers'),
   'broadcast-users': () => loadBroadcastArchive('users'),
+  stores: () => {
+    loadStoreFeature();
+    loadStoresList();
+  },
+  'store-requests': () => loadStoreRequests(),
+  'store-sections': () => loadStoreSections(),
+  'store-orders': () => loadStoreOrders(),
+  'store-billing': () => loadStoreBilling(),
   ads: () => {
     const tracking = document.getElementById('adTrackingPanel');
     if (tracking && !tracking.hidden) loadAdStats();
@@ -7697,7 +9238,7 @@ const LIVE_PAGE_LOADERS = {
 };
 
 // Topics whose changes move the sidebar badges or the main counters.
-const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'driver-reports', 'user-reports', 'deletion-requests', 'feedback'];
+const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'store-requests', 'driver-reports', 'user-reports', 'deletion-requests', 'feedback'];
 
 let liveTopics = new Set();
 let liveConnectedBefore = false;
@@ -7939,6 +9480,7 @@ function renderConversations() {
     let role = 'مستخدم';
     if (conversation.userRole === 'provider') role = 'سائق';
     if (conversation.userRole === 'guest') role = 'زائر';
+    if (conversation.userRole === 'store') role = 'متجر';
 
     const item = document.createElement('div');
     item.className =
@@ -8233,6 +9775,7 @@ async function loadArchivedConversations() {
 function supportRoleLabel(role) {
   if (role === 'provider') return 'سائق';
   if (role === 'guest') return 'زائر';
+  if (role === 'store') return 'متجر';
   return 'مستخدم';
 }
 
@@ -8388,19 +9931,6 @@ function escapeHtml(value) {
 // ================================================
 // 19. طلبات تسجيل السائقين
 // ================================================
-function providerServiceTypesLabel(types) {
-  const labels = {
-    product: 'توصيل منتجات',
-    people: 'توصيل ركاب',
-    goods: 'نقل بضائع',
-  };
-  const values = Array.isArray(types) ? types : [];
-  if (values.length === 0 || values.length === 3) {
-    return 'جميع الخدمات';
-  }
-  return values.map((type) => labels[type] || type).join(' + ');
-}
-
 async function loadPendingProviders() {
   try {
     const res =
@@ -8550,7 +10080,6 @@ async function loadPendingProviders() {
           + `<td><strong>${escapeHtml(provider.fullName)}</strong></td>`
           + `<td>${escapeHtml(provider.email)}</td>`
           + `<td>${escapeHtml(provider.phone)}</td>`
-          + `<td>${escapeHtml(providerServiceTypesLabel(provider.serviceTypes))}</td>`
           + `<td>${escapeHtml(provider.governorate || 'غير محدد')}</td>`
           + `<td>${escapeHtml(provider.city || provider.area || 'غير محدد')}</td>`
           + `<td>${escapeHtml(formatDisplayDate(provider.createdAt))}</td>`
@@ -8590,7 +10119,6 @@ async function loadPendingProviders() {
         + `<th>الاسم</th>`
         + `<th>البريد</th>`
         + `<th>الجوال</th>`
-        + `<th>نوع الخدمة</th>`
         + `<th>المحافظة</th>`
         + `<th>المدينة / القرية</th>`
         + `<th>تاريخ التسجيل</th>`

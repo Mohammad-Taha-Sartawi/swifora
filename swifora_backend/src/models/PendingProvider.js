@@ -47,11 +47,15 @@ const pendingProviderSchema = new mongoose.Schema({
   password: { type: String, required: true, select: false },
   // Google account id (the token's "sub") for "Sign in with Google".
   googleId: { type: String },
+  // Apple account id for "Sign in with Apple".
+  appleId: { type: String },
   area: { type: String, default: '' },
   governorate: { type: String, default: '' },
   licenseNotAvailable: { type: Boolean, default: false },
   serviceTypes: [{ type: String, enum: ['product', 'people', 'goods'] }],
   licenseType: { type: String, default: '' },
+  // The commission plan picked at sign-up, applied on approval.
+  commissionPlan: { type: String, enum: ['per_order', 'subscription'], default: 'per_order' },
   providerDocuments: {
     type: [providerDocumentSchema],
     default: [],

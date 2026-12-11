@@ -173,7 +173,7 @@ test('what several staff did on one driver is found in one place, in exact words
   const lines = (await owner.get('/admin/staff/activity')).body.entries;
   assert.deepEqual(lines.map((entry) => [entry.headline, entry.tone]), [
     ['حاول: حذف السائق أحمد علي (62014)', 'denied'],
-    ['حاول: فتح صفحة الطلبات', 'denied'],
+    ['حاول: فتح صفحة طلبات التوصيل', 'denied'],
     ['حاول: تجميد حساب السائق أحمد علي (62014)', 'denied'],
     ['تسجيل دفع مستحقات السائق أحمد علي (62014)', 'ok'],
     ['تفعيل حساب السائق أحمد علي (62014)', 'ok'],
@@ -191,7 +191,7 @@ test('what several staff did on one driver is found in one place, in exact words
   // Asked for, the sign-ins and opened pages are there too.
   const everything = (await owner.get('/admin/staff/activity?all=1')).body.entries.map((entry) => entry.action);
   assert.ok(everything.includes('تسجيل دخول من جهاز جديد'));
-  assert.ok(everything.includes('فتح صفحة إدارة السائقين'));
+  assert.ok(everything.includes('فتح صفحة كل السائقين'));
 
   // "حسب الحساب": the driver once, with both staff and the refusal.
   const { subjects, total } = (await owner.get('/admin/staff/activity/subjects')).body;
@@ -205,7 +205,7 @@ test('what several staff did on one driver is found in one place, in exact words
   assert.deepEqual([...ahmad.actors].sort(), ['رنا خليل', 'سامي عودة'].sort());
   assert.deepEqual(ahmad.latest, { headline: 'حاول: حذف السائق أحمد علي (62014)', tone: 'denied', actorName: 'سامي عودة' });
   // What was about no record is grouped by what was done.
-  const topic = subjects.find((subject) => subject.key === 'topic:فتح صفحة الطلبات');
+  const topic = subjects.find((subject) => subject.key === 'topic:فتح صفحة طلبات التوصيل');
   assert.equal(topic.type, 'topic');
   assert.equal(topic.denied, 1);
 
@@ -213,8 +213,8 @@ test('what several staff did on one driver is found in one place, in exact words
   const onAhmad = (await owner.get(`/admin/staff/activity?subject=${d}`)).body;
   assert.equal(onAhmad.total, 5);
   assert.ok(onAhmad.entries.every((entry) => entry.subject.key === d));
-  const onTopic = (await owner.get(`/admin/staff/activity?subject=${encodeURIComponent('topic:فتح صفحة الطلبات')}`)).body;
-  assert.deepEqual(onTopic.entries.map((entry) => entry.headline), ['حاول: فتح صفحة الطلبات']);
+  const onTopic = (await owner.get(`/admin/staff/activity?subject=${encodeURIComponent('topic:فتح صفحة طلبات التوصيل')}`)).body;
+  assert.deepEqual(onTopic.entries.map((entry) => entry.headline), ['حاول: فتح صفحة طلبات التوصيل']);
 
   // The type filter.
   assert.equal((await owner.get('/admin/staff/activity?type=accounts')).body.total, 5);

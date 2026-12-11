@@ -68,9 +68,16 @@ class OfferService {
     return (r.data as List).map((j) => OfferModel.fromJson(j)).toList();
   }
 
-  Future<Map<String, dynamic>> acceptOffer(String token, String offerId) async {
+  /// [seenPrice]: the price on the customer's screen; if the driver changed
+  /// it meanwhile the answer is a conflict (OFFER_PRICE_CHANGED).
+  Future<Map<String, dynamic>> acceptOffer(
+    String token,
+    String offerId, {
+    double? seenPrice,
+  }) async {
     try {
       final res = await _dio.post('/offers/$offerId/accept',
+        data: {'price': ?seenPrice},
         options: Options(headers: {'Authorization': 'Bearer $token'}));
       return res.data;
     } on DioException catch (e) {

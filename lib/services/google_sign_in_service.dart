@@ -27,7 +27,8 @@ class GoogleSignInService {
 
   static bool get isAvailable {
     if (availableOverride != null) return availableOverride!;
-    if (serverClientId.isEmpty) return false;
+    // Not in a browser (the web build used to try the app).
+    if (serverClientId.isEmpty || kIsWeb) return false;
     if (Platform.isIOS) return iosClientId.isNotEmpty;
     return Platform.isAndroid;
   }

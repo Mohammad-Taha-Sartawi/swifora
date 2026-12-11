@@ -1,0 +1,117 @@
+const mongoose = require('mongoose');
+
+// A customer's order from a store, while it is between the customer and the
+// store (docs/stores/requirements.md, "Flow of a store order"):
+//   pending   sent to the store, waiting for it to accept and price it;
+//   priced    the store wrote the goods price, waiting for the customer;
+//   preparing the customer agreed: the store prepares it, no cancelling;
+//   ready     the store pressed "جاهز للتسليم": a delivery order was made
+//             ([orderId]) and sent to the drivers as any other order;
+//   refused   the store refused it (before pricing);
+//   cancelled the customer cancelled it (before agreeing to the price),
+//             the store could not finish it while preparing, or the team
+//             cancelled it from the dashboard ([cancelledBy], [cancelReason]);
+//   expired   nobody answered in time: the store did not price a new order
+//             within 10 minutes, or the customer did not agree to the price
+//             within 30 (services/storeOrders.js, expireStoreOrders).
+// From "ready" on the order follows the usual delivery flow (Order).
+const STORE_ORDER_STATUSES = Object.freeze([
+  'pending', 'priced', 'preparing', 'ready', 'refused', 'cancelled', 'expired',
+]);
+
+const storeOrderSchema = new mongoose.Schema({
+  storeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', required: true },
+  // The store's account, so the store's lists need no join.
+  storeUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  // What the customer wants, written freely ("2 شاورما وبيبسي").
+  description: { type: String, required: true, maxlength: 1000 },
+  // The number the driver will call, and where to deliver (as on an order).
+  phone: { type: String, required: true, maxlength: 30 },
+  location: { type: String, required: true, maxlength: 500 },
+  // The exact delivery place on the map ({ lat, lng }), or null: goes on
+  // the delivery order, for the driver who takes it.
+  dropoff: {
+    type: new mongoose.Schema(
+      { lat: { type: Number, required: true }, lng: { type: Number, required: true } },
+      { _id: false },
+    ),
+    default: null,
+  },
+  status: { type: String, enum: STORE_ORDER_STATUSES, default: 'pending' },
+  // The goods price the store wrote, in shekels. The driver pays it to the
+  // store on pick-up; the platform never holds it.
+  goodsPrice: { type: Number, default: null },
+  // The store may change its price until it presses "جاهز للتسليم" (the
+  // owner, 2026-12-08), for what the customer added in the chat, say.
+  // Before the customer agreed the new price simply replaces the old one;
+  // after, it waits here for the customer's yes, 30 minutes at most, and
+  // meanwhile the store cannot press ready. Refused or unanswered, the
+  // agreed price stays (services/storeOrders.js, changeStoreOrderPrice).
+  pendingGoodsPrice: { type: Number, default: null },
+  pendingPriceNote: { type: String, default: '', maxlength: 200 },
+  pendingPriceAt: { type: Date, default: null },
+  // The last change the price took: the price before it and what the store
+  // wrote it was for, shown to both sides.
+  previousGoodsPrice: { type: Number, default: null },
+  priceNote: { type: String, default: '', maxlength: 200 },
+  refuseReason: { type: String, default: '', maxlength: 200 },
+  // Who cancelled it, and why (the store and the team must say).
+  cancelledBy: { type: String, enum: ['customer', 'store', 'admin', null], default: null },
+  cancelReason: { type: String, default: '', maxlength: 200 },
+  // The delivery order made when the store pressed "جاهز للتسليم".
+  orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
+  createdAt: { type: Date, default: Date.now },
+  pricedAt: { type: Date, default: null },
+  agreedAt: { type: Date, default: null },
+  readyAt: { type: Date, default: null },
+  refusedAt: { type: Date, default: null },
+  cancelledAt: { type: Date, default: null },
+  expiredAt: { type: Date, default: null },
+  // The hand-over (services/storeHandover.js): the 4-digit code the store
+  // gives the driver at pick-up, wrong codes typed in a row and the pause
+  // after too many.
+  handoverCode: { type: String, default: null },
+  handoverAttempts: { type: Number, default: 0 },
+  handoverLockedUntil: { type: Date, default: null },
+  // The delivery: picked up, delivered, cancelled by the customer (their
+  // reason, one of the order cancel reasons) and when nothing more is left
+  // for the store to do.
+  pickedUpAt: { type: Date, default: null },
+  deliveredAt: { type: Date, default: null },
+  deliveryCancelledAt: { type: Date, default: null },
+  deliveryCancelReason: { type: String, default: '', maxlength: 50 },
+  deliveryClosedAt: { type: Date, default: null },
+  // No offer 10 minutes after ready: when everyone was told.
+  noDriverAlertAt: { type: Date, default: null },
+  // A driver who could not deliver after pick-up brings the goods back;
+  // the store confirms it got them.
+  returnStartedAt: { type: Date, default: null },
+  returnedAt: { type: Date, default: null },
+  // Who did not answer in time: the store (a new order) or the customer
+  // (the price).
+  expiredWaitingFor: { type: String, enum: ['store', 'customer', null], default: null },
+  // Sent by the app with each new order: the same order sent again (a retry
+  // after a lost answer) is not a second one.
+  clientRequestId: { type: String, default: null, select: false },
+});
+
+storeOrderSchema.index({ storeUserId: 1, status: 1, createdAt: -1 });
+storeOrderSchema.index({ customerId: 1, createdAt: -1 });
+// A customer's open order at a store: one at a time (openStoreOrderOf).
+storeOrderSchema.index({ customerId: 1, storeId: 1, status: 1 });
+// The sweep that ends orders nobody answered in time.
+storeOrderSchema.index({ status: 1, createdAt: 1 });
+storeOrderSchema.index({ status: 1, pricedAt: 1 });
+// The sweep that tells everyone when no driver offered in time.
+storeOrderSchema.index({ status: 1, noDriverAlertAt: 1, readyAt: 1 });
+storeOrderSchema.index({ orderId: 1 });
+storeOrderSchema.index(
+  { customerId: 1, clientRequestId: 1 },
+  { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } },
+);
+
+const StoreOrder = mongoose.model('StoreOrder', storeOrderSchema);
+StoreOrder.STATUSES = STORE_ORDER_STATUSES;
+
+module.exports = StoreOrder;

@@ -18,6 +18,10 @@ const MODELS = {
   deletionRequest: 'AccountDeletionRequest',
   deletedAccount: 'DeletedAccount',
   pendingProvider: 'PendingProvider',
+  pendingStore: 'PendingStore',
+  storeSection: 'StoreSection',
+  store: 'Store',
+  storeOrder: 'StoreOrder',
   staff: 'Admin',
   invoice: 'DriverInvoice',
 };
@@ -29,6 +33,7 @@ const SECRET_FIELDS = new Set([
   'adminTotpRecoveryCodeHashes',
   'adminTotpLastStep',
   'googleId',
+  'appleId',
 ]);
 
 // Bookkeeping that is not a change anyone made on purpose.
@@ -56,6 +61,7 @@ const IGNORED_FIELDS = new Set([
 
 const FIELD_LABELS = {
   fullName: 'الاسم',
+  note: 'الملاحظة',
   name: 'الاسم',
   email: 'البريد الإلكتروني',
   phone: 'الهاتف',
@@ -280,6 +286,7 @@ function targetLabel(kind, record, id) {
   }
   if (kind === 'feedback') return `اقتراح من ${record.fullName || ''}`.trim();
   if (kind === 'ad') return record.title ? `إعلان: ${record.title}` : `إعلان #${short}`;
+  if (kind === 'store') return `متجر: ${record.name || ''}`.trim();
   const name = record.fullName || record.name || record.email || '';
   const role = record.role === 'provider' ? 'سائق' : record.role === 'customer' ? 'زبون' : '';
   const publicId = record.publicId ? ` (${record.publicId})` : '';
@@ -406,6 +413,10 @@ function logOnFinish(req, res, { matched, permission, before, denied = false }) 
       ? responseBody.message
       : typeof responseBody?.error === 'string' ? responseBody.error : '';
     const details = req.method === 'GET' ? [] : requestDetails(req.body);
+    // A team note that was removed: what it said (services/accountNotes.js).
+    if (ok && !denied && req.method === 'DELETE' && typeof responseBody?.note === 'string') {
+      details.push({ key: 'note', label: FIELD_LABELS.note, value: clip(responseBody.note) });
+    }
     // The money a payment or a reset moved, as the server counted it.
     if (ok && !denied && Number.isFinite(responseBody?.amount)) {
       details.push({ key: 'amount', label: 'المبلغ', value: `${Math.round(responseBody.amount * 100) / 100} شيكل` });

@@ -15,6 +15,7 @@ import '../services/responsive.dart';
 import '../services/localization_service.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/ui/app_action_tile.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_password_toggle.dart';
@@ -22,6 +23,7 @@ import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/verified_badge.dart';
 import '../services/error_text.dart';
+import 'commission_plan_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final UserModel user;
@@ -595,7 +597,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ],
                 if (isProvider) ...[
                   const SizedBox(height: 12),
-                  _buildServiceTypes(context),
+                  // The commission plan: per order with VAT, or monthly.
+                  AppActionTile(
+                    key: const Key('profileCommissionPlan'),
+                    icon: Icons.receipt_long_outlined,
+                    title: AppLocalization.get(
+                      context,
+                      'commission_plan_title',
+                    ),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            CommissionPlanScreen(token: widget.token),
+                      ),
+                    ),
+                  ),
                 ],
                 const SizedBox(height: 24),
                 _buildSection(
@@ -949,52 +965,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ],
         ],
       ),
-    );
-  }
-
-  /// What the driver delivers (set at signup, changed by an admin): one
-  /// chip per service, read-only here.
-  Widget _buildServiceTypes(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    const known = ['product', 'people', 'goods'];
-    final types = known
-        .where((type) => _currentUser.serviceTypes.contains(type))
-        .toList();
-    return Column(
-      key: const Key('profileServiceTypes'),
-      children: [
-        Text(
-          AppLocalization.get(context, 'service_types'),
-          style: theme.textTheme.titleSmall,
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        if (types.isEmpty)
-          Text(
-            AppLocalization.get(context, 'driver_service_none'),
-            style: TextStyle(color: scheme.onSurfaceVariant),
-          )
-        else
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            children: [
-              for (final type in types)
-                Chip(
-                  key: Key('profileServiceType:$type'),
-                  avatar: Icon(switch (type) {
-                    'people' => Icons.airline_seat_recline_normal_rounded,
-                    'goods' => Icons.local_shipping_rounded,
-                    _ => Icons.inventory_2_rounded,
-                  }, size: AppSizes.iconSm),
-                  label: Text(
-                    AppLocalization.get(context, 'driver_service_$type'),
-                  ),
-                ),
-            ],
-          ),
-      ],
     );
   }
 

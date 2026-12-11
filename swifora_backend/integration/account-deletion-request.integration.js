@@ -191,3 +191,50 @@ test('only the signed-in account is affected, and a wrong id is a 404', async ()
   await request(app).post('/admin/deletion-requests/not-an-id/approve').expect(404);
   await request(app).get('/api/users/deletion-request').expect(401);
 });
+
+test('the reason picked in the app reaches the dashboard, and stays on the deleted account', async () => {
+  const DeletedAccount = require('../src/models/DeletedAccount');
+  const driver = await account('provider', 'reason-d@example.test');
+  const post = (who, body) => who.as(request(app).post('/api/users/deletion-request')).send(body);
+
+  // A reason that is not on the driver's list, "سبب آخر" without words, or
+  // too many words: refused, and nothing is sent to the dashboard.
+  await post(driver, { reason: 'service' }).expect(400);
+  await post(driver, { reason: 'made_up' }).expect(400);
+  await post(driver, { reason: 'other', reasonText: '   ' }).expect(400);
+  await post(driver, { reason: 'other', reasonText: 'x'.repeat(301) }).expect(400);
+  assert.equal(await AccountDeletionRequest.countDocuments(), 0);
+
+  await post(driver, { reason: 'few_orders', reasonText: '  طلبين   بالأسبوع في منطقتي ' }).expect(201);
+  const [listed] = await list();
+  assert.deepEqual(
+    [listed.reason, listed.reasonLabel, listed.reasonText],
+    ['few_orders', 'الطلبات قليلة', 'طلبين بالأسبوع في منطقتي'],
+  );
+
+  await request(app).post(`/admin/deletion-requests/${listed.id}/approve`).expect(200);
+  const archive = await DeletedAccount.findOne({ userId: driver.user._id }).lean();
+  assert.deepEqual(archive.deletionReason, { label: 'الطلبات قليلة', text: 'طلبين بالأسبوع في منطقتي' });
+  await DeletedAccount.deleteMany({});
+});
+
+test('a customer has their own reasons, and an app that sends none is still heard', async () => {
+  const customer = await account('customer', 'reason-c@example.test');
+  const older = await account('customer', 'reason-old@example.test');
+
+  await customer.as(request(app).post('/api/users/deletion-request')).send({ reason: 'few_orders' }).expect(400);
+  await customer.as(request(app).post('/api/users/deletion-request'))
+    .send({ reason: 'other', reasonText: 'مسافر' }).expect(201);
+  // An app from before the reasons: no body at all.
+  await older.as(request(app).post('/api/users/deletion-request')).expect(201);
+
+  const byEmail = Object.fromEntries((await list()).map((row) => [row.email, row]));
+  assert.deepEqual(
+    [byEmail['reason-c@example.test'].reasonLabel, byEmail['reason-c@example.test'].reasonText],
+    ['سبب آخر', 'مسافر'],
+  );
+  assert.deepEqual(
+    [byEmail['reason-old@example.test'].reason, byEmail['reason-old@example.test'].reasonLabel],
+    ['', ''],
+  );
+});

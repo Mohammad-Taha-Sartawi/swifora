@@ -68,7 +68,7 @@ class _StubGateway implements AuthGateway {
     String area, {
     String governorate = '',
     bool privacyPolicy = true,
-    List<String> serviceTypes = const [],
+    String commissionPlan = '',
   }) {
     lastArea = area;
     lastGovernorate = governorate;
@@ -556,7 +556,8 @@ void main() {
         find.byKey(const Key('driverLicenseDocumentPicker')),
         findsNothing,
       );
-      expect(find.text('Service Type'), findsOneWidget);
+      // Every driver gets every kind of order: no service type to pick.
+      expect(find.text('Service Type'), findsNothing);
     });
   });
 }

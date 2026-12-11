@@ -43,6 +43,7 @@ const requireAdminPermission = require('../src/middleware/requireAdminPermission
 const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
 const { ensureAdminOwner } = require('../src/services/adminOwner');
+const { setEmailDomainLookupForTests } = require('../src/services/emailCheck');
 
 const OWNER_EMAIL = 'owner@example.test';
 const OWNER_PASSWORD = 'Cedar!River2026#Owner';
@@ -52,6 +53,8 @@ let mongoServer;
 let app;
 
 before(async () => {
+  // Test addresses: no DNS lookup (example.test has no mail server).
+  setEmailDomainLookupForTests(async () => 'ok');
   mongoServer = await MongoMemoryReplSet.create({
     replSet: { count: 1, storageEngine: 'wiredTiger' },
     binary: { version: '8.2.6', downloadDir: path.join(os.tmpdir(), 'swifora-mongodb-binaries') },
@@ -95,6 +98,7 @@ before(async () => {
 });
 
 after(async () => {
+  setEmailDomainLookupForTests(null);
   if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
   if (mongoServer) await mongoServer.stop();
 });

@@ -239,12 +239,11 @@ test(
         governorateLevel: false,
         publicId: 'USR-001',
         accountVerified: false,
-        serviceTypes: [],
         crossGovernorateOptIn: false,
       },
     );
 
-    // A driver also gets the badge and what they deliver.
+    // A driver also gets the badge; every driver takes every kind of order.
     const driver = publicMobileUser({
       _id: { toString: () => userId },
       fullName: 'Driver',
@@ -253,7 +252,7 @@ test(
       serviceTypes: ['people', 'goods'],
     });
     assert.equal(driver.accountVerified, true);
-    assert.deepEqual(driver.serviceTypes, ['people', 'goods']);
+    assert.equal('serviceTypes' in driver, false);
 
     assert.equal(
       Object.hasOwn(

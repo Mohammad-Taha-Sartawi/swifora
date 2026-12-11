@@ -28,6 +28,10 @@ function providerVisibilityConditions(provider = {}) {
     conditions.push({ governorate });
     // Older orders may lack a stored governorate; match their village.
     conditions.push({ area: { $in: legacyAreasForGovernorate(governorate) } });
+  } else if (governorate) {
+    // An order sent wider (a store order nobody offered on in time)
+    // reaches every driver of its governorate.
+    conditions.push({ sentWider: true, governorate });
   }
 
   return conditions;
@@ -63,7 +67,7 @@ function canProviderSeeOrder(provider = {}, order = {}) {
   if (!providerArea) return true;
   if (!orderArea || orderArea === providerArea) return true;
 
-  if (provider.governorateLevel !== true) {
+  if (provider.governorateLevel !== true && order.sentWider !== true) {
     return false;
   }
 
@@ -86,7 +90,11 @@ function orderResponderConditions(order = {}) {
   const conditions = [{ area }];
   const governorate = governorateKey(order);
 
-  if (governorate) {
+  if (governorate && order.sentWider === true) {
+    // Sent wider: every driver of the governorate.
+    conditions.push({ governorate });
+    conditions.push({ area: { $in: legacyAreasForGovernorate(governorate) } });
+  } else if (governorate) {
     conditions.push({
       governorateLevel: true,
       $or: [

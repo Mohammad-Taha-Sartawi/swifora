@@ -13,13 +13,12 @@ import '../models/user_model.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_phone_link.dart';
+import '../widgets/order_card_parts.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/rating_summary_bar.dart';
 import '../widgets/ui/governorate_scope_warning.dart';
 import 'submit_offer_screen.dart';
 import '../services/list_screen_navigation.dart';
-import '../widgets/ui/copyable_id.dart';
-import '../widgets/ui/verified_badge.dart';
 import '../services/error_text.dart';
 
 class PendingOrdersScreen extends StatefulWidget {
@@ -221,46 +220,6 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
     );
   }
 
-  Widget _buildInfoRow(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    required Widget value,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 20, color: scheme.primary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                DefaultTextStyle.merge(
-                  style: TextStyle(color: scheme.onSurface),
-                  child: value,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   bool _isOutsideArea(Map<String, dynamic> order) {
     final user = widget.user;
     if (user == null) return false;
@@ -438,6 +397,131 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
     }
   }
 
+  /// A new order, read from top to bottom (the owner, 2026-12-08): what it
+  /// is, the way from pick-up to delivery, what was asked for, the goods
+  /// price to collect, the customer, then "تقديم عرض سعر" / "رفض".
+  Widget _buildOrderCard(BuildContext context, Map<String, dynamic> o) {
+    final scheme = Theme.of(context).colorScheme;
+    final id = o['_id']?.toString() ?? '';
+    final phone = (o['phone'] ?? '').toString();
+    final outsideArea = _isOutsideArea(o);
+    final goodsPrice = OrderCardParts.goodsPriceOf(o);
+
+    return Card(
+      key: Key('pendingOrder:$id'),
+      margin: const EdgeInsets.only(bottom: 16),
+      elevation: 0,
+      color: Theme.of(context).cardColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            OrderCardHeader(order: o),
+            if (outsideArea) ...[
+              const SizedBox(height: 12),
+              _buildOutsideAreaBanner(context, o),
+            ],
+            const SizedBox(height: 14),
+            OrderRoute(order: o, storeActions: true),
+            const SizedBox(height: 12),
+            OrderItemsBox(order: o),
+            if (goodsPrice != null) ...[
+              const SizedBox(height: 12),
+              GoodsPriceStrip(order: o, forDriver: true),
+            ],
+            const SizedBox(height: 12),
+            Divider(height: 1, color: scheme.outlineVariant),
+            const SizedBox(height: 12),
+            // Who it is for, and how other drivers rated them.
+            OrderPersonRow.customerOf(
+              context,
+              o,
+              below: RatingSummaryBar.fromSummary(
+                o['customerRatingSummary'],
+                key: const Key('customerRatingBar'),
+                positiveLabelKey: 'positive_ratings_by_drivers',
+                noRatingsKey: 'customer_no_ratings',
+              ),
+              contact: phone.isNotEmpty
+                  ? AppPhoneLink(phone: phone)
+                  : Text(
+                      AppLocalization.get(context, 'hidden_phone'),
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 50,
+                    child: ElevatedButton.icon(
+                      key: Key('submitOffer:$id'),
+                      onPressed: () => _openSubmitOffer(id, o),
+                      icon: const Icon(Icons.local_offer_outlined, size: 20),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          AppLocalization.get(context, 'submit_offer_btn'),
+                          maxLines: 1,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: appToneStyle(
+                          context,
+                          AppTone.accent,
+                        ).solid,
+                        foregroundColor: appToneStyle(
+                          context,
+                          AppTone.accent,
+                        ).onSolid,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  height: 50,
+                  child: OutlinedButton.icon(
+                    key: Key('rejectOrder:$id'),
+                    onPressed: () => _rejectOrder(id),
+                    icon: const Icon(Icons.close, size: 20),
+                    label: Text(
+                      AppLocalization.get(context, 'reject_order'),
+                      maxLines: 1,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: scheme.error,
+                      side: BorderSide(color: scheme.error, width: 1.5),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   String get listScreenTag => 'driver:new_orders';
 
@@ -514,346 +598,7 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
 
                           final o =
                               _orders[_cooldownActive ? index - 1 : index];
-                          final typeLabels = {
-                            'product': AppLocalization.get(context, 'product'),
-                            'people': AppLocalization.get(context, 'people'),
-                            'goods': AppLocalization.get(context, 'goods'),
-                          };
-                          final typeLabel =
-                              typeLabels[o['type']] ?? o['type'] ?? '';
-                          final typeIcon = switch (o['type']) {
-                            'product' => Icons.inventory_2_outlined,
-                            'people' => Icons.groups_outlined,
-                            'goods' => Icons.local_shipping_outlined,
-                            _ => Icons.local_shipping_outlined,
-                          };
-                          final customer = o['customerId'];
-                          final customerName = customer is Map
-                              ? (customer['fullName'] ?? '').toString()
-                              : '';
-                          final customerPublicId = customer is Map
-                              ? (customer['publicId'] ?? '').toString()
-                              : '';
-                          final customerVerified =
-                              customer is Map &&
-                              customer['accountVerified'] == true;
-                          final phone = (o['phone'] ?? '').toString();
-                          final area = LocationCatalog.localize(
-                            context,
-                            (o['area'] ?? '').toString(),
-                          );
-                          final description = (o['description'] ?? '')
-                              .toString();
-                          // Where to deliver, as the customer wrote it: the
-                          // driver needs it to price the trip.
-                          final deliveryLocation = (o['location'] ?? '')
-                              .toString()
-                              .trim();
-                          final outsideArea = _isOutsideArea(o);
-
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 16),
-                            elevation: 0,
-                            color: Theme.of(context).cardColor,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              side: BorderSide(color: scheme.outlineVariant),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(18),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        width: 46,
-                                        height: 46,
-                                        decoration: BoxDecoration(
-                                          color: scheme.primaryContainer,
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                        ),
-                                        child: Icon(
-                                          typeIcon,
-                                          color: scheme.onPrimaryContainer,
-                                          size: 24,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Text(
-                                          typeLabel,
-                                          style: TextStyle(
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.bold,
-                                            color: scheme.onSurface,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  if (outsideArea) ...[
-                                    const SizedBox(height: 12),
-                                    _buildOutsideAreaBanner(context, o),
-                                  ],
-                                  const SizedBox(height: 16),
-                                  if (description.isNotEmpty) ...[
-                                    Text(
-                                      AppLocalization.get(
-                                        context,
-                                        'description',
-                                      ),
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        color: scheme.surfaceContainerHighest,
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(
-                                        description,
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          height: 1.5,
-                                          color: scheme.onSurface,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 14),
-                                  ],
-                                  _buildInfoRow(
-                                    context,
-                                    icon: Icons.person_outline,
-                                    label: AppLocalization.get(
-                                      context,
-                                      'customer',
-                                    ),
-                                    value: Row(
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            customerName.isNotEmpty
-                                                ? customerName
-                                                : AppLocalization.get(
-                                                    context,
-                                                    'unknown',
-                                                  ),
-                                            style: const TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                        if (customerVerified) ...[
-                                          const SizedBox(width: 4),
-                                          const VerifiedBadge(),
-                                        ],
-                                        if (customerPublicId.isNotEmpty) ...[
-                                          const SizedBox(width: 8),
-                                          CopyableId(
-                                            id: customerPublicId,
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 8,
-                                                    vertical: 2,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color:
-                                                    scheme.secondaryContainer,
-                                                borderRadius:
-                                                    BorderRadius.circular(10),
-                                              ),
-                                              child: Text(
-                                                'ID $customerPublicId',
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: scheme
-                                                      .onSecondaryContainer,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                  // How other drivers rated this customer,
-                                  // like the driver's rating on an offer.
-                                  Padding(
-                                    padding: const EdgeInsetsDirectional.only(
-                                      bottom: 12,
-                                    ),
-                                    child: RatingSummaryBar.fromSummary(
-                                      o['customerRatingSummary'],
-                                      key: const Key('customerRatingBar'),
-                                      positiveLabelKey:
-                                          'positive_ratings_by_drivers',
-                                      noRatingsKey: 'customer_no_ratings',
-                                    ),
-                                  ),
-                                  _buildInfoRow(
-                                    context,
-                                    icon: Icons.phone_outlined,
-                                    label: AppLocalization.get(
-                                      context,
-                                      'phone_number',
-                                    ),
-                                    value: phone.isNotEmpty
-                                        ? AppPhoneLink(phone: phone)
-                                        : Text(
-                                            AppLocalization.get(
-                                              context,
-                                              'hidden_phone',
-                                            ),
-                                            style: const TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                          ),
-                                  ),
-                                  if (area.isNotEmpty)
-                                    _buildInfoRow(
-                                      context,
-                                      icon: Icons.location_on_outlined,
-                                      label: AppLocalization.get(
-                                        context,
-                                        'area_region',
-                                      ),
-                                      value: Text(
-                                        area,
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                  if (deliveryLocation.isNotEmpty)
-                                    _buildInfoRow(
-                                      context,
-                                      icon: Icons.place_outlined,
-                                      label: AppLocalization.get(
-                                        context,
-                                        'delivery_location_label',
-                                      ),
-                                      value: Text(
-                                        deliveryLocation,
-                                        key: Key('pendingLocation:${o['_id']}'),
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                  const SizedBox(height: 8),
-                                  Divider(color: scheme.outlineVariant),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: SizedBox(
-                                          height: 50,
-                                          child: ElevatedButton.icon(
-                                            onPressed: () => _openSubmitOffer(
-                                              o['_id']?.toString() ?? '',
-                                              o,
-                                            ),
-                                            icon: const Icon(
-                                              Icons.local_offer_outlined,
-                                              size: 20,
-                                            ),
-                                            label: FittedBox(
-                                              fit: BoxFit.scaleDown,
-                                              child: Text(
-                                                AppLocalization.get(
-                                                  context,
-                                                  'submit_offer_btn',
-                                                ),
-                                                maxLines: 1,
-                                                style: const TextStyle(
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 14,
-                                                ),
-                                              ),
-                                            ),
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: appToneStyle(
-                                                context,
-                                                AppTone.accent,
-                                              ).solid,
-                                              foregroundColor: appToneStyle(
-                                                context,
-                                                AppTone.accent,
-                                              ).onSolid,
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 8,
-                                                  ),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(12),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      SizedBox(
-                                        height: 50,
-                                        child: OutlinedButton.icon(
-                                          onPressed: () => _rejectOrder(
-                                            o['_id']?.toString() ?? '',
-                                          ),
-                                          icon: const Icon(
-                                            Icons.close,
-                                            size: 20,
-                                          ),
-                                          label: FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            child: Text(
-                                              AppLocalization.get(
-                                                context,
-                                                'reject_order',
-                                              ),
-                                              maxLines: 1,
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 14,
-                                              ),
-                                            ),
-                                          ),
-                                          style: OutlinedButton.styleFrom(
-                                            foregroundColor: scheme.error,
-                                            side: BorderSide(
-                                              color: scheme.error,
-                                              width: 1.5,
-                                            ),
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                            ),
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(12),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
+                          return _buildOrderCard(context, o);
                         },
                       ),
               ),

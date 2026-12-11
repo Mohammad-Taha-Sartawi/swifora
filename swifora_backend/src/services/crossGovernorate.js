@@ -205,15 +205,6 @@ async function chooseTargets(order, now = new Date()) {
   const drivers = await User.find({
     ...awayDriversFilter(order.customerGovernorate, now),
     currentGovernorate: order.governorate,
-    $and: [
-      {
-        $or: [
-          { serviceTypes: { $exists: false } },
-          { serviceTypes: { $size: 0 } },
-          { serviceTypes: order.type },
-        ],
-      },
-    ],
   }).select('_id').lean();
   return drivers.map((d) => d._id);
 }
@@ -249,7 +240,7 @@ async function dispatchCrossGovernorateOrder(io, order, { late = false } = {}) {
         ...(late ? { offersWaitFrom: now } : {}),
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!updated) return 0;
 

@@ -9,14 +9,15 @@ const User = require('../models/User');
 const Rating = require('../models/Rating');
 const CustomerRating = require('../models/CustomerRating');
 const { attachCustomerRatings } = require('../services/customerRatings');
+const { attachStoreContacts } = require('../services/storeContacts');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
+const { notifyOrdersWithoutDrivers } = require('../services/unansweredOrders');
 const deliveryReturns = require('../services/deliveryReturns');
 const { recordActivity } = require('../services/accountActivity');
 const DriverInvoice = require('../models/DriverInvoice');
 const { invoiceView, invoiceListItem, invoiceDetails } = require('../services/driverInvoices');
-const { normalizeServiceTypes } = require('../services/providerServiceTypes');
 const { splitCommission } = require('../services/commissionLedger');
 const { reportPeriod, bookedInPeriodFilter } = require('../services/commissionReport');
 const {
@@ -24,13 +25,16 @@ const {
   canProviderSeeOrder,
 } = require('../services/orderVisibility');
 
-const { getDriverDisplaySettings } = require('../services/commissionSettings');
 const {
   billingState,
   isCommissionFrozen,
   confirmPaymentCode,
+  changeDriverPlan,
+  driverPlanState,
+  PLAN_FIELDS,
 } = require('../services/commissionBilling');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
+const { attachPriceChanges } = require('../services/orderPriceChange');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['orderId']);
 router.use(auth, requireRole('provider'));
@@ -66,7 +70,7 @@ router.put('/availability', async (req, res) => {
         deleted: { $ne: true },
       },
       { $set: { isAvailable: available } },
-      { new: true },
+      { returnDocument: 'after' },
     ).select('isAvailable').lean();
 
     if (!provider) {
@@ -99,6 +103,33 @@ router.post('/commission/confirm-code', paymentCodeIpLimiter, async (req, res) =
     }
     const { ok, status, ...body } = result;
     return res.json({ success: true, ...body });
+  } catch (err) {
+    sendInternalServerError(res, err);
+  }
+});
+
+// The driver's commission plan (per order with VAT, or the monthly
+// subscription), what is owed and both plans' values.
+router.get('/commission-plan', async (req, res) => {
+  try {
+    const driver = await User.findById(req.userId).select(PLAN_FIELDS).lean();
+    if (!driver) return res.status(404).json({ error: 'Driver not found' });
+    return res.json(await driverPlanState(driver));
+  } catch (err) {
+    sendInternalServerError(res, err);
+  }
+});
+
+// The driver changes the plan: refused with COMMISSION_DUE (and the
+// amount) while anything is owed.
+router.put('/commission-plan', async (req, res) => {
+  try {
+    const result = await changeDriverPlan(req.userId, req.body?.plan);
+    if (!result.ok) {
+      const { ok, status, ...body } = result;
+      return res.status(status).json(body);
+    }
+    return res.json({ success: true, ...result.state });
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -197,7 +228,6 @@ router.get('/stats', async (req, res) => {
     // Registered area is authoritative; GPS-detected area is a fallback only
     const qArea = user.area || req.query.area || '';
     const blocked = Boolean(user.blockedUntil && user.blockedUntil > now);
-    const serviceTypes = normalizeServiceTypes(user.serviceTypes);
     const areaFilter = {
       status: { $in: ['pending', 'offered'] },
       offerSuspendedUntil: null,
@@ -210,9 +240,6 @@ router.get('/stats', async (req, res) => {
     });
     if (visibility) {
       areaFilter.$or = visibility.$or;
-    }
-    if (serviceTypes.length > 0) {
-      areaFilter.type = { $in: serviceTypes };
     }
     // Exclude orders this provider already offered on or rejected
     const [offeredIds, rejectedIds, rejectedReportCount, lostOfferOrderIds] = await Promise.all([
@@ -316,8 +343,6 @@ router.get('/stats', async (req, res) => {
       blockedUntil: blocked ? user.blockedUntil : null,
       offerCooldownUntil,
       isAvailable: user.isAvailable !== false,
-      // Dashboard setting: show the "commission due" card in the app.
-      showCommissionCard: (await getDriverDisplaySettings()).showCommissionCard,
       // Periodic collection: notice, grace deadline and freeze.
       commissionBilling: billingState(user, now),
     });
@@ -341,7 +366,6 @@ router.get('/pending-orders', async (req, res) => {
 
     // Registered area is authoritative; GPS-detected area is a fallback only
     const qArea = user.area || req.query.area || '';
-    const serviceTypes = normalizeServiceTypes(user.serviceTypes);
     const areaFilter = {
       status: { $in: ['pending', 'offered'] },
       offerSuspendedUntil: null,
@@ -355,9 +379,6 @@ router.get('/pending-orders', async (req, res) => {
     if (visibility) {
       areaFilter.$or = visibility.$or;
     }
-    if (serviceTypes.length > 0) {
-      areaFilter.type = { $in: serviceTypes };
-    }
     // Exclude orders where this provider already submitted an offer or rejected
     const excludedIds = await excludedOrderIds(req.userId);
     if (excludedIds.length > 0) areaFilter._id = { $nin: excludedIds };
@@ -367,6 +388,8 @@ router.get('/pending-orders', async (req, res) => {
 
     // Drivers see how other drivers rated the customer before offering.
     await attachCustomerRatings(orders);
+    // A store order: the store's number, to call it at pickup.
+    await attachStoreContacts(orders);
     res.json(orders.map(maskedOrder));
   } catch (err) {
     sendInternalServerError(res, err);
@@ -387,13 +410,16 @@ router.get('/offered-orders', async (req, res) => {
       status: { $in: ['pending', 'offered'] },
     }).populate('customerId', 'fullName publicId accountVerified').sort({ createdAt: -1 }).lean();
     await attachCustomerRatings(orders);
+    await attachStoreContacts(orders);
 
     const offerMap = {};
-    offers.forEach(o => { offerMap[o.orderId.toString()] = { price: o.price, estimatedTime: o.estimatedTime || 0 }; });
+    offers.forEach(o => { offerMap[o.orderId.toString()] = { id: o._id, price: o.price, estimatedTime: o.estimatedTime || 0 }; });
 
     const masked = orders.map(o => ({
       ...o,
       phone: o.phone ? o.phone.slice(0, -3) + '***' : '',
+      // The driver may change its price while it waits (PUT /api/offers/:id/price).
+      offerId: offerMap[o._id.toString()]?.id || null,
       offeredPrice: offerMap[o._id.toString()]?.price || 0,
       offeredTime: offerMap[o._id.toString()]?.estimatedTime || 0,
     }));
@@ -460,7 +486,10 @@ router.post('/orders/:orderId/reject', async (req, res) => {
       providerId: req.userId,
     });
 
-    await lifecycle.suspendIfUnanswered(order);
+    // The last driver who could take it: the customer is told now.
+    if (await lifecycle.suspendIfUnanswered(order)) {
+      await notifyOrdersWithoutDrivers({ io: req.app.get('io'), orderId: order._id }).catch(() => {});
+    }
 
     return res.json({ success: true, message: 'تم رفض الطلب' });
   } catch (err) {
@@ -602,8 +631,12 @@ router.get('/orders', async (req, res) => {
       providerId: req.userId,
       status: { $in: ['accepted', 'fulfilling'] },
     }).sort({ createdAt: -1 })
+      // Their own orders: with the exact place the customer set.
+      .select('+dropoff')
       .populate('customerId', 'fullName publicId accountVerified')
       .lean();
+    await attachStoreContacts(orders);
+    attachPriceChanges(orders);
     res.json(orders);
   } catch (err) {
     sendInternalServerError(res, err);

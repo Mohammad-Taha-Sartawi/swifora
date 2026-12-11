@@ -13,8 +13,16 @@ abstract final class OrderChatPresence {
 /// The chat between a customer and the driver of their order
 /// (`/api/order-chat`): text and pictures while the order is accepted or in
 /// delivery, read-only afterwards.
+///
+/// [OrderChatService.store] is the chat between a customer and the store
+/// about a store order (`/api/store-order-chat`): the same answers, open
+/// until the store presses "جاهز للتسليم".
 class OrderChatService {
-  OrderChatService(String token)
+  OrderChatService(String token) : this._(token, '/order-chat');
+
+  OrderChatService.store(String token) : this._(token, '/store-order-chat');
+
+  OrderChatService._(String token, this._base)
     : _dio = MobileApiClient.create(
         baseUrl: ApiConfig.apiUrl,
         headers: {'Authorization': 'Bearer $token'},
@@ -23,6 +31,7 @@ class OrderChatService {
       );
 
   final Dio _dio;
+  final String _base;
 
   static Exception _error(DioException e) {
     final data = e.response?.data;
@@ -34,7 +43,7 @@ class OrderChatService {
   /// other side's messages as read.
   Future<Map<String, dynamic>> getChat(String orderId) async {
     try {
-      final res = await _dio.get('/order-chat/$orderId');
+      final res = await _dio.get('$_base/$orderId');
       return Map<String, dynamic>.from(res.data as Map);
     } on DioException catch (e) {
       throw _error(e);
@@ -62,7 +71,7 @@ class OrderChatService {
     });
     try {
       final res = await _dio.post(
-        '/order-chat/$orderId/messages',
+        '$_base/$orderId/messages',
         data: form,
         options: Options(sendTimeout: const Duration(seconds: 30)),
       );
@@ -74,7 +83,7 @@ class OrderChatService {
 
   /// `{orderId: (total, unread)}` for the user's orders with a chat.
   Future<Map<String, ({int total, int unread})>> summary() async {
-    final res = await _dio.get('/order-chat/summary');
+    final res = await _dio.get('$_base/summary');
     final data = res.data;
     if (data is! Map) return const {};
     return {
@@ -91,7 +100,7 @@ class OrderChatService {
   /// not a public link).
   Future<Uint8List> image(String orderId, String imageId) async {
     final res = await _dio.get<List<int>>(
-      '/order-chat/$orderId/images/$imageId',
+      '$_base/$orderId/images/$imageId',
       options: Options(responseType: ResponseType.bytes),
     );
     return Uint8List.fromList(res.data ?? const []);

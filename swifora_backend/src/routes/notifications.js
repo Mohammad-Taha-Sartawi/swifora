@@ -12,7 +12,7 @@ const requireRole = require('../middleware/requireRole');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
-router.use(auth, requireRole('customer', 'provider'));
+router.use(auth, requireRole('customer', 'provider', 'store'));
 
 router.get('/', async (req, res) => {
   try {
@@ -53,7 +53,7 @@ router.put('/:id/ack', async (req, res) => {
     const notif = await Notification.findOneAndUpdate(
       { _id: req.params.id, userId: req.userId, type: 'broadcast' },
       { $set: { acknowledgedAt: new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
     if (!notif) return res.status(404).json({ error: 'Not found' });
     res.json({ acknowledgedAt: notif.acknowledgedAt });

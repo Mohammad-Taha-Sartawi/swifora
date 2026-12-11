@@ -31,7 +31,12 @@ void main() {
     });
 
     test('customer offer events open the order offers', () {
-      for (final type in ['new_offer', 'driver_taken', 'order_no_offers']) {
+      for (final type in [
+        'new_offer',
+        'driver_taken',
+        'order_no_offers',
+        'order_no_drivers',
+      ]) {
         expect(page(type), isA<BlocProvider>(), reason: type);
       }
     });
@@ -45,6 +50,11 @@ void main() {
         'accepted',
         'fulfilling',
       });
+
+      // The driver reported a problem after starting: the order in delivery.
+      final issue = page('delivery_issue');
+      expect(issue, isA<MyOrdersScreen>());
+      expect((issue! as MyOrdersScreen).statuses, {'accepted', 'fulfilling'});
 
       final completed = page('order_completed');
       expect(completed, isA<MyOrdersScreen>());

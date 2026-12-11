@@ -4,7 +4,8 @@ import 'api_config.dart';
 import 'auth_service.dart';
 import 'mobile_api_client.dart';
 
-/// What the server answered to "Sign in with Google".
+/// What the server answered to "Sign in with Google" (or with Apple: the
+/// same answer).
 class GoogleAuthResult {
   /// Signed in, or a driver whose sign-up waits for review: the same shape
   /// as the normal login reply (`token`/`user` or `pending`/`message`).
@@ -39,12 +40,16 @@ class GoogleAuthResult {
   }
 }
 
-/// Server calls for "Sign in with Google" (see swifora_backend
-/// src/routes/auth.js: POST /auth/google and /auth/google/complete).
+/// Server calls for "Sign in with Google" and "Sign in with Apple" (see
+/// swifora_backend src/routes/auth.js: POST /auth/google, /auth/apple and
+/// their /complete).
 class GoogleAuthApi {
   late final Dio _dio;
 
-  GoogleAuthApi() {
+  /// 'google', or 'apple' for the same calls under /auth/apple.
+  final String provider;
+
+  GoogleAuthApi({this.provider = 'google'}) {
     _dio = MobileApiClient.create(
       baseUrl: ApiConfig.apiUrl,
       connectTimeout: const Duration(seconds: 30),
@@ -63,6 +68,23 @@ class GoogleAuthApi {
     return GoogleAuthResult.fromJson(data);
   }
 
+  /// Apple's token, the nonce it was made with, and the name Apple gave
+  /// the app (first sign-in only).
+  Future<GoogleAuthResult> signInWithApple({
+    required String identityToken,
+    required String rawNonce,
+    required String fullName,
+    required String role,
+  }) async {
+    final data = await _post('/auth/apple', {
+      'identityToken': identityToken,
+      'rawNonce': rawNonce,
+      if (fullName.isNotEmpty) 'fullName': fullName,
+      'role': role,
+    });
+    return GoogleAuthResult.fromJson(data);
+  }
+
   /// Creates the account (customer: signed in) or the driver's sign-up
   /// request; returns the session-shaped reply. A customer may leave phone
   /// and place empty: they are asked with the first order.
@@ -72,15 +94,15 @@ class GoogleAuthApi {
     String phone = '',
     String governorate = '',
     String area = '',
-    List<String> serviceTypes = const [],
+    String commissionPlan = '',
   }) {
-    return _post('/auth/google/complete', {
+    return _post('/auth/$provider/complete', {
       'registrationToken': registrationToken,
       'fullName': fullName,
       'phone': phone,
       'governorate': governorate,
       'area': area,
-      'serviceTypes': serviceTypes,
+      if (commissionPlan.isNotEmpty) 'commissionPlan': commissionPlan,
       // Asked just before this call (terms, then privacy policy).
       'privacyPolicy': true,
     });

@@ -42,7 +42,7 @@ router.get('/', async (req, res) => {
   try {
     const filter = {};
     if (['new', 'read'].includes(req.query.status)) filter.status = req.query.status;
-    if (['customer', 'provider'].includes(req.query.role)) filter.role = req.query.role;
+    if (['customer', 'provider', 'store'].includes(req.query.role)) filter.role = req.query.role;
     if (req.query.implemented === 'true') filter.implemented = true;
     if (req.query.implemented === 'false') filter.implemented = { $ne: true };
     const paging = pageRequest(req.query);
@@ -66,7 +66,7 @@ router.put('/:id/read', async (req, res) => {
     const item = await Feedback.findOneAndUpdate(
       { _id: req.params.id },
       { $set: { status: 'read', readAt: new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     ).populate('userId', SENDER_FIELDS).lean();
     if (!item) return res.status(404).json({ success: false, message: 'الاقتراح غير موجود' });
     res.json({ success: true, item: feedbackView(item) });
@@ -92,7 +92,7 @@ router.put('/:id/implemented', async (req, res) => {
           ...(implemented ? { status: 'read' } : {}),
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).populate('userId', SENDER_FIELDS).lean();
     if (!item) return res.status(404).json({ success: false, message: 'الاقتراح غير موجود' });
     if (implemented && !item.readAt) {

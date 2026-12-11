@@ -11,7 +11,7 @@ const {
 router.get('/:type', async (req, res) => {
   try {
     const reports = await Report.find({ reportType: req.params.type })
-      .populate('reporterId', 'fullName publicId')
+      .populate('reporterId', 'fullName publicId role')
       .sort({ createdAt: -1 });
     res.json({ reports });
   } catch (err) {

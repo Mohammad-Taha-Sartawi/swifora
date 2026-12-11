@@ -56,6 +56,15 @@ test('governorate scope is the driver\'s choice alone', () => {
     canProviderSeeOrder(provider, { ...crossAreaOrder, governorate: 'الخليل' }),
     false,
   );
+
+  // An order sent wider (a store order nobody offered on in time) reaches
+  // village-only drivers of its governorate too, never others.
+  const villageOnly = { ...provider, governorateLevel: false };
+  assert.equal(canProviderSeeOrder(villageOnly, { ...crossAreaOrder, sentWider: true }), true);
+  assert.equal(
+    canProviderSeeOrder(villageOnly, { ...crossAreaOrder, sentWider: true, governorate: 'الخليل' }),
+    false,
+  );
 });
 
 test('provider feed exposes the governorate clause only when the driver enabled it', () => {
@@ -71,7 +80,11 @@ test('provider feed exposes the governorate clause only when the driver enabled 
     ...provider,
     governorateLevel: false,
   });
-  assert.deepEqual(disabled.$or[0].$or, [{ area: 'Beit Jala' }]);
+  assert.deepEqual(disabled.$or[0].$or, [
+    { area: 'Beit Jala' },
+    // Only orders sent wider come from the rest of the governorate.
+    { sentWider: true, governorate: 'بيت لحم' },
+  ]);
 });
 
 test('an order from another governorate is seen only by its chosen drivers', () => {

@@ -1,0 +1,30 @@
+const mongoose = require('mongoose');
+
+// A store's sign-up from the app, waiting for staff approval (as
+// PendingProvider is for drivers). Approving it makes a User with role
+// 'store' and its Store; refusing it deletes it.
+const pendingStoreSchema = new mongoose.Schema({
+  // The owner, who signs in.
+  ownerName: { type: String, required: true },
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  password: { type: String, required: true, select: false },
+  // The store.
+  storeName: { type: String, required: true, maxlength: 60 },
+  sectionId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreSection', required: true },
+  // Stores have no picture any more (the owner, 2026-12-08); only requests
+  // sent before that have one, deleted with the request.
+  logoUrl: { type: String, default: '' },
+  description: { type: String, default: '', maxlength: 300 },
+  phone: { type: String, required: true },
+  governorate: { type: String, required: true },
+  area: { type: String, required: true },
+  location: {
+    lat: { type: Number, required: true },
+    lng: { type: Number, required: true },
+  },
+  // The commission plan picked at sign-up, applied on approval.
+  commissionPlan: { type: String, enum: ['per_order', 'subscription'], default: 'per_order' },
+  createdAt: { type: Date, default: Date.now },
+});
+
+module.exports = mongoose.model('PendingStore', pendingStoreSchema);

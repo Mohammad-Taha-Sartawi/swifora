@@ -8,6 +8,7 @@ import '../services/location_catalog.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
+import '../widgets/commission_plan_picker.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
 
@@ -53,7 +54,9 @@ class _GoogleCompleteProfileScreenState
   bool _areasFailed = false;
   String? _governorate;
   String? _area;
-  final Set<String> _serviceTypes = {};
+
+  /// A driver's commission plan (per_order or subscription).
+  String? _commissionPlan;
   bool _submitting = false;
 
   bool get _isDriver => widget.role == 'provider';
@@ -101,10 +104,10 @@ class _GoogleCompleteProfileScreenState
 
   Future<void> _submit() async {
     if (_submitting || !_formKey.currentState!.validate()) return;
-    if (_isDriver && _serviceTypes.isEmpty) {
+    if (_isDriver && _commissionPlan == null) {
       AppFeedback.error(
         context,
-        AppLocalization.get(context, 'service_type_required'),
+        AppLocalization.get(context, 'commission_plan_required'),
       );
       return;
     }
@@ -120,7 +123,7 @@ class _GoogleCompleteProfileScreenState
         phone: Validators.normalizePhone(_phoneController.text),
         governorate: _governorate ?? '',
         area: _area ?? '',
-        serviceTypes: _serviceTypes.toList(),
+        commissionPlan: _isDriver ? (_commissionPlan ?? '') : '',
       );
       if (!mounted) return;
       Navigator.of(context).pop(result);
@@ -313,28 +316,10 @@ class _GoogleCompleteProfileScreenState
                     ),
                     if (_isDriver) ...[
                       const SizedBox(height: AppSpacing.lg),
-                      Text(
-                        AppLocalization.get(context, 'service_types'),
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.sm,
-                        children: ['product', 'people', 'goods']
-                            .map(
-                              (type) => FilterChip(
-                                key: Key('googleServiceType_$type'),
-                                label: Text(AppLocalization.get(context, type)),
-                                selected: _serviceTypes.contains(type),
-                                onSelected: (selected) => setState(() {
-                                  selected
-                                      ? _serviceTypes.add(type)
-                                      : _serviceTypes.remove(type);
-                                }),
-                              ),
-                            )
-                            .toList(),
+                      CommissionPlanPicker(
+                        value: _commissionPlan,
+                        onChanged: (plan) =>
+                            setState(() => _commissionPlan = plan),
                       ),
                     ],
                     const SizedBox(height: AppSpacing.xl),

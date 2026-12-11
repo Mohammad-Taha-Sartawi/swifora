@@ -42,18 +42,29 @@ import '../services/socket_service.dart';
 import '../services/mobile_session_failure.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/verified_badge.dart';
+import '../services/store_order_service.dart';
+import '../services/store_service.dart';
 import 'account_deletion_screen.dart';
+import 'shop_sections_screen.dart';
+import 'store_order_screen.dart';
 import 'feedback_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final UserModel user;
   final String role;
   final String token;
+
+  /// The stores (تسوّق) and orders from them; replaced in tests.
+  final StoreService? storeService;
+  final StoreOrderService? storeOrderService;
+
   const HomeScreen({
     super.key,
     required this.user,
     required this.role,
     required this.token,
+    this.storeService,
+    this.storeOrderService,
   });
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -73,6 +84,19 @@ class _HomeScreenState extends State<HomeScreen>
   int _inProgressOrdersCount = 0;
   int _onTheWayCount = 0;
   int? _availableDriversCount;
+
+  /// The store sections while the stores are on; the تسوّق card shows only
+  /// when there is at least one.
+  late final StoreService _storeService = widget.storeService ?? StoreService();
+  List<StoreSection> _shopSections = const [];
+
+  /// The customer's orders from stores: "طلباتي من المتاجر" shows while
+  /// there is one; [_activeStoreOrders] are still with a store.
+  late final StoreOrderService _storeOrderService =
+      widget.storeOrderService ?? StoreOrderService();
+  int _storeOrdersCount = 0;
+  int _activeStoreOrders = 0;
+  StreamSubscription<void>? _storeOrdersSub;
   // Drivers of the customer's governorate who are in other governorates.
   AwayDriversSummary? _awayDrivers;
   final UserService _userService = UserService();
@@ -150,6 +174,11 @@ class _HomeScreenState extends State<HomeScreen>
 
     _loadOrderCounts();
     _loadAvailableDriversCount();
+    _loadShopSections();
+    _loadStoreOrders();
+    _storeOrdersSub = SocketService.instance.onStoreOrdersChanged.listen(
+      (_) => _loadStoreOrders(),
+    );
     _supportChatService = ChatService(widget.token);
     _loadSupportUnreadCount();
     _supportReplySub = SocketService.instance.onSupportReply.listen((_) {
@@ -239,6 +268,9 @@ class _HomeScreenState extends State<HomeScreen>
       SocketService.instance.onAccountChanged.listen((_) {
         if (mounted) unawaited(_refreshCurrentUser());
       }),
+      // A store priced the order, changed its price, refused it, or it is
+      // ready: its screen opens by itself, as a new offer does.
+      SocketService.instance.onNotificationNew.listen(_openForNotification),
     ]);
 
     _broadcastSub = SocketService.instance.onBroadcast.listen((_) {
@@ -305,6 +337,55 @@ class _HomeScreenState extends State<HomeScreen>
         _loadOrderCounts();
       }
     }
+  }
+
+  /// The screens a live notification is opening now (not twice at once).
+  final Set<String> _openingLiveTags = {};
+
+  /// A live notification about a store order: its screen opens on the home
+  /// screen or over a list; over a form or a chat it is a short message
+  /// with "عرض", so typing is never interrupted. Already on that screen,
+  /// the screen reloads itself.
+  void _openForNotification(Map<String, dynamic> notice) {
+    if (!mounted) return;
+    final type = notice['type']?.toString() ?? '';
+    final orderId = notice['orderId']?.toString() ?? '';
+    if (orderId.isEmpty ||
+        !NotificationRouter.customerLiveTypes.contains(type)) {
+      return;
+    }
+    final tag = NotificationRouter.liveTagFor(type, orderId);
+    if (VisibleListScreen.tag == tag || _openingLiveTags.contains(tag)) return;
+    Future<void> open() async {
+      final page = NotificationRouter.pageFor(
+        type: type,
+        orderId: orderId,
+        token: widget.token,
+      );
+      if (page == null || !mounted) return;
+      _openingLiveTags.add(tag);
+      try {
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+      } finally {
+        _openingLiveTags.remove(tag);
+      }
+    }
+
+    if (_canOpenForLiveEvent({tag})) {
+      unawaited(open());
+      return;
+    }
+    final text = [
+      notice['title']?.toString() ?? '',
+      notice['body']?.toString() ?? '',
+    ].where((part) => part.trim().isNotEmpty).join(' — ');
+    if (text.isEmpty) return;
+    AppFeedback.info(
+      context,
+      text,
+      actionLabel: AppLocalization.get(context, 'live_open_action'),
+      onAction: () => unawaited(open()),
+    );
   }
 
   /// Delivery started, or the driver asks the customer to confirm delivery:
@@ -385,6 +466,58 @@ class _HomeScreenState extends State<HomeScreen>
 
       setState(() => _supportUnreadCount = count);
     } catch (_) {}
+  }
+
+  Future<void> _loadShopSections() async {
+    List<StoreSection> sections;
+    try {
+      sections = await _storeService.sections();
+    } catch (_) {
+      // Offline or an older server: no تسوّق card.
+      sections = const [];
+    }
+    if (mounted) setState(() => _shopSections = sections);
+  }
+
+  void _openShop() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ShopSectionsScreen(
+          token: widget.token,
+          governorate: widget.user.governorate,
+          service: _storeService,
+          customerPhone: widget.user.phone,
+        ),
+      ),
+    ).then((_) => _loadStoreOrders());
+  }
+
+  Future<void> _loadStoreOrders() async {
+    try {
+      final orders = await _storeOrderService.mine(widget.token);
+      if (mounted) {
+        setState(() {
+          _storeOrdersCount = orders.length;
+          _activeStoreOrders = orders.where((order) => order.isActive).length;
+        });
+      }
+    } catch (_) {
+      // Offline or an older server: the row keeps what it showed.
+    }
+  }
+
+  Future<void> _openStoreOrders() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CustomerStoreOrdersScreen(
+          token: widget.token,
+          service: _storeOrderService,
+        ),
+      ),
+    );
+    await _loadStoreOrders();
   }
 
   Future<void> _loadAvailableDriversCount() async {
@@ -490,6 +623,11 @@ class _HomeScreenState extends State<HomeScreen>
     _pushOpenedSub = push.onOpened.listen(_openFromPush);
     _pushForegroundSub = push.onForeground.listen((message) {
       if (!mounted) return;
+      // The live event opens it (or says it) already.
+      if (SocketService.instance.isConnected &&
+          NotificationRouter.customerLiveTypes.contains(message.data['type'])) {
+        return;
+      }
       final text = [
         message.title,
         message.body,
@@ -531,6 +669,7 @@ class _HomeScreenState extends State<HomeScreen>
     _sessionRevokedSub?.cancel();
     _httpSessionRejectedSub?.cancel();
     _supportReplySub?.cancel();
+    _storeOrdersSub?.cancel();
     super.dispose();
   }
 
@@ -588,6 +727,8 @@ class _HomeScreenState extends State<HomeScreen>
                   );
                   await _loadOrderCounts();
                   await _loadAvailableDriversCount();
+                  await _loadShopSections();
+                  await _loadStoreOrders();
                   await _loadSupportUnreadCount();
                 },
                 child: SingleChildScrollView(
@@ -650,7 +791,46 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       const SizedBox(height: AppSpacing.xl),
                       _buildPrimaryOrderCard(context),
-                      if (_availableDriversCount != null) ...[
+                      // تسوّق and the drivers nearby side by side under the
+                      // main card (the owner, 2026-12-08). With no driver
+                      // nearby the full card says why and what to do.
+                      if (_shopSections.isNotEmpty ||
+                          (_availableDriversCount ?? 0) > 0) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (_shopSections.isNotEmpty)
+                                Expanded(
+                                  child: _buildHomeTile(
+                                    context,
+                                    key: const Key('shopEntryRow'),
+                                    icon: Icons.storefront_outlined,
+                                    tone: AppTone.warning,
+                                    title: AppLocalization.get(
+                                      context,
+                                      'shop_entry_title',
+                                    ),
+                                    subtitle: _shopSections
+                                        .take(3)
+                                        .map((section) => section.name)
+                                        .join('، '),
+                                    onTap: _openShop,
+                                  ),
+                                ),
+                              if (_shopSections.isNotEmpty &&
+                                  (_availableDriversCount ?? 0) > 0)
+                                const SizedBox(width: AppSpacing.md),
+                              if ((_availableDriversCount ?? 0) > 0)
+                                Expanded(
+                                  child: _buildNearbyDriversTile(context),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (_availableDriversCount == 0) ...[
                         const SizedBox(height: AppSpacing.md),
                         _buildAvailableDriversBanner(context),
                       ],
@@ -668,7 +848,10 @@ class _HomeScreenState extends State<HomeScreen>
                       // Only what is under way: the section while the
                       // customer has orders not finished yet, each row only
                       // while it has something in it.
-                      if (_openOrdersCount + _inProgressOrdersCount > 0) ...[
+                      // The store orders are part of it (the owner,
+                      // 2026-12-08): one place for all the customer's orders.
+                      if (_openOrdersCount + _inProgressOrdersCount > 0 ||
+                          _storeOrdersCount > 0) ...[
                         const SizedBox(height: AppSpacing.lg),
                         SwiforaSectionTitle(
                           title: AppLocalization.get(
@@ -715,6 +898,32 @@ class _HomeScreenState extends State<HomeScreen>
                           count: _inProgressOrdersCount,
                           onTap: _openInProgressOrders,
                         ),
+                      if (_storeOrdersCount > 0) ...[
+                        if (_ordersWithOffersCount > 0 ||
+                            _inProgressOrdersCount > 0)
+                          const SizedBox(height: AppSpacing.md),
+                        SwiforaActionRow(
+                          tapKey: const Key('customerStoreOrdersRow'),
+                          icon: Icons.shopping_bag_outlined,
+                          tone: _activeStoreOrders > 0
+                              ? AppTone.primary
+                              : AppTone.neutral,
+                          title: AppLocalization.get(
+                            context,
+                            'customer_store_orders_title',
+                          ),
+                          subtitle: _activeStoreOrders > 0
+                              ? AppLocalization.get(
+                                  context,
+                                  'customer_store_orders_active',
+                                ).replaceAll('{n}', '$_activeStoreOrders')
+                              : null,
+                          count: _activeStoreOrders > 0
+                              ? _activeStoreOrders
+                              : null,
+                          onTap: _openStoreOrders,
+                        ),
+                      ],
                       if (_onTheWayCount > 0) ...[
                         const SizedBox(height: AppSpacing.md),
                         SwiforaActionRow(
@@ -1000,6 +1209,78 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   /// Nearby drivers: the count, or why there is none (with a next step).
+  /// A half-width tile under the main card: icon, title, a quiet line.
+  Widget _buildHomeTile(
+    BuildContext context, {
+    required Key key,
+    required IconData icon,
+    required AppTone tone,
+    required String title,
+    required String subtitle,
+    VoidCallback? onTap,
+    Color? color,
+  }) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: onTap != null,
+      label: '$title. $subtitle',
+      excludeSemantics: true,
+      child: SwiforaCard(
+        key: key,
+        onTap: onTap,
+        color: color,
+        padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SwiforaIconTile(icon: icon, tone: tone, size: 40),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              title,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// How many drivers are free nearby, beside "تسوّق".
+  Widget _buildNearbyDriversTile(BuildContext context) {
+    final count = _availableDriversCount ?? 0;
+    final area = LocationCatalog.localize(
+      context,
+      _user.governorate.trim().isNotEmpty ? _user.governorate : _user.area,
+    );
+    return _buildHomeTile(
+      context,
+      key: const Key('nearbyDriversTile'),
+      icon: Icons.location_on_outlined,
+      tone: AppTone.success,
+      title: AppLocalization.get(
+        context,
+        'nearby_drivers_tile',
+      ).replaceAll('%d', '$count'),
+      subtitle: [
+        if (area.trim().isNotEmpty) area,
+        AppLocalization.get(context, 'drivers_available_now'),
+      ].join(' • '),
+      color: appToneStyle(
+        context,
+        AppTone.info,
+      ).background.withValues(alpha: 0.55),
+    );
+  }
+
   Widget _buildAvailableDriversBanner(BuildContext context) {
     final theme = Theme.of(context);
     final noDrivers = _availableDriversCount == 0;

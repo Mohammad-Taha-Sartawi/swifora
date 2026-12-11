@@ -297,7 +297,7 @@ test(
 test(
   'suspended orders are finalized into reports after five minutes',
   async () => {
-    assert.equal(lifecycle.OFFER_SUSPENSION_MS, 300 * 1000);
+    assert.equal(lifecycle.OFFER_SUSPENSION_MS, 15 * 60 * 1000);
 
     const original = {
       find: Order.find,

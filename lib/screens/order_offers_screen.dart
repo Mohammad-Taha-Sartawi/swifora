@@ -41,6 +41,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
   StreamSubscription? _newOfferSub;
   StreamSubscription? _offerCancelledSub;
   StreamSubscription? _offerWithdrawnSub;
+  StreamSubscription? _statusSub;
   bool _cancelRequested = false;
   bool _resendRequested = false;
   // Set while an accept request is on its way; blocks a second tap.
@@ -52,6 +53,9 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
   int _rejectedByDriversCount = 0;
   // The order's status, once loaded (null until then or if loading failed).
   String? _orderStatus;
+
+  /// An order a store prepared: cancelling it tells the store.
+  bool _fromStore = false;
 
   // The customer may cancel while offers are open and after accepting one
   // until the driver starts (the server's rule). Unknown: keep the button,
@@ -105,6 +109,21 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
       _loadOrderWindowState();
       _showDriverTakenDialog();
     });
+    // The team cancelled the order (audit 2026-12-10): the screen says so
+    // and closes, instead of waiting on offers that are closed.
+    _statusSub = SocketService.instance.onOrderStatusChanged.listen((data) {
+      if (!mounted || data['orderId']?.toString() != widget.orderId) return;
+      if (data['status']?.toString() == 'cancelled') {
+        if (_cancelRequested) return;
+        AppFeedback.info(
+          context,
+          AppLocalization.get(context, 'order_cancelled'),
+        );
+        Navigator.maybePop(context);
+        return;
+      }
+      _loadOrderWindowState();
+    });
     _offerTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) {
         return;
@@ -144,6 +163,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
     _newOfferSub?.cancel();
     _offerCancelledSub?.cancel();
     _offerWithdrawnSub?.cancel();
+    _statusSub?.cancel();
     super.dispose();
   }
 
@@ -161,6 +181,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
             order['offerWindowExpiredAt'] != null;
         _orderType = order['type']?.toString() ?? '';
         _orderStatus = order['status']?.toString();
+        _fromStore = order['storeOrderId'] != null;
         _rejectedByDriversCount =
             (order['rejectedByDriversCount'] as num?)?.toInt() ?? 0;
       });
@@ -828,44 +849,12 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
   }
 
   Widget _buildProviderRating(BuildContext context, OfferModel offer) {
-    final scheme = Theme.of(context).colorScheme;
     // Same bar the driver sees for the customer on a new order.
     return RatingSummaryBar(
       average: offer.providerRatingAverage,
       count: offer.providerRatingCount,
       positiveCount: offer.providerPositiveRatingCount,
-      trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: scheme.primaryContainer.withValues(alpha: 0.65),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: scheme.primary.withValues(alpha: 0.35)),
-        ),
-        child: Text(
-          _driverCategoryLabel(context, offer.providerCategory),
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-            color: scheme.onPrimaryContainer,
-          ),
-        ),
-      ),
     );
-  }
-
-  String _driverCategoryLabel(BuildContext context, String category) {
-    switch (category) {
-      case 'public':
-        return AppLocalization.get(context, 'driver_category_public');
-      case 'private':
-        return AppLocalization.get(context, 'driver_category_private');
-      case 'truck':
-        return AppLocalization.get(context, 'driver_category_truck');
-      case 'motorcycle':
-        return AppLocalization.get(context, 'driver_category_motorcycle');
-      default:
-        return AppLocalization.get(context, 'driver_category_unknown');
-    }
   }
 
   String _maskPhone(String phone) {
@@ -903,6 +892,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
     final reason = await showCancelOrderReasonDialog(
       context,
       driverAssigned: driverAssigned,
+      fromStore: _fromStore,
     );
 
     if (reason == null || !mounted || _cancelRequested) {
@@ -1141,6 +1131,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
         token: widget.token,
         offerId: offer.id,
         orderId: widget.orderId,
+        price: offer.price,
       ),
     );
   }

@@ -64,6 +64,7 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
       );
     }
   }
+
   Future<void> _onSubmit(SubmitOfferEvent e, Emitter<OfferState> emit) async {
     emit(OfferLoading());
     try {
@@ -110,7 +111,7 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
     emit(OfferLoading());
     final Map<String, dynamic> result;
     try {
-      result = await _s.acceptOffer(e.token, e.offerId);
+      result = await _s.acceptOffer(e.token, e.offerId, seenPrice: e.price);
     } catch (ex) {
       emit(OfferError(message: ErrorText.of(ex), action: OfferAction.accept));
       return;

@@ -7,7 +7,6 @@ const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const User = require('../models/User');
 const Order = require('../models/Order');
 const { splitCommission } = require('../services/commissionLedger');
-const { serviceTypesLabel } = require('../services/providerServiceTypes');
 const { findAccounts, accountSummary } = require('../services/accountSearch');
 const {
   billingState,
@@ -41,7 +40,6 @@ async function driverDetails(driver, now = new Date()) {
     governorate: driver.governorate || '',
     area: driver.area || '',
     status: driver.status || '',
-    serviceType: serviceTypesLabel(driver.serviceTypes),
     isAvailable: driver.isAvailable !== false,
     accountVerified: driver.accountVerified === true,
     commissionDue: unpaid,

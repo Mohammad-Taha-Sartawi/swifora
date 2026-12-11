@@ -5,9 +5,10 @@ const RejectedOrder = require('../models/RejectedOrder');
 const User = require('../models/User');
 const { executeTransaction } = require('./transaction');
 const { ACCEPTABLE_OFFER_ORDER_STATES, canAcceptOfferRecord, nextProviderStatus } = require('./orderState');
-const { normalizeServiceTypes } = require('./providerServiceTypes');
-const { calculateCommission } = require('./commissionSettings');
+const { bookedCommission, planOf } = require('./commissionSettings');
 const { recordActivity } = require('./accountActivity');
+const { primaryPhoneOf, maskPhone } = require('./phoneNumbers');
+const { CLEARED: priceChangeCleared, noPendingOrderPriceChange } = require('./orderPriceChange');
 const {
   providerVisibilityFilter,
   orderResponderFilter,
@@ -39,7 +40,9 @@ const BLOCKING_REJECTION = Object.freeze({ reason: { $ne: 'offer_expired' } });
 // open order they see (owner decision). The cooldown mechanism stays in
 // place, set to zero, so it can be brought back by changing this value.
 const OFFER_COOLDOWN_MS = 0;
-const OFFER_SUSPENSION_MS = 300 * 1000;
+// How long the customer may resend an order no driver can take (the
+// owner, 2026-12-10: 5 minutes was too short for a closed app).
+const OFFER_SUSPENSION_MS = 15 * 60 * 1000;
 // An order nobody offered on within this long of being sent to the drivers
 // ends its offer period (owner decision: 30 minutes).
 const UNANSWERED_ORDER_MS = 30 * 60 * 1000;
@@ -53,6 +56,7 @@ const CONFLICT_MESSAGES = {
   OFFER_COOLDOWN: 'You cannot submit another offer yet.',
   INVALID_TRANSITION: 'The order cannot move to that status.',
   DELIVERY_STARTED: 'The driver has already started the delivery.',
+  OFFER_PRICE_CHANGED: 'The driver changed the offer price. Check the new price before accepting.',
 };
 
 class LifecycleConflict extends Error {
@@ -390,22 +394,25 @@ async function endUnansweredOrders({ now = new Date() } = {}) {
     if (openOffer) continue;
     // Conditional: an offer arriving meanwhile moves the order to 'offered',
     // and a suspended order takes no offers, so only one of them wins.
+    const suspendedUntil = new Date(now.getTime() + OFFER_SUSPENSION_MS);
     const updated = await Order.findOneAndUpdate(
       { ...filter, _id: candidate._id },
       {
         $set: {
           offerWindowExpiredAt: now,
-          offerSuspendedUntil: new Date(now.getTime() + OFFER_SUSPENSION_MS),
+          offerSuspendedUntil: suspendedUntil,
+          // Told by endUnansweredOrdersAndNotify ("no offers").
+          noDriversNoticeFor: suspendedUntil,
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).select('_id customerId description offerSuspendedUntil').lean();
     if (updated) ended.push(updated);
   }
   return ended;
 }
 
-async function finalizeExpiredOrders({ orderId } = {}) {
+async function finalizeExpiredOrders({ orderId, io = null } = {}) {
   const now = new Date();
   const filter = {
     status: 'pending',
@@ -423,9 +430,15 @@ async function finalizeExpiredOrders({ orderId } = {}) {
     const updated = await Order.findOneAndUpdate(
       { ...filter, _id: candidate._id },
       { $set: { status: 'expired' } },
-      { new: true },
-    ).select('_id customerId offerSuspendedUntil').lean();
+      { returnDocument: 'after' },
+    ).select('_id customerId offerSuspendedUntil storeOrderId').lean();
     if (!updated) continue;
+    // The delivery of a store order: the store is told now, and owes no
+    // commission for it (review, 2026-12-10).
+    if (updated.storeOrderId) {
+      const { storeDeliveryEvent } = require('./storeHandover');
+      await storeDeliveryEvent(io, updated, 'expired');
+    }
     expiredLog.push({
       type: 'order_expired',
       at: updated.offerSuspendedUntil || now,
@@ -491,7 +504,7 @@ function driverTakesOrders(driver) {
     && !driver.commissionBilling?.frozenAt;
 }
 
-async function acceptOffer({ offerId, customerId, commissionConfig }) {
+async function acceptOffer({ offerId, customerId, commissionConfig, vatPercent = 0, seenPrice = null }) {
   try {
     const result = await inTransaction(async (session) => {
       const offer = await Offer.findOne({ _id: offerId })
@@ -524,6 +537,13 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
         throw new LifecycleConflict('ORDER_NOT_AVAILABLE', order._id);
       }
 
+      // [seenPrice]: the price on the customer's screen. The driver may
+      // have changed it meanwhile (audit 2026-12-10): then nothing is
+      // accepted and the customer sees the new price.
+      if (seenPrice != null && Number(offer.price) !== seenPrice) {
+        throw new LifecycleConflict('OFFER_PRICE_CHANGED', order._id);
+      }
+
       // Held until the delivery starts (then 15 more minutes) or is confirmed.
       const blockUntil = new Date(Date.now() + PROVIDER_ACCEPTED_HOLD_MS);
       // Only a driver who still takes orders: active, switched on and not
@@ -536,7 +556,7 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
         isAvailable: { $ne: false },
         'commissionBilling.frozenAt': null,
         $or: [{ blockedUntil: null }, { blockedUntil: { $exists: false } }, { blockedUntil: { $lte: new Date() } }],
-      }, { $set: { blockedUntil: blockUntil } }, { new: true, session }).lean();
+      }, { $set: { blockedUntil: blockUntil } }, { returnDocument: 'after', session }).lean();
       if (!provider) throw new LifecycleConflict('PROVIDER_BUSY', order._id);
 
       const competingOffers = await Offer.find({
@@ -558,9 +578,11 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
         .session(session)
         .lean();
 
-      const platformCommission = calculateCommission(
+      // Under the driver's plan: per order with VAT, or nothing on a
+      // subscription (charged when its cycle ends).
+      const { platformCommission, commissionVat, commissionVatPercent } = bookedCommission(
         offer.price,
-        commissionConfig,
+        { plan: planOf(provider), config: commissionConfig, vatPercent },
       );
       const providerEarning =
         Math.round(
@@ -579,10 +601,19 @@ async function acceptOffer({ offerId, customerId, commissionConfig }) {
           price: offer.price,
           providerEarning,
           platformCommission,
+          commissionPlan: planOf(provider),
+          commissionVat,
+          commissionVatPercent,
           estimatedTime: offer.estimatedTime || 0,
           acceptedAt,
           offerWindowExpiredAt: null,
           offerSuspendedUntil: null,
+          // Nothing left from an earlier acceptance's price change.
+          pendingPrice: null,
+          pendingPriceNote: '',
+          pendingPriceAt: null,
+          previousPrice: null,
+          priceNote: '',
         },
       }, { session });
       if (orderUpdate.modifiedCount !== 1) throw new LifecycleConflict('ORDER_NOT_AVAILABLE', order._id);
@@ -779,7 +810,7 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
     }, {
       $inc: { offerSequence: 1 },
       $set: { offerCooldownUntil: cooldownUntil },
-    }, { new: true, session }).lean();
+    }, { returnDocument: 'after', session }).lean();
 
     if (!provider) {
       const current = await User.findById(providerId)
@@ -848,7 +879,6 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
         throw new LifecycleConflict('OFFER_NOT_AVAILABLE', orderId);
       }
 
-    const providerServiceTypes = normalizeServiceTypes(provider.serviceTypes);
     const orderFilter = {
       _id: orderId,
       status: { $in: ACCEPTABLE_ORDER_STATUSES },
@@ -864,10 +894,6 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
     const visibility = providerVisibilityFilter(provider);
     if (visibility) {
       orderFilter.$and.push(visibility);
-    }
-
-    if (providerServiceTypes.length > 0) {
-      orderFilter.type = { $in: providerServiceTypes };
     }
 
     const orderUpdate = await Order.updateOne(orderFilter, {
@@ -894,7 +920,13 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
     }
 
     const order = await Order.findById(orderId).select('customerId').session(session).lean();
-    return { offer: offer.toObject(), customerId: order.customerId, providerName: provider.fullName, providerPhone: provider.phone };
+    return {
+      offer: offer.toObject(),
+      customerId: order.customerId,
+      providerName: provider.fullName,
+      // Hidden in part until the customer accepts this offer.
+      providerPhone: maskPhone(primaryPhoneOf(provider)),
+    };
   });
 }
 
@@ -1005,7 +1037,7 @@ async function revokeAcceptanceTransaction({ orderId, customerId }) {
           sentToDriversAt: new Date(),
         },
       },
-      { new: false, session },
+      { returnDocument: 'before', session },
     ).lean();
 
     if (!before) {
@@ -1112,7 +1144,7 @@ async function resetOrderInSession({ orderId, customerId, session }) {
       offerSuspendedUntil: null,
       sentToDriversAt: new Date(),
     },
-  }, { new: true, session }).lean();
+  }, { returnDocument: 'after', session }).lean();
   if (!updated) throw new LifecycleConflict('ORDER_NOT_AVAILABLE', orderId);
   const resetAt = new Date();
   await Offer.updateMany(
@@ -1185,7 +1217,7 @@ async function cancelOrderInSession({ orderId, customerId, reasonText = '', sess
         cancelReason: reasonText,
       },
     },
-    { new: true, session },
+    { returnDocument: 'after', session },
   ).lean();
   if (!updated) {
     const current = await Order.findOne({ _id: orderId, customerId })
@@ -1232,9 +1264,15 @@ async function transitionOrderTransaction({ orderId, providerId, from, to }) {
       ? { status: to, completedAt: new Date() }
       : {
           status: to,
-          ...(to === 'fulfilling' ? { fulfillingAt: new Date() } : {}),
+          ...(to === 'fulfilling' ? { fulfillingAt: new Date(), ...priceChangeCleared } : {}),
         };
-    const updated = await Order.findOneAndUpdate({ _id: orderId, providerId, status: from }, { $set: updates }, { new: true, session }).lean();
+    const updated = await Order.findOneAndUpdate({
+      _id: orderId,
+      providerId,
+      status: from,
+      // "بدء التوصيل" waits for the customer's answer to a new price.
+      ...(to === 'fulfilling' ? noPendingOrderPriceChange() : {}),
+    }, { $set: updates }, { returnDocument: 'after', session }).lean();
     if (!updated) throw new LifecycleConflict('INVALID_TRANSITION', orderId);
     // Starting the delivery turns the open hold into 15 minutes from now;
     // completing it releases the driver unless another order still holds them.
@@ -1243,11 +1281,12 @@ async function transitionOrderTransaction({ orderId, providerId, from, to }) {
   });
 }
 
-async function requestDeliveryConfirmation({ orderId, providerId }) {
-  const updated = await requestDeliveryConfirmationTransaction({ orderId, providerId });
+async function requestDeliveryConfirmation({ orderId, providerId, withoutCode = false }) {
+  const updated = await requestDeliveryConfirmationTransaction({ orderId, providerId, withoutCode });
   await recordActivity({
     type: 'completion_requested',
     by: 'driver',
+    reason: withoutCode ? 'without_delivery_code' : '',
     orderId: updated._id,
     customerId: updated.customerId,
     providerId: updated.providerId,
@@ -1257,7 +1296,7 @@ async function requestDeliveryConfirmation({ orderId, providerId }) {
   return updated;
 }
 
-async function requestDeliveryConfirmationTransaction({ orderId, providerId }) {
+async function requestDeliveryConfirmationTransaction({ orderId, providerId, withoutCode = false }) {
   return inTransaction(async (session) => {
     const now = new Date();
     const updated = await Order.findOneAndUpdate(
@@ -1275,14 +1314,53 @@ async function requestDeliveryConfirmationTransaction({ orderId, providerId }) {
           completionRequestedAt: now,
           deliveryRejectedAt: null,
           deliveryRejectionReason: '',
+          ...(withoutCode ? { deliveredWithoutCode: true } : {}),
         },
       },
-      { new: true, session },
+      { returnDocument: 'after', session },
     ).lean();
 
     if (!updated) throw new LifecycleConflict('INVALID_TRANSITION', orderId);
     return updated;
   });
+}
+
+// The driver typed the customer's right delivery code
+// (services/deliveryCode.js): that is the customer's confirmation, so the
+// order completes at once, also while a confirmation is still asked.
+async function completeWithDeliveryCode({ orderId, providerId }) {
+  const updated = await inTransaction(async (session) => {
+    const now = new Date();
+    const order = await Order.findOneAndUpdate(
+      { _id: orderId, providerId, status: 'fulfilling' },
+      {
+        $set: {
+          status: 'completed',
+          completedAt: now,
+          deliveryConfirmedAt: now,
+          deliveryCodeConfirmedAt: now,
+          deliveredWithoutCode: false,
+          deliveryRejectedAt: null,
+          deliveryRejectionReason: '',
+        },
+      },
+      { returnDocument: 'after', session },
+    ).lean();
+    if (!order) throw new LifecycleConflict('INVALID_TRANSITION', orderId);
+    await refreshProviderHold(order.providerId, session);
+    return order;
+  });
+  await recordActivity({
+    type: 'delivery_confirmed',
+    by: 'driver',
+    reason: 'delivery_code',
+    orderId: updated._id,
+    customerId: updated.customerId,
+    providerId: updated.providerId,
+    amount: updated.price,
+    commission: updated.platformCommission,
+  });
+  return updated;
 }
 
 async function confirmDelivery({ orderId, customerId }) {
@@ -1318,7 +1396,7 @@ async function confirmDeliveryTransaction({ orderId, customerId }) {
           deliveryRejectionReason: '',
         },
       },
-      { new: true, session },
+      { returnDocument: 'after', session },
     ).lean();
 
     if (!updated) throw new LifecycleConflict('INVALID_TRANSITION', orderId);
@@ -1344,7 +1422,7 @@ async function autoConfirmDeliveries({ now = new Date() } = {}) {
       const order = await Order.findOneAndUpdate(
         { ...filter, _id: candidate._id },
         { $set: { status: 'completed', completedAt: now, completedBy: 'system' } },
-        { new: true, session },
+        { returnDocument: 'after', session },
       ).lean();
       if (order) await refreshProviderHold(order.providerId, session);
       return order;
@@ -1383,7 +1461,7 @@ async function adminCompleteOrder({ orderId, adminId = null, reason }) {
           completeReason: reason,
         },
       },
-      { new: true, session },
+      { returnDocument: 'after', session },
     ).lean();
     if (!order) throw new LifecycleConflict('INVALID_TRANSITION', orderId);
     await refreshProviderHold(order.providerId, session);
@@ -1436,7 +1514,7 @@ async function rejectDeliveryTransaction({ orderId, customerId, reason = '' }) {
           deliveryRejectionReason: String(reason || '').slice(0, 500),
         },
       },
-      { new: true, session },
+      { returnDocument: 'after', session },
     ).lean();
 
     if (!updated) throw new LifecycleConflict('INVALID_TRANSITION', orderId);
@@ -1477,6 +1555,7 @@ module.exports = {
   CUSTOMER_CANCELLABLE_STATUSES,
   transitionOrder,
   requestDeliveryConfirmation,
+  completeWithDeliveryCode,
   confirmDelivery,
   autoConfirmDeliveries,
   adminCompleteOrder,

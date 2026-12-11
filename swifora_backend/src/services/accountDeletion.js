@@ -9,8 +9,11 @@
 // Orders, ratings, reports and commission payments are business records and
 // stay; the purge removes the personal details from them. An account with an
 // order in progress (accepted or being delivered) is not deleted: that order
-// would lose its customer or driver mid-way.
+// would lose its customer or driver mid-way. Nor is a customer whose order
+// at a store is being prepared or delivered: the store could not finish it.
+// A store order not agreed yet is cancelled, and the store told.
 const User = require('../models/User');
+const StoreOrder = require('../models/StoreOrder');
 const Order = require('../models/Order');
 const Offer = require('../models/Offer');
 const PushToken = require('../models/PushToken');
@@ -41,7 +44,7 @@ class AccountDeletionBlockedError extends Error {
  * the staff member (req.adminUser), [source] where it was deleted from
  * (drivers_page, users_page, deletion_request). Returns a summary.
  */
-async function deleteAccount(user, { io = null, deletedBy = null, source = 'other' } = {}) {
+async function deleteAccount(user, { io = null, deletedBy = null, source = 'other', reason = null } = {}) {
   if (!user || !['customer', 'provider'].includes(user.role)) {
     throw new Error('Only customer and driver accounts can be deleted here.');
   }
@@ -60,9 +63,21 @@ async function deleteAccount(user, { io = null, deletedBy = null, source = 'othe
       activeOrders,
     );
   }
+  if (user.role === 'customer') {
+    const storeOrders = await StoreOrder.countDocuments({
+      customerId: user._id,
+      $or: [{ status: 'preparing' }, { status: 'ready', deliveryClosedAt: null }],
+    });
+    if (storeOrders > 0) {
+      throw new AccountDeletionBlockedError(
+        `لا يمكن حذف الحساب لأن لديه ${storeOrders} طلب من متجر قيد التحضير أو التوصيل. انتظر حتى ينتهي أو يلغيه المتجر أو الإدارة.`,
+        storeOrders,
+      );
+    }
+  }
 
   // Kept first: if this fails nothing is deleted.
-  const archive = await archiveAccount(user._id, { deletedBy, source });
+  const archive = await archiveAccount(user._id, { deletedBy, source, reason });
   if (!archive) {
     throw new Error('Account not found.');
   }
@@ -87,6 +102,9 @@ async function removeAccount(user, { io }) {
       { $set: { status: 'cancelled' } },
     );
     cancelledOrders = result.modifiedCount || 0;
+    // Orders at a store not agreed yet: cancelled, and the store told.
+    const { cancelStoreOrdersOfDeletedCustomer } = require('./storeOrders');
+    cancelledOrders += await cancelStoreOrdersOfDeletedCustomer({ io, customerId: user._id });
     await Offer.updateMany(
       {
         orderId: {

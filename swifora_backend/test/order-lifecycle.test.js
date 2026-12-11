@@ -817,7 +817,7 @@ test('resetOrderWithOffers enforces customer ownership and pre-acceptance states
       assert.equal(update.$set.status, 'pending');
       assert.equal(update.$set.providerId, null);
       assert.equal(options.session, session);
-      assert.equal(options.new, true);
+      assert.equal(options.returnDocument, 'after');
 
       return {
         lean: async () => ({
@@ -979,11 +979,15 @@ test('transitionOrder requires provider ownership and exact source state', async
     mongoose.startSession = async () => session;
 
     Order.findOneAndUpdate = (filter, update, options) => {
-      assert.deepEqual(filter, {
+      // Not while a new price waits for the customer's answer.
+      const { $or: priceWait, ...rest } = filter;
+      assert.deepEqual(rest, {
         _id: 'order-transition',
         providerId: 'provider-1',
         status: 'accepted',
       });
+      assert.deepEqual(priceWait[0], { pendingPriceAt: null });
+      assert.ok(priceWait[1].pendingPriceAt.$lte instanceof Date);
 
       assert.equal(update.$set.status, 'fulfilling');
       assert.ok(update.$set.fulfillingAt instanceof Date);

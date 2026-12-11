@@ -4,6 +4,7 @@ const router = express.Router();
 const User = require('../models/User');
 const Admin = require('../models/Admin');
 const Order = require('../models/Order');
+const Store = require('../models/Store');
 const { overdueOrdersFilter } = require('../services/overdueOrders');
 const Report = require('../models/Report');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
@@ -19,8 +20,8 @@ const { LEGAL_DOCUMENT_KEYS, LEGAL_DOCUMENT_MAX_LENGTH } = LegalDocument;
 const {
   normalizeCommissionConfig,
   getCommissionConfig,
-  getDriverDisplaySettings,
-  setDriverCommissionCardVisible,
+  getPlanSettings,
+  setPlanSettings,
 } = require('../services/commissionSettings');
 const {
   orderStatBoundaries,
@@ -153,6 +154,13 @@ router.get('/stats', async (req, res) => {
 
     const inactiveUsers = totalUsers - activeUsers;
 
+    // The approved stores, and how many have opened themselves for orders.
+    const canSeeStores = adminCan(req.adminUser, 'dashboard.view')
+      && adminCan(req.adminUser, 'stores.view');
+    const [totalStores, openStores] = canSeeStores
+      ? await Promise.all([Store.countDocuments(), Store.countDocuments({ open: true })])
+      : [0, 0];
+
     const orderTypeRows = await Order.aggregate([
       { $match: { createdAt: { $gte: startOfMonth } } },
       {
@@ -196,6 +204,9 @@ router.get('/stats', async (req, res) => {
         totalDrivers, activeDrivers, inactiveDrivers,
         totalUsers, activeUsers, inactiveUsers,
         orderTypeCounts,
+      } : {}),
+      ...(canSeeStores ? {
+        totalStores, openStores, closedStores: totalStores - openStores,
       } : {}),
       ...(can('dashboard.money') ? {
         totalCommission, pendingAmount, pendingDrivers,
@@ -277,31 +288,6 @@ router.put('/preferences', async (req, res) => {
   }
 });
 
-// Driver app: show or hide the "commission due" card.
-router.get('/driver-display-settings', async (req, res) => {
-  try {
-    res.json(await getDriverDisplaySettings());
-  } catch (err) {
-    sendInternalServerError(res, err);
-  }
-});
-
-router.put('/driver-display-settings', async (req, res) => {
-  try {
-    const visible = req.body?.showCommissionCard;
-    if (typeof visible !== 'boolean') {
-      return res.status(400).json({
-        success: false,
-        message: 'اختر إظهار مربع العمولة أو إخفاءه.',
-      });
-    }
-    const settings = await setDriverCommissionCardVisible(visible);
-    return res.json({ success: true, ...settings });
-  } catch (err) {
-    return sendInternalServerError(res, err);
-  }
-});
-
 function commissionText(config) {
   const value = Number(config?.value) || 0;
   return config?.type === 'percent' ? `${value}%` : `${value} شيكل`;
@@ -364,7 +350,7 @@ router.put('/commission-settings', async (req, res) => {
       },
       {
         upsert: true,
-        new: true,
+        returnDocument: 'after',
         setDefaultsOnInsert: true,
       },
     ).lean();
@@ -375,6 +361,37 @@ router.put('/commission-settings', async (req, res) => {
       config,
       // For the staff log: the value before and after.
       message: `عمولة المنصة: من ${commissionText(previous)} إلى ${commissionText(config)}`,
+    });
+  } catch (err) {
+    sendInternalServerError(res, err);
+  }
+});
+
+// The commission plans' values: the monthly subscription and the VAT on
+// the per-order commission (the per-order fee is the setting above).
+router.get('/commission-plan-settings', async (req, res) => {
+  try {
+    if (!adminCan(req.adminUser, 'settings.view') && !adminCan(req.adminUser, 'commissions.settings')) {
+      return res.status(403).json({ success: false, message: 'ليس لديك صلاحية لهذا الإجراء.', code: 'ADMIN_PERMISSION_DENIED' });
+    }
+    res.json(await getPlanSettings());
+  } catch (err) {
+    sendInternalServerError(res, err);
+  }
+});
+
+router.put('/commission-plan-settings', async (req, res) => {
+  try {
+    const previous = await getPlanSettings();
+    const result = await setPlanSettings({
+      subscriptionAmount: req.body?.subscriptionAmount,
+      vatPercent: req.body?.vatPercent,
+    });
+    if (!result.ok) return res.status(400).json({ success: false, message: result.error });
+    res.json({
+      success: true,
+      settings: result.settings,
+      message: `خطط العمولة: الاشتراك من ${previous.subscriptionAmount} إلى ${result.settings.subscriptionAmount} شيكل، الضريبة من ${previous.vatPercent}% إلى ${result.settings.vatPercent}%`,
     });
   } catch (err) {
     sendInternalServerError(res, err);
@@ -439,7 +456,7 @@ router.put('/legal/:key', async (req, res) => {
           updatedBy: mongoose.isValidObjectId(adminId) ? adminId : null,
         },
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
     ).lean();
     return res.json({ success: true, ...legalDocumentPayload(key, doc) });
   } catch (err) {

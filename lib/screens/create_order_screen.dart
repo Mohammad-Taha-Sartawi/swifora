@@ -12,7 +12,10 @@ import '../services/api_config.dart';
 import '../services/theme_service.dart';
 import '../services/user_service.dart';
 import '../services/validators.dart';
+import 'package:latlong2/latlong.dart';
+
 import '../widgets/brand/swifora_brand.dart';
+import '../widgets/dropoff_pin_card.dart';
 import '../widgets/frequent_items_section.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
@@ -79,6 +82,8 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   final _descController = TextEditingController();
   late final _phoneController = TextEditingController(text: widget.user.phone);
   final _locationController = TextEditingController();
+  // The exact delivery place on the map, when the customer sets it.
+  LatLng? _dropoff;
   final _formKey = GlobalKey<FormState>();
   final _cityFieldKey = GlobalKey<FormFieldState<String>>();
 
@@ -505,6 +510,10 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                             ? AppLocalization.get(context, 'required')
                             : null,
                       ),
+                      DropoffPinCard(
+                        value: _dropoff,
+                        onChanged: (point) => setState(() => _dropoff = point),
+                      ),
                       const SizedBox(height: AppSpacing.sm),
                       Text(
                         AppLocalization.get(
@@ -729,6 +738,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     final governorate = _needsPlace ? _governorate : null;
     final location = _locationController.text.trim();
     final pickupGovernorate = _fromOtherGovernorate ? _pickupGovernorate : null;
+    final dropoff = DropoffPinCard.toJson(_dropoff);
     context.read<OrderBloc>().add(
       CreateOrderEvent(
         token: widget.token,
@@ -739,6 +749,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         governorate: governorate,
         location: location,
         pickupGovernorate: pickupGovernorate,
+        dropoff: dropoff,
         requestId: _requestId.forContent(
           [
             type,
@@ -748,6 +759,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
             governorate,
             location,
             pickupGovernorate,
+            dropoff == null ? null : '${dropoff['lat']},${dropoff['lng']}',
           ].map((value) => value ?? '').join('\u0001'),
         ),
       ),

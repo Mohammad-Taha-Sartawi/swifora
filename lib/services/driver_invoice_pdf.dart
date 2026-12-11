@@ -262,7 +262,7 @@ Future<Uint8List> buildDriverInvoicePdf(
         ),
         pair(
           t('invoice_method'),
-          say(t('invoice_method_${invoice.method}', invoice.method)),
+          say(t('invoice_method_${invoice.method}', t('invoice_method_other'))),
         ),
         heading(t('invoice_activity')),
         if (invoice.partialBefore != null)
@@ -318,7 +318,26 @@ Future<Uint8List> buildDriverInvoicePdf(
           ),
         heading(t('invoice_totals')),
         pair(t('invoice_gross'), say(money(invoice.gross))),
-        pair(t('invoice_commission'), say(money(invoice.commission))),
+        if (invoice.vat > 0) ...[
+          pair(
+            t('invoice_commission_before_vat'),
+            say(money(invoice.commissionBeforeVat)),
+          ),
+          pair(
+            t(
+              'invoice_vat_line',
+            ).replaceAll('{vat}', _money(invoice.vatPercent)),
+            say(money(invoice.vat)),
+          ),
+        ] else
+          pair(t('invoice_commission'), say(money(invoice.commission))),
+        if (invoice.subscription > 0)
+          pair(
+            t('invoice_subscription_line'),
+            say(money(invoice.subscription)),
+          ),
+        if (invoice.plan == 'subscription' || invoice.subscription > 0)
+          pair(t('invoice_vat_zero'), say(money(0))),
         if (invoice.adjustment != 0)
           pair(t('invoice_adjustment'), say(money(invoice.adjustment))),
         pair(t('invoice_total_due'), say(money(invoice.totalDue))),

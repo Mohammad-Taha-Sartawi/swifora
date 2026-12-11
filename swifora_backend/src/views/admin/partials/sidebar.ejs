@@ -1,90 +1,24 @@
 <nav class="sidebar" id="adminSidebar" aria-label="القائمة الرئيسية">
   <div class="logo">
     <span class="logo-mark" aria-hidden="true">S</span>
-    <span class="logo-text">سويفورا دليفري <small>لوحة التحكم</small></span>
+    <span class="logo-text">سويفورا <small>SWIFORA · لوحة التحكم</small></span>
   </div>
 
-  <!-- Similar services sit together: everything about one kind of account
-       (drivers, customers) in its own group, money with orders, the message
-       inboxes together, and site-wide content with the settings. A group
-       folds from its title; the group of the open page always stays open. -->
-  <div class="nav-group nav-group-home">
-    <ul>
-      <li class="active" data-page="dashboard"><span><i class="fas fa-house"></i> الرئيسية</span></li>
-      <li data-page="follow-up"><span><i class="fas fa-list-check"></i> تحتاج متابعة</span></li>
-    </ul>
-  </div>
-
-
-  <div class="nav-group" data-nav-group="orders">
-    <p class="nav-group-title"><button type="button" class="nav-group-toggle" aria-expanded="true" aria-controls="navGroup-orders"><i class="fas fa-receipt" aria-hidden="true"></i><span class="nav-group-name">الطلبات والمالية</span><span class="nav-group-count" hidden></span><i class="fas fa-chevron-down nav-group-chevron" aria-hidden="true"></i></button></p>
-    <ul id="navGroup-orders">
-      <li data-page="orders"><span><i class="fas fa-box"></i> الطلبات</span><span class="badge-counter" id="overdueOrdersBadge" data-presentation="p015" title="طلبات طوّلت">0</span></li>
-      <li data-page="commissions"><span><i class="fas fa-coins"></i> العمولات</span></li>
-      <li data-page="payment-confirmation"><span><i class="fas fa-key"></i> تأكيد الدفع</span></li>
-    </ul>
-  </div>
-
-  <div class="nav-group" data-nav-group="drivers">
-    <p class="nav-group-title"><button type="button" class="nav-group-toggle" aria-expanded="true" aria-controls="navGroup-drivers"><i class="fas fa-car-side" aria-hidden="true"></i><span class="nav-group-name">السائقون</span><span class="nav-group-count" hidden></span><i class="fas fa-chevron-down nav-group-chevron" aria-hidden="true"></i></button></p>
-    <ul id="navGroup-drivers">
-      <li data-page="drivers"><span><i class="fas fa-id-card"></i> السائقون</span></li>
-      <li data-page="pending-providers"><span><i class="fas fa-user-clock"></i> طلبات التسجيل</span><span class="badge-counter" id="pendingBadge" data-presentation="p015">0</span></li>
-      <li data-page="add-driver"><span><i class="fas fa-user-plus"></i> إضافة سائق</span></li>
-      <li data-page="driver-reports"><span><i class="fas fa-flag"></i> إبلاغات السائقين</span><span class="badge-counter" id="driverReportsBadge" data-presentation="p015">0</span></li>
-      <li data-page="broadcast-drivers"><span><i class="fas fa-bullhorn"></i> رسالة للسائقين</span></li>
-    </ul>
-  </div>
-
-  <div class="nav-group" data-nav-group="users">
-    <p class="nav-group-title"><button type="button" class="nav-group-toggle" aria-expanded="true" aria-controls="navGroup-users"><i class="fas fa-user-group" aria-hidden="true"></i><span class="nav-group-name">المستخدمون</span><span class="nav-group-count" hidden></span><i class="fas fa-chevron-down nav-group-chevron" aria-hidden="true"></i></button></p>
-    <ul id="navGroup-users">
-      <li data-page="users"><span><i class="fas fa-user-group"></i> المستخدمون</span></li>
-      <li data-page="user-reports"><span><i class="fas fa-flag"></i> إبلاغات المستخدمين</span><span class="badge-counter" id="userReportsBadge" data-presentation="p015">0</span></li>
-      <li data-page="broadcast-users"><span><i class="fas fa-bullhorn"></i> رسالة للمستخدمين</span></li>
-    </ul>
-  </div>
-
-  <div class="nav-group" data-nav-group="support">
-    <p class="nav-group-title"><button type="button" class="nav-group-toggle" aria-expanded="true" aria-controls="navGroup-support"><i class="fas fa-headset" aria-hidden="true"></i><span class="nav-group-name">الدعم والتواصل</span><span class="nav-group-count" hidden></span><i class="fas fa-chevron-down nav-group-chevron" aria-hidden="true"></i></button></p>
-    <ul id="navGroup-support">
-      <li data-page="support-chat"><span><i class="fas fa-comments"></i> محادثات الدعم</span><span class="badge-counter" id="chatBadge" data-presentation="p015">0</span></li>
-      <li data-page="feedback"><span><i class="fas fa-lightbulb"></i> الاقتراحات</span><span class="badge-counter" id="feedbackBadge" data-presentation="p015">0</span></li>
-      <li data-page="deletion-requests"><span><i class="fas fa-user-slash"></i> طلبات حذف الحسابات</span><span class="badge-counter" id="deletionRequestsBadge" data-presentation="p015">0</span></li>
-      <li data-page="deleted-accounts"><span><i class="fas fa-box-archive"></i> حسابات محذوفة</span></li>
-    </ul>
-  </div>
-
-  <div class="nav-group" data-nav-group="system">
-    <p class="nav-group-title"><button type="button" class="nav-group-toggle" aria-expanded="true" aria-controls="navGroup-system"><i class="fas fa-sliders" aria-hidden="true"></i><span class="nav-group-name">المحتوى والإعدادات</span><span class="nav-group-count" hidden></span><i class="fas fa-chevron-down nav-group-chevron" aria-hidden="true"></i></button></p>
-    <ul id="navGroup-system">
-      <li data-page="ads"><span><i class="fas fa-rectangle-ad"></i> الإعلانات</span></li>
-      <li data-page="areas"><span><i class="fas fa-map-location-dot"></i> المناطق</span></li>
-      <li data-page="settings"><span><i class="fas fa-gear"></i> الإعدادات</span></li>
-    </ul>
-  </div>
-
-  <% if (typeof adminAccount !== 'object' || !adminAccount || adminAccount.isOwner === true) { %>
-  <!-- The owner only: staff accounts and their activity log. -->
-  <div class="nav-group" data-nav-group="owner">
-    <p class="nav-group-title"><button type="button" class="nav-group-toggle" aria-expanded="true" aria-controls="navGroup-owner"><i class="fas fa-user-shield" aria-hidden="true"></i><span class="nav-group-name">الإدارة</span><span class="nav-group-count" hidden></span><i class="fas fa-chevron-down nav-group-chevron" aria-hidden="true"></i></button></p>
-    <ul id="navGroup-owner">
-      <li data-page="staff"><span><i class="fas fa-users-gear"></i> حسابات الموظفين</span></li>
-      <li data-page="staff-activity"><span><i class="fas fa-clock-rotate-left"></i> سجل الحركات</span><span class="badge-counter" id="staffActivityBadge" data-presentation="p015" title="حركات جديدة للموظفين">0</span></li>
-    </ul>
-  </div>
-  <% } %>
+  <!-- One entry per subject (layout A, approved 2026-12-09): its name and
+       what it is for. Its sections are the tabs at the top of the page
+       (index.ejs); the count is the waiting work in all of them. -->
+  <ul class="subject-nav">
+    <% subjects.forEach(function (subject) { %>
+    <li><button type="button" class="subject-item" data-subject="<%= subject.id %>"><i class="fas <%= subject.icon %>" aria-hidden="true"></i><span class="subject-text"><span class="subject-name"><%= subject.name %></span><span class="subject-desc"><%= subject.desc %></span></span><span class="subject-count" hidden></span></button></li>
+    <% }); %>
+  </ul>
 
   <div class="sidebar-footer">
-    <% if (typeof adminAccount === 'object' && adminAccount && adminAccount.fullName) { %>
-    <p class="sidebar-account"><i class="fas fa-circle-user" aria-hidden="true"></i> <span><%= adminAccount.fullName %></span><% if (adminAccount.isOwner) { %> <small>المدير</small><% } %></p>
+    <% if (typeof adminAccount === 'object' && adminAccount && adminAccount.isOwner !== true) { %>
+    <p class="sidebar-note">تظهر لك المواضيع والخانات المسموحة لحسابك فقط.</p>
     <% } %>
     <div class="status-badge" id="liveStatus" role="status" aria-live="polite">
       <i class="fas fa-circle" data-presentation="p016"></i> <span id="liveStatusText">جاري الاتصال…</span>
     </div>
-    <form method="POST" action="/admin/logout" class="sidebar-logout">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <button type="submit"><i class="fas fa-door-open"></i> تسجيل الخروج</button>
-    </form>
   </div>
 </nav>

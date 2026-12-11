@@ -157,6 +157,46 @@ void main() {
       },
     };
 
+    testWidgets('a problem after the start: told the team is following it', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 6000);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      harness.api.customerOrders = [
+        {
+          ..._order('f-1', 'fulfilling'),
+          'deliveryIssue': {
+            'reason': 'item_unavailable',
+            'reasonText': 'الغرض غير متوفر',
+            'at': '2026-11-19T18:20:00.000Z',
+          },
+        },
+        {
+          ..._order('f-2', 'fulfilling'),
+          'deliveryIssue': {
+            'reason': 'customer_unreachable',
+            'reasonText': 'الزبون لا يرد',
+            'at': '2026-11-19T18:20:00.000Z',
+          },
+        },
+        _order('f-3', 'fulfilling'),
+      ];
+      await pump(tester, screen);
+
+      expect(find.byKey(const Key('deliveryIssue:f-1')), findsOneWidget);
+      expect(
+        find.textContaining('The driver reported a problem'),
+        findsOneWidget,
+      );
+      // Unreachable: what the customer can do about it.
+      expect(find.byKey(const Key('deliveryIssue:f-2')), findsOneWidget);
+      expect(find.textContaining('Answer your phone'), findsOneWidget);
+      expect(find.byKey(const Key('deliveryIssue:f-3')), findsNothing);
+      // Not a question: nothing to answer.
+      expect(find.byKey(const Key('returnReceived:f-1')), findsNothing);
+    });
+
     testWidgets('is asked only about a returned order', (tester) async {
       harness.api.customerOrders = [returned('r-1'), _order('p-1', 'pending')];
       await pump(tester, screen);

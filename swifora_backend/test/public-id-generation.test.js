@@ -63,7 +63,16 @@ test('user and driver screens show ID instead of a hash prefix', () => {
   for (const screen of screens) {
     const source = fs.readFileSync(path.join(projectRoot, screen), 'utf8');
     assert.doesNotMatch(source, /'#\$/);
-    assert.match(source, /'ID \$/);
+  }
+  // The order screens share one card (order_card_parts), which shows the ID.
+  for (const file of [
+    'lib/screens/profile_screen.dart',
+    'lib/screens/order_offers_screen.dart',
+    'lib/screens/report_screen.dart',
+    'lib/widgets/order_card_parts.dart',
+  ]) {
+    const source = fs.readFileSync(path.join(projectRoot, file), 'utf8');
+    assert.match(source, /'ID \$/, file);
   }
 
   const adminScript = fs.readFileSync(

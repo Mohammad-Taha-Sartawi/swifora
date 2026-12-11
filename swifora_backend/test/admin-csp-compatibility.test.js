@@ -90,9 +90,14 @@ test('presentation tokens preserve all migrated inline styles externally', () =>
   // (new layout, 2026-12-04) are styled by their own classes (-7). A
   // driver's report says when only its newest records are shown (+1).
   // The orders menu item has a badge for orders that took too long (+1).
+  // Stores (+9): the store sign-ups badge, the empty and error lines of
+  // the three store pages, and their two button helpers. The store orders
+  // page (+2): its empty and error lines. Layout A (2026-12-09): the nine
+  // menu badges are now written once, by the loop over the subjects' tabs
+  // in index.ejs (-8).
   assert.equal(
     tokenMatches.length,
-    80,
+    83,
   );
 
   const tokens = new Set(
@@ -157,9 +162,12 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // +2: a driver's documents window uploads a document and deletes one.
   // +6: deleted accounts: two tabs, the details window's close button, each
   // row's buttons, "عرض المزيد" under the list and under its orders.
+  // +2: stores: the buttons of a store sign-up and of a section.
+  // +2: the store file: "عرض" in the stores list and the close button of
+  // its edit window (its other buttons use accountActionButton).
   assert.equal(
     clickActions.length,
-    83,
+    87,
   );
 
   assert.equal(
@@ -222,14 +230,16 @@ test('delegated admin actions require the admin session capability', () => {
   // +1: delete a document in a driver's documents window.
   // +3: deleted accounts: each row's buttons, "عرض المزيد" under the list
   // and under the orders in the details window.
+  // +2: stores: the buttons of a store sign-up and of a section.
+  // +1: "عرض" in the stores list opens the store's file.
   assert.equal(
     generatedActions.length,
-    47,
+    50,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    47,
+    50,
   );
 
   const generatedActionLines = browserSource

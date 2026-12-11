@@ -1,0 +1,563 @@
+import 'package:dio/dio.dart';
+
+import '../models/store_billing.dart';
+import 'api_config.dart';
+import 'error_text.dart';
+import 'mobile_api_client.dart';
+
+export '../models/store_billing.dart';
+
+/// A section of the تسوّق page (restaurants, supermarkets...), managed in
+/// the dashboard.
+class StoreSection {
+  final String id;
+  final String name;
+  final String imageUrl;
+
+  /// How many stores customers can find in it, in every governorate.
+  final int storesCount;
+
+  const StoreSection({
+    required this.id,
+    required this.name,
+    this.imageUrl = '',
+    this.storesCount = 0,
+  });
+
+  factory StoreSection.fromJson(Map<String, dynamic> json) => StoreSection(
+    id: json['id']?.toString() ?? '',
+    name: json['name']?.toString() ?? '',
+    imageUrl: json['imageUrl']?.toString() ?? '',
+    storesCount: switch (json['storesCount']) {
+      final num count when count > 0 => count.toInt(),
+      _ => 0,
+    },
+  );
+}
+
+/// The signed-in store's own details (`GET /api/stores/me`).
+class StoreProfile {
+  final String id;
+  final String name;
+  final String sectionName;
+  final String description;
+  final String phone;
+  final String governorate;
+  final String area;
+  final double? lat;
+  final double? lng;
+  final String ownerName;
+
+  /// Open for orders (the store's own switch).
+  final bool open;
+
+  /// Its customers' rating.
+  final StoreRatingSummary rating;
+
+  /// What it owes the platform and where collection stands (no lines).
+  final StoreBilling billing;
+
+  /// Its ID (its account's), and whether the team verified it.
+  final String publicId;
+  final bool verified;
+
+  const StoreProfile({
+    required this.id,
+    required this.name,
+    required this.sectionName,
+    required this.description,
+    required this.phone,
+    required this.governorate,
+    required this.area,
+    required this.lat,
+    required this.lng,
+    required this.ownerName,
+    this.open = false,
+    this.rating = const StoreRatingSummary(),
+    this.billing = const StoreBilling(),
+    this.publicId = '',
+    this.verified = false,
+  });
+
+  factory StoreProfile.fromJson(Map<String, dynamic> json) {
+    final location = json['location'];
+    double? coordinate(String key) =>
+        location is Map ? (location[key] as num?)?.toDouble() : null;
+    return StoreProfile(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      sectionName: json['sectionName']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
+      phone: json['phone']?.toString() ?? '',
+      governorate: json['governorate']?.toString() ?? '',
+      area: json['area']?.toString() ?? '',
+      lat: coordinate('lat'),
+      lng: coordinate('lng'),
+      ownerName: json['ownerName']?.toString() ?? '',
+      open: json['open'] == true,
+      rating: StoreRatingSummary.fromJson(json['rating']),
+      billing: StoreBilling.fromJson(json['billing']),
+      publicId: json['publicId']?.toString() ?? '',
+      verified: json['verified'] == true,
+    );
+  }
+}
+
+/// A store as a customer sees it in تسوّق (no phone, no owner).
+/// A store's rating as customers see it: the average stars and how many
+/// rated it.
+class StoreRatingSummary {
+  final double average;
+  final int count;
+
+  const StoreRatingSummary({this.average = 0, this.count = 0});
+
+  factory StoreRatingSummary.fromJson(Object? json) => json is Map
+      ? StoreRatingSummary(
+          average: (json['average'] as num?)?.toDouble() ?? 0,
+          count: (json['count'] as num?)?.toInt() ?? 0,
+        )
+      : const StoreRatingSummary();
+}
+
+/// One customer's rating, as the store sees it (the customer's first name).
+class StoreRatingEntry {
+  final String id;
+  final int rating;
+  final String comment;
+  final String customerName;
+  final DateTime? createdAt;
+
+  const StoreRatingEntry({
+    required this.id,
+    required this.rating,
+    this.comment = '',
+    this.customerName = '',
+    this.createdAt,
+  });
+
+  factory StoreRatingEntry.fromJson(Map<String, dynamic> json) =>
+      StoreRatingEntry(
+        id: json['id']?.toString() ?? '',
+        rating: (json['rating'] as num?)?.toInt() ?? 0,
+        comment: json['comment']?.toString() ?? '',
+        customerName: json['customerName']?.toString() ?? '',
+        createdAt: json['createdAt'] is String
+            ? DateTime.tryParse(json['createdAt'] as String)?.toLocal()
+            : null,
+      );
+}
+
+/// The store's own ratings: average, count, how many of each star, and the
+/// latest ones with comments.
+class StoreRatings {
+  final double average;
+  final int count;
+  final Map<int, int> stars;
+  final List<StoreRatingEntry> ratings;
+
+  const StoreRatings({
+    this.average = 0,
+    this.count = 0,
+    this.stars = const {},
+    this.ratings = const [],
+  });
+
+  factory StoreRatings.fromJson(Map<String, dynamic> json) {
+    final stars = json['stars'];
+    final list = json['ratings'];
+    return StoreRatings(
+      average: (json['average'] as num?)?.toDouble() ?? 0,
+      count: (json['count'] as num?)?.toInt() ?? 0,
+      stars: {
+        for (final n in const [1, 2, 3, 4, 5])
+          n: stars is Map ? (stars['$n'] as num?)?.toInt() ?? 0 : 0,
+      },
+      ratings: list is List
+          ? list
+                .whereType<Map>()
+                .map(
+                  (item) => StoreRatingEntry.fromJson(
+                    Map<String, dynamic>.from(item),
+                  ),
+                )
+                .toList()
+          : const [],
+    );
+  }
+}
+
+class ShopStore {
+  final String id;
+  final String name;
+  final String sectionName;
+  final String description;
+  final String governorate;
+  final String area;
+  final double? lat;
+  final double? lng;
+  final bool open;
+
+  /// Its customers' rating (stars under its name).
+  final StoreRatingSummary rating;
+
+  /// Its ID, and the blue badge when the team verified it.
+  final String publicId;
+  final bool verified;
+
+  /// The customer's order from this store that is not finished yet (with
+  /// the store, or with the driver): a new one waits until it is delivered.
+  final String? openOrderId;
+
+  const ShopStore({
+    required this.id,
+    required this.name,
+    this.sectionName = '',
+    this.description = '',
+    this.governorate = '',
+    this.area = '',
+    this.lat,
+    this.lng,
+    this.open = false,
+    this.rating = const StoreRatingSummary(),
+    this.publicId = '',
+    this.verified = false,
+    this.openOrderId,
+  });
+
+  factory ShopStore.fromJson(Map<String, dynamic> json) {
+    final location = json['location'];
+    double? coordinate(String key) =>
+        location is Map ? (location[key] as num?)?.toDouble() : null;
+    return ShopStore(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      sectionName: json['sectionName']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
+      governorate: json['governorate']?.toString() ?? '',
+      area: json['area']?.toString() ?? '',
+      lat: coordinate('lat'),
+      lng: coordinate('lng'),
+      open: json['open'] == true,
+      rating: StoreRatingSummary.fromJson(json['rating']),
+      publicId: json['publicId']?.toString() ?? '',
+      verified: json['verified'] == true,
+      openOrderId: json['openOrderId'] is String
+          ? json['openOrderId'] as String
+          : null,
+    );
+  }
+}
+
+/// One page of a section's stores.
+class ShopStorePage {
+  final List<ShopStore> stores;
+  final int page;
+  final int pages;
+  final int total;
+
+  const ShopStorePage({
+    required this.stores,
+    this.page = 1,
+    this.pages = 1,
+    this.total = 0,
+  });
+
+  bool get hasMore => page < pages;
+}
+
+/// What a store sends when it signs up (a store has no picture).
+class StoreRegistration {
+  final String ownerName;
+  final String email;
+  final String password;
+  final String storeName;
+  final String sectionId;
+  final String description;
+  final String phone;
+  final String governorate;
+  final String area;
+  final double lat;
+  final double lng;
+
+  /// The commission plan picked: per_order or subscription.
+  final String commissionPlan;
+
+  const StoreRegistration({
+    required this.ownerName,
+    required this.email,
+    required this.password,
+    required this.storeName,
+    required this.sectionId,
+    required this.description,
+    required this.phone,
+    required this.governorate,
+    required this.area,
+    required this.lat,
+    required this.lng,
+    this.commissionPlan = '',
+  });
+}
+
+/// A refusal from the server, with its words and code (INVALID_PHONE...).
+class StoreRequestException implements Exception {
+  final String message;
+  final String? code;
+
+  /// Wrong payment codes left before typing them pauses.
+  final int? attemptsLeft;
+
+  /// The open order a new one waits for (code STORE_ORDER_OPEN).
+  final String? storeOrderId;
+
+  const StoreRequestException(
+    this.message, {
+    this.code,
+    this.attemptsLeft,
+    this.storeOrderId,
+  });
+
+  @override
+  String toString() => message;
+}
+
+/// The stores (تسوّق): whether the feature is on, its sections, a store's
+/// sign-up (reviewed in the dashboard) and the signed-in store's details.
+class StoreService {
+  StoreService({Dio? dio}) : _client = dio;
+
+  Dio? _client;
+
+  /// The server's limits (src/services/storeFields.js).
+  static const maxStoreNameLength = 60;
+  static const maxDescriptionLength = 300;
+
+  Dio get _dio => _client ??= MobileApiClient.create(
+    baseUrl: ApiConfig.apiUrl,
+    connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 30),
+  );
+
+  /// Whether the stores are switched on; false when it cannot be known
+  /// (offline, an older server): nothing about stores is shown then.
+  Future<bool> isEnabled() async {
+    try {
+      final res = await _dio.get('/stores/status');
+      final data = res.data;
+      return data is Map && data['enabled'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// The sections a store chooses from (empty while the feature is off).
+  Future<List<StoreSection>> sections() async {
+    try {
+      final res = await _dio.get('/stores/sections');
+      final data = res.data;
+      final list = data is Map ? data['sections'] : null;
+      if (list is! List) return const [];
+      return list
+          .whereType<Map>()
+          .map((item) => StoreSection.fromJson(Map<String, dynamic>.from(item)))
+          .toList();
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// Sends the sign-up; the server's message ("under review") on success.
+  Future<String> register(StoreRegistration store) async {
+    final form = FormData.fromMap({
+      'ownerName': store.ownerName,
+      'email': store.email,
+      'password': store.password,
+      'storeName': store.storeName,
+      'sectionId': store.sectionId,
+      'description': store.description,
+      'phone': store.phone,
+      'governorate': store.governorate,
+      'area': store.area,
+      'lat': store.lat.toStringAsFixed(6),
+      'lng': store.lng.toStringAsFixed(6),
+      'privacyPolicy': 'true',
+      if (store.commissionPlan.isNotEmpty)
+        'commissionPlan': store.commissionPlan,
+    });
+    try {
+      final res = await _dio.post('/stores/register', data: form);
+      final data = res.data;
+      return data is Map ? data['message']?.toString() ?? '' : '';
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  Future<StoreProfile> me(String token) async {
+    try {
+      final res = await _dio.get(
+        '/stores/me',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final data = res.data;
+      final store = data is Map ? data['store'] : null;
+      if (store is! Map) {
+        throw const StoreRequestException('Store not found');
+      }
+      return StoreProfile.fromJson(Map<String, dynamic>.from(store));
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// The signed-in store's ratings (its customers' stars and comments).
+  Future<StoreRatings> myRatings(String token) async {
+    try {
+      final res = await _dio.get('/stores/me/ratings', options: _bearer(token));
+      final data = res.data;
+      return data is Map
+          ? StoreRatings.fromJson(Map<String, dynamic>.from(data))
+          : const StoreRatings();
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// The stores of [sectionId]: those of [governorate], or with a [search]
+  /// those named like it in every governorate. Open stores come first.
+  Future<ShopStorePage> browse({
+    required String token,
+    required String sectionId,
+    String governorate = '',
+    String search = '',
+    int page = 1,
+  }) async {
+    try {
+      final res = await _dio.get(
+        '/stores/list',
+        queryParameters: {
+          'sectionId': sectionId,
+          if (governorate.isNotEmpty) 'governorate': governorate,
+          if (search.trim().isNotEmpty) 'q': search.trim(),
+          'page': page,
+        },
+        options: _bearer(token),
+      );
+      final data = res.data is Map
+          ? Map<String, dynamic>.from(res.data as Map)
+          : const <String, dynamic>{};
+      final list = data['stores'];
+      return ShopStorePage(
+        stores: list is List
+            ? list
+                  .whereType<Map>()
+                  .map(
+                    (item) =>
+                        ShopStore.fromJson(Map<String, dynamic>.from(item)),
+                  )
+                  .toList()
+            : const [],
+        page: (data['page'] as num?)?.toInt() ?? page,
+        pages: (data['pages'] as num?)?.toInt() ?? 1,
+        total: (data['total'] as num?)?.toInt() ?? 0,
+      );
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// One store, as a customer opens it.
+  Future<ShopStore> store(String token, String id) async {
+    try {
+      final res = await _dio.get(
+        '/stores/${Uri.encodeComponent(id)}',
+        options: _bearer(token),
+      );
+      final data = res.data;
+      final store = data is Map ? data['store'] : null;
+      if (store is! Map) {
+        throw const StoreRequestException('Store not found');
+      }
+      return ShopStore.fromJson(Map<String, dynamic>.from(store));
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// The signed-in store opens or closes itself; the state the server kept.
+  Future<bool> setOpen(String token, bool open) async {
+    try {
+      final res = await _dio.put(
+        '/stores/me/open',
+        data: {'open': open},
+        options: _bearer(token),
+      );
+      final data = res.data;
+      return data is Map && data['open'] == true;
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// The store's account with the platform: plan, what it owes, the
+  /// cycle and deadlines, the latest lines and invoices.
+  Future<StoreBilling> billing(String token) async {
+    try {
+      final res = await _dio.get('/stores/me/billing', options: _bearer(token));
+      final data = res.data;
+      return StoreBilling.fromJson(data is Map ? data['billing'] : null);
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// The store types the 8-digit payment code the team gave it.
+  Future<StoreCodeResult> confirmBillingCode(String token, String code) async {
+    try {
+      final res = await _dio.post(
+        '/stores/me/billing/confirm-code',
+        data: {'code': code},
+        options: _bearer(token),
+      );
+      final data = res.data;
+      return StoreCodeResult.fromJson(
+        data is Map ? Map<String, dynamic>.from(data) : const {},
+      );
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// One of the store's invoices.
+  Future<StoreInvoice> billingInvoice(String token, String id) async {
+    try {
+      final res = await _dio.get(
+        '/stores/me/billing/invoices/${Uri.encodeComponent(id)}',
+        options: _bearer(token),
+      );
+      final data = res.data;
+      final invoice = data is Map ? data['invoice'] : null;
+      if (invoice is! Map) {
+        throw const StoreRequestException('Invoice not found');
+      }
+      return StoreInvoice.fromJson(Map<String, dynamic>.from(invoice));
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  Options _bearer(String token) =>
+      Options(headers: {'Authorization': 'Bearer $token'});
+
+  StoreRequestException _refusal(DioException e) {
+    final data = e.response?.data;
+    if (data is Map && data['error'] is String) {
+      return StoreRequestException(
+        data['error'] as String,
+        code: data['code']?.toString(),
+        attemptsLeft: (data['attemptsLeft'] as num?)?.toInt(),
+      );
+    }
+    return StoreRequestException(ErrorText.of(e));
+  }
+}

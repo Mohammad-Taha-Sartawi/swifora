@@ -3,7 +3,24 @@ const mongoose = require('mongoose');
 const notificationSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
-  type: { type: String, enum: ['new_offer', 'offer_accepted', 'offer_not_selected', 'driver_taken', 'order_pending', 'new_order', 'offer_submitted', 'order_completed', 'delivery_confirmation', 'delivery_confirmed', 'delivery_rejected', 'new_rating', 'report_reply', 'broadcast', 'order_cancelled', 'order_no_offers', 'delivery_returned', 'acceptance_revoked', 'commission_due', 'commission_frozen', 'commission_confirmed', 'account_status', 'order_resent'], required: true },
+  type: { type: String, enum: ['new_offer', 'offer_accepted', 'offer_not_selected', 'driver_taken', 'order_pending', 'new_order', 'offer_submitted', 'order_completed', 'delivery_confirmation', 'delivery_confirmed', 'delivery_rejected', 'new_rating', 'report_reply', 'broadcast', 'order_cancelled', 'order_no_offers', 'order_no_drivers', 'delivery_returned', 'delivery_issue', 'acceptance_revoked', 'commission_due', 'commission_frozen', 'commission_confirmed', 'account_status', 'order_resent',
+    // Orders from stores (StoreOrder): the store's side, then the customer's.
+    'store_new_order', 'store_order_agreed', 'store_order_cancelled',
+    'store_order_priced', 'store_order_refused', 'store_order_ready',
+    'store_order_expired', 'store_order_expired_store', 'store_new_rating',
+    // The store or the team ended the customer's order (the customer's).
+    'store_order_cancelled_customer',
+    // The store changed its price after the customer agreed, and the answer.
+    'store_order_price_change', 'store_order_price_accepted', 'store_order_price_refused',
+    // The hand-over (services/storeHandover.js).
+    'store_driver_accepted', 'store_driver_released', 'store_order_picked_up',
+    'store_order_delivered', 'store_delivery_cancelled', 'store_goods_returning',
+    'store_order_no_driver', 'store_order_waiting_driver',
+    // The store's account with the platform (services/storeBilling.js).
+    'store_billing_due', 'store_billing_frozen', 'store_billing_confirmed',
+    // A driver changed the price: their live offer, or after the customer
+    // accepted it (waiting for the customer's answer), and the answer.
+    'offer_price_changed', 'order_price_change', 'order_price_accepted', 'order_price_refused'], required: true },
   title: { type: String, required: true },
   body: { type: String, required: true },
   read: { type: Boolean, default: false },

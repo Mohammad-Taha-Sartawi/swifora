@@ -15,6 +15,10 @@ const accountDeletionRequestSchema = new mongoose.Schema({
   fullName: { type: String, default: '' },
   email: { type: String, default: '' },
   publicId: { type: String, default: '' },
+  // Why, as picked in the app (services/deletionReasons.js); empty from an
+  // app version that did not ask.
+  reason: { type: String, default: '' },
+  reasonText: { type: String, default: '' },
   status: {
     type: String,
     enum: ['pending', 'cancelled', 'approved'],

@@ -6,11 +6,11 @@ import '../bloc/offer/offer_event.dart';
 import '../bloc/offer/offer_state.dart';
 import '../services/responsive.dart';
 import '../services/localization_service.dart';
-import '../services/location_catalog.dart';
 import '../services/offer_service.dart';
 import '../services/theme_service.dart';
 import '../services/validators.dart';
 import '../bloc/app/app_bloc.dart';
+import '../widgets/order_card_parts.dart';
 import '../widgets/ui/latin_digits_formatter.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
@@ -85,46 +85,15 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
     });
   }
 
+  /// The order being priced, as its card reads (the owner, 2026-12-08):
+  /// the way, what was asked for, and the goods price to collect.
   Widget _buildOrderSummary(BuildContext context, Map<String, dynamic> order) {
     final scheme = Theme.of(context).colorScheme;
-    final description = (order['description'] ?? '').toString().trim();
-    final area = LocationCatalog.localize(
-      context,
-      (order['area'] ?? '').toString(),
-    ).trim();
-    final location = (order['location'] ?? '').toString().trim();
-    Widget line(IconData icon, String label, String value, Key key) => Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 18, color: scheme.onSurfaceVariant),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text.rich(
-              key: key,
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: '$label: ',
-                    style: TextStyle(color: scheme.onSurfaceVariant),
-                  ),
-                  TextSpan(
-                    text: value,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
     return Container(
       key: const Key('offerOrderSummary'),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
+        border: Border.all(color: scheme.outlineVariant),
         borderRadius: BorderRadiusDirectional.circular(AppRadius.md),
       ),
       child: Column(
@@ -132,29 +101,21 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
         children: [
           Text(
             AppLocalization.get(context, 'offer_order_summary'),
-            style: const TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: scheme.onSurfaceVariant,
+            ),
           ),
-          if (description.isNotEmpty)
-            line(
-              Icons.notes_rounded,
-              AppLocalization.get(context, 'description'),
-              description,
-              const Key('offerSummaryDescription'),
-            ),
-          if (area.isNotEmpty)
-            line(
-              Icons.location_on_outlined,
-              AppLocalization.get(context, 'area_region'),
-              area,
-              const Key('offerSummaryArea'),
-            ),
-          if (location.isNotEmpty)
-            line(
-              Icons.place_outlined,
-              AppLocalization.get(context, 'delivery_location_label'),
-              location,
-              const Key('offerSummaryLocation'),
-            ),
+          const SizedBox(height: 10),
+          OrderCardHeader(order: order),
+          const SizedBox(height: 12),
+          OrderRoute(order: order, storeActions: true),
+          const SizedBox(height: 10),
+          OrderItemsBox(order: order),
+          if (OrderCardParts.goodsPriceOf(order) != null) ...[
+            const SizedBox(height: 10),
+            GoodsPriceStrip(order: order, forDriver: true),
+          ],
         ],
       ),
     );

@@ -1,0 +1,51 @@
+// Checks shared by the store's sign-up (app) and the dashboard.
+
+const STORE_NAME_MAX = 60;
+const STORE_DESCRIPTION_MAX = 300;
+const SECTION_NAME_MAX = 40;
+
+/**
+ * Text on one line: control characters and repeated spaces become one
+ * space; null when it is not text or longer than [max].
+ */
+function storeText(value, max) {
+  if (typeof value !== 'string') return null;
+  // eslint-disable-next-line no-control-regex
+  const text = value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return text.length <= max ? text : null;
+}
+
+// Palestine (the West Bank and Gaza) with a margin: a point outside is a
+// mistake (0,0 from a failed GPS read, swapped latitude and longitude...).
+const BOUNDS = Object.freeze({ minLat: 31.0, maxLat: 32.8, minLng: 34.0, maxLng: 35.8 });
+
+/** { lat, lng } rounded to about 1 m, or null when outside Palestine. */
+function storeLocation(lat, lng) {
+  const latitude = Number(lat);
+  const longitude = Number(lng);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  if (latitude < BOUNDS.minLat || latitude > BOUNDS.maxLat) return null;
+  if (longitude < BOUNDS.minLng || longitude > BOUNDS.maxLng) return null;
+  const round = (value) => Math.round(value * 1e5) / 1e5;
+  return { lat: round(latitude), lng: round(longitude) };
+}
+
+/**
+ * The exact delivery place a customer sent with an order: undefined when
+ * none was sent, the point, or null when it is not a usable point inside
+ * Palestine.
+ */
+function dropoffPoint(value) {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'object' || Array.isArray(value)) return null;
+  return storeLocation(value.lat, value.lng);
+}
+
+module.exports = {
+  SECTION_NAME_MAX,
+  dropoffPoint,
+  STORE_DESCRIPTION_MAX,
+  STORE_NAME_MAX,
+  storeLocation,
+  storeText,
+};

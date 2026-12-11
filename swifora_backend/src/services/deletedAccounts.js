@@ -62,7 +62,7 @@ function deletedByOf(admin) {
  * Returns the archive document. Reads the stored account itself (with the
  * fields the callers never load: password hash, documents...).
  */
-async function archiveAccount(userId, { deletedBy = null, source = 'other', now = new Date() } = {}) {
+async function archiveAccount(userId, { deletedBy = null, source = 'other', reason = null, now = new Date() } = {}) {
   const account = await User.collection.findOne({ _id: userId });
   if (!account) return null;
 
@@ -100,6 +100,7 @@ async function archiveAccount(userId, { deletedBy = null, source = 'other', now 
     deletedAt: now,
     purgeAt: new Date(now.getTime() + DELETED_ACCOUNT_RETENTION_MS),
     source: SOURCES.has(source) ? source : 'other',
+    deletionReason: { label: String(reason?.label || ''), text: String(reason?.text || '') },
     deletedBy: deletedByOf(deletedBy),
   });
 }
@@ -239,7 +240,7 @@ async function restoreDeletedAccount(archiveId) {
   const account = archive.account;
   const phones = phonesOf(account);
 
-  const [sameId, sameEmail, pendingEmail, samePhone, pendingPhone, samePublicId, sameGoogle] = await Promise.all([
+  const [sameId, sameEmail, pendingEmail, samePhone, pendingPhone, samePublicId, sameGoogle, sameApple] = await Promise.all([
     User.exists({ _id: account._id }),
     account.email ? User.exists({ email: account.email }) : null,
     account.email ? PendingProvider.exists({ email: account.email }) : null,
@@ -247,6 +248,7 @@ async function restoreDeletedAccount(archiveId) {
     phones.length ? PendingProvider.findOne({ phone: { $in: phones } }).select('phone').lean() : null,
     account.publicId ? User.exists({ publicId: account.publicId }) : null,
     account.googleId ? User.exists({ googleId: account.googleId }) : null,
+    account.appleId ? User.exists({ appleId: account.appleId }) : null,
   ]);
   if (sameId) {
     throw new DeletedAccountRestoreConflict('ALREADY_RESTORED', 'هذا الحساب موجود الآن (تم استرجاعه من قبل).');
@@ -265,6 +267,9 @@ async function restoreDeletedAccount(archiveId) {
   }
   if (sameGoogle) {
     throw new DeletedAccountRestoreConflict('GOOGLE_TAKEN', 'لا يمكن الاسترجاع: حساب Google نفسه مربوط بحساب آخر الآن.');
+  }
+  if (sameApple) {
+    throw new DeletedAccountRestoreConflict('APPLE_TAKEN', 'لا يمكن الاسترجاع: حساب Apple نفسه مربوط بحساب آخر الآن.');
   }
 
   try {

@@ -23,6 +23,7 @@ class OrderService {
     String? location,
     String? pickupGovernorate,
     String? requestId,
+    Map<String, double>? dropoff,
   }) async {
     try {
       final response = await _dio.post(
@@ -39,6 +40,8 @@ class OrderService {
           'pickupGovernorate': ?pickupGovernorate,
           // A retry of the same order is not a second one.
           'requestId': ?requestId,
+          // The exact delivery place, when the customer set it.
+          'dropoff': ?dropoff,
         },
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
@@ -70,6 +73,31 @@ class OrderService {
       return Map<String, dynamic>.from(response.data);
     } on DioException catch (e) {
       throw Exception(e.response?.data?['error'] ?? 'Failed to load order');
+    }
+  }
+
+  /// The customer answers the driver's new price: [accept] takes it,
+  /// otherwise the accepted price stays. Returns the order as it is now.
+  Future<Map<String, dynamic>> answerPriceChange(
+    String token,
+    String orderId, {
+    required bool accept,
+    double? seenPrice,
+  }) async {
+    try {
+      final response = await _dio.put(
+        '/orders/$orderId/price-change/${accept ? 'accept' : 'refuse'}',
+        data: {if (accept) 'price': ?seenPrice},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      return Map<String, dynamic>.from(response.data);
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(
+        data is Map
+            ? (data['error'] ?? 'Failed to update')
+            : 'Failed to update',
+      );
     }
   }
 
