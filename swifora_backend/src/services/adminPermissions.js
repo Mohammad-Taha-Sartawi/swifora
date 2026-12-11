@@ -72,7 +72,7 @@ const PERMISSION_GROUPS = Object.freeze([
     label: 'طلبات حذف الحسابات',
     permissions: [
       ['deletionRequests.view', 'عرض طلبات حذف الحسابات'],
-      ['deletionRequests.approve', 'الموافقة على طلب حذف حساب'],
+      ['deletionRequests.approve', 'الموافقة على طلب حذف حساب أو رفضه'],
     ],
   },
   {
@@ -346,6 +346,7 @@ const ROUTE_RULES = Object.freeze([
   // Account deletion requests.
   R('GET', '/admin/deletion-requests', 'deletionRequests.view', 'عرض طلبات حذف الحسابات'),
   R('POST', '/admin/deletion-requests/:id/approve', 'deletionRequests.approve', 'الموافقة على حذف حساب', { target: ['deletionRequest', 'id'] }),
+  R('POST', '/admin/deletion-requests/:id/decline', 'deletionRequests.approve', 'رفض طلب حذف حساب', { target: ['deletionRequest', 'id'] }),
 
   // Deleted accounts, kept three months (routes/adminDeletedAccounts.js).
   // Deleting for good names nobody in the log: it is written after the

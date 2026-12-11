@@ -21,6 +21,7 @@ const { MongoMemoryServer } = require('mongodb-memory-server-core');
 const User = require('../src/models/User');
 const Order = require('../src/models/Order');
 const AccountDeletionRequest = require('../src/models/AccountDeletionRequest');
+const Notification = require('../src/models/Notification');
 
 const PASSWORD = 'Cedar!River2026#Strong';
 let mongoServer;
@@ -57,7 +58,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-  await Promise.all([User.deleteMany({}), Order.deleteMany({}), AccountDeletionRequest.deleteMany({})]);
+  await Promise.all([User.deleteMany({}), Order.deleteMany({}), AccountDeletionRequest.deleteMany({}), Notification.deleteMany({})]);
 });
 
 async function account(role, email, extra = {}) {
@@ -237,4 +238,61 @@ test('a customer has their own reasons, and an app that sends none is still hear
     [byEmail['reason-old@example.test'].reason, byEmail['reason-old@example.test'].reasonLabel],
     ['', ''],
   );
+});
+
+// Audit 2026-12-10: the team could only approve. Declining keeps the account
+// and tells its owner why; a new request can be sent.
+test('the team declines a request with a reason: the account stays and its owner is told why', async () => {
+  const { user, as } = await account('provider', 'decline@example.test');
+  await as(request(app).post('/api/users/deletion-request')).expect(201);
+  const [open] = await list();
+
+  // A reason is required, and staff need the approve permission.
+  const noReason = await request(app).post(`/admin/deletion-requests/${open.id}/decline`).send({ reason: ' ' }).expect(400);
+  assert.equal(noReason.body.code, 'DECLINE_REASON_REQUIRED');
+  assert.equal((await AccountDeletionRequest.findById(open.id).lean()).status, 'pending');
+
+  const declined = await request(app).post(`/admin/deletion-requests/${open.id}/decline`)
+    .send({ reason: 'سدّد العمولة المستحقة أولاً' }).expect(200);
+  assert.equal(declined.body.success, true, declined.text);
+
+  // The account is untouched.
+  const still = await User.findById(user._id).lean();
+  assert.notEqual(still.deleted, true);
+  assert.equal(still.status, 'active');
+
+  // The dashboard lists it as declined, with the reason; it cannot be approved now.
+  const [row] = await list();
+  assert.equal(row.status, 'declined');
+  assert.equal(row.declineReason, 'سدّد العمولة المستحقة أولاً');
+  const approve = await request(app).post(`/admin/deletion-requests/${open.id}/approve`).expect(200);
+  assert.equal(approve.body.success, false);
+  assert.ok(await User.exists({ _id: user._id, deleted: { $ne: true } }));
+  const again = await request(app).post(`/admin/deletion-requests/${open.id}/decline`).send({ reason: 'مرة ثانية' }).expect(200);
+  assert.equal(again.body.code, 'REQUEST_CLOSED');
+
+  // The owner gets a notification, and the app's page says why.
+  const note = await Notification.findOne({ userId: user._id, type: 'account_deletion_declined' }).lean();
+  assert.ok(note, 'a notification was sent');
+  assert.match(note.body, /السبب: سدّد العمولة المستحقة أولاً/);
+  const status = (await as(request(app).get('/api/users/deletion-request')).expect(200)).body;
+  assert.equal(status.request, null);
+  assert.equal(status.declined.reason, 'سدّد العمولة المستحقة أولاً');
+
+  // A new request can be sent; while it waits, the old refusal is not shown.
+  await as(request(app).post('/api/users/deletion-request')).expect(201);
+  const waiting = (await as(request(app).get('/api/users/deletion-request')).expect(200)).body;
+  assert.equal(waiting.request.status, 'pending');
+  assert.equal(waiting.declined, null);
+});
+
+test('a withdrawn request cannot be declined', async () => {
+  const { as } = await account('customer', 'withdrawn@example.test');
+  await as(request(app).post('/api/users/deletion-request')).expect(201);
+  await as(request(app).delete('/api/users/deletion-request')).expect(200);
+  const [row] = await list();
+  const res = await request(app).post(`/admin/deletion-requests/${row.id}/decline`).send({ reason: 'سبب ما' }).expect(200);
+  assert.equal(res.body.code, 'REQUEST_CLOSED');
+  assert.match(res.body.message, /ألغى صاحب الحساب/);
+  assert.equal(await Notification.countDocuments(), 0);
 });

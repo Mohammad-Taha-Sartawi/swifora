@@ -17,6 +17,24 @@ class AccountDeletionRequest {
   }
 }
 
+/// The last request the team declined (in the past 30 days), and why.
+class AccountDeletionDecline {
+  const AccountDeletionDecline({required this.reason, this.at});
+
+  final String reason;
+  final DateTime? at;
+
+  static AccountDeletionDecline? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final reason = '${json['reason'] ?? ''}'.trim();
+    if (reason.isEmpty) return null;
+    return AccountDeletionDecline(
+      reason: reason,
+      at: DateTime.tryParse('${json['at'] ?? ''}'),
+    );
+  }
+}
+
 /// The reasons a customer or a driver can give, in the order they are shown.
 /// The keys are the server's (swifora_backend/src/services/deletionReasons.js).
 class AccountDeletionReasons {
@@ -84,7 +102,11 @@ class AccountDeletionService {
   Options _auth(String token) =>
       Options(headers: {'Authorization': 'Bearer $token'});
 
-  /// The open request, or null when there is none.
+  /// The last declined request, as the latest [status] call read it.
+  AccountDeletionDecline? lastDecline;
+
+  /// The open request, or null when there is none ([lastDecline] says
+  /// whether the team declined the last one).
   Future<AccountDeletionRequest?> status(String token) =>
       _call(() => _dio.get(_path, options: _auth(token)));
 
@@ -119,6 +141,9 @@ class AccountDeletionService {
     try {
       final response = await request();
       final data = response.data;
+      lastDecline = AccountDeletionDecline.fromJson(
+        data is Map ? data['declined'] : null,
+      );
       return AccountDeletionRequest.fromJson(
         data is Map ? data['request'] : null,
       );

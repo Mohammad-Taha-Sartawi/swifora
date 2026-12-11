@@ -910,11 +910,25 @@ const deletionRequestView = (request) => (request
   ? { id: request._id.toString(), status: request.status, requestedAt: request.requestedAt }
   : null);
 
-/** The open request of this account, or null. */
+// How long the app's deletion page still shows a declined request's reason.
+const DECLINE_SHOWN_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * The open request of this account, or null; with no open one, the last
+ * request the team declined in the past 30 days and why.
+ */
 router.get('/deletion-request', async (req, res) => {
   try {
     const request = await AccountDeletionRequest.findOne({ userId: req.userId, status: 'pending' }).lean();
-    res.json({ request: deletionRequestView(request) });
+    const declined = request ? null : await AccountDeletionRequest.findOne({
+      userId: req.userId,
+      status: 'declined',
+      declinedAt: { $gt: new Date(Date.now() - DECLINE_SHOWN_MS) },
+    }).sort({ declinedAt: -1 }).select('declinedAt declineReason').lean();
+    res.json({
+      request: deletionRequestView(request),
+      declined: declined ? { reason: declined.declineReason || '', at: declined.declinedAt } : null,
+    });
   } catch (err) {
     sendInternalServerError(res, err);
   }

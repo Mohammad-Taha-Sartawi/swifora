@@ -18,6 +18,7 @@ import 'ux03_screen_harness.dart';
 /// The deletion-request endpoint, with an open request or none.
 class _Server implements HttpClientAdapter {
   Map<String, dynamic>? open;
+  Map<String, dynamic>? declined;
   bool fail = false;
   final List<String> calls = [];
   Object? sentBody;
@@ -44,7 +45,7 @@ class _Server implements HttpClientAdapter {
         open = null;
         return _json({'request': null}, 200);
       default:
-        return _json({'request': open}, 200);
+        return _json({'request': open, 'declined': declined}, 200);
     }
   }
 
@@ -179,6 +180,31 @@ void main() {
     expect(server.calls, contains('DELETE /api/users/deletion-request'));
     expect(pending, findsNothing);
     expect(send, findsOneWidget);
+  });
+
+  testWidgets('a declined request says why, and a new one can be sent', (
+    tester,
+  ) async {
+    server.declined = {
+      'reason': 'Unpaid commission first',
+      'at': '2026-12-10T10:00:00.000Z',
+    };
+    await tester.pumpWidget(_app('provider'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('deletionDeclined')), findsOneWidget);
+    expect(
+      find.textContaining('Reason: Unpaid commission first'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('still active'), findsOneWidget);
+    expect(send, findsOneWidget);
+  });
+
+  testWidgets('no declined request: no note', (tester) async {
+    await tester.pumpWidget(_app('customer'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('deletionDeclined')), findsNothing);
   });
 
   testWidgets('a failed load offers a retry, not a wrong state', (

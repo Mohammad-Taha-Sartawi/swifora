@@ -5,7 +5,9 @@
 // finished yet (and for both, orders being delivered right now, which
 // block the deletion). Approving deletes the account: it moves to
 // "حسابات محذوفة" for three months (accountDeletion.js); a request the user
-// withdrew stays listed as cancelled.
+// withdrew stays listed as cancelled. Declining keeps the account and tells
+// its owner why (a notification, and the app's deletion page), so they can
+// settle it and send a new request (audit 2026-12-10: there was no decline).
 const express = require('express');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
@@ -15,6 +17,8 @@ const User = require('../models/User');
 const Order = require('../models/Order');
 const { splitCommission } = require('../services/commissionLedger');
 const { canSeeMoney } = require('../services/moneyVisibility');
+const { createUserNotification } = require('../services/mobileNotifications');
+const { notificationExpiry } = require('../services/notificationWindow');
 const {
   deleteAccount,
   AccountDeletionBlockedError,
@@ -79,6 +83,8 @@ router.get('/', async (req, res) => {
       requestedAt: request.requestedAt,
       cancelledAt: request.cancelledAt,
       approvedAt: request.approvedAt,
+      declinedAt: request.declinedAt || null,
+      declineReason: request.declineReason || '',
       ...(request.status === 'pending' ? await accountCheck(request, canSeeMoney(req.adminUser)) : {}),
     })));
     res.json({ success: true, requests: rows, ...pageInfo(total, paging) });
@@ -93,6 +99,9 @@ router.post('/:id/approve', async (req, res) => {
     if (!request) return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
     if (request.status === 'cancelled') {
       return res.json({ success: false, code: 'REQUEST_CANCELLED', message: 'ألغى صاحب الحساب هذا الطلب.' });
+    }
+    if (request.status === 'declined') {
+      return res.json({ success: false, code: 'REQUEST_CLOSED', message: 'رُفض هذا الطلب من قبل، ويستطيع صاحب الحساب إرسال طلب جديد.' });
     }
     if (request.status !== 'pending') {
       return res.json({ success: false, code: 'REQUEST_CLOSED', message: 'تمت الموافقة على هذا الطلب من قبل.' });
@@ -130,6 +139,48 @@ router.post('/:id/approve', async (req, res) => {
     if (err instanceof AccountDeletionBlockedError) {
       return res.json({ success: false, code: err.code, message: err.message });
     }
+    sendInternalServerFailure(res, err);
+  }
+});
+
+router.post('/:id/decline', async (req, res) => {
+  try {
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.replace(/\s+/g, ' ').trim() : '';
+    if (reason.length < 3 || reason.length > 300) {
+      return res.status(400).json({
+        success: false,
+        code: 'DECLINE_REASON_REQUIRED',
+        message: 'اكتب سبب الرفض (من 3 إلى 300 حرف): يصل إلى صاحب الحساب.',
+      });
+    }
+    // Only an open request (not one withdrawn or approved meanwhile).
+    const request = await AccountDeletionRequest.findOneAndUpdate(
+      { _id: req.params.id, status: 'pending' },
+      { $set: { status: 'declined', declinedAt: new Date(), declinedBy: req.adminUser?.id || null, declineReason: reason } },
+      { returnDocument: 'after' },
+    ).lean();
+    if (!request) {
+      const current = await AccountDeletionRequest.findById(req.params.id).select('status').lean();
+      if (!current) return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
+      return res.json({
+        success: false,
+        code: 'REQUEST_CLOSED',
+        message: current.status === 'cancelled' ? 'ألغى صاحب الحساب هذا الطلب.' : 'هذا الطلب لم يعد قيد المراجعة.',
+      });
+    }
+
+    const io = req.app.get('io');
+    await createUserNotification({
+      io,
+      userId: request.userId,
+      type: 'account_deletion_declined',
+      title: 'طلب حذف حسابك',
+      body: `لم تتم الموافقة على طلب حذف حسابك. السبب: ${reason}. حسابك ما زال فعّالاً، ويمكنك إرسال طلب جديد بعد معالجة السبب أو التواصل مع الدعم.`,
+      expireAt: notificationExpiry(),
+    }).catch(() => {});
+    io?.to(`user:${request.userId}`).emit('account_changed', {});
+    res.json({ success: true, message: `رُفض طلب حذف حساب ${request.fullName || ''}، ووصل السبب إلى صاحبه.`.replace(/\s+/g, ' ') });
+  } catch (err) {
     sendInternalServerFailure(res, err);
   }
 });

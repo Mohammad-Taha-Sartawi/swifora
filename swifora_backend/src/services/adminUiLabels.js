@@ -102,6 +102,7 @@ const ACTIONS = Object.freeze({
   sendReply: ['إرسال رد على بلاغ', 'reports.reply'],
   resolveReport: ['تغيير حالة بلاغ', 'reports.status'],
   approveDeletionRequest: ['الموافقة على حذف حساب', 'deletionRequests.approve'],
+  declineDeletionRequest: ['رفض طلب حذف حساب', 'deletionRequests.approve'],
   openDeletedAccount: ['فتح تفاصيل حساب محذوف', 'deletedAccounts.view'],
   loadMoreDeletedAccounts: ['عرض المزيد من الحسابات المحذوفة', 'deletedAccounts.view'],
   loadMoreDeletedAccountOrders: ['عرض المزيد من طلبات حساب محذوف', 'deletedAccounts.view'],

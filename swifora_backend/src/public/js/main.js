@@ -630,6 +630,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   sendReply: 'reports.reply',
   resolveReport: 'reports.status',
   approveDeletionRequest: 'deletionRequests.approve',
+  declineDeletionRequest: 'deletionRequests.approve',
   openDeletedAccount: 'deletedAccounts.view',
   loadMoreDeletedAccounts: 'deletedAccounts.view',
   loadMoreDeletedAccountOrders: 'deletedAccounts.view',
@@ -1847,6 +1848,7 @@ const adminActionHandlers = Object.freeze({
   rejectProvider,
   resolveReport,
   approveDeletionRequest,
+  declineDeletionRequest,
   openDeletedAccount,
   closeDeletedAccount,
   showDeletedAccountsTab,
@@ -4816,6 +4818,7 @@ function deletionStatusBadge(status) {
     pending: '<span class="report-status-badge in-review">قيد المراجعة</span>',
     cancelled: '<span class="report-status-badge rejected">تم إلغاء الطلب</span>',
     approved: '<span class="report-status-badge resolved">تمت الموافقة وحُذف الحساب</span>',
+    declined: '<span class="report-status-badge rejected">رُفض الطلب وبقي الحساب</span>',
   };
   return map[status] || escapeHtml(status);
 }
@@ -5008,8 +5011,10 @@ async function loadDeletionRequests(page) {
     const rows = requests.map((request) => {
       const role = request.role === 'provider' ? 'سائق' : 'زبون';
       const action = request.status === 'pending'
-        ? `<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="approveDeletionRequest" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(request.id)}" data-presentation="p020">موافقة وحذف الحساب</button>`
-        : deletionStatusBadge(request.status);
+        ? `<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="approveDeletionRequest" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(request.id)}" data-presentation="p020">موافقة وحذف الحساب</button> <button class="action-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="declineDeletionRequest" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(request.id)}">رفض الطلب</button>`
+        : request.status === 'declined' && request.declineReason
+          ? `<small>السبب: ${escapeHtml(request.declineReason)}</small>`
+          : deletionStatusBadge(request.status);
       return `<tr><td><strong>${escapeHtml(request.fullName || '')}</strong><br><small>${escapeHtml(request.email || '')}</small></td><td>${role}</td><td>ID ${escapeHtml(request.publicId || '')}</td><td>${deletionReasonCell(request.reasonLabel, request.reasonText)}</td><td>${escapeHtml(formatDisplayDate(request.requestedAt))}</td>${timeCell(request.requestedAt)}<td>${deletionStatusBadge(request.status)}</td><td>${deletionCheckText(request)}</td><td>${action}</td></tr>`;
     }).join('');
     container.innerHTML = `<div class="commissions-table-container"><h3>قائمة طلبات حذف الحسابات</h3><table class="commissions-table"><thead><tr><th>صاحب الحساب</th><th>النوع</th><th>ID</th><th>سبب الحذف</th><th>تاريخ الطلب</th><th>وقت الطلب</th><th>الحالة</th><th>قبل الموافقة</th><th>الإجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('deletion-requests', data)}</div>`;
@@ -5039,6 +5044,29 @@ async function approveDeletionRequest(requestId) {
     const res = await adminFetch(`/admin/deletion-requests/${encodeURIComponent(requestId)}/approve`, { method: 'POST' });
     const data = await res.json();
     adminAlert(data.message || (data.success ? 'تم حذف الحساب' : 'تعذر حذف الحساب'));
+    loadDeletionRequests();
+    loadDashboardStats();
+  } catch (err) { adminAlert('حدث خطأ'); }
+}
+
+// Declining keeps the account; the reason reaches its owner.
+async function declineDeletionRequest(requestId) {
+  const request = deletionRequestsById.get(requestId) || {};
+  const answer = await adminPrompt(`سبب رفض طلب حذف حساب ${request.fullName || ''} (يصل إلى صاحب الحساب في إشعار):`);
+  if (answer === null || answer === undefined) return;
+  const reason = String(answer).replace(/\s+/g, ' ').trim();
+  if (reason.length < 3) {
+    adminAlert('لم يُرفض الطلب: اكتب سبب الرفض (3 أحرف على الأقل).');
+    return;
+  }
+  try {
+    const res = await adminFetch(`/admin/deletion-requests/${encodeURIComponent(requestId)}/decline`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason }),
+    });
+    const data = await res.json();
+    adminAlert(data.message || (data.success ? 'رُفض الطلب' : 'تعذر رفض الطلب'));
     loadDeletionRequests();
     loadDashboardStats();
   } catch (err) { adminAlert('حدث خطأ'); }

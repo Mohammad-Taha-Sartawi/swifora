@@ -588,6 +588,12 @@ class AppLocalization {
       'en': 'Report the driver',
     },
     'delete_account': {'ar': 'حذف الحساب', 'en': 'Delete account'},
+    'delete_account_declined': {
+      'ar':
+          'لم تتم الموافقة على طلب حذف حسابك السابق. السبب: %s. حسابك ما زال فعّالاً، ويمكنك إرسال طلب جديد بعد معالجة السبب.',
+      'en':
+          'Your last request to delete the account was declined. Reason: %s. Your account is still active; you can send a new request once this is settled.',
+    },
     'delete_account_title': {
       'ar': 'طلب حذف الحساب',
       'en': 'Request account deletion',

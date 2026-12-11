@@ -42,6 +42,9 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
   bool _busy = false;
   AccountDeletionRequest? _request;
 
+  /// The team declined the last request: why (shown above the form).
+  AccountDeletionDecline? _declined;
+
   /// The reason picked, and the user's own words about it.
   String? _reason;
   final TextEditingController _reasonText = TextEditingController();
@@ -81,6 +84,7 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
       if (!mounted) return;
       setState(() {
         _request = request;
+        _declined = _service.lastDecline;
         _loading = false;
       });
     } catch (_) {
@@ -185,12 +189,47 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
     );
   }
 
+  /// The team declined the last request (audit 2026-12-10): why, and that
+  /// a new one can be sent once it is settled.
+  Widget _buildDeclined(BuildContext context, AccountDeletionDecline declined) {
+    final tone = appToneStyle(context, AppTone.warning);
+    return Container(
+      key: const Key('deletionDeclined'),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadiusDirectional.circular(AppRadius.sm),
+        border: Border.all(color: tone.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, color: tone.foreground),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              AppLocalization.get(
+                context,
+                'delete_account_declined',
+              ).replaceFirst('%s', declined.reason),
+              style: TextStyle(color: tone.foreground),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildRequestForm(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_declined != null) ...[
+          _buildDeclined(context, _declined!),
+          const SizedBox(height: AppSpacing.lg),
+        ],
         Icon(Icons.person_remove_outlined, size: 56, color: scheme.error),
         const SizedBox(height: AppSpacing.lg),
         Text(
