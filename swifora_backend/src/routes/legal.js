@@ -73,6 +73,15 @@ function legalPage(key) {
   };
 }
 
+/** Handler for GET /delete-account: how to ask for an account to be deleted
+ * (the address Google Play shows on the store listing). Static, no scripts. */
+function deleteAccountPage(req, res) {
+  res.set('Content-Security-Policy', LEGAL_PAGE_CSP);
+  res.set('Cache-Control', 'no-cache');
+  return res.render('delete-account');
+}
+
 module.exports = router;
 module.exports.legalPage = legalPage;
+module.exports.deleteAccountPage = deleteAccountPage;
 module.exports.LEGAL_PAGE_CSP = LEGAL_PAGE_CSP;

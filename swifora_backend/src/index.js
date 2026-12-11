@@ -719,6 +719,7 @@ app.use('/api/app', appUpdateRoutes);
 app.use('/api/legal', legalRoutes);
 app.get('/privacy', legalRoutes.legalPage('privacy'));
 app.get('/terms', legalRoutes.legalPage('terms'));
+app.get('/delete-account', legalRoutes.deleteAccountPage);
 // The link in the sign-up email: confirms the address (public, one use).
 app.get('/verify-email', verifyEmailPage);
 

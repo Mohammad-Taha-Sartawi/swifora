@@ -122,3 +122,17 @@ test('the shipped texts keep a deleted account 3 months, as the archive does', (
     assert.ok(!text.includes('30 يوماً'));
   }
 });
+
+test('the public account deletion page explains the steps (Google Play)', async () => {
+  const index = read('src/index.js');
+  assert.match(index, /app\.get\('\/delete-account', legalRoutes\.deleteAccountPage\);/);
+  const view = read('src/views/admin/delete-account.ejs');
+  assert.doesNotMatch(view, /<script/);
+  const ejs = require('ejs');
+  const html = await ejs.renderFile(path.join(root, 'src', 'views', 'admin', 'delete-account.ejs'), {});
+  assert.match(html, /Swifora/);
+  assert.match(html, /حذف الحساب/);
+  assert.match(html, /support@swifora\.com/);
+  assert.match(html, /90/);
+  assert.match(html, /Delete account/);
+});
