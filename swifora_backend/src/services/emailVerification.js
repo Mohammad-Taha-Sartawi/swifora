@@ -20,6 +20,7 @@ const User = require('../models/User');
 const PendingProvider = require('../models/PendingProvider');
 const PendingStore = require('../models/PendingStore');
 const { getPasswordRecoveryMailer } = require('./passwordRecoveryMailer');
+const { logServerError } = require('./errorLog');
 
 const LINK_TTL_MS = 24 * 60 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
@@ -173,7 +174,10 @@ async function sendVerificationEmail({ email, name = '', req = null, mailer = nu
       name,
       link,
     });
-  } catch (_) {
+  } catch (err) {
+    // Why (mail settings missing, the mail server refused…), for whoever
+    // runs the server; the person is asked to try again.
+    logServerError(err, { source: 'email-verification' });
     return {
       sent: false,
       code: 'EMAIL_VERIFICATION_SEND_FAILED',
