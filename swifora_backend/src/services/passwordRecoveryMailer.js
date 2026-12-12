@@ -120,6 +120,29 @@ function createPasswordRecoveryMailer({
     });
   }
 
+  // A driver's or store's sign-up the team accepted: they can sign in now.
+  async function sendSignupApproved({
+    to,
+    name,
+    kind,
+  }) {
+    const what = kind === 'store' ? 'طلب تسجيل متجرك' : 'طلب تسجيلك كسائق';
+    const next = kind === 'store'
+      ? 'سجّل دخولك في تطبيق Swifora بنفس البريد وكلمة المرور، ثم افتح متجرك لتبدأ باستقبال الطلبات.'
+      : 'سجّل دخولك في تطبيق Swifora بنفس البريد وكلمة المرور، ثم شغّل «استقبال الطلبات» لتبدأ.';
+    return transporter.sendMail({
+      from: smtpFrom,
+      to,
+      subject:
+        'تم قبول تسجيلك في Swifora',
+      text:
+        `مرحباً ${name || ''}،\n\n`
+        + `يسعدنا إخبارك بأنه تم قبول ${what} في Swifora.\n`
+        + `${next}\n\n`
+        + 'فريق Swifora',
+    });
+  }
+
   // The link that confirms a new account's email (services/emailVerification.js).
   async function sendEmailVerification({
     to,
@@ -182,6 +205,7 @@ function createPasswordRecoveryMailer({
     sendPasswordChangedNotice,
     sendSupportReply,
     sendSignupRejected,
+    sendSignupApproved,
     sendEmailVerification,
     sendDeletionConfirmation,
     sendOperatorAlert,

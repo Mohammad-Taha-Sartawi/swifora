@@ -7,6 +7,7 @@ const {
   rejectionReasonFrom,
   rejectionMessage,
   recordRejection,
+  tellApproved,
 } = require('../src/services/signupRejections');
 
 function fakeMailer() {
@@ -62,4 +63,22 @@ test('a failed email is not an error: signing in still says why', async () => {
   const mailer = { sendSignupRejected: async () => { throw new Error('SMTP down'); } };
   const result = await recordRejection({ pending: { email: 'x@example.test' }, role: 'store', reason: 'سبب', mailer });
   assert.equal(result.emailed, false);
+});
+
+test('an accepted driver or store is told by email that they can sign in', async () => {
+  const { mailer, mails } = fakeMailer();
+  assert.equal(await tellApproved({ email: 'd@example.test', name: 'سامر', role: 'provider', mailer }), true);
+  assert.equal(await tellApproved({ email: 's@example.test', name: 'صاحب المتجر', role: 'store', mailer }), true);
+  assert.equal(mails[0].to, 'd@example.test');
+  assert.equal(mails[0].subject, 'تم قبول تسجيلك في Swifora');
+  assert.match(mails[0].text, /مرحباً سامر/);
+  assert.match(mails[0].text, /طلب تسجيلك كسائق/);
+  assert.match(mails[0].text, /استقبال الطلبات/);
+  assert.match(mails[1].text, /طلب تسجيل متجرك/);
+  assert.match(mails[1].text, /افتح متجرك/);
+
+  // No email, or mail down: nothing breaks.
+  assert.equal(await tellApproved({ email: '', role: 'store', mailer }), false);
+  const down = { sendSignupApproved: async () => { throw new Error('SMTP down'); } };
+  assert.equal(await tellApproved({ email: 'x@example.test', role: 'provider', mailer: down }), false);
 });

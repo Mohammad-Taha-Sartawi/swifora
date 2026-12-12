@@ -68,6 +68,33 @@ async function rejectionFor({ email, role, password }) {
   return rejection && match ? { reason: rejection.reason, rejectedAt: rejection.rejectedAt } : null;
 }
 
+let approvalMailerOverride = null;
+
+/** Tests: the mailer used for approval emails (null: the real one). */
+function setApprovalMailerForTests(mailer) {
+  approvalMailerOverride = mailer;
+}
+
+/**
+ * Tells an accepted driver or store by email that they can sign in now
+ * (audit 2026-12-09: only a refusal was told). Never throws; returns
+ * whether it was sent.
+ */
+async function tellApproved({ email, name = '', role, mailer = null }) {
+  if (!email) return false;
+  try {
+    await (mailer || approvalMailerOverride || getPasswordRecoveryMailer()).sendSignupApproved({
+      to: email,
+      name,
+      kind: role === 'store' ? 'store' : 'driver',
+    });
+    return true;
+  } catch (_) {
+    // The account works anyway; signing in is the proof.
+    return false;
+  }
+}
+
 /** A new sign-up with [email]: the old refusal no longer applies. */
 function clearRejection(email) {
   return email ? RejectedSignup.deleteMany({ email }) : Promise.resolve();
@@ -78,5 +105,7 @@ module.exports = {
   rejectionMessage,
   recordRejection,
   rejectionFor,
+  tellApproved,
+  setApprovalMailerForTests,
   clearRejection,
 };

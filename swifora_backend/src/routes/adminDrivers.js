@@ -35,7 +35,7 @@ router.use(require('../services/accountNotes').accountNotesRoutes('driver'));
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('driver'));
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
 const { applyAccountBlocks } = require('../services/accountBans');
-const { rejectionReasonFrom, recordRejection } = require('../services/signupRejections');
+const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
 const { approvedAccountVerificationFields } = require('../services/emailVerification');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { adminCan } = require('../services/adminPermissions');
@@ -1782,6 +1782,8 @@ router.post('/pending/:id/approve', async (req, res) => {
                 'approved',
               fullName:
                 pending.fullName,
+              email:
+                pending.email,
               driverId:
                 approved._id,
             };
@@ -1801,6 +1803,8 @@ router.post('/pending/:id/approve', async (req, res) => {
 
     // A driver who picked the subscription: its first month is charged now.
     await chargeSubscription(approvalResult.driverId);
+    // They learn they can sign in (not awaited: mail must not slow this).
+    tellApproved({ email: approvalResult.email, name: approvalResult.fullName, role: 'provider' });
 
     return res.json({
       success: true,

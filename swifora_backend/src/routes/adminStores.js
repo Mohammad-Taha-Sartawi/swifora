@@ -21,7 +21,7 @@ const { createUserNotification } = require('../services/mobileNotifications');
 const { notificationExpiry } = require('../services/notificationWindow');
 const { freezeFields, normalizeFreezeReason, notifyAccountStatus } = require('../services/accountFreeze');
 const { applyAccountBlocks } = require('../services/accountBans');
-const { rejectionReasonFrom, recordRejection } = require('../services/signupRejections');
+const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
 const { approvedAccountVerificationFields } = require('../services/emailVerification');
 const { mobileSessionRotationFilter } = require('../services/mobileSession');
 const {
@@ -269,7 +269,14 @@ router.post('/requests/:id/approve', async (req, res) => {
         }], { session });
         const deletion = await PendingStore.deleteOne({ _id: pending._id }, { session });
         if (deletion.deletedCount !== 1) throw new Error('Pending store approval conflict');
-        return { outcome: 'approved', storeName: pending.storeName, logoUrl: pending.logoUrl, storeId: created._id };
+        return {
+          outcome: 'approved',
+          storeName: pending.storeName,
+          ownerName: pending.ownerName,
+          email: pending.email,
+          logoUrl: pending.logoUrl,
+          storeId: created._id,
+        };
       },
     });
     if (result.outcome === 'not_found') return fail(res, 404, 'طلب التسجيل غير موجود');
@@ -277,6 +284,8 @@ router.post('/requests/:id/approve', async (req, res) => {
     await deleteStoreImage(result.logoUrl);
     // A store that picked the subscription: its first month is charged now.
     await storeBilling.chargeStoreSubscription(result.storeId);
+    // The owner learns they can sign in (not awaited: mail must not slow this).
+    tellApproved({ email: result.email, name: result.ownerName, role: 'store' });
     return res.json({ success: true, message: `تم قبول المتجر (${result.storeName}) بنجاح` });
   } catch (err) {
     return sendInternalServerFailure(res, err);
