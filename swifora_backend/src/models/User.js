@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const messageSchema = new mongoose.Schema({
   sender: { type: String, enum: ['admin', 'other'], required: true },
   text: { type: String, required: true },
-  time: { type: String, default: () => new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) }
+  time: { type: String, default: () => new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) }
 }, { _id: false });
 
 const providerDocumentSchema = new mongoose.Schema({

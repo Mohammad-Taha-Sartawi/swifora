@@ -271,6 +271,6 @@ test('support chat messages carry their time for the page to show in Palestine t
   const res = await owner.get(`/admin/chat/messages/user/${customer._id}`).expect(200);
   const [message] = res.body.messages;
   assert.equal(new Date(message.at).getTime(), at.getTime());
-  assert.equal(message.time, at.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Hebron' }));
-  assert.match(message.time, /١٢:٠٥|12:05/);
+  // Western digits (owner, 2026-12-12).
+  assert.match(message.time, /^12:05 /);
 });

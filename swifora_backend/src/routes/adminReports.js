@@ -47,7 +47,7 @@ router.post('/reply/:id', async (req, res) => {
     report.replies.push({
       sender: 'admin',
       text,
-      time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+      time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
     });
     await report.save();
 

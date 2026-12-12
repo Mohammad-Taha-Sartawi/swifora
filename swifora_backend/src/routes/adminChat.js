@@ -20,7 +20,7 @@ function formatMessage(message) {
     text: message.text,
     at: message.createdAt,
     time: new Date(message.createdAt).toLocaleTimeString(
-      'ar-EG',
+      'ar-EG-u-nu-latn',
       {
         hour: '2-digit',
         minute: '2-digit',
