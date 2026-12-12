@@ -145,6 +145,7 @@ const PERMISSION_GROUPS = Object.freeze([
     label: 'المتاجر',
     permissions: [
       ['stores.view', 'عرض المتاجر وطلبات تسجيلها وأقسامها وطلبات الزبائن منها'],
+      ['stores.add', 'إضافة متجر من اللوحة'],
       ['stores.approve', 'قبول طلب تسجيل متجر'],
       ['stores.reject', 'رفض طلب تسجيل متجر'],
       ['stores.sections', 'إضافة أقسام المتاجر وتعديلها وحذفها'],
@@ -305,6 +306,7 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/stores/requests/:id/approve', 'stores.approve', 'قبول طلب تسجيل متجر', { target: ['pendingStore', 'id'] }),
   R('DELETE', '/admin/stores/requests/:id/reject', 'stores.reject', 'رفض طلب تسجيل متجر', { target: ['pendingStore', 'id'] }),
   R('GET', '/admin/stores', 'stores.view', 'عرض المتاجر'),
+  R('POST', '/admin/stores', 'stores.add', 'إضافة متجر', { target: ['store', 'created'] }),
   R('GET', '/admin/stores/orders', 'stores.view', 'عرض طلبات المتاجر'),
   R('GET', '/admin/stores/billing', 'storeBilling.view', 'عرض حسابات المتاجر مع المنصة'),
   R('GET', '/admin/stores/:id/billing', 'storeBilling.view', 'فتح حساب متجر مع المنصة', { target: ['store', 'id'] }),

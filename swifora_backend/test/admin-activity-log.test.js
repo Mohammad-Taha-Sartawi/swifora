@@ -100,6 +100,8 @@ function dashboard({ owner = false, permissions = [] } = {}) {
     loadPageData: (page) => calls.loaded.push(page),
     openAddDriverPanel: () => calls.opened.push('add-driver panel'),
     closeAddDriverPanel() {},
+    openAddStorePanel: () => calls.opened.push('add-store panel'),
+    closeAddStorePanel() {},
     adminAlert: (message) => calls.alerts.push(message),
     adminFetch: (url, init) => {
       calls.posts.push({ url, method: init.method, body: JSON.parse(init.body) });
@@ -219,9 +221,10 @@ test('a refused button says "غير مخوّل" and reports the attempt with its
 test('every dashboard page has a name and the same permissions on the server', () => {
   const { api } = dashboard();
   const dashboardPages = [...slice('const pages = {', '\n};').matchAll(/^\s+'?([a-z-]+)'?: document\.getElementById/gm)].map((m) => m[1]);
-  // إضافة سائق is a side panel over السائقون, not a page of its own.
+  // إضافة سائق and إضافة متجر are side panels over their lists, not pages.
   assert.match(main, /if \(pageId === 'add-driver'\) \{/);
-  assert.deepEqual([...dashboardPages, 'add-driver'].sort(), Object.keys(PAGES).sort());
+  assert.match(main, /if \(pageId === 'add-store'\) \{/);
+  assert.deepEqual([...dashboardPages, 'add-driver', 'add-store'].sort(), Object.keys(PAGES).sort());
   for (const [page, [name, permissions]] of Object.entries(PAGES)) {
     assert.match(name, /[؀-ۿ]/, page);
     if (permissions.length === 0) assert.equal(api.PAGE_PERMISSIONS[page], undefined, page);

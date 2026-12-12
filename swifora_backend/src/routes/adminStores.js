@@ -13,13 +13,16 @@ const StoreOrder = require('../models/StoreOrder');
 const Order = require('../models/Order');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const { storeImageUpload, saveStoreImage, deleteStoreImage, STORE_IMAGE_MESSAGE } = require('../services/storeImages');
-const { storeText, SECTION_NAME_MAX, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
+const { storeText, storeLocationFromText, SECTION_NAME_MAX, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
+const { isValidAreaForGovernorate } = require('../services/registrationLocation');
+const { personName, PERSON_NAME_MESSAGE } = require('../security/requestInput');
+const { normalizePlan, DEFAULT_PLAN } = require('../services/commissionSettings');
 const { findActiveAccountByEmail } = require('../services/accountRelease');
 const bcrypt = require('bcryptjs');
 const { createUserNotification } = require('../services/mobileNotifications');
 const { notificationExpiry } = require('../services/notificationWindow');
 const { freezeFields, normalizeFreezeReason, notifyAccountStatus } = require('../services/accountFreeze');
-const { applyAccountBlocks } = require('../services/accountBans');
+const { applyAccountBlocks, phoneInUse } = require('../services/accountBans');
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
 const { approvedAccountVerificationFields } = require('../services/emailVerification');
 const { mobileSessionRotationFilter } = require('../services/mobileSession');
@@ -28,6 +31,8 @@ const {
   MAX_MOBILE_PASSWORD_LENGTH,
   isValidMobilePassword,
   PASSWORD_HASH_ROUNDS,
+  MIN_PROVIDER_BOOTSTRAP_PASSWORD_LENGTH,
+  isValidProviderBootstrapPassword,
 } = require('../security/passwordPolicy');
 const { normalizeMobileEmail, isValidMobileEmail } = require('../security/mobileEmail');
 const { newAccountEmailProblem } = require('../services/emailCheck');
@@ -71,10 +76,8 @@ const fail = (res, status, message) => res.status(status).json({ success: false,
 function sectionFields(body) {
   const name = storeText(body?.name, SECTION_NAME_MAX);
   if (!name || name.length < 2) return { error: `اسم القسم من حرفين إلى ${SECTION_NAME_MAX} حرفاً` };
-  const sortOrder = Number.parseInt(String(body?.sortOrder ?? '0'), 10);
-  if (!Number.isSafeInteger(sortOrder) || sortOrder < 0 || sortOrder > 9999) return { error: 'الترتيب رقم من 0 إلى 9999' };
   const active = String(body?.active ?? 'true') !== 'false';
-  return { name, sortOrder, active };
+  return { name, active };
 }
 
 async function sameNameExists(name, exceptId) {
@@ -116,7 +119,9 @@ router.post('/sections', storeImageUpload('image'), async (req, res) => {
       imageUrl = await saveStoreImage(req.file);
       if (!imageUrl) return fail(res, 400, STORE_IMAGE_MESSAGE);
     }
-    await StoreSection.create({ ...fields, imageUrl });
+    // The order is automatic (owner, 2026-12-12): a new section comes last.
+    const last = await StoreSection.findOne().sort({ sortOrder: -1 }).select('sortOrder').lean();
+    await StoreSection.create({ ...fields, imageUrl, sortOrder: (last?.sortOrder ?? -1) + 1 });
     return res.status(201).json({ success: true, message: `تمت إضافة القسم (${fields.name})` });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -279,6 +284,96 @@ router.delete('/requests/:id/reject', async (req, res) => {
       message: `تم رفض طلب المتجر (${pending.storeName})${emailed ? '، وأُرسل السبب إلى بريد صاحبه' : ''}. يرى السبب عند تسجيل الدخول.`,
     });
   } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// ---- Adding a store (owner, 2026-12-12) -------------------------------------
+
+// As «إضافة سائق»: the account and the store made at once, active, from the
+// dashboard (no sign-up in the app, no review). The owner of the store signs
+// in with the first password and is asked to change it.
+router.post('/', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const ownerName = personName(body.ownerName);
+    if (!ownerName) return fail(res, 400, PERSON_NAME_MESSAGE);
+    const email = normalizeMobileEmail(body.email);
+    if (!isValidMobileEmail(email)) return fail(res, 400, 'البريد الإلكتروني غير صحيح.');
+    const phone = normalizePhoneNumber(body.phone);
+    if (!isValidPhoneNumber(phone)) return fail(res, 400, INVALID_PHONE_MESSAGE);
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (!isValidProviderBootstrapPassword(password)) {
+      return fail(res, 400, `كلمة المرور الأولية يجب أن تكون بين ${MIN_PROVIDER_BOOTSTRAP_PASSWORD_LENGTH} و128 حرفاً وألا تكون كلمة افتراضية واضحة`);
+    }
+    if (password !== body.passwordConfirm) return fail(res, 400, 'كلمتا المرور غير متطابقتين');
+
+    const storeName = storeText(body.storeName, STORE_NAME_MAX);
+    if (!storeName || storeName.length < 2) return fail(res, 400, `اكتب اسم المتجر (من حرفين إلى ${STORE_NAME_MAX} حرفاً).`);
+    const description = storeText(body.description || '', STORE_DESCRIPTION_MAX + 1) ?? '';
+    if (description.length > STORE_DESCRIPTION_MAX) return fail(res, 400, `الوصف ${STORE_DESCRIPTION_MAX} حرفاً على الأكثر.`);
+    const section = mongoose.isValidObjectId(body.sectionId)
+      ? await StoreSection.findById(body.sectionId).select('_id').lean()
+      : null;
+    if (!section) return fail(res, 400, 'اختر قسم المتجر.');
+    const governorate = typeof body.governorate === 'string' ? body.governorate.trim() : '';
+    const area = typeof body.area === 'string' ? body.area.trim() : '';
+    if (!isValidAreaForGovernorate(governorate, area)) return fail(res, 400, 'اختر المحافظة والقرية أو المدينة.');
+    const location = storeLocationFromText(body.location);
+    if (!location) {
+      return fail(res, 400, 'موقع المتجر غير مفهوم. الصق رابط المكان من خرائط Google (الرابط الطويل)، أو الإحداثيات مثل: 31.90, 35.20 (داخل فلسطين).');
+    }
+    const plan = normalizePlan(body.commissionPlan) || DEFAULT_PLAN;
+
+    const emailProblem = await newAccountEmailProblem(email);
+    if (emailProblem) return fail(res, 400, emailProblem.error);
+    if (await findActiveAccountByEmail(email)) return fail(res, 409, 'البريد الإلكتروني مسجّل بحساب آخر.');
+    if (await PendingStore.exists({ email })) return fail(res, 409, 'لهذا البريد طلب تسجيل متجر قيد المراجعة: اقبله من «طلبات الانضمام».');
+    if (await phoneInUse(phone, 'store')) return fail(res, 409, 'رقم الجوال مستخدم لمتجر آخر.');
+
+    const publicId = await generatePublicId();
+    const billing = await storeBilling.approvedStoreBilling(plan);
+    const hashed = await bcrypt.hash(password, PASSWORD_HASH_ROUNDS);
+    const created = await executeTransaction({
+      startSession: () => mongoose.startSession(),
+      work: async (session) => {
+        const [user] = await User.create([{
+          fullName: ownerName,
+          email,
+          phoneNumbers: [{ number: phone, primary: true }],
+          password: hashed,
+          mustChangePassword: true,
+          role: 'store',
+          area,
+          governorate,
+          governorateLevel: false,
+          publicId,
+          status: 'active',
+        }], { session });
+        const [store] = await Store.create([{
+          userId: user._id,
+          name: storeName,
+          sectionId: section._id,
+          description,
+          phone,
+          governorate,
+          area,
+          location,
+          billing,
+        }], { session });
+        return store;
+      },
+    });
+    // A store on the subscription: its first month is charged now.
+    await storeBilling.chargeStoreSubscription(created._id);
+    return res.json({
+      success: true,
+      // The staff log names the new store from it.
+      id: String(created._id),
+      message: `تم إضافة المتجر (${storeName}) بنجاح! يدخل صاحبه بالبريد وكلمة المرور الأولية، وسيُطلب منه تغييرها عند أول دخول.`,
+    });
+  } catch (err) {
+    if (err?.code === 11000) return fail(res, 409, 'البريد الإلكتروني أو رقم الحساب مستخدم بالفعل.');
     return sendInternalServerFailure(res, err);
   }
 });

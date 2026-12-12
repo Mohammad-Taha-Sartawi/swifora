@@ -41,7 +41,30 @@ function dropoffPoint(value) {
   return storeLocation(value.lat, value.lng);
 }
 
+/**
+ * The store's place from what the dashboard pastes: "31.90, 35.20", or a
+ * Google Maps / OpenStreetMap link that carries the point (the place's own
+ * point first, then the map's centre). Null when none is found or it is
+ * outside Palestine. A short link (maps.app.goo.gl) carries no point.
+ */
+function storeLocationFromText(value) {
+  if (typeof value !== 'string') return null;
+  let text = value.trim().slice(0, 2000);
+  try { text = decodeURIComponent(text); } catch (_) { /* kept as it is */ }
+  const patterns = [
+    /!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/,
+    /mlat=(-?\d{1,2}(?:\.\d+)?)&mlon=(-?\d{1,3}(?:\.\d+)?)/,
+    /(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/,
+  ];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match) return storeLocation(match[1], match[2]);
+  }
+  return null;
+}
+
 module.exports = {
+  storeLocationFromText,
   SECTION_NAME_MAX,
   dropoffPoint,
   STORE_DESCRIPTION_MAX,

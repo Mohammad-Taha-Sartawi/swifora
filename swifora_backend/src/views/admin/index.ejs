@@ -44,7 +44,10 @@
       { page: 'orders', name: 'طلبات التوصيل', badge: 'overdueOrdersBadge', badgeTitle: 'طلبات طوّلت', about: 'كل طلبات الزبائن (منتجات، ركاب، بضائع) مع البحث والتصفية حسب الحالة والنوع. الرقم على الخانة: طلبات طوّلت وتحتاج متابعة.' },
       { page: 'store-orders', name: 'طلبات المتاجر', about: 'كل ما طلبه الزبائن من المتاجر: بانتظار السعر، قيد التحضير، جاهز للسائق، أو ملغى. وتقدر تلغي طلباً مع ذكر السبب.' },
     ] },
-    { id: 'accounts', icon: 'fa-users', name: 'الحسابات', desc: 'السائقون والزبائن والمتاجر وانضمامهم', action: { page: 'add-driver', icon: 'fa-user-plus', label: 'إضافة سائق' }, tabs: [
+    { id: 'accounts', icon: 'fa-users', name: 'الحسابات', desc: 'السائقون والزبائن والمتاجر وانضمامهم', actions: [
+      { page: 'add-driver', icon: 'fa-user-plus', label: 'إضافة سائق', pages: 'drivers pending-providers' },
+      { page: 'add-store', icon: 'fa-store', label: 'إضافة متجر', pages: 'stores store-requests' },
+    ], tabs: [
       { name: 'كل الحسابات', kinds: [
         { page: 'drivers', name: 'السائقون', about: 'ابحث عن سائق بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، ووثائقه، وعمولته، وإيقاف أو حذف حسابه.' },
         { page: 'users', name: 'الزبائن', about: 'ابحث عن زبون بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، وطلباته، وإيقاف أو حذف حسابه.' },
@@ -84,7 +87,7 @@
       { page: 'app-update', name: 'تحديث التطبيق', about: 'لما تنزل نسخة جديدة على Google Play: إشعار للأجهزة اللي عليها نسخة أقدم، ورسالة تحديث بالتطبيق (عادية أو إجبارية).' },
       { page: 'ads', name: 'الإعلانات في التطبيق', about: 'إعلانات بتظهر للزبائن أو السائقين في التطبيق: إضافتها وتعديلها، وكم واحد شافها وضغط عليها.' },
       { page: 'legal', name: 'الشروط والخصوصية', about: 'نص «شروط الاستخدام» و«سياسة الخصوصية» اللي بيقرأه المستخدم في التطبيق.' },
-      { page: 'store-sections', name: 'أقسام المتاجر', about: 'الأقسام اللي بيتصفّح منها الزبون المتاجر (مطاعم، صيدليات، بقالة…): الاسم والصورة والترتيب.' },
+      { page: 'store-sections', name: 'أقسام المتاجر', about: 'الأقسام اللي بيتصفّح منها الزبون المتاجر (مطاعم، صيدليات، بقالة…): الاسم والصورة، وتظهر بترتيب إضافتها.' },
     ] },
   ];
   if (isOwner) {
@@ -187,9 +190,10 @@
           <h2 id="subjectTitle-<%= subject.id %>"><%= subject.name %></h2>
           <p><%= subject.desc %></p>
         </div>
-        <% if (subject.action) { %>
-        <button type="button" class="subject-action" data-subject-action="<%= subject.action.page %>"><i class="fas <%= subject.action.icon %>" aria-hidden="true"></i> <%= subject.action.label %></button>
-        <% } %>
+        <%# Each button shows on its own tabs only (إضافة سائق with the drivers, إضافة متجر with the stores). %>
+        <% (subject.actions || []).forEach(function (action) { %>
+        <button type="button" class="subject-action" data-subject-action="<%= action.page %>" data-action-pages="<%= action.pages %>" hidden><i class="fas <%= action.icon %>" aria-hidden="true"></i> <%= action.label %></button>
+        <% }); %>
       </div>
       <div class="subject-tabs" role="tablist" aria-label="خانات <%= subject.name %>">
         <% subject.tabs.forEach(function (tab) { %>
@@ -454,6 +458,51 @@
       </div>
     </div>
 
+    <!-- إضافة متجر (owner, 2026-12-12): a side panel over المتاجر, as for a driver. -->
+    <div class="side-panel-backdrop" id="addStoreBackdrop" hidden></div>
+    <div id="page-add-store" class="side-panel" role="dialog" aria-modal="true" aria-labelledby="addStoreTitle" tabindex="-1" hidden>
+      <div class="side-panel-head">
+        <h2 id="addStoreTitle"><i class="fas fa-store" aria-hidden="true"></i> إضافة متجر</h2>
+        <button type="button" class="side-panel-close" id="addStoreClose" aria-label="إغلاق"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+      </div>
+      <p class="side-panel-intro">إنشاء حساب متجر وتفعيله مباشرة من اللوحة، بدون ما يسجّل من التطبيق ولا ينتظر المراجعة. صاحب المتجر بيدخل بالبريد وكلمة المرور الأولية، وبيُطلب منه تغييرها أول مرة. الحقول المعلّمة بـ * مطلوبة.</p>
+      <div class="add-driver-form">
+        <form id="addStoreForm" novalidate>
+          <div class="form-grid">
+            <div class="form-group"><label for="addStoreName"><span class="required">*</span> اسم المتجر</label><input type="text" id="addStoreName" name="storeName" maxlength="60" placeholder="مثال: مطعم الزيتون" required></div>
+            <div class="form-group"><label for="addStoreSection"><span class="required">*</span> القسم</label>
+              <select id="addStoreSection" name="sectionId" required><option value="">اختر القسم...</option></select>
+            </div>
+            <div class="form-group"><label for="addStoreOwner"><span class="required">*</span> اسم صاحب المتجر</label><input type="text" id="addStoreOwner" name="ownerName" placeholder="الاسم الكامل" required></div>
+            <div class="form-group"><label for="addStorePhone"><span class="required">*</span> رقم الجوال</label><input type="tel" id="addStorePhone" name="phone" dir="ltr" placeholder="05XXXXXXXX" required></div>
+            <div class="form-group"><label for="addStoreEmail"><span class="required">*</span> البريد الإلكتروني</label><input type="email" id="addStoreEmail" name="email" dir="ltr" placeholder="للدخول إلى التطبيق" required></div>
+            <div class="form-group"><label for="addStorePlan">الدفع للمنصة</label>
+              <select id="addStorePlan" name="commissionPlan">
+                <option value="per_order">عمولة على كل طلب</option>
+                <option value="subscription">اشتراك شهري</option>
+              </select>
+            </div>
+            <div class="form-group"><label for="addStorePassword"><span class="required">*</span> كلمة المرور الأولية</label><input type="password" id="addStorePassword" name="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="12 حرفاً على الأقل" required></div>
+            <div class="form-group"><label for="addStorePasswordConfirm"><span class="required">*</span> تأكيد كلمة المرور</label><input type="password" id="addStorePasswordConfirm" name="passwordConfirm" minlength="12" maxlength="128" autocomplete="new-password" placeholder="أعد إدخال كلمة المرور" required></div>
+            <div class="form-group"><label for="storeGovernorateSelect"><span class="required">*</span> المحافظة</label>
+              <select name="governorate" id="storeGovernorateSelect" required><option value="">اختر المحافظة...</option></select>
+            </div>
+            <div class="form-group"><label for="storeAreaSelect"><span class="required">*</span> القرية / المدينة</label>
+              <select name="area" id="storeAreaSelect" required disabled><option value="">اختر القرية أو المدينة...</option></select>
+            </div>
+            <div class="form-group full-width"><label for="addStoreLocation"><span class="required">*</span> موقع المتجر</label>
+              <input type="text" id="addStoreLocation" name="location" dir="ltr" placeholder="رابط المكان من خرائط Google، أو: 31.90, 35.20" required>
+              <small>افتح المكان في خرائط Google وانسخ رابطه، أو اضغط مطوّلاً على المكان وانسخ الإحداثيات. <button type="button" class="link-button" id="addStoreLocationCheck">افتح الموقع على الخريطة للتأكد</button></small>
+            </div>
+            <div class="form-group full-width"><label for="addStoreDescription">وصف قصير (اختياري)</label><textarea id="addStoreDescription" name="description" maxlength="300" rows="3" placeholder="شو بيبيع المتجر"></textarea></div>
+            <div id="addStoreSuccess" class="success-msg" role="status"></div>
+            <div id="addStoreError" class="error-msg-form" role="alert"></div>
+            <button type="submit" class="btn-submit-driver"><i class="fas fa-store"></i> إضافة المتجر</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <!-- طلبات التسجيل -->
     <div id="page-pending-providers" class="page-section">
       <div class="top-header"><h1>طلبات تسجيل السائقين <small>طلبات التسجيل الجديدة للمراجعة والقبول</small></h1></div>
@@ -670,7 +719,6 @@
             <div class="form-group"><label for="storeSectionName">اسم القسم <span class="required-mark">*</span></label><input type="text" id="storeSectionName" maxlength="40" required placeholder="مثال: مطاعم"></div>
             <div class="form-group"><label for="storeSectionImage">صورة القسم (اختياري)</label><input type="file" id="storeSectionImage" accept="image/jpeg,image/png,image/webp">
               <small>JPEG أو PNG أو WebP بحد أقصى 3 ميغابايت. يفضّل صورة مربعة.</small></div>
-            <div class="form-group"><label for="storeSectionOrder">الترتيب</label><input type="number" lang="en" id="storeSectionOrder" min="0" max="9999" step="1" value="0"></div>
             <div class="form-group"><label for="storeSectionActive">الحالة</label>
               <select id="storeSectionActive">
                 <option value="true">ظاهر للزبائن</option>

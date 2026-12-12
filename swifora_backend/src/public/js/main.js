@@ -515,6 +515,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   drivers: ['drivers.view'],
   'pending-providers': ['registrations.view'],
   'add-driver': ['drivers.add'],
+  'add-store': ['stores.add'],
   'driver-reports': ['reports.view'],
   'user-reports': ['reports.view'],
   'broadcast-drivers': ['broadcast.drivers', 'broadcast.view'],
@@ -1382,6 +1383,10 @@ function markActiveNavigation(pageId) {
   document.querySelectorAll('.subject-kind[data-page]').forEach((button) => {
     button.setAttribute('aria-pressed', String(button === kind));
   });
+  // «إضافة سائق» with the drivers, «إضافة متجر» with the stores, none elsewhere.
+  document.querySelectorAll('.subject-action[data-action-pages]').forEach((button) => {
+    button.hidden = !button.dataset.actionPages.split(/\s+/).includes(pageId);
+  });
   if (head && tab) {
     const kindName = kind?.querySelector('.subject-kind-name')?.textContent.trim() || '';
     const tabName = tab.querySelector('.subject-tab-name')?.textContent.trim() || '';
@@ -1421,6 +1426,17 @@ function navigateTo(pageId, { push = true } = {}) {
     openAddDriverPanel();
     return;
   }
+  // إضافة متجر, the same over المتاجر.
+  if (pageId === 'add-store') {
+    if (!adminCanOpenPage('add-store')) {
+      if (push) refuseAdminAttempt('page', 'add-store');
+      else navigateTo('dashboard', { push: false });
+      return;
+    }
+    if (!pages.stores.classList.contains('active-page')) navigateTo('stores', { push });
+    openAddStorePanel();
+    return;
+  }
   // A page this account may not open: a click stays where it is and says
   // so; an address (reload, back button) goes to the home page.
   if (pages[pageId] && !adminCanOpenPage(pageId) && push) {
@@ -1429,6 +1445,7 @@ function navigateTo(pageId, { push = true } = {}) {
   }
   const page = pages[pageId] && adminCanOpenPage(pageId) ? pageId : 'dashboard';
   closeAddDriverPanel({ restoreFocus: false });
+  closeAddStorePanel({ restoreFocus: false });
   if (push || page !== 'dashboard') reportAdminActivity('/admin/activity/page', { page });
   switchPage(page);
   markActiveNavigation(page);
@@ -1663,6 +1680,135 @@ document.addEventListener('input', (event) => {
 document.addEventListener('keydown', (event) => {
   const panel = document.getElementById('page-add-driver');
   if (event.key === 'Escape' && panel && !panel.hidden) closeAddDriverPanel();
+  const storePanel = document.getElementById('page-add-store');
+  if (event.key === 'Escape' && storePanel && !storePanel.hidden) closeAddStorePanel();
+});
+
+// ---- إضافة متجر (owner, 2026-12-12): a side panel over المتاجر ----
+let addStorePanelOpener = null;
+
+async function fillAddStoreSections() {
+  const select = document.getElementById('addStoreSection');
+  if (!select) return;
+  try {
+    const res = await adminFetch('/admin/stores/sections');
+    const sections = res.ok ? await res.json() : [];
+    const chosen = select.value;
+    select.innerHTML = '<option value="">اختر القسم...</option>';
+    for (const section of Array.isArray(sections) ? sections : []) {
+      const option = document.createElement('option');
+      option.value = section.id;
+      option.textContent = section.active === false ? `${section.name} (مخفي)` : section.name;
+      select.appendChild(option);
+    }
+    select.value = chosen;
+  } catch (_) {
+    // The list stays as it was.
+  }
+}
+
+function openAddStorePanel() {
+  const panel = document.getElementById('page-add-store');
+  const backdrop = document.getElementById('addStoreBackdrop');
+  if (!panel) return;
+  if (panel.hidden) addStorePanelOpener = document.activeElement;
+  reportAdminActivity('/admin/activity/page', { page: 'add-store' });
+  document.getElementById('addStoreSuccess')?.classList.remove('show');
+  document.getElementById('addStoreError')?.classList.remove('show');
+  fillAddStoreSections();
+  panel.hidden = false;
+  if (backdrop) backdrop.hidden = false;
+  document.body.classList.add('side-panel-open');
+  panel.focus();
+}
+
+function closeAddStorePanel({ restoreFocus = true } = {}) {
+  const panel = document.getElementById('page-add-store');
+  const backdrop = document.getElementById('addStoreBackdrop');
+  if (!panel || panel.hidden) return;
+  panel.hidden = true;
+  if (backdrop) backdrop.hidden = true;
+  document.body.classList.remove('side-panel-open');
+  if (restoreFocus && addStorePanelOpener && document.contains(addStorePanelOpener)) addStorePanelOpener.focus();
+  addStorePanelOpener = null;
+}
+
+document.getElementById('addStoreClose')?.addEventListener('click', () => closeAddStorePanel());
+document.getElementById('addStoreBackdrop')?.addEventListener('click', () => closeAddStorePanel());
+
+// "31.90, 35.20" or a map link: opened on the map to check it.
+document.getElementById('addStoreLocationCheck')?.addEventListener('click', () => {
+  const value = document.getElementById('addStoreLocation').value.trim();
+  if (!value) {
+    adminAlert('الصق رابط المكان أو الإحداثيات أولاً.');
+    return;
+  }
+  const pair = value.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);
+  const url = /^https:\/\//.test(value) ? value
+    : pair ? `https://www.google.com/maps?q=${pair[1]},${pair[2]}` : '';
+  if (!url) {
+    adminAlert('الموقع غير مفهوم. الصق رابط المكان من خرائط Google، أو الإحداثيات مثل: 31.90, 35.20');
+    return;
+  }
+  window.open(url, '_blank', 'noopener');
+});
+
+document.getElementById('addStoreForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const error = document.getElementById('addStoreError');
+  const success = document.getElementById('addStoreSuccess');
+  const showError = (text) => {
+    error.textContent = text;
+    error.classList.add('show');
+    success.classList.remove('show');
+  };
+  const payload = Object.fromEntries(new FormData(form).entries());
+  for (const key of ['storeName', 'ownerName', 'phone', 'email', 'location', 'description']) {
+    payload[key] = String(payload[key] || '').trim();
+  }
+  if (!payload.storeName || !payload.sectionId || !payload.ownerName || !payload.phone || !payload.email
+    || !payload.password || !payload.governorate || !payload.area || !payload.location) {
+    showError('الرجاء ملء جميع الحقول المطلوبة.');
+    return;
+  }
+  if (payload.password.length < 12 || payload.password.length > 128) {
+    showError('كلمة المرور الأولية يجب أن تكون بين 12 و128 حرفاً.');
+    return;
+  }
+  if (payload.password !== payload.passwordConfirm) {
+    showError('كلمتا المرور غير متطابقتين.');
+    return;
+  }
+  const submit = form.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    const res = await adminFetch('/admin/stores', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      showError(data.message || 'تعذر إضافة المتجر.');
+      return;
+    }
+    success.textContent = data.message;
+    success.classList.add('show');
+    error.classList.remove('show');
+    form.reset();
+    const areaSelect = document.getElementById('storeAreaSelect');
+    if (areaSelect) {
+      areaSelect.innerHTML = '<option value="">اختر القرية أو المدينة...</option>';
+      areaSelect.disabled = true;
+    }
+    loadStoresList();
+    loadDashboardStats();
+  } catch (_) {
+    showError('حدث خطأ في الاتصال. لم يُضَف المتجر.');
+  } finally {
+    submit.disabled = false;
+  }
 });
 
 // حسابي: the account's own settings (password, two-step sign-in, time
@@ -9908,7 +10054,6 @@ function resetStoreSectionForm() {
   if (!form) return;
   form.reset();
   form.dataset.editingId = '';
-  document.getElementById('storeSectionOrder').value = '0';
   document.getElementById('storeSectionActive').value = 'true';
   setStoreSectionMessage('');
 }
@@ -9927,7 +10072,6 @@ async function loadStoreSections() {
     const button = (action, id, tone, icon, label) => `<button class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(id)}" data-presentation="p034"><i class="fas ${icon}"></i> ${label}</button>`;
     const rows = storeSectionsCache.map((section) => `<tr>
         <td>${storeImageHtml(section.imageUrl, section.name)}<strong>${escapeHtml(section.name)}</strong></td>
-        <td>${escapeHtml(section.sortOrder)}</td>
         <td>${section.active ? '<span class="paid-badge">ظاهر</span>' : '<span class="unpaid-badge">مخفي</span>'}</td>
         <td>${escapeHtml(section.stores)}</td>
         <td>${escapeHtml(section.pending)}</td>
@@ -9935,7 +10079,7 @@ async function loadStoreSections() {
       </tr>`).join('');
     container.innerHTML = `<h3>الأقسام</h3>
       <table class="commissions-table">
-        <thead><tr><th>القسم</th><th>الترتيب</th><th>الحالة</th><th>المتاجر</th><th>طلبات تنتظر</th><th>الإجراءات</th></tr></thead>
+        <thead><tr><th>القسم</th><th>الحالة</th><th>المتاجر</th><th>طلبات تنتظر</th><th>الإجراءات</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>`;
   } catch (_) {
@@ -9950,7 +10094,6 @@ function editStoreSection(id) {
   form.dataset.editingId = section.id;
   document.getElementById('storeSectionName').value = section.name;
   document.getElementById('storeSectionImage').value = '';
-  document.getElementById('storeSectionOrder').value = String(section.sortOrder);
   document.getElementById('storeSectionActive').value = section.active ? 'true' : 'false';
   setStoreSectionMessage(`تعديل القسم: ${section.name}. اترك الصورة فارغة للإبقاء على الحالية.`);
   form.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -9978,7 +10121,6 @@ async function saveStoreSection(event) {
   const editingId = form.dataset.editingId || '';
   const body = new FormData();
   body.append('name', document.getElementById('storeSectionName').value.trim());
-  body.append('sortOrder', document.getElementById('storeSectionOrder').value || '0');
   body.append('active', document.getElementById('storeSectionActive').value);
   const image = document.getElementById('storeSectionImage').files[0];
   if (image) {
@@ -11199,10 +11341,6 @@ async function loadAreasForDropdown() {
     const res = await adminFetch('/data/areas.json');
     const data = await res.json();
     const states = Array.isArray(data.states) ? data.states : [];
-    const governorateSelect = document.getElementById('driverGovernorateSelect');
-    const areaSelect = document.getElementById('driverAreaSelect');
-    if (!governorateSelect || !areaSelect) return;
-
     adminAreasByGovernorate = Object.fromEntries(
       states.map((state) => [
         state.name,
@@ -11210,6 +11348,16 @@ async function loadAreasForDropdown() {
       ]),
     );
 
+    // The driver's form and the store's form.
+    for (const [governorateId, areaId] of [['driverGovernorateSelect', 'driverAreaSelect'], ['storeGovernorateSelect', 'storeAreaSelect']]) {
+      fillGovernorateAndArea(document.getElementById(governorateId), document.getElementById(areaId));
+    }
+  } catch (_) {}
+}
+
+function fillGovernorateAndArea(governorateSelect, areaSelect) {
+  if (!governorateSelect || !areaSelect) return;
+  {
     const groups = {
       'الضفة الغربية': ['القدس','رام الله والبيرة','الخليل','نابلس','بيت لحم','أريحا','سلفيت','جنين','طولكرم','قلقيلية','طوباس'],
       'قطاع غزة': ['غزة','خان يونس','رفح','دير البلح','شمال غزة'],
@@ -11260,5 +11408,5 @@ async function loadAreasForDropdown() {
 
     governorateSelect.value = '';
     populateCities();
-  } catch (_) {}
+  }
 }

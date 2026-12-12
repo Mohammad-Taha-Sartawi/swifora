@@ -302,6 +302,72 @@ test('a store signs up, waits for review, is approved in the dashboard and signs
   assert.equal(asCustomer.status, 400);
 });
 
+// The owner (2026-12-12): «إضافة متجر» as «إضافة سائق»: made active at once.
+test('a store added from the dashboard is active at once; its owner signs in and must change the password', async () => {
+  const owner = await ownerBrowser();
+  const sectionId = await openWithSection(owner);
+  // The button shows with the stores (main.js shows it on its tabs only).
+  assert.match(owner.html, /data-subject-action="add-store" data-action-pages="stores store-requests"/);
+  assert.match(owner.html, /data-subject-action="add-driver" data-action-pages="drivers pending-providers"/);
+  assert.match(owner.html, /id="page-add-store"/);
+  const form = {
+    storeName: 'مطعم الزيتون', sectionId: String(sectionId), ownerName: 'سامر خليل', phone: '0599111222',
+    email: 'zaytoon@example.test', password: 'Olive!Tree2026#Shop', passwordConfirm: 'Olive!Tree2026#Shop',
+    governorate: 'رام الله والبيرة', area: 'Al-Bireh', commissionPlan: 'per_order',
+    location: 'https://www.google.com/maps/place/x/@31.9,35.2,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d31.90385!4d35.20542',
+  };
+  for (const [change, message] of [
+    [{ location: 'https://maps.app.goo.gl/abc' }, /موقع المتجر غير مفهوم/],
+    [{ location: '0, 0' }, /موقع المتجر غير مفهوم/],
+    [{ passwordConfirm: 'Other!Tree2026#Shop' }, /غير متطابقتين/],
+    [{ sectionId: '' }, /اختر قسم المتجر/],
+    [{ area: 'Nowhere' }, /اختر المحافظة/],
+  ]) {
+    const refused = await owner.post('/admin/stores', { ...form, ...change }).expect(400);
+    assert.match(refused.body.message, message);
+  }
+  const added = await owner.post('/admin/stores', form).expect(200);
+  assert.equal(added.body.success, true, added.text);
+  const store = await Store.findById(added.body.id).lean();
+  assert.deepEqual([store.name, store.location.lat, store.location.lng, store.phone], ['مطعم الزيتون', 31.90385, 35.20542, '0599111222']);
+  const account = await User.findById(store.userId).lean();
+  assert.deepEqual([account.role, account.status, account.mustChangePassword], ['store', 'active', true]);
+  const signedIn = await storeLogin('zaytoon@example.test', 'Olive!Tree2026#Shop').expect(200);
+  assert.equal(signedIn.body.user.mustChangePassword, true);
+  // Plain coordinates too; the same email or number is refused.
+  await owner.post('/admin/stores', form).expect(409);
+  await owner.post('/admin/stores', { ...form, email: 'other@example.test' }).expect(409);
+  const second = await owner.post('/admin/stores', {
+    ...form, email: 'sea@example.test', phone: '0599111333', storeName: 'مخبز البحر', location: '31.50, 34.45',
+  }).expect(200);
+  assert.equal((await Store.findById(second.body.id).lean()).location.lat, 31.5);
+  // In the staff log, with the store's name.
+  let logged = null;
+  for (let i = 0; i < 20 && !logged; i += 1) {
+    logged = await StaffActivity.findOne({ action: 'إضافة متجر' }).lean();
+    if (!logged) await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.equal(logged.target.kind, 'store');
+
+  // Only an account allowed to add stores.
+  const viewer = await createStaff(owner, ['stores.view']);
+  await viewer.post('/admin/stores', { ...form, email: 'x@example.test', phone: '0599111444' }).expect(403);
+});
+
+test('the sections keep the order they were added in; a number sent is ignored', async () => {
+  const owner = await ownerBrowser();
+  for (const name of ['مطاعم', 'صيدليات', 'بقالة']) {
+    const added = await owner.section('post', '/admin/stores/sections', { name, sortOrder: '9' });
+    assert.equal(added.status, 201, added.text);
+  }
+  const listed = (await owner.get('/admin/stores/sections').expect(200)).body;
+  assert.deepEqual(listed.map((section) => [section.name, section.sortOrder]), [['مطاعم', 0], ['صيدليات', 1], ['بقالة', 2]]);
+  const pharmacies = listed[1];
+  await owner.section('put', `/admin/stores/sections/${pharmacies.id}`, { name: 'صيدليات', sortOrder: '0' }).expect(200);
+  const shown = (await request(app).get('/api/stores/sections').expect(200)).body.sections.map((section) => section.name);
+  assert.deepEqual(shown, ['مطاعم', 'صيدليات', 'بقالة']);
+});
+
 test('a refused sign-up is deleted and told why; the email can sign up again', async () => {
   const owner = await ownerBrowser();
   const sectionId = await openWithSection(owner);
@@ -442,7 +508,6 @@ test('sections: add, rename with a new picture, hide; one with stores is not del
 
   const renamed = await owner.section('put', `/admin/stores/sections/${sectionId}`, {
     name: 'مطاعم ومشاوي',
-    sortOrder: '3',
     image: JPEG,
   });
   assert.equal(renamed.body.success, true, renamed.text);
@@ -452,7 +517,8 @@ test('sections: add, rename with a new picture, hide; one with stores is not del
   assert.equal((await registerStore({ sectionId: String(sectionId) }).req).status, 201);
   const listed = await owner.get('/admin/stores/sections').expect(200);
   assert.equal(listed.body[0].name, 'مطاعم ومشاوي');
-  assert.equal(listed.body[0].sortOrder, 3);
+  // The order is automatic: the order of adding (owner, 2026-12-12).
+  assert.equal(listed.body[0].sortOrder, 0);
   assert.equal(listed.body[0].pending, 1);
 
   const kept = await owner.del(`/admin/stores/sections/${sectionId}`);
