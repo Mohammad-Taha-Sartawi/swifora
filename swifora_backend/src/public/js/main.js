@@ -6892,6 +6892,7 @@ async function openOrderDetails(orderId) {
     if (returns.length > 0) {
       const returnReasons = {
         customer_unreachable: 'الزبون لا يرد',
+        customer_refused: 'الزبون رفض الاستلام',
         item_unavailable: 'الغرض غير متوفر',
         vehicle_breakdown: 'عطل في المركبة',
         other: 'سبب آخر',

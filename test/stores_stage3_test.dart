@@ -493,7 +493,7 @@ void main() {
       expect(find.byKey(const Key('storeOrderAgreeWarning')), findsOneWidget);
       expect(
         find.text(
-          'انتبه: بعد الموافقة على السعر لا يمكنك إلغاء الطلب، فالمتجر يبدأ بتحضيره.',
+          'انتبه: الطلبية تُجهَّز خصيصاً لك. بعد الموافقة على السعر لا يمكن إلغاؤها أو إرجاعها، ورفض استلامها يُسجَّل مخالفة على حسابك.',
         ),
         findsOneWidget,
       );

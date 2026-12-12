@@ -1101,7 +1101,10 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                   ),
                                 // Before the driver starts the delivery the
                                 // customer may take the acceptance back.
+                                // Never an order from a store (it was made
+                                // for this customer).
                                 if (o['status'] == 'accepted' &&
+                                    o['storeOrderId'] == null &&
                                     !widget.readOnlyReport)
                                   Padding(
                                     padding: const EdgeInsets.fromLTRB(
@@ -1707,43 +1710,48 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                           ),
                                           const SizedBox(height: 8),
                                         ],
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: OutlinedButton.icon(
-                                            key: Key('cancelOrder:${o['_id']}'),
-                                            onPressed:
-                                                isActionBusy(
-                                                  'cancel:${o['_id']}',
-                                                )
-                                                ? null
-                                                : () => _cancelOrder(
-                                                    o['_id']?.toString() ?? '',
-                                                    fromStore:
-                                                        o['storeOrderId'] !=
-                                                        null,
-                                                  ),
-                                            icon: const Icon(
-                                              Icons.cancel_outlined,
-                                              size: 18,
-                                            ),
-                                            label: Text(
-                                              AppLocalization.get(
-                                                context,
-                                                'cancel_order',
+                                        // Never an order from a store.
+                                        if (o['storeOrderId'] == null)
+                                          SizedBox(
+                                            width: double.infinity,
+                                            child: OutlinedButton.icon(
+                                              key: Key(
+                                                'cancelOrder:${o['_id']}',
                                               ),
-                                            ),
-                                            style: OutlinedButton.styleFrom(
-                                              foregroundColor: scheme.error,
-                                              side: BorderSide(
-                                                color: scheme.error,
+                                              onPressed:
+                                                  isActionBusy(
+                                                    'cancel:${o['_id']}',
+                                                  )
+                                                  ? null
+                                                  : () => _cancelOrder(
+                                                      o['_id']?.toString() ??
+                                                          '',
+                                                      fromStore:
+                                                          o['storeOrderId'] !=
+                                                          null,
+                                                    ),
+                                              icon: const Icon(
+                                                Icons.cancel_outlined,
+                                                size: 18,
                                               ),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
+                                              label: Text(
+                                                AppLocalization.get(
+                                                  context,
+                                                  'cancel_order',
+                                                ),
+                                              ),
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor: scheme.error,
+                                                side: BorderSide(
+                                                  color: scheme.error,
+                                                ),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                ),
                                               ),
                                             ),
                                           ),
-                                        ),
                                       ],
                                     ),
                                   ),

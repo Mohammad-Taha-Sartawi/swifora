@@ -286,5 +286,33 @@ void main() {
     await tester.tap(find.byKey(const Key('returnReason:vehicle_breakdown')));
     await settle(tester);
     expect(find.byKey(const Key('cannotDeliverChatHint')), findsNothing);
+    // Before the pick-up the customer cannot have refused it yet.
+    expect(
+      find.byKey(const Key('returnReason:customer_refused')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('after the pick-up the driver can say the customer refused it', (
+    tester,
+  ) async {
+    String? chosen;
+    await pump(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () async =>
+              chosen = await showCannotDeliverDialog(context, started: true),
+          child: const Text('open'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('returnReason:customer_refused')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('confirmCannotDeliver')));
+    await settle(tester);
+    expect(chosen, 'customer_refused');
   });
 }

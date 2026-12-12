@@ -12,7 +12,7 @@ const deliveryReturnSchema = new mongoose.Schema({
   stage: { type: String, enum: ['before_start', 'after_start'], required: true },
   reason: {
     type: String,
-    enum: ['customer_unreachable', 'item_unavailable', 'vehicle_breakdown', 'other'],
+    enum: ['customer_unreachable', 'customer_refused', 'item_unavailable', 'vehicle_breakdown', 'other'],
     required: true,
   },
   // The order as the driver had it, to complete it on them if the customer

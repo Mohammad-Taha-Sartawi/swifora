@@ -1108,35 +1108,84 @@ test('the hand-over code: five wrong codes pause typing it for 15 minutes', asyn
   await asUser(driverToken).put(`/api/orders/${orderId}/fulfilling`, { code }).expect(200);
 });
 
-test('after "جاهز للتسليم" cancelling needs a reason; the store is told and the account keeps it', async () => {
-  const { storeUser, storeToken, buyer, buyerToken, placed, orderId } = await readyWithOffer();
+test('after agreeing to the price the customer cannot cancel a store order; an ordinary order still cancels', async () => {
+  const { buyer, buyerToken, orderId } = await readyWithOffer();
 
-  const noReason = await asUser(buyerToken).post(`/api/offers/${orderId}/cancel`);
-  assert.equal(noReason.status, 400);
-  assert.equal(noReason.body.code, 'CANCEL_REASON_REQUIRED');
+  for (const body of [{}, { reason: 'changed_mind' }]) {
+    const refused = await asUser(buyerToken).post(`/api/offers/${orderId}/cancel`, body);
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.code, 'STORE_ORDER_NOT_CANCELLABLE');
+    assert.match(refused.body.error, /جهّزها خصيصاً لك/);
+  }
   assert.equal((await Order.findById(orderId).lean()).status, 'offered');
 
-  await asUser(buyerToken).post(`/api/offers/${orderId}/cancel`, { reason: 'changed_mind' }).expect(200);
-  await waitForType(storeUser, 'store_delivery_cancelled');
-  const notice = await Notification.findOne({ userId: storeUser._id, type: 'store_delivery_cancelled' }).lean();
-  assert.match(notice.body, /غيّر الزبون رأيه/);
-  const shown = await storeView(storeToken, placed.id);
-  assert.equal(shown.tab, 'past');
-  assert.equal(shown.order.delivery.stage, 'cancelled');
-  assert.equal(shown.order.delivery.cancelReason, 'changed_mind');
-  const owner = await ownerBrowser();
-  const listed = (await owner.get('/admin/stores/orders').expect(200)).body.orders[0];
-  assert.equal(listed.deliveryStage, 'cancelled');
-  assert.equal(listed.deliveryCancelReason, 'غيّر الزبون رأيه');
-  const logged = await AccountActivity.findOne({ customerId: buyer._id, type: 'order_cancelled', by: 'customer' }).lean();
-  assert.ok(logged, 'kept on the customer\'s account');
+  // Even straight through the service (no route check).
+  const lifecycle = require('../src/services/orderLifecycle');
+  await assert.rejects(
+    lifecycle.cancelOrder({ orderId, customerId: buyer._id, reason: 'changed_mind' }),
+    (err) => err.code === 'STORE_ORDER_NOT_CANCELLABLE',
+  );
 
-  // An ordinary order still cancels without a reason (older apps).
+  // An ordinary order still cancels, without a reason (older apps).
   const plain = await Order.create({
     customerId: buyer._id, type: 'product', description: 'غرض', phone: '0599111222',
     area: 'Al-Bireh', governorate: RAMALLAH, location: 'البيرة',
   });
   await asUser(buyerToken).post(`/api/offers/${plain._id}/cancel`).expect(200);
+});
+
+// The store made it, the driver picked it up, the customer left it at the
+// door ([reason]), the store took the goods back.
+async function leftAtTheDoor({ buyer, buyerToken, reason }) {
+  const { store, token: storeToken } = await openStore({ name: `مطعم ${Math.random().toString(36).slice(2, 7)}` });
+  const placed = await placeOrder(buyerToken, store);
+  await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice: 20 }).expect(200);
+  await api(buyerToken).put(`/${placed.id}/agree`).expect(200);
+  const orderId = (await api(storeToken).put(`/store/${placed.id}/ready`).expect(200)).body.order.orderId;
+  const driver = await account('provider', { fullName: 'سائق التجربة' });
+  await User.updateOne({ _id: driver._id }, { $set: { serviceTypes: ['product'], isAvailable: true } });
+  const driverToken = await signIn(driver);
+  const offer = await asUser(driverToken).post('/api/offers', { orderId, price: 12, estimatedTime: 15 });
+  assert.equal(offer.status, 201, offer.text);
+  await asUser(buyerToken).post(`/api/offers/${offer.body._id || offer.body.offer?._id || offer.body.id}/accept`).expect(200);
+  const code = (await storeView(storeToken, placed.id)).order.delivery.handoverCode;
+  await asUser(driverToken).put(`/api/orders/${orderId}/fulfilling`, { code }).expect(200);
+  await asUser(driverToken).post(`/api/orders/${orderId}/cannot-deliver`, { reason }).expect(200);
+  await api(storeToken).put(`/store/${placed.id}/returned`).expect(200);
+  assert.ok(buyer);
+  return orderId;
+}
+
+test('leaving a store order at the door: a warning first, then the account is frozen for review; a breakdown does not count', async () => {
+  const Report = require('../src/models/Report');
+  const { user: buyer, token: buyerToken } = await customer();
+
+  // The driver's breakdown is not the customer's doing.
+  await leftAtTheDoor({ buyer, buyerToken, reason: 'vehicle_breakdown' });
+  let account_ = await User.findById(buyer._id).lean();
+  assert.equal(account_.storeRefusals.length, 0);
+
+  // First time: a warning, the account stays active.
+  await leftAtTheDoor({ buyer, buyerToken, reason: 'customer_unreachable' });
+  account_ = await User.findById(buyer._id).lean();
+  assert.equal(account_.storeRefusals.length, 1);
+  assert.equal(account_.status, 'active');
+  const warning = await Notification.findOne({ userId: buyer._id, title: 'تحذير: رفض استلام طلبية' }).lean();
+  assert.ok(warning, 'warned');
+  assert.match(warning.body, /سيُجمَّد حسابك/);
+  assert.ok(await AccountActivity.exists({ customerId: buyer._id, type: 'store_order_refused' }));
+
+  // Second time: frozen, signed out, and the team gets a report.
+  const second = await leftAtTheDoor({ buyer, buyerToken, reason: 'customer_refused' });
+  account_ = await User.findById(buyer._id).lean();
+  assert.equal(account_.storeRefusals.length, 2);
+  assert.equal(account_.status, 'blocked');
+  assert.match(account_.freezeReason, /رفض استلام طلبيات المتاجر/);
+  assert.equal((await asUser(buyerToken).post('/api/orders', {})).status, 401, 'the old session is ended');
+  assert.ok(await Notification.exists({ userId: buyer._id, type: 'account_status', title: 'تم تجميد حسابك' }));
+  const report = await Report.findOne({ reportedUserId: buyer._id, category: 'رفض استلام طلبيات المتاجر' }).lean();
+  assert.ok(report, 'reported to the team');
+  assert.match(report.content, new RegExp(String(second)));
 });
 
 test('no offer within 10 minutes: the order goes to the whole governorate; the customer, the store and the dashboard are told', async () => {

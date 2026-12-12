@@ -10,6 +10,13 @@ const List<String> cannotDeliverReasons = [
   'other',
 ];
 
+/// After the start the customer can also refuse it at the door; counted
+/// against the customer once the store takes the goods back.
+const List<String> cannotDeliverReasonsStarted = [
+  'customer_refused',
+  ...cannotDeliverReasons,
+];
+
 /// Asks the driver why they cannot deliver, and to confirm it.
 ///
 /// Returns the chosen reason code, or `null` when the driver goes back.
@@ -53,7 +60,10 @@ Future<String?> showCannotDeliverDialog(
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 4),
-                  for (final reason in cannotDeliverReasons)
+                  for (final reason
+                      in started
+                          ? cannotDeliverReasonsStarted
+                          : cannotDeliverReasons)
                     Semantics(
                       selected: chosen == reason,
                       inMutuallyExclusiveGroup: true,

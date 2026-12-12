@@ -276,16 +276,15 @@ router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) 
     if (reason && !Object.hasOwn(lifecycle.CUSTOMER_CANCEL_REASONS, reason)) {
       return res.status(400).json({ error: 'Invalid cancellation reason', code: 'CANCEL_REASON_INVALID' });
     }
-    // An order from a store the store already prepared: cancelling it
-    // needs a reason; the store is told and it is kept on the account.
-    if (!reason) {
-      const fromStore = await Order.exists({ _id: req.params.orderId, customerId: req.userId, storeOrderId: { $ne: null } });
-      if (fromStore) {
-        return res.status(400).json({
-          error: 'جهّز المتجر طلبيتك. اختر سبب الإلغاء، وسيُبلَّغ المتجر به.',
-          code: 'CANCEL_REASON_REQUIRED',
-        });
-      }
+    // An order from a store: the store made it for this customer once they
+    // agreed to its price, so the customer cannot cancel it (the owner,
+    // 2026-12-12); only the team can.
+    const fromStore = await Order.exists({ _id: req.params.orderId, customerId: req.userId, storeOrderId: { $ne: null } });
+    if (fromStore) {
+      return res.status(409).json({
+        error: lifecycle.STORE_ORDER_NOT_CANCELLABLE_MESSAGE,
+        code: 'STORE_ORDER_NOT_CANCELLABLE',
+      });
     }
     const { order, assignedProviderId, closedOffers } = await lifecycle.cancelOrder({
       orderId: req.params.orderId,
@@ -294,12 +293,6 @@ router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) 
     });
 
     const io = req.app.get('io');
-    if (order.storeOrderId) {
-      await storeDeliveryEvent(io, order, 'customer_cancelled', {
-        reason,
-        reasonText: lifecycle.CUSTOMER_CANCEL_REASONS[reason] || '',
-      });
-    }
     const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
     const notices = [];
     if (assignedProviderId) {
@@ -339,6 +332,10 @@ router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) 
       const body = lifecycle.conflictResponse(err);
       if (err.code === 'DELIVERY_STARTED') {
         body.message = 'لا يمكن إلغاء الطلب: بدأ السائق التوصيل. تواصل مع الدعم إذا احتجت المساعدة.';
+      }
+      if (err.code === 'STORE_ORDER_NOT_CANCELLABLE') {
+        body.message = lifecycle.STORE_ORDER_NOT_CANCELLABLE_MESSAGE;
+        body.error = body.message;
       }
       return res.status(409).json(body);
     }

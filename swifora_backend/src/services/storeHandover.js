@@ -354,6 +354,14 @@ async function confirmGoodsReturned({ io = null, storeUserId, storeOrderId, now 
         'تعذّر على السائق إكمال توصيل طلبيتك فأعاد البضاعة للمتجر، وأُلغي الطلب. يمكنك الطلب من جديد.'),
     ]);
   }
+  if (order) {
+    // The customer's doing (refused or did not answer): a warning, then a
+    // freeze. Late require: it loads the account services.
+    const { recordStoreRefusal } = require('./customerRefusals');
+    await recordStoreRefusal({ io, order, storeOrder, now }).catch((err) => {
+      require('./errorLog').logServerError(err, { source: 'store-refusal' });
+    });
+  }
   await emitStoreDeliveryChanged(io, { _id: storeOrder.orderId, storeOrderId: storeOrder._id });
   return storeOrder;
 }

@@ -39,6 +39,8 @@ const ANSWER_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 const RETURN_REASONS = Object.freeze({
   customer_unreachable: 'الزبون لا يرد',
+  // At the door, after the start (the app offers it only then).
+  customer_refused: 'الزبون رفض الاستلام',
   item_unavailable: 'الغرض غير متوفر',
   vehicle_breakdown: 'عطل في المركبة',
   other: 'سبب آخر',
@@ -218,7 +220,9 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
       orderId: order._id,
       type: 'delivery_issue',
       title: 'مشكلة في توصيل طلبك',
-      body: reason === 'customer_unreachable'
+      body: reason === 'customer_refused'
+        ? `أبلغ السائق أنك رفضت استلام طلبك${what}. إن كان ذلك خطأ تواصل مع الدعم فوراً. رفض استلام طلبية جهّزها متجر لك يُسجَّل مخالفة على حسابك، وتكرارها يجمّد الحساب.`
+        : reason === 'customer_unreachable'
         ? `حاول السائق الوصول إليك لتوصيل طلبك${what} ولم يتمكن. ردّ على هاتفك أو راسله من محادثة الطلب، وفريق سويفورا يتابع الموضوع.`
         : `أبلغ السائق أنه لا يستطيع إكمال توصيل طلبك${what} (${reasonText}). فريق سويفورا يتابع الموضوع ويتواصل معك.`,
       expireAt: notificationExpiry(),

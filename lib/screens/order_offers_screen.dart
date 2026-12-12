@@ -60,9 +60,12 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
   // The customer may cancel while offers are open and after accepting one
   // until the driver starts (the server's rule). Unknown: keep the button,
   // the server still decides.
+  /// Never an order from a store: the store made it for this customer once
+  /// they agreed to its price (the owner, 2026-12-12).
   bool get _canCancel =>
-      _orderStatus == null ||
-      const {'pending', 'offered', 'accepted'}.contains(_orderStatus);
+      !_fromStore &&
+      (_orderStatus == null ||
+          const {'pending', 'offered', 'accepted'}.contains(_orderStatus));
 
   @override
   void initState() {

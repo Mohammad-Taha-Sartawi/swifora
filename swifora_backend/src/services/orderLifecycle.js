@@ -1206,9 +1206,13 @@ async function cancelOrder({ orderId, customerId, reason = '' }) {
   return { order: updated, assignedProviderId, closedOffers: offers };
 }
 
+const STORE_ORDER_NOT_CANCELLABLE_MESSAGE =
+  'لا يمكن إلغاء طلبية المتجر بعد موافقتك على سعرها، لأن المتجر جهّزها خصيصاً لك. للمساعدة تواصل مع الدعم.';
+
 async function cancelOrderInSession({ orderId, customerId, reasonText = '', session }) {
   const updated = await Order.findOneAndUpdate(
-    { _id: orderId, customerId, status: { $in: CUSTOMER_CANCELLABLE_STATUSES } },
+    // Never an order from a store (see STORE_ORDER_NOT_CANCELLABLE_MESSAGE).
+    { _id: orderId, customerId, status: { $in: CUSTOMER_CANCELLABLE_STATUSES }, storeOrderId: null },
     {
       $set: {
         status: 'cancelled',
@@ -1221,12 +1225,13 @@ async function cancelOrderInSession({ orderId, customerId, reasonText = '', sess
   ).lean();
   if (!updated) {
     const current = await Order.findOne({ _id: orderId, customerId })
-      .select('status')
+      .select('status storeOrderId')
       .session(session)
       .lean();
     if (current && ['fulfilling', 'completed'].includes(current.status)) {
       throw new LifecycleConflict('DELIVERY_STARTED', orderId);
     }
+    if (current?.storeOrderId) throw new LifecycleConflict('STORE_ORDER_NOT_CANCELLABLE', orderId);
     throw new LifecycleConflict('ORDER_NOT_AVAILABLE', orderId);
   }
   await Offer.updateMany(
@@ -1552,6 +1557,7 @@ module.exports = {
   driverTakesOrders,
   cancelOrder,
   CUSTOMER_CANCEL_REASONS,
+  STORE_ORDER_NOT_CANCELLABLE_MESSAGE,
   CUSTOMER_CANCELLABLE_STATUSES,
   transitionOrder,
   requestDeliveryConfirmation,

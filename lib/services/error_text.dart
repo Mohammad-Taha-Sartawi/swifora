@@ -114,6 +114,7 @@ class ErrorText {
     'OFFER_COOLDOWN': 'offer_cooldown',
     'INVALID_TRANSITION': 'invalid_transition',
     'DELIVERY_STARTED': 'delivery_started',
+    'STORE_ORDER_NOT_CANCELLABLE': 'store_order_not_cancellable',
     'OFFER_PRICE_CHANGED': 'offer_price_changed',
     'RATE_LIMITED': 'rate_limited',
     'AUTH_RATE_LIMITED': 'rate_limited',
@@ -279,6 +280,12 @@ class ErrorText {
     'invalid_transition': {
       'ar': 'لا يمكن تنفيذ هذه الخطوة على الطلب في حالته الحالية.',
       'en': "This step can't be done on the order in its current state.",
+    },
+    'store_order_not_cancellable': {
+      'ar':
+          'لا يمكن إلغاء طلبية المتجر بعد موافقتك على سعرها، لأن المتجر جهّزها خصيصاً لك. للمساعدة تواصل مع الدعم.',
+      'en':
+          'A store order can\'t be cancelled once you agreed to its price: the store made it for you. Contact support for help.',
     },
     'delivery_started': {
       'ar': 'بدأ السائق التوصيل بالفعل.',

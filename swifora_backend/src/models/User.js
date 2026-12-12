@@ -147,6 +147,18 @@ const userSchema = new mongoose.Schema({
     codeLockedUntil: { type: Date, default: null },
   },
   blockedUntil: { type: Date, default: null },
+  // Store orders this customer left at the door (services/customerRefusals.js):
+  // the first is a warning, the second freezes the account.
+  storeRefusals: {
+    type: [{
+      _id: false,
+      at: { type: Date, required: true },
+      orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true },
+      storeOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreOrder', default: null },
+      reason: { type: String, default: '' },
+    }],
+    default: [],
+  },
   offerCooldownUntil: { type: Date, default: null },
   offerSequence: { type: Number, default: 0 },
   deleted: { type: Boolean, default: false },

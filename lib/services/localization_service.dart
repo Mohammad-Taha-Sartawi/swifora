@@ -343,6 +343,10 @@ class AppLocalization {
       'ar': 'الزبون لا يرد',
       'en': 'The customer does not answer',
     },
+    'return_reason_customer_refused': {
+      'ar': 'الزبون رفض الاستلام',
+      'en': 'The customer refused the order',
+    },
     'return_reason_item_unavailable': {
       'ar': 'الغرض غير متوفر',
       'en': 'The item is not available',
@@ -1560,15 +1564,16 @@ class AppLocalization {
       'en': 'Agree to the price?',
     },
     'store_order_agree_body': {
-      'ar': 'يبدأ المتجر بالتحضير فوراً. بعد الموافقة لا يمكنك إلغاء الطلب.',
+      'ar':
+          'يبدأ المتجر بتجهيز طلبيتك خصيصاً لك فوراً، فلا يمكنك بعد الموافقة إلغاؤها أو إرجاعها. رفض استلامها عند الباب أو عدم الرد على السائق يُسجَّل مخالفة على حسابك، وتكرارها يجمّد الحساب.',
       'en':
-          'The store starts preparing at once. After you agree you can\'t cancel the order.',
+          'The store starts making your order for you at once, so after you agree you can\'t cancel or return it. Refusing it at the door or not answering the driver is recorded against your account, and doing it again freezes the account.',
     },
     'store_order_agree_warning': {
       'ar':
-          'انتبه: بعد الموافقة على السعر لا يمكنك إلغاء الطلب، فالمتجر يبدأ بتحضيره.',
+          'انتبه: الطلبية تُجهَّز خصيصاً لك. بعد الموافقة على السعر لا يمكن إلغاؤها أو إرجاعها، ورفض استلامها يُسجَّل مخالفة على حسابك.',
       'en':
-          'Note: once you agree to the price you can\'t cancel the order, as the store starts preparing it.',
+          'Note: the order is made for you. Once you agree to the price it can\'t be cancelled or returned, and refusing it is recorded against your account.',
     },
     'store_order_view_offers': {
       'ar': 'عرض عروض التوصيل',
