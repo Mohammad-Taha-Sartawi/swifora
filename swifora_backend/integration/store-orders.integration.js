@@ -43,7 +43,6 @@ const requireAdminPermission = require('../src/middleware/requireAdminPermission
 const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
 const { ensureAdminOwner } = require('../src/services/adminOwner');
-const { setStoresEnabled } = require('../src/services/storeFeature');
 const { setRefreshWaitMs } = require('../src/services/crossGovernorate');
 
 const OWNER_EMAIL = 'owner@example.test';
@@ -138,7 +137,6 @@ beforeEach(async () => {
     Admin, User, Store, StoreSection, StoreOrder, Order, Notification, AccountActivity, AppFeature,
     StoreOrderChatMessage, StoreOrderChatImage, PushToken, StoreRating,
   ].map((model) => model.collection.deleteMany({})));
-  await setStoresEnabled(true);
 });
 
 // ------------------------------------------------------------------
@@ -434,8 +432,6 @@ test('ordering checks the store, the feature and every field; a retry is the sam
   assert.equal(again.body.order.id, once.body.order.id);
   assert.equal(await StoreOrder.countDocuments(), 1);
 
-  await setStoresEnabled(false);
-  assert.equal((await post({})).body.code, 'STORES_DISABLED');
 });
 
 test('each side reaches only its own orders and only its own steps', async () => {

@@ -23,7 +23,6 @@ const Store = require('../src/models/Store');
 const StoreSection = require('../src/models/StoreSection');
 const AppFeature = require('../src/models/AppFeature');
 const emptyBody = require('../src/middleware/emptyBody');
-const { setStoresEnabled } = require('../src/services/storeFeature');
 
 const PASSWORD = 'Fig!Garden2026#Search';
 const RAMALLAH = 'رام الله والبيرة';
@@ -108,7 +107,6 @@ const search = (token, query) => request(app).get('/api/stores/search').query(qu
 const names = (res) => res.body.stores.map((store) => store.name);
 
 test('a customer finds stores by name in every section and governorate, open ones first, each with its section', async () => {
-  await setStoresEnabled(true);
   const food = await StoreSection.create({ name: 'مطاعم' });
   const sweets = await StoreSection.create({ name: 'حلويات' });
   const hidden = await StoreSection.create({ name: 'قسم مخفي', active: false });
@@ -141,7 +139,6 @@ test('a customer finds stores by name in every section and governorate, open one
 });
 
 test('letters people write either way match: ة/ه and ى/ي', async () => {
-  await setStoresEnabled(true);
   const sweets = await StoreSection.create({ name: 'حلويات' });
   await shop(sweets, 'حلويات الزهرة');
   await shop(sweets, 'مخبز المستشفى');
@@ -150,8 +147,7 @@ test('letters people write either way match: ة/ه and ى/ي', async () => {
   assert.deepEqual(names(await search(token, { q: 'مستشفي' }).expect(200)), ['مخبز المستشفى']);
 });
 
-test('two letters at least; only a customer searches; nothing while the stores are off', async () => {
-  await setStoresEnabled(true);
+test('two letters at least; only a customer searches', async () => {
   const food = await StoreSection.create({ name: 'مطاعم' });
   const store = await shop(food, 'مطعم الزيتون', { open: true });
   const token = await signIn(await account('customer'), 'customer');
@@ -166,13 +162,9 @@ test('two letters at least; only a customer searches; nothing while the stores a
   await search(storeToken, { q: 'مطعم' }).expect(403);
   await request(app).get('/api/stores/search').query({ q: 'مطعم' }).expect(401);
 
-  await setStoresEnabled(false);
-  const off = await search(token, { q: 'مطعم' }).expect(200);
-  assert.deepEqual([off.body.enabled, off.body.stores], [false, []]);
 });
 
 test('the results come in pages of 20', async () => {
-  await setStoresEnabled(true);
   const food = await StoreSection.create({ name: 'مطاعم' });
   const sweets = await StoreSection.create({ name: 'حلويات' });
   for (let n = 0; n < 21; n += 1) await shop(n % 2 ? food : sweets, `فرع ${String(n).padStart(2, '0')}`);

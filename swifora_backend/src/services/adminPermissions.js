@@ -148,7 +148,6 @@ const PERMISSION_GROUPS = Object.freeze([
       ['stores.approve', 'قبول طلب تسجيل متجر'],
       ['stores.reject', 'رفض طلب تسجيل متجر'],
       ['stores.sections', 'إضافة أقسام المتاجر وتعديلها وحذفها'],
-      ['stores.toggle', 'تشغيل أو إيقاف المتاجر في التطبيق'],
       ['stores.edit', 'تعديل بيانات متجر'],
       ['stores.status', 'تجميد المتاجر وتفعيلها وإغلاق متجر مفتوح'],
       ['stores.password', 'تغيير كلمة مرور متجر'],
@@ -298,8 +297,6 @@ const ROUTE_RULES = Object.freeze([
   R('DELETE', '/admin/ads/:id', 'ads.delete', 'حذف إعلان', { target: ['ad', 'id'] }),
 
   // Stores.
-  R('GET', '/admin/stores/feature', 'stores.view', 'عرض حالة المتاجر'),
-  R('PUT', '/admin/stores/feature', 'stores.toggle', 'تشغيل أو إيقاف المتاجر في التطبيق'),
   R('GET', '/admin/stores/sections', 'stores.view', 'عرض أقسام المتاجر'),
   R('POST', '/admin/stores/sections', 'stores.sections', 'إضافة قسم متاجر'),
   R('PUT', '/admin/stores/sections/:id', 'stores.sections', 'تعديل قسم متاجر', { target: ['storeSection', 'id'] }),

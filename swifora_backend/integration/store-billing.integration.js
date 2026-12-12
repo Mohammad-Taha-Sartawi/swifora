@@ -44,7 +44,6 @@ const requireAdminPermission = require('../src/middleware/requireAdminPermission
 const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
 const { ensureAdminOwner } = require('../src/services/adminOwner');
-const { setStoresEnabled } = require('../src/services/storeFeature');
 const { runStoreBillingSweep, changeStorePlan } = require('../src/services/storeBilling');
 
 const OWNER_EMAIL = 'owner@billing.example.test';
@@ -123,7 +122,6 @@ beforeEach(async () => {
     Order, Notification, AccountActivity, AppFeature, CommissionSetting, PendingStore, Report, BroadcastMessage,
   ].map((model) => model.collection.deleteMany({})));
   emitted.length = 0;
-  await setStoresEnabled(true);
   // The amounts below are before VAT; the plans' test sets it.
   await CommissionSetting.create({ key: 'platform', type: 'fixed', value: 1, vatPercent: 0 });
 });
@@ -609,43 +607,6 @@ test('the team cancels an order still with the store; one already paid for is cr
   const listed = (await owner.get('/admin/stores/orders?status=cancelled').expect(200)).body.orders[0];
   assert.equal(listed.cancelledBy, 'admin');
   assert.equal(listed.cancelReason, 'المتجر لا يرد');
-});
-
-// Full-app review (2026-12-09): with stores switched off a store could still
-// open. The owner (2026-12-10): the subscription's months go on anyway.
-test('stores switched off: a store cannot open; its subscription months go on, unpaid it is frozen', async () => {
-  const { store, token } = await openStore();
-  const owner = await ownerBrowser();
-  await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'subscription', subscriptionAmount: 80, enabled: true, cycleDays: 10 }).expect(200);
-  await owner.put('/admin/stores/feature', { enabled: false }).expect(200);
-
-  // It may close, not open.
-  await as(token).put('/api/stores/me/open', { open: false }).expect(200);
-  const refused = await as(token).put('/api/stores/me/open', { open: true });
-  assert.equal(refused.status, 403);
-  assert.equal(refused.body.code, 'STORES_DISABLED');
-
-  // The month was owed when it started. While stores are off, 20 days
-  // after its end: two more months, the notice, then frozen.
-  assert.equal(await owedOf(token), 80);
-  const saved = await Store.findById(store._id).lean();
-  const later = new Date(saved.billing.cycleEndsAt.getTime() + 20 * DAY);
-  const swept = await runStoreBillingSweep({ now: later });
-  assert.equal(swept.notified, 1);
-  assert.equal(await owedOf(token), 80 * 4);
-  const rolled = await Store.findById(store._id).lean();
-  assert.equal(rolled.billing.cycleStartedAt.getTime(), saved.billing.cycleEndsAt.getTime() + 20 * DAY);
-  await runStoreBillingSweep({ now: new Date(later.getTime() + 4 * DAY) });
-  assert.ok((await Store.findById(store._id).lean()).billing.frozenAt, 'frozen');
-
-  // Back on, and paid: unfrozen; the months keep their dates.
-  await owner.put('/admin/stores/feature', { enabled: true }).expect(200);
-  await owner.post(`/admin/stores/${store._id}/billing/payments`, { kind: 'full' }).expect(200);
-  const paid = await Store.findById(store._id).lean();
-  assert.equal(paid.billing.frozenAt, null);
-  assert.equal(paid.billing.cycleStartedAt.getTime(), rolled.billing.cycleStartedAt.getTime());
-  assert.equal(await owedOf(token), 0);
-  await as(token).put('/api/stores/me/open', { open: true }).expect(200);
 });
 
 test('a full code pays what it was made for: dues added after it stay owed, a drop becomes a credit', async () => {

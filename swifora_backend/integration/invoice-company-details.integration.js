@@ -41,7 +41,6 @@ const { createAdminSessionMiddleware } = require('../src/middleware/adminSession
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
 const { ensureAdminOwner } = require('../src/services/adminOwner');
 const { setEmailDomainLookupForTests } = require('../src/services/emailCheck');
-const { setStoresEnabled } = require('../src/services/storeFeature');
 const { issueDriverInvoice } = require('../src/services/driverInvoices');
 const { adjustStoreBalance, recordStorePayment } = require('../src/services/storeBilling');
 
@@ -120,7 +119,6 @@ beforeEach(async () => {
     Admin, User, Store, StoreSection, StoreBillingEntry, StoreInvoice, DriverInvoice, CommissionSetting,
     StaffActivity, Counter, Notification, AppFeature,
   ].map((model) => model.collection.deleteMany({})));
-  await setStoresEnabled(true);
 });
 
 // ------------------------------------------------------------------

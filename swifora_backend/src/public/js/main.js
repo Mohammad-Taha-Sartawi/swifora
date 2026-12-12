@@ -1734,10 +1734,7 @@ function loadPageData(page) {
       if (page === 'support-chat') initSupportChat();
       if (page === 'areas') loadAreas();
       if (page === 'ads') loadAds();
-      if (page === 'stores') {
-        loadStoreFeature();
-        loadStoresList();
-      }
+      if (page === 'stores') loadStoresList();
       if (page === 'store-requests') loadStoreRequests();
       if (page === 'store-sections') loadStoreSections();
       if (page === 'store-orders') loadStoreOrders();
@@ -8926,76 +8923,6 @@ async function refreshStoreRequestsBadge(count) {
   setInlineDisplay(badge, total > 0);
 }
 
-// ---- The on/off switch (top of the stores page) ----
-/** Shows on or off on the switch; null while it is unknown (loading, or it could not be read). */
-function showStoreFeatureState(enabled) {
-  const toggle = document.getElementById('storeFeatureEnabled');
-  const bar = document.getElementById('storeFeatureBar');
-  const label = document.getElementById('storeFeatureState');
-  const known = enabled === true || enabled === false;
-  bar.dataset.state = known ? (enabled ? 'on' : 'off') : 'unknown';
-  toggle.setAttribute('aria-checked', enabled === true ? 'true' : 'false');
-  label.textContent = known ? (enabled ? 'مفعّلة' : 'متوقفة') : 'غير معروفة';
-  // Locked for an account without the permission (lockField), and while unknown.
-  toggle.disabled = !known || toggle.classList.contains('perm-locked');
-}
-
-function storeFeatureNote(message, text, tone) {
-  message.textContent = text;
-  message.className = `feature-bar-message${tone ? ` ${tone}` : ''}`;
-}
-
-async function loadStoreFeature() {
-  const message = document.getElementById('storeFeatureMessage');
-  if (!message) return;
-  try {
-    const res = await adminFetch('/admin/stores/feature');
-    const data = await res.json();
-    if (!res.ok) throw new Error('feature');
-    showStoreFeatureState(data.enabled === true);
-    if (data.enabled === true && data.visibleSections === 0) {
-      storeFeatureNote(message, 'مفعّلة، لكن لا يوجد أي قسم ظاهر، فصفحة تسجيل المتجر في التطبيق فارغة. أضف قسماً واحداً على الأقل من «أقسام المتاجر».', 'error');
-    } else {
-      storeFeatureNote(message, data.enabled === true
-        ? 'تظهر للزبائن في التطبيق، ويمكن تسجيل متاجر جديدة.'
-        : 'مخفية عن الزبائن، ولا يمكن تسجيل متجر جديد. المتاجر المقبولة تبقى محفوظة.');
-    }
-  } catch (_) {
-    showStoreFeatureState(null);
-    storeFeatureNote(message, 'تعذر معرفة حالة المتاجر. حدّث الصفحة للمحاولة مرة أخرى.', 'error');
-  }
-}
-
-async function saveStoreFeature() {
-  const toggle = document.getElementById('storeFeatureEnabled');
-  const message = document.getElementById('storeFeatureMessage');
-  if (toggle.disabled) return;
-  const enabled = toggle.getAttribute('aria-checked') !== 'true';
-  const question = enabled
-    ? 'تشغيل المتاجر يجعلها تظهر لكل مستخدمي التطبيق. هل تريد المتابعة؟'
-    : 'إيقاف المتاجر يخفيها من التطبيق ويمنع تسجيل متاجر جديدة. هل تريد المتابعة؟';
-  if (!await adminConfirm(question)) return;
-  toggle.disabled = true;
-  try {
-    const res = await adminFetch('/admin/stores/feature', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled }),
-    });
-    const data = await res.json();
-    if (!data.success) {
-      storeFeatureNote(message, data.message || 'تعذر الحفظ', 'error');
-      toggle.disabled = toggle.classList.contains('perm-locked');
-      return;
-    }
-    // The bar then says what it means now (and warns when no section shows).
-    await loadStoreFeature();
-  } catch (_) {
-    storeFeatureNote(message, 'تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.', 'error');
-    toggle.disabled = toggle.classList.contains('perm-locked');
-  }
-}
-
 // ---- Approved stores ----
 async function loadStoresList(page) {
   const container = document.getElementById('storesList');
@@ -10083,7 +10010,6 @@ async function saveStoreSection(event) {
   }
 }
 
-document.getElementById('storeFeatureEnabled')?.addEventListener('click', saveStoreFeature);
 // Team notes on a file: add, count the characters, remove.
 document.addEventListener('submit', (event) => {
   const form = event.target.closest?.('.acct-notes-form');
@@ -10132,10 +10058,7 @@ const LIVE_PAGE_LOADERS = {
   'broadcast-drivers': () => loadBroadcastArchive('drivers'),
   'broadcast-users': () => loadBroadcastArchive('users'),
   'broadcast-stores': () => loadBroadcastArchive('stores'),
-  stores: () => {
-    loadStoreFeature();
-    loadStoresList();
-  },
+  stores: () => loadStoresList(),
   'store-requests': () => loadStoreRequests(),
   'store-sections': () => loadStoreSections(),
   'store-orders': () => loadStoreOrders(),

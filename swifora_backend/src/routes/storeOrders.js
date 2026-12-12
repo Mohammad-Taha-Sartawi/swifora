@@ -12,7 +12,6 @@ const Store = require('../models/Store');
 const StoreOrder = require('../models/StoreOrder');
 const User = require('../models/User');
 const Order = require('../models/Order');
-const { storesEnabled } = require('../services/storeFeature');
 const { orderCreateLimiter, orderCreateIpLimiter } = require('../security/actionRateLimit');
 const { boundedTrimmedString, optionalBoundedTrimmedString } = require('../security/requestInput');
 const { INVALID_PHONE_MESSAGE, isValidPhoneNumber, normalizePhoneNumber } = require('../services/phoneNumbers');
@@ -31,7 +30,6 @@ const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
 router.use(auth);
 
-const DISABLED = { error: 'خدمة المتاجر غير متاحة حالياً.', code: 'STORES_DISABLED' };
 const NOT_FOUND = { error: 'الطلب غير موجود.', code: 'STORE_ORDER_NOT_FOUND' };
 // The answer when a step no longer applies: the other side (or a second
 // tap) changed the order first. The app reloads it.
@@ -380,8 +378,6 @@ router.put('/store/:id/returned', requireRole('store'), async (req, res) => {
 router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
   const invalid = (error, code) => res.status(400).json({ error, code });
   try {
-    if (!await storesEnabled()) return res.status(403).json(DISABLED);
-
     const storeId = typeof req.body?.storeId === 'string' ? req.body.storeId : '';
     if (!mongoose.isValidObjectId(storeId)) return invalid('المتجر غير موجود.', 'STORE_NOT_FOUND');
 

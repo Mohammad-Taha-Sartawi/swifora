@@ -175,8 +175,6 @@ async function createStaff(owner, permissions) {
 }
 
 async function openWithSection(owner, name = 'مطاعم') {
-  const on = await owner.put('/admin/stores/feature', { enabled: true });
-  assert.equal(on.body.success, true, on.text);
   const added = await owner.section('post', '/admin/stores/sections', { name, image: JPEG });
   assert.equal(added.status, 201, added.text);
   return (await StoreSection.findOne({ name }).lean())._id;
@@ -225,18 +223,18 @@ const storedImages = () => fs.readdirSync(IMAGES_DIR).sort();
 // ------------------------------------------------------------------
 // Tests
 // ------------------------------------------------------------------
-test('the feature starts switched off: the app sees no sections and cannot sign a store up', async () => {
-  assert.deepEqual((await request(app).get('/api/stores/status').expect(200)).body, { enabled: false });
+// The owner (2026-12-12): the stores are always on, for everyone; the
+// dashboard has no switch.
+test('the stores are always on: the app sees the sections; the dashboard has no switch', async () => {
+  assert.deepEqual((await request(app).get('/api/stores/status').expect(200)).body, { enabled: true });
   await StoreSection.create({ name: 'مطاعم' });
-  assert.deepEqual((await request(app).get('/api/stores/sections').expect(200)).body, { enabled: false, sections: [] });
-
-  const section = await StoreSection.findOne().lean();
-  const { req } = registerStore({ sectionId: String(section._id) });
-  const refused = await req;
-  assert.equal(refused.status, 403, refused.text);
-  assert.equal(refused.body.code, 'STORES_DISABLED');
-  assert.equal(await PendingStore.countDocuments(), 0);
-  assert.deepEqual(storedImages(), []);
+  const sections = (await request(app).get('/api/stores/sections').expect(200)).body;
+  assert.equal(sections.enabled, true);
+  assert.deepEqual(sections.sections.map((section) => section.name), ['مطاعم']);
+  const owner = await ownerBrowser();
+  await owner.get('/admin/stores/feature').expect(404);
+  await owner.put('/admin/stores/feature', { enabled: false }).expect(404);
+  assert.doesNotMatch(owner.html, /storeFeatureBar|المتاجر في التطبيق/);
 });
 
 test('a store signs up, waits for review, is approved in the dashboard and signs in as a store', async () => {
@@ -481,14 +479,12 @@ test('a staff member who may only view sees the stores pages but cannot approve,
   assert.equal((await staff.get('/admin/stores/requests')).status, 200);
   assert.equal((await staff.get('/admin/stores/sections')).status, 200);
   assert.equal((await staff.get('/admin/stores')).status, 200);
-  assert.deepEqual((await staff.get('/admin/stores/feature')).body, { enabled: true, visibleSections: 1 });
 
   const [pending] = (await staff.get('/admin/stores/requests')).body;
   assert.equal((await staff.post(`/admin/stores/requests/${pending.id}/approve`)).status, 403);
   assert.equal((await staff.del(`/admin/stores/requests/${pending.id}/reject`)).status, 403);
   assert.equal((await staff.section('post', '/admin/stores/sections', { name: 'مخابز' })).status, 403);
   assert.equal((await staff.del(`/admin/stores/sections/${sectionId}`)).status, 403);
-  assert.equal((await staff.put('/admin/stores/feature', { enabled: false })).status, 403);
   assert.equal(await PendingStore.countDocuments(), 1);
   assert.equal(await StoreSection.countDocuments(), 1);
   assert.equal((await request(app).get('/api/stores/status')).body.enabled, true);
@@ -513,29 +509,6 @@ async function createStaffWithApproval(owner) {
   assert.equal(changed.body.success, true, changed.text);
   return browser(email, STAFF_PASSWORD);
 }
-
-test('the switch tells the dashboard how many sections the app can show', async () => {
-  const owner = await ownerBrowser();
-  assert.deepEqual((await owner.get('/admin/stores/feature')).body, { enabled: false, visibleSections: 0 });
-  assert.equal((await owner.put('/admin/stores/feature', { enabled: true })).body.success, true);
-  // On, but the sign-up in the app would have nothing to choose from.
-  assert.deepEqual((await owner.get('/admin/stores/feature')).body, { enabled: true, visibleSections: 0 });
-  await StoreSection.create({ name: 'مخفي', active: false });
-  assert.equal((await owner.get('/admin/stores/feature')).body.visibleSections, 0);
-  await StoreSection.create({ name: 'مطاعم' });
-  assert.equal((await owner.get('/admin/stores/feature')).body.visibleSections, 1);
-});
-
-test('switching off hides the stores from the app again; the switch needs a true or false', async () => {
-  const owner = await ownerBrowser();
-  await openWithSection(owner);
-  assert.equal((await owner.put('/admin/stores/feature', { enabled: 'yes' })).status, 400);
-  const off = await owner.put('/admin/stores/feature', { enabled: false });
-  assert.equal(off.body.success, true, off.text);
-  assert.equal(off.body.enabled, false);
-  assert.deepEqual((await request(app).get('/api/stores/sections').expect(200)).body, { enabled: false, sections: [] });
-  assert.equal((await owner.get('/admin/stores/feature')).body.enabled, false);
-});
 
 test('an approval whose email was taken meanwhile is refused and the request kept', async () => {
   const owner = await ownerBrowser();
@@ -563,7 +536,6 @@ test('an approval whose email was taken meanwhile is refused and the request kep
 // ------------------------------------------------------------------
 // Stage 2: the customer's تسوّق and the store's open/closed switch
 // ------------------------------------------------------------------
-const { setStoresEnabled } = require('../src/services/storeFeature');
 const CUSTOMER_PASSWORD = 'Fig!Garden2026#Customer';
 const RAMALLAH = 'رام الله والبيرة';
 
@@ -608,7 +580,6 @@ async function signIn(user, role, password) {
 const browse = (token, query) => request(app).get('/api/stores/list').query(query).set('Authorization', `Bearer ${token}`);
 
 test('a customer browses a section: their governorate first, a search looks everywhere, open stores first', async () => {
-  await setStoresEnabled(true);
   const food = await StoreSection.create({ name: 'مطاعم' });
   const bakeries = await StoreSection.create({ name: 'مخابز' });
   const zaytoon = await shop(food, 'مطعم الزيتون', { open: true });
@@ -678,15 +649,9 @@ test('a customer browses a section: their governorate first, a search looks ever
   await request(app).get(`/api/stores/${zaytoon._id}`).set('Authorization', `Bearer ${token}`).expect(404);
   assert.equal((await browse(token, {})).status, 400);
 
-  // Switched off, nothing is shown.
-  await setStoresEnabled(false);
-  const off = await browse(token, { sectionId: String(bakeries._id) }).expect(200);
-  assert.deepEqual([off.body.enabled, off.body.stores], [false, []]);
-  await request(app).get(`/api/stores/${sea._id}`).set('Authorization', `Bearer ${token}`).expect(403);
 });
 
 test('the list comes in pages of 20', async () => {
-  await setStoresEnabled(true);
   const food = await StoreSection.create({ name: 'مطاعم' });
   for (let n = 0; n < 21; n += 1) await shop(food, `مطعم ${String(n).padStart(2, '0')}`);
   const customer = await account('customer', { password: CUSTOMER_PASSWORD });
@@ -699,7 +664,6 @@ test('the list comes in pages of 20', async () => {
 
 test('a store opens and closes itself, starts closed, and customers see it', async () => {
   const owner = await ownerBrowser();
-  await setStoresEnabled(true);
   const food = await StoreSection.create({ name: 'مطاعم' });
   const store = await shop(food, 'مطعم الزيتون');
   assert.equal((await Store.findById(store._id).lean()).open, false);

@@ -33,7 +33,6 @@ const requireAdminPermission = require('../src/middleware/requireAdminPermission
 const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
 const { ensureAdminOwner } = require('../src/services/adminOwner');
-const { setStoresEnabled } = require('../src/services/storeFeature');
 const { nextOpening } = require('../src/services/storeHours');
 
 const OWNER_EMAIL = 'owner@example.test';
@@ -95,7 +94,6 @@ after(async () => {
 beforeEach(async () => {
   await Promise.all([Admin, User, Store, StoreSection, AppFeature]
     .map((model) => model.collection.deleteMany({})));
-  await setStoresEnabled(true);
 });
 
 // ------------------------------------------------------------------

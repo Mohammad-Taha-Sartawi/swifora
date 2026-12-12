@@ -48,7 +48,7 @@
       { name: 'كل الحسابات', kinds: [
         { page: 'drivers', name: 'السائقون', about: 'ابحث عن سائق بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، ووثائقه، وعمولته، وإيقاف أو حذف حسابه.' },
         { page: 'users', name: 'الزبائن', about: 'ابحث عن زبون بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، وطلباته، وإيقاف أو حذف حسابه.' },
-        { page: 'stores', name: 'المتاجر', about: 'المتاجر المسجّلة: مفتوحة أو مغلقة، وتقييمها، وبياناتها. ومن هون بتشغّل أو بتوقف المتاجر في التطبيق كلها.' },
+        { page: 'stores', name: 'المتاجر', about: 'المتاجر المسجّلة: مفتوحة أو مغلقة، وتقييمها، وبياناتها.' },
       ] },
       { name: 'طلبات الانضمام', kinds: [
         { page: 'pending-providers', name: 'سائقون', badge: 'pendingBadge', about: 'سائقون سجّلوا من التطبيق وينتظرون مراجعتك: شوف وثائقهم، ثم اقبل أو ارفض.' },
@@ -650,19 +650,7 @@
 
     <!-- المتاجر -->
     <div id="page-stores" class="page-section">
-      <div class="top-header"><h1>المتاجر <small>المتاجر المقبولة، وتشغيل المتاجر أو إيقافها في التطبيق</small></h1></div>
-      <!-- One slim bar: is the stores part of the app on or off. -->
-      <div id="storeFeatureBar" class="feature-bar" data-state="loading">
-        <span class="feature-bar-icon" aria-hidden="true"><i class="fas fa-store"></i></span>
-        <div class="feature-bar-text">
-          <strong id="storeFeatureTitle">المتاجر في التطبيق</strong>
-          <p id="storeFeatureMessage" class="feature-bar-message" role="status">جاري التحميل...</p>
-        </div>
-        <button type="button" id="storeFeatureEnabled" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="storeFeatureTitle storeFeatureState" data-perm-disable="stores.toggle" disabled>
-          <span class="feature-switch-track" aria-hidden="true"><span class="feature-switch-thumb"></span></span>
-          <span id="storeFeatureState" class="feature-switch-label">...</span>
-        </button>
-      </div>
+      <div class="top-header"><h1>المتاجر <small>المتاجر المقبولة</small></h1></div>
       <div id="storeResult" class="result-card"></div>
       <div id="storesList" class="commissions-table-container"><p>جاري تحميل المتاجر...</p></div>
     </div>

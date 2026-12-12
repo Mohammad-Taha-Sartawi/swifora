@@ -1,4 +1,4 @@
-// The stores in the dashboard: the on/off switch, the sections of the
+// The stores in the dashboard (always on in the app, owner 2026-12-12): the sections of the
 // تسوّق page, new store sign-ups (approve or refuse, as for drivers) and
 // the approved stores. Mounted at /admin/stores behind the admin session,
 // CSRF and permission checks (services/adminPermissions.js, group
@@ -12,7 +12,6 @@ const StoreSection = require('../models/StoreSection');
 const StoreOrder = require('../models/StoreOrder');
 const Order = require('../models/Order');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
-const { storesEnabled, setStoresEnabled } = require('../services/storeFeature');
 const { storeImageUpload, saveStoreImage, deleteStoreImage, STORE_IMAGE_MESSAGE } = require('../services/storeImages');
 const { storeText, SECTION_NAME_MAX, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
 const { findActiveAccountByEmail } = require('../services/accountRelease');
@@ -66,37 +65,6 @@ router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('store
 rejectInvalidObjectIdParams(router, ['id']);
 
 const fail = (res, status, message) => res.status(status).json({ success: false, message });
-
-// ---- The on/off switch -------------------------------------------------
-
-// With the stores on but no visible section the app's store sign-up has
-// nothing to choose from: the dashboard warns about it.
-router.get('/feature', async (req, res) => {
-  try {
-    const [enabled, visibleSections] = await Promise.all([
-      storesEnabled(),
-      StoreSection.countDocuments({ active: true }),
-    ]);
-    return res.json({ enabled, visibleSections });
-  } catch (err) {
-    return sendInternalServerFailure(res, err);
-  }
-});
-
-router.put('/feature', async (req, res) => {
-  try {
-    if (typeof req.body?.enabled !== 'boolean') return fail(res, 400, 'قيمة غير صحيحة');
-    const enabled = await setStoresEnabled(req.body.enabled);
-    // The subscription's months go on whether the stores are on or off.
-    return res.json({
-      success: true,
-      enabled,
-      message: enabled ? 'تم تشغيل المتاجر في التطبيق' : 'تم إيقاف المتاجر في التطبيق',
-    });
-  } catch (err) {
-    return sendInternalServerFailure(res, err);
-  }
-});
 
 // ---- Sections ------------------------------------------------------------
 

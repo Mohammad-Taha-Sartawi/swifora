@@ -12,7 +12,6 @@ const PendingProvider = require('../models/PendingProvider');
 const PendingStore = require('../models/PendingStore');
 const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
-const { storesEnabled } = require('../services/storeFeature');
 const { ratingSummary, storeRatings } = require('../services/storeRatings');
 const { storeImageUpload } = require('../services/storeImages');
 const { storeText, storeLocation, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
@@ -53,7 +52,6 @@ const storeRegistrationLimiter = createMobileRegistrationLimiter();
 const STORE_PAGE_SIZE = 20;
 const SEARCH_MAX = 60;
 
-const DISABLED = { error: 'خدمة المتاجر غير متاحة حالياً.', code: 'STORES_DISABLED' };
 
 function publicSection(section, storesCount = 0) {
   return {
@@ -66,7 +64,8 @@ function publicSection(section, storesCount = 0) {
 
 router.get('/status', async (req, res) => {
   try {
-    return res.json({ enabled: await storesEnabled() });
+    // Always on (owner, 2026-12-12): the app still asks.
+    return res.json({ enabled: true });
   } catch (err) {
     return sendInternalServerError(res, err);
   }
@@ -77,7 +76,6 @@ router.get('/status', async (req, res) => {
 // it, in every governorate (the app shows "أكثر من 80 متجراً").
 router.get('/sections', async (req, res) => {
   try {
-    if (!await storesEnabled()) return res.json({ enabled: false, sections: [] });
     const sections = await StoreSection.find({ active: true }).sort({ sortOrder: 1, createdAt: 1 }).lean();
     const counts = await storeCountsBySection(sections.map((section) => section._id));
     return res.json({
@@ -98,7 +96,6 @@ router.get('/sections', async (req, res) => {
 router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), async (req, res) => {
   const refuse = (error, code) => res.status(400).json({ error, code });
   try {
-    if (!await storesEnabled()) return res.status(403).json(DISABLED);
     const body = req.body || {};
 
     const ownerName = personName(body.ownerName);
@@ -260,7 +257,6 @@ async function storeCountsBySection(sectionIds) {
 router.get('/list', auth, requireRole('customer'), async (req, res) => {
   try {
     const paging = pageRequest({ page: req.query.page }, { defaultSize: STORE_PAGE_SIZE });
-    if (!await storesEnabled()) return res.json({ enabled: false, stores: [], ...pageInfo(0, paging) });
 
     const sectionId = typeof req.query.sectionId === 'string' ? req.query.sectionId : '';
     const section = mongoose.isValidObjectId(sectionId)
@@ -301,7 +297,6 @@ router.get('/list', auth, requireRole('customer'), async (req, res) => {
 router.get('/search', auth, requireRole('customer'), async (req, res) => {
   try {
     const paging = pageRequest({ page: req.query.page }, { defaultSize: STORE_PAGE_SIZE });
-    if (!await storesEnabled()) return res.json({ enabled: false, stores: [], ...pageInfo(0, paging) });
 
     const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, SEARCH_MAX) : '';
     if (!isSearchLongEnough(search)) {
@@ -340,13 +335,6 @@ router.get('/search', auth, requireRole('customer'), async (req, res) => {
 router.put('/me/open', auth, requireRole('store'), async (req, res) => {
   try {
     if (typeof req.body?.open !== 'boolean') return res.status(400).json({ error: 'قيمة غير صحيحة', code: 'INVALID_VALUE' });
-    // Stores switched off in the dashboard: a store may close, not open.
-    if (req.body.open === true && !await storesEnabled()) {
-      return res.status(403).json({
-        error: 'المتاجر متوقفة مؤقتاً في التطبيق، فلا يمكن فتح المتجر الآن.',
-        code: 'STORES_DISABLED',
-      });
-    }
     if (req.body.open === true && await Store.exists({ userId: req.userId, 'billing.frozenAt': { $ne: null } })) {
       return res.status(403).json({
         error: 'متجرك مغلق مؤقتاً لعدم دفع مستحقات المنصة. ادفعها وأدخل رمز تأكيد الدفع، فيُفتح من جديد.',
@@ -519,7 +507,6 @@ router.get('/me/ratings', auth, requireRole('store'), async (req, res) => {
 // One store, as a customer sees it.
 router.get('/:id', auth, requireRole('customer'), async (req, res) => {
   try {
-    if (!await storesEnabled()) return res.status(403).json(DISABLED);
     const [store] = await Store.aggregate([
       { $match: { _id: new mongoose.Types.ObjectId(req.params.id) } },
       ...ACTIVE_OWNER,
