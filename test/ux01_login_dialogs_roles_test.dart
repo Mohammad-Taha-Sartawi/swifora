@@ -253,7 +253,7 @@ void main() {
         // Dialog title is localized; body stays Arabic-only, explicitly RTL.
         expect(find.text('Terms of Service'), findsOneWidget);
         final legalBody = tester.widget<Text>(
-          find.textContaining('الباب الأول').first,
+          find.textContaining('المادة 1: المقدمة والموافقة').first,
         );
         expect(legalBody.textDirection, TextDirection.rtl);
 
@@ -285,7 +285,7 @@ void main() {
 
       expect(find.text('شروط الخدمة'), findsOneWidget);
       final legalBody = tester.widget<Text>(
-        find.textContaining('الباب الأول').first,
+        find.textContaining('المادة 1: المقدمة والموافقة').first,
       );
       expect(legalBody.textDirection, TextDirection.rtl);
 
