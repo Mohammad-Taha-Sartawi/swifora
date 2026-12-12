@@ -592,19 +592,32 @@ function staffActivityKeepSeconds() {
 /**
  * Gives the log's existing TTL index the model's time (a database made when
  * lines were kept two years). Without this, createIndexes would refuse the
- * changed index. False when there is no log yet: createIndexes makes it.
+ * changed index. False when there is nothing to change (no log yet, or the
+ * time is already right). The app's database account may not run collMod
+ * (live, 2026-12-12): the old index is then dropped, and createIndexes makes
+ * it again with the new time.
  */
 async function applyStaffActivityRetention() {
+  const seconds = staffActivityKeepSeconds();
+  let indexes;
+  try {
+    indexes = await StaffActivity.collection.indexes();
+  } catch (error) {
+    if (error?.codeName === 'NamespaceNotFound' || error?.code === 26) return false;
+    throw error;
+  }
+  const ttl = indexes.find((index) => index.key?.at === -1 && Object.keys(index.key).length === 1);
+  if (!ttl || ttl.expireAfterSeconds === seconds) return false;
   try {
     await StaffActivity.db.db.command({
       collMod: StaffActivity.collection.collectionName,
-      index: { keyPattern: { at: -1 }, expireAfterSeconds: staffActivityKeepSeconds() },
+      index: { keyPattern: { at: -1 }, expireAfterSeconds: seconds },
     });
-    return true;
   } catch (error) {
-    if (['NamespaceNotFound', 'IndexNotFound'].includes(error?.codeName) || error?.code === 26 || error?.code === 27) return false;
-    throw error;
+    if (error?.codeName !== 'Unauthorized' && error?.code !== 13) throw error;
+    await StaffActivity.collection.dropIndex(ttl.name);
   }
+  return true;
 }
 
 module.exports = {
