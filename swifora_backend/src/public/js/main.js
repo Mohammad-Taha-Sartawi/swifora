@@ -2409,6 +2409,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
           <div class="form-group"><label>الاسم الكامل</label><input id="inlineDriverName" type="text" maxlength="120" value="${escapeHtml(driver.name || '')}" required></div>
           <div class="form-group"><label>البريد الإلكتروني</label><input id="inlineDriverEmail" type="email" maxlength="160" value="${escapeHtml(driver.email || '')}" required></div>
           <div class="form-group"><label>رقم الجوال</label><input id="inlineDriverPhone" type="text" maxlength="30" value="${escapeHtml(driver.phone || '')}" required></div>
+          <div class="form-group"><label>رقم المركبة</label><input id="inlineDriverVehiclePlate" type="text" maxlength="20" dir="auto" value="${escapeHtml(driver.vehiclePlate || '')}"><small>يظهر للزبون مع صورة السائق بعد قبول عرضه.</small></div>
           <div class="form-group"><label>المحافظة</label><select id="inlineDriverGovernorate" required>${inlineGovernorateOptions(driver.governorate || '')}</select></div>
           <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(driver.governorate || '', driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
           <div class="form-group"><label>حالة الحساب</label><select id="inlineDriverStatus">${inlineOption('active', 'نشط', status)}${inlineOption('blocked', 'مجمّد', status)}</select></div>
@@ -2458,6 +2459,7 @@ async function saveInlineDriverEdits(event) {
     fullName: document.getElementById('inlineDriverName').value.trim(),
     email: document.getElementById('inlineDriverEmail').value.trim(),
     phone: document.getElementById('inlineDriverPhone').value.trim(),
+    vehiclePlate: document.getElementById('inlineDriverVehiclePlate').value.trim(),
     governorate: document.getElementById('inlineDriverGovernorate').value,
     area: document.getElementById('inlineDriverArea').value,
     status: document.getElementById('inlineDriverStatus').value,
@@ -3109,6 +3111,7 @@ function renderDriverResultFromDB(data) {
             ['المدينة / القرية', escapeHtml(driver.city || driver.area || 'غير محدد')],
             ['نطاق الطلبات', driver.governorateLevel ? 'كل المحافظة' : 'منطقته فقط'],
             ['رخصة القيادة', driver.licenseNotAvailable ? '<span class="unpaid-badge">غير متوفرة — سُجّل بدون رخصة</span>' : 'متوفرة'],
+            ['رقم المركبة', driver.vehiclePlate ? `<bdi>${escapeHtml(driver.vehiclePlate)}</bdi>` : 'غير مُدخل'],
           ]),
         })}
         ${moneySection}
@@ -8681,6 +8684,13 @@ function renderStoreFile(store) {
           ]),
         })}
         ${accountSection({
+          key: 'hours',
+          icon: 'clock',
+          title: 'ساعات الدوام',
+          note: 'يحددها المتجر من التطبيق، للعرض فقط',
+          fields: storeHoursFields(store.hours),
+        })}
+        ${accountSection({
           key: 'ratings',
           icon: 'star',
           title: 'تقييمات الزبائن',
@@ -8721,6 +8731,31 @@ function renderStoreFile(store) {
   container.classList.add('show');
   loadAccountDevices(container);
   loadAccountNotes(container);
+}
+
+// A store's working hours (services/storeHours.js): 7 days, Saturday
+// first, each [] (closed) or one or two { from, to } 'HH:MM' ranges; a
+// `to` before its `from` ends after midnight.
+const STORE_WEEKDAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+
+/** A store's 'HH:MM' as this admin reads times: "9:00 AM" or "09:00". */
+function storeHourText(time) {
+  const [hour, minute] = String(time).split(':').map(Number);
+  const minutes = String(minute).padStart(2, '0');
+  if (adminTimeFormat === '24h') return `${String(hour).padStart(2, '0')}:${minutes}`;
+  return `‎${hour % 12 || 12}:${minutes} ${hour < 12 ? 'AM' : 'PM'}`;
+}
+
+/** The store's file: its hours day by day, or that it set none. */
+function storeHoursFields(hours) {
+  if (!Array.isArray(hours) || hours.length !== 7) return '<p class="muted">لم يحدد المتجر ساعات دوامه بعد.</p>';
+  return accountFields(STORE_WEEKDAYS.map((day, index) => {
+    const ranges = Array.isArray(hours[index]) ? hours[index] : [];
+    const text = ranges.length
+      ? ranges.map((range) => `${storeHourText(range.from)} – ${storeHourText(range.to)}`).join('، ')
+      : 'مغلق';
+    return [day, escapeHtml(text)];
+  }));
 }
 
 /** "4.5 ★ (12 تقييم)", or that nobody rated it yet. */

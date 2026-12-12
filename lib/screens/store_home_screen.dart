@@ -392,8 +392,8 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
   /// account (details, password), suggestions, settings (language,
   /// appearance), the policies and signing out.
   /// The store's details as the team approved them, and the password.
-  void _openProfile() {
-    Navigator.push(
+  Future<void> _openProfile() async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => StoreAccountScreen(
@@ -403,6 +403,8 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
         ),
       ),
     );
+    // Its working hours may have changed there.
+    if (mounted) await _load();
   }
 
   void _openAccountMenu() {

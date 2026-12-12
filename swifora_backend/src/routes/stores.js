@@ -37,12 +37,14 @@ const {
 const { createMobileRegistrationLimiter } = require('../security/mobileAuthRateLimit');
 const { sendInternalServerError } = require('../security/errorResponse');
 const { escapeRegex } = require('../services/accountSearch');
+const { storeNamePattern, isSearchLongEnough } = require('../services/storeNameSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const storeBilling = require('../services/storeBilling');
 const { DEFAULT_PLAN, normalizePlan } = require('../services/commissionSettings');
 const { openStoreOrderOf } = require('../services/storeOrders');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
+const { normalizeHours, publicHours, nextOpening } = require('../services/storeHours');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -209,6 +211,9 @@ function customerStore(store, sectionName = '') {
     area: store.area,
     location: { lat: store.location.lat, lng: store.location.lng },
     open: store.open === true,
+    // While it is closed, when its hours say it opens next («يفتح غداً
+    // 9:00 ص»); null without hours. Display only (services/storeHours.js).
+    nextOpening: store.open === true || store.billing?.frozenAt ? null : nextOpening(store.hours),
     // Shown under its name: stars and how many rated.
     rating: ratingSummary(store),
     // Its ID and the blue badge, as customers and drivers have them.
@@ -289,6 +294,47 @@ router.get('/list', auth, requireRole('customer'), async (req, res) => {
   }
 });
 
+// The search at the top of تسوّق: stores by name in every shown section
+// and every governorate (two letters at least; أ/إ/آ/ا, ة/ه and ى/ي match
+// each other). Open stores first; each says its section.
+router.get('/search', auth, requireRole('customer'), async (req, res) => {
+  try {
+    const paging = pageRequest({ page: req.query.page }, { defaultSize: STORE_PAGE_SIZE });
+    if (!await storesEnabled()) return res.json({ enabled: false, stores: [], ...pageInfo(0, paging) });
+
+    const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, SEARCH_MAX) : '';
+    if (!isSearchLongEnough(search)) {
+      return res.status(400).json({ error: 'اكتب حرفين على الأقل للبحث.', code: 'SEARCH_TOO_SHORT' });
+    }
+
+    const sections = await StoreSection.find({ active: true }).select('name').lean();
+    const sectionNames = new Map(sections.map((section) => [String(section._id), section.name]));
+    const [result] = await Store.aggregate([
+      {
+        $match: {
+          sectionId: { $in: sections.map((section) => section._id) },
+          name: { $regex: storeNamePattern(search), $options: 'i' },
+        },
+      },
+      ...ACTIVE_OWNER,
+      { $sort: { open: -1, name: 1, _id: 1 } },
+      {
+        $facet: {
+          rows: [{ $skip: paging.skip }, { $limit: paging.pageSize }],
+          count: [{ $count: 'total' }],
+        },
+      },
+    ]);
+    return res.json({
+      enabled: true,
+      stores: result.rows.map((store) => customerStore(store, sectionNames.get(String(store.sectionId)) || '')),
+      ...pageInfo(result.count[0]?.total || 0, paging),
+    });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
 // The signed-in store opens or closes itself.
 router.put('/me/open', auth, requireRole('store'), async (req, res) => {
   try {
@@ -318,6 +364,25 @@ router.put('/me/open', auth, requireRole('store'), async (req, res) => {
   }
 });
 
+// The signed-in store sets its working hours (or clears them with null):
+// shown to customers only, its open switch stays its own
+// (services/storeHours.js has the shape: 7 days, Saturday first).
+router.put('/me/hours', auth, requireRole('store'), async (req, res) => {
+  try {
+    const checked = normalizeHours(req.body?.hours);
+    if (checked.error) return res.status(400).json({ error: checked.error, code: checked.code });
+    const store = await Store.findOneAndUpdate(
+      { userId: req.userId },
+      { $set: { hours: checked.hours } },
+      { returnDocument: 'after' },
+    ).select('hours').lean();
+    if (!store) return res.status(404).json({ error: 'Store not found', code: 'STORE_NOT_FOUND' });
+    return res.json({ hours: publicHours(store.hours) });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
 // The signed-in store's own details.
 router.get('/me', auth, requireRole('store'), async (req, res) => {
   try {
@@ -339,6 +404,8 @@ router.get('/me', auth, requireRole('store'), async (req, res) => {
         publicId: owner?.publicId || '',
         verified: owner?.accountVerified === true,
         open: store.open === true,
+        // Its working hours (null until set), for its editor in «حسابي».
+        hours: publicHours(store.hours),
         rating: ratingSummary(store),
         // What it owes the platform (the home's row; the details are in
         // /me/billing).
@@ -462,7 +529,14 @@ router.get('/:id', auth, requireRole('customer'), async (req, res) => {
     // The customer's open order there: one at a time per store, so the app
     // shows it instead of a new order form.
     const open = await openStoreOrderOf(req.userId, store._id, { io: req.app.get('io') });
-    return res.json({ store: { ...customerStore(store, section.name), openOrderId: open ? String(open._id) : null } });
+    return res.json({
+      store: {
+        ...customerStore(store, section.name),
+        // Its working hours, on its page (the lists carry nextOpening only).
+        hours: publicHours(store.hours),
+        openOrderId: open ? String(open._id) : null,
+      },
+    });
   } catch (err) {
     return sendInternalServerError(res, err);
   }

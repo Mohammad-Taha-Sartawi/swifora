@@ -7,6 +7,7 @@ import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/store_hours_view.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../widgets/ui/app_state_views.dart';
@@ -352,6 +353,14 @@ class _ShopStoreTile extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 StoreRatingLine(rating: store.rating),
+                // Closed: when its hours say it opens next.
+                if (!store.open && store.nextOpening != null) ...[
+                  const SizedBox(height: AppSpacing.xxs),
+                  StoreNextOpeningLine(
+                    key: Key('shopStoreNextOpening:${store.id}'),
+                    next: store.nextOpening,
+                  ),
+                ],
                 if (place.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.xxs),
                   Row(

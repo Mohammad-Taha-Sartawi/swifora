@@ -51,6 +51,7 @@ const { CUSTOMER_CANCEL_REASONS } = require('../services/orderLifecycle');
 const { adminCancelStoreOrder } = require('../services/storeOrders');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
 const { storeRatings } = require('../services/storeRatings');
+const { publicHours } = require('../services/storeHours');
 const storeOrderChat = require('../services/storeOrderChat');
 const { sendImage } = require('../services/orderChat');
 
@@ -723,6 +724,9 @@ router.get('/:id', async (req, res) => {
         area: store.area,
         location: store.location,
         open: store.open === true,
+        // The working hours the store set in its app (null until then):
+        // shown read-only in its file.
+        hours: publicHours(store.hours),
         approvedAt: store.approvedAt,
         ownerName: owner.fullName || '',
         email: owner.email || '',

@@ -6,6 +6,7 @@ import '../services/location_catalog.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/store_hours_view.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/store_section_visual.dart';
 import '../widgets/ui/app_state_views.dart';
@@ -365,6 +366,16 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
         Center(child: StoreRatingLine(rating: store.rating)),
         const SizedBox(height: AppSpacing.sm),
         Center(child: ShopOpenBadge(open: store.open)),
+        // Closed: when its hours say it opens next (display only).
+        if (!store.open && store.nextOpening != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Center(
+            child: StoreNextOpeningLine(
+              key: const Key('shopStoreNextOpening'),
+              next: store.nextOpening,
+            ),
+          ),
+        ],
         if (store.sectionName.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
           Center(
@@ -416,6 +427,10 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
             ],
           ),
         ),
+        if (store.hours != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          StoreHoursCard(key: const Key('shopStoreHours'), hours: store.hours!),
+        ],
         const SizedBox(height: AppSpacing.md),
         if (store.openOrderId != null)
           _openOrderNotice(context, store.openOrderId!)

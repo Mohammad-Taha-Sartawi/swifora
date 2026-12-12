@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../services/list_screen_navigation.dart';
@@ -7,13 +9,20 @@ import '../services/location_catalog.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
+import '../widgets/store_identity.dart';
 import '../widgets/store_section_visual.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import 'shop_store_screen.dart';
 import 'shop_stores_screen.dart';
 
 /// The customer's تسوّق: the store sections set in the dashboard
 /// (restaurants, supermarkets...). A section opens its stores.
+///
+/// The search box finds the sections that fit what is typed and, from two
+/// letters, the stores named like it in every section and governorate
+/// (the owner, 2026-12-12); a store found opens as from its section.
+/// Clearing the box shows the sections again.
 class ShopSectionsScreen extends StatefulWidget {
   final String token;
 
@@ -49,6 +58,20 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
   final _searchController = TextEditingController();
   String _search = '';
 
+  // The stores found by name (from two letters), a page at a time.
+  Timer? _debounce;
+  List<ShopStore> _found = const [];
+  bool _finding = false;
+  bool _findingMore = false;
+  String? _findError;
+  int _foundPage = 1;
+  bool _foundMore = false;
+
+  /// Only the latest search's answer is shown.
+  int _findRequest = 0;
+
+  static const _searchDelay = Duration(milliseconds: 350);
+
   @override
   void initState() {
     super.initState();
@@ -57,8 +80,119 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  String get _query => _search.trim();
+
+  bool get _searchingStores =>
+      _query.characters.length >= StoreService.minSearchLength;
+
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    setState(() {
+      _search = value;
+      if (_searchingStores) {
+        // Waiting for the customer to stop typing shows as loading.
+        _finding = true;
+        _findError = null;
+      }
+    });
+    if (_searchingStores) {
+      _debounce = Timer(_searchDelay, _findStores);
+    } else {
+      _forgetStores();
+    }
+  }
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _searchController.clear();
+    setState(() => _search = '');
+    _forgetStores();
+  }
+
+  void _forgetStores() {
+    _findRequest++;
+    setState(() {
+      _found = const [];
+      _finding = false;
+      _findingMore = false;
+      _findError = null;
+      _foundMore = false;
+    });
+  }
+
+  Future<void> _findStores() async {
+    _debounce?.cancel();
+    if (!_searchingStores) return;
+    final request = ++_findRequest;
+    setState(() {
+      _finding = true;
+      _findingMore = false;
+      _findError = null;
+    });
+    try {
+      final page = await _service.search(token: widget.token, search: _query);
+      if (!mounted || request != _findRequest) return;
+      setState(() {
+        _found = page.stores;
+        _foundPage = page.page;
+        _foundMore = page.hasMore;
+        _finding = false;
+      });
+    } on StoreRequestException catch (e) {
+      if (!mounted || request != _findRequest) return;
+      setState(() {
+        _findError = e.message;
+        _finding = false;
+      });
+    }
+  }
+
+  Future<void> _findMoreStores() async {
+    if (_findingMore) return;
+    final request = _findRequest;
+    setState(() => _findingMore = true);
+    try {
+      final page = await _service.search(
+        token: widget.token,
+        search: _query,
+        page: _foundPage + 1,
+      );
+      if (!mounted || request != _findRequest) return;
+      setState(() {
+        _found = [..._found, ...page.stores];
+        _foundPage = page.page;
+        _foundMore = page.hasMore;
+      });
+    } on StoreRequestException catch (_) {
+      // The button stays; another tap tries again.
+    } finally {
+      if (mounted && request == _findRequest) {
+        setState(() => _findingMore = false);
+      }
+    }
+  }
+
+  Future<void> _refresh() async {
+    await Future.wait([_load(), if (_searchingStores) _findStores()]);
+  }
+
+  void _openStore(ShopStore store) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ShopStoreScreen(
+          token: widget.token,
+          store: store,
+          service: _service,
+          customerPhone: widget.customerPhone,
+        ),
+      ),
+    );
   }
 
   Future<void> _load() async {
@@ -117,8 +251,10 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
         _searchBox(context),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: _load,
-            child: shown.isEmpty
+            onRefresh: _refresh,
+            child: _searchingStores
+                ? _searchResults(context, shown)
+                : shown.isEmpty
                 ? _noMatch(context)
                 : GridView.builder(
                     physics: const AlwaysScrollableScrollPhysics(),
@@ -128,13 +264,7 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
                       AppSpacing.lg,
                       AppSpacing.lg,
                     ),
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 220,
-                          mainAxisSpacing: AppSpacing.md,
-                          crossAxisSpacing: AppSpacing.md,
-                          childAspectRatio: 0.9,
-                        ),
+                    gridDelegate: _sectionGrid,
                     itemCount: shown.length,
                     itemBuilder: (context, index) => _SectionTile(
                       section: shown[index],
@@ -144,6 +274,127 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
           ),
         ),
       ],
+    );
+  }
+
+  static const _sectionGrid = SliverGridDelegateWithMaxCrossAxisExtent(
+    maxCrossAxisExtent: 220,
+    mainAxisSpacing: AppSpacing.md,
+    crossAxisSpacing: AppSpacing.md,
+    childAspectRatio: 0.9,
+  );
+
+  /// From two letters: the sections that fit (if any), then the stores
+  /// named like it in every section, with their loading, empty and error
+  /// states.
+  Widget _searchResults(BuildContext context, List<StoreSection> sections) {
+    const sidePadding = EdgeInsetsDirectional.symmetric(
+      horizontal: AppSpacing.lg,
+    );
+    final storesFound = !_finding && _findError == null && _found.isNotEmpty;
+    return CustomScrollView(
+      key: const Key('shopSearchResults'),
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        if (sections.isNotEmpty) ...[
+          _heading(context, 'shop_search_sections', 'shopSearchSectionsTitle'),
+          SliverPadding(
+            padding: sidePadding,
+            sliver: SliverGrid.builder(
+              gridDelegate: _sectionGrid,
+              itemCount: sections.length,
+              itemBuilder: (context, index) => _SectionTile(
+                section: sections[index],
+                onTap: () => _open(sections[index]),
+              ),
+            ),
+          ),
+        ] else if (!storesFound)
+          SliverToBoxAdapter(child: _noMatchLine(context)),
+        _heading(context, 'shop_search_stores', 'shopSearchStoresTitle'),
+        if (_finding)
+          const SliverToBoxAdapter(
+            child: AppLoadingState(key: Key('shopSearchLoading')),
+          )
+        else if (_findError != null)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: AppErrorState(
+              key: const Key('shopSearchError'),
+              message: _findError!,
+              onRetry: _findStores,
+            ),
+          )
+        else if (_found.isEmpty)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: AppEmptyState(
+              key: const Key('shopSearchEmpty'),
+              icon: Icons.storefront_outlined,
+              title: AppLocalization.get(context, 'shop_search_no_stores'),
+            ),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.xl,
+            ),
+            sliver: SliverList.separated(
+              itemCount: _found.length + (_foundMore ? 1 : 0),
+              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+              itemBuilder: (context, index) {
+                if (index == _found.length) {
+                  return Center(
+                    child: _findingMore
+                        ? const Padding(
+                            padding: EdgeInsets.all(AppSpacing.md),
+                            child: CircularProgressIndicator(),
+                          )
+                        : OutlinedButton(
+                            key: const Key('shopSearchMore'),
+                            onPressed: _findMoreStores,
+                            child: Text(
+                              AppLocalization.get(context, 'shop_more'),
+                            ),
+                          ),
+                  );
+                }
+                final store = _found[index];
+                return _FoundStoreTile(
+                  store: store,
+                  onTap: () => _openStore(store),
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _heading(BuildContext context, String textKey, String key) {
+    final theme = Theme.of(context);
+    return SliverPadding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        AppSpacing.sm,
+      ),
+      sliver: SliverToBoxAdapter(
+        child: Semantics(
+          header: true,
+          child: Text(
+            AppLocalization.get(context, textKey),
+            key: Key(key),
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -173,7 +424,10 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
             key: const Key('shopSectionSearch'),
             controller: _searchController,
             textInputAction: TextInputAction.search,
-            onChanged: (value) => setState(() => _search = value),
+            onChanged: _onSearchChanged,
+            onSubmitted: (_) {
+              if (_searchingStores) _findStores();
+            },
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search),
               hintText: AppLocalization.get(
@@ -189,10 +443,7 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
                         'shop_clear_search',
                       ),
                       icon: const Icon(Icons.close),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() => _search = '');
-                      },
+                      onPressed: _clearSearch,
                     ),
             ),
           ),
@@ -212,17 +463,112 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
         color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
       const SizedBox(height: AppSpacing.md),
-      Text(
-        AppLocalization.get(
-          context,
-          'shop_sections_no_match',
-        ).replaceAll('{q}', _search.trim()),
-        key: const Key('shopSectionNoMatch'),
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodyLarge,
-      ),
+      _noMatchText(context),
     ],
   );
+
+  /// Above the stores found: no section fits (a line, not a page).
+  Widget _noMatchLine(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(
+      AppSpacing.lg,
+      AppSpacing.md,
+      AppSpacing.lg,
+      0,
+    ),
+    child: _noMatchText(context),
+  );
+
+  Widget _noMatchText(BuildContext context) => Text(
+    AppLocalization.get(
+      context,
+      'shop_sections_no_match',
+    ).replaceAll('{q}', _search.trim()),
+    key: const Key('shopSectionNoMatch'),
+    textAlign: TextAlign.center,
+    style: Theme.of(context).textTheme.bodyLarge,
+  );
+}
+
+/// A store found by the search: as in its section's list, with the
+/// section's name, since the results come from every section.
+class _FoundStoreTile extends StatelessWidget {
+  final ShopStore store;
+  final VoidCallback onTap;
+
+  const _FoundStoreTile({required this.store, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final place = shopStorePlace(context, store);
+    final where = [
+      store.sectionName,
+      place,
+    ].where((part) => part.trim().isNotEmpty).join(' · ');
+    return SwiforaCard(
+      key: Key('shopSearchStore:${store.id}'),
+      onTap: onTap,
+      padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+      child: Row(
+        children: [
+          ShopStoreLogo(sectionName: store.sectionName),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: StoreNameWithBadge(
+                          name: store.name,
+                          verified: store.verified,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    ShopOpenBadge(open: store.open),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                StoreRatingLine(rating: store.rating),
+                if (where.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xxs),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.storefront_outlined,
+                        size: 14,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: AppSpacing.xxs),
+                      Expanded(
+                        child: Text(
+                          where,
+                          key: Key('shopSearchStoreWhere:${store.id}'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+        ],
+      ),
+    );
+  }
 }
 
 class _SectionTile extends StatelessWidget {

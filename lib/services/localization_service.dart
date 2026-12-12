@@ -941,6 +941,30 @@ class AppLocalization {
       'en':
           'This place is outside Palestine. Choose the delivery place on the map.',
     },
+    // The last delivery places, kept on the phone only, and the store
+    // search at the top of تسوّق (the owner, 2026-12-12).
+    'dropoff_saved_title': {'ar': 'أماكن سابقة', 'en': 'Earlier places'},
+    'dropoff_saved_on_map': {
+      'ar': 'مكان على الخريطة {date}',
+      'en': 'Place on the map {date}',
+    },
+    'dropoff_saved_choose': {
+      'ar': 'تحديد هذا المكان: {place}',
+      'en': 'Use this place: {place}',
+    },
+    'dropoff_saved_remove': {
+      'ar': 'إزالة من الأماكن السابقة',
+      'en': 'Remove from earlier places',
+    },
+    'shop_search_sections': {'ar': 'الأقسام', 'en': 'Sections'},
+    'shop_search_stores': {
+      'ar': 'المتاجر بهذا الاسم',
+      'en': 'Stores with this name',
+    },
+    'shop_search_no_stores': {
+      'ar': 'لا توجد متاجر بهذا الاسم',
+      'en': 'No stores with this name',
+    },
     'directions_to_customer': {
       'ar': 'الطريق للزبون',
       'en': 'Way to the customer',
@@ -2084,6 +2108,75 @@ class AppLocalization {
       'ar': 'المتجر مغلق الآن ولا يستقبل طلبات.',
       'en': 'The store is closed and isn\'t taking orders now.',
     },
+    // A store's working hours (ساعات الدوام, 2026-12-12): set by the store
+    // in «حسابي», shown to customers; display only.
+    'store_hours_title': {'ar': 'ساعات الدوام', 'en': 'Working hours'},
+    'store_hours_account_hint': {
+      'ar': 'حدّد أوقات عمل متجرك لكل يوم',
+      'en': 'Set your store\'s hours for each day',
+    },
+    'store_hours_not_set': {'ar': 'لم تُحدَّد بعد', 'en': 'Not set yet'},
+    'store_hours_note': {
+      'ar':
+          'تظهر هذه الأوقات للزبائن في صفحة متجرك للعرض فقط، ويبقى فتح المتجر وإغلاقه من مفتاح «المتجر مفتوح للطلبات».',
+      'en':
+          'Customers see these hours on your store page, for information only; you still open and close the store with the "Open for orders" switch.',
+    },
+    'store_hours_all_closed': {
+      'ar': 'كل الأيام مغلقة، فلن تظهر ساعات الدوام للزبائن.',
+      'en': 'Every day is closed, so customers won\'t see any hours.',
+    },
+    'store_hours_day_0': {'ar': 'السبت', 'en': 'Saturday'},
+    'store_hours_day_1': {'ar': 'الأحد', 'en': 'Sunday'},
+    'store_hours_day_2': {'ar': 'الاثنين', 'en': 'Monday'},
+    'store_hours_day_3': {'ar': 'الثلاثاء', 'en': 'Tuesday'},
+    'store_hours_day_4': {'ar': 'الأربعاء', 'en': 'Wednesday'},
+    'store_hours_day_5': {'ar': 'الخميس', 'en': 'Thursday'},
+    'store_hours_day_6': {'ar': 'الجمعة', 'en': 'Friday'},
+    'store_hours_open_day': {'ar': 'يعمل', 'en': 'Open'},
+    'store_hours_closed_day': {'ar': 'مغلق', 'en': 'Closed'},
+    'store_hours_from': {'ar': 'من', 'en': 'From'},
+    'store_hours_to': {'ar': 'إلى', 'en': 'To'},
+    'store_hours_next_day': {
+      'ar': 'ينتهي في اليوم التالي',
+      'en': 'Ends the next day',
+    },
+    'store_hours_add_period': {
+      'ar': 'إضافة فترة ثانية',
+      'en': 'Add a second period',
+    },
+    'store_hours_remove_period': {
+      'ar': 'حذف الفترة الثانية',
+      'en': 'Remove the second period',
+    },
+    'store_hours_copy_all': {'ar': 'نسخ لكل الأيام', 'en': 'Copy to all days'},
+    'store_hours_copied': {
+      'ar': 'نُسخت أوقات يوم {day} إلى كل الأيام.',
+      'en': '{day}\'s hours were copied to every day.',
+    },
+    'store_hours_save': {'ar': 'حفظ ساعات الدوام', 'en': 'Save hours'},
+    'store_hours_saved': {
+      'ar': 'تم حفظ ساعات الدوام.',
+      'en': 'Working hours saved.',
+    },
+    'store_hours_save_failed': {
+      'ar': 'تعذّر حفظ ساعات الدوام، حاول مرة أخرى.',
+      'en': 'Couldn\'t save the hours. Please try again.',
+    },
+    'store_hours_same_time': {
+      'ar': 'وقت البداية ووقت النهاية متساويان يوم {day}.',
+      'en': 'The start and end times are the same on {day}.',
+    },
+    'store_hours_overlap': {
+      'ar': 'فترتا الدوام متداخلتان يوم {day}.',
+      'en': 'The two periods overlap on {day}.',
+    },
+    'shop_opens_today': {'ar': 'يفتح اليوم {time}', 'en': 'Opens today {time}'},
+    'shop_opens_tomorrow': {
+      'ar': 'يفتح غداً {time}',
+      'en': 'Opens tomorrow {time}',
+    },
+    'shop_opens_on': {'ar': 'يفتح {day} {time}', 'en': 'Opens {day} {time}'},
     'store_open_switch': {
       'ar': 'المتجر مفتوح للطلبات',
       'en': 'Open for orders',
@@ -2904,6 +2997,9 @@ class AppLocalization {
     },
     'track_driver': {'ar': 'تتبع السائق', 'en': 'Track driver'},
     'driver_location': {'ar': 'موقع السائق', 'en': 'Driver location'},
+    // The accepted driver's photo and plate (widgets/ui/driver_photo_avatar.dart).
+    'driver_photo': {'ar': 'صورة السائق', 'en': "Driver's photo"},
+    'vehicle_plate': {'ar': 'رقم المركبة', 'en': 'Plate number'},
     'driver_location_unavailable': {
       'ar': 'لم يرسل السائق موقعه بعد',
       'en': "The driver hasn't shared a location yet",

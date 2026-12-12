@@ -13,6 +13,7 @@ import '../services/validators.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_password_toggle.dart';
 import 'commission_plan_screen.dart';
+import 'store_hours_screen.dart';
 
 /// The store's account (its "Profile" in the account menu, as customers and
 /// drivers have): the store's details as the team approved them, and the
@@ -27,12 +28,17 @@ class StoreAccountScreen extends StatefulWidget {
   /// their own.
   final Future<void> Function(Map<String, String> body)? changePassword;
 
+  /// Sends the working hours from their editor; the default calls the
+  /// server. Tests pass their own.
+  final Future<StoreHours?> Function(StoreHours? hours)? saveHours;
+
   const StoreAccountScreen({
     super.key,
     required this.user,
     required this.token,
     this.store,
     this.changePassword,
+    this.saveHours,
   });
 
   @override
@@ -47,6 +53,22 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
   bool _hideNext = true;
   bool _hideConfirm = true;
   bool _saving = false;
+
+  /// The working hours, as last saved from here or as the store came.
+  late StoreHours? _hours = widget.store?.hours;
+
+  Future<void> _openHours() async {
+    final saved = await Navigator.of(context).push<StoreHoursSaved>(
+      MaterialPageRoute(
+        builder: (_) => StoreHoursScreen(
+          token: widget.token,
+          initial: _hours,
+          save: widget.saveHours,
+        ),
+      ),
+    );
+    if (saved != null && mounted) setState(() => _hours = saved.hours);
+  }
 
   @override
   void dispose() {
@@ -228,6 +250,26 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
                 ),
               ),
             ),
+            if (store != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              // Its working hours, shown to customers (display only).
+              Card(
+                child: ListTile(
+                  key: const Key('storeAccountHours'),
+                  leading: const Icon(Icons.schedule_outlined),
+                  title: Text(t('store_hours_title')),
+                  subtitle: Text(
+                    t(
+                      _hours == null
+                          ? 'store_hours_not_set'
+                          : 'store_hours_account_hint',
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _openHours,
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.lg),
             Card(
               child: Padding(

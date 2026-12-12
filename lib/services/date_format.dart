@@ -47,6 +47,11 @@ String formatDisplayDate(DateTime value) => _day(palestineClock(value));
 /// `10:17 PM`, the time in Palestine.
 String formatDisplayTime(DateTime value) => _time(palestineClock(value));
 
+/// `9:00 AM` for a time of day on a clock in Palestine (a store's working
+/// hours), written as [formatDisplayTime] writes times.
+String formatClockTime(int hour, int minute) =>
+    _time(DateTime(2000, 1, 1, hour, minute));
+
 /// `16/11/2026 8:04 AM`, in Palestine.
 String formatDisplayDateTime(DateTime value) {
   final clock = palestineClock(value);

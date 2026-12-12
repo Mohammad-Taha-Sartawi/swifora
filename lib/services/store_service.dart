@@ -1,11 +1,13 @@
 import 'package:dio/dio.dart';
 
 import '../models/store_billing.dart';
+import '../models/store_hours.dart';
 import 'api_config.dart';
 import 'error_text.dart';
 import 'mobile_api_client.dart';
 
 export '../models/store_billing.dart';
+export '../models/store_hours.dart';
 
 /// A section of the تسوّق page (restaurants, supermarkets...), managed in
 /// the dashboard.
@@ -61,6 +63,9 @@ class StoreProfile {
   final String publicId;
   final bool verified;
 
+  /// Its working hours (null until it sets them); display only.
+  final StoreHours? hours;
+
   const StoreProfile({
     required this.id,
     required this.name,
@@ -77,6 +82,7 @@ class StoreProfile {
     this.billing = const StoreBilling(),
     this.publicId = '',
     this.verified = false,
+    this.hours,
   });
 
   factory StoreProfile.fromJson(Map<String, dynamic> json) {
@@ -99,6 +105,7 @@ class StoreProfile {
       billing: StoreBilling.fromJson(json['billing']),
       publicId: json['publicId']?.toString() ?? '',
       verified: json['verified'] == true,
+      hours: StoreHours.fromJson(json['hours']),
     );
   }
 }
@@ -209,6 +216,13 @@ class ShopStore {
   /// the store, or with the driver): a new one waits until it is delivered.
   final String? openOrderId;
 
+  /// Its working hours, on its page (null when not set, and in the lists).
+  final StoreHours? hours;
+
+  /// While it is closed, when its hours say it opens next («يفتح غداً
+  /// 9:00 AM»), worked out by the server in Palestine time; display only.
+  final StoreNextOpening? nextOpening;
+
   const ShopStore({
     required this.id,
     required this.name,
@@ -223,6 +237,8 @@ class ShopStore {
     this.publicId = '',
     this.verified = false,
     this.openOrderId,
+    this.hours,
+    this.nextOpening,
   });
 
   factory ShopStore.fromJson(Map<String, dynamic> json) {
@@ -245,6 +261,8 @@ class ShopStore {
       openOrderId: json['openOrderId'] is String
           ? json['openOrderId'] as String
           : null,
+      hours: StoreHours.fromJson(json['hours']),
+      nextOpening: StoreNextOpening.fromJson(json['nextOpening']),
     );
   }
 }
@@ -472,6 +490,46 @@ class StoreService {
     }
   }
 
+  /// The search at the top of تسوّق: the stores named like [search]
+  /// ([minSearchLength] letters at least) in every section and governorate,
+  /// open ones first, each with its section's name.
+  Future<ShopStorePage> search({
+    required String token,
+    required String search,
+    int page = 1,
+  }) async {
+    try {
+      final res = await _dio.get(
+        '/stores/search',
+        queryParameters: {'q': search.trim(), 'page': page},
+        options: _bearer(token),
+      );
+      final data = res.data is Map
+          ? Map<String, dynamic>.from(res.data as Map)
+          : const <String, dynamic>{};
+      final list = data['stores'];
+      return ShopStorePage(
+        stores: list is List
+            ? list
+                  .whereType<Map>()
+                  .map(
+                    (item) =>
+                        ShopStore.fromJson(Map<String, dynamic>.from(item)),
+                  )
+                  .toList()
+            : const [],
+        page: (data['page'] as num?)?.toInt() ?? page,
+        pages: (data['pages'] as num?)?.toInt() ?? 1,
+        total: (data['total'] as num?)?.toInt() ?? 0,
+      );
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// The fewest letters [search] looks for (as the server: storeNameSearch.js).
+  static const minSearchLength = 2;
+
   /// One store, as a customer opens it.
   Future<ShopStore> store(String token, String id) async {
     try {
@@ -485,6 +543,22 @@ class StoreService {
         throw const StoreRequestException('Store not found');
       }
       return ShopStore.fromJson(Map<String, dynamic>.from(store));
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// The signed-in store saves its working hours (null clears them); the
+  /// hours the server kept. They never open or close the store.
+  Future<StoreHours?> saveHours(String token, StoreHours? hours) async {
+    try {
+      final res = await _dio.put(
+        '/stores/me/hours',
+        data: {'hours': hours?.toJson()},
+        options: _bearer(token),
+      );
+      final data = res.data;
+      return StoreHours.fromJson(data is Map ? data['hours'] : null);
     } on DioException catch (e) {
       throw _refusal(e);
     }
