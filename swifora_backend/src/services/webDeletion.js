@@ -169,6 +169,8 @@ function page(title, body) {
   h1 { font-size: 22px; margin: 0 0 14px; }
   p, li { font-size: 15px; line-height: 1.8; margin: 0 0 10px; color: #4b5563; }
   ol { padding-inline-start: 20px; margin: 0 0 16px; }
+  .en { margin-top: 24px; padding-top: 16px; border-top: 1px solid #e3e8ee; text-align: left; }
+  .en h2 { font-size: 17px; margin: 0 0 8px; }
   label { display: block; font-weight: bold; margin: 16px 0 6px; }
   input, textarea { width: 100%; box-sizing: border-box; padding: 12px; font-size: 16px; border: 1px solid #cbd5e1;
     border-radius: 10px; font-family: inherit; }
@@ -202,13 +204,20 @@ function formPage(problem = '') {
     <li>يراجع فريق سويفورا الطلب، ثم يُحذف الحساب.</li>
   </ol>
   <p>ويمكنك ذلك أيضاً من التطبيق: «حسابي» ثم «حذف الحساب».</p>
-  <p>بعد الحذف تُحفظ بيانات الحساب 3 أشهر يمكن خلالها استرجاعه، ثم تُحذف نهائياً، باستثناء سجلات الطلبات والمدفوعات التي تبقى دون اسم صاحبها. ولا يُحذف الحساب ما دام عليه طلب لم ينتهِ أو مبلغ مستحق للمنصة. التفاصيل في <a href="/privacy">سياسة الخصوصية</a>.</p>
+  <p><strong>يُحذف:</strong> الاسم، والبريد، ورقم الهاتف، وصورة الحساب، والعناوين والمواقع المحفوظة، ورسائل المحادثات وصورها، والتقييمات، ووثائق السائق.</p>
+  <p><strong>مدة الاحتفاظ:</strong> بعد الموافقة على الحذف تُحفظ بيانات الحساب 3 أشهر (90 يوماً) يمكن خلالها استرجاعه، ثم تُحذف نهائياً. وتبقى سجلات الطلبات والمدفوعات والعمولات دون أي بيانات تدل على صاحبها، لأغراض محاسبية وقانونية. ولا يُحذف الحساب ما دام عليه طلب لم ينتهِ أو مبلغ مستحق للمنصة. التفاصيل في <a href="/privacy">سياسة الخصوصية</a>.</p>
   ${problem ? `<p class="bad">${escapeHtml(problem)}</p>` : ''}
   <form method="post" action="/delete-account">
     <label for="email">البريد الإلكتروني</label>
     <input id="email" name="email" type="email" dir="ltr" autocomplete="email" maxlength="254" required>
     <button type="submit">أرسل رابط التأكيد</button>
-  </form>`);
+  </form>
+  <section lang="en" dir="ltr" class="en">
+    <h2>Delete your Swifora account</h2>
+    <p>Enter the email registered on your account above (customer, driver or store). We email you a confirmation link, valid for 24 hours; open it and press the confirm button. You can also do this in the app: Account, then Delete account. The Swifora team reviews the request, then deletes the account.</p>
+    <p><strong>Deleted:</strong> your name, email, phone number, profile photo, addresses and saved locations, chat messages and photos, ratings, and driver documents.</p>
+    <p><strong>Retention:</strong> once approved, the account data is kept for 3 months (90 days), during which it can be restored, and is then permanently deleted. Order, payment and commission records are kept with nothing that identifies you, for accounting and legal purposes. An account with an unfinished order or an amount owed to the platform is not deleted until that is settled. See the <a href="/privacy">privacy policy</a>.</p>
+  </section>`);
 }
 
 const SENT_PAGE = page('تحقق من بريدك', `

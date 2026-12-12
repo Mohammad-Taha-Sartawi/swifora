@@ -70,6 +70,9 @@ test('the page explains the steps and asks only for the email', async () => {
   assert.match(res.headers['content-security-policy'], /form-action 'self'/);
   assert.match(res.text, /name="email"/);
   assert.match(res.text, /3 أشهر/);
+  // What Google Play asks the page to say: what is deleted, what is kept, in English too.
+  assert.match(res.text, /يُحذف:<\/strong> الاسم/);
+  assert.match(res.text, /lang="en"[\s\S]*Deleted:[\s\S]*Retention:/);
   assert.doesNotMatch(res.text, /password/);
 });
 
