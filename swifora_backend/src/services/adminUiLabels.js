@@ -132,6 +132,7 @@ const ACTIONS = Object.freeze({
   sendBroadcast: ['إرسال رسالة جماعية', (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers'],
   sendAppUpdate: ['إرسال إشعار تحديث التطبيق', 'appUpdate.send'],
   withdrawAppUpdate: ['إلغاء إشعار تحديث التطبيق', 'appUpdate.send'],
+  downloadCommissionCsv: ['تنزيل تقرير العمولة الشهري Excel', 'dashboard.money'],
   openListModal: ['فتح قائمة', (kind) => ({
     drivers: 'drivers.view',
     users: 'users.view',

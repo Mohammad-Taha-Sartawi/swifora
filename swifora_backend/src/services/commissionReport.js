@@ -199,6 +199,7 @@ module.exports = {
   reportTimeZone,
   reportPeriod,
   bookedInPeriodFilter,
+  bookedInPeriodPipeline,
   zonedMidnight,
   commissionTotal,
   commissionReport,
