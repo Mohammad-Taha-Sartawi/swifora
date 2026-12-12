@@ -1,18 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../models/provider_stats.dart';
+import '../services/date_format.dart';
 import '../services/localization_service.dart';
 import '../services/theme_service.dart';
 import 'ui/app_tone.dart';
 
-/// Day/month/year and 24-hour time in the device's local time, with Latin
-/// digits (as the rest of the driver screens show times).
-String formatBillingDeadline(DateTime value) {
-  final local = value.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${two(local.day)}/${two(local.month)}/${local.year} '
-      '${two(local.hour)}:${two(local.minute)}';
-}
+/// Day/month/year and 12-hour time in Palestine, as every time in the app.
+String formatBillingDeadline(DateTime value) => formatDisplayDateTime(value);
 
 String _amount(double value) => value == value.roundToDouble()
     ? value.toStringAsFixed(0)

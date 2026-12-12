@@ -12,26 +12,22 @@ import 'ui/app_tone.dart';
 /// 2026-12-08, design "ب"): filters with their counts, the orders by day,
 /// one short card each.
 
-/// "اليوم", "أمس", or the date.
-String reportDayLabel(BuildContext context, DateTime? day) {
+/// "اليوم", "أمس", or the date; days in Palestine, as on the dashboard.
+String reportDayLabel(BuildContext context, DateTime? day, {DateTime? now}) {
   if (day == null) return '';
-  final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
-  final local = day.toLocal();
-  final that = DateTime(local.year, local.month, local.day);
+  final clockNow = palestineClock(now ?? DateTime.now());
+  final today = DateTime.utc(clockNow.year, clockNow.month, clockNow.day);
+  final clock = palestineClock(day);
+  final that = DateTime.utc(clock.year, clock.month, clock.day);
   final days = today.difference(that).inDays;
   if (days == 0) return AppLocalization.get(context, 'report_day_today');
   if (days == 1) return AppLocalization.get(context, 'report_day_yesterday');
-  return formatDisplayDate(local);
+  return formatDisplayDate(day);
 }
 
-/// `18:42` in local time.
-String reportTimeOf(DateTime? time) {
-  if (time == null) return '';
-  final local = time.toLocal();
-  String two(int v) => v.toString().padLeft(2, '0');
-  return '${two(local.hour)}:${two(local.minute)}';
-}
+/// `6:42 PM` in Palestine.
+String reportTimeOf(DateTime? time) =>
+    time == null ? '' : formatDisplayTime(time);
 
 /// `35` or `35.50`.
 String reportMoney(double value) => value == value.roundToDouble()

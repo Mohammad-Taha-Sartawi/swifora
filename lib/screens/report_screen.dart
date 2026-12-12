@@ -391,9 +391,9 @@ class _ReportScreenState extends State<ReportScreen> {
                                                 ),
                                               ),
                                               const Spacer(),
-                                              if (reply['time'] != null)
+                                              if (_replyTime(reply).isNotEmpty)
                                                 Text(
-                                                  reply['time'].toString(),
+                                                  _replyTime(reply),
                                                   style: TextStyle(
                                                     fontSize: 10,
                                                     color: replyTone.foreground,
@@ -427,4 +427,12 @@ class _ReportScreenState extends State<ReportScreen> {
       ),
     );
   }
+}
+
+/// A reply's time in Palestine, as on the dashboard, from its moment
+/// (`at`). Very old replies have only the server's text.
+String _replyTime(Map<dynamic, dynamic> reply) {
+  final at = DateTime.tryParse(reply['at']?.toString() ?? '');
+  if (at != null) return formatRecentTime(at);
+  return reply['time']?.toString() ?? '';
 }

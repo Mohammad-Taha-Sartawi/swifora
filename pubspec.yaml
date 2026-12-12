@@ -53,6 +53,7 @@ dependencies:
   printing: ^5.15.1
   sign_in_with_apple: ^8.2.0
   crypto: ^3.0.8
+  timezone: ^0.11.2
 
 dev_dependencies:
   flutter_test:

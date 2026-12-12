@@ -26,7 +26,8 @@ Widget _app(
   home: home,
 );
 
-final _deadline = DateTime(2026, 12, 20, 18, 30);
+// 18:30 in Palestine (UTC+2 in December).
+final _deadline = DateTime.utc(2026, 12, 20, 16, 30);
 
 const _frozen = CommissionBilling(
   enabled: true,
@@ -131,7 +132,9 @@ void main() {
       );
       expect(find.text('عمولة المنصة مستحقة'), findsOneWidget);
       expect(
-        find.textContaining('(12 شيكل) خلال 3 أيام، قبل 20/12/2026 18:30'),
+        find.textContaining(
+          '(12 شيكل) خلال 3 أيام، قبل 20/12/2026 \u200E6:30 PM',
+        ),
         findsOneWidget,
       );
       expect(find.textContaining('تجميد الخدمة'), findsOneWidget);
@@ -201,7 +204,7 @@ void main() {
       expect(find.byKey(const Key('commissionBillingDialog')), findsOneWidget);
       expect(find.text('Platform commission due'), findsOneWidget);
       expect(
-        find.textContaining('within 3 days, before 20/12/2026 18:30'),
+        find.textContaining('within 3 days, before 20/12/2026 \u200E6:30 PM'),
         findsOneWidget,
       );
       await tester.tap(find.byKey(const Key('commissionBillingDialogPay')));

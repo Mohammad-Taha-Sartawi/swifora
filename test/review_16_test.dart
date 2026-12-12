@@ -18,11 +18,15 @@ void main() {
   });
 
   test('a tracking time from an earlier day shows its date', () {
-    final now = DateTime(2026, 12, 4, 15, 30);
-    expect(formatRecentTime(DateTime(2026, 12, 4, 9, 5), now: now), '09:05');
+    // Palestine time (UTC+2 in December), 12-hour, as on the dashboard.
+    final now = DateTime.utc(2026, 12, 4, 13, 30);
     expect(
-      formatRecentTime(DateTime(2026, 12, 3, 22, 40), now: now),
-      '03/12/2026 22:40',
+      formatRecentTime(DateTime.utc(2026, 12, 4, 7, 5), now: now),
+      '\u200E9:05 AM',
+    );
+    expect(
+      formatRecentTime(DateTime.utc(2026, 12, 3, 20, 40), now: now),
+      '03/12/2026 \u200E10:40 PM',
     );
   });
 

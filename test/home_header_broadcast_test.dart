@@ -177,15 +177,15 @@ void main() {
   });
 
   test('dates are numbers: DD/MM/YYYY', () {
-    expect(formatDisplayDate(DateTime(2026, 11, 5, 9, 7)), '05/11/2026');
+    expect(formatDisplayDate(DateTime.utc(2026, 11, 5, 7, 7)), '05/11/2026');
     expect(
-      formatDisplayDateTime(DateTime(2026, 1, 9, 23, 4)),
-      '09/01/2026 23:04',
+      formatDisplayDateTime(DateTime.utc(2026, 1, 9, 21, 4)),
+      '09/01/2026 \u200E11:04 PM',
     );
     expect(formatServerDate('2026-11-16'), '16/11/2026');
     expect(formatServerDate(''), '');
     expect(formatServerDate('not a date'), 'not a date');
-    final iso = DateTime(2026, 11, 16, 8, 30).toUtc().toIso8601String();
-    expect(formatServerDate(iso, withTime: true), '16/11/2026 08:30');
+    final iso = DateTime.utc(2026, 11, 16, 6, 30).toIso8601String();
+    expect(formatServerDate(iso, withTime: true), '16/11/2026 \u200E8:30 AM');
   });
 }
