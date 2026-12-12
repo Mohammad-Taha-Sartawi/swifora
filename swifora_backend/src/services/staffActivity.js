@@ -143,6 +143,10 @@ const FIELD_LABELS = {
   enabled: 'مفعّل',
   commissionType: 'نوع العمولة',
   commissionValue: 'قيمة العمولة',
+  // The company's tax details on invoices (services/companyDetails.js).
+  companyName: 'اسم الشركة',
+  companyDealerNumber: 'رقم المشتغل المرخص',
+  companyAddress: 'عنوان الشركة',
 };
 
 const VALUE_LABELS = {

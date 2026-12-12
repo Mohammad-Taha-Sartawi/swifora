@@ -3,6 +3,8 @@
 /// the previous payment. See `GET /api/provider/invoices`.
 library;
 
+import 'invoice_company.dart';
+
 double _money(Object? value) => (value as num?)?.toDouble() ?? 0;
 
 int _count(Object? value) => (value as num?)?.toInt() ?? 0;
@@ -126,6 +128,9 @@ class DriverInvoice {
   final DateTime? periodFrom;
   final DateTime? periodTo;
   final String method;
+
+  /// The company's tax details at the top, or null when none are set.
+  final InvoiceCompany? company;
   final String driverName;
   final String driverPublicId;
 
@@ -161,6 +166,7 @@ class DriverInvoice {
     this.periodFrom,
     this.periodTo,
     this.method = '',
+    this.company,
     this.driverName = '',
     this.driverPublicId = '',
     this.driverVerified = false,
@@ -197,6 +203,7 @@ class DriverInvoice {
       periodFrom: _date(json['periodFrom']),
       periodTo: _date(json['periodTo']),
       method: json['method']?.toString() ?? '',
+      company: InvoiceCompany.fromJson(json['company']),
       driverName: driver['name']?.toString() ?? '',
       driverPublicId: driver['publicId']?.toString() ?? '',
       driverVerified: json['driverVerified'] == true,

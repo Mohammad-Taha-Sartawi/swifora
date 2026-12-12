@@ -4,6 +4,10 @@
 /// lines and the invoices issued with its payments.
 library;
 
+import 'invoice_company.dart';
+
+export 'invoice_company.dart' show InvoiceCompany;
+
 /// Where collection stands: off (no collection), a running cycle, the grace
 /// days after a notice, or frozen (closed until it pays).
 enum StoreBillingStage { off, cycle, grace, frozen }
@@ -146,6 +150,9 @@ class StoreInvoice {
   final String code;
   final DateTime? issuedAt;
   final String method;
+
+  /// The company's tax details at the top, or null when none are set.
+  final InvoiceCompany? company;
   final String storeName;
   final String storePublicId;
   final List<StoreInvoiceLine> lines;
@@ -166,6 +173,7 @@ class StoreInvoice {
     required this.code,
     this.issuedAt,
     this.method = '',
+    this.company,
     this.storeName = '',
     this.storePublicId = '',
     this.lines = const [],
@@ -186,6 +194,7 @@ class StoreInvoice {
       code: json['code']?.toString() ?? '',
       issuedAt: _date(json['issuedAt']),
       method: json['method']?.toString() ?? '',
+      company: InvoiceCompany.fromJson(json['company']),
       storeName: store is Map ? store['name']?.toString() ?? '' : '',
       storePublicId: store is Map ? store['publicId']?.toString() ?? '' : '',
       lines: _maps(json['lines']).map(StoreInvoiceLine.fromJson).toList(),

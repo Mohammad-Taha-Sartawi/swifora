@@ -27,6 +27,13 @@
   <header class="doc-head invoice-head">
     <div>
       <p class="brand">سويفورا دليفري <span dir="ltr">Swifora Delivery</span></p>
+      <% if (invoice.company) { %>
+        <div class="company-details">
+          <% if (invoice.company.name) { %><p class="company-name"><%= invoice.company.name %></p><% } %>
+          <% if (invoice.company.dealerNumber) { %><p>رقم المشتغل المرخص: <span dir="ltr"><%= invoice.company.dealerNumber %></span></p><% } %>
+          <% if (invoice.company.address) { %><p><%= invoice.company.address %></p><% } %>
+        </div>
+      <% } %>
       <h1>فاتورة مبيعات سائق<% if (invoice.partial) { %> — دفعة جزئية<% } %></h1>
       <p class="muted">كشف أعمال السائق ومبيعاته وعمولة المنصة عن الفترة المدفوعة</p>
     </div>

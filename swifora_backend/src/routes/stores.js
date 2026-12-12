@@ -41,6 +41,7 @@ const { storeNamePattern, isSearchLongEnough } = require('../services/storeNameS
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const storeBilling = require('../services/storeBilling');
+const { withInvoiceCompany } = require('../services/companyDetails');
 const { DEFAULT_PLAN, normalizePlan } = require('../services/commissionSettings');
 const { openStoreOrderOf } = require('../services/storeOrders');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
@@ -495,7 +496,7 @@ router.get('/me/billing/invoices/:invoiceId', auth, requireRole('store'), async 
       ? await require('../models/StoreInvoice').findOne({ _id: req.params.invoiceId, storeId: store._id }).lean()
       : null;
     if (!invoice) return res.status(404).json({ error: 'الفاتورة غير موجودة', code: 'INVOICE_NOT_FOUND' });
-    return res.json({ invoice: storeBilling.invoiceView(invoice) });
+    return res.json({ invoice: storeBilling.invoiceView(await withInvoiceCompany(invoice)) });
   } catch (err) {
     return sendInternalServerError(res, err);
   }

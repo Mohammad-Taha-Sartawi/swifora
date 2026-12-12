@@ -20,6 +20,7 @@ const {
 } = require('./accountStatement');
 const { primaryPhoneOf } = require('./phoneNumbers');
 const { planOf } = require('./commissionSettings');
+const { companyView, getCompanyDetails, invoiceCompany } = require('./companyDetails');
 
 /** The VAT inside the commission of [orders] (waived orders have none). */
 function vatOfOrders(orders) {
@@ -124,6 +125,9 @@ async function issueDriverInvoice({
       : 0;
     const plan = planOf(driver);
     const logStartedAt = await activityLogStartedAt();
+    // Frozen into the invoice: a later change of the details does not
+    // rewrite it (services/companyDetails.js).
+    const company = await getCompanyDetails();
 
     const number = await nextInvoiceNumber();
     const invoice = await DriverInvoice.create({
@@ -137,6 +141,7 @@ async function issueDriverInvoice({
         governorate: driver.governorate || '',
         area: driver.area || '',
       },
+      company,
       issuedAt: now,
       periodFrom: from,
       periodTo: to,
@@ -217,13 +222,19 @@ function customerNameOf(user) {
  * - driverVerified: whether the driver's account is verified now (the
  *   "موثّق" mark beside the driver's name);
  * - the customer's ID of every order line: invoices issued before the ID
- *   was kept have only the name, so the ID is looked up through the order.
+ *   was kept have only the name, so the ID is looked up through the order;
+ * - the company's tax details: those frozen in it when issued, else the
+ *   current ones (invoices issued before them), else none.
  */
 async function invoiceDetails(invoice) {
   const driver = invoice?.driverId
     ? await User.findById(invoice.driverId).select('accountVerified').lean()
     : null;
-  const withDriver = { ...invoice, driverVerified: driver?.accountVerified === true };
+  const withDriver = {
+    ...invoice,
+    driverVerified: driver?.accountVerified === true,
+    company: await invoiceCompany(invoice),
+  };
   const lines = Array.isArray(invoice?.orders) ? invoice.orders : [];
   const missing = lines.filter((line) => !line.customerPublicId && line.orderId);
   if (!missing.length) return withDriver;
@@ -247,6 +258,8 @@ async function invoiceDetails(invoice) {
  * { names: true } to show the name with the ID.
  */
 function invoiceView(invoice, { names = false } = {}) {
+  // The company's tax details: absent while there are none.
+  const company = companyView(invoice.company);
   return {
     id: String(invoice._id),
     number: invoice.number,
@@ -255,6 +268,7 @@ function invoiceView(invoice, { names = false } = {}) {
     periodFrom: invoice.periodFrom,
     periodTo: invoice.periodTo,
     method: invoice.method,
+    ...(company ? { company } : {}),
     driver: invoice.driver,
     driverVerified: invoice.driverVerified === true,
     summary: invoice.summary,

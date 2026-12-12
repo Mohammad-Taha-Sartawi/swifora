@@ -35,6 +35,7 @@ const User = require('../models/User');
 const StoreOrder = require('../models/StoreOrder');
 const { createUserNotification } = require('./mobileNotifications');
 const { PLAN_CYCLE_DAYS, getPlanSettings, normalizePlan, vatOf } = require('./commissionSettings');
+const { companyView, getCompanyDetails } = require('./companyDetails');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = 3;
@@ -767,6 +768,9 @@ async function issueStoreInvoice({ store, payment, totalDue, remaining, partial,
     kind: { $ne: 'payment' },
   }).sort({ at: 1 }).lean();
   const owner = await User.findById(store.userId).select('publicId').lean();
+  // Frozen into the invoice: a later change of the details does not
+  // rewrite it (services/companyDetails.js).
+  const company = await getCompanyDetails();
   const number = await nextInvoiceNumber();
   const invoice = await StoreInvoice.create({
     number,
@@ -779,6 +783,7 @@ async function issueStoreInvoice({ store, payment, totalDue, remaining, partial,
       governorate: store.governorate || '',
       area: store.area || '',
     },
+    company,
     issuedAt: now,
     periodFrom: lines[0]?.at || store.billing?.cycleStartedAt || null,
     periodTo: now,
@@ -1001,7 +1006,14 @@ async function confirmStorePaymentCode({ io = null, storeUserId, code, now = new
   return { ...result, credit: extra };
 }
 
+/**
+ * An invoice as the store's app and the dashboard show it. Its company's
+ * tax details are absent while there are none; pass the invoice through
+ * companyDetails.withInvoiceCompany first for the fallback to the current
+ * details on invoices issued before them.
+ */
 function invoiceView(invoice) {
+  const company = companyView(invoice.company);
   return {
     id: String(invoice._id),
     code: invoice.code,
@@ -1009,6 +1021,7 @@ function invoiceView(invoice) {
     periodFrom: invoice.periodFrom,
     periodTo: invoice.periodTo,
     method: invoice.method,
+    ...(company ? { company } : {}),
     store: invoice.store,
     lines: (invoice.lines || []).map((line) => ({
       kind: line.kind,

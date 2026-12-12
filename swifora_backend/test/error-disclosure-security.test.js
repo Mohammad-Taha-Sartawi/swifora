@@ -279,7 +279,9 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
       // +1: the admin's own time format (12/24-hour).
       // +1: the "تحتاج متابعة" page (what waits for an admin's action).
       // +2: the commission plans' values (get/put).
-      { error: 11, failure: 0 },
+      // +2: the company's tax details on invoices (get/put).
+      // +1: a month's commission report for the accountant (CSV).
+      { error: 14, failure: 0 },
     ],
     [
       'src/routes/adminAreas.js',
@@ -379,11 +381,13 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +1 failure: a driver's "confirm payment" window (adminPaymentConfirmation.js).
   // +2 error: the commission plans' values (adminApi.js).
   // -2 error: the commission card setting is gone (adminApi.js).
-  assert.equal(errorTotal, 31);
+  // +2 error: the company's tax details on invoices (adminApi.js).
+  // +1 error: a month's commission report for the accountant (adminApi.js).
+  assert.equal(errorTotal, 34);
   assert.equal(failureTotal, 38);
   assert.equal(
     errorTotal + failureTotal,
-    69,
+    72,
   );
 });
 

@@ -23,6 +23,7 @@ const {
   getPlanSettings,
   setPlanSettings,
 } = require('../services/commissionSettings');
+const { getCompanyDetails, setCompanyDetails } = require('../services/companyDetails');
 const {
   orderStatBoundaries,
   normalizeOrderTypeCounts,
@@ -32,6 +33,13 @@ const {
   commissionTotal,
   commissionReport,
 } = require('../services/commissionReport');
+const {
+  commissionCsvRows,
+  commissionMonthReport,
+  exportFileName,
+  parseReportMonth,
+} = require('../services/commissionMonthExport');
+const { sendCsv } = require('../services/csvExport');
 
 router.get('/stats', async (req, res) => {
   try {
@@ -254,6 +262,21 @@ router.get('/commission-report', async (req, res) => {
   }
 });
 
+// A month's commission per driver and per store, for the accountant: a CSV
+// for Excel (services/commissionMonthExport.js says what each column is).
+router.get('/commission-report/export.csv', async (req, res) => {
+  try {
+    const month = parseReportMonth(req.query.month);
+    if (!month) {
+      return res.status(400).json({ success: false, message: 'اختر شهراً صحيحاً (هذا الشهر أو شهراً قبله).' });
+    }
+    const report = await commissionMonthReport(month);
+    return sendCsv(res, exportFileName(report), commissionCsvRows(report));
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
 router.get('/top-driver', async (req, res) => {
   try {
     const topDriver = await Order.aggregate([
@@ -393,6 +416,45 @@ router.put('/commission-plan-settings', async (req, res) => {
       success: true,
       settings: result.settings,
       message: `خطط العمولة: الاشتراك من ${previous.subscriptionAmount} إلى ${result.settings.subscriptionAmount} شيكل، الضريبة من ${previous.vatPercent}% إلى ${result.settings.vatPercent}%`,
+    });
+  } catch (err) {
+    sendInternalServerError(res, err);
+  }
+});
+
+// The company's tax details on every invoice (services/companyDetails.js):
+// name, licensed dealer number and address. Seen with the commission
+// settings; changed with commissions.settings, like the VAT beside them.
+router.get('/company-details', async (req, res) => {
+  try {
+    if (!adminCan(req.adminUser, 'settings.view') && !adminCan(req.adminUser, 'commissions.settings')) {
+      return res.status(403).json({ success: false, message: 'ليس لديك صلاحية لهذا الإجراء.', code: 'ADMIN_PERMISSION_DENIED' });
+    }
+    res.json({ success: true, details: await getCompanyDetails() });
+  } catch (err) {
+    sendInternalServerError(res, err);
+  }
+});
+
+const COMPANY_DETAIL_LABELS = [
+  ['name', 'اسم الشركة'],
+  ['dealerNumber', 'رقم المشتغل المرخص'],
+  ['address', 'العنوان'],
+];
+
+router.put('/company-details', async (req, res) => {
+  try {
+    const previous = await getCompanyDetails();
+    const result = await setCompanyDetails(req.body || {});
+    if (!result.ok) return res.status(400).json({ success: false, message: result.error, field: result.field });
+    // For the staff log: each detail that changed, before and after.
+    const changed = COMPANY_DETAIL_LABELS
+      .filter(([key]) => previous[key] !== result.details[key])
+      .map(([key, label]) => `${label} من «${previous[key] || '—'}» إلى «${result.details[key] || '—'}»`);
+    res.json({
+      success: true,
+      details: result.details,
+      message: `بيانات الشركة على الفواتير: ${changed.length ? changed.join('، ') : 'بدون تغيير'}`,
     });
   } catch (err) {
     sendInternalServerError(res, err);

@@ -46,6 +46,7 @@ const { sendInternalServerFailure } = require('../security/errorResponse');
 const { deleteAccount, AccountDeletionBlockedError } = require('../services/accountDeletion');
 const { deliveryStage } = require('../services/storeHandover');
 const storeBilling = require('../services/storeBilling');
+const { withInvoiceCompany } = require('../services/companyDetails');
 const StoreInvoice = require('../models/StoreInvoice');
 const { CUSTOMER_CANCEL_REASONS } = require('../services/orderLifecycle');
 const { adminCancelStoreOrder } = require('../services/storeOrders');
@@ -610,7 +611,7 @@ router.get('/:id/billing/invoices/:invoiceId', async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.invoiceId)) return fail(res, 404, 'الفاتورة غير موجودة');
     const invoice = await StoreInvoice.findOne({ _id: req.params.invoiceId, storeId: req.params.id }).lean();
     if (!invoice) return fail(res, 404, 'الفاتورة غير موجودة');
-    return res.json({ success: true, invoice: storeBilling.invoiceView(invoice) });
+    return res.json({ success: true, invoice: storeBilling.invoiceView(await withInvoiceCompany(invoice)) });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

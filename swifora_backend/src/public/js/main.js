@@ -667,6 +667,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   sendBroadcast: (target) => ({ users: 'broadcast.users', stores: 'broadcast.stores' })[target] || 'broadcast.drivers',
   sendAppUpdate: 'appUpdate.send',
   withdrawAppUpdate: 'appUpdate.send',
+  downloadCommissionCsv: 'dashboard.money',
   openListModal: (kind) => LIST_MODAL_PERMISSIONS[kind] || 'owner',
   goToListPage: (list) => LIST_PAGER_PERMISSIONS[list] || 'owner',
   openFollowUpList: (key) => FOLLOW_UP_PERMISSIONS[key] || 'owner',
@@ -1536,9 +1537,11 @@ function loadPageData(page) {
       if (adminCan('settings.view')) {
         loadCommissionSettings();
         loadCommissionPlanSettings();
+        loadCompanyDetails();
       } else if (adminCan('commissions.settings')) {
         loadCommissionSettings();
         loadCommissionPlanSettings();
+        loadCompanyDetails();
       }
     }
     if (page === 'legal') loadLegalDocuments();
@@ -1885,6 +1888,7 @@ const adminActionHandlers = Object.freeze({
   sendBroadcast,
   sendAppUpdate,
   withdrawAppUpdate,
+  downloadCommissionCsv,
   sendChatMessage,
   sendReply,
   adminCancelOrder,
@@ -4126,6 +4130,74 @@ async function saveCommissionPlanSettings(event) {
 const commissionPlanSettingsForm = document.getElementById('commissionPlanSettingsForm');
 if (commissionPlanSettingsForm) {
   commissionPlanSettingsForm.addEventListener('submit', saveCommissionPlanSettings);
+}
+
+// ---- The company's tax details on every invoice ----
+const COMPANY_DETAIL_FIELDS = [
+  ['companyName', 'name'],
+  ['companyDealerNumber', 'dealerNumber'],
+  ['companyAddress', 'address'],
+];
+
+function fillCompanyDetails(details) {
+  COMPANY_DETAIL_FIELDS.forEach(([id, key]) => {
+    const input = document.getElementById(id);
+    if (input) input.value = (details && details[key]) || '';
+  });
+}
+
+async function loadCompanyDetails() {
+  const message = document.getElementById('companyDetailsMessage');
+  if (!document.getElementById('companyDetailsForm')) return;
+  try {
+    const res = await adminFetch('/admin/api/company-details');
+    if (!res.ok) return;
+    const data = await res.json();
+    fillCompanyDetails(data.details);
+    if (message) {
+      message.textContent = '';
+      message.className = 'settings-message';
+    }
+  } catch (err) {
+    console.error('Error loading company details:', err);
+  }
+}
+
+async function saveCompanyDetails(event) {
+  event.preventDefault();
+  const message = document.getElementById('companyDetailsMessage');
+  if (!message) return;
+  const body = {};
+  COMPANY_DETAIL_FIELDS.forEach(([id]) => {
+    const input = document.getElementById(id);
+    body[id] = input ? input.value.trim() : '';
+  });
+  try {
+    const res = await adminFetch('/admin/api/company-details', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      message.textContent = data.message || 'تعذر حفظ بيانات الشركة.';
+      message.className = 'settings-message error';
+      const field = data.field && document.getElementById(data.field);
+      if (field) field.focus();
+      return;
+    }
+    fillCompanyDetails(data.details);
+    message.textContent = 'تم حفظ بيانات الشركة على الفواتير.';
+    message.className = 'settings-message success';
+  } catch (err) {
+    message.textContent = 'تعذر حفظ بيانات الشركة.';
+    message.className = 'settings-message error';
+  }
+}
+
+const companyDetailsForm = document.getElementById('companyDetailsForm');
+if (companyDetailsForm) {
+  companyDetailsForm.addEventListener('submit', saveCompanyDetails);
 }
 
 function renderTimeFormatSettings() {
@@ -7359,6 +7431,50 @@ function money(value) {
   return (Number(value) || 0).toLocaleString('en-US');
 }
 
+// The month's report for the accountant (drivers and stores, a CSV for
+// Excel): this month (Palestine time, as the server reported it) and the
+// 23 before it.
+function commissionExportBar({ year, month }) {
+  const now = new Date();
+  const thisYear = Number(year) || now.getFullYear();
+  const thisMonth = Number(month) || now.getMonth() + 1;
+  const options = Array.from({ length: 24 }, (_, back) => {
+    const index = thisYear * 12 + (thisMonth - 1) - back;
+    const item = { year: Math.floor(index / 12), month: (index % 12) + 1 };
+    const value = `${item.year}-${String(item.month).padStart(2, '0')}`;
+    return `<option value="${escapeHtml(value)}">${escapeHtml(commissionMonthLabel(item))}</option>`;
+  }).join('');
+  return `
+    <div class="commission-export-bar">
+      <label for="commissionExportMonth">تقرير شهر للمحاسب (السائقون والمتاجر):</label>
+      <select id="commissionExportMonth">${options}</select>
+      <button type="button" class="action-btn activate" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="downloadCommissionCsv"><i class="fas fa-file-excel"></i> تنزيل Excel</button>
+    </div>`;
+}
+
+async function downloadCommissionCsv() {
+  const month = document.getElementById('commissionExportMonth')?.value || '';
+  if (!/^\d{4}-\d{2}$/.test(month)) return;
+  try {
+    const res = await adminFetch(`/admin/api/commission-report/export.csv?month=${encodeURIComponent(month)}`);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      adminAlert(body.message || 'تعذّر تنزيل التقرير.');
+      return;
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `swifora-commission-${month}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (err) {
+    adminAlert('تعذّر تنزيل التقرير.');
+  }
+}
+
 async function renderCommissionReport(period, subEl, content) {
   const res = await adminFetch(
     `/admin/api/commission-report?period=${period === 'month' ? 'month' : 'today'}`,
@@ -7371,9 +7487,10 @@ async function renderCommissionReport(period, subEl, content) {
   subEl.textContent =
     `${when} — الإجمالي: ${money(data.total)} شيكل من ${money(data.orders)} طلب`;
 
+  const exportBar = commissionExportBar(data);
   const drivers = Array.isArray(data.drivers) ? data.drivers : [];
   if (drivers.length === 0) {
-    content.innerHTML = '<p>لا توجد عمولات في هذه الفترة بعد.</p>';
+    content.innerHTML = `${exportBar}<p>لا توجد عمولات في هذه الفترة بعد.</p>`;
     return;
   }
 
@@ -7394,7 +7511,7 @@ async function renderCommissionReport(period, subEl, content) {
       </tr>`;
   }).join('');
 
-  content.innerHTML = `
+  content.innerHTML = `${exportBar}
     <div class="commissions-table-container">
       <table class="orders-table commission-report-table">
         <thead>
@@ -9389,7 +9506,13 @@ async function viewStoreInvoice(id, invoiceId) {
     const vatLine = Number(invoice.vatTotal) > 0
       ? `<p>المبلغ قبل الضريبة: <strong>${storeMoney(invoice.totalBeforeVat)}</strong> · ضريبة القيمة المضافة ${escapeHtml(invoice.vatPercent)}%: <strong>${storeMoney(invoice.vatTotal)}</strong></p>`
       : (invoice.plan === 'subscription' ? '<p>ضريبة القيمة المضافة: <strong>0 ₪</strong></p>' : '');
+    // The company's tax details: only when the server sends them.
+    const company = invoice.company || null;
+    const companyBlock = company
+      ? `<div class="store-invoice-company">${company.name ? `<p><strong>${escapeHtml(company.name)}</strong></p>` : ''}${company.dealerNumber ? `<p>رقم المشتغل المرخص: <span dir="ltr">${escapeHtml(company.dealerNumber)}</span></p>` : ''}${company.address ? `<p>${escapeHtml(company.address)}</p>` : ''}</div>`
+      : '';
     content.innerHTML = `<div class="store-invoice">
+      ${companyBlock}
       <p><strong dir="ltr">${escapeHtml(invoice.code)}</strong> · ${escapeHtml(formatDisplayDate(invoice.issuedAt))}</p>
       <p>${escapeHtml(store.name || '')}${store.publicId ? ` · ID ${escapeHtml(store.publicId)}` : ''}${store.phone ? ` · <span dir="ltr">${escapeHtml(store.phone)}</span>` : ''}</p>
       <p>طريقة الدفع: ${escapeHtml(STORE_BILLING_METHOD_LABELS[invoice.method] || (invoice.method ? OTHER_METHOD_LABEL : '—'))}</p>

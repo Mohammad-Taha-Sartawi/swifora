@@ -33,6 +33,13 @@ const driverInvoiceSchema = new mongoose.Schema({
     governorate: { type: String, default: '' },
     area: { type: String, default: '' },
   },
+  // The company's tax details when issued (services/companyDetails.js);
+  // empty on invoices issued before them, which show the current ones.
+  company: {
+    name: { type: String, default: '' },
+    dealerNumber: { type: String, default: '' },
+    address: { type: String, default: '' },
+  },
   issuedAt: { type: Date, required: true },
   periodFrom: { type: Date, default: null },
   periodTo: { type: Date, required: true },

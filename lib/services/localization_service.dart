@@ -145,6 +145,30 @@ class AppLocalization {
       'en':
           'Could not open Google Play. Open the Google Play Store and search for Swifora.',
     },
+    // Maintenance mode, switched on in the dashboard
+    // (screens/maintenance_screen.dart).
+    'maintenance_title': {
+      'ar': 'التطبيق قيد الصيانة',
+      'en': 'Swifora is under maintenance',
+    },
+    'maintenance_default_message': {
+      'ar': 'نعمل على تحسين الخدمة، نعود خلال وقت قصير.',
+      'en': 'We are improving the service and will be back shortly.',
+    },
+    'maintenance_note': {
+      'ar': 'بياناتك محفوظة، وستعود إلى حيث كنت عند انتهاء الصيانة.',
+      'en':
+          'Your data is safe. You will return to where you were once maintenance ends.',
+    },
+    'maintenance_retry': {'ar': 'حاول مرة أخرى', 'en': 'Try again'},
+    'maintenance_still_on': {
+      'ar': 'ما زالت الصيانة جارية. يُرجى المحاولة مرة أخرى بعد قليل.',
+      'en': 'Maintenance is still in progress. Please try again shortly.',
+    },
+    'maintenance_no_connection': {
+      'ar': 'تعذّر الاتصال بالخادم. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.',
+      'en': 'Could not reach the server. Check your connection and try again.',
+    },
     'broadcast_confirm_in': {'ar': '%s (%d)', 'en': '%s (%d)'},
     'availability_title': {'ar': 'استقبال الطلبات', 'en': 'Receiving orders'},
     'availability_on_short': {
@@ -2856,6 +2880,12 @@ class AppLocalization {
     'invoice_footer': {
       'ar': 'Swifora — فاتورة صادرة إلكترونياً',
       'en': 'Swifora — electronically issued invoice',
+    },
+    // The company's tax details at the top of every invoice (driver and
+    // store); the name and the address are shown as the dashboard saved them.
+    'invoice_company_dealer_number': {
+      'ar': 'رقم المشتغل المرخص',
+      'en': 'Licensed dealer no.',
     },
     'payment_code_submit': {'ar': 'تأكيد الدفع', 'en': 'Confirm payment'},
     'payment_code_format_error': {

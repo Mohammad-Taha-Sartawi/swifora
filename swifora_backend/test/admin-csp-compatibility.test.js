@@ -169,9 +169,10 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // +2: app update notices: send one, withdraw one from the list.
   // +1: "إرسال إلى جميع المتاجر" on the stores' broadcast page.
   // +1: deleted accounts: the stores tab.
+  // +1: «تنزيل Excel» of a month's commission report (drivers and stores).
   assert.equal(
     clickActions.length,
-    92,
+    93,
   );
 
   assert.equal(
@@ -238,14 +239,15 @@ test('delegated admin actions require the admin session capability', () => {
   // +1: "عرض" in the stores list opens the store's file.
   // +1: "رفض الطلب" on an account deletion request.
   // +1: withdraw an app update notice.
+  // +1: «تنزيل Excel» of a month's commission report.
   assert.equal(
     generatedActions.length,
-    52,
+    53,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    52,
+    53,
   );
 
   const generatedActionLines = browserSource

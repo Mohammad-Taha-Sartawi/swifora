@@ -232,6 +232,31 @@ Future<Uint8List> buildDriverInvoicePdf(
             ],
           ),
         ),
+        // The company's tax details, only when the server sent some.
+        if (invoice.company case final company?)
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(top: 8),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                if (company.name.isNotEmpty)
+                  say(
+                    company.name,
+                    style: const pw.TextStyle(fontSize: 12, color: _ink),
+                  ),
+                if (company.dealerNumber.isNotEmpty)
+                  pair(
+                    t('invoice_company_dealer_number'),
+                    say(company.dealerNumber),
+                  ),
+                if (company.address.isNotEmpty)
+                  say(
+                    company.address,
+                    style: const pw.TextStyle(fontSize: 10, color: _muted),
+                  ),
+              ],
+            ),
+          ),
         if (invoice.voided)
           pw.Container(
             margin: const pw.EdgeInsets.only(top: 10),

@@ -185,6 +185,7 @@ const PERMISSION_GROUPS = Object.freeze([
     permissions: [
       ['settings.view', 'عرض إعدادات المنصة (العمولة والنصوص القانونية)'],
       ['settings.legal', 'تعديل سياسة الخصوصية وشروط الاستخدام'],
+      ['settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة (يتوقف التطبيق لكل المستخدمين) وتعديل رسالته'],
     ],
   },
 ].map((group) => Object.freeze({
@@ -236,7 +237,15 @@ const ROUTE_RULES = Object.freeze([
   // it (services/adminAttention.js).
   R('GET', '/admin/api/attention', 'self', 'عرض ما يحتاج متابعة'),
   R('GET', '/admin/api/commission-report', 'dashboard.money', 'عرض تقرير العمولة'),
+  // The month's report for the accountant: whoever sees the report (the
+  // platform's money), logged as the statements' downloads are.
+  R('GET', '/admin/api/commission-report/export.csv', 'dashboard.money', 'تنزيل تقرير العمولة الشهري Excel', { log: true }),
   R('GET', '/admin/api/top-driver', 'dashboard.money', 'عرض أفضل سائق'),
+
+  // Maintenance mode: every account reads it (the banner at the top of the
+  // dashboard); switching it and its message need settings.maintenance.
+  R('GET', '/admin/maintenance', 'self', 'عرض حالة وضع الصيانة'),
+  R('PUT', '/admin/maintenance', 'settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة'),
 
   // Platform settings.
   // settings.view or commissions.settings: checked in the route.
@@ -244,6 +253,9 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/api/commission-settings', 'commissions.settings', 'تغيير عمولة المنصة'),
   R('GET', '/admin/api/commission-plan-settings', 'self', 'عرض خطط العمولة'),
   R('PUT', '/admin/api/commission-plan-settings', 'commissions.settings', 'تغيير خطط العمولة والضريبة'),
+  // The company's tax details on invoices, beside the VAT.
+  R('GET', '/admin/api/company-details', 'self', 'عرض بيانات الشركة على الفواتير'),
+  R('PUT', '/admin/api/company-details', 'commissions.settings', 'تغيير بيانات الشركة على الفواتير'),
   R('GET', '/admin/api/legal/:key', 'settings.view', 'عرض نص قانوني'),
   R('PUT', '/admin/api/legal/:key', 'settings.legal', 'تعديل نص قانوني'),
 

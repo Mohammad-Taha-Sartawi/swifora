@@ -8,6 +8,7 @@ import '../services/localization_service.dart';
 import '../services/socket_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/invoice_company_header.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
@@ -716,6 +717,10 @@ class _StoreInvoiceScreenState extends State<StoreInvoiceScreen> {
             : ListView(
                 padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
                 children: [
+                  // The company's tax details, only when the server sent
+                  // some.
+                  if (invoice.company case final company?)
+                    InvoiceCompanyHeader(company: company),
                   Text(
                     invoice.code,
                     key: const Key('storeInvoiceCode'),

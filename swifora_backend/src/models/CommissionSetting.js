@@ -37,6 +37,11 @@ const commissionSettingSchema = new mongoose.Schema({
     type: Boolean,
     default: true,
   },
+  // The company's tax details on every invoice (services/companyDetails.js).
+  // Empty: invoices show none of them.
+  companyName: { type: String, default: '' },
+  companyDealerNumber: { type: String, default: '' },
+  companyAddress: { type: String, default: '' },
   updatedAt: {
     type: Date,
     default: Date.now,

@@ -91,6 +91,12 @@
   <%- include('partials/sidebar', { subjects }) %>
 
   <main class="main-content" id="mainContent" tabindex="-1">
+    <!-- On every page while maintenance mode is on (js/maintenance.js). -->
+    <div id="maintenanceBanner" class="maintenance-banner" role="status" hidden>
+      <i class="fas fa-wrench" aria-hidden="true"></i>
+      <span><strong>وضع الصيانة مفعّل:</strong> التطبيق متوقف لكل المستخدمين (الزبائن والسائقين والمتاجر). لوحة التحكم تعمل كالمعتاد.</span>
+      <button type="button" class="maintenance-banner-link" data-goto-page="settings">إيقافه من الإعدادات</button>
+    </div>
     <!-- One app bar for every page: menu (phones/tablets), page title, clock,
          day/dark switch and alerts. -->
     <header class="app-topbar">
@@ -708,6 +714,33 @@
     <!-- الإعدادات -->
     <div id="page-settings" class="page-section">
       <div class="top-header"><h1>الإعدادات <small>إعدادات النظام العامة</small></h1></div>
+      <!-- وضع الصيانة (js/maintenance.js, services/maintenance.js): stops the
+           app for every user; the dashboard keeps working. -->
+      <section id="maintenancePanel" class="maintenance-panel" data-perm-any="settings.view settings.maintenance" aria-labelledby="maintenanceTitle">
+        <div id="maintenanceBar" class="feature-bar" data-state="loading">
+          <span class="feature-bar-icon" aria-hidden="true"><i class="fas fa-wrench"></i></span>
+          <div class="feature-bar-text">
+            <strong id="maintenanceTitle">وضع الصيانة</strong>
+            <p id="maintenanceStatus" class="feature-bar-message" role="status">جاري التحميل...</p>
+          </div>
+          <button type="button" id="maintenanceEnabled" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="maintenanceTitle maintenanceState" data-perm-disable="settings.maintenance" disabled>
+            <span class="feature-switch-track" aria-hidden="true"><span class="feature-switch-thumb"></span></span>
+            <span id="maintenanceState" class="feature-switch-label">...</span>
+          </button>
+        </div>
+        <form id="maintenanceForm" class="maintenance-form">
+          <label for="maintenanceText">الرسالة التي يراها المستخدم في التطبيق أثناء الصيانة</label>
+          <textarea id="maintenanceText" class="maintenance-text" rows="3" maxlength="300" dir="auto" data-perm-disable="settings.maintenance" placeholder="نعمل على تحسين الخدمة، نعود خلال وقت قصير."></textarea>
+          <div class="legal-meta">
+            <span>إذا تُركت فارغة تظهر الرسالة الافتراضية المكتوبة في الخانة.</span>
+            <span id="maintenanceCount" dir="ltr">0 / 300</span>
+          </div>
+          <div class="maintenance-actions">
+            <button type="submit" class="maintenance-save" data-perm-disable="settings.maintenance"><i class="fas fa-save" aria-hidden="true"></i> حفظ الرسالة</button>
+          </div>
+          <p id="maintenanceMessage" class="settings-message" role="status"></p>
+        </form>
+      </section>
       <div class="settings-grid">
         <div class="settings-card" data-perm-any="settings.view commissions.settings">
           <div class="icon"><i class="fas fa-percent"></i></div>
@@ -735,6 +768,21 @@
             <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
           </form>
           <p id="commissionPlanSettingsMessage" class="settings-message" role="status"></p>
+        </div>
+        <div class="settings-card" data-perm-any="settings.view commissions.settings">
+          <div class="icon"><i class="fas fa-file-invoice"></i></div>
+          <h3>بيانات الشركة على الفواتير</h3>
+          <p>تظهر في رأس كل فاتورة للسائقين والمتاجر. تُحفظ في الفاتورة عند إصدارها، والفواتير الصادرة قبل تعبئتها تعرض البيانات الحالية. ما يُترك فارغاً لا يظهر.</p>
+          <form id="companyDetailsForm">
+            <label for="companyName">اسم الشركة</label>
+            <input id="companyName" type="text" maxlength="120" dir="auto" autocomplete="organization" data-perm-disable="commissions.settings">
+            <label for="companyDealerNumber">رقم المشتغل المرخص</label>
+            <input id="companyDealerNumber" type="text" inputmode="numeric" maxlength="20" dir="ltr" autocomplete="off" data-perm-disable="commissions.settings">
+            <label for="companyAddress">العنوان</label>
+            <input id="companyAddress" type="text" maxlength="200" dir="auto" autocomplete="street-address" data-perm-disable="commissions.settings">
+            <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
+          </form>
+          <p id="companyDetailsMessage" class="settings-message" role="status"></p>
         </div>
       </div>
     </div>
@@ -885,6 +933,7 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/main.js?v=<%= assetVersion %>"></script>
+  <script src="/js/maintenance.js?v=<%= assetVersion %>"></script>
   <% if (isOwner) { %><script src="/js/staff.js?v=<%= assetVersion %>"></script><% } %>
 </body>
 </html>

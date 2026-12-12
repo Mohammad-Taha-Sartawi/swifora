@@ -9,6 +9,7 @@ import '../services/localization_service.dart';
 import '../services/provider_service.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
+import '../widgets/invoice_company_header.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
@@ -434,6 +435,9 @@ class _DriverInvoiceScreenState extends State<DriverInvoiceScreen> {
         ],
       ),
       const SizedBox(height: AppSpacing.md),
+      // The company's tax details, only when the server sent some.
+      if (invoice.company case final company?)
+        InvoiceCompanyHeader(company: company),
       if (invoice.voided) ...[
         _Notice(
           key: const Key('invoiceVoidedBanner'),
