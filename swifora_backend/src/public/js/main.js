@@ -1657,6 +1657,9 @@ document.getElementById('addDriverClose')?.addEventListener('click', () => close
 document.getElementById('addDriverBackdrop')?.addEventListener('click', () => closeAddDriverPanel());
 // Numbers are Western 0-9 everywhere (owner, 2026-12-12): an Arabic or
 // Persian keyboard's ٠-٩ / ۰-۹ become 0-9 as they are typed, in every box.
+// The number boxes are text boxes (data-number): a browser number box shows
+// its digits in the browser's language, whatever the page says. In them
+// only 0-9 and one dot stay (the Arabic decimal sign ٫ is a dot).
 const EASTERN_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/g;
 function westernDigits(text) {
   return String(text).replace(EASTERN_DIGITS, (digit) => String(digit.charCodeAt(0) & 0xF));
@@ -1665,7 +1668,10 @@ document.addEventListener('input', (event) => {
   const box = event.target;
   if (!(box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement)) return;
   if (typeof box.value !== 'string') return;
-  const fixed = westernDigits(box.value);
+  let fixed = westernDigits(box.value);
+  if (box.dataset.number !== undefined) {
+    fixed = fixed.replace(/[٫,]/g, '.').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+  }
   if (fixed === box.value) return;
   // One character for one: the caret stays where it was.
   let start = null;
@@ -2746,7 +2752,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
           <div class="form-group"><label>المحافظة</label><select id="inlineDriverGovernorate" required>${inlineGovernorateOptions(driver.governorate || '')}</select></div>
           <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(driver.governorate || '', driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
           <div class="form-group"><label>حالة الحساب</label><select id="inlineDriverStatus">${inlineOption('active', 'نشط', status)}${inlineOption('blocked', 'مجمّد', status)}</select></div>
-          ${moneyHidden ? '' : `<div class="form-group"><label>عمولة المنصة المستحقة (شيكل)</label><input id="inlineDriverCommissionDue" type="number" lang="en" min="0" step="0.01" value="${escapeHtml(due.toFixed(2))}" required><small>تعديلها يسجّل تسوية على حساب السائق.</small></div>`}
+          ${moneyHidden ? '' : `<div class="form-group"><label>عمولة المنصة المستحقة (شيكل)</label><input id="inlineDriverCommissionDue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" value="${escapeHtml(due.toFixed(2))}" required><small>تعديلها يسجّل تسوية على حساب السائق.</small></div>`}
           <div class="form-group full-width">
             <label class="checkbox-line"><input id="inlineDriverLicenseNotAvailable" type="checkbox"${driver.licenseNotAvailable === true ? ' checked' : ''}> لا يملك رخصة قيادة</label>
             <label class="checkbox-line"><input id="inlineDriverAvailable" type="checkbox"${driver.isAvailable !== false ? ' checked' : ''}> متاح لاستقبال الطلبات الآن</label>
@@ -3710,13 +3716,13 @@ function renderPaymentCodeWindow(driver) {
       </fieldset>
       <div class="form-group">
         <label for="paymentCodeAmount">المبلغ الذي دفعه السائق (شيكل)</label>
-        <input id="paymentCodeAmount" type="number" lang="en" inputmode="decimal" min="0.01" step="0.01" dir="ltr" value="${escapeHtml(due.toFixed(2))}" readonly>
+        <input id="paymentCodeAmount" type="text" data-number autocomplete="off" inputmode="decimal" min="0.01" step="0.01" dir="ltr" value="${escapeHtml(due.toFixed(2))}" readonly>
         <small id="paymentCodeAmountHint">السداد الكامل = كل المستحق الآن.</small>
       </div>
       ${needsDays ? `
       <div class="form-group" id="paymentCodeDaysGroup" hidden>
         <label for="paymentCodeDays">أيام سداد مؤقتة للباقي (1–${PAYMENT_PARTIAL_MAX_DAYS})</label>
-        <input id="paymentCodeDays" type="number" lang="en" inputmode="numeric" min="1" max="${PAYMENT_PARTIAL_MAX_DAYS}" step="1" dir="ltr">
+        <input id="paymentCodeDays" type="text" data-number autocomplete="off" inputmode="numeric" min="1" max="${PAYMENT_PARTIAL_MAX_DAYS}" step="1" dir="ltr">
         <small>${stage === 'frozen' ? 'يُفك التجميد' : 'تمتد مهلة الدفع'} هذه الأيام من لحظة إدخال الرمز. إن انتهت ولم يدفع الباقي، يُجمَّد كالمعتاد.</small>
       </div>` : `
       <p class="payment-code-hint" id="paymentCodeDaysNote" hidden>السائق ليس مجمّداً ولا في مهلة دفع: الباقي يبقى على دورته المعتادة.</p>`}
@@ -3852,7 +3858,7 @@ function billingFormFields(billing) {
       <select id="inlineDriverBillingPreset">${options}<option value="custom"${preset === 'custom' ? ' selected' : ''}>مدة أخرى (بالأيام)</option></select>
     </div>
     <div class="form-group" id="inlineDriverBillingDaysGroup"${preset === 'custom' ? '' : ' hidden'}><label for="inlineDriverBillingDays">عدد الأيام (1–365)</label>
-      <input id="inlineDriverBillingDays" type="number" lang="en" min="1" max="365" step="1" value="${escapeHtml(String(days))}">
+      <input id="inlineDriverBillingDays" type="text" data-number inputmode="numeric" dir="ltr" autocomplete="off" min="1" max="365" step="1" value="${escapeHtml(String(days))}">
     </div>
     <div class="form-group"><label for="inlineDriverPlan">خطة العمولة</label>
       <select id="inlineDriverPlan">
@@ -9744,13 +9750,13 @@ function renderStoreBillingDetail(id, name, billing) {
             ${storeBillingOption('subscription', 'اشتراك ثابت كل دورة', billing.plan)}
             ${storeBillingOption('commission', 'عمولة على كل طلب', billing.plan)}
           </select></label>
-          <label>مبلغ الاشتراك (₪) <input id="storeBillingSubscription" type="number" lang="en" min="0" step="0.01" value="${escapeHtml(billing.subscriptionAmount ?? '')}"></label>
+          <label>مبلغ الاشتراك (₪) <input id="storeBillingSubscription" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" value="${escapeHtml(billing.subscriptionAmount ?? '')}"></label>
           <label>نوع العمولة <select id="storeBillingCommissionType">
             ${storeBillingOption('percent', 'نسبة % من ثمن البضاعة', billing.commissionType || 'percent')}
             ${storeBillingOption('fixed', 'مبلغ ثابت لكل طلب', billing.commissionType)}
           </select></label>
-          <label>قيمة العمولة <input id="storeBillingCommissionValue" type="number" lang="en" min="0" step="0.01" value="${escapeHtml(billing.commissionValue ?? '')}"></label>
-          <label>مدة الدورة (يوم) <input id="storeBillingCycleDays" type="number" lang="en" min="1" max="365" step="1" value="${escapeHtml(billing.cycleDays || 30)}"></label>
+          <label>قيمة العمولة <input id="storeBillingCommissionValue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" value="${escapeHtml(billing.commissionValue ?? '')}"></label>
+          <label>مدة الدورة (يوم) <input id="storeBillingCycleDays" type="text" data-number inputmode="numeric" dir="ltr" autocomplete="off" min="1" max="365" step="1" value="${escapeHtml(billing.cycleDays || 30)}"></label>
           <label class="store-billing-check"><input id="storeBillingEnabled" type="checkbox"${billing.enabled ? ' checked' : ''}> تشغيل التحصيل: تنبيه في نهاية الدورة، ثم مهلة ${escapeHtml(billing.graceDays || 3)} أيام، ثم تجميد</label>
           ${accountActionButton('saveStoreBillingPlan', [id], 'حفظ', 'save', 'edit')}
         </section>` : ''}
@@ -9760,8 +9766,8 @@ function renderStoreBillingDetail(id, name, billing) {
             <option value="full">كل المستحق (${storeMoney(billing.owed)})</option>
             <option value="partial">دفعة جزئية</option>
           </select></label>
-          <label>مبلغ الدفعة الجزئية (₪) <input id="storeBillingPayAmount" type="number" lang="en" min="0" step="0.01"></label>
-          <label>مهلة دفع الباقي (يوم)${due ? '' : ' <small>تلزم عند المهلة أو التجميد فقط</small>'} <input id="storeBillingGraceDays" type="number" lang="en" min="1" max="30" step="1" value="${due ? 3 : ''}"></label>
+          <label>مبلغ الدفعة الجزئية (₪) <input id="storeBillingPayAmount" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01"></label>
+          <label>مهلة دفع الباقي (يوم)${due ? '' : ' <small>تلزم عند المهلة أو التجميد فقط</small>'} <input id="storeBillingGraceDays" type="text" data-number inputmode="numeric" dir="ltr" autocomplete="off" min="1" max="30" step="1" value="${due ? 3 : ''}"></label>
           <div class="acct-quick">
             ${canPay ? accountActionButton('recordStoreBillingPayment', [id], 'تسجيل دفعة استلمناها', 'check', 'activate') : ''}
             ${canCode ? accountActionButton('makeStoreBillingCode', [id], 'توليد رمز تأكيد للتطبيق', 'key') : ''}
@@ -9770,7 +9776,7 @@ function renderStoreBillingDetail(id, name, billing) {
         </section>` : ''}
         ${canPay ? `<section class="store-billing-box">
           <h3><i class="fas fa-pen" aria-hidden="true"></i> تعديل ما على المتجر</h3>
-          <label>المبلغ (₪) <input id="storeBillingAdjustAmount" type="number" lang="en" min="0.01" step="0.01"></label>
+          <label>المبلغ (₪) <input id="storeBillingAdjustAmount" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0.01" step="0.01"></label>
           <label>السبب <small>يظهر للمتجر في حركات حسابه</small> <input id="storeBillingAdjustNote" type="text" maxlength="300" dir="auto"></label>
           <div class="acct-quick">
             ${accountActionButton('addStoreBillingAdjustment', [id, 'add'], 'زيادة على المتجر', 'plus', 'danger')}

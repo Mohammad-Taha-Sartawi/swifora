@@ -25,12 +25,25 @@ test('no number or time is formatted with Arabic-Indic digits', () => {
   }
 });
 
+// A type="number" box shows its digits in the browser's language (٠ on an
+// Arabic browser), whatever lang says: the number boxes are text boxes.
 test('every number box in the dashboard shows 0-9', () => {
+  let count = 0;
   for (const file of ['src/views/admin/index.ejs', 'src/public/js/main.js']) {
-    const boxes = read(file).match(/<input[^>]*type="number"[^>]*>/g) || [];
-    assert.ok(boxes.length > 0, file);
-    for (const box of boxes) assert.match(box, /lang="en"/, `${file}: ${box}`);
+    const text = read(file);
+    assert.doesNotMatch(text, /type="number"/, file);
+    const boxes = text.match(/<input[^>]*data-number[^>]*>/g) || [];
+    count += boxes.length;
+    for (const box of boxes) {
+      assert.match(box, /type="text"/, `${file}: ${box}`);
+      assert.match(box, /inputmode="(?:numeric|decimal)"/, `${file}: ${box}`);
+      assert.match(box, /dir="ltr"/, `${file}: ${box}`);
+    }
   }
+  assert.equal(count, 15);
+  // Typed: only digits and one dot stay.
+  const main = read('src/public/js/main.js');
+  assert.match(main, /if \(box\.dataset\.number !== undefined\) \{\r?\n\s+fixed = fixed\.replace\(\/\[٫,\]\/g, '\.'\)/);
 });
 
 test('digits typed on an Arabic or Persian keyboard become 0-9', () => {

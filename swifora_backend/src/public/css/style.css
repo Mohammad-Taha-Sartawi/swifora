@@ -151,8 +151,8 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .settings-card .btn-action.reset { background: var(--warning); color: var(--on-warning); }
 .settings-card .btn-action.reset:hover { background: var(--warning-hover); transform: scale(1.03); }
 .settings-card form { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
-.settings-card select, .settings-card input[type="number"] { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font-size: 14px; outline: none; }
-.settings-card select:focus, .settings-card input[type="number"]:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent); }
+.settings-card select, .settings-card input[data-number] { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font-size: 14px; outline: none; }
+.settings-card select:focus, .settings-card input[data-number]:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent); }
 .settings-message { min-height: 20px; margin-top: 8px; font-size: 13px; color: var(--text-muted); }
 .settings-message.success { color: var(--success-text); }
 .settings-message.error { color: var(--danger-text); }
