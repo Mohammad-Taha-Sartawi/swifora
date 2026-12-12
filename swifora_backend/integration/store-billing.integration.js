@@ -95,6 +95,7 @@ before(async () => {
   app.use('/admin', require('../src/routes/adminAuth'));
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
   app.use('/admin/stores', ...gate, require('../src/routes/adminStores'));
+  app.use('/admin/orders', ...gate, require('../src/routes/adminOrders'));
   app.use('/admin/broadcast', ...gate, require('../src/routes/adminBroadcast'));
   app.use('/admin/reports', ...gate, require('../src/routes/adminReports'));
   app.get('/admin', ...gate, (req, res) => {
@@ -263,8 +264,9 @@ test('a commission store: each agreed order books its share; a cancelled deliver
   assert.equal(mine.entries.length, 2);
   assert.equal(mine.entries.find((entry) => entry.goodsPrice === 45).amount, 4.5);
 
-  // The customer cancels the first delivery: no commission for it.
-  await as(first.buyerToken).post(`/api/offers/${first.orderId}/cancel`, { reason: 'changed_mind' }).expect(200);
+  // The team cancels the first delivery (a customer cannot, the owner,
+  // 2026-12-12): no commission for it.
+  await owner.post(`/admin/orders/${first.orderId}/cancel`, { reason: 'طلب الزبون الإلغاء' }).expect(200);
   assert.equal(await owedOf(token), 2);
 
   // A fixed amount per order, never more than the goods price.
@@ -671,9 +673,7 @@ test('a full code pays what it was made for: dues added after it stay owed, a dr
   const second = await owner.post(`/admin/stores/${store._id}/billing/code`, { kind: 'full' }).expect(200);
   assert.equal(second.body.amount, 5);
   const last = await StoreOrder.findOne({ storeId: store._id, goodsPrice: 50 }).lean();
-  const buyerToken = await signIn(await User.findById(last.customerId));
-  await as(buyerToken)
-    .post(`/api/offers/${last.orderId}/cancel`, { reason: 'changed_mind' }).expect(200);
+  await owner.post(`/admin/orders/${last.orderId}/cancel`, { reason: 'طلب الزبون الإلغاء' }).expect(200);
   assert.equal(await owedOf(token), 0);
   const credited = await as(token).post('/api/stores/me/billing/confirm-code', { code: second.body.code }).expect(200);
   assert.equal(credited.body.invoice, null);
