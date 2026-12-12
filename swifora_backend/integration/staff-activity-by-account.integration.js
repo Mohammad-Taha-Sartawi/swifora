@@ -25,6 +25,7 @@ const Admin = require('../src/models/Admin');
 const User = require('../src/models/User');
 const Order = require('../src/models/Order');
 const StaffActivity = require('../src/models/StaffActivity');
+const StaffRequest = require('../src/models/StaffRequest');
 const requireAdminSession = require('../src/middleware/requireAdminSession');
 const requireAdminPermission = require('../src/middleware/requireAdminPermission');
 const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
@@ -151,7 +152,7 @@ test('what several staff did on one driver is found in one place, in exact words
       acceptedAt: new Date(),
     });
   }
-  const rana = await createStaff(owner, 'رنا خليل', 'rana@example.test', ['drivers.view', 'drivers.status', 'commissions.view', 'commissions.pay']);
+  const rana = await createStaff(owner, 'رنا خليل', 'rana@example.test', ['drivers.view', 'drivers.status', 'commissions.view']);
   const sami = await createStaff(owner, 'سامي عودة', 'sami@example.test', ['drivers.view']);
   const d = String(driver._id);
 
@@ -159,6 +160,15 @@ test('what several staff did on one driver is found in one place, in exact words
   assert.equal((await rana.put(`/admin/drivers/${d}/status`, { status: 'blocked', reason: 'شكوى من زبون' })).body.success, true);
   forgetRecentForTesting();
   assert.equal((await rana.put(`/admin/drivers/${d}/status`, { status: 'active' })).body.success, true);
+  // Recording a payment without a code needs the owner's approval
+  // (integration/staff-requests.integration.js): already given here.
+  const ranaAccount = await Admin.findOne({ email: 'rana@example.test' }).lean();
+  await StaffRequest.create({
+    adminId: ranaAccount._id, adminName: 'رنا خليل', kind: 'commissionPay',
+    target: { kind: 'driver', id: driver._id, label: 'أحمد علي' }, details: { amount: 38 },
+    summary: 'تسجيل دفع 38 شيكل', reason: 'السائق دفع نقداً في المكتب', status: 'approved',
+    decidedByName: 'المالك', decidedAt: new Date(), approvedUntil: new Date(Date.now() + 60 * 60 * 1000),
+  });
   const paid = await rana.put(`/admin/commissions/pay/${d}`, {});
   assert.equal(paid.body.success, true, paid.text);
   assert.equal(paid.body.amount, 38);

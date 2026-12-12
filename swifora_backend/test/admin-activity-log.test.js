@@ -156,7 +156,7 @@ test('every page and button stays for a staff account; only money is hidden', ()
 });
 
 test('a money page or button is shown to an account that holds its permission', () => {
-  const { api } = dashboard({ permissions: ['commissions.view', 'commissions.pay', 'dashboard.money'] });
+  const { api } = dashboard({ permissions: ['commissions.view', 'dashboard.money'] });
   const items = [
     new FakeElement('button', { class: 'subject-tab', 'data-page': 'commissions' }),
     button('markPaid', 'd1'),

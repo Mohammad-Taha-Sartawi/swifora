@@ -30,6 +30,7 @@ const KIND_PAGES = {
   'user-reports': 'user-reports',
   'deletion-requests': 'deletion-requests',
   'staff-activity': 'staff-activity',
+  'staff-requests': 'staff-requests',
   feedback: 'feedback',
   'overdue-orders': 'orders',
   'store-requests': 'store-requests',

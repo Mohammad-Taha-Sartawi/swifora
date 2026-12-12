@@ -8,7 +8,8 @@
 // never reached the server. These dialogs are part of the page instead.
 // [checkbox]: a prompt with a tick box under its field; it then answers
 // { text, checked }.
-function adminDialog({ message, kind, danger = false, password = false, checkbox = '' }) {
+// [multiline]: a prompt with a box for a few lines (Enter adds a line).
+function adminDialog({ message, kind, danger = false, password = false, checkbox = '', multiline = false }) {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'admin-dialog-overlay';
@@ -27,8 +28,9 @@ function adminDialog({ message, kind, danger = false, password = false, checkbox
 
     let input = null;
     if (kind === 'prompt') {
-      input = document.createElement('input');
-      input.type = password ? 'password' : 'text';
+      input = document.createElement(multiline ? 'textarea' : 'input');
+      if (multiline) input.rows = 5;
+      else input.type = password ? 'password' : 'text';
       input.className = 'admin-dialog-input';
       input.autocomplete = password ? 'new-password' : 'off';
       input.setAttribute('aria-label', String(message ?? ''));
@@ -87,7 +89,8 @@ function adminDialog({ message, kind, danger = false, password = false, checkbox
       if (event.key === 'Escape') {
         event.preventDefault();
         close(cancelValue);
-      } else if (event.key === 'Enter' && document.activeElement !== cancel) {
+      } else if (event.key === 'Enter' && document.activeElement !== cancel
+        && !(multiline && document.activeElement === input)) {
         event.preventDefault();
         close(okValue());
       }
@@ -111,8 +114,8 @@ function adminAlert(message) {
   return adminDialog({ message, kind: 'alert' });
 }
 
-function adminPrompt(message, { password = false, checkbox = '' } = {}) {
-  return adminDialog({ message, kind: 'prompt', password, checkbox });
+function adminPrompt(message, { password = false, checkbox = '', multiline = false } = {}) {
+  return adminDialog({ message, kind: 'prompt', password, checkbox, multiline });
 }
 
 const adminCsrfToken =
@@ -429,6 +432,7 @@ const pages = {
   // The owner's pages (not on the page for other accounts).
   staff: document.getElementById('page-staff'),
   'staff-activity': document.getElementById('page-staff-activity'),
+  'staff-requests': document.getElementById('page-staff-requests'),
 };
 
 function switchPage(pageId) {
@@ -534,6 +538,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'app-update': ['appUpdate.send', 'appUpdate.view'],
   staff: ['owner'],
   'staff-activity': ['owner'],
+  'staff-requests': ['owner'],
 });
 
 function adminCanOpenPage(page) {
@@ -556,6 +561,7 @@ const FOLLOW_UP_PERMISSIONS = Object.freeze({
   'user-reports': 'reports.view',
   'deletion-requests': 'deletionRequests.view',
   'staff-activity': 'owner',
+  'staff-requests': 'owner',
   feedback: 'feedback.view',
   'overdue-orders': 'orders.view',
   'store-requests': 'stores.view',
@@ -603,7 +609,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   openStoreBilling: 'storeBilling.view',
   saveStoreBillingPlan: 'storeBilling.plan',
   recordStoreBillingPayment: 'storeBilling.pay',
-  addStoreBillingAdjustment: 'storeBilling.pay',
+  addStoreBillingAdjustment: 'storeBilling.view',
   makeStoreBillingCode: 'storeBilling.code',
   viewStoreInvoice: 'storeBilling.view',
   openEditStore: 'stores.edit',
@@ -620,12 +626,15 @@ const ACTION_PERMISSIONS = Object.freeze({
   toggleAd: 'ads.toggle',
   loadAdStats: 'ads.view',
   showAdDaily: 'ads.view',
-  markPaid: 'commissions.pay',
+  // Sensitive: a staff member asks the owner first (askOwnerFirst).
+  markPaid: 'commissions.view',
   openPaymentCodeWindow: 'paymentCodes.generate',
-  resetAllCommissions: 'commissions.resetAll',
-  resetDriverCommission: 'commissions.reset',
-  undoCommissionAction: 'commissions.undo',
-  undoResetAll: 'commissions.undo',
+  resetAllCommissions: 'owner',
+  resetDriverCommission: 'commissions.view',
+  undoCommissionAction: 'commissions.view',
+  undoResetAll: 'owner',
+  approveStaffRequest: 'owner',
+  rejectStaffRequest: 'owner',
   openChat: 'chat.view',
   sendChatMessage: 'chat.send',
   openAccountStatement: 'statements.view',
@@ -681,7 +690,7 @@ const ACTION_PERMISSIONS = Object.freeze({
 const FIELD_PERMISSIONS = Object.freeze({
   inlineDriverStatus: 'drivers.status',
   inlineDriverAvailable: 'drivers.availability',
-  inlineDriverCommissionDue: 'commissions.adjustDue',
+  inlineDriverCommissionDue: 'commissions.view',
   inlineDriverBillingEnabled: 'commissions.billing',
   inlineDriverBillingPreset: 'commissions.billing',
   inlineDriverBillingDays: 'commissions.billing',
@@ -806,6 +815,7 @@ const ALERT_SOURCES = [
   { badge: 'deletionRequestsBadge', text: 'طلب حذف حساب جديد', page: 'deletion-requests' },
   { badge: 'feedbackBadge', text: 'اقتراح جديد من مستخدم', page: 'feedback' },
   { badge: 'staffActivityBadge', text: 'حركة جديدة لموظف', page: 'staff-activity' },
+  { badge: 'staffRequestsBadge', text: 'طلب جديد من موظف ينتظر موافقتك', page: 'staff-requests' },
 ];
 const ALERT_SETTINGS_KEY = 'swifora.admin.alerts';
 const ALERT_SOUND_GAP_MS = 3000;
@@ -1696,6 +1706,7 @@ function loadPageData(page) {
     if (page === 'drivers') loadDriversList();
     if (page === 'users') loadUsersList();
     if (page === 'commissions') loadCommissions();
+    if (page === 'staff-requests') loadStaffRequests();
     if (page === 'commission-report') loadCommissionReportPage();
     if (page === 'payment-confirmation') {
       const current = document.getElementById('paymentDriverResult').dataset.driverId;
@@ -1838,7 +1849,7 @@ document.addEventListener('keydown', (event) => {
   const chatBadge = document.getElementById('chatBadge');
   const bottomChatBadge = document.getElementById('bottomChatBadge');
   const moreDot = document.getElementById('bottomMoreDot');
-  const otherBadges = ['pendingBadge', 'storeRequestsBadge', 'driverReportsBadge', 'userReportsBadge', 'storeReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge', 'overdueOrdersBadge']
+  const otherBadges = ['pendingBadge', 'storeRequestsBadge', 'driverReportsBadge', 'userReportsBadge', 'storeReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge', 'staffRequestsBadge', 'overdueOrdersBadge']
     .map((id) => document.getElementById(id))
     .filter(Boolean);
   const visible = (badge) => badge && !badge.classList.contains('csp-hidden')
@@ -2020,6 +2031,8 @@ const adminActionHandlers = Object.freeze({
   handleResetPassword,
   manageTwoFactor,
   markPaid,
+  approveStaffRequest,
+  rejectStaffRequest,
   openPaymentCodeWindow,
   resetAllCommissions,
   resetDriverCommission,
@@ -2660,6 +2673,19 @@ async function saveInlineDriverEdits(event) {
     }
   }
 
+  // A staff member changes the amount due only with the owner's approval of
+  // that exact amount: without it, the rest is saved and the change is asked for.
+  let dueToAsk = null;
+  if (payload.commissionDue !== undefined && !adminAccount.isOwner) {
+    const latest = await myApprovalFor('driverDueAdjust', { targetId: id });
+    const approved = latest?.status === 'approved'
+      && Number(latest.details?.to) === Math.round(payload.commissionDue * 100) / 100;
+    if (!approved) {
+      dueToAsk = payload.commissionDue;
+      delete payload.commissionDue;
+    }
+  }
+
   const billing = readBillingFormFields();
   if (billing && billing.changed
     && (!Number.isInteger(billing.cycleDays) || billing.cycleDays < 1 || billing.cycleDays > 365)) {
@@ -2708,6 +2734,10 @@ async function saveInlineDriverEdits(event) {
 
     msg.textContent = data.message || 'تم تحديث بيانات السائق بنجاح.';
     msg.className = 'msg success';
+    if (dueToAsk !== null) {
+      msg.textContent += ' تعديل المبلغ المستحق يحتاج موافقة المدير.';
+      await requestOwnerApproval('driverDueAdjust', { targetId: id, to: dueToAsk }, `تعديل المبلغ المستحق على السائق إلى ${dueToAsk} شيكل.`);
+    }
     loadDriversList();
     loadDashboardStats();
 
@@ -4076,6 +4106,7 @@ const FOLLOW_UP_GROUPS = Object.freeze({
   'user-reports': { title: 'بلاغات عن الزبائن', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'tone-danger', page: 'user-reports', reportType: 'user' },
   'deletion-requests': { title: 'طلبات حذف الحساب', hint: 'راجع المستحقات قبل الموافقة', icon: 'fa-user-slash', tone: 'tone-warning', page: 'deletion-requests' },
   'staff-activity': { title: 'حركات الموظفين الجديدة', hint: 'لم تراجعها بعد في سجل الحركات', icon: 'fa-clock-rotate-left', tone: 'tone-primary', page: 'staff-activity' },
+  'staff-requests': { title: 'طلبات الموظفين', hint: 'إجراءات حساسة تنتظر موافقتك أو رفضك', icon: 'fa-hand', tone: 'tone-warning', page: 'staff-requests' },
   feedback: { title: 'الاقتراحات الجديدة', hint: 'لم تُراجع بعد', icon: 'fa-lightbulb', tone: 'tone-gold', page: 'feedback' },
   'overdue-orders': { title: 'طلبات طوّلت', hint: 'مقبولة منذ 6 ساعات ولم تبدأ، أو قيد التوصيل منذ 3 ساعات', icon: 'fa-hourglass-half', tone: 'tone-danger', page: 'orders', orderStatus: 'overdue' },
   'store-requests': { title: 'طلبات انضمام المتاجر', hint: 'بانتظار المراجعة والقبول', icon: 'fa-store', tone: 'tone-warning', page: 'store-requests' },
@@ -4651,6 +4682,9 @@ function refreshAfterCommissionChange(driverId) {
 }
 
 async function undoCommissionAction(actionId, driverId, type, amount) {
+  if (await askOwnerFirst('commissionUndo', { targetId: driverId, actionId }, type === 'payment'
+    ? `التراجع عن تسجيل دفع ${amount} شيكل، فيعود المبلغ مستحقاً على السائق.`
+    : `التراجع عن تصفير ${amount} شيكل، فتعود العمولة مستحقة على السائق.`)) return;
   const message = type === 'payment'
     ? `التراجع عن تسجيل دفع ${amount} شيكل؟ سيعود المبلغ مستحقاً على السائق كما كان قبل الدفع.`
     : `التراجع عن تصفير العداد؟ ستعود عمولة المنصة (${amount} شيكل) مستحقة على السائق كما كانت قبل التصفير.`;
@@ -4691,6 +4725,88 @@ async function undoResetAll(batchId, drivers, amount) {
   }
 }
 
+// ================================================
+// Sensitive actions need the owner's approval (owner, 2026-12-12;
+// services/staffRequests.js). The owner does them directly. A staff member
+// sends the owner a request with the reason; once approved, the same button
+// does that exact action once (the server checks it is the same action).
+// ================================================
+const OWNER_APPROVAL_KINDS = Object.freeze({
+  commissionReset: 'تصفير عداد عمولة سائق',
+  commissionPay: 'تسجيل دفع مستحقات سائق بدون رمز تأكيد',
+  commissionUndo: 'التراجع عن دفع أو تصفير لسائق',
+  driverDueAdjust: 'تعديل المبلغ المستحق على سائق يدوياً',
+  storeAdjust: 'تعديل ما على متجر يدوياً',
+});
+
+/** This staff member's latest request for this driver or store (or action). */
+async function myApprovalFor(kind, match) {
+  try {
+    const res = await adminFetch('/admin/staff-requests/mine');
+    const data = await res.json();
+    const latest = (data.requests || []).find((request) => request.kind === kind
+      && request.target?.id === String(match.targetId)
+      && (!match.actionId || request.details?.actionId === String(match.actionId)));
+    return latest && ['pending', 'approved', 'rejected'].includes(latest.status) ? latest : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/** Asks the owner: the staff member writes why, then the request is sent. */
+async function requestOwnerApproval(kind, match, what, previous = null) {
+  const message = [
+    'هذا الإجراء حساس، ولا يُنفَّذ إلا بموافقة المدير.',
+    `الإجراء: ${OWNER_APPROVAL_KINDS[kind] || ''}`,
+    what ? `التفاصيل: ${what}` : '',
+    previous?.status === 'rejected'
+      ? `رفض المدير طلبك السابق لهذا الإجراء${previous.decisionNote ? `: ${previous.decisionNote}` : '.'}`
+      : '',
+    'اكتب للمدير بالتفصيل لماذا تحتاج هذا الإجراء، ثم اضغط «تأكيد» لإرسال الطلب:',
+  ].filter(Boolean).join('\n');
+  const reason = await adminPrompt(message, { multiline: true });
+  if (reason === null) return false;
+  if (String(reason).trim().length < 10) {
+    adminAlert('اكتب السبب بالتفصيل (10 أحرف على الأقل). لم يُرسَل الطلب.');
+    return false;
+  }
+  try {
+    const res = await adminFetch('/admin/staff-requests', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, ...match, targetId: String(match.targetId), reason }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      adminAlert(data.message || 'تعذر إرسال الطلب للمدير.');
+      return false;
+    }
+    adminAlert(data.existing
+      ? `طلبك ما زال بانتظار قرار المدير:\n${data.request.summary}`
+      : `وصل طلبك للمدير:\n${data.request.summary}\nلما يوافق، اضغط نفس الزر مرة ثانية لتنفيذه (مرة واحدة خلال 24 ساعة).`);
+    return true;
+  } catch (_) {
+    adminAlert('حدث خطأ في الاتصال. لم يُرسَل الطلب.');
+    return false;
+  }
+}
+
+/**
+ * Before a sensitive action. false: go on (the owner, or a staff member the
+ * owner approved). true: stop here (the request was sent, or still waits).
+ */
+async function askOwnerFirst(kind, match, what) {
+  if (adminAccount.isOwner) return false;
+  const latest = await myApprovalFor(kind, match);
+  if (latest?.status === 'approved') return false;
+  if (latest?.status === 'pending') {
+    adminAlert(`طلبك لهذا الإجراء ما زال بانتظار قرار المدير (أرسلته ${formatDisplayDateTime(latest.createdAt)}):\n${latest.summary}`);
+    return true;
+  }
+  await requestOwnerApproval(kind, match, what, latest);
+  return true;
+}
+
 // Drivers whose payment is being recorded: a second click waits for the first.
 const payingDrivers = new Set();
 
@@ -4709,6 +4825,7 @@ async function markPaid(driverId, driverName = '', amount = '') {
   if (payingDrivers.has(driverId)) return;
   const who = driverName ? ` (${driverName})` : '';
   const due = amount !== '' && Number.isFinite(Number(amount)) ? ` دفع ${Number(amount)} شيكل` : ' دفع مستحقاته';
+  if (await askOwnerFirst('commissionPay', { targetId: driverId }, `تسجيل أن السائق${who}${due} بدون رمز تأكيد، وإصدار فاتورة بالمبلغ.`)) return;
   if (!await adminConfirm(`تأكيد أن السائق${who}${due}؟ ستصدر فاتورة بالمبلغ.`)) return;
   if (payingDrivers.has(driverId)) return;
   payingDrivers.add(driverId);
@@ -4755,6 +4872,7 @@ async function markPaid(driverId, driverName = '', amount = '') {
 }
 
 async function resetDriverCommission(driverId) {
+  if (await askOwnerFirst('commissionReset', { targetId: driverId }, 'تصفير عداد عمولة هذا السائق وإعفاؤه من المبلغ المستحق عليه.')) return;
   if (
     !await adminConfirm(
       'سيتم تصفير عداد عمولة السائق وإرجاع العمولة له. هل تريد المتابعة؟',
@@ -9677,6 +9795,7 @@ async function addStoreBillingAdjustment(id, direction) {
   const question = subtract
     ? `خصم ${storeMoney(amount)} عن المتجر من المبلغ المستحق عليه؟`
     : `زيادة ${storeMoney(amount)} على المبلغ المستحق على المتجر؟`;
+  if (await askOwnerFirst('storeAdjust', { targetId: id, amount: subtract ? -amount : amount, note }, question.replace('؟', '.'))) return;
   if (!await adminConfirm(question)) return;
   storeBillingRequest(id, '/adjustments', {
     amount: String(subtract ? -amount : amount),
@@ -10140,6 +10259,155 @@ async function markStaffActivitySeen() {
   }
 }
 
+// ================================================
+// The owner: «طلبات الموظفين», requests for a sensitive action.
+// ================================================
+let staffRequestsFilter = 'pending';
+
+function setStaffRequestsBadge(count) {
+  const badge = document.getElementById('staffRequestsBadge');
+  if (!badge) return;
+  const value = Math.max(0, Number(count) || 0);
+  badge.textContent = String(value);
+  setInlineDisplay(badge, value > 0);
+}
+
+async function loadStaffRequestsBadge() {
+  if (!adminAccount.isOwner || adminAccountRestricted()) return;
+  try {
+    const response = await adminFetch('/admin/staff-requests/count');
+    if (response.ok) setStaffRequestsBadge((await response.json()).count);
+  } catch (_) {
+    // The badge waits for the next update.
+  }
+}
+
+/** The facts of a request, one row each. */
+function staffRequestFacts(request) {
+  const details = request.details || {};
+  const rows = [
+    ['التاريخ والساعة', formatDisplayDateTime(request.createdAt)],
+    ['يطلب', request.kindLabel],
+    [request.target?.kind === 'store' ? 'المتجر' : 'السائق', request.target?.label || ''],
+  ];
+  if (details.from !== undefined) rows.push(['المستحق عليه الآن', `${details.from} شيكل`]);
+  if (details.to !== undefined) rows.push(['يريد أن يصبح', `${details.to} شيكل`]);
+  if (details.amount !== undefined) rows.push(['المبلغ', `${details.amount} شيكل`]);
+  if (details.actionType) {
+    rows.push(['العملية التي يريد التراجع عنها', `${details.actionType === 'payment' ? 'دفع' : 'تصفير'}${details.actionAt ? ` بتاريخ ${formatDisplayDateTime(details.actionAt)}` : ''}`]);
+  }
+  if (details.note) rows.push(['ملاحظة التعديل', details.note]);
+  rows.push(['بالتفصيل', request.summary]);
+  return rows;
+}
+
+// The card's colour by its state.
+const STAFF_REQUEST_CLASSES = Object.freeze({
+  pending: 'staff-request-pending',
+  approved: 'staff-request-approved',
+  used: 'staff-request-used',
+  rejected: 'staff-request-rejected',
+});
+
+function staffRequestCard(request) {
+  const facts = staffRequestFacts(request)
+    .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join('');
+  let decision = '';
+  if (request.decidedAt) {
+    const verb = request.status === 'rejected' ? 'رفضه' : 'وافق عليه';
+    decision = `<p class="staff-request-decision">${escapeHtml(verb)} ${escapeHtml(request.decidedByName || 'المدير')} — ${escapeHtml(formatDisplayDateTime(request.decidedAt))}${request.decisionNote ? ` · ملاحظة المدير: ${escapeHtml(request.decisionNote)}` : ''}${request.usedAt ? ` · نفّذه الموظف ${escapeHtml(formatDisplayDateTime(request.usedAt))}` : ''}</p>`;
+  }
+  const actions = request.status === 'pending'
+    ? `<div class="staff-request-actions">${accountActionButton('approveStaffRequest', [request.id], 'قبول طلب الموظف', 'check', 'activate')}${accountActionButton('rejectStaffRequest', [request.id], 'رفض طلب الموظف', 'xmark', 'danger')}</div>`
+    : '';
+  return `<article class="staff-request-card ${STAFF_REQUEST_CLASSES[request.status] || ''}">
+    <header class="staff-request-head">
+      <span class="staff-request-who"><i class="fas fa-user-tie" aria-hidden="true"></i> <strong>${escapeHtml(request.admin?.name || 'موظف')}</strong> <small dir="ltr">${escapeHtml(request.admin?.email || '')}</small></span>
+      <span class="staff-request-status">${escapeHtml(request.statusLabel)}</span>
+    </header>
+    <dl class="staff-request-facts">${facts}</dl>
+    <div class="staff-request-reason"><strong>لماذا يحتاجه (بكلام الموظف):</strong><p>${escapeHtml(request.reason)}</p></div>
+    ${decision}
+    ${actions}
+  </article>`;
+}
+
+async function loadStaffRequests() {
+  const list = document.getElementById('staffRequestsList');
+  if (!list || !adminAccount.isOwner) return;
+  document.querySelectorAll('.staff-requests-filter').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.filter === staffRequestsFilter));
+  });
+  list.innerHTML = '<p class="loading">جاري التحميل...</p>';
+  try {
+    const res = await adminFetch(`/admin/staff-requests${staffRequestsFilter === 'pending' ? '?status=pending' : ''}`);
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      list.innerHTML = `<p class="not-found">${escapeHtml(data.message || 'تعذر تحميل الطلبات.')}</p>`;
+      return;
+    }
+    const requests = data.requests || [];
+    if (staffRequestsFilter === 'pending') setStaffRequestsBadge(requests.length);
+    list.innerHTML = requests.length
+      ? requests.map(staffRequestCard).join('')
+      : `<p class="follow-up-empty">${staffRequestsFilter === 'pending' ? 'لا توجد طلبات بانتظار قرارك.' : 'لا توجد طلبات بعد.'}</p>`;
+  } catch (_) {
+    list.innerHTML = '<p class="not-found">تعذر تحميل الطلبات.</p>';
+  }
+}
+
+async function decideStaffRequest(id, approve) {
+  let note = '';
+  if (approve) {
+    if (!await adminConfirm('قبول طلب الموظف؟ يستطيع تنفيذ هذا الإجراء بالضبط مرة واحدة خلال 24 ساعة.')) return;
+  } else {
+    const answer = await adminPrompt('رفض طلب الموظف. اكتب له سبب الرفض (اختياري):', { multiline: true });
+    if (answer === null) return;
+    note = String(answer).trim();
+  }
+  try {
+    const res = await adminFetch(`/admin/staff-requests/${encodeURIComponent(id)}/${approve ? 'approve' : 'reject'}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ note }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) adminAlert(data.message || 'تعذر حفظ القرار.');
+    else adminAlert(approve ? 'تمت الموافقة. يستطيع الموظف تنفيذ الإجراء مرة واحدة خلال 24 ساعة.' : 'تم رفض الطلب.');
+  } catch (_) {
+    adminAlert('حدث خطأ في الاتصال. لم يُحفظ القرار.');
+  }
+  loadStaffRequests();
+  loadStaffRequestsBadge();
+}
+
+function approveStaffRequest(id) {
+  return decideStaffRequest(id, true);
+}
+
+function rejectStaffRequest(id) {
+  return decideStaffRequest(id, false);
+}
+
+document.querySelectorAll('.staff-requests-filter').forEach((button) => {
+  button.addEventListener('click', () => {
+    staffRequestsFilter = button.dataset.filter === 'all' ? 'all' : 'pending';
+    loadStaffRequests();
+  });
+});
+
+let staffRequestsTimer = null;
+function onStaffRequests() {
+  clearTimeout(staffRequestsTimer);
+  staffRequestsTimer = setTimeout(() => {
+    loadStaffRequestsBadge();
+    if (document.getElementById('page-staff-requests')?.classList.contains('active-page')) loadStaffRequests();
+    if (document.getElementById('page-follow-up')?.classList.contains('active-page')) loadFollowUp();
+  }, 500);
+}
+
+document.addEventListener('DOMContentLoaded', () => loadStaffRequestsBadge());
+
 let staffActivityTimer = null;
 function onStaffActivity() {
   clearTimeout(staffActivityTimer);
@@ -10178,6 +10446,7 @@ function connectSupportSocket() {
   supportSocket.on('admin_permissions_changed', () => { location.reload(); });
   // The owner: staff activity and who is in the dashboard, live.
   supportSocket.on('staff_activity', onStaffActivity);
+  supportSocket.on('staff_requests', onStaffRequests);
   supportSocket.on('staff_presence', (presence) => {
     document.dispatchEvent(new CustomEvent('admin:staff-presence', { detail: presence }));
   });

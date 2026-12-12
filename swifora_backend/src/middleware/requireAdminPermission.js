@@ -7,6 +7,7 @@ const {
   ruleFor,
 } = require('../services/adminPermissions');
 const { logOnFinish, snapshot } = require('../services/staffActivity');
+const { StaffRequestError, matchFor, requireApproval } = require('../services/staffRequests');
 
 const DENIED_MESSAGE = 'أنت غير مخوّل للقيام بهذا الإجراء.';
 const PASSWORD_CHANGE_MESSAGE = 'يجب تغيير كلمة المرور المؤقتة أولاً.';
@@ -57,6 +58,20 @@ async function requireAdminPermission(req, res, next) {
     }
 
     req.adminPermission = { matched, permission };
+
+    // A sensitive action: a staff member needs the owner's approval of this
+    // exact action (services/staffRequests.js); the owner goes on.
+    const approval = matched?.rule?.approval;
+    if (approval && !admin.isOwner) {
+      let match;
+      try {
+        match = await matchFor(approval, req, matched.params || {});
+      } catch (error) {
+        if (!(error instanceof StaffRequestError)) throw error;
+        return res.status(error.status).json({ success: false, message: error.message, code: error.code });
+      }
+      if (!await requireApproval(req, res, approval, match)) return undefined;
+    }
 
     if ((changes && !matched?.rule?.quiet) || matched?.rule?.log) {
       const [kind, param] = matched?.rule?.target || [];

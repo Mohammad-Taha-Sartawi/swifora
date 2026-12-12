@@ -39,7 +39,8 @@ test('the menu is by job; every page is one tab, or one kind of a tab', () => {
   assert.deepEqual(byId.support, [['support-chat'], ['driver-reports', 'user-reports', 'store-reports'], ['feedback']]);
   assert.deepEqual(byId.messages, [['broadcast-drivers', 'broadcast-users', 'broadcast-stores']]);
   assert.deepEqual(byId.settings, [['settings'], ['app-update'], ['ads'], ['legal'], ['store-sections']]);
-  assert.deepEqual(byId.staff, [['staff'], ['staff-activity']]);
+  // «طلبات الموظفين» first: what waits for the owner (2026-12-12).
+  assert.deepEqual(byId.staff, [['staff-requests'], ['staff'], ['staff-activity']]);
 
   // The menu lists the same subjects, each with what it is for.
   const menu = [...html.matchAll(/class="subject-item" data-subject="([a-z-]+)"/g)].map((m) => m[1]);

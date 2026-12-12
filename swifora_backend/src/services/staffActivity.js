@@ -426,6 +426,15 @@ function logOnFinish(req, res, { matched, permission, before, denied = false }) 
     if (ok && !denied && Number.isFinite(responseBody?.amount)) {
       details.push({ key: 'amount', label: 'المبلغ', value: `${Math.round(responseBody.amount * 100) / 100} شيكل` });
     }
+    // Done with the owner's approval (services/staffRequests.js).
+    if (req.staffGrant) {
+      const grant = req.staffGrant;
+      details.push({
+        key: 'approval',
+        label: 'بموافقة المدير',
+        value: clip(`وافق ${grant.decidedByName || 'المدير'} على طلب الموظف: ${grant.summary} السبب: ${grant.reason}`),
+      });
+    }
     await recordStaffActivity({
       ...actorFields(req.adminUser),
       ...requestFields(req),
@@ -574,7 +583,33 @@ function presentActivity(entry) {
   };
 }
 
+/** How long a line stays in the log, in seconds (the model's TTL index). */
+function staffActivityKeepSeconds() {
+  const ttl = StaffActivity.schema.indexes().find(([keys]) => keys.at === -1);
+  return ttl[1].expireAfterSeconds;
+}
+
+/**
+ * Gives the log's existing TTL index the model's time (a database made when
+ * lines were kept two years). Without this, createIndexes would refuse the
+ * changed index. False when there is no log yet: createIndexes makes it.
+ */
+async function applyStaffActivityRetention() {
+  try {
+    await StaffActivity.db.db.command({
+      collMod: StaffActivity.collection.collectionName,
+      index: { keyPattern: { at: -1 }, expireAfterSeconds: staffActivityKeepSeconds() },
+    });
+    return true;
+  } catch (error) {
+    if (['NamespaceNotFound', 'IndexNotFound'].includes(error?.codeName) || error?.code === 26 || error?.code === 27) return false;
+    throw error;
+  }
+}
+
 module.exports = {
+  applyStaffActivityRetention,
+  staffActivityKeepSeconds,
   FIELD_LABELS,
   actorFields,
   deviceName,

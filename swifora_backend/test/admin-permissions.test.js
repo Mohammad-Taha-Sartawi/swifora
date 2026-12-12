@@ -108,7 +108,7 @@ test('every permission the owner can give is used by at least one route', () => 
   }
   // Checked inside a route, not by a rule: the driver profile form
   // (adminDrivers) and the home page counters (adminApi /stats).
-  ['drivers.status', 'drivers.availability', 'commissions.adjustDue', 'dashboard.view'].forEach((key) => used.add(key));
+  ['drivers.status', 'drivers.availability', 'dashboard.view'].forEach((key) => used.add(key));
   const unused = ALL_PERMISSIONS.filter((key) => !used.has(key));
   assert.deepEqual(unused, []);
 });

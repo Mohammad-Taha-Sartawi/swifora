@@ -99,6 +99,7 @@ const { webDeletionRouter } = require('./services/webDeletion');
 const adminAdRoutes = require('./routes/adminAds');
 const adminStoreRoutes = require('./routes/adminStores');
 const adminPaymentConfirmationRoutes = require('./routes/adminPaymentConfirmation');
+const adminStaffRequestRoutes = require('./routes/adminStaffRequests');
 const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
 const adminActivityRoutes = require('./routes/adminActivity');
@@ -278,7 +279,7 @@ const {
   canReadSupportChat,
   watchAdminSocket,
 } = require('./socket/adminSocketSession');
-const { onStaffActivity } = require('./services/staffActivity');
+const { onStaffActivity, applyStaffActivityRetention } = require('./services/staffActivity');
 const { alertAdmins } = require('./services/adminAlerts');
 const Ad = require('./models/Ad');
 const Feedback = require('./models/Feedback');
@@ -305,6 +306,12 @@ let mongoRetryTimer = null;
 let offerCleanupTimer = null;
 
 async function ensureMongoIndexes() {
+  // The staff log keeps 60 days now: its index gets the new time first.
+  try {
+    if (await applyStaffActivityRetention()) console.log('Staff activity log: kept 60 days');
+  } catch (error) {
+    console.error('Staff activity retention not changed:', error.message);
+  }
   await Promise.all([
     Order.createIndexes(),
     Offer.createIndexes(),
@@ -769,6 +776,7 @@ app.use('/admin/feedback', requireAdminSession, adminCsrfProtection, requireAdmi
 app.use('/admin/push', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminPushRoutes);
 app.use('/admin/api', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminApiRoutes);
 // Staff accounts and their activity log (the owner only).
+app.use('/admin/staff-requests', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRequestRoutes);
 app.use('/admin/staff', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRoutes);
 app.use('/admin/activity', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminActivityRoutes);
 // Maintenance mode: the switch and the app's message (settings page).

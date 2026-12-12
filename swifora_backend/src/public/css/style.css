@@ -1786,3 +1786,25 @@ body.side-panel-open { overflow: hidden; }
   .global-search kbd { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .settings-row-chevron { transition: none; } }
+
+/* «طلبات الموظفين» (the owner): sensitive actions waiting for a decision. */
+.staff-requests-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.staff-requests-filter { padding: 8px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.staff-requests-filter[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.staff-requests-list { display: grid; gap: 14px; }
+.staff-request-card { padding: 16px 18px; border: 1px solid var(--border-subtle); border-inline-start: 4px solid var(--border-strong); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-card); }
+.staff-request-card.staff-request-pending { border-inline-start-color: var(--warning); }
+.staff-request-card.staff-request-approved, .staff-request-card.staff-request-used { border-inline-start-color: var(--success); }
+.staff-request-card.staff-request-rejected { border-inline-start-color: var(--danger); }
+.staff-request-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.staff-request-who small { color: var(--text-muted); }
+.staff-request-status { padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-strong); font-size: 13px; font-weight: 700; }
+.staff-request-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 12px; }
+.staff-request-facts dt { color: var(--text-muted); font-weight: 600; }
+.staff-request-facts dd { margin: 0; color: var(--text-strong); }
+.staff-request-reason { padding: 10px 12px; border-radius: 10px; background: var(--bg-sunken); }
+.staff-request-reason p { margin: 4px 0 0; white-space: pre-line; color: var(--text); }
+.staff-request-decision { margin: 12px 0 0; color: var(--text-muted); font-size: 14px; }
+.staff-request-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+textarea.admin-dialog-input { min-height: 110px; resize: vertical; font: inherit; }
+@media (max-width: 600px) { .staff-request-facts { grid-template-columns: 1fr; } }

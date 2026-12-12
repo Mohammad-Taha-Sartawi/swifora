@@ -88,7 +88,8 @@
     ] },
   ];
   if (isOwner) {
-    subjects.push({ id: 'staff', icon: 'fa-user-shield', name: 'الموظفون', desc: 'حسابات فريق العمل وصلاحياتهم وسجلّهم', tabs: [
+    subjects.push({ id: 'staff', icon: 'fa-user-shield', name: 'الموظفون', desc: 'حسابات فريق العمل وطلباتهم وصلاحياتهم وسجلّهم', tabs: [
+      { page: 'staff-requests', name: 'طلبات الموظفين', badge: 'staffRequestsBadge', badgeTitle: 'طلبات تنتظر قرارك', about: 'كل إجراء حساس يطلبه موظف (تصفير عداد، تراجع عن دفع أو تصفير، تعديل مبلغ مستحق، دفع بدون رمز): من طلب، ومتى، وماذا بالضبط، ولماذا. اقبل أو ارفض؛ والموافقة تسمح له بتنفيذه مرة واحدة خلال 24 ساعة، وكل شيء يُسجَّل في سجل الحركات.' },
       { page: 'staff', name: 'حسابات الموظفين', about: 'إنشاء حساب لموظف، وتحديد شو مسموح له يشوف ويعمل، وإيقاف حسابه.' },
       { page: 'staff-activity', name: 'سجل حركات الموظفين', badge: 'staffActivityBadge', badgeTitle: 'حركات جديدة للموظفين', about: 'كل ما عمله كل موظف في اللوحة، مع التصفية حسب الموظف والتاريخ والنوع.' },
     ] });
@@ -924,9 +925,18 @@
       </div>
     </div>
 
+    <!-- طلبات الموظفين (المدير فقط): إجراءات حساسة تنتظر موافقته -->
+    <div id="page-staff-requests" class="page-section">
+      <div class="staff-requests-filters" role="group" aria-label="عرض الطلبات">
+        <button type="button" class="staff-requests-filter" data-filter="pending" aria-pressed="true"><i class="fas fa-hourglass-half" aria-hidden="true"></i> بانتظار قرارك</button>
+        <button type="button" class="staff-requests-filter" data-filter="all" aria-pressed="false"><i class="fas fa-list" aria-hidden="true"></i> كل الطلبات</button>
+      </div>
+      <div id="staffRequestsList" class="staff-requests-list"></div>
+    </div>
+
     <!-- سجل الحركات (المدير فقط) -->
     <div id="page-staff-activity" class="page-section">
-      <div class="top-header"><h1>سجل الحركات <small>كل ما فعلته الحسابات، ومنها حسابك. يُحفظ سنتين</small></h1></div>
+      <div class="top-header"><h1>سجل الحركات <small>كل ما فعلته الحسابات، ومنها حسابك. تُحفظ كل حركة 60 يوماً ثم تُحذف</small></h1></div>
       <div class="activity-tabs" role="tablist" aria-label="طريقة عرض السجل">
         <button type="button" role="tab" class="activity-tab" id="activityTabEntries" aria-selected="true" data-staff-action="activity-view" data-view="entries"><i class="fas fa-list" aria-hidden="true"></i> كل الحركات</button>
         <button type="button" role="tab" class="activity-tab" id="activityTabSubjects" aria-selected="false" data-staff-action="activity-view" data-view="subjects"><i class="fas fa-layer-group" aria-hidden="true"></i> حسب الحساب</button>

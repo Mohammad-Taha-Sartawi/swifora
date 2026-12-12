@@ -88,11 +88,6 @@ const PERMISSION_GROUPS = Object.freeze([
     label: 'العمولات والمدفوعات',
     permissions: [
       ['commissions.view', 'عرض صفحة العمولات ومستحقات السائقين'],
-      ['commissions.pay', 'تسجيل دفع المستحقات (تصدر الفاتورة)'],
-      ['commissions.reset', 'تصفير عمولة سائق'],
-      ['commissions.resetAll', 'تصفير عمولات كل السائقين'],
-      ['commissions.undo', 'التراجع عن دفع أو تصفير'],
-      ['commissions.adjustDue', 'تعديل المبلغ المستحق على سائق يدوياً'],
       ['commissions.billing', 'تشغيل التحصيل الدوري لسائق وتحديد دورته'],
       ['commissions.settings', 'تغيير نسبة أو مبلغ عمولة المنصة'],
       ['paymentCodes.generate', 'توليد رموز تأكيد الدفع للسائقين'],
@@ -168,7 +163,7 @@ const PERMISSION_GROUPS = Object.freeze([
     permissions: [
       ['storeBilling.view', 'عرض ما على المتاجر وفواتيرها'],
       ['storeBilling.plan', 'اختيار اشتراك المتجر أو عمولته وتشغيل التحصيل'],
-      ['storeBilling.pay', 'تسجيل دفعة من متجر أو تعديل ما عليه'],
+      ['storeBilling.pay', 'تسجيل دفعة من متجر'],
       ['storeBilling.code', 'توليد رمز تأكيد الدفع لمتجر'],
     ],
   },
@@ -211,6 +206,9 @@ function normalizePermissions(list) {
 //              temporary password
 //   'owner'  - the owner only
 //   a key    - that permission (or a function of the path params)
+// `approval`: a sensitive action (services/staffRequests.js): the owner
+//   does it directly; a staff member who holds `permission` asks the owner
+//   first, and may do it once the owner approved that exact action.
 // `target`: [kind, param] - the record the request acts on, for the log.
 // `log`: also log this GET (documents, statements, exports).
 // `quiet`: a change not worth a line in the log (marking a chat read).
@@ -315,7 +313,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/stores/:id/billing', 'storeBilling.view', 'فتح حساب متجر مع المنصة', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/billing', 'storeBilling.plan', 'تغيير اشتراك متجر أو عمولته أو تحصيله', { target: ['store', 'id'] }),
   R('POST', '/admin/stores/:id/billing/payments', 'storeBilling.pay', 'تسجيل دفعة من متجر', { target: ['store', 'id'] }),
-  R('POST', '/admin/stores/:id/billing/adjustments', 'storeBilling.pay', 'تعديل ما على متجر', { target: ['store', 'id'] }),
+  R('POST', '/admin/stores/:id/billing/adjustments', 'storeBilling.view', 'تعديل ما على متجر', { target: ['store', 'id'], approval: 'storeAdjust' }),
   R('POST', '/admin/stores/:id/billing/code', 'storeBilling.code', 'توليد رمز تأكيد دفع لمتجر', { target: ['store', 'id'] }),
   R('GET', '/admin/stores/:id/billing/invoices/:invoiceId', 'storeBilling.view', 'فتح فاتورة متجر', { target: ['store', 'id'] }),
   R('POST', '/admin/stores/orders/:id/cancel', 'stores.cancelOrder', 'إلغاء طلب زبون من متجر', { target: ['storeOrder', 'id'] }),
@@ -350,11 +348,19 @@ const ROUTE_RULES = Object.freeze([
 
   // Commissions.
   R('GET', '/admin/commissions', 'commissions.view', 'عرض العمولات'),
-  R('PUT', '/admin/commissions/reset-all', 'commissions.resetAll', 'تصفير عمولات كل السائقين'),
-  R('PUT', '/admin/commissions/reset/:id', 'commissions.reset', 'تصفير عمولة سائق', { target: ['driver', 'id'] }),
-  R('PUT', '/admin/commissions/pay/:id', 'commissions.pay', 'تسجيل دفع مستحقات سائق', { target: ['driver', 'id'] }),
-  R('POST', '/admin/commissions/undo/:actionId', 'commissions.undo', 'التراجع عن دفع أو تصفير'),
-  R('POST', '/admin/commissions/undo-batch/:batchId', 'commissions.undo', 'التراجع عن تصفير كل السائقين'),
+  R('PUT', '/admin/commissions/reset-all', 'owner', 'تصفير عمولات كل السائقين'),
+  R('PUT', '/admin/commissions/reset/:id', 'commissions.view', 'تصفير عمولة سائق', { target: ['driver', 'id'], approval: 'commissionReset' }),
+  R('PUT', '/admin/commissions/pay/:id', 'commissions.view', 'تسجيل دفع مستحقات سائق', { target: ['driver', 'id'], approval: 'commissionPay' }),
+  R('POST', '/admin/commissions/undo/:actionId', 'commissions.view', 'التراجع عن دفع أو تصفير', { approval: 'commissionUndo' }),
+  R('POST', '/admin/commissions/undo-batch/:batchId', 'owner', 'التراجع عن تصفير كل السائقين'),
+  // Requests to the owner for those (services/staffRequests.js).
+  R('GET', '/admin/staff-requests', 'owner', 'عرض طلبات الموظفين'),
+  R('GET', '/admin/staff-requests/count', 'owner', 'عدد طلبات الموظفين', { quiet: true }),
+  R('GET', '/admin/staff-requests/mine', 'self', 'عرض طلباتي للمدير'),
+  R('POST', '/admin/staff-requests', 'self', 'طلب موافقة المدير على إجراء حساس'),
+  R('POST', '/admin/staff-requests/:id/approve', 'owner', 'قبول طلب موظف'),
+  R('POST', '/admin/staff-requests/:id/reject', 'owner', 'رفض طلب موظف'),
+  R('POST', '/admin/staff-requests/:id/cancel', 'self', 'إلغاء طلب للمدير'),
 
   // Payment confirmation codes.
   R('GET', '/admin/payment-confirmation/driver', 'paymentCodes.generate', 'البحث عن سائق لتأكيد الدفع'),

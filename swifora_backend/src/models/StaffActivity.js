@@ -55,8 +55,10 @@ const staffActivitySchema = new mongoose.Schema(
   { versionKey: false },
 );
 
-// Kept for two years.
-staffActivitySchema.index({ at: -1 }, { expireAfterSeconds: 2 * 365 * 24 * 60 * 60 });
+// Kept for 60 days, then deleted (owner, 2026-12-12; it was two years). An
+// existing database gets the new time at start-up (services/staffActivity.js
+// applyStaffActivityRetention).
+staffActivitySchema.index({ at: -1 }, { expireAfterSeconds: 60 * 24 * 60 * 60 });
 staffActivitySchema.index({ actorId: 1, at: -1 });
 // Everything done on one record ("سجل الحركات على هذا الحساب").
 staffActivitySchema.index({ 'target.id': 1, at: -1 });

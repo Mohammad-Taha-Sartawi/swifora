@@ -28,6 +28,8 @@ const {
 const { sendInternalServerError, sendInternalServerFailure } = require('../security/errorResponse');
 const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
+const { requireApproval } = require('../services/staffRequests');
+
 const router = express.Router();
 // Team notes on this kind of file (services/accountNotes.js).
 router.use(require('../services/accountNotes').accountNotesRoutes('driver'));
@@ -833,7 +835,6 @@ router.put('/:id/profile', async (req, res) => {
     const needed = [
       status !== driver.status && 'drivers.status',
       availabilityChanged && 'drivers.availability',
-      dueChange && 'commissions.adjustDue',
     ].filter(Boolean);
     const missing = req.adminPermission
       ? needed.find((permission) => !adminCan(req.adminUser, permission))
@@ -842,13 +843,18 @@ router.put('/:id/profile', async (req, res) => {
       const what = {
         'drivers.status': 'تجميد السائق أو تفعيله',
         'drivers.availability': 'تغيير توفر السائق',
-        'commissions.adjustDue': 'تعديل المبلغ المستحق',
       }[missing];
       return res.status(403).json({
         success: false,
         message: `ليس لديك صلاحية ${what}.`,
         code: 'ADMIN_PERMISSION_DENIED',
       });
+    }
+    // Changing what the driver owes by hand: the owner, or a staff member
+    // with the owner's approval of this exact new amount.
+    if (dueChange && req.adminPermission
+      && !await requireApproval(req, res, 'driverDueAdjust', { targetId: driver._id, to: dueChange.to })) {
+      return undefined;
     }
 
     const updates = {

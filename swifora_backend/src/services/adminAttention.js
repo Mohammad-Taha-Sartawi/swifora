@@ -12,6 +12,8 @@
 //   deletion-requests account deletion requests waiting for a decision
 //   staff-activity    the owner only: staff activity not reviewed yet
 //                     (/admin/staff/activity/unseen)
+//   staff-requests    the owner only: staff requests for a sensitive action
+//                     waiting for a decision (/admin/staff-requests)
 //   feedback          suggestions not read yet
 //   overdue-orders    orders taken by a driver that have taken too long
 //                     (services/overdueOrders.js; the orders list, "طوّلت")
@@ -28,6 +30,7 @@ const User = require('../models/User');
 const Report = require('../models/Report');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const Feedback = require('../models/Feedback');
+const StaffRequest = require('../models/StaffRequest');
 const StaffActivity = require('../models/StaffActivity');
 const Admin = require('../models/Admin');
 const Order = require('../models/Order');
@@ -201,6 +204,24 @@ async function staffActivity(adminUser) {
   };
 }
 
+async function staffRequests() {
+  const filter = { status: 'pending' };
+  const [count, items] = await Promise.all([
+    StaffRequest.countDocuments(filter),
+    StaffRequest.find(filter).sort({ createdAt: 1 }).limit(ITEMS_PER_GROUP)
+      .select('adminName summary createdAt').lean(),
+  ]);
+  return {
+    count,
+    items: items.map((request) => ({
+      id: String(request._id),
+      title: request.adminName || 'موظف',
+      detail: request.summary || '',
+      at: request.createdAt || null,
+    })),
+  };
+}
+
 const FEEDBACK_CATEGORY_LABELS = Object.freeze({ suggestion: 'اقتراح', improvement: 'تحسين', feedback: 'ملاحظة' });
 
 async function feedback() {
@@ -261,6 +282,7 @@ const ATTENTION_GROUPS = Object.freeze([
   { key: 'user-reports', permission: 'reports.view', load: reports('user') },
   { key: 'deletion-requests', permission: 'deletionRequests.view', load: deletionRequests },
   { key: 'staff-activity', permission: 'owner', load: staffActivity },
+  { key: 'staff-requests', permission: 'owner', load: staffRequests },
   { key: 'feedback', permission: 'feedback.view', load: feedback },
   { key: 'overdue-orders', permission: 'orders.view', load: overdueOrders },
   { key: 'store-requests', permission: 'stores.view', load: storeRequests },
