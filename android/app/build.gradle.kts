@@ -4,6 +4,7 @@ import org.gradle.api.GradleException
 
 plugins {
     id("com.android.application")
+    id("com.google.firebase.crashlytics")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
@@ -133,6 +134,14 @@ android {
         release {
             signingConfig =
                 signingConfigs.getByName("release")
+
+            // Firebase is set up from Dart (dart-defines), with no
+            // google-services.json, so there is no Google App ID for the
+            // R8 mapping upload; it stays off. Dart stack traces are not
+            // affected; only Java/Kotlin frames stay obfuscated.
+            configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+                mappingFileUploadEnabled = false
+            }
         }
     }
 }

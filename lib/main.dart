@@ -9,6 +9,7 @@ import 'bloc/auth/auth_state.dart';
 import 'bloc/app/app_bloc.dart';
 import 'bloc/app/app_state.dart';
 import 'bloc/notification/notification_bloc.dart';
+import 'services/crash_reporting.dart';
 import 'services/theme_service.dart';
 import 'services/theme_preferences.dart';
 import 'services/locale_preferences.dart';
@@ -19,6 +20,10 @@ import 'widgets/ui/app_update_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Uncaught errors go to Crashlytics in release builds on Android and iOS;
+  // Firebase starts in the background so the first frame does not wait.
+  CrashReporting.installErrorHandlers();
+  unawaited(CrashReporting.initialize());
   // The invoice PDF's Arabic font is under the SIL Open Font License,
   // which must travel with it.
   LicenseRegistry.addLicense(() async* {

@@ -21,7 +21,7 @@ class FirebaseBootstrap {
     'FIREBASE_MEASUREMENT_ID',
   );
 
-  static bool _initialized = false;
+  static Future<bool>? _initializing;
 
   static bool get isConfigured =>
       _apiKey.isNotEmpty &&
@@ -29,8 +29,18 @@ class FirebaseBootstrap {
       _messagingSenderId.isNotEmpty &&
       (_androidAppId.isNotEmpty || _iosAppId.isNotEmpty);
 
-  static Future<bool> initialize() async {
-    if (_initialized) return true;
+  /// Starts Firebase once; callers that arrive while it is starting (crash
+  /// reporting from main, push from the sign-in screen) share the same
+  /// attempt. A failed attempt may be retried later.
+  static Future<bool> initialize() {
+    final pending = _initializing ??= _initialize();
+    return pending.then((ok) {
+      if (!ok && identical(_initializing, pending)) _initializing = null;
+      return ok;
+    });
+  }
+
+  static Future<bool> _initialize() async {
     if (!isConfigured) return false;
 
     final appId = Platform.isIOS ? _iosAppId : _androidAppId;
@@ -50,7 +60,6 @@ class FirebaseBootstrap {
           measurementId: _measurementId.isEmpty ? null : _measurementId,
         ),
       );
-      _initialized = true;
       return true;
     } catch (error) {
       debugPrint('Firebase initialization skipped: $error');
