@@ -4,6 +4,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/services/new_order_sound.dart';
@@ -19,7 +20,10 @@ void main() {
     played = 0;
     NewOrderSound.player = () async => played++;
   });
-  tearDown(() => NewOrderSound.player = devicePlayer);
+  tearDown(() {
+    NewOrderSound.stopRepeating();
+    NewOrderSound.player = devicePlayer;
+  });
 
   ForegroundPush push(String type) => ForegroundPush(
     title: 'طلب جديد',
@@ -36,6 +40,71 @@ void main() {
     expect(played, 1);
     expect(received.single.data['type'], 'new_order');
     await sub.cancel();
+  });
+
+  group('it rings again until the driver has seen it', () {
+    Future<void> wait(WidgetTester tester, int seconds) =>
+        tester.pump(Duration(seconds: seconds));
+
+    testWidgets('every 20 seconds, for at most 2 minutes', (tester) async {
+      await tester.pumpWidget(const SizedBox());
+      NewOrderSound.playAndRepeat();
+      await tester.pump();
+      expect(played, 1);
+      await wait(tester, 20);
+      expect(played, 2);
+      await wait(tester, 19);
+      expect(played, 2, reason: 'not before 20 seconds');
+      await wait(tester, 1);
+      expect(played, 3);
+      await wait(tester, 80);
+      expect(played, 7, reason: 'the last ring at 2 minutes');
+      await wait(tester, 20);
+      expect(played, 7);
+      expect(NewOrderSound.isRepeating, isFalse);
+      await wait(tester, 60);
+      expect(played, 7);
+    });
+
+    testWidgets('a touch anywhere stops it', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: Text('طلبات جديدة'))),
+      );
+      NewOrderSound.playAndRepeat();
+      await wait(tester, 20);
+      expect(played, 2);
+      await tester.tapAt(const Offset(10, 10));
+      expect(NewOrderSound.isRepeating, isFalse);
+      await wait(tester, 60);
+      expect(played, 2);
+    });
+
+    testWidgets('leaving the app stops it (the notification rings there)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(const SizedBox());
+      NewOrderSound.playAndRepeat();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      expect(NewOrderSound.isRepeating, isFalse);
+      await wait(tester, 60);
+      expect(played, 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+
+    testWidgets('a newer order rings again and restarts the 2 minutes', (
+      tester,
+    ) async {
+      await tester.pumpWidget(const SizedBox());
+      NewOrderSound.playAndRepeat();
+      await wait(tester, 100);
+      expect(played, 6);
+      NewOrderSound.playAndRepeat();
+      expect(played, 7, reason: 'the new order rings at once');
+      await wait(tester, 120);
+      expect(played, 13, reason: 'one timer only, counted again');
+      await wait(tester, 20);
+      expect(NewOrderSound.isRepeating, isFalse);
+    });
   });
 
   test('other pushes do not play the new-order sound', () async {

@@ -125,9 +125,10 @@ class PushNotificationService {
         SocketService.instance.isConnected) {
       return;
     }
-    // A new order sounds the same as when the app is closed.
+    // A new order sounds the same as when the app is closed, and again
+    // until the driver has seen it.
     if (push.data['type']?.toString() == newOrderPushType) {
-      unawaited(NewOrderSound.play());
+      NewOrderSound.playAndRepeat();
     }
     // A message in the chat that is open on screen is already shown there.
     const chatTypes = {'order_chat', 'store_order_chat'};
