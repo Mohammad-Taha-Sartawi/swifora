@@ -141,6 +141,28 @@ function createPasswordRecoveryMailer({
     });
   }
 
+  // The link that confirms a deletion request sent from the web page
+  // /delete-account (services/webDeletion.js).
+  async function sendDeletionConfirmation({
+    to,
+    name,
+    link,
+  }) {
+    return transporter.sendMail({
+      from: smtpFrom,
+      to,
+      subject:
+        'تأكيد طلب حذف حسابك في Swifora',
+      text:
+        `مرحباً ${name || ''}،\n\n`
+        + 'وصلنا طلب لحذف حسابك في Swifora من صفحة الموقع. لتأكيد أنك صاحب الطلب، افتح الرابط التالي واضغط «تأكيد طلب الحذف»:\n\n'
+        + `${link}\n\n`
+        + 'الرابط صالح لمدة 24 ساعة ويعمل مرة واحدة فقط. بعد التأكيد يراجع فريق Swifora الطلب ثم يُحذف الحساب.\n'
+        + 'إن لم تطلب حذف حسابك فتجاهل هذه الرسالة، ولن يتغير شيء.\n\n'
+        + 'فريق Swifora',
+    });
+  }
+
   // Notices to whoever runs the server (for example a failed backup).
   async function sendOperatorAlert({
     to,
@@ -161,6 +183,7 @@ function createPasswordRecoveryMailer({
     sendSupportReply,
     sendSignupRejected,
     sendEmailVerification,
+    sendDeletionConfirmation,
     sendOperatorAlert,
   };
 }

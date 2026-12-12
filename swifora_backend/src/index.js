@@ -95,6 +95,7 @@ const adminPushRoutes = require('./routes/adminPush');
 const adminApiRoutes = require('./routes/adminApi');
 const legalRoutes = require('./routes/legal');
 const { verifyEmailPage } = require('./services/emailVerification');
+const { webDeletionRouter } = require('./services/webDeletion');
 const adminAdRoutes = require('./routes/adminAds');
 const adminStoreRoutes = require('./routes/adminStores');
 const adminPaymentConfirmationRoutes = require('./routes/adminPaymentConfirmation');
@@ -721,6 +722,9 @@ app.get('/privacy', legalRoutes.legalPage('privacy'));
 app.get('/terms', legalRoutes.legalPage('terms'));
 // The link in the sign-up email: confirms the address (public, one use).
 app.get('/verify-email', verifyEmailPage);
+// Asking for an account deletion without the app (the address Google Play
+// asks for): an emailed link confirms it (public).
+app.use('/delete-account', webDeletionRouter());
 
 app.use('/admin', adminAuthRoutes);
 
