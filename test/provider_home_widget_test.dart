@@ -28,6 +28,7 @@ import 'package:swifora/bloc/notification/notification_bloc.dart';
 import 'package:swifora/bloc/provider/provider_bloc.dart';
 import 'package:swifora/models/user_model.dart';
 import 'package:swifora/screens/commission_payment_screen.dart';
+import 'package:swifora/screens/earnings_history_screen.dart';
 import 'package:swifora/screens/provider_home_screen.dart';
 import 'package:swifora/screens/offered_orders_screen.dart';
 import 'package:swifora/screens/pending_orders_screen.dart';
@@ -493,6 +494,26 @@ void main() {
 
       expect(find.byKey(const Key('payCommissionButton')), findsNothing);
       expect(find.text('Pay now'), findsNothing);
+    });
+
+    testWidgets('"Earnings history" under the earnings opens the history', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        screenHarness(themeMode: ThemeMode.light, locale: const Locale('en')),
+      );
+      await tester.pumpAndSettle();
+
+      final row = find.byKey(const Key('earningsHistoryRow'));
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EarningsHistoryScreen), findsOneWidget);
+      // The fixture server has no history: an error with retry, not zeros.
+      expect(find.text("Couldn't load your earnings history."), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
     });
 
     testWidgets('dispatches the service call, refreshes stats and snackbar', (

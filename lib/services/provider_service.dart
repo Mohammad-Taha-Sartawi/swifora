@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import '../models/driver_earnings.dart';
 import '../models/driver_invoice.dart';
 import '../models/provider_stats.dart';
 import 'api_config.dart';
@@ -175,6 +176,57 @@ class ProviderService {
             (e.response == null ? 'NETWORK' : 'ERROR'),
         message: body['error']?.toString(),
         attemptsLeft: (body['attemptsLeft'] as num?)?.toInt(),
+      );
+    }
+  }
+
+  /// The driver's earnings history: the last 12 months, this month first.
+  Future<List<EarningsMonth>> getEarningsHistory(String token) async {
+    try {
+      final response = await _dio.get(
+        '/provider/earnings-history',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final data = response.data;
+      final months = data is Map ? data['months'] : null;
+      // A reply without the list is a failure, never an empty history.
+      if (months is! List) throw Exception('Failed to load earnings history');
+      return months
+          .whereType<Map>()
+          .map(
+            (item) => EarningsMonth.fromJson(Map<String, dynamic>.from(item)),
+          )
+          .toList();
+    } on DioException catch (e) {
+      throw Exception(
+        e.response?.data is Map
+            ? (e.response?.data['error'] ?? 'Failed to load earnings history')
+            : 'Failed to load earnings history',
+      );
+    }
+  }
+
+  /// One month's totals and its days ([monthKey] is `YYYY-MM`).
+  Future<EarningsMonthDays> getEarningsMonth(
+    String token,
+    String monthKey,
+  ) async {
+    try {
+      final response = await _dio.get(
+        '/provider/earnings-history',
+        queryParameters: {'month': monthKey},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final data = response.data;
+      if (data is! Map || data['days'] is! List) {
+        throw Exception('Failed to load the month');
+      }
+      return EarningsMonthDays.fromJson(Map<String, dynamic>.from(data));
+    } on DioException catch (e) {
+      throw Exception(
+        e.response?.data is Map
+            ? (e.response?.data['error'] ?? 'Failed to load the month')
+            : 'Failed to load the month',
       );
     }
   }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../services/new_order_sound.dart';
 import '../services/poll_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -18,6 +19,7 @@ import '../services/localization_service.dart';
 import '../services/api_config.dart';
 import '../services/location_catalog.dart';
 import '../services/location_service.dart';
+import '../services/delivery_location_sharing.dart';
 import '../services/provider_service.dart';
 import '../services/auth_service.dart';
 import '../services/support_chat_service.dart';
@@ -41,6 +43,7 @@ import '../widgets/cross_governorate_card.dart';
 import '../widgets/governorate_scope_card.dart';
 import 'commission_payment_screen.dart';
 import 'driver_invoices_screen.dart';
+import 'earnings_history_screen.dart';
 import 'login_screen.dart';
 import 'pending_orders_screen.dart';
 import 'provider_active_orders_screen.dart';
@@ -652,6 +655,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
 
     _sessionExitStarted = true;
 
+    DeliveryLocationSharing.instance.stop();
     SocketService.instance.disconnect();
     context.read<AuthBloc>().add(LogoutEvent());
 
@@ -729,6 +733,8 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
 
   @override
   void dispose() {
+    // Signed out (or the driver's session ended): no more sharing.
+    DeliveryLocationSharing.instance.stop();
     _adEvents.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _pushOpenedSub?.cancel();
@@ -841,8 +847,21 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                   listenWhen: (_, current) => current is ProviderStatsLoaded,
                   listener: (context, state) {
                     if (state is ProviderStatsLoaded) {
+                      // No new order left (taken by others, or the driver
+                      // stopped receiving): the sound stops ringing again.
+                      if (state.pendingOrders?.isEmpty == true ||
+                          !state.stats.isAvailable) {
+                        NewOrderSound.stopRepeating();
+                      }
                       _scheduleUnblockRefresh(state.stats.blockedUntil);
                       _maybeShowBillingNotice(state.stats);
+                      // On a delivery the location also goes out in the
+                      // background (directions in another app).
+                      DeliveryLocationSharing.instance.update(
+                        token: widget.token,
+                        onDelivery: state.stats.activeOrdersCount > 0,
+                        languageCode: AppLocalization.of(context),
+                      );
                     }
                   },
                   child: BlocListener<ProviderBloc, ProviderState>(
@@ -1107,6 +1126,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   }
 
   Future<void> _logout() async {
+    NewOrderSound.stopRepeating();
     final confirmed = await showLogoutConfirmation(context);
     if (!confirmed || !mounted) {
       return;
@@ -1120,6 +1140,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     );
     if (!mounted) return;
     unawaited(AuthService().revokeSession(widget.token));
+    DeliveryLocationSharing.instance.stop();
     SocketService.instance.disconnect();
     context.read<AuthBloc>().add(LogoutEvent());
     Navigator.pushAndRemoveUntil(
@@ -1139,6 +1160,16 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         curve: Curves.easeOut,
       );
     }
+  }
+
+  /// "سجل الأرباح": the last 12 months, each opening its days.
+  void _openEarningsHistory() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EarningsHistoryScreen(token: widget.token),
+      ),
+    );
   }
 
   /// The new orders. Not loaded yet (or empty while the count says there
@@ -1470,6 +1501,18 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                         ),
                       ),
                       _buildEarnings(context, s),
+                      const SizedBox(height: AppSpacing.md),
+                      SwiforaActionRow(
+                        tapKey: const Key('earningsHistoryRow'),
+                        icon: Icons.calendar_month_outlined,
+                        tone: AppTone.success,
+                        title: AppLocalization.get(context, 'earnings_history'),
+                        subtitle: AppLocalization.get(
+                          context,
+                          'earnings_history_subtitle',
+                        ),
+                        onTap: _openEarningsHistory,
+                      ),
                       const SizedBox(height: AppSpacing.md),
                       _buildCommissionCard(context, s),
                       const SizedBox(height: AppSpacing.md),

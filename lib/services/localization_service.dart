@@ -187,6 +187,21 @@ class AppLocalization {
       'en':
           'The customer will see that you\'re on your way, and you can\'t take another order until this one is done.',
     },
+    // Android's persistent notification while the driver's location is
+    // shared with the customer during a delivery (also in the background).
+    'delivery_location_notice_title': {
+      'ar': 'توصيل جارٍ',
+      'en': 'Delivery in progress',
+    },
+    'delivery_location_notice_text': {
+      'ar': 'سويفورا تشارك موقعك مع الزبون أثناء التوصيل',
+      'en':
+          'Swifora is sharing your location with the customer during the delivery',
+    },
+    'delivery_location_notice_channel': {
+      'ar': 'الموقع أثناء التوصيل',
+      'en': 'Location during delivery',
+    },
     'chat_with_customer': {
       'ar': 'محادثة الزبون',
       'en': 'Chat with the customer',
@@ -2568,6 +2583,61 @@ class AppLocalization {
       'en': 'Payment confirmation code',
     },
     'payment_code_hint': {'ar': '8 أرقام', 'en': '8 digits'},
+
+    // Driver earnings history (last 12 months, and one month's days)
+    'earnings_history': {'ar': 'سجل الأرباح', 'en': 'Earnings history'},
+    'earnings_history_subtitle': {
+      'ar': 'طلباتك وأرباحك وعمولة المنصة لآخر 12 شهراً',
+      'en': 'Your orders, earnings and platform commission for 12 months',
+    },
+    'earnings_history_note': {
+      'ar': 'تُحسب الطلبات والأرباح بحسب وقت قبول الزبون للعرض، بتوقيت فلسطين.',
+      'en':
+          'Orders and earnings count from when the customer accepted the offer, in Palestine time.',
+    },
+    'earnings_history_load_error': {
+      'ar': 'تعذّر تحميل سجل الأرباح.',
+      'en': "Couldn't load your earnings history.",
+    },
+    'earnings_history_empty_title': {
+      'ar': 'لا توجد أرباح بعد',
+      'en': 'No earnings yet',
+    },
+    'earnings_history_empty_message': {
+      'ar': 'تظهر هنا أرباحك عن كل شهر بعد أن يقبل الزبائن عروضك.',
+      'en':
+          'Your earnings for each month appear here once customers accept your offers.',
+    },
+    'earnings_month_load_error': {
+      'ar': 'تعذّر تحميل أيام هذا الشهر.',
+      'en': "Couldn't load this month's days.",
+    },
+    'earnings_month_empty_title': {
+      'ar': 'لا توجد طلبات في هذا الشهر',
+      'en': 'No orders this month',
+    },
+    'earnings_month_empty_message': {
+      'ar': 'لم يُقبل أي عرض من عروضك خلال هذا الشهر.',
+      'en': 'None of your offers were accepted this month.',
+    },
+    'earnings_month_total': {'ar': 'مجموع الشهر', 'en': 'Month total'},
+    'earnings_current_month': {'ar': 'هذا الشهر', 'en': 'This month'},
+    'earnings_today': {'ar': 'اليوم', 'en': 'Today'},
+    'earnings_orders': {'ar': 'الطلبات', 'en': 'Orders'},
+    'earnings_driver': {'ar': 'أرباحك', 'en': 'Your earnings'},
+    'earnings_commission': {'ar': 'عمولة المنصة', 'en': 'Platform commission'},
+    'earnings_month_1': {'ar': 'كانون الثاني', 'en': 'January'},
+    'earnings_month_2': {'ar': 'شباط', 'en': 'February'},
+    'earnings_month_3': {'ar': 'آذار', 'en': 'March'},
+    'earnings_month_4': {'ar': 'نيسان', 'en': 'April'},
+    'earnings_month_5': {'ar': 'أيار', 'en': 'May'},
+    'earnings_month_6': {'ar': 'حزيران', 'en': 'June'},
+    'earnings_month_7': {'ar': 'تموز', 'en': 'July'},
+    'earnings_month_8': {'ar': 'آب', 'en': 'August'},
+    'earnings_month_9': {'ar': 'أيلول', 'en': 'September'},
+    'earnings_month_10': {'ar': 'تشرين الأول', 'en': 'October'},
+    'earnings_month_11': {'ar': 'تشرين الثاني', 'en': 'November'},
+    'earnings_month_12': {'ar': 'كانون الأول', 'en': 'December'},
 
     // Driver sales invoices (one per confirmed commission payment)
     'my_invoices': {'ar': 'فواتيري', 'en': 'My invoices'},

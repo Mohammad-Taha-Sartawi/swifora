@@ -20,6 +20,7 @@ const DriverInvoice = require('../models/DriverInvoice');
 const { invoiceView, invoiceListItem, invoiceDetails } = require('../services/driverInvoices');
 const { splitCommission } = require('../services/commissionLedger');
 const { reportPeriod, bookedInPeriodFilter } = require('../services/commissionReport');
+const earningsHistory = require('../services/driverEarningsHistory');
 const {
   providerVisibilityFilter,
   canProviderSeeOrder,
@@ -348,6 +349,31 @@ router.get('/stats', async (req, res) => {
     });
   } catch (err) {
     console.error('Stats error:', err.message);
+    sendInternalServerError(res, err);
+  }
+});
+
+// Earnings history (سجل الأرباح): the last 12 months, or with ?month=YYYY-MM
+// that month's days. Counted like /stats, so this month equals its figures.
+router.get('/earnings-history', async (req, res) => {
+  try {
+    const now = new Date();
+    if (req.query.month === undefined) {
+      const history = await earningsHistory.monthsHistory(req.userId, now);
+      if (!history) return res.status(404).json({ error: 'Driver not found' });
+      return res.json(history);
+    }
+    const month = earningsHistory.historyMonth(req.query.month, now);
+    if (!month) {
+      return res.status(400).json({
+        error: 'month must be one of the last 12 months (YYYY-MM)',
+        code: 'INVALID_MONTH',
+      });
+    }
+    const days = await earningsHistory.monthDays(req.userId, month, now);
+    if (!days) return res.status(404).json({ error: 'Driver not found' });
+    return res.json(days);
+  } catch (err) {
     sendInternalServerError(res, err);
   }
 });
