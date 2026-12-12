@@ -442,8 +442,6 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .commission-item.pending-payout .payout-amount { font-size: 14px; font-weight: 700; line-height: 1.6; color: var(--danger-text); }
 .commission-item.pending-payout[data-admin-action] { cursor: pointer; transition: border-color 0.2s, transform 0.2s; }
 .commission-item.pending-payout[data-admin-action]:hover { border-color: var(--primary); transform: translateY(-1px); }
-.commission-item.pending-payout .payout-reset-btn { margin-top: 4px; width: 100%; padding: 9px 12px; border: none; border-radius: 10px; background: var(--warning); color: var(--on-warning); font-weight: 700; cursor: pointer; font-size: 13px; }
-.commission-item.pending-payout .payout-reset-btn:hover { background: var(--warning); }
 .reset-badge { background: color-mix(in srgb, var(--warning) 20%, transparent); color: var(--warning-text); padding: 4px 10px; border-radius: 30px; font-size: 12px; font-weight: 700; display: inline-block; }
 .status-reset { color: var(--warning-text); font-weight: 700; }
 

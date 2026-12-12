@@ -143,8 +143,8 @@ test('commission counters can be reset for all drivers or one driver', () => {
   const userModel = source('src/models/User.js');
   const orderModel = source('src/models/Order.js');
 
-  // Dashboard: one button resets all drivers.
-  assert.match(index, /data-admin-action="resetAllCommissions"/);
+  // The "reset all" button was taken off the dashboard (owner, 2026-12-12).
+  assert.doesNotMatch(index, /data-admin-action="resetAllCommissions"/);
   assert.match(main, /adminFetch\('\/admin\/commissions\/reset-all'/);
   assert.match(main, /adminFetch\(`\/admin\/commissions\/reset\/\$\{driverId\}`/);
   assert.match(main, /resetDriverCommission/);

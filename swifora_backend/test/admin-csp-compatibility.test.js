@@ -173,7 +173,8 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // +1: «تنزيل Excel» of a month's commission report (drivers and stores).
   assert.equal(
     clickActions.length,
-    93,
+    // -1: the card's «تصفير عدادات العمولات للجميع» button was removed (2026-12-12).
+    92,
   );
 
   assert.equal(
