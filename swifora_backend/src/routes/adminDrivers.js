@@ -99,6 +99,7 @@ const { planOf } = require('../services/commissionSettings');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
 const { driverAnswerForAdmin, canSeeMoney } = require('../services/moneyVisibility');
+const { normalizeVehiclePlate, MAX_VEHICLE_PLATE_LENGTH } = require('../services/driverIdentity');
 
 router.put('/:id/availability', async (req, res) => {
   try {
@@ -403,6 +404,7 @@ router.get('/search', async (req, res) => {
       email: match.email,
       phone: primaryPhoneOf(match),
       licenseNotAvailable: match.licenseNotAvailable === true,
+      vehiclePlate: match.vehiclePlate || '',
       isAvailable: match.isAvailable !== false,
       blockedUntil: match.blockedUntil || null,
       offerCooldownUntil: match.offerCooldownUntil || null,
@@ -761,6 +763,20 @@ router.put('/:id/profile', async (req, res) => {
         : body.governorateLevel === true
           || body.governorateLevel === 'true';
 
+    // The vehicle plate the customer sees (services/driverIdentity.js);
+    // kept as it is when the form does not send it.
+    const vehiclePlate =
+      body.vehiclePlate === undefined
+        ? (driver.vehiclePlate || '')
+        : normalizeVehiclePlate(body.vehiclePlate);
+
+    if (vehiclePlate === null) {
+      return res.json({
+        success: false,
+        message: `رقم المركبة يجب ألا يزيد عن ${MAX_VEHICLE_PLATE_LENGTH} حرفاً.`,
+      });
+    }
+
     const publicId =
       body.publicId === undefined
         ? driver.publicId
@@ -844,6 +860,7 @@ router.put('/:id/profile', async (req, res) => {
       governorate,
       governorateLevel,
       licenseNotAvailable,
+      vehiclePlate,
       isAvailable: status === 'active' ? isAvailableRequested : false,
       status,
       commissionAdjustment,
@@ -955,6 +972,7 @@ router.put('/:id/profile', async (req, res) => {
         governorateLevel: updated.governorateLevel === true,
         status: updated.status,
         publicId: updated.publicId || '',
+        vehiclePlate: updated.vehiclePlate || '',
       },
     });
   } catch (err) {

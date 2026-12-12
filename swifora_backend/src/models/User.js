@@ -112,6 +112,9 @@ const userSchema = new mongoose.Schema({
   },
   serviceTypes: [{ type: String, enum: ['product', 'people', 'goods'] }],
   licenseType: { type: String, default: '' },
+  // The driver's vehicle plate, entered by the team in the dashboard; the
+  // customer sees it with the driver's photo (services/driverIdentity.js).
+  vehiclePlate: { type: String, default: '', trim: true, maxlength: 20 },
   isAvailable: { type: Boolean, default: true },
   // When the driver last used the app (services/driverPresence.js): with
   // isAvailable, a driver counts as available only if seen in 24 hours.

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'api_config.dart';
 import 'mobile_api_client.dart';
@@ -61,6 +63,26 @@ class OrderService {
       return List<Map<String, dynamic>>.from(response.data);
     } on DioException catch (e) {
       throw Exception(e.response?.data?['error'] ?? 'Failed to load orders');
+    }
+  }
+
+  /// The photo of the driver who took [orderId], for its customer once they
+  /// accepted the driver (the server decides; it is never cached). Null when
+  /// there is none or it may not be shown.
+  Future<Uint8List?> getDriverPhoto(String token, String orderId) async {
+    try {
+      final response = await _dio.get<List<int>>(
+        '/orders/$orderId/driver-photo',
+        options: Options(
+          headers: {'Authorization': 'Bearer $token'},
+          responseType: ResponseType.bytes,
+        ),
+      );
+      final bytes = response.data;
+      if (bytes == null || bytes.isEmpty) return null;
+      return Uint8List.fromList(bytes);
+    } on DioException {
+      return null;
     }
   }
 

@@ -20,6 +20,7 @@ import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/rating_summary_bar.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/copyable_id.dart';
+import '../widgets/ui/driver_photo_avatar.dart';
 import '../widgets/ui/verified_badge.dart';
 
 class OrderOffersScreen extends StatefulWidget {
@@ -539,11 +540,26 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                       children: [
                                         Row(
                                           children: [
-                                            Icon(
-                                              Icons.person,
-                                              color: Theme.of(
-                                                context,
-                                              ).colorScheme.primary,
+                                            // The driver's photo once the
+                                            // customer accepted this offer.
+                                            DriverPhotoAvatar(
+                                              key: ValueKey(
+                                                'offerDriverPhoto:${o.id}',
+                                              ),
+                                              hasPhoto:
+                                                  o.status == 'accepted' &&
+                                                  o.providerHasPhoto,
+                                              loadPhoto: () =>
+                                                  _orderService.getDriverPhoto(
+                                                    widget.token,
+                                                    widget.orderId,
+                                                  ),
+                                              placeholder: Icon(
+                                                Icons.person,
+                                                color: Theme.of(
+                                                  context,
+                                                ).colorScheme.primary,
+                                              ),
                                             ),
                                             const SizedBox(width: 8),
                                             Expanded(
@@ -693,6 +709,15 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                                 ),
                                               ),
                                             ],
+                                          ),
+                                        ],
+                                        if (o.status == 'accepted' &&
+                                            o
+                                                .providerVehiclePlate
+                                                .isNotEmpty) ...[
+                                          const SizedBox(height: 4),
+                                          VehiclePlateLine(
+                                            plate: o.providerVehiclePlate,
                                           ),
                                         ],
                                         const SizedBox(height: 8),

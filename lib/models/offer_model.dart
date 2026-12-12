@@ -6,6 +6,11 @@ class OfferModel {
   final String providerPhone;
   final String providerPublicId;
   final bool providerAccountVerified;
+
+  /// The accepted driver's plate and whether their photo can be loaded
+  /// (OrderService.getDriverPhoto): sent only once this offer is accepted.
+  final String providerVehiclePlate;
+  final bool providerHasPhoto;
   final double price;
   final int estimatedTime;
   final String status;
@@ -31,6 +36,8 @@ class OfferModel {
     required this.providerPhone,
     required this.providerPublicId,
     this.providerAccountVerified = false,
+    this.providerVehiclePlate = '',
+    this.providerHasPhoto = false,
     required this.price,
     required this.estimatedTime,
     required this.status,
@@ -63,6 +70,8 @@ class OfferModel {
       providerPhone: p is Map ? (p['phone'] ?? '') : '',
       providerPublicId: p is Map ? (p['publicId'] ?? '') : '',
       providerAccountVerified: p is Map && p['accountVerified'] == true,
+      providerVehiclePlate: (provider['vehiclePlate'] ?? '').toString().trim(),
+      providerHasPhoto: provider['hasPhoto'] == true,
       price: (json['price'] ?? 0).toDouble(),
       estimatedTime: (json['estimatedTime'] ?? 0).toInt(),
       status: json['status'] ?? 'pending',

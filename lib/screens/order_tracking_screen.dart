@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 import '../bloc/app/app_bloc.dart';
 import '../services/localization_service.dart';
 import '../services/order_service.dart';
+import '../widgets/ui/driver_photo_avatar.dart';
 import '../widgets/ui/verified_badge.dart';
 import '../services/error_text.dart';
 import '../services/date_format.dart';
@@ -62,6 +63,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   bool _framed = false;
   String _driverName = '';
   bool _driverVerified = false;
+  // Shown once the customer accepted the driver (the server decides).
+  String _driverPlate = '';
+  bool _driverHasPhoto = false;
   String? _updatedAt;
   String? _error;
   bool _loading = true;
@@ -117,6 +121,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         _dropoff = dropoff;
         _driverName = providerName;
         _driverVerified = order['providerAccountVerified'] == true;
+        _driverPlate = (order['providerVehiclePlate'] ?? '').toString().trim();
+        _driverHasPhoto = order['providerHasPhoto'] == true;
         _error = null;
         _loading = false;
       });
@@ -284,9 +290,17 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                           children: [
                             Row(
                               children: [
-                                Icon(
-                                  Icons.local_shipping_outlined,
-                                  color: scheme.primary,
+                                DriverPhotoAvatar(
+                                  hasPhoto: _driverHasPhoto,
+                                  loadPhoto: () => _orderService.getDriverPhoto(
+                                    widget.token,
+                                    widget.orderId,
+                                  ),
+                                  radius: 22,
+                                  placeholder: Icon(
+                                    Icons.local_shipping_outlined,
+                                    color: scheme.primary,
+                                  ),
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
@@ -311,6 +325,10 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                                 ),
                               ],
                             ),
+                            if (_driverPlate.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              VehiclePlateLine(plate: _driverPlate),
+                            ],
                             if (driver != null && dropoff != null) ...[
                               const SizedBox(height: 6),
                               Text(

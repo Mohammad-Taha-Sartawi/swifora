@@ -43,6 +43,11 @@ const {
 } = require('../services/mobileNotifications');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const deliveryReturns = require('../services/deliveryReturns');
+const {
+  customerSeesDriverIdentity,
+  driverIdentityFor,
+  driverPhotoFile,
+} = require('../services/driverIdentity');
 
 const {
   INVALID_PHONE_MESSAGE,
@@ -411,12 +416,69 @@ router.get('/:id', auth, async (req, res) => {
           order.providerLocation = null;
         }
       }
+
+      // The driver's plate and whether a photo can be shown, once the
+      // customer accepted the driver (services/driverIdentity.js).
+      if (customerSeesDriverIdentity(order, req.userId)) {
+        const driver = await User.findOne({ _id: order.providerId, role: 'provider' })
+          .select('vehiclePlate +providerDocuments')
+          .lean();
+        const identity = driverIdentityFor(order, req.userId, driver);
+        order.providerVehiclePlate = identity.vehiclePlate || '';
+        order.providerHasPhoto = identity.hasPhoto === true;
+      }
     }
 
     order.priceChange = priceChange.pendingOrderPriceChange(order);
     res.json(order);
   } catch (err) {
     sendInternalServerError(res, err);
+  }
+});
+
+// The photo of the driver who took the order, for the order's customer
+// only and only under the rule of services/driverIdentity.js (accepted or
+// on the way, or delivered in the last 24 hours). Never cached; there is
+// no public link to it. Other customers, drivers and stores are refused.
+router.get('/:id/driver-photo', auth, requireRole('customer'), async (req, res) => {
+  try {
+    const order = await Order.findById(req.params.id)
+      .select('customerId providerId status completedAt')
+      .lean();
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+    if (String(order.customerId) !== String(req.userId)) {
+      return res.status(403).json({ error: 'Order not available' });
+    }
+    if (!customerSeesDriverIdentity(order, req.userId)) {
+      return res.status(403).json({
+        error: 'Driver photo not available',
+        code: 'DRIVER_PHOTO_NOT_AVAILABLE',
+      });
+    }
+
+    const driver = await User.findOne({ _id: order.providerId, role: 'provider' })
+      .select('+providerDocuments')
+      .lean();
+    const file = await driverPhotoFile(driver);
+    if (!file) {
+      return res.status(404).json({
+        error: 'Driver photo not found',
+        code: 'DRIVER_PHOTO_NOT_FOUND',
+      });
+    }
+
+    res.set({
+      'Cache-Control': 'private, no-store, max-age=0',
+      Pragma: 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Content-Type': file.contentType,
+      'Content-Disposition': `inline; filename="driver-photo.${file.contentType === 'image/png' ? 'png' : 'jpg'}"`,
+    });
+    return res.sendFile(file.filePath);
+  } catch (err) {
+    return sendInternalServerError(res, err);
   }
 });
 

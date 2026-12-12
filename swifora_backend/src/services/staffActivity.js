@@ -74,6 +74,7 @@ const FIELD_LABELS = {
   serviceTypes: 'أنواع الخدمة',
   licenseType: 'نوع الرخصة',
   licenseNotAvailable: 'لا توجد رخصة',
+  vehiclePlate: 'رقم المركبة',
   isAvailable: 'متاح لاستقبال الطلبات',
   password: 'كلمة المرور',
   commissionPaid: 'العمولة المدفوعة',

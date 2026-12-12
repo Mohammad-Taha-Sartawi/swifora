@@ -38,6 +38,11 @@ const {
 
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const { primaryPhoneOf, maskPhone } = require('../services/phoneNumbers');
+const User = require('../models/User');
+const {
+  customerSeesDriverIdentity,
+  driverIdentityFor,
+} = require('../services/driverIdentity');
 
 const { notificationExpiry } = require('../services/notificationWindow');
 const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
@@ -349,7 +354,7 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
     const order = await Order.findOne({
       _id: req.params.orderId,
       customerId: req.userId,
-    }).select('_id area governorate').lean();
+    }).select('_id area governorate customerId providerId status completedAt').lean();
     if (!order) return res.status(404).json({ error: 'Order not found' });
 
     await lifecycle.expireStaleOffers({ orderId: order._id });
@@ -376,6 +381,23 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
         provider.phone = offer.status === 'accepted' ? phone : maskPhone(phone);
         return { ...offer, providerId: provider };
       });
+
+    // The accepted driver's plate and whether a photo can be shown
+    // (services/driverIdentity.js): to this customer, once accepted.
+    const acceptedOffer = offers.find((offer) => offer.status === 'accepted'
+      && offer.providerId?._id
+      && String(offer.providerId._id) === String(order.providerId));
+    if (acceptedOffer && customerSeesDriverIdentity(order, req.userId)) {
+      const driver = await User.findOne({ _id: order.providerId, role: 'provider' })
+        .select('vehiclePlate +providerDocuments')
+        .lean();
+      const identity = driverIdentityFor(order, req.userId, driver);
+      acceptedOffer.providerId = {
+        ...acceptedOffer.providerId,
+        vehiclePlate: identity.vehiclePlate || '',
+        hasPhoto: identity.hasPhoto === true,
+      };
+    }
 
     const providerIds = offers
       .map((offer) => offer.providerId?._id)
