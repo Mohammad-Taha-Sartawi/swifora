@@ -25,17 +25,17 @@ const { FIELD_LABELS } = require('../src/services/staffActivity');
 const backendRoot = path.resolve(__dirname, '..');
 const source = (file) => fs.readFileSync(path.join(backendRoot, file), 'utf8');
 
-const COMPANY = { name: 'سويفورا دليفري م.خ.م', dealerNumber: '562345678', address: 'رام الله — شارع الإرسال' };
+const COMPANY = { name: 'شركة سويفورا م.خ.م', dealerNumber: '562345678', address: 'رام الله — شارع الإرسال' };
 
 test('the details are trimmed, folded to one line, and every field may be empty', () => {
   const checked = validateCompanyDetails({
-    companyName: '  سويفورا \n دليفري  ',
+    companyName: '  شركة \n سويفورا  ',
     companyDealerNumber: ' 562 345-678 ',
     companyAddress: '\tرام الله   البيرة ',
   });
   assert.deepEqual(checked, {
     ok: true,
-    details: { name: 'سويفورا دليفري', dealerNumber: '562345678', address: 'رام الله البيرة' },
+    details: { name: 'شركة سويفورا', dealerNumber: '562345678', address: 'رام الله البيرة' },
   });
   assert.deepEqual(validateCompanyDetails({}), { ok: true, details: { name: '', dealerNumber: '', address: '' } });
   // Anything but a string counts as empty.
@@ -159,7 +159,7 @@ function renderDriverInvoice(invoice) {
 test('the printed driver invoice shows the details at the top, and nothing of them when there are none', async () => {
   const withCompany = await renderDriverInvoice(driverInvoices.invoiceView(driverInvoice({ company: COMPANY })));
   assert.match(withCompany, /class="company-details"/);
-  assert.match(withCompany, /سويفورا دليفري م\.خ\.م/);
+  assert.match(withCompany, /شركة سويفورا م\.خ\.م/);
   assert.match(withCompany, /رقم المشتغل المرخص: <span dir="ltr">562345678<\/span>/);
   assert.match(withCompany, /رام الله — شارع الإرسال/);
   // The details sit in the header, above the title.

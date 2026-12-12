@@ -16,7 +16,7 @@ import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
 
 const _company = {
-  'name': 'سويفورا دليفري م.خ.م',
+  'name': 'شركة سويفورا م.خ.م',
   'dealerNumber': '562345678',
   'address': 'رام الله — شارع الإرسال',
 };
@@ -121,7 +121,7 @@ void main() {
   group('model', () {
     test('reads the details, and none when absent or all empty', () {
       final company = InvoiceCompany.fromJson(_company)!;
-      expect(company.name, 'سويفورا دليفري م.خ.م');
+      expect(company.name, 'شركة سويفورا م.خ.م');
       expect(company.dealerNumber, '562345678');
       expect(company.address, 'رام الله — شارع الإرسال');
       expect(InvoiceCompany.fromJson(null), isNull);
@@ -141,7 +141,7 @@ void main() {
       expect(StoreInvoice.fromJson(_storeJson()).company, isNull);
       expect(
         StoreInvoice.fromJson(_storeJson(company: _company)).company?.name,
-        'سويفورا دليفري م.خ.م',
+        'شركة سويفورا م.خ.م',
       );
     });
   });
@@ -153,7 +153,7 @@ void main() {
       await tester.pumpWidget(_driverScreen(_company));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('invoiceCompanyHeader')), findsOneWidget);
-      expect(find.text('سويفورا دليفري م.خ.م'), findsOneWidget);
+      expect(find.text('شركة سويفورا م.خ.م'), findsOneWidget);
       expect(find.text('رام الله — شارع الإرسال'), findsOneWidget);
       // The label in Arabic, the digits isolated left to right.
       expect(_dealerLine(tester), 'رقم المشتغل المرخص: 562345678');
@@ -214,7 +214,7 @@ void main() {
       await tester.pumpWidget(_storeScreen(_company));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('invoiceCompanyHeader')), findsOneWidget);
-      expect(find.text('سويفورا دليفري م.خ.م'), findsOneWidget);
+      expect(find.text('شركة سويفورا م.خ.م'), findsOneWidget);
       expect(find.text('رام الله — شارع الإرسال'), findsOneWidget);
       expect(_dealerLine(tester), 'رقم المشتغل المرخص: 562345678');
       expect(

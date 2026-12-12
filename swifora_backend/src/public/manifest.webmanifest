@@ -1,7 +1,7 @@
 {
   "name": "سويفورا — لوحة التحكم",
   "short_name": "سويفورا",
-  "description": "لوحة تحكم سويفورا دليفري",
+  "description": "لوحة تحكم سويفورا",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "/admin",

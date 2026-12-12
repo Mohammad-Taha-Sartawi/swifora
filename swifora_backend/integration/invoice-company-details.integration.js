@@ -52,7 +52,7 @@ const PASSWORD = 'Olive!Branch2026#Account';
 const RAMALLAH = 'رام الله والبيرة';
 
 const DETAILS = {
-  companyName: 'سويفورا دليفري م.خ.م',
+  companyName: 'شركة سويفورا م.خ.م',
   companyDealerNumber: '562345678',
   companyAddress: 'رام الله — شارع الإرسال',
 };
@@ -287,7 +287,7 @@ test('the owner saves the details with the CSRF token; they are read back trimme
   assert.ok(entry, 'the change is in the staff log');
   assert.equal(entry.success, true);
   assert.equal(entry.permission, 'commissions.settings');
-  assert.match(entry.message, /اسم الشركة من «—» إلى «سويفورا دليفري م\.خ\.م»/);
+  assert.match(entry.message, /اسم الشركة من «—» إلى «شركة سويفورا م\.خ\.م»/);
   assert.match(entry.message, /رقم المشتغل المرخص من «—» إلى «562345678»/);
   const labels = entry.details.map((detail) => detail.label);
   assert.ok(labels.includes('اسم الشركة'));
