@@ -4528,8 +4528,10 @@ async function loadCommissions() {
           : isPaid
             ? '<span class="status-paid">تم دفع المستحقات</span>'
             : '<span class="status-paid">لا توجد مستحقات</span>';
+      // "Paid" opens the payment-code window: the driver confirms the amount
+      // in the app with the code (owner, 2026-12-12).
       const payAction = hasDue
-        ? `<button class="action-btn pay-now" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="markPaid" data-admin-arg-count="3" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-admin-arg-2="${escapeHtml(driver.name || '')}" data-admin-arg-3="${escapeHtml(String(driver.commission))}" data-presentation="p020">تحديد كمدفوع</button>`
+        ? `<button class="action-btn pay-now" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openPaymentCodeWindow" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-presentation="p020">تحديد كمدفوع</button>`
         : '';
       const resetAction = `<button class="action-btn reset-commissions" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resetDriverCommission" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تصفير العداد</button>`;
       const undoAction = commissionUndoButton(driver.lastAction, driver._id);
@@ -7765,7 +7767,7 @@ async function openListModal(type, filter, title) {
           <td><strong>${escapeHtml(driver.name || 'غير محدد')}</strong><br><small>${escapeHtml(driver.driverId || '')}</small></td>
           <td dir="${driver.phone ? 'ltr' : 'auto'}">${escapeHtml(driver.phone || 'غير متوفر')}</td>
           <td>${escapeHtml(String(driver.commission))} شيكل</td>
-          <td><button class="action-btn pay-now" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="markPaid" data-admin-arg-count="3" data-admin-arg-1="${escapeHtml(String(driver._id))}" data-admin-arg-2="${escapeHtml(driver.name || '')}" data-admin-arg-3="${escapeHtml(String(driver.commission))}">تم دفع المستحقات</button></td>
+          <td><button class="action-btn pay-now" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openPaymentCodeWindow" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(String(driver._id))}">تم دفع المستحقات</button></td>
         </tr>`,
         )
         .join('');

@@ -124,7 +124,7 @@ test('paying dues is available from the dashboard card and driver details', () =
 
   // The same action is present in the driver details panel.
   assert.match(main, /isPaid[\s\S]*تم دفع المستحقات/);
-  assert.match(main, /action="markPaid"/);
+  assert.match(main, /accountActionButton\('markPaid'/);
 
   // Driver search reports the real payment status.
   assert.match(
@@ -183,7 +183,8 @@ test('commissions table keeps pay and reset actions side by side', () => {
 
   assert.match(main, /const payAction = hasDue/);
   assert.match(main, /const resetAction = `<button class="action-btn reset-commissions"/);
-  assert.match(main, /data-admin-action="markPaid"/);
+  // "Paid" opens the payment-code window (owner, 2026-12-12).
+  assert.match(main, /class="action-btn pay-now"[^>]*data-admin-action="openPaymentCodeWindow"[^>]*>تحديد كمدفوع</);
   assert.match(main, /data-admin-action="resetDriverCommission"/);
   assert.match(main, /class="table-actions"/);
 });

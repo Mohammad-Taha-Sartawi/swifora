@@ -16,13 +16,11 @@ test('the payment confirmation names the driver and the amount', () => {
   assert.match(main, /async function markPaid\(driverId, driverName = '', amount = ''\)/);
   assert.match(main, /adminConfirm\(`تأكيد أن السائق\$\{who\}\$\{due\}؟ ستصدر فاتورة بالمبلغ\.`\)/);
   assert.doesNotMatch(main, /هل أنت متأكد من تحديد السائق كمدفوع؟/);
-  // Every "paid" button sends both.
-  const buttons = main.match(/data-admin-action="markPaid"[^>]*>/g) || [];
-  assert.equal(buttons.length, 2);
-  for (const button of buttons) {
-    assert.match(button, /data-admin-arg-count="3"/);
-    assert.match(button, /data-admin-arg-2="\$\{escapeHtml\(driver\.name \|\| ''\)\}" data-admin-arg-3="\$\{escapeHtml\(String\(driver\.commission\)\)\}"/);
-  }
+  // The commissions table and the payouts list open the payment-code window
+  // instead (owner, 2026-12-12): the driver confirms the amount with the code.
+  assert.equal((main.match(/data-admin-action="markPaid"/g) || []).length, 0);
+  const codeButtons = main.match(/class="action-btn pay-now"[^>]*data-admin-action="openPaymentCodeWindow" data-admin-arg-count="1"/g) || [];
+  assert.equal(codeButtons.length, 2);
   assert.match(main, /accountActionButton\('markPaid', \[id, driver\.fullName \|\| driver\.name \|\| '', commission\]/);
 });
 
