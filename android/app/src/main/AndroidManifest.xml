@@ -5,6 +5,15 @@
          location every 10 minutes, also while the app is closed (woken by a
          silent push). Asked for only after the driver's consent. -->
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- During a delivery the driver's location keeps going to the customer
+         while the driver follows directions in Google Maps or Waze:
+         geolocator's location service runs in the foreground (type
+         "location") with a persistent notification, and keeps the CPU
+         awake so positions arrive with the screen off. Started only while
+         the app is on screen, stopped when the delivery ends. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application

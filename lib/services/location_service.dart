@@ -150,7 +150,13 @@ class LocationService {
     if (override != null) return override(token);
     final pos = await _safeGetCurrentPosition();
     if (pos == null) return;
+    await sendPosition(token, pos);
+  }
 
+  /// Sends [pos] as the user's location (`PUT /users/location`), with the
+  /// area it lies in. Used for a fresh GPS fix and for the positions of a
+  /// delivery's location stream (see DeliveryLocationSharing).
+  static Future<void> sendPosition(String token, Position pos) async {
     final area = await _findNearestArea(pos.latitude, pos.longitude);
     if (area != null) {
       ApiConfig.detectedArea = area;

@@ -10,6 +10,7 @@ import '../bloc/app/app_bloc.dart';
 import '../services/responsive.dart';
 import '../services/localization_service.dart';
 import '../services/location_service.dart';
+import '../services/delivery_location_sharing.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
@@ -119,6 +120,13 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
         _orders = orders.where(_isActive).toList();
         _loading = false;
       });
+      // On a delivery the location also goes out while the driver follows
+      // directions in another app; it stops when none is left.
+      DeliveryLocationSharing.instance.update(
+        token: widget.token,
+        onDelivery: _orders!.isNotEmpty,
+        languageCode: AppLocalization.of(context),
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() {

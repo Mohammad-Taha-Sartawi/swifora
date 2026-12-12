@@ -1,6 +1,6 @@
-# قبل النشر على متجر جوجل: ثلاث خطوات بإيد صاحب الحساب
+# قبل النشر على متجر جوجل: أربع خطوات بإيد صاحب الحساب
 
-كُتب يوم 12/12/2026. الكود لهالخطوات الثلاث جاهز، وفاضل بس اللي بينعمل من لوحة جوجل ومن لوحة فايربيس.
+كُتب يوم 12/12/2026. الكود لهالخطوات الأربع جاهز، وفاضل بس اللي بينعمل من لوحة جوجل ومن لوحة فايربيس.
 
 ---
 
@@ -67,3 +67,25 @@ Swifora is a delivery app. Drivers can turn on the feature "Receive orders while
 
 **بـ«أمان البيانات» عند جوجل** لازم تختار إن التطبيق بيجمع «سجلات الأعطال» و«التشخيص»، لغرض «تحليل الأداء»، وإنها ما بتنشارك مع حدا.
 سياسة الخصوصية أصلًا بتذكر «سجلات الأعطال» و«تحليل الأعطال».
+
+---
+
+## ٤. خدمة الموقع بالمقدّمة أثناء التوصيل (Foreground service)
+
+لما السائق يضغط «الطريق للزبون» بينفتح جوجل مابس أو ويز، وتطبيقنا بروح على الخلفية. عشان الزبون يضل يشوف السائق ماشي عالخريطة، صار التطبيق يضل يبعت موقع السائق كل ١٠ ثواني **بس وهو في توصيل** (طلب مقبول أو قيد التوصيل).
+
+- وهي شغّالة، أندرويد بيبيّن إشعار ثابت: «سويفورا تشارك موقعك مع الزبون أثناء التوصيل».
+- بتبلش بس والتطبيق مفتوح قدام السائق، وبتوقف لحالها لما التوصيل يخلص (تسلّم، انلغى، رجع الطلب) أو السائق يطلع من حسابه، ومعها بيروح الإشعار.
+- ما بتحتاج إذن «طوال الوقت»؛ إذن «أثناء استخدام التطبيق» بكفّي.
+
+جوجل بتسأل عن أي «خدمة بالمقدّمة» (foreground service) بالتطبيق.
+
+**وين:** «محتوى التطبيق» ← «أذونات الخدمات التي تعمل في المقدّمة» (Foreground service permissions) ← اختار النوع **Location**.
+
+**النص اللي بتلصقه:**
+
+```
+Swifora is a delivery app. While a driver has a delivery in progress (an order accepted or out for delivery), the app uses a foreground service of type location to keep sending the driver's location to the customer about every 10 seconds, so the customer can follow the delivery on a live map. The driver usually opens turn-by-turn directions in Google Maps or Waze from our app, which puts Swifora in the background; without the foreground service the customer's map would stop moving. The service starts only while the app is open on screen and a delivery is in progress, shows a persistent notification ("Swifora is sharing your location with the customer during the delivery"), and stops by itself, with its notification, as soon as the delivery is completed, cancelled or returned, or the driver signs out. The location is used only for the customer's live tracking of this delivery; it is not sold or used for advertising.
+```
+
+**الفيديو** (٢٠ ثانية تقريبًا): بحساب سائق عنده طلب قيد التوصيل، افتح «طلباتي النشطة»، اضغط «الطريق للزبون» واختار جوجل مابس، انزل شريط الإشعارات وبيّن الإشعار، وبعدين ارجع للتطبيق وسلّم الطلب وبيّن إن الإشعار راح.
