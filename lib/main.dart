@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'bloc/auth/auth_bloc.dart';
+import 'bloc/auth/auth_event.dart';
 import 'bloc/auth/auth_state.dart';
 import 'bloc/app/app_bloc.dart';
 import 'bloc/app/app_state.dart';
@@ -15,8 +16,10 @@ import 'services/theme_preferences.dart';
 import 'services/locale_preferences.dart';
 import 'package:swifora/services/api_config.dart';
 import 'services/location_service.dart';
+import 'services/maintenance_service.dart';
 import 'screens/login_screen.dart';
 import 'widgets/ui/app_update_gate.dart';
+import 'widgets/ui/maintenance_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,6 +35,9 @@ void main() async {
     ], await rootBundle.loadString('assets/fonts/NotoNaskhArabic-OFL.txt'));
   });
   await ApiConfig.init();
+  // Before the app's navigator: Android's back button does nothing while
+  // the maintenance screen shows.
+  MaintenanceService.instance.installBackGuard();
   // Location permission, the GPS fix (up to 10 s) and the nearest-area
   // lookup run in the background instead of delaying the first frame. The
   // detected area is advisory: the server uses the account's saved area.
@@ -84,12 +90,21 @@ class SwiforaApp extends StatelessWidget {
             home: const LoginScreen(),
             // A newer version in Google Play is offered above every screen;
             // an optional one waits while the saved session is checked.
-            builder: (context, child) => BlocBuilder<AuthBloc, AuthState>(
-              buildWhen: (previous, current) =>
-                  (previous is AuthRestoring) != (current is AuthRestoring),
-              builder: (context, auth) => AppUpdateGate(
-                holdOptional: auth is AuthRestoring,
-                child: child ?? const SizedBox.shrink(),
+            // Maintenance mode covers everything, the update included; when
+            // it ends, a saved session it kept from being restored is
+            // restored.
+            builder: (context, child) => MaintenanceGate(
+              onEnded: () {
+                final auth = context.read<AuthBloc>();
+                if (auth.state is AuthError) auth.add(CheckAuthEvent());
+              },
+              child: BlocBuilder<AuthBloc, AuthState>(
+                buildWhen: (previous, current) =>
+                    (previous is AuthRestoring) != (current is AuthRestoring),
+                builder: (context, auth) => AppUpdateGate(
+                  holdOptional: auth is AuthRestoring,
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
             ),
           );

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import 'api_config.dart';
+import 'maintenance_service.dart';
 
 /// The two commission plans a driver or a store picks (the owner,
 /// 2026-12-09): a fee per successful order with VAT added on top, or a
@@ -137,6 +138,7 @@ class CommissionPlanService implements CommissionPlanApi {
             receiveTimeout: const Duration(seconds: 30),
           ),
         );
+    if (dio == null) _dio.interceptors.add(MaintenanceInterceptor());
   }
 
   static String _path(bool store) =>

@@ -102,6 +102,8 @@ const adminPaymentConfirmationRoutes = require('./routes/adminPaymentConfirmatio
 const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
 const adminActivityRoutes = require('./routes/adminActivity');
+const adminMaintenanceRoutes = require('./routes/adminMaintenance');
+const { maintenanceGate, maintenanceStatus } = require('./services/maintenance');
 const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
 const {
   startDeletedAccountsPurge,
@@ -706,6 +708,17 @@ app.get('/api/health', (req, res) => {
     });
 });
 
+// Maintenance mode (services/maintenance.js, switched in the dashboard's
+// settings): the app's own check, then every other /api request is answered
+// 503 MAINTENANCE while it is on, except the health check, the app update
+// check, the legal texts and the dashboard's support inbox. The dashboard
+// (/admin) and the web pages (/verify-email, /delete-account, /privacy,
+// /terms) are not under /api and keep working. Live connections
+// (socket.io) are left as they are: they only carry news to the app, and
+// every action goes through the refused requests.
+app.get('/api/maintenance', maintenanceStatus);
+app.use('/api', maintenanceGate);
+
 app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/order-chat', orderChatRoutes);
@@ -758,6 +771,8 @@ app.use('/admin/api', requireAdminSession, adminCsrfProtection, requireAdminPerm
 // Staff accounts and their activity log (the owner only).
 app.use('/admin/staff', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRoutes);
 app.use('/admin/activity', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminActivityRoutes);
+// Maintenance mode: the switch and the app's message (settings page).
+app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMaintenanceRoutes);
 
 app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, (req, res) => {
   res.render('index', {
