@@ -1,14 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../services/jwt_token.dart';
 import '../services/location_catalog.dart';
 import '../services/localization_service.dart';
 import '../services/order_request_id.dart';
+import '../services/saved_dropoff_places.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../services/validators.dart';
 import '../widgets/dropoff_pin_card.dart';
+import '../widgets/saved_dropoff_places_bar.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/ui/app_feedback.dart';
 import 'shop_store_screen.dart';
@@ -54,6 +59,9 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
   // The exact delivery place on the map, when the customer sets it.
   LatLng? _dropoff;
   bool _sending = false;
+
+  // Each account keeps its own earlier delivery places (on this phone).
+  late final String _userId = JwtToken.userId(widget.token);
 
   // The customer's area, asked only when the account has none.
   bool _needsPlace = false;
@@ -126,6 +134,7 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
     final location = _location.text.trim();
     final phone = _phone.text.trim();
     final dropoff = DropoffPinCard.toJson(_dropoff);
+    final point = _dropoff;
     final governorate = _needsPlace ? _governorate : null;
     final area = _needsPlace ? _area : null;
     try {
@@ -150,6 +159,9 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
           ].join('\n'),
         ),
       );
+      if (point != null) {
+        unawaited(SavedDropoffPlaces.remember(_userId, point, label: location));
+      }
       if (!mounted) return;
       AppFeedback.success(
         context,
@@ -380,6 +392,11 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
               DropoffPinCard(
                 value: _dropoff,
                 onChanged: (point) => setState(() => _dropoff = point),
+              ),
+              SavedDropoffPlacesBar(
+                userId: _userId,
+                value: _dropoff,
+                onChoose: (point) => setState(() => _dropoff = point),
               ),
               if (_needsPlace) ..._placeFields(context),
               _label(context, 'contact_phone_label'),

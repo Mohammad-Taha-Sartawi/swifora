@@ -33,6 +33,12 @@ class JwtToken {
     return DateTime.fromMillisecondsSinceEpoch(iat.toInt() * 1000, isUtc: true);
   }
 
+  /// The account [token] was issued to (its `id`), or ''.
+  static String userId(String token) {
+    final id = _payload(token)?['id'];
+    return id is String ? id.trim() : '';
+  }
+
   static bool isRestorable(
     String token, {
     DateTime? now,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/order/order_bloc.dart';
@@ -6,6 +8,7 @@ import '../bloc/order/order_state.dart';
 import '../models/user_model.dart';
 import '../services/responsive.dart';
 import '../services/localization_service.dart';
+import '../services/saved_dropoff_places.dart';
 import '../services/location_catalog.dart';
 import '../services/order_request_id.dart';
 import '../services/api_config.dart';
@@ -17,6 +20,7 @@ import 'package:latlong2/latlong.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../widgets/dropoff_pin_card.dart';
 import '../widgets/frequent_items_section.dart';
+import '../widgets/saved_dropoff_places_bar.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
@@ -84,6 +88,9 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   final _locationController = TextEditingController();
   // The exact delivery place on the map, when the customer sets it.
   LatLng? _dropoff;
+  // The pin and address of the order being sent: kept among the earlier
+  // places (on this phone) once the order is sent.
+  ({LatLng point, String label})? _sentPlace;
   final _formKey = GlobalKey<FormState>();
   final _cityFieldKey = GlobalKey<FormFieldState<String>>();
 
@@ -514,6 +521,11 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                         value: _dropoff,
                         onChanged: (point) => setState(() => _dropoff = point),
                       ),
+                      SavedDropoffPlacesBar(
+                        userId: widget.user.id,
+                        value: _dropoff,
+                        onChoose: (point) => setState(() => _dropoff = point),
+                      ),
                       const SizedBox(height: AppSpacing.sm),
                       Text(
                         AppLocalization.get(
@@ -559,6 +571,16 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                       BlocConsumer<OrderBloc, OrderState>(
                         listener: (context, state) {
                           if (state is OrderSuccess) {
+                            final sent = _sentPlace;
+                            if (sent != null) {
+                              unawaited(
+                                SavedDropoffPlaces.remember(
+                                  widget.user.id,
+                                  sent.point,
+                                  label: sent.label,
+                                ),
+                              );
+                            }
                             AppFeedback.success(
                               context,
                               AppLocalization.get(context, 'order_sent'),
@@ -739,6 +761,8 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     final location = _locationController.text.trim();
     final pickupGovernorate = _fromOtherGovernorate ? _pickupGovernorate : null;
     final dropoff = DropoffPinCard.toJson(_dropoff);
+    final point = _dropoff;
+    _sentPlace = point == null ? null : (point: point, label: location);
     context.read<OrderBloc>().add(
       CreateOrderEvent(
         token: widget.token,
