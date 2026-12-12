@@ -284,7 +284,11 @@ const DeletedAccount = require('./models/DeletedAccount');
 const User = require('./models/User');
 const Report = require('./models/Report');
 const { applyRetentionPolicies } = require('./services/dataRetention');
-const { backfillDriverLastSeen } = require('./services/driverPresence');
+const {
+  backfillDriverLastSeen,
+  startSeenReminders,
+  stopSeenReminders,
+} = require('./services/driverPresence');
 
 const MONGO_RETRY_DELAYS_MS = Object.freeze([
   5000,
@@ -419,6 +423,11 @@ async function connectMongo() {
   });
   // Deleted accounts older than three months: removed for good.
   startDeletedAccountsPurge({ isConnected: () => mongoose.connection.readyState === 1 });
+  // Drivers about to drop out after 24 hours without the app: warned.
+  startSeenReminders({
+    isConnected: () => mongoose.connection.readyState === 1,
+    getIo: () => app.get('io') || null,
+  });
 
   try {
     await ensureMongoIndexes();
@@ -854,6 +863,7 @@ const shutdown = createGracefulShutdown({
     { name: 'location refresh', stop: stopLocationRefreshSchedule },
     { name: 'commission billing sweep', stop: stopBillingSweep },
     { name: 'deleted accounts purge', stop: stopDeletedAccountsPurge },
+    { name: 'driver reminders', stop: stopSeenReminders },
     {
       name: 'live updates',
       stop: async () => {

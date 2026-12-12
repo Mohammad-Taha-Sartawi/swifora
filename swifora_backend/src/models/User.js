@@ -116,6 +116,9 @@ const userSchema = new mongoose.Schema({
   // When the driver last used the app (services/driverPresence.js): with
   // isAvailable, a driver counts as available only if seen in 24 hours.
   lastSeenAt: { type: Date, default: null },
+  // When the driver was warned that the 24 hours are running out; cleared
+  // when they are seen again, so each absence warns once.
+  seenReminderAt: { type: Date, default: null },
   commissionPaid: { type: Boolean, default: false },
   commissionPaidAt: { type: Date, default: null },
   commissionResetAt: { type: Date, default: null },
