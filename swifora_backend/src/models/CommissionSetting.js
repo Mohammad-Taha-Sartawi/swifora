@@ -31,12 +31,6 @@ const commissionSettingSchema = new mongoose.Schema({
     min: 0,
     max: 100,
   },
-  // Show the "commission due" card (with "pay now") on the driver's home
-  // screen in the app. On by default.
-  showDriverCommissionCard: {
-    type: Boolean,
-    default: true,
-  },
   // The company's tax details on every invoice (services/companyDetails.js).
   // Empty: invoices show none of them.
   companyName: { type: String, default: '' },
