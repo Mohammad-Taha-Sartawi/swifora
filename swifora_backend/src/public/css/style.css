@@ -1149,11 +1149,6 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .dash-section .triple-metrics { display: flex; flex-wrap: wrap; gap: 12px; }
 .dash-section .triple-metrics > .metric-card { flex: 1 1 260px; min-width: 0; }
 
-/* The home "needs attention" box links to the full page. */
-.dash-section-link { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border-subtle); background: var(--surface-2); color: var(--primary-text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-.dash-section-link:hover { border-color: var(--primary); }
-.dash-section-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-
 /* "تحتاج متابعة": one card per kind, with its newest items. */
 .follow-up-summary { margin: 0 0 14px; font-size: 14px; font-weight: 700; color: var(--text-muted); }
 .follow-up-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; align-items: start; }
@@ -1190,46 +1185,10 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
   .follow-up-items li { flex-wrap: wrap; }
 }
 
-/* Needs attention: one card per inbox, emphasised only when something waits. */
-.attention-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.attention-card {
-  --tone: var(--primary); --tone-text: var(--primary-text);
-  display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 14px 16px;
-  border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--surface);
-  box-shadow: var(--shadow-card); color: var(--text); font: inherit; text-align: start; cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-.attention-card.tone-warning { --tone: var(--warning); --tone-text: var(--warning-text); }
-.attention-card.tone-danger { --tone: var(--danger); --tone-text: var(--danger-text); }
-.attention-card.tone-gold { --tone: var(--gold); --tone-text: var(--gold-text); }
-.attention-card:hover { border-color: color-mix(in srgb, var(--tone) 55%, transparent); }
-.attention-icon { width: 42px; height: 42px; flex-shrink: 0; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--text-muted); font-size: 17px; }
-.attention-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.attention-text strong { font-size: 14.5px; font-weight: 700; color: var(--text-strong); }
-.attention-text small { font-size: 12px; color: var(--text-muted); }
-.attention-count { min-width: 40px; padding: 2px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-muted); font-size: 18px; font-weight: 800; text-align: center; }
-.attention-card.has-items { border-color: color-mix(in srgb, var(--tone) 45%, transparent); background: color-mix(in srgb, var(--tone) 7%, var(--surface)); }
-.attention-card.has-items .attention-icon { background: color-mix(in srgb, var(--tone) 18%, transparent); color: var(--tone-text); }
-.attention-card.has-items .attention-count { background: var(--tone); color: var(--surface); }
-.attention-card.tone-primary.has-items .attention-count { color: var(--on-primary); }
-.attention-card.tone-warning.has-items .attention-count { color: var(--on-warning); }
-.attention-card.tone-danger.has-items .attention-count { color: var(--on-danger); }
-.attention-card.tone-gold.has-items .attention-count { color: var(--on-gold); }
-
-
-
 @media (max-width: 900px) {
   .app-topbar .nav-toggle { display: inline-flex; }
 }
 @media (max-width: 760px) {
-  /* Phones: two compact cards per row (icon and count on top, title below). */
-  .attention-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .attention-card { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "icon count" "text text"; align-items: center; gap: 8px; min-height: 0; padding: 10px 12px; }
-  .attention-icon { grid-area: icon; width: 34px; height: 34px; font-size: 15px; }
-  .attention-count { grid-area: count; justify-self: end; min-width: 34px; font-size: 16px; }
-  .attention-text { grid-area: text; }
-  .attention-text strong { font-size: 13.5px; line-height: 1.45; }
-  .attention-text small { display: none; }
   .dash-section { margin-bottom: 22px; }
   /* Phones: the three figures of drivers (and of users) stay on one row. */
   .dash-section .stats-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
@@ -1755,3 +1714,77 @@ body.side-panel-open { overflow: hidden; }
 .maintenance-save { min-height: 44px; padding: 8px 22px; border: none; border-radius: 10px; background: var(--primary); color: var(--on-primary); font: inherit; font-weight: 700; cursor: pointer; }
 .maintenance-save:disabled { cursor: not-allowed; opacity: .6; }
 .maintenance-save:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+/* ---- Layout B (approved 2026-12-12): one search, kinds, settings rows ---- */
+/* The kind switch under a tab that holds one page per kind of account. */
+.subject-kinds { display: flex; flex-wrap: wrap; gap: 0; margin-top: 12px; width: fit-content; max-width: 100%; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--bg-sunken); }
+.subject-kinds[hidden] { display: none; }
+.subject-kind {
+  min-height: 42px; padding: 0 16px; border: none; background: none; color: var(--text-muted);
+  font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+}
+.subject-kind + .subject-kind { border-inline-start: 1px solid var(--border-subtle); }
+.subject-kind:hover { color: var(--text-strong); }
+.subject-kind[aria-pressed="true"] { background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary-text); }
+.subject-kind:focus-visible, .subject-tab:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
+.subject-kind.perm-hidden { display: none; }
+.subject-tab-sum { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; background: var(--warning); color: var(--on-warning); font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; }
+.subject-tab-sum[hidden] { display: none; }
+
+/* One search in the top bar. */
+.app-topbar .app-topbar-titles { flex: 1 1 200px; }
+.global-search { position: relative; flex: 2 1 280px; max-width: 520px; min-width: 0; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.global-search:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent); }
+.global-search > i { color: var(--text-faint); }
+.global-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text-strong); font: inherit; font-size: 14px; outline: none; }
+.global-search kbd { font: inherit; font-size: 12px; color: var(--text-faint); border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; }
+.global-search.perm-hidden { display: none; }
+.global-search-results { position: absolute; top: 50px; inset-inline: 0; z-index: 40; max-height: min(70vh, 520px); overflow-y: auto; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-raised); box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow-color) 35%, transparent); }
+.global-search-results[hidden] { display: none; }
+.global-search-title { margin: 6px 10px 2px; font-size: 12px; font-weight: 700; color: var(--text-faint); }
+.global-search-item { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.global-search-item:hover, .global-search-item:focus-visible { background: var(--bg-sunken); outline: none; }
+.global-search-item > i { width: 20px; text-align: center; color: var(--primary-text); }
+.global-search-item span { display: flex; flex-direction: column; min-width: 0; }
+.global-search-item strong { color: var(--text-strong); font-size: 14px; }
+.global-search-item small { color: var(--text-faint); font-size: 12px; direction: ltr; unicode-bidi: plaintext; text-align: start; }
+.global-search-orders { margin-top: 4px; border-top: 1px solid var(--border-subtle); border-radius: 0 0 8px 8px; }
+.global-search-note { margin: 6px 10px; font-size: 13px; color: var(--text-muted); }
+
+/* الإعدادات: one row per setting, opened with a click. */
+.settings-rows { display: grid; gap: 10px; }
+.settings-row { border: 1px solid var(--border-subtle); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-card); }
+.settings-row.perm-hidden { display: none; }
+.settings-row > summary { list-style: none; display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 12px; min-height: 64px; padding: 12px 16px; cursor: pointer; }
+.settings-row > summary::-webkit-details-marker { display: none; }
+.settings-row > summary:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; border-radius: 14px; }
+.settings-row-icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary-text); }
+.settings-row-text { display: flex; flex-direction: column; min-width: 0; }
+.settings-row-text strong { color: var(--text-strong); font-size: 15px; }
+.settings-row-text small { color: var(--text-faint); font-size: 13px; }
+.settings-row-chevron { color: var(--text-faint); transition: transform .15s; }
+.settings-row[open] > summary { border-bottom: 1px solid var(--border-subtle); }
+.settings-row[open] .settings-row-chevron { transform: rotate(180deg); }
+.settings-row-body { padding: 14px 16px 16px; }
+/* Inside a row the card is plain: the row already shows its icon and name. */
+.settings-row-body .settings-card { padding: 0; border: 0; background: none; box-shadow: none; transform: none; }
+.settings-row-body .settings-card:hover { border: 0; box-shadow: none; transform: none; }
+.settings-row-body .settings-card > .icon, .settings-row-body .settings-card > h3 { display: none; }
+.settings-row-body .maintenance-panel { margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
+
+/* المال ← تقرير العمولة */
+.report-period { display: inline-flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--bg-sunken); margin-bottom: 10px; }
+.report-period-btn { min-height: 42px; padding: 0 18px; border: 0; background: none; color: var(--text-muted); font: inherit; font-weight: 700; cursor: pointer; }
+.report-period-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary-text); }
+.report-period-btn:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
+.report-sub { margin: 0 0 12px; color: var(--text-muted); font-size: 14px; }
+
+@media (max-width: 1280px) {
+  .app-topbar .live-clock { display: none; }
+}
+@media (max-width: 900px) {
+  .app-topbar { flex-wrap: wrap; }
+  .app-topbar .app-topbar-titles { flex: 1 1 0; }
+  .global-search { order: 10; flex-basis: 100%; max-width: none; }
+  .global-search kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .settings-row-chevron { transition: none; } }

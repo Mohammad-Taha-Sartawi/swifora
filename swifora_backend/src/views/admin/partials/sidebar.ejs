@@ -4,9 +4,9 @@
     <span class="logo-text">سويفورا <small>SWIFORA · لوحة التحكم</small></span>
   </div>
 
-  <!-- One entry per subject (layout A, approved 2026-12-09): its name and
-       what it is for. Its sections are the tabs at the top of the page
-       (index.ejs); the count is the waiting work in all of them. -->
+  <!-- One entry per subject (layout B, by job, approved 2026-12-12): its
+       name and what it is for. Its sections are the tabs at the top of the
+       page (index.ejs); the count is the waiting work in all of them. -->
   <ul class="subject-nav">
     <% subjects.forEach(function (subject) { %>
     <li><button type="button" class="subject-item" data-subject="<%= subject.id %>"><i class="fas <%= subject.icon %>" aria-hidden="true"></i><span class="subject-text"><span class="subject-name"><%= subject.name %></span><span class="subject-desc"><%= subject.desc %></span></span><span class="subject-count" hidden></span></button></li>

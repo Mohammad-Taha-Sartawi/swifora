@@ -7,8 +7,8 @@
 
 // Page id -> [name, permissions (any one opens it; [] = everyone)].
 const PAGES = Object.freeze({
-  dashboard: ['الرئيسية', []],
-  'follow-up': ['الرئيسية · بانتظار قرارك', ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view', 'stores.view']],
+  dashboard: ['الرئيسية · أرقام', []],
+  'follow-up': ['الرئيسية · بانتظارك', ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view', 'stores.view', 'orders.view']],
   orders: ['طلبات التوصيل', ['orders.view']],
   commissions: ['عمولة السائقين', ['commissions.view']],
   'payment-confirmation': ['استلام دفعة من سائق', ['paymentCodes.generate']],
@@ -32,8 +32,9 @@ const PAGES = Object.freeze({
   'store-sections': ['أقسام المتاجر', ['stores.view']],
   'store-orders': ['طلبات الشراء من المتاجر', ['stores.view']],
   'store-billing': ['حسابات المتاجر المالية', ['storeBilling.view']],
+  'commission-report': ['تقرير العمولة', ['dashboard.money']],
   areas: ['المسجّلون حسب المنطقة', ['areas.view']],
-  settings: ['العمولة والاشتراك', ['settings.view', 'commissions.settings']],
+  settings: ['الإعدادات العامة', ['settings.view', 'commissions.settings']],
   legal: ['الشروط والخصوصية', ['settings.view']],
   'app-update': ['تحديث التطبيق', ['appUpdate.send', 'appUpdate.view']],
   staff: ['حسابات الموظفين', ['owner']],

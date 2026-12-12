@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة تحكم سويفورا — الترتيب ب (معتمد 2026-12-12)</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<style>
+:root{--font:'Noto Sans Arabic',system-ui,'Segoe UI',sans-serif;
+--bg:#061624;--bg-sunken:#081b2a;--surface:#102838;--surface-raised:#133041;--border-subtle:#1e3d4f;--border:#345366;
+--text-strong:#f5fafc;--text:#e3eef2;--text-muted:#a3bac6;--text-faint:#7d97a5;
+--primary:#0bcbd0;--primary-hover:#3adadf;--on-primary:#002530;--primary-text:#2fd8dd;--primary-soft:#0bcbd01f;
+--success-text:#4fd9a0;--success-soft:#4fd9a01f;--danger:#e5534b;--danger-text:#ffb4ab;--danger-soft:#e5534b1f;
+--warning:#f2c06e;--on-warning:#3a2600;--warning-text:#f2c06e;--warning-soft:#f2c06e1f;--gold:#e9b35b;--scrim:#020a12b3}
+:root[data-theme="day"]{color-scheme:light;
+--bg:#f8f8f5;--bg-sunken:#f3f6f6;--surface:#ffffff;--surface-raised:#ffffff;--border-subtle:#e3ebee;--border:#d7e2e6;
+--text-strong:#10273b;--text:#1b3346;--text-muted:#526b7b;--text-faint:#788f9b;
+--primary:#00838f;--primary-hover:#006d77;--on-primary:#ffffff;--primary-text:#007d89;--primary-soft:#00838f14;
+--success-text:#17704c;--success-soft:#17704c14;--danger:#b3261e;--danger-text:#b3261e;--danger-soft:#b3261e12;
+--warning:#8a5a10;--on-warning:#ffffff;--warning-text:#8a5a10;--warning-soft:#c8872c1f;--gold:#c8872c;--scrim:#10273b80}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:15px;line-height:1.6}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.proposal{background:var(--warning-soft);color:var(--warning-text);text-align:center;font-size:13px;padding:6px 12px;border-bottom:1px solid var(--border-subtle)}
+.app{display:grid;grid-template-columns:272px 1fr;min-height:calc(100vh - 34px)}
+/* sidebar */
+.side{background:var(--surface);border-inline-start:0;border-inline-end:1px solid var(--border-subtle);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:18px 18px 14px;border-bottom:1px solid var(--border-subtle)}
+.logo{width:38px;height:38px;border-radius:10px;background:var(--primary);color:var(--on-primary);display:grid;place-items:center;font-weight:700;font-size:18px}
+.brand b{display:block;color:var(--text-strong);font-size:17px}
+.brand small{color:var(--text-faint);font-size:12px;letter-spacing:.1em}
+.nav{padding:10px;display:flex;flex-direction:column;gap:2px}
+.nav button{display:grid;grid-template-columns:28px 1fr auto;align-items:center;gap:8px;text-align:start;background:none;border:0;border-radius:10px;padding:9px 10px;color:var(--text);min-height:52px}
+.nav button i{color:var(--text-muted);font-size:16px;text-align:center}
+.nav button .nm{display:block;font-weight:600;color:var(--text-strong);font-size:14.5px}
+.nav button .ds{display:block;font-size:12px;color:var(--text-faint);line-height:1.45}
+.nav button:hover{background:var(--bg-sunken)}
+.nav button[aria-current="page"]{background:var(--primary-soft)}
+.nav button[aria-current="page"] i,.nav button[aria-current="page"] .nm{color:var(--primary-text)}
+.count{min-width:22px;height:22px;padding:0 7px;border-radius:11px;background:var(--warning);color:var(--on-warning);font-size:12px;font-weight:700;display:inline-grid;place-items:center}
+.side-foot{margin-top:auto;padding:12px 16px;font-size:12px;color:var(--text-faint);border-top:1px solid var(--border-subtle)}
+/* top bar */
+.main{min-width:0;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:10px;padding:10px 24px;border-bottom:1px solid var(--border-subtle);background:var(--bg);position:sticky;top:0;z-index:5}
+.top .menu{display:none}
+.crumb{color:var(--text-muted);font-size:14px}
+.crumb b{color:var(--text-strong)}
+.spacer{flex:1}
+.icon-btn{width:40px;height:40px;border-radius:10px;border:1px solid var(--border-subtle);background:var(--surface);color:var(--text);display:grid;place-items:center}
+.me{position:relative}
+.me>button{display:flex;align-items:center;gap:8px;height:40px;border-radius:10px;border:1px solid var(--border-subtle);background:var(--surface);color:var(--text);padding:0 10px}
+.avatar{width:28px;height:28px;border-radius:50%;background:var(--primary-soft);color:var(--primary-text);display:grid;place-items:center;font-size:12px;font-weight:700}
+.dropdown{position:absolute;inset-inline-end:0;top:46px;width:300px;background:var(--surface-raised);border:1px solid var(--border);border-radius:12px;padding:6px;box-shadow:0 10px 30px #0004;display:none}
+.dropdown.open{display:block}
+.dropdown button{display:flex;gap:10px;width:100%;text-align:start;background:none;border:0;padding:9px 10px;border-radius:8px;color:var(--text)}
+.dropdown button:hover{background:var(--bg-sunken)}
+.dropdown i{width:18px;color:var(--text-muted);margin-top:4px}
+.dropdown b{display:block;font-weight:600;color:var(--text-strong);font-size:14px}
+.dropdown small{display:block;color:var(--text-faint);font-size:12px}
+.dropdown hr{border:0;border-top:1px solid var(--border-subtle);margin:4px 0}
+/* page */
+.page{padding:22px 28px 90px;max-width:1280px;width:100%}
+.page-head{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.page-head h1{margin:0;font-size:24px;color:var(--text-strong);font-weight:700}
+.page-head p{margin:2px 0 0;color:var(--text-muted);font-size:14px}
+.page-head .actions{margin-inline-start:auto;display:flex;gap:8px;flex-wrap:wrap}
+.btn{height:42px;padding:0 16px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text-strong);display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.btn.primary:hover{background:var(--primary-hover)}
+.btn.danger{color:var(--danger-text);border-color:var(--danger)}
+.btn.sm{height:34px;padding:0 12px;font-size:13px}
+.tabs{display:flex;gap:4px;margin:18px 0 0;border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:thin}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px 9px;color:var(--text-muted);font-weight:600;font-size:14.5px;white-space:nowrap;display:flex;align-items:center;gap:8px;min-height:46px}
+.tabs button:hover{color:var(--text-strong)}
+.tabs button[aria-selected="true"]{color:var(--primary-text);border-bottom-color:var(--primary)}
+.tab-about{display:flex;gap:10px;align-items:flex-start;background:var(--bg-sunken);border:1px solid var(--border-subtle);border-radius:12px;padding:12px 14px;margin:16px 0;color:var(--text);font-size:14px}
+.tab-about i{color:var(--primary-text);margin-top:4px}
+.tab-about b{color:var(--text-strong)}
+.card{background:var(--surface);border:1px solid var(--border-subtle);border-radius:16px;padding:18px}
+.card h3{margin:0 0 4px;font-size:16px;color:var(--text-strong)}
+.card .sub{color:var(--text-faint);font-size:13px;margin:0 0 12px}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.kpi{background:var(--surface);border:1px solid var(--border-subtle);border-radius:14px;padding:14px 16px}
+.kpi .l{color:var(--text-muted);font-size:13px}
+.kpi .v{color:var(--text-strong);font-size:26px;font-weight:700;line-height:1.3}
+.kpi .h{color:var(--text-faint);font-size:12px}
+.attn{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--surface);text-align:start;width:100%;color:var(--text)}
+.attn:hover{border-color:var(--primary)}
+.attn .ic{width:38px;height:38px;border-radius:10px;background:var(--warning-soft);color:var(--warning-text);display:grid;place-items:center}
+.attn b{display:block;color:var(--text-strong);font-size:14.5px}
+.attn small{color:var(--text-faint);font-size:12.5px}
+.attn .count{margin-inline-start:auto}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.field{height:42px;border-radius:10px;border:1px solid var(--border);background:var(--bg-sunken);color:var(--text);padding:0 12px;font:inherit;font-size:14px;min-width:0}
+.search{flex:1 1 260px;display:flex;align-items:center;gap:8px;padding:0 12px}
+.search input{flex:1;border:0;background:none;color:var(--text);font:inherit;outline:none}
+.table-wrap{overflow-x:auto;border:1px solid var(--border-subtle);border-radius:14px;background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:640px}
+th{text-align:start;color:var(--text-muted);font-weight:600;font-size:13px;background:var(--bg-sunken);padding:10px 14px;border-bottom:1px solid var(--border-subtle)}
+td{padding:11px 14px;border-bottom:1px solid var(--border-subtle);color:var(--text)}
+tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:var(--bg-sunken)}
+.chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:600}
+.chip.ok{background:var(--success-soft);color:var(--success-text)}
+.chip.wait{background:var(--warning-soft);color:var(--warning-text)}
+.chip.bad{background:var(--danger-soft);color:var(--danger-text)}
+.chip.info{background:var(--primary-soft);color:var(--primary-text)}
+.mono{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.form{display:grid;gap:12px;max-width:640px}
+.form label{display:grid;gap:5px;font-size:13.5px;color:var(--text-muted);font-weight:600}
+.form .field{width:100%}
+textarea.field{height:110px;padding:10px 12px;resize:vertical}
+.switch-row{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border-subtle)}
+.switch-row:last-child{border-bottom:0}
+.switch-row b{color:var(--text-strong);font-size:14.5px;display:block}
+.switch-row small{color:var(--text-faint)}
+.toggle{width:46px;height:26px;border-radius:13px;background:var(--primary);position:relative;flex:none;border:0}
+.toggle::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:20px;height:20px;border-radius:50%;background:var(--on-primary)}
+.chat{display:grid;grid-template-columns:300px 1fr;gap:0;border:1px solid var(--border-subtle);border-radius:14px;overflow:hidden;background:var(--surface);min-height:380px}
+.chat .list{border-inline-end:1px solid var(--border-subtle)}
+.chat .row{padding:12px 14px;border-bottom:1px solid var(--border-subtle);display:flex;gap:10px;align-items:center}
+.chat .row.on{background:var(--primary-soft)}
+.chat .row b{display:block;color:var(--text-strong);font-size:14px}
+.chat .row small{color:var(--text-faint)}
+.bubbles{padding:16px;display:flex;flex-direction:column;gap:10px}
+.bub{max-width:70%;padding:9px 13px;border-radius:14px;background:var(--bg-sunken);font-size:14px}
+.bub.me{align-self:flex-end;background:var(--primary-soft);color:var(--text-strong)}
+.bar{height:8px;border-radius:4px;background:var(--bg-sunken);overflow:hidden}
+.bar span{display:block;height:100%;background:var(--primary)}
+.note{font-size:12.5px;color:var(--text-faint);margin-top:8px}
+/* drawer for "add driver" */
+.drawer-bg{position:fixed;inset:0;background:var(--scrim);display:none;z-index:20}
+.drawer{position:fixed;top:0;bottom:0;left:0;width:min(520px,100%);background:var(--surface);border-right:1px solid var(--border);z-index:21;transform:translateX(-105%);transition:transform .2s;display:flex;flex-direction:column}
+.drawer.drawer.open{transform:none}
+.drawer-bg.open{display:block}
+.drawer header{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid var(--border-subtle)}
+.drawer header h2{margin:0;font-size:18px;color:var(--text-strong)}
+.drawer .body{padding:18px;overflow-y:auto}
+/* mobile */
+.bottom{display:none}
+@media (max-width:960px){
+ .app{grid-template-columns:1fr}
+ .side{position:fixed;inset-block:0;inset-inline-start:0;width:300px;z-index:30;transform:translateX(110%);transition:transform .2s;box-shadow:0 0 40px #0006}
+ .side.open{transform:none}
+ .top .menu{display:grid}
+ .page{padding:16px 14px 100px}
+ .chat{grid-template-columns:1fr}
+ .chat .bubbles{display:none}
+ .bottom{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;bottom:0;inset-inline:0;background:var(--surface);border-top:1px solid var(--border-subtle);z-index:10}
+ .bottom button{background:none;border:0;color:var(--text-muted);padding:8px 0 10px;display:grid;gap:2px;justify-items:center;font-size:11.5px;position:relative;min-height:56px}
+ .bottom button i{font-size:18px}
+ .bottom button[aria-current="page"]{color:var(--primary-text)}
+ .bottom .count{position:absolute;top:4px;inset-inline-end:calc(50% - 22px);min-width:18px;height:18px;font-size:11px;padding:0 5px}
+ .me .who{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* ---- layout B additions ---- */
+.gsearch{position:relative;flex:1;max-width:560px}
+.gsearch .field{width:100%;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--surface)}
+.gsearch input{flex:1;border:0;background:none;color:var(--text);font:inherit;outline:none;min-width:0}
+.gsearch kbd{font-family:inherit;font-size:11.5px;color:var(--text-faint);border:1px solid var(--border);border-radius:6px;padding:0 6px}
+.results{position:absolute;top:48px;inset-inline:0;background:var(--surface-raised);border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 32px #0005;padding:6px;display:none;z-index:8}
+.results.open{display:block}
+.results .grp{font-size:12px;color:var(--text-faint);padding:6px 10px 2px;font-weight:600}
+.results button{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-radius:8px;padding:8px 10px;color:var(--text);text-align:start}
+.results button:hover{background:var(--bg-sunken)}
+.results b{color:var(--text-strong);font-size:14px}
+.results small{color:var(--text-faint);font-size:12px;margin-inline-start:auto}
+.moved{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-faint);background:var(--bg-sunken);border:1px dashed var(--border);border-radius:8px;padding:2px 8px;margin-top:6px}
+.wait-list{display:grid;gap:8px}
+.wait-row{display:grid;grid-template-columns:38px 1fr auto auto;gap:12px;align-items:center;padding:10px 14px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--surface)}
+.wait-row .ic{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--warning-soft);color:var(--warning-text)}
+.wait-row.red .ic{background:var(--danger-soft);color:var(--danger-text)}
+.wait-row.blue .ic{background:var(--primary-soft);color:var(--primary-text)}
+.wait-row b{color:var(--text-strong);font-size:14.5px;display:block}
+.wait-row small{color:var(--text-faint);font-size:12.5px}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg-sunken)}
+.seg button{border:0;background:none;color:var(--text-muted);padding:0 14px;height:40px;font-weight:600;font-size:13.5px;display:flex;align-items:center;gap:6px}
+.seg button[aria-pressed="true"]{background:var(--primary-soft);color:var(--primary-text)}
+.set-list{display:grid;gap:10px}
+.set-item{display:grid;grid-template-columns:40px 1fr auto;gap:12px;align-items:center;padding:14px 16px;border:1px solid var(--border-subtle);border-radius:14px;background:var(--surface)}
+.set-item .ic{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--primary-soft);color:var(--primary-text)}
+.set-item b{display:block;color:var(--text-strong)}
+.set-item small{color:var(--text-faint)}
+.map{border:1px solid var(--border-subtle);border-radius:14px;overflow:hidden}
+.map table{min-width:560px}
+.map td:first-child{color:var(--text-muted)}
+.map td:last-child b{color:var(--primary-text)}
+h2.sec{font-size:16px;color:var(--text-strong);margin:22px 0 10px;display:flex;align-items:center;gap:8px}
+h2.sec i{color:var(--primary-text)}
+</style>
+</head>
+<body>
+<div class="proposal"><i class="fas fa-check"></i> معتمد 2026-12-12: «الترتيب ب» (حسب الشغلة). الأرقام والأسماء أمثلة.</div>
+<div class="app">
+  <aside class="side" id="side" aria-label="القائمة">
+    <div class="brand"><div class="logo">S</div><div><b>سويفورا</b><small>SWIFORA</small></div></div>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-foot">٨ مواضيع · ٢١ قسم (بدل ٢٩)</div>
+  </aside>
+  <div class="main">
+    <header class="top">
+      <button class="icon-btn menu" id="menuBtn" aria-label="القائمة"><i class="fas fa-bars"></i></button>
+      <div class="gsearch">
+        <label class="field" for="gq"><i class="fas fa-magnifying-glass" style="color:var(--text-faint)"></i>
+          <input id="gq" placeholder="ابحث عن أي حساب أو طلب: اسم، رقم ID، جوال، بريد، رقم طلب" autocomplete="off"><kbd>/</kbd></label>
+        <div class="results" id="results" role="listbox">
+          <div class="grp">سائقون</div>
+          <button data-go="accounts" data-tab="0"><i class="fas fa-car-side"></i><b>أحمد خليل</b><small class="mono">ID 120034 · 0599 123 456</small></button>
+          <div class="grp">زبائن</div>
+          <button data-go="accounts" data-tab="0"><i class="fas fa-user"></i><b>أحمد سمير</b><small class="mono">ID 300871 · 0568 222 019</small></button>
+          <div class="grp">متاجر</div>
+          <button data-go="accounts" data-tab="0"><i class="fas fa-store"></i><b>صيدلية أحمد</b><small>البيرة · مفتوح</small></button>
+          <div class="grp">طلبات</div>
+          <button data-go="orders" data-tab="0"><i class="fas fa-receipt"></i><b>طلب #A-58213</b><small>قيد التوصيل</small></button>
+        </div>
+      </div>
+      <span class="spacer"></span>
+      <button class="icon-btn" id="themeBtn" aria-label="تبديل الوضع"><i class="fas fa-sun"></i></button>
+      <button class="icon-btn" aria-label="التنبيهات"><i class="fas fa-bell"></i></button>
+      <div class="me"><button><span class="avatar">مط</span><span class="who">حسابي</span><i class="fas fa-chevron-down" style="font-size:11px"></i></button></div>
+    </header>
+    <main class="page" id="page"></main>
+  </div>
+</div>
+<nav class="bottom" id="bottom" aria-label="الأقسام الرئيسية"></nav>
+
+<script>
+const S = [
+ {id:'home',icon:'fa-house',name:'الرئيسية',desc:'شو بانتظارك، وأرقام اليوم والشهر',tabs:[
+  {n:'بانتظارك',c:9,about:'<b>كل اللي بدّه منك قرار، بقائمة وحدة</b> مرتّبة حسب الأهم. بتضغط على السطر وبيفتحلك مكانه.',moved:'كان: ١٠ بطاقات بالرئيسية + صفحة «تحتاج متابعة»',body:'wait'},
+  {n:'أرقام',about:'الحسابات والطلبات والمال لليوم وللشهر: سائقين وزبائن ومتاجر مع بعض.',moved:'كان: ٩ بطاقات حسابات + مال السائقين بس',body:'kpi'},
+  {n:'حسب المنطقة',about:'كم سائق وزبون ومتجر مسجّل بكل محافظة.',body:'plain'}]},
+ {id:'orders',icon:'fa-receipt',name:'الطلبات',desc:'طلبات التوصيل وطلبات المتاجر',count:2,tabs:[
+  {n:'طلبات التوصيل',c:2,about:'كل طلبات الزبائن مع البحث والتصفية. الرقم: طلبات طوّلت.',body:'orders'},
+  {n:'طلبات المتاجر',about:'كل ما طلبه الزبائن من المتاجر، وإلغاء طلب مع ذكر السبب.',moved:'كان: تحت «المتاجر»',body:'plain'}]},
+ {id:'accounts',icon:'fa-users',name:'الحسابات',desc:'السائقين والزبائن والمتاجر وانضمامهم',count:4,action:'إضافة سائق',tabs:[
+  {n:'كل الحسابات',about:'<b>بحث واحد</b> لكل الأنواع، ومفاتيح لاختيار النوع. بتفتح البطاقة نفسها زي هلأ.',moved:'كان: ٣ صفحات منفصلة (كل السائقين، كل الزبائن، كل المتاجر)',body:'accounts'},
+  {n:'طلبات الانضمام',c:4,about:'سائقين ومتاجر سجّلوا من التطبيق وبستنّوا مراجعتك، بقائمة وحدة.',moved:'كان: مكانين (تحت السائقين وتحت المتاجر)',body:'join'},
+  {n:'طلبات الحذف',c:1,about:'مستخدمين طلبوا حذف حساباتهم.',moved:'كان: تحت «الدعم»',body:'plain'},
+  {n:'المحذوفة',about:'كل حساب محذوف بضل هون ٣ أشهر.',moved:'كان: تحت «الدعم»',body:'plain'}]},
+ {id:'money',icon:'fa-wallet',name:'المال',desc:'العمولات والدفعات وتقرير الشهر',tabs:[
+  {n:'عمولة السائقين',about:'كم على كل سائق، وأرباح المنصة من العمولات.',body:'plain'},
+  {n:'حسابات المتاجر',about:'رسوم كل متجر، وكم عليه، ودفعاته وفواتيره.',moved:'كان: تحت «المتاجر»',body:'plain'},
+  {n:'استلام دفعة',about:'بعد ما تستلم المبلغ: ابحث عن السائق أو المتجر واعمل رمز تأكيد الدفع.',body:'plain'},
+  {n:'تقرير الشهر',about:'تقرير العمولة لأي شهر، وزر «تنزيل Excel» للمحاسب.',moved:'كان: نافذة من الرئيسية',body:'report'}]},
+ {id:'support',icon:'fa-headset',name:'الدعم والبلاغات',desc:'المحادثات والبلاغات والاقتراحات',count:6,tabs:[
+  {n:'المحادثات',c:3,about:'رسائل الناس لفريق الدعم والرد عليها.',body:'plain'},
+  {n:'البلاغات',c:3,about:'<b>كل البلاغات بقائمة وحدة</b>، ومفاتيح: عن سائق، عن زبون، عن متجر.',moved:'كان: ٣ صفحات تحت ٣ مواضيع مختلفة',body:'reports'},
+  {n:'الاقتراحات',about:'أفكار وملاحظات من المستخدمين.',body:'plain'}]},
+ {id:'messages',icon:'fa-bullhorn',name:'الرسائل',desc:'رسالة لكل السائقين أو الزبائن أو المتاجر',tabs:[
+  {n:'رسالة جديدة',about:'<b>نموذج واحد</b>: بتختار لمين توصل، وبتكتب الرسالة.',moved:'كان: ٣ صفحات (لكل نوع صفحة)',body:'broadcast'},
+  {n:'الأرشيف',about:'كل الرسائل اللي انبعتت، لكل الأنواع، مع التصفية.',body:'plain'}]},
+ {id:'settings',icon:'fa-sliders',name:'الإعدادات',desc:'الأسعار والشركة والتطبيق',tabs:[
+  {n:'الإعدادات',about:'كل إعداد إله سطر باسمه الواضح، بتضغط عليه وبيفتح.',moved:'كان: مخبّى تحت «العمولة والاشتراك»',body:'settings'},
+  {n:'الإعلانات',about:'إعلانات بالتطبيق، ومين شافها وضغط عليها.',body:'plain'},
+  {n:'الشروط والخصوصية',about:'النصوص اللي بقرأها المستخدم بالتطبيق.',body:'plain'},
+  {n:'أقسام المتاجر',about:'الأقسام اللي بتصفّح منها الزبون المتاجر.',moved:'كان: تحت «المتاجر»',body:'plain'}]},
+ {id:'staff',icon:'fa-user-shield',name:'الموظفون',desc:'حسابات الفريق وسجل حركاتهم',tabs:[
+  {n:'حسابات الموظفين',about:'إنشاء حساب لموظف وصلاحياته.',body:'plain'},
+  {n:'سجل الحركات',about:'كل ما عمله كل موظف باللوحة.',body:'plain'}]},
+];
+const MAP = [
+ ['كل السائقين / كل الزبائن / كل المتاجر','الحسابات ← كل الحسابات (بحث واحد)'],
+ ['طلبات انضمام السائقين / طلبات انضمام المتاجر','الحسابات ← طلبات الانضمام'],
+ ['بلاغات عن السائقين / الزبائن / المتاجر','الدعم والبلاغات ← البلاغات'],
+ ['رسالة لكل السائقين / الزبائن / المتاجر','الرسائل ← رسالة جديدة'],
+ ['طلبات الشراء (تحت المتاجر)','الطلبات ← طلبات المتاجر'],
+ ['حسابات المتاجر المالية (تحت المتاجر)','المال ← حسابات المتاجر'],
+ ['استلام دفعة من سائق (تحت الطلبات والمال)','المال ← استلام دفعة'],
+ ['تقرير العمولة (نافذة بالرئيسية)','المال ← تقرير الشهر'],
+ ['طلبات حذف الحساب / الحسابات المحذوفة (تحت الدعم)','الحسابات'],
+ ['وضع الصيانة / بيانات الشركة (تحت «العمولة والاشتراك»)','الإعدادات ← سطر لكل واحد'],
+ ['أقسام المتاجر (تحت المتاجر)','الإعدادات ← أقسام المتاجر'],
+ ['تحديث التطبيق','الإعدادات ← الإعدادات'],
+];
+let cur = 0, curTab = 0;
+const $ = (s) => document.querySelector(s);
+function total(s){return s.count||0}
+function renderNav(){
+  $('#nav').innerHTML = S.map((s,i)=>`<button data-i="${i}" ${i===cur?'aria-current="page"':''}><i class="fas ${s.icon}"></i><span><span class="nm">${s.name}</span><span class="ds">${s.desc}</span></span>${total(s)?`<span class="count">${total(s)}</span>`:(i===0?'<span class="count">9</span>':'')}</button>`).join('');
+  $('#bottom').innerHTML = [0,1,2,4,3].map(i=>`<button data-i="${i}" ${i===cur?'aria-current="page"':''}><i class="fas ${S[i].icon}"></i>${S[i].name.split(' ')[0]}${(S[i].count||(i===0?9:0))?`<span class="count">${S[i].count||9}</span>`:''}</button>`).join('');
+}
+const B = {
+ plain:(t)=>`<div class="card"><h3>${t.n}</h3><p class="sub">نفس محتوى القسم اليوم، بدون تغيير، بس بمكانه الجديد.</p></div>`,
+ wait:()=>`<div class="wait-list">
+  ${[['red','fa-flag','٣ بلاغات جديدة','عن سائق (٢) وعن متجر (١)','support',1],
+     ['','fa-user-clock','٤ طلبات انضمام','٣ سائقين، متجر واحد','accounts',1],
+     ['blue','fa-comments','٣ محادثات دعم بدون رد','أقدمها من ٤٠ دقيقة','support',0],
+     ['red','fa-hourglass-half','طلبين طوّلوا','أكثر من ساعة بدون سائق','orders',0],
+     ['','fa-user-slash','طلب حذف حساب','زبون · عليه طلب جاري','accounts',2]].map(r=>`<button class="wait-row ${r[0]}" data-go="${r[4]}" data-tab="${r[5]}" style="text-align:start;color:inherit"><span class="ic"><i class="fas ${r[1]}"></i></span><span><b>${r[2]}</b><small>${r[3]}</small></span><span class="chip info">افتح</span><i class="fas fa-chevron-left" style="color:var(--text-faint)"></i></button>`).join('')}
+  </div>
+  <h2 class="sec"><i class="fas fa-chart-simple"></i> اليوم باختصار</h2>
+  <div class="grid g4">${[['طلبات اليوم','86','٧٤ توصيل · ١٢ متجر'],['سائقين متاحين','41','من ١٢٠'],['متاجر مفتوحة','18','من ٢٦'],['عمولة اليوم','312 ₪','سائقين ومتاجر']].map(k=>`<div class="kpi"><div class="l">${k[0]}</div><div class="v mono">${k[1]}</div><div class="h">${k[2]}</div></div>`).join('')}</div>`,
+ kpi:()=>`<div class="grid g4">${[['السائقين','120','٩٨ نشط'],['الزبائن','3,410','٢,٩٠٠ نشط'],['المتاجر','26','١٨ مفتوح'],['طلبات الشهر','2,184','منتجات · ركاب · بضائع'],['عمولة الشهر — سائقين','4,120 ₪','مستحق ١,٢٠٠'],['رسوم الشهر — متاجر','1,860 ₪','مستحق ٤٠٠']].map(k=>`<div class="kpi"><div class="l">${k[0]}</div><div class="v mono">${k[1]}</div><div class="h">${k[2]}</div></div>`).join('')}</div>`,
+ orders:()=>`<div class="toolbar"><label class="field search"><i class="fas fa-magnifying-glass"></i><input placeholder="رقم الطلب أو الزبون"></label><select class="field"><option>كل الحالات</option></select></div>
+  <div class="table-wrap"><table><thead><tr><th>الطلب</th><th>الزبون</th><th>السائق</th><th>الحالة</th><th>الوقت</th></tr></thead><tbody>
+  <tr><td class="mono">A-58213</td><td>أحمد سمير</td><td>أحمد خليل</td><td><span class="chip info">قيد التوصيل</span></td><td class="mono">10:42 AM</td></tr>
+  <tr><td class="mono">A-58207</td><td>رنا عودة</td><td>—</td><td><span class="chip bad">طوّل بدون سائق</span></td><td class="mono">9:31 AM</td></tr></tbody></table></div>`,
+ accounts:()=>`<div class="toolbar"><label class="field search"><i class="fas fa-magnifying-glass"></i><input placeholder="الاسم أو رقم ID أو الجوال أو البريد"></label>
+  <div class="seg" role="group" aria-label="النوع"><button aria-pressed="true">الكل</button><button aria-pressed="false"><i class="fas fa-car-side"></i> سائقين</button><button aria-pressed="false"><i class="fas fa-user"></i> زبائن</button><button aria-pressed="false"><i class="fas fa-store"></i> متاجر</button></div></div>
+  <div class="table-wrap"><table><thead><tr><th>الاسم</th><th>النوع</th><th>ID</th><th>الجوال</th><th>الحالة</th><th></th></tr></thead><tbody>
+  <tr><td>أحمد خليل</td><td><span class="chip info">سائق</span></td><td class="mono">120034</td><td class="mono">0599 123 456</td><td><span class="chip ok">نشط</span></td><td><button class="btn sm">البطاقة</button></td></tr>
+  <tr><td>أحمد سمير</td><td><span class="chip info">زبون</span></td><td class="mono">300871</td><td class="mono">0568 222 019</td><td><span class="chip ok">نشط</span></td><td><button class="btn sm">البطاقة</button></td></tr>
+  <tr><td>صيدلية أحمد</td><td><span class="chip info">متجر</span></td><td class="mono">410092</td><td class="mono">02 240 1188</td><td><span class="chip wait">مغلق الآن</span></td><td><button class="btn sm">البطاقة</button></td></tr></tbody></table></div>
+  <p class="note">البطاقة نفسها المعتمدة (٤/١٢) بكل أزرارها، ما بتتغيّر.</p>`,
+ join:()=>`<div class="toolbar"><div class="seg"><button aria-pressed="true">الكل (٤)</button><button aria-pressed="false">سائقين (٣)</button><button aria-pressed="false">متاجر (١)</button></div></div>
+  <div class="table-wrap"><table><thead><tr><th>الاسم</th><th>النوع</th><th>المنطقة</th><th>سجّل</th><th></th></tr></thead><tbody>
+  <tr><td>محمود ناصر</td><td><span class="chip info">سائق</span></td><td>نابلس</td><td class="mono">12/12/2026</td><td><button class="btn sm">مراجعة</button></td></tr>
+  <tr><td>مخبز الريف</td><td><span class="chip info">متجر</span></td><td>رام الله</td><td class="mono">11/12/2026</td><td><button class="btn sm">مراجعة</button></td></tr></tbody></table></div>`,
+ reports:()=>`<div class="toolbar"><div class="seg"><button aria-pressed="true">الكل</button><button aria-pressed="false">عن سائق</button><button aria-pressed="false">عن زبون</button><button aria-pressed="false">عن متجر</button></div><select class="field"><option>المفتوحة</option><option>المغلقة</option></select></div>
+  <div class="table-wrap"><table><thead><tr><th>عن</th><th>من</th><th>السبب</th><th>متى</th><th></th></tr></thead><tbody>
+  <tr><td>أحمد خليل <span class="chip info">سائق</span></td><td>زبون</td><td>تأخر كثير</td><td class="mono">11:05 AM</td><td><button class="btn sm">فتح</button></td></tr>
+  <tr><td>مخبز الريف <span class="chip info">متجر</span></td><td>زبون</td><td>الطلب ناقص</td><td class="mono">Yesterday</td><td><button class="btn sm">فتح</button></td></tr></tbody></table></div>`,
+ broadcast:()=>`<div class="card"><div class="form">
+  <label>لمين بتوصل؟<div class="seg"><button aria-pressed="true"><i class="fas fa-car-side"></i> كل السائقين</button><button aria-pressed="false"><i class="fas fa-user"></i> كل الزبائن</button><button aria-pressed="false"><i class="fas fa-store"></i> كل المتاجر</button></div></label>
+  <label>العنوان<input class="field" placeholder="مثلاً: تحديث مهم"></label>
+  <label>الرسالة<textarea class="field" placeholder="نص الإشعار"></textarea></label>
+  <div><button class="btn primary"><i class="fas fa-paper-plane"></i> إرسال لكل السائقين</button></div></div></div>`,
+ settings:()=>`<div class="set-list">${[
+   ['fa-percent','العمولة والاشتراك','عمولة كل طلب، والاشتراك الشهري'],
+   ['fa-receipt','الضريبة','نسبة ضريبة القيمة المضافة'],
+   ['fa-building','بيانات الشركة على الفواتير','الاسم ورقم المشتغل المرخص والعنوان'],
+   ['fa-screwdriver-wrench','وضع الصيانة','مطفي · بيوقف التطبيق للكل لما يشتغل'],
+   ['fa-mobile-screen','تحديث التطبيق','آخر نسخة: 1.4.0 · عادي'],
+   ['fa-store','تشغيل المتاجر بالتطبيق','شغّال']].map(r=>`<button class="set-item" style="text-align:start;color:inherit"><span class="ic"><i class="fas ${r[0]}"></i></span><span><b>${r[1]}</b><small>${r[2]}</small></span><i class="fas fa-chevron-left" style="color:var(--text-faint)"></i></button>`).join('')}</div>`,
+ report:()=>`<div class="card"><div class="toolbar" style="margin:0"><select class="field"><option>كانون الأول 2026</option><option>تشرين الثاني 2026</option></select><button class="btn primary"><i class="fas fa-file-excel"></i> تنزيل Excel</button></div></div>`,
+};
+function renderPage(){
+  const s = S[cur]; const t = s.tabs[curTab];
+  $('#page').innerHTML = `<div class="page-head"><div><h1>${s.name}</h1><p>${s.desc}</p></div>${s.action?`<div class="actions"><button class="btn primary"><i class="fas fa-user-plus"></i> ${s.action}</button></div>`:''}</div>
+   <div class="tabs" role="tablist">${s.tabs.map((x,i)=>`<button role="tab" data-t="${i}" aria-selected="${i===curTab}">${x.n}${x.c?`<span class="count">${x.c}</span>`:''}</button>`).join('')}</div>
+   <div class="tab-about"><i class="fas fa-circle-info"></i><div>${t.about}${t.moved?`<div><span class="moved"><i class="fas fa-arrow-right-arrow-left"></i> ${t.moved}</span></div>`:''}</div></div>
+   ${B[t.body](t)}
+   ${cur===0&&curTab===0?`<h2 class="sec"><i class="fas fa-arrow-right-arrow-left"></i> وين راحت الأشياء؟ (القديم ← الجديد)</h2><div class="map table-wrap"><table><thead><tr><th>بالترتيب الحالي</th><th>بالترتيب المقترح</th></tr></thead><tbody>${MAP.map(r=>`<tr><td>${r[0]}</td><td><b>${r[1]}</b></td></tr>`).join('')}</tbody></table></div>`:''}`;
+}
+function go(i,t=0){cur=i;curTab=t;renderNav();renderPage();$('#side').classList.remove('open');window.scrollTo(0,0)}
+document.addEventListener('click',(e)=>{
+  const n=e.target.closest('#nav button,#bottom button'); if(n){go(+n.dataset.i);return}
+  const tb=e.target.closest('[data-t]'); if(tb){curTab=+tb.dataset.t;renderPage();return}
+  const g=e.target.closest('[data-go]'); if(g){go(S.findIndex(s=>s.id===g.dataset.go),+(g.dataset.tab||0));$('#results').classList.remove('open');return}
+  const sg=e.target.closest('.seg button'); if(sg){sg.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===sg));return}
+  if(!e.target.closest('.gsearch')) $('#results').classList.remove('open');
+});
+$('#gq').addEventListener('input',(e)=>$('#results').classList.toggle('open',e.target.value.trim().length>0));
+$('#gq').addEventListener('focus',(e)=>{if(e.target.value.trim())$('#results').classList.add('open')});
+document.addEventListener('keydown',(e)=>{if(e.key==='/'&&document.activeElement!==$('#gq')){e.preventDefault();$('#gq').focus()}if(e.key==='Escape')$('#results').classList.remove('open')});
+$('#themeBtn').addEventListener('click',()=>{const r=document.documentElement;const d=r.dataset.theme==='day';r.dataset.theme=d?'dark':'day';$('#themeBtn').innerHTML=`<i class="fas fa-${d?'sun':'moon'}"></i>`});
+$('#menuBtn').addEventListener('click',()=>$('#side').classList.toggle('open'));
+go(0);
+</script>
+</body>
+</html>

@@ -287,13 +287,14 @@ test('a staff account gets only the kinds it may see; nothing else is counted', 
   assert.deepEqual((await drivers.get('/admin/api/attention').expect(200)).body, { groups: [], total: 0 });
 });
 
-test('the page is in the menu and the home box links to it; signed out, nothing is told', async () => {
+test('the page is the first tab of the home subject; signed out, nothing is told', async () => {
   await seedOwner();
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
-  assert.match(owner.html, /class="subject-tab" data-page="follow-up" aria-selected="false" aria-controls="page-follow-up" data-about="[^"]+"><span class="subject-tab-name">بانتظار قرارك<\/span>/);
+  assert.match(owner.html, /<section class="subject-head" data-subject="home"[^>]*>[\s\S]*?<button type="button" role="tab" class="subject-tab" data-page="follow-up" data-pages="follow-up" aria-selected="false" aria-controls="page-follow-up" data-about="[^"]+"><span class="subject-tab-name">بانتظارك<\/span>/);
   assert.match(owner.html, /id="page-follow-up" class="page-section"/);
   assert.match(owner.html, /<h1>تحتاج متابعة <small>/);
-  assert.match(owner.html, /aria-labelledby="dashAttentionTitle"[\s\S]*?class="dash-section-link" data-goto-page="follow-up"/);
+  // The old home cards are gone: the list is the one place.
+  assert.doesNotMatch(owner.html, /attention-card|dashAttentionTitle/);
 
   const res = await request(app).get('/admin/api/attention').set('Accept', 'application/json');
   assert.ok([401, 302, 403].includes(res.status), String(res.status));
@@ -351,8 +352,7 @@ test('orders a driver took long ago wait under "طلبات طوّلت", as the o
   const orders = await staffWith(owner, ['orders.view']);
   assert.equal(groupsOf((await orders.get('/admin/api/attention').expect(200)).body)['overdue-orders'].count, 3);
 
-  // The home page card and the orders filter.
-  assert.match(owner.html, /class="attention-card tone-danger" data-goto-page="orders" data-order-status="overdue" data-attention-source="overdueOrdersBadge"/);
-  assert.match(owner.html, /id="overdueOrdersBadge"/);
+  // Their count on the orders tab, and the orders filter.
+  assert.match(owner.html, /class="subject-tab" data-page="orders"[^\n]*id="overdueOrdersBadge"/);
   assert.match(owner.html, /<option value="overdue">طوّلت \(تحتاج متابعة\)<\/option>/);
 });

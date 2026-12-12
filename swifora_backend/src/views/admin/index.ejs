@@ -27,52 +27,64 @@
   const account = typeof adminAccount === 'object' && adminAccount ? adminAccount : { isOwner: true, permissions: [] };
   const isOwner = account.isOwner === true;
 
-  // The menu: 8 subjects, each one page whose sections are tabs (layout A,
-  // approved 2026-12-09). Every name says plainly what the section is for,
-  // and `about` is the line shown under the tabs. A tab's `badge` is the
-  // waiting-work counter main.js fills (the ids it already uses).
+  // The menu (layout B, approved 2026-12-12): ordered by job, not by kind
+  // of account. Each subject is one page whose sections are tabs; every
+  // name says plainly what the section is for, and `about` is the line
+  // shown under the tabs. Where the same job exists for drivers, customers
+  // and stores, the tab has `kinds`: one page per kind, picked with a
+  // switch under the tabs. A `badge` is the waiting-work counter main.js
+  // fills (the ids it already uses).
   const subjects = [
-    { id: 'home', icon: 'fa-house', name: 'الرئيسية', desc: 'ملخص المنصة وكل ما ينتظر قرارك', tabs: [
-      { page: 'dashboard', name: 'نظرة عامة', about: 'أرقام الحسابات، وطلبات هذا الشهر، وعمولة المنصة. اضغط أي رقم لفتح قائمته.' },
-      { page: 'follow-up', name: 'بانتظار قرارك', about: 'كل طلب أو بلاغ أو محادثة ينتظر إجراءً منك، مجمّعاً حسب النوع. اضغط أي سطر لتذهب لمكانه مباشرة.' },
-      { page: 'areas', name: 'المسجّلون حسب المنطقة', about: 'كم سائق وكم زبون مسجّل في كل محافظة ومدينة، مرتّبة من الأكثر للأقل، مع أسمائهم.' },
+    { id: 'home', icon: 'fa-house', name: 'الرئيسية', desc: 'ما ينتظر قرارك، وأرقام المنصة', tabs: [
+      { page: 'follow-up', name: 'بانتظارك', about: 'كل طلب أو بلاغ أو محادثة ينتظر إجراءً منك، بقائمة واحدة مجمّعة حسب النوع. اضغط أي سطر لتذهب لمكانه مباشرة.' },
+      { page: 'dashboard', name: 'أرقام', about: 'أرقام الحسابات، وطلبات هذا الشهر، وعمولة المنصة. اضغط أي رقم لفتح قائمته.' },
+      { page: 'areas', name: 'حسب المنطقة', about: 'كم سائق وكم زبون مسجّل في كل محافظة ومدينة، مرتّبة من الأكثر للأقل، مع أسمائهم.' },
     ] },
-    { id: 'orders', icon: 'fa-receipt', name: 'الطلبات والمال', desc: 'طلبات التوصيل وعمولة السائقين للمنصة', tabs: [
+    { id: 'orders', icon: 'fa-receipt', name: 'الطلبات', desc: 'طلبات التوصيل وطلبات الشراء من المتاجر', tabs: [
       { page: 'orders', name: 'طلبات التوصيل', badge: 'overdueOrdersBadge', badgeTitle: 'طلبات طوّلت', about: 'كل طلبات الزبائن (منتجات، ركاب، بضائع) مع البحث والتصفية حسب الحالة والنوع. الرقم على الخانة: طلبات طوّلت وتحتاج متابعة.' },
-      { page: 'commissions', name: 'عمولة السائقين', about: 'كم على كل سائق من عمولة للمنصة، وأرباح المنصة من العمولات.' },
-      { page: 'payment-confirmation', name: 'استلام دفعة من سائق', about: 'بعد ما تستلم المبلغ من السائق: ابحث عنه، واعمل «رمز تأكيد الدفع» وأرسله له. الرمز له وحده، لمرة واحدة، ويشتغل 24 ساعة.' },
+      { page: 'store-orders', name: 'طلبات المتاجر', about: 'كل ما طلبه الزبائن من المتاجر: بانتظار السعر، قيد التحضير، جاهز للسائق، أو ملغى. وتقدر تلغي طلباً مع ذكر السبب.' },
     ] },
-    { id: 'drivers', icon: 'fa-car-side', name: 'السائقون', desc: 'حسابات السائقين وانضمامهم وبلاغاتهم', action: { page: 'add-driver', icon: 'fa-user-plus', label: 'إضافة سائق' }, tabs: [
-      { page: 'drivers', name: 'كل السائقين', about: 'ابحث عن سائق بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، ووثائقه، وعمولته، وإيقاف أو حذف حسابه.' },
-      { page: 'pending-providers', name: 'طلبات الانضمام', badge: 'pendingBadge', about: 'سائقون سجّلوا من التطبيق وينتظرون مراجعتك: شوف وثائقهم، ثم اقبل أو ارفض.' },
-      { page: 'driver-reports', name: 'بلاغات عن السائقين', badge: 'driverReportsBadge', about: 'شكاوى أرسلها الزبائن والمتاجر من التطبيق عن سائقين. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
-      { page: 'broadcast-drivers', name: 'رسالة لكل السائقين', about: 'إشعار يوصل لكل السائقين على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
-    ] },
-    { id: 'customers', icon: 'fa-user', name: 'الزبائن', desc: 'حسابات الزبائن وبلاغاتهم', tabs: [
-      { page: 'users', name: 'كل الزبائن', about: 'ابحث عن زبون بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، وطلباته، وإيقاف أو حذف حسابه.' },
-      { page: 'user-reports', name: 'بلاغات عن الزبائن', badge: 'userReportsBadge', about: 'شكاوى أرسلها السائقون والمتاجر من التطبيق عن زبائن. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
-      { page: 'broadcast-users', name: 'رسالة لكل الزبائن', about: 'إشعار يوصل لكل الزبائن على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
-    ] },
-    { id: 'stores', icon: 'fa-store', name: 'المتاجر', desc: 'المتاجر وطلبات الشراء منها وحساباتها', tabs: [
-      { page: 'stores', name: 'كل المتاجر', about: 'المتاجر المسجّلة: مفتوحة أو مغلقة، وتقييمها، وبياناتها. ومن هون بتشغّل أو بتوقف المتاجر في التطبيق كلها.' },
-      { page: 'store-requests', name: 'طلبات انضمام المتاجر', badge: 'storeRequestsBadge', about: 'متاجر سجّلت من التطبيق وتنتظر مراجعتك: اقبل أو ارفض.' },
-      { page: 'store-orders', name: 'طلبات الشراء', about: 'كل ما طلبه الزبائن من المتاجر: بانتظار السعر، قيد التحضير، جاهز للسائق، أو ملغى. وتقدر تلغي طلباً مع ذكر السبب.' },
-      { page: 'store-billing', name: 'حسابات المتاجر المالية', about: 'لكل متجر: بلا رسوم، أو اشتراك، أو عمولة على كل طلب. وكم عليه للمنصة، وتسجيل دفعاته وفواتيره.' },
-      { page: 'store-sections', name: 'أقسام المتاجر', about: 'الأقسام اللي بيتصفّح منها الزبون المتاجر (مطاعم، صيدليات، بقالة…): الاسم والصورة والترتيب.' },
-      { page: 'store-reports', name: 'بلاغات عن المتاجر', badge: 'storeReportsBadge', about: 'شكاوى أرسلها الزبائن والسائقون من التطبيق عن متاجر. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
-      { page: 'broadcast-stores', name: 'رسالة لكل المتاجر', about: 'إشعار يوصل لكل المتاجر على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
-    ] },
-    { id: 'support', icon: 'fa-headset', name: 'الدعم', desc: 'محادثات الدعم والاقتراحات وحذف الحسابات', tabs: [
-      { page: 'support-chat', name: 'محادثات الدعم', badge: 'chatBadge', about: 'رسائل الزبائن والسائقين والمتاجر لفريق الدعم، والرد عليها. المحادثات المنتهية في «الأرشيف».' },
-      { page: 'feedback', name: 'الاقتراحات', badge: 'feedbackBadge', about: 'أفكار وملاحظات أرسلها المستخدمون لتحسين التطبيق: علّمها كمقروءة أو منفّذة.' },
-      { page: 'deletion-requests', name: 'طلبات حذف الحساب', badge: 'deletionRequestsBadge', about: 'مستخدمون طلبوا حذف حساباتهم. راجع المستحقات والطلبات الجارية قبل الموافقة.' },
+    { id: 'accounts', icon: 'fa-users', name: 'الحسابات', desc: 'السائقون والزبائن والمتاجر وانضمامهم', action: { page: 'add-driver', icon: 'fa-user-plus', label: 'إضافة سائق' }, tabs: [
+      { name: 'كل الحسابات', kinds: [
+        { page: 'drivers', name: 'السائقون', about: 'ابحث عن سائق بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، ووثائقه، وعمولته، وإيقاف أو حذف حسابه.' },
+        { page: 'users', name: 'الزبائن', about: 'ابحث عن زبون بالاسم أو الرقم أو الجوال أو البريد، وافتح بطاقته: بياناته، وطلباته، وإيقاف أو حذف حسابه.' },
+        { page: 'stores', name: 'المتاجر', about: 'المتاجر المسجّلة: مفتوحة أو مغلقة، وتقييمها، وبياناتها. ومن هون بتشغّل أو بتوقف المتاجر في التطبيق كلها.' },
+      ] },
+      { name: 'طلبات الانضمام', kinds: [
+        { page: 'pending-providers', name: 'سائقون', badge: 'pendingBadge', about: 'سائقون سجّلوا من التطبيق وينتظرون مراجعتك: شوف وثائقهم، ثم اقبل أو ارفض.' },
+        { page: 'store-requests', name: 'متاجر', badge: 'storeRequestsBadge', about: 'متاجر سجّلت من التطبيق وتنتظر مراجعتك: اقبل أو ارفض.' },
+      ] },
+      { page: 'deletion-requests', name: 'طلبات الحذف', badge: 'deletionRequestsBadge', about: 'مستخدمون طلبوا حذف حساباتهم. راجع المستحقات والطلبات الجارية قبل الموافقة.' },
       { page: 'deleted-accounts', name: 'الحسابات المحذوفة', about: 'كل حساب محذوف يبقى هون 3 أشهر ثم يُمسح نهائياً. تقدر تسترجعه أو تحذفه فوراً.' },
     ] },
-    { id: 'settings', icon: 'fa-sliders', name: 'الإعدادات', desc: 'العمولة والإعلانات والنصوص في التطبيق', tabs: [
-      { page: 'settings', name: 'العمولة والاشتراك', about: 'عمولة المنصة على كل طلب (مبلغ أو نسبة)، والاشتراك الشهري، وضريبة القيمة المضافة، وبيانات الشركة على الفواتير، ووضع الصيانة.' },
+    { id: 'money', icon: 'fa-wallet', name: 'المال', desc: 'العمولات والدفعات وتقرير الشهر', tabs: [
+      { page: 'commissions', name: 'عمولة السائقين', about: 'كم على كل سائق من عمولة للمنصة، وأرباح المنصة من العمولات.' },
+      { page: 'store-billing', name: 'حسابات المتاجر', about: 'لكل متجر: بلا رسوم، أو اشتراك، أو عمولة على كل طلب. وكم عليه للمنصة، وتسجيل دفعاته وفواتيره.' },
+      { page: 'payment-confirmation', name: 'استلام دفعة من سائق', about: 'بعد ما تستلم المبلغ من السائق: ابحث عنه، واعمل «رمز تأكيد الدفع» وأرسله له. الرمز له وحده، لمرة واحدة، ويشتغل 24 ساعة.' },
+      { page: 'commission-report', name: 'تقرير العمولة', about: 'عمولة المنصة اليوم أو هذا الشهر لكل سائق، وتنزيل تقرير أي شهر بملف Excel للمحاسب (السائقون والمتاجر).' },
+    ] },
+    { id: 'support', icon: 'fa-headset', name: 'الدعم والبلاغات', desc: 'المحادثات والبلاغات والاقتراحات', tabs: [
+      { page: 'support-chat', name: 'محادثات الدعم', badge: 'chatBadge', about: 'رسائل الزبائن والسائقين والمتاجر لفريق الدعم، والرد عليها. المحادثات المنتهية في «الأرشيف».' },
+      { name: 'البلاغات', kinds: [
+        { page: 'driver-reports', name: 'عن سائقين', badge: 'driverReportsBadge', about: 'شكاوى أرسلها الزبائن والمتاجر من التطبيق عن سائقين. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
+        { page: 'user-reports', name: 'عن زبائن', badge: 'userReportsBadge', about: 'شكاوى أرسلها السائقون والمتاجر من التطبيق عن زبائن. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
+        { page: 'store-reports', name: 'عن متاجر', badge: 'storeReportsBadge', about: 'شكاوى أرسلها الزبائن والسائقون من التطبيق عن متاجر. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
+      ] },
+      { page: 'feedback', name: 'الاقتراحات', badge: 'feedbackBadge', about: 'أفكار وملاحظات أرسلها المستخدمون لتحسين التطبيق: علّمها كمقروءة أو منفّذة.' },
+    ] },
+    { id: 'messages', icon: 'fa-bullhorn', name: 'الرسائل', desc: 'إشعار لكل السائقين أو الزبائن أو المتاجر', tabs: [
+      { name: 'رسالة جماعية', kinds: [
+        { page: 'broadcast-drivers', name: 'لكل السائقين', about: 'إشعار يوصل لكل السائقين على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
+        { page: 'broadcast-users', name: 'لكل الزبائن', about: 'إشعار يوصل لكل الزبائن على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
+        { page: 'broadcast-stores', name: 'لكل المتاجر', about: 'إشعار يوصل لكل المتاجر على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
+      ] },
+    ] },
+    { id: 'settings', icon: 'fa-sliders', name: 'الإعدادات', desc: 'الأسعار والشركة والتطبيق', tabs: [
+      { page: 'settings', name: 'الإعدادات العامة', about: 'كل إعداد بسطر باسمه: وضع الصيانة، وعمولة المنصة، والاشتراك وضريبة القيمة المضافة، وبيانات الشركة على الفواتير. اضغط السطر لتفتحه.' },
+      { page: 'app-update', name: 'تحديث التطبيق', about: 'لما تنزل نسخة جديدة على Google Play: إشعار للأجهزة اللي عليها نسخة أقدم، ورسالة تحديث بالتطبيق (عادية أو إجبارية).' },
       { page: 'ads', name: 'الإعلانات في التطبيق', about: 'إعلانات بتظهر للزبائن أو السائقين في التطبيق: إضافتها وتعديلها، وكم واحد شافها وضغط عليها.' },
       { page: 'legal', name: 'الشروط والخصوصية', about: 'نص «شروط الاستخدام» و«سياسة الخصوصية» اللي بيقرأه المستخدم في التطبيق.' },
-      { page: 'app-update', name: 'تحديث التطبيق', about: 'لما تنزل نسخة جديدة على Google Play: إشعار للأجهزة اللي عليها نسخة أقدم، ورسالة تحديث بالتطبيق (عادية أو إجبارية).' },
+      { page: 'store-sections', name: 'أقسام المتاجر', about: 'الأقسام اللي بيتصفّح منها الزبون المتاجر (مطاعم، صيدليات، بقالة…): الاسم والصورة والترتيب.' },
     ] },
   ];
   if (isOwner) {
@@ -81,6 +93,13 @@
       { page: 'staff-activity', name: 'سجل حركات الموظفين', badge: 'staffActivityBadge', badgeTitle: 'حركات جديدة للموظفين', about: 'كل ما عمله كل موظف في اللوحة، مع التصفية حسب الموظف والتاريخ والنوع.' },
     ] });
   }
+  // A tab with kinds opens its first kind; every tab lists all its pages.
+  subjects.forEach(function (subject) {
+    subject.tabs.forEach(function (tab) {
+      if (tab.kinds) tab.page = tab.kinds[0].page;
+      tab.pages = tab.kinds ? tab.kinds.map(function (kind) { return kind.page; }) : [tab.page];
+    });
+  });
   const accountName = account.fullName || '';
   const accountInitials = accountName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join('') || '•';
 %>
@@ -95,7 +114,7 @@
     <div id="maintenanceBanner" class="maintenance-banner" role="status" hidden>
       <i class="fas fa-wrench" aria-hidden="true"></i>
       <span><strong>وضع الصيانة مفعّل:</strong> التطبيق متوقف لكل المستخدمين (الزبائن والسائقين والمتاجر). لوحة التحكم تعمل كالمعتاد.</span>
-      <button type="button" class="maintenance-banner-link" data-goto-page="settings">إيقافه من الإعدادات</button>
+      <button type="button" class="maintenance-banner-link" data-goto-page="settings" data-open-row="maintenanceRow">إيقافه من الإعدادات</button>
     </div>
     <!-- One app bar for every page: menu (phones/tablets), page title, clock,
          day/dark switch and alerts. -->
@@ -105,6 +124,15 @@
         <h1 id="pageTitle">لوحة القيادة</h1>
         <p id="pageSubtitle">التحكم بالعمولات والإحصائيات</p>
       </div>
+      <!-- One search for any account (layout B): drivers, customers and
+           stores by name, ID, phone or email, and the orders search for the
+           same text. Each kind only for an account allowed to see it. -->
+      <form class="global-search" id="globalSearchForm" role="search" data-perm-any="drivers.view users.view stores.view orders.view" autocomplete="off">
+        <i class="fas fa-search" aria-hidden="true"></i>
+        <input id="globalSearchInput" type="search" dir="auto" maxlength="100" placeholder="ابحث عن حساب: اسم، ID، جوال، بريد" aria-label="بحث في كل الحسابات والطلبات" aria-controls="globalSearchResults" aria-expanded="false">
+        <kbd aria-hidden="true">/</kbd>
+        <div class="global-search-results" id="globalSearchResults" role="region" aria-label="نتائج البحث" aria-live="polite" hidden></div>
+      </form>
       <div class="live-clock" aria-hidden="true"><i class="fas fa-clock"></i> <span id="clockDisplay">--:--</span></div>
       <button type="button" class="theme-toggle" data-theme-toggle aria-pressed="false" aria-label="التبديل إلى الوضع النهاري" title="الوضع النهاري"><i class="fas fa-sun" aria-hidden="true"></i></button>
       <div class="alerts-control">
@@ -164,44 +192,28 @@
       </div>
       <div class="subject-tabs" role="tablist" aria-label="خانات <%= subject.name %>">
         <% subject.tabs.forEach(function (tab) { %>
-        <button type="button" role="tab" class="subject-tab" data-page="<%= tab.page %>" aria-selected="false" aria-controls="page-<%= tab.page %>" data-about="<%= tab.about %>"><span class="subject-tab-name"><%= tab.name %></span><% if (tab.badge) { %><span class="badge-counter" id="<%= tab.badge %>" data-presentation="p015"<% if (tab.badgeTitle) { %> title="<%= tab.badgeTitle %>"<% } %>>0</span><% } %></button>
+        <button type="button" role="tab" class="subject-tab" data-page="<%= tab.page %>" data-pages="<%= tab.pages.join(' ') %>" aria-selected="false" aria-controls="page-<%= tab.page %>" data-about="<%= tab.about || '' %>"><span class="subject-tab-name"><%= tab.name %></span><% if (tab.badge) { %><span class="badge-counter" id="<%= tab.badge %>" data-presentation="p015"<% if (tab.badgeTitle) { %> title="<%= tab.badgeTitle %>"<% } %>>0</span><% } %><% if (tab.kinds && tab.kinds.some(function (kind) { return kind.badge; })) { %><span class="subject-tab-sum" aria-hidden="true" hidden></span><% } %></button>
         <% }); %>
       </div>
+      <% subject.tabs.filter(function (tab) { return tab.kinds; }).forEach(function (tab) { %>
+      <!-- The same job for each kind of account: one switch, one page each. -->
+      <div class="subject-kinds" role="group" aria-label="<%= tab.name %>: اختر النوع" data-kinds-of="<%= tab.page %>" hidden>
+        <% tab.kinds.forEach(function (kind) { %>
+        <button type="button" class="subject-kind" data-page="<%= kind.page %>" aria-pressed="false" data-about="<%= kind.about %>"><span class="subject-kind-name"><%= kind.name %></span><% if (kind.badge) { %><span class="badge-counter" id="<%= kind.badge %>" data-presentation="p015">0</span><% } %></button>
+        <% }); %>
+      </div>
+      <% }); %>
       <p class="subject-about"><i class="fas fa-circle-info" aria-hidden="true"></i> <span><strong class="subject-about-name"></strong> <span class="subject-about-text"></span></span></p>
     </section>
     <% }); %>
 
-    <!-- الرئيسية - Dashboard: what needs action first, then the figures. -->
+    <!-- الرئيسية ← أرقام: the platform's figures (what waits for a decision
+         is الرئيسية ← بانتظارك). -->
     <div id="page-dashboard" class="page-section active-page">
       <div class="top-header">
-        <h1>لوحة القيادة <small>نظرة عامة على المنصة وما يحتاج متابعتك</small></h1>
+        <h1>لوحة القيادة <small>نظرة عامة على المنصة</small></h1>
       </div>
 
-      <% if (!isOwner) { %>
-      <section class="dash-section staff-welcome" aria-label="ترحيب">
-        <p><i class="fas fa-user-shield" aria-hidden="true"></i> مرحباً <strong><%= account.fullName || '' %></strong>. تظهر لك في القائمة الأقسام المسموحة لحسابك فقط.</p>
-      </section>
-      <% } %>
-
-      <section class="dash-section" aria-labelledby="dashAttentionTitle" data-perm-any="registrations.view chat.view reports.view deletionRequests.view feedback.view stores.view">
-        <div class="dash-section-head">
-          <h2 id="dashAttentionTitle"><i class="fas fa-bell" aria-hidden="true"></i> يحتاج إلى متابعة</h2>
-          <span class="dash-section-note" id="attentionSummary" role="status" aria-live="polite">لا شيء بانتظارك الآن</span>
-          <button type="button" class="dash-section-link" data-goto-page="follow-up"><span>عرض كل ما يحتاج متابعة</span> <i class="fas fa-arrow-left" aria-hidden="true"></i></button>
-        </div>
-        <div class="attention-grid">
-          <button type="button" class="attention-card tone-warning" data-goto-page="pending-providers" data-attention-source="pendingBadge"><span class="attention-icon"><i class="fas fa-user-clock" aria-hidden="true"></i></span><span class="attention-text"><strong>طلبات انضمام السائقين</strong><small>بانتظار المراجعة والقبول</small></span><span class="attention-count">0</span></button>
-          <button type="button" class="attention-card tone-primary" data-goto-page="support-chat" data-attention-source="chatBadge"><span class="attention-icon"><i class="fas fa-comments" aria-hidden="true"></i></span><span class="attention-text"><strong>محادثات الدعم</strong><small>رسائل لم تُقرأ بعد</small></span><span class="attention-count">0</span></button>
-          <button type="button" class="attention-card tone-danger" data-goto-page="driver-reports" data-attention-source="driverReportsBadge"><span class="attention-icon"><i class="fas fa-flag" aria-hidden="true"></i></span><span class="attention-text"><strong>بلاغات عن السائقين</strong><small>بانتظار المعالجة</small></span><span class="attention-count">0</span></button>
-          <button type="button" class="attention-card tone-danger" data-goto-page="user-reports" data-attention-source="userReportsBadge"><span class="attention-icon"><i class="fas fa-flag" aria-hidden="true"></i></span><span class="attention-text"><strong>بلاغات عن الزبائن</strong><small>بانتظار المعالجة</small></span><span class="attention-count">0</span></button>
-          <button type="button" class="attention-card tone-warning" data-goto-page="deletion-requests" data-attention-source="deletionRequestsBadge"><span class="attention-icon"><i class="fas fa-user-slash" aria-hidden="true"></i></span><span class="attention-text"><strong>طلبات حذف الحساب</strong><small>راجع المستحقات قبل الموافقة</small></span><span class="attention-count">0</span></button>
-          <% if (isOwner) { %><button type="button" class="attention-card tone-primary" data-goto-page="staff-activity" data-attention-source="staffActivityBadge"><span class="attention-icon"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i></span><span class="attention-text"><strong>حركات الموظفين الجديدة</strong><small>لم تراجعها بعد في سجل الحركات</small></span><span class="attention-count">0</span></button><% } %>
-          <button type="button" class="attention-card tone-gold" data-goto-page="feedback" data-attention-source="feedbackBadge"><span class="attention-icon"><i class="fas fa-lightbulb" aria-hidden="true"></i></span><span class="attention-text"><strong>الاقتراحات الجديدة</strong><small>لم تُراجع بعد</small></span><span class="attention-count">0</span></button>
-          <button type="button" class="attention-card tone-danger" data-goto-page="orders" data-order-status="overdue" data-attention-source="overdueOrdersBadge"><span class="attention-icon"><i class="fas fa-hourglass-half" aria-hidden="true"></i></span><span class="attention-text"><strong>طلبات طوّلت</strong><small>مقبولة ولم تبدأ، أو قيد التوصيل منذ مدة</small></span><span class="attention-count">0</span></button>
-          <button type="button" class="attention-card tone-warning" data-goto-page="store-requests" data-attention-source="storeRequestsBadge"><span class="attention-icon"><i class="fas fa-store" aria-hidden="true"></i></span><span class="attention-text"><strong>طلبات انضمام المتاجر</strong><small>بانتظار المراجعة والقبول</small></span><span class="attention-count">0</span></button>
-          <button type="button" class="attention-card tone-danger" data-goto-page="store-reports" data-attention-source="storeReportsBadge"><span class="attention-icon"><i class="fas fa-flag" aria-hidden="true"></i></span><span class="attention-text"><strong>بلاغات عن المتاجر</strong><small>بانتظار المعالجة</small></span><span class="attention-count">0</span></button>
-        </div>
-      </section>
 
       <section class="dash-section" aria-labelledby="dashAccountsTitle" data-perm="dashboard.view">
         <div class="dash-section-head"><h2 id="dashAccountsTitle"><i class="fas fa-users" aria-hidden="true"></i> الحسابات</h2><span class="dash-section-note">اضغط على أي رقم لعرض القائمة</span></div>
@@ -248,11 +260,16 @@
 
     </div>
 
-    <!-- تحتاج متابعة: everything waiting for an admin's action, grouped by
+    <!-- الرئيسية ← بانتظارك, the first page the dashboard opens: everything waiting for an admin's action, grouped by
          kind (filled by main.js from /admin/api/attention; each kind only
          for an account allowed to see it). -->
     <div id="page-follow-up" class="page-section">
       <div class="top-header"><h1>تحتاج متابعة <small>كل ما ينتظر إجراءً من الإدارة، مجمّعاً حسب النوع</small></h1></div>
+      <% if (!isOwner) { %>
+      <section class="dash-section staff-welcome" aria-label="ترحيب">
+        <p><i class="fas fa-user-shield" aria-hidden="true"></i> مرحباً <strong><%= account.fullName || '' %></strong>. تظهر لك في القائمة الأقسام المسموحة لحسابك فقط.</p>
+      </section>
+      <% } %>
       <p class="follow-up-summary" id="followUpSummary" role="status" aria-live="polite">جاري التحميل...</p>
       <div id="followUpContent" class="follow-up-grid"></div>
     </div>
@@ -372,6 +389,18 @@
         <p id="commissionSearchStatus" class="search-status" role="status"></p>
       </div>
       <div id="commissionsContent"></div>
+    </div>
+
+    <!-- المال ← تقرير العمولة: today or this month per driver, and any
+         month's report for the accountant (CSV). -->
+    <div id="page-commission-report" class="page-section">
+      <div class="top-header"><h1>تقرير العمولة <small>عمولة المنصة لكل سائق، وتقرير الشهر للمحاسب</small></h1></div>
+      <div class="report-period" role="group" aria-label="الفترة">
+        <button type="button" class="report-period-btn" data-report-period="today" aria-pressed="false">اليوم</button>
+        <button type="button" class="report-period-btn" data-report-period="month" aria-pressed="true">هذا الشهر</button>
+      </div>
+      <p id="commissionReportSub" class="report-sub" role="status" aria-live="polite"></p>
+      <div id="commissionReportContent"><p>جاري التحميل...</p></div>
     </div>
 
     <!-- تأكيد الدفع: رمز من 8 أرقام لسائق واحد -->
@@ -714,76 +743,98 @@
     <!-- الإعدادات -->
     <div id="page-settings" class="page-section">
       <div class="top-header"><h1>الإعدادات <small>إعدادات النظام العامة</small></h1></div>
-      <!-- وضع الصيانة (js/maintenance.js, services/maintenance.js): stops the
-           app for every user; the dashboard keeps working. -->
-      <section id="maintenancePanel" class="maintenance-panel" data-perm-any="settings.view settings.maintenance" aria-labelledby="maintenanceTitle">
-        <div id="maintenanceBar" class="feature-bar" data-state="loading">
-          <span class="feature-bar-icon" aria-hidden="true"><i class="fas fa-wrench"></i></span>
-          <div class="feature-bar-text">
-            <strong id="maintenanceTitle">وضع الصيانة</strong>
-            <p id="maintenanceStatus" class="feature-bar-message" role="status">جاري التحميل...</p>
+      <!-- Layout B: every setting is one row with its plain name; a click
+           opens it. The forms inside keep their ids (main.js, maintenance.js). -->
+      <div class="settings-rows">
+        <details class="settings-row" id="maintenanceRow" data-perm-any="settings.view settings.maintenance">
+          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-wrench"></i></span><span class="settings-row-text"><strong>وضع الصيانة</strong><small>يوقف التطبيق لكل المستخدمين برسالة تكتبها، واللوحة تضل شغّالة</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
+          <div class="settings-row-body">
+          <!-- وضع الصيانة (js/maintenance.js, services/maintenance.js): stops the
+               app for every user; the dashboard keeps working. -->
+          <section id="maintenancePanel" class="maintenance-panel" data-perm-any="settings.view settings.maintenance" aria-labelledby="maintenanceTitle">
+            <div id="maintenanceBar" class="feature-bar" data-state="loading">
+              <span class="feature-bar-icon" aria-hidden="true"><i class="fas fa-wrench"></i></span>
+              <div class="feature-bar-text">
+                <strong id="maintenanceTitle">وضع الصيانة</strong>
+                <p id="maintenanceStatus" class="feature-bar-message" role="status">جاري التحميل...</p>
+              </div>
+              <button type="button" id="maintenanceEnabled" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="maintenanceTitle maintenanceState" data-perm-disable="settings.maintenance" disabled>
+                <span class="feature-switch-track" aria-hidden="true"><span class="feature-switch-thumb"></span></span>
+                <span id="maintenanceState" class="feature-switch-label">...</span>
+              </button>
+            </div>
+            <form id="maintenanceForm" class="maintenance-form">
+              <label for="maintenanceText">الرسالة التي يراها المستخدم في التطبيق أثناء الصيانة</label>
+              <textarea id="maintenanceText" class="maintenance-text" rows="3" maxlength="300" dir="auto" data-perm-disable="settings.maintenance" placeholder="نعمل على تحسين الخدمة، نعود خلال وقت قصير."></textarea>
+              <div class="legal-meta">
+                <span>إذا تُركت فارغة تظهر الرسالة الافتراضية المكتوبة في الخانة.</span>
+                <span id="maintenanceCount" dir="ltr">0 / 300</span>
+              </div>
+              <div class="maintenance-actions">
+                <button type="submit" class="maintenance-save" data-perm-disable="settings.maintenance"><i class="fas fa-save" aria-hidden="true"></i> حفظ الرسالة</button>
+              </div>
+              <p id="maintenanceMessage" class="settings-message" role="status"></p>
+            </form>
+          </section>
           </div>
-          <button type="button" id="maintenanceEnabled" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="maintenanceTitle maintenanceState" data-perm-disable="settings.maintenance" disabled>
-            <span class="feature-switch-track" aria-hidden="true"><span class="feature-switch-thumb"></span></span>
-            <span id="maintenanceState" class="feature-switch-label">...</span>
-          </button>
-        </div>
-        <form id="maintenanceForm" class="maintenance-form">
-          <label for="maintenanceText">الرسالة التي يراها المستخدم في التطبيق أثناء الصيانة</label>
-          <textarea id="maintenanceText" class="maintenance-text" rows="3" maxlength="300" dir="auto" data-perm-disable="settings.maintenance" placeholder="نعمل على تحسين الخدمة، نعود خلال وقت قصير."></textarea>
-          <div class="legal-meta">
-            <span>إذا تُركت فارغة تظهر الرسالة الافتراضية المكتوبة في الخانة.</span>
-            <span id="maintenanceCount" dir="ltr">0 / 300</span>
+        </details>
+        <details class="settings-row" data-perm-any="settings.view commissions.settings">
+          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-percent"></i></span><span class="settings-row-text"><strong>عمولة المنصة على كل طلب</strong><small>مبلغ ثابت أو نسبة من سعر الطلب، على الطلبات الجديدة</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
+          <div class="settings-row-body">
+            <div class="settings-card" data-perm-any="settings.view commissions.settings">
+              <div class="icon"><i class="fas fa-percent"></i></div>
+              <h3>عمولة المنصة</h3>
+              <p>حدد مبلغاً ثابتاً لكل طلب أو نسبة مئوية من سعر الطلب. تُطبق على الطلبات الجديدة فقط.</p>
+              <form id="commissionSettingsForm">
+                <select id="commissionType" aria-label="نوع العمولة" data-perm-disable="commissions.settings">
+                  <option value="fixed">مبلغ ثابت (شيكل)</option>
+                  <option value="percent">نسبة مئوية (%)</option>
+                </select>
+                <input id="commissionValue" type="number" min="0" step="0.01" required aria-label="قيمة العمولة" data-perm-disable="commissions.settings">
+                <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ إعدادات العمولة</button>
+              </form>
+              <p id="commissionSettingsMessage" class="settings-message" role="status"></p>
+            </div>
           </div>
-          <div class="maintenance-actions">
-            <button type="submit" class="maintenance-save" data-perm-disable="settings.maintenance"><i class="fas fa-save" aria-hidden="true"></i> حفظ الرسالة</button>
+        </details>
+        <details class="settings-row" data-perm-any="settings.view commissions.settings">
+          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-layer-group"></i></span><span class="settings-row-text"><strong>الاشتراك الشهري وضريبة القيمة المضافة</strong><small>مبلغ الاشتراك، ونسبة الضريبة على العمولة لكل طلب</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
+          <div class="settings-row-body">
+            <div class="settings-card" data-perm-any="settings.view commissions.settings">
+              <div class="icon"><i class="fas fa-layer-group"></i></div>
+              <h3>خطط العمولة وضريبة القيمة المضافة</h3>
+              <p>يختار السائق والمتجر عند التسجيل: عمولة لكل طلب ناجح (المبلغ أعلاه) تُضاف عليها ضريبة القيمة المضافة، أو اشتراك شهري ثابت كل 30 يوماً (ضريبته 0) يُحسب عليه أول كل شهر ويدفعه خلاله، ويغيّر خطته فوراً متى لم تكن عليه مستحقات. تُطبق القيم الجديدة على الطلبات والدورات الجديدة.</p>
+              <form id="commissionPlanSettingsForm">
+                <label for="planSubscriptionAmount">الاشتراك الشهري (شيكل)</label>
+                <input id="planSubscriptionAmount" type="number" min="0.01" step="0.01" required data-perm-disable="commissions.settings">
+                <label for="planVatPercent">ضريبة القيمة المضافة على العمولة لكل طلب (%)</label>
+                <input id="planVatPercent" type="number" min="0" max="100" step="0.01" required data-perm-disable="commissions.settings">
+                <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
+              </form>
+              <p id="commissionPlanSettingsMessage" class="settings-message" role="status"></p>
+            </div>
           </div>
-          <p id="maintenanceMessage" class="settings-message" role="status"></p>
-        </form>
-      </section>
-      <div class="settings-grid">
-        <div class="settings-card" data-perm-any="settings.view commissions.settings">
-          <div class="icon"><i class="fas fa-percent"></i></div>
-          <h3>عمولة المنصة</h3>
-          <p>حدد مبلغاً ثابتاً لكل طلب أو نسبة مئوية من سعر الطلب. تُطبق على الطلبات الجديدة فقط.</p>
-          <form id="commissionSettingsForm">
-            <select id="commissionType" aria-label="نوع العمولة" data-perm-disable="commissions.settings">
-              <option value="fixed">مبلغ ثابت (شيكل)</option>
-              <option value="percent">نسبة مئوية (%)</option>
-            </select>
-            <input id="commissionValue" type="number" min="0" step="0.01" required aria-label="قيمة العمولة" data-perm-disable="commissions.settings">
-            <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ إعدادات العمولة</button>
-          </form>
-          <p id="commissionSettingsMessage" class="settings-message" role="status"></p>
-        </div>
-        <div class="settings-card" data-perm-any="settings.view commissions.settings">
-          <div class="icon"><i class="fas fa-layer-group"></i></div>
-          <h3>خطط العمولة وضريبة القيمة المضافة</h3>
-          <p>يختار السائق والمتجر عند التسجيل: عمولة لكل طلب ناجح (المبلغ أعلاه) تُضاف عليها ضريبة القيمة المضافة، أو اشتراك شهري ثابت كل 30 يوماً (ضريبته 0) يُحسب عليه أول كل شهر ويدفعه خلاله، ويغيّر خطته فوراً متى لم تكن عليه مستحقات. تُطبق القيم الجديدة على الطلبات والدورات الجديدة.</p>
-          <form id="commissionPlanSettingsForm">
-            <label for="planSubscriptionAmount">الاشتراك الشهري (شيكل)</label>
-            <input id="planSubscriptionAmount" type="number" min="0.01" step="0.01" required data-perm-disable="commissions.settings">
-            <label for="planVatPercent">ضريبة القيمة المضافة على العمولة لكل طلب (%)</label>
-            <input id="planVatPercent" type="number" min="0" max="100" step="0.01" required data-perm-disable="commissions.settings">
-            <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
-          </form>
-          <p id="commissionPlanSettingsMessage" class="settings-message" role="status"></p>
-        </div>
-        <div class="settings-card" data-perm-any="settings.view commissions.settings">
-          <div class="icon"><i class="fas fa-file-invoice"></i></div>
-          <h3>بيانات الشركة على الفواتير</h3>
-          <p>تظهر في رأس كل فاتورة للسائقين والمتاجر. تُحفظ في الفاتورة عند إصدارها، والفواتير الصادرة قبل تعبئتها تعرض البيانات الحالية. ما يُترك فارغاً لا يظهر.</p>
-          <form id="companyDetailsForm">
-            <label for="companyName">اسم الشركة</label>
-            <input id="companyName" type="text" maxlength="120" dir="auto" autocomplete="organization" data-perm-disable="commissions.settings">
-            <label for="companyDealerNumber">رقم المشتغل المرخص</label>
-            <input id="companyDealerNumber" type="text" inputmode="numeric" maxlength="20" dir="ltr" autocomplete="off" data-perm-disable="commissions.settings">
-            <label for="companyAddress">العنوان</label>
-            <input id="companyAddress" type="text" maxlength="200" dir="auto" autocomplete="street-address" data-perm-disable="commissions.settings">
-            <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
-          </form>
-          <p id="companyDetailsMessage" class="settings-message" role="status"></p>
-        </div>
+        </details>
+        <details class="settings-row" data-perm-any="settings.view commissions.settings">
+          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-file-invoice"></i></span><span class="settings-row-text"><strong>بيانات الشركة على الفواتير</strong><small>الاسم ورقم المشتغل المرخص والعنوان في رأس كل فاتورة</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
+          <div class="settings-row-body">
+            <div class="settings-card" data-perm-any="settings.view commissions.settings">
+              <div class="icon"><i class="fas fa-file-invoice"></i></div>
+              <h3>بيانات الشركة على الفواتير</h3>
+              <p>تظهر في رأس كل فاتورة للسائقين والمتاجر. تُحفظ في الفاتورة عند إصدارها، والفواتير الصادرة قبل تعبئتها تعرض البيانات الحالية. ما يُترك فارغاً لا يظهر.</p>
+              <form id="companyDetailsForm">
+                <label for="companyName">اسم الشركة</label>
+                <input id="companyName" type="text" maxlength="120" dir="auto" autocomplete="organization" data-perm-disable="commissions.settings">
+                <label for="companyDealerNumber">رقم المشتغل المرخص</label>
+                <input id="companyDealerNumber" type="text" inputmode="numeric" maxlength="20" dir="ltr" autocomplete="off" data-perm-disable="commissions.settings">
+                <label for="companyAddress">العنوان</label>
+                <input id="companyAddress" type="text" maxlength="200" dir="auto" autocomplete="street-address" data-perm-disable="commissions.settings">
+                <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
+              </form>
+              <p id="companyDetailsMessage" class="settings-message" role="status"></p>
+            </div>
+          </div>
+        </details>
       </div>
     </div>
 
@@ -924,7 +975,7 @@
   <nav class="bottom-nav" id="bottomNav" aria-label="تنقل سريع">
     <button type="button" class="bottom-nav-item active" data-nav-page="dashboard"><i class="fas fa-chart-pie"></i><span>الرئيسية</span></button>
     <button type="button" class="bottom-nav-item" data-nav-page="orders"><i class="fas fa-shopping-cart"></i><span>الطلبات</span></button>
-    <button type="button" class="bottom-nav-item" data-nav-page="drivers"><i class="fas fa-users"></i><span>السائقون</span></button>
+    <button type="button" class="bottom-nav-item" data-nav-page="drivers"><i class="fas fa-users"></i><span>الحسابات</span></button>
     <button type="button" class="bottom-nav-item" data-nav-page="support-chat"><i class="fas fa-headset"></i><span>الدعم</span><span class="bottom-nav-badge" id="bottomChatBadge" hidden></span></button>
     <button type="button" class="bottom-nav-item" data-nav-menu aria-controls="adminSidebar"><i class="fas fa-bars"></i><span>المزيد</span><span class="bottom-nav-dot" id="bottomMoreDot" hidden></span></button>
   </nav>

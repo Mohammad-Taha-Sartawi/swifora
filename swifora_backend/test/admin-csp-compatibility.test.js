@@ -94,10 +94,11 @@ test('presentation tokens preserve all migrated inline styles externally', () =>
   // the three store pages, and their two button helpers. The store orders
   // page (+2): its empty and error lines. Layout A (2026-12-09): the nine
   // menu badges are now written once, by the loop over the subjects' tabs
-  // in index.ejs (-8).
+  // in index.ejs (-8). Layout B (2026-12-12): the badges on the kind
+  // switch (drivers / customers / stores) have their own loop (+1).
   assert.equal(
     tokenMatches.length,
-    83,
+    84,
   );
 
   const tokens = new Set(

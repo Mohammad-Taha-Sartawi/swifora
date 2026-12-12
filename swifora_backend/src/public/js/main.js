@@ -403,6 +403,7 @@ const pages = {
   drivers: document.getElementById('page-drivers'),
   users: document.getElementById('page-users'),
   commissions: document.getElementById('page-commissions'),
+  'commission-report': document.getElementById('page-commission-report'),
   'payment-confirmation': document.getElementById('page-payment-confirmation'),
   'pending-providers': document.getElementById('page-pending-providers'),
   'driver-reports': document.getElementById('page-driver-reports'),
@@ -502,9 +503,10 @@ function adminCanAny(list) {
 const PAGE_PERMISSIONS = Object.freeze({
   // Any section that has waiting items (as the home page "needs attention"
   // box); the server sends only the kinds the account may see.
-  'follow-up': ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view', 'stores.view'],
+  'follow-up': ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view', 'stores.view', 'orders.view'],
   orders: ['orders.view'],
   commissions: ['commissions.view'],
+  'commission-report': ['dashboard.money'],
   'payment-confirmation': ['paymentCodes.generate'],
   drivers: ['drivers.view'],
   'pending-providers': ['registrations.view'],
@@ -749,7 +751,11 @@ function applyPermissionVisibility(root = document) {
   });
   each('[data-perm-disable]', (element) => { if (!adminCan(element.dataset.permDisable)) lockField(element); });
   // Pages stay in the menus; opening one says "أنت غير مخوّل" (except money).
-  each('.subject-tab[data-page]', (element) => { if (pageHidden(element.dataset.page)) hide(element); });
+  each('.subject-tab[data-page]', (element) => {
+    const pagesOfTab = (element.dataset.pages || element.dataset.page).split(/\s+/).filter(Boolean);
+    if (pagesOfTab.every((page) => pageHidden(page))) hide(element);
+  });
+  each('.subject-kind[data-page]', (element) => { if (pageHidden(element.dataset.page)) hide(element); });
   each('[data-nav-page]', (element) => { if (pageHidden(element.dataset.navPage)) hide(element); });
   each('[data-goto-page]', (element) => { if (pageHidden(element.dataset.gotoPage)) hide(element); });
   Object.entries(FIELD_PERMISSIONS).forEach(([id, permission]) => {
@@ -1313,10 +1319,16 @@ function setUpAlertsPanel() {
     .catch(() => {});
 })();
 
-// Layout A: each subject of the menu is one page whose sections are tabs.
-// The tab of a page names its subject (the .subject-head around it).
+// Each subject of the menu is one page whose sections are tabs (layout B).
+// The tab of a page names its subject (the .subject-head around it); a tab
+// with kinds (drivers / customers / stores) holds one page per kind.
 function subjectTabOf(pageId) {
-  return document.querySelector(`.subject-tab[data-page="${CSS.escape(pageId)}"]`);
+  return document.querySelector(`.subject-tab[data-pages~="${CSS.escape(pageId)}"]`);
+}
+
+/** The kind button of a page inside a tab with kinds, if any. */
+function subjectKindOf(pageId) {
+  return document.querySelector(`.subject-kind[data-page="${CSS.escape(pageId)}"]`);
 }
 
 function subjectHeadOf(pageId) {
@@ -1332,7 +1344,9 @@ function updatePageTitle(pageId) {
   const subtitleEl = document.getElementById('pageSubtitle');
   if (!tab || !head || !titleEl || !subtitleEl) return;
   const subject = head.querySelector('h2')?.textContent.trim() || '';
-  const section = tab.querySelector('.subject-tab-name')?.textContent.trim() || '';
+  const kind = subjectKindOf(pageId)?.querySelector('.subject-kind-name')?.textContent.trim() || '';
+  const tabName = tab.querySelector('.subject-tab-name')?.textContent.trim() || '';
+  const section = kind ? `${tabName}: ${kind}` : tabName;
   titleEl.textContent = subject;
   subtitleEl.textContent = section;
   setBaseDocumentTitle(`${section} — ${subject} — سويفورا`);
@@ -1350,9 +1364,19 @@ function markActiveNavigation(pageId) {
     element.setAttribute('aria-selected', String(active));
     element.tabIndex = active ? 0 : -1;
   });
+  // The kind switch of the open tab, with the open kind pressed.
+  const kind = subjectKindOf(pageId);
+  document.querySelectorAll('.subject-kinds[data-kinds-of]').forEach((row) => {
+    row.hidden = !tab || row.dataset.kindsOf !== tab.dataset.page;
+  });
+  document.querySelectorAll('.subject-kind[data-page]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button === kind));
+  });
   if (head && tab) {
-    head.querySelector('.subject-about-name').textContent = `${tab.querySelector('.subject-tab-name')?.textContent.trim() || ''}:`;
-    head.querySelector('.subject-about-text').textContent = tab.dataset.about || '';
+    const kindName = kind?.querySelector('.subject-kind-name')?.textContent.trim() || '';
+    const tabName = tab.querySelector('.subject-tab-name')?.textContent.trim() || '';
+    head.querySelector('.subject-about-name').textContent = `${kindName ? `${tabName} (${kindName})` : tabName}:`;
+    head.querySelector('.subject-about-text').textContent = (kind ? kind.dataset.about : tab.dataset.about) || '';
     tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   document.querySelectorAll('.subject-item[data-subject]').forEach((item) => {
@@ -1417,16 +1441,22 @@ function openSubject(subjectId) {
   const head = document.querySelector(`.subject-head[data-subject="${CSS.escape(subjectId)}"]`);
   if (!head) return;
   const tabs = [...head.querySelectorAll('.subject-tab[data-page]')].filter((tab) => !tab.classList.contains('perm-hidden'));
-  const first = tabs.find((tab) => adminCanOpenPage(tab.dataset.page)) || tabs[0];
-  if (first) navigateTo(first.dataset.page);
+  const first = tabs.find((tab) => (tab.dataset.pages || tab.dataset.page).split(/\s+/).some((page) => adminCanOpenPage(page))) || tabs[0];
+  if (first) openSubjectTab(first);
 }
 
 document.querySelectorAll('.subject-item[data-subject]').forEach((item) => {
   item.addEventListener('click', () => openSubject(item.dataset.subject));
 });
 
+/** A tab opens its page; a tab with kinds, the first kind this account may open. */
+function openSubjectTab(tab) {
+  const pagesOfTab = (tab.dataset.pages || tab.dataset.page).split(/\s+/).filter(Boolean);
+  navigateTo(pagesOfTab.find((page) => adminCanOpenPage(page)) || tab.dataset.page);
+}
+
 document.querySelectorAll('.subject-tab[data-page]').forEach((tab) => {
-  tab.addEventListener('click', () => navigateTo(tab.dataset.page));
+  tab.addEventListener('click', () => openSubjectTab(tab));
   // Arrow keys move between the tabs of a subject (right-to-left).
   tab.addEventListener('keydown', (event) => {
     const keys = { ArrowLeft: 1, ArrowRight: -1, Home: 'first', End: 'last' };
@@ -1443,6 +1473,10 @@ document.querySelectorAll('.subject-tab[data-page]').forEach((tab) => {
   });
 });
 
+document.querySelectorAll('.subject-kind[data-page]').forEach((button) => {
+  button.addEventListener('click', () => navigateTo(button.dataset.page));
+});
+
 document.querySelectorAll('[data-subject-action]').forEach((button) => {
   button.addEventListener('click', () => navigateTo(button.dataset.subjectAction));
 });
@@ -1450,6 +1484,118 @@ document.querySelectorAll('[data-subject-action]').forEach((button) => {
 document.querySelectorAll('.bottom-nav-item[data-nav-page]').forEach((button) => {
   button.addEventListener('click', () => navigateTo(button.dataset.navPage));
 });
+
+// One search in the top bar (layout B): a driver, customer or store by name,
+// ID, phone or email (the same searches as their pages), and the orders
+// search for the same text. A result opens the account where it lives.
+// It runs on Enter only, like the pages' own searches.
+const GLOBAL_SEARCH_SHOWN = 5;
+const GLOBAL_SEARCH_KINDS = Object.freeze([
+  { key: 'driver', title: 'سائقون', icon: 'fa-car-side', permission: 'drivers.view', url: (q) => `/admin/drivers/search?id=${encodeURIComponent(q)}` },
+  { key: 'user', title: 'زبائن', icon: 'fa-user', permission: 'users.view', url: (q) => `/admin/users/search?id=${encodeURIComponent(q)}` },
+  { key: 'store', title: 'متاجر', icon: 'fa-store', permission: 'stores.view', url: (q) => `/admin/stores?q=${encodeURIComponent(q)}` },
+]);
+
+/** The accounts in one kind's answer: [{ id, name, detail }]. */
+function globalSearchAccounts(kind, data) {
+  if (!data || data.error) return { accounts: [], more: false };
+  if (kind.key === 'store') {
+    const stores = Array.isArray(data.stores) ? data.stores : [];
+    return {
+      accounts: stores.map((store) => ({ id: store.id, name: store.name || '', detail: [store.publicId ? `ID ${store.publicId}` : '', store.phone || '', store.governorate || ''].filter(Boolean).join(' · ') })),
+      more: Number(data.total) > stores.length,
+    };
+  }
+  const one = data.driver || data.user;
+  const list = Array.isArray(data.matches) ? data.matches : (one ? [one] : []);
+  return {
+    // The account's ID (what the page's own search box shows), else its key.
+    accounts: list.map((account) => ({ id: String(account.publicId || account._id || ''), name: account.fullName || account.name || 'غير محدد', detail: [account.publicId ? `ID ${account.publicId}` : '', account.phone || ''].filter(Boolean).join(' · ') })),
+    more: data.more === true,
+  };
+}
+
+(function setUpGlobalSearch() {
+  const form = document.getElementById('globalSearchForm');
+  const input = document.getElementById('globalSearchInput');
+  const box = document.getElementById('globalSearchResults');
+  if (!form || !input || !box) return;
+  let latest = 0;
+
+  function setOpen(open) {
+    box.hidden = !open;
+    input.setAttribute('aria-expanded', String(open));
+  }
+
+  function resultButton(kind, account) {
+    return `<button type="button" class="global-search-item" data-global-kind="${escapeHtml(kind.key)}" data-global-id="${escapeHtml(account.id)}"><i class="fas ${escapeHtml(kind.icon)}" aria-hidden="true"></i><span><strong>${escapeHtml(account.name)}</strong><small>${escapeHtml(account.detail)}</small></span></button>`;
+  }
+
+  async function search() {
+    const query = input.value.trim();
+    if (!query) { setOpen(false); return; }
+    const run = ++latest;
+    const kinds = GLOBAL_SEARCH_KINDS.filter((kind) => adminCan(kind.permission));
+    box.innerHTML = '<p class="global-search-note">جاري البحث...</p>';
+    setOpen(true);
+    const answers = await Promise.all(kinds.map(async (kind) => {
+      try {
+        const res = await adminFetch(kind.url(query));
+        const found = globalSearchAccounts(kind, await res.json());
+        return { kind, accounts: found.accounts, more: found.more };
+      } catch (err) {
+        return { kind, accounts: [], more: false, failed: true };
+      }
+    }));
+    if (run !== latest) return;
+    const groups = answers.filter((answer) => answer.accounts.length > 0).map((answer) => `<div class="global-search-group">
+        <p class="global-search-title">${escapeHtml(answer.kind.title)}</p>
+        ${answer.accounts.slice(0, GLOBAL_SEARCH_SHOWN).map((account) => resultButton(answer.kind, account)).join('')}
+        ${answer.accounts.length > GLOBAL_SEARCH_SHOWN || answer.more ? '<p class="global-search-note">في نتائج غيرها: اكتب الرقم أو البريد كاملاً لتضييق البحث.</p>' : ''}
+      </div>`);
+    const failed = answers.some((answer) => answer.failed);
+    const orders = adminCan('orders.view')
+      ? `<button type="button" class="global-search-item global-search-orders" data-global-kind="orders"><i class="fas fa-receipt" aria-hidden="true"></i><span><strong>ابحث في الطلبات عن «${escapeHtml(query)}»</strong><small>رقم الطلب، أو ID الزبون أو السائق، أو رقم الهاتف</small></span></button>`
+      : '';
+    box.innerHTML = `${groups.join('') || `<p class="global-search-note">${failed ? 'تعذّر البحث، حاول مرة ثانية.' : 'ما في حساب يطابق البحث.'}</p>`}${orders}`;
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    search();
+  });
+  box.addEventListener('click', (event) => {
+    const item = event.target instanceof Element ? event.target.closest('[data-global-kind]') : null;
+    if (!item) return;
+    const id = item.dataset.globalId || '';
+    setOpen(false);
+    if (item.dataset.globalKind === 'driver') { navigateTo('drivers'); searchDriverById(id); }
+    if (item.dataset.globalKind === 'user') { navigateTo('users'); searchUserById(id); }
+    if (item.dataset.globalKind === 'store') { navigateTo('stores'); openStoreFile(id); }
+    if (item.dataset.globalKind === 'orders') {
+      const orderInput = document.getElementById('orderSearchInput');
+      if (orderInput) orderInput.value = input.value.trim();
+      listPageState.orders = 1;
+      navigateTo('orders');
+    }
+  });
+  document.addEventListener('click', (event) => {
+    if (!box.hidden && !form.contains(event.target)) setOpen(false);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !box.hidden) {
+      setOpen(false);
+      input.focus();
+      return;
+    }
+    // "/" jumps to the search, unless typing somewhere already.
+    const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]');
+    if (event.key === '/' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      input.focus();
+    }
+  });
+})();
 
 // The إضافة سائق side panel: opens over السائقون, closes with its button,
 // the backdrop or Escape, and gives the focus back to what opened it.
@@ -1528,6 +1674,7 @@ function loadPageData(page) {
     if (page === 'drivers') loadDriversList();
     if (page === 'users') loadUsersList();
     if (page === 'commissions') loadCommissions();
+    if (page === 'commission-report') loadCommissionReportPage();
     if (page === 'payment-confirmation') {
       const current = document.getElementById('paymentDriverResult').dataset.driverId;
       if (current) searchPaymentDriver(document.getElementById('paymentDriverSearchInput').value);
@@ -1595,6 +1742,9 @@ document.addEventListener('DOMContentLoaded', function openInitialPage() {
   } else if (initial && initial !== 'dashboard' && pages[initial] && adminCanOpenPage(initial)) {
     history.replaceState({ page: initial }, '', `#${initial}`);
     navigateTo(initial, { push: false });
+  } else if (adminCanOpenPage('follow-up')) {
+    // الرئيسية opens on بانتظارك: what waits for a decision first.
+    navigateTo('follow-up', { push: false });
   } else {
     markActiveNavigation('dashboard');
     updatePageTitle('dashboard');
@@ -1700,6 +1850,12 @@ document.addEventListener('click', (event) => {
   if (!target) return;
   if (target.dataset.orderStatus) showOrdersWithStatus(target.dataset.orderStatus);
   navigateTo(target.dataset.gotoPage);
+  // A link to one setting opens its row (الإعدادات ← وضع الصيانة).
+  const row = target.dataset.openRow ? document.getElementById(target.dataset.openRow) : null;
+  if (row) {
+    row.open = true;
+    row.scrollIntoView({ block: 'start' });
+  }
 });
 
 // Each subject in the menu shows the total waiting in its sections (the
@@ -1723,26 +1879,21 @@ document.addEventListener('click', (event) => {
   sync();
 })();
 
-// Home page "needs attention" cards mirror the sections' badges.
-(function setUpAttentionCards() {
-  const cards = [...document.querySelectorAll('.attention-card[data-attention-source]')];
-  const summary = document.getElementById('attentionSummary');
-  if (!cards.length) return;
-  const sources = cards.map((card) => document.getElementById(card.dataset.attentionSource));
-
+// A tab with kinds shows the total waiting in its kinds (the counts on the
+// kind switch), so its work shows before the tab is opened.
+(function setUpKindTabCounts() {
+  const tabs = [...document.querySelectorAll('.subject-tab .subject-tab-sum')].map((sum) => sum.closest('.subject-tab'));
   function sync() {
-    let total = 0;
-    cards.forEach((card, index) => {
-      const count = visibleBadgeCount(sources[index]);
-      total += count;
-      const value = card.querySelector('.attention-count');
-      if (value) value.textContent = String(count);
-      card.classList.toggle('has-items', count > 0);
+    tabs.forEach((tab) => {
+      const row = document.querySelector(`.subject-kinds[data-kinds-of="${CSS.escape(tab.dataset.page)}"]`);
+      const total = row ? [...row.querySelectorAll('.badge-counter')].reduce((sum, badge) => sum + visibleBadgeCount(badge), 0) : 0;
+      const sum = tab.querySelector('.subject-tab-sum');
+      sum.textContent = total > 99 ? '99+' : String(total);
+      sum.hidden = total === 0;
     });
-    if (summary) summary.textContent = total > 0 ? `${total} بانتظار المتابعة` : 'لا شيء بانتظارك الآن';
   }
   const observer = new MutationObserver(sync);
-  sources.filter(Boolean).forEach((badge) => {
+  document.querySelectorAll('.subject-kind .badge-counter').forEach((badge) => {
     observer.observe(badge, { attributes: true, childList: true, characterData: true, subtree: true });
   });
   sync();
@@ -3897,16 +4048,16 @@ async function loadDashboardStats() {
 // account may see, each with its count and newest items.
 // ================================================
 const FOLLOW_UP_GROUPS = Object.freeze({
-  registrations: { title: 'طلبات انضمام السائقين', hint: 'بانتظار المراجعة والقبول', icon: 'fa-user-clock', tone: 'warning', page: 'pending-providers' },
-  support: { title: 'محادثات الدعم', hint: 'رسائل لم تُقرأ بعد', icon: 'fa-comments', tone: 'primary', page: 'support-chat' },
-  'driver-reports': { title: 'بلاغات عن السائقين', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'driver-reports', reportType: 'driver' },
-  'user-reports': { title: 'بلاغات عن الزبائن', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'user-reports', reportType: 'user' },
-  'deletion-requests': { title: 'طلبات حذف الحساب', hint: 'راجع المستحقات قبل الموافقة', icon: 'fa-user-slash', tone: 'warning', page: 'deletion-requests' },
-  'staff-activity': { title: 'حركات الموظفين الجديدة', hint: 'لم تراجعها بعد في سجل الحركات', icon: 'fa-clock-rotate-left', tone: 'primary', page: 'staff-activity' },
-  feedback: { title: 'الاقتراحات الجديدة', hint: 'لم تُراجع بعد', icon: 'fa-lightbulb', tone: 'gold', page: 'feedback' },
-  'overdue-orders': { title: 'طلبات طوّلت', hint: 'مقبولة منذ 6 ساعات ولم تبدأ، أو قيد التوصيل منذ 3 ساعات', icon: 'fa-hourglass-half', tone: 'danger', page: 'orders', orderStatus: 'overdue' },
-  'store-requests': { title: 'طلبات انضمام المتاجر', hint: 'بانتظار المراجعة والقبول', icon: 'fa-store', tone: 'warning', page: 'store-requests' },
-  'store-reports': { title: 'بلاغات عن المتاجر', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'danger', page: 'store-reports', reportType: 'store' },
+  registrations: { title: 'طلبات انضمام السائقين', hint: 'بانتظار المراجعة والقبول', icon: 'fa-user-clock', tone: 'tone-warning', page: 'pending-providers' },
+  support: { title: 'محادثات الدعم', hint: 'رسائل لم تُقرأ بعد', icon: 'fa-comments', tone: 'tone-primary', page: 'support-chat' },
+  'driver-reports': { title: 'بلاغات عن السائقين', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'tone-danger', page: 'driver-reports', reportType: 'driver' },
+  'user-reports': { title: 'بلاغات عن الزبائن', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'tone-danger', page: 'user-reports', reportType: 'user' },
+  'deletion-requests': { title: 'طلبات حذف الحساب', hint: 'راجع المستحقات قبل الموافقة', icon: 'fa-user-slash', tone: 'tone-warning', page: 'deletion-requests' },
+  'staff-activity': { title: 'حركات الموظفين الجديدة', hint: 'لم تراجعها بعد في سجل الحركات', icon: 'fa-clock-rotate-left', tone: 'tone-primary', page: 'staff-activity' },
+  feedback: { title: 'الاقتراحات الجديدة', hint: 'لم تُراجع بعد', icon: 'fa-lightbulb', tone: 'tone-gold', page: 'feedback' },
+  'overdue-orders': { title: 'طلبات طوّلت', hint: 'مقبولة منذ 6 ساعات ولم تبدأ، أو قيد التوصيل منذ 3 ساعات', icon: 'fa-hourglass-half', tone: 'tone-danger', page: 'orders', orderStatus: 'overdue' },
+  'store-requests': { title: 'طلبات انضمام المتاجر', hint: 'بانتظار المراجعة والقبول', icon: 'fa-store', tone: 'tone-warning', page: 'store-requests' },
+  'store-reports': { title: 'بلاغات عن المتاجر', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'tone-danger', page: 'store-reports', reportType: 'store' },
 });
 
 /** The button that opens one waiting item where it can be handled. */
@@ -3941,7 +4092,7 @@ function followUpGroupHtml(group) {
         ${followUpItemAction(group.key, item)}
       </li>`).join('')}</ul>${count > items.length ? `<p class="follow-up-more">والمزيد: ${escapeHtml(String(count - items.length))} غيرها في القائمة.</p>` : ''}`
     : '<p class="follow-up-empty">لا شيء بانتظارك هنا الآن.</p>';
-  return `<section class="follow-up-group tone-${escapeHtml(config.tone)}${count > 0 ? ' has-items' : ''}" aria-labelledby="followUp-${escapeHtml(group.key)}">
+  return `<section class="follow-up-group ${escapeHtml(config.tone)}${count > 0 ? ' has-items' : ''}" aria-labelledby="followUp-${escapeHtml(group.key)}">
     <header class="follow-up-head">
       <span class="follow-up-icon"><i class="fas ${escapeHtml(config.icon)}" aria-hidden="true"></i></span>
       <span class="follow-up-title"><strong id="followUp-${escapeHtml(group.key)}">${escapeHtml(config.title)}</strong><small>${escapeHtml(config.hint)}</small></span>
@@ -7434,7 +7585,7 @@ function money(value) {
 // The month's report for the accountant (drivers and stores, a CSV for
 // Excel): this month (Palestine time, as the server reported it) and the
 // 23 before it.
-function commissionExportBar({ year, month }) {
+function commissionExportBar({ year, month }, selectId = 'commissionExportMonth') {
   const now = new Date();
   const thisYear = Number(year) || now.getFullYear();
   const thisMonth = Number(month) || now.getMonth() + 1;
@@ -7446,14 +7597,14 @@ function commissionExportBar({ year, month }) {
   }).join('');
   return `
     <div class="commission-export-bar">
-      <label for="commissionExportMonth">تقرير شهر للمحاسب (السائقون والمتاجر):</label>
-      <select id="commissionExportMonth">${options}</select>
-      <button type="button" class="action-btn activate" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="downloadCommissionCsv"><i class="fas fa-file-excel"></i> تنزيل Excel</button>
+      <label for="${escapeHtml(selectId)}">تقرير شهر للمحاسب (السائقون والمتاجر):</label>
+      <select id="${escapeHtml(selectId)}">${options}</select>
+      <button type="button" class="action-btn activate" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="downloadCommissionCsv" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(selectId)}"><i class="fas fa-file-excel"></i> تنزيل Excel</button>
     </div>`;
 }
 
-async function downloadCommissionCsv() {
-  const month = document.getElementById('commissionExportMonth')?.value || '';
+async function downloadCommissionCsv(selectId = 'commissionExportMonth') {
+  const month = document.getElementById(selectId)?.value || '';
   if (!/^\d{4}-\d{2}$/.test(month)) return;
   try {
     const res = await adminFetch(`/admin/api/commission-report/export.csv?month=${encodeURIComponent(month)}`);
@@ -7475,7 +7626,7 @@ async function downloadCommissionCsv() {
   }
 }
 
-async function renderCommissionReport(period, subEl, content) {
+async function renderCommissionReport(period, subEl, content, selectId) {
   const res = await adminFetch(
     `/admin/api/commission-report?period=${period === 'month' ? 'month' : 'today'}`,
   );
@@ -7487,7 +7638,7 @@ async function renderCommissionReport(period, subEl, content) {
   subEl.textContent =
     `${when} — الإجمالي: ${money(data.total)} شيكل من ${money(data.orders)} طلب`;
 
-  const exportBar = commissionExportBar(data);
+  const exportBar = commissionExportBar(data, selectId);
   const drivers = Array.isArray(data.drivers) ? data.drivers : [];
   if (drivers.length === 0) {
     content.innerHTML = `${exportBar}<p>لا توجد عمولات في هذه الفترة بعد.</p>`;
@@ -7535,6 +7686,33 @@ async function renderCommissionReport(period, subEl, content) {
       </table>
     </div>`;
 }
+
+// المال ← تقرير العمولة: the same report as the home page window, as a
+// page (اليوم / هذا الشهر), with its own month list for the CSV.
+let commissionReportPeriod = 'month';
+
+async function loadCommissionReportPage() {
+  const subEl = document.getElementById('commissionReportSub');
+  const content = document.getElementById('commissionReportContent');
+  if (!subEl || !content || !adminCan('dashboard.money')) return;
+  document.querySelectorAll('.report-period-btn[data-report-period]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.reportPeriod === commissionReportPeriod));
+  });
+  subEl.textContent = '';
+  content.innerHTML = '<p>جاري التحميل...</p>';
+  try {
+    await renderCommissionReport(commissionReportPeriod, subEl, content, 'commissionExportMonthPage');
+  } catch (err) {
+    content.innerHTML = '<p>حدث خطأ في تحميل تقرير العمولة.</p>';
+  }
+}
+
+document.querySelectorAll('.report-period-btn[data-report-period]').forEach((button) => {
+  button.addEventListener('click', () => {
+    commissionReportPeriod = button.dataset.reportPeriod === 'today' ? 'today' : 'month';
+    loadCommissionReportPage();
+  });
+});
 
 async function openListModal(type, filter, title) {
   const modal = document.getElementById('listModal');

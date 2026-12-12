@@ -720,3 +720,36 @@ test('a store opens and closes itself, starts closed, and customers see it', asy
   assert.equal((await setOpen(customerToken, { open: true })).status, 403);
   assert.equal((await Store.findById(store._id).lean()).open, false);
 });
+
+test('the dashboard store list searches by store name (أ/ا, ة/ه alike), phone, ID or owner', async () => {
+  const owner = await ownerBrowser();
+  const sectionId = await openWithSection(owner);
+  const approve = async (fields) => {
+    const { req } = registerStore({ sectionId: String(sectionId), ...fields });
+    assert.equal((await req).status, 201);
+    const [pending] = (await owner.get('/admin/stores/requests').expect(200)).body;
+    assert.equal((await owner.post(`/admin/stores/requests/${pending.id}/approve`)).body.success, true);
+  };
+  await approve({ storeName: 'حلويات الزهرة', ownerName: 'سامي عودة', email: 'zahra@example.test', phone: '0599111222' });
+  await approve({ storeName: 'صيدلية أحمد', ownerName: 'ليلى ناصر', email: 'pharma@example.test', phone: '0568333444' });
+
+  const names = async (q) => (await owner.get(`/admin/stores?q=${encodeURIComponent(q)}`).expect(200)).body.stores.map((s) => s.name).sort();
+  assert.deepEqual(await names(''), ['حلويات الزهرة', 'صيدلية أحمد']);
+  // The store's name, written either way.
+  assert.deepEqual(await names('الزهره'), ['حلويات الزهرة']);
+  assert.deepEqual(await names('احمد'), ['صيدلية أحمد']);
+  // The store's phone, any way it is written.
+  assert.deepEqual(await names('+970 568 333 444'), ['صيدلية أحمد']);
+  // The owner's name, email or ID.
+  assert.deepEqual(await names('سامي'), ['حلويات الزهرة']);
+  assert.deepEqual(await names('pharma@example.test'), ['صيدلية أحمد']);
+  const zahraOwner = await User.findOne({ email: 'zahra@example.test' }).lean();
+  assert.deepEqual(await names(`ID ${zahraOwner.publicId}`), ['حلويات الزهرة']);
+  // Nothing matching: an empty list, and the total says so.
+  const none = await owner.get('/admin/stores?q=nothing-like-this').expect(200);
+  assert.deepEqual(none.body.stores, []);
+  assert.equal(none.body.total, 0);
+  // A customer's account is not a store's owner.
+  await User.create({ role: 'customer', fullName: 'سامي الزبون', email: 'sami.customer@example.test', phone: '0599000111', password: 'x'.repeat(60), status: 'active' });
+  assert.deepEqual(await names('سامي'), ['حلويات الزهرة']);
+});

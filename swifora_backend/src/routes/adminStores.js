@@ -32,6 +32,8 @@ const {
 } = require('../security/passwordPolicy');
 const { normalizeMobileEmail, isValidMobileEmail } = require('../security/mobileEmail');
 const { newAccountEmailProblem } = require('../services/emailCheck');
+const { accountSearchConditions } = require('../services/accountSearch');
+const { storeNamePattern, isSearchLongEnough } = require('../services/storeNameSearch');
 const {
   normalizePhoneNumber,
   isValidPhoneNumber,
@@ -315,12 +317,32 @@ router.delete('/requests/:id/reject', async (req, res) => {
 
 // ---- Approved stores ---------------------------------------------------------
 
+/**
+ * The stores matching the dashboard's search (?q=): the store's name (أ/ا,
+ * ة/ه, ى/ي alike), its phone or ID, or its owner's name, ID, email or
+ * phone. Null when there is no search.
+ */
+async function storeSearchFilter(raw) {
+  const query = String(raw ?? '').trim().slice(0, 100);
+  if (!query) return null;
+  const conditions = accountSearchConditions(query);
+  const owners = conditions
+    ? await User.find({ $and: [{ role: 'store' }, conditions.any] }).select('_id').limit(200).lean()
+    : [];
+  const any = [{ userId: { $in: owners.map((owner) => owner._id) } }];
+  // The store's own name, phone and id (the account fields are the owner's).
+  if (conditions) any.push(...conditions.any.$or.filter((condition) => ['name', 'phone', '_id'].includes(Object.keys(condition)[0])));
+  if (isSearchLongEnough(query)) any.push({ name: { $regex: storeNamePattern(query), $options: 'i' } });
+  return { $or: any };
+}
+
 router.get('/', async (req, res) => {
   try {
     const paging = pageRequest(req.query);
+    const filter = (await storeSearchFilter(req.query.q)) || {};
     const [stores, total] = await Promise.all([
-      Store.find().sort({ approvedAt: -1 }).skip(paging.skip).limit(paging.pageSize).lean(),
-      Store.countDocuments(),
+      Store.find(filter).sort({ approvedAt: -1 }).skip(paging.skip).limit(paging.pageSize).lean(),
+      Store.countDocuments(filter),
     ]);
     const [names, owners] = await Promise.all([
       sectionNames(stores.map((store) => store.sectionId)),
