@@ -48,6 +48,9 @@ before(async () => {
     },
   });
   await mongoose.connect(mongoServer.getUri('swifora_account_support'));
+  // The one-rating-per-order index must exist before the tests: built in the
+  // background, a busy machine could let a second rating in first.
+  await CustomerRating.createIndexes();
   app = express();
   app.use(express.json());
   app.use('/api/auth', require('../src/routes/auth'));
