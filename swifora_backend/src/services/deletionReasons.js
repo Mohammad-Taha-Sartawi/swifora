@@ -1,4 +1,4 @@
-// Why a customer or a driver asks to delete their account: picked from a
+// Why a customer, a driver or a store asks to delete their account: picked from a
 // list in the app (screens/account_deletion_screen.dart has the same keys),
 // with a few words of their own. Shown to the dashboard team on the request
 // and, once approved, on the deleted account.
@@ -20,6 +20,16 @@ const REASONS = Object.freeze({
     cost: 'العمولة أو الاشتراك مرتفع',
     other_app: 'أعمل مع تطبيق آخر',
     bad_experience: 'تجربة سيئة مع الزبائن',
+    privacy: 'مخاوف على خصوصيتي وبياناتي',
+    new_account: 'سأنشئ حساباً جديداً',
+    other: 'سبب آخر',
+  }),
+  store: Object.freeze({
+    closing: 'أغلقت المتجر أو توقفت عن البيع',
+    few_orders: 'الطلبات قليلة',
+    cost: 'الرسوم أو الاشتراك مرتفع',
+    other_app: 'أعمل مع تطبيق آخر',
+    hard_to_use: 'التطبيق صعب الاستخدام',
     privacy: 'مخاوف على خصوصيتي وبياناتي',
     new_account: 'سأنشئ حساباً جديداً',
     other: 'سبب آخر',

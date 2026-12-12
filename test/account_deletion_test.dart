@@ -136,6 +136,27 @@ void main() {
     expect(withdraw, findsOneWidget);
   });
 
+  testWidgets('a store gives its own reasons and is told what stops it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app('store'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('platform fees still unpaid'), findsOneWidget);
+    // A store's own reasons, with its own wording.
+    expect(find.text('I closed the store or stopped selling'), findsOneWidget);
+    expect(find.text('The fees or subscription are too high'), findsOneWidget);
+    expect(find.text('The app is hard to use'), findsOneWidget);
+    expect(find.text('Prices are too high'), findsNothing);
+    expect(find.text('I no longer work in delivery'), findsNothing);
+
+    await tapVisible(tester, find.byKey(const Key('deleteReason:closing')));
+    await tapVisible(tester, send);
+    await tester.tap(find.text('Send deletion request').last);
+    await tester.pumpAndSettle();
+    expect(server.sentBody, {'reason': 'closing', 'reasonText': ''});
+    expect(pending, findsOneWidget);
+  });
+
   testWidgets('"another reason" needs a few words before it is sent', (
     tester,
   ) async {

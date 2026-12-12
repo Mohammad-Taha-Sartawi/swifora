@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 /**
- * A customer's or driver's request to delete their account, reviewed in the
+ * A customer's, driver's or store's request to delete their account, reviewed in the
  * dashboard. The name, email and public ID are copied so the request still
  * reads correctly after the account itself is deleted.
  *
@@ -13,7 +13,10 @@ const mongoose = require('mongoose');
  */
 const accountDeletionRequestSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  role: { type: String, enum: ['customer', 'provider'], required: true },
+  role: { type: String, enum: ['customer', 'provider', 'store'], required: true },
+  // Sent from the app, or from the web page /delete-account after the
+  // owner confirmed it from their email (services/webDeletion.js).
+  via: { type: String, enum: ['app', 'web'], default: 'app' },
   fullName: { type: String, default: '' },
   email: { type: String, default: '' },
   publicId: { type: String, default: '' },

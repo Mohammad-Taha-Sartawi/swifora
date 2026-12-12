@@ -31,6 +31,7 @@ import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import 'account_deletion_screen.dart';
 import 'feedback_screen.dart';
 import 'login_screen.dart';
 import 'shop_store_screen.dart';
@@ -415,6 +416,14 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
         MaterialPageRoute(builder: (_) => FeedbackScreen(token: widget.token)),
       ),
       onLogout: _logout,
+      // A store can ask for its account to be deleted too (Google Play).
+      onDeleteAccount: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              AccountDeletionScreen(token: widget.token, role: 'store'),
+        ),
+      ),
     );
   }
 

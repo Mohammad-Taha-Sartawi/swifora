@@ -17,13 +17,15 @@ test('the app offers exactly the reasons the server knows, in each list', () => 
   };
   assert.deepEqual(listOf('customer'), Object.keys(REASONS.customer));
   assert.deepEqual(listOf('driver'), Object.keys(REASONS.provider));
+  assert.deepEqual(listOf('store'), Object.keys(REASONS.store));
 
   // Every reason has its Arabic and English text in the app.
   const strings = fs.readFileSync(path.join(repo, 'lib', 'services', 'localization_service.dart'), 'utf8');
-  for (const [role, list] of [['customer', REASONS.customer], ['provider', REASONS.provider]]) {
+  for (const [role, list] of [['customer', REASONS.customer], ['provider', REASONS.provider], ['store', REASONS.store]]) {
     for (const [reason, label] of Object.entries(list)) {
       const driverWording = role === 'provider' && ['not_using', 'cost', 'other_app'].includes(reason);
-      const key = `delete_reason_${reason}${driverWording ? '_driver' : ''}`;
+      const storeWording = role === 'store' && ['cost', 'other_app'].includes(reason);
+      const key = `delete_reason_${reason}${driverWording ? '_driver' : ''}${storeWording ? '_store' : ''}`;
       const entry = strings.match(new RegExp(`'${key}': \\{\\s*'ar': '([^']+)',\\s*'en': '[^']+'`));
       assert.ok(entry, key);
       assert.equal(entry[1], label, `${key}: the app and the dashboard say the same`);
@@ -43,6 +45,8 @@ test('a reason is one from the list; "سبب آخر" needs words; none at all is
   assert.equal(deletionReasonLabel('provider', 'cost'), 'العمولة أو الاشتراك مرتفع');
   assert.equal(deletionReasonLabel('customer', 'cost'), 'الأسعار مرتفعة');
   assert.equal(deletionReasonLabel('customer', ''), '');
+  assert.equal(deletionReasonLabel('store', 'closing'), 'أغلقت المتجر أو توقفت عن البيع');
+  assert.ok(deletionReasonFrom('store', { reason: 'service' }).error, 'a customer reason is not a store one');
 });
 
 test('the dashboard shows the reason on the requests and the deleted accounts, escaped', () => {

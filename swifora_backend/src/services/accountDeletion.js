@@ -1,4 +1,4 @@
-// Deletion of a customer or driver account from the dashboard.
+// Deletion of a customer, driver or store account from the dashboard.
 //
 // The account moves to "حسابات محذوفة" (services/deletedAccounts.js): the
 // account document, its support chat and the driver's document files are
@@ -11,7 +11,9 @@
 // order in progress (accepted or being delivered) is not deleted: that order
 // would lose its customer or driver mid-way. Nor is a customer whose order
 // at a store is being prepared or delivered: the store could not finish it.
-// A store order not agreed yet is cancelled, and the store told.
+// A store order not agreed yet is cancelled, and the store told. A store is
+// not deleted while an order is still with it or it owes the platform
+// (services/storeDeletion.js); its stores document goes to the archive too.
 const User = require('../models/User');
 const StoreOrder = require('../models/StoreOrder');
 const Order = require('../models/Order');
@@ -20,40 +22,51 @@ const PushToken = require('../models/PushToken');
 const Notification = require('../models/Notification');
 const ChatMessage = require('../models/ChatMessage');
 const PendingProvider = require('../models/PendingProvider');
+const PendingStore = require('../models/PendingStore');
+const Store = require('../models/Store');
 const PasswordRecoveryChallenge = require('../models/PasswordRecoveryChallenge');
 const RejectedOrder = require('../models/RejectedOrder');
 const DeletedAccount = require('../models/DeletedAccount');
 const { archiveAccount } = require('./deletedAccounts');
 const { reopenIfNoLiveOffer } = require('./orderLifecycle');
+const { storeDeletionBlock } = require('./storeDeletion');
 
 const IN_PROGRESS_STATUSES = ['accepted', 'fulfilling'];
 const OPEN_ORDER_STATUSES = ['pending', 'offered'];
 
 class AccountDeletionBlockedError extends Error {
-  constructor(message, activeOrders) {
+  constructor(message, activeOrders, code = 'ACCOUNT_HAS_ACTIVE_ORDERS') {
     super(message);
-    this.code = 'ACCOUNT_HAS_ACTIVE_ORDERS';
+    this.code = code;
     this.activeOrders = activeOrders;
   }
 }
 
 /**
- * Deletes [user] (a User document of role customer or provider): archives it
+ * Deletes [user] (a User document of role customer, provider or store): archives it
  * in DeletedAccount, then removes it and its sign-in data. Throws
  * AccountDeletionBlockedError while an order is in progress. [deletedBy] is
  * the staff member (req.adminUser), [source] where it was deleted from
- * (drivers_page, users_page, deletion_request). Returns a summary.
+ * (drivers_page, users_page, stores_page, deletion_request). Returns a summary.
  */
 async function deleteAccount(user, { io = null, deletedBy = null, source = 'other', reason = null } = {}) {
-  if (!user || !['customer', 'provider'].includes(user.role)) {
-    throw new Error('Only customer and driver accounts can be deleted here.');
+  if (!user || !['customer', 'provider', 'store'].includes(user.role)) {
+    throw new Error('Only customer, driver and store accounts can be deleted here.');
+  }
+
+  if (user.role === 'store') {
+    const store = await Store.findOne({ userId: user._id }).lean();
+    if (store) {
+      const block = await storeDeletionBlock(store);
+      if (block) throw new AccountDeletionBlockedError(block.message, block.count, block.code);
+    }
   }
 
   const ownOrders = user.role === 'provider'
     ? { providerId: user._id }
     : { customerId: user._id };
 
-  const activeOrders = await Order.countDocuments({
+  const activeOrders = user.role === 'store' ? 0 : await Order.countDocuments({
     ...ownOrders,
     status: { $in: IN_PROGRESS_STATUSES },
   });
@@ -146,7 +159,10 @@ async function removeAccount(user, { io }) {
     RejectedOrder.deleteMany({ providerId: user._id }),
     // A leftover sign-up request with the same email would block a new one.
     PendingProvider.deleteMany({ email: user.email }),
+    user.role === 'store' ? PendingStore.deleteMany({ email: user.email }) : null,
   ]);
+  // The store leaves the customers' lists; its copy is in the archive.
+  if (user.role === 'store') await Store.deleteOne({ userId: user._id });
 
   // Last: until then a failed deletion can simply be tried again.
   await User.deleteOne({ _id: user._id });

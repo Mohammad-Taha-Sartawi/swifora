@@ -69,14 +69,18 @@ const { PHONE_IN_USE, phoneInUse } = require('../services/accountBans');
 
 const router = express.Router();
 
-// A store signs in to the app too, and needs two of these: its phone's
-// notifications (new orders, chat messages) and changing its password
-// (also the one the dashboard set, which it must change at sign-in). The
-// rest is for customers and drivers only.
+// A store signs in to the app too, and needs a few of these: its phone's
+// notifications (new orders, chat messages), changing its password (also
+// the one the dashboard set, which it must change at sign-in) and asking
+// for its account to be deleted (Google Play requires it for every
+// account). The rest is for customers and drivers only.
 const STORE_ROUTES = new Set([
   'POST /push-token',
   'DELETE /push-token',
   'PUT /password',
+  'GET /deletion-request',
+  'POST /deletion-request',
+  'DELETE /deletion-request',
 ]);
 const customersAndDrivers = requireRole('customer', 'provider');
 const withStores = requireRole('customer', 'provider', 'store');

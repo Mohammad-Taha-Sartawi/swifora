@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-// A deleted customer or driver account, kept for DELETED_ACCOUNT_RETENTION_MS
+// A deleted customer, driver or store account, kept for DELETED_ACCOUNT_RETENTION_MS
 // (services/deletedAccounts.js) so staff can still see everything about it,
 // restore it or delete it for good; then it is purged with its files.
 //
@@ -11,7 +11,7 @@ const mongoose = require('mongoose');
 const deletedAccountSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, required: true },
-    role: { type: String, enum: ['customer', 'provider'], required: true },
+    role: { type: String, enum: ['customer', 'provider', 'store'], required: true },
 
     // Copied out of [account] for the list and its search.
     fullName: { type: String, default: '' },
@@ -20,6 +20,11 @@ const deletedAccountSchema = new mongoose.Schema(
     publicId: { type: String, default: '' },
 
     account: { type: mongoose.Schema.Types.Mixed, required: true, select: false },
+    // A store: its stores document as it was (put back on restore), and its
+    // id and name for the list, its orders and its ratings.
+    store: { type: mongoose.Schema.Types.Mixed, default: null, select: false },
+    storeId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    storeName: { type: String, default: '' },
     // The driver's documents, and those of a leftover sign-up request with
     // the same email; the files stay on disk until the purge.
     documents: { type: [mongoose.Schema.Types.Mixed], default: [] },
@@ -32,7 +37,7 @@ const deletedAccountSchema = new mongoose.Schema(
     purgeAt: { type: Date, required: true },
     source: {
       type: String,
-      enum: ['drivers_page', 'users_page', 'deletion_request', 'other'],
+      enum: ['drivers_page', 'users_page', 'stores_page', 'deletion_request', 'other'],
       default: 'other',
     },
     // The owner's reason when they asked for the deletion themselves.

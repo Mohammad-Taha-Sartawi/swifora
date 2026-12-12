@@ -17,12 +17,8 @@ const { storeImageUpload, saveStoreImage, deleteStoreImage, STORE_IMAGE_MESSAGE 
 const { storeText, SECTION_NAME_MAX, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
 const { findActiveAccountByEmail } = require('../services/accountRelease');
 const bcrypt = require('bcryptjs');
-const PushToken = require('../models/PushToken');
-const Notification = require('../models/Notification');
 const { createUserNotification } = require('../services/mobileNotifications');
 const { notificationExpiry } = require('../services/notificationWindow');
-const ChatMessage = require('../models/ChatMessage');
-const PasswordRecoveryChallenge = require('../models/PasswordRecoveryChallenge');
 const { freezeFields, normalizeFreezeReason, notifyAccountStatus } = require('../services/accountFreeze');
 const { applyAccountBlocks } = require('../services/accountBans');
 const { rejectionReasonFrom, recordRejection } = require('../services/signupRejections');
@@ -47,13 +43,13 @@ const { generatePublicId } = require('../utils/publicId');
 const { setAccountVerified } = require('../services/accountVerification');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { sendInternalServerFailure } = require('../security/errorResponse');
+const { deleteAccount, AccountDeletionBlockedError } = require('../services/accountDeletion');
 const { deliveryStage } = require('../services/storeHandover');
 const storeBilling = require('../services/storeBilling');
 const StoreInvoice = require('../models/StoreInvoice');
 const { CUSTOMER_CANCEL_REASONS } = require('../services/orderLifecycle');
 const { adminCancelStoreOrder } = require('../services/storeOrders');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
-const StoreRating = require('../models/StoreRating');
 const { storeRatings } = require('../services/storeRatings');
 const storeOrderChat = require('../services/storeOrderChat');
 const { sendImage } = require('../services/orderChat');
@@ -897,63 +893,29 @@ router.put('/:id/close', async (req, res) => {
   }
 });
 
-// Deletes the store and its account for good. Not while an order is still
-// with it (waiting for its price, the customer, or being prepared): those
-// customers would be left waiting. Its past orders stay, as a deleted store.
+// Deletes the store and its account: they move to "الحسابات المحذوفة" for
+// three months, as customers and drivers do (the terms of use promise it),
+// then are purged. Not while an order is still with it, goods are out with a
+// driver, or it owes the platform (services/storeDeletion.js). Its past
+// orders stay, as a deleted store.
 router.delete('/:id', async (req, res) => {
   try {
     const found = await storeWithOwner(req.params.id);
     if (!found) return fail(res, 404, STORE_NOT_FOUND);
     const { store, owner } = found;
-    const active = await StoreOrder.countDocuments({ storeId: store._id, status: { $in: ACTIVE_STORE_ORDER } });
-    if (active > 0) {
-      return res.status(409).json({
-        success: false,
-        code: 'STORE_HAS_ACTIVE_ORDERS',
-        message: `لا يمكن حذف المتجر لأن عنده ${active} طلب لم يُسلَّم بعد. انتظر حتى ينتهي أو يُلغى، أو جمّد المتجر بدل الحذف.`,
-      });
-    }
-    // Nor while goods are out with a driver or on their way back: only the
-    // store can confirm getting them back (full-app review, 2026-12-09).
-    const ready = await StoreOrder.find({ storeId: store._id, status: 'ready', returnedAt: null }).lean();
-    const deliveries = await Order.find({ _id: { $in: ready.map((row) => row.orderId).filter(Boolean) } })
-      .select('status').lean();
-    const deliveryById = new Map(deliveries.map((row) => [String(row._id), row]));
-    const outWithDriver = ready.filter((row) => ['waiting_driver', 'driver_on_way', 'picked_up', 'returning']
-      .includes(deliveryStage(row, deliveryById.get(String(row.orderId)))));
-    if (outWithDriver.length > 0) {
-      return res.status(409).json({
-        success: false,
-        code: 'STORE_HAS_OPEN_DELIVERIES',
-        message: `لا يمكن حذف المتجر لأن عنده ${outWithDriver.length} طلب جاهز لم ينتهِ توصيله أو بضاعته في طريق العودة. انتظر حتى ينتهي، أو جمّد المتجر بدل الحذف.`,
-      });
-    }
-    // Nor while it owes the platform: the debt would be lost with it.
-    const owed = await storeBilling.balanceOf(store._id);
-    if (owed > 0) {
-      return res.status(409).json({
-        success: false,
-        code: 'STORE_OWES',
-        message: `لا يمكن حذف المتجر لأن عليه ${owed} ₪ للمنصة. سجّل دفعها، أو أسقطها بتعديل من الإدارة مع السبب، ثم احذفه.`,
-      });
-    }
-    const io = req.app.get('io');
-    if (io) io.to(`user:${owner._id}`).emit('account_deleted', {});
-    signOut(io, owner._id);
-    await Promise.all([
-      PushToken.deleteMany({ userId: owner._id }),
-      Notification.deleteMany({ userId: owner._id }),
-      ChatMessage.deleteMany({ userId: owner._id }),
-      PasswordRecoveryChallenge.deleteOne({ _id: owner._id }),
-      // A leftover sign-up request with the same email would block a new one.
-      PendingStore.deleteMany({ email: owner.email }),
-      StoreRating.deleteMany({ storeId: store._id }),
-    ]);
-    await Store.deleteOne({ _id: store._id });
-    await User.deleteOne({ _id: owner._id });
-    await deleteStoreImage(store.logoUrl).catch(() => {});
-    return res.json({ success: true, message: `تم حذف المتجر (${store.name}) وحسابه نهائياً.` });
+    await deleteAccount(owner, {
+      io: req.app.get('io'),
+      deletedBy: req.adminUser,
+      source: 'stores_page',
+    });
+    return res.json({
+      success: true,
+      message: `تم حذف المتجر (${store.name}) ونُقل إلى «الحسابات المحذوفة» لمدة 3 أشهر، ثم يُمسح نهائياً.`,
+    });
   } catch (err) {
+    if (err instanceof AccountDeletionBlockedError) {
+      return res.status(409).json({ success: false, code: err.code, message: err.message });
+    }
     return sendInternalServerFailure(res, err);
   }
 });

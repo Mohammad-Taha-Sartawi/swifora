@@ -2,7 +2,7 @@
 //
 // Each request shows what the admins check before approving: for a driver
 // the platform commission still unpaid, for a customer the orders not
-// finished yet (and for both, orders being delivered right now, which
+// finished yet, for a store its open orders and fees owed (and for both, orders being delivered right now, which
 // block the deletion). Approving deletes the account: it moves to
 // "حسابات محذوفة" for three months (accountDeletion.js); a request the user
 // withdrew stays listed as cancelled. Declining keeps the account and tells
@@ -15,6 +15,9 @@ const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const { deletionReasonLabel } = require('../services/deletionReasons');
 const User = require('../models/User');
 const Order = require('../models/Order');
+const Store = require('../models/Store');
+const storeBilling = require('../services/storeBilling');
+const { activeStoreOrders, storeOrdersOutWithDriver } = require('../services/storeDeletion');
 const { splitCommission } = require('../services/commissionLedger');
 const { canSeeMoney } = require('../services/moneyVisibility');
 const { createUserNotification } = require('../services/mobileNotifications');
@@ -37,6 +40,7 @@ const { pageRequest, pageInfo } = require('../services/listPage');
 async function accountCheck(request, moneyVisible = true) {
   const user = await User.findOne({ _id: request.userId, deleted: { $ne: true } }).lean();
   if (!user) return { accountExists: false };
+  if (request.role === 'store') return storeCheck(user, moneyVisible);
 
   const own = request.role === 'provider' ? { providerId: user._id } : { customerId: user._id };
   const [openOrders, inProgressOrders] = await Promise.all([
@@ -53,6 +57,29 @@ async function accountCheck(request, moneyVisible = true) {
     check.hasUnpaidCommission = unpaid > 0;
     if (moneyVisible) check.unpaidCommission = unpaid;
   }
+  return check;
+}
+
+/**
+ * A store: orders still with it and goods out with a driver (both block the
+ * deletion), and what it owes the platform (blocks it too).
+ */
+async function storeCheck(user, moneyVisible) {
+  const store = await Store.findOne({ userId: user._id }).lean();
+  if (!store) return { accountExists: true, storeActiveOrders: 0, storeOpenDeliveries: 0, hasUnpaidFees: false };
+  const [storeActiveOrders, storeOpenDeliveries, owed] = await Promise.all([
+    activeStoreOrders(store),
+    storeOrdersOutWithDriver(store),
+    storeBilling.balanceOf(store._id),
+  ]);
+  const check = {
+    accountExists: true,
+    storeName: store.name || '',
+    storeActiveOrders,
+    storeOpenDeliveries,
+    hasUnpaidFees: owed > 0,
+  };
+  if (moneyVisible) check.unpaidFees = Math.max(0, owed);
   return check;
 }
 
@@ -73,6 +100,7 @@ router.get('/', async (req, res) => {
     const rows = await Promise.all(requests.map(async (request) => ({
       id: request._id.toString(),
       role: request.role,
+      via: request.via || 'app',
       fullName: request.fullName,
       email: request.email,
       publicId: request.publicId,

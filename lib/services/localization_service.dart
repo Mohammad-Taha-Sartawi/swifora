@@ -636,6 +636,12 @@ class AppLocalization {
       'en':
           'Your request goes to the Swifora team for review. If you have orders not finished yet we wait for them; then your account is deleted. Your data is kept for 3 months after that, then deleted for good.',
     },
+    'delete_account_explain_store': {
+      'ar':
+          'يصل طلبك إلى فريق سويفورا للمراجعة. لا يُحذف المتجر ما دام عنده طلب لم يُسلَّم بعد أو رسوم مستحقة للمنصة لم تُدفع. بعد الحذف يختفي متجرك من التطبيق، وتُحفظ بياناته 3 أشهر ثم تُحذف نهائياً.',
+      'en':
+          'Your request goes to the Swifora team for review. The store is not deleted while it has an order not delivered yet or platform fees still unpaid. Once deleted, your store disappears from the app; its data is kept for 3 months, then deleted for good.',
+    },
     'delete_account_explain_withdraw': {
       'ar': 'يمكنك التراجع عن الطلب ما دام قيد المراجعة.',
       'en': 'You can withdraw the request while it is under review.',
@@ -694,6 +700,22 @@ class AppLocalization {
     'delete_reason_new_account': {
       'ar': 'سأنشئ حساباً جديداً',
       'en': 'I will create a new account',
+    },
+    'delete_reason_closing': {
+      'ar': 'أغلقت المتجر أو توقفت عن البيع',
+      'en': 'I closed the store or stopped selling',
+    },
+    'delete_reason_cost_store': {
+      'ar': 'الرسوم أو الاشتراك مرتفع',
+      'en': 'The fees or subscription are too high',
+    },
+    'delete_reason_other_app_store': {
+      'ar': 'أعمل مع تطبيق آخر',
+      'en': 'I work with another app',
+    },
+    'delete_reason_hard_to_use': {
+      'ar': 'التطبيق صعب الاستخدام',
+      'en': 'The app is hard to use',
     },
     'delete_reason_other': {'ar': 'سبب آخر', 'en': 'Another reason'},
     'delete_reason_text_label': {

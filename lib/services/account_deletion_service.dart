@@ -35,7 +35,8 @@ class AccountDeletionDecline {
   }
 }
 
-/// The reasons a customer or a driver can give, in the order they are shown.
+/// The reasons a customer, a driver or a store can give, in the order they
+/// are shown.
 /// The keys are the server's (swifora_backend/src/services/deletionReasons.js).
 class AccountDeletionReasons {
   const AccountDeletionReasons._();
@@ -64,15 +65,33 @@ class AccountDeletionReasons {
     other,
   ];
 
-  static List<String> forRole(String role) =>
-      role == 'provider' ? driver : customer;
+  static const List<String> store = [
+    'closing',
+    'few_orders',
+    'cost',
+    'other_app',
+    'hard_to_use',
+    'privacy',
+    'new_account',
+    other,
+  ];
 
-  /// The localization key of [reason] for [role]: a driver's wording differs
-  /// for a few of them.
+  static List<String> forRole(String role) => switch (role) {
+    'provider' => driver,
+    'store' => store,
+    _ => customer,
+  };
+
+  /// The localization key of [reason] for [role]: a driver's or a store's
+  /// wording differs for a few of them.
   static String labelKey(String reason, String role) {
     const driverWording = {'not_using', 'cost', 'other_app'};
+    const storeWording = {'cost', 'other_app'};
     if (role == 'provider' && driverWording.contains(reason)) {
       return 'delete_reason_${reason}_driver';
+    }
+    if (role == 'store' && storeWording.contains(reason)) {
+      return 'delete_reason_${reason}_store';
     }
     return 'delete_reason_$reason';
   }

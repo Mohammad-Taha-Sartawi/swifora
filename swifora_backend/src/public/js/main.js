@@ -4896,6 +4896,7 @@ function deletionCheckText(request) {
   if (request.status !== 'pending') return '—';
   if (request.accountExists === false) return 'الحساب غير موجود';
   const parts = [];
+  if (request.role === 'store') return storeDeletionCheckText(request);
   if (request.role === 'provider') {
     const owed = Number(request.unpaidCommission) || 0;
     // Without "رؤية أرباح المنصة" the server says only whether he owes.
@@ -5077,13 +5078,14 @@ async function loadDeletionRequests(page) {
       return;
     }
     const rows = requests.map((request) => {
-      const role = request.role === 'provider' ? 'سائق' : 'زبون';
+      const role = { provider: 'سائق', store: 'متجر' }[request.role] || 'زبون';
+      const via = request.via === 'web' ? '<br><small>من صفحة الموقع</small>' : '';
       const action = request.status === 'pending'
         ? `<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="approveDeletionRequest" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(request.id)}" data-presentation="p020">موافقة وحذف الحساب</button> <button class="action-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="declineDeletionRequest" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(request.id)}">رفض الطلب</button>`
         : request.status === 'declined' && request.declineReason
           ? `<small>السبب: ${escapeHtml(request.declineReason)}</small>`
           : deletionStatusBadge(request.status);
-      return `<tr><td><strong>${escapeHtml(request.fullName || '')}</strong><br><small>${escapeHtml(request.email || '')}</small></td><td>${role}</td><td>ID ${escapeHtml(request.publicId || '')}</td><td>${deletionReasonCell(request.reasonLabel, request.reasonText)}</td><td>${escapeHtml(formatDisplayDate(request.requestedAt))}</td>${timeCell(request.requestedAt)}<td>${deletionStatusBadge(request.status)}</td><td>${deletionCheckText(request)}</td><td>${action}</td></tr>`;
+      return `<tr><td><strong>${escapeHtml(request.fullName || '')}</strong><br><small>${escapeHtml(request.email || '')}</small></td><td>${role}${via}</td><td>ID ${escapeHtml(request.publicId || '')}</td><td>${deletionReasonCell(request.reasonLabel, request.reasonText)}</td><td>${escapeHtml(formatDisplayDate(request.requestedAt))}</td>${timeCell(request.requestedAt)}<td>${deletionStatusBadge(request.status)}</td><td>${deletionCheckText(request)}</td><td>${action}</td></tr>`;
     }).join('');
     container.innerHTML = `<div class="commissions-table-container"><h3>قائمة طلبات حذف الحسابات</h3><table class="commissions-table"><thead><tr><th>صاحب الحساب</th><th>النوع</th><th>ID</th><th>سبب الحذف</th><th>تاريخ الطلب</th><th>وقت الطلب</th><th>الحالة</th><th>قبل الموافقة</th><th>الإجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('deletion-requests', data)}</div>`;
   } catch (err) { console.error('Error loading deletion requests:', err); }
@@ -5093,6 +5095,27 @@ async function loadDeletionRequests(page) {
 function deletionReasonCell(label, text) {
   if (!label && !text) return '<small class="deletion-reason-none">لم يُذكر (نسخة قديمة من التطبيق)</small>';
   return `<div class="deletion-reason"><strong>${escapeHtml(label || 'سبب آخر')}</strong>${text ? `<p>«${escapeHtml(text)}»</p>` : ''}</div>`;
+}
+
+/** A store: what stops its deletion (open orders, goods out, fees owed). */
+function storeDeletionCheckText(request) {
+  const parts = [];
+  if (request.storeName) parts.push(`المتجر: ${request.storeName}`);
+  const active = Number(request.storeActiveOrders) || 0;
+  const out = Number(request.storeOpenDeliveries) || 0;
+  if (active > 0) parts.push(`${active} طلب لم يُسلَّم بعد (يمنع الحذف)`);
+  if (out > 0) parts.push(`${out} طلب توصيله أو بضاعته في الطريق (يمنع الحذف)`);
+  if (active === 0 && out === 0) parts.push('لا توجد طلبات جارية');
+  // Without "رؤية أرباح المنصة" the server says only whether it owes.
+  if (request.unpaidFees === undefined) {
+    parts.push(request.hasUnpaidFees ? 'عليه رسوم للمنصة (تمنع الحذف)' : 'لا توجد عليه رسوم للمنصة');
+  } else {
+    const owed = Number(request.unpaidFees) || 0;
+    parts.push(owed > 0
+      ? `عليه رسوم للمنصة: ${owed.toLocaleString('en-US')} ₪ (تمنع الحذف)`
+      : 'لا توجد عليه رسوم للمنصة');
+  }
+  return parts.map(escapeHtml).join('<br>');
 }
 
 async function approveDeletionRequest(requestId) {
@@ -5152,6 +5175,7 @@ let deletedAccountOpen = null;
 const DELETED_ACCOUNT_SOURCES = Object.freeze({
   drivers_page: 'من صفحة السائقين',
   users_page: 'من صفحة المستخدمين',
+  stores_page: 'من صفحة المتاجر',
   deletion_request: 'بطلب من صاحب الحساب',
 });
 
@@ -5197,7 +5221,7 @@ function deletedAccountRow(account) {
   return `<div class="dacc-row">
     <div class="dacc-ini" aria-hidden="true">${escapeHtml(deletedAccountInitials(account.fullName))}</div>
     <div class="dacc-info">
-      <span class="dacc-name">${escapeHtml(account.fullName || 'بدون اسم')}</span>
+      <span class="dacc-name">${escapeHtml(account.storeName ? `${account.storeName} — ${account.fullName || ''}` : (account.fullName || 'بدون اسم'))}</span>
       <span class="dacc-meta">${meta}</span>
       <span class="dacc-gone">${escapeHtml(deletedAccountHow(account))}</span>
       ${deletedAccountReason(account) ? `<span class="dacc-reason"><i class="fas fa-comment-dots" aria-hidden="true"></i> ${escapeHtml(deletedAccountReason(account))}</span>` : ''}
@@ -5234,7 +5258,7 @@ async function loadDeletedAccounts({ more = false } = {}) {
     }
     deletedAccountsState.pages = pages;
     const counts = data.counts || {};
-    ['customer', 'provider'].forEach((role) => {
+    ['customer', 'provider', 'store'].forEach((role) => {
       const count = document.getElementById(`deletedAccountsCount-${role}`);
       if (count) count.textContent = String(Number(counts[role]) || 0);
     });
@@ -5259,9 +5283,9 @@ function loadMoreDeletedAccounts() {
 }
 
 function showDeletedAccountsTab(role) {
-  deletedAccountsState.role = role === 'provider' ? 'provider' : 'customer';
+  deletedAccountsState.role = ['provider', 'store'].includes(role) ? role : 'customer';
   deletedAccountsState.pages = 1;
-  ['customer', 'provider'].forEach((each) => {
+  ['customer', 'provider', 'store'].forEach((each) => {
     document.getElementById(`deletedAccountsTab-${each}`)
       ?.setAttribute('aria-selected', String(each === deletedAccountsState.role));
   });
@@ -5292,7 +5316,14 @@ function deletedAccountKv(label, value) {
 }
 
 function deletedAccountOrderRows(orders) {
-  return orders.map((order) => `<tr><td>${escapeHtml(String(order.id).slice(-8))}</td><td>${escapeHtml(formatDisplayDate(order.createdAt))}</td><td>${escapeHtml(adminOrderStatusLabel(order.status))}</td><td>${Number(order.price) > 0 ? `${escapeHtml(Number(order.price).toLocaleString('en-US'))} ₪` : '—'}</td></tr>`).join('');
+  return orders.map((order) => `<tr><td>${escapeHtml(String(order.id).slice(-8))}</td><td>${escapeHtml(formatDisplayDate(order.createdAt))}</td><td>${escapeHtml(deletedAccountOrderStatus(order))}</td><td>${Number(order.price) > 0 ? `${escapeHtml(Number(order.price).toLocaleString('en-US'))} ₪` : '—'}</td></tr>`).join('');
+}
+
+/** A store's orders have their own states (StoreOrder). */
+function deletedAccountOrderStatus(order) {
+  return order.type === 'store'
+    ? (STORE_ORDER_STATUS_LABELS[order.status] || order.status)
+    : adminOrderStatusLabel(order.status);
 }
 
 function deletedAccountOrdersMore(orders) {
@@ -5322,6 +5353,21 @@ function renderDeletedAccount(account) {
     ${isDriver && personal.licenseNotAvailable ? deletedAccountKv('رخصة القيادة', 'غير متوفرة') : ''}
     ${deletedAccountKv('آخر ظهور', escapeHtml(formatDisplayDateTime(personal.lastSeenAt)))}
   </div></section>`;
+
+  if (account.store) {
+    const store = account.store;
+    const storePlace = [store.governorate, store.area].filter(Boolean).join(' — ');
+    const plan = { subscription: 'اشتراك شهري', commission: 'عمولة على كل طلب' }[store.plan] || 'بلا رسوم';
+    html += `<section class="dacc-sec"><h3><i class="fas fa-store" aria-hidden="true"></i> المتجر</h3><div class="dacc-grid">
+      ${deletedAccountKv('اسم المتجر', escapeHtml(store.name))}
+      ${deletedAccountKv('القسم', escapeHtml(store.section))}
+      ${deletedAccountKv('هاتف المتجر', store.phone ? `<bdi dir="ltr">${escapeHtml(store.phone)}</bdi>` : '')}
+      ${deletedAccountKv('المكان', escapeHtml(storePlace))}
+      ${deletedAccountKv('طريقة الرسوم', escapeHtml(plan))}
+      ${deletedAccountKv('تاريخ القبول', escapeHtml(formatDisplayDate(store.approvedAt)))}
+      ${deletedAccountKv('الوصف', escapeHtml(store.description))}
+    </div><p class="dacc-muted">عند الاسترجاع يرجع المتجر مسكّراً، وصاحبه يفتحه من التطبيق.</p></section>`;
+  }
 
   if (isDriver || (account.documents || []).length) {
     const documents = account.documents || [];
@@ -5354,7 +5400,7 @@ function renderDeletedAccount(account) {
 
   const orders = account.orders || {};
   const statusChips = Object.entries(orders.statusCounts || {})
-    .map(([status, count]) => `<span class="dacc-chip">${escapeHtml(adminOrderStatusLabel(status))} ${escapeHtml(String(count))}</span>`)
+    .map(([status, count]) => `<span class="dacc-chip">${escapeHtml(deletedAccountOrderStatus({ status, type: account.role === 'store' ? 'store' : '' }))} ${escapeHtml(String(count))}</span>`)
     .join(' ');
   html += `<section class="dacc-sec"><h3><i class="fas fa-box" aria-hidden="true"></i> الطلبات (${escapeHtml(String(Number(orders.total) || 0))})</h3>`;
   if (!Number(orders.total)) {
@@ -8761,8 +8807,8 @@ async function changeStorePassword(id) {
 }
 
 const STORE_DELETE_WARNING =
-  'سيُحذف المتجر وحسابه نهائياً ولا يمكن استرجاعه.\n'
-  + 'تبقى طلباته السابقة كسجلات باسم «متجر محذوف».\n'
+  'سيُحذف المتجر وحسابه ويُنقل إلى «الحسابات المحذوفة» لمدة 3 أشهر، يمكن خلالها استرجاعه، ثم يُمسح نهائياً.\n'
+  + 'تبقى طلباته السابقة كسجلات.\n'
   + 'إن أردت إيقافه مؤقتاً فاستعمل «تجميد» بدل الحذف.\n\nهل تريد المتابعة؟';
 
 async function deleteStore(id, name) {

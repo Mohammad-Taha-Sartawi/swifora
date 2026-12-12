@@ -25,7 +25,7 @@ class AccountDeletionScreen extends StatefulWidget {
 
   final String token;
 
-  /// 'customer' or 'provider'.
+  /// 'customer', 'provider' or 'store'.
   final String role;
   final AccountDeletionService? service;
 
@@ -50,7 +50,12 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
   final TextEditingController _reasonText = TextEditingController();
   String? _reasonError;
 
-  bool get _isDriver => widget.role == 'provider';
+  /// What happens to this kind of account once the request is sent.
+  String get _explainKey => switch (widget.role) {
+    'provider' => 'delete_account_explain_driver',
+    'store' => 'delete_account_explain_store',
+    _ => 'delete_account_explain_customer',
+  };
 
   @override
   void initState() {
@@ -240,12 +245,7 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
-          AppLocalization.get(
-            context,
-            _isDriver
-                ? 'delete_account_explain_driver'
-                : 'delete_account_explain_customer',
-          ),
+          AppLocalization.get(context, _explainKey),
           style: theme.textTheme.bodyLarge,
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -418,12 +418,7 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
-          AppLocalization.get(
-            context,
-            _isDriver
-                ? 'delete_account_explain_driver'
-                : 'delete_account_explain_customer',
-          ),
+          AppLocalization.get(context, _explainKey),
           style: theme.textTheme.bodyLarge,
         ),
         const SizedBox(height: AppSpacing.xl),

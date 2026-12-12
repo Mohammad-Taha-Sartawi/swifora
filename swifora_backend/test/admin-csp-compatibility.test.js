@@ -168,9 +168,10 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // +1: "رفض الطلب" on an account deletion request.
   // +2: app update notices: send one, withdraw one from the list.
   // +1: "إرسال إلى جميع المتاجر" on the stores' broadcast page.
+  // +1: deleted accounts: the stores tab.
   assert.equal(
     clickActions.length,
-    91,
+    92,
   );
 
   assert.equal(

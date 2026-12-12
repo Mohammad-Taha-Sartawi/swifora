@@ -303,7 +303,7 @@ test('the list has a tab per kind, the usual search, and never the stored accoun
   for (const account of [driver, ...customers]) await deleteAccount(await User.findById(account._id));
 
   const drivers = await owner.get('/admin/deleted-accounts?role=provider').expect(200);
-  assert.deepEqual(drivers.body.counts, { customer: 2, provider: 1 });
+  assert.deepEqual(drivers.body.counts, { customer: 2, provider: 1, store: 0 });
   assert.deepEqual(drivers.body.accounts.map((row) => row.fullName), [driver.fullName]);
   assert.equal(drivers.body.accounts[0].daysLeft, 90);
   assert.doesNotMatch(drivers.text, /password|\$2[aby]\$/);

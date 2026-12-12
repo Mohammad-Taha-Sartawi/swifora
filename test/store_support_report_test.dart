@@ -150,6 +150,20 @@ void main() {
     );
   });
 
+  testWidgets('"حسابي" offers to delete the store\'s account', (tester) async {
+    _tall(tester);
+    await tester.pumpWidget(_home());
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('حسابي'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('accountDeleteAccount')), findsOne);
+  });
+
   testWidgets('"الطلبات" in the bar opens the store\'s orders', (tester) async {
     _tall(tester);
     await tester.pumpWidget(_home());
