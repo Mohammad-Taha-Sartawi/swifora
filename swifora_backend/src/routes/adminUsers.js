@@ -46,6 +46,7 @@ const { findAccounts, accountSummary } = require('../services/accountSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
+const { emailStateOf } = require('../services/oldAccountsEmail');
 const {
   findActiveAccountByEmail,
   findActiveAccountByPublicId,
@@ -140,6 +141,8 @@ router.get('/search', async (req, res) => {
       freezeReason: user.status === 'active' ? '' : (user.freezeReason || ''),
       publicId: user.publicId || '',
       accountVerified: user.accountVerified === true,
+      // 'confirmed', 'waiting' or 'old' (services/oldAccountsEmail.js).
+      emailState: emailStateOf(user),
       rating: ratingSummary,
       // Reports filed against the customer (profile status).
       profileStatus: await profileReportStatus(user),

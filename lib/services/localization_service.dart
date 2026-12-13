@@ -3478,6 +3478,25 @@ class AppLocalization {
       'ar': 'لم يُؤكَّد بريدك بعد. افتح الرسالة واضغط الرابط الذي فيها.',
       'en': 'Your email is not confirmed yet. Open the email and tap its link.',
     },
+    'email_confirm_old_body': {
+      'ar':
+          'لحماية حسابك، أكّد أن {email} بريدك: اضغط «أرسل رابط التأكيد» ثم افتح الرابط من بريدك. يمكنك استخدام التطبيق كالمعتاد.',
+      'en':
+          'To protect your account, confirm that {email} is yours: tap "Send the link", then open it from your email. You can use the app as usual.',
+    },
+    'email_confirm_old_deadline': {
+      'ar': 'من {date} يصبح التطبيق للتصفّح فقط حتى تؤكّد بريدك.',
+      'en': 'From {date} the app is for browsing only until you confirm.',
+    },
+    'email_confirm_old_send': {
+      'ar': 'أرسل رابط التأكيد',
+      'en': 'Send the link',
+    },
+    'email_confirm_old_later': {'ar': 'لاحقاً', 'en': 'Later'},
+    'email_confirm_old_done': {
+      'ar': 'تم تأكيد بريدك. شكراً لك.',
+      'en': 'Your email is confirmed. Thank you.',
+    },
     'email_verify_signup_title': {
       'ar': 'افتح بريدك الإلكتروني',
       'en': 'Open your email',

@@ -241,6 +241,9 @@ test(
         accountVerified: false,
         crossGovernorateOptIn: false,
         emailVerificationPending: false,
+        // Never asked and never proved: asked kindly (services/oldAccountsEmail.js).
+        emailConfirmationSuggested: true,
+        emailConfirmationDeadline: null,
       },
     );
 

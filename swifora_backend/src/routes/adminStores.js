@@ -26,6 +26,7 @@ const { applyAccountBlocks, phoneInUse } = require('../services/accountBans');
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
 const { approvedAccountVerificationFields } = require('../services/emailVerification');
 const { mobileSessionRotationFilter } = require('../services/mobileSession');
+const { emailStateOf } = require('../services/oldAccountsEmail');
 const {
   MIN_MOBILE_PASSWORD_LENGTH,
   MAX_MOBILE_PASSWORD_LENGTH,
@@ -818,6 +819,8 @@ router.get('/:id', async (req, res) => {
         email: owner.email || '',
         publicId: owner.publicId || '',
         accountVerified: owner.accountVerified === true,
+        // 'confirmed', 'waiting' or 'old' (services/oldAccountsEmail.js).
+        emailState: emailStateOf(owner),
         status: owner.status,
         freezeReason: owner.freezeReason || '',
         orders: {

@@ -55,8 +55,8 @@ class EmailVerificationService {
     ),
   );
 
-  /// Whether the signed-in account still has to open the link; null when
-  /// the server could not be asked.
+  /// Whether the signed-in account still has to open the link (or, an old
+  /// account, is still asked to); null when the server could not be asked.
   Future<bool?> stillPending(String token) async {
     try {
       final response = await _dio.get(
@@ -66,7 +66,8 @@ class EmailVerificationService {
       final data = response.data;
       final user = data is Map ? data['user'] : null;
       if (user is! Map) return null;
-      return user['emailVerificationPending'] == true;
+      return user['emailVerificationPending'] == true ||
+          user['emailConfirmationSuggested'] == true;
     } catch (_) {
       return null;
     }

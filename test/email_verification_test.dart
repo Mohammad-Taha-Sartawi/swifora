@@ -34,8 +34,13 @@ class _FakeService extends EmailVerificationService {
   }
 }
 
-UserModel _user({bool pending = true}) => UserModel(
-  id: 'u1',
+UserModel _user({
+  bool pending = true,
+  bool suggested = false,
+  DateTime? deadline,
+  String id = 'u1',
+}) => UserModel(
+  id: id,
   fullName: 'Lina',
   email: 'lina@example.com',
   phone: '0599000001',
@@ -43,6 +48,8 @@ UserModel _user({bool pending = true}) => UserModel(
   area: 'Ramallah',
   publicId: 'C-1',
   emailVerificationPending: pending,
+  emailConfirmationSuggested: suggested,
+  emailConfirmationDeadline: deadline,
 );
 
 void main() {
@@ -60,6 +67,23 @@ void main() {
       isFalse,
       reason: 'older accounts (and an older server) are never held',
     );
+  });
+
+  test('an old account says it is asked kindly, and from which day', () {
+    final user = UserModel.fromJson({
+      'id': 'u3',
+      'emailConfirmationSuggested': true,
+      'emailConfirmationDeadline': '2027-01-09T22:00:00.000Z',
+    });
+    expect(user.emailVerificationPending, isFalse);
+    expect(user.emailConfirmationSuggested, isTrue);
+    expect(user.emailConfirmationDeadline, DateTime.utc(2027, 1, 9, 22));
+    final again = UserModel.fromJson(user.toJson());
+    expect(again.emailConfirmationSuggested, isTrue);
+    expect(again.emailConfirmationDeadline, DateTime.utc(2027, 1, 9, 22));
+    final none = UserModel.fromJson({'id': 'u4'});
+    expect(none.emailConfirmationSuggested, isFalse);
+    expect(none.emailConfirmationDeadline, isNull);
   });
 
   test('a refused action is explained in both languages', () {
@@ -89,7 +113,13 @@ void main() {
 
     setUp(() => service = _FakeService());
 
-    Future<void> pumpNotice(WidgetTester tester, {bool pending = true}) async {
+    Future<void> pumpNotice(
+      WidgetTester tester, {
+      bool pending = true,
+      bool suggested = false,
+      DateTime? deadline,
+      String id = 'u1',
+    }) async {
       final harness = Ux03Harness()..api.reset();
       addTearDown(harness.dispose);
       await tester.pumpWidget(
@@ -98,7 +128,12 @@ void main() {
             body: ListView(
               children: [
                 EmailVerificationNotice(
-                  user: _user(pending: pending),
+                  user: _user(
+                    pending: pending,
+                    suggested: suggested,
+                    deadline: deadline,
+                    id: id,
+                  ),
                   token: 'test-token',
                   service: service,
                 ),
@@ -166,6 +201,50 @@ void main() {
       expect(find.byKey(const Key('emailVerificationNotice')), findsNothing);
       expect(find.textContaining('Your email is confirmed'), findsOneWidget);
       await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets('an old account is asked kindly, and told the day', (
+      tester,
+    ) async {
+      await pumpNotice(
+        tester,
+        pending: false,
+        suggested: true,
+        deadline: DateTime.utc(2027, 1, 9, 22),
+        id: 'old-1',
+      );
+      expect(find.text('Confirm your email'), findsOneWidget);
+      expect(find.textContaining('use the app as usual'), findsOneWidget);
+      expect(find.textContaining('From 10/01/2027'), findsOneWidget);
+      expect(find.textContaining('you can only browse'), findsNothing);
+      expect(find.text('Send the link'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('emailVerificationResend')));
+      await tester.pump();
+      expect(service.resends, 1);
+      expect(find.text('Resend in 60s'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 61));
+      expect(find.text('Send the link'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets('"Later" hides the kind card until the app starts again', (
+      tester,
+    ) async {
+      await pumpNotice(tester, pending: false, suggested: true, id: 'old-2');
+      expect(find.textContaining('From '), findsNothing, reason: 'no day set');
+      await tester.tap(find.byKey(const Key('emailVerificationLater')));
+      await tester.pump();
+      expect(find.byKey(const Key('emailVerificationNotice')), findsNothing);
+      // Opening the home again in the same run keeps it hidden.
+      await pumpNotice(tester, pending: false, suggested: true, id: 'old-2');
+      expect(find.byKey(const Key('emailVerificationNotice')), findsNothing);
+    });
+
+    testWidgets('a new account that must confirm has no "Later"', (
+      tester,
+    ) async {
+      await pumpNotice(tester, id: 'new-1');
+      expect(find.byKey(const Key('emailVerificationLater')), findsNothing);
     });
 
     testWidgets('stays, and says so, while the link is not opened', (

@@ -815,6 +815,29 @@
           </section>
           </div>
         </details>
+        <details class="settings-row" id="emailConfirmRow" data-perm-any="settings.view settings.emailConfirmation">
+          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-envelope-circle-check"></i></span><span class="settings-row-text"><strong>تأكيد بريد الحسابات القديمة</strong><small>الحسابات اللي انعملت قبل تأكيد البريد: كم واحد ما أكّد، وموعد الإلزام</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
+          <div class="settings-row-body">
+            <!-- js/email-confirmation.js, services/oldAccountsEmail.js -->
+            <section id="emailConfirmPanel" class="email-confirm-panel" aria-label="تأكيد بريد الحسابات القديمة">
+              <p id="emailConfirmCounts" class="email-confirm-counts" role="status">جاري التحميل...</p>
+              <p id="emailConfirmState" class="email-confirm-state" data-state="off"></p>
+              <ul class="email-confirm-how">
+                <li><strong>الآن:</strong> يظهر لهم في التطبيق «أكّد بريدك» مع زر يرسل رابط التأكيد، ولا يُمنع أحد من شيء.</li>
+                <li><strong>من الموعد:</strong> الحساب القديم الذي لم يؤكّد بريده يتصفّح فقط حتى يؤكّده، مثل الحساب الجديد.</li>
+                <li>من بطاقة أي حساب تقدر ترسل له رابط التأكيد بزر «إرسال رابط تأكيد البريد».</li>
+              </ul>
+              <p class="email-confirm-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> اختر الموعد بعد نزول نسخة التطبيق الجديدة على المتاجر: النسخة القديمة ليس فيها زر إرسال الرابط.</p>
+              <form id="emailConfirmForm" class="email-confirm-form">
+                <label for="emailConfirmDeadline">موعد الإلزام (يوم/شهر/سنة)</label>
+                <input type="text" id="emailConfirmDeadline" inputmode="numeric" dir="ltr" autocomplete="off" maxlength="10" placeholder="10/01/2027" data-perm-disable="settings.emailConfirmation">
+                <button type="submit" class="maintenance-save" data-perm-disable="settings.emailConfirmation"><i class="fas fa-save" aria-hidden="true"></i> حفظ الموعد</button>
+                <button type="button" id="emailConfirmClear" class="email-confirm-clear" data-perm-disable="settings.emailConfirmation" hidden><i class="fas fa-xmark" aria-hidden="true"></i> إلغاء الموعد</button>
+              </form>
+              <p id="emailConfirmMessage" class="settings-message" role="status"></p>
+            </section>
+          </div>
+        </details>
         <details class="settings-row" data-perm-any="settings.view commissions.settings">
           <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-percent"></i></span><span class="settings-row-text"><strong>عمولة المنصة على كل طلب</strong><small>مبلغ ثابت أو نسبة من سعر الطلب، على الطلبات الجديدة</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
           <div class="settings-row-body">
@@ -1042,6 +1065,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/main.js?v=<%= assetVersion %>"></script>
   <script src="/js/maintenance.js?v=<%= assetVersion %>"></script>
+  <script src="/js/email-confirmation.js?v=<%= assetVersion %>"></script>
   <% if (isOwner) { %><script src="/js/staff.js?v=<%= assetVersion %>"></script><% } %>
 </body>
 </html>

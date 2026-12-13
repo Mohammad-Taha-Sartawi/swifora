@@ -640,6 +640,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   sendChatMessage: 'chat.send',
   openAccountStatement: 'statements.view',
   openAccountActivity: 'owner',
+  sendEmailConfirmation: 'settings.emailConfirmation',
   openDriverInvoices: 'invoices.view',
   openDriverReports: 'reports.view',
   viewReportDetail: 'reports.view',
@@ -2188,6 +2189,7 @@ const adminActionHandlers = Object.freeze({
   openChat,
   openAccountStatement,
   openAccountActivity,
+  sendEmailConfirmation,
   openDriverInvoices,
   openDriverReports,
   openInlineDriverEdit,
@@ -3389,6 +3391,7 @@ function renderDriverResultFromDB(data) {
     driver.isAvailable ? accountChip('متاح الآن', 'ok', 'signal') : accountChip('غير متاح', 'bad', 'power-off'),
     busy ? accountChip('مشغول بطلب', 'warn', 'motorcycle') : '',
     accountVerifiedChip(driver),
+    emailStateChip(driver.emailState),
     driver.licenseNotAvailable ? accountChip('بدون رخصة قيادة', 'warn', 'id-card') : '',
   ];
   const joined = driver.joinDate ? ` · منذ ${formatDisplayDate(driver.joinDate)}` : '';
@@ -3448,6 +3451,7 @@ function renderDriverResultFromDB(data) {
         ${accountActionButton('viewDocuments', [id, driver.name || ''], 'الوثائق', 'id-card', 'docs')}
         ${accountActionButton('openAccountStatement', ['driver', id], 'كشف الحساب', 'file-invoice-dollar', 'statement')}
         ${accountActivityButton(id, `السائق ${driver.name || ''} (${driver.driverId || ''})`)}
+        ${emailConfirmButton(id, driver.emailState)}
       </div>
       <div class="acct-kpis">
         ${accountKpi('طلبات مقبولة', escapeHtml(acceptedOrdersCount ?? 0))}
@@ -3940,7 +3944,7 @@ function renderUserResultFromDB(user) {
         name: user.name,
         badge: verifiedBadge(user),
         sub: `زبون · ID ${user.userId || ''}${joined ? ` · منذ ${joined}` : ''}`,
-        chips: [accountStatusChip(user.status), accountVerifiedChip(user)],
+        chips: [accountStatusChip(user.status), accountVerifiedChip(user), emailStateChip(user.emailState)],
         phone: user.phone,
         email: user.email,
       })}
@@ -3950,6 +3954,7 @@ function renderUserResultFromDB(user) {
         ${accountActionButton('viewUserOrdersViaDB', [id], 'تقرير الطلبات', 'list-check')}
         ${accountActionButton('openAccountStatement', ['user', id], 'كشف الحساب', 'file-invoice-dollar', 'statement')}
         ${accountActivityButton(id, `الزبون ${user.name || ''} (${user.userId || ''})`)}
+        ${emailConfirmButton(id, user.emailState)}
       </div>
       <div class="acct-kpis">
         ${accountKpi('عدد الطلبات', escapeHtml(orderCount))}
@@ -8182,6 +8187,35 @@ function openAccountStatement(kind, accountId) {
   window.open(`/admin/account-reports/${kind}/${encodeURIComponent(accountId)}`, '_blank', 'noopener');
 }
 
+// Whether the account's email is confirmed (services/oldAccountsEmail.js):
+// 'confirmed', 'waiting' (a new account that has not opened its link) or
+// 'old' (made before confirming was asked, never confirmed).
+function emailStateChip(state) {
+  if (state === 'old') return accountChip('البريد غير مؤكَّد (حساب قديم)', 'warn', 'envelope');
+  if (state === 'waiting') return accountChip('لم يفتح رابط تأكيد البريد بعد', 'warn', 'envelope');
+  if (state === 'confirmed') return accountChip('البريد مؤكَّد', 'ok', 'envelope-circle-check');
+  return '';
+}
+
+/** Emails the account its confirmation link; only while it is not confirmed. */
+function emailConfirmButton(userId, state) {
+  if (state !== 'old' && state !== 'waiting') return '';
+  return accountActionButton('sendEmailConfirmation', [userId], 'إرسال رابط تأكيد البريد', 'envelope');
+}
+
+async function sendEmailConfirmation(userId) {
+  if (!/^[a-f0-9]{24}$/i.test(String(userId))) return;
+  const ok = await adminConfirm('نرسل رابط تأكيد البريد إلى بريد هذا الحساب؟ صلاحية الرابط 24 ساعة، ويؤكّد به بريده بضغطة.');
+  if (!ok) return;
+  try {
+    const response = await adminFetch(`/admin/email-confirmation/send/${encodeURIComponent(userId)}`, { method: 'POST' });
+    const data = await response.json().catch(() => ({}));
+    await adminAlert(data.message || (response.ok ? 'أُرسل رابط التأكيد.' : 'تعذّر إرسال الرابط. حاول مرة أخرى.'));
+  } catch {
+    await adminAlert('تعذّر إرسال الرابط. تحقق من الاتصال وحاول مرة أخرى.');
+  }
+}
+
 function openAccountActivity(accountId, label) {
   if (!adminAccount.isOwner || !/^[a-f0-9]{24}$/i.test(String(accountId))) return;
   document.dispatchEvent(new CustomEvent('admin:account-activity', { detail: { key: String(accountId), label: String(label || '') } }));
@@ -9167,7 +9201,7 @@ function renderStoreFile(store) {
         name: store.name,
         badge: verifiedBadge(store),
         sub: `متجر · ${store.sectionName || 'بدون قسم'} · ID ${store.publicId || ''}${approved ? ` · منذ ${approved}` : ''}`,
-        chips: [accountStatusChip(store.status), accountVerifiedChip(store), openChip],
+        chips: [accountStatusChip(store.status), accountVerifiedChip(store), openChip, emailStateChip(store.emailState)],
         phone: store.phone,
         email: store.email,
       })}
@@ -9177,6 +9211,7 @@ function renderStoreFile(store) {
         ${accountActionButton('openStoreBilling', [id], 'حسابه مع المنصة', 'file-invoice-dollar')}
         ${accountVerifiedButton('store', { _id: id, accountVerified: store.accountVerified })}
         ${accountActivityButton(store.id, `المتجر ${store.name || ''} (${store.publicId || ''})`)}
+        ${emailConfirmButton(store.userId, store.emailState)}
       </div>
       <div class="acct-kpis">
         ${accountKpi('كل الطلبات', escapeHtml(orders.total || 0))}

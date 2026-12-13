@@ -3,6 +3,7 @@ const {
 } = require('../middleware/mobileRole');
 const { governorateKey } = require('./registrationLocation');
 const { primaryPhoneOf } = require('./phoneNumbers');
+const { emailStateFields } = require('./oldAccountsEmail');
 
 function isActiveMobileAccount(
   user,
@@ -42,9 +43,9 @@ function publicMobileUser(user) {
     // The driver receives orders while in other governorates.
     crossGovernorateOptIn: user.crossGovernorateOptIn === true,
     // Signed up but has not opened the email's link yet: may only browse
-    // (services/emailVerification.js).
-    emailVerificationPending:
-      user.emailVerificationRequired === true && user.verified !== true,
+    // (services/emailVerification.js); an old account is asked kindly, then
+    // the same from the owner's day (services/oldAccountsEmail.js).
+    ...emailStateFields(user),
   };
 }
 

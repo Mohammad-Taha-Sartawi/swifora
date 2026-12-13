@@ -19,6 +19,10 @@ const {
   emailVerificationPending,
   isAllowedWhileUnverified,
 } = require('../services/emailVerification');
+const {
+  oldAccountMustConfirm,
+  refreshOldAccountsEmail,
+} = require('../services/oldAccountsEmail');
 
 const JWT_SECRET =
   loadSecurityConfig().jwtSecret;
@@ -83,7 +87,7 @@ function createAuthMiddleware({
     try {
       user = await UserModel.findById(
         decoded.id,
-        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil accountVerified crossGovernorateOptIn lastSeenAt verified emailVerificationRequired',
+        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil accountVerified crossGovernorateOptIn lastSeenAt verified emailVerificationRequired googleId appleId',
       );
     } catch (err) {
       return next(err);
@@ -138,9 +142,11 @@ function createAuthMiddleware({
     }
 
     // A new account whose email is not confirmed yet only browses
-    // (services/emailVerification.js).
+    // (services/emailVerification.js), and so does an old one once the
+    // owner's day has come (services/oldAccountsEmail.js).
+    refreshOldAccountsEmail();
     if (
-      emailVerificationPending(user)
+      (emailVerificationPending(user) || oldAccountMustConfirm(user))
       && !isAllowedWhileUnverified(req)
     ) {
       return res.status(403).json(NOT_VERIFIED);

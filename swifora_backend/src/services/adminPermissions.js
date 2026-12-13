@@ -181,6 +181,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['settings.view', 'عرض إعدادات المنصة (العمولة والنصوص القانونية)'],
       ['settings.legal', 'تعديل سياسة الخصوصية وشروط الاستخدام'],
       ['settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة (يتوقف التطبيق لكل المستخدمين) وتعديل رسالته'],
+      ['settings.emailConfirmation', 'تأكيد بريد الحسابات القديمة: تحديد موعد الإلزام، وإرسال رابط التأكيد لحساب'],
     ],
   },
 ].map((group) => Object.freeze({
@@ -244,6 +245,11 @@ const ROUTE_RULES = Object.freeze([
   // dashboard); switching it and its message need settings.maintenance.
   R('GET', '/admin/maintenance', 'self', 'عرض حالة وضع الصيانة'),
   R('PUT', '/admin/maintenance', 'settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة'),
+
+  // Old accounts' email confirmation (routes/adminEmailConfirmation.js).
+  R('GET', '/admin/email-confirmation', 'settings.view', 'عرض تأكيد بريد الحسابات القديمة'),
+  R('PUT', '/admin/email-confirmation', 'settings.emailConfirmation', 'تحديد موعد إلزام الحسابات القديمة بتأكيد البريد'),
+  R('POST', '/admin/email-confirmation/send/:id', 'settings.emailConfirmation', 'إرسال رابط تأكيد البريد إلى حساب', { target: ['account', 'id'] }),
 
   // Platform settings.
   // settings.view or commissions.settings: checked in the route.

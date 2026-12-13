@@ -104,6 +104,7 @@ const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
 const adminActivityRoutes = require('./routes/adminActivity');
 const adminMaintenanceRoutes = require('./routes/adminMaintenance');
+const adminEmailConfirmationRoutes = require('./routes/adminEmailConfirmation');
 const { maintenanceGate, maintenanceStatus } = require('./services/maintenance');
 const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
 const {
@@ -781,6 +782,8 @@ app.use('/admin/staff', requireAdminSession, adminCsrfProtection, requireAdminPe
 app.use('/admin/activity', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminActivityRoutes);
 // Maintenance mode: the switch and the app's message (settings page).
 app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMaintenanceRoutes);
+// Old accounts' email confirmation: the day, the counts, a link to one account.
+app.use('/admin/email-confirmation', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminEmailConfirmationRoutes);
 
 app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, (req, res) => {
   res.render('index', {

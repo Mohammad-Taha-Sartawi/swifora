@@ -1326,6 +1326,18 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .activity-subject[hidden] { display: none; }
 .activity-list { display: grid; gap: 8px; }
 .activity-day { margin: 10px 0 2px; color: var(--text-muted); font-size: 13px; font-weight: 700; }
+.email-confirm-panel { display: grid; gap: 10px; }
+.email-confirm-counts { margin: 0; color: var(--text-strong); font-size: 15px; font-weight: 700; }
+.email-confirm-state { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--bg-sunken); color: var(--text); font-size: 14px; }
+.email-confirm-state[data-state="set"] { background: color-mix(in srgb, var(--warning) 14%, transparent); color: var(--warning-text); }
+.email-confirm-state[data-state="passed"] { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger-text); }
+.email-confirm-how { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; color: var(--text); font-size: 14px; }
+.email-confirm-warn { margin: 0; color: var(--warning-text); font-size: 13px; font-weight: 600; }
+.email-confirm-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.email-confirm-form label { flex: 1 1 100%; color: var(--text-label); font-size: 13px; font-weight: 600; }
+.email-confirm-form input { min-height: 44px; width: 160px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font: inherit; font-size: 14px; }
+.email-confirm-clear { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--danger-border); background: transparent; color: var(--danger-text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.email-confirm-clear[hidden] { display: none; }
 .activity-ranges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .activity-range { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .activity-range[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }

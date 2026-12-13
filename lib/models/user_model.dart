@@ -21,6 +21,15 @@ class UserModel {
   /// the account may only browse until then.
   final bool emailVerificationPending;
 
+  /// An account from before emails were confirmed that never confirmed its
+  /// own: asked kindly, and may do everything (the server's
+  /// services/oldAccountsEmail.js).
+  final bool emailConfirmationSuggested;
+
+  /// The owner's day from which such an account only browses until it
+  /// confirms; null while there is none.
+  final DateTime? emailConfirmationDeadline;
+
   UserModel({
     required this.id,
     required this.fullName,
@@ -35,6 +44,8 @@ class UserModel {
     this.accountVerified = false,
     this.crossGovernorateOptIn = false,
     this.emailVerificationPending = false,
+    this.emailConfirmationSuggested = false,
+    this.emailConfirmationDeadline,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -52,6 +63,10 @@ class UserModel {
       accountVerified: json['accountVerified'] == true,
       crossGovernorateOptIn: json['crossGovernorateOptIn'] == true,
       emailVerificationPending: json['emailVerificationPending'] == true,
+      emailConfirmationSuggested: json['emailConfirmationSuggested'] == true,
+      emailConfirmationDeadline: DateTime.tryParse(
+        json['emailConfirmationDeadline']?.toString() ?? '',
+      ),
     );
   }
 
@@ -69,5 +84,7 @@ class UserModel {
     'accountVerified': accountVerified,
     'crossGovernorateOptIn': crossGovernorateOptIn,
     'emailVerificationPending': emailVerificationPending,
+    'emailConfirmationSuggested': emailConfirmationSuggested,
+    'emailConfirmationDeadline': emailConfirmationDeadline?.toIso8601String(),
   };
 }

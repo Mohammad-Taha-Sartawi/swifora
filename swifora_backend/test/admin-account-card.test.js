@@ -46,6 +46,8 @@ function draw(kind, data, { owner = true } = {}) {
     fn('accountVerifiedButton'),
     fn('billingCycleLabel'),
     fn('billingStatusHtml'),
+    fn('emailStateChip'),
+    fn('emailConfirmButton'),
     block('// ---- The driver and customer cards', 'async function clearProfileReports'),
     fn('renderDriverResultFromDB'),
     fn('renderUserResultFromDB'),

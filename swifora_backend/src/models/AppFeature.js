@@ -9,6 +9,9 @@ const appFeatureSchema = new mongoose.Schema({
   // Maintenance mode: the owner's message shown in the app ('' = the
   // default one, services/maintenance.js).
   message: { type: String, default: '', maxlength: 300 },
+  // Old accounts' email confirmation: the day from which an old account that
+  // has not confirmed only browses (services/oldAccountsEmail.js).
+  deadline: { type: Date, default: null },
   updatedAt: { type: Date, default: Date.now },
 });
 

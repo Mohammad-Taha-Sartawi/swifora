@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/user_model.dart';
 import '../services/email_verification_service.dart';
+import '../services/date_format.dart';
 import '../services/localization_service.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
@@ -17,6 +18,11 @@ import 'ui/app_tone.dart';
 /// (once a minute) and goes away by itself once the link is opened: on the
 /// live account_changed event, when the app comes back to the front (the
 /// user was in their email app), or on "I confirmed".
+///
+/// An account from before emails were confirmed (the owner, 2026-12-13:
+/// kind now, required later) gets a kinder card: it may do everything, the
+/// card says from which day it may only browse (if the owner set one), and
+/// "Later" hides it until the app starts again.
 class EmailVerificationNotice extends StatefulWidget {
   final UserModel user;
   final String token;
@@ -38,7 +44,17 @@ class _EmailVerificationNoticeState extends State<EmailVerificationNotice>
     with WidgetsBindingObserver {
   late final EmailVerificationService _service =
       widget.service ?? EmailVerificationService();
-  late bool _pending = widget.user.emailVerificationPending;
+
+  /// Old accounts that tapped "Later", until the app starts again.
+  static final Set<String> _later = <String>{};
+
+  late bool _pending =
+      widget.user.emailVerificationPending ||
+      (widget.user.emailConfirmationSuggested &&
+          !_later.contains(widget.user.id));
+
+  /// The kind card of an old account, which may still do everything.
+  late final bool _kind = !widget.user.emailVerificationPending;
   bool _sending = false;
   bool _checking = false;
   int _wait = 0;
@@ -78,10 +94,7 @@ class _EmailVerificationNoticeState extends State<EmailVerificationNotice>
       if (still == false) _pending = false;
     });
     if (still == false) {
-      AppFeedback.success(
-        context,
-        AppLocalization.get(context, 'email_verify_done'),
-      );
+      AppFeedback.success(context, AppLocalization.get(context, _doneKey));
     } else if (tellUser) {
       AppFeedback.info(
         context,
@@ -108,10 +121,7 @@ class _EmailVerificationNoticeState extends State<EmailVerificationNotice>
     setState(() => _sending = false);
     if (result.alreadyVerified) {
       setState(() => _pending = false);
-      AppFeedback.success(
-        context,
-        AppLocalization.get(context, 'email_verify_done'),
-      );
+      AppFeedback.success(context, AppLocalization.get(context, _doneKey));
       return;
     }
     if (result.sent) {
@@ -128,6 +138,34 @@ class _EmailVerificationNoticeState extends State<EmailVerificationNotice>
     AppFeedback.error(context, result.error);
   }
 
+  String get _doneKey => _kind ? 'email_confirm_old_done' : 'email_verify_done';
+
+  void _hideUntilRestart() {
+    _later.add(widget.user.id);
+    setState(() => _pending = false);
+  }
+
+  String _body(BuildContext context) {
+    final email = widget.user.email;
+    if (!_kind) {
+      return AppLocalization.get(
+        context,
+        'email_verify_body',
+      ).replaceAll('{email}', email);
+    }
+    final body = AppLocalization.get(
+      context,
+      'email_confirm_old_body',
+    ).replaceAll('{email}', email);
+    final deadline = widget.user.emailConfirmationDeadline;
+    if (deadline == null) return body;
+    final day = AppLocalization.get(
+      context,
+      'email_confirm_old_deadline',
+    ).replaceAll('{date}', formatDisplayDate(deadline));
+    return '$body $day';
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_pending) return const SizedBox.shrink();
@@ -138,7 +176,10 @@ class _EmailVerificationNoticeState extends State<EmailVerificationNotice>
             context,
             'email_verify_resend_wait',
           ).replaceAll('{seconds}', '$_wait')
-        : AppLocalization.get(context, 'email_verify_resend');
+        : AppLocalization.get(
+            context,
+            _kind ? 'email_confirm_old_send' : 'email_verify_resend',
+          );
     return Padding(
       padding: const EdgeInsetsDirectional.only(top: AppSpacing.md),
       child: SwiforaCard(
@@ -167,10 +208,7 @@ class _EmailVerificationNoticeState extends State<EmailVerificationNotice>
                       ),
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
-                        AppLocalization.get(
-                          context,
-                          'email_verify_body',
-                        ).replaceAll('{email}', widget.user.email),
+                        _body(context),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: tone.foreground,
                           height: 1.5,
@@ -187,6 +225,14 @@ class _EmailVerificationNoticeState extends State<EmailVerificationNotice>
               runSpacing: AppSpacing.xs,
               alignment: WrapAlignment.end,
               children: [
+                if (_kind)
+                  TextButton(
+                    key: const Key('emailVerificationLater'),
+                    onPressed: _hideUntilRestart,
+                    child: Text(
+                      AppLocalization.get(context, 'email_confirm_old_later'),
+                    ),
+                  ),
                 TextButton(
                   key: const Key('emailVerificationCheck'),
                   onPressed: _checking ? null : () => _check(tellUser: true),

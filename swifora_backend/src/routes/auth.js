@@ -43,6 +43,7 @@ const {
   newAccountVerificationFields,
   sendVerificationEmail,
 } = require('../services/emailVerification');
+const { emailStateFields, isOldUnconfirmed, warmOldAccountsEmail } = require('../services/oldAccountsEmail');
 const {
   PHONE_IN_USE,
   UNDER_REVIEW,
@@ -249,7 +250,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
 
     res.status(201).json({
       token,
-      user: { id: user._id, fullName: user.fullName, email: user.email, phone, role: user.role, area: user.area, governorate: user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId, mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, emailVerificationPending: user.emailVerificationRequired === true && user.verified !== true },
+      user: { id: user._id, fullName: user.fullName, email: user.email, phone, role: user.role, area: user.area, governorate: user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId, mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, ...emailStateFields(user) },
       emailVerification,
     });
   } catch (err) {
@@ -356,6 +357,8 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
       },
     );
 
+    // The owner's day for old accounts' email confirmation (services/oldAccountsEmail.js).
+    await warmOldAccountsEmail();
     const primaryPhone = primaryPhoneOf(user);
     // Signing in is using the app: the driver counts as around.
     await noteDriverSeen(user);
@@ -366,7 +369,7 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
 
     res.json({
       token,
-      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, emailVerificationPending: user.emailVerificationRequired === true && user.verified !== true },
+      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, ...emailStateFields(user) },
     });
   } catch (err) {
     sendInternalServerError(res, err);
@@ -766,7 +769,9 @@ router.post(
   async (req, res) => {
     try {
       const user = req.authUser;
-      if (!emailVerificationPending(user)) return res.json({ alreadyVerified: true });
+      // A new account that has not opened its link, or an old one never asked
+      // (services/oldAccountsEmail.js).
+      if (!emailVerificationPending(user) && !isOldUnconfirmed(user)) return res.json({ alreadyVerified: true });
       const result = await sendVerificationEmail({ email: user.email, name: user.fullName, req });
       return sendResendResult(res, result);
     } catch (err) {

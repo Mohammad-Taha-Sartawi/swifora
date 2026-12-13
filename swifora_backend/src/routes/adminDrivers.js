@@ -100,6 +100,7 @@ const {
 const { planOf } = require('../services/commissionSettings');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
+const { emailStateOf } = require('../services/oldAccountsEmail');
 const { driverAnswerForAdmin, canSeeMoney } = require('../services/moneyVisibility');
 const { normalizeVehiclePlate, MAX_VEHICLE_PLATE_LENGTH } = require('../services/driverIdentity');
 
@@ -417,6 +418,8 @@ router.get('/search', async (req, res) => {
       publicId: match.publicId || '',
       joinDate: match.createdAt || null,
       accountVerified: match.accountVerified === true,
+      // 'confirmed', 'waiting' or 'old' (services/oldAccountsEmail.js).
+      emailState: emailStateOf(match),
       commissionDue: unpaidCommission,
       commissionAdjustment: match.commissionAdjustment || 0,
       status: match.status || '',
