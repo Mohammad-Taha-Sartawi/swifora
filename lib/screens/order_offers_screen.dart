@@ -8,6 +8,7 @@ import '../services/responsive.dart';
 import '../services/location_catalog.dart';
 import '../services/localization_service.dart';
 import '../services/order_service.dart';
+import '../services/insurance_service.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../models/offer_model.dart';
@@ -664,16 +665,36 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                               ),
                                             ),
                                             const SizedBox(width: 8),
-                                            Text(
-                                              '${o.price} ${AppLocalization.get(context, 'shekel')}',
-                                              style: TextStyle(
-                                                color: appToneStyle(
-                                                  context,
-                                                  AppTone.success,
-                                                ).foreground,
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 18,
-                                              ),
+                                            Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.end,
+                                              children: [
+                                                Text(
+                                                  '${insuranceMoney(o.customerPrice)} ${AppLocalization.get(context, 'shekel')}',
+                                                  key: Key('offerPrice_${o.id}'),
+                                                  style: TextStyle(
+                                                    color: appToneStyle(
+                                                      context,
+                                                      AppTone.success,
+                                                    ).foreground,
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 18,
+                                                  ),
+                                                ),
+                                                if (o.insuranceFee > 0)
+                                                  Text(
+                                                    AppLocalization.get(context, 'insurance_offer_breakdown')
+                                                        .replaceFirst('%s', insuranceMoney(o.price))
+                                                        .replaceFirst('%s', insuranceMoney(o.insuranceFee)),
+                                                    key: Key('offerInsurance_${o.id}'),
+                                                    style: TextStyle(
+                                                      color: Theme.of(context)
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
+                                                      fontSize: 12,
+                                                    ),
+                                                  ),
+                                              ],
                                             ),
                                           ],
                                         ),
@@ -1148,7 +1169,12 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
             )
             .replaceFirst(
               '%s',
-              '${offer.price} ${AppLocalization.get(context, 'shekel')}',
+              offer.insuranceFee > 0
+                  ? AppLocalization.get(context, 'insurance_accept_price')
+                      .replaceFirst('%s', insuranceMoney(offer.customerPrice))
+                      .replaceFirst('%s', insuranceMoney(offer.price))
+                      .replaceFirst('%s', insuranceMoney(offer.insuranceFee))
+                  : '${offer.price} ${AppLocalization.get(context, 'shekel')}',
             ),
         confirmLabel: AppLocalization.get(context, 'accept_offer_confirm'),
         cancelLabel: AppLocalization.get(context, 'cancel'),
@@ -1165,6 +1191,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
         offerId: offer.id,
         orderId: widget.orderId,
         price: offer.price,
+        insuranceFee: offer.insuranceFee,
       ),
     );
   }

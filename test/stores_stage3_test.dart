@@ -146,6 +146,7 @@ class _FakeOrders extends StoreOrderService {
     Map<String, double>? dropoff,
     String? governorate,
     String? area,
+    double? insuranceDebtPayment,
   }) async {
     calls.add('place');
     _maybeFail();

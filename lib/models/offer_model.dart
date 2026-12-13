@@ -12,6 +12,10 @@ class OfferModel {
   final String providerVehiclePlate;
   final bool providerHasPhoto;
   final double price;
+
+  /// The order insurance on top of [price] for the customer (the owner,
+  /// 2026-12-13): 0 while it is off. The driver collects it for the platform.
+  final double insuranceFee;
   final int estimatedTime;
   final String status;
   final String rejectionReason;
@@ -39,6 +43,7 @@ class OfferModel {
     this.providerVehiclePlate = '',
     this.providerHasPhoto = false,
     required this.price,
+    this.insuranceFee = 0,
     required this.estimatedTime,
     required this.status,
     this.rejectionReason = '',
@@ -73,6 +78,7 @@ class OfferModel {
       providerVehiclePlate: (provider['vehiclePlate'] ?? '').toString().trim(),
       providerHasPhoto: provider['hasPhoto'] == true,
       price: (json['price'] ?? 0).toDouble(),
+      insuranceFee: (json['insuranceFee'] as num?)?.toDouble() ?? 0,
       estimatedTime: (json['estimatedTime'] ?? 0).toInt(),
       status: json['status'] ?? 'pending',
       rejectionReason: json['rejectionReason']?.toString() ?? '',
@@ -94,4 +100,7 @@ class OfferModel {
           (providerRating['positiveCount'] as num?)?.toInt() ?? 0,
     );
   }
+
+  /// What the customer pays the driver: his price and the insurance.
+  double get customerPrice => price + insuranceFee;
 }

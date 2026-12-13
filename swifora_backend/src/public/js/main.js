@@ -472,7 +472,8 @@ function isMoneyPermission(permission) {
     || permission.startsWith('statements.')
     || permission === 'invoices.view'
     || permission === 'paymentCodes.generate'
-    || permission.startsWith('storeBilling.');
+    || permission.startsWith('storeBilling.')
+    || permission.startsWith('insurance.');
 }
 
 /** Tells the server (the staff activity log) what this account did. */
@@ -3034,6 +3035,19 @@ function accountNotesSection(kind, id) {
     </section>`;
 }
 
+// ---- The order insurance on a file (js/insurance.js fills it) ----
+// What the account has and owes in the insurance, and the orders it did not
+// receive (a customer) or was harmed by (a driver, a store), with all the
+// details to review them. Only for who may see the insurance.
+function accountInsuranceSection(kind, userId) {
+  if (!userId || !adminCan('insurance.view')) return '';
+  return `
+    <section class="acct-section acct-insurance" data-section="insurance" data-insurance-kind="${escapeHtml(kind)}" data-insurance-id="${escapeHtml(userId)}" aria-label="محفظة التأمين">
+      <h5><i class="fas fa-shield-halved" aria-hidden="true"></i> محفظة التأمين<span class="acct-note">ما له وما عليه، والطلبات التي لم تُستلم</span></h5>
+      <div class="ins-body"><p class="ins-empty">جاري التحميل...</p></div>
+    </section>`;
+}
+
 function archivedAccountNoteItem(note) {
   const role = note.authorIsOwner ? '<span class="acct-note-role">المدير</span>' : '';
   return `
@@ -3461,6 +3475,7 @@ function renderDriverResultFromDB(data) {
       </div>
       <p class="acct-hint">المقبولة: الطلبات التي قبلها الزبون وأُسندت للسائق. غير المقبولة: الطلبات التي رفضها السائق، أو لم يقبل الزبون عرضه، أو انتهت مهلة قبول عرض السعر.</p>
       ${accountNotesSection('driver', id)}
+      ${accountInsuranceSection('driver', id)}
       <div class="acct-sections">
         ${accountSection({
           key: 'personal',
@@ -3502,6 +3517,7 @@ function renderDriverResultFromDB(data) {
   `;
   container.classList.add('show');
   loadAccountDevices(container);
+  if (typeof loadAccountInsurance === 'function') loadAccountInsurance(container);
   loadAccountNotes(container);
 }
 
@@ -3964,6 +3980,7 @@ function renderUserResultFromDB(user) {
         ${accountKpi('بلاغات ضده', escapeHtml(reports), reports > 0 ? 'bad' : '')}
       </div>
       ${accountNotesSection('user', id)}
+      ${accountInsuranceSection('user', id)}
       <div class="acct-sections">
         ${accountSection({
           key: 'personal',
@@ -3998,6 +4015,7 @@ function renderUserResultFromDB(user) {
   `;
   container.classList.add('show');
   loadAccountDevices(container);
+  if (typeof loadAccountInsurance === 'function') loadAccountInsurance(container);
   loadAccountNotes(container);
 }
 
@@ -9220,6 +9238,7 @@ function renderStoreFile(store) {
         ${accountKpi('التقييم', storeRatingText(store.ratings))}
       </div>
       ${accountNotesSection('store', id)}
+      ${accountInsuranceSection('store', store.userId)}
       <div class="acct-sections">
         ${accountSection({
           key: 'store',
@@ -9281,6 +9300,7 @@ function renderStoreFile(store) {
   `;
   container.classList.add('show');
   loadAccountDevices(container);
+  if (typeof loadAccountInsurance === 'function') loadAccountInsurance(container);
   loadAccountNotes(container);
 }
 
@@ -9623,6 +9643,7 @@ const STORE_BILLING_KIND_LABELS = Object.freeze({
   commission: 'عمولة طلب',
   subscription: 'اشتراك الدورة',
   adjustment: 'تعديل من الإدارة',
+  insurance: 'تأمين طلب',
   payment: 'دفعة',
 });
 const STORE_BILLING_METHOD_LABELS = Object.freeze({

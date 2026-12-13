@@ -69,15 +69,17 @@ class OfferService {
   }
 
   /// [seenPrice]: the price on the customer's screen; if the driver changed
-  /// it meanwhile the answer is a conflict (OFFER_PRICE_CHANGED).
+  /// it meanwhile the answer is a conflict (OFFER_PRICE_CHANGED). The same
+  /// when the insurance shown with it ([seenInsuranceFee]) changed.
   Future<Map<String, dynamic>> acceptOffer(
     String token,
     String offerId, {
     double? seenPrice,
+    double? seenInsuranceFee,
   }) async {
     try {
       final res = await _dio.post('/offers/$offerId/accept',
-        data: {'price': ?seenPrice},
+        data: {'price': ?seenPrice, 'insuranceFee': ?seenInsuranceFee},
         options: Options(headers: {'Authorization': 'Bearer $token'}));
       return res.data;
     } on DioException catch (e) {

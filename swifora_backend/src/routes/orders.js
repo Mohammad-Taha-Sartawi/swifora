@@ -61,6 +61,7 @@ const MAX_ORDER_LOCATION = 500;
 
 const { notificationExpiry } = require('../services/notificationWindow');
 const { dropoffPoint } = require('../services/storeFields');
+const { InsuranceError, debtForNewOrder } = require('../services/insurance');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -133,6 +134,18 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
       if (existing) return res.status(200).json(existing);
     }
 
+    // A debt from the insurance (services/insurance.js): no new order before
+    // agreeing to pay a part of it (at least 2 shekels) with this one.
+    let debtCharge = 0;
+    try {
+      ({ charge: debtCharge } = await debtForNewOrder(req.userId, req.body?.insuranceDebtPayment));
+    } catch (error) {
+      if (!(error instanceof InsuranceError)) throw error;
+      return res.status(error.status).json({
+        error: error.message, code: error.code, debt: error.debt, minPayment: error.minPayment, reasons: error.reasons,
+      });
+    }
+
     // The place this customer chose now, when the account has none yet.
     const hasChosenPlace = Boolean(String(user.governorate || '').trim());
     if (!hasChosenPlace && chosenGovernorate) {
@@ -178,6 +191,7 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
     try {
       order = await Order.create({
         customerId: req.userId,
+        debtCharge,
         type,
         description,
         phone,

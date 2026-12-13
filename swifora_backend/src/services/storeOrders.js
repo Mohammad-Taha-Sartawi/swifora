@@ -19,6 +19,7 @@ const { executeTransaction } = require('./transaction');
 const { arabicAreaName } = require('./locationCatalog');
 const { newHandoverCode } = require('./storeHandover');
 const { bookStoreCommission, rebookStoreCommission, voidStoreCommission } = require('./storeBilling');
+const { bookStoreInsurance, currentFee } = require('./insurance');
 const {
   PRIMARY_GOVERNORATES,
   canonicalGovernorate,
@@ -97,10 +98,13 @@ async function deliveryOrderFields(storeOrder, store, customer) {
     await arabicAreaName(store.area),
   ].filter(Boolean).filter((part, index, all) => all.indexOf(part) === index).join(' - ');
   const price = priceText(storeOrder.goodsPrice);
+  const storeFee = Number(storeOrder.insuranceFee) > 0 ? Number(storeOrder.insuranceFee) : 0;
   const description = [
     `طلبية من متجر «${store.name}»${storePlace ? ` (${storePlace})` : ''}:`,
     storeOrder.description,
-    `ثمن البضاعة ${price} ₪: يدفعه السائق للمتجر عند الاستلام، ويأخذه من الزبون مع أجرة التوصيل.`,
+    storeFee > 0
+      ? `ثمن البضاعة ${price} ₪ وتأمين ${priceText(storeFee)} ₪: يدفعهما السائق للمتجر عند الاستلام، ويأخذهما من الزبون مع أجرة التوصيل.`
+      : `ثمن البضاعة ${price} ₪: يدفعه السائق للمتجر عند الاستلام، ويأخذه من الزبون مع أجرة التوصيل.`,
   ].join('\n');
 
   return {
@@ -120,6 +124,10 @@ async function deliveryOrderFields(storeOrder, store, customer) {
     storeOrderId: storeOrder._id,
     storeName: store.name,
     goodsPrice: storeOrder.goodsPrice,
+    // The insurance (services/insurance.js): the store's on its goods, and
+    // the part of an earlier debt the customer agreed to pay with this order.
+    storeInsuranceFee: storeFee,
+    debtCharge: Number(storeOrder.debtCharge) > 0 ? Number(storeOrder.debtCharge) : 0,
     storeItems: String(storeOrder.description || '').slice(0, 2000),
   };
 }
@@ -203,9 +211,11 @@ async function expireStoreOrders({ io = null, now = new Date(), match = {} } = {
 async function priceStoreOrder({ io, storeUserId, storeOrderId, goodsPrice }) {
   // Too late (the sweep has not run yet): it ends now, and the price is not taken.
   await expireStoreOrders({ io, match: { _id: storeOrderId } });
+  // The insurance on top of it (services/insurance.js), fixed now.
+  const insuranceFee = await currentFee();
   const updated = await StoreOrder.findOneAndUpdate(
     { _id: storeOrderId, storeUserId, status: 'pending' },
-    { $set: { status: 'priced', goodsPrice, pricedAt: new Date() } },
+    { $set: { status: 'priced', goodsPrice, insuranceFee, pricedAt: new Date() } },
     { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
@@ -216,7 +226,9 @@ async function priceStoreOrder({ io, storeUserId, storeOrderId, goodsPrice }) {
     storeOrder: updated,
     type: 'store_order_priced',
     title: `${store?.name || 'المتجر'} حدّد السعر`,
-    body: `ثمن البضاعة ${priceText(goodsPrice)} ₪. وافق على السعر ليبدأ المتجر بالتحضير.`,
+    body: insuranceFee > 0
+      ? `ثمن البضاعة ${priceText(goodsPrice)} ₪ وتأمين ${priceText(insuranceFee)} ₪. وافق على السعر ليبدأ المتجر بالتحضير.`
+      : `ثمن البضاعة ${priceText(goodsPrice)} ₪. وافق على السعر ليبدأ المتجر بالتحضير.`,
   });
   return updated;
 }
@@ -268,6 +280,7 @@ async function agreeToStoreOrder({ io, customerId, storeOrderId, seenPrice = nul
     return current ? { priceChanged: true, order: current } : null;
   }
   await bookStoreCommission(updated);
+  await bookStoreInsurance(updated);
   emitChanged(io, updated);
   notify(io, {
     userId: updated.storeUserId,

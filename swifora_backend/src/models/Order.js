@@ -118,6 +118,17 @@ const orderSchema = new mongoose.Schema({
   // What the customer asked the store for, on its own (the driver's card
   // shows it apart from the store and the price; the description keeps all).
   storeItems: { type: String, default: '', maxlength: 2000 },
+  // The insurance (services/insurance.js; the owner, 2026-12-13). On top of
+  // the driver's [price]: [insuranceFee], set when the offer is accepted, and
+  // [debtCharge], a part of an earlier debt the customer agreed to pay with
+  // this order. On a store's order, [storeInsuranceFee] is on top of
+  // [goodsPrice]: the driver pays the store both. The customer pays the driver
+  // all of it; the driver owes the platform the insurance and the debt.
+  insuranceFee: { type: Number, default: 0 },
+  debtCharge: { type: Number, default: 0 },
+  storeInsuranceFee: { type: Number, default: 0 },
+  // When the delivered order's insurance was booked (once).
+  insuranceSettledAt: { type: Date, default: null },
   // Sent by the app with each new order and kept until it is created: the
   // same order sent again (a retry after a lost answer) is not a second one.
   clientRequestId: { type: String, default: null, select: false },

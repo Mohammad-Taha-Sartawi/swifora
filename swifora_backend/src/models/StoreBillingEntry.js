@@ -10,7 +10,10 @@ const mongoose = require('mongoose');
 //   adjustment   ± a change written by the team, with its reason;
 //   payment      - what the store paid (a code in the app, or recorded in
 //                  the dashboard).
-const KINDS = Object.freeze(['commission', 'subscription', 'adjustment', 'payment']);
+//   insurance    + the insurance added to the goods price of one order: the
+//                  driver pays it to the store with the goods, and the store
+//                  owes it to the platform (voided with the commission);
+const KINDS = Object.freeze(['commission', 'subscription', 'adjustment', 'payment', 'insurance']);
 const PAYMENT_METHODS = Object.freeze(['manual_admin', 'store_code', 'store_code_partial']);
 
 const storeBillingEntrySchema = new mongoose.Schema({
@@ -48,6 +51,10 @@ storeBillingEntrySchema.index({ storeId: 1, at: 1 });
 storeBillingEntrySchema.index(
   { storeOrderId: 1 },
   { unique: true, partialFilterExpression: { kind: 'commission' } },
+);
+storeBillingEntrySchema.index(
+  { storeOrderId: 1, kind: 1 },
+  { unique: true, partialFilterExpression: { kind: 'insurance' } },
 );
 storeBillingEntrySchema.index(
   { storeId: 1, periodFrom: 1 },

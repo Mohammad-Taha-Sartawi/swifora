@@ -36,6 +36,7 @@ const StoreOrder = require('../models/StoreOrder');
 const { createUserNotification } = require('./mobileNotifications');
 const { PLAN_CYCLE_DAYS, getPlanSettings, normalizePlan, vatOf } = require('./commissionSettings');
 const { companyView, getCompanyDetails } = require('./companyDetails');
+const { voidStoreInsurance } = require('./insurance');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = 3;
@@ -424,6 +425,8 @@ function vatInside(entry, total) {
  * store used to keep paying for an order that never happened). Never throws.
  */
 async function voidStoreCommission(storeOrderId, reason, { now = new Date() } = {}) {
+  // The insurance on its goods goes with it (services/insurance.js).
+  await voidStoreInsurance(storeOrderId, reason, { now });
   try {
     const voided = await StoreBillingEntry.updateOne(
       { storeOrderId, kind: 'commission', voidedAt: null, invoiceId: null },
@@ -752,6 +755,7 @@ function entryDescription(row) {
     return `عمولة طلب #${String(row.storeOrderId || '').slice(-8)} (${rate})`;
   }
   if (row.kind === 'subscription') return 'اشتراك الدورة';
+  if (row.kind === 'insurance') return `تأمين طلب #${String(row.storeOrderId || '').slice(-8)} (قبضته من السائق للمنصة)`;
   if (row.kind === 'adjustment') return `تعديل من الإدارة: ${row.note || ''}`.trim();
   return 'دفعة';
 }

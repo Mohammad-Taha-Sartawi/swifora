@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'api_config.dart';
+import 'insurance_service.dart';
 import 'mobile_api_client.dart';
 
 class OrderService {
@@ -26,6 +27,7 @@ class OrderService {
     String? pickupGovernorate,
     String? requestId,
     Map<String, double>? dropoff,
+    double? insuranceDebtPayment,
   }) async {
     try {
       final response = await _dio.post(
@@ -44,11 +46,16 @@ class OrderService {
           'requestId': ?requestId,
           // The exact delivery place, when the customer set it.
           'dropoff': ?dropoff,
+          // A part of an insurance debt, paid with this order.
+          'insuranceDebtPayment': ?insuranceDebtPayment,
         },
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
       return response.data;
     } on DioException catch (e) {
+      // An insurance debt: the customer agrees to a part, then it is sent again.
+      final debt = InsuranceDebtRequired.of(e.response?.data);
+      if (debt != null) throw debt;
       final message = e.response?.data?['error'] ?? 'Failed to create order';
       throw Exception(message);
     }

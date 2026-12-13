@@ -42,6 +42,11 @@ const storeOrderSchema = new mongoose.Schema({
   // The goods price the store wrote, in shekels. The driver pays it to the
   // store on pick-up; the platform never holds it.
   goodsPrice: { type: Number, default: null },
+  // The insurance on top of the goods price (services/insurance.js), set when
+  // the store prices the order; and a part of the customer's earlier debt
+  // they agreed to pay with it (moved to the delivery order when it is made).
+  insuranceFee: { type: Number, default: 0 },
+  debtCharge: { type: Number, default: 0 },
   // The store may change its price until it presses "جاهز للتسليم" (the
   // owner, 2026-12-08), for what the customer added in the chat, say.
   // Before the customer agreed the new price simply replaces the old one;

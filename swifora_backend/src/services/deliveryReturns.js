@@ -31,6 +31,8 @@ const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 const { announceOrderToDrivers } = require('./orderAnnouncement');
 const { storeDeliveryEvent } = require('./storeHandover');
+const InsuranceEntry = require('../models/InsuranceEntry');
+const { openCaseFromReturn, settleCompletedOrder } = require('./insurance');
 
 const RETURN_LIMIT = 3;
 const RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -157,7 +159,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
       order.reopened = reopened;
     }
 
-    await DeliveryReturn.create([{
+    const [returnDoc] = await DeliveryReturn.create([{
       orderId,
       providerId,
       customerId: order.customerId,
@@ -171,10 +173,10 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
       createdAt: now,
     }], { session });
 
-    return { stage, order, returnsUsed: used + 1 };
+    return { stage, order, returnsUsed: used + 1, returnDoc };
   });
 
-  const { stage, order, returnsUsed } = result;
+  const { stage, order, returnsUsed, returnDoc } = result;
   const reasonText = RETURN_REASONS[reason];
   const what = orderLabel(order);
   await recordActivity({
@@ -209,6 +211,8 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
   } else {
     // From a store: the driver brings the goods back, the store confirms.
     if (order.storeOrderId) await storeDeliveryEvent(io, order, 'returning');
+    // The customer's doing: a case for the team's insurance review.
+    await openCaseFromReturn({ order, deliveryReturn: returnDoc, now });
     // The customer is told, and their order shows the note.
     const customerId = order.customerId.toString();
     if (io) {
@@ -362,6 +366,14 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
       { $set: { status: 'rejected', rejectionReason: 'order_cancelled', rejectedAt: now } },
       { session },
     );
+    // Delivered after all, under the acceptance it was returned from: its
+    // insurance is booked as on any delivery.
+    await InsuranceEntry.updateOne(
+      { orderId, kind: 'fee', source: 'delivery', acceptedAt: record.acceptedAt },
+      { $set: { state: 'pending', settledAt: null } },
+      { session },
+    );
+    await settleCompletedOrder(order, { session, now });
     return order;
   });
 

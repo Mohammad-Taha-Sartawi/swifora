@@ -111,7 +111,7 @@ class OfferBloc extends Bloc<OfferEvent, OfferState> {
     emit(OfferLoading());
     final Map<String, dynamic> result;
     try {
-      result = await _s.acceptOffer(e.token, e.offerId, seenPrice: e.price);
+      result = await _s.acceptOffer(e.token, e.offerId, seenPrice: e.price, seenInsuranceFee: e.insuranceFee);
     } catch (ex) {
       emit(OfferError(message: ErrorText.of(ex), action: OfferAction.accept));
       return;

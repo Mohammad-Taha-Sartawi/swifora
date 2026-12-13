@@ -24,6 +24,10 @@ class CreateOrderEvent extends OrderEvent {
   /// The exact delivery place on the map ({lat, lng}), when chosen.
   final Map<String, double>? dropoff;
 
+  /// The part of an insurance debt the customer agreed to pay with this
+  /// order (widgets/insurance_debt_dialog.dart), when they owe one.
+  final double? insuranceDebtPayment;
+
   const CreateOrderEvent({
     required this.token,
     required this.type,
@@ -35,7 +39,23 @@ class CreateOrderEvent extends OrderEvent {
     this.pickupGovernorate,
     this.requestId,
     this.dropoff,
+    this.insuranceDebtPayment,
   });
+
+  /// The same order, with the part of an insurance debt paid with it.
+  CreateOrderEvent withDebtPayment(double payment) => CreateOrderEvent(
+    token: token,
+    type: type,
+    description: description,
+    phone: phone,
+    area: area,
+    governorate: governorate,
+    location: location,
+    pickupGovernorate: pickupGovernorate,
+    requestId: requestId,
+    dropoff: dropoff,
+    insuranceDebtPayment: payment,
+  );
 
   @override
   List<Object?> get props => [
@@ -49,5 +69,6 @@ class CreateOrderEvent extends OrderEvent {
     pickupGovernorate,
     requestId,
     dropoff,
+    insuranceDebtPayment,
   ];
 }

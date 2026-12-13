@@ -184,6 +184,16 @@ const PERMISSION_GROUPS = Object.freeze([
       ['settings.emailConfirmation', 'تأكيد بريد الحسابات القديمة: تحديد موعد الإلزام، وإرسال رابط التأكيد لحساب'],
     ],
   },
+  {
+    key: 'insurance',
+    label: 'تأمين الطلبات',
+    permissions: [
+      ['insurance.view', 'عرض التأمين: محافظ الحسابات وبلاغات عدم الاستلام'],
+      ['insurance.decide', 'القرار في بلاغات عدم الاستلام: شطب، أو دين على الزبون، أو تعليق حسابه'],
+      ['insurance.credit', 'تعويض زبون من سائق أو متجر، وإرجاع رصيد الزبون'],
+      ['insurance.settings', 'تشغيل التأمين أو إيقافه وتغيير مبلغه'],
+    ],
+  },
 ].map((group) => Object.freeze({
   key: group.key,
   label: group.label,
@@ -250,6 +260,13 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/email-confirmation', 'settings.view', 'عرض تأكيد بريد الحسابات القديمة'),
   R('PUT', '/admin/email-confirmation', 'settings.emailConfirmation', 'تحديد موعد إلزام الحسابات القديمة بتأكيد البريد'),
   R('POST', '/admin/email-confirmation/send/:id', 'settings.emailConfirmation', 'إرسال رابط تأكيد البريد إلى حساب', { target: ['account', 'id'] }),
+  R('GET', '/admin/insurance/settings', 'insurance.view', 'عرض إعداد التأمين'),
+  R('PUT', '/admin/insurance/settings', 'insurance.settings', 'تشغيل أو إيقاف التأمين وتغيير مبلغه'),
+  R('GET', '/admin/insurance/cases', 'insurance.view', 'عرض بلاغات عدم الاستلام'),
+  R('GET', '/admin/insurance/accounts/:id', 'insurance.view', 'عرض تأمين حساب', { target: ['account', 'id'] }),
+  R('POST', '/admin/insurance/cases/:id/decide', 'insurance.decide', 'القرار في بلاغ عدم استلام'),
+  R('POST', '/admin/insurance/customers/:id/credit', 'insurance.credit', 'تعويض زبون من سائق أو متجر', { target: ['account', 'id'] }),
+  R('POST', '/admin/insurance/customers/:id/refund', 'insurance.credit', 'إرجاع رصيد التأمين لزبون', { target: ['account', 'id'] }),
 
   // Platform settings.
   // settings.view or commissions.settings: checked in the route.
@@ -505,7 +522,8 @@ const MONEY_PERMISSIONS = Object.freeze(ALL_PERMISSIONS.filter((key) => key === 
   || key.startsWith('statements.')
   || key === 'invoices.view'
   || key === 'paymentCodes.generate'
-  || key.startsWith('storeBilling.')));
+  || key.startsWith('storeBilling.')
+  || key.startsWith('insurance.')));
 
 /** Whether this admin (req.adminUser) holds [permission]. */
 function adminCan(adminUser, permission) {

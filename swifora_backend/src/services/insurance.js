@@ -1,0 +1,845 @@
+// The order insurance and the insurance wallets (the owner, 2026-12-13).
+//
+// Every price a customer accepts carries [fee] more shekels (1 by default,
+// set in the dashboard): a driver's 20 is 21 for the customer, a store's 50
+// is 51. The driver takes it in cash (with the store's, which he pays the
+// store) and owes it to the platform; the store owes the platform its own.
+// For the customer it is credit in their wallet once the order is delivered.
+//
+// When the driver says, after starting, that the customer refused the order
+// or did not answer, a case is opened (InsuranceCase). The team drops it or
+// decides the customer owes an amount, shared by the driver and the store it
+// harmed. The customer's credit pays first; the rest is paid in parts (at
+// least 2 shekels) with the customer's next orders, which cannot be made
+// without agreeing to it. Each payment goes at once to those harmed, split by
+// what each is owed, by taking it off what they owe the platform (a driver's
+// commissionAdjustment, a store's billing): it may go below zero, and later
+// commissions fill it.
+//
+// The team can also give a customer credit taken from a driver or a store
+// that let them down, and pay a deleted account's credit back.
+const mongoose = require('mongoose');
+const AppFeature = require('../models/AppFeature');
+const InsuranceEntry = require('../models/InsuranceEntry');
+const InsuranceCase = require('../models/InsuranceCase');
+const Order = require('../models/Order');
+const Store = require('../models/Store');
+const StoreBillingEntry = require('../models/StoreBillingEntry');
+const StoreOrder = require('../models/StoreOrder');
+const User = require('../models/User');
+const { executeTransaction } = require('./transaction');
+
+const KEY = 'insurance';
+const DEFAULT_FEE = 1;
+const MAX_FEE = 20;
+const MIN_INSTALLMENT = 2;
+const MAX_CASE_AMOUNT = 10000;
+const CACHE_MS = 5000;
+// Orders still on their way: a debt part they carry is not owed twice.
+const LIVE_ORDER_STATUSES = ['pending', 'offered', 'accepted', 'fulfilling'];
+const LIVE_STORE_ORDER_STATUSES = ['pending', 'priced', 'preparing'];
+const CUSTOMER_FAULT_REASONS = Object.freeze(['customer_refused', 'customer_unreachable']);
+
+const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
+const cents = (value) => Math.round((Number(value) || 0) * 100);
+const shortId = (id) => String(id || '').slice(-8);
+
+class InsuranceError extends Error {
+  constructor(code, message, status = 400, extra = {}) {
+    super(message);
+    this.code = code;
+    this.status = status;
+    Object.assign(this, extra);
+  }
+}
+
+// ---- The setting -----------------------------------------------------------
+
+let cached = null;
+let cachedAt = 0;
+
+function stateOf(doc) {
+  const amount = Number(doc?.amount);
+  return {
+    enabled: doc?.enabled === true,
+    fee: Number.isFinite(amount) && amount > 0 ? round2(amount) : DEFAULT_FEE,
+    updatedAt: doc?.updatedAt || null,
+  };
+}
+
+/** { enabled, fee, updatedAt }, cached for a few seconds. */
+async function insuranceSettings({ fresh = false } = {}) {
+  if (!fresh && cached && Date.now() - cachedAt < CACHE_MS) return cached;
+  const doc = await AppFeature.findOne({ key: KEY }).lean();
+  cached = stateOf(doc);
+  cachedAt = Date.now();
+  return cached;
+}
+
+/** The fee a price gets now: 0 while the insurance is off. */
+async function currentFee() {
+  const settings = await insuranceSettings();
+  return settings.enabled ? settings.fee : 0;
+}
+
+/** The dashboard's { enabled, fee }: { value } or { error }. */
+function settingsInput(body) {
+  const enabled = body?.enabled;
+  if (typeof enabled !== 'boolean') return { error: 'حدد هل التأمين مفعّل.' };
+  const fee = round2(body?.fee);
+  if (!(fee > 0) || fee > MAX_FEE || cents(fee) % 50 !== 0) {
+    return { error: `مبلغ التأمين من 0.5 إلى ${MAX_FEE} شيكل، بأنصاف الشيكل.` };
+  }
+  return { value: { enabled, fee } };
+}
+
+async function setInsuranceSettings({ enabled, fee }) {
+  const doc = await AppFeature.findOneAndUpdate(
+    { key: KEY },
+    { $set: { enabled, amount: fee, updatedAt: new Date() } },
+    { upsert: true, returnDocument: 'after' },
+  ).lean();
+  cached = stateOf(doc);
+  cachedAt = Date.now();
+  return cached;
+}
+
+function resetInsuranceCacheForTesting() {
+  cached = null;
+  cachedAt = 0;
+}
+
+// ---- Balances ---------------------------------------------------------------
+
+/** The sum of an account's settled lines (a customer: + credit, - debt). */
+async function settledBalance(accountId, { session = null, role = 'customer' } = {}) {
+  const [row] = await InsuranceEntry.aggregate([
+    { $match: { accountId: new mongoose.Types.ObjectId(String(accountId)), role, state: 'settled', kind: { $ne: 'collected' } } },
+    { $group: { _id: null, total: { $sum: '$amount' } } },
+  ]).session(session);
+  return round2(row?.total || 0);
+}
+
+/** What a customer owes now, in shekels (0 when nothing). */
+async function customerDebt(customerId, options = {}) {
+  return round2(Math.max(0, -(await settledBalance(customerId, options))));
+}
+
+// ---- Paying those harmed ----------------------------------------------------
+
+/**
+ * [amount] of the customer's money goes to those their debts harmed, split by
+ * what each is still owed (the owner: «بينقسم عليهم»), each share taken off
+ * what they owe the platform. Returns what was paid.
+ */
+async function payDebts(customerId, amount, { session = null, now = new Date(), orderId = null } = {}) {
+  const cases = await InsuranceCase.find({ customerId, status: 'debt' }).sort({ decidedAt: 1 }).session(session);
+  const rows = [];
+  for (const insuranceCase of cases) {
+    insuranceCase.beneficiaries.forEach((beneficiary, index) => {
+      const owed = cents(beneficiary.amount) - cents(beneficiary.paid);
+      if (owed > 0) rows.push({ insuranceCase, index, beneficiary, owed });
+    });
+  }
+  const owedTotal = rows.reduce((sum, row) => sum + row.owed, 0);
+  const pay = Math.min(cents(amount), owedTotal);
+  if (!(pay > 0)) return 0;
+
+  // Shares by what each is owed, in agorot; what rounding leaves goes to
+  // those who still have room, in order.
+  let given = 0;
+  const shares = rows.map((row) => {
+    const share = Math.min(row.owed, Math.floor((pay * row.owed) / owedTotal));
+    given += share;
+    return share;
+  });
+  for (let i = 0; i < rows.length && given < pay; i += 1) {
+    const room = rows[i].owed - shares[i];
+    const extra = Math.min(room, pay - given);
+    shares[i] += extra;
+    given += extra;
+  }
+
+  const touched = new Set();
+  for (let i = 0; i < rows.length; i += 1) {
+    if (!(shares[i] > 0)) continue;
+    const { insuranceCase, index, beneficiary } = rows[i];
+    const share = shares[i] / 100;
+    await compensate({ insuranceCase, beneficiary, amount: share, session, now, orderId });
+    insuranceCase.beneficiaries[index].paid = round2(beneficiary.paid + share);
+    insuranceCase.paid = round2(insuranceCase.paid + share);
+    touched.add(insuranceCase);
+  }
+  for (const insuranceCase of touched) {
+    if (cents(insuranceCase.paid) >= cents(insuranceCase.total)) insuranceCase.status = 'paid';
+    await insuranceCase.save({ session });
+  }
+  return pay / 100;
+}
+
+/** One share to a driver or a store: off what they owe the platform. */
+async function compensate({ insuranceCase, beneficiary, amount, session, now, orderId }) {
+  const note = `تعويض عن طلب #${shortId(insuranceCase.orderId)} لم يستلمه الزبون`;
+  if (beneficiary.role === 'provider') {
+    await User.updateOne({ _id: beneficiary.accountId }, { $inc: { commissionAdjustment: -amount } }, { session });
+  } else {
+    await StoreBillingEntry.create([{
+      storeId: beneficiary.storeId,
+      kind: 'adjustment',
+      amount: -amount,
+      at: now,
+      note,
+    }], { session });
+  }
+  await InsuranceEntry.create([{
+    accountId: beneficiary.accountId,
+    role: beneficiary.role,
+    kind: 'compensation',
+    amount,
+    caseId: insuranceCase._id,
+    orderId: insuranceCase.orderId,
+    note: orderId ? `${note} (دُفع مع الطلب #${shortId(orderId)})` : note,
+    at: now,
+    settledAt: now,
+  }], { session });
+}
+
+// ---- The order's life --------------------------------------------------------
+
+/** The customer accepted a driver's price: the fee waits for the delivery. */
+async function recordAcceptedFee({ order, fee, acceptedAt, session = null }) {
+  if (!(fee > 0)) return;
+  await InsuranceEntry.updateOne(
+    { orderId: order._id, kind: 'fee', source: 'delivery' },
+    {
+      $set: {
+        accountId: order.customerId,
+        role: 'customer',
+        amount: round2(fee),
+        state: 'pending',
+        acceptedAt,
+        at: acceptedAt,
+        settledAt: null,
+      },
+    },
+    { upsert: true, session },
+  );
+}
+
+/**
+ * The customer agreed to a store's price: the store owes the platform the
+ * fee on it (voided with the commission if the order is not sold), and the
+ * customer's fee waits for the delivery. Never throws.
+ */
+async function bookStoreInsurance(storeOrder, { now = new Date() } = {}) {
+  const fee = round2(storeOrder?.insuranceFee);
+  if (!(fee > 0)) return;
+  try {
+    await StoreBillingEntry.create({
+      storeId: storeOrder.storeId,
+      kind: 'insurance',
+      amount: fee,
+      at: storeOrder.agreedAt || now,
+      storeOrderId: storeOrder._id,
+      goodsPrice: storeOrder.goodsPrice,
+      note: `تأمين طلب #${shortId(storeOrder._id)}`,
+    });
+  } catch (error) {
+    if (error?.code !== 11000) console.error('Store insurance booking failed:', error.message);
+  }
+  try {
+    await InsuranceEntry.updateOne(
+      { storeOrderId: storeOrder._id, kind: 'fee', source: 'store' },
+      {
+        $set: {
+          accountId: storeOrder.customerId,
+          role: 'customer',
+          amount: fee,
+          state: 'pending',
+          acceptedAt: storeOrder.agreedAt || now,
+          at: storeOrder.agreedAt || now,
+          settledAt: null,
+        },
+      },
+      { upsert: true },
+    );
+  } catch (error) {
+    console.error('Customer store insurance failed:', error.message);
+  }
+}
+
+/**
+ * The store's fee line goes with its commission when the order was not sold
+ * (storeBilling.voidStoreCommission). Never throws.
+ */
+async function voidStoreInsurance(storeOrderId, reason, { now = new Date() } = {}) {
+  try {
+    const voided = await StoreBillingEntry.updateOne(
+      { storeOrderId, kind: 'insurance', voidedAt: null, invoiceId: null },
+      { $set: { voidedAt: now, voidReason: reason } },
+    );
+    if (voided.modifiedCount > 0) return;
+    const entry = await StoreBillingEntry.findOneAndUpdate(
+      { storeOrderId, kind: 'insurance', voidedAt: null, invoiceId: { $ne: null }, creditedAt: null },
+      { $set: { creditedAt: now, voidReason: reason } },
+      { returnDocument: 'after' },
+    ).lean();
+    if (!entry || !(entry.amount > 0)) return;
+    await StoreBillingEntry.create({
+      storeId: entry.storeId,
+      kind: 'adjustment',
+      amount: -round2(entry.amount),
+      at: now,
+      note: `إرجاع تأمين طلب #${shortId(storeOrderId)} لم يتم (دُفع سابقاً)`,
+    });
+  } catch (error) {
+    console.error('Store insurance void failed:', error.message);
+  }
+}
+
+/**
+ * A delivered order, once: the customer's fees become credit, the driver
+ * owes the platform the insurance and the debt part he took, and that money
+ * goes to the customer's debts first. Inside the completing transaction.
+ */
+async function settleCompletedOrder(order, { session = null, now = new Date() } = {}) {
+  if (!order || order.status !== 'completed') return null;
+  const claimed = await Order.updateOne(
+    { _id: order._id, status: 'completed', insuranceSettledAt: null },
+    { $set: { insuranceSettledAt: now } },
+    { session },
+  );
+  if (claimed.modifiedCount !== 1) return null;
+
+  const feeFilter = [{ orderId: order._id, source: 'delivery' }];
+  if (order.storeOrderId) feeFilter.push({ storeOrderId: order.storeOrderId, source: 'store' });
+  const fees = await InsuranceEntry.find({ kind: 'fee', state: 'pending', $or: feeFilter }).session(session).lean();
+  if (fees.length > 0) {
+    await InsuranceEntry.updateMany(
+      { _id: { $in: fees.map((fee) => fee._id) } },
+      { $set: { state: 'settled', settledAt: now } },
+      { session },
+    );
+  }
+  const feeCredit = round2(fees.reduce((sum, fee) => sum + fee.amount, 0));
+  const charge = round2(order.debtCharge);
+  const forPlatform = round2((Number(order.insuranceFee) || 0) + charge);
+
+  if (forPlatform > 0 && order.providerId) {
+    await User.updateOne({ _id: order.providerId }, { $inc: { commissionAdjustment: forPlatform } }, { session });
+    await InsuranceEntry.create([{
+      accountId: order.providerId,
+      role: 'provider',
+      kind: 'collected',
+      amount: forPlatform,
+      orderId: order._id,
+      note: charge > 0
+        ? `تأمين ${round2(order.insuranceFee)} ₪ ودين على الزبون ${charge} ₪ قبضتهما للمنصة`
+        : `تأمين ${round2(order.insuranceFee)} ₪ قبضته للمنصة`,
+      at: now,
+      settledAt: now,
+    }], { session });
+  }
+  if (charge > 0) {
+    await InsuranceEntry.create([{
+      accountId: order.customerId,
+      role: 'customer',
+      kind: 'debt_payment',
+      amount: charge,
+      orderId: order._id,
+      note: `دفعة من دين التأمين مع الطلب #${shortId(order._id)}`,
+      at: now,
+      settledAt: now,
+    }], { session });
+  }
+  const credit = round2(feeCredit + charge);
+  if (credit > 0) await payDebts(order.customerId, credit, { session, now, orderId: order._id });
+  return { feeCredit, charge, forPlatform };
+}
+
+/**
+ * Fees of orders that will not be delivered under that acceptance any more
+ * are voided (a cancelled order, a return, an acceptance revoked), unless a
+ * case is still open on the order. Run before a wallet is shown.
+ */
+async function reconcilePending(customerId, { now = new Date() } = {}) {
+  const pending = await InsuranceEntry.find({ accountId: customerId, role: 'customer', kind: 'fee', state: 'pending' }).lean();
+  if (pending.length === 0) return;
+  const orderIds = pending.filter((e) => e.orderId).map((e) => e.orderId);
+  const storeOrderIds = pending.filter((e) => e.storeOrderId).map((e) => e.storeOrderId);
+  const [orders, storeOrders] = await Promise.all([
+    Order.find({ _id: { $in: orderIds } }).select('status acceptedAt insuranceSettledAt').lean(),
+    StoreOrder.find({ _id: { $in: storeOrderIds } }).select('status orderId deliveryClosedAt returnedAt').lean(),
+  ]);
+  const deliveryOf = await Order.find({ _id: { $in: storeOrders.map((s) => s.orderId).filter(Boolean) } })
+    .select('status insuranceSettledAt').lean();
+  const openCases = await InsuranceCase.find({
+    status: 'open',
+    $or: [{ orderId: { $in: [...orderIds, ...deliveryOf.map((o) => o._id)] } }, { storeOrderId: { $in: storeOrderIds } }],
+  }).select('orderId storeOrderId').lean();
+  const byId = (rows) => new Map(rows.map((row) => [String(row._id), row]));
+  const ordersById = byId(orders);
+  const storeOrdersById = byId(storeOrders);
+  const deliveriesById = byId(deliveryOf);
+  const underReview = new Set(openCases.flatMap((c) => [String(c.orderId), String(c.storeOrderId)]));
+
+  const voidIds = [];
+  for (const entry of pending) {
+    if (entry.source === 'delivery') {
+      const order = ordersById.get(String(entry.orderId));
+      if (underReview.has(String(entry.orderId))) continue;
+      const live = order
+        && ['accepted', 'fulfilling', 'completed'].includes(order.status)
+        && (order.status === 'completed' || String(order.acceptedAt?.getTime?.()) === String(entry.acceptedAt?.getTime?.()));
+      if (!live) voidIds.push(entry._id);
+    } else {
+      const storeOrder = storeOrdersById.get(String(entry.storeOrderId));
+      if (underReview.has(String(entry.storeOrderId)) || underReview.has(String(storeOrder?.orderId))) continue;
+      const delivery = storeOrder?.orderId ? deliveriesById.get(String(storeOrder.orderId)) : null;
+      const live = storeOrder && (
+        storeOrder.status === 'preparing'
+        || (storeOrder.status === 'ready' && !storeOrder.returnedAt
+          && (!delivery || !['cancelled', 'expired'].includes(delivery.status)))
+      );
+      if (!live) voidIds.push(entry._id);
+    }
+  }
+  if (voidIds.length > 0) {
+    await InsuranceEntry.updateMany({ _id: { $in: voidIds }, state: 'pending' }, { $set: { state: 'voided', settledAt: now } });
+  }
+}
+
+// ---- A new order with a debt -------------------------------------------------
+
+/**
+ * Before a customer's new order: what part of their debt it carries. They
+ * choose [offered] (at least 2 shekels, or all of a smaller debt). Returns
+ * { charge } or throws INSURANCE_DEBT_UNPAID with what is owed.
+ */
+/** What a customer still owes beyond the parts their live orders carry. */
+async function debtLeftForNewOrders(customerId) {
+  const debt = await customerDebt(customerId);
+  if (!(debt > 0)) return 0;
+  const [orders, storeOrders] = await Promise.all([
+    Order.find({ customerId, status: { $in: LIVE_ORDER_STATUSES }, debtCharge: { $gt: 0 } }).select('debtCharge').lean(),
+    StoreOrder.find({ customerId, status: { $in: LIVE_STORE_ORDER_STATUSES }, debtCharge: { $gt: 0 } }).select('debtCharge').lean(),
+  ]);
+  return round2(Math.max(0, debt - [...orders, ...storeOrders].reduce((sum, row) => sum + row.debtCharge, 0)));
+}
+
+async function debtForNewOrder(customerId, offered) {
+  const settings = await insuranceSettings();
+  if (!settings.enabled) return { charge: 0 };
+  const debt = await debtLeftForNewOrders(customerId);
+  if (!(debt > 0)) return { charge: 0 };
+  const minPayment = round2(Math.min(MIN_INSTALLMENT, debt));
+  const value = offered == null || offered === '' ? NaN : round2(offered);
+  if (!Number.isFinite(value) || cents(value) < cents(minPayment) || cents(value) > cents(debt)) {
+    const reasons = await debtReasons(customerId);
+    throw new InsuranceError(
+      'INSURANCE_DEBT_UNPAID',
+      `عليك ${debt} ₪ مبلغ تأمين بسبب إساءة استخدام التطبيق. لتقديم طلب، وافق على دفع ${minPayment} ₪ منه على الأقل مع هذا الطلب.`,
+      409,
+      { debt, minPayment, reasons },
+    );
+  }
+  return { charge: value };
+}
+
+/** The orders behind what a customer owes, for the app's warning. */
+async function debtReasons(customerId) {
+  const cases = await InsuranceCase.find({ customerId, status: 'debt' }).sort({ decidedAt: 1 }).lean();
+  return cases.map((c) => ({
+    caseId: c._id,
+    orderId: c.orderId,
+    reportedAt: c.reportedAt,
+    description: (c.order?.description || '').slice(0, 120),
+    reason: c.decisionReason || '',
+    total: round2(c.total),
+    paid: round2(c.paid),
+    left: round2(c.total - c.paid),
+  }));
+}
+
+// ---- Cases -------------------------------------------------------------------
+
+function placeText(place) {
+  if (!place) return '';
+  if (typeof place === 'string') return place;
+  return String(place.address || place.name || place.label || '').slice(0, 200);
+}
+
+/**
+ * The driver said, after starting, that the customer refused the order or
+ * did not answer: a case for the team (while the insurance is on). Never throws.
+ */
+async function openCaseFromReturn({ order, deliveryReturn, now = new Date() }) {
+  try {
+    if (!order?.customerId || !CUSTOMER_FAULT_REASONS.includes(deliveryReturn?.reason)) return null;
+    if (!(await insuranceSettings()).enabled) return null;
+    let storeOrder = null;
+    let store = null;
+    if (order.storeOrderId) {
+      storeOrder = await StoreOrder.findById(order.storeOrderId).select('storeId storeUserId').lean();
+      store = storeOrder ? await Store.findById(storeOrder.storeId).select('_id userId').lean() : null;
+    }
+    return await InsuranceCase.findOneAndUpdate(
+      { orderId: order._id },
+      {
+        $setOnInsert: {
+          customerId: order.customerId,
+          orderId: order._id,
+          storeOrderId: order.storeOrderId || null,
+          deliveryReturnId: deliveryReturn._id || null,
+          providerId: order.providerId || null,
+          storeId: store?._id || storeOrder?.storeId || null,
+          storeUserId: store?.userId || storeOrder?.storeUserId || null,
+          reason: deliveryReturn.reason,
+          status: 'open',
+          reportedAt: now,
+          createdAt: now,
+          order: {
+            type: order.type || '',
+            description: String(order.description || '').slice(0, 2000),
+            storeName: order.storeName || '',
+            createdAt: order.createdAt || null,
+            acceptedAt: order.acceptedAt || null,
+            price: round2(order.price),
+            insuranceFee: round2(order.insuranceFee),
+            debtCharge: round2(order.debtCharge),
+            goodsPrice: order.goodsPrice ?? null,
+            storeInsuranceFee: round2(order.storeInsuranceFee),
+            pickup: placeText(order.location),
+            dropoff: placeText(order.dropoff),
+          },
+        },
+      },
+      { upsert: true, returnDocument: 'after' },
+    ).lean();
+  } catch (error) {
+    console.error('Insurance case failed:', error.message);
+    return null;
+  }
+}
+
+/** The driver says the store would not take the goods back. */
+async function reportGoodsKept({ orderId, providerId, now = new Date() }) {
+  const updated = await InsuranceCase.findOneAndUpdate(
+    { orderId, providerId, storeOrderId: { $ne: null }, status: 'open' },
+    { $set: { goodsKeptByDriver: true, goodsKeptAt: now } },
+    { returnDocument: 'after' },
+  ).lean();
+  if (!updated) throw new InsuranceError('CASE_NOT_FOUND', 'لا يوجد بلاغ مفتوح على هذا الطلب.', 404);
+  return updated;
+}
+
+function amountInput(value, label) {
+  if (value == null || value === '') return 0;
+  const amount = round2(value);
+  if (!Number.isFinite(amount) || amount < 0 || amount > MAX_CASE_AMOUNT) {
+    throw new InsuranceError('INVALID_AMOUNT', `${label}: مبلغ غير صحيح.`);
+  }
+  return amount;
+}
+
+/**
+ * The team's decision on a case: 'waive' (not the customer's fault) or
+ * 'debt' (the customer owes the driver's and the store's amounts; with
+ * [suspend], their account is also frozen). Returns the case.
+ */
+async function decideCase({ caseId, decision, providerAmount, storeAmount, reason = '', suspend = false, admin = {}, now = new Date() }) {
+  if (!['waive', 'debt'].includes(decision)) throw new InsuranceError('INVALID_DECISION', 'اختر القرار.');
+  const note = String(reason || '').trim().slice(0, 300);
+  const current = await InsuranceCase.findById(caseId).lean();
+  if (!current) throw new InsuranceError('CASE_NOT_FOUND', 'البلاغ غير موجود.', 404);
+  if (current.status !== 'open') throw new InsuranceError('CASE_DECIDED', 'تم القرار على هذا البلاغ من قبل.', 409);
+
+  let beneficiaries = [];
+  if (decision === 'debt') {
+    const forDriver = current.providerId ? amountInput(providerAmount, 'تعويض السائق') : 0;
+    const forStore = current.storeId ? amountInput(storeAmount, 'تعويض المتجر') : 0;
+    if (!(forDriver + forStore > 0)) throw new InsuranceError('INVALID_AMOUNT', 'اكتب مبلغ التعويض.');
+    if (!note) throw new InsuranceError('REASON_REQUIRED', 'اكتب السبب: يظهر للزبون.');
+    if (forDriver > 0) beneficiaries.push({ role: 'provider', accountId: current.providerId, amount: forDriver, paid: 0 });
+    if (forStore > 0) beneficiaries.push({ role: 'store', accountId: current.storeUserId, storeId: current.storeId, amount: forStore, paid: 0 });
+  }
+  const total = round2(beneficiaries.reduce((sum, b) => sum + b.amount, 0));
+
+  const decided = await executeTransaction({
+    startSession: () => mongoose.startSession(),
+    work: async (session) => {
+      const balanceBefore = await settledBalance(current.customerId, { session });
+      const insuranceCase = await InsuranceCase.findOneAndUpdate(
+        { _id: caseId, status: 'open' },
+        {
+          $set: {
+            status: decision === 'waive' ? 'waived' : 'debt',
+            beneficiaries,
+            total,
+            paid: 0,
+            suspended: decision === 'debt' && suspend === true,
+            decisionReason: note,
+            decidedAt: now,
+            decidedBy: { adminId: mongoose.isValidObjectId(admin.id) ? admin.id : null, name: admin.name || '' },
+          },
+        },
+        { returnDocument: 'after', session },
+      );
+      if (!insuranceCase) throw new InsuranceError('CASE_DECIDED', 'تم القرار على هذا البلاغ من قبل.', 409);
+      // The order was not delivered: its fees were never paid.
+      const feeFilter = [{ orderId: current.orderId, source: 'delivery' }];
+      if (current.storeOrderId) feeFilter.push({ storeOrderId: current.storeOrderId, source: 'store' });
+      await InsuranceEntry.updateMany(
+        { kind: 'fee', state: 'pending', $or: feeFilter },
+        { $set: { state: 'voided', settledAt: now } },
+        { session },
+      );
+      if (decision === 'debt') {
+        await InsuranceEntry.create([{
+          accountId: current.customerId,
+          role: 'customer',
+          kind: 'debt',
+          amount: -total,
+          caseId: insuranceCase._id,
+          orderId: current.orderId,
+          note,
+          adminId: mongoose.isValidObjectId(admin.id) ? admin.id : null,
+          adminName: admin.name || '',
+          at: now,
+          settledAt: now,
+        }], { session });
+        // Their credit pays first.
+        const credit = Math.max(0, balanceBefore);
+        if (credit > 0) await payDebts(current.customerId, Math.min(credit, total), { session, now });
+      }
+      return InsuranceCase.findById(caseId).session(session).lean();
+    },
+  });
+  return decided;
+}
+
+/**
+ * The team gives a customer credit, taken from the driver or store that let
+ * them down (added to what that account owes the platform).
+ */
+async function creditCustomer({ customerId, fromAccountId, amount, reason, orderId = null, admin = {}, now = new Date() }) {
+  const value = amountInput(amount, 'المبلغ');
+  if (!(value > 0)) throw new InsuranceError('INVALID_AMOUNT', 'اكتب المبلغ.');
+  const note = String(reason || '').trim().slice(0, 300);
+  if (!note) throw new InsuranceError('REASON_REQUIRED', 'اكتب السبب.');
+  const [customer, from] = await Promise.all([
+    User.findOne({ _id: customerId, role: 'customer' }).select('_id').lean(),
+    User.findOne({ _id: fromAccountId, role: { $in: ['provider', 'store'] } }).select('_id role').lean(),
+  ]);
+  if (!customer) throw new InsuranceError('ACCOUNT_NOT_FOUND', 'الزبون غير موجود.', 404);
+  if (!from) throw new InsuranceError('ACCOUNT_NOT_FOUND', 'اختر السائق أو المتجر.', 404);
+  const store = from.role === 'store' ? await Store.findOne({ userId: from._id }).select('_id').lean() : null;
+  if (from.role === 'store' && !store) throw new InsuranceError('ACCOUNT_NOT_FOUND', 'المتجر غير موجود.', 404);
+  const adminId = mongoose.isValidObjectId(admin.id) ? admin.id : null;
+
+  await executeTransaction({
+    startSession: () => mongoose.startSession(),
+    work: async (session) => {
+      if (from.role === 'provider') {
+        await User.updateOne({ _id: from._id }, { $inc: { commissionAdjustment: value } }, { session });
+      } else {
+        await StoreBillingEntry.create([{
+          storeId: store._id, kind: 'adjustment', amount: value, at: now, adminId, note: `تعويض لزبون: ${note}`.slice(0, 300),
+        }], { session });
+      }
+      await InsuranceEntry.create([
+        {
+          accountId: from._id, role: from.role, kind: 'charged', amount: -value, orderId, note, adminId, adminName: admin.name || '', at: now, settledAt: now,
+        },
+        {
+          accountId: customer._id, role: 'customer', kind: 'team_credit', amount: value, orderId, note, adminId, adminName: admin.name || '', at: now, settledAt: now,
+        },
+      ], { session, ordered: true });
+      // Credit pays the customer's debts first.
+      await payDebts(customer._id, value, { session, now });
+    },
+  });
+  return walletOf(customer._id);
+}
+
+/** A deleted account's credit is paid back to them by the team. */
+async function refundCustomer({ customerId, admin = {}, now = new Date() }) {
+  const balance = await settledBalance(customerId);
+  if (!(balance > 0)) throw new InsuranceError('NOTHING_TO_REFUND', 'لا يوجد رصيد لإرجاعه.', 409);
+  await InsuranceEntry.create({
+    accountId: customerId,
+    role: 'customer',
+    kind: 'refund',
+    amount: -balance,
+    note: 'إرجاع رصيد التأمين للزبون',
+    adminId: mongoose.isValidObjectId(admin.id) ? admin.id : null,
+    adminName: admin.name || '',
+    at: now,
+    settledAt: now,
+  });
+  return { refunded: balance };
+}
+
+// ---- Views -------------------------------------------------------------------
+
+const ENTRY_LABELS = Object.freeze({
+  fee: 'تأمين طلب',
+  debt: 'دين تأمين',
+  debt_payment: 'دفعة من الدين',
+  team_credit: 'تعويض لك من الإدارة',
+  refund: 'إرجاع الرصيد',
+  compensation: 'تعويض لك',
+  charged: 'تعويض لزبون',
+  collected: 'قبضته للمنصة',
+});
+
+function entryView(entry) {
+  return {
+    id: entry._id,
+    kind: entry.kind,
+    label: ENTRY_LABELS[entry.kind] || entry.kind,
+    amount: round2(entry.amount),
+    state: entry.state,
+    source: entry.source || null,
+    orderId: entry.orderId || null,
+    storeOrderId: entry.storeOrderId || null,
+    caseId: entry.caseId || null,
+    note: entry.note || '',
+    at: entry.at,
+  };
+}
+
+/** A customer's wallet, as their app shows it. */
+async function walletOf(customerId) {
+  await reconcilePending(customerId);
+  const [settings, balance, entries, debts, toPay] = await Promise.all([
+    insuranceSettings(),
+    settledBalance(customerId),
+    InsuranceEntry.find({ accountId: customerId, role: 'customer' }).sort({ at: -1 }).limit(100).lean(),
+    debtReasons(customerId),
+    debtLeftForNewOrders(customerId),
+  ]);
+  const pending = round2(entries.filter((e) => e.kind === 'fee' && e.state === 'pending').reduce((sum, e) => sum + e.amount, 0));
+  return {
+    enabled: settings.enabled,
+    fee: settings.fee,
+    minInstallment: MIN_INSTALLMENT,
+    balance,
+    credit: round2(Math.max(0, balance)),
+    debt: round2(Math.max(0, -balance)),
+    pending,
+    // What the next order must carry a part of (none while it is off).
+    toPay: settings.enabled ? toPay : 0,
+    minPayment: round2(Math.min(MIN_INSTALLMENT, toPay)),
+    entries: entries.map(entryView),
+    debts: debts.filter((d) => d.left > 0),
+  };
+}
+
+function caseView(c) {
+  return {
+    id: c._id,
+    status: c.status,
+    customerId: c.customerId,
+    orderId: c.orderId,
+    storeOrderId: c.storeOrderId,
+    providerId: c.providerId,
+    storeId: c.storeId,
+    storeUserId: c.storeUserId,
+    reason: c.reason,
+    goodsKeptByDriver: c.goodsKeptByDriver === true,
+    order: c.order,
+    reportedAt: c.reportedAt,
+    beneficiaries: (c.beneficiaries || []).map((b) => ({
+      role: b.role, accountId: b.accountId, amount: round2(b.amount), paid: round2(b.paid),
+    })),
+    total: round2(c.total),
+    paid: round2(c.paid),
+    left: round2((c.total || 0) - (c.paid || 0)),
+    suspended: c.suspended === true,
+    decisionReason: c.decisionReason || '',
+    decidedAt: c.decidedAt,
+    decidedBy: c.decidedBy?.name || '',
+  };
+}
+
+/** What a dashboard account card shows: what it has, owes, and its cases. */
+async function accountInsurance(userId) {
+  const user = await User.findById(userId).select('role fullName publicId').lean();
+  if (!user || !['customer', 'provider', 'store'].includes(user.role)) return null;
+  const role = user.role;
+  if (role === 'customer') await reconcilePending(user._id);
+  const caseFilter = role === 'customer' ? { customerId: user._id } : role === 'provider' ? { providerId: user._id } : { storeUserId: user._id };
+  const [entries, rawCases] = await Promise.all([
+    InsuranceEntry.find({ accountId: user._id, role }).sort({ at: -1 }).limit(200).lean(),
+    InsuranceCase.find(caseFilter).sort({ createdAt: -1 }).limit(100).lean(),
+  ]);
+  const cases = await withNames(rawCases);
+  const sum = (kind, state = 'settled') => round2(entries.filter((e) => e.kind === kind && e.state === state).reduce((s, e) => s + e.amount, 0));
+  let summary;
+  if (role === 'customer') {
+    const balance = await settledBalance(user._id);
+    summary = {
+      credit: round2(Math.max(0, balance)),
+      debt: round2(Math.max(0, -balance)),
+      pending: sum('fee', 'pending'),
+    };
+  } else {
+    summary = {
+      collected: sum('collected'),
+      compensation: sum('compensation'),
+      charged: round2(-sum('charged')),
+    };
+  }
+  return { role, summary, entries: entries.map(entryView), cases };
+}
+
+/** Cases as the dashboard shows them, with who the customer, driver and store are. */
+async function withNames(cases) {
+  const ids = [...new Set(cases.flatMap((c) => [c.customerId, c.providerId, c.storeUserId]).filter(Boolean).map(String))];
+  const users = await User.find({ _id: { $in: ids } }).select('fullName publicId').lean();
+  const names = new Map(users.map((u) => [String(u._id), { name: u.fullName || '', publicId: u.publicId || '' }]));
+  return cases.map((c) => ({
+    ...caseView(c),
+    customer: names.get(String(c.customerId)) || null,
+    provider: c.providerId ? names.get(String(c.providerId)) || null : null,
+    store: c.storeUserId ? names.get(String(c.storeUserId)) || null : null,
+  }));
+}
+
+/** The team's list of cases ('open' first by default). */
+async function listCases({ status = 'open', limit = 100 } = {}) {
+  const filter = status && status !== 'all' ? { status } : {};
+  const cases = await InsuranceCase.find(filter).sort({ createdAt: -1 }).limit(Math.min(200, Number(limit) || 100)).lean();
+  return withNames(cases);
+}
+
+module.exports = {
+  CUSTOMER_FAULT_REASONS,
+  DEFAULT_FEE,
+  InsuranceError,
+  MAX_FEE,
+  MIN_INSTALLMENT,
+  accountInsurance,
+  bookStoreInsurance,
+  creditCustomer,
+  currentFee,
+  customerDebt,
+  debtForNewOrder,
+  decideCase,
+  insuranceSettings,
+  listCases,
+  openCaseFromReturn,
+  payDebts,
+  reconcilePending,
+  recordAcceptedFee,
+  refundCustomer,
+  reportGoodsKept,
+  resetInsuranceCacheForTesting,
+  setInsuranceSettings,
+  settingsInput,
+  settleCompletedOrder,
+  settledBalance,
+  voidStoreInsurance,
+  walletOf,
+};

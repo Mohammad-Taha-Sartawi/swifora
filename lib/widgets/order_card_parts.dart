@@ -67,6 +67,19 @@ abstract final class OrderCardParts {
     final price = order['goodsPrice'];
     return price is num && price > 0 ? price.toDouble() : null;
   }
+
+  static double _amount(Object? value) => value is num && value > 0 ? value.toDouble() : 0;
+
+  /// The order insurance (the owner, 2026-12-13): on the driver's price, on
+  /// the store's goods, and a part of an earlier debt paid with this order.
+  static double insuranceFeeOf(Map<String, dynamic> order) => _amount(order['insuranceFee']);
+  static double storeInsuranceFeeOf(Map<String, dynamic> order) => _amount(order['storeInsuranceFee']);
+  static double debtChargeOf(Map<String, dynamic> order) => _amount(order['debtCharge']);
+
+  /// What the driver collects for the platform: the insurance and the part
+  /// of a debt (the store's insurance he pays to the store).
+  static double forPlatformOf(Map<String, dynamic> order) =>
+      insuranceFeeOf(order) + debtChargeOf(order);
 }
 
 /// Icon, title ("طلبية من متجر" or the order's type), a quiet line under
@@ -405,8 +418,11 @@ class GoodsPriceStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final price = OrderCardParts.goodsPriceOf(order);
-    if (price == null) return const SizedBox.shrink();
+    final goods = OrderCardParts.goodsPriceOf(order);
+    if (goods == null) return const SizedBox.shrink();
+    // With the insurance on the goods, paid to the store with them.
+    final storeFee = OrderCardParts.storeInsuranceFeeOf(order);
+    final price = goods + storeFee;
     final tone = appToneStyle(context, AppTone.warning);
     return Container(
       key: Key('goodsPrice:${order['_id'] ?? ''}'),
@@ -439,6 +455,14 @@ class GoodsPriceStrip extends StatelessWidget {
                     color: tone.foreground,
                   ),
                 ),
+                if (storeFee > 0)
+                  Text(
+                    AppLocalization.get(context, 'insurance_goods_breakdown')
+                        .replaceFirst('%s', storeOrderPrice(goods))
+                        .replaceFirst('%s', storeOrderPrice(storeFee)),
+                    key: Key('goodsInsurance:${order['_id'] ?? ''}'),
+                    style: TextStyle(fontSize: 13, color: tone.foreground),
+                  ),
                 Text(
                   AppLocalization.get(
                     context,
@@ -451,6 +475,65 @@ class GoodsPriceStrip extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// For the driver: what to collect from the customer and whose it is (the
+/// owner, 2026-12-13): his price, the store's goods, and for the platform
+/// the insurance and any part of an earlier debt. Nothing while there is no
+/// insurance on the order.
+class InsuranceCollectStrip extends StatelessWidget {
+  final Map<String, dynamic> order;
+
+  const InsuranceCollectStrip({super.key, required this.order});
+
+  @override
+  Widget build(BuildContext context) {
+    final fee = OrderCardParts.insuranceFeeOf(order);
+    final debt = OrderCardParts.debtChargeOf(order);
+    if (fee + debt <= 0) return const SizedBox.shrink();
+    final price = (order['price'] as num?)?.toDouble() ?? 0;
+    final goods = OrderCardParts.goodsPriceOf(order) ?? 0;
+    final storeFee = OrderCardParts.storeInsuranceFeeOf(order);
+    final total = price + fee + debt + goods + storeFee;
+    final tone = appToneStyle(context, AppTone.info);
+    String t(String key) => AppLocalization.get(context, key);
+    String money(double value) => '${storeOrderPrice(value)} ${t('shekel')}';
+    final rows = <(String, String)>[
+      (t('insurance_collect_yours'), money(price)),
+      if (goods > 0) (t('insurance_collect_store'), money(goods + storeFee)),
+      (
+        t('insurance_collect_platform'),
+        debt > 0
+            ? t('insurance_collect_platform_detail')
+                .replaceFirst('%s', money(fee + debt))
+                .replaceFirst('%s', storeOrderPrice(fee))
+                .replaceFirst('%s', storeOrderPrice(debt))
+            : money(fee),
+      ),
+    ];
+    return Container(
+      key: Key('insuranceCollect:${order['_id'] ?? ''}'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: tone.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            t('insurance_collect_total').replaceFirst('%s', money(total)),
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: tone.foreground),
+          ),
+          const SizedBox(height: 4),
+          for (final (label, value) in rows)
+            Text('$label: $value', style: TextStyle(fontSize: 13, color: tone.foreground)),
         ],
       ),
     );

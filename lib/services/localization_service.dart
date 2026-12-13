@@ -3771,5 +3771,154 @@ class AppLocalization {
           'This driver is from %s in %s governorate, while your order is in %s. Accept this offer?',
     },
     'provider_outside_area_confirm': {'ar': 'قبول العرض', 'en': 'Accept offer'},
+    // The order insurance (services/insurance_service.dart).
+    'insurance_wallet_title': {
+      'ar': 'محفظة التأمين',
+      'en': 'Insurance wallet',
+    },
+    'insurance_load_failed': {
+      'ar': 'تعذّر تحميل المحفظة. اسحب للتحديث.',
+      'en': 'Couldn’t load the wallet. Pull to refresh.',
+    },
+    'insurance_off_note': {
+      'ar': 'التأمين غير مفعّل حالياً: لا يُضاف شيء على الأسعار.',
+      'en': 'The insurance is off for now: nothing is added to prices.',
+    },
+    'insurance_about_customer': {
+      'ar': 'يُضاف %s ₪ تأمين على كل سعر تقبله. بعد استلام طلبك يصير رصيداً لك. إذا طلبت ولم تستلم بلا سبب، يقرّر فريق سويفورا تعويض السائق أو المتجر منه، والباقي يُدفع مع طلباتك القادمة. الرصيد يبقى ما دام حسابك فعّالاً، ويُعاد لك عند حذف الحساب.',
+      'en': '%s ₪ of insurance is added to every price you accept. Once your order is delivered it becomes your credit. If you order and don’t take it without a reason, the Swifora team may pay the driver or store from it, and the rest is paid with your next orders. The credit stays while your account is active and is paid back when it is deleted.',
+    },
+    'insurance_about_partner': {
+      'ar': 'على كل سعر يقبله الزبون يُضاف %s ₪ تأمين تقبضه للمنصة. إذا لم يستلم الزبون طلبه، يقرّر الفريق تعويضك، ويُخصم التعويض مما عليك للمنصة.',
+      'en': '%s ₪ of insurance is added to every price the customer accepts; you collect it for the platform. If a customer doesn’t take their order, the team decides your compensation, taken off what you owe the platform.',
+    },
+    'insurance_credit': {
+      'ar': 'رصيد لك',
+      'en': 'Your credit',
+    },
+    'insurance_debt': {
+      'ar': 'دين عليك',
+      'en': 'You owe',
+    },
+    'insurance_pending': {
+      'ar': 'بانتظار التسليم',
+      'en': 'Awaiting delivery',
+    },
+    'insurance_collected': {
+      'ar': 'قبضته للمنصة',
+      'en': 'Collected for the platform',
+    },
+    'insurance_compensation': {
+      'ar': 'وصلك تعويضاً',
+      'en': 'Paid back to you',
+    },
+    'insurance_charged': {
+      'ar': 'سُجّل عليك لزبائن',
+      'en': 'Charged for customers',
+    },
+    'insurance_line_pending': {
+      'ar': 'بانتظار التسليم',
+      'en': 'awaiting delivery',
+    },
+    'insurance_line_voided': {
+      'ar': 'أُلغي',
+      'en': 'cancelled',
+    },
+    'insurance_debts_title': {
+      'ar': 'طلبات لم تستلمها',
+      'en': 'Orders you didn’t take',
+    },
+    'insurance_debt_left': {
+      'ar': 'باقي %s ₪',
+      'en': '%s ₪ left',
+    },
+    'insurance_lines_title': {
+      'ar': 'الحركات',
+      'en': 'History',
+    },
+    'insurance_no_lines': {
+      'ar': 'لا توجد حركات بعد.',
+      'en': 'Nothing yet.',
+    },
+    'insurance_offer_breakdown': {
+      'ar': '%s سعر السائق + %s تأمين',
+      'en': 'Driver %s + insurance %s',
+    },
+    'insurance_accept_price': {
+      'ar': '%s ₪ (%s ₪ للسائق + %s ₪ تأمين يصير رصيداً لك بعد الاستلام)',
+      'en': '%s ₪ (%s ₪ for the driver + %s ₪ insurance, your credit after delivery)',
+    },
+    'insurance_debt_title': {
+      'ar': 'عليك مبلغ تأمين',
+      'en': 'You owe an insurance amount',
+    },
+    'insurance_debt_message': {
+      'ar': 'عليك %s ₪ بسبب طلبات لم تستلمها:',
+      'en': 'You owe %s ₪ for orders you didn’t take:',
+    },
+    'insurance_debt_how': {
+      'ar': 'لتقديم طلب، وافق على دفع جزء منه مع هذا الطلب (2 ₪ على الأقل). تدفعه للسائق مع سعر الطلب، ويصل لمن تضرّر.',
+      'en': 'To order, agree to pay a part of it with this order (at least 2 ₪). You pay it to the driver with the order price, and it goes to whoever was harmed.',
+    },
+    'insurance_debt_amount': {
+      'ar': 'المبلغ الذي تدفعه مع هذا الطلب (%s على الأقل)',
+      'en': 'Amount you pay with this order (at least %s)',
+    },
+    'insurance_debt_amount_error': {
+      'ar': 'اكتب مبلغاً من %s إلى %s.',
+      'en': 'Enter an amount from %s to %s.',
+    },
+    'insurance_debt_agree': {
+      'ar': 'أوافق، أكمل الطلب',
+      'en': 'I agree, continue',
+    },
+    'insurance_goods_breakdown': {
+      'ar': '%s ₪ ثمن البضاعة + %s ₪ تأمين',
+      'en': '%s ₪ goods + %s ₪ insurance',
+    },
+    'insurance_store_note': {
+      'ar': 'يدفع الزبون %s ₪: منها %s ₪ تأمين يدفعه لك السائق وتدفعه للمنصة مع عمولتها.',
+      'en': 'The customer pays %s ₪: %s ₪ of it is insurance the driver pays you and you pay the platform with its commission.',
+    },
+    'insurance_collect_total': {
+      'ar': 'اقبض من الزبون %s',
+      'en': 'Collect %s from the customer',
+    },
+    'insurance_collect_yours': {
+      'ar': 'لك',
+      'en': 'Yours',
+    },
+    'insurance_collect_store': {
+      'ar': 'للمتجر',
+      'en': 'For the store',
+    },
+    'insurance_collect_platform': {
+      'ar': 'للمنصة',
+      'en': 'For the platform',
+    },
+    'insurance_collect_platform_detail': {
+      'ar': '%s (تأمين %s + دين سابق على الزبون %s)',
+      'en': '%s (insurance %s + the customer’s earlier debt %s)',
+    },
+    'insurance_goods_kept_button': {
+      'ar': 'المتجر ما قبل يرجّع الأغراض',
+      'en': 'The store won’t take the goods back',
+    },
+    'insurance_goods_kept_title': {
+      'ar': 'المتجر رفض استرجاع الأغراض؟',
+      'en': 'The store refused the goods?',
+    },
+    'insurance_goods_kept_message': {
+      'ar': 'نبلّغ الفريق أن الأغراض بقيت معك. عند مراجعة البلاغ يُحسب ثمنها مع المشوار في تعويضك من دين الزبون.',
+      'en': 'We’ll tell the team the goods stayed with you. When they review it, their price is counted with the trip in your compensation from the customer’s debt.',
+    },
+    'insurance_goods_kept_confirm': {
+      'ar': 'بلّغ الفريق',
+      'en': 'Tell the team',
+    },
+    'insurance_goods_kept_sent': {
+      'ar': 'بلّغت الفريق أن المتجر ما قبل يرجّع الأغراض.',
+      'en': 'You told the team the store won’t take the goods back.',
+    },
   };
 }

@@ -1338,6 +1338,42 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .email-confirm-form input { min-height: 44px; width: 160px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font: inherit; font-size: 14px; }
 .email-confirm-clear { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--danger-border); background: transparent; color: var(--danger-text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .email-confirm-clear[hidden] { display: none; }
+/* The order insurance (js/insurance.js): the settings row and the account cards. */
+.ins-sub { margin: 12px 0 6px; color: var(--text-strong); font-size: 14px; font-weight: 700; }
+.ins-empty { margin: 0; color: var(--text-muted, var(--text)); font-size: 13px; list-style: none; }
+.ins-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.ins-kpi { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--bg-sunken); }
+.ins-kpi span { color: var(--text-label); font-size: 12px; }
+.ins-kpi strong { color: var(--text-strong); font-size: 18px; }
+.ins-kpi.good strong, .ins-table .good { color: var(--success-text); }
+.ins-kpi.bad strong, .ins-table .bad { color: var(--danger-text); }
+.ins-chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--bg-sunken); font-size: 12px; font-weight: 700; }
+.ins-chip.warn { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning-text); }
+.ins-chip.bad { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger-text); }
+.ins-chip.good { color: var(--success-text); }
+.ins-case { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.ins-case > summary { cursor: pointer; font-size: 14px; font-weight: 600; min-height: 32px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ins-case-rows { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; font-size: 13px; }
+.ins-case-rows dt { color: var(--text-label); font-weight: 600; }
+.ins-case-rows dd { margin: 0; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ins-case-links, .ins-decide-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ins-decide, .ins-credit-form { display: grid; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); }
+.ins-hint { margin: 0; color: var(--text); font-size: 13px; }
+.ins-decide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.ins-decide-grid label { display: grid; gap: 4px; color: var(--text-label); font-size: 13px; font-weight: 600; }
+.ins-decide-grid input[type="text"], .ins-decide-grid input[type="number"] { min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-input, var(--bg-sunken)); color: var(--text-strong); }
+.ins-decide-grid .ins-wide, .ins-decide-grid .ins-check { grid-column: 1 / -1; }
+.ins-check { display: flex !important; align-items: center; gap: 8px; min-height: 44px; }
+.ins-message { margin: 0; font-size: 13px; }
+.ins-message.success { color: var(--success-text); }
+.ins-message.error { color: var(--danger-text); }
+.ins-entries, .ins-credit { margin-top: 8px; }
+.ins-entries > summary, .ins-credit > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; }
+.ins-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ins-table th, .ins-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: start; }
+.ins-table tr.voided td { opacity: .55; text-decoration: line-through; }
+.ins-cases-list { margin: 0; padding: 0; display: grid; gap: 8px; list-style: none; }
+.ins-cases-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border-radius: 10px; background: var(--bg-sunken); font-size: 13px; }
 .activity-ranges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .activity-range { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .activity-range[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }

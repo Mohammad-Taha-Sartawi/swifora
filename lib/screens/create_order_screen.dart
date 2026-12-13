@@ -24,6 +24,7 @@ import '../widgets/saved_dropoff_places_bar.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/insurance_debt_dialog.dart';
 
 /// M-CREATE-ORDER (owner-approved layout). Submission is one step. The
 /// approved image also shows a review step and photo attachments; those
@@ -590,6 +591,11 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                           if (state is OrderError) {
                             AppFeedback.error(context, state.message);
                           }
+                          // An insurance debt: no order without agreeing
+                          // to pay a part of it with this one.
+                          if (state is OrderInsuranceDebt) {
+                            _payDebtAndSend(state);
+                          }
                         },
                         builder: (context, state) {
                           final isLoading = state is OrderLoading;
@@ -731,6 +737,13 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         ),
       ],
     ];
+  }
+
+  Future<void> _payDebtAndSend(OrderInsuranceDebt state) async {
+    final bloc = context.read<OrderBloc>();
+    final payment = await showInsuranceDebtDialog(context, state.debt.wallet);
+    if (payment == null || !mounted) return;
+    bloc.add(state.event.withDebtPayment(payment));
   }
 
   Future<void> _submit() async {

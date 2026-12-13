@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import 'api_config.dart';
 import 'error_text.dart';
+import 'insurance_service.dart';
 import 'mobile_api_client.dart';
 import 'store_service.dart';
 
@@ -94,6 +95,10 @@ class StoreOrderItem {
 
   /// The goods price the store wrote, in shekels.
   final double? goodsPrice;
+
+  /// The order insurance on top of [goodsPrice] (the owner, 2026-12-13):
+  /// the customer pays it with the goods, the store owes it to the platform.
+  final double insuranceFee;
   final String refuseReason;
 
   /// The price before the store's last change, and what changed.
@@ -174,6 +179,7 @@ class StoreOrderItem {
     required this.description,
     this.location = '',
     this.goodsPrice,
+    this.insuranceFee = 0,
     this.refuseReason = '',
     this.previousGoodsPrice,
     this.priceNote = '',
@@ -237,6 +243,7 @@ class StoreOrderItem {
       description: json['description']?.toString() ?? '',
       location: json['location']?.toString() ?? '',
       goodsPrice: (json['goodsPrice'] as num?)?.toDouble(),
+      insuranceFee: (json['insuranceFee'] as num?)?.toDouble() ?? 0,
       refuseReason: json['refuseReason']?.toString() ?? '',
       previousGoodsPrice: (json['previousGoodsPrice'] as num?)?.toDouble(),
       priceNote: json['priceNote']?.toString() ?? '',
@@ -353,6 +360,9 @@ class StoreOrderService {
       return await request();
     } on DioException catch (e) {
       final data = e.response?.data;
+      // An insurance debt: the customer agrees to a part, then it is sent again.
+      final debt = InsuranceDebtRequired.of(data);
+      if (debt != null) throw debt;
       if (data is Map && data['error'] is String) {
         throw StoreRequestException(
           data['error'] as String,
@@ -378,6 +388,7 @@ class StoreOrderService {
     Map<String, double>? dropoff,
     String? governorate,
     String? area,
+    double? insuranceDebtPayment,
   }) => _call(() async {
     final res = await _dio.post(
       '/store-orders',
@@ -393,6 +404,8 @@ class StoreOrderService {
         // Apple sign-up): the server keeps it on the account.
         'governorate': ?governorate,
         'area': ?area,
+        // A part of an insurance debt, paid with this order.
+        'insuranceDebtPayment': ?insuranceDebtPayment,
       },
       options: _bearer(token),
     );

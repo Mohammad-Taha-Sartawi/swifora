@@ -9,6 +9,7 @@ const { bookedCommission, planOf } = require('./commissionSettings');
 const { recordActivity } = require('./accountActivity');
 const { primaryPhoneOf, maskPhone } = require('./phoneNumbers');
 const { CLEARED: priceChangeCleared, noPendingOrderPriceChange } = require('./orderPriceChange');
+const { recordAcceptedFee, settleCompletedOrder } = require('./insurance');
 const {
   providerVisibilityFilter,
   orderResponderFilter,
@@ -504,7 +505,9 @@ function driverTakesOrders(driver) {
     && !driver.commissionBilling?.frozenAt;
 }
 
-async function acceptOffer({ offerId, customerId, commissionConfig, vatPercent = 0, seenPrice = null }) {
+async function acceptOffer({
+  offerId, customerId, commissionConfig, vatPercent = 0, seenPrice = null, insuranceFee = 0, seenInsuranceFee = null,
+}) {
   try {
     const result = await inTransaction(async (session) => {
       const offer = await Offer.findOne({ _id: offerId })
@@ -541,6 +544,11 @@ async function acceptOffer({ offerId, customerId, commissionConfig, vatPercent =
       // have changed it meanwhile (audit 2026-12-10): then nothing is
       // accepted and the customer sees the new price.
       if (seenPrice != null && Number(offer.price) !== seenPrice) {
+        throw new LifecycleConflict('OFFER_PRICE_CHANGED', order._id);
+      }
+      // The insurance on the screen (services/insurance.js): changed in the
+      // dashboard meanwhile, the customer is shown the new total.
+      if (seenInsuranceFee != null && Number(insuranceFee) !== seenInsuranceFee) {
         throw new LifecycleConflict('OFFER_PRICE_CHANGED', order._id);
       }
 
@@ -604,6 +612,7 @@ async function acceptOffer({ offerId, customerId, commissionConfig, vatPercent =
           commissionPlan: planOf(provider),
           commissionVat,
           commissionVatPercent,
+          insuranceFee: Number(insuranceFee) > 0 ? Number(insuranceFee) : 0,
           estimatedTime: offer.estimatedTime || 0,
           acceptedAt,
           offerWindowExpiredAt: null,
@@ -617,6 +626,7 @@ async function acceptOffer({ offerId, customerId, commissionConfig, vatPercent =
         },
       }, { session });
       if (orderUpdate.modifiedCount !== 1) throw new LifecycleConflict('ORDER_NOT_AVAILABLE', order._id);
+      await recordAcceptedFee({ order, fee: Number(insuranceFee) || 0, acceptedAt, session });
 
       const offerUpdate = await Offer.updateOne(
         { _id: offer._id, status: 'pending' },
@@ -1353,6 +1363,7 @@ async function completeWithDeliveryCode({ orderId, providerId }) {
     ).lean();
     if (!order) throw new LifecycleConflict('INVALID_TRANSITION', orderId);
     await refreshProviderHold(order.providerId, session);
+    await settleCompletedOrder(order, { session, now });
     return order;
   });
   await recordActivity({
@@ -1407,6 +1418,7 @@ async function confirmDeliveryTransaction({ orderId, customerId }) {
     if (!updated) throw new LifecycleConflict('INVALID_TRANSITION', orderId);
     // Confirmed: free the driver, unless another order still holds them.
     await refreshProviderHold(updated.providerId, session);
+    await settleCompletedOrder(updated, { session, now });
     return updated;
   });
 }
@@ -1429,7 +1441,10 @@ async function autoConfirmDeliveries({ now = new Date() } = {}) {
         { $set: { status: 'completed', completedAt: now, completedBy: 'system' } },
         { returnDocument: 'after', session },
       ).lean();
-      if (order) await refreshProviderHold(order.providerId, session);
+      if (order) {
+        await refreshProviderHold(order.providerId, session);
+        await settleCompletedOrder(order, { session, now });
+      }
       return order;
     });
     if (!updated) continue;
@@ -1470,6 +1485,7 @@ async function adminCompleteOrder({ orderId, adminId = null, reason }) {
     ).lean();
     if (!order) throw new LifecycleConflict('INVALID_TRANSITION', orderId);
     await refreshProviderHold(order.providerId, session);
+    await settleCompletedOrder(order, { session, now });
     return order;
   });
   await recordActivity({

@@ -396,6 +396,7 @@ class _StoreOrders extends StoreOrderService {
     Map<String, double>? dropoff,
     String? governorate,
     String? area,
+    double? insuranceDebtPayment,
   }) async {
     dropoffs.add(dropoff);
     if (fails) throw const StoreRequestException('تعذر الإرسال');

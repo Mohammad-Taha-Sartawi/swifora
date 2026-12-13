@@ -105,6 +105,8 @@ const adminStaffRoutes = require('./routes/adminStaff');
 const adminActivityRoutes = require('./routes/adminActivity');
 const adminMaintenanceRoutes = require('./routes/adminMaintenance');
 const adminEmailConfirmationRoutes = require('./routes/adminEmailConfirmation');
+const adminInsuranceRoutes = require('./routes/adminInsurance');
+const insuranceRoutes = require('./routes/insurance');
 const { maintenanceGate, maintenanceStatus } = require('./services/maintenance');
 const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
 const {
@@ -743,6 +745,7 @@ app.use('/api/locations', locationRoutes);
 app.use('/api/stores', storeRoutes);
 // Orders from stores: the customer's and the store's sides.
 app.use('/api/store-orders', storeOrderRoutes);
+app.use('/api/insurance', insuranceRoutes);
 app.use('/api/store-order-chat', storeOrderChatRoutes);
 // Whether a newer version of the app is in the store (public).
 app.use('/api/app', appUpdateRoutes);
@@ -784,6 +787,7 @@ app.use('/admin/activity', requireAdminSession, adminCsrfProtection, requireAdmi
 app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMaintenanceRoutes);
 // Old accounts' email confirmation: the day, the counts, a link to one account.
 app.use('/admin/email-confirmation', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminEmailConfirmationRoutes);
+app.use('/admin/insurance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminInsuranceRoutes);
 
 app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, (req, res) => {
   res.render('index', {

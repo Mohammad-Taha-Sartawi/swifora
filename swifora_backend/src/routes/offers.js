@@ -48,6 +48,7 @@ const { notificationExpiry } = require('../services/notificationWindow');
 const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
 const { storeDeliveryEvent } = require('../services/storeHandover');
 const { changeOfferPrice } = require('../services/orderPriceChange');
+const { currentFee } = require('../services/insurance');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id', 'orderId']);
 
@@ -149,6 +150,8 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
         orderId,
         offerId: result.offer._id,
         price,
+        // On top of the driver's price for the customer (services/insurance.js).
+        insuranceFee: await currentFee(),
         estimatedTime: Math.round(estimatedTime),
         providerName: result.providerName,
         providerPhone: result.providerPhone,
@@ -437,6 +440,8 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
     );
 
     const orderArea = (order.area || '').trim();
+    // The insurance the customer pays on top of each price, if accepted now.
+    const insuranceFee = await currentFee();
     res.json(offers.map((offer) => {
       const provider = offer.providerId || {};
       const providerArea = (provider.area || '').trim();
@@ -449,6 +454,7 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
 
       return {
         ...offer,
+        insuranceFee,
         outsideArea: Boolean(
           orderArea
           && providerArea
@@ -480,6 +486,12 @@ router.post('/:id/accept', auth, requireRole('customer'), async (req, res) => {
       seenPrice = Number(req.body.price);
       if (!Number.isFinite(seenPrice)) return res.status(400).json({ error: 'Invalid price' });
     }
+    // The insurance the app showed with it (newer apps send it).
+    let seenInsuranceFee = null;
+    if (req.body?.insuranceFee !== undefined && req.body?.insuranceFee !== null) {
+      seenInsuranceFee = Number(req.body.insuranceFee);
+      if (!Number.isFinite(seenInsuranceFee)) return res.status(400).json({ error: 'Invalid insurance' });
+    }
     const commissionConfig = await getCommissionConfig();
     const { vatPercent } = await getPlanSettings();
     const result = await lifecycle.acceptOffer({
@@ -488,6 +500,8 @@ router.post('/:id/accept', auth, requireRole('customer'), async (req, res) => {
       commissionConfig,
       vatPercent,
       seenPrice,
+      insuranceFee: await currentFee(),
+      seenInsuranceFee,
     });
 
     const io = req.app.get('io');

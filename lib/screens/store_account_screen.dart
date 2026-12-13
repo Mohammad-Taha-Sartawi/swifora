@@ -13,6 +13,7 @@ import '../services/validators.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_password_toggle.dart';
 import 'commission_plan_screen.dart';
+import 'insurance_wallet_screen.dart';
 import 'store_hours_screen.dart';
 
 /// The store's account (its "Profile" in the account menu, as customers and
@@ -315,6 +316,22 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
                       child: Text(t('change_password')),
                     ),
                   ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            // The order insurance: collected for the platform, paid back.
+            Card(
+              child: ListTile(
+                key: const Key('storeAccountInsurance'),
+                leading: const Icon(Icons.shield_outlined),
+                title: Text(t('insurance_wallet_title')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        InsuranceWalletScreen(token: widget.token, customer: false),
+                  ),
                 ),
               ),
             ),

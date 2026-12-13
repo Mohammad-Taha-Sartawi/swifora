@@ -854,15 +854,28 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
               key: const Key('storeOrderPrice'),
               leading: const Icon(Icons.payments_outlined),
               title: Text(t('store_order_goods_price')),
-              subtitle: order.previousGoodsPrice == null
+              subtitle: order.previousGoodsPrice == null && order.insuranceFee <= 0
                   ? null
-                  : StorePriceChangedLine(
-                      key: const Key('storeOrderPriceChanged'),
-                      previous: order.previousGoodsPrice!,
-                      note: order.priceNote,
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (order.insuranceFee > 0)
+                          Text(
+                            t('insurance_goods_breakdown')
+                                .replaceFirst('%s', storeOrderPrice(price))
+                                .replaceFirst('%s', storeOrderPrice(order.insuranceFee)),
+                            key: const Key('storeOrderInsurance'),
+                          ),
+                        if (order.previousGoodsPrice != null)
+                          StorePriceChangedLine(
+                            key: const Key('storeOrderPriceChanged'),
+                            previous: order.previousGoodsPrice!,
+                            note: order.priceNote,
+                          ),
+                      ],
                     ),
               trailing: Text(
-                '${storeOrderPrice(price)} ₪',
+                '${storeOrderPrice(price + order.insuranceFee)} ₪',
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),

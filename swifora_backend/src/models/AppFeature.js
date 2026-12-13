@@ -12,6 +12,9 @@ const appFeatureSchema = new mongoose.Schema({
   // Old accounts' email confirmation: the day from which an old account that
   // has not confirmed only browses (services/oldAccountsEmail.js).
   deadline: { type: Date, default: null },
+  // The order insurance: the shekels added to each price (services/
+  // insurance.js; null = the default).
+  amount: { type: Number, default: null },
   updatedAt: { type: Date, default: Date.now },
 });
 

@@ -3,6 +3,7 @@ const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
+const InsuranceCase = require('../models/InsuranceCase');
 const Offer = require('../models/Offer');
 const RejectedOrder = require('../models/RejectedOrder');
 const User = require('../models/User');
@@ -663,6 +664,18 @@ router.get('/orders', async (req, res) => {
       .lean();
     await attachStoreContacts(orders);
     attachPriceChanges(orders);
+    // A store order the customer refused, under the team's review: the
+    // driver can say the store would not take the goods back.
+    const storeOrderIds = orders.filter((order) => order.storeOrderId).map((order) => order._id);
+    if (storeOrderIds.length > 0) {
+      const cases = await InsuranceCase.find({ orderId: { $in: storeOrderIds }, providerId: req.userId, status: 'open' })
+        .select('orderId goodsKeptByDriver').lean();
+      const byOrder = new Map(cases.map((c) => [String(c.orderId), c]));
+      for (const order of orders) {
+        const insuranceCase = byOrder.get(String(order._id));
+        if (insuranceCase) order.insuranceCase = { open: true, goodsKept: insuranceCase.goodsKeptByDriver === true };
+      }
+    }
     res.json(orders);
   } catch (err) {
     sendInternalServerError(res, err);

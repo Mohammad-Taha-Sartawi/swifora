@@ -25,6 +25,7 @@ const deliveryCodes = require('../services/deliveryCode');
 const { reportPeriod } = require('../services/commissionReport');
 
 const { dropoffPoint } = require('../services/storeFields');
+const { InsuranceError, debtForNewOrder } = require('../services/insurance');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -49,6 +50,10 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
     description: storeOrder.description,
     location: storeOrder.location,
     goodsPrice: storeOrder.goodsPrice ?? null,
+    // On top of the goods price, and a part of an earlier debt paid with
+    // this order (services/insurance.js).
+    insuranceFee: Number(storeOrder.insuranceFee) || 0,
+    debtCharge: Number(storeOrder.debtCharge) || 0,
     // The price before the store's last change, and what it wrote it was
     // for; a new price still waiting for the customer's yes (30 minutes).
     previousGoodsPrice: storeOrder.previousGoodsPrice ?? null,
@@ -415,6 +420,18 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
       if (existing) return res.status(200).json({ order: (await withStores([existing]))[0] });
     }
 
+    // A debt from the insurance (services/insurance.js): no new order before
+    // agreeing to pay a part of it (at least 2 shekels) with this one.
+    let debtCharge = 0;
+    try {
+      ({ charge: debtCharge } = await debtForNewOrder(req.userId, req.body?.insuranceDebtPayment));
+    } catch (error) {
+      if (!(error instanceof InsuranceError)) throw error;
+      return res.status(error.status).json({
+        error: error.message, code: error.code, debt: error.debt, minPayment: error.minPayment, reasons: error.reasons,
+      });
+    }
+
     const store = await Store.findById(storeId).lean();
     const owner = store
       ? await User.findOne({ _id: store.userId, status: 'active', deleted: { $ne: true } }).select('_id').lean()
@@ -452,6 +469,7 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
         storeId: store._id,
         storeUserId: store.userId,
         customerId: req.userId,
+        debtCharge,
         description,
         phone,
         location,

@@ -24,6 +24,7 @@ import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/verified_badge.dart';
 import '../services/error_text.dart';
 import 'commission_plan_screen.dart';
+import 'insurance_wallet_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final UserModel user;
@@ -613,6 +614,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                 ],
+                const SizedBox(height: 12),
+                // The order insurance: a customer's credit and debt; what a
+                // driver collected for the platform and was paid back.
+                AppActionTile(
+                  key: const Key('profileInsuranceWallet'),
+                  icon: Icons.shield_outlined,
+                  title: AppLocalization.get(context, 'insurance_wallet_title'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => InsuranceWalletScreen(
+                        token: widget.token,
+                        customer: !isProvider,
+                      ),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 24),
                 _buildSection(
                   AppLocalization.get(context, 'profile_name'),

@@ -40,7 +40,7 @@ test('every number box in the dashboard shows 0-9', () => {
       assert.match(box, /dir="ltr"/, `${file}: ${box}`);
     }
   }
-  assert.equal(count, 15);
+  assert.equal(count, 16);
   // Typed: only digits and one dot stay.
   const main = read('src/public/js/main.js');
   assert.match(main, /if \(box\.dataset\.number !== undefined\) \{\r?\n\s+fixed = fixed\.replace\(\/\[٫,\]\/g, '\.'\)/);

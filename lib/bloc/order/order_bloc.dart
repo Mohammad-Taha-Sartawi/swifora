@@ -4,6 +4,7 @@ import 'order_state.dart';
 import '../../services/order_service.dart';
 import '../../models/order_model.dart';
 import '../../services/error_text.dart';
+import '../../services/insurance_service.dart';
 
 class OrderBloc extends Bloc<OrderEvent, OrderState> {
   final OrderService _orderService = OrderService();
@@ -29,8 +30,11 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         pickupGovernorate: event.pickupGovernorate,
         requestId: event.requestId,
         dropoff: event.dropoff,
+        insuranceDebtPayment: event.insuranceDebtPayment,
       );
       emit(OrderSuccess(order: OrderModel.fromJson(data)));
+    } on InsuranceDebtRequired catch (debt) {
+      emit(OrderInsuranceDebt(debt: debt, event: event));
     } catch (e) {
       emit(OrderError(message: ErrorText.of(e)));
     }

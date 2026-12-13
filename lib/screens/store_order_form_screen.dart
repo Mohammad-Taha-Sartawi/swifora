@@ -16,6 +16,8 @@ import '../widgets/dropoff_pin_card.dart';
 import '../widgets/saved_dropoff_places_bar.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/ui/app_feedback.dart';
+import '../widgets/insurance_debt_dialog.dart';
+import '../services/insurance_service.dart';
 import 'shop_store_screen.dart';
 import 'store_order_screen.dart';
 
@@ -59,6 +61,9 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
   // The exact delivery place on the map, when the customer sets it.
   LatLng? _dropoff;
   bool _sending = false;
+
+  /// The part of an insurance debt the customer agreed to pay with this order.
+  double? _debtPayment;
 
   // Each account keeps its own earlier delivery places (on this phone).
   late final String _userId = JwtToken.userId(widget.token);
@@ -130,6 +135,7 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
       return;
     }
     setState(() => _sending = true);
+    var sendAgain = false;
     final description = _description.text.trim();
     final location = _location.text.trim();
     final phone = _phone.text.trim();
@@ -147,6 +153,7 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
         dropoff: dropoff,
         governorate: governorate,
         area: area,
+        insuranceDebtPayment: _debtPayment,
         requestId: _requestId.forContent(
           [
             widget.store.id,
@@ -178,6 +185,14 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
           ),
         ),
       );
+    } on InsuranceDebtRequired catch (debt) {
+      // An insurance debt: no order without agreeing to pay a part of it.
+      if (!mounted) return;
+      final payment = await showInsuranceDebtDialog(context, debt.wallet);
+      if (payment != null) {
+        _debtPayment = payment;
+        sendAgain = true;
+      }
     } on StoreRequestException catch (e) {
       if (!mounted) return;
       // No area on the account yet: ask for it here, then send again.
@@ -209,6 +224,7 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+    if (sendAgain && mounted) await _send();
   }
 
   /// The governorate, then its city or village (or the whole governorate),

@@ -688,6 +688,14 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                   fontWeight: FontWeight.w800,
                 ),
               ),
+              if (order.insuranceFee > 0)
+                Text(
+                  t('insurance_store_note')
+                      .replaceFirst('%s', storeOrderPrice(price + order.insuranceFee))
+                      .replaceFirst('%s', storeOrderPrice(order.insuranceFee)),
+                  key: Key('storeOrderInsurance-${order.id}'),
+                  style: theme.textTheme.bodySmall,
+                ),
               if (order.previousGoodsPrice != null)
                 StorePriceChangedLine(
                   key: Key('storeOrderPriceChanged-${order.id}'),
