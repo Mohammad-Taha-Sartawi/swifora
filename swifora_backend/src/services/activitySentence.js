@@ -151,6 +151,15 @@ const EXACT = {
     note: detailOf(entry, 'amount') ? `المبلغ: ${money(detailOf(entry, 'amount').value)}` : '',
     icon: 'rotate-left',
   }),
+  'تشغيل أو إيقاف وضع الصيانة': (entry) => onOrOff(entry, 'وضع الصيانة'),
+  'تشغيل أو إيقاف المتاجر في التطبيق': (entry) => onOrOff(entry, 'المتاجر في التطبيق'),
+  // The server's answer names the driver and the amount (routes/adminCommissions.js).
+  'التراجع عن دفع أو تصفير': (entry) => {
+    const message = String(entry.message || '');
+    if (entry.success === false || entry.denied || !message.startsWith('تم التراجع عن ')) return null;
+    return { what: message.slice('تم '.length), icon: 'rotate-left' };
+  },
+  'تجميد أو تفعيل متجر': freezeOrActivate,
   'تشغيل أو إيقاف إعلان': (entry, subject) => {
     const on = valueOf(entry, 'isActive');
     if (on === undefined) return null;
@@ -167,6 +176,15 @@ const EXACT = {
     };
   },
 };
+
+/** "تشغيل وضع الصيانة" or "إيقاف وضع الصيانة", from what was sent. */
+function onOrOff(entry, thing) {
+  const on = valueOf(entry, 'enabled');
+  if (on === undefined) return null;
+  return isYes(on)
+    ? { what: `تشغيل ${thing}`, icon: 'toggle-on' }
+    : { what: `إيقاف ${thing}`, icon: 'toggle-off' };
+}
 
 function freezeOrActivate(entry, subject) {
   const status = valueOf(entry, 'status');

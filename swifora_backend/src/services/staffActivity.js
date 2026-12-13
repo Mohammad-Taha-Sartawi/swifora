@@ -69,7 +69,7 @@ const FIELD_LABELS = {
   area: 'المنطقة',
   governorate: 'المحافظة',
   governorateLevel: 'استقبال طلبات المحافظة كاملة',
-  publicId: 'ID',
+  publicId: 'رقم الحساب',
   status: 'الحالة',
   serviceTypes: 'أنواع الخدمة',
   licenseType: 'نوع الرخصة',
@@ -162,6 +162,10 @@ const VALUE_LABELS = {
   expired: 'منتهي',
   provider: 'سائق',
   customer: 'زبون',
+  // Commission plans (driver and store billing).
+  per_order: 'لكل طلب',
+  subscription: 'اشتراك شهري',
+  percent: 'نسبة مئوية',
   // Driver document kinds (services/providerDocumentStorage.js).
   driver_license: 'رخصة القيادة',
   identity_document: 'الهوية الشخصية',
@@ -218,10 +222,21 @@ function emptyValue(value) {
   return value === false || value === 0 || comparable(value) === '' || (Array.isArray(value) && value.length === 0);
 }
 
+// A deleted record: what it was (who or what went), each field "حُذف".
+const DELETION_FIELDS = ['fullName', 'name', 'title', 'publicId', 'email', 'phone', 'phoneNumbers',
+  'role', 'status', 'governorate', 'area', 'price', 'content'];
+
+function deletionChanges(before) {
+  const changes = DELETION_FIELDS
+    .filter((field) => !emptyValue(before[field]))
+    .map((field) => ({ field, label: FIELD_LABELS[field] || field, from: display(before[field], field), to: 'حُذف' }));
+  return changes.length ? changes : [{ field: '', label: 'السجل', from: 'موجود', to: 'حُذف' }];
+}
+
 /** The fields that differ between two snapshots of a record. */
 function diffRecords(before, after) {
   if (!before && !after) return [];
-  if (before && !after) return [{ field: '', label: 'السجل', from: 'موجود', to: 'حُذف' }];
+  if (before && !after) return deletionChanges(before);
   const old = before || {};
   const keys = new Set([...Object.keys(old), ...Object.keys(after)]);
   const changes = [];
@@ -545,12 +560,89 @@ function readableDetails(details = []) {
     .map((detail) => ({ label: detail.label, value: detail.value }));
 }
 
-/** Changes a person can read: ids left in older entries are hidden. */
+// The parts of a record's inner object (a driver's "التحصيل الدوري", a
+// store's billing, a place), by name. Parts not named here are bookkeeping.
+const NESTED_LABELS = {
+  plan: 'الخطة',
+  pendingPlan: 'الخطة القادمة',
+  subscriptionAmount: 'مبلغ الاشتراك',
+  commissionType: 'نوع العمولة',
+  commissionValue: 'قيمة العمولة',
+  enabled: 'التحصيل مفعّل',
+  cycleDays: 'أيام الشهر',
+  cycleStartedAt: 'بداية الشهر',
+  cycleEndsAt: 'نهاية الشهر',
+  graceEndsAt: 'نهاية مهلة الدفع',
+  frozenAt: 'وقت التجميد',
+  lastReminderAt: 'آخر تذكير',
+  codeFailures: 'محاولات رمز دفع خاطئة',
+  codeLockedUntil: 'رمز الدفع مقفل حتى',
+  address: 'العنوان',
+  lat: 'خط العرض',
+  lng: 'خط الطول',
+  latitude: 'خط العرض',
+  longitude: 'خط الطول',
+};
+
+// Order timers the server moves on its own: not something anyone changed.
+const HIDDEN_CHANGES = new Set(['offerWindowExpiredAt', 'offerSuspendedUntil']);
+
+function parsedObject(text) {
+  const value = String(text ?? '').trim();
+  if (!value.startsWith('{')) return null;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** An inner object's change as one row per named part that differs. */
+function expandedChange(change) {
+  const before = parsedObject(change.from);
+  const after = parsedObject(change.to);
+  if (!before && !after) return null;
+  const rows = [];
+  for (const key of new Set([...Object.keys(before || {}), ...Object.keys(after || {})])) {
+    const label = NESTED_LABELS[key];
+    if (!label) continue;
+    const from = before ? display(before[key], key) : '—';
+    const to = after ? display(after[key], key) : '—';
+    if (from !== to) rows.push({ label, from, to });
+  }
+  return rows;
+}
+
+/**
+ * Changes a person can read, each with its value before and after: ids
+ * left in older entries are hidden, an inner object is opened into its
+ * parts, and a value that did not really change is left out.
+ */
 function readableChanges(changes = []) {
-  const plain = (value) => (OBJECT_ID.test(String(value || '')) ? 'حساب آخر' : value);
-  return changes
-    .filter((change) => ARABIC.test(String(change.label || '')))
-    .map((change) => ({ label: change.label, from: plain(change.from), to: plain(change.to) }));
+  const plain = (value) => (OBJECT_ID.test(String(value || '')) ? 'حساب آخر' : String(value ?? ''));
+  const looksLikeCode = (value) => /^[[{]/.test(value.trim());
+  const rows = [];
+  for (const change of changes) {
+    if (HIDDEN_CHANGES.has(change.field)) continue;
+    // Older deletions: "السجل: موجود ← حُذف" (the headline already says it).
+    if (!change.field && change.label === 'السجل') continue;
+    if (!ARABIC.test(String(change.label || ''))) continue;
+    const expanded = expandedChange(change);
+    if (expanded) {
+      rows.push(...expanded);
+      continue;
+    }
+    const from = plain(change.from);
+    const to = plain(change.to);
+    if (looksLikeCode(from) || looksLikeCode(to)) {
+      rows.push({ label: change.label, from: '—', to: 'تغيّرت' });
+      continue;
+    }
+    if (from === to) continue;
+    rows.push({ label: change.label, from, to });
+  }
+  return rows;
 }
 
 /**

@@ -977,32 +977,43 @@
         <button type="button" role="tab" class="activity-tab" id="activityTabEntries" aria-selected="true" data-staff-action="activity-view" data-view="entries"><i class="fas fa-list" aria-hidden="true"></i> كل الحركات</button>
         <button type="button" role="tab" class="activity-tab" id="activityTabSubjects" aria-selected="false" data-staff-action="activity-view" data-view="subjects"><i class="fas fa-layer-group" aria-hidden="true"></i> حسب الحساب</button>
       </div>
+      <div class="activity-ranges" role="group" aria-label="الفترة">
+        <button type="button" class="activity-range" data-staff-action="activity-range" data-range="today" aria-pressed="false">اليوم</button>
+        <button type="button" class="activity-range" data-staff-action="activity-range" data-range="yesterday" aria-pressed="false">أمس</button>
+        <button type="button" class="activity-range" data-staff-action="activity-range" data-range="week" aria-pressed="false">آخر 7 أيام</button>
+        <button type="button" class="activity-range" data-staff-action="activity-range" data-range="all" aria-pressed="true">كل الـ60 يوماً</button>
+      </div>
       <form id="activityFilters" class="staff-filters">
         <label>الموظف <select id="activityActor"><option value="">كل الحسابات</option></select></label>
-        <label>من <input type="date" id="activityFrom"></label>
-        <label>إلى <input type="date" id="activityTo"></label>
-        <label>النوع
-          <select id="activityType">
-            <option value="">الكل</option>
-            <option value="accounts">السائقون والزبائن</option>
-            <option value="orders">الطلبات</option>
-            <option value="ads">الإعلانات</option>
-            <option value="reports">البلاغات والاقتراحات</option>
-            <option value="staff">حسابات الموظفين</option>
-            <option value="settings">إعدادات المنصة وعمليات عامة</option>
-            <option value="other">أخرى</option>
-          </select>
-        </label>
-        <label>النتيجة
-          <select id="activityResult">
-            <option value="">الكل</option>
-            <option value="denied">محاولات بدون صلاحية</option>
-            <option value="failed">غير الناجحة</option>
-          </select>
-        </label>
-        <label class="staff-filter-grow">بحث <input type="search" id="activityQuery" maxlength="100" placeholder="الإجراء أو اسم الحساب أو السائق أو الزبون"></label>
-        <label class="activity-quiet"><input type="checkbox" id="activityAll"> إظهار الدخول وفتح الصفحات</label>
+        <label class="staff-filter-grow">بحث <input type="search" id="activityQuery" maxlength="100" placeholder="اسم سائق أو زبون أو موظف، أو رقم طلب، أو الإجراء"></label>
         <button type="submit" class="staff-btn staff-btn-primary"><i class="fas fa-filter" aria-hidden="true"></i> عرض</button>
+        <details class="activity-more-filters">
+          <summary><i class="fas fa-sliders" aria-hidden="true"></i> تصفية أكثر: تاريخ محدد، النوع، النتيجة</summary>
+          <div class="activity-more-grid">
+            <label>من تاريخ (يوم/شهر/سنة) <input type="text" id="activityFrom" inputmode="numeric" dir="ltr" autocomplete="off" maxlength="10" placeholder="13/12/2026"></label>
+            <label>إلى تاريخ (يوم/شهر/سنة) <input type="text" id="activityTo" inputmode="numeric" dir="ltr" autocomplete="off" maxlength="10" placeholder="13/12/2026"></label>
+            <label>النوع
+              <select id="activityType">
+                <option value="">الكل</option>
+                <option value="accounts">السائقون والزبائن</option>
+                <option value="orders">الطلبات</option>
+                <option value="ads">الإعلانات</option>
+                <option value="reports">البلاغات والاقتراحات</option>
+                <option value="staff">حسابات الموظفين</option>
+                <option value="settings">إعدادات المنصة وعمليات عامة</option>
+                <option value="other">أخرى</option>
+              </select>
+            </label>
+            <label>النتيجة
+              <select id="activityResult">
+                <option value="">الكل</option>
+                <option value="denied">محاولات بدون صلاحية</option>
+                <option value="failed">غير الناجحة</option>
+              </select>
+            </label>
+            <label class="activity-quiet"><input type="checkbox" id="activityAll"> إظهار الدخول والخروج وفتح الصفحات</label>
+          </div>
+        </details>
       </form>
       <p id="activitySubject" class="activity-subject" hidden><i class="fas fa-crosshairs" aria-hidden="true"></i> <span>الحركات على: <strong id="activitySubjectLabel"></strong></span> <button type="button" class="staff-btn" data-staff-action="activity-clear-subject"><i class="fas fa-xmark" aria-hidden="true"></i> كل الحركات</button></p>
       <p id="activityStatus" class="staff-status" role="status" aria-live="polite"></p>

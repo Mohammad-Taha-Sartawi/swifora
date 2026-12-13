@@ -427,9 +427,6 @@
     'triangle-exclamation', 'right-to-bracket', 'key', 'ban', 'circle-dot']);
   const icon = (name) => `<i class="fas fa-${ICONS.has(name) ? name : 'circle-dot'} activity-icon" aria-hidden="true"></i>`;
 
-  // A failed line already ends "— لم ينجح".
-  const TONES = { view: 'اطّلاع', denied: 'غير مخوّل — رُفض' };
-
   function count(n, one, two, few, many) {
     if (n === 1) return one;
     if (n === 2) return two;
@@ -443,50 +440,91 @@
     return day;
   }
 
-  // What changed and what was sent, folded under the line.
-  function activityMore(entry) {
-    const changes = (entry.changes || []).length
-      ? `<ul class="activity-changes">${entry.changes.map((change) => `
-          <li><span class="activity-field">${escapeHtml(change.label)}</span>
-            ${shown(change.from) === '—' ? '' : `<span class="activity-from">${escapeHtml(shown(change.from))}</span>
-            <i class="fas fa-arrow-left" aria-label="أصبح"></i>`}
-            <span class="activity-to">${escapeHtml(shown(change.to))}</span></li>`).join('')}</ul>`
+  // Every line in full (owner, 2026-12-13): the day and the time, who did
+  // it, exactly what, and each field before and after, nothing folded.
+  const WEEKDAY = new Intl.DateTimeFormat('ar-u-nu-latn', { weekday: 'long', timeZone: 'Asia/Hebron' });
+  function weekday(value) {
+    try {
+      return WEEKDAY.format(new Date(value));
+    } catch {
+      return '';
+    }
+  }
+
+  const RESULTS = { ok: 'تمّ', failed: 'ما نجح', denied: 'مرفوض: بدون صلاحية', view: 'اطّلاع فقط' };
+  const toneOf = (entry) => entry.tone || (entry.denied ? 'denied' : entry.success === false ? 'failed' : entry.view ? 'view' : 'ok');
+
+  // Each changed field: what it was, and what it became.
+  function activityChanges(entry) {
+    const rows = entry.changes || [];
+    if (!rows.length) return '';
+    return `
+      <table class="activity-changes">
+        <thead><tr><th scope="col">الخانة</th><th scope="col">قبل</th><th scope="col">بعد</th></tr></thead>
+        <tbody>${rows.map((change) => `
+          <tr><th scope="row">${escapeHtml(change.label)}</th>
+            <td class="activity-from">${escapeHtml(shown(change.from))}</td>
+            <td class="activity-to">${escapeHtml(shown(change.to))}</td></tr>`).join('')}</tbody>
+      </table>`;
+  }
+
+  // What was sent with the action (an amount, a reason, a message).
+  function activityDetails(entry) {
+    const rows = entry.details || [];
+    if (!rows.length) return '';
+    return `<dl class="activity-details">${rows.map((detail) => `<div><dt>${escapeHtml(detail.label)}:</dt><dd>${escapeHtml(shown(detail.value))}</dd></div>`).join('')}</dl>`;
+  }
+
+  // One action: when (day, date, time), the result, what exactly, who, why
+  // it did not go through, the fields before and after, what was sent and
+  // from which device. [repeats]: the same line again just before it.
+  function activityEntry(entry, repeats = []) {
+    const tone = toneOf(entry);
+    const role = entry.actorIsOwner ? 'المدير' : 'موظف';
+    const actor = escapeHtml(entry.actorName || entry.actorEmail || '—');
+    const repeated = repeats.length
+      ? ` <span class="activity-repeat">تكرّرت ${escapeHtml(count(repeats.length + 1, 'مرة', 'مرتين', 'مرات', 'مرة'))}، أولها الساعة ${escapeHtml(formatDisplayTime(repeats[repeats.length - 1].at))}</span>`
       : '';
-    const details = (entry.details || []).length
-      ? `<dl class="activity-details">${entry.details.map((detail) => `<div><dt>${escapeHtml(detail.label)}</dt><dd>${escapeHtml(shown(detail.value))}</dd></div>`).join('')}</dl>`
+    const why = (tone === 'failed' || tone === 'denied') && entry.note
+      ? `<p class="activity-why">${escapeHtml(entry.note)}${tone === 'failed' ? '. ما تغيّر شيء.' : ''}</p>`
       : '';
     const device = entry.device
       ? `<p class="activity-ip"${entry.ip ? ` title="${escapeHtml(`عنوان الإنترنت: ${entry.ip}`)}"` : ''}><i class="fas fa-desktop" aria-hidden="true"></i> من جهاز: ${escapeHtml(entry.device)}</p>`
       : '';
-    if (!changes && !details && !device) return '';
-    return `<details class="activity-more"><summary>التفاصيل</summary>${changes}${details}${device}</details>`;
-  }
-
-  // One line: what was done (in red when the account was not allowed),
-  // who did it and the fact that matters, the time; the rest folded.
-  function activityEntry(entry) {
-    const tone = entry.tone || (entry.denied ? 'denied' : entry.success === false ? 'failed' : entry.view ? 'view' : 'ok');
-    const actor = `${escapeHtml(entry.actorName || entry.actorEmail || '—')}${entry.actorIsOwner ? ' <small>(المدير)</small>' : ''}`;
     return `
       <article class="activity-entry" data-result="${escapeHtml(tone)}">
-        <div class="activity-line">
-          ${icon(entry.icon)}
-          <strong class="activity-headline">${escapeHtml(entry.headline || entry.sentence || entry.action || '')}</strong>
-          <time class="activity-time" title="${escapeHtml(when(entry.at))}">${escapeHtml(formatDisplayTime(entry.at))}</time>
+        <div class="activity-when">
+          <span><i class="fas fa-calendar-day" aria-hidden="true"></i> ${escapeHtml(`${weekday(entry.at)} ${formatDisplayDate(entry.at)}`.trim())}</span>
+          <span><i class="fas fa-clock" aria-hidden="true"></i> <time datetime="${escapeHtml(String(entry.at || ''))}">${escapeHtml(formatDisplayTime(entry.at))}</time></span>
+          <span class="activity-result" data-result="${escapeHtml(tone)}">${escapeHtml(RESULTS[tone] || '')}</span>
         </div>
-        <p class="activity-meta"><span class="activity-actor">${actor}</span>${entry.note ? ` · <span class="activity-note">${escapeHtml(entry.note)}</span>` : ''}${tone === 'ok' || tone === 'failed' ? '' : ` · <span class="activity-tone">${TONES[tone] || ''}</span>`}</p>
-        ${activityMore(entry)}
+        <p class="activity-headline">${icon(entry.icon)} <span>${escapeHtml(entry.headline || entry.sentence || entry.action || '')}${repeated}</span></p>
+        <p class="activity-who"><span class="activity-label">مين:</span> <strong class="activity-actor">${actor}</strong> (${role})</p>
+        ${why}${activityChanges(entry)}${activityDetails(entry)}${device}
       </article>`;
   }
 
+  // The same line again and again (three wrong codes in a row): one card.
+  const sameLine = (a, b) => a.actorName === b.actorName && a.headline === b.headline && toneOf(a) === toneOf(b)
+    && !(a.changes || []).length && !(b.changes || []).length
+    && JSON.stringify(a.details || []) === JSON.stringify(b.details || []);
+
   function entriesByDay(entries) {
     let day = '';
-    return entries.map((entry) => {
+    const html = [];
+    for (let i = 0; i < entries.length; i += 1) {
+      const entry = entries[i];
       const label = dayLabel(entry.at);
-      const head = label !== day ? `<h3 class="activity-day">${escapeHtml(label)}</h3>` : '';
+      const repeats = [];
+      while (i + 1 < entries.length && dayLabel(entries[i + 1].at) === label && sameLine(entry, entries[i + 1])) {
+        repeats.push(entries[i + 1]);
+        i += 1;
+      }
+      if (label !== day) html.push(`<h3 class="activity-day">${escapeHtml(label)}</h3>`);
       day = label;
-      return head + activityEntry(entry);
-    }).join('');
+      html.push(activityEntry(entry, repeats));
+    }
+    return html.join('');
   }
 
   const SUBJECT_ICONS = {
@@ -525,15 +563,58 @@
     if (state.subject) document.getElementById('activitySubjectLabel').textContent = state.subject.label || '';
   }
 
+  // "13/12/2026" (also 13-12-2026 or 13.12.2026) as "2026-12-13"; '' when
+  // empty, null when it is not a real day.
+  function isoDay(text) {
+    const value = String(text || '').trim();
+    if (!value) return '';
+    const match = value.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+    if (!match) return null;
+    const [day, month, year] = match.slice(1).map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  }
+
+  // The quick days above the log fill "من تاريخ" and "إلى تاريخ".
+  function markRange(range) {
+    document.querySelectorAll('[data-staff-action="activity-range"]').forEach((button) => {
+      button.setAttribute('aria-pressed', String(button.dataset.range === range));
+    });
+  }
+
+  function setRange(range) {
+    const daysAgo = (days) => formatDisplayDate(new Date(Date.now() - days * 86400000));
+    const ranges = {
+      today: [daysAgo(0), daysAgo(0)],
+      yesterday: [daysAgo(1), daysAgo(1)],
+      week: [daysAgo(6), daysAgo(0)],
+      all: ['', ''],
+    };
+    const [from, to] = ranges[range] || ranges.all;
+    document.getElementById('activityFrom').value = from;
+    document.getElementById('activityTo').value = to;
+    markRange(ranges[range] ? range : 'all');
+    return loadActivity(1);
+  }
+
+  ['activityFrom', 'activityTo'].forEach((id) => {
+    document.getElementById(id).addEventListener('input', () => markRange(''));
+  });
+
   function activityParams(page) {
     const params = new URLSearchParams();
     const actor = state.presetActor || actorSelect.value;
     if (actor) params.set('actor', actor);
-    const fields = { from: 'activityFrom', to: 'activityTo', type: 'activityType', result: 'activityResult' };
-    Object.entries(fields).forEach(([key, id]) => {
+    for (const [key, id] of [['from', 'activityFrom'], ['to', 'activityTo']]) {
+      const day = isoDay(document.getElementById(id).value);
+      if (day === null) return null;
+      if (day) params.set(key, day);
+    }
+    for (const [key, id] of [['type', 'activityType'], ['result', 'activityResult']]) {
       const value = document.getElementById(id).value;
       if (value) params.set(key, value);
-    });
+    }
     const query = document.getElementById('activityQuery').value.trim();
     if (query) params.set('q', query);
     if (document.getElementById('activityAll').checked) params.set('all', '1');
@@ -554,6 +635,10 @@
     showView(state.view);
     const subjects = state.view === 'subjects';
     const params = activityParams(page);
+    if (!params) {
+      setStatus('activityStatus', 'التاريخ غير صحيح. اكتبه هكذا: يوم/شهر/سنة، مثل 13/12/2026', 'error');
+      return;
+    }
     setStatus('activityStatus', 'جاري تحميل السجل…');
     try {
       const response = await adminFetch(`/admin/staff/activity${subjects ? '/subjects' : ''}?${params}`);
@@ -619,6 +704,7 @@
     else if (action === 'activity-view') { state.view = button.dataset.view === 'subjects' ? 'subjects' : 'entries'; loadActivity(1); }
     else if (action === 'activity-subject') openSubject(button.dataset.key, button.dataset.label);
     else if (action === 'activity-clear-subject') openSubject('', '');
+    else if (action === 'activity-range') setRange(button.dataset.range);
     else if (ACCOUNT_ACTIONS[action]) ACCOUNT_ACTIONS[action](button.dataset.id);
   });
 
