@@ -36,7 +36,7 @@ const StoreOrder = require('../models/StoreOrder');
 const { createUserNotification } = require('./mobileNotifications');
 const { PLAN_CYCLE_DAYS, getPlanSettings, normalizePlan, vatOf } = require('./commissionSettings');
 const { companyView, getCompanyDetails } = require('./companyDetails');
-const { voidStoreInsurance } = require('./insurance');
+const { voidStoreInsurance, goodsKeptByDriver } = require('./insurance');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = 3;
@@ -425,6 +425,11 @@ function vatInside(entry, total) {
  * store used to keep paying for an order that never happened). Never throws.
  */
 async function voidStoreCommission(storeOrderId, reason, { now = new Date() } = {}) {
+  // The store would not take the goods back: the driver paid for them and
+  // keeps them, so it was a sale for the store, which still owes its
+  // commission and the insurance (the owner, 2026-12-13). Only the store
+  // confirming it got them back (goods_returned) voids them then.
+  if (reason !== 'goods_returned' && await goodsKeptByDriver(storeOrderId)) return;
   // The insurance on its goods goes with it (services/insurance.js).
   await voidStoreInsurance(storeOrderId, reason, { now });
   try {

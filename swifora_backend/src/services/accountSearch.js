@@ -16,6 +16,20 @@ function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// Arabic letters people write either way (أحمد / احمد, الزهرة / الزهره,
+// مستشفى / مستشفي): in a name search each matches the others. Only these.
+const LETTER_GROUPS = ['اأإآ', 'ةه', 'ىي'];
+
+/** The pattern (for $regex, case-insensitive) that finds [text] in a name. */
+function looseNamePattern(text) {
+  return [...escapeRegex(String(text))]
+    .map((letter) => {
+      const group = LETTER_GROUPS.find((letters) => letters.includes(letter));
+      return group ? `[${group}]` : letter;
+    })
+    .join('');
+}
+
 /**
  * The part of a number that stays the same however it is written:
  * 0599123456, +970599123456 and +972599123456 all give 599123456.
@@ -48,8 +62,8 @@ function accountSearchConditions(raw) {
 
   const exact = [{ publicId: query }];
   const partial = [
-    { fullName: { $regex: escapeRegex(query), $options: 'i' } },
-    { name: { $regex: escapeRegex(query), $options: 'i' } },
+    { fullName: { $regex: looseNamePattern(query), $options: 'i' } },
+    { name: { $regex: looseNamePattern(query), $options: 'i' } },
     { email: { $regex: escapeRegex(query.toLowerCase()), $options: 'i' } },
   ];
 
@@ -117,6 +131,7 @@ function accountSummary(user) {
 
 module.exports = {
   escapeRegex,
+  looseNamePattern,
   phoneCore,
   accountSearchConditions,
   findAccounts,

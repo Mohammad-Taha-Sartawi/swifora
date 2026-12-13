@@ -61,5 +61,7 @@ insuranceCaseSchema.index({ providerId: 1, createdAt: -1 });
 insuranceCaseSchema.index({ storeUserId: 1, createdAt: -1 });
 insuranceCaseSchema.index({ status: 1, createdAt: -1 });
 insuranceCaseSchema.index({ orderId: 1 }, { unique: true });
+// Checked on every store commission void (services/storeBilling.js).
+insuranceCaseSchema.index({ storeOrderId: 1 }, { partialFilterExpression: { goodsKeptByDriver: true } });
 
 module.exports = mongoose.model('InsuranceCase', insuranceCaseSchema);

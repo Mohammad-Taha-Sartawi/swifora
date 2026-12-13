@@ -504,3 +504,44 @@ test('a reset waives the commission only: the insurance he collected stays owed,
   await request(app).put(`/admin/commissions/reset/${other.id}`).expect(200);
   assert.equal(await owed(other), -5, 'his credit is not lost');
 });
+
+// The store would not take the goods back and the driver keeps them: it
+// was a sale for the store, so ending the order (a cancel by the team, or
+// the delivery closing) keeps the store's commission and insurance. Only
+// the store confirming it got them back voids them.
+test('a store order whose goods stayed with the driver keeps the store\'s commission and insurance', async () => {
+  const { voidStoreCommission } = require('../src/services/storeBilling');
+  const owner = await account('store');
+  const customer = await account('customer');
+  const store = await Store.create({
+    userId: owner.id, name: 'Shop', sectionId: new mongoose.Types.ObjectId(), phone: '0599123456',
+    area: AREA, governorate: GOVERNORATE, location: { lat: 31.9, lng: 35.2 }, open: true,
+  });
+  const lines = async (storeOrderId) => {
+    await StoreBillingEntry.create([
+      { storeId: store._id, storeOrderId, kind: 'commission', amount: 5, at: new Date() },
+      { storeId: store._id, storeOrderId, kind: 'insurance', amount: 1, at: new Date() },
+    ]);
+  };
+  const voided = async (storeOrderId) => (await StoreBillingEntry.find({ storeOrderId }).lean())
+    .map((line) => `${line.kind}:${line.voidedAt ? 'void' : 'due'}`).sort();
+
+  const kept = new mongoose.Types.ObjectId();
+  await lines(kept);
+  await InsuranceCase.create({
+    customerId: customer.id, orderId: new mongoose.Types.ObjectId(), storeOrderId: kept,
+    reason: 'customer_refused', status: 'open', goodsKeptByDriver: true, goodsKeptAt: new Date(),
+  });
+  await voidStoreCommission(kept, 'delivery_cancelled');
+  await voidStoreCommission(kept, 'delivery_closed');
+  assert.deepEqual(await voided(kept), ['commission:due', 'insurance:due']);
+  // The store took them back after all.
+  await voidStoreCommission(kept, 'goods_returned');
+  assert.deepEqual(await voided(kept), ['commission:void', 'insurance:void']);
+
+  // Without the driver's report, a cancel voids them as before.
+  const plain = new mongoose.Types.ObjectId();
+  await lines(plain);
+  await voidStoreCommission(plain, 'delivery_cancelled');
+  assert.deepEqual(await voided(plain), ['commission:void', 'insurance:void']);
+});

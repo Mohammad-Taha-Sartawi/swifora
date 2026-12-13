@@ -117,6 +117,19 @@ async function phonesTold(customer) {
   return pushes.flatMap((message) => message.tokens);
 }
 
+/**
+ * The phones told so far, once [count] pushes arrived (or after [ms]): a
+ * notification's push is sent without waiting (mobileNotifications.js),
+ * so on a busy machine it lands a moment after the call returns.
+ */
+async function pushedPhones(count, ms = 3000) {
+  const started = Date.now();
+  while (pushes.length < count && Date.now() - started < ms) {
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return pushes.flatMap((message) => message.tokens);
+}
+
 /** Waits for the fire-and-forget "seen" write after a request. */
 async function seenAfter(id, moment, ms = 3000) {
   const started = Date.now();
@@ -227,7 +240,7 @@ test('a driver is warned once, 2 hours before dropping out; seen again, a later 
   assert.equal(notes.length, 1);
   assert.equal(String(notes[0].userId), String(due.id));
   assert.match(notes[0].body, /خلال ساعتين/);
-  assert.deepEqual(pushes.flatMap((m) => m.tokens), [due.phone], 'a push reaches the phone too');
+  assert.deepEqual(await pushedPhones(1), [due.phone], 'a push reaches the phone too');
 
   // The next round does not warn again.
   assert.equal(await sendSeenReminders({ now: new Date(now.getTime() + 10 * 60 * 1000) }), 0);

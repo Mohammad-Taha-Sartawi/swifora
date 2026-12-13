@@ -2541,6 +2541,14 @@ function searchPhoneCore(value) {
   return digits;
 }
 
+// أ/إ/آ/ا و ة/ه و ى/ي: نفس الحرف بالبحث عن اسم (مثل services/accountSearch.js).
+function looseArabic(text) {
+  return String(text || '').toLowerCase()
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي');
+}
+
 function cleanAccountQuery(raw) {
   const text = String(raw ?? '').trim();
   return text.replace(/^(?:id\b[\s:#-]*|#)/i, '').trim() || text;
@@ -2553,7 +2561,7 @@ function accountMatches(account, raw) {
   const lower = toLatinDigits(query).toLowerCase();
   const publicId = String(account.publicId || '').toLowerCase();
   if (publicId && publicId.includes(lower)) return true;
-  if (String(account.name || '').toLowerCase().includes(query.toLowerCase())) return true;
+  if (looseArabic(account.name).includes(looseArabic(query))) return true;
   if (String(account.email || '').toLowerCase().includes(lower)) return true;
   const core = searchPhoneCore(query);
   if (/^\d{4,}$/.test(core)) {

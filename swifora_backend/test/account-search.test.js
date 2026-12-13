@@ -22,7 +22,7 @@ function browserMatcher() {
   };
   const context = {};
   vm.runInNewContext(
-    ['toLatinDigits', 'searchPhoneCore', 'cleanAccountQuery', 'accountMatches']
+    ['toLatinDigits', 'searchPhoneCore', 'looseArabic', 'cleanAccountQuery', 'accountMatches']
       .map(pick).join('\n') + '\nthis.accountMatches = accountMatches; this.searchPhoneCore = searchPhoneCore;',
     context,
   );
@@ -48,7 +48,7 @@ test('the browser matcher finds accounts by ID, email, any number or name', () =
   for (const query of [
     '', '48213', 'ID 48213', '#48213', 'ahmad.salem@gmail.com', 'AHMAD.SALEM', 'gmail',
     '0599123456', '+970599123456', '059 912 3456', '٠٥٩٩١٢٣٤٥٦', '3456', '0568765432',
-    '+972568765432', 'أحمد', 'سالم',
+    '+972568765432', 'أحمد', 'سالم', 'احمد', 'إحمد',
   ]) {
     assert.equal(accountMatches(driver, query), true, `should match "${query}"`);
   }
@@ -100,4 +100,20 @@ test('the dashboard pages have the search boxes and wire them', () => {
   assert.match(main, /applyCommissionSearch\(\);\r?\n {2}\} catch/);
   assert.match(main, /Array\.isArray\(data\.matches\)/);
   assert.match(css, /\.area-search-hit/);
+});
+
+test('a name is found however its hamza, taa marbuta or alef maqsura is written', () => {
+  const nameRule = (query) => {
+    const condition = accountSearchConditions(query).any.$or.find((c) => c.fullName);
+    return new RegExp(condition.fullName.$regex, condition.fullName.$options);
+  };
+  for (const [query, stored] of [
+    ['احمد', 'أحمد سالم'], ['أحمد', 'احمد سالم'], ['اسراء', 'إسراء'], ['امنه', 'آمنة'], ['مصطفي', 'مصطفى'],
+  ]) {
+    assert.match(stored, nameRule(query), `${query} → ${stored}`);
+  }
+  assert.doesNotMatch('محمد', nameRule('احمد'));
+  // Other letters stay strict, and regex characters stay literal.
+  assert.doesNotMatch('أحمد', nameRule('اخمد'));
+  assert.doesNotMatch('abc', nameRule('a.c'));
 });

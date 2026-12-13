@@ -21,7 +21,7 @@ const CustomerRating = require('../models/CustomerRating');
 const Report = require('../models/Report');
 const CommissionPayment = require('../models/CommissionPayment');
 const { pageRequest, pageInfo } = require('../services/listPage');
-const { escapeRegex, phoneCore } = require('../services/accountSearch');
+const { escapeRegex, looseNamePattern, phoneCore } = require('../services/accountSearch');
 const { normalizePhoneNumber } = require('../services/phoneNumbers');
 const { canSeeMoney } = require('../services/moneyVisibility');
 const {
@@ -59,7 +59,7 @@ function searchCondition(raw) {
   if (!text) return null;
   const any = [
     { publicId: text },
-    { fullName: { $regex: escapeRegex(text), $options: 'i' } },
+    { fullName: { $regex: looseNamePattern(text), $options: 'i' } },
     { email: { $regex: escapeRegex(text.toLowerCase()), $options: 'i' } },
   ];
   const normalized = normalizePhoneNumber(text);

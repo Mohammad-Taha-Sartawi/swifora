@@ -522,6 +522,20 @@ async function openCaseFromReturn({ order, deliveryReturn, now = new Date() }) {
   }
 }
 
+/**
+ * Whether the driver said the store would not take back the goods of
+ * [storeOrderId] (they stay with him). False when unsure.
+ */
+async function goodsKeptByDriver(storeOrderId) {
+  if (!storeOrderId) return false;
+  try {
+    return Boolean(await InsuranceCase.exists({ storeOrderId, goodsKeptByDriver: true }));
+  } catch (error) {
+    console.error('Insurance goods-kept check failed:', error.message);
+    return false;
+  }
+}
+
 /** The driver says the store would not take the goods back. */
 async function reportGoodsKept({ orderId, providerId, now = new Date() }) {
   const updated = await InsuranceCase.findOneAndUpdate(
@@ -835,6 +849,7 @@ module.exports = {
   recordAcceptedFee,
   refundCustomer,
   reportGoodsKept,
+  goodsKeptByDriver,
   resetInsuranceCacheForTesting,
   setInsuranceSettings,
   settingsInput,
