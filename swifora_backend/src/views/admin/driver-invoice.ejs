@@ -118,6 +118,9 @@
         <% if (invoice.adjustment) { %>
           <tr><td>تعديل يدوي على المستحقات</td><td class="num"><%= money(invoice.adjustment) %> شيكل</td></tr>
         <% } %>
+        <% if (invoice.insurance) { %>
+          <tr><td>تأمين الطلبات (قبضه للمنصة، بعد التعويضات)</td><td class="num"><%= money(invoice.insurance) %> شيكل</td></tr>
+        <% } %>
         <% if (invoice.partialPaid) { %>
           <tr><td>دفعات جزئية سابقة في الفترة</td><td class="num">-<%= money(invoice.partialPaid) %> شيكل</td></tr>
         <% } %>

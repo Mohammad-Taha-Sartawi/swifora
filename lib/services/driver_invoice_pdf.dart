@@ -365,6 +365,8 @@ Future<Uint8List> buildDriverInvoicePdf(
           pair(t('invoice_vat_zero'), say(money(0))),
         if (invoice.adjustment != 0)
           pair(t('invoice_adjustment'), say(money(invoice.adjustment))),
+        if (invoice.insurance != 0)
+          pair(t('invoice_insurance'), say(money(invoice.insurance))),
         pair(t('invoice_total_due'), say(money(invoice.totalDue))),
         pair(t('invoice_paid'), say(money(invoice.paidAmount))),
         if (invoice.remaining > 0)

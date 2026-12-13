@@ -69,6 +69,7 @@ before(async () => {
   app.use('/api/offers', require('../src/routes/offers'));
   app.use('/api/provider', require('../src/routes/provider'));
   app.use('/api/insurance', require('../src/routes/insurance'));
+  app.use('/admin/commissions', require('../src/routes/adminCommissions'));
 });
 
 afterEach(async () => {
@@ -145,7 +146,7 @@ async function refused(orderId, driver) {
   return InsuranceCase.findOne({ orderId }).lean();
 }
 
-const owed = async (driver) => (await User.findById(driver.id).select('commissionAdjustment').lean()).commissionAdjustment || 0;
+const owed = async (driver) => (await User.findById(driver.id).select('insuranceDue').lean()).insuranceDue || 0;
 const wallet = async (customer) => (await customer.as(request(app).get('/api/insurance/me')).expect(200)).body;
 
 test('switched off (as it ships): nothing is added and nothing is written', async () => {
@@ -439,4 +440,67 @@ test('a store order: a shekel on the goods (the store owes it) and one on the de
   // Not sold after all (an order ended by the team): the store's shekel goes with its commission.
   await voidStoreCommission(placed._id, 'test');
   assert.ok((await StoreBillingEntry.findOne({ storeOrderId: placed._id, kind: 'insurance' }).lean()).voidedAt);
+});
+
+// A payment or a reset of a driver's commission (routes/adminCommissions.js)
+// must not wipe the insurance: what he owes is paid with the payment, a
+// reset waives the commission only, and what customers' debts paid back to
+// him stays his until later commissions use it.
+const CommissionPayment = require('../src/models/CommissionPayment');
+const { splitCommission } = require('../src/services/commissionLedger');
+
+async function withCommission(driver, commission) {
+  const customer = await account('customer');
+  const now = new Date();
+  await Order.create({
+    customerId: customer.id, providerId: driver.id, type: 'product', description: 'Bread', phone: '0590000011',
+    location: 'Main street', area: AREA, governorate: GOVERNORATE, status: 'completed', price: 20,
+    platformCommission: commission, providerEarning: 20 - commission, acceptedAt: now, completedAt: now, commissionBookedAt: now,
+  });
+}
+const dueOf = async (driver) => {
+  const user = await User.findById(driver.id).lean();
+  const orders = await Order.find({ providerId: driver.id }).lean();
+  return splitCommission(orders, user).unpaid;
+};
+
+test('a payment keeps what customers\' debts paid back to the driver beyond his dues', async () => {
+  const driver = await account('provider');
+  await withCommission(driver, 2);
+  await User.updateOne({ _id: driver.id }, { $set: { insuranceDue: -5 } });
+  assert.equal(await dueOf(driver), 0, 'he owes nothing: the 2 come off his 5');
+  const res = await request(app).put(`/admin/commissions/pay/${driver.id}`);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(await owed(driver), -3, 'the 3 left stay his');
+  assert.equal(await CommissionPayment.countDocuments({ driverId: driver.id }), 0);
+  // His next commission comes off them.
+  await withCommission(driver, 1);
+  assert.equal(await dueOf(driver), 0);
+});
+
+test('a payment settles the insurance he owes with the commission', async () => {
+  const driver = await account('provider');
+  await withCommission(driver, 3);
+  await User.updateOne({ _id: driver.id }, { $set: { insuranceDue: 2 } });
+  assert.equal(await dueOf(driver), 5);
+  const res = await request(app).put(`/admin/commissions/pay/${driver.id}`);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(await owed(driver), 0);
+  assert.equal((await CommissionPayment.findOne({ driverId: driver.id }).lean()).amount, 5);
+});
+
+test('a reset waives the commission only: the insurance he collected stays owed, or his', async () => {
+  const driver = await account('provider');
+  await withCommission(driver, 3);
+  await User.updateOne({ _id: driver.id }, { $set: { insuranceDue: 2 } });
+  const res = await request(app).put(`/admin/commissions/reset/${driver.id}`);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(await owed(driver), 2);
+  assert.equal(await dueOf(driver), 2, 'the insurance is still owed');
+
+  const other = await account('provider');
+  await withCommission(other, 3);
+  await User.updateOne({ _id: other.id }, { $set: { insuranceDue: -5 } });
+  await request(app).put(`/admin/commissions/reset/${other.id}`).expect(200);
+  assert.equal(await owed(other), -5, 'his credit is not lost');
 });

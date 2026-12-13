@@ -2860,6 +2860,10 @@ class AppLocalization {
     'invoice_gross': {'ar': 'قيمة الطلبات', 'en': 'Orders value'},
     'invoice_commission': {'ar': 'عمولة المنصة', 'en': 'Platform commission'},
     'invoice_adjustment': {'ar': 'تعديل من الإدارة', 'en': 'Admin adjustment'},
+    'invoice_insurance': {
+      'ar': 'تأمين الطلبات (قبضته للمنصة، بعد التعويضات)',
+      'en': 'Order insurance (collected for the platform, after compensation)',
+    },
     'invoice_total_due': {'ar': 'إجمالي المستحق', 'en': 'Total due'},
     'invoice_paid': {'ar': 'المدفوع', 'en': 'Paid'},
     'invoice_remaining': {'ar': 'المتبقي', 'en': 'Remaining'},

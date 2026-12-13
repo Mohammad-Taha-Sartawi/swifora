@@ -67,6 +67,8 @@ const driverInvoiceSchema = new mongoose.Schema({
   gross: { type: Number, default: 0 },
   commission: { type: Number, default: 0 },
   adjustment: { type: Number, default: 0 },
+  // The order insurance collected for the platform (services/insurance.js).
+  insurance: { type: Number, default: 0 },
   // The driver's plan when issued, the VAT inside [commission] (per-order
   // plan) and the subscriptions charged in the period (VAT 0).
   plan: { type: String, default: '' },

@@ -153,6 +153,10 @@ class DriverInvoice {
   final double vatPercent;
   final double subscription;
   final double adjustment;
+
+  /// The order insurance collected for the platform, less what customers'
+  /// debts paid back (services/insurance.js).
+  final double insurance;
   final double totalDue;
   final double net;
   final double paidAmount;
@@ -181,6 +185,7 @@ class DriverInvoice {
     this.vatPercent = 0,
     this.subscription = 0,
     this.adjustment = 0,
+    this.insurance = 0,
     this.totalDue = 0,
     this.net = 0,
     this.paidAmount = 0,
@@ -228,6 +233,7 @@ class DriverInvoice {
       vatPercent: _money(json['vatPercent']),
       subscription: _money(json['subscription']),
       adjustment: _money(json['adjustment']),
+      insurance: _money(json['insurance']),
       totalDue: _money(json['totalDue']),
       net: _money(json['net']),
       paidAmount: _money(json['paidAmount']),

@@ -13,7 +13,7 @@
 // least 2 shekels) with the customer's next orders, which cannot be made
 // without agreeing to it. Each payment goes at once to those harmed, split by
 // what each is owed, by taking it off what they owe the platform (a driver's
-// commissionAdjustment, a store's billing): it may go below zero, and later
+// insuranceDue, a store's billing): it may go below zero, and later
 // commissions fill it.
 //
 // The team can also give a customer credit taken from a driver or a store
@@ -181,7 +181,7 @@ async function payDebts(customerId, amount, { session = null, now = new Date(), 
 async function compensate({ insuranceCase, beneficiary, amount, session, now, orderId }) {
   const note = `تعويض عن طلب #${shortId(insuranceCase.orderId)} لم يستلمه الزبون`;
   if (beneficiary.role === 'provider') {
-    await User.updateOne({ _id: beneficiary.accountId }, { $inc: { commissionAdjustment: -amount } }, { session });
+    await User.updateOne({ _id: beneficiary.accountId }, { $inc: { insuranceDue: -amount } }, { session });
   } else {
     await StoreBillingEntry.create([{
       storeId: beneficiary.storeId,
@@ -326,7 +326,7 @@ async function settleCompletedOrder(order, { session = null, now = new Date() } 
   const forPlatform = round2((Number(order.insuranceFee) || 0) + charge);
 
   if (forPlatform > 0 && order.providerId) {
-    await User.updateOne({ _id: order.providerId }, { $inc: { commissionAdjustment: forPlatform } }, { session });
+    await User.updateOne({ _id: order.providerId }, { $inc: { insuranceDue: forPlatform } }, { session });
     await InsuranceEntry.create([{
       accountId: order.providerId,
       role: 'provider',
@@ -641,7 +641,7 @@ async function creditCustomer({ customerId, fromAccountId, amount, reason, order
     startSession: () => mongoose.startSession(),
     work: async (session) => {
       if (from.role === 'provider') {
-        await User.updateOne({ _id: from._id }, { $inc: { commissionAdjustment: value } }, { session });
+        await User.updateOne({ _id: from._id }, { $inc: { insuranceDue: value } }, { session });
       } else {
         await StoreBillingEntry.create([{
           storeId: store._id, kind: 'adjustment', amount: value, at: now, adminId, note: `تعويض لزبون: ${note}`.slice(0, 300),

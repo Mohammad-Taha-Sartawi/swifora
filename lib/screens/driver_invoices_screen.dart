@@ -566,6 +566,12 @@ class _DriverInvoiceScreenState extends State<DriverInvoiceScreen> {
               label: AppLocalization.get(context, 'invoice_adjustment'),
               value: _shekels(context, invoice.adjustment),
             ),
+          if (invoice.insurance != 0)
+            _Row(
+              key: const Key('invoiceInsuranceRow'),
+              label: AppLocalization.get(context, 'invoice_insurance'),
+              value: _shekels(context, invoice.insurance),
+            ),
           _Row(
             label: AppLocalization.get(context, 'invoice_total_due'),
             value: _shekels(context, invoice.totalDue),

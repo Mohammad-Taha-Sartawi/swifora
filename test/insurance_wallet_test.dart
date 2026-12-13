@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:swifora/models/driver_invoice.dart';
 import 'package:swifora/models/offer_model.dart';
 import 'package:swifora/screens/insurance_wallet_screen.dart';
 import 'package:swifora/services/insurance_service.dart';
@@ -59,6 +60,12 @@ void main() {
     expect(OfferModel.fromJson({'_id': 'o2', 'price': 20}).customerPrice, 20);
     expect(insuranceMoney(21), '21');
     expect(insuranceMoney(2.5), '2.50');
+  });
+
+  test('a driver\'s invoice carries the insurance he collected for the platform', () {
+    final invoice = DriverInvoice.fromJson({'id': 'i1', 'code': 'INV-1', 'insurance': 3, 'totalDue': 8});
+    expect(invoice.insurance, 3);
+    expect(DriverInvoice.fromJson({'id': 'i2', 'code': 'INV-2'}).insurance, 0);
   });
 
   test('the wallet reads a customer\'s and a driver\'s answer', () {

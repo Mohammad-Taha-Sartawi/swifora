@@ -126,6 +126,11 @@ const userSchema = new mongoose.Schema({
   commissionPaidAt: { type: Date, default: null },
   commissionResetAt: { type: Date, default: null },
   commissionAdjustment: { type: Number, default: 0 },
+  // The order insurance (services/insurance.js): what the driver collected
+  // for the platform (+) less what customers' debts paid back to him (-).
+  // Owed with the commission and paid with it; a reset waives the
+  // commission only, and a payment keeps a credit (below zero) for later.
+  insuranceDue: { type: Number, default: 0 },
   // The commission plan (services/commissionSettings.js): per order (with
   // VAT) or a monthly subscription. Picked at sign-up; changed from the
   // account only when nothing is owed. Leaving the subscription waits for

@@ -20,6 +20,7 @@ const commissionStateSchema = new mongoose.Schema({
   commissionPaidAt: { type: Date, default: null },
   commissionResetAt: { type: Date, default: null },
   commissionAdjustment: { type: Number, default: 0 },
+  insuranceDue: { type: Number, default: 0 },
 }, { _id: false });
 
 // A commission operation done from the dashboard ("paid" or "reset"), kept
@@ -42,6 +43,7 @@ const commissionActionSchema = new mongoose.Schema({
     commissionPaidAt: { type: Date, default: null },
     commissionResetAt: { type: Date, default: null },
     commissionAdjustment: { type: Number, default: 0 },
+    insuranceDue: { type: Number, default: 0 },
     billing: { type: billingSnapshotSchema, default: null },
   },
   after: { type: commissionStateSchema, default: null },

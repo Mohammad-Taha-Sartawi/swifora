@@ -31,7 +31,7 @@ const {
   normalizePlan,
   planOf,
 } = require('./commissionSettings');
-const { splitCommission, commissionCutoff } = require('./commissionLedger');
+const { splitCommission, commissionCutoff, insuranceCreditAfterPayment } = require('./commissionLedger');
 const { snapshot, commissionStateFilter, recordAction } = require('./commissionActions');
 const { executeTransaction } = require('./transaction');
 const { createUserNotification } = require('./mobileNotifications');
@@ -335,7 +335,7 @@ async function generatePaymentCode(driverId, {
     role: 'provider',
     deleted: { $ne: true },
   })
-    .select('commissionPaid commissionPaidAt commissionAdjustment commissionBilling')
+    .select('commissionPaid commissionPaidAt commissionAdjustment insuranceDue commissionBilling')
     .lean();
   if (!driver) return { ok: false, status: 404, error: 'السائق غير موجود' };
 
@@ -513,11 +513,14 @@ async function confirmCode({ driverId, code, io, now }) {
   let previous;
   let paid = 0;
   let payment = null;
+  let insuranceDue = 0;
   for (let attempt = 0; ; attempt += 1) {
     orders = await commissionOrders(driver._id);
     previous = snapshot(driver);
     paid = 0;
     payment = null;
+    // What customers' debts still owe him stays his after the payment.
+    insuranceDue = insuranceCreditAfterPayment(orders, driver, claimed.cutoffAt);
     // A payment recorded from the dashboard after the code was generated
     // already covers it; then the code only lifts the freeze.
     if (commissionCutoff(driver) >= claimed.cutoffAt) break;
@@ -528,6 +531,7 @@ async function confirmCode({ driverId, code, io, now }) {
       commissionPaidAt: claimed.cutoffAt,
       commissionResetAt: null,
       commissionAdjustment: 0,
+      insuranceDue,
     }).unpaid;
     const amount = round2(before - after);
     const settled = await executeTransaction({
@@ -541,6 +545,7 @@ async function confirmCode({ driverId, code, io, now }) {
               commissionPaidAt: claimed.cutoffAt,
               commissionResetAt: null,
               commissionAdjustment: 0,
+              insuranceDue,
             },
           },
           { session },
@@ -562,6 +567,7 @@ async function confirmCode({ driverId, code, io, now }) {
       driver.commissionPaidAt = claimed.cutoffAt;
       driver.commissionResetAt = null;
       driver.commissionAdjustment = 0;
+      driver.insuranceDue = insuranceDue;
       payment = settled.payment;
       paid = payment ? amount : 0;
       break;
@@ -601,6 +607,7 @@ async function confirmCode({ driverId, code, io, now }) {
         commissionPaidAt: claimed.cutoffAt,
         commissionResetAt: null,
         commissionAdjustment: 0,
+        insuranceDue,
       },
       paymentId: payment._id,
       createdBy: claimed.createdBy,
@@ -763,6 +770,7 @@ async function confirmPartialPayment({ driver: loaded, claimed, io, now }) {
         commissionPaidAt: previous.commissionPaidAt,
         commissionResetAt: previous.commissionResetAt,
         commissionAdjustment: adjustment,
+        insuranceDue: previous.insuranceDue,
       },
       paymentId: payment._id,
       createdBy: claimed.createdBy,
@@ -891,7 +899,7 @@ async function runBillingSweep({ io = null, now = new Date() } = {}) {
       { 'commissionBilling.frozenAt': { $ne: null } },
     ],
   })
-    .select('commissionPlan commissionPaid commissionPaidAt commissionAdjustment commissionBilling isAvailable')
+    .select('commissionPlan commissionPaid commissionPaidAt commissionAdjustment insuranceDue commissionBilling isAvailable')
     .lean();
 
   const summary = { checked: drivers.length, noticed: rolled.noticed, reminded: 0, frozen: 0, cleared: 0 };
@@ -1064,7 +1072,7 @@ async function rollSubscriptionMonths({ io = null, now = new Date() } = {}) {
     'commissionBilling.cycleStartedAt': { $ne: null },
     'commissionBilling.cycleEndsAt': { $lte: now },
   })
-    .select('commissionPlan commissionPaid commissionPaidAt commissionAdjustment commissionBilling')
+    .select('commissionPlan commissionPaid commissionPaidAt commissionAdjustment insuranceDue commissionBilling')
     .lean();
   const summary = { rolled: 0, noticed: 0 };
   if (!drivers.length) return summary;
@@ -1138,7 +1146,7 @@ async function driverPlanState(driver, now = new Date()) {
   };
 }
 
-const PLAN_FIELDS = 'commissionPlan pendingCommissionPlan commissionPaid commissionPaidAt commissionAdjustment commissionBilling isAvailable';
+const PLAN_FIELDS = 'commissionPlan pendingCommissionPlan commissionPaid commissionPaidAt commissionAdjustment insuranceDue commissionBilling isAvailable';
 
 /**
  * The driver changes the plan from the account (the owner, 2026-12-09 and

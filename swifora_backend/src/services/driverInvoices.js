@@ -119,6 +119,9 @@ async function issueDriverInvoice({
     }).select('amount').lean();
     const subscription = round2(charges.reduce((sum, charge) => sum + (Number(charge.amount) || 0), 0));
     const adjustment = round2((Number(previous?.commissionAdjustment) || 0) + partialPaid - subscription);
+    // The order insurance he collected for the platform, less what
+    // customers' debts paid back to him (services/insurance.js).
+    const insurance = round2(Number(previous?.insuranceDue) || 0);
     const vat = vatOfOrders(money.orders);
     const vatPercent = vat > 0
       ? (money.orders.find((order) => Number(order.commissionVatPercent) > 0)?.commissionVatPercent || 0)
@@ -172,13 +175,14 @@ async function issueDriverInvoice({
       gross: money.gross,
       commission: money.commission,
       adjustment,
+      insurance,
       plan,
       vat,
       vatPercent: round2(vatPercent),
       subscription,
       partial: partial === true,
       partialPaid,
-      totalDue: round2(money.commission + subscription + adjustment - partialPaid),
+      totalDue: round2(money.commission + subscription + adjustment + insurance - partialPaid),
       net: money.net,
       paidAmount: round2(paidAmount),
       remaining: round2(remaining),
@@ -304,6 +308,7 @@ function invoiceView(invoice, { names = false } = {}) {
     vatPercent: round2(invoice.vatPercent),
     subscription: round2(invoice.subscription),
     adjustment: invoice.adjustment,
+    insurance: round2(invoice.insurance),
     totalDue: invoice.totalDue,
     net: invoice.net,
     paidAmount: invoice.paidAmount,

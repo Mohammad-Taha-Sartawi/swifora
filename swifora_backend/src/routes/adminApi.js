@@ -143,13 +143,14 @@ router.get('/stats', async (req, res) => {
       {
         $match: {
           role: 'provider',
-          commissionAdjustment: { $ne: 0 },
+          $or: [{ commissionAdjustment: { $ne: 0 } }, { insuranceDue: { $nin: [0, null] } }],
         },
       },
       {
         $group: {
           _id: null,
-          total: { $sum: '$commissionAdjustment' },
+          // With the insurance drivers collected for the platform.
+          total: { $sum: { $add: [{ $ifNull: ['$commissionAdjustment', 0] }, { $ifNull: ['$insuranceDue', 0] }] } },
         },
       },
     ]);
