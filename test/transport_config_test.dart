@@ -69,6 +69,38 @@ void main() {
     );
   });
 
+  test('any build may target plain HTTP on this same machine only', () {
+    for (final android in [true, false]) {
+      expect(
+        ApiConfig.resolveInitialServerUrl(
+          configuredServerUrl: 'http://localhost:8090',
+          debugMode: false,
+          android: android,
+        ),
+        'http://localhost:8090',
+      );
+    }
+    expect(
+      ApiConfig.resolveInitialServerUrl(
+        configuredServerUrl: 'http://127.0.0.1:8090/',
+        debugMode: false,
+        android: false,
+      ),
+      'http://127.0.0.1:8090',
+    );
+    for (final value in ['http://localhost.example.test', 'http://192.168.1.7:3000']) {
+      expect(
+        () => ApiConfig.resolveInitialServerUrl(
+          configuredServerUrl: value,
+          debugMode: false,
+          android: false,
+        ),
+        throwsA(isA<StateError>()),
+        reason: value,
+      );
+    }
+  });
+
   test('Android debug may explicitly target local HTTP', () {
     final result = ApiConfig.resolveInitialServerUrl(
       configuredServerUrl: 'http://10.0.2.2:3000/',
