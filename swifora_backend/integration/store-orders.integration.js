@@ -996,8 +996,9 @@ test('the store sees its driver at once: accepting an offer or taking it back re
 // ------------------------------------------------------------------
 
 /** A ready store order with a driver's offer: { ids, tokens, users }. */
-async function readyWithOffer({ goodsPrice = 20 } = {}) {
+async function readyWithOffer({ goodsPrice = 20, billing = null } = {}) {
   const { store, user: storeUser, token: storeToken } = await openStore();
+  if (billing) await Store.updateOne({ _id: store._id || store.id }, { $set: { billing } });
   const { user: buyer, token: buyerToken } = await customer();
   const placed = await placeOrder(buyerToken, store);
   await api(storeToken).put(`/store/${placed.id}/price`, { goodsPrice }).expect(200);
@@ -1546,4 +1547,148 @@ test('a customer with no area chooses it on the store order, once', async () => 
   const saved = await User.findById(user._id).lean();
   assert.equal(saved.area, 'Al-Bireh');
   assert.ok(saved.governorate);
+});
+
+// The return code (services/storeReturns.js; the owner, 2026-12-13): the
+// new app waits 10 minutes for a customer who does not answer, then takes
+// the goods back with «استرجاع»; the store gives the code once it has them
+// back, or refuses them and they stay with the driver.
+async function pickedUp({ goodsPrice = 30 } = {}) {
+  // Per-order commission, so the commission line is there to check.
+  const billing = { plan: 'commission', commissionType: 'percent', commissionValue: 10 };
+  const ready = await readyWithOffer({ goodsPrice, billing });
+  await asUser(ready.buyerToken).post(`/api/offers/${ready.offerId}/accept`).expect(200);
+  const code = (await storeView(ready.storeToken, ready.placed.id)).order.delivery.handoverCode;
+  await asUser(ready.driverToken).put(`/api/orders/${ready.orderId}/fulfilling`, { code }).expect(200);
+  return ready;
+}
+const DeliveryReturn = require('../src/models/DeliveryReturn');
+const issueOf = async (driverToken, orderId) => (await request(app).get('/api/provider/orders')
+  .set('Authorization', `Bearer ${driverToken}`).expect(200)).body.find((row) => String(row._id) === orderId)?.deliveryIssue;
+const commissionLine = (storeOrderId) => StoreBillingEntry.findOne({ storeOrderId, kind: 'commission' }).lean();
+
+test('return code: the driver waits 10 minutes, presses «استرجاع», and the store\'s code closes the order', async () => {
+  const { storeUser, storeToken, buyer, placed, orderId, driver, driverToken } = await pickedUp();
+  const reported = await asUser(driverToken).post(`/api/orders/${orderId}/cannot-deliver`, { reason: 'customer_unreachable', returnFlow: 2 }).expect(200);
+  assert.match(reported.body.message, /انتظر 10 دقائق/);
+  await waitForType(buyer, 'delivery_issue');
+  const told = await Notification.findOne({ userId: buyer._id, type: 'delivery_issue' }).lean();
+  assert.match(told.body, /خلال 10 دقائق/);
+  assert.match(told.body, /سيعيد الطلبية للمتجر/);
+
+  // Waiting: the store is not told yet, and «استرجاع» is refused.
+  let issue = await issueOf(driverToken, orderId);
+  assert.equal(issue.storeReturn, true);
+  assert.equal(issue.returnStarted, false);
+  assert.ok(new Date(issue.waitUntil) > new Date());
+  assert.equal((await storeView(storeToken, placed.id)).order.delivery.stage, 'picked_up');
+  const early = await asUser(driverToken).post(`/api/orders/${orderId}/start-return`);
+  assert.equal(early.status, 409);
+  assert.equal(early.body.code, 'RETURN_WAIT');
+  assert.ok(!await Notification.exists({ userId: storeUser._id, type: 'store_goods_returning' }));
+
+  // The 10 minutes are over.
+  await DeliveryReturn.updateOne({ orderId }, { $set: { waitUntil: new Date(Date.now() - 1000) } });
+  const started = await asUser(driverToken).post(`/api/orders/${orderId}/start-return`).expect(200);
+  assert.match(started.body.message, /رمز الاسترجاع عند المتجر/);
+  await asUser(driverToken).post(`/api/orders/${orderId}/start-return`).expect(200);
+  await waitForType(storeUser, 'store_goods_returning');
+  const notice = await Notification.findOne({ userId: storeUser._id, type: 'store_goods_returning' }).lean();
+  assert.match(notice.body, /تأكيد الاسترجاع/);
+  const shown = (await storeView(storeToken, placed.id)).order;
+  assert.equal(shown.delivery.stage, 'returning');
+  assert.match(shown.delivery.returnCode, /^\d{4}$/);
+  issue = await issueOf(driverToken, orderId);
+  assert.equal(issue.returnStarted, true);
+  // The store cannot refuse a second time later, nor the customer see it.
+  const asCustomer = (await api((await signIn(buyer))).get(`/${placed.id}`)).body.order;
+  assert.equal(asCustomer?.delivery?.returnCode, undefined);
+
+  // A wrong code, then the right one.
+  const wrong = String((Number(shown.delivery.returnCode) + 1) % 10000).padStart(4, '0');
+  const bad = await asUser(driverToken).post(`/api/orders/${orderId}/confirm-return`, { code: wrong });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.code, 'RETURN_CODE_INVALID');
+  assert.equal(bad.body.attemptsLeft, 4);
+  const done = await asUser(driverToken).post(`/api/orders/${orderId}/confirm-return`, { code: shown.delivery.returnCode }).expect(200);
+  assert.match(done.body.message, /أُغلق الطلب/);
+  const order = await Order.findById(orderId).lean();
+  assert.equal(order.status, 'cancelled');
+  assert.equal((await storeView(storeToken, placed.id)).order.delivery.stage, 'returned');
+  assert.equal((await User.findById(buyer._id).lean()).storeRefusals.length, 1, 'counted against the customer');
+  const line = await commissionLine(placed.id);
+  assert.ok(line, 'booked at agree');
+  assert.ok(line.voidedAt, 'the store owes no commission for goods it got back');
+  assert.equal((await asUser(driverToken).post(`/api/orders/${orderId}/confirm-return`, { code: shown.delivery.returnCode })).status, 409);
+  assert.ok(driver);
+});
+
+test('return code: the store refuses the goods back; they stay with the driver and the store keeps its commission', async () => {
+  const Report = require('../src/models/Report');
+  const { storeToken, buyer, buyerToken, placed, orderId, driver, driverToken } = await pickedUp({ goodsPrice: 40 });
+  // Refused at the door: no wait.
+  await asUser(driverToken).post(`/api/orders/${orderId}/cannot-deliver`, { reason: 'customer_refused', returnFlow: 2 }).expect(200);
+  const issue = await issueOf(driverToken, orderId);
+  assert.equal(issue.waitUntil, null);
+  // Not before the driver pressed «استرجاع».
+  assert.equal((await api(storeToken).put(`/store/${placed.id}/refuse-return`)).status, 409);
+  await asUser(driverToken).post(`/api/orders/${orderId}/start-return`).expect(200);
+
+  // Only the store.
+  assert.equal((await api(buyerToken).put(`/store/${placed.id}/refuse-return`)).status, 403);
+  const refused = await api(storeToken).put(`/store/${placed.id}/refuse-return`).expect(200);
+  assert.equal(refused.body.order.delivery.stage, 'kept_by_driver');
+  assert.equal((await api(storeToken).put(`/store/${placed.id}/refuse-return`)).status, 409);
+  const order = await Order.findById(orderId).lean();
+  assert.equal(order.status, 'cancelled');
+  assert.equal(order.cancelledBy, 'store');
+  assert.equal((await User.findById(driver._id).lean()).blockedUntil, null, 'the driver is free again');
+  await waitForType(driver, 'order_cancelled');
+  assert.ok(await Notification.exists({ userId: driver._id, title: 'رفض المتجر استرجاع البضاعة' }));
+  assert.equal((await storeView(storeToken, placed.id)).tab, 'past');
+  assert.equal((await User.findById(buyer._id).lean()).storeRefusals.length, 1, 'counted against the customer');
+  const line = await commissionLine(placed.id);
+  assert.ok(line, 'booked at agree');
+  assert.equal(line.voidedAt, null, 'it was a sale: the commission stays');
+  // The insurance is off: the team decides the driver's compensation.
+  const report = await Report.findOne({ reportedUserId: buyer._id, category: 'مشكلة في التوصيل', content: /رفض المتجر استرجاعها/ }).lean();
+  assert.ok(report, 'reported to the team');
+  assert.match(report.content, /40 ₪/);
+  assert.ok(await AccountActivity.exists({ orderId, type: 'order_cancelled', reason: 'store_refused_return' }));
+  // The code cannot close it now.
+  assert.equal((await asUser(driverToken).post(`/api/orders/${orderId}/confirm-return`, { code: '0000' })).status, 409);
+});
+
+test('return code: a store that neither takes the goods back nor refuses them in 30 minutes is reported, once', async () => {
+  const Report = require('../src/models/Report');
+  const { alertUnansweredReturns } = require('../src/services/storeReturns');
+  const { storeUser, placed, orderId, driverToken } = await pickedUp();
+  await asUser(driverToken).post(`/api/orders/${orderId}/cannot-deliver`, { reason: 'vehicle_breakdown', returnFlow: 2 }).expect(200);
+  await asUser(driverToken).post(`/api/orders/${orderId}/start-return`).expect(200);
+  assert.equal(await alertUnansweredReturns({ now: new Date() }), 0);
+  const later = new Date(Date.now() + 31 * 60 * 1000);
+  assert.equal(await alertUnansweredReturns({ now: later }), 1);
+  assert.ok(await Report.exists({ reportType: 'store', reportedUserId: storeUser._id, content: /لم يؤكد المتجر الاسترجاع/ }));
+  await waitForType(storeUser, 'store_goods_returning');
+  assert.ok(await Notification.exists({ userId: storeUser._id, title: 'السائق ينتظر ردك' }));
+  assert.equal(await alertUnansweredReturns({ now: later }), 0);
+  assert.ok(placed);
+});
+
+test('the wait on an ordinary order: 10 minutes for the customer, then the team follows it; no return code', async () => {
+  const { user: buyer } = await customer();
+  const driver = await account('provider');
+  const driverToken = await signIn(driver);
+  const order = await Order.create({
+    customerId: buyer._id, providerId: driver._id, type: 'product', description: 'خبز', phone: '0599111222',
+    location: 'البيرة', area: 'Al-Bireh', governorate: RAMALLAH, status: 'fulfilling', price: 15, acceptedAt: new Date(),
+  });
+  const orderId = String(order._id);
+  await asUser(driverToken).post(`/api/orders/${orderId}/cannot-deliver`, { reason: 'customer_unreachable', returnFlow: 2 }).expect(200);
+  const issue = await issueOf(driverToken, orderId);
+  assert.equal(issue.storeReturn, false);
+  assert.ok(issue.waitUntil);
+  await waitForType(buyer, 'delivery_issue');
+  assert.match((await Notification.findOne({ userId: buyer._id, type: 'delivery_issue' }).lean()).body, /يتابع فريق سويفورا الطلب/);
+  assert.equal((await asUser(driverToken).post(`/api/orders/${orderId}/start-return`)).status, 409);
 });

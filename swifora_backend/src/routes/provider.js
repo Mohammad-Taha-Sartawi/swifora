@@ -37,6 +37,7 @@ const {
 } = require('../services/commissionBilling');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
 const { attachPriceChanges } = require('../services/orderPriceChange');
+const { returnStateOf } = require('../services/storeReturns');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['orderId']);
 router.use(auth, requireRole('provider'));
@@ -664,6 +665,11 @@ router.get('/orders', async (req, res) => {
       .lean();
     await attachStoreContacts(orders);
     attachPriceChanges(orders);
+    // A report after the pick-up: the wait, then the return (store orders).
+    for (const order of orders) {
+      const issue = await returnStateOf(order, req.userId);
+      if (issue) order.deliveryIssue = issue;
+    }
     // A store order the customer refused, under the team's review: the
     // driver can say the store would not take the goods back.
     const storeOrderIds = orders.filter((order) => order.storeOrderId).map((order) => order._id);

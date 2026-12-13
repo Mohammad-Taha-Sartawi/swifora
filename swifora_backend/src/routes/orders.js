@@ -43,6 +43,7 @@ const {
 } = require('../services/mobileNotifications');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const deliveryReturns = require('../services/deliveryReturns');
+const storeReturns = require('../services/storeReturns');
 const {
   customerSeesDriverIdentity,
   driverIdentityFor,
@@ -926,6 +927,39 @@ router.put('/:id/reject-delivery', auth, requireRole('customer'), async (req, re
   }
 });
 
+// «استرجاع»: after the wait, the driver takes a store order's goods back;
+// the store gets the return code (services/storeReturns.js).
+router.post('/:id/start-return', auth, requireRole('provider'), async (req, res) => {
+  try {
+    await storeReturns.startReturn({ io: req.app.get('io'), orderId: req.params.id, providerId: req.userId });
+    res.json({ success: true, message: 'رمز الاسترجاع عند المتجر الذي استلمت منه. أعد له البضاعة، فيعيد لك ثمنها ويعطيك الرمز.' });
+  } catch (err) {
+    if (err instanceof storeHandover.HandoverError) {
+      return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
+    }
+    sendInternalServerError(res, err);
+  }
+});
+
+// The return code the store gave the driver: the goods are back and the
+// order is closed.
+router.post('/:id/confirm-return', auth, requireRole('provider'), async (req, res) => {
+  try {
+    await storeReturns.confirmReturnCode({
+      io: req.app.get('io'),
+      orderId: req.params.id,
+      providerId: req.userId,
+      code: req.body?.code,
+    });
+    res.json({ success: true, message: 'تم تأكيد الاسترجاع وأُغلق الطلب. يمكنك استقبال طلبات جديدة.' });
+  } catch (err) {
+    if (err instanceof storeHandover.HandoverError) {
+      return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
+    }
+    sendInternalServerError(res, err);
+  }
+});
+
 function sendDeliveryReturnError(res, err) {
   if (err instanceof deliveryReturns.DeliveryReturnError) {
     return res.status(err.status).json({ conflict: err.status === 409, code: err.code, message: err.message });
@@ -944,6 +978,8 @@ router.post('/:id/cannot-deliver', auth, requireRole('provider'), async (req, re
       orderId: req.params.id,
       providerId: req.userId,
       reason: req.body?.reason,
+      // Sent by the app that knows the wait and the return code.
+      returnFlow: req.body?.returnFlow === 2,
     });
     res.json({
       success: true,
@@ -951,7 +987,11 @@ router.post('/:id/cannot-deliver', auth, requireRole('provider'), async (req, re
       cannotDeliverAllowed: !result.limitReached,
       message: result.stage === 'before_start'
         ? 'أُعيد الطلب للزبون ليختار سائقاً آخر. لم يعد الطلب مسنداً إليك.'
-        : result.order.storeOrderId
+        : result.waitUntil
+          ? 'انتظر 10 دقائق، وحاول الاتصال بالزبون أو مراسلته. إن ردّ سلّمه الطلب كالمعتاد.'
+          : result.withReturnCode
+            ? 'اضغط «استرجاع» وأعد البضاعة للمتجر، فيعيد لك ثمنها ويعطيك رمز الاسترجاع.'
+            : result.order.storeOrderId
           ? 'أعد البضاعة إلى المتجر، فيعيد لك ثمنها ويؤكد استلامها، فيُغلق الطلب. أبلغنا الإدارة أيضاً.'
           : 'وصل بلاغك للإدارة وستتواصل معك ومع الزبون. الطلب ما زال قيد التوصيل حتى تقرر الإدارة.',
     });

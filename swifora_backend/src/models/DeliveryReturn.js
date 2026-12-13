@@ -26,6 +26,11 @@ const deliveryReturnSchema = new mongoose.Schema({
   customerAnswer: { type: String, enum: ['received', 'not_received', null], default: null },
   answeredAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
+  // The new flow (services/storeReturns.js): until when the driver waits
+  // for a customer who does not answer, and whether a store order's goods
+  // go back with a return code. Both unset for an older app.
+  waitUntil: { type: Date, default: null },
+  withReturnCode: { type: Boolean, default: false },
 });
 
 deliveryReturnSchema.index({ providerId: 1, createdAt: -1 });

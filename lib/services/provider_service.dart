@@ -389,7 +389,40 @@ class ProviderService {
     try {
       final response = await _dio.post(
         '/orders/$orderId/cannot-deliver',
-        data: {'reason': reason},
+        // 2: this app waits for a customer who does not answer and takes
+        // a store order's goods back with a return code.
+        data: {'reason': reason, 'returnFlow': 2},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final data = response.data;
+      return data is Map ? (data['message'] ?? '').toString() : '';
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(
+        (data is Map ? data['message'] ?? data['error'] : null)?.toString() ??
+            'Failed to send',
+      );
+    }
+  }
+
+  /// «استرجاع»: after the wait, a store order's goods go back; the store
+  /// gets the return code. Returns the server's message.
+  Future<String> startReturn(String token, String orderId) =>
+      _returnCall(token, '/orders/$orderId/start-return', const {});
+
+  /// The return code the store gave: the goods are back, the order closes.
+  Future<String> confirmReturn(String token, String orderId, String code) =>
+      _returnCall(token, '/orders/$orderId/confirm-return', {'code': code});
+
+  Future<String> _returnCall(
+    String token,
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    try {
+      final response = await _dio.post(
+        path,
+        data: body,
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
       final data = response.data;

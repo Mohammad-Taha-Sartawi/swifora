@@ -34,7 +34,7 @@ const SWEEP_BATCH = 100;
 // What the store sees of the delivery, in order.
 const DELIVERY_STAGES = Object.freeze([
   'waiting_driver', 'driver_on_way', 'picked_up', 'delivered',
-  'returning', 'returned', 'cancelled',
+  'returning', 'returned', 'kept_by_driver', 'cancelled',
 ]);
 
 class HandoverError extends Error {
@@ -57,6 +57,8 @@ function newHandoverCode() {
 function deliveryStage(storeOrder, order) {
   if (!storeOrder || storeOrder.status !== 'ready') return null;
   if (storeOrder.returnedAt) return 'returned';
+  // The store refused the goods back (services/storeReturns.js).
+  if (storeOrder.returnRefusedAt) return 'kept_by_driver';
   if (storeOrder.returnStartedAt) return 'returning';
   const status = order?.status || null;
   if (status === 'completed' || storeOrder.deliveredAt) return 'delivered';
@@ -75,7 +77,7 @@ function withDriverFilter() {
     status: 'ready',
     $or: [
       { pickedUpAt: null, deliveryClosedAt: null },
-      { returnStartedAt: { $ne: null }, returnedAt: null },
+      { returnStartedAt: { $ne: null }, returnedAt: null, returnRefusedAt: null },
     ],
   };
 }
@@ -214,10 +216,12 @@ const STORE_NOTICES = {
     title: 'لم يقبل أي سائق التوصيل',
     body: 'انتهت مدة طلب التوصيل دون سائق، فأُغلق الطلب ولا عمولة عليك فيه. للاستفسار تواصل مع الدعم.',
   }),
-  returning: () => ({
+  returning: ({ storeOrder }) => ({
     type: 'store_goods_returning',
     title: 'السائق سيعيد البضاعة',
-    body: 'أبلغ السائق أنه لا يستطيع إكمال التوصيل، وسيعيد البضاعة إليك. عند وصولها اضغط «استلمت البضاعة المرتجعة» وأعد له ثمنها.',
+    body: storeOrder.returnCode
+      ? 'لم يستطع السائق إكمال التوصيل، وهو في طريقه لإعادة البضاعة إليك. عند وصولها أعد له ثمنها، واضغط «تأكيد الاسترجاع» وأعطه الرمز. إن لم تُرد استرجاعها اضغط «رفض الاسترجاع».'
+      : 'أبلغ السائق أنه لا يستطيع إكمال التوصيل، وسيعيد البضاعة إليك. عند وصولها اضغط «استلمت البضاعة المرتجعة» وأعد له ثمنها.',
   }),
 };
 

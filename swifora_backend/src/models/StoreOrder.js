@@ -93,6 +93,14 @@ const storeOrderSchema = new mongoose.Schema({
   // the store confirms it got them.
   returnStartedAt: { type: Date, default: null },
   returnedAt: { type: Date, default: null },
+  // The return code (services/storeReturns.js): the store gives it to the
+  // driver once it took the goods back; or it refuses them, and they stay
+  // with the driver. returnAlertAt: when the team was told it did neither.
+  returnCode: { type: String, default: null },
+  returnCodeAttempts: { type: Number, default: 0 },
+  returnCodeLockedUntil: { type: Date, default: null },
+  returnRefusedAt: { type: Date, default: null },
+  returnAlertAt: { type: Date, default: null },
   // Who did not answer in time: the store (a new order) or the customer
   // (the price).
   expiredWaitingFor: { type: String, enum: ['store', 'customer', null], default: null },

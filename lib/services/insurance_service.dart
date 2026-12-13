@@ -175,14 +175,4 @@ class InsuranceService {
       throw Exception(ErrorText.of(e));
     }
   }
-
-  /// The driver: the store would not take back the goods of a refused order.
-  Future<String> reportGoodsKept(String token, String orderId) async {
-    try {
-      final res = await _dio.post('/insurance/goods-kept/$orderId', options: _bearer(token));
-      return (res.data is Map ? res.data['message'] : null)?.toString() ?? '';
-    } on DioException catch (e) {
-      throw Exception(ErrorText.of(e));
-    }
-  }
 }

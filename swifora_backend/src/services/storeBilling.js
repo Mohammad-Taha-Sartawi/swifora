@@ -429,7 +429,10 @@ async function voidStoreCommission(storeOrderId, reason, { now = new Date() } = 
   // keeps them, so it was a sale for the store, which still owes its
   // commission and the insurance (the owner, 2026-12-13). Only the store
   // confirming it got them back (goods_returned) voids them then.
-  if (reason !== 'goods_returned' && await goodsKeptByDriver(storeOrderId)) return;
+  if (reason !== 'goods_returned' && (
+    await goodsKeptByDriver(storeOrderId)
+    || await StoreOrder.exists({ _id: storeOrderId, returnRefusedAt: { $ne: null } })
+  )) return;
   // The insurance on its goods goes with it (services/insurance.js).
   await voidStoreInsurance(storeOrderId, reason, { now });
   try {

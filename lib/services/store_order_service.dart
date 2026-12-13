@@ -40,6 +40,8 @@ enum StoreDeliveryStage {
   delivered,
   returning,
   returned,
+  // The store refused the goods back: they stay with the driver.
+  keptByDriver,
   cancelled,
 }
 
@@ -50,6 +52,7 @@ StoreDeliveryStage? _stageOf(Object? value) => switch (value) {
   'delivered' => StoreDeliveryStage.delivered,
   'returning' => StoreDeliveryStage.returning,
   'returned' => StoreDeliveryStage.returned,
+  'kept_by_driver' => StoreDeliveryStage.keptByDriver,
   'cancelled' => StoreDeliveryStage.cancelled,
   _ => null,
 };
@@ -166,6 +169,10 @@ class StoreOrderItem {
   final StoreDeliveryStage? deliveryStage;
   final String handoverCode;
 
+  /// The code the store gives the driver once it took the goods back
+  /// (empty: none, or an older driver app that needs no code).
+  final String returnCode;
+
   /// The customer's delivery code while the driver brings the goods.
   final String deliveryCode;
   final String deliveryCancelReason;
@@ -209,6 +216,7 @@ class StoreOrderItem {
     this.canRate = false,
     this.deliveryStage,
     this.handoverCode = '',
+    this.returnCode = '',
     this.deliveryCode = '',
     this.deliveryCancelReason = '',
     this.noDriverAlert = false,
@@ -273,6 +281,7 @@ class StoreOrderItem {
       canRate: json['canRate'] == true,
       deliveryStage: delivery is Map ? _stageOf(delivery['stage']) : null,
       handoverCode: field(delivery, 'handoverCode'),
+      returnCode: field(delivery, 'returnCode'),
       deliveryCode: field(delivery, 'deliveryCode'),
       deliveryCancelReason: field(delivery, 'cancelReason'),
       noDriverAlert: delivery is Map && delivery['noDriverAlertAt'] != null,
@@ -594,6 +603,17 @@ class StoreOrderService {
     );
     return _one(res);
   });
+
+  /// «رفض الاسترجاع»: the store will not take the goods back; they stay
+  /// with the driver and the order is closed.
+  Future<StoreOrderItem> refuseReturn(String token, String id) =>
+      _call(() async {
+        final res = await _dio.put(
+          '/store-orders/store/${Uri.encodeComponent(id)}/refuse-return',
+          options: _bearer(token),
+        );
+        return _one(res);
+      });
 
   /// "استلمت البضاعة المرتجعة": the goods a driver could not deliver are
   /// back (and the store paid the driver back): the order is closed.

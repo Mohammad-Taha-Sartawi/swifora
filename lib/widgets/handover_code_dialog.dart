@@ -18,10 +18,26 @@ Future<String?> showHandoverCodeDialog(
   );
 }
 
+/// Taking a store order's goods back (services/storeReturns.js on the
+/// server): the store pays the driver back the goods price and gives them
+/// the 4-digit return code. Returns the code, or null.
+Future<String?> showReturnCodeDialog(
+  BuildContext context, {
+  required Map<String, dynamic> order,
+}) {
+  return showDialog<String>(
+    context: context,
+    builder: (_) => _HandoverCodeDialog(order: order, returning: true),
+  );
+}
+
 class _HandoverCodeDialog extends StatefulWidget {
   final Map<String, dynamic> order;
 
-  const _HandoverCodeDialog({required this.order});
+  /// The return code instead of the hand-over code.
+  final bool returning;
+
+  const _HandoverCodeDialog({required this.order, this.returning = false});
 
   @override
   State<_HandoverCodeDialog> createState() => _HandoverCodeDialogState();
@@ -68,15 +84,16 @@ class _HandoverCodeDialogState extends State<_HandoverCodeDialog> {
               ? price.toInt().toString()
               : price.toStringAsFixed(2))
         : '';
-    final note = t('handover_code_note')
+    final r = widget.returning;
+    final note = t(r ? 'return_code_note' : 'handover_code_note')
         .replaceAll(
           '{store}',
           storeName.isEmpty ? t('handover_the_store') : storeName,
         )
         .replaceAll('{price}', priceText);
     return AlertDialog(
-      key: const Key('handoverCodeDialog'),
-      title: Text(t('handover_code_title')),
+      key: Key(r ? 'returnCodeDialog' : 'handoverCodeDialog'),
+      title: Text(t(r ? 'return_code_title' : 'handover_code_title')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -86,7 +103,7 @@ class _HandoverCodeDialogState extends State<_HandoverCodeDialog> {
           Directionality(
             textDirection: TextDirection.ltr,
             child: TextField(
-              key: const Key('handoverCodeField'),
+              key: Key(r ? 'returnCodeField' : 'handoverCodeField'),
               controller: _code,
               autofocus: true,
               maxLength: 4,
@@ -102,7 +119,7 @@ class _HandoverCodeDialogState extends State<_HandoverCodeDialog> {
               decoration: InputDecoration(
                 hintText: '0000',
                 counterText: '',
-                labelText: t('handover_code_label'),
+                labelText: t(r ? 'return_code_label' : 'handover_code_label'),
               ),
               onSubmitted: (_) => _submit(),
             ),
@@ -115,9 +132,9 @@ class _HandoverCodeDialogState extends State<_HandoverCodeDialog> {
           child: Text(t('cancel')),
         ),
         ElevatedButton(
-          key: const Key('handoverCodeSend'),
+          key: Key(r ? 'returnCodeSend' : 'handoverCodeSend'),
           onPressed: _valid ? _submit : null,
-          child: Text(t('handover_code_send')),
+          child: Text(t(r ? 'return_code_send' : 'handover_code_send')),
         ),
       ],
     );

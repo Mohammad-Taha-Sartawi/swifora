@@ -33,6 +33,7 @@ const { announceOrderToDrivers } = require('./orderAnnouncement');
 const { storeDeliveryEvent } = require('./storeHandover');
 const InsuranceEntry = require('../models/InsuranceEntry');
 const { openCaseFromReturn, settleCompletedOrder } = require('./insurance');
+const { waitUntilFor } = require('./storeReturns');
 
 const RETURN_LIMIT = 3;
 const RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -94,7 +95,7 @@ async function systemReportAboutDriver(driverId, category, content) {
  * The driver [providerId] cannot deliver [orderId]. Returns
  * `{ stage, order, returnsUsed, limitReached }`.
  */
-async function cannotDeliver({ io = null, orderId, providerId, reason, now = new Date() }) {
+async function cannotDeliver({ io = null, orderId, providerId, reason, returnFlow = false, now = new Date() }) {
   if (!Object.hasOwn(RETURN_REASONS, reason)) {
     throw new DeliveryReturnError('RETURN_REASON_INVALID', 400, 'اختر سبباً من القائمة.');
   }
@@ -159,12 +160,17 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
       order.reopened = reopened;
     }
 
+    // The new app (services/storeReturns.js): a wait for a customer who
+    // does not answer, then a store order's goods go back with a code.
+    const newFlow = stage === 'after_start' && returnFlow === true;
     const [returnDoc] = await DeliveryReturn.create([{
       orderId,
       providerId,
       customerId: order.customerId,
       stage,
       reason,
+      waitUntil: newFlow ? waitUntilFor(reason, now) : null,
+      withReturnCode: newFlow && Boolean(order.storeOrderId),
       price: order.price,
       providerEarning: order.providerEarning,
       platformCommission: order.platformCommission,
@@ -210,7 +216,9 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
     announceOrderToDrivers(io, order.reopened).catch(() => {});
   } else {
     // From a store: the driver brings the goods back, the store confirms.
-    if (order.storeOrderId) await storeDeliveryEvent(io, order, 'returning');
+    // An older app: the goods go back at once, the store confirms without a
+    // code; the new one waits for «استرجاع» (services/storeReturns.js).
+    if (order.storeOrderId && !returnDoc.withReturnCode) await storeDeliveryEvent(io, order, 'returning');
     // The customer's doing: a case for the team's insurance review.
     await openCaseFromReturn({ order, deliveryReturn: returnDoc, now });
     // The customer is told, and their order shows the note.
@@ -226,6 +234,10 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
       title: 'مشكلة في توصيل طلبك',
       body: reason === 'customer_refused'
         ? `أبلغ السائق أنك رفضت استلام طلبك${what}. إن كان ذلك خطأ تواصل مع الدعم فوراً. رفض استلام طلبية جهّزها متجر لك يُسجَّل مخالفة على حسابك، وتكرارها يجمّد الحساب.`
+        : reason === 'customer_unreachable' && returnDoc.waitUntil
+        ? (order.storeOrderId
+          ? `السائق وصل لتوصيل طلبك${what} ولم يتمكن من الوصول إليك. ردّ على هاتفك أو راسله من محادثة الطلب خلال 10 دقائق، وإلا سيعيد الطلبية للمتجر ويُسجَّل ذلك على حسابك.`
+          : `السائق وصل لتوصيل طلبك${what} ولم يتمكن من الوصول إليك. ردّ على هاتفك أو راسله من محادثة الطلب خلال 10 دقائق، وإلا يتابع فريق سويفورا الطلب.`)
         : reason === 'customer_unreachable'
         ? `حاول السائق الوصول إليك لتوصيل طلبك${what} ولم يتمكن. ردّ على هاتفك أو راسله من محادثة الطلب، وفريق سويفورا يتابع الموضوع.`
         : `أبلغ السائق أنه لا يستطيع إكمال توصيل طلبك${what} (${reasonText}). فريق سويفورا يتابع الموضوع ويتواصل معك.`,
@@ -258,7 +270,11 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
     ).catch(() => {});
   }
 
-  return { stage, order, returnsUsed, limitReached };
+  return {
+    stage, order, returnsUsed, limitReached,
+    waitUntil: returnDoc.waitUntil || null,
+    withReturnCode: returnDoc.withReturnCode === true,
+  };
 }
 
 /** The customer's open "did the order arrive?" question for [orderId], if any. */

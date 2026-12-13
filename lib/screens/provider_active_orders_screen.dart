@@ -29,7 +29,7 @@ import '../services/list_screen_navigation.dart';
 import '../services/order_chat_service.dart';
 import 'order_chat_screen.dart';
 import '../widgets/ui/directions_button.dart';
-import '../services/insurance_service.dart';
+import '../widgets/delivery_return_panel.dart';
 
 class ProviderActiveOrdersScreen extends StatefulWidget {
   final String token;
@@ -398,54 +398,41 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
     );
   }
 
-  // A refused store order under the team's review: the store would not
-  // take the goods back, so the team counts them in the driver's
-  // compensation (services/insurance.js).
-  Future<void> _goodsKept(String orderId) async {
-    final ok = await showAppConfirmDialog(
-      context,
-      title: AppLocalization.get(context, 'insurance_goods_kept_title'),
-      message: AppLocalization.get(context, 'insurance_goods_kept_message'),
-      confirmLabel: AppLocalization.get(context, 'insurance_goods_kept_confirm'),
-    );
-    if (!ok || !mounted) return;
-    await runBusyAction('kept:$orderId', () async {
+  // A report after the pick-up (services/storeReturns.js on the server):
+  // after the wait, «استرجاع» takes a store order's goods back, and the
+  // store's return code closes the order. A store that refuses them leaves
+  // them with the driver, who is compensated.
+  Future<void> _startReturn(String orderId) async {
+    await runBusyAction('return:$orderId', () async {
       try {
-        final message = await InsuranceService().reportGoodsKept(widget.token, orderId);
+        final message = await _service.startReturn(widget.token, orderId);
         if (mounted) AppFeedback.info(context, message);
       } catch (e) {
-        if (mounted) AppFeedback.error(context, e.toString().replaceFirst('Exception: ', ''));
+        if (mounted) {
+          AppFeedback.error(context, e.toString().replaceFirst('Exception: ', ''));
+        }
       }
       await _loadOrders();
     });
   }
 
-  Widget _buildGoodsKept(BuildContext context, Map<String, dynamic> o) {
-    final id = o['_id']?.toString() ?? '';
-    final kept = (o['insuranceCase'] as Map)['goodsKept'] == true;
-    if (kept) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(
-          AppLocalization.get(context, 'insurance_goods_kept_sent'),
-          key: Key('goodsKeptSent:$id'),
-          style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: SizedBox(
-        width: double.infinity,
-        child: OutlinedButton.icon(
-          key: Key('goodsKept:$id'),
-          onPressed: isActionBusy('kept:$id') ? null : () => _goodsKept(id),
-          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          icon: const Icon(Icons.store_mall_directory_outlined, size: 18),
-          label: Text(AppLocalization.get(context, 'insurance_goods_kept_button')),
-        ),
-      ),
-    );
+  Future<void> _enterReturnCode(Map<String, dynamic> order) async {
+    final orderId = order['_id']?.toString() ?? '';
+    final code = await showReturnCodeDialog(context, order: order);
+    if (code == null || !mounted) return;
+    await runBusyAction('return:$orderId', () async {
+      try {
+        final message = await _service.confirmReturn(widget.token, orderId, code);
+        if (!mounted) return;
+        context.read<ProviderBloc>().add(LoadProviderStats(token: widget.token));
+        AppFeedback.success(context, message);
+      } catch (e) {
+        if (mounted) {
+          AppFeedback.error(context, e.toString().replaceFirst('Exception: ', ''));
+        }
+      }
+      await _loadOrders();
+    });
   }
 
   Widget _buildCannotDeliver(BuildContext context, Map<String, dynamic> o) {
@@ -769,15 +756,28 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                       ),
                                   ],
                                   _buildChatButton(context, o),
+                                  // A problem reported after the start: the
+                                  // wait, then the return or the team.
+                                  if (o['deliveryIssue'] is Map)
+                                    DeliveryReturnPanel(
+                                      key: Key('deliveryReturn:${o['_id']}'),
+                                      orderId: o['_id']?.toString() ?? '',
+                                      issue: o['deliveryIssue'] as Map,
+                                      busy: isActionBusy('return:${o['_id']}'),
+                                      onStartReturn: () => _startReturn(
+                                        o['_id']?.toString() ?? '',
+                                      ),
+                                      onEnterCode: () => _enterReturnCode(
+                                        Map<String, dynamic>.from(o as Map),
+                                      ),
+                                    )
                                   // Before the start the order can be given
                                   // back; after it, a problem reported. Not
                                   // once the customer is asked to confirm.
-                                  if (o['status'] == 'accepted' ||
+                                  else if (o['status'] == 'accepted' ||
                                       (o['status'] == 'fulfilling' &&
                                           !completionRequested))
                                     _buildCannotDeliver(context, o),
-                                  if (o['insuranceCase'] is Map)
-                                    _buildGoodsKept(context, o),
                                 ],
                               ),
                             ),

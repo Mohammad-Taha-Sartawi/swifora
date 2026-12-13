@@ -21,6 +21,7 @@ const storeOrders = require('../services/storeOrders');
 const storeRatings = require('../services/storeRatings');
 const { driversOfOrders } = require('../services/storeContacts');
 const storeHandover = require('../services/storeHandover');
+const storeReturns = require('../services/storeReturns');
 const deliveryCodes = require('../services/deliveryCode');
 const { reportPeriod } = require('../services/commissionReport');
 
@@ -87,8 +88,11 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
       ...(!forStore && stage === 'picked_up' && order?.status === 'fulfilling' ? {
         deliveryCode: order.deliveryCode || null,
       } : {}),
+      returnRefusedAt: storeOrder.returnRefusedAt || null,
       ...(forStore ? {
         handoverCode: ['waiting_driver', 'driver_on_way'].includes(stage) ? storeOrder.handoverCode || null : null,
+        // The code the store gives the driver once it took the goods back.
+        returnCode: stage === 'returning' ? storeOrder.returnCode || null : null,
         cancelReason: storeOrder.deliveryCancelReason || '',
       } : {}),
     } : null,
@@ -362,6 +366,22 @@ router.put('/store/:id/ready', requireRole('store'), async (req, res) => {
 router.put('/store/:id/returned', requireRole('store'), async (req, res) => {
   try {
     const updated = await storeHandover.confirmGoodsReturned({
+      io: req.app.get('io'),
+      storeUserId: req.userId,
+      storeOrderId: req.params.id,
+    });
+    if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
+    return res.json({ order: (await withCustomers([updated]))[0] });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// «رفض الاسترجاع»: the store will not take the goods back; they stay
+// with the driver (services/storeReturns.js).
+router.put('/store/:id/refuse-return', requireRole('store'), async (req, res) => {
+  try {
+    const updated = await storeReturns.refuseReturn({
       io: req.app.get('io'),
       storeUserId: req.userId,
       storeOrderId: req.params.id,

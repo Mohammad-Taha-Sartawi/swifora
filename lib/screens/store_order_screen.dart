@@ -731,6 +731,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
     final delivery = switch (order.deliveryStage) {
       StoreDeliveryStage.returning => t('store_order_delivery_returning'),
       StoreDeliveryStage.returned => t('store_order_delivery_returned'),
+      StoreDeliveryStage.keptByDriver => t('store_order_delivery_kept'),
       _ => storeOrderDeliveryText(context, order.orderStatus),
     };
 

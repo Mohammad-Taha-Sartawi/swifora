@@ -9552,6 +9552,7 @@ const STORE_DELIVERY_STAGE_LABELS = Object.freeze({
   delivered: 'وصلت للزبون',
   returning: 'السائق يعيد البضاعة للمتجر',
   returned: 'أعاد السائق البضاعة وأكد المتجر استلامها',
+  kept_by_driver: 'رفض المتجر استرجاع البضاعة فبقيت مع السائق',
   cancelled: 'أُلغي التوصيل',
 });
 

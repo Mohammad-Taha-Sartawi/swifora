@@ -282,6 +282,61 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     );
   }
 
+  /// «تأكيد الاسترجاع»: the code to give the driver, once the goods are
+  /// back and the store paid them back their price.
+  Future<void> _showReturnCode(StoreOrderItem order) async {
+    String t(String key) => AppLocalization.get(context, key);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('storeReturnCodeDialog'),
+        title: Text(t('store_return_code_title')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(t('store_return_code_body')),
+            const SizedBox(height: AppSpacing.md),
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Text(
+                order.returnCode,
+                key: const Key('storeReturnCode'),
+                textAlign: TextAlign.center,
+                style: Theme.of(dialogContext).textTheme.headlineMedium
+                    ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 8),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(t('ok')),
+          ),
+        ],
+      ),
+    );
+    if (mounted) await _loadAll();
+  }
+
+  /// «رفض الاسترجاع»: the goods stay with the driver.
+  Future<void> _refuseReturn(StoreOrderItem order) async {
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: AppLocalization.get(context, 'store_return_refuse_title'),
+      message: AppLocalization.get(context, 'store_return_refuse_body'),
+      confirmLabel: AppLocalization.get(context, 'store_return_refuse_button'),
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    await _run(
+      order,
+      () => _service.refuseReturn(widget.token, order.id),
+      done: AppLocalization.get(context, 'store_return_refuse_done'),
+    );
+  }
+
   String _tabLabel(BuildContext context, StoreOrderTab tab) {
     final newCount = _lists[StoreOrderTab.newOrders];
     final label = AppLocalization.get(context, switch (tab) {
@@ -825,7 +880,42 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 ],
               ),
             ],
-            if (order.deliveryStage == StoreDeliveryStage.returning) ...[
+            // With a return code: the store takes the goods back and gives
+            // the driver the code, or refuses them.
+            if (order.deliveryStage == StoreDeliveryStage.returning &&
+                order.returnCode.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              SizedBox(
+                height: 48,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: ElevatedButton.icon(
+                        key: Key('storeReturnConfirm-${order.id}'),
+                        onPressed: busy ? null : () => _showReturnCode(order),
+                        icon: const Icon(Icons.assignment_return_outlined),
+                        label: Text(t('store_return_confirm_button')),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      flex: 2,
+                      child: OutlinedButton.icon(
+                        key: Key('storeReturnRefuse-${order.id}'),
+                        onPressed: busy ? null : () => _refuseReturn(order),
+                        icon: const Icon(Icons.block, size: 18),
+                        label: Text(t('store_return_refuse_button')),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            // An older driver app: the store confirms without a code.
+            if (order.deliveryStage == StoreDeliveryStage.returning &&
+                order.returnCode.isEmpty) ...[
               const SizedBox(height: AppSpacing.md),
               SizedBox(
                 height: 48,
@@ -931,6 +1021,11 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     StoreDeliveryStage.returned => (
       label: t('store_delivery_returned'),
       icon: Icons.assignment_return_outlined,
+      tone: AppTone.neutral,
+    ),
+    StoreDeliveryStage.keptByDriver => (
+      label: t('store_delivery_kept_by_driver'),
+      icon: Icons.block,
       tone: AppTone.neutral,
     ),
     StoreDeliveryStage.cancelled => (
