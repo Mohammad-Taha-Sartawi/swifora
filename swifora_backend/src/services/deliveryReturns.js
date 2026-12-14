@@ -23,6 +23,7 @@ const RejectedOrder = require('../models/RejectedOrder');
 const User = require('../models/User');
 const Report = require('../models/Report');
 const DeliveryReturn = require('../models/DeliveryReturn');
+const StoreOrder = require('../models/StoreOrder');
 const lifecycle = require('./orderLifecycle');
 const { executeTransaction } = require('./transaction');
 const { recordActivity } = require('./accountActivity');
@@ -162,7 +163,12 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, returnFlo
 
     // The new app (services/storeReturns.js): a wait for a customer who
     // does not answer, then a store order's goods go back with a code.
-    const newFlow = stage === 'after_start' && returnFlow === true;
+    // Not over a return an older app already started: the store confirms
+    // that one without a code.
+    const returning = stage === 'after_start' && order.storeOrderId
+      ? await StoreOrder.exists({ _id: order.storeOrderId, returnStartedAt: { $ne: null } }).session(session)
+      : null;
+    const newFlow = stage === 'after_start' && returnFlow === true && !returning;
     const [returnDoc] = await DeliveryReturn.create([{
       orderId,
       providerId,
@@ -255,7 +261,9 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, returnFlo
         reportedPublicId: customer.publicId,
         reportedUserId: order.customerId,
         category: 'مشكلة في التوصيل',
-        content: `بعد بدء التوصيل أبلغ السائق أنه لا يستطيع إكمال توصيل الطلب${what} (رقم ${order._id}). السبب: ${reasonText}. الطلب ما زال قيد التوصيل: ألغِه أو أكمله من صفحة الطلبات بعد التواصل مع الطرفين.`,
+        content: `بعد بدء التوصيل أبلغ السائق أنه لا يستطيع إكمال توصيل الطلب${what} (رقم ${order._id}). السبب: ${reasonText}. ${returnDoc.withReturnCode
+          ? `${returnDoc.waitUntil ? 'ينتظر السائق الزبون 10 دقائق، ثم ' : ''}يعيد السائق البضاعة إلى المتجر، فيُغلق الطلب برمز الاسترجاع من المتجر أو برفض المتجر استرجاعها. إن سلّمها للزبون اكتمل الطلب كالمعتاد. لا تُلغِ الطلب ولا تُكمله إلا إذا تعثّر ذلك.`
+          : 'الطلب ما زال قيد التوصيل: ألغِه أو أكمله من صفحة الطلبات بعد التواصل مع الطرفين.'}`,
       });
       alertAdmins('user-report');
     }

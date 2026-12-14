@@ -34,22 +34,39 @@ class DeliveryReturnPanel extends StatefulWidget {
 class _DeliveryReturnPanelState extends State<DeliveryReturnPanel> {
   Timer? _timer;
 
+  /// How far the server's clock is ahead of this phone's, read when the
+  /// report arrives: the wait is the server's, and a phone whose clock is
+  /// off would end it early (a refused «استرجاع») or late.
+  Duration _serverAhead = Duration.zero;
+
   DateTime? get _waitUntil {
     final value = widget.issue['waitUntil'];
-    return value is String ? DateTime.tryParse(value)?.toLocal() : null;
+    return value is String ? DateTime.tryParse(value) : null;
   }
 
-  bool get _waiting => _waitUntil?.isAfter(DateTime.now()) ?? false;
+  DateTime get _now => DateTime.now().add(_serverAhead);
+
+  bool get _waiting => _waitUntil?.isAfter(_now) ?? false;
+
+  void _readServerClock() {
+    final value = widget.issue['serverNow'];
+    final server = value is String ? DateTime.tryParse(value) : null;
+    if (server != null) _serverAhead = server.difference(DateTime.now());
+  }
 
   @override
   void initState() {
     super.initState();
+    _readServerClock();
     _startTimer();
   }
 
   @override
   void didUpdateWidget(DeliveryReturnPanel old) {
     super.didUpdateWidget(old);
+    if (widget.issue['serverNow'] != old.issue['serverNow']) {
+      _readServerClock();
+    }
     if (_timer == null) _startTimer();
   }
 
@@ -79,7 +96,7 @@ class _DeliveryReturnPanelState extends State<DeliveryReturnPanel> {
     final started = widget.issue['returnStarted'] == true;
 
     if (_waiting) {
-      final left = _waitUntil!.difference(DateTime.now());
+      final left = _waitUntil!.difference(_now);
       final minutes = left.inMinutes;
       final seconds = (left.inSeconds % 60).toString().padLeft(2, '0');
       return _Box(

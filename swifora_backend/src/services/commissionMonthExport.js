@@ -262,7 +262,9 @@ function soldStoreOrdersPipeline(period) {
         status: { $nin: ['cancelled', 'refused', 'expired'] },
         deliveryCancelledAt: null,
         returnedAt: null,
-        $or: [{ deliveryClosedAt: null }, { deliveredAt: { $ne: null } }],
+        // Goods the store would not take back stayed sold (its commission
+        // stays too: services/storeReturns.js).
+        $or: [{ deliveryClosedAt: null }, { deliveredAt: { $ne: null } }, { returnRefusedAt: { $ne: null } }],
       },
     },
     { $group: { _id: '$storeId', orders: { $sum: 1 } } },

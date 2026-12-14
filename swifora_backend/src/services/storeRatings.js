@@ -14,9 +14,10 @@ const { deliveryStage } = require('./storeHandover');
 
 const MAX_COMMENT = 500;
 const RATEABLE_STATUSES = Object.freeze(['ready']);
-// Not when the delivery was cancelled or the goods went back (full-app
-// review, 2026-12-09: a customer who cancelled could still rate the store).
-const UNRATEABLE_STAGES = Object.freeze(['cancelled', 'returning', 'returned']);
+// Not when the delivery was cancelled or the goods went back or stayed
+// with the driver (full-app review, 2026-12-09: a customer who cancelled
+// could still rate the store).
+const UNRATEABLE_STAGES = Object.freeze(['cancelled', 'returning', 'returned', 'kept_by_driver']);
 
 /**
  * Whether the customer may rate the store for [storeOrder] (its delivery

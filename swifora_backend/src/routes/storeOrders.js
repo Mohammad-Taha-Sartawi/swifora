@@ -84,8 +84,9 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
       noDriverAlertAt: storeOrder.noDriverAlertAt || null,
       returnStartedAt: storeOrder.returnStartedAt || null,
       returnedAt: storeOrder.returnedAt || null,
-      // The customer's code to give the driver once they have the goods.
-      ...(!forStore && stage === 'picked_up' && order?.status === 'fulfilling' ? {
+      // The customer's code to give the driver once they have the goods
+      // (also if they turn up while the goods are on their way back).
+      ...(!forStore && ['picked_up', 'returning'].includes(stage) && order?.status === 'fulfilling' ? {
         deliveryCode: order.deliveryCode || null,
       } : {}),
       returnRefusedAt: storeOrder.returnRefusedAt || null,
@@ -373,6 +374,10 @@ router.put('/store/:id/returned', requireRole('store'), async (req, res) => {
     if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
     return res.json({ order: (await withCustomers([updated]))[0] });
   } catch (err) {
+    // A return with a code is confirmed by the driver typing it.
+    if (err instanceof storeHandover.HandoverError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
     return sendInternalServerError(res, err);
   }
 });

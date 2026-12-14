@@ -78,7 +78,10 @@ class _HandoverCodeDialogState extends State<_HandoverCodeDialog> {
     String t(String key) => AppLocalization.get(context, key);
     final store = widget.order['store'];
     final storeName = store is Map ? (store['name'] ?? '').toString() : '';
-    final price = widget.order['goodsPrice'];
+    // With the insurance on the goods, paid to the store with them.
+    final goods = widget.order['goodsPrice'];
+    final storeFee = widget.order['storeInsuranceFee'];
+    final price = goods is num && storeFee is num ? goods + storeFee : goods;
     final priceText = price is num
         ? (price == price.roundToDouble()
               ? price.toInt().toString()

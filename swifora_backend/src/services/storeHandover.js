@@ -30,6 +30,9 @@ const HANDOVER_LOCK_MS = 15 * 60 * 1000;
 const NO_DRIVER_MINUTES = 10;
 const MINUTE = 60 * 1000;
 const SWEEP_BATCH = 100;
+// A return code goes with an open delivery order only: the driver types
+// it on their active order (services/storeReturns.js).
+const NO_RETURN_CODE = Object.freeze({ returnCode: null, returnCodeAttempts: 0, returnCodeLockedUntil: null });
 
 // What the store sees of the delivery, in order.
 const DELIVERY_STAGES = Object.freeze([
@@ -46,6 +49,9 @@ class HandoverError extends Error {
   }
 }
 
+/** Thrown inside a transaction to undo it: the delivery order moved on. */
+class DeliveryMovedOn extends Error {}
+
 function newHandoverCode() {
   return String(crypto.randomInt(0, 10 ** HANDOVER_CODE_DIGITS)).padStart(HANDOVER_CODE_DIGITS, '0');
 }
@@ -59,9 +65,10 @@ function deliveryStage(storeOrder, order) {
   if (storeOrder.returnedAt) return 'returned';
   // The store refused the goods back (services/storeReturns.js).
   if (storeOrder.returnRefusedAt) return 'kept_by_driver';
-  if (storeOrder.returnStartedAt) return 'returning';
   const status = order?.status || null;
+  // Delivered after all, even if the goods were on their way back.
   if (status === 'completed' || storeOrder.deliveredAt) return 'delivered';
+  if (storeOrder.returnStartedAt) return 'returning';
   if (storeOrder.deliveryCancelledAt || status === 'cancelled' || status === 'expired') return 'cancelled';
   if (status === 'fulfilling' || storeOrder.pickedUpAt) return 'picked_up';
   if (status === 'accepted') return 'driver_on_way';
@@ -77,7 +84,7 @@ function withDriverFilter() {
     status: 'ready',
     $or: [
       { pickedUpAt: null, deliveryClosedAt: null },
-      { returnStartedAt: { $ne: null }, returnedAt: null, returnRefusedAt: null },
+      { returnStartedAt: { $ne: null }, returnedAt: null, returnRefusedAt: null, deliveredAt: null },
     ],
   };
 }
@@ -220,7 +227,7 @@ const STORE_NOTICES = {
     type: 'store_goods_returning',
     title: 'السائق سيعيد البضاعة',
     body: storeOrder.returnCode
-      ? 'لم يستطع السائق إكمال التوصيل، وهو في طريقه لإعادة البضاعة إليك. عند وصولها أعد له ثمنها، واضغط «تأكيد الاسترجاع» وأعطه الرمز. إن لم تُرد استرجاعها اضغط «رفض الاسترجاع».'
+      ? 'لم يستطع السائق إكمال التوصيل، وهو في طريقه لإعادة البضاعة إليك. عند وصولها أعد له ثمنها، واضغط «تأكيد الاسترجاع» وأعطه الرمز. إن لم تُرد استرجاعها اضغط «رفض الاسترجاع». إن لم يظهر لك الزران حدّث التطبيق.'
       : 'أبلغ السائق أنه لا يستطيع إكمال التوصيل، وسيعيد البضاعة إليك. عند وصولها اضغط «استلمت البضاعة المرتجعة» وأعد له ثمنها.',
   }),
 };
@@ -238,16 +245,29 @@ async function storeDeliveryEvent(io, order, event, { reasonText = '', reason = 
     if (!delivery?.storeOrderId) return;
     const now = new Date();
     const set = {};
+    const filter = { _id: delivery.storeOrderId };
     if (event === 'picked_up') Object.assign(set, { pickedUpAt: now, handoverAttempts: 0, handoverLockedUntil: null });
-    if (event === 'delivered') Object.assign(set, { deliveredAt: now, deliveryClosedAt: now });
+    if (event === 'delivered') {
+      // Delivered after all (the customer turned up after the driver's
+      // report): nothing is on its way back to the store any more.
+      Object.assign(set, {
+        deliveredAt: now, deliveryClosedAt: now, returnStartedAt: null, returnAlertAt: null, ...NO_RETURN_CODE,
+      });
+    }
     if (event === 'customer_cancelled' || event === 'admin_cancelled') {
-      Object.assign(set, { deliveryCancelledAt: now, deliveryClosedAt: now });
+      // Goods on their way back stay so, but no code can be typed on a
+      // closed delivery order: the store confirms them as before codes.
+      Object.assign(set, { deliveryCancelledAt: now, deliveryClosedAt: now, ...NO_RETURN_CODE });
       if (event === 'customer_cancelled') set.deliveryCancelReason = reason || '';
     }
-    if (event === 'returning') set.returnStartedAt = now;
+    if (event === 'returning') {
+      set.returnStartedAt = now;
+      // Not a delivery that ended a moment ago.
+      Object.assign(filter, { deliveredAt: null, deliveryCancelledAt: null, returnedAt: null, returnRefusedAt: null });
+    }
     if (event === 'expired') set.deliveryClosedAt = now;
     const storeOrder = Object.keys(set).length
-      ? await StoreOrder.findOneAndUpdate({ _id: delivery.storeOrderId }, { $set: set }, { returnDocument: 'after' }).lean()
+      ? await StoreOrder.findOneAndUpdate(filter, { $set: set }, { returnDocument: 'after' }).lean()
       : await StoreOrder.findById(delivery.storeOrderId).lean();
     if (!storeOrder) return;
     // Not sold after all: the store owes no commission for it.
@@ -273,51 +293,73 @@ async function storeDeliveryEvent(io, order, event, { reasonText = '', reason = 
  * The store confirms it got back the goods a driver could not deliver
  * after picking them up: the delivery order is closed (cancelled by the
  * store), the driver is free again, and the driver and the customer are
- * told. Returns the store order, or null when there is nothing to confirm.
+ * told. Returns the store order, or null when there is nothing to confirm
+ * (goods the store refused stay sold; a delivered order has none).
+ *
+ * A return that has a return code is confirmed by the driver typing it
+ * ([byCode], services/storeReturns.js), not by the store alone: a store
+ * whose app does not show the code yet is asked to update it.
  */
-async function confirmGoodsReturned({ io = null, storeUserId, storeOrderId, now = new Date() }) {
+async function confirmGoodsReturned({ io = null, storeUserId, storeOrderId, byCode = false, now = new Date() }) {
   const current = await StoreOrder.findOne({
     _id: storeOrderId,
     storeUserId,
     status: 'ready',
     returnStartedAt: { $ne: null },
     returnedAt: null,
+    returnRefusedAt: null,
   }).lean();
   if (!current) return null;
+  if (current.returnCode && !byCode) {
+    throw new HandoverError(
+      'RETURN_CODE_NEEDED',
+      409,
+      'هذا الاسترجاع يُؤكَّد برمز. حدّث التطبيق ليظهر لك «تأكيد الاسترجاع»، وأعطِ الرمز للسائق عند استلام البضاعة.',
+    );
+  }
 
-  const result = await executeTransaction({
-    startSession: () => StoreOrder.startSession(),
-    work: async (session) => {
-      const updated = await StoreOrder.findOneAndUpdate(
-        { _id: current._id, returnedAt: null },
-        { $set: { returnedAt: now, deliveryClosedAt: now } },
-        { returnDocument: 'after', session },
-      ).lean();
-      if (!updated) return null;
-      const order = await Order.findOneAndUpdate(
-        { _id: current.orderId, status: 'fulfilling' },
-        {
-          $set: {
-            status: 'cancelled',
-            cancelledAt: now,
-            cancelledBy: 'store',
-            cancelReason: 'أعاد السائق البضاعة للمتجر بعد تعذّر التوصيل.',
-            offerSuspendedUntil: null,
-            offerWindowExpiredAt: null,
+  let result;
+  try {
+    result = await executeTransaction({
+      startSession: () => StoreOrder.startSession(),
+      work: async (session) => {
+        const updated = await StoreOrder.findOneAndUpdate(
+          { _id: current._id, returnedAt: null, returnRefusedAt: null },
+          { $set: { returnedAt: now, deliveryClosedAt: now } },
+          { returnDocument: 'after', session },
+        ).lean();
+        if (!updated) return null;
+        const order = await Order.findOneAndUpdate(
+          { _id: current.orderId, status: 'fulfilling' },
+          {
+            $set: {
+              status: 'cancelled',
+              cancelledAt: now,
+              cancelledBy: 'store',
+              cancelReason: 'أعاد السائق البضاعة للمتجر بعد تعذّر التوصيل.',
+              offerSuspendedUntil: null,
+              offerWindowExpiredAt: null,
+            },
           },
-        },
-        { returnDocument: 'after', session },
-      ).lean();
-      if (order) {
-        await Offer.updateMany(
-          { orderId: order._id, status: 'pending' },
-          { $set: { status: 'rejected', rejectionReason: 'order_cancelled', rejectedAt: now } },
-          { session },
-        );
-      }
-      return { storeOrder: updated, order };
-    },
-  });
+          { returnDocument: 'after', session },
+        ).lean();
+        if (order) {
+          await Offer.updateMany(
+            { orderId: order._id, status: 'pending' },
+            { $set: { status: 'rejected', rejectionReason: 'order_cancelled', rejectedAt: now } },
+            { session },
+          );
+        } else if (await Order.exists({ _id: current.orderId, status: 'completed' }).session(session)) {
+          // Delivered a moment ago: nothing came back.
+          throw new DeliveryMovedOn();
+        }
+        return { storeOrder: updated, order };
+      },
+    });
+  } catch (error) {
+    if (!(error instanceof DeliveryMovedOn)) throw error;
+    return null;
+  }
   if (!result) return null;
 
   const { storeOrder, order } = result;
@@ -430,6 +472,7 @@ async function alertStoreOrdersWithoutDriver({ io = null, now = new Date() } = {
 
 module.exports = {
   DELIVERY_STAGES,
+  DeliveryMovedOn,
   HANDOVER_CODE_DIGITS,
   HANDOVER_LOCK_MS,
   HandoverError,
