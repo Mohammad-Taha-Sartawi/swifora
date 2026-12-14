@@ -133,6 +133,18 @@ void main() {
     expect(harness.api.revokedAcceptances, isEmpty);
   });
 
+  testWidgets('an accepted order from a store has no cancel button', (
+    tester,
+  ) async {
+    // The server always refuses it (STORE_ORDER_NOT_CANCELLABLE).
+    harness.api.customerOrders = [
+      {..._order('s-1', 'accepted'), 'storeOrderId': 'so-1'},
+    ];
+    await pumpOrders(tester);
+
+    expect(find.byKey(const Key('cancelOrder:s-1')), findsNothing);
+  });
+
   testWidgets('a delivery that has just started says so', (tester) async {
     harness.api.customerOrders = [_order('a-1', 'accepted')];
     harness.api.cancelConflict = true;

@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import 'api_config.dart';
 import 'device_identity.dart';
+import 'error_text.dart';
 import 'maintenance_service.dart';
 
 class SessionRejectedException implements Exception {
@@ -85,10 +86,7 @@ class AuthService implements AuthGateway {
 
       return _asMap(response.data);
     } on DioException catch (e) {
-      throw AuthRequestException(
-        _serverMessage(e) ?? _dioErrorMessage(e),
-        code: _serverCode(e),
-      );
+      throw AuthRequestException(ErrorText.forDio(e), code: _serverCode(e));
     }
   }
 
@@ -127,10 +125,7 @@ class AuthService implements AuthGateway {
 
       return _asMap(response.data);
     } on DioException catch (e) {
-      throw AuthRequestException(
-        _serverMessage(e) ?? _dioErrorMessage(e),
-        code: _serverCode(e),
-      );
+      throw AuthRequestException(ErrorText.forDio(e), code: _serverCode(e));
     }
   }
 

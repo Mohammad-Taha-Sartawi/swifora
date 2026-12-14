@@ -4,6 +4,7 @@
 //  * the customer's home shows the drivers of the customer's governorate
 //    who are in other governorates right now;
 //  * the customer can order from one of those governorates.
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/screens/create_order_screen.dart';
@@ -258,6 +259,33 @@ void main() {
       expect(switchOn(tester), isFalse);
       expect(find.textContaining('allowed "all the time"'), findsOneWidget);
       expect(find.text('Open settings'), findsOneWidget);
+    });
+
+    testWidgets('on iPhone "Always" is chosen in Settings, and it says so', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        accessAnswers = [LocationAccess.foregroundOnly];
+        await pumpCard(tester);
+        await tester.tap(find.byKey(const Key('crossGovernorateSwitch')));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('On iPhone "Always" is chosen in Settings'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('I agree, allow GPS'));
+        await tester.pumpAndSettle();
+
+        expect(switchOn(tester), isFalse);
+        expect(
+          find.textContaining('choose "Always" for location'),
+          findsOneWidget,
+        );
+        expect(find.text('Open settings'), findsOneWidget);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
 
     testWidgets('a failed save goes back', (tester) async {

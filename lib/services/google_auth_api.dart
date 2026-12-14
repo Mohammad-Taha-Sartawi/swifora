@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import 'api_config.dart';
 import 'auth_service.dart';
+import 'error_text.dart';
 import 'mobile_api_client.dart';
 
 /// What the server answered to "Sign in with Google" (or with Apple: the
@@ -116,19 +117,14 @@ class GoogleAuthApi {
       final response = await _dio.post(path, data: body);
       final data = response.data;
       if (data is Map) return Map<String, dynamic>.from(data);
-      throw const AuthRequestException(
-        'Something went wrong. Please try again.',
-      );
+      throw AuthRequestException(ErrorText.text('generic'));
     } on DioException catch (e) {
       final data = e.response?.data;
-      final message = data is Map ? data['error'] ?? data['message'] : null;
       final code = data is Map ? data['code'] : null;
+      // In the app's language: the server's Arabic text as it is, its
+      // English ones and the network's state translated.
       throw AuthRequestException(
-        message is String && message.trim().isNotEmpty
-            ? message
-            : e.type == DioExceptionType.connectionError
-            ? 'Cannot connect to server. Check your network.'
-            : 'Something went wrong. Please try again.',
+        ErrorText.forDio(e),
         code: code is String && code.isNotEmpty ? code : null,
       );
     }

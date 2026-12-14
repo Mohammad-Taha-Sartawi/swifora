@@ -86,7 +86,12 @@ class NewOrderSound {
   }
 
   static Future<void> _playOnDevice() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (kIsWeb) return;
+    // Android and iPhone play it natively (MainActivity.kt, AppDelegate.swift).
+    if (defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.iOS) {
+      return;
+    }
     await _channel.invokeMethod<bool>('playNewOrder');
   }
 }

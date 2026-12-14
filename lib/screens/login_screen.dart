@@ -1385,12 +1385,11 @@ class _LoginScreenState extends State<LoginScreen> {
     // For a new confirmation email while the request waits for review.
     final email = _emailController.text.trim();
     final secret = password ?? _passwordController.text;
-    final role = _selectedRole == 'store' ? 'store' : 'provider';
+    // The role signed up with: a customer held for review (a blocked
+    // device or number) signs in as a customer, not as a driver.
+    final role = _selectedRole;
     if (!_isLogin) {
-      setState(() {
-        _isLogin = true;
-        _selectedRole = 'provider';
-      });
+      setState(() => _isLogin = true);
       _confirmPasswordController.clear();
     }
     showDialog<void>(
@@ -1404,7 +1403,11 @@ class _LoginScreenState extends State<LoginScreen> {
               : message,
         ),
         actions: [
-          if (confirmEmail && email.isNotEmpty && secret.isNotEmpty)
+          // Only a driver's or a store's request can be sent again.
+          if (confirmEmail &&
+              role != 'customer' &&
+              email.isNotEmpty &&
+              secret.isNotEmpty)
             _PendingResendButton(email: email, password: secret, role: role),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),

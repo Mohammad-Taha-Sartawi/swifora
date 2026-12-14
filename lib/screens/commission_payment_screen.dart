@@ -109,7 +109,8 @@ class CommissionPaymentScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          '${dueAmount.toStringAsFixed(0)} '
+                          // With its agorot, as on the home card.
+                          '${dueAmount == dueAmount.roundToDouble() ? dueAmount.toStringAsFixed(0) : dueAmount.toStringAsFixed(2)} '
                           '${AppLocalization.get(context, 'shekel')}',
                           style: theme.textTheme.headlineMedium?.copyWith(
                             color: warningTone.foreground,

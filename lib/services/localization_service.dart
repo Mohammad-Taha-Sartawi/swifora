@@ -3713,6 +3713,12 @@ class AppLocalization {
       'en':
           'The app will collect your location with GPS every 10 minutes, even when the app is closed or not in use, to use it for receiving orders from customers of your governorate (%s) while you are in other governorates.\n\nUsing the GPS increases your device battery use. By allowing the app to use it, you agree to this.\n\nIn the next step, choose "Allow all the time" for the device location.',
     },
+    'cross_gov_consent_message_ios': {
+      'ar':
+          'سيجمع التطبيق معلومات موقعك من خلال خدمة GPS كل 10 دقائق، حتى عندما يكون التطبيق مغلقاً أو غير مستخدم، وذلك لاستخدامها في استقبال الطلبات من زبائن محافظتك (%s) خلال تواجدك في محافظات أخرى.\n\nتشغيل GPS يزيد استهلاك بطارية جهازك، وبالسماح للتطبيق بتشغيله فأنت توافق على ذلك.\n\nعلى الآيفون يُختار «دائماً» من الإعدادات: افتح الإعدادات ثم «الموقع» واختر «دائماً»، ثم ارجع وفعّل الخيار.',
+      'en':
+          'The app will collect your location with GPS every 10 minutes, even when the app is closed or not in use, to use it for receiving orders from customers of your governorate (%s) while you are in other governorates.\n\nUsing the GPS increases your device battery use. By allowing the app to use it, you agree to this.\n\nOn iPhone "Always" is chosen in Settings: open Settings, then "Location", choose "Always", then come back and turn the option on.',
+    },
     'cross_gov_consent_allow': {
       'ar': 'أوافق وأسمح بتشغيل GPS',
       'en': 'I agree, allow GPS',
@@ -3733,6 +3739,12 @@ class AppLocalization {
           'لتعمل هذه الميزة والتطبيق مغلق يجب السماح بالموقع «طوال الوقت». اختر ذلك من الإعدادات ثم فعّل الخيار.',
       'en':
           'For this to work while the app is closed, location must be allowed "all the time". Choose it in the settings, then turn the option on.',
+    },
+    'cross_gov_foreground_only_ios': {
+      'ar':
+          'لتعمل هذه الميزة والتطبيق مغلق اختر للموقع «دائماً»: افتح الإعدادات ثم «الموقع» واختر «دائماً»، ثم فعّل الخيار.',
+      'en':
+          'For this to work while the app is closed, choose "Always" for location: open Settings, then "Location", choose "Always", then turn the option on.',
     },
     'cross_gov_enabled': {
       'ar': 'ستصلك الطلبات أثناء تواجدك في محافظات أخرى.',

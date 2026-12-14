@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'api_config.dart';
 import 'mobile_api_client.dart';
 import 'session_storage.dart';
+import 'session_token.dart';
 import 'poll_gate.dart';
 
 /// What the app may do with the GPS right now. [foregroundOnly]: allowed
@@ -54,7 +55,9 @@ class LocationService {
   static Future<void> reportFromBackground() async {
     try {
       await ApiConfig.init();
-      final token = await SessionStorage().readToken();
+      // On iPhone this runs in the app itself, which may hold the session
+      // already (and a locked phone's Keychain may not be readable).
+      final token = SessionToken.current ?? await SessionStorage().readToken();
       if (token == null || token.trim().isEmpty) return;
       await syncToBackend(token);
     } catch (_) {}

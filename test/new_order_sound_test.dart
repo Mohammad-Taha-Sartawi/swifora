@@ -2,8 +2,8 @@
 // the `swifora_new_order` notification channel the server sends it on;
 // with the app open the app plays the same sound itself.
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,6 +40,25 @@ void main() {
     expect(played, 1);
     expect(received.single.data['type'], 'new_order');
     await sub.cancel();
+  });
+
+  test('on iPhone the open app plays it too (AppDelegate.swift)', () async {
+    final calls = <String>[];
+    const channel = MethodChannel('swifora/sound');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return true;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await devicePlayer();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+    expect(calls, ['playNewOrder']);
   });
 
   group('it rings again until the driver has seen it', () {
