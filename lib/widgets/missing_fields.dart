@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../services/localization_service.dart';
 import 'ui/app_feedback.dart';
@@ -31,9 +34,13 @@ bool showMissingFields(
   List<MissingItem> items = const [],
   Map<Key, String> names = const {},
 }) {
+  // A list from an earlier try is stale now: never queue behind it.
+  ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
   final missing = _inScreenOrder(invalid, items, names);
   if (missing.isEmpty) return false;
   final text = missingFieldsText(context, missing.map((entry) => entry.text));
+  // The keyboard would leave the list little room on a small phone.
+  FocusManager.instance.primaryFocus?.unfocus();
   AppFeedback.error(
     context,
     text,
@@ -140,14 +147,25 @@ double _topOf(BuildContext? at) {
   return box.localToGlobal(Offset.zero).dy;
 }
 
-/// Scrolls only as far as needed to bring [at] into view.
+/// Room above a field for its label, when that is a text over it.
+const double _labelRoom = 40;
+
+/// Scrolls only as far as needed to bring [at] into view, with its label.
 Future<void> _reveal(BuildContext at) async {
   const duration = Duration(milliseconds: 250);
-  await Scrollable.ensureVisible(
-    at,
-    duration: duration,
-    alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-  );
+  final box = at.findRenderObject();
+  final position = Scrollable.maybeOf(at)?.position;
+  final viewport = box == null ? null : RenderAbstractViewport.maybeOf(box);
+  if (box != null && box.attached && position != null && viewport != null) {
+    final top = viewport.getOffsetToReveal(box, 0).offset - _labelRoom;
+    if (top < position.pixels) {
+      await position.animateTo(
+        math.max(position.minScrollExtent, top),
+        duration: duration,
+        curve: Curves.ease,
+      );
+    }
+  }
   if (!at.mounted) return;
   await Scrollable.ensureVisible(
     at,

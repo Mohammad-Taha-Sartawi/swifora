@@ -359,6 +359,17 @@ void main() {
       await tester.tap(find.byKey(const Key('storeOrderSend')));
       await tester.pumpAndSettle();
       expect(service.calls, isEmpty);
+      // The message names what is missing, by the names over the fields.
+      final message = find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.textContaining('راجع هذه الحقول'),
+      );
+      expect(message, findsOneWidget);
+      final text = tester.widget<Text>(message).data!;
+      expect(text, contains('ماذا تريد من المتجر'));
+      expect(text, contains('موقع التوصيل'));
+      // The number was given: it is not listed.
+      expect(text, isNot(contains('رقم')));
 
       await tester.enterText(
         find.byKey(const Key('storeOrderDescription')),

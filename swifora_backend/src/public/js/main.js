@@ -1638,6 +1638,7 @@ function openAddDriverPanel() {
   reportAdminActivity('/admin/activity/page', { page: 'add-driver' });
   document.getElementById('formSuccessMsg')?.classList.remove('show');
   document.getElementById('formErrorMsg')?.classList.remove('show');
+  clearMissingFields(document.getElementById('addDriverForm'));
   panel.hidden = false;
   if (backdrop) backdrop.hidden = false;
   document.body.classList.add('side-panel-open');
@@ -1725,6 +1726,14 @@ function markMissingFields(fields, { focus = false } = {}) {
   if (focus) fields[0]?.focus();
 }
 
+// A window opened again starts clean: no red marks from the last try.
+function clearMissingFields(root) {
+  root?.querySelectorAll('.field-missing').forEach((field) => {
+    field.classList.remove('field-missing');
+    field.removeAttribute('aria-invalid');
+  });
+}
+
 /** Of [fields], those left empty, in the page's order. */
 function emptyFields(fields) {
   return fields.filter((field) => field && !String(field.value || '').trim());
@@ -1795,7 +1804,9 @@ async function fillAddStoreSections() {
     }
     select.value = chosen;
   } catch (_) {
-    // The list stays as it was; the form says it did not load.
+    // The list stays as it was; the form says it did not load (and not
+    // that there is no section: that is not known now).
+    if (none) none.hidden = true;
     if (failed) failed.hidden = false;
   }
 }
@@ -1808,6 +1819,7 @@ function openAddStorePanel() {
   reportAdminActivity('/admin/activity/page', { page: 'add-store' });
   document.getElementById('addStoreSuccess')?.classList.remove('show');
   document.getElementById('addStoreError')?.classList.remove('show');
+  clearMissingFields(document.getElementById('addStoreForm'));
   fillAddStoreSections();
   panel.hidden = false;
   if (backdrop) backdrop.hidden = false;
@@ -1938,6 +1950,8 @@ document.getElementById('addStoreForm')?.addEventListener('submit', async (event
     success.classList.add('show');
     error.classList.remove('show');
     form.reset();
+    showStoreLocationNote('');
+    clearMissingFields(form);
     const areaSelect = document.getElementById('storeAreaSelect');
     if (areaSelect) {
       areaSelect.innerHTML = '<option value="">اختر القرية أو المدينة...</option>';
@@ -8442,6 +8456,7 @@ function openResetPassword() {
   document.getElementById('confirmPassword').value = '';
   document.getElementById('resetMsg').className = 'msg';
   document.getElementById('resetMsg').textContent = '';
+  clearMissingFields(document.getElementById('resetPasswordModal'));
 }
 
 function closeResetPassword() {

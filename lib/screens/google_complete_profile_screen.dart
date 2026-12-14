@@ -9,6 +9,7 @@ import '../services/responsive.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/commission_plan_picker.dart';
+import '../widgets/missing_fields.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
 
@@ -103,7 +104,10 @@ class _GoogleCompleteProfileScreenState
   }
 
   Future<void> _submit() async {
-    if (_submitting || !_formKey.currentState!.validate()) return;
+    if (_submitting) return;
+    // Says which fields are missing, and goes to the first.
+    final invalid = _formKey.currentState!.validateGranularly();
+    if (showMissingFields(context, invalid)) return;
     if (_isDriver && _commissionPlan == null) {
       AppFeedback.error(
         context,

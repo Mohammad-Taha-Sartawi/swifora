@@ -151,3 +151,17 @@ test('إضافة متجر: no section yet says where to add one; what the map ch
   assert.match(css, /\.add-driver-form \.form-group small\[hidden\] \{ display: none; \}/);
   assert.match(css, /\.field-missing \{[^}]*border-color: var\(--danger\) !important/);
 });
+
+test('the page message shows, not the browser bubble; a window opened again starts clean', () => {
+  // Without novalidate the browser stops the send with its own bubble on
+  // the first empty field, and the named message never shows.
+  assert.match(page, /<form id="addDriverForm" novalidate>/);
+  assert.match(page, /<form id="addStoreForm" novalidate>/);
+  assert.match(pick('openAddDriverPanel'), /clearMissingFields\(/);
+  assert.match(pick('openAddStorePanel'), /clearMissingFields\(/);
+  assert.match(pick('openResetPassword'), /clearMissingFields\(/);
+  // The next store does not get the last one's place under its field.
+  assert.match(main, /form\.reset\(\);\s*showStoreLocationNote\(''\);/);
+  const fill = main.slice(main.indexOf('async function fillAddStoreSections'), main.indexOf('function openAddStorePanel'));
+  assert.match(fill, /catch \(_\) \{[\s\S]*none\.hidden = true/);
+});
