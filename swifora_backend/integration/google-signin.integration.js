@@ -248,6 +248,23 @@ test('an existing email account signs in with Google and gets linked', async () 
 // Someone could register with another person's Gmail and a password of
 // their own, and wait: when the owner signed in with Google, the account
 // was linked and the stranger's password kept working.
+test('a store email through Google says it is a store, signed in with its password', async () => {
+  await User.create({
+    fullName: 'Store Owner',
+    email: 'shop@example.test',
+    password: await bcrypt.hash('Cedar!River2026#Strong', 4),
+    role: 'store',
+  });
+  const res = await google({
+    idToken: googleToken({ sub: 'g-shop', email: 'shop@example.test' }),
+    role: 'customer',
+  }).expect(400);
+  assert.equal(res.body.code, 'ROLE_MISMATCH');
+  // Not "registered as a customer, choose customer": the role it already chose.
+  assert.match(res.body.error, /مسجّل كمتجر/);
+  assert.match(res.body.error, /كلمة المرور/);
+});
+
 test('Google takes an account whose email was never proved away from whoever registered it', async () => {
   const login = (password) => request(app).post('/api/auth/login').set('X-Forwarded-For', from())
     .send({ email: 'owner@example.test', password, role: 'customer' });

@@ -6,6 +6,7 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const auth = require('../middleware/auth');
+const { phoneInUse } = require('../services/accountBans');
 const requireRole = require('../middleware/requireRole');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const Store = require('../models/Store');
@@ -485,7 +486,11 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
       customer.area = chosenArea;
     }
     const hasPhone = Array.isArray(customer.phoneNumbers) && customer.phoneNumbers.some((entry) => entry?.number);
-    if (!hasPhone) customer.phoneNumbers = [{ number: phone, primary: true }];
+    // Not when another live account has it (one number, one account, as
+    // for a normal order in routes/orders.js): the order still goes, with it.
+    if (!hasPhone && !await phoneInUse(phone, customer.role, { exceptUserId: customer._id })) {
+      customer.phoneNumbers = [{ number: phone, primary: true }];
+    }
     if (customer.isModified()) await customer.save();
 
     let created;
