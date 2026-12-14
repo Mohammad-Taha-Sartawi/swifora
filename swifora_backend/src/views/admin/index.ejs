@@ -449,10 +449,11 @@
 
     <!-- إشعار تحديث التطبيق -->
     <div id="page-app-update" class="page-section">
-      <div class="top-header"><h1>تحديث التطبيق <small>إشعار الزبائن والسائقين بنسخة جديدة على Google Play</small></h1></div>
+      <div class="top-header"><h1>تحديث التطبيق <small>إشعار الزبائن والسائقين بنسخة جديدة على Google Play أو App Store</small></h1></div>
       <div class="broadcast-form">
-        <p class="app-update-hint">أرسل الإشعار بعد أن تظهر النسخة الجديدة للمستخدمين في Google Play، لا قبل ذلك. يصل فقط إلى الأجهزة التي عليها نسخة أقدم، وتظهر رسالة التحديث في التطبيق عند فتحه مع زر يفتح صفحة التطبيق في Google Play.</p>
-        <div class="form-group"><label for="appUpdateVersionCode">رقم النسخة (Version code)</label><input type="number" id="appUpdateVersionCode" min="1" step="1" inputmode="numeric" placeholder="مثال: 3013"><small id="appUpdateNewestDevice" class="app-update-newest"></small></div>
+        <p class="app-update-hint">أرسل الإشعار بعد أن تظهر النسخة الجديدة للمستخدمين في المتجر، لا قبل ذلك. لكل منصة إشعار مستقل بأرقام نسخها. يصل فقط إلى أجهزة تلك المنصة التي عليها نسخة أقدم، وتظهر رسالة التحديث في التطبيق عند فتحه مع زر يفتح صفحة التطبيق في متجرها.</p>
+        <div class="form-group"><label for="appUpdatePlatform">المنصة</label><select id="appUpdatePlatform"><option value="android">Android (Google Play)</option><option value="ios">iPhone (App Store)</option></select><small id="appUpdateIosNotReady" class="app-update-newest" hidden>رابط التطبيق في App Store غير مضبوط على الخادم بعد، فلا يمكن الإرسال لـ iPhone.</small></div>
+        <div class="form-group"><label for="appUpdateVersionCode">رقم النسخة (Build number)</label><input type="number" id="appUpdateVersionCode" min="1" step="1" inputmode="numeric" placeholder="مثال: 3013"><small id="appUpdateNewestDevice" class="app-update-newest"></small></div>
         <div class="form-group"><label for="appUpdateTitle">عنوان الإشعار</label><input type="text" id="appUpdateTitle" maxlength="150" value="تحديث جديد لتطبيق سويفورا"></div>
         <div class="form-group"><label for="appUpdateBody">نص الإشعار</label><textarea id="appUpdateBody" maxlength="1000">نسخة جديدة من التطبيق متوفرة الآن على Google Play. حدّث التطبيق لتحصل على أحدث الميزات والإصلاحات.</textarea></div>
         <label class="app-update-mandatory"><input type="checkbox" id="appUpdateMandatory"> تحديث إجباري: لا يمكن استخدام النسخ الأقدم حتى تُحدَّث</label>

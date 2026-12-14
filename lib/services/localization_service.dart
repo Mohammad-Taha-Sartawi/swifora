@@ -123,7 +123,8 @@ class AppLocalization {
     },
     // Home: availability, broadcast pop-up
     'broadcast_confirm': {'ar': 'تم', 'en': 'OK'},
-    // A newer version of the app in Google Play (widgets/ui/app_update_gate.dart).
+    // A newer version of the app in Google Play or the App Store
+    // (widgets/ui/app_update_gate.dart); the `_ios` texts name the App Store.
     'app_update_now': {'ar': 'تحديث الآن', 'en': 'Update now'},
     'app_update_later': {'ar': 'لاحقاً', 'en': 'Later'},
     'app_update_default_title': {
@@ -139,6 +140,17 @@ class AppLocalization {
     'app_update_required_note': {
       'ar': 'هذا التحديث مطلوب لمتابعة استخدام التطبيق.',
       'en': 'This update is required to keep using the app.',
+    },
+    'app_update_default_body_ios': {
+      'ar':
+          'نسخة جديدة من سويفورا متوفرة على App Store. حدّث التطبيق لتحصل على أحدث الميزات والإصلاحات.',
+      'en':
+          'A new version of Swifora is available on the App Store. Update the app to get the latest features and fixes.',
+    },
+    'app_update_store_failed_ios': {
+      'ar': 'تعذر فتح App Store. افتح متجر App Store وابحث عن Swifora.',
+      'en':
+          'Could not open the App Store. Open the App Store and search for Swifora.',
     },
     'app_update_store_failed': {
       'ar': 'تعذر فتح Google Play. افتح متجر Google Play وابحث عن Swifora.',
@@ -338,10 +350,7 @@ class AppLocalization {
       'ar': 'العودة إلى العروض',
       'en': 'Back to offers',
     },
-    'offer_accepted_success': {
-      'ar': 'تم قبول العرض',
-      'en': 'Offer accepted',
-    },
+    'offer_accepted_success': {'ar': 'تم قبول العرض', 'en': 'Offer accepted'},
     'delete_order': {'ar': 'حذف الطلب', 'en': 'Delete order'},
     'delete_order_confirm_title': {
       'ar': 'حذف الطلب؟',
@@ -1298,8 +1307,10 @@ class AppLocalization {
       'en': 'You still owe {amount}.',
     },
     'payment_code_remaining_by': {
-      'ar': 'المتبقي عليك {amount}، ادفعه قبل {date} حتى لا تُجمَّد الخدمة لديك.',
-      'en': 'You still owe {amount}; pay it before {date} so your service is not frozen.',
+      'ar':
+          'المتبقي عليك {amount}، ادفعه قبل {date} حتى لا تُجمَّد الخدمة لديك.',
+      'en':
+          'You still owe {amount}; pay it before {date} so your service is not frozen.',
     },
     'payment_code_success_unfrozen': {
       'ar': 'تم تأكيد دفع المستحقات وإعادة تفعيل حسابك',
@@ -1876,6 +1887,12 @@ class AppLocalization {
       'en':
           'The app will collect your location with GPS every 10 minutes, even when the app is closed or not in use, to use it for receiving orders from customers of your governorate (%s) while you are in other governorates.\n\nUsing the GPS increases your device battery use. By allowing the app to use it, you agree to this.\n\nIn the next step, choose "Allow all the time" for the device location.',
     },
+    'cross_gov_consent_message_ios': {
+      'ar':
+          'سيجمع التطبيق معلومات موقعك من خلال خدمة GPS كل 10 دقائق، حتى عندما يكون التطبيق مغلقاً أو غير مستخدم، وذلك لاستخدامها في استقبال الطلبات من زبائن محافظتك (%s) خلال تواجدك في محافظات أخرى.\n\nتشغيل GPS يزيد استهلاك بطارية جهازك، وبالسماح للتطبيق بتشغيله فأنت توافق على ذلك.\n\nفي الخطوة التالية اختر «السماح أثناء استخدام التطبيق»، ثم «التغيير إلى السماح دائماً».',
+      'en':
+          'The app will collect your location with GPS every 10 minutes, even when the app is closed or not in use, to use it for receiving orders from customers of your governorate (%s) while you are in other governorates.\n\nUsing the GPS increases your device battery use. By allowing the app to use it, you agree to this.\n\nIn the next step, choose "Allow While Using App", then "Change to Always Allow".',
+    },
     'cross_gov_consent_allow': {
       'ar': 'أوافق وأسمح بتشغيل GPS',
       'en': 'I agree, allow GPS',
@@ -1896,6 +1913,12 @@ class AppLocalization {
           'لتعمل هذه الميزة والتطبيق مغلق يجب السماح بالموقع «طوال الوقت». اختر ذلك من الإعدادات ثم فعّل الخيار.',
       'en':
           'For this to work while the app is closed, location must be allowed "all the time". Choose it in the settings, then turn the option on.',
+    },
+    'cross_gov_foreground_only_ios': {
+      'ar':
+          'لتعمل هذه الميزة والتطبيق مغلق يجب أن يكون الوصول إلى الموقع «دائماً». اختر ذلك من الإعدادات ← الموقع، ثم فعّل الخيار.',
+      'en':
+          'For this to work while the app is closed, location access must be "Always". Choose it in Settings > Location, then turn the option on.',
     },
     'cross_gov_enabled': {
       'ar': 'ستصلك الطلبات أثناء تواجدك في محافظات أخرى.',

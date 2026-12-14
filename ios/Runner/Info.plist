@@ -76,6 +76,7 @@
 		<string>Swifora uses your location to match orders and show your position to the customer during delivery.</string>
 		<key>UIBackgroundModes</key>
 		<array>
+			<string>location</string>
 			<string>remote-notification</string>
 		</array>
 		<key>UISupportedInterfaceOrientations</key>

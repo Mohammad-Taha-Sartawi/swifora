@@ -111,4 +111,28 @@ void main() {
       );
     });
   });
+
+  group('the iPhone side matches', () {
+    final delegate = File('ios/Runner/AppDelegate.swift').readAsStringSync();
+    final project = File(
+      'ios/Runner.xcodeproj/project.pbxproj',
+    ).readAsStringSync();
+    final server = File(
+      'swifora_backend/src/services/pushNotifications.js',
+    ).readAsStringSync();
+
+    test('the open-app call is answered', () {
+      expect(delegate, contains('name: "swifora/sound"'));
+      expect(delegate, contains('call.method == "playNewOrder"'));
+    });
+
+    test('the sound is in the app and named by the server', () {
+      expect(
+        File('ios/Runner/new_order.wav').readAsBytesSync(),
+        File('android/app/src/main/res/raw/new_order.wav').readAsBytesSync(),
+      );
+      expect(project, contains('new_order.wav in Resources'));
+      expect(server, contains("'new_order.wav'"));
+    });
+  });
 }

@@ -62,6 +62,8 @@ test('sends a visible, high-priority message and drops dead tokens', async (t) =
     channelId: 'swifora_new_order',
     sound: 'new_order',
   });
+  // And on iPhone, from the sound file in the iOS app.
+  assert.equal(message.apns.payload.aps.sound, 'new_order.wav');
   // Only the unregistered token is removed, not transient failures.
   assert.deepEqual(deleted, [{ token: { $in: ['gone'] } }]);
 });

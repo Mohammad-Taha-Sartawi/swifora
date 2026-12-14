@@ -1,14 +1,22 @@
 // Dashboard: tell customers and drivers that a new version of the app is in
-// the store (models/AppUpdateNotice.js). Sent by hand once the version is
-// live in Google Play, never automatically: a notice for a version the
-// store does not offer yet would send users to an update that is not there.
+// the store (models/AppUpdateNotice.js), for Android (Google Play) or iPhone
+// (App Store) separately: the two stores publish at different times and the
+// build numbers of the two apps are counted apart. Sent by hand once the
+// version is live in that store, never automatically: a notice for a
+// version the store does not offer yet would send users to an update that
+// is not there.
 const express = require('express');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 const AppUpdateNotice = require('../models/AppUpdateNotice');
 const PushToken = require('../models/PushToken');
 const User = require('../models/User');
 const { sendPushToTokens } = require('../services/pushNotifications');
-const { MAX_APP_BUILD, parseAppBuild } = require('../services/appUpdates');
+const {
+  MAX_APP_BUILD,
+  PLATFORMS,
+  parseAppBuild,
+  storeUrlFor,
+} = require('../services/appUpdates');
 const { pageRequest, pageInfo } = require('../services/listPage');
 
 const router = express.Router();
@@ -23,6 +31,7 @@ function staffName(req) {
 function noticeJson(notice) {
   return {
     _id: notice._id.toString(),
+    platform: notice.platform || 'android',
     versionCode: notice.versionCode,
     mandatory: notice.mandatory === true,
     title: notice.title,
@@ -35,10 +44,10 @@ function noticeJson(notice) {
   };
 }
 
-/** Devices on Android whose app is older than [versionCode], of active accounts. */
-async function tokensBelow(versionCode) {
+/** Devices on [platform] whose app is older than [versionCode], of active accounts. */
+async function tokensBelow(platform, versionCode) {
   const rows = await PushToken.find({
-    platform: 'android',
+    platform,
     $or: [{ appBuild: null }, { appBuild: { $lt: versionCode } }],
   }).select('token userId').lean();
   if (rows.length === 0) return [];
@@ -53,25 +62,33 @@ async function tokensBelow(versionCode) {
 }
 
 // GET /admin/app-update -> the notices sent (newest first), and the newest
-// version a device has reported, to help pick the version code.
+// version a device has reported on each platform, to help pick the version
+// code; also whether the iPhone app's store page is set.
 router.get('/', async (req, res) => {
   try {
     const paging = pageRequest(req.query);
-    const [notices, total, newestDevice] = await Promise.all([
+    const newestOn = (platform) => PushToken.findOne({ platform, appBuild: { $ne: null } })
+      .sort({ appBuild: -1 })
+      .select('appBuild')
+      .lean();
+    const [notices, total, newestAndroid, newestIos] = await Promise.all([
       AppUpdateNotice.find({})
         .sort({ sentAt: -1, _id: -1 })
         .skip(paging.skip)
         .limit(paging.pageSize)
         .lean(),
       AppUpdateNotice.countDocuments({}),
-      PushToken.findOne({ platform: 'android', appBuild: { $ne: null } })
-        .sort({ appBuild: -1 })
-        .select('appBuild')
-        .lean(),
+      newestOn('android'),
+      newestOn('ios'),
     ]);
     res.json({
       notices: notices.map(noticeJson),
-      newestDeviceBuild: newestDevice?.appBuild || null,
+      newestDeviceBuild: newestAndroid?.appBuild || null,
+      newestDeviceBuilds: {
+        android: newestAndroid?.appBuild || null,
+        ios: newestIos?.appBuild || null,
+      },
+      iosStoreReady: storeUrlFor('ios') !== null,
       ...pageInfo(total, paging),
     });
   } catch (err) {
@@ -79,9 +96,20 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /admin/app-update { versionCode, title, body, mandatory }
+// POST /admin/app-update { platform, versionCode, title, body, mandatory }
+// (platform: 'android', the default, or 'ios').
 router.post('/', async (req, res) => {
   try {
+    const platform = req.body?.platform === undefined ? 'android' : req.body.platform;
+    if (!PLATFORMS.includes(platform)) {
+      return res.status(400).json({ success: false, message: 'المنصة يجب أن تكون Android أو iPhone' });
+    }
+    if (!storeUrlFor(platform)) {
+      return res.status(400).json({
+        success: false,
+        message: 'رابط التطبيق في App Store غير مضبوط على الخادم بعد (IOS_APP_STORE_ID)، فلا يمكن إرسال إشعار تحديث لـ iPhone',
+      });
+    }
     const versionCode = parseAppBuild(req.body?.versionCode);
     if (versionCode === null) {
       return res.status(400).json({
@@ -101,7 +129,7 @@ router.post('/', async (req, res) => {
 
     // A notice for an older version than one already announced would offer
     // a version the store has replaced.
-    const newest = await AppUpdateNotice.findOne({ platform: 'android', withdrawnAt: null })
+    const newest = await AppUpdateNotice.findOne({ platform, withdrawnAt: null })
       .sort({ versionCode: -1 })
       .select('versionCode')
       .lean();
@@ -112,9 +140,9 @@ router.post('/', async (req, res) => {
       });
     }
 
-    const tokens = await tokensBelow(versionCode);
+    const tokens = await tokensBelow(platform, versionCode);
     const notice = await AppUpdateNotice.create({
-      platform: 'android',
+      platform,
       versionCode,
       mandatory,
       title,

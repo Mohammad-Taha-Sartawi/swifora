@@ -87,6 +87,12 @@ function androidNotificationFor(data = {}) {
   return data.type === 'new_order' ? NEW_ORDER_ANDROID : DEFAULT_ANDROID;
 }
 
+// The same sound on iPhone: the file new_order.wav is in the iOS app's
+// bundle (ios/Runner/new_order.wav), named here with its extension.
+function apnsSoundFor(data = {}) {
+  return data.type === 'new_order' ? 'new_order.wav' : 'default';
+}
+
 async function sendPushBatch(tokens, { title, body, data = {} }) {
   const message = {
     tokens,
@@ -99,7 +105,7 @@ async function sendPushBatch(tokens, { title, body, data = {} }) {
     apns: {
       payload: {
         aps: {
-          sound: 'default',
+          sound: apnsSoundFor(data),
           'content-available': 1,
         },
       },
