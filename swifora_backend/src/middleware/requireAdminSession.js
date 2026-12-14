@@ -106,6 +106,10 @@ function createRequireAdminSession({
   clock = Date.now,
 } = {}) {
   return async function requireAdminSession(req, res, next) {
+    // A request the owner approved, run by the server itself as the staff
+    // member (services/staffRequestRunner.js; never set from a browser).
+    if (req.staffRun && req.adminUser) return next();
+
     const sessionAdmin = req.session?.admin;
 
     if (!isAdminSession(req)) {

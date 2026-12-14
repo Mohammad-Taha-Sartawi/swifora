@@ -1,4 +1,6 @@
 // Sensitive actions need the owner's approval (owner, 2026-12-12).
+// (Any other permission a staff member lacks: services/permissionRequests.js;
+// its requests are listed, decided and withdrawn here too.)
 //
 // The owner does them directly. A staff member asks first: the dashboard
 // sends a request with the reason (POST /admin/staff-requests); the owner
@@ -13,7 +15,13 @@ const Order = require('../models/Order');
 const Store = require('../models/Store');
 const CommissionAction = require('../models/CommissionAction');
 const { splitCommission } = require('./commissionLedger');
-const { adminCan } = require('./adminPermissions');
+const { adminCan, PERMISSION_LABELS } = require('./adminPermissions');
+const {
+  UPLOAD_HOURS,
+  VIEW_HOURS,
+  createViewRequest,
+  forgetViewGrants,
+} = require('./permissionRequests');
 
 const APPROVAL_HOURS = 24;
 const REASON_MIN = 10;
@@ -29,14 +37,27 @@ const KINDS = Object.freeze({
   storeAdjust: { label: 'تعديل ما على متجر يدوياً', permission: 'storeBilling.view' },
 });
 
+// Any other permission the account lacks (services/permissionRequests.js).
+const GENERIC_KINDS = Object.freeze({
+  action: { label: 'إجراء ليس من صلاحياته' },
+  view: { label: 'عرض ما ليس من صلاحياته' },
+});
+
 const STATUS_LABELS = Object.freeze({
   pending: 'بانتظار قرار المدير',
   approved: 'موافَق عليه — لم يُنفَّذ بعد',
   using: 'قيد التنفيذ',
   used: 'موافَق عليه ونُفِّذ',
+  failed: 'موافَق عليه لكن تعذّر تنفيذه',
   rejected: 'مرفوض',
   cancelled: 'ألغاه الموظف',
   expired: 'موافَق عليه وانتهت مدته دون تنفيذ',
+});
+
+// A view approval is not "done": it lets the staff member see, for a while.
+const VIEW_STATUS_LABELS = Object.freeze({
+  approved: 'موافَق عليه — يستطيع العرض',
+  expired: 'موافَق عليه وانتهت مدة العرض',
 });
 
 class StaffRequestError extends Error {
@@ -140,17 +161,21 @@ async function describe(kind, input = {}) {
 function present(request, now = new Date()) {
   const expired = request.status === 'approved' && request.approvedUntil && request.approvedUntil <= now;
   const status = expired ? 'expired' : request.status;
+  const labels = request.kind === 'view' ? { ...STATUS_LABELS, ...VIEW_STATUS_LABELS } : STATUS_LABELS;
   return {
     id: String(request._id),
     kind: request.kind,
-    kindLabel: KINDS[request.kind]?.label || request.kind,
+    kindLabel: (KINDS[request.kind] || GENERIC_KINDS[request.kind])?.label || request.kind,
+    permission: request.permission || '',
+    permissionLabel: PERMISSION_LABELS.get(request.permission) || '',
+    result: request.result || null,
     admin: { id: String(request.adminId), name: request.adminName, email: request.adminEmail },
     target: { kind: request.target?.kind, id: String(request.target?.id || ''), label: request.target?.label || '' },
     details: request.details || {},
     summary: request.summary,
     reason: request.reason,
     status,
-    statusLabel: STATUS_LABELS[status] || status,
+    statusLabel: labels[status] || status,
     createdAt: request.createdAt,
     decidedByName: request.decidedByName,
     decidedAt: request.decidedAt,
@@ -164,6 +189,12 @@ function present(request, now = new Date()) {
 async function createRequest(admin, input = {}) {
   if (!admin || admin.isOwner) throw new StaffRequestError(400, 'المدير ينفّذ هذا الإجراء مباشرة بدون طلب.');
   const kind = String(input.kind || '');
+  // Seeing a page or a list the account has no permission for.
+  if (kind === 'view') {
+    const { request, existing, error, status } = await createViewRequest(admin, input);
+    if (error) throw new StaffRequestError(status || 400, error);
+    return { request, existing };
+  }
   if (!KINDS[kind]) throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
   if (!adminCan(admin, KINDS[kind].permission)) {
     throw new StaffRequestError(403, 'أنت غير مخوّل للقيام بهذا الإجراء.', 'ADMIN_PERMISSION_DENIED');
@@ -196,11 +227,20 @@ async function createRequest(admin, input = {}) {
 async function decideRequest(owner, id, { approve, note } = {}, now = new Date()) {
   if (!owner?.isOwner) throw new StaffRequestError(403, 'قبول طلبات الموظفين أو رفضها للمدير فقط.', 'ADMIN_PERMISSION_DENIED');
   if (!validId(String(id))) throw new StaffRequestError(404, 'الطلب غير موجود');
-  const decision = approve === true
-    ? { status: 'approved', approvedUntil: new Date(now.getTime() + APPROVAL_HOURS * 60 * 60 * 1000) }
-    : { status: 'rejected' };
+  const pending = await StaffRequest.findOne({ _id: id, status: 'pending' }).select('kind details.upload').lean();
+  const hours = (count) => new Date(now.getTime() + count * 60 * 60 * 1000);
+  let decision = { status: 'rejected', 'call.body': '' };
+  if (approve === true) {
+    if (pending?.kind === 'view') decision = { status: 'approved', approvedUntil: hours(VIEW_HOURS) };
+    else if (pending?.kind === 'action' && pending.details?.upload) {
+      decision = { status: 'approved', approvedUntil: hours(UPLOAD_HOURS) };
+    } else if (pending?.kind === 'action') {
+      // Run now, by the route (services/staffRequestRunner.js).
+      decision = { status: 'using', approvedUntil: null };
+    } else decision = { status: 'approved', approvedUntil: hours(APPROVAL_HOURS) };
+  }
   const updated = await StaffRequest.findOneAndUpdate(
-    { _id: id, status: 'pending' },
+    { _id: id, status: 'pending', kind: pending?.kind },
     {
       $set: {
         ...decision,
@@ -216,7 +256,30 @@ async function decideRequest(owner, id, { approve, note } = {}, now = new Date()
     const exists = await StaffRequest.exists({ _id: id });
     throw new StaffRequestError(exists ? 409 : 404, exists ? 'تم البتّ في هذا الطلب من قبل.' : 'الطلب غير موجود');
   }
+  if (updated.kind === 'view') forgetViewGrants(updated.adminId);
   return updated;
+}
+
+/** An approved action after it ran: done, or what went wrong. */
+async function finishAction(request, result, now = new Date()) {
+  const ok = result?.ok === true;
+  const saved = await StaffRequest.findOneAndUpdate(
+    { _id: request._id, status: 'using' },
+    {
+      $set: {
+        status: ok ? 'used' : 'failed',
+        usedAt: ok ? now : null,
+        'call.body': '',
+        result: {
+          ok,
+          statusCode: Number(result?.statusCode) || 0,
+          message: cleanText(String(result?.message || ''), 500),
+        },
+      },
+    },
+    { returnDocument: 'after' },
+  );
+  return saved || request;
 }
 
 /** The staff member withdraws their own request before a decision. */
@@ -224,7 +287,7 @@ async function cancelRequest(admin, id) {
   if (!validId(String(id))) throw new StaffRequestError(404, 'الطلب غير موجود');
   const updated = await StaffRequest.findOneAndUpdate(
     { _id: id, adminId: admin.id, status: 'pending' },
-    { $set: { status: 'cancelled' } },
+    { $set: { status: 'cancelled', 'call.body': '' } },
     { returnDocument: 'after' },
   );
   if (!updated) throw new StaffRequestError(409, 'لا يمكن إلغاء هذا الطلب (تم البتّ فيه أو ليس لك).');
@@ -351,6 +414,7 @@ function pendingCount() {
 module.exports = {
   APPROVAL_HOURS,
   APPROVAL_REQUIRED_MESSAGE,
+  GENERIC_KINDS,
   KINDS,
   REASON_MIN,
   STATUS_LABELS,
@@ -360,6 +424,7 @@ module.exports = {
   createRequest,
   decideRequest,
   describe,
+  finishAction,
   finishApproval,
   listRequests,
   matchFor,

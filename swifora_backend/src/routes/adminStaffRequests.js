@@ -1,6 +1,9 @@
 // «طلبات الموظفين»: a staff member asks the owner for a sensitive action,
-// the owner approves or rejects it (services/staffRequests.js). Every call
-// here is in the staff activity log, with a readable message.
+// or for anything their permissions do not allow, and the owner approves or
+// rejects it (services/staffRequests.js, services/permissionRequests.js).
+// An approved action runs right away (services/staffRequestRunner.js). The
+// staff member hears the decision («staff_request_decided»). Every call here
+// is in the staff activity log, with a readable message.
 const express = require('express');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 const {
@@ -9,6 +12,7 @@ const {
   cancelRequest,
   createRequest,
   decideRequest,
+  finishAction,
   listRequests,
   myRequests,
   pendingCount,
@@ -31,6 +35,33 @@ function tellOwners(req) {
   } catch (_) {
     // The page catches up on its next load.
   }
+}
+
+// The staff member's dashboard says what the owner decided.
+function tellStaff(req, request) {
+  try {
+    req.app.get('io')?.to(`admin:${request.adminId}`).emit('staff_request_decided', present(request));
+  } catch (_) {
+    // Their requests list shows it on the next load.
+  }
+}
+
+/** The owner's decision, in words (the log, and the owner's own alert). */
+function decisionMessage(request) {
+  const who = request.adminName || 'موظف';
+  if (request.status === 'rejected') {
+    return `رفض المدير طلب ${who}: ${request.summary}${request.decisionNote ? ` ملاحظة المدير: ${request.decisionNote}` : ''}`;
+  }
+  if (request.kind === 'view') {
+    return `قبل المدير طلب ${who}: ${request.summary}`;
+  }
+  if (request.kind === 'action' && request.status === 'used') {
+    return `قبل المدير طلب ${who} ونُفِّذ: ${request.summary}${request.result?.message ? ` النتيجة: ${request.result.message}` : ''}`;
+  }
+  if (request.kind === 'action' && request.status === 'failed') {
+    return `قبل المدير طلب ${who} لكن تعذّر تنفيذه: ${request.summary}${request.result?.message ? ` السبب: ${request.result.message}` : ''}`;
+  }
+  return `قبل المدير طلب ${who}: ${request.summary} (يستطيع تنفيذه مرة واحدة خلال ${APPROVAL_HOURS} ساعة)`;
 }
 
 router.get('/', async (req, res) => {
@@ -69,7 +100,7 @@ router.post('/', async (req, res) => {
       // For the staff activity log.
       message: existing
         ? `طلب مكرر (ما زال بانتظار المدير): ${request.summary}`
-        : `طلب من المدير الموافقة على: ${request.summary} السبب: ${request.reason}`,
+        : `طلب من المدير الموافقة على: ${request.summary}${request.reason ? ` السبب: ${request.reason}` : ''}`,
     });
   } catch (error) {
     failure(res, error);
@@ -78,12 +109,26 @@ router.post('/', async (req, res) => {
 
 router.post('/:id/approve', async (req, res) => {
   try {
-    const request = await decideRequest(req.adminUser, req.params.id, { approve: true, note: req.body?.note });
+    let request = await decideRequest(req.adminUser, req.params.id, { approve: true, note: req.body?.note });
+    // A change kept by the server: it runs now, as the staff member asked it.
+    if (request.kind === 'action' && request.status === 'using') {
+      // eslint-disable-next-line global-require
+      const { runApprovedAction } = require('../services/staffRequestRunner');
+      let result;
+      try {
+        result = await runApprovedAction(req.app, request);
+      } catch (error) {
+        console.error('Approved staff request failed:', String(error?.message || error).split('\n')[0]);
+        result = { ok: false, statusCode: 0, message: 'حدث خطأ في الخادم أثناء التنفيذ.' };
+      }
+      request = await finishAction(request, result);
+    }
     tellOwners(req);
+    tellStaff(req, request);
     res.json({
       success: true,
       request: present(request),
-      message: `قبل المدير طلب ${request.adminName || 'موظف'}: ${request.summary} (يستطيع تنفيذه مرة واحدة خلال ${APPROVAL_HOURS} ساعة)`,
+      message: decisionMessage(request),
     });
   } catch (error) {
     failure(res, error);
@@ -94,10 +139,11 @@ router.post('/:id/reject', async (req, res) => {
   try {
     const request = await decideRequest(req.adminUser, req.params.id, { approve: false, note: req.body?.note });
     tellOwners(req);
+    tellStaff(req, request);
     res.json({
       success: true,
       request: present(request),
-      message: `رفض المدير طلب ${request.adminName || 'موظف'}: ${request.summary}${request.decisionNote ? ` ملاحظة المدير: ${request.decisionNote}` : ''}`,
+      message: decisionMessage(request),
     });
   } catch (error) {
     failure(res, error);

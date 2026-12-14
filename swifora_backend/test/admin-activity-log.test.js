@@ -211,7 +211,9 @@ test('the owner opens everything and nothing of the owner is reported', () => {
 });
 
 test('a refused button says "غير مخوّل" and reports the attempt with its first argument', () => {
-  assert.match(main, /if \(!adminActionAllowed\(action, args\)\) \{\s+refuseAdminAttempt\('action', action, args\[0\]\);\s+return;/);
+  // Unless the staff member may ask the owner for it
+  // (test/staff-permission-requests.test.js runs those).
+  assert.match(main, /if \(!adminCanAskOwner\(permission\)\) \{\s+refuseAdminAttempt\('action', action, args\[0\]\);\s+return;/);
   assert.match(main, /function refuseAdminAttempt\(kind, name, arg = ''\) \{\s+adminAlert\(PERMISSION_DENIED_MESSAGE\);\s+reportAdminActivity\('\/admin\/activity\/attempt', \{ kind, name, arg: String\(arg \?\? ''\) \}\);/);
 });
 

@@ -1,6 +1,8 @@
 // Runs after requireAdminSession on every dashboard request: refuses what
 // the account's permissions do not allow (services/adminPermissions.js) and
 // logs every change, and a few sensitive reads, to the staff activity log.
+// A staff member may ask the owner for what it refuses
+// (services/permissionRequests.js).
 const {
   adminCan,
   requiredPermission,
@@ -8,8 +10,18 @@ const {
 } = require('../services/adminPermissions');
 const { logOnFinish, snapshot } = require('../services/staffActivity');
 const { StaffRequestError, matchFor, requireApproval } = require('../services/staffRequests');
+const {
+  DENIED_MESSAGE,
+  OWNER_REQUEST_HEADER,
+  claimUploadGrant,
+  denyOrAsk,
+  finishUploadGrant,
+  isChange,
+  refuse,
+  requestablePermission,
+  withViewGrants,
+} = require('../services/permissionRequests');
 
-const DENIED_MESSAGE = 'أنت غير مخوّل للقيام بهذا الإجراء.';
 const PASSWORD_CHANGE_MESSAGE = 'يجب تغيير كلمة المرور المؤقتة أولاً.';
 const TWO_FACTOR_MESSAGE = 'يجب تفعيل المصادقة الثنائية أولاً.';
 
@@ -18,28 +30,14 @@ function fullPathOf(req) {
   return path || '/';
 }
 
-function refuse(req, res, status, message, code) {
-  res.set('Cache-Control', 'no-store');
-  const wantsPage = req.method === 'GET'
-    && typeof req.accepts === 'function'
-    && req.accepts(['json', 'html']) === 'html';
-  if (wantsPage) {
-    return res
-      .status(status)
-      .type('html')
-      .send(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>غير مسموح</title><body><p>${message}</p></body></html>`);
-  }
-  return res.status(status).json({ success: false, message, code });
-}
-
 async function requireAdminPermission(req, res, next) {
   try {
-    const admin = req.adminUser;
+    let admin = req.adminUser;
     if (!admin) return refuse(req, res, 403, DENIED_MESSAGE, 'ADMIN_PERMISSION_DENIED');
 
     const matched = ruleFor(req.method, fullPathOf(req));
     const permission = requiredPermission(matched);
-    const changes = req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
+    const changes = isChange(req.method);
 
     if (admin.mustChangePassword && permission !== 'always') {
       return refuse(req, res, 403, PASSWORD_CHANGE_MESSAGE, 'ADMIN_PASSWORD_CHANGE_REQUIRED');
@@ -50,12 +48,33 @@ async function requireAdminPermission(req, res, next) {
       return refuse(req, res, 403, TWO_FACTOR_MESSAGE, 'ADMIN_TWO_FACTOR_REQUIRED');
     }
 
-    if (!adminCan(admin, permission)) {
-      // A refused attempt, to change or to open, is worth knowing about
-      // (repeats within a few minutes are logged once).
-      logOnFinish(req, res, { matched, permission, before: null, denied: true });
-      return refuse(req, res, 403, DENIED_MESSAGE, 'ADMIN_PERMISSION_DENIED');
+    // Reading: what the owner let this staff member see for now counts as
+    // a permission (for this request, and for the route's own checks).
+    if (!changes && !admin.isOwner && !req.staffRun) {
+      admin = await withViewGrants(admin);
+      req.adminUser = admin;
     }
+
+    if (!adminCan(admin, permission)) {
+      // A change with a file the owner approved: this staff member does it
+      // once (services/permissionRequests.js).
+      const grant = changes && requestablePermission(permission) && !admin.isOwner && !matched?.rule?.approval
+        ? await claimUploadGrant(admin, req)
+        : null;
+      if (grant) {
+        req.adminUser = { ...admin, permissions: [...(admin.permissions || []), permission] };
+        req.staffRun = grant;
+        finishUploadGrant(res, grant);
+      } else {
+        // A refused attempt, to change or to open, is worth knowing about
+        // (repeats within a few minutes are logged once).
+        // (A request sent to the owner is always logged.)
+        const asked = req.get?.(OWNER_REQUEST_HEADER) === '1';
+        logOnFinish(req, res, { matched, permission, before: null, denied: true, asked });
+        return denyOrAsk(req, res, { matched, permission });
+      }
+    }
+    admin = req.adminUser;
 
     req.adminPermission = { matched, permission };
 

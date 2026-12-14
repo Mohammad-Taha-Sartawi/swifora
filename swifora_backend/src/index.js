@@ -38,6 +38,7 @@ const { createAdminSessionMiddleware } = require('./middleware/adminSession');
 const requireAdminSession = require('./middleware/requireAdminSession');
 const emptyBody = require('./middleware/emptyBody');
 const requireAdminPermission = require('./middleware/requireAdminPermission');
+const { VIEW_PERMISSIONS } = require('./services/permissionRequests');
 const authenticateSocket = require('./socket/authenticateSocket');
 const {
   watchSocketSessionExpiry,
@@ -802,6 +803,8 @@ app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermissi
       fullName: req.adminUser?.fullName || '',
       isOwner: req.adminUser?.isOwner === true,
       permissions: req.adminUser?.permissions || [],
+      // What a staff member may ask the owner to see (permissionRequests.js).
+      viewPermissions: VIEW_PERMISSIONS,
       mustChangePassword: req.adminUser?.mustChangePassword === true,
       mustSetupTwoFactor: req.adminUser?.mustSetupTwoFactor === true,
     },

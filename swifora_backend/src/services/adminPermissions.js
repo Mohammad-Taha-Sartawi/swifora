@@ -375,11 +375,12 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/commissions/pay/:id', 'commissions.view', 'تسجيل دفع مستحقات سائق', { target: ['driver', 'id'], approval: 'commissionPay' }),
   R('POST', '/admin/commissions/undo/:actionId', 'commissions.view', 'التراجع عن دفع أو تصفير', { approval: 'commissionUndo' }),
   R('POST', '/admin/commissions/undo-batch/:batchId', 'owner', 'التراجع عن تصفير كل السائقين'),
-  // Requests to the owner for those (services/staffRequests.js).
+  // Requests to the owner for those, and for anything else an account has
+  // no permission for (services/staffRequests.js, permissionRequests.js).
   R('GET', '/admin/staff-requests', 'owner', 'عرض طلبات الموظفين'),
   R('GET', '/admin/staff-requests/count', 'owner', 'عدد طلبات الموظفين', { quiet: true }),
   R('GET', '/admin/staff-requests/mine', 'self', 'عرض طلباتي للمدير'),
-  R('POST', '/admin/staff-requests', 'self', 'طلب موافقة المدير على إجراء حساس'),
+  R('POST', '/admin/staff-requests', 'self', 'طلب موافقة المدير'),
   R('POST', '/admin/staff-requests/:id/approve', 'owner', 'قبول طلب موظف'),
   R('POST', '/admin/staff-requests/:id/reject', 'owner', 'رفض طلب موظف'),
   R('POST', '/admin/staff-requests/:id/cancel', 'self', 'إلغاء طلب للمدير'),

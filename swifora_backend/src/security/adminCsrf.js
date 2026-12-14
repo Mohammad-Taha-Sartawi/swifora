@@ -82,6 +82,10 @@ function csrfTokensMatch(expected, supplied) {
 }
 
 function adminCsrfProtection(req, res, next) {
+  // A request the owner approved, run by the server itself
+  // (services/staffRequestRunner.js): no browser, no form to forge.
+  if (req.staffRun && req.adminUser) return next();
+
   let expected;
 
   try {

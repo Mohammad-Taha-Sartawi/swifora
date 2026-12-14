@@ -398,12 +398,14 @@ function requestFields(req) {
  * Logs a dashboard request once its response is sent: [matched] is the
  * route rule (services/adminPermissions.js), [before] the record before.
  */
-function logOnFinish(req, res, { matched, permission, before, denied = false }) {
+function logOnFinish(req, res, {
+  matched, permission, before, denied = false, asked = false,
+}) {
   const reading = req.method === 'GET';
   // A page that reloads or polls the same record is one entry, not one a
   // minute; a refused attempt is kept once per few minutes for the same
   // reason (the screen may ask again on its own).
-  if ((reading || denied) && seenRecently([
+  if ((reading || denied) && !asked && seenRecently([
     req.adminUser?.id,
     matched?.rule?.action || req.path,
     denied ? 'denied' : 'read',
@@ -442,12 +444,13 @@ function logOnFinish(req, res, { matched, permission, before, denied = false }) 
       details.push({ key: 'amount', label: 'المبلغ', value: `${Math.round(responseBody.amount * 100) / 100} شيكل` });
     }
     // Done with the owner's approval (services/staffRequests.js).
-    if (req.staffGrant) {
-      const grant = req.staffGrant;
+    // (req.staffRun: a request the owner approved, services/permissionRequests.js.)
+    const grant = req.staffGrant || req.staffRun;
+    if (grant) {
       details.push({
         key: 'approval',
         label: 'بموافقة المدير',
-        value: clip(`وافق ${grant.decidedByName || 'المدير'} على طلب الموظف: ${grant.summary} السبب: ${grant.reason}`),
+        value: clip(`وافق ${grant.decidedByName || 'المدير'} على طلب الموظف: ${grant.summary}${grant.reason ? ` السبب: ${grant.reason}` : ''}`),
       });
     }
     await recordStaffActivity({

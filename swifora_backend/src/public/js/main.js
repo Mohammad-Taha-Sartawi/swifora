@@ -110,7 +110,19 @@ function adminConfirm(message) {
   return adminDialog({ message, kind: 'confirm', danger });
 }
 
+// After a request was sent to the owner, the screen's own "refused" alert
+// that follows is not shown (offerOwnerRequest).
+let adminAlertMutedUntil = 0;
+
+function muteNextAdminAlert() {
+  adminAlertMutedUntil = Date.now() + 3000;
+}
+
 function adminAlert(message) {
+  if (adminAlertMutedUntil > Date.now()) {
+    adminAlertMutedUntil = 0;
+    return Promise.resolve(undefined);
+  }
   return adminDialog({ message, kind: 'alert' });
 }
 
@@ -275,13 +287,56 @@ function adminFetch(input, init = {}) {
   }
   headers.set('X-Admin-Idle-Seconds', String(adminIdleSeconds()));
 
-  return nativeFetch(
-    input,
-    {
-      ...init,
-      headers,
-    },
-  );
+  const sentInit = { ...init, headers };
+  return nativeFetch(input, sentInit)
+    .then((response) => offerOwnerRequest(response, input, sentInit));
+}
+
+/**
+ * A change this account has no permission for (the server answers
+ * "requestable"): the staff member may send it to the owner. The same request
+ * goes again with X-Owner-Request; the server keeps it, and the owner's
+ * approval runs it exactly as asked (services/permissionRequests.js).
+ * The screen gets the refusal back, and its own alert is skipped.
+ */
+async function offerOwnerRequest(response, input, init) {
+  if (response.status !== 403 || adminAccount.isOwner) return response;
+  let data;
+  try {
+    data = await response.clone().json();
+  } catch (_) {
+    return response;
+  }
+  if (data?.code !== 'ADMIN_PERMISSION_DENIED' || data.requestable !== true || data.change !== true) return response;
+  const reason = await adminPrompt([
+    data.message || PERMISSION_DENIED_MESSAGE,
+    data.action ? `الإجراء: ${data.action}` : '',
+    data.permissionLabel ? `الصلاحية التي لا تملكها: ${data.permissionLabel}` : '',
+    'تستطيع إرسال طلب للمدير: إذا وافق يُنفَّذ الإجراء كما طلبته بالضبط، وإذا رفض يصلك ذلك.',
+    'اكتب للمدير لماذا تحتاجه (اختياري)، ثم اضغط «تأكيد» لإرسال الطلب:',
+  ].filter(Boolean).join('\n'), { multiline: true });
+  if (reason === null) {
+    muteNextAdminAlert();
+    return response;
+  }
+  const headers = new Headers(init.headers || undefined);
+  headers.set('X-Owner-Request', '1');
+  headers.set('X-Owner-Request-Reason', encodeURIComponent(String(reason).trim().slice(0, 1000)));
+  try {
+    const sent = await nativeFetch(input, { ...init, headers });
+    const result = await sent.json().catch(() => ({}));
+    if (sent.status === 202 && result.success) {
+      await adminAlert(result.existing
+        ? `طلبك ما زال بانتظار قرار المدير:\n${result.request?.summary || ''}`
+        : `وصل طلبك للمدير:\n${result.request?.summary || ''}\nيصلك هنا إشعار بقراره.`);
+    } else {
+      await adminAlert(result.message || 'تعذر إرسال الطلب للمدير.');
+    }
+  } catch (_) {
+    await adminAlert('حدث خطأ في الاتصال. لم يُرسَل الطلب.');
+  }
+  muteNextAdminAlert();
+  return response;
 }
 
 // Every date and time in the dashboard is Palestine time, whatever the
@@ -454,6 +509,9 @@ function switchPage(pageId) {
 const adminAccount = Object.freeze({
   isOwner: document.body.dataset.adminOwner !== '0',
   permissions: new Set((document.body.dataset.adminPermissions || '').split(/\s+/).filter(Boolean)),
+  // Permissions that show a page or a list: a staff member may ask the
+  // owner to see them (services/permissionRequests.js VIEW_PERMISSIONS).
+  viewPermissions: new Set((document.body.dataset.viewPermissions || '').split(/\s+/).filter(Boolean)),
   mustChangePassword: document.body.dataset.mustChangePassword === '1',
   mustSetupTwoFactor: document.body.dataset.mustSetupTwoFactor === '1',
 });
@@ -490,6 +548,73 @@ function reportAdminActivity(path, body) {
 function refuseAdminAttempt(kind, name, arg = '') {
   adminAlert(PERMISSION_DENIED_MESSAGE);
   reportAdminActivity('/admin/activity/attempt', { kind, name, arg: String(arg ?? '') });
+}
+
+// ================================================
+// Any permission a staff member does not have may be asked of the owner
+// (owner, 2026-12-14). A change: the screen goes on, the server refuses it
+// and offerOwnerRequest offers to send it; once approved it runs as asked.
+// A page or a list: askOwnerToView sends a request to see it (reading only,
+// for a day). The owner's own pages are never asked for.
+// ================================================
+
+/** Whether this staff member may ask the owner for [permission]. */
+function adminCanAskOwner(permission) {
+  return !adminAccount.isOwner
+    && !adminAccountRestricted()
+    && typeof permission === 'string'
+    && permission !== ''
+    && permission !== 'owner';
+}
+
+function adminCanAskToView(permission) {
+  return adminCanAskOwner(permission) && adminAccount.viewPermissions.has(permission);
+}
+
+/** The page's name as the menus show it ("السائقون — طلبات التسجيل"). */
+function pageNameOf(pageId) {
+  const tab = subjectTabOf(pageId);
+  const head = tab ? tab.closest('.subject-head') : null;
+  const subject = head?.querySelector('h2')?.textContent.trim() || '';
+  const tabName = tab?.querySelector('.subject-tab-name')?.textContent.trim() || '';
+  const kind = subjectKindOf(pageId)?.querySelector('.subject-kind-name')?.textContent.trim() || '';
+  return [subject, kind ? `${tabName}: ${kind}` : tabName].filter(Boolean).join(' — ');
+}
+
+/**
+ * Asks the owner to let this staff member see what [permission] shows.
+ * [attempt]: what was clicked, for the log ({ kind, name, arg }).
+ */
+async function askOwnerToView(permission, page = '', attempt = null) {
+  if (attempt) reportAdminActivity('/admin/activity/attempt', { ...attempt, arg: String(attempt.arg ?? '') });
+  const reason = await adminPrompt([
+    'ليس لديك صلاحية عرض هذا.',
+    'تستطيع أن تطلب من المدير السماح لك بعرضه (للقراءة فقط، لمدة 24 ساعة). يصلك هنا إشعار بقراره.',
+    'اكتب للمدير لماذا تحتاجه (اختياري)، ثم اضغط «تأكيد» لإرسال الطلب:',
+  ].join('\n'), { multiline: true });
+  if (reason === null) return;
+  try {
+    const res = await adminFetch('/admin/staff-requests', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'view', permission, page, reason: String(reason).trim() }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      adminAlert(data.message || 'تعذر إرسال الطلب للمدير.');
+      return;
+    }
+    adminAlert(data.existing
+      ? `طلبك ما زال بانتظار قرار المدير:\n${data.request.summary}`
+      : `وصل طلبك للمدير:\n${data.request.summary}`);
+  } catch (_) {
+    adminAlert('حدث خطأ في الاتصال. لم يُرسَل الطلب.');
+  }
+}
+
+/** The first permission of a page a staff member may ask to see. */
+function pageViewPermission(pageId) {
+  return (PAGE_PERMISSIONS[pageId] || []).find((permission) => adminCanAskToView(permission)) || '';
 }
 
 /** Whether this account has [permission] ('owner' = the owner only). */
@@ -744,6 +869,14 @@ function lockField(element) {
   element.classList.add('perm-locked');
 }
 
+/** A change (not money) a staff member may send to the owner: its field stays open. */
+function askableChange(permission) {
+  return adminCanAskOwner(permission)
+    && !isMoneyPermission(permission)
+    && !permission.endsWith('.view')
+    && !adminAccount.viewPermissions.has(permission);
+}
+
 /** Hides the money, and locks the fields, inside [root] this account cannot use. */
 function applyPermissionVisibility(root = document) {
   if (adminAccount.isOwner) return;
@@ -757,11 +890,17 @@ function applyPermissionVisibility(root = document) {
     const permission = adminActionPermission(element.getAttribute('data-admin-action'), adminActionArgs(element));
     if (hiddenMoney([permission])) hide(element);
   });
-  each('[data-perm]', (element) => { if (!adminCan(element.dataset.perm)) hide(element); });
+  // A form for a change the staff member may ask the owner for stays (saving
+  // it offers the request); what only shows things stays hidden.
+  each('[data-perm]', (element) => {
+    if (!adminCan(element.dataset.perm) && !askableChange(element.dataset.perm)) hide(element);
+  });
   each('[data-perm-any]', (element) => {
     if (!adminCanAny(element.dataset.permAny.split(/\s+/).filter(Boolean))) hide(element);
   });
-  each('[data-perm-disable]', (element) => { if (!adminCan(element.dataset.permDisable)) lockField(element); });
+  each('[data-perm-disable]', (element) => {
+    if (!adminCan(element.dataset.permDisable) && !askableChange(element.dataset.permDisable)) lockField(element);
+  });
   // Pages stay in the menus; opening one says "أنت غير مخوّل" (except money).
   each('.subject-tab[data-page]', (element) => {
     const pagesOfTab = (element.dataset.pages || element.dataset.page).split(/\s+/).filter(Boolean);
@@ -772,7 +911,7 @@ function applyPermissionVisibility(root = document) {
   each('[data-goto-page]', (element) => { if (pageHidden(element.dataset.gotoPage)) hide(element); });
   Object.entries(FIELD_PERMISSIONS).forEach(([id, permission]) => {
     const element = document.getElementById(id);
-    if (element && !adminCan(permission) && !element.classList.contains('perm-locked')) lockField(element);
+    if (element && !adminCan(permission) && !askableChange(permission) && !element.classList.contains('perm-locked')) lockField(element);
   });
 }
 
@@ -1418,31 +1557,38 @@ function markActiveNavigation(pageId) {
  */
 function navigateTo(pageId, { push = true } = {}) {
   // إضافة سائق is a side panel over السائقون.
+  // Without the permission to add, the form still opens: saving it offers
+  // to send the request to the owner.
   if (pageId === 'add-driver') {
-    if (!adminCanOpenPage('add-driver')) {
+    if (!adminCanOpenPage('add-driver') && !(push && adminCanAskOwner('drivers.add'))) {
       if (push) refuseAdminAttempt('page', 'add-driver');
       else navigateTo('dashboard', { push: false });
       return;
     }
     if (!pages.drivers.classList.contains('active-page')) navigateTo('drivers', { push });
+    if (!pages.drivers.classList.contains('active-page')) return;
     openAddDriverPanel();
     return;
   }
   // إضافة متجر, the same over المتاجر.
   if (pageId === 'add-store') {
-    if (!adminCanOpenPage('add-store')) {
+    if (!adminCanOpenPage('add-store') && !(push && adminCanAskOwner('stores.add'))) {
       if (push) refuseAdminAttempt('page', 'add-store');
       else navigateTo('dashboard', { push: false });
       return;
     }
     if (!pages.stores.classList.contains('active-page')) navigateTo('stores', { push });
+    if (!pages.stores.classList.contains('active-page')) return;
     openAddStorePanel();
     return;
   }
   // A page this account may not open: a click stays where it is and says
   // so; an address (reload, back button) goes to the home page.
+  // A staff member may ask the owner to see it.
   if (pages[pageId] && !adminCanOpenPage(pageId) && push) {
-    refuseAdminAttempt('page', pageId);
+    const permission = pageViewPermission(pageId);
+    if (permission) askOwnerToView(permission, pageNameOf(pageId), { kind: 'page', name: pageId });
+    else refuseAdminAttempt('page', pageId);
     return;
   }
   const page = pages[pageId] && adminCanOpenPage(pageId) ? pageId : 'dashboard';
@@ -2487,8 +2633,17 @@ document.addEventListener(
     }
 
     if (!adminActionAllowed(action, args)) {
-      refuseAdminAttempt('action', action, args[0]);
-      return;
+      const permission = adminActionPermission(action, args);
+      // Opening something: ask the owner to see it. A change: the screen
+      // goes on, and the server's refusal offers to send it to the owner.
+      if (adminCanAskToView(permission)) {
+        askOwnerToView(permission, '', { kind: 'action', name: action, arg: args[0] });
+        return;
+      }
+      if (!adminCanAskOwner(permission)) {
+        refuseAdminAttempt('action', action, args[0]);
+        return;
+      }
     }
 
     handler(...args);
@@ -4431,7 +4586,7 @@ const FOLLOW_UP_GROUPS = Object.freeze({
   'user-reports': { title: 'بلاغات عن الزبائن', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'tone-danger', page: 'user-reports', reportType: 'user' },
   'deletion-requests': { title: 'طلبات حذف الحساب', hint: 'راجع المستحقات قبل الموافقة', icon: 'fa-user-slash', tone: 'tone-warning', page: 'deletion-requests' },
   'staff-activity': { title: 'حركات الموظفين الجديدة', hint: 'لم تراجعها بعد في سجل الحركات', icon: 'fa-clock-rotate-left', tone: 'tone-primary', page: 'staff-activity' },
-  'staff-requests': { title: 'طلبات الموظفين', hint: 'إجراءات حساسة تنتظر موافقتك أو رفضك', icon: 'fa-hand', tone: 'tone-warning', page: 'staff-requests' },
+  'staff-requests': { title: 'طلبات الموظفين', hint: 'طلبات موظفين تنتظر موافقتك أو رفضك', icon: 'fa-hand', tone: 'tone-warning', page: 'staff-requests' },
   feedback: { title: 'الاقتراحات الجديدة', hint: 'لم تُراجع بعد', icon: 'fa-lightbulb', tone: 'tone-gold', page: 'feedback' },
   'overdue-orders': { title: 'طلبات طوّلت', hint: 'مقبولة منذ 6 ساعات ولم تبدأ، أو قيد التوصيل منذ 3 ساعات', icon: 'fa-hourglass-half', tone: 'tone-danger', page: 'orders', orderStatus: 'overdue' },
   'store-requests': { title: 'طلبات انضمام المتاجر', hint: 'بانتظار المراجعة والقبول', icon: 'fa-store', tone: 'tone-warning', page: 'store-requests' },
@@ -10567,8 +10722,33 @@ async function loadStaffRequestsBadge() {
   }
 }
 
+/** The facts of a request for a permission the staff member lacks. */
+function permissionRequestFacts(request) {
+  const details = request.details || {};
+  const rows = [
+    ['التاريخ والساعة', formatDisplayDateTime(request.createdAt)],
+    ['يطلب', request.kind === 'view' ? 'أن يرى (قراءة فقط، لمدة 24 ساعة)' : (details.action || request.kindLabel)],
+    ['الصلاحية التي لا يملكها', request.permissionLabel || request.permission],
+  ];
+  if (request.target?.label) rows.push(['على', request.target.label]);
+  if (details.page) rows.push(['الصفحة', details.page]);
+  (details.fields || []).forEach((field) => rows.push([field.label, field.value]));
+  if (details.upload) {
+    rows.push(['ملاحظة', 'فيه رفع ملف: بعد موافقتك يعيده الموظف بنفسه مرة واحدة خلال 24 ساعة.']);
+  }
+  if (request.kind === 'view' && request.status === 'approved' && request.approvedUntil) {
+    rows.push(['يستطيع العرض حتى', formatDisplayDateTime(request.approvedUntil)]);
+  }
+  if (request.result?.message) {
+    rows.push([request.status === 'failed' ? 'لماذا لم يُنفَّذ' : 'نتيجة التنفيذ', request.result.message]);
+  }
+  rows.push(['بالتفصيل', request.summary]);
+  return rows;
+}
+
 /** The facts of a request, one row each. */
 function staffRequestFacts(request) {
+  if (request.kind === 'action' || request.kind === 'view') return permissionRequestFacts(request);
   const details = request.details || {};
   const rows = [
     ['التاريخ والساعة', formatDisplayDateTime(request.createdAt)],
@@ -10591,6 +10771,7 @@ const STAFF_REQUEST_CLASSES = Object.freeze({
   pending: 'staff-request-pending',
   approved: 'staff-request-approved',
   used: 'staff-request-used',
+  failed: 'staff-request-rejected',
   rejected: 'staff-request-rejected',
 });
 
@@ -10599,11 +10780,12 @@ function staffRequestCard(request) {
     .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join('');
   let decision = '';
   if (request.decidedAt) {
-    const verb = request.status === 'rejected' ? 'رفضه' : 'وافق عليه';
-    decision = `<p class="staff-request-decision">${escapeHtml(verb)} ${escapeHtml(request.decidedByName || 'المدير')} — ${escapeHtml(formatDisplayDateTime(request.decidedAt))}${request.decisionNote ? ` · ملاحظة المدير: ${escapeHtml(request.decisionNote)}` : ''}${request.usedAt ? ` · نفّذه الموظف ${escapeHtml(formatDisplayDateTime(request.usedAt))}` : ''}</p>`;
+    const verb = { rejected: 'رفضه', failed: 'وافق عليه (تعذّر التنفيذ)' }[request.status]
+      || (request.kind === 'action' && request.status === 'used' ? 'وافق عليه ونُفِّذ' : 'وافق عليه');
+    decision = `<p class="staff-request-decision">${escapeHtml(verb)} ${escapeHtml(request.decidedByName || 'المدير')} — ${escapeHtml(formatDisplayDateTime(request.decidedAt))}${request.decisionNote ? ` · ملاحظة المدير: ${escapeHtml(request.decisionNote)}` : ''}${request.usedAt && request.kind !== 'action' ? ` · نفّذه الموظف ${escapeHtml(formatDisplayDateTime(request.usedAt))}` : ''}</p>`;
   }
   const actions = request.status === 'pending'
-    ? `<div class="staff-request-actions">${accountActionButton('approveStaffRequest', [request.id], 'قبول طلب الموظف', 'check', 'activate')}${accountActionButton('rejectStaffRequest', [request.id], 'رفض طلب الموظف', 'xmark', 'danger')}</div>`
+    ? `<div class="staff-request-actions">${accountActionButton('approveStaffRequest', [request.id, request.kind, request.details?.upload ? '1' : ''], 'قبول طلب الموظف', 'check', 'activate')}${accountActionButton('rejectStaffRequest', [request.id], 'رفض طلب الموظف', 'xmark', 'danger')}</div>`
     : '';
   return `<article class="staff-request-card ${STAFF_REQUEST_CLASSES[request.status] || ''}">
     <header class="staff-request-head">
@@ -10611,7 +10793,7 @@ function staffRequestCard(request) {
       <span class="staff-request-status">${escapeHtml(request.statusLabel)}</span>
     </header>
     <dl class="staff-request-facts">${facts}</dl>
-    <div class="staff-request-reason"><strong>لماذا يحتاجه (بكلام الموظف):</strong><p>${escapeHtml(request.reason)}</p></div>
+    <div class="staff-request-reason"><strong>لماذا يحتاجه (بكلام الموظف):</strong><p>${escapeHtml(request.reason || 'لم يكتب سبباً.')}</p></div>
     ${decision}
     ${actions}
   </article>`;
@@ -10641,10 +10823,17 @@ async function loadStaffRequests() {
   }
 }
 
-async function decideStaffRequest(id, approve) {
+// What approving does, by the kind of request.
+function staffRequestApproveQuestion(kind, upload) {
+  if (kind === 'action' && !upload) return 'قبول طلب الموظف؟ سيُنفَّذ الإجراء الآن باسمه، كما طلبه بالضبط.';
+  if (kind === 'view') return 'قبول طلب الموظف؟ يستطيع أن يرى ذلك (قراءة فقط، بدون تعديل) لمدة 24 ساعة.';
+  return 'قبول طلب الموظف؟ يستطيع تنفيذ هذا الإجراء بالضبط مرة واحدة خلال 24 ساعة.';
+}
+
+async function decideStaffRequest(id, approve, kind = '', upload = '') {
   let note = '';
   if (approve) {
-    if (!await adminConfirm('قبول طلب الموظف؟ يستطيع تنفيذ هذا الإجراء بالضبط مرة واحدة خلال 24 ساعة.')) return;
+    if (!await adminConfirm(staffRequestApproveQuestion(kind, upload === '1'))) return;
   } else {
     const answer = await adminPrompt('رفض طلب الموظف. اكتب له سبب الرفض (اختياري):', { multiline: true });
     if (answer === null) return;
@@ -10658,7 +10847,14 @@ async function decideStaffRequest(id, approve) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) adminAlert(data.message || 'تعذر حفظ القرار.');
-    else adminAlert(approve ? 'تمت الموافقة. يستطيع الموظف تنفيذ الإجراء مرة واحدة خلال 24 ساعة.' : 'تم رفض الطلب.');
+    else if (!approve) adminAlert('تم رفض الطلب. يصل الموظف قرارك.');
+    else if (data.request?.status === 'used' && data.request.kind === 'action') {
+      adminAlert(`تمت الموافقة ونُفِّذ الإجراء.${data.request.result?.message ? `\n${data.request.result.message}` : ''}`);
+    } else if (data.request?.status === 'failed') {
+      adminAlert(`تمت الموافقة، لكن تعذّر تنفيذ الإجراء:\n${data.request.result?.message || ''}`);
+    } else if (data.request?.kind === 'view') {
+      adminAlert('تمت الموافقة. يستطيع الموظف العرض لمدة 24 ساعة.');
+    } else adminAlert('تمت الموافقة. يستطيع الموظف تنفيذ الإجراء مرة واحدة خلال 24 ساعة.');
   } catch (_) {
     adminAlert('حدث خطأ في الاتصال. لم يُحفظ القرار.');
   }
@@ -10666,8 +10862,8 @@ async function decideStaffRequest(id, approve) {
   loadStaffRequestsBadge();
 }
 
-function approveStaffRequest(id) {
-  return decideStaffRequest(id, true);
+function approveStaffRequest(id, kind = '', upload = '') {
+  return decideStaffRequest(id, true, kind, upload);
 }
 
 function rejectStaffRequest(id) {
@@ -10692,6 +10888,83 @@ function onStaffRequests() {
 }
 
 document.addEventListener('DOMContentLoaded', () => loadStaffRequestsBadge());
+
+// ================================================
+// A staff member: the owner's decision on their requests, as it comes
+// (socket «staff_request_decided») and, for decisions made while they were
+// away, on the next load. Remembered per browser.
+// ================================================
+const MY_DECISIONS_SEEN_KEY = 'swifora.admin.requestDecisionsSeen';
+
+function myDecisionsSeenAt() {
+  try {
+    return Date.parse(localStorage.getItem(MY_DECISIONS_SEEN_KEY) || '') || 0;
+  } catch (_) {
+    return 0;
+  }
+}
+
+function rememberMyDecisionsSeen(at) {
+  try {
+    if (Date.parse(at) > myDecisionsSeenAt()) localStorage.setItem(MY_DECISIONS_SEEN_KEY, new Date(at).toISOString());
+  } catch (_) {
+    // Shown again next time; nothing lost.
+  }
+}
+
+/** The owner's decision on one request, in words. */
+function myDecisionText(request) {
+  const summary = request.summary || '';
+  if (request.status === 'rejected') {
+    return `رفض المدير طلبك:\n${summary}${request.decisionNote ? `\nملاحظة المدير: ${request.decisionNote}` : ''}`;
+  }
+  const note = request.decisionNote ? `\nملاحظة المدير: ${request.decisionNote}` : '';
+  if (request.kind === 'action' && request.status === 'used' && !request.details?.upload) {
+    return `وافق المدير على طلبك ونُفِّذ:\n${summary}${request.result?.message ? `\n${request.result.message}` : ''}${note}`;
+  }
+  if (request.status === 'failed') {
+    return `وافق المدير على طلبك، لكن تعذّر تنفيذه:\n${summary}\n${request.result?.message || ''}${note}`;
+  }
+  if (request.kind === 'view') {
+    return `وافق المدير على طلبك:\n${summary}\nيستطيع حسابك العرض لمدة 24 ساعة.${note}`;
+  }
+  if (request.status === 'used') return `وافق المدير على طلبك ونفّذته:\n${summary}`;
+  return `وافق المدير على طلبك:\n${summary}\nأعد نفس الإجراء الآن لتنفيذه (مرة واحدة خلال 24 ساعة).${note}`;
+}
+
+async function showMyDecisions(requests) {
+  const fresh = requests.filter((request) => request.decidedAt && Date.parse(request.decidedAt) > myDecisionsSeenAt()
+    && request.status !== 'pending' && request.status !== 'cancelled');
+  if (!fresh.length) return;
+  fresh.forEach((request) => rememberMyDecisionsSeen(request.decidedAt));
+  await adminAlert(fresh.map(myDecisionText).join('\n\n'));
+  // A page the owner let this account see: the menus and the page need a reload.
+  if (fresh.some((request) => request.kind === 'view' && request.status === 'approved')) location.reload();
+}
+
+async function checkMyDecisions() {
+  if (adminAccount.isOwner || adminAccountRestricted()) return;
+  try {
+    const res = await adminFetch('/admin/staff-requests/mine');
+    const data = await res.json();
+    if (!res.ok || !data.success) return;
+    // The first time on this browser: only what comes from now on.
+    if (!myDecisionsSeenAt()) {
+      rememberMyDecisionsSeen(new Date().toISOString());
+      return;
+    }
+    showMyDecisions(data.requests || []);
+  } catch (_) {
+    // Checked again on the next load.
+  }
+}
+
+function onMyRequestDecided(request) {
+  if (adminAccount.isOwner || !request) return;
+  showMyDecisions([request]);
+}
+
+document.addEventListener('DOMContentLoaded', () => checkMyDecisions());
 
 let staffActivityTimer = null;
 function onStaffActivity() {
@@ -10732,6 +11005,8 @@ function connectSupportSocket() {
   // The owner: staff activity and who is in the dashboard, live.
   supportSocket.on('staff_activity', onStaffActivity);
   supportSocket.on('staff_requests', onStaffRequests);
+  // A staff member: the owner decided on one of their requests.
+  supportSocket.on('staff_request_decided', onMyRequestDecided);
   supportSocket.on('staff_presence', (presence) => {
     document.dispatchEvent(new CustomEvent('admin:staff-presence', { detail: presence }));
   });
@@ -11235,7 +11510,7 @@ async function openArchivedConversation(conversation) {
 }
 
 async function resolveChat(userId) {
-  if (!adminCan('chat.resolve')) {
+  if (!adminCan('chat.resolve') && !adminCanAskOwner('chat.resolve')) {
     adminAlert(PERMISSION_DENIED_MESSAGE);
     return;
   }

@@ -12,8 +12,9 @@
 //   deletion-requests account deletion requests waiting for a decision
 //   staff-activity    the owner only: staff activity not reviewed yet
 //                     (/admin/staff/activity/unseen)
-//   staff-requests    the owner only: staff requests for a sensitive action
-//                     waiting for a decision (/admin/staff-requests)
+//   staff-requests    the owner only: staff requests (a sensitive action, or
+//                     anything their permissions do not allow) waiting for
+//                     a decision (/admin/staff-requests)
 //   feedback          suggestions not read yet
 //   overdue-orders    orders taken by a driver that have taken too long
 //                     (services/overdueOrders.js; the orders list, "طوّلت")

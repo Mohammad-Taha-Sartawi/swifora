@@ -92,7 +92,7 @@
   ];
   if (isOwner) {
     subjects.push({ id: 'staff', icon: 'fa-user-shield', name: 'الموظفون', desc: 'حسابات فريق العمل وطلباتهم وصلاحياتهم وسجلّهم', tabs: [
-      { page: 'staff-requests', name: 'طلبات الموظفين', badge: 'staffRequestsBadge', badgeTitle: 'طلبات تنتظر قرارك', about: 'كل إجراء حساس يطلبه موظف (تصفير عداد، تراجع عن دفع أو تصفير، تعديل مبلغ مستحق، دفع بدون رمز): من طلب، ومتى، وماذا بالضبط، ولماذا. اقبل أو ارفض؛ والموافقة تسمح له بتنفيذه مرة واحدة خلال 24 ساعة، وكل شيء يُسجَّل في سجل الحركات.' },
+      { page: 'staff-requests', name: 'طلبات الموظفين', badge: 'staffRequestsBadge', badgeTitle: 'طلبات تنتظر قرارك', about: 'كل ما يطلبه موظف وليس من صلاحياته: من طلب، ومتى، وماذا بالضبط، ولماذا. اقبل أو ارفض. الإجراء العادي يُنفَّذ فور موافقتك كما طلبه بالضبط؛ وطلب العرض يسمح له بالقراءة 24 ساعة؛ والإجراء الحساس (تصفير عداد، تراجع عن دفع أو تصفير، تعديل مبلغ مستحق، دفع بدون رمز) أو الذي فيه رفع ملف يستطيع تنفيذه بنفسه مرة واحدة خلال 24 ساعة. وكل شيء يُسجَّل في سجل الحركات.' },
       { page: 'staff', name: 'حسابات الموظفين', about: 'إنشاء حساب لموظف، وتحديد شو مسموح له يشوف ويعمل، وإيقاف حسابه.' },
       { page: 'staff-activity', name: 'سجل حركات الموظفين', badge: 'staffActivityBadge', badgeTitle: 'حركات جديدة للموظفين', about: 'كل ما عمله كل موظف في اللوحة، مع التصفية حسب الموظف والتاريخ والنوع.' },
     ] });
@@ -107,7 +107,7 @@
   const accountName = account.fullName || '';
   const accountInitials = accountName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join('') || '•';
 %>
-<body data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
+<body data-admin-owner="<%= isOwner ? '1' : '0' %>" data-admin-permissions="<%= (account.permissions || []).join(' ') %>" data-view-permissions="<%= (account.viewPermissions || []).join(' ') %>" data-must-change-password="<%= account.mustChangePassword ? '1' : '0' %>" data-must-setup-two-factor="<%= account.mustSetupTwoFactor ? '1' : '0' %>">
   <div id="idleWarning" class="idle-warning" role="alert" hidden><i class="fas fa-clock"></i> سيتم تسجيل خروجك خلال دقيقتين لعدم الاستخدام. حرّك الفأرة أو اضغط أي زر للبقاء.</div>
   <a class="skip-link" href="#mainContent">تخطي إلى المحتوى</a>
   <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
@@ -1012,7 +1012,7 @@
       </div>
     </div>
 
-    <!-- طلبات الموظفين (المدير فقط): إجراءات حساسة تنتظر موافقته -->
+    <!-- طلبات الموظفين (المدير فقط): ما يطلبه موظف وليس من صلاحياته -->
     <div id="page-staff-requests" class="page-section">
       <div class="staff-requests-filters" role="group" aria-label="عرض الطلبات">
         <button type="button" class="staff-requests-filter" data-filter="pending" aria-pressed="true"><i class="fas fa-hourglass-half" aria-hidden="true"></i> بانتظار قرارك</button>

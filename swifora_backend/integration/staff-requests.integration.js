@@ -245,9 +245,9 @@ test('a staff member resets a commission only after the owner approved that exac
   assert.equal(await due(owner, driver), 2);
 
   // All of it is in the staff log, in words.
-  await lastLog('طلب موافقة المدير على إجراء حساس');
+  await lastLog('طلب موافقة المدير');
   // The one without a reason was refused (logged as refused), then the request and its repeat.
-  const requests = await StaffActivity.find({ action: 'طلب موافقة المدير على إجراء حساس', success: true }).sort({ at: 1 }).lean();
+  const requests = await StaffActivity.find({ action: 'طلب موافقة المدير', success: true }).sort({ at: 1 }).lean();
   assert.equal(requests.length, 2);
   assert.match(requests[1].message, /^طلب مكرر \(ما زال بانتظار المدير\)/);
   const [requested] = requests;

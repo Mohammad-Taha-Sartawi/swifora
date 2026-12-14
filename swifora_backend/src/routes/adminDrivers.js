@@ -29,6 +29,7 @@ const { sendInternalServerError, sendInternalServerFailure } = require('../secur
 const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const { requireApproval } = require('../services/staffRequests');
+const { denyOrAsk } = require('../services/permissionRequests');
 
 const router = express.Router();
 // Team notes on this kind of file (services/accountNotes.js).
@@ -851,10 +852,12 @@ router.put('/:id/profile', async (req, res) => {
         'drivers.status': 'تجميد السائق أو تفعيله',
         'drivers.availability': 'تغيير توفر السائق',
       }[missing];
-      return res.status(403).json({
-        success: false,
+      // The staff member may send it to the owner instead
+      // (services/permissionRequests.js).
+      return denyOrAsk(req, res, {
+        matched: req.adminPermission.matched,
+        permission: missing,
         message: `ليس لديك صلاحية ${what}.`,
-        code: 'ADMIN_PERMISSION_DENIED',
       });
     }
     // Changing what the driver owes by hand: the owner, or a staff member

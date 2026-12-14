@@ -1,15 +1,25 @@
 const mongoose = require('mongoose');
 
-// A staff member's request to the owner for a sensitive action (owner,
-// 2026-12-12): resetting a driver's commission, undoing a payment or a
-// reset, changing what a driver or a store owes by hand, or recording a
-// driver's payment without a code. Only the owner does these directly.
+// A staff member's request to the owner.
+//
+// Sensitive actions (owner, 2026-12-12): resetting a driver's commission,
+// undoing a payment or a reset, changing what a driver or a store owes by
+// hand, or recording a driver's payment without a code. Only the owner does
+// these directly; an approval lets the staff member do that exact action once.
+//
+// Any other permission the account lacks (owner, 2026-12-14):
+//   action -> a change the staff member tried (the exact request is kept in
+//             `call`); the owner's approval runs it right away, as the staff
+//             member asked it (services/staffRequestRunner.js).
+//   view   -> opening a page or a list; the owner's approval lets the staff
+//             member see it until approvedUntil (reading only).
 //
 // pending   -> the owner sees it under «طلبات الموظفين» (approve / reject)
-// approved  -> the staff member may do that exact action once, until
-//              approvedUntil (services/staffRequests.js)
+// approved  -> sensitive: may do that exact action once, until approvedUntil;
+//              view: may see it until approvedUntil
 // using     -> the action is running now (claimed, not yet done)
 // used      -> done with this approval
+// failed    -> approved, but running it did not work (result.message says why)
 // rejected  -> refused by the owner (with the owner's note, if any)
 // cancelled -> withdrawn by the staff member before a decision
 const staffRequestSchema = new mongoose.Schema({
@@ -18,25 +28,35 @@ const staffRequestSchema = new mongoose.Schema({
   adminEmail: { type: String, default: '' },
   kind: {
     type: String,
-    enum: ['commissionReset', 'commissionPay', 'commissionUndo', 'driverDueAdjust', 'storeAdjust'],
+    enum: ['commissionReset', 'commissionPay', 'commissionUndo', 'driverDueAdjust', 'storeAdjust', 'action', 'view'],
     required: true,
   },
+  // The permission the staff member does not have (action and view).
+  permission: { type: String, default: '' },
   target: {
-    kind: { type: String, enum: ['driver', 'store'], required: true },
-    id: { type: mongoose.Schema.Types.ObjectId, required: true },
+    kind: { type: String, default: '' },
+    id: { type: mongoose.Schema.Types.ObjectId, default: null },
     label: { type: String, default: '' },
   },
   // What exactly, as the server counted it when the request was made:
   // { amount } for a reset or a payment, { actionId, actionType, amount }
-  // for an undo, { from, to } for a driver's due, { amount, note } for a store.
+  // for an undo, { from, to } for a driver's due, { amount, note } for a store;
+  // { action, fields: [{ label, value }] } for any other action, { page } for a view.
   details: { type: mongoose.Schema.Types.Mixed, default: {} },
+  // An action: the request the staff member sent, run once the owner
+  // approves (body: its JSON). The body is removed once it ran or was refused.
+  call: {
+    method: { type: String, default: '' },
+    path: { type: String, default: '' },
+    body: { type: String, default: '' },
+  },
   // One readable sentence of what is asked.
   summary: { type: String, default: '' },
-  // Why the staff member needs it, in their words.
-  reason: { type: String, required: true },
+  // Why the staff member needs it, in their words (optional for action/view).
+  reason: { type: String, default: '' },
   status: {
     type: String,
-    enum: ['pending', 'approved', 'using', 'used', 'rejected', 'cancelled'],
+    enum: ['pending', 'approved', 'using', 'used', 'failed', 'rejected', 'cancelled'],
     default: 'pending',
   },
   decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
@@ -45,9 +65,12 @@ const staffRequestSchema = new mongoose.Schema({
   decisionNote: { type: String, default: '' },
   approvedUntil: { type: Date, default: null },
   usedAt: { type: Date, default: null },
+  // What running an approved action answered: { ok, statusCode, message }.
+  result: { type: mongoose.Schema.Types.Mixed, default: null },
 }, { timestamps: true, versionKey: false });
 
 staffRequestSchema.index({ status: 1, createdAt: -1 });
 staffRequestSchema.index({ adminId: 1, kind: 1, 'target.id': 1, status: 1 });
+staffRequestSchema.index({ adminId: 1, kind: 1, status: 1, approvedUntil: 1 });
 
 module.exports = mongoose.model('StaffRequest', staffRequestSchema);
