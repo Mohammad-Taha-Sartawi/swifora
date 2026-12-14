@@ -692,6 +692,9 @@ test('a customer browses a section: their governorate first, a search looks ever
   // Another governorate, then a search by name in every governorate.
   const nablus = await browse(token, { sectionId: String(food._id), governorate: 'نابلس' }).expect(200);
   assert.deepEqual(nablus.body.stores.map((store) => store.name), ['مطعم البحر']);
+  // The app's list sends the governorate's English name.
+  const english = await browse(token, { sectionId: String(food._id), governorate: 'Nablus' }).expect(200);
+  assert.deepEqual(english.body.stores.map((store) => store.name), ['مطعم البحر']);
   const search = await browse(token, { sectionId: String(food._id), governorate: RAMALLAH, q: 'مطعم ال' }).expect(200);
   assert.deepEqual(search.body.stores.map((store) => store.name), ['مطعم البحر', 'مطعم الزيتون', 'مطعم السنابل']);
   const pattern = await browse(token, { sectionId: String(food._id), q: '.*' }).expect(200);

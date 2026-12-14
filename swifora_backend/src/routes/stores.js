@@ -24,7 +24,11 @@ const { requestDevice } = require('../services/deviceIdentity');
 const { clearRejection } = require('../services/signupRejections');
 const { isEmailVerificationOn, sendVerificationEmail } = require('../services/emailVerification');
 const { PHONE_IN_USE, findBlocks, holdRecord, phoneInUse } = require('../services/accountBans');
-const { isValidAreaForGovernorate } = require('../services/registrationLocation');
+const {
+  isValidAreaForGovernorate,
+  canonicalGovernorate,
+  governorateAliases,
+} = require('../services/registrationLocation');
 const { findActiveAccountByEmail } = require('../services/accountRelease');
 const { alertAdmins } = require('../services/adminAlerts');
 const {
@@ -268,7 +272,11 @@ router.get('/list', auth, requireRole('customer'), async (req, res) => {
     const governorate = typeof req.query.governorate === 'string' ? req.query.governorate.trim() : '';
     const match = { sectionId: section._id };
     if (search) match.name = { $regex: escapeRegex(search), $options: 'i' };
-    else if (governorate) match.governorate = governorate;
+    // The app's list names a governorate in English (Nablus), a store
+    // holds it as it was typed (نابلس): every spelling of it matches.
+    else if (governorate) {
+      match.governorate = { $in: governorateAliases(canonicalGovernorate(governorate) || governorate) };
+    }
 
     const [result] = await Store.aggregate([
       { $match: match },

@@ -25,6 +25,30 @@ test('push service uses the firebase-admin v14 modular API', () => {
   assert.equal(typeof messaging.getMessaging, 'function');
 });
 
+test('a refused message keeps the tokens; a long text is cut for the tray', async (t) => {
+  const sent = [];
+  const deleted = [];
+  t.mock.method(PushToken, 'deleteMany', async (filter) => {
+    deleted.push(filter);
+  });
+  push.setMessagingClientForTesting({
+    sendEachForMulticast: async (message) => {
+      sent.push(message);
+      return {
+        responses: message.tokens.map(() => ({ success: false, error: { code: 'messaging/invalid-argument' } })),
+      };
+    },
+  });
+  t.after(() => push.setMessagingClientForTesting(null));
+
+  await push.sendPushToTokens(['a', 'b'], { title: 'إعلان', body: 'نص طويل '.repeat(300), data: { type: 'broadcast' } });
+  assert.equal(deleted.length, 0);
+  const body = Array.from(sent[0].notification.body);
+  assert.equal(body.length, 300);
+  assert.equal(body.at(-1), '…');
+  assert.equal(sent[0].notification.title, 'إعلان');
+});
+
 test('sends a visible, high-priority message and drops dead tokens', async (t) => {
   const sent = [];
   const deleted = [];

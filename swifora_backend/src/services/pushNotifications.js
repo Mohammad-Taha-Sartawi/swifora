@@ -89,10 +89,18 @@ function androidNotificationFor(data = {}) {
   return NEW_ORDER_TYPES.has(data.type) ? NEW_ORDER_ANDROID : DEFAULT_ANDROID;
 }
 
+// What the tray shows is cut so the message stays under FCM's size limit
+// (a long broadcast or reply in Arabic would be refused); the whole text
+// stays in the app's notifications. Cut by characters, never inside one.
+function clip(text, max) {
+  const chars = Array.from(String(text ?? ''));
+  return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : chars.join('');
+}
+
 async function sendPushBatch(tokens, { title, body, data = {} }) {
   const message = {
     tokens,
-    notification: { title, body },
+    notification: { title: clip(title, 100), body: clip(body, 300) },
     data: stringData(data),
     android: {
       priority: 'high',
@@ -118,8 +126,9 @@ async function sendPushBatch(tokens, { title, body, data = {} }) {
       if (
         code === 'messaging/registration-token-not-registered'
         || code === 'messaging/invalid-registration-token'
-        || code === 'messaging/invalid-argument'
       ) {
+        // Only an answer about the token itself means it is dead; a
+        // refused message (invalid-argument) says nothing about the device.
         invalidTokens.push(tokens[index]);
       }
     });
