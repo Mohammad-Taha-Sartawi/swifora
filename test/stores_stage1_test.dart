@@ -240,6 +240,58 @@ void main() {
     expect(find.byType(StoreRegisterScreen), findsOneWidget);
   });
 
+  testWidgets(
+    'creating an account with fields left empty says which; signing in does not need to',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(LoginScreen(storeService: _FakeStoreService())),
+      );
+      await tester.pumpAndSettle();
+      // Signing in: two fields in view, each with its own note.
+      final signIn = find.text('تسجيل الدخول').last;
+      await tester.ensureVisible(signIn);
+      await tester.tap(signIn);
+      await tester.pump();
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.text('مطلوب'), findsWidgets);
+
+      final toggle = find.byKey(const Key('authModeToggle'));
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      final create = find.widgetWithText(ElevatedButton, 'إنشاء حساب');
+      await tester.ensureVisible(create);
+      await tester.tap(create);
+      await tester.pump();
+      final message = tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byType(SnackBar),
+              matching: find.byType(Text),
+            ),
+          )
+          .data!;
+      expect(
+        message,
+        startsWith(
+          'راجع هذه الحقول:\n'
+          '• الاسم الكامل: مطلوب\n'
+          '• رقم الهاتف: مطلوب\n',
+        ),
+      );
+      final lines = message.split('\n');
+      expect(
+        lines.indexOf('• البريد الإلكتروني: مطلوب'),
+        greaterThan(lines.indexOf('• رقم الهاتف: مطلوب')),
+      );
+      expect(lines.where((line) => line.startsWith('• كلمة المرور: ')), [
+        isNotEmpty,
+      ]);
+      expect(lines.last, '• تأكيد كلمة المرور: مطلوب');
+      await tester.pumpAndSettle(const Duration(seconds: 11));
+    },
+  );
+
   group('store sign-up', () {
     Future<_FakeStoreService> openForm(
       WidgetTester tester, {
@@ -371,8 +423,79 @@ void main() {
       await tester.tap(find.byKey(const Key('storeRegisterSubmit')));
       await tester.pumpAndSettle();
       expect(service.sent, isEmpty);
-      expect(find.text('موقع المتجر على الخريطة مطلوب'), findsOneWidget);
+      // Under the map button, and as the message of what is missing.
+      expect(find.text('موقع المتجر على الخريطة مطلوب'), findsNWidgets(2));
     });
+
+    testWidgets(
+      'an incomplete form says which fields are missing, those out of view too',
+      (tester) async {
+        final service = await openForm(tester, pickLocation: false);
+        // A phone: at the form's button its first fields are far out of view.
+        await tester.binding.setSurfaceSize(const Size(390, 780));
+        await tester.pumpAndSettle();
+        final submit = find.byKey(const Key('storeRegisterSubmit'));
+        await tester.scrollUntilVisible(
+          submit,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(submit);
+        await tester.pump();
+        final message = tester.widget<Text>(
+          find.descendant(
+            of: find.byType(SnackBar),
+            matching: find.byType(Text),
+          ),
+        );
+        // Every field, from the top of the form down, with what is wrong.
+        expect(
+          message.data,
+          'راجع هذه الحقول:\n'
+          '• اسم المتجر: مطلوب\n'
+          '• قسم المتجر: مطلوب\n'
+          '• هاتف المتجر: مطلوب\n'
+          '• المحافظة: مطلوب\n'
+          '• المدينة / القرية: مطلوب\n'
+          '• موقع المتجر على الخريطة مطلوب\n'
+          '• اسم صاحب المتجر: مطلوب\n'
+          '• البريد الإلكتروني: مطلوب\n'
+          '• كلمة المرور: مطلوب\n'
+          '• تأكيد كلمة المرور: مطلوب\n'
+          '• اختر خطة العمولة',
+        );
+        expect(service.sent, isEmpty);
+        // The screen goes to the first of them.
+        await tester.pumpAndSettle();
+        final first = tester.getRect(find.byKey(const Key('storeNameField')));
+        expect(first.top, greaterThanOrEqualTo(0));
+        expect(first.bottom, lessThanOrEqualTo(780));
+
+        await tester.pumpAndSettle(const Duration(seconds: 11));
+      },
+    );
+
+    testWidgets(
+      'one field wrong: the message is that field and what is wrong',
+      (tester) async {
+        final service = await openForm(tester);
+        await fill(tester);
+        await tester.enterText(find.byKey(const Key('storePhoneField')), '12');
+        await tester.tap(find.byKey(const Key('storeRegisterSubmit')));
+        await tester.pump();
+        final message = tester.widget<Text>(
+          find.descendant(
+            of: find.byType(SnackBar),
+            matching: find.byType(Text),
+          ),
+        );
+        expect(message.data, startsWith('هاتف المتجر: '));
+        expect(message.data, isNot(contains('\n')));
+        expect(service.sent, isEmpty);
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+      },
+    );
 
     testWidgets('a refusal from the server is shown and the form stays open', (
       tester,

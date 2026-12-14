@@ -1876,4 +1876,9 @@ textarea.admin-dialog-input { min-height: 110px; resize: vertical; font: inherit
 /* إضافة متجر: its description box, the hints, and the map check. */
 .add-driver-form textarea { padding: 12px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font: inherit; font-size: 14px; width: 100%; resize: vertical; }
 .add-driver-form .form-group small { display: block; margin-top: 6px; color: var(--text-muted); line-height: 1.6; }
+/* A field left empty or wrong, named in the form's message (main.js markMissingFields). */
+.field-missing { border-color: var(--danger) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 20%, transparent) !important; }
+.add-driver-form .form-group small[hidden] { display: none; }
+.add-driver-form .form-group small.field-note-error { color: var(--danger-text); font-weight: 700; }
+.add-driver-form .form-group small a { color: var(--primary); font-weight: 700; }
 .link-button { padding: 0; border: none; background: none; color: var(--primary); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }

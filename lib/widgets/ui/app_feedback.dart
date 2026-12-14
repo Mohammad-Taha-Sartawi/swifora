@@ -8,11 +8,13 @@ abstract final class AppFeedback {
   }
 
   /// An error; [actionLabel]/[onAction] add a button (e.g. open settings).
+  /// [duration] keeps a long message (a list of fields, say) up longer.
   static void error(
     BuildContext context,
     String message, {
     String? actionLabel,
     VoidCallback? onAction,
+    Duration? duration,
   }) {
     _show(
       context,
@@ -21,6 +23,7 @@ abstract final class AppFeedback {
       Icons.error_outline,
       actionLabel: actionLabel,
       onAction: onAction,
+      duration: duration,
     );
   }
 
@@ -53,6 +56,7 @@ abstract final class AppFeedback {
     IconData icon, {
     String? actionLabel,
     VoidCallback? onAction,
+    Duration? duration,
   }) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) {
@@ -67,9 +71,11 @@ abstract final class AppFeedback {
     messenger.showSnackBar(
       SnackBar(
         backgroundColor: toneStyle.background,
-        duration: onAction != null
-            ? const Duration(seconds: 8)
-            : const Duration(milliseconds: 4000),
+        duration:
+            duration ??
+            (onAction != null
+                ? const Duration(seconds: 8)
+                : const Duration(milliseconds: 4000)),
         content: Row(
           children: [
             Icon(icon, color: toneStyle.foreground, size: AppSizes.iconMd),

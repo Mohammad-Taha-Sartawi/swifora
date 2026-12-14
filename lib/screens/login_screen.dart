@@ -36,6 +36,7 @@ import 'provider_home_screen.dart';
 import 'store_home_screen.dart';
 import 'store_register_screen.dart';
 import '../widgets/commission_plan_picker.dart';
+import '../widgets/missing_fields.dart';
 import 'forgot_password_screen.dart';
 import 'google_complete_profile_screen.dart';
 import 'legal_document_screen.dart';
@@ -1429,7 +1430,13 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _submit() {
-    if (!_formKey.currentState!.validate()) return;
+    final invalid = _formKey.currentState!.validateGranularly();
+    if (invalid.isNotEmpty) {
+      // Signing up is a long form: says which fields, some out of view
+      // (widgets/missing_fields.dart). Signing in has two, both in view.
+      if (!_isLogin) showMissingFields(context, invalid);
+      return;
+    }
 
     final email = _emailController.text.trim();
     final password = _passwordController.text;

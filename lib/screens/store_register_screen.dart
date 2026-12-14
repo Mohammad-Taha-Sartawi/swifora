@@ -15,6 +15,7 @@ import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
+import '../widgets/missing_fields.dart';
 import 'store_location_picker_screen.dart';
 
 /// What the sign-up screen returns once the request is sent: the email (to
@@ -81,6 +82,8 @@ class StoreRegisterScreen extends StatefulWidget {
 
 class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
   final _formKey = GlobalKey<FormState>();
+  // Where the map button is, for what is missing (missing_fields.dart).
+  final _locationKey = GlobalKey();
   final _storeNameController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -169,14 +172,19 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
 
   Future<void> _send() async {
     setState(() => _triedToSend = true);
-    final formValid = _formKey.currentState!.validate();
-    if (!formValid || _location == null) {
-      AppFeedback.error(
-        context,
-        AppLocalization.get(context, 'store_form_incomplete'),
-      );
-      return;
-    }
+    // Says which fields are missing or wrong (widgets/missing_fields.dart).
+    final incomplete = showMissingFields(
+      context,
+      _formKey.currentState!.validateGranularly(),
+      items: [
+        if (_location == null)
+          MissingItem(
+            AppLocalization.get(context, 'store_location_required'),
+            at: _locationKey.currentContext,
+          ),
+      ],
+    );
+    if (incomplete) return;
     final agreed =
         await (widget.agreeToLegalDocuments ?? _agreeToLegalDocuments)(context);
     if (!agreed || !mounted) return;
@@ -298,218 +306,227 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
     final theme = Theme.of(context);
     return Form(
       key: _formKey,
-      child: ListView(
+      // Every field stays built: a lazy list drops the ones scrolled out of
+      // view, and the form's check then skips them without a word.
+      child: SingleChildScrollView(
         padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
-        children: [
-          Text(
-            AppLocalization.get(context, 'store_register_intro'),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _sectionTitle(context, 'store_details'),
-          TextFormField(
-            key: const Key('storeNameField'),
-            controller: _storeNameController,
-            maxLength: StoreService.maxStoreNameLength,
-            textInputAction: TextInputAction.next,
-            decoration: _decoration('store_name', Icons.storefront_outlined),
-            validator: (value) {
-              final text = value?.trim() ?? '';
-              if (text.isEmpty) return AppLocalization.get(context, 'required');
-              return text.length < 2
-                  ? AppLocalization.get(context, 'store_name_short')
-                  : null;
-            },
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _sectionField(context),
-          const SizedBox(height: AppSpacing.md),
-          TextFormField(
-            key: const Key('storeDescriptionField'),
-            controller: _descriptionController,
-            maxLength: StoreService.maxDescriptionLength,
-            minLines: 2,
-            maxLines: 4,
-            decoration: _decoration('store_description', Icons.notes_outlined)
-                .copyWith(
-                  hintText: AppLocalization.get(
-                    context,
-                    'store_description_hint',
-                  ),
-                ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextFormField(
-            key: const Key('storePhoneField'),
-            controller: _phoneController,
-            keyboardType: TextInputType.phone,
-            textDirection: TextDirection.ltr,
-            textInputAction: TextInputAction.next,
-            decoration: _decoration(
-              'store_phone',
-              Icons.phone_outlined,
-            ).copyWith(hintText: '05XXXXXXXX'),
-            validator: (value) {
-              if (value == null || value.trim().isEmpty) {
-                return AppLocalization.get(context, 'required');
-              }
-              return Validators.isValidPhone(value)
-                  ? null
-                  : AppLocalization.get(context, 'phone_invalid_hint');
-            },
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _sectionTitle(context, 'store_place'),
-          DropdownButtonFormField<String>(
-            key: const Key('storeGovernorateField'),
-            initialValue: _governorateName,
-            isExpanded: true,
-            decoration: _decoration('governorate', Icons.map_outlined),
-            items: _governorates
-                .map(
-                  (governorate) => DropdownMenuItem(
-                    value: governorate.name,
-                    child: Text(
-                      isAr ? governorate.nativeName : governorate.displayName,
-                    ),
-                  ),
-                )
-                .toList(),
-            onChanged: (value) {
-              // The area belongs to the previous governorate.
-              _areaFieldKey.currentState?.didChange(null);
-              setState(() {
-                _governorateName = value;
-                _area = null;
-              });
-            },
-            validator: (value) =>
-                value == null ? AppLocalization.get(context, 'required') : null,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          DropdownButtonFormField<String>(
-            key: _areaFieldKey,
-            initialValue: _area,
-            isExpanded: true,
-            decoration: _decoration(
-              'city_village',
-              Icons.location_city_outlined,
-            ),
-            items: _areaItems(isAr),
-            onChanged: _governorate == null
-                ? null
-                : (value) => setState(() => _area = value),
-            validator: (value) =>
-                value == null ? AppLocalization.get(context, 'required') : null,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _locationButton(context),
-          const SizedBox(height: AppSpacing.lg),
-          _sectionTitle(context, 'store_owner_account'),
-          TextFormField(
-            key: const Key('storeOwnerNameField'),
-            controller: _ownerNameController,
-            maxLength: Validators.maxNameLength,
-            textInputAction: TextInputAction.next,
-            autofillHints: const [AutofillHints.name],
-            decoration: _decoration('store_owner_name', Icons.person_outline),
-            validator: (value) {
-              final error = _required(value);
-              if (error != null) return error;
-              return Validators.isValidName(value!)
-                  ? null
-                  : AppLocalization.get(context, 'name_invalid');
-            },
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextFormField(
-            key: const Key('storeEmailField'),
-            controller: _emailController,
-            keyboardType: TextInputType.emailAddress,
-            textDirection: TextDirection.ltr,
-            textInputAction: TextInputAction.next,
-            autofillHints: const [AutofillHints.email],
-            decoration: _decoration('email', Icons.email_outlined),
-            validator: (value) {
-              final error = _required(value);
-              if (error != null) return error;
-              if (!Validators.isCompleteEmail(value!)) {
-                return AppLocalization.get(context, 'email_incomplete');
-              }
-              final suggestion = Validators.suggestedEmail(value);
-              return suggestion == null
-                  ? null
-                  : AppLocalization.get(
-                      context,
-                      'email_typo',
-                    ).replaceFirst('%s', suggestion);
-            },
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TextFormField(
-            key: const Key('storePasswordField'),
-            controller: _passwordController,
-            obscureText: _obscurePassword,
-            textInputAction: TextInputAction.next,
-            autofillHints: const [AutofillHints.newPassword],
-            decoration: _decoration('password', Icons.lock_outline).copyWith(
-              suffixIcon: IconButton(
-                tooltip: AppLocalization.get(
-                  context,
-                  _obscurePassword ? 'show_password' : 'hide_password',
-                ),
-                icon: Icon(
-                  _obscurePassword
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                ),
-                onPressed: () =>
-                    setState(() => _obscurePassword = !_obscurePassword),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              AppLocalization.get(context, 'store_register_intro'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            validator: (value) =>
-                _required(value) ?? Validators.password(value),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TextFormField(
-            key: const Key('storeConfirmPasswordField'),
-            controller: _confirmPasswordController,
-            obscureText: true,
-            textInputAction: TextInputAction.done,
-            autofillHints: const [AutofillHints.newPassword],
-            decoration: _decoration('confirm_password', Icons.lock_outline),
-            validator: (value) {
-              final error = _required(value);
-              if (error != null) return error;
-              return value != _passwordController.text
-                  ? AppLocalization.get(context, 'password_mismatch')
-                  : null;
-            },
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          CommissionPlanPicker(
-            value: _commissionPlan,
-            onChanged: (plan) => setState(() => _commissionPlan = plan),
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          ElevatedButton(
-            key: const Key('storeRegisterSubmit'),
-            onPressed: _sending ? null : _send,
-            child: _sending
-                ? const AppButtonLoadingIndicator()
-                : Text(AppLocalization.get(context, 'store_register_submit')),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            AppLocalization.get(context, 'store_register_review_note'),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+            const SizedBox(height: AppSpacing.lg),
+            _sectionTitle(context, 'store_details'),
+            TextFormField(
+              key: const Key('storeNameField'),
+              controller: _storeNameController,
+              maxLength: StoreService.maxStoreNameLength,
+              textInputAction: TextInputAction.next,
+              decoration: _decoration('store_name', Icons.storefront_outlined),
+              validator: (value) {
+                final text = value?.trim() ?? '';
+                if (text.isEmpty) {
+                  return AppLocalization.get(context, 'required');
+                }
+                return text.length < 2
+                    ? AppLocalization.get(context, 'store_name_short')
+                    : null;
+              },
             ),
-          ),
-        ],
+            const SizedBox(height: AppSpacing.sm),
+            _sectionField(context),
+            const SizedBox(height: AppSpacing.md),
+            TextFormField(
+              key: const Key('storeDescriptionField'),
+              controller: _descriptionController,
+              maxLength: StoreService.maxDescriptionLength,
+              minLines: 2,
+              maxLines: 4,
+              decoration: _decoration('store_description', Icons.notes_outlined)
+                  .copyWith(
+                    hintText: AppLocalization.get(
+                      context,
+                      'store_description_hint',
+                    ),
+                  ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextFormField(
+              key: const Key('storePhoneField'),
+              controller: _phoneController,
+              keyboardType: TextInputType.phone,
+              textDirection: TextDirection.ltr,
+              textInputAction: TextInputAction.next,
+              decoration: _decoration(
+                'store_phone',
+                Icons.phone_outlined,
+              ).copyWith(hintText: '05XXXXXXXX'),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return AppLocalization.get(context, 'required');
+                }
+                return Validators.isValidPhone(value)
+                    ? null
+                    : AppLocalization.get(context, 'phone_invalid_hint');
+              },
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            _sectionTitle(context, 'store_place'),
+            DropdownButtonFormField<String>(
+              key: const Key('storeGovernorateField'),
+              initialValue: _governorateName,
+              isExpanded: true,
+              decoration: _decoration('governorate', Icons.map_outlined),
+              items: _governorates
+                  .map(
+                    (governorate) => DropdownMenuItem(
+                      value: governorate.name,
+                      child: Text(
+                        isAr ? governorate.nativeName : governorate.displayName,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) {
+                // The area belongs to the previous governorate.
+                _areaFieldKey.currentState?.didChange(null);
+                setState(() {
+                  _governorateName = value;
+                  _area = null;
+                });
+              },
+              validator: (value) => value == null
+                  ? AppLocalization.get(context, 'required')
+                  : null,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            DropdownButtonFormField<String>(
+              key: _areaFieldKey,
+              initialValue: _area,
+              isExpanded: true,
+              decoration: _decoration(
+                'city_village',
+                Icons.location_city_outlined,
+              ),
+              items: _areaItems(isAr),
+              onChanged: _governorate == null
+                  ? null
+                  : (value) => setState(() => _area = value),
+              validator: (value) => value == null
+                  ? AppLocalization.get(context, 'required')
+                  : null,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            KeyedSubtree(key: _locationKey, child: _locationButton(context)),
+            const SizedBox(height: AppSpacing.lg),
+            _sectionTitle(context, 'store_owner_account'),
+            TextFormField(
+              key: const Key('storeOwnerNameField'),
+              controller: _ownerNameController,
+              maxLength: Validators.maxNameLength,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.name],
+              decoration: _decoration('store_owner_name', Icons.person_outline),
+              validator: (value) {
+                final error = _required(value);
+                if (error != null) return error;
+                return Validators.isValidName(value!)
+                    ? null
+                    : AppLocalization.get(context, 'name_invalid');
+              },
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextFormField(
+              key: const Key('storeEmailField'),
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              textDirection: TextDirection.ltr,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.email],
+              decoration: _decoration('email', Icons.email_outlined),
+              validator: (value) {
+                final error = _required(value);
+                if (error != null) return error;
+                if (!Validators.isCompleteEmail(value!)) {
+                  return AppLocalization.get(context, 'email_incomplete');
+                }
+                final suggestion = Validators.suggestedEmail(value);
+                return suggestion == null
+                    ? null
+                    : AppLocalization.get(
+                        context,
+                        'email_typo',
+                      ).replaceFirst('%s', suggestion);
+              },
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextFormField(
+              key: const Key('storePasswordField'),
+              controller: _passwordController,
+              obscureText: _obscurePassword,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.newPassword],
+              decoration: _decoration('password', Icons.lock_outline).copyWith(
+                suffixIcon: IconButton(
+                  tooltip: AppLocalization.get(
+                    context,
+                    _obscurePassword ? 'show_password' : 'hide_password',
+                  ),
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                  onPressed: () =>
+                      setState(() => _obscurePassword = !_obscurePassword),
+                ),
+              ),
+              validator: (value) =>
+                  _required(value) ?? Validators.password(value),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextFormField(
+              key: const Key('storeConfirmPasswordField'),
+              controller: _confirmPasswordController,
+              obscureText: true,
+              textInputAction: TextInputAction.done,
+              autofillHints: const [AutofillHints.newPassword],
+              decoration: _decoration('confirm_password', Icons.lock_outline),
+              validator: (value) {
+                final error = _required(value);
+                if (error != null) return error;
+                return value != _passwordController.text
+                    ? AppLocalization.get(context, 'password_mismatch')
+                    : null;
+              },
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            CommissionPlanPicker(
+              value: _commissionPlan,
+              onChanged: (plan) => setState(() => _commissionPlan = plan),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            ElevatedButton(
+              key: const Key('storeRegisterSubmit'),
+              onPressed: _sending ? null : _send,
+              child: _sending
+                  ? const AppButtonLoadingIndicator()
+                  : Text(AppLocalization.get(context, 'store_register_submit')),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              AppLocalization.get(context, 'store_register_review_note'),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

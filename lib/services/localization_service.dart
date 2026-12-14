@@ -373,9 +373,9 @@ class AppLocalization {
     },
     'delivery_problem_message': {
       'ar':
-          'يصل بلاغك للإدارة لتتواصل معك ومع الزبون، ويبقى الطلب قيد التوصيل حتى تقرر. يُحسب ضمن 3 مرات في الأسبوع.',
+          'إن كان الزبون لا يرد تنتظره 10 دقائق. طلب المتجر تعيده بعدها للمتجر فيعطيك رمز الاسترجاع، وغيره يتابعه فريق سويفورا معك ومع الزبون. يُحسب ضمن 3 مرات في الأسبوع.',
       'en':
-          'Your report reaches the team, who contact you and the customer; the order stays in delivery until they decide. It counts toward 3 times a week.',
+          'If the customer does not answer you wait 10 minutes. A store order then goes back to the store, which gives you the return code; other orders are followed by the team. It counts toward 3 times a week.',
     },
     'return_reason_title': {'ar': 'السبب', 'en': 'Reason'},
     'return_reason_customer_unreachable': {
@@ -409,9 +409,9 @@ class AppLocalization {
     },
     'delivery_issue_unreachable': {
       'ar':
-          'حاول السائق الوصول إليك ولم يتمكن. ردّ على هاتفك أو راسله من محادثة الطلب، وفريق سويفورا يتابع الموضوع.',
+          'حاول السائق الوصول إليك ولم يتمكن. ردّ على هاتفك أو راسله من محادثة الطلب الآن: بعد 10 دقائق قد تُعاد الطلبية ويُسجَّل ذلك على حسابك.',
       'en':
-          'The driver tried to reach you and could not. Answer your phone or message them in the order chat; the Swifora team is following it up.',
+          'The driver tried to reach you and could not. Answer your phone or message them in the order chat now: after 10 minutes the order may be taken back and this is recorded on your account.',
     },
     'delivery_return_question': {
       'ar': 'أبلغ السائق أنه لا يستطيع توصيل طلبك (%s). هل وصلك الطلب؟',
@@ -1917,49 +1917,89 @@ class AppLocalization {
     'return_wait_title': {'ar': 'انتظر الزبون', 'en': 'Wait for the customer'},
     'return_wait_body': {
       'ar': 'حاول الاتصال بالزبون أو مراسلته. إن ردّ سلّمه الطلب كالمعتاد.',
-      'en': 'Try to call or message the customer. If they answer, deliver as usual.',
+      'en':
+          'Try to call or message the customer. If they answer, deliver as usual.',
     },
-    'return_team_title': {'ar': 'فريق سويفورا يتابع الطلب', 'en': 'The Swifora team is on it'},
+    'return_team_title': {
+      'ar': 'فريق سويفورا يتابع الطلب',
+      'en': 'The Swifora team is on it',
+    },
     'return_team_body': {
       'ar': 'وصل بلاغك للفريق، وسيتواصل معك ومع الزبون.',
-      'en': 'Your report reached the team; they will contact you and the customer.',
+      'en':
+          'Your report reached the team; they will contact you and the customer.',
     },
-    'return_ready_title': {'ar': 'أعد البضاعة للمتجر', 'en': 'Take the goods back to the store'},
+    'return_ready_title': {
+      'ar': 'أعد البضاعة للمتجر',
+      'en': 'Take the goods back to the store',
+    },
     'return_ready_body': {
-      'ar': 'اضغط «استرجاع» وارجع للمتجر الذي استلمت منه. يعيد لك ثمن البضاعة ويعطيك رمز الاسترجاع.',
-      'en': 'Press Return and go back to the store you picked up from. It pays you back and gives you the return code.',
+      'ar':
+          'اضغط «استرجاع» وارجع للمتجر الذي استلمت منه. يعيد لك ثمن البضاعة ويعطيك رمز الاسترجاع.',
+      'en':
+          'Press Return and go back to the store you picked up from. It pays you back and gives you the return code.',
     },
     'return_start_button': {'ar': 'استرجاع', 'en': 'Return'},
-    'return_started_title': {'ar': 'رمز الاسترجاع عند المتجر', 'en': 'The store has the return code'},
-    'return_started_body': {
-      'ar': 'سلّم البضاعة للمتجر الذي استلمت منه، فيعيد لك ثمنها ويعطيك رمز الاسترجاع لتكتبه هنا.',
-      'en': 'Hand the goods to the store you picked up from; it pays you back and gives you the return code to type here.',
+    'return_started_title': {
+      'ar': 'رمز الاسترجاع عند المتجر',
+      'en': 'The store has the return code',
     },
-    'return_code_button': {'ar': 'أدخل رمز الاسترجاع', 'en': 'Enter the return code'},
+    'return_started_body': {
+      'ar':
+          'سلّم البضاعة للمتجر الذي استلمت منه، فيعيد لك ثمنها ويعطيك رمز الاسترجاع لتكتبه هنا.',
+      'en':
+          'Hand the goods to the store you picked up from; it pays you back and gives you the return code to type here.',
+    },
+    'return_code_button': {
+      'ar': 'أدخل رمز الاسترجاع',
+      'en': 'Enter the return code',
+    },
     'return_code_title': {'ar': 'رمز الاسترجاع', 'en': 'Return code'},
     'return_code_note': {
-      'ar': 'سلّم البضاعة لـ{store} وخذ ثمنها {price} ₪، ثم اكتب الرمز المكوّن من 4 أرقام الذي يعطيك إياه.',
-      'en': 'Hand the goods to {store}, take back their price ({price} ₪), then type the 4-digit code it gives you.',
+      'ar':
+          'سلّم البضاعة لـ{store} وخذ ثمنها {price} ₪، ثم اكتب الرمز المكوّن من 4 أرقام الذي يعطيك إياه.',
+      'en':
+          'Hand the goods to {store}, take back their price ({price} ₪), then type the 4-digit code it gives you.',
     },
     'return_code_label': {'ar': 'رمز الاسترجاع', 'en': 'Return code'},
     'return_code_send': {'ar': 'تأكيد الاسترجاع', 'en': 'Confirm the return'},
-    'store_return_confirm_button': {'ar': 'تأكيد الاسترجاع', 'en': 'Confirm the return'},
-    'store_return_refuse_button': {'ar': 'رفض الاسترجاع', 'en': 'Refuse the return'},
+    'store_return_confirm_button': {
+      'ar': 'تأكيد الاسترجاع',
+      'en': 'Confirm the return',
+    },
+    'store_return_refuse_button': {
+      'ar': 'رفض الاسترجاع',
+      'en': 'Refuse the return',
+    },
     'store_return_code_title': {'ar': 'رمز الاسترجاع', 'en': 'Return code'},
     'store_return_code_body': {
-      'ar': 'بعد أن تستلم البضاعة وتعيد للسائق ثمنها، أعطه هذا الرمز ليكتبه، فيُغلق الطلب.',
-      'en': 'Once you have the goods back and paid the driver back, give them this code to type, and the order closes.',
+      'ar':
+          'بعد أن تستلم البضاعة وتعيد للسائق ثمنها، أعطه هذا الرمز ليكتبه، فيُغلق الطلب.',
+      'en':
+          'Once you have the goods back and paid the driver back, give them this code to type, and the order closes.',
     },
-    'store_return_refuse_title': {'ar': 'رفض استرجاع البضاعة؟', 'en': 'Refuse the goods back?'},
+    'store_return_refuse_title': {
+      'ar': 'رفض استرجاع البضاعة؟',
+      'en': 'Refuse the goods back?',
+    },
     'store_return_refuse_body': {
-      'ar': 'تبقى البضاعة مع السائق الذي دفع لك ثمنها، ويُغلق الطلب، وتبقى عمولة الطلب عليك.',
-      'en': 'The goods stay with the driver, who paid you for them; the order closes and you still owe its commission.',
+      'ar':
+          'تبقى البضاعة مع السائق الذي دفع لك ثمنها، ويُغلق الطلب، وتبقى عمولة الطلب عليك.',
+      'en':
+          'The goods stay with the driver, who paid you for them; the order closes and you still owe its commission.',
     },
-    'store_return_refuse_done': {'ar': 'رُفض الاسترجاع وأُغلق الطلب.', 'en': 'Return refused; the order is closed.'},
-    'store_delivery_kept_by_driver': {'ar': 'بقيت البضاعة مع السائق', 'en': 'The goods stayed with the driver'},
+    'store_return_refuse_done': {
+      'ar': 'رُفض الاسترجاع وأُغلق الطلب.',
+      'en': 'Return refused; the order is closed.',
+    },
+    'store_delivery_kept_by_driver': {
+      'ar': 'بقيت البضاعة مع السائق',
+      'en': 'The goods stayed with the driver',
+    },
     'store_order_delivery_kept': {
       'ar': 'تعذّر التوصيل، ورفض المتجر استرجاع البضاعة فبقيت مع السائق',
-      'en': 'Delivery failed; the store refused the goods back, so they stayed with the driver',
+      'en':
+          'Delivery failed; the store refused the goods back, so they stayed with the driver',
     },
     'delivery_code_title': {'ar': 'رمز الاستلام', 'en': 'Delivery code'},
     'delivery_code_note_start': {
@@ -2305,9 +2345,14 @@ class AppLocalization {
       'en': 'Store owner\'s account',
     },
     'store_owner_name': {'ar': 'اسم صاحب المتجر', 'en': 'Store owner\'s name'},
-    'store_form_incomplete': {
-      'ar': 'أكمل الحقول المطلوبة.',
-      'en': 'Complete the required fields.',
+    // A failed form check names each field (widgets/missing_fields.dart).
+    'missing_fields_title': {
+      'ar': 'راجع هذه الحقول:',
+      'en': 'Check these fields:',
+    },
+    'missing_order_type': {
+      'ar': 'نوع الطلب: اختر ماذا نوصل لك',
+      'en': 'Order type: choose what we deliver',
     },
     'store_register_submit': {
       'ar': 'إرسال طلب التسجيل',
@@ -3824,10 +3869,7 @@ class AppLocalization {
     },
     'provider_outside_area_confirm': {'ar': 'قبول العرض', 'en': 'Accept offer'},
     // The order insurance (services/insurance_service.dart).
-    'insurance_wallet_title': {
-      'ar': 'محفظة التأمين',
-      'en': 'Insurance wallet',
-    },
+    'insurance_wallet_title': {'ar': 'محفظة التأمين', 'en': 'Insurance wallet'},
     'insurance_load_failed': {
       'ar': 'تعذّر تحميل المحفظة. اسحب للتحديث.',
       'en': 'Couldn’t load the wallet. Pull to refresh.',
@@ -3837,33 +3879,25 @@ class AppLocalization {
       'en': 'The insurance is off for now: nothing is added to prices.',
     },
     'insurance_about_customer': {
-      'ar': 'يُضاف %s ₪ تأمين على كل سعر تقبله. بعد استلام طلبك يصير رصيداً لك. إذا طلبت ولم تستلم بلا سبب، يقرّر فريق سويفورا تعويض السائق أو المتجر منه، والباقي يُدفع مع طلباتك القادمة. الرصيد يبقى ما دام حسابك فعّالاً، ويُعاد لك عند حذف الحساب.',
-      'en': '%s ₪ of insurance is added to every price you accept. Once your order is delivered it becomes your credit. If you order and don’t take it without a reason, the Swifora team may pay the driver or store from it, and the rest is paid with your next orders. The credit stays while your account is active and is paid back when it is deleted.',
+      'ar':
+          'يُضاف %s ₪ تأمين على كل سعر تقبله. بعد استلام طلبك يصير رصيداً لك. إذا طلبت ولم تستلم بلا سبب، يقرّر فريق سويفورا تعويض السائق أو المتجر منه، والباقي يُدفع مع طلباتك القادمة. الرصيد يبقى ما دام حسابك فعّالاً، ويُعاد لك عند حذف الحساب.',
+      'en':
+          '%s ₪ of insurance is added to every price you accept. Once your order is delivered it becomes your credit. If you order and don’t take it without a reason, the Swifora team may pay the driver or store from it, and the rest is paid with your next orders. The credit stays while your account is active and is paid back when it is deleted.',
     },
     'insurance_about_partner': {
-      'ar': 'على كل سعر يقبله الزبون يُضاف %s ₪ تأمين تقبضه للمنصة. إذا لم يستلم الزبون طلبه، يقرّر الفريق تعويضك، ويُخصم التعويض مما عليك للمنصة.',
-      'en': '%s ₪ of insurance is added to every price the customer accepts; you collect it for the platform. If a customer doesn’t take their order, the team decides your compensation, taken off what you owe the platform.',
+      'ar':
+          'على كل سعر يقبله الزبون يُضاف %s ₪ تأمين تقبضه للمنصة. إذا لم يستلم الزبون طلبه، يقرّر الفريق تعويضك، ويُخصم التعويض مما عليك للمنصة.',
+      'en':
+          '%s ₪ of insurance is added to every price the customer accepts; you collect it for the platform. If a customer doesn’t take their order, the team decides your compensation, taken off what you owe the platform.',
     },
-    'insurance_credit': {
-      'ar': 'رصيد لك',
-      'en': 'Your credit',
-    },
-    'insurance_debt': {
-      'ar': 'دين عليك',
-      'en': 'You owe',
-    },
-    'insurance_pending': {
-      'ar': 'بانتظار التسليم',
-      'en': 'Awaiting delivery',
-    },
+    'insurance_credit': {'ar': 'رصيد لك', 'en': 'Your credit'},
+    'insurance_debt': {'ar': 'دين عليك', 'en': 'You owe'},
+    'insurance_pending': {'ar': 'بانتظار التسليم', 'en': 'Awaiting delivery'},
     'insurance_collected': {
       'ar': 'قبضته للمنصة',
       'en': 'Collected for the platform',
     },
-    'insurance_compensation': {
-      'ar': 'وصلك تعويضاً',
-      'en': 'Paid back to you',
-    },
+    'insurance_compensation': {'ar': 'وصلك تعويضاً', 'en': 'Paid back to you'},
     'insurance_charged': {
       'ar': 'سُجّل عليك لزبائن',
       'en': 'Charged for customers',
@@ -3872,33 +3906,22 @@ class AppLocalization {
       'ar': 'بانتظار التسليم',
       'en': 'awaiting delivery',
     },
-    'insurance_line_voided': {
-      'ar': 'أُلغي',
-      'en': 'cancelled',
-    },
+    'insurance_line_voided': {'ar': 'أُلغي', 'en': 'cancelled'},
     'insurance_debts_title': {
       'ar': 'طلبات لم تستلمها',
       'en': 'Orders you didn’t take',
     },
-    'insurance_debt_left': {
-      'ar': 'باقي %s ₪',
-      'en': '%s ₪ left',
-    },
-    'insurance_lines_title': {
-      'ar': 'الحركات',
-      'en': 'History',
-    },
-    'insurance_no_lines': {
-      'ar': 'لا توجد حركات بعد.',
-      'en': 'Nothing yet.',
-    },
+    'insurance_debt_left': {'ar': 'باقي %s ₪', 'en': '%s ₪ left'},
+    'insurance_lines_title': {'ar': 'الحركات', 'en': 'History'},
+    'insurance_no_lines': {'ar': 'لا توجد حركات بعد.', 'en': 'Nothing yet.'},
     'insurance_offer_breakdown': {
       'ar': '%s سعر السائق + %s تأمين',
       'en': 'Driver %s + insurance %s',
     },
     'insurance_accept_price': {
       'ar': '%s ₪ (%s ₪ للسائق + %s ₪ تأمين يصير رصيداً لك بعد الاستلام)',
-      'en': '%s ₪ (%s ₪ for the driver + %s ₪ insurance, your credit after delivery)',
+      'en':
+          '%s ₪ (%s ₪ for the driver + %s ₪ insurance, your credit after delivery)',
     },
     'insurance_debt_title': {
       'ar': 'عليك مبلغ تأمين',
@@ -3909,8 +3932,10 @@ class AppLocalization {
       'en': 'You owe %s ₪ for orders you didn’t take:',
     },
     'insurance_debt_how': {
-      'ar': 'لتقديم طلب، وافق على دفع جزء منه مع هذا الطلب (2 ₪ على الأقل). تدفعه للسائق مع سعر الطلب، ويصل لمن تضرّر.',
-      'en': 'To order, agree to pay a part of it with this order (at least 2 ₪). You pay it to the driver with the order price, and it goes to whoever was harmed.',
+      'ar':
+          'لتقديم طلب، وافق على دفع جزء منه مع هذا الطلب (2 ₪ على الأقل). تدفعه للسائق مع سعر الطلب، ويصل لمن تضرّر.',
+      'en':
+          'To order, agree to pay a part of it with this order (at least 2 ₪). You pay it to the driver with the order price, and it goes to whoever was harmed.',
     },
     'insurance_debt_amount': {
       'ar': 'المبلغ الذي تدفعه مع هذا الطلب (%s على الأقل)',
@@ -3929,25 +3954,18 @@ class AppLocalization {
       'en': '%s ₪ goods + %s ₪ insurance',
     },
     'insurance_store_note': {
-      'ar': 'يدفع الزبون %s ₪: منها %s ₪ تأمين يدفعه لك السائق وتدفعه للمنصة مع عمولتها.',
-      'en': 'The customer pays %s ₪: %s ₪ of it is insurance the driver pays you and you pay the platform with its commission.',
+      'ar':
+          'يدفع الزبون %s ₪: منها %s ₪ تأمين يدفعه لك السائق وتدفعه للمنصة مع عمولتها.',
+      'en':
+          'The customer pays %s ₪: %s ₪ of it is insurance the driver pays you and you pay the platform with its commission.',
     },
     'insurance_collect_total': {
       'ar': 'اقبض من الزبون %s',
       'en': 'Collect %s from the customer',
     },
-    'insurance_collect_yours': {
-      'ar': 'لك',
-      'en': 'Yours',
-    },
-    'insurance_collect_store': {
-      'ar': 'للمتجر',
-      'en': 'For the store',
-    },
-    'insurance_collect_platform': {
-      'ar': 'للمنصة',
-      'en': 'For the platform',
-    },
+    'insurance_collect_yours': {'ar': 'لك', 'en': 'Yours'},
+    'insurance_collect_store': {'ar': 'للمتجر', 'en': 'For the store'},
+    'insurance_collect_platform': {'ar': 'للمنصة', 'en': 'For the platform'},
     'insurance_collect_platform_detail': {
       'ar': '%s (تأمين %s + دين سابق على الزبون %s)',
       'en': '%s (insurance %s + the customer’s earlier debt %s)',

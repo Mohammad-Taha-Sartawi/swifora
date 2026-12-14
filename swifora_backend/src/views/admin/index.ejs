@@ -451,7 +451,7 @@
               </select>
             </div>
             <div id="formSuccessMsg" class="success-msg">✅ تم إضافة السائق بنجاح!</div>
-            <div id="formErrorMsg" class="error-msg-form">❌ الرجاء ملء جميع الحقول المطلوبة.</div>
+            <div id="formErrorMsg" class="error-msg-form" role="alert"></div>
             <button type="submit" class="btn-submit-driver"><i class="fas fa-user-plus"></i> إضافة السائق</button>
           </div>
         </form>
@@ -472,6 +472,8 @@
             <div class="form-group"><label for="addStoreName"><span class="required">*</span> اسم المتجر</label><input type="text" id="addStoreName" name="storeName" maxlength="60" placeholder="مثال: مطعم الزيتون" required></div>
             <div class="form-group"><label for="addStoreSection"><span class="required">*</span> القسم</label>
               <select id="addStoreSection" name="sectionId" required><option value="">اختر القسم...</option></select>
+              <small id="addStoreNoSections" hidden>لا توجد أقسام بعد، والمتجر يحتاج قسماً. <button type="button" class="link-button" id="addStoreGoSections">أضف قسماً من «أقسام المتاجر»</button></small>
+              <small id="addStoreSectionsFailed" class="field-note-error" role="alert" hidden>تعذّر تحميل الأقسام. <button type="button" class="link-button" id="addStoreSectionsRetry">أعد المحاولة</button></small>
             </div>
             <div class="form-group"><label for="addStoreOwner"><span class="required">*</span> اسم صاحب المتجر</label><input type="text" id="addStoreOwner" name="ownerName" placeholder="الاسم الكامل" required></div>
             <div class="form-group"><label for="addStorePhone"><span class="required">*</span> رقم الجوال</label><input type="tel" id="addStorePhone" name="phone" dir="ltr" placeholder="05XXXXXXXX" required></div>
@@ -493,6 +495,7 @@
             <div class="form-group full-width"><label for="addStoreLocation"><span class="required">*</span> موقع المتجر</label>
               <input type="text" id="addStoreLocation" name="location" dir="ltr" placeholder="رابط المكان من خرائط Google، أو: 31.90, 35.20" required>
               <small>افتح المكان في خرائط Google وانسخ رابطه، أو اضغط مطوّلاً على المكان وانسخ الإحداثيات. <button type="button" class="link-button" id="addStoreLocationCheck">افتح الموقع على الخريطة للتأكد</button></small>
+              <small id="addStoreLocationNote" role="status" hidden></small>
             </div>
             <div class="form-group full-width"><label for="addStoreDescription">وصف قصير (اختياري)</label><textarea id="addStoreDescription" name="description" maxlength="300" rows="3" placeholder="شو بيبيع المتجر"></textarea></div>
             <div id="addStoreSuccess" class="success-msg" role="status"></div>

@@ -523,16 +523,20 @@ router.post('/', async (req, res) => {
         ? driverPasswordConfirm
         : '';
 
-    if (
-      !driverName
-      || !driverEmail
-      || !driverPhone
-      || !password
-      || !passwordConfirm
-    ) {
+    // Names each field left empty (the owner, 2026-12-13).
+    const missing = [
+      [driverName, 'الاسم الكامل'],
+      [driverEmail, 'البريد الإلكتروني'],
+      [driverPhone, 'رقم الجوال'],
+      [password, 'كلمة المرور الأولية'],
+      [passwordConfirm, 'تأكيد كلمة المرور'],
+    ].filter(([value]) => !value).map(([, label]) => `«${label}»`);
+    if (missing.length) {
       return res.json({
         success: false,
-        message: 'الرجاء ملء جميع الحقول المطلوبة',
+        message: missing.length === 1
+          ? `أكمل حقل ${missing[0]}.`
+          : `أكمل هذه الحقول: ${missing.join('، ')}.`,
       });
     }
 

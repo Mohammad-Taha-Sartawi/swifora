@@ -1692,18 +1692,102 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && storePanel && !storePanel.hidden) closeAddStorePanel();
 });
 
+// ---- What is missing (owner, 2026-12-13): a form names each field left
+// empty or wrong, as its label reads, instead of "fill in all the fields" ----
+
+/** The label the page shows for [field], without its star or small note. */
+function fieldLabelText(field) {
+  const scope = field.form || document;
+  let label = field.id ? scope.querySelector(`label[for="${CSS.escape(field.id)}"]`) : null;
+  if (!label) label = field.closest('.form-group')?.querySelector('label');
+  if (!label) return field.getAttribute('aria-label') || field.placeholder || field.name;
+  const copy = label.cloneNode(true);
+  copy.querySelectorAll('.required, small, input').forEach((node) => node.remove());
+  return copy.textContent.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Marks [fields] until they change. With [focus] the first gets it: only
+ * where the message stays in view then (a long form's message is beside
+ * its button, away from its first field).
+ */
+function markMissingFields(fields, { focus = false } = {}) {
+  for (const field of fields) {
+    field.classList.add('field-missing');
+    field.setAttribute('aria-invalid', 'true');
+    const clear = () => {
+      field.classList.remove('field-missing');
+      field.removeAttribute('aria-invalid');
+    };
+    field.addEventListener('input', clear, { once: true });
+    field.addEventListener('change', clear, { once: true });
+  }
+  if (focus) fields[0]?.focus();
+}
+
+/** Of [fields], those left empty, in the page's order. */
+function emptyFields(fields) {
+  return fields.filter((field) => field && !String(field.value || '').trim());
+}
+
+/** «أكمل حقل "الاسم"» or «أكمل هذه الحقول: ...». */
+function missingFieldsMessage(fields) {
+  const names = fields.map((field) => `«${fieldLabelText(field)}»`);
+  return names.length === 1 ? `أكمل حقل ${names[0]}.` : `أكمل هذه الحقول: ${names.join('، ')}.`;
+}
+
+/**
+ * The point a pasted place carries, read as the server reads it
+ * (services/storeFields.js storeLocationFromText: the same patterns in the
+ * same order, so the page refuses nothing the server takes): "31.90, 35.20",
+ * or a Google Maps / OpenStreetMap link with the point in it. Null when it
+ * carries none, as a short link (maps.app.goo.gl) does. Whether the point
+ * is inside Palestine is the server's to check.
+ */
+function storeLocationPoint(value) {
+  let text = String(value || '').trim().slice(0, 2000);
+  try { text = decodeURIComponent(text); } catch (_) { /* kept as it is */ }
+  const patterns = [
+    /!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/,
+    /mlat=(-?\d{1,2}(?:\.\d+)?)&mlon=(-?\d{1,3}(?:\.\d+)?)/,
+    /(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/,
+  ];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match) return { lat: match[1], lng: match[2] };
+  }
+  return null;
+}
+
+/** Why a pasted place that carries no point is not taken. */
+function storeLocationProblem(value) {
+  const example = '\u206631.90, 35.20\u2069';
+  return /^https?:\/\/\S+$/i.test(String(value || '').trim())
+    ? `هذا الرابط لا يحمل إحداثيات المكان (الرابط القصير لا يحملها). افتحه، ثم انسخ الرابط الطويل من شريط العنوان والصقه هنا، أو الصق الإحداثيات مثل: ${example}`
+    : `الموقع غير مفهوم. الصق رابط المكان من خرائط Google (الرابط الطويل)، أو الإحداثيات مثل: ${example}`;
+}
+
 // ---- إضافة متجر (owner, 2026-12-12): a side panel over المتاجر ----
 let addStorePanelOpener = null;
 
 async function fillAddStoreSections() {
   const select = document.getElementById('addStoreSection');
   if (!select) return;
+  const none = document.getElementById('addStoreNoSections');
+  const failed = document.getElementById('addStoreSectionsFailed');
   try {
     const res = await adminFetch('/admin/stores/sections');
-    const sections = res.ok ? await res.json() : [];
+    if (!res.ok) throw new Error('sections');
+    const sections = await res.json();
+    const list = Array.isArray(sections) ? sections : [];
     const chosen = select.value;
-    select.innerHTML = '<option value="">اختر القسم...</option>';
-    for (const section of Array.isArray(sections) ? sections : []) {
+    // No section yet: a store needs one, so the form says where to add it.
+    select.innerHTML = list.length
+      ? '<option value="">اختر القسم...</option>'
+      : '<option value="">لا توجد أقسام بعد</option>';
+    if (none) none.hidden = list.length > 0;
+    if (failed) failed.hidden = true;
+    for (const section of list) {
       const option = document.createElement('option');
       option.value = section.id;
       option.textContent = section.active === false ? `${section.name} (مخفي)` : section.name;
@@ -1711,7 +1795,8 @@ async function fillAddStoreSections() {
     }
     select.value = chosen;
   } catch (_) {
-    // The list stays as it was.
+    // The list stays as it was; the form says it did not load.
+    if (failed) failed.hidden = false;
   }
 }
 
@@ -1742,22 +1827,60 @@ function closeAddStorePanel({ restoreFocus = true } = {}) {
 }
 
 document.getElementById('addStoreClose')?.addEventListener('click', () => closeAddStorePanel());
+document.getElementById('addStoreGoSections')?.addEventListener('click', () => {
+  closeAddStorePanel({ restoreFocus: false });
+  navigateTo('store-sections');
+});
+document.getElementById('addStoreSectionsRetry')?.addEventListener('click', () => fillAddStoreSections());
 document.getElementById('addStoreBackdrop')?.addEventListener('click', () => closeAddStorePanel());
 
-// "31.90, 35.20" or a map link: opened on the map to check it.
+// The store's place, checked on the map: the point the server will read
+// from what was pasted opens in a new tab. What happened always shows
+// under the field: what is wrong, or the point with a link to it (a new
+// tab does not open by itself everywhere).
+function showStoreLocationNote(text, { link = '', linkText = '', error = true } = {}) {
+  const note = document.getElementById('addStoreLocationNote');
+  if (!note) return;
+  note.textContent = text;
+  if (text && link) {
+    const anchor = document.createElement('a');
+    anchor.href = link;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    anchor.textContent = linkText;
+    note.append(' ', anchor);
+  }
+  note.classList.toggle('field-note-error', error);
+  note.hidden = !text;
+}
+document.getElementById('addStoreLocation')?.addEventListener('input', () => showStoreLocationNote(''));
 document.getElementById('addStoreLocationCheck')?.addEventListener('click', () => {
-  const value = document.getElementById('addStoreLocation').value.trim();
+  const field = document.getElementById('addStoreLocation');
+  const value = field.value.trim();
   if (!value) {
-    adminAlert('الصق رابط المكان أو الإحداثيات أولاً.');
+    showStoreLocationNote('الصق رابط المكان أو الإحداثيات في الخانة أولاً، ثم اضغط «افتح الموقع على الخريطة».');
+    markMissingFields([field], { focus: true });
     return;
   }
-  const pair = value.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);
-  const url = /^https:\/\//.test(value) ? value
-    : pair ? `https://www.google.com/maps?q=${pair[1]},${pair[2]}` : '';
-  if (!url) {
-    adminAlert('الموقع غير مفهوم. الصق رابط المكان من خرائط Google، أو الإحداثيات مثل: 31.90, 35.20');
+  const point = storeLocationPoint(value);
+  const pasted = /^https:\/\/\S+$/i.test(value) ? value : '';
+  if (!point && !pasted) {
+    showStoreLocationNote(storeLocationProblem(value));
+    markMissingFields([field], { focus: true });
     return;
   }
+  if (!point) {
+    // A link with no point in it: opened as it is, to copy the long one.
+    showStoreLocationNote(storeLocationProblem(value), { link: pasted, linkText: 'افتح الرابط' });
+    markMissingFields([field]);
+    window.open(pasted, '_blank', 'noopener');
+    return;
+  }
+  const url = `https://www.google.com/maps?q=${point.lat},${point.lng}`;
+  showStoreLocationNote(
+    `الموقع المقروء: \u2066${point.lat}, ${point.lng}\u2069. فُتح على الخريطة في تبويب جديد للتأكد؛ إن لم يُفتح:`,
+    { link: url, linkText: 'افتحه من هنا', error: false },
+  );
   window.open(url, '_blank', 'noopener');
 });
 
@@ -1770,14 +1893,24 @@ document.getElementById('addStoreForm')?.addEventListener('submit', async (event
     error.textContent = text;
     error.classList.add('show');
     success.classList.remove('show');
+    error.scrollIntoView({ block: 'nearest' });
   };
   const payload = Object.fromEntries(new FormData(form).entries());
   for (const key of ['storeName', 'ownerName', 'phone', 'email', 'location', 'description']) {
     payload[key] = String(payload[key] || '').trim();
   }
-  if (!payload.storeName || !payload.sectionId || !payload.ownerName || !payload.phone || !payload.email
-    || !payload.password || !payload.governorate || !payload.area || !payload.location) {
-    showError('الرجاء ملء جميع الحقول المطلوبة.');
+  const missing = emptyFields([...form.querySelectorAll('[required]')]);
+  if (missing.length) {
+    const noSections = document.getElementById('addStoreNoSections')?.hidden === false
+      && missing.some((field) => field.id === 'addStoreSection');
+    showError(missingFieldsMessage(missing)
+      + (noSections ? ' لا توجد أقسام بعد: أضف قسماً من «أقسام المتاجر» أولاً.' : ''));
+    markMissingFields(missing);
+    return;
+  }
+  if (!storeLocationPoint(payload.location)) {
+    showError(`«موقع المتجر»: ${storeLocationProblem(payload.location)}`);
+    markMissingFields([form.querySelector('#addStoreLocation')]);
     return;
   }
   if (payload.password.length < 12 || payload.password.length > 128) {
@@ -2407,18 +2540,16 @@ async function addNewDriver() {
   const successElement =
     document.getElementById('formSuccessMsg');
 
-  if (
-    !name
-    || !email
-    || !phone
-    || !password
-    || !passwordConfirm
-  ) {
-    errorElement.textContent =
-      'الرجاء ملء جميع الحقول المطلوبة';
-
+  const missing = emptyFields(
+    ['driverName', 'driverEmail', 'driverPhone', 'driverPassword', 'driverPasswordConfirm',
+      'driverGovernorate', 'driverArea'].map((name) => form.elements[name]),
+  );
+  if (missing.length) {
+    errorElement.textContent = missingFieldsMessage(missing);
     errorElement.classList.add('show');
     successElement.classList.remove('show');
+    errorElement.scrollIntoView({ block: 'nearest' });
+    markMissingFields(missing);
     return;
   }
 
@@ -8345,9 +8476,12 @@ async function handleResetPassword() {
   const confirmPass = document.getElementById('confirmPassword').value.trim();
   const msgEl = document.getElementById('resetMsg');
 
-  if (!current || !newPass || !confirmPass) {
+  const missing = emptyFields(['currentPassword', 'newPassword', 'confirmPassword']
+    .map((id) => document.getElementById(id)));
+  if (missing.length) {
     msgEl.className = 'msg error';
-    msgEl.textContent = 'الرجاء ملء جميع الحقول.';
+    msgEl.textContent = missingFieldsMessage(missing);
+    markMissingFields(missing, { focus: true });
     return;
   }
   if (newPass.length < 12) {

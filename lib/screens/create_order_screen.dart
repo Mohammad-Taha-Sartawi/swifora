@@ -25,6 +25,7 @@ import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/insurance_debt_dialog.dart';
+import '../widgets/missing_fields.dart';
 
 /// M-CREATE-ORDER (owner-approved layout). Submission is one step. The
 /// approved image also shows a review step and photo attachments; those
@@ -93,6 +94,12 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   // places (on this phone) once the order is sent.
   ({LatLng point, String label})? _sentPlace;
   final _formKey = GlobalKey<FormState>();
+  // For what is missing (widgets/missing_fields.dart): where the order's
+  // type is chosen, and the fields whose label is a text above them.
+  final _typeTitleKey = GlobalKey();
+  static const _descriptionFieldKey = Key('orderDescriptionField');
+  static const _locationFieldKey = Key('orderLocationField');
+  static const _phoneFieldKey = Key('orderPhoneField');
   final _cityFieldKey = GlobalKey<FormFieldState<String>>();
 
   List<GovernorateOption> _governorates = [];
@@ -413,6 +420,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                       const SizedBox(height: AppSpacing.xl),
                       Text(
                         AppLocalization.get(context, 'what_to_deliver'),
+                        key: _typeTitleKey,
                         style: theme.textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w900,
                         ),
@@ -463,6 +471,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                         ),
                       _fieldLabel(context, _descriptionLabel),
                       TextFormField(
+                        key: _descriptionFieldKey,
                         controller: _descController,
                         minLines: 3,
                         maxLines: 5,
@@ -497,6 +506,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                         AppLocalization.get(context, 'delivery_location_label'),
                       ),
                       TextFormField(
+                        key: _locationFieldKey,
                         controller: _locationController,
                         decoration: InputDecoration(
                           hintText: AppLocalization.get(
@@ -540,6 +550,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                         AppLocalization.get(context, 'contact_phone_label'),
                       ),
                       TextFormField(
+                        key: _phoneFieldKey,
                         controller: _phoneController,
                         decoration: InputDecoration(
                           hintText: '05x xxx xxxx',
@@ -757,12 +768,32 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       return;
     }
     final typeChosen = _selectedType != null;
-    final formValid = _formKey.currentState!.validate();
-    if (!typeChosen || !formValid) {
+    final invalid = _formKey.currentState!.validateGranularly();
+    if (!typeChosen || invalid.isNotEmpty) {
       setState(() {
         _typeMissing = !typeChosen;
         _triedToSend = true;
       });
+      // Says which fields are missing or wrong.
+      showMissingFields(
+        context,
+        invalid,
+        items: [
+          if (!typeChosen)
+            MissingItem(
+              AppLocalization.get(context, 'missing_order_type'),
+              at: _typeTitleKey.currentContext,
+            ),
+        ],
+        names: {
+          _descriptionFieldKey: _descriptionLabel,
+          _locationFieldKey: AppLocalization.get(
+            context,
+            'delivery_location_label',
+          ),
+          _phoneFieldKey: AppLocalization.get(context, 'contact_phone_label'),
+        },
+      );
       return;
     }
 
