@@ -68,13 +68,17 @@ abstract final class OrderCardParts {
     return price is num && price > 0 ? price.toDouble() : null;
   }
 
-  static double _amount(Object? value) => value is num && value > 0 ? value.toDouble() : 0;
+  static double _amount(Object? value) =>
+      value is num && value > 0 ? value.toDouble() : 0;
 
   /// The order insurance (the owner, 2026-12-13): on the driver's price, on
   /// the store's goods, and a part of an earlier debt paid with this order.
-  static double insuranceFeeOf(Map<String, dynamic> order) => _amount(order['insuranceFee']);
-  static double storeInsuranceFeeOf(Map<String, dynamic> order) => _amount(order['storeInsuranceFee']);
-  static double debtChargeOf(Map<String, dynamic> order) => _amount(order['debtCharge']);
+  static double insuranceFeeOf(Map<String, dynamic> order) =>
+      _amount(order['insuranceFee']);
+  static double storeInsuranceFeeOf(Map<String, dynamic> order) =>
+      _amount(order['storeInsuranceFee']);
+  static double debtChargeOf(Map<String, dynamic> order) =>
+      _amount(order['debtCharge']);
 
   /// What the driver collects for the platform: the insurance and the part
   /// of a debt (the store's insurance he pays to the store).
@@ -102,8 +106,8 @@ class OrderCardHeader extends StatelessWidget {
     return Row(
       children: [
         Container(
-          width: 42,
-          height: 42,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
             color: scheme.primaryContainer,
             borderRadius: BorderRadius.circular(AppRadius.md),
@@ -121,20 +125,12 @@ class OrderCardHeader extends StatelessWidget {
             children: [
               Text(
                 OrderCardParts.titleOf(context, order),
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: scheme.onSurface,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
               ),
               if (subtitle.isNotEmpty)
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
+                Text(subtitle, style: Theme.of(context).textTheme.bodyMedium),
             ],
           ),
         ),
@@ -185,15 +181,14 @@ class OrderRoute extends StatelessWidget {
       label: AppLocalization.get(context, 'route_deliver_to'),
       children: [
         if (area.isNotEmpty)
-          Text(
-            area,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
+          Text(area, style: Theme.of(context).textTheme.titleSmall),
         if (place.isNotEmpty)
           Text(
             place,
             key: Key('pendingLocation:$id'),
-            style: TextStyle(fontSize: 14, color: scheme.onSurface),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
           ),
         ...deliveryExtras,
       ],
@@ -332,9 +327,7 @@ class _Stop extends StatelessWidget {
                 children: [
                   Text(
                     label,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
@@ -369,11 +362,9 @@ class OrderItemsBox extends StatelessWidget {
             context,
             OrderCardParts.isStoreOrder(order) ? 'order_items' : 'description',
           ),
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurfaceVariant,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: AppSpacing.xs),
         Container(
@@ -384,18 +375,17 @@ class OrderItemsBox extends StatelessWidget {
             vertical: AppSpacing.sm + 2,
           ),
           decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest,
+            // A light quiet surface (approved «واضح وكبير», 2026-12-15).
+            color: scheme.surfaceContainer,
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
           child: Text(
             text,
             maxLines: maxLines,
             overflow: maxLines == null ? null : TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 16,
-              height: 1.5,
-              color: scheme.onSurface,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyLarge?.copyWith(color: scheme.onSurface),
           ),
         ),
       ],
@@ -509,9 +499,9 @@ class InsuranceCollectStrip extends StatelessWidget {
         t('insurance_collect_platform'),
         debt > 0
             ? t('insurance_collect_platform_detail')
-                .replaceFirst('%s', money(fee + debt))
-                .replaceFirst('%s', storeOrderPrice(fee))
-                .replaceFirst('%s', storeOrderPrice(debt))
+                  .replaceFirst('%s', money(fee + debt))
+                  .replaceFirst('%s', storeOrderPrice(fee))
+                  .replaceFirst('%s', storeOrderPrice(debt))
             : money(fee),
       ),
     ];
@@ -529,11 +519,18 @@ class InsuranceCollectStrip extends StatelessWidget {
         children: [
           Text(
             t('insurance_collect_total').replaceFirst('%s', money(total)),
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: tone.foreground),
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 15,
+              color: tone.foreground,
+            ),
           ),
           const SizedBox(height: 4),
           for (final (label, value) in rows)
-            Text('$label: $value', style: TextStyle(fontSize: 13, color: tone.foreground)),
+            Text(
+              '$label: $value',
+              style: TextStyle(fontSize: 13, color: tone.foreground),
+            ),
         ],
       ),
     );

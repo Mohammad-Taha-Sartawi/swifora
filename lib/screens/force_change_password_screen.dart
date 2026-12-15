@@ -348,12 +348,7 @@ class _ForceChangePasswordScreenState extends State<ForceChangePasswordScreen> {
                         const SizedBox(height: AppSpacing.xl),
                         ElevatedButton(
                           onPressed: _submitting ? null : _submit,
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
+                          style: ElevatedButton.styleFrom(),
                           child: _submitting
                               ? const AppButtonLoadingIndicator()
                               : Text(

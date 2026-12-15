@@ -476,18 +476,7 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
                         ),
                       ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: appToneStyle(
-                          context,
-                          AppTone.accent,
-                        ).solid,
-                        foregroundColor: appToneStyle(
-                          context,
-                          AppTone.accent,
-                        ).onSolid,
                         padding: const EdgeInsets.symmetric(horizontal: 8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
                       ),
                     ),
                   ),
@@ -508,9 +497,6 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
                       foregroundColor: scheme.error,
                       side: BorderSide(color: scheme.error, width: 1.5),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
                     ),
                   ),
                 ),

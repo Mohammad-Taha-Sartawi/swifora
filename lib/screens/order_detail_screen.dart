@@ -486,17 +486,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: _submitOffer,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: appToneStyle(context, AppTone.accent).solid,
-                  foregroundColor: appToneStyle(
-                    context,
-                    AppTone.accent,
-                  ).onSolid,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
+                style: ElevatedButton.styleFrom(),
                 child: Text(
                   AppLocalization.get(context, 'submit_offer_btn'),
                   style: const TextStyle(fontWeight: FontWeight.bold),
@@ -512,10 +502,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
               style: ElevatedButton.styleFrom(
                 backgroundColor: appToneStyle(context, AppTone.info).solid,
                 foregroundColor: appToneStyle(context, AppTone.info).onSolid,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
               ),
               child: Text(
                 AppLocalization.get(context, 'start_delivery'),
@@ -560,10 +546,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
                         context,
                         AppTone.success,
                       ).onSolid,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
                     ),
                     child: Text(
                       AppLocalization.get(context, 'confirm_delivery'),

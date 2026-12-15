@@ -126,7 +126,6 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
     final isAr = context.watch<AppBloc>().state.locale.languageCode == 'ar';
     final scheme = Theme.of(context).colorScheme;
     final dangerTone = appToneStyle(context, AppTone.danger);
-    final accentTone = appToneStyle(context, AppTone.accent);
     const times = [5, 10, 15, 20];
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
@@ -409,19 +408,6 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
                               onPressed: loading || _cooldownSeconds > 0
                                   ? null
                                   : _submit,
-                              style: ElevatedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 16,
-                                ),
-                                backgroundColor: accentTone.solid,
-                                foregroundColor: accentTone.onSolid,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius:
-                                      BorderRadiusDirectional.circular(
-                                        AppRadius.md,
-                                      ),
-                                ),
-                              ),
                               child: loading
                                   ? const AppButtonLoadingIndicator()
                                   : Text(

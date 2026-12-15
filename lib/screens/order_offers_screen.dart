@@ -387,22 +387,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                         'resend_order',
                                       ),
                                     ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: appToneStyle(
-                                        context,
-                                        AppTone.accent,
-                                      ).solid,
-                                      foregroundColor: appToneStyle(
-                                        context,
-                                        AppTone.accent,
-                                      ).onSolid,
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 14,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                    ),
+                                    style: ElevatedButton.styleFrom(),
                                   ),
                                 ),
                                 const SizedBox(height: 10),
@@ -671,22 +656,41 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                               children: [
                                                 Text(
                                                   '${insuranceMoney(o.customerPrice)} ${AppLocalization.get(context, 'shekel')}',
-                                                  key: Key('offerPrice_${o.id}'),
-                                                  style: TextStyle(
-                                                    color: appToneStyle(
-                                                      context,
-                                                      AppTone.success,
-                                                    ).foreground,
-                                                    fontWeight: FontWeight.bold,
-                                                    fontSize: 18,
+                                                  key: Key(
+                                                    'offerPrice_${o.id}',
                                                   ),
+                                                  // Prices in gold, large.
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .headlineSmall
+                                                      ?.copyWith(
+                                                        color: appToneStyle(
+                                                          context,
+                                                          AppTone.warning,
+                                                        ).foreground,
+                                                      ),
                                                 ),
                                                 if (o.insuranceFee > 0)
                                                   Text(
-                                                    AppLocalization.get(context, 'insurance_offer_breakdown')
-                                                        .replaceFirst('%s', insuranceMoney(o.price))
-                                                        .replaceFirst('%s', insuranceMoney(o.insuranceFee)),
-                                                    key: Key('offerInsurance_${o.id}'),
+                                                    AppLocalization.get(
+                                                          context,
+                                                          'insurance_offer_breakdown',
+                                                        )
+                                                        .replaceFirst(
+                                                          '%s',
+                                                          insuranceMoney(
+                                                            o.price,
+                                                          ),
+                                                        )
+                                                        .replaceFirst(
+                                                          '%s',
+                                                          insuranceMoney(
+                                                            o.insuranceFee,
+                                                          ),
+                                                        ),
+                                                    key: Key(
+                                                      'offerInsurance_${o.id}',
+                                                    ),
                                                     style: TextStyle(
                                                       color: Theme.of(context)
                                                           .colorScheme
@@ -933,10 +937,6 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
         style: OutlinedButton.styleFrom(
           foregroundColor: error,
           side: BorderSide(color: error),
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
         ),
       ),
     );
@@ -987,10 +987,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: appToneStyle(context, AppTone.accent).solid,
-              foregroundColor: appToneStyle(context, AppTone.accent).onSolid,
-            ),
+            style: ElevatedButton.styleFrom(),
             child: Text(AppLocalization.get(dialogContext, 'resend_order')),
           ),
         ],
@@ -1060,10 +1057,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                 ResendOrderEvent(token: widget.token, orderId: orderId),
               );
             },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: appToneStyle(context, AppTone.accent).solid,
-              foregroundColor: appToneStyle(context, AppTone.accent).onSolid,
-            ),
+            style: ElevatedButton.styleFrom(),
             child: Text(AppLocalization.get(dialogContext, 'conflict_resend')),
           ),
         ],
@@ -1171,9 +1165,9 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
               '%s',
               offer.insuranceFee > 0
                   ? AppLocalization.get(context, 'insurance_accept_price')
-                      .replaceFirst('%s', insuranceMoney(offer.customerPrice))
-                      .replaceFirst('%s', insuranceMoney(offer.price))
-                      .replaceFirst('%s', insuranceMoney(offer.insuranceFee))
+                        .replaceFirst('%s', insuranceMoney(offer.customerPrice))
+                        .replaceFirst('%s', insuranceMoney(offer.price))
+                        .replaceFirst('%s', insuranceMoney(offer.insuranceFee))
                   : '${offer.price} ${AppLocalization.get(context, 'shekel')}',
             ),
         confirmLabel: AppLocalization.get(context, 'accept_offer_confirm'),
@@ -1262,26 +1256,12 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
     }
     return SizedBox(
       width: double.infinity,
+      // The main action, teal like every main button (approved «واضح
+      // وكبير», 2026-12-15).
       child: ElevatedButton.icon(
         onPressed: _acceptInFlight ? null : () => _confirmAcceptOffer(o),
-        icon: Icon(
-          Icons.check_circle,
-          size: 20,
-          color: appToneStyle(context, AppTone.success).onSolid,
-        ),
-        label: Text(
-          AppLocalization.get(context, 'accept'),
-          style: TextStyle(
-            color: appToneStyle(context, AppTone.success).onSolid,
-          ),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: appToneStyle(context, AppTone.success).solid,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
+        icon: const Icon(Icons.check_circle, size: 20),
+        label: Text(AppLocalization.get(context, 'accept')),
       ),
     );
   }

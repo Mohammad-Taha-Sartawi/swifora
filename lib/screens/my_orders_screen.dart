@@ -1695,20 +1695,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                                   'resend_order',
                                                 ),
                                               ),
-                                              style: ElevatedButton.styleFrom(
-                                                backgroundColor: appToneStyle(
-                                                  context,
-                                                  AppTone.accent,
-                                                ).solid,
-                                                foregroundColor: appToneStyle(
-                                                  context,
-                                                  AppTone.accent,
-                                                ).onSolid,
-                                                shape: RoundedRectangleBorder(
-                                                  borderRadius:
-                                                      BorderRadius.circular(8),
-                                                ),
-                                              ),
+                                              style: ElevatedButton.styleFrom(),
                                             ),
                                           ),
                                           const SizedBox(height: 8),
@@ -1747,10 +1734,6 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                                 foregroundColor: scheme.error,
                                                 side: BorderSide(
                                                   color: scheme.error,
-                                                ),
-                                                shape: RoundedRectangleBorder(
-                                                  borderRadius:
-                                                      BorderRadius.circular(8),
                                                 ),
                                               ),
                                             ),
