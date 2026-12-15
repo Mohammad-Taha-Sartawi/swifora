@@ -334,22 +334,14 @@ class SwiforaCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final radius = BorderRadius.circular(AppRadius.xxl);
+    // Flat with a thin border (approved «واضح وكبير», 2026-12-15).
+    final radius = BorderRadius.circular(AppRadius.xl);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: gradient == null ? (color ?? scheme.surfaceContainerLow) : null,
         gradient: gradient,
         borderRadius: radius,
         border: Border.all(color: borderColor ?? scheme.outlineVariant),
-        boxShadow: _isDark(context)
-            ? null
-            : [
-                BoxShadow(
-                  color: scheme.shadow.withValues(alpha: 0.05),
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
-                ),
-              ],
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -470,25 +462,20 @@ class SwiforaActionRow extends StatelessWidget {
         borderColor: emphasized ? toneStyle.border : null,
         padding: const EdgeInsetsDirectional.symmetric(
           horizontal: AppSpacing.lg,
-          vertical: AppSpacing.lg,
+          vertical: AppSpacing.md,
         ),
         child: Row(
           children: [
-            SwiforaIconTile(icon: icon, tone: tone),
+            SwiforaIconTile(icon: icon, tone: tone, size: 48),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+                  Text(title, style: theme.textTheme.titleMedium),
                   if (subtitle != null && subtitle!.isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.xxs),
-                    Text(subtitle!, style: theme.textTheme.bodySmall),
+                    Text(subtitle!, style: theme.textTheme.bodyMedium),
                   ],
                 ],
               ),

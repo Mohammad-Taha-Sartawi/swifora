@@ -95,7 +95,7 @@ abstract final class AppRadius {
 /// Standard component dimensions.
 abstract final class AppSizes {
   static const double minTouchTarget = 48;
-  static const double buttonHeight = 58;
+  static const double buttonHeight = 52;
   static const double iconSm = 18;
   static const double iconMd = 22;
   static const double iconLg = 28;
@@ -360,12 +360,13 @@ class AppTheme {
             borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
           textStyle: textTheme.labelLarge?.copyWith(
-            fontSize: 18,
+            fontSize: 16,
             fontWeight: FontWeight.w800,
           ),
         ),
       ),
-      // Secondary action: the same size, a 2px teal border.
+      // Secondary action: the same size, a 2px teal border. Buttons are 52
+      // high with 16px labels: the owner picked the middle size (2026-12-15).
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(0, AppSizes.buttonHeight),
@@ -379,7 +380,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
           textStyle: textTheme.labelLarge?.copyWith(
-            fontSize: 17,
+            fontSize: 16,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -395,7 +396,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
           textStyle: textTheme.labelLarge?.copyWith(
-            fontSize: 18,
+            fontSize: 16,
             fontWeight: FontWeight.w800,
           ),
         ),

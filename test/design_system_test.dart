@@ -468,7 +468,7 @@ void main() {
         'lib/widgets/ui/app_action_tile.dart',
       ).readAsStringSync();
 
-      expect(home, contains('PositionedDirectional'));
+      expect(home, contains('EdgeInsetsDirectional'));
       expect(provider, contains('EdgeInsetsDirectional'));
       expect(components, contains('BorderRadiusDirectional'));
     },

@@ -771,17 +771,13 @@ class _HomeScreenState extends State<HomeScreen>
                         user: widget.user,
                         token: widget.token,
                       ),
-                      const SizedBox(height: AppSpacing.xl),
-                      Text.rich(
-                        TextSpan(
-                          text: AppLocalization.get(context, 'home_greeting'),
-                          children: const [TextSpan(text: ' 👋')],
-                        ),
-                        style: theme.textTheme.displaySmall?.copyWith(
-                          fontWeight: FontWeight.w900,
-                        ),
+                      const SizedBox(height: AppSpacing.lg),
+                      // A short greeting (approved «واضح وكبير», 2026-12-15).
+                      Text(
+                        AppLocalization.get(context, 'home_greeting'),
+                        style: theme.textTheme.headlineMedium,
                       ),
-                      const SizedBox(height: AppSpacing.xs),
+                      const SizedBox(height: AppSpacing.xxs),
                       // The full name, as on the driver's home.
                       NameWithBadge(
                         key: const Key('homeFullName'),
@@ -795,47 +791,44 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       Text(
                         AppLocalization.get(context, 'home_subtitle'),
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                        style: theme.textTheme.bodyMedium,
                       ),
-                      const SizedBox(height: AppSpacing.xl),
+                      const SizedBox(height: AppSpacing.lg),
                       _buildPrimaryOrderCard(context),
-                      // تسوّق and the drivers nearby side by side under the
-                      // main card (the owner, 2026-12-08). With no driver
-                      // nearby the full card says why and what to do.
+                      // تسوّق and the drivers nearby under the main card (the
+                      // owner, 2026-12-08), as rows of one list (approved
+                      // «واضح وكبير», 2026-12-15). With no driver nearby the
+                      // full card below says why and what to do.
                       if (_shopSections.isNotEmpty ||
                           (_availableDriversCount ?? 0) > 0) ...[
                         const SizedBox(height: AppSpacing.md),
-                        IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                        SwiforaCard(
+                          padding: const EdgeInsetsDirectional.symmetric(
+                            horizontal: AppSpacing.lg,
+                          ),
+                          child: Column(
                             children: [
                               if (_shopSections.isNotEmpty)
-                                Expanded(
-                                  child: _buildHomeTile(
+                                _buildHomeTile(
+                                  context,
+                                  key: const Key('shopEntryRow'),
+                                  icon: Icons.storefront_outlined,
+                                  tone: AppTone.primary,
+                                  title: AppLocalization.get(
                                     context,
-                                    key: const Key('shopEntryRow'),
-                                    icon: Icons.storefront_outlined,
-                                    tone: AppTone.warning,
-                                    title: AppLocalization.get(
-                                      context,
-                                      'shop_entry_title',
-                                    ),
-                                    subtitle: _shopSections
-                                        .take(3)
-                                        .map((section) => section.name)
-                                        .join('، '),
-                                    onTap: _openShop,
+                                    'shop_entry_title',
                                   ),
+                                  subtitle: _shopSections
+                                      .take(3)
+                                      .map((section) => section.name)
+                                      .join('، '),
+                                  onTap: _openShop,
                                 ),
                               if (_shopSections.isNotEmpty &&
                                   (_availableDriversCount ?? 0) > 0)
-                                const SizedBox(width: AppSpacing.md),
+                                const Divider(),
                               if ((_availableDriversCount ?? 0) > 0)
-                                Expanded(
-                                  child: _buildNearbyDriversTile(context),
-                                ),
+                                _buildNearbyDriversTile(context),
                             ],
                           ),
                         ),
@@ -1115,98 +1108,49 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// The single main action: create a new order (approved hero card).
+  /// The single main action: create a new order. Approved «واضح وكبير»
+  /// (2026-12-15): a tinted card, a gold tag, a large title and one
+  /// full-width button.
   Widget _buildPrimaryOrderCard(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
 
     return SwiforaCard(
       // The whole card opens the order form (a larger target than the button).
       onTap: _openCreateOrder,
-      padding: EdgeInsets.zero,
-      borderColor: scheme.primary.withValues(alpha: 0.35),
-      gradient: LinearGradient(
-        begin: AlignmentDirectional.topStart,
-        end: AlignmentDirectional.bottomEnd,
-        colors: dark
-            ? [scheme.surfaceContainerHigh, scheme.surfaceContainerLow]
-            : [scheme.surfaceContainerLowest, scheme.primaryContainer],
-      ),
-      child: Stack(
+      color: scheme.primaryContainer,
+      borderColor: scheme.primaryContainer,
+      padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PositionedDirectional(
-            end: 0,
-            top: 0,
-            bottom: 0,
-            width: 170,
-            child: ExcludeSemantics(
-              child: CustomPaint(
-                painter: SwiforaRoutePainter(
-                  routeColor: scheme.primary,
-                  accentColor: dark ? scheme.secondary : AppColors.accent,
-                  ringColor: scheme.primary.withValues(alpha: 0.18),
-                ),
-              ),
+          Text(
+            AppLocalization.get(context, 'hero_tag'),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: scheme.secondary,
             ),
           ),
-          PositionedDirectional(
-            end: 40,
-            top: 92,
-            child: ExcludeSemantics(
-              child: Icon(
-                Icons.inventory_2_outlined,
-                size: 52,
-                color: dark ? scheme.secondary : AppColors.accent,
-              ),
-            ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            AppLocalization.get(context, 'hero_title'),
+            style: theme.textTheme.headlineMedium,
           ),
-          Padding(
-            padding: const EdgeInsetsDirectional.all(AppSpacing.xl),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  AppLocalization.get(context, 'hero_tag'),
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: scheme.secondary,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                FractionallySizedBox(
-                  widthFactor: 0.62,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    AppLocalization.get(context, 'hero_title'),
-                    style: theme.textTheme.headlineLarge?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      height: 1.25,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                FractionallySizedBox(
-                  widthFactor: 0.66,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    AppLocalization.get(context, 'hero_body'),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Semantics(
-                  button: true,
-                  label: AppLocalization.get(context, 'new_order'),
-                  excludeSemantics: true,
-                  onTap: _openCreateOrder,
-                  child: ElevatedButton.icon(
-                    key: const Key('createOrderCta'),
-                    onPressed: _openCreateOrder,
-                    icon: const Icon(Icons.add_rounded),
-                    label: Text(AppLocalization.get(context, 'new_order')),
-                  ),
-                ),
-              ],
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            AppLocalization.get(context, 'hero_body'),
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Semantics(
+            button: true,
+            label: AppLocalization.get(context, 'new_order'),
+            excludeSemantics: true,
+            onTap: _openCreateOrder,
+            child: ElevatedButton.icon(
+              key: const Key('createOrderCta'),
+              onPressed: _openCreateOrder,
+              icon: const Icon(Icons.add_rounded),
+              label: Text(AppLocalization.get(context, 'new_order')),
             ),
           ),
         ],
@@ -1214,8 +1158,8 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// Nearby drivers: the count, or why there is none (with a next step).
-  /// A half-width tile under the main card: icon, title, a quiet line.
+  /// One row of the list under the main card: icon, title, a quiet line,
+  /// and a chevron when it opens something.
   Widget _buildHomeTile(
     BuildContext context, {
     required Key key,
@@ -1224,37 +1168,48 @@ class _HomeScreenState extends State<HomeScreen>
     required String title,
     required String subtitle,
     VoidCallback? onTap,
-    Color? color,
   }) {
     final theme = Theme.of(context);
     return Semantics(
       button: onTap != null,
       label: '$title. $subtitle',
       excludeSemantics: true,
-      child: SwiforaCard(
+      child: InkWell(
         key: key,
         onTap: onTap,
-        color: color,
-        padding: const EdgeInsetsDirectional.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SwiforaIconTile(icon: icon, tone: tone, size: 40),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              title,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w800,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+            vertical: AppSpacing.md,
+          ),
+          child: Row(
+            children: [
+              SwiforaIconTile(icon: icon, tone: tone, size: 48),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              subtitle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
+              if (onTap != null) ...[
+                const SizedBox(width: AppSpacing.sm),
+                Icon(
+                  Icons.chevron_right,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -1280,10 +1235,6 @@ class _HomeScreenState extends State<HomeScreen>
         if (area.trim().isNotEmpty) area,
         AppLocalization.get(context, 'drivers_available_now'),
       ].join(' • '),
-      color: appToneStyle(
-        context,
-        AppTone.info,
-      ).background.withValues(alpha: 0.55),
     );
   }
 

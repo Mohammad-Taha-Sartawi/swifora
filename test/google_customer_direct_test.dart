@@ -286,6 +286,9 @@ void main() {
     Future<void> submit(WidgetTester tester) async {
       final button = find.byKey(const Key('submitOrderButton'));
       await tester.ensureVisible(button);
+      // The missing-fields message from a try before may still cover it.
+      ScaffoldMessenger.of(tester.element(button)).clearSnackBars();
+      await tester.pumpAndSettle();
       await tester.tap(button);
       await tester.pumpAndSettle();
     }
