@@ -2,7 +2,7 @@
 
 Agreed with the owner on 2026-12-04, one question at a time. This is what
 the stores feature is; the design and the build follow it. Built on branch
-`feature/stores`, tried on the staging copy (deployment/staging) and merged
+`feature/stores`, tried on the staging copy (removed 2026-12-15) and merged
 into the live app only when the owner says so, behind an on/off switch in
 the dashboard.
 
