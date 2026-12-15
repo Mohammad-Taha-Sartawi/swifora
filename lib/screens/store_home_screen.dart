@@ -37,6 +37,7 @@ import 'login_screen.dart';
 import 'shop_store_screen.dart';
 import 'store_account_screen.dart';
 import 'store_billing_screen.dart';
+import 'store_catalog_screen.dart';
 import 'store_orders_screen.dart';
 import 'store_ratings_screen.dart';
 import 'support_chat_screen.dart';
@@ -243,6 +244,16 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
       ),
     );
     await _load();
+  }
+
+  /// «قائمتي»: the store's items, prices and pictures (owner 2026-12-15).
+  Future<void> _openCatalog() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoreCatalogScreen(token: widget.token),
+      ),
+    );
   }
 
   Future<void> _openBilling() async {
@@ -534,6 +545,10 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
           ],
           _ordersCounts(context),
           const SizedBox(height: AppSpacing.md),
+          if ((_counts?.monthOrders ?? 0) > 0) ...[
+            _monthCard(context, _counts!),
+            const SizedBox(height: AppSpacing.md),
+          ],
           _pages(context, store),
         ],
       ),
@@ -797,6 +812,41 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     );
   }
 
+  /// This month (owner 2026-12-15): the orders customers agreed to, their
+  /// goods, and the items of its list ordered most.
+  Widget _monthCard(BuildContext context, StoreOrderList counts) {
+    final theme = Theme.of(context);
+    String t(String key) => AppLocalization.get(context, key);
+    final top = counts.topItems.where((row) => row.name.isNotEmpty).toList();
+    return SwiforaCard(
+      key: const Key('storeMonthCard'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(t('store_month_title'), style: theme.textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            t('store_month_figures')
+                .replaceAll('{n}', '${counts.monthOrders}')
+                .replaceAll('{amount}', storeOrderPrice(counts.monthSales)),
+            key: const Key('storeMonthFigures'),
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          if (top.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              '${t('store_month_top')}: ${top.map((row) => '${row.name} (${row.quantity})').join('، ')}',
+              key: const Key('storeMonthTop'),
+              style: theme.textTheme.bodyMedium,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   /// The store's pages, two by two: past orders, ratings, the account with
   /// the platform, and the store's details with the password.
   Widget _pages(BuildContext context, StoreProfile store) {
@@ -816,6 +866,15 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _PageTile(
+            tapKey: const Key('storeCatalogRow'),
+            icon: Icons.menu_book_outlined,
+            tone: AppTone.primary,
+            title: AppLocalization.get(context, 'store_catalog_title'),
+            subtitle: AppLocalization.get(context, 'store_catalog_home_body'),
+            onTap: _openCatalog,
+          ),
+          const Divider(height: 1),
           _PageTile(
             tapKey: const Key('storePastOrdersRow'),
             icon: Icons.history,

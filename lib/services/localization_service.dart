@@ -3982,5 +3982,246 @@ class AppLocalization {
       'ar': '%s (تأمين %s + دين سابق على الزبون %s)',
       'en': '%s (insurance %s + the customer’s earlier debt %s)',
     },
+    // The official store (owner 2026-12-15): «قائمتي», «صنف جديد», an
+    // order from the list (confirm with a discount, edit), this month.
+    'store_catalog_title': {'ar': 'قائمتي', 'en': 'My menu'},
+    'store_catalog_home_body': {
+      'ar': 'الأصناف والأسعار والصور',
+      'en': 'Items, prices and pictures',
+    },
+    'store_catalog_count': {'ar': '{n} صنف', 'en': '{n} items'},
+    'store_catalog_new_item': {'ar': 'صنف جديد', 'en': 'New item'},
+    'store_catalog_empty_title': {
+      'ar': 'قائمتك فاضية',
+      'en': 'Your menu is empty',
+    },
+    'store_catalog_empty_body': {
+      'ar':
+          'ابدأ بقسم (مثل «معجنات» أو «مشروبات»)، ثم أضف أصنافه بأسعارها. الزبون يطلب منها مباشرة، ويبقى الطلب بالكتابة متاحاً.',
+      'en':
+          'Start with a section (like "Pastries" or "Drinks"), then add its items with their prices. Customers order from it directly; ordering by writing stays available.',
+    },
+    'store_catalog_category_new': {'ar': 'قسم جديد', 'en': 'New section'},
+    'store_catalog_category_add': {'ar': 'قسم', 'en': 'Section'},
+    'store_catalog_category_name': {'ar': 'اسم القسم', 'en': 'Section name'},
+    'store_catalog_category_rename': {
+      'ar': 'تغيير اسم القسم',
+      'en': 'Rename section',
+    },
+    'store_catalog_category_delete': {
+      'ar': 'حذف القسم',
+      'en': 'Delete section',
+    },
+    'store_catalog_category_delete_body': {
+      'ar': 'سيُحذف قسم «{name}».',
+      'en': 'The section "{name}" will be deleted.',
+    },
+    'store_catalog_category_not_empty': {
+      'ar': 'انقل أصناف القسم أو احذفها أولاً.',
+      'en': 'Move or delete the section\'s items first.',
+    },
+    'store_catalog_category_menu': {
+      'ar': 'خيارات القسم',
+      'en': 'Section options',
+    },
+    'store_catalog_category_empty': {
+      'ar': 'لا أصناف في هذا القسم بعد.',
+      'en': 'No items in this section yet.',
+    },
+    'store_catalog_unavailable': {
+      'ar': 'نفد أو مخفي',
+      'en': 'Sold out or hidden',
+    },
+    'store_catalog_unavailable_body': {
+      'ar': 'ابحث عنها وأرجعها متوفرة',
+      'en': 'Find them and make them available again',
+    },
+    'store_catalog_unavailable_none': {
+      'ar': 'كل أصنافك متوفرة',
+      'en': 'All your items are available',
+    },
+    'store_catalog_search_hint': {
+      'ar': 'ابحث باسم الصنف',
+      'en': 'Search by item name',
+    },
+    'store_catalog_search_none': {
+      'ar': 'لا صنف بهذا الاسم',
+      'en': 'No item with this name',
+    },
+    'store_catalog_back_available': {
+      'ar': 'رجع «{name}» متوفراً',
+      'en': '"{name}" is available again',
+    },
+    'store_catalog_logo': {'ar': 'الشعار', 'en': 'Logo'},
+    'store_catalog_cover': {'ar': 'الغلاف', 'en': 'Cover'},
+    'store_catalog_picture_add': {'ar': 'أضف صورة', 'en': 'Add a picture'},
+    'store_catalog_picture_change': {
+      'ar': 'تغيير الصورة',
+      'en': 'Change picture',
+    },
+    'store_catalog_picture_camera': {'ar': 'الكاميرا', 'en': 'Camera'},
+    'store_catalog_picture_gallery': {'ar': 'من الصور', 'en': 'From photos'},
+    'store_catalog_picture_remove': {
+      'ar': 'إزالة الصورة',
+      'en': 'Remove picture',
+    },
+    'store_catalog_picture_pending': {
+      'ar': 'الصورة بانتظار المراجعة',
+      'en': 'Picture waiting for review',
+    },
+    'store_catalog_picture_rejected': {
+      'ar': 'لم تُقبل الصورة: {reason}',
+      'en': 'Picture not accepted: {reason}',
+    },
+    'store_catalog_picture_sent': {
+      'ar': 'أُرسلت الصورة للمراجعة. تظهر للزبائن بعد قبولها.',
+      'en': 'Picture sent for review. Customers see it once accepted.',
+    },
+    'store_catalog_admin_hidden': {
+      'ar': 'أخفاه فريق سويفورا: {reason}',
+      'en': 'Hidden by the Swifora team: {reason}',
+    },
+    'store_item_available': {'ar': 'متوفر', 'en': 'Available'},
+    'store_item_sold_out': {'ar': 'نفد', 'en': 'Sold out'},
+    'store_item_hidden': {'ar': 'مخفي', 'en': 'Hidden'},
+    'store_item_edit': {'ar': 'تعديل الصنف', 'en': 'Edit item'},
+    'store_item_name': {'ar': 'اسم الصنف', 'en': 'Item name'},
+    'store_item_name_required': {
+      'ar': 'اكتب اسم الصنف',
+      'en': 'Write the item\'s name',
+    },
+    'store_item_price': {'ar': 'السعر', 'en': 'Price'},
+    'store_item_price_invalid': {
+      'ar': 'اكتب سعراً أكبر من 0 وحتى 10000',
+      'en': 'Write a price above 0, up to 10000',
+    },
+    'store_item_unit': {'ar': 'الوحدة', 'en': 'Unit'},
+    'store_item_unit_hint': {'ar': 'حبة، كيلو، علبة', 'en': 'piece, kilo, can'},
+    'store_item_category': {'ar': 'القسم', 'en': 'Section'},
+    'store_item_description': {
+      'ar': 'وصف قصير (اختياري)',
+      'en': 'Short description (optional)',
+    },
+    'store_item_add_options': {
+      'ar': 'أضف خيارات (حجم، إضافات)',
+      'en': 'Add options (size, extras)',
+    },
+    'store_item_save': {'ar': 'حفظ الصنف', 'en': 'Save item'},
+    'store_item_saved': {'ar': 'حُفظ الصنف', 'en': 'Item saved'},
+    'store_item_saved_picture': {
+      'ar': 'حُفظ الصنف، والصورة بانتظار المراجعة',
+      'en': 'Item saved; the picture waits for review',
+    },
+    'store_item_picture_on_save': {
+      'ar': 'تُرسل للمراجعة عند الحفظ',
+      'en': 'Sent for review when you save',
+    },
+    'store_item_delete': {'ar': 'حذف الصنف', 'en': 'Delete item'},
+    'store_item_delete_body': {
+      'ar': 'سيُحذف «{name}» من قائمتك. الطلبات السابقة تبقى كما هي.',
+      'en':
+          '"{name}" will be deleted from your menu. Past orders stay as they are.',
+    },
+    'store_item_group_name': {'ar': 'اسم المجموعة', 'en': 'Group name'},
+    'store_item_group_name_hint': {'ar': 'الحجم، إضافات', 'en': 'Size, extras'},
+    'store_item_group_name_required': {
+      'ar': 'اكتب اسم كل مجموعة خيارات',
+      'en': 'Write the name of every option group',
+    },
+    'store_item_group_remove': {'ar': 'حذف المجموعة', 'en': 'Remove group'},
+    'store_item_group_required': {'ar': 'إجباري', 'en': 'Required'},
+    'store_item_group_required_body': {
+      'ar': 'لازم يختار الزبون منها',
+      'en': 'The customer must choose from it',
+    },
+    'store_item_group_max': {'ar': 'يختار حتى {n}', 'en': 'Chooses up to {n}'},
+    'store_item_group_max_less': {'ar': 'أقل', 'en': 'Fewer'},
+    'store_item_group_max_more': {'ar': 'أكثر', 'en': 'More'},
+    'store_item_group_needs_option': {
+      'ar': 'أضف خياراً واحداً على الأقل في «{name}»',
+      'en': 'Add at least one option in "{name}"',
+    },
+    'store_item_option_name': {'ar': 'الخيار', 'en': 'Option'},
+    'store_item_option_price': {'ar': 'زيادة', 'en': 'Extra'},
+    'store_item_option_remove': {'ar': 'حذف الخيار', 'en': 'Remove option'},
+    'store_item_option_duplicate': {
+      'ar': 'في «{name}» خياران بنفس الاسم',
+      'en': '"{name}" has two options with the same name',
+    },
+    'store_item_option_price_invalid': {
+      'ar': 'سعر «{name}» من 0 إلى 1000',
+      'en': 'The price of "{name}" is 0 to 1000',
+    },
+    'store_item_add_option': {'ar': 'أضف خياراً', 'en': 'Add an option'},
+    'store_cart_total': {'ar': 'المجموع', 'en': 'Total'},
+    'store_cart_confirm': {'ar': 'تأكيد الطلب', 'en': 'Confirm order'},
+    'store_cart_confirmed': {
+      'ar': 'أُكّد الطلب. ابدأ بالتحضير.',
+      'en': 'Order confirmed. Start preparing.',
+    },
+    'store_cart_edit': {'ar': 'تعديل الطلب', 'en': 'Edit order'},
+    'store_cart_edited': {
+      'ar': 'عُدّل الطلب ووصل الزبونَ إشعار.',
+      'en': 'Order edited; the customer was told.',
+    },
+    'store_cart_discount_given': {
+      'ar': 'خصمك للزبون: {amount} ₪',
+      'en': 'Your discount: {amount} ₪',
+    },
+    'store_cart_edit_title': {'ar': 'تعديل الطلب', 'en': 'Edit the order'},
+    'store_cart_edit_body': {
+      'ar':
+          'بعد ما تتفق مع الزبون بالمحادثة: غيّر الكمية، أو اجعلها 0 لإزالة الصنف، أو أضف من قائمتك.',
+      'en':
+          'After agreeing with the customer in the chat: change a quantity, set it to 0 to remove the item, or add from your menu.',
+    },
+    'store_cart_edit_add': {'ar': 'أضف من قائمتك', 'en': 'Add from your menu'},
+    'store_cart_edit_above': {
+      'ar':
+          'المجموع صار أكثر مما أرسله الزبون: بعد التأكيد يوافق الزبون من جديد.',
+      'en':
+          'The total is now more than the customer sent: after you confirm, the customer agrees again.',
+    },
+    'store_cart_edit_send': {'ar': 'إرسال التعديل', 'en': 'Send the change'},
+    'store_cart_edit_empty': {
+      'ar': 'لا يبقى الطلب فارغاً',
+      'en': 'The order cannot be empty',
+    },
+    'store_cart_less': {'ar': 'أقل', 'en': 'Fewer'},
+    'store_cart_more': {'ar': 'أكثر', 'en': 'More'},
+    'store_discount_title': {
+      'ar': 'هل تود خصم للزبون؟',
+      'en': 'Give the customer a discount?',
+    },
+    'store_discount_total': {'ar': 'مجموع الطلب', 'en': 'Order total'},
+    'store_discount_off': {'ar': 'خصم {amount}', 'en': '{amount} off'},
+    'store_discount_manual': {
+      'ar': 'أو اكتب المبلغ',
+      'en': 'Or write the amount',
+    },
+    'store_discount_manual_hint': {'ar': 'مثلاً 230', 'en': 'e.g. 230'},
+    'store_discount_manual_invalid': {
+      'ar': 'مبلغ أقل من المجموع وأكبر من 0',
+      'en': 'An amount below the total and above 0',
+    },
+    'store_discount_choose': {'ar': 'اختر مبلغاً', 'en': 'Choose an amount'},
+    'store_discount_confirm_at': {
+      'ar': 'تأكيد بـ {amount}',
+      'en': 'Confirm at {amount}',
+    },
+    'store_discount_none': {
+      'ar': 'تأكيد بدون خصم • {amount}',
+      'en': 'Confirm without discount • {amount}',
+    },
+    'store_discount_note': {
+      'ar': 'العمولة على المبلغ بعد الخصم.',
+      'en': 'The commission is on the amount after the discount.',
+    },
+    'store_month_title': {'ar': 'هذا الشهر', 'en': 'This month'},
+    'store_month_figures': {
+      'ar': '{n} طلب • {amount} ₪',
+      'en': '{n} orders • {amount} ₪',
+    },
+    'store_month_top': {'ar': 'الأكثر طلباً', 'en': 'Ordered most'},
   };
 }

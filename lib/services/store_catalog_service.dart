@@ -1,0 +1,456 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+
+import 'api_config.dart';
+import 'error_text.dart';
+import 'mobile_api_client.dart';
+import 'store_service.dart';
+
+/// An item's state in «قائمتي» (owner 2026-12-15): customers order it,
+/// see it faded as «نفد» (until the store brings it back itself), or do
+/// not see it at all.
+enum StoreItemStatus { available, soldOut, hidden }
+
+StoreItemStatus storeItemStatusOf(Object? value) => switch (value) {
+  'sold_out' => StoreItemStatus.soldOut,
+  'hidden' => StoreItemStatus.hidden,
+  _ => StoreItemStatus.available,
+};
+
+String storeItemStatusName(StoreItemStatus status) => switch (status) {
+  StoreItemStatus.available => 'available',
+  StoreItemStatus.soldOut => 'sold_out',
+  StoreItemStatus.hidden => 'hidden',
+};
+
+/// A picture the team reviews (an item's, the store's logo or cover): the
+/// approved one customers see, the new one waiting, and why the last one
+/// was not accepted. Addresses are full ones, ready to show.
+class StoreReviewedImage {
+  final String url;
+  final String pendingUrl;
+  final String rejectReason;
+
+  const StoreReviewedImage({
+    this.url = '',
+    this.pendingUrl = '',
+    this.rejectReason = '',
+  });
+
+  bool get isEmpty => url.isEmpty && pendingUrl.isEmpty;
+
+  /// What the store sees: the new picture while it waits, else the approved.
+  String get shown => pendingUrl.isNotEmpty ? pendingUrl : url;
+
+  factory StoreReviewedImage.fromJson(Object? json) {
+    if (json is! Map) return const StoreReviewedImage();
+    String address(String key) {
+      final raw = json[key]?.toString() ?? '';
+      return raw.isEmpty ? '' : ApiConfig.resolveMediaUrl(raw);
+    }
+
+    return StoreReviewedImage(
+      url: address('url'),
+      pendingUrl: address('pendingUrl'),
+      rejectReason: json['rejectReason']?.toString() ?? '',
+    );
+  }
+}
+
+/// One choice of an option group ("كبير", +5 ₪).
+class StoreItemOption {
+  final String id;
+  final String name;
+  final double price;
+
+  const StoreItemOption({this.id = '', required this.name, this.price = 0});
+
+  factory StoreItemOption.fromJson(Map json) => StoreItemOption(
+    id: json['id']?.toString() ?? '',
+    name: json['name']?.toString() ?? '',
+    price: (json['price'] as num?)?.toDouble() ?? 0,
+  );
+
+  Map<String, dynamic> toJson() => {'name': name, 'price': price};
+}
+
+/// A group of choices ("الحجم": choose 1; "إضافات": up to 3).
+class StoreOptionGroup {
+  final String id;
+  final String name;
+
+  /// How many the customer must choose (0: optional) and may choose.
+  final int min;
+  final int max;
+  final List<StoreItemOption> options;
+
+  const StoreOptionGroup({
+    this.id = '',
+    required this.name,
+    this.min = 0,
+    this.max = 1,
+    this.options = const [],
+  });
+
+  bool get required => min > 0;
+
+  factory StoreOptionGroup.fromJson(Map json) => StoreOptionGroup(
+    id: json['id']?.toString() ?? '',
+    name: json['name']?.toString() ?? '',
+    min: (json['min'] as num?)?.toInt() ?? 0,
+    max: (json['max'] as num?)?.toInt() ?? 1,
+    options: (json['options'] is List ? json['options'] as List : const [])
+        .whereType<Map>()
+        .map(StoreItemOption.fromJson)
+        .toList(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'min': min,
+    'max': max,
+    'options': [for (final option in options) option.toJson()],
+  };
+}
+
+/// An item of the store's list, as the store sees it.
+class StoreCatalogItem {
+  final String id;
+  final String categoryId;
+  final String name;
+  final String description;
+  final double price;
+
+  /// How it is sold ("حبة", "كيلو"); may be empty.
+  final String unit;
+  final StoreItemStatus status;
+  final List<StoreOptionGroup> optionGroups;
+  final StoreReviewedImage image;
+
+  /// The team hid it (against the rules), and why.
+  final bool adminHidden;
+  final String adminHiddenReason;
+
+  const StoreCatalogItem({
+    required this.id,
+    required this.categoryId,
+    required this.name,
+    this.description = '',
+    required this.price,
+    this.unit = '',
+    this.status = StoreItemStatus.available,
+    this.optionGroups = const [],
+    this.image = const StoreReviewedImage(),
+    this.adminHidden = false,
+    this.adminHiddenReason = '',
+  });
+
+  factory StoreCatalogItem.fromJson(Map json) => StoreCatalogItem(
+    id: json['id']?.toString() ?? '',
+    categoryId: json['categoryId']?.toString() ?? '',
+    name: json['name']?.toString() ?? '',
+    description: json['description']?.toString() ?? '',
+    price: (json['price'] as num?)?.toDouble() ?? 0,
+    unit: json['unit']?.toString() ?? '',
+    status: storeItemStatusOf(json['status']),
+    optionGroups:
+        (json['optionGroups'] is List ? json['optionGroups'] as List : const [])
+            .whereType<Map>()
+            .map(StoreOptionGroup.fromJson)
+            .toList(),
+    image: StoreReviewedImage.fromJson(json['image']),
+    adminHidden: json['adminHidden'] == true,
+    adminHiddenReason: json['adminHiddenReason']?.toString() ?? '',
+  );
+}
+
+/// A section of the store's list ("معجنات") and its items in order.
+class StoreCatalogCategory {
+  final String id;
+  final String name;
+  final List<StoreCatalogItem> items;
+
+  const StoreCatalogCategory({
+    required this.id,
+    required this.name,
+    this.items = const [],
+  });
+
+  factory StoreCatalogCategory.fromJson(Map json) => StoreCatalogCategory(
+    id: json['id']?.toString() ?? '',
+    name: json['name']?.toString() ?? '',
+    items: (json['items'] is List ? json['items'] as List : const [])
+        .whereType<Map>()
+        .map(StoreCatalogItem.fromJson)
+        .toList(),
+  );
+}
+
+/// «قائمتي»: the store's sections, its logo and cover.
+class StoreCatalog {
+  final List<StoreCatalogCategory> categories;
+  final StoreReviewedImage logo;
+  final StoreReviewedImage cover;
+
+  const StoreCatalog({
+    this.categories = const [],
+    this.logo = const StoreReviewedImage(),
+    this.cover = const StoreReviewedImage(),
+  });
+
+  Iterable<StoreCatalogItem> get items =>
+      categories.expand((category) => category.items);
+
+  factory StoreCatalog.fromJson(Object? json) {
+    if (json is! Map) return const StoreCatalog();
+    return StoreCatalog(
+      categories:
+          (json['categories'] is List ? json['categories'] as List : const [])
+              .whereType<Map>()
+              .map(StoreCatalogCategory.fromJson)
+              .toList(),
+      logo: StoreReviewedImage.fromJson(json['logo']),
+      cover: StoreReviewedImage.fromJson(json['cover']),
+    );
+  }
+}
+
+/// What the store writes for a new or changed item.
+class StoreItemDraft {
+  final String categoryId;
+  final String name;
+  final String description;
+  final double price;
+  final String unit;
+  final List<StoreOptionGroup> optionGroups;
+
+  const StoreItemDraft({
+    required this.categoryId,
+    required this.name,
+    this.description = '',
+    required this.price,
+    this.unit = '',
+    this.optionGroups = const [],
+  });
+
+  Map<String, dynamic> toJson() => {
+    'categoryId': categoryId,
+    'name': name,
+    'description': description,
+    'price': price,
+    'unit': unit,
+    'optionGroups': [for (final group in optionGroups) group.toJson()],
+  };
+}
+
+/// A picture chosen on the phone: its bytes and file name.
+typedef StorePickedImage = ({Uint8List bytes, String name});
+
+/// The store's list of items (owner 2026-12-15): its sections and items,
+/// their states and pictures, its logo and cover
+/// (src/routes/storeCatalog.js).
+class StoreCatalogService {
+  StoreCatalogService({Dio? dio}) : _client = dio;
+
+  Dio? _client;
+
+  /// The server's limits (src/services/storeCatalog.js).
+  static const maxCategoryNameLength = 40;
+  static const maxItemNameLength = 60;
+  static const maxItemDescriptionLength = 300;
+  static const maxUnitLength = 20;
+  static const maxOptionNameLength = 40;
+  static const maxPrice = 10000;
+  static const maxOptionPrice = 1000;
+  static const maxOptionGroups = 10;
+  static const maxOptions = 20;
+
+  Dio get _dio => _client ??= MobileApiClient.create(
+    baseUrl: ApiConfig.apiUrl,
+    connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 30),
+  );
+
+  Options _bearer(String token, {Duration? sendTimeout}) => Options(
+    headers: {'Authorization': 'Bearer $token'},
+    sendTimeout: sendTimeout,
+  );
+
+  Future<T> _call<T>(Future<T> Function() request) async {
+    try {
+      return await request();
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      if (data is Map && data['error'] is String) {
+        throw StoreRequestException(
+          data['error'] as String,
+          code: data['code']?.toString(),
+        );
+      }
+      throw StoreRequestException(ErrorText.of(e));
+    }
+  }
+
+  StoreCatalogItem _item(Response res) {
+    final data = res.data;
+    final item = data is Map ? data['item'] : null;
+    if (item is! Map) throw const StoreRequestException('تعذر قراءة الصنف');
+    return StoreCatalogItem.fromJson(item);
+  }
+
+  FormData _picture(StorePickedImage picture) => FormData.fromMap({
+    'image': MultipartFile.fromBytes(
+      picture.bytes,
+      filename: picture.name,
+      contentType: DioMediaType('image', switch (picture.name
+          .toLowerCase()
+          .split('.')
+          .last) {
+        'png' => 'png',
+        'webp' => 'webp',
+        _ => 'jpeg',
+      }),
+    ),
+  });
+
+  static const _catalog = '/stores/me/catalog';
+
+  Future<StoreCatalog> catalog(String token) => _call(() async {
+    final res = await _dio.get(_catalog, options: _bearer(token));
+    return StoreCatalog.fromJson(res.data);
+  });
+
+  /// «نفد أو مخفي» ([unavailable]), or every item, found by [query].
+  Future<List<StoreCatalogItem>> findItems(
+    String token, {
+    bool unavailable = false,
+    String query = '',
+  }) => _call(() async {
+    final res = await _dio.get(
+      '$_catalog/items',
+      queryParameters: {
+        if (unavailable) 'status': 'unavailable',
+        if (query.trim().isNotEmpty) 'q': query.trim(),
+      },
+      options: _bearer(token),
+    );
+    final data = res.data;
+    final list = data is Map ? data['items'] : null;
+    return (list is List ? list : const [])
+        .whereType<Map>()
+        .map(StoreCatalogItem.fromJson)
+        .toList();
+  });
+
+  Future<void> addCategory(String token, String name) => _call(() async {
+    await _dio.post(
+      '$_catalog/categories',
+      data: {'name': name},
+      options: _bearer(token),
+    );
+  });
+
+  Future<void> renameCategory(String token, String id, String name) =>
+      _call(() async {
+        await _dio.put(
+          '$_catalog/categories/${Uri.encodeComponent(id)}',
+          data: {'name': name},
+          options: _bearer(token),
+        );
+      });
+
+  /// Only an empty section (CATEGORY_NOT_EMPTY otherwise).
+  Future<void> deleteCategory(String token, String id) => _call(() async {
+    await _dio.delete(
+      '$_catalog/categories/${Uri.encodeComponent(id)}',
+      options: _bearer(token),
+    );
+  });
+
+  Future<StoreCatalogItem> addItem(String token, StoreItemDraft draft) =>
+      _call(() async {
+        final res = await _dio.post(
+          '$_catalog/items',
+          data: draft.toJson(),
+          options: _bearer(token),
+        );
+        return _item(res);
+      });
+
+  Future<StoreCatalogItem> editItem(
+    String token,
+    String id,
+    StoreItemDraft draft,
+  ) => _call(() async {
+    final res = await _dio.put(
+      '$_catalog/items/${Uri.encodeComponent(id)}',
+      data: draft.toJson(),
+      options: _bearer(token),
+    );
+    return _item(res);
+  });
+
+  Future<StoreCatalogItem> setStatus(
+    String token,
+    String id,
+    StoreItemStatus status,
+  ) => _call(() async {
+    final res = await _dio.put(
+      '$_catalog/items/${Uri.encodeComponent(id)}/status',
+      data: {'status': storeItemStatusName(status)},
+      options: _bearer(token),
+    );
+    return _item(res);
+  });
+
+  Future<void> deleteItem(String token, String id) => _call(() async {
+    await _dio.delete(
+      '$_catalog/items/${Uri.encodeComponent(id)}',
+      options: _bearer(token),
+    );
+  });
+
+  /// A new picture for the item: it waits for the team's review.
+  Future<StoreCatalogItem> setItemImage(
+    String token,
+    String id,
+    StorePickedImage picture,
+  ) => _call(() async {
+    final res = await _dio.put(
+      '$_catalog/items/${Uri.encodeComponent(id)}/image',
+      data: _picture(picture),
+      options: _bearer(token, sendTimeout: const Duration(seconds: 30)),
+    );
+    return _item(res);
+  });
+
+  Future<StoreCatalogItem> removeItemImage(String token, String id) =>
+      _call(() async {
+        final res = await _dio.delete(
+          '$_catalog/items/${Uri.encodeComponent(id)}/image',
+          options: _bearer(token),
+        );
+        return _item(res);
+      });
+
+  /// The store's logo or cover ([kind]: 'logo' or 'cover'); it waits for
+  /// the team's review.
+  Future<StoreReviewedImage> setBrandImage(
+    String token,
+    String kind,
+    StorePickedImage picture,
+  ) => _call(() async {
+    final res = await _dio.put(
+      '/stores/me/$kind',
+      data: _picture(picture),
+      options: _bearer(token, sendTimeout: const Duration(seconds: 30)),
+    );
+    final data = res.data;
+    return StoreReviewedImage.fromJson(data is Map ? data['image'] : null);
+  });
+
+  Future<void> removeBrandImage(String token, String kind) => _call(() async {
+    await _dio.delete('/stores/me/$kind', options: _bearer(token));
+  });
+}

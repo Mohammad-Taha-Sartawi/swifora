@@ -11,6 +11,7 @@ import '../screens/rejected_orders_screen.dart';
 import '../screens/support_chat_screen.dart';
 import '../screens/order_chat_screen.dart';
 import '../screens/store_billing_screen.dart';
+import '../screens/store_catalog_screen.dart';
 import '../screens/store_order_screen.dart';
 import '../screens/store_orders_screen.dart';
 import '../screens/store_ratings_screen.dart';
@@ -88,6 +89,10 @@ abstract final class NotificationRouter {
     // The store or the team ended it (audit 2026-12-10: it used to share
     // the store's type and open the store's orders).
     'store_order_cancelled_customer',
+    // An order from the store's list: confirmed (straight to preparing),
+    // or its lines edited by the store (owner 2026-12-15).
+    'store_order_confirmed',
+    'store_order_edited',
   };
 
   /// What opens its screen by itself when it arrives while the app is open
@@ -123,6 +128,8 @@ abstract final class NotificationRouter {
     if (storeBillingTypes.contains(type)) {
       return StoreBillingScreen(token: token);
     }
+    // A picture not accepted, an item hidden by the team: «قائمتي».
+    if (type == 'store_catalog') return StoreCatalogScreen(token: token);
     if (orderId.isEmpty) return null;
 
     if (type == 'delivery_confirmation') {

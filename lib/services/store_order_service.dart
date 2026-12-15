@@ -87,6 +87,49 @@ class StorePriceChange {
   }
 }
 
+/// One line of an order from a store's list (owner 2026-12-15), as it was
+/// when ordered: "2 × فطيرة جبنة (كبيرة، زعتر)".
+class StoreCartLine {
+  final String itemId;
+  final String name;
+  final String unit;
+
+  /// The item's price with its chosen options, for one.
+  final double unitPrice;
+  final int quantity;
+
+  /// The chosen options' names ("كبيرة", "زعتر").
+  final List<String> options;
+  final String note;
+  final double lineTotal;
+
+  const StoreCartLine({
+    required this.itemId,
+    required this.name,
+    this.unit = '',
+    required this.unitPrice,
+    required this.quantity,
+    this.options = const [],
+    this.note = '',
+    required this.lineTotal,
+  });
+
+  factory StoreCartLine.fromJson(Map json) => StoreCartLine(
+    itemId: json['itemId']?.toString() ?? '',
+    name: json['name']?.toString() ?? '',
+    unit: json['unit']?.toString() ?? '',
+    unitPrice: (json['unitPrice'] as num?)?.toDouble() ?? 0,
+    quantity: (json['quantity'] as num?)?.toInt() ?? 1,
+    options: (json['options'] is List ? json['options'] as List : const [])
+        .whereType<Map>()
+        .map((option) => option['name']?.toString() ?? '')
+        .where((name) => name.isNotEmpty)
+        .toList(),
+    note: json['note']?.toString() ?? '',
+    lineTotal: (json['lineTotal'] as num?)?.toDouble() ?? 0,
+  );
+}
+
 /// A customer's order from a store, as the customer or the store sees it.
 class StoreOrderItem {
   final String id;
@@ -180,6 +223,19 @@ class StoreOrderItem {
   /// No driver offered within 10 minutes: it was sent wider.
   final bool noDriverAlert;
 
+  /// From the store's list (owner 2026-12-15): its lines and the note for
+  /// the store; the lines' total now ([listTotal], the store may edit
+  /// them before it confirms) and the total the customer sent; the
+  /// store's discount when it confirmed; the three round amounts the store
+  /// is offered as a discount (the store's side, while new).
+  final bool isCart;
+  final List<StoreCartLine> cartLines;
+  final String cartNote;
+  final double? listTotal;
+  final double? customerTotal;
+  final double discount;
+  final List<double> discountOptions;
+
   const StoreOrderItem({
     required this.id,
     required this.status,
@@ -220,6 +276,13 @@ class StoreOrderItem {
     this.deliveryCode = '',
     this.deliveryCancelReason = '',
     this.noDriverAlert = false,
+    this.isCart = false,
+    this.cartLines = const [],
+    this.cartNote = '',
+    this.listTotal,
+    this.customerTotal,
+    this.discount = 0,
+    this.discountOptions = const [],
   });
 
   /// Still with the store: waiting for its price, the customer's answer or
@@ -285,6 +348,22 @@ class StoreOrderItem {
       deliveryCode: field(delivery, 'deliveryCode'),
       deliveryCancelReason: field(delivery, 'cancelReason'),
       noDriverAlert: delivery is Map && delivery['noDriverAlertAt'] != null,
+      isCart: json['kind'] == 'cart',
+      cartLines: (json['items'] is List ? json['items'] as List : const [])
+          .whereType<Map>()
+          .map(StoreCartLine.fromJson)
+          .toList(),
+      cartNote: json['cartNote']?.toString() ?? '',
+      listTotal: (json['listTotal'] as num?)?.toDouble(),
+      customerTotal: (json['customerTotal'] as num?)?.toDouble(),
+      discount: (json['discount'] as num?)?.toDouble() ?? 0,
+      discountOptions:
+          (json['discountOptions'] is List
+                  ? json['discountOptions'] as List
+                  : const [])
+              .whereType<num>()
+              .map((amount) => amount.toDouble())
+              .toList(),
     );
   }
 }
@@ -304,6 +383,11 @@ class StoreOrderList {
   final int todayOrders;
   final double todaySales;
 
+  /// This month, the same; and the items of its list ordered most.
+  final int monthOrders;
+  final double monthSales;
+  final List<({String name, int quantity})> topItems;
+
   const StoreOrderList({
     this.orders = const [],
     this.pending = 0,
@@ -312,6 +396,9 @@ class StoreOrderList {
     this.withDriver = 0,
     this.todayOrders = 0,
     this.todaySales = 0,
+    this.monthOrders = 0,
+    this.monthSales = 0,
+    this.topItems = const [],
   });
 }
 
@@ -533,8 +620,65 @@ class StoreOrderService {
           withDriver: count('withDriver'),
           todayOrders: count('todayOrders'),
           todaySales: (counts['todaySales'] as num?)?.toDouble() ?? 0,
+          monthOrders: count('monthOrders'),
+          monthSales: (counts['monthSales'] as num?)?.toDouble() ?? 0,
+          topItems: [
+            for (final row
+                in (data['topItems'] is List
+                        ? data['topItems'] as List
+                        : const [])
+                    .whereType<Map>())
+              (
+                name: row['name']?.toString() ?? '',
+                quantity: (row['quantity'] as num?)?.toInt() ?? 0,
+              ),
+          ],
         );
       });
+
+  /// The store confirms an order from its list at [goodsPrice]: its total,
+  /// or less (the discount it chose). [seenTotal]: the total it saw.
+  Future<StoreOrderItem> confirm(
+    String token,
+    String id,
+    double goodsPrice, {
+    double? seenTotal,
+  }) => _call(() async {
+    final res = await _dio.put(
+      '/store-orders/store/${Uri.encodeComponent(id)}/confirm',
+      data: {'goodsPrice': goodsPrice, 'seenTotal': ?seenTotal},
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
+
+  /// «تعديل الطلب» before confirming: the lines it keeps ([keep]: index →
+  /// quantity; a line left out is removed) and items it adds from its list
+  /// ([add]: item id → quantity).
+  Future<StoreOrderItem> editCart(
+    String token,
+    String id, {
+    required Map<int, int> keep,
+    Map<String, int> add = const {},
+    double? seenTotal,
+  }) => _call(() async {
+    final res = await _dio.put(
+      '/store-orders/store/${Uri.encodeComponent(id)}/items',
+      data: {
+        'keep': [
+          for (final entry in keep.entries)
+            {'index': entry.key, 'quantity': entry.value},
+        ],
+        'add': [
+          for (final entry in add.entries)
+            {'itemId': entry.key, 'quantity': entry.value},
+        ],
+        'seenTotal': ?seenTotal,
+      },
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
 
   /// The store accepts the order and writes the goods price.
   Future<StoreOrderItem> price(String token, String id, double goodsPrice) =>

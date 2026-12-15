@@ -1,0 +1,622 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../services/localization_service.dart';
+import '../services/store_catalog_service.dart';
+import '../services/store_service.dart';
+import '../services/theme_service.dart';
+import '../widgets/brand/swifora_brand.dart';
+import '../widgets/ui/app_confirm_dialog.dart';
+import '../widgets/ui/app_feedback.dart';
+import 'store_catalog_screen.dart';
+
+/// «صنف جديد» and changing an item (owner 2026-12-15): its picture (waits
+/// for the team's review), name, price, unit, section, a description, and
+/// its choices ("الحجم": must choose one; "إضافات": up to 3). Pops true
+/// once something was saved or the item was deleted.
+class StoreItemFormScreen extends StatefulWidget {
+  final String token;
+  final List<StoreCatalogCategory> categories;
+
+  /// The section a new item goes in.
+  final String? categoryId;
+
+  /// The item to change; null for a new one.
+  final StoreCatalogItem? item;
+  final StoreCatalogService service;
+  final StoreImagePicker? pickImage;
+
+  const StoreItemFormScreen({
+    super.key,
+    required this.token,
+    required this.categories,
+    required this.service,
+    this.categoryId,
+    this.item,
+    this.pickImage,
+  });
+
+  @override
+  State<StoreItemFormScreen> createState() => _StoreItemFormScreenState();
+}
+
+/// An option being written.
+class _OptionEdit {
+  final TextEditingController name;
+  final TextEditingController price;
+
+  _OptionEdit({String name = '', double price = 0})
+    : name = TextEditingController(text: name),
+      price = TextEditingController(text: price == 0 ? '' : _numberText(price));
+
+  void dispose() {
+    name.dispose();
+    price.dispose();
+  }
+}
+
+/// A group of options being written.
+class _GroupEdit {
+  final TextEditingController name;
+  bool required;
+  int max;
+  final List<_OptionEdit> options;
+
+  _GroupEdit({
+    String name = '',
+    this.required = false,
+    this.max = 1,
+    List<_OptionEdit>? options,
+  }) : name = TextEditingController(text: name),
+       options = options ?? [_OptionEdit(), _OptionEdit()];
+
+  void dispose() {
+    name.dispose();
+    for (final option in options) {
+      option.dispose();
+    }
+  }
+}
+
+String _numberText(double value) => value == value.roundToDouble()
+    ? value.toInt().toString()
+    : value.toStringAsFixed(2);
+
+/// A price written in the form: a number with up to two decimals.
+double? _priceOf(String text) {
+  final value = double.tryParse(text.trim().replaceAll(',', '.'));
+  if (value == null || !value.isFinite) return null;
+  return (value * 100).roundToDouble() / 100;
+}
+
+final _priceInput = [
+  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+  LengthLimitingTextInputFormatter(8),
+];
+
+class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
+  final _form = GlobalKey<FormState>();
+  StoreCatalogItem? get _item => widget.item;
+  late final _name = TextEditingController(text: _item?.name ?? '');
+  late final _description = TextEditingController(
+    text: _item?.description ?? '',
+  );
+  late final _price = TextEditingController(
+    text: widget.item == null ? '' : _numberText(widget.item!.price),
+  );
+  late final _unit = TextEditingController(text: _item?.unit ?? '');
+  late String _categoryId = _initialCategory();
+  late final List<_GroupEdit> _groups = [
+    for (final group in _item?.optionGroups ?? const <StoreOptionGroup>[])
+      _GroupEdit(
+        name: group.name,
+        required: group.required,
+        max: group.max,
+        options: [
+          for (final option in group.options)
+            _OptionEdit(name: option.name, price: option.price),
+        ],
+      ),
+  ];
+
+  /// A picture chosen to send on save, or the item's picture to remove.
+  StorePickedImage? _picked;
+  bool _removePicture = false;
+  bool _saving = false;
+
+  String t(String key) => AppLocalization.get(context, key);
+
+  String _initialCategory() {
+    final ids = widget.categories.map((category) => category.id).toList();
+    final wanted = widget.item?.categoryId ?? widget.categoryId;
+    return ids.contains(wanted) ? wanted! : ids.first;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _description.dispose();
+    _price.dispose();
+    _unit.dispose();
+    for (final group in _groups) {
+      group.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _choosePicture() async {
+    final hasPicture =
+        _picked != null || (!_removePicture && !(_item?.image.isEmpty ?? true));
+    final source = await askPictureSource(context, canRemove: hasPicture);
+    if (source == null || !mounted) return;
+    if (source == 'remove') {
+      setState(() {
+        _picked = null;
+        _removePicture = true;
+      });
+      return;
+    }
+    final picked = await (widget.pickImage ?? pickStoreImage)(
+      source as ImageSource,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _picked = picked;
+      _removePicture = false;
+    });
+  }
+
+  /// The choices as the server takes them, or null after telling the store
+  /// what to fix.
+  List<StoreOptionGroup>? _optionGroups() {
+    final groups = <StoreOptionGroup>[];
+    for (final group in _groups) {
+      final name = group.name.text.trim();
+      if (name.isEmpty) {
+        AppFeedback.error(context, t('store_item_group_name_required'));
+        return null;
+      }
+      final options = <StoreItemOption>[];
+      for (final option in group.options) {
+        final optionName = option.name.text.trim();
+        if (optionName.isEmpty) continue;
+        final price = option.price.text.trim().isEmpty
+            ? 0.0
+            : _priceOf(option.price.text);
+        if (price == null ||
+            price < 0 ||
+            price > StoreCatalogService.maxOptionPrice) {
+          AppFeedback.error(
+            context,
+            t(
+              'store_item_option_price_invalid',
+            ).replaceAll('{name}', optionName),
+          );
+          return null;
+        }
+        options.add(StoreItemOption(name: optionName, price: price));
+      }
+      if (options.isEmpty) {
+        AppFeedback.error(
+          context,
+          t('store_item_group_needs_option').replaceAll('{name}', name),
+        );
+        return null;
+      }
+      if (options.map((option) => option.name).toSet().length !=
+          options.length) {
+        AppFeedback.error(
+          context,
+          t('store_item_option_duplicate').replaceAll('{name}', name),
+        );
+        return null;
+      }
+      final max = group.max.clamp(1, options.length);
+      groups.add(
+        StoreOptionGroup(
+          name: name,
+          min: group.required ? 1 : 0,
+          max: max,
+          options: options,
+        ),
+      );
+    }
+    return groups;
+  }
+
+  Future<void> _save() async {
+    if (_saving || !(_form.currentState?.validate() ?? false)) return;
+    final groups = _optionGroups();
+    if (groups == null) return;
+    final draft = StoreItemDraft(
+      categoryId: _categoryId,
+      name: _name.text.trim(),
+      description: _description.text.trim(),
+      price: _priceOf(_price.text)!,
+      unit: _unit.text.trim(),
+      optionGroups: groups,
+    );
+    setState(() => _saving = true);
+    try {
+      final item = _item;
+      final saved = item == null
+          ? await widget.service.addItem(widget.token, draft)
+          : await widget.service.editItem(widget.token, item.id, draft);
+      final picked = _picked;
+      if (picked != null) {
+        await widget.service.setItemImage(widget.token, saved.id, picked);
+      } else if (_removePicture && !(item?.image.isEmpty ?? true)) {
+        await widget.service.removeItemImage(widget.token, saved.id);
+      }
+      if (!mounted) return;
+      AppFeedback.success(
+        context,
+        t(picked != null ? 'store_item_saved_picture' : 'store_item_saved'),
+      );
+      Navigator.pop(context, true);
+    } on StoreRequestException catch (e) {
+      if (mounted) AppFeedback.error(context, e.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _delete() async {
+    final item = _item;
+    if (item == null || _saving) return;
+    final sure = await showAppConfirmDialog(
+      context,
+      title: t('store_item_delete'),
+      message: t('store_item_delete_body').replaceAll('{name}', item.name),
+      confirmLabel: t('delete'),
+      destructive: true,
+    );
+    if (!sure || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      await widget.service.deleteItem(widget.token, item.id);
+      if (mounted) Navigator.pop(context, true);
+    } on StoreRequestException catch (e) {
+      if (mounted) AppFeedback.error(context, e.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = _item;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          t(item == null ? 'store_catalog_new_item' : 'store_item_edit'),
+        ),
+        actions: [
+          if (item != null)
+            IconButton(
+              key: const Key('storeItemDelete'),
+              tooltip: t('store_item_delete'),
+              onPressed: _saving ? null : _delete,
+              icon: Icon(
+                Icons.delete_outline,
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: Form(
+          key: _form,
+          child: ListView(
+            padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+            children: [
+              _picture(),
+              const SizedBox(height: AppSpacing.lg),
+              TextFormField(
+                key: const Key('storeItemName'),
+                controller: _name,
+                maxLength: StoreCatalogService.maxItemNameLength,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(labelText: t('store_item_name')),
+                validator: (value) => (value ?? '').trim().isEmpty
+                    ? t('store_item_name_required')
+                    : null,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      key: const Key('storeItemPrice'),
+                      controller: _price,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: _priceInput,
+                      decoration: InputDecoration(
+                        labelText: t('store_item_price'),
+                        suffixText: '₪',
+                      ),
+                      validator: (value) {
+                        final price = _priceOf(value ?? '');
+                        return price == null ||
+                                price <= 0 ||
+                                price > StoreCatalogService.maxPrice
+                            ? t('store_item_price_invalid')
+                            : null;
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: TextFormField(
+                      key: const Key('storeItemUnit'),
+                      controller: _unit,
+                      maxLength: StoreCatalogService.maxUnitLength,
+                      decoration: InputDecoration(
+                        labelText: t('store_item_unit'),
+                        hintText: t('store_item_unit_hint'),
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              DropdownButtonFormField<String>(
+                key: const Key('storeItemCategory'),
+                initialValue: _categoryId,
+                decoration: InputDecoration(
+                  labelText: t('store_item_category'),
+                ),
+                items: [
+                  for (final category in widget.categories)
+                    DropdownMenuItem(
+                      value: category.id,
+                      child: Text(category.name),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _categoryId = value);
+                },
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextFormField(
+                key: const Key('storeItemDescription'),
+                controller: _description,
+                maxLength: StoreCatalogService.maxItemDescriptionLength,
+                minLines: 2,
+                maxLines: 4,
+                decoration: InputDecoration(
+                  labelText: t('store_item_description'),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              for (final (index, group) in _groups.indexed) ...[
+                _groupCard(index, group),
+                const SizedBox(height: AppSpacing.md),
+              ],
+              if (_groups.length < StoreCatalogService.maxOptionGroups)
+                OutlinedButton.icon(
+                  key: const Key('storeItemAddGroup'),
+                  onPressed: () => setState(() => _groups.add(_GroupEdit())),
+                  icon: const Icon(Icons.add),
+                  label: Text(t('store_item_add_options')),
+                ),
+              const SizedBox(height: AppSpacing.xl),
+              SizedBox(
+                height: 58,
+                child: ElevatedButton(
+                  key: const Key('storeItemSave'),
+                  onPressed: _saving ? null : _save,
+                  child: _saving
+                      ? const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                        )
+                      : Text(t('store_item_save')),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The picture: the one chosen, or the item's (its review note), or
+  /// "أضف صورة".
+  Widget _picture() {
+    final theme = Theme.of(context);
+    final item = _item;
+    final picked = _picked;
+    final current = _removePicture ? '' : item?.image.shown ?? '';
+    final note = picked != null
+        ? t('store_item_picture_on_save')
+        : _removePicture || item == null
+        ? null
+        : storePictureNote(context, item.image);
+    return Center(
+      child: InkWell(
+        key: const Key('storeItemPicture'),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        onTap: _saving ? null : _choosePicture,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.all(AppSpacing.xs),
+          child: Column(
+            children: [
+              picked != null
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
+                      child: Image.memory(
+                        picked.bytes,
+                        width: 120,
+                        height: 120,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            const StoreCatalogPicture(url: '', size: 120),
+                      ),
+                    )
+                  : StoreCatalogPicture(
+                      url: current,
+                      size: 120,
+                      icon: Icons.add_a_photo_outlined,
+                    ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                t(
+                  picked == null && current.isEmpty
+                      ? 'store_catalog_picture_add'
+                      : 'store_catalog_picture_change',
+                ),
+                style: theme.textTheme.titleSmall,
+              ),
+              if (note != null)
+                Text(
+                  note,
+                  key: const Key('storeItemPictureNote'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A group of choices: its name, whether the customer must choose, how
+  /// many they may choose, and its options with their extra price.
+  Widget _groupCard(int index, _GroupEdit group) {
+    final theme = Theme.of(context);
+    final count = group.options.length;
+    final max = group.max.clamp(1, count < 1 ? 1 : count);
+    return SwiforaCard(
+      key: Key('storeItemGroup-$index'),
+      padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: Key('storeItemGroupName-$index'),
+                  controller: group.name,
+                  maxLength: StoreCatalogService.maxOptionNameLength,
+                  decoration: InputDecoration(
+                    labelText: t('store_item_group_name'),
+                    hintText: t('store_item_group_name_hint'),
+                    counterText: '',
+                  ),
+                ),
+              ),
+              IconButton(
+                key: Key('storeItemGroupRemove-$index'),
+                tooltip: t('store_item_group_remove'),
+                onPressed: () => setState(() {
+                  _groups.removeAt(index).dispose();
+                }),
+                icon: Icon(Icons.close, color: theme.colorScheme.error),
+              ),
+            ],
+          ),
+          SwitchListTile(
+            key: Key('storeItemGroupRequired-$index'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(t('store_item_group_required')),
+            subtitle: Text(t('store_item_group_required_body')),
+            value: group.required,
+            onChanged: (value) => setState(() => group.required = value),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  t('store_item_group_max').replaceAll('{n}', '$max'),
+                  style: theme.textTheme.bodyLarge,
+                ),
+              ),
+              IconButton(
+                key: Key('storeItemGroupMaxDown-$index'),
+                tooltip: t('store_item_group_max_less'),
+                onPressed: max > 1
+                    ? () => setState(() => group.max = max - 1)
+                    : null,
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+              IconButton(
+                key: Key('storeItemGroupMaxUp-$index'),
+                tooltip: t('store_item_group_max_more'),
+                onPressed: max < count
+                    ? () => setState(() => group.max = max + 1)
+                    : null,
+                icon: const Icon(Icons.add_circle_outline),
+              ),
+            ],
+          ),
+          for (final (row, option) in group.options.indexed)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(top: AppSpacing.sm),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      key: Key('storeItemOptionName-$index-$row'),
+                      controller: option.name,
+                      maxLength: StoreCatalogService.maxOptionNameLength,
+                      decoration: InputDecoration(
+                        labelText: t('store_item_option_name'),
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      key: Key('storeItemOptionPrice-$index-$row'),
+                      controller: option.price,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: _priceInput,
+                      decoration: InputDecoration(
+                        labelText: t('store_item_option_price'),
+                        prefixText: '+',
+                        suffixText: '₪',
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: t('store_item_option_remove'),
+                    onPressed: count > 1
+                        ? () => setState(() {
+                            group.options.removeAt(row).dispose();
+                          })
+                        : null,
+                    icon: const Icon(Icons.remove_circle_outline),
+                  ),
+                ],
+              ),
+            ),
+          if (count < StoreCatalogService.maxOptions)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: Key('storeItemAddOption-$index'),
+                onPressed: () =>
+                    setState(() => group.options.add(_OptionEdit())),
+                icon: const Icon(Icons.add),
+                label: Text(t('store_item_add_option')),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

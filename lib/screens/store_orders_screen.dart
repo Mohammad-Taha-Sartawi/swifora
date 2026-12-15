@@ -11,10 +11,12 @@ import '../services/location_catalog.dart';
 import '../services/order_chat_service.dart';
 import '../services/report_service.dart';
 import '../services/socket_service.dart';
+import '../services/store_catalog_service.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/price_change.dart';
+import '../widgets/store_cart_parts.dart';
 import '../widgets/store_contact_card.dart';
 import '../widgets/store_report.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
@@ -41,6 +43,9 @@ class StoreOrdersScreen extends StatefulWidget {
   /// Sends the reports made from an order; a test passes its own.
   final ReportService? reportService;
 
+  /// The store's list, for the items «تعديل الطلب» may add.
+  final StoreCatalogService? catalogService;
+
   const StoreOrdersScreen({
     super.key,
     required this.token,
@@ -49,6 +54,7 @@ class StoreOrdersScreen extends StatefulWidget {
     this.chatService,
     this.storeService,
     this.reportService,
+    this.catalogService,
   });
 
   @override
@@ -193,6 +199,64 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     );
     if (price == null || !mounted) return;
     await _run(order, () => _service.price(widget.token, order.id, price));
+  }
+
+  /// An order from the store's list: «تأكيد الطلب» asks «هل تود خصم
+  /// للزبون؟» (owner 2026-12-15) and confirms at the amount chosen.
+  Future<void> _confirm(StoreOrderItem order) async {
+    final total = order.listTotal;
+    if (total == null) return;
+    final price = await showModalBottomSheet<double>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) =>
+          StoreDiscountSheet(total: total, options: order.discountOptions),
+    );
+    if (price == null || !mounted) return;
+    await _run(
+      order,
+      () => _service.confirm(widget.token, order.id, price, seenTotal: total),
+      done: AppLocalization.get(context, 'store_cart_confirmed'),
+    );
+  }
+
+  /// «تعديل الطلب» before confirming: quantities, a line out, items added
+  /// from «قائمتي»; the customer is told.
+  Future<void> _editCart(StoreOrderItem order) async {
+    if (_busyId != null) return;
+    var items = const <StoreCatalogItem>[];
+    try {
+      final catalog = await (widget.catalogService ?? StoreCatalogService())
+          .catalog(widget.token);
+      items = catalog.items
+          .where(
+            (item) =>
+                item.status == StoreItemStatus.available && !item.adminHidden,
+          )
+          .toList();
+    } on StoreRequestException catch (_) {
+      // The lines can still be changed; nothing to add from.
+    }
+    if (!mounted) return;
+    final edit = await showModalBottomSheet<StoreCartEdit>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => StoreCartEditSheet(order: order, items: items),
+    );
+    if (edit == null || !mounted) return;
+    await _run(
+      order,
+      () => _service.editCart(
+        widget.token,
+        order.id,
+        keep: edit.keep,
+        add: edit.add,
+        seenTotal: order.listTotal,
+      ),
+      done: AppLocalization.get(context, 'store_cart_edited'),
+    );
   }
 
   /// "تعديل السعر" until "جاهز للتسليم": waiting for the customer's answer
@@ -734,7 +798,10 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-            Text(order.description, style: theme.textTheme.bodyLarge),
+            if (order.isCart && order.cartLines.isNotEmpty)
+              StoreCartLinesView(order: order)
+            else
+              Text(order.description, style: theme.textTheme.bodyLarge),
             if (price != null) ...[
               const SizedBox(height: AppSpacing.sm),
               Text(
@@ -743,6 +810,14 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                   fontWeight: FontWeight.w800,
                 ),
               ),
+              if (order.discount > 0)
+                Text(
+                  t(
+                    'store_cart_discount_given',
+                  ).replaceAll('{amount}', storeOrderPrice(order.discount)),
+                  key: Key('storeOrderDiscount-${order.id}'),
+                  style: theme.textTheme.bodyMedium,
+                ),
               if (order.insuranceFee > 0)
                 Text(
                   t('insurance_store_note')
@@ -864,12 +939,20 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 children: [
                   Expanded(
                     flex: 2,
-                    child: ElevatedButton.icon(
-                      key: Key('storeOrderPrice-${order.id}'),
-                      onPressed: busy ? null : () => _price(order),
-                      icon: const Icon(Icons.sell_outlined, size: 18),
-                      label: Text(t('store_order_accept_price')),
-                    ),
+                    child: order.isCart
+                        // From the list: the price is known, one tap.
+                        ? ElevatedButton.icon(
+                            key: Key('storeOrderConfirm-${order.id}'),
+                            onPressed: busy ? null : () => _confirm(order),
+                            icon: const Icon(Icons.check_circle_outline),
+                            label: Text(t('store_cart_confirm')),
+                          )
+                        : ElevatedButton.icon(
+                            key: Key('storeOrderPrice-${order.id}'),
+                            onPressed: busy ? null : () => _price(order),
+                            icon: const Icon(Icons.sell_outlined, size: 18),
+                            label: Text(t('store_order_accept_price')),
+                          ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
@@ -890,6 +973,15 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                   ),
                 ],
               ),
+              if (order.isCart) ...[
+                const SizedBox(height: AppSpacing.xs),
+                OutlinedButton.icon(
+                  key: Key('storeOrderEditCart-${order.id}'),
+                  onPressed: busy ? null : () => _editCart(order),
+                  icon: const Icon(Icons.edit_note_outlined),
+                  label: Text(t('store_cart_edit')),
+                ),
+              ],
             ],
             // With a return code: the store takes the goods back and gives
             // the driver the code, or refuses them.
