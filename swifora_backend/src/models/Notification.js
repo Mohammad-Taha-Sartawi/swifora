@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const notificationSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
-  type: { type: String, enum: ['new_offer', 'offer_accepted', 'offer_not_selected', 'driver_taken', 'order_pending', 'new_order', 'offer_submitted', 'order_completed', 'delivery_confirmation', 'delivery_confirmed', 'delivery_rejected', 'new_rating', 'report_reply', 'broadcast', 'order_cancelled', 'order_no_offers', 'order_no_drivers', 'delivery_returned', 'delivery_issue', 'store_billing_changed', 'store_closed', 'account_deletion_declined', 'acceptance_revoked', 'commission_due', 'commission_frozen', 'commission_confirmed', 'account_status', 'order_resent',
+  type: { type: String, enum: ['new_offer', 'offer_accepted', 'offer_not_selected', 'driver_taken', 'order_pending', 'new_order', 'offer_submitted', 'order_completed', 'delivery_confirmation', 'delivery_confirmed', 'delivery_rejected', 'new_rating', 'customer_rated', 'report_reply', 'broadcast', 'order_cancelled', 'order_no_offers', 'order_no_drivers', 'delivery_returned', 'delivery_issue', 'store_billing_changed', 'store_closed', 'account_deletion_declined', 'acceptance_revoked', 'commission_due', 'commission_frozen', 'commission_confirmed', 'account_status', 'order_resent',
     // A driver who has not opened the app for 22 hours (services/driverPresence.js).
     'availability_expiring',
     // Orders from stores (StoreOrder): the store's side, then the customer's.

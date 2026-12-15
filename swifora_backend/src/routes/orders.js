@@ -641,7 +641,8 @@ router.post('/:id/customer-rating', auth, requireRole('provider'), async (req, r
       io: req.app.get('io'),
       userId: order.customerId,
       orderId: order._id,
-      type: 'new_rating',
+      // The customer's own type: new_rating opens the driver's order screen.
+      type: 'customer_rated',
       title: 'تقييم جديد',
       body: `قيّمك السائق بـ ${rating} من 5 على طلبك.`,
       expireAt: notificationExpiry(),

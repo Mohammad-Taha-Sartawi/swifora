@@ -247,6 +247,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
       case 'delivery_rejected':
         return Icons.report_gmailerrorred_outlined;
       case 'new_rating':
+      case 'customer_rated':
         return Icons.star_outline_rounded;
       case 'report_reply':
         return Icons.support_agent;

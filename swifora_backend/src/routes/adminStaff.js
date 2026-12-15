@@ -283,6 +283,7 @@ router.post('/', async (req, res) => {
       isOwner: false,
       permissions: normalizePermissions(req.body?.permissions),
       mustChangePassword: true,
+      temporaryPasswordSetAt: new Date(),
       createdBy: req.adminUser.id,
     });
     return res.json({
@@ -359,6 +360,7 @@ router.post('/:id/reset-password', async (req, res) => {
     const password = temporaryPassword();
     admin.password = await bcrypt.hash(password, 12);
     admin.mustChangePassword = true;
+    admin.temporaryPasswordSetAt = new Date();
     // A member who lost the phone with the authenticator gets in again
     // this way: the two-factor setup starts over at the next sign-in.
     const hadTwoFactor = admin.adminTotpEnabled === true;
