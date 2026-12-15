@@ -13,7 +13,6 @@ import 'package:flutter/material.dart';
 /// [AppSemanticColors] instead of referencing these constants directly.
 abstract final class AppColors {
   static const primary = Color(0xFF00707A);
-  static const accent = Color(0xFFC8872C);
   static const accentStrong = Color(0xFF8A5410);
 
   static const lightBackground = Color(0xFFFDFDFD);

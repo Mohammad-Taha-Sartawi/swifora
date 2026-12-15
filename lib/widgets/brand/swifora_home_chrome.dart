@@ -9,6 +9,7 @@ import '../../screens/settings_screen.dart';
 import '../../services/legal_service.dart';
 import '../../services/localization_service.dart';
 import '../../services/theme_service.dart';
+import '../ui/app_tone.dart';
 import '../ui/verified_badge.dart';
 import 'swifora_brand.dart';
 
@@ -111,23 +112,31 @@ Future<void> showSwiforaAccountSheet(
       final theme = Theme.of(sheetContext);
       final scheme = theme.colorScheme;
 
+      // Rows with a tinted icon tile and a chevron (approved «واضح وكبير»,
+      // 2026-12-15).
       Widget tile({
         required IconData icon,
         required String label,
         required VoidCallback onTap,
-        Color? color,
+        bool danger = false,
         Key? key,
         String? trailing,
       }) {
         return ListTile(
           key: key,
-          leading: Icon(icon, color: color ?? scheme.onSurfaceVariant),
+          leading: SwiforaIconTile(
+            icon: icon,
+            tone: danger ? AppTone.danger : AppTone.primary,
+            size: 44,
+          ),
           title: Text(
             label,
-            style: theme.textTheme.titleMedium?.copyWith(color: color),
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: danger ? scheme.error : null,
+            ),
           ),
           trailing: trailing == null
-              ? null
+              ? Icon(Icons.chevron_right, color: scheme.onSurfaceVariant)
               : Text(trailing, style: theme.textTheme.labelLarge),
           onTap: onTap,
         );
@@ -215,6 +224,7 @@ Future<void> showSwiforaAccountSheet(
               if (onDeleteAccount != null)
                 tile(
                   key: const Key('accountDeleteAccount'),
+                  danger: true,
                   icon: Icons.person_remove_outlined,
                   label: AppLocalization.get(sheetContext, 'delete_account'),
                   onTap: () {
@@ -222,18 +232,26 @@ Future<void> showSwiforaAccountSheet(
                     onDeleteAccount();
                   },
                 ),
-              const Divider(),
-              Tooltip(
-                message: AppLocalization.get(sheetContext, 'logout'),
-                child: tile(
-                  key: const Key('accountLogout'),
-                  icon: Icons.logout,
-                  color: scheme.error,
-                  label: AppLocalization.get(sheetContext, 'logout'),
-                  onTap: () async {
-                    Navigator.pop(sheetContext);
-                    await onLogout();
-                  },
+              const SizedBox(height: AppSpacing.md),
+              Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: AppSpacing.md,
+                ),
+                child: Tooltip(
+                  message: AppLocalization.get(sheetContext, 'logout'),
+                  child: OutlinedButton.icon(
+                    key: const Key('accountLogout'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: scheme.error,
+                      side: BorderSide(color: scheme.error, width: 2),
+                    ),
+                    icon: const Icon(Icons.logout),
+                    label: Text(AppLocalization.get(sheetContext, 'logout')),
+                    onPressed: () async {
+                      Navigator.pop(sheetContext);
+                      await onLogout();
+                    },
+                  ),
                 ),
               ),
             ],

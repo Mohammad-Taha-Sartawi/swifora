@@ -6,10 +6,13 @@ import '../bloc/password_recovery/password_recovery_bloc.dart';
 import '../bloc/password_recovery/password_recovery_event.dart';
 import '../bloc/password_recovery/password_recovery_state.dart';
 import '../services/localization_service.dart';
+import '../services/responsive.dart';
+import '../services/theme_service.dart';
 import '../services/validators.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_password_toggle.dart';
+import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/latin_digits_formatter.dart';
 
 class ForgotPasswordScreen extends StatelessWidget {
@@ -126,10 +129,12 @@ class _ForgotPasswordViewState extends State<_ForgotPasswordView> {
       appBar: AppBar(
         title: Text(AppLocalization.get(context, 'password_recovery')),
       ),
+      // From the top, no big icon (approved «واضح وكبير», 2026-12-15).
       body: SafeArea(
-        child: Center(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: Responsive.pageInsets(context),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
               child: BlocConsumer<PasswordRecoveryBloc, PasswordRecoveryState>(
@@ -175,25 +180,11 @@ class _ForgotPasswordViewState extends State<_ForgotPasswordView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Icon(
-          Icons.lock_reset,
-          size: 72,
-          color: Theme.of(context).colorScheme.primary,
-        ),
-        const SizedBox(height: 24),
-        Text(
-          AppLocalization.get(context, 'password_recovery'),
-          textAlign: TextAlign.center,
-          style: Theme.of(
-            context,
-          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 12),
         Text(
           AppLocalization.get(context, 'recovery_email_instructions'),
-          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyLarge,
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: AppSpacing.lg),
         TextFormField(
           key: const Key('recoveryEmailField'),
           controller: _emailController,
@@ -223,23 +214,44 @@ class _ForgotPasswordViewState extends State<_ForgotPasswordView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Icon(
-          Icons.mark_email_read_outlined,
-          size: 72,
-          color: Theme.of(context).colorScheme.primary,
+        // Where the code went, in a tinted box.
+        Builder(
+          builder: (context) {
+            final tone = appToneStyle(context, AppTone.success);
+            final theme = Theme.of(context);
+            return Container(
+              padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: tone.background,
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AppLocalization.get(
+                      context,
+                      'recovery_code_generic_notice',
+                    ),
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: tone.foreground,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    state.email,
+                    textDirection: TextDirection.ltr,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: tone.foreground,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
-        const SizedBox(height: 20),
-        Text(
-          AppLocalization.get(context, 'recovery_code_generic_notice'),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          state.email,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 28),
+        const SizedBox(height: AppSpacing.lg),
         TextFormField(
           key: const Key('recoveryCodeField'),
           controller: _codeController,

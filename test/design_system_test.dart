@@ -360,7 +360,7 @@ void main() {
         );
 
         if (scenario.$3.width >= 900) {
-          final card = tester.getSize(find.byType(Card).first);
+          final card = tester.getSize(find.byType(Form).first);
           expect(card.width, lessThanOrEqualTo(Responsive.maxAuthWidth));
         }
       }

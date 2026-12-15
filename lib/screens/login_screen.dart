@@ -232,53 +232,17 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isAr = context.watch<AppBloc>().state.locale.languageCode == 'ar';
-    final isMobile = Responsive.isMobile(context);
-
-    final dark = theme.brightness == Brightness.dark;
     final scheme = theme.colorScheme;
 
     final page = Scaffold(
       backgroundColor: scheme.surface,
+      // Plain and clear (approved «واضح وكبير», 2026-12-15): a small header
+      // row, then the roles and the form, from the top of the screen.
       body: Stack(
         children: [
-          // Decorative, painted once: a quiet skyline and delivery route
-          // behind the brand (approved Dark/Day login backdrop).
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 300,
-            child: ExcludeSemantics(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0.9, -0.9),
-                    radius: 1.2,
-                    colors: [
-                      (dark ? scheme.primary : scheme.secondary).withValues(
-                        alpha: dark ? 0.16 : 0.10,
-                      ),
-                      scheme.surface.withValues(alpha: 0),
-                    ],
-                  ),
-                ),
-                child: CustomPaint(
-                  painter: SwiforaSkylinePainter(
-                    buildingColor: dark
-                        ? scheme.surfaceContainerHigh.withValues(alpha: 0.7)
-                        : scheme.secondaryContainer.withValues(alpha: 0.55),
-                    windowColor: (dark ? scheme.secondary : scheme.surface)
-                        .withValues(alpha: dark ? 0.55 : 0.9),
-                    routeColor: (dark ? scheme.primary : scheme.secondary)
-                        .withValues(alpha: 0.7),
-                    pinColor: dark ? scheme.secondary : AppColors.accent,
-                  ),
-                ),
-              ),
-            ),
-          ),
           SafeArea(
-            child: Center(
+            child: Align(
+              alignment: Alignment.topCenter,
               child: SingleChildScrollView(
                 padding: Responsive.pageInsets(context),
                 child: ConstrainedBox(
@@ -288,14 +252,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _buildLanguageBar(context, isAr),
-                      SizedBox(
-                        height: isMobile ? AppSpacing.sm : AppSpacing.lg,
+                      Row(
+                        children: [
+                          Expanded(child: _buildBrandHeader(context)),
+                          const SizedBox(width: AppSpacing.sm),
+                          _buildLanguageBar(context, isAr),
+                        ],
                       ),
-                      _buildBrandHeader(context),
                       const SizedBox(height: AppSpacing.xl),
                       _buildRoleSelection(context),
-                      const SizedBox(height: AppSpacing.lg),
+                      const SizedBox(height: AppSpacing.md),
                       _buildFormCard(context),
                       const SizedBox(height: AppSpacing.xxl),
                     ],
@@ -395,39 +361,40 @@ class _LoginScreenState extends State<LoginScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
-    final dark = theme.brightness == Brightness.dark;
-
-    return Column(
+    // The logo, the name and one quiet line, in one row.
+    return Row(
       children: [
-        SwiforaMark(size: dark ? 88 : 72, tile: !dark),
-        const SizedBox(height: AppSpacing.md),
-        const SwiforaWordmark(),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          _isLogin
-              ? AppLocalization.get(context, 'app_tagline')
-              : AppLocalization.get(context, 'create_account_hint'),
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: scheme.onSurfaceVariant,
+        const SwiforaMark(size: 48, tile: true),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SwiforaWordmark(compact: true),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                _isLogin
+                    ? AppLocalization.get(context, 'app_tagline')
+                    : AppLocalization.get(context, 'create_account_hint'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
-          textAlign: TextAlign.center,
         ),
       ],
     );
   }
 
   Widget _buildRoleSelection(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     // A third card while the stores are on: the three stack their icon
     // above the name to fit side by side on a small phone.
     final withStore = _storesEnabled || _selectedRole == 'store';
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.xs),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow.withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(AppRadius.xxl),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
+    return Padding(
+      padding: EdgeInsets.zero,
       child: Row(
         children: [
           Expanded(
@@ -440,7 +407,7 @@ class _LoginScreenState extends State<LoginScreen> {
               compact: withStore,
             ),
           ),
-          const SizedBox(width: AppSpacing.xs),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: _RoleCard(
               icon: Icons.delivery_dining_outlined,
@@ -452,7 +419,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
           if (withStore) ...[
-            const SizedBox(width: AppSpacing.xs),
+            const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: _RoleCard(
                 key: const Key('storeRoleCard'),
@@ -540,9 +507,11 @@ class _LoginScreenState extends State<LoginScreen> {
     final theme = Theme.of(context);
     final isAr = context.watch<AppBloc>().state.locale.languageCode == 'ar';
 
-    return Card(
+    // No card around the form (approved «واضح وكبير», 2026-12-15).
+    return Material(
+      type: MaterialType.transparency,
       child: Padding(
-        padding: const EdgeInsetsDirectional.all(AppSpacing.xl),
+        padding: const EdgeInsetsDirectional.symmetric(vertical: AppSpacing.sm),
         child: Form(
           key: _formKey,
           child: Column(
@@ -765,7 +734,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: TextButton(
                     key: const Key('forgotPasswordButton'),
                     style: TextButton.styleFrom(
-                      foregroundColor: theme.colorScheme.secondary,
+                      foregroundColor: theme.colorScheme.primary,
                     ),
                     onPressed: _openPasswordRecovery,
                     child: Text(
@@ -1576,15 +1545,14 @@ class _RoleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    // Dark: teal selection; Day: soft gold selection (approved references).
+    // Teal selection, a 2px border (approved «واضح وكبير», 2026-12-15).
     final background = isSelected
-        ? (dark ? scheme.primaryContainer : scheme.secondaryContainer)
-        : Colors.transparent;
+        ? scheme.primaryContainer
+        : scheme.surfaceContainerLow;
     final foreground = isSelected
-        ? (dark ? scheme.onPrimaryContainer : scheme.onSecondaryContainer)
+        ? scheme.onPrimaryContainer
         : scheme.onSurface;
-    final accent = dark ? scheme.primary : scheme.secondary;
+    final accent = scheme.primary;
 
     return Semantics(
       selected: isSelected,
@@ -1598,18 +1566,9 @@ class _RoleCard extends StatelessWidget {
           color: background,
           borderRadius: BorderRadius.circular(AppRadius.xl),
           border: Border.all(
-            color: isSelected ? accent : Colors.transparent,
-            width: 1.5,
+            color: isSelected ? accent : scheme.outlineVariant,
+            width: isSelected ? 2 : 1,
           ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: accent.withValues(alpha: dark ? 0.25 : 0.18),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
-              : null,
         ),
         child: Material(
           type: MaterialType.transparency,
