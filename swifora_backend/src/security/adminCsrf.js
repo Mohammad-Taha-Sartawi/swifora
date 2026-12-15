@@ -8,6 +8,9 @@ const SAFE_METHODS = new Set([
 
 const TOKEN_BYTES = 32;
 
+const STALE_LOGIN_PAGE_MESSAGE =
+  'صفحة الدخول كانت قديمة، وحدّثناها الآن. أدخل كلمة المرور مرة أخرى واضغط تسجيل الدخول.';
+
 function generateAdminCsrfToken() {
   return crypto
     .randomBytes(TOKEN_BYTES)
@@ -120,13 +123,32 @@ function adminCsrfProtection(req, res, next) {
   if (
     req.originalUrl === '/admin/login'
   ) {
+    // A sign-in form left open (another tab, the back button, a page the
+    // browser kept) holds the token of an older session. If this browser
+    // is already signed in, the form has nothing left to do.
+    if (req.session.admin) {
+      return res.redirect(303, '/admin');
+    }
+
+    // Otherwise the page comes back with a fresh token and the email
+    // already typed, so one more press signs in.
+    const identifier =
+      typeof req.body?.identifier === 'string'
+        ? req.body.identifier.trim().slice(0, 254)
+        : '';
+
+    if (typeof res.set === 'function') {
+      res.set('Cache-Control', 'no-store');
+    }
+
     return res
       .status(403)
       .render(
         'login',
         {
           error:
-            'انتهت صلاحية الطلب. يرجى إعادة المحاولة.',
+            STALE_LOGIN_PAGE_MESSAGE,
+          identifier,
         },
       );
   }
@@ -140,6 +162,7 @@ function adminCsrfProtection(req, res, next) {
 module.exports = {
   SAFE_METHODS,
   TOKEN_BYTES,
+  STALE_LOGIN_PAGE_MESSAGE,
   generateAdminCsrfToken,
   ensureAdminCsrfToken,
   suppliedAdminCsrfToken,

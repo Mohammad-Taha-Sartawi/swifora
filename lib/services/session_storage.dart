@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,18 +13,50 @@ abstract interface class TokenVault {
 
 class FlutterSecureTokenVault implements TokenVault {
   final FlutterSecureStorage _storage;
+  final FlutterSecureStorage _legacy;
 
-  FlutterSecureTokenVault({FlutterSecureStorage? storage})
-    : _storage = storage ?? const FlutterSecureStorage();
+  /// On iPhone the session is readable from the first unlock on, so a
+  /// silent push on a locked phone can still send the location
+  /// (LocationService.reportFromBackground). Android is unchanged.
+  static const _iosOptions = IOSOptions(
+    accessibility: KeychainAccessibility.first_unlock_this_device,
+  );
+
+  FlutterSecureTokenVault({
+    FlutterSecureStorage? storage,
+    FlutterSecureStorage? legacy,
+  }) : _storage = storage ?? const FlutterSecureStorage(iOptions: _iosOptions),
+       _legacy = legacy ?? const FlutterSecureStorage();
+
+  static bool get _onIos =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
-  Future<String?> read(String key) {
-    return _storage.read(key: key);
+  Future<String?> read(String key) async {
+    final value = await _storage.read(key: key);
+    if (value != null || !_onIos) return value;
+    // Saved by an earlier version, readable only while unlocked: moved
+    // once. The Keychain takes one item per key whatever its access, so
+    // the old one goes first.
+    final old = await _legacy.read(key: key);
+    if (old == null) return null;
+    try {
+      await _legacy.delete(key: key);
+      await _storage.write(key: key, value: old);
+    } catch (_) {}
+    return old;
   }
 
   @override
-  Future<void> write(String key, String value) {
-    return _storage.write(key: key, value: value);
+  Future<void> write(String key, String value) async {
+    try {
+      await _storage.write(key: key, value: value);
+    } on PlatformException {
+      if (!_onIos) rethrow;
+      // An item from an earlier version with another access level.
+      await _storage.delete(key: key);
+      await _storage.write(key: key, value: value);
+    }
   }
 
   @override

@@ -59,6 +59,10 @@ const adminSchema = new mongoose.Schema(
     permissions: { type: [String], default: [] },
     // A staff account starts with a temporary password it must replace.
     mustChangePassword: { type: Boolean, default: false },
+    // When the owner gave the current temporary password. It signs in for
+    // TEMPORARY_PASSWORD_TTL_MS only (routes/adminAuth.js); null once the
+    // member chose their own (and for accounts from before this field).
+    temporaryPasswordSetAt: { type: Date, default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
     // Frozen by the owner (status "inactive"): sign-in is refused with a
     // message saying so.

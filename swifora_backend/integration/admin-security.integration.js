@@ -483,3 +483,138 @@ test('taking away the chat permission takes the open dashboard out of the suppor
     app.set('io', undefined);
   }
 });
+
+test('a sign-in page left open while someone signs in or out still lets the staff member in', async () => {
+  await seedOwner();
+  await seedStaff();
+  // A network of its own, so earlier tests' sign-in limits do not count.
+  const ip = '198.51.100.77';
+  const plain = request.agent(app);
+  const agent = {
+    get: (url) => plain.get(url).set('X-Forwarded-For', ip),
+    post: (url) => plain.post(url).set('X-Forwarded-For', ip),
+  };
+
+  // The staff member opens the sign-in page; the browser may not keep it.
+  const stalePage = await agent.get('/admin/login').expect(200);
+  assert.equal(stalePage.headers['cache-control'], 'no-store');
+  const staleToken = stalePage.text.match(/name="_csrf" value="([^"]+)"/)[1];
+
+  // Meanwhile the owner signs in and out in another tab of the same browser,
+  // which replaces the session behind the open page.
+  const ownerPage = await agent.get('/admin/login').expect(200);
+  const ownerIn = await agent.post('/admin/login').type('form').send({
+    identifier: OWNER_EMAIL,
+    password: OWNER_PASSWORD,
+    _csrf: ownerPage.text.match(/name="_csrf" value="([^"]+)"/)[1],
+  });
+  assert.equal(ownerIn.status, 302, ownerIn.text);
+  const dashboard = await agent.get('/admin').expect(200);
+  const dashboardToken = dashboard.text.match(/<meta name="csrf-token" content="([^"]+)">/)[1];
+  assert.equal((await agent.post('/admin/logout').set('x-csrf-token', dashboardToken)).status, 302);
+
+  // The old page is refused once, comes back fresh with the email kept...
+  const refused = await agent.post('/admin/login').type('form')
+    .send({ identifier: STAFF_EMAIL, password: STAFF_PASSWORD, _csrf: staleToken });
+  assert.equal(refused.status, 403);
+  assert.equal(refused.headers['cache-control'], 'no-store');
+  assert.match(refused.text, /صفحة الدخول كانت قديمة/);
+  assert.match(refused.text, new RegExp(`name="identifier"[^>]*value="${STAFF_EMAIL}"`));
+  assert.doesNotMatch(refused.text, new RegExp(STAFF_PASSWORD));
+
+  // ...and pressing sign-in again from it works.
+  const freshToken = refused.text.match(/name="_csrf" value="([^"]+)"/)[1];
+  assert.notEqual(freshToken, staleToken);
+  const signedIn = await agent.post('/admin/login').type('form')
+    .send({ identifier: STAFF_EMAIL, password: STAFF_PASSWORD, _csrf: freshToken });
+  assert.equal(signedIn.status, 302, signedIn.text);
+  assert.equal(signedIn.headers.location, '/admin');
+
+  // A sign-in form sent from an old tab after that just opens the dashboard.
+  const oldTab = await agent.post('/admin/login').type('form')
+    .send({ identifier: STAFF_EMAIL, password: STAFF_PASSWORD, _csrf: freshToken });
+  assert.equal(oldTab.status, 303);
+  assert.equal(oldTab.headers.location, '/admin');
+  await agent.get('/admin').expect(200);
+});
+
+/** A browser on its own network, so other tests' sign-in limits do not count. */
+function browserFrom(ip) {
+  const plain = request.agent(app);
+  return {
+    get: (url) => plain.get(url).set('X-Forwarded-For', ip),
+    post: (url) => plain.post(url).set('X-Forwarded-For', ip),
+    async signIn(email, password) {
+      const page = await this.get('/admin/login').expect(200);
+      const csrf = page.text.match(/name="_csrf" value="([^"]+)"/)[1];
+      return this.post('/admin/login').type('form').send({ identifier: email, password, _csrf: csrf });
+    },
+    async token() {
+      const page = await this.get('/admin').expect(200);
+      return page.text.match(/<meta name="csrf-token" content="([^"]+)">/)[1];
+    },
+  };
+}
+
+test('a temporary password signs in for three days only', async () => {
+  await seedOwner();
+  const DAY = 24 * 60 * 60 * 1000;
+
+  const old = await seedStaff({ mustChangePassword: true, temporaryPasswordSetAt: new Date(Date.now() - 3 * DAY - 60 * 1000) });
+  const late = await browserFrom('198.51.100.81').signIn(STAFF_EMAIL, STAFF_PASSWORD);
+  assert.equal(late.status, 403);
+  assert.match(late.text, /انتهت صلاحية كلمة المرور المؤقتة/);
+
+  // A new temporary password from the owner works again.
+  await Admin.updateOne({ _id: old._id }, { $set: { temporaryPasswordSetAt: new Date(Date.now() - 2 * DAY) } });
+  const fresh = await browserFrom('198.51.100.82').signIn(STAFF_EMAIL, STAFF_PASSWORD);
+  assert.equal(fresh.status, 302, fresh.text);
+
+  // Accounts from before the field (no date) are not locked out.
+  await Admin.updateOne({ _id: old._id }, { $set: { temporaryPasswordSetAt: null } });
+  const legacy = await browserFrom('198.51.100.83').signIn(STAFF_EMAIL, STAFF_PASSWORD);
+  assert.equal(legacy.status, 302, legacy.text);
+});
+
+test('two-factor setup waits until the temporary password is replaced', async () => {
+  await seedOwner();
+  const staff = await seedStaff({ mustChangePassword: true, temporaryPasswordSetAt: new Date() });
+  const b = browserFrom('198.51.100.84');
+  assert.equal((await b.signIn(STAFF_EMAIL, STAFF_PASSWORD)).status, 302);
+  const token = await b.token();
+
+  for (const url of ['/admin/2fa/setup', '/admin/2fa/enable']) {
+    const refused = await b.post(url).set('x-csrf-token', token).set('Accept', 'application/json').send({ code: '123456' });
+    assert.equal(refused.status, 403, url);
+    assert.equal(refused.body.code, 'MUST_CHANGE_PASSWORD', url);
+  }
+  assert.equal((await Admin.findById(staff._id).select('+adminTotpSecret').lean()).adminTotpSecret || '', '');
+
+  const newPassword = 'Member-own-password-2026';
+  const changed = await b.post('/admin/reset-password').set('x-csrf-token', token).set('Accept', 'application/json')
+    .send({ currentPassword: STAFF_PASSWORD, newPassword, confirmPassword: newPassword });
+  assert.equal(changed.body.success, true, JSON.stringify(changed.body));
+  const after = await Admin.findById(staff._id).lean();
+  assert.equal(after.mustChangePassword, false);
+  assert.equal(after.temporaryPasswordSetAt, null);
+
+  const setup = await b.post('/admin/2fa/setup').set('x-csrf-token', token).set('Accept', 'application/json').send({});
+  assert.equal(setup.status, 200, setup.text);
+  assert.equal(setup.body.success, true);
+});
+
+test('creating a staff account or giving it a new temporary password starts its three days', async () => {
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const created = await owner.post('/admin/staff', { fullName: 'موظف جديد', email: 'new.member@example.com', permissions: ['drivers.view'] });
+  assert.equal(created.body.success, true, JSON.stringify(created.body));
+  const member = await Admin.findOne({ email: 'new.member@example.com' }).lean();
+  assert.equal(member.mustChangePassword, true);
+  assert.ok(Date.now() - new Date(member.temporaryPasswordSetAt).getTime() < 60 * 1000);
+
+  await Admin.updateOne({ _id: member._id }, { $set: { temporaryPasswordSetAt: new Date(0) } });
+  const reset = await owner.post(`/admin/staff/${member._id}/reset-password`);
+  assert.equal(reset.body.success, true, JSON.stringify(reset.body));
+  const again = await Admin.findById(member._id).lean();
+  assert.ok(Date.now() - new Date(again.temporaryPasswordSetAt).getTime() < 60 * 1000);
+});

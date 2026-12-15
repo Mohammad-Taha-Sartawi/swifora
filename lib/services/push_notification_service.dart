@@ -172,17 +172,19 @@ class PushNotificationService {
       return;
     }
 
+    final FirebaseMessaging messaging;
     try {
-      final messaging = FirebaseMessaging.instance;
+      messaging = FirebaseMessaging.instance;
       await messaging.requestPermission(alert: true, badge: true, sound: true);
       FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
+    } catch (error) {
+      debugPrint('Push notification setup skipped: $error');
+      return;
+    }
 
-      // ignore: deprecated_member_use
-      _deviceToken = await messaging.getToken();
-      if (_deviceToken != null && _deviceToken!.isNotEmpty) {
-        await _register(_deviceToken!);
-      }
-
+    // Live pushes and taps do not wait for the device's token: on iPhone it
+    // may not be in yet right after start (then it is asked again below).
+    try {
       _subs.add(
         // ignore: deprecated_member_use
         messaging.onTokenRefresh.listen((token) {
@@ -206,7 +208,31 @@ class PushNotificationService {
         handleOpened(initial.data);
       }
     } catch (error) {
-      debugPrint('Push notification setup skipped: $error');
+      debugPrint('Push notification listeners skipped: $error');
+    }
+
+    await _fetchToken(messaging);
+  }
+
+  /// The device's token, sent to the server. On iPhone it fails while the
+  /// system has not given the app its push address yet: asked again a few
+  /// times, a little later each time.
+  Future<void> _fetchToken(FirebaseMessaging messaging) async {
+    for (var attempt = 1; attempt <= 4; attempt++) {
+      if (!_started) return;
+      try {
+        // ignore: deprecated_member_use
+        final token = await messaging.getToken();
+        if (token != null && token.isNotEmpty) {
+          _deviceToken = token;
+          await _register(token);
+        }
+        return;
+      } catch (error) {
+        debugPrint('Push token not ready ($attempt): $error');
+        if (attempt == 4) return;
+        await Future<void>.delayed(Duration(seconds: 5 * attempt));
+      }
     }
   }
 

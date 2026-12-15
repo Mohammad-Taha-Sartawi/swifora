@@ -660,7 +660,9 @@ const PAGE_PERMISSIONS = Object.freeze({
   'store-orders': ['stores.view'],
   'store-billing': ['storeBilling.view'],
   areas: ['areas.view'],
-  settings: ['settings.view', 'commissions.settings'],
+  // Every row's reader: commissions, maintenance (read by everyone, switched
+  // with settings.maintenance), insurance.
+  settings: ['settings.view', 'commissions.settings', 'settings.maintenance', 'insurance.view'],
   legal: ['settings.view'],
   'app-update': ['appUpdate.send', 'appUpdate.view'],
   staff: ['owner'],
@@ -2214,8 +2216,8 @@ document.addEventListener('DOMContentLoaded', function openInitialPage() {
     return;
   }
   const initial = (location.hash || '').slice(1);
-  if (initial === 'add-driver') {
-    navigateTo('add-driver', { push: false });
+  if (initial === 'add-driver' || initial === 'add-store') {
+    navigateTo(initial, { push: false });
   } else if (initial && initial !== 'dashboard' && pages[initial] && adminCanOpenPage(initial)) {
     history.replaceState({ page: initial }, '', `#${initial}`);
     navigateTo(initial, { push: false });

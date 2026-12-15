@@ -52,6 +52,16 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    /**
+     * Back on the first screen sends the app to the background instead of
+     * closing it, so a delivery's live location, its notification and the
+     * live connection keep going (as Home does).
+     */
+    override fun popSystemNavigator(): Boolean {
+        moveTaskToBack(true)
+        return true
+    }
+
     private fun newOrderSoundUri(): Uri = Uri.parse(
         "${ContentResolver.SCHEME_ANDROID_RESOURCE}://$packageName/${R.raw.new_order}",
     )

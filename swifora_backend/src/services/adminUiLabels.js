@@ -35,7 +35,7 @@ const PAGES = Object.freeze({
   'store-billing': ['حسابات المتاجر المالية', ['storeBilling.view']],
   'commission-report': ['تقرير العمولة', ['dashboard.money']],
   areas: ['المسجّلون حسب المنطقة', ['areas.view']],
-  settings: ['الإعدادات العامة', ['settings.view', 'commissions.settings']],
+  settings: ['الإعدادات العامة', ['settings.view', 'commissions.settings', 'settings.maintenance', 'insurance.view']],
   legal: ['الشروط والخصوصية', ['settings.view']],
   'app-update': ['تحديث التطبيق', ['appUpdate.send', 'appUpdate.view']],
   staff: ['حسابات الموظفين', ['owner']],

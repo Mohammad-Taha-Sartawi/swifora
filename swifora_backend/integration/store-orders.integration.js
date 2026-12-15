@@ -434,6 +434,23 @@ test('ordering checks the store, the feature and every field; a retry is the sam
 
 });
 
+test('a number another account holds goes on the order, not on the account', async () => {
+  const { store } = await openStore();
+  const { user: holder } = await customer();
+  await User.updateOne({ _id: holder._id }, { $set: { phoneNumbers: [{ number: '0599111222', primary: true }] } });
+  const { user: buyer, token } = await customer();
+  const { user: fresh, token: freshToken } = await customer();
+
+  // One number, one account (as for a normal order): the order still goes.
+  const order = await placeOrder(token, store);
+  assert.ok(order.id);
+  assert.deepEqual((await User.findById(buyer._id).lean()).phoneNumbers, []);
+
+  // A number nobody has becomes the account's number.
+  await placeOrder(freshToken, store, { phone: '0599333444' });
+  assert.equal((await User.findById(fresh._id).lean()).phoneNumbers[0].number, '0599333444');
+});
+
 test('each side reaches only its own orders and only its own steps', async () => {
   const { store, token: storeToken } = await openStore();
   const { token: otherStoreToken } = await openStore({ name: 'مطعم آخر' });

@@ -1145,7 +1145,10 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                   ),
                                 // ...or cancel the order altogether: the
                                 // driver is told and nobody else gets it.
+                                // Never an order from a store (the server
+                                // refuses it).
                                 if (o['status'] == 'accepted' &&
+                                    o['storeOrderId'] == null &&
                                     !widget.readOnlyReport)
                                   Padding(
                                     padding: const EdgeInsets.fromLTRB(

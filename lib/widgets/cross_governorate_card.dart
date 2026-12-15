@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../services/localization_service.dart';
@@ -66,13 +67,21 @@ class _CrossGovernorateCardState extends State<CrossGovernorateCard> {
   String _text(String key) =>
       AppLocalization.get(context, key).replaceAll('%s', _governorate);
 
+  /// iPhone asks "all the time" only in its Settings, never in a prompt.
+  static bool get _onIos =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
   Future<void> _setEnabled(bool value) async {
     if (_saving) return;
     if (value) {
       final agreed = await showAppConfirmDialog(
         context,
         title: _text('cross_gov_consent_title'),
-        message: _text('cross_gov_consent_message'),
+        message: _text(
+          _onIos
+              ? 'cross_gov_consent_message_ios'
+              : 'cross_gov_consent_message',
+        ),
         confirmLabel: _text('cross_gov_consent_allow'),
         cancelLabel: _text('cancel'),
       );
@@ -87,6 +96,8 @@ class _CrossGovernorateCardState extends State<CrossGovernorateCard> {
           context,
           _text(switch (access) {
             LocationAccess.serviceDisabled => 'cross_gov_service_disabled',
+            LocationAccess.foregroundOnly when _onIos =>
+              'cross_gov_foreground_only_ios',
             LocationAccess.foregroundOnly => 'cross_gov_foreground_only',
             _ => 'cross_gov_permission_denied',
           }),

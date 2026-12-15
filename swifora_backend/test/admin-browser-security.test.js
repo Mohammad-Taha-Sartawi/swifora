@@ -40,6 +40,8 @@ function runCsrf({
   let jsonPayload;
   let renderView;
   let renderPayload;
+  let redirectTo;
+  const headersSet = {};
 
   const req = {
     method,
@@ -73,6 +75,15 @@ function runCsrf({
       renderPayload = payload;
       return this;
     },
+    redirect(code, url) {
+      statusCode = code;
+      redirectTo = url;
+      return this;
+    },
+    set(name, value) {
+      headersSet[name] = value;
+      return this;
+    },
   };
 
   adminCsrfProtection(
@@ -91,6 +102,8 @@ function runCsrf({
     jsonPayload,
     renderView,
     renderPayload,
+    redirectTo,
+    headersSet,
   };
 }
 
@@ -224,7 +237,77 @@ test('HTML login POST accepts body CSRF and rejects invalid body token safely', 
 
   assert.match(
     invalid.renderPayload.error,
-    /إعادة المحاولة/,
+    /صفحة الدخول كانت قديمة/,
+  );
+});
+
+test('a sign-in form left open comes back fresh with the email kept', () => {
+  const session = {};
+  const current = ensureAdminCsrfToken({ session });
+
+  const stale = runCsrf({
+    method: 'POST',
+    session,
+    body: {
+      _csrf: 'token-from-an-older-session',
+      identifier: '  staff@example.com ',
+      password: 'secret',
+    },
+    originalUrl: '/admin/login',
+  });
+
+  assert.equal(stale.nextCalled, false);
+  assert.equal(stale.statusCode, 403);
+  assert.equal(stale.renderView, 'login');
+  assert.equal(stale.renderPayload.identifier, 'staff@example.com');
+  assert.equal(stale.headersSet['Cache-Control'], 'no-store');
+  // The page it renders carries the token that now works, so one more
+  // press signs in.
+  assert.equal(stale.res.locals.csrfToken, current);
+  assert.equal(
+    JSON.stringify(stale.renderPayload).includes('secret'),
+    false,
+  );
+});
+
+test('a sign-in form sent from an old tab after signing in goes to the dashboard', () => {
+  const session = {
+    admin: { id: 'a1', role: 'admin' },
+  };
+
+  const result = runCsrf({
+    method: 'POST',
+    session,
+    body: { _csrf: 'token-from-before-sign-in' },
+    originalUrl: '/admin/login',
+  });
+
+  assert.equal(result.nextCalled, false);
+  assert.equal(result.statusCode, 303);
+  assert.equal(result.redirectTo, '/admin');
+  assert.equal(result.renderView, undefined);
+});
+
+test('the sign-in page is never kept by the browser', () => {
+  const routes = read('src/routes/adminAuth.js');
+
+  assert.match(
+    routes,
+    /router\.get\('\/login', noStoreLoginPage, adminCsrfProtection/,
+  );
+  assert.match(
+    routes,
+    /router\.post\('\/login', noStoreLoginPage, adminCsrfProtection/,
+  );
+  assert.match(
+    routes,
+    /res\.set\('Cache-Control', 'no-store'\)/,
+  );
+
+  const login = read('src/views/admin/login.ejs');
+  assert.match(
+    login,
+    /name="identifier"[^>]*value="<%= typeof identifier/,
   );
 });
 
@@ -692,7 +775,7 @@ test('all admin mutation boundaries are wired through CSRF protection', () => {
 
   assert.match(
     auth,
-    /router\.post\('\/login', adminCsrfProtection, adminLoginLimiter,/,
+    /router\.post\('\/login', noStoreLoginPage, adminCsrfProtection, adminLoginLimiter,/,
   );
 
   assert.match(

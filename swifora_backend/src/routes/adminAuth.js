@@ -47,6 +47,37 @@ function logAccountEvent(req, admin, action, { success = true, message = '' } = 
     message,
   }).catch(() => {});
 }
+// A temporary password from the owner signs in for three days. Whoever has
+// it is the account until it is replaced, so it does not stay usable for
+// ever in a chat or on a note.
+const TEMPORARY_PASSWORD_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+const expiredTemporaryPasswordMessage =
+  'انتهت صلاحية كلمة المرور المؤقتة (صالحة 3 أيام). اطلب من المدير كلمة مرور مؤقتة جديدة.';
+const CHANGE_TEMPORARY_PASSWORD_FIRST_MESSAGE =
+  'غيّر كلمة المرور المؤقتة أولاً، وبعدها فعّل المصادقة الثنائية.';
+
+/** True when [admin] still has an owner-given password older than its TTL. */
+function temporaryPasswordExpired(admin, now = Date.now()) {
+  if (admin?.mustChangePassword !== true) return false;
+  const setAt = admin.temporaryPasswordSetAt ? new Date(admin.temporaryPasswordSetAt).getTime() : NaN;
+  return Number.isFinite(setAt) && now - setAt > TEMPORARY_PASSWORD_TTL_MS;
+}
+
+/**
+ * Two-factor setup belongs to the member, so it waits until the temporary
+ * password (which the owner and the channel it was sent over know) has been
+ * replaced: otherwise whoever read it could tie the account to their phone.
+ */
+function refuseWhileTemporaryPassword(req, res) {
+  if (req.adminUser?.mustChangePassword !== true) return false;
+  res.status(403).json({
+    success: false,
+    code: 'MUST_CHANGE_PASSWORD',
+    message: CHANGE_TEMPORARY_PASSWORD_FIRST_MESSAGE,
+  });
+  return true;
+}
+
 const IDLE_SIGN_OUT_NOTICE = 'تم تسجيل خروجك تلقائياً بعد 30 دقيقة دون استخدام. سجّل الدخول من جديد.';
 const TWO_FACTOR_REQUIRED_MESSAGE =
   'المصادقة الثنائية إجبارية على حسابات لوحة التحكم ولا يمكن تعطيلها.';
@@ -266,12 +297,20 @@ async function syncAdminSessionVersion(req, version) {
   }
 }
 
-router.get('/login', adminCsrfProtection, (req, res) => {
+// The sign-in page carries a token that changes whenever someone signs in
+// or out. A copy the browser kept (back button, restored tab) would send an
+// old token, so the page is never stored.
+function noStoreLoginPage(req, res, next) {
+  res.set('Cache-Control', 'no-store');
+  next();
+}
+
+router.get('/login', noStoreLoginPage, adminCsrfProtection, (req, res) => {
   if (req.session.admin) return res.redirect('/admin');
   res.render('login', { error: null, notice: req.query?.reason === 'idle' ? IDLE_SIGN_OUT_NOTICE : null });
 });
 
-router.post('/login', adminCsrfProtection, adminLoginLimiter, adminLoginAccountLimiter, adminLoginEmailLimiter, async (req, res) => {
+router.post('/login', noStoreLoginPage, adminCsrfProtection, adminLoginLimiter, adminLoginAccountLimiter, adminLoginEmailLimiter, async (req, res) => {
   try {
     const identifier = String(req.body.identifier || '').trim().toLowerCase();
     const password = typeof req.body.password === 'string' ? req.body.password : '';
@@ -292,6 +331,11 @@ router.post('/login', adminCsrfProtection, adminLoginLimiter, adminLoginAccountL
     if (admin.status !== 'active') {
       logAccountEvent(req, admin, 'محاولة دخول لحساب مجمّد', { success: false, message: frozenAccountMessage });
       return res.status(403).render('login', { error: frozenAccountMessage });
+    }
+
+    if (temporaryPasswordExpired(admin)) {
+      logAccountEvent(req, admin, 'محاولة دخول بكلمة مرور مؤقتة منتهية', { success: false, message: expiredTemporaryPasswordMessage });
+      return res.status(403).render('login', { error: expiredTemporaryPasswordMessage });
     }
 
     if (admin.adminTotpEnabled === true) {
@@ -381,6 +425,7 @@ router.post('/reset-password', requireAdminSession, adminCsrfProtection, async (
     admin.password = await bcrypt.hash(newPassword, 12);
     // A temporary password from the owner is replaced now.
     admin.mustChangePassword = false;
+    admin.temporaryPasswordSetAt = null;
     admin.sessionVersion =
       (Number.isSafeInteger(admin.sessionVersion)
         ? admin.sessionVersion
@@ -434,6 +479,7 @@ router.get('/2fa/status', requireAdminSession, adminCsrfProtection, async (req, 
 });
 
 router.post('/2fa/setup', requireAdminSession, adminCsrfProtection, async (req, res) => {
+  if (refuseWhileTemporaryPassword(req, res)) return undefined;
   try {
     const admin = await Admin.findOne({
       _id: req.session.admin.id,
@@ -483,6 +529,7 @@ router.post('/2fa/setup', requireAdminSession, adminCsrfProtection, async (req, 
 });
 
 router.post('/2fa/enable', requireAdminSession, adminCsrfProtection, async (req, res) => {
+  if (refuseWhileTemporaryPassword(req, res)) return undefined;
   try {
     const code = typeof req.body?.code === 'string'
       ? req.body.code.trim()

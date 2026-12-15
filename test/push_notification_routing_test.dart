@@ -30,6 +30,15 @@ void main() {
       }
     });
 
+    test(
+      'the driver rating the customer opens the customer\'s orders report',
+      () {
+        final p = page('customer_rated');
+        expect(p, isA<MyOrdersScreen>());
+        expect((p! as MyOrdersScreen).readOnlyReport, isTrue);
+      },
+    );
+
     test('customer offer events open the order offers', () {
       for (final type in [
         'new_offer',

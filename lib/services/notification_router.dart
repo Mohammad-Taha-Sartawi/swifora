@@ -139,7 +139,8 @@ abstract final class NotificationRouter {
         titleKey: 'in_progress_orders_btn',
       );
     }
-    if (type == 'order_completed') {
+    // The driver rated the customer: the customer's orders report.
+    if (type == 'order_completed' || type == 'customer_rated') {
       return MyOrdersScreen(
         token: token,
         titleKey: 'orders_report',

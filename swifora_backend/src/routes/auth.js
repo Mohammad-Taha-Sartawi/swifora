@@ -477,6 +477,10 @@ async function linkSocialAccount(req, user, idField, id) {
 }
 
 function roleMismatchMessage(accountRole) {
+  // A store signs in with its email and password only.
+  if (accountRole === 'store') {
+    return 'هذا الحساب مسجّل كمتجر. اختر «متجر» وسجّل الدخول بالبريد الإلكتروني وكلمة المرور.';
+  }
   return accountRole === 'provider'
     ? 'هذا الحساب مسجّل كسائق. اختر «سائق» ثم سجّل الدخول.'
     : 'هذا الحساب مسجّل كزبون. اختر «زبون» ثم سجّل الدخول.';
