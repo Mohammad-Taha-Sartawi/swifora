@@ -1287,12 +1287,22 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   }
 
   /// [cards] side by side with equal widths and a small gap between them.
-  static List<Widget> _withGaps(List<Widget> cards) => [
-    for (var i = 0; i < cards.length; i++) ...[
-      if (i > 0) const SizedBox(width: AppSpacing.sm),
-      Expanded(child: cards[i]),
-    ],
-  ];
+  /// The three counts in one strip, split by thin lines (approved
+  /// «واضح وكبير», 2026-12-15).
+  static Widget _buildStatsStrip(List<Widget> cells) => SwiforaCard(
+    padding: EdgeInsets.zero,
+    child: IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < cells.length; i++) ...[
+            if (i > 0) const VerticalDivider(width: 1, thickness: 1),
+            Expanded(child: cells[i]),
+          ],
+        ],
+      ),
+    ),
+  );
 
   int _pendingWorkCount(ProviderStats s) =>
       s.pendingOrdersCount + s.offeredOrdersCount + s.activeOrdersCount;
@@ -1325,16 +1335,12 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text.rich(
-                    TextSpan(
-                      text: AppLocalization.get(context, 'driver_greeting'),
-                      children: const [TextSpan(text: ' 👋')],
-                    ),
-                    style: theme.textTheme.displaySmall?.copyWith(
-                      fontWeight: FontWeight.w900,
-                    ),
+                  // A short greeting (approved «واضح وكبير», 2026-12-15).
+                  Text(
+                    AppLocalization.get(context, 'driver_greeting'),
+                    style: theme.textTheme.headlineMedium,
                   ),
-                  const SizedBox(height: AppSpacing.xs),
+                  const SizedBox(height: AppSpacing.xxs),
                   NameWithBadge(
                     key: const Key('driverHomeFullName'),
                     name: _user.fullName,
@@ -1347,9 +1353,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                   ),
                   Text(
                     AppLocalization.get(context, 'driver_greeting_subtitle'),
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                    style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   _buildAvailabilityCard(context, s),
@@ -1416,64 +1420,61 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                       // The three counts always, 0 included (the owner,
                       // 2026-12-08): the driver sees at once what waits for
                       // them, and each opens its list.
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: _withGaps([
-                          _pausedWhenUnavailable(
-                            s,
-                            key: const Key('pausedPendingOrders'),
-                            child: _buildStatCard(
-                              context,
-                              key: const Key('statPendingOrders'),
-                              count: s.pendingOrdersCount,
-                              label: AppLocalization.get(
-                                context,
-                                'stat_new_requests',
-                              ),
-                              semanticTitle: AppLocalization.get(
-                                context,
-                                'pending_orders_btn',
-                              ),
-                              tone: AppTone.primary,
-                              onTap: _openPendingOrders,
-                            ),
-                          ),
-                          _pausedWhenUnavailable(
-                            s,
-                            key: const Key('pausedOfferedOrders'),
-                            child: _buildStatCard(
-                              context,
-                              key: const Key('statOfferedOrders'),
-                              count: s.offeredOrdersCount,
-                              label: AppLocalization.get(
-                                context,
-                                'stat_my_offers',
-                              ),
-                              semanticTitle: AppLocalization.get(
-                                context,
-                                'offered_orders_btn',
-                              ),
-                              tone: AppTone.warning,
-                              onTap: _openOfferedOrders,
-                            ),
-                          ),
-                          _buildStatCard(
+                      _buildStatsStrip([
+                        _pausedWhenUnavailable(
+                          s,
+                          key: const Key('pausedPendingOrders'),
+                          child: _buildStatCard(
                             context,
-                            key: const Key('statActiveOrders'),
-                            count: s.activeOrdersCount,
+                            key: const Key('statPendingOrders'),
+                            count: s.pendingOrdersCount,
                             label: AppLocalization.get(
                               context,
-                              'stat_active_delivery',
+                              'stat_new_requests',
                             ),
                             semanticTitle: AppLocalization.get(
                               context,
-                              'active_orders_btn',
+                              'pending_orders_btn',
                             ),
-                            tone: AppTone.success,
-                            onTap: _openActiveOrders,
+                            tone: AppTone.primary,
+                            onTap: _openPendingOrders,
                           ),
-                        ]),
-                      ),
+                        ),
+                        _pausedWhenUnavailable(
+                          s,
+                          key: const Key('pausedOfferedOrders'),
+                          child: _buildStatCard(
+                            context,
+                            key: const Key('statOfferedOrders'),
+                            count: s.offeredOrdersCount,
+                            label: AppLocalization.get(
+                              context,
+                              'stat_my_offers',
+                            ),
+                            semanticTitle: AppLocalization.get(
+                              context,
+                              'offered_orders_btn',
+                            ),
+                            tone: AppTone.warning,
+                            onTap: _openOfferedOrders,
+                          ),
+                        ),
+                        _buildStatCard(
+                          context,
+                          key: const Key('statActiveOrders'),
+                          count: s.activeOrdersCount,
+                          label: AppLocalization.get(
+                            context,
+                            'stat_active_delivery',
+                          ),
+                          semanticTitle: AppLocalization.get(
+                            context,
+                            'active_orders_btn',
+                          ),
+                          tone: AppTone.success,
+                          onTap: _openActiveOrders,
+                        ),
+                      ]),
                       if (s.activeOrdersCount > 0) ...[
                         const SizedBox(height: AppSpacing.md),
                         _buildActiveDeliveryCard(context, s.activeOrdersCount),
@@ -1614,31 +1615,33 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       label: '$semanticTitle: $count',
       excludeSemantics: true,
       onTap: onTap,
-      child: SwiforaCard(
+      child: InkWell(
         key: key,
         onTap: onTap,
-        padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.lg,
-        ),
-        child: Column(
-          children: [
-            Text(
-              '$count',
-              style: theme.textTheme.displaySmall?.copyWith(
-                color: style.solid,
-                fontWeight: FontWeight.w900,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: AppSpacing.xs,
+            vertical: AppSpacing.md,
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                '$count',
+                style: theme.textTheme.headlineLarge?.copyWith(
+                  color: style.solid,
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelLarge,
-            ),
-          ],
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1761,7 +1764,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     return Material(
       color: tone.background,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadiusDirectional.circular(AppRadius.lg),
+        borderRadius: BorderRadiusDirectional.circular(AppRadius.xl),
         side: BorderSide(color: tone.border),
       ),
       child: Padding(
@@ -1879,7 +1882,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         color: tone.background,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadiusDirectional.circular(AppRadius.xl),
-          side: BorderSide(color: tone.border),
+          side: BorderSide(color: tone.solid, width: 2),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -1889,10 +1892,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
               : () => _setAvailability(!s.isAvailable),
           child: Padding(
             padding: const EdgeInsetsDirectional.only(
-              start: AppSpacing.md,
-              end: AppSpacing.sm,
-              top: AppSpacing.sm,
-              bottom: AppSpacing.sm,
+              start: AppSpacing.lg,
+              end: AppSpacing.md,
+              top: AppSpacing.md,
+              bottom: AppSpacing.md,
             ),
             child: Row(
               children: [
@@ -1911,14 +1914,15 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                     children: [
                       Text(
                         title,
-                        style: theme.textTheme.titleSmall?.copyWith(
+                        style: theme.textTheme.titleMedium?.copyWith(
                           color: tone.foreground,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
+                      const SizedBox(height: AppSpacing.xxs),
                       Text(
                         status,
-                        style: theme.textTheme.bodySmall?.copyWith(
+                        style: theme.textTheme.bodyMedium?.copyWith(
                           color: tone.foreground,
                         ),
                       ),
@@ -1952,55 +1956,61 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     final theme = Theme.of(context);
     final tone = appToneStyle(context, AppTone.warning);
 
+    // The button under the text, full width: beside it the text wrapped
+    // onto three lines.
     return SwiforaCard(
       color: tone.background,
       borderColor: tone.border,
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: tone.solid.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-            ),
-            child: Icon(Icons.notifications_active_outlined, color: tone.solid),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  AppLocalization.get(
-                    context,
-                    'pending_items_alert',
-                  ).replaceAll('%d', '$total'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: tone.foreground,
-                    fontWeight: FontWeight.w800,
-                  ),
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: tone.solid.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
                 ),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  AppLocalization.get(context, 'awaiting_your_price'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: tone.foreground.withValues(alpha: 0.86),
-                  ),
+                child: Icon(
+                  Icons.notifications_active_outlined,
+                  color: tone.solid,
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppLocalization.get(
+                        context,
+                        'pending_items_alert',
+                      ).replaceAll('%d', '$total'),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: tone.foreground,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      AppLocalization.get(context, 'awaiting_your_price'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: tone.foreground,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.md),
           FilledButton(
             key: const Key('viewRequestsButton'),
             style: FilledButton.styleFrom(
               backgroundColor: tone.solid,
               foregroundColor: tone.onSolid,
-              minimumSize: const Size(0, AppSizes.minTouchTarget),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
             ),
             onPressed: () => _openPendingWork(s),
             child: Text(AppLocalization.get(context, 'view_requests')),
@@ -2114,7 +2124,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     return Material(
       color: toneStyle.background,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadiusDirectional.circular(AppRadius.lg),
+        borderRadius: BorderRadiusDirectional.circular(AppRadius.xl),
         side: BorderSide(color: toneStyle.border),
       ),
       child: Padding(
@@ -2124,7 +2134,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
           children: [
             Text(
               label,
-              style: theme.textTheme.bodySmall?.copyWith(
+              style: theme.textTheme.bodyMedium?.copyWith(
                 color: toneStyle.foreground,
               ),
             ),
@@ -2154,7 +2164,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       key: const Key('driverCommissionCard'),
       color: tone.background,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadiusDirectional.circular(AppRadius.lg),
+        borderRadius: BorderRadiusDirectional.circular(AppRadius.xl),
         side: BorderSide(color: tone.border),
       ),
       child: Padding(
@@ -2164,7 +2174,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
           children: [
             Text(
               AppLocalization.get(context, 'platform_commission'),
-              style: theme.textTheme.bodySmall?.copyWith(
+              style: theme.textTheme.bodyMedium?.copyWith(
                 color: tone.foreground,
               ),
             ),
