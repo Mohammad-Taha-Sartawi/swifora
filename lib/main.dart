@@ -43,6 +43,12 @@ void main() async {
       'Noto Naskh Arabic',
     ], await rootBundle.loadString('assets/fonts/NotoNaskhArabic-OFL.txt'));
   });
+  // The app's own font (Almarai) is under the same license.
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const [
+      'Almarai',
+    ], await rootBundle.loadString('assets/fonts/Almarai-OFL.txt'));
+  });
   await ApiConfig.init();
   // Before the app's navigator: Android's back button does nothing while
   // the maintenance screen shows.

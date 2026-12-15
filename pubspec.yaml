@@ -96,6 +96,19 @@ flutter:
     # is shown in the app's licenses, see main.dart).
     - assets/fonts/NotoNaskhArabic-Regular.ttf
     - assets/fonts/NotoNaskhArabic-OFL.txt
+    # The app font's license (Almarai, SIL OFL 1.1), shown in the app's
+    # licenses (see main.dart).
+    - assets/fonts/Almarai-OFL.txt
+
+  # The app font: owner-approved redesign «واضح وكبير» (2026-12-15).
+  fonts:
+    - family: Almarai
+      fonts:
+        - asset: assets/fonts/Almarai-Regular.ttf
+        - asset: assets/fonts/Almarai-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Almarai-ExtraBold.ttf
+          weight: 800
 
   # To add assets to your application, add an assets section, like this:
   # assets:

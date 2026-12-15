@@ -2,26 +2,26 @@ import 'package:flutter/material.dart';
 
 /// Core brand and semantic colors.
 ///
-/// Owner-approved Swifora language (2026-11-14): Dark Mode is a
-/// midnight navy with teal/cyan actions and restrained warm gold; Day Mode is
-/// a warm off-white with navy text, teal actions and soft gold highlights.
-/// Values follow `.claude/skills/swifora-ui-ux/references/design-system.md`,
-/// adjusted where needed for WCAG AA contrast (Day primary is a deeper teal
-/// so white labels stay readable).
+/// Owner-approved redesign «واضح وكبير + هوية سويفورا» (2026-12-15): a clean
+/// near-white Day Mode with dark navy text, one teal action color and gold for
+/// prices and alerts; Dark Mode keeps the midnight navy with bright teal and
+/// warm gold. Reference boards are in
+/// `.claude/skills/swifora-ui-ux/assets/approved/clear-2026-12-15/`; every
+/// text pair here is checked for WCAG AA contrast in `design_system_test`.
 ///
 /// Components should prefer semantic [ColorScheme] roles or
 /// [AppSemanticColors] instead of referencing these constants directly.
 abstract final class AppColors {
-  static const primary = Color(0xFF00838F);
+  static const primary = Color(0xFF00707A);
   static const accent = Color(0xFFC8872C);
-  static const accentStrong = Color(0xFF9A6416);
+  static const accentStrong = Color(0xFF8A5410);
 
-  static const lightBackground = Color(0xFFF8F8F5);
+  static const lightBackground = Color(0xFFFDFDFD);
   static const lightSurface = Color(0xFFFFFFFF);
-  static const lightSurfaceMuted = Color(0xFFF1F5F5);
-  static const lightOutline = Color(0xFFD7E2E6);
-  static const lightTextPrimary = Color(0xFF10273B);
-  static const lightTextSecondary = Color(0xFF526B7B);
+  static const lightSurfaceMuted = Color(0xFFEFF4F6);
+  static const lightOutline = Color(0xFFD4DCE1);
+  static const lightTextPrimary = Color(0xFF0B1C29);
+  static const lightTextSecondary = Color(0xFF4A5B67);
 
   static const darkBackground = Color(0xFF061624);
   static const darkSurface = Color(0xFF102838);
@@ -32,11 +32,11 @@ abstract final class AppColors {
   static const darkPrimary = Color(0xFF0BCBD0);
   static const darkAccent = Color(0xFFE9B35B);
 
-  static const success = Color(0xFF17704C);
-  static const successContainer = Color(0xFFDDF4E9);
+  static const success = Color(0xFF1B6E46);
+  static const successContainer = Color(0xFFE6F3EC);
   static const onSuccessContainer = Color(0xFF00301D);
-  static const warning = Color(0xFF8A5A10);
-  static const warningContainer = Color(0xFFFCEFD6);
+  static const warning = Color(0xFF8A5410);
+  static const warningContainer = Color(0xFFFBF0DC);
   static const onWarningContainer = Color(0xFF3D2600);
   static const error = Color(0xFFB3261E);
   static const errorContainer = Color(0xFFFFDAD6);
@@ -50,11 +50,11 @@ abstract final class AppColors {
   // The blue "verified account" badge (>= 3:1 on the light surfaces).
   static const verified = Color(0xFF1877F2);
 
-  static const darkSuccess = Color(0xFF4FD9A0);
-  static const darkSuccessContainer = Color(0xFF0E3A2B);
+  static const darkSuccess = Color(0xFF4FE3B5);
+  static const darkSuccessContainer = Color(0xFF0B3A33);
   static const darkOnSuccessContainer = Color(0xFFC2F5DE);
-  static const darkWarning = Color(0xFFF2C06E);
-  static const darkWarningContainer = Color(0xFF3B2C14);
+  static const darkWarning = Color(0xFFE9B35B);
+  static const darkWarningContainer = Color(0xFF3A2A10);
   static const darkOnWarningContainer = Color(0xFFFFE2B0);
   static const darkError = Color(0xFFFFB4AB);
   static const darkErrorContainer = Color(0xFF5C1714);
@@ -95,7 +95,7 @@ abstract final class AppRadius {
 /// Standard component dimensions.
 abstract final class AppSizes {
   static const double minTouchTarget = 48;
-  static const double buttonHeight = 56;
+  static const double buttonHeight = 58;
   static const double iconSm = 18;
   static const double iconMd = 22;
   static const double iconLg = 28;
@@ -291,6 +291,9 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
 }
 
 class AppTheme {
+  /// The bundled app font (assets/fonts, SIL OFL 1.1).
+  static const fontFamily = 'Almarai';
+
   static final ThemeData light = _build(Brightness.light);
   static final ThemeData dark = _build(Brightness.dark);
 
@@ -302,6 +305,7 @@ class AppTheme {
 
     final base = ThemeData(
       useMaterial3: true,
+      fontFamily: AppTheme.fontFamily,
       brightness: brightness,
       colorScheme: scheme,
       scaffoldBackgroundColor: scheme.surface,
@@ -325,15 +329,16 @@ class AppTheme {
         iconTheme: IconThemeData(color: scheme.onSurfaceVariant),
         actionsIconTheme: IconThemeData(color: scheme.onSurfaceVariant),
       ),
+      // Flat cards with a thin border (approved «واضح وكبير» look).
       cardTheme: CardThemeData(
-        elevation: AppElevation.low,
+        elevation: AppElevation.none,
         color: scheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
         shadowColor: scheme.shadow.withValues(alpha: isDark ? 0.35 : 0.08),
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadiusDirectional.all(
-            const Radius.circular(AppRadius.xxl),
+            const Radius.circular(AppRadius.xl),
           ),
           side: BorderSide(color: scheme.outlineVariant),
         ),
@@ -352,27 +357,47 @@ class AppTheme {
             vertical: AppSpacing.md,
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.xl),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
           textStyle: textTheme.labelLarge?.copyWith(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
           ),
         ),
       ),
+      // Secondary action: the same size, a 2px teal border.
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(0, AppSizes.buttonHeight),
           foregroundColor: scheme.primary,
-          side: BorderSide(color: scheme.outline),
+          side: BorderSide(color: scheme.primary, width: 2),
           padding: const EdgeInsetsDirectional.symmetric(
             horizontal: AppSpacing.xl,
             vertical: AppSpacing.md,
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.xl),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
-          textStyle: textTheme.labelLarge?.copyWith(fontSize: 15),
+          textStyle: textTheme.labelLarge?.copyWith(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, AppSizes.buttonHeight),
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: AppSpacing.xl,
+            vertical: AppSpacing.md,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+          ),
+          textStyle: textTheme.labelLarge?.copyWith(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -400,9 +425,10 @@ class AppTheme {
           borderRadius: BorderRadius.circular(AppRadius.lg),
           borderSide: BorderSide(color: scheme.outlineVariant),
         ),
+        // The stronger outline keeps an empty field's edge visible (>= 3:1).
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
-          borderSide: BorderSide(color: scheme.outlineVariant),
+          borderSide: BorderSide(color: scheme.outline),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -500,19 +526,21 @@ class AppTheme {
           borderRadius: BorderRadiusDirectional.circular(AppRadius.lg),
         ),
       ),
+      // Large labelled tabs; the active one sits on a tinted pill.
       navigationBarTheme: NavigationBarThemeData(
-        height: 72,
+        height: 80,
         backgroundColor: scheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
         indicatorColor: scheme.primaryContainer,
         indicatorShape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
+          borderRadius: BorderRadius.circular(AppRadius.md),
         ),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return textTheme.labelMedium?.copyWith(
+            fontSize: 13,
             color: selected ? scheme.primary : scheme.onSurfaceVariant,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
@@ -527,6 +555,9 @@ class AppTheme {
       listTileTheme: ListTileThemeData(
         iconColor: scheme.onSurfaceVariant,
         textColor: scheme.onSurface,
+        minVerticalPadding: AppSpacing.md,
+        titleTextStyle: textTheme.titleMedium,
+        subtitleTextStyle: textTheme.bodyMedium,
         contentPadding: const EdgeInsetsDirectional.symmetric(
           horizontal: AppSpacing.lg,
           vertical: AppSpacing.xs,
@@ -586,11 +617,11 @@ class AppTheme {
       ).copyWith(
         primary: AppColors.darkPrimary,
         onPrimary: const Color(0xFF002530),
-        primaryContainer: const Color(0xFF0B3F4B),
+        primaryContainer: const Color(0xFF0E3140),
         onPrimaryContainer: const Color(0xFFB4F4F6),
         secondary: AppColors.darkAccent,
         onSecondary: const Color(0xFF3A2600),
-        secondaryContainer: const Color(0xFF3B2D16),
+        secondaryContainer: const Color(0xFF3A2A10),
         onSecondaryContainer: const Color(0xFFFFE2B0),
         tertiary: AppColors.darkSuccess,
         onTertiary: const Color(0xFF00391F),
@@ -609,7 +640,7 @@ class AppTheme {
         surfaceContainerHigh: const Color(0xFF1D3B4C),
         surfaceContainerHighest: const Color(0xFF24475A),
         outline: AppColors.darkOutline,
-        outlineVariant: const Color(0xFF23404F),
+        outlineVariant: const Color(0xFF2A4A5E),
         inverseSurface: const Color(0xFFE6F0F3),
         onInverseSurface: AppColors.lightTextPrimary,
         inversePrimary: AppColors.primary,
@@ -624,11 +655,11 @@ class AppTheme {
     ).copyWith(
       primary: AppColors.primary,
       onPrimary: Colors.white,
-      primaryContainer: const Color(0xFFD8F4F6),
+      primaryContainer: const Color(0xFFE3F2F3),
       onPrimaryContainer: const Color(0xFF00363C),
       secondary: AppColors.accentStrong,
       onSecondary: Colors.white,
-      secondaryContainer: const Color(0xFFFCEBC9),
+      secondaryContainer: const Color(0xFFFBF0DC),
       onSecondaryContainer: const Color(0xFF3D2600),
       tertiary: AppColors.success,
       onTertiary: Colors.white,
@@ -644,20 +675,24 @@ class AppTheme {
       surfaceContainerLowest: AppColors.lightSurface,
       surfaceContainerLow: AppColors.lightSurface,
       surfaceContainer: AppColors.lightSurfaceMuted,
-      surfaceContainerHigh: const Color(0xFFE9F0F1),
-      surfaceContainerHighest: const Color(0xFFDFE8EA),
-      outline: const Color(0xFF7D93A0),
+      surfaceContainerHigh: const Color(0xFFE7EEF1),
+      surfaceContainerHighest: const Color(0xFFDDE6EA),
+      outline: const Color(0xFF7D919E),
       outlineVariant: AppColors.lightOutline,
       inverseSurface: AppColors.lightTextPrimary,
       onInverseSurface: const Color(0xFFEEF5F7),
       inversePrimary: AppColors.darkPrimary,
-      shadow: const Color(0xFF10273B),
+      shadow: AppColors.lightTextPrimary,
       scrim: Colors.black,
     );
   }
 
+  /// Type scale of the approved «واضح وكبير» look: 18px body text, 15px
+  /// secondary text, bold titles. Almarai ships Regular (400), Bold (700) and
+  /// ExtraBold (800); other weights resolve to the nearest of these.
   static TextTheme _textTheme(ColorScheme scheme) {
     final base = Typography.material2021().black.apply(
+      fontFamily: fontFamily,
       bodyColor: scheme.onSurface,
       displayColor: scheme.onSurface,
     );
@@ -665,66 +700,64 @@ class AppTheme {
     return base.copyWith(
       displaySmall: base.displaySmall?.copyWith(
         fontSize: 32,
-        height: 1.2,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.4,
+        height: 1.25,
+        fontWeight: FontWeight.w800,
       ),
       headlineLarge: base.headlineLarge?.copyWith(
         fontSize: 28,
-        height: 1.2,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.3,
+        height: 1.25,
+        fontWeight: FontWeight.w800,
       ),
       headlineMedium: base.headlineMedium?.copyWith(
         fontSize: 24,
-        height: 1.25,
-        fontWeight: FontWeight.w700,
+        height: 1.3,
+        fontWeight: FontWeight.w800,
       ),
       headlineSmall: base.headlineSmall?.copyWith(
-        fontSize: 21,
+        fontSize: 22,
         height: 1.3,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w800,
       ),
       titleLarge: base.titleLarge?.copyWith(
-        fontSize: 19,
+        fontSize: 20,
         height: 1.35,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w800,
       ),
       titleMedium: base.titleMedium?.copyWith(
-        fontSize: 16,
+        fontSize: 18,
         height: 1.4,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
       ),
       titleSmall: base.titleSmall?.copyWith(
-        fontSize: 14,
+        fontSize: 15,
         height: 1.4,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
       ),
-      bodyLarge: base.bodyLarge?.copyWith(fontSize: 16, height: 1.6),
+      bodyLarge: base.bodyLarge?.copyWith(fontSize: 18, height: 1.55),
       bodyMedium: base.bodyMedium?.copyWith(
-        fontSize: 14,
+        fontSize: 15,
         height: 1.5,
         color: scheme.onSurfaceVariant,
       ),
       bodySmall: base.bodySmall?.copyWith(
-        fontSize: 12,
+        fontSize: 13,
         height: 1.45,
         color: scheme.onSurfaceVariant,
       ),
       labelLarge: base.labelLarge?.copyWith(
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
         height: 1.3,
       ),
       labelMedium: base.labelMedium?.copyWith(
-        fontSize: 12,
-        fontWeight: FontWeight.w500,
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
         height: 1.3,
         color: scheme.onSurfaceVariant,
       ),
       labelSmall: base.labelSmall?.copyWith(
-        fontSize: 11,
-        fontWeight: FontWeight.w500,
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
         height: 1.3,
         color: scheme.onSurfaceVariant,
       ),
