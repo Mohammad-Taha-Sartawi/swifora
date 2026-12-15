@@ -490,20 +490,27 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: scheme.surfaceContainer,
+        // A chosen chip is teal-tinted with a 2px teal border, like the
+        // chosen role and order type (approved «واضح وكبير», 2026-12-15).
         selectedColor: scheme.primaryContainer,
-        secondarySelectedColor: scheme.secondaryContainer,
+        secondarySelectedColor: scheme.primaryContainer,
         disabledColor: scheme.onSurface.withValues(alpha: 0.08),
-        side: BorderSide(color: scheme.outlineVariant),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? BorderSide(color: scheme.primary, width: 2)
+              : BorderSide(color: scheme.outlineVariant),
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadiusDirectional.circular(AppRadius.pill),
         ),
         padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: AppSpacing.md,
+          horizontal: AppSpacing.sm,
           vertical: AppSpacing.sm,
         ),
         labelStyle: textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
         secondaryLabelStyle: textTheme.bodyMedium?.copyWith(
           color: scheme.onPrimaryContainer,
+          fontWeight: FontWeight.w800,
         ),
         showCheckmark: true,
         checkmarkColor: scheme.primary,
