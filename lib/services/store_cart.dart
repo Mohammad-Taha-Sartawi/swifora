@@ -1,0 +1,155 @@
+import 'package:flutter/foundation.dart';
+
+import 'store_catalog_service.dart';
+
+/// One line of the customer's cart: an item, its chosen options, how many,
+/// and a note for the store.
+class StoreCartEntry {
+  final StoreCatalogItem item;
+  final List<StoreItemOption> options;
+  final int quantity;
+  final String note;
+
+  const StoreCartEntry({
+    required this.item,
+    this.options = const [],
+    this.quantity = 1,
+    this.note = '',
+  });
+
+  /// The item with its options, for one.
+  double get unitPrice => _money(
+    item.price + options.fold<double>(0, (sum, option) => sum + option.price),
+  );
+
+  double get lineTotal => _money(unitPrice * quantity);
+
+  /// The same item with the same options and note: one line.
+  bool sameAs(StoreCartEntry other) =>
+      item.id == other.item.id &&
+      note == other.note &&
+      listEquals(
+        options.map((option) => option.id).toList()..sort(),
+        other.options.map((option) => option.id).toList()..sort(),
+      );
+
+  StoreCartEntry copyWith({
+    StoreCatalogItem? item,
+    List<StoreItemOption>? options,
+    int? quantity,
+  }) => StoreCartEntry(
+    item: item ?? this.item,
+    options: options ?? this.options,
+    quantity: quantity ?? this.quantity,
+    note: note,
+  );
+
+  /// As the server takes it (POST /api/store-orders, items).
+  Map<String, dynamic> toJson() => {
+    'itemId': item.id,
+    'quantity': quantity,
+    'optionIds': [for (final option in options) option.id],
+    if (note.isNotEmpty) 'note': note,
+  };
+}
+
+double _money(double value) => (value * 100).roundToDouble() / 100;
+
+/// The customer's cart at one official store (owner 2026-12-15), while
+/// they are on its page and its cart: lines, a note for the store, the
+/// total. The server prices it again from the store's list when it is sent.
+class StoreCart extends ChangeNotifier {
+  /// The server's limits (src/services/storeCart.js).
+  static const maxLines = 50;
+  static const maxQuantity = 50;
+  static const maxLineNoteLength = 200;
+  static const maxNoteLength = 300;
+
+  final List<StoreCartEntry> _lines = [];
+  String note = '';
+
+  List<StoreCartEntry> get lines => List.unmodifiable(_lines);
+  bool get isEmpty => _lines.isEmpty;
+
+  /// How many pieces in all.
+  int get count => _lines.fold(0, (sum, line) => sum + line.quantity);
+
+  double get total =>
+      _money(_lines.fold<double>(0, (sum, line) => sum + line.lineTotal));
+
+  /// How many of [itemId] are in the cart (all its lines).
+  int quantityOf(String itemId) => _lines
+      .where((line) => line.item.id == itemId)
+      .fold(0, (sum, line) => sum + line.quantity);
+
+  /// Adds a line, or more of the same line.
+  void add(StoreCartEntry entry) {
+    final index = _lines.indexWhere((line) => line.sameAs(entry));
+    if (index >= 0) {
+      final quantity = (_lines[index].quantity + entry.quantity).clamp(
+        1,
+        maxQuantity,
+      );
+      _lines[index] = _lines[index].copyWith(quantity: quantity);
+    } else if (_lines.length < maxLines) {
+      _lines.add(entry);
+    }
+    notifyListeners();
+  }
+
+  /// A line's quantity; 0 takes it out.
+  void setQuantity(int index, int quantity) {
+    if (index < 0 || index >= _lines.length) return;
+    if (quantity <= 0) {
+      _lines.removeAt(index);
+    } else {
+      _lines[index] = _lines[index].copyWith(
+        quantity: quantity.clamp(1, maxQuantity),
+      );
+    }
+    notifyListeners();
+  }
+
+  /// Takes out every line of [itemId] (the store no longer has it).
+  void removeItem(String itemId) {
+    _lines.removeWhere((line) => line.item.id == itemId);
+    notifyListeners();
+  }
+
+  void clear() {
+    _lines.clear();
+    note = '';
+    notifyListeners();
+  }
+
+  /// The store's list read again: each line takes the item's price and
+  /// options now; a line whose item is gone, ran out, or whose chosen
+  /// options no longer exist is taken out. Returns how many were taken out.
+  int refresh(Iterable<StoreCatalogItem> items) {
+    final byId = {for (final item in items) item.id: item};
+    var removed = 0;
+    for (var index = _lines.length - 1; index >= 0; index--) {
+      final line = _lines[index];
+      final item = byId[line.item.id];
+      final options = item == null
+          ? null
+          : [
+              for (final chosen in line.options)
+                ...item.optionGroups
+                    .expand((group) => group.options)
+                    .where((option) => option.id == chosen.id),
+            ];
+      if (item == null ||
+          item.status != StoreItemStatus.available ||
+          options == null ||
+          options.length != line.options.length) {
+        _lines.removeAt(index);
+        removed++;
+      } else {
+        _lines[index] = line.copyWith(item: item, options: options);
+      }
+    }
+    notifyListeners();
+    return removed;
+  }
+}

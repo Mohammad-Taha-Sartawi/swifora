@@ -1,0 +1,716 @@
+// The official store, the customer's side (owner 2026-12-15): the store's
+// list on its page («نفد» faded), an item's page with its choices, quantity
+// and note, «عرض السلة», the cart with the insurance on top and the
+// delivery apart, sent once and fixed when the store's list moved; the
+// order shows its lines and the store's discount. «اكتب طلبك» stays.
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:swifora/bloc/app/app_bloc.dart';
+import 'package:swifora/bloc/auth/auth_bloc.dart';
+import 'package:swifora/bloc/notification/notification_bloc.dart';
+import 'package:swifora/screens/shop_store_screen.dart';
+import 'package:swifora/screens/store_order_form_screen.dart';
+import 'package:swifora/screens/store_order_screen.dart';
+import 'package:swifora/services/api_config.dart';
+import 'package:swifora/services/auth_service.dart';
+import 'package:swifora/services/insurance_service.dart';
+import 'package:swifora/services/session_storage.dart';
+import 'package:swifora/services/store_cart.dart';
+import 'package:swifora/services/store_catalog_service.dart';
+import 'package:swifora/services/store_order_service.dart';
+import 'package:swifora/services/store_service.dart';
+import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/widgets/store_menu_parts.dart';
+
+// ------------------------------------------------------------------
+// Data and fakes
+// ------------------------------------------------------------------
+
+const _official = ShopStore(
+  id: 's1',
+  name: 'مطعم الزيتون',
+  sectionName: 'مطاعم',
+  governorate: 'Ramallah',
+  area: 'Al-Bireh',
+  open: true,
+  hasCatalog: true,
+);
+
+const _size = StoreOptionGroup(
+  id: 'g1',
+  name: 'الحجم',
+  min: 1,
+  max: 1,
+  options: [
+    StoreItemOption(id: 'small', name: 'صغير', price: 0),
+    StoreItemOption(id: 'big', name: 'كبير', price: 4),
+  ],
+);
+
+const _extras = StoreOptionGroup(
+  id: 'g2',
+  name: 'إضافات',
+  min: 0,
+  max: 2,
+  options: [
+    StoreItemOption(id: 'cheese', name: 'جبنة', price: 2),
+    StoreItemOption(id: 'fries', name: 'بطاطا', price: 3),
+    StoreItemOption(id: 'sauce', name: 'صوص', price: 1),
+  ],
+);
+
+StoreCatalogItem _item(
+  String id,
+  String name,
+  double price, {
+  StoreItemStatus status = StoreItemStatus.available,
+  List<StoreOptionGroup> groups = const [],
+}) => StoreCatalogItem(
+  id: id,
+  categoryId: 'c1',
+  name: name,
+  price: price,
+  status: status,
+  optionGroups: groups,
+);
+
+List<StoreCatalogCategory> _menu() => [
+  StoreCatalogCategory(
+    id: 'c1',
+    name: 'سندويشات',
+    items: [
+      _item('i1', 'شاورما', 10),
+      _item('i2', 'برغر', 12, groups: const [_size, _extras]),
+      _item('i3', 'فلافل', 5, status: StoreItemStatus.soldOut),
+    ],
+  ),
+  StoreCatalogCategory(
+    id: 'c2',
+    name: 'مشروبات',
+    items: [_item('i4', 'بيبسي', 3)],
+  ),
+];
+
+class _FakeCatalog extends StoreCatalogService {
+  _FakeCatalog(this.categories);
+
+  List<StoreCatalogCategory> categories;
+  int reads = 0;
+
+  @override
+  Future<List<StoreCatalogCategory>> menu(String token, String storeId) async {
+    reads++;
+    return categories;
+  }
+}
+
+class _FakeStores extends StoreService {
+  _FakeStores(this.shop);
+
+  ShopStore shop;
+
+  @override
+  Future<ShopStore> store(String token, String id) async => shop;
+}
+
+class _FakeInsurance extends InsuranceService {
+  @override
+  Future<InsuranceWallet> mine(String token) async =>
+      const InsuranceWallet(enabled: true, fee: 1);
+}
+
+class _FakeOrders extends StoreOrderService {
+  final List<Map<String, dynamic>> sent = [];
+  StoreOrderItem? last;
+
+  /// The answer the next send gets instead of succeeding.
+  StoreRequestException? failNext;
+
+  @override
+  Future<StoreOrderItem> placeCart({
+    required String token,
+    required String storeId,
+    required List<Map<String, dynamic>> items,
+    required String note,
+    required double seenTotal,
+    required String phone,
+    required String location,
+    String? requestId,
+    Map<String, double>? dropoff,
+    String? governorate,
+    String? area,
+    double? insuranceDebtPayment,
+  }) async {
+    sent.add({
+      'storeId': storeId,
+      'items': items,
+      'note': note,
+      'seenTotal': seenTotal,
+      'phone': phone,
+      'location': location,
+      'requestId': requestId,
+    });
+    final fail = failNext;
+    if (fail != null) {
+      failNext = null;
+      throw fail;
+    }
+    return last = StoreOrderItem(
+      id: 'so1',
+      status: StoreOrderStatus.pending,
+      description: '1 × شاورما',
+      location: location,
+      storeName: 'مطعم الزيتون',
+      isCart: true,
+      cartLines: const [
+        StoreCartLine(
+          itemId: 'i1',
+          name: 'شاورما',
+          unitPrice: 10,
+          quantity: 1,
+          lineTotal: 10,
+        ),
+      ],
+      listTotal: seenTotal,
+      customerTotal: seenTotal,
+    );
+  }
+
+  @override
+  Future<StoreOrderItem> one(String token, String id) async => last!;
+}
+
+class _NoVault implements TokenVault {
+  @override
+  Future<String?> read(String key) async => null;
+  @override
+  Future<void> write(String key, String value) async {}
+  @override
+  Future<void> delete(String key) async {}
+}
+
+class _NoGateway implements AuthGateway {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+Widget _app(Widget home) => MultiBlocProvider(
+  providers: [
+    BlocProvider(create: (_) => AppBloc()),
+    BlocProvider(create: (_) => NotificationBloc()),
+    BlocProvider(
+      create: (_) => AuthBloc(
+        authService: _NoGateway(),
+        sessionStorage: SessionStorage(vault: _NoVault()),
+        checkOnStart: false,
+      ),
+    ),
+  ],
+  child: MaterialApp(
+    theme: AppTheme.light,
+    locale: const Locale('ar'),
+    supportedLocales: const [Locale('ar'), Locale('en')],
+    localizationsDelegates: const [
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
+    home: home,
+  ),
+);
+
+/// Scrolls [finder] into view (building it first when further down), with
+/// the keyboard closed and no message over it.
+Future<void> _reveal(WidgetTester tester, Finder finder) async {
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pumpAndSettle();
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      finder,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  ScaffoldMessenger.maybeOf(tester.element(finder))?.removeCurrentSnackBar();
+  await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+  await tester.pumpAndSettle();
+}
+
+class _Page {
+  final _FakeCatalog catalog;
+  final _FakeOrders orders;
+
+  _Page(this.catalog, this.orders);
+}
+
+Future<_Page> _openStore(
+  WidgetTester tester, {
+  ShopStore store = _official,
+}) async {
+  final catalog = _FakeCatalog(_menu());
+  final orders = _FakeOrders();
+  await tester.pumpWidget(
+    _app(
+      ShopStoreScreen(
+        token: 't',
+        store: store,
+        service: _FakeStores(store),
+        orderService: orders,
+        catalogService: catalog,
+        insuranceService: _FakeInsurance(),
+        customerPhone: '0599111222',
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return _Page(catalog, orders);
+}
+
+Future<void> _addPlain(WidgetTester tester, String id) async {
+  await _reveal(tester, find.byKey(Key('storeMenuItem-$id')));
+  await tester.tap(find.byKey(Key('storeMenuItem-$id')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('storeItemAdd')));
+  await tester.pumpAndSettle();
+}
+
+// ------------------------------------------------------------------
+// Tests
+// ------------------------------------------------------------------
+
+void main() {
+  setUpAll(() => ApiConfig.initForTesting('http://127.0.0.1:1'));
+
+  group('the store page', () {
+    testWidgets('shows the list by section; «نفد» cannot be ordered', (
+      tester,
+    ) async {
+      final page = await _openStore(tester);
+      expect(page.catalog.reads, 1);
+
+      expect(find.text('شاورما'), findsOneWidget);
+      // A choice changes the burger's price: «من 12 ₪».
+      expect(find.text('من 12 ₪'), findsOneWidget);
+      // The other section waits behind its chip.
+      expect(find.text('بيبسي'), findsNothing);
+
+      // «نفد»: shown, faded, and a tap opens nothing.
+      expect(find.text('نفد'), findsOneWidget);
+      await _reveal(tester, find.byKey(const Key('storeMenuItem-i3')));
+      await tester.tap(find.byKey(const Key('storeMenuItem-i3')));
+      await tester.pumpAndSettle();
+      expect(find.byType(StoreItemSheet), findsNothing);
+
+      // What is not on the list: «اكتب طلبك», the free-text order.
+      await _reveal(tester, find.byKey(const Key('shopStoreWriteOrder')));
+      expect(find.text('بدك إشي مش بالقائمة؟'), findsOneWidget);
+      // No old big order button for an official store.
+      expect(find.byKey(const Key('shopStoreOrderButton')), findsNothing);
+      await tester.tap(find.byKey(const Key('shopStoreWriteOrder')));
+      await tester.pumpAndSettle();
+      expect(find.byType(StoreOrderFormScreen), findsOneWidget);
+      expect(find.byKey(const Key('storeOrderDescription')), findsOneWidget);
+    });
+
+    testWidgets('another section at one tap', (tester) async {
+      await _openStore(tester);
+      await tester.tap(find.byKey(const Key('shopMenuCategory-c2')));
+      await tester.pumpAndSettle();
+      expect(find.text('بيبسي'), findsOneWidget);
+      expect(find.text('شاورما'), findsNothing);
+    });
+
+    testWidgets('an item is added; «عرض السلة» counts it', (tester) async {
+      await _openStore(tester);
+      expect(find.byKey(const Key('shopStoreCartBar')), findsNothing);
+
+      await _addPlain(tester, 'i1');
+      final bar = find.byKey(const Key('shopStoreCartBar'));
+      expect(bar, findsOneWidget);
+      expect(
+        find.descendant(of: bar, matching: find.text('عرض السلة')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bar, matching: find.text('10 ₪')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('storeMenuInCart-i1')), findsOneWidget);
+
+      // The same again: one line, two of it.
+      await _addPlain(tester, 'i1');
+      expect(
+        find.descendant(of: bar, matching: find.text('2')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bar, matching: find.text('20 ₪')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a closed store shows its list but takes no order', (
+      tester,
+    ) async {
+      const closed = ShopStore(
+        id: 's1',
+        name: 'مطعم الزيتون',
+        open: false,
+        hasCatalog: true,
+      );
+      await _openStore(tester, store: closed);
+      expect(find.text('شاورما'), findsOneWidget);
+      expect(find.byKey(const Key('shopStoreOrderNote')), findsOneWidget);
+      expect(find.byKey(const Key('shopStoreWriteOrder')), findsNothing);
+      await tester.tap(find.byKey(const Key('storeMenuItem-i1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeItemAdd')), findsNothing);
+    });
+
+    testWidgets('a store without a list keeps the written order', (
+      tester,
+    ) async {
+      const plain = ShopStore(id: 's1', name: 'بقالة', open: true);
+      final page = await _openStore(tester, store: plain);
+      expect(page.catalog.reads, 0);
+      expect(find.byKey(const Key('shopStoreOrderButton')), findsOneWidget);
+      expect(find.byKey(const Key('shopStoreWriteOrder')), findsNothing);
+    });
+  });
+
+  group('an item\'s page', () {
+    testWidgets('a required choice starts chosen; extras up to their limit; '
+        'the price follows', (tester) async {
+      // A tall phone: every choice in view.
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _openStore(tester);
+      await tester.tap(find.byKey(const Key('storeMenuItem-i2')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('إجباري'), findsOneWidget);
+      expect(find.text('اختياري • لحد 2'), findsOneWidget);
+      expect(find.text('أضف للسلة • 12 ₪'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('storeItemOption-big')));
+      await tester.pumpAndSettle();
+      expect(find.text('أضف للسلة • 16 ₪'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('storeItemOption-cheese')));
+      await tester.tap(find.byKey(const Key('storeItemOption-fries')));
+      await tester.pumpAndSettle();
+      expect(find.text('أضف للسلة • 21 ₪'), findsOneWidget);
+      // Two chosen of two: the third waits.
+      await tester.tap(find.byKey(const Key('storeItemOption-sauce')));
+      await tester.pumpAndSettle();
+      expect(find.text('أضف للسلة • 21 ₪'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('storeItemMore')));
+      await tester.pumpAndSettle();
+      expect(find.text('أضف للسلة • 42 ₪'), findsOneWidget);
+
+      final note = find.byKey(const Key('storeItemNote'));
+      await tester.scrollUntilVisible(
+        note,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(StoreItemSheet),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.enterText(note, 'بدون بصل');
+      await tester.tap(find.byKey(const Key('storeItemAdd')));
+      await tester.pumpAndSettle();
+
+      final bar = find.byKey(const Key('shopStoreCartBar'));
+      expect(
+        find.descendant(of: bar, matching: find.text('42 ₪')),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('the cart', () {
+    testWidgets('items and the insurance; delivery apart; sent once', (
+      tester,
+    ) async {
+      final page = await _openStore(tester);
+      await _addPlain(tester, 'i1');
+      await tester.tap(find.byKey(const Key('storeMenuItem-i2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeItemOption-cheese')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeItemAdd')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('shopStoreCartBar')));
+      await tester.pumpAndSettle();
+      expect(find.text('سلتك'), findsOneWidget);
+      expect(find.byKey(const Key('storeCartLine-0')), findsOneWidget);
+      expect(find.byKey(const Key('storeCartLine-1')), findsOneWidget);
+      // No text to write: the list is the order.
+      expect(find.byKey(const Key('storeOrderDescription')), findsNothing);
+
+      // One more shawarma: 2 × 10 + 14.
+      await tester.tap(find.byKey(const Key('storeCartMore-0')));
+      await tester.pumpAndSettle();
+      await _reveal(tester, find.byKey(const Key('storeCartSum')));
+      expect(find.byKey(const Key('storeCartInsurance')), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('storeCartSum'))).data,
+        '35 ₪',
+      );
+      expect(find.textContaining('سعر التوصيل منفصل'), findsOneWidget);
+
+      await _reveal(tester, find.byKey(const Key('storeCartNote')));
+      await tester.enterText(
+        find.byKey(const Key('storeCartNote')),
+        'الباب الخلفي',
+      );
+      await _reveal(tester, find.byKey(const Key('storeOrderLocation')));
+      await tester.enterText(
+        find.byKey(const Key('storeOrderLocation')),
+        'البيرة، قرب الدوار',
+      );
+      await _reveal(tester, find.byKey(const Key('storeOrderSend')));
+      expect(find.text('أرسل الطلب للمتجر'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('storeOrderSend')));
+      await tester.pumpAndSettle();
+
+      expect(page.orders.sent, hasLength(1));
+      final sent = page.orders.sent.single;
+      expect(sent['storeId'], 's1');
+      expect(sent['seenTotal'], 34);
+      expect(sent['note'], 'الباب الخلفي');
+      expect(sent['phone'], '0599111222');
+      expect(sent['requestId'], isNotEmpty);
+      expect(sent['items'], [
+        {'itemId': 'i1', 'quantity': 2, 'optionIds': <String>[]},
+        {
+          'itemId': 'i2',
+          'quantity': 1,
+          'optionIds': ['small', 'cheese'],
+        },
+      ]);
+      // Its page, with its lines; the store's page has an empty cart.
+      expect(find.byType(StoreOrderScreen), findsOneWidget);
+      expect(find.byKey(const Key('storeCartLines-so1')), findsOneWidget);
+      expect(
+        find.text('وصل طلبك للمتجر، وسيؤكده بنفس الأسعار أو بخصم لك.'),
+        findsOneWidget,
+      );
+      Navigator.of(tester.element(find.byType(StoreOrderScreen))).pop();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shopStoreCartBar')), findsNothing);
+    });
+
+    testWidgets('the last line taken out: back to the store', (tester) async {
+      await _openStore(tester);
+      await _addPlain(tester, 'i1');
+      await tester.tap(find.byKey(const Key('shopStoreCartBar')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCartLess-0')));
+      await tester.pumpAndSettle();
+      expect(find.byType(StoreOrderFormScreen), findsNothing);
+      expect(find.byKey(const Key('shopStoreCartBar')), findsNothing);
+    });
+
+    testWidgets('an item the store no longer has leaves the cart', (
+      tester,
+    ) async {
+      final page = await _openStore(tester);
+      await _addPlain(tester, 'i1');
+      await _addPlain(tester, 'i1');
+      await tester.tap(find.byKey(const Key('shopMenuCategory-c2')));
+      await tester.pumpAndSettle();
+      await _addPlain(tester, 'i4');
+      await tester.tap(find.byKey(const Key('shopStoreCartBar')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeCartLine-1')), findsOneWidget);
+
+      page.orders.failNext = const StoreRequestException(
+        '«بيبسي» نفد من المتجر.',
+        code: 'ITEM_UNAVAILABLE',
+        itemId: 'i4',
+      );
+      await _reveal(tester, find.byKey(const Key('storeOrderLocation')));
+      await tester.enterText(
+        find.byKey(const Key('storeOrderLocation')),
+        'البيرة',
+      );
+      await _reveal(tester, find.byKey(const Key('storeOrderSend')));
+      await tester.tap(find.byKey(const Key('storeOrderSend')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('«بيبسي» نفد من المتجر.'), findsOneWidget);
+      expect(find.byKey(const Key('storeCartLine-1')), findsNothing);
+      expect(find.byKey(const Key('storeCartLine-0')), findsOneWidget);
+      expect(find.byType(StoreOrderFormScreen), findsOneWidget);
+
+      // Sent again with what is left.
+      await _reveal(tester, find.byKey(const Key('storeOrderSend')));
+      await tester.tap(find.byKey(const Key('storeOrderSend')));
+      await tester.pumpAndSettle();
+      expect(page.orders.sent, hasLength(2));
+      expect(page.orders.sent.last['items'], [
+        {'itemId': 'i1', 'quantity': 2, 'optionIds': <String>[]},
+      ]);
+    });
+
+    testWidgets('new prices: the list is read again and the cart repriced', (
+      tester,
+    ) async {
+      final page = await _openStore(tester);
+      await _addPlain(tester, 'i1');
+      await tester.tap(find.byKey(const Key('shopStoreCartBar')));
+      await tester.pumpAndSettle();
+
+      page.catalog.categories = [
+        StoreCatalogCategory(
+          id: 'c1',
+          name: 'سندويشات',
+          items: [_item('i1', 'شاورما', 11)],
+        ),
+      ];
+      page.orders.failNext = const StoreRequestException(
+        'تغيّرت الأسعار، راجع سلتك.',
+        code: 'PRICES_CHANGED',
+      );
+      await _reveal(tester, find.byKey(const Key('storeOrderLocation')));
+      await tester.enterText(
+        find.byKey(const Key('storeOrderLocation')),
+        'البيرة',
+      );
+      await _reveal(tester, find.byKey(const Key('storeOrderSend')));
+      await tester.tap(find.byKey(const Key('storeOrderSend')));
+      await tester.pumpAndSettle();
+
+      expect(page.catalog.reads, 2);
+      await _reveal(tester, find.byKey(const Key('storeCartSum')));
+      expect(
+        tester.widget<Text>(find.byKey(const Key('storeCartSum'))).data,
+        '12 ₪',
+      );
+      await _reveal(tester, find.byKey(const Key('storeOrderSend')));
+      await tester.tap(find.byKey(const Key('storeOrderSend')));
+      await tester.pumpAndSettle();
+      expect(page.orders.sent.last['seenTotal'], 11);
+    });
+  });
+
+  group('the customer\'s order', () {
+    testWidgets('its lines and the store\'s discount', (tester) async {
+      final orders = _FakeOrders()
+        ..last = const StoreOrderItem(
+          id: 'so2',
+          status: StoreOrderStatus.preparing,
+          description: '2 × شاورما',
+          location: 'البيرة',
+          storeName: 'مطعم الزيتون',
+          goodsPrice: 15,
+          insuranceFee: 1,
+          isCart: true,
+          cartLines: [
+            StoreCartLine(
+              itemId: 'i1',
+              name: 'شاورما',
+              unitPrice: 10,
+              quantity: 2,
+              lineTotal: 20,
+            ),
+          ],
+          listTotal: 20,
+          customerTotal: 20,
+          discount: 5,
+        );
+      await tester.pumpWidget(
+        _app(StoreOrderScreen(token: 't', orderId: 'so2', service: orders)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('المتجر عطاك خصم 5 ₪'), findsOneWidget);
+      expect(find.text('16 ₪'), findsOneWidget);
+      await _reveal(tester, find.byKey(const Key('storeCartLines-so2')));
+      expect(find.byKey(const Key('storeCartLines-so2')), findsOneWidget);
+    });
+  });
+
+  group('the cart, alone', () {
+    test('the same line adds up; another note is another line', () {
+      final cart = StoreCart();
+      final burger = _item('i2', 'برغر', 12, groups: const [_size]);
+      cart.add(StoreCartEntry(item: burger, options: [_size.options[1]]));
+      cart.add(StoreCartEntry(item: burger, options: [_size.options[1]]));
+      cart.add(
+        StoreCartEntry(item: burger, options: [_size.options[1]], note: 'حار'),
+      );
+      expect(cart.lines, hasLength(2));
+      expect(cart.count, 3);
+      expect(cart.total, 48);
+      expect(cart.quantityOf('i2'), 3);
+      cart.setQuantity(0, 0);
+      expect(cart.lines, hasLength(1));
+    });
+
+    test('read again: new prices kept, gone and sold-out items out', () {
+      final cart = StoreCart()
+        ..add(StoreCartEntry(item: _item('i1', 'شاورما', 10)))
+        ..add(StoreCartEntry(item: _item('i3', 'فلافل', 5)))
+        ..add(StoreCartEntry(item: _item('i9', 'قديم', 7)))
+        ..add(
+          StoreCartEntry(
+            item: _item('i2', 'برغر', 12, groups: const [_size]),
+            options: const [StoreItemOption(id: 'gone', name: 'وسط')],
+          ),
+        );
+      final removed = cart.refresh([
+        _item('i1', 'شاورما', 11),
+        _item('i3', 'فلافل', 5, status: StoreItemStatus.soldOut),
+        _item('i2', 'برغر', 12, groups: const [_size]),
+      ]);
+      expect(removed, 3);
+      expect(cart.lines.single.item.id, 'i1');
+      expect(cart.total, 11);
+    });
+
+    test('a store and an item from the server', () {
+      final store = ShopStore.fromJson({
+        'id': 's1',
+        'name': 'مطعم',
+        'hasCatalog': true,
+        'logoUrl': '/uploads/stores/logo.jpg',
+        'coverUrl': '',
+      });
+      expect(store.hasCatalog, isTrue);
+      expect(store.logoUrl, endsWith('/uploads/stores/logo.jpg'));
+      expect(store.coverUrl, isEmpty);
+
+      final item = StoreCatalogItem.fromCustomerJson({
+        'id': 'i2',
+        'name': 'برغر',
+        'price': 12,
+        'available': false,
+        'imageUrl': '',
+        'optionGroups': [
+          {
+            'id': 'g1',
+            'name': 'الحجم',
+            'min': 1,
+            'max': 1,
+            'options': [
+              {'id': 'a', 'name': 'كبير', 'price': 4},
+              {'id': 'b', 'name': 'وسط', 'price': 2},
+            ],
+          },
+        ],
+      });
+      expect(item.status, StoreItemStatus.soldOut);
+      expect(item.fromPrice, 14);
+      expect(item.hasPricedOptions, isTrue);
+    });
+  });
+}

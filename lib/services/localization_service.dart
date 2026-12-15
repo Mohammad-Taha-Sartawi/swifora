@@ -4189,6 +4189,71 @@ class AppLocalization {
     },
     'store_cart_less': {'ar': 'أقل', 'en': 'Fewer'},
     'store_cart_more': {'ar': 'أكثر', 'en': 'More'},
+    'store_cart_status_pending_body': {
+      'ar': 'وصل طلبك للمتجر، وسيؤكده بنفس الأسعار أو بخصم لك.',
+      'en':
+          'The store has your order and will confirm it at these prices or with a discount for you.',
+    },
+    'store_cart_discount_from_store': {
+      'ar': 'المتجر عطاك خصم {amount} ₪',
+      'en': 'The store gave you {amount} ₪ off',
+    },
+    'store_cart_items_gone': {
+      'ar': 'بعض الأصناف ما عادت متوفرة، شلناها من سلتك.',
+      'en':
+          'Some items are no longer available; they were taken out of your cart.',
+    },
+    'store_menu_added': {
+      'ar': 'انضاف «{name}» للسلة',
+      'en': '«{name}» added to the cart',
+    },
+    'store_menu_view_cart': {'ar': 'عرض السلة', 'en': 'View cart'},
+    'store_menu_not_listed': {
+      'ar': 'بدك إشي مش بالقائمة؟',
+      'en': 'Want something not on the list?',
+    },
+    'store_menu_write_order': {'ar': 'اكتب طلبك', 'en': 'Write your order'},
+    'store_menu_from': {'ar': 'من {amount}', 'en': 'From {amount}'},
+    'store_menu_in_cart': {'ar': '{n} بالسلة', 'en': '{n} in the cart'},
+    'store_menu_note': {'ar': 'ملاحظة للمتجر', 'en': 'Note for the store'},
+    'store_menu_note_hint': {
+      'ar': 'مثلاً: بدون بصل',
+      'en': 'For example: no onions',
+    },
+    'store_menu_add': {
+      'ar': 'أضف للسلة • {amount}',
+      'en': 'Add to cart • {amount}',
+    },
+    'store_menu_choose_first': {
+      'ar': 'اختار المطلوب أولاً',
+      'en': 'Make the required choices first',
+    },
+    'store_menu_optional': {'ar': 'اختياري', 'en': 'Optional'},
+    'store_menu_optional_up_to': {
+      'ar': 'اختياري • لحد {n}',
+      'en': 'Optional • up to {n}',
+    },
+    'store_cart_title': {'ar': 'سلتك', 'en': 'Your cart'},
+    'store_cart_send': {
+      'ar': 'أرسل الطلب للمتجر',
+      'en': 'Send the order to the store',
+    },
+    'store_cart_remove': {'ar': 'شيل من السلة', 'en': 'Remove from cart'},
+    'store_cart_note': {
+      'ar': 'ملاحظة للمتجر (اختياري)',
+      'en': 'Note for the store (optional)',
+    },
+    'store_cart_note_hint': {
+      'ar': 'أي إشي بدك المتجر يعرفه',
+      'en': 'Anything the store should know',
+    },
+    'store_cart_items': {'ar': 'الأصناف', 'en': 'Items'},
+    'store_cart_insurance': {'ar': 'التأمين', 'en': 'Insurance'},
+    'store_cart_delivery_note': {
+      'ar': 'سعر التوصيل منفصل: بتختاره من عروض السائقين لما يجهز الطلب.',
+      'en':
+          'Delivery is separate: you choose it from the drivers\' offers when the order is ready.',
+    },
     'store_discount_title': {
       'ar': 'هل تود خصم للزبون؟',
       'en': 'Give the customer a discount?',

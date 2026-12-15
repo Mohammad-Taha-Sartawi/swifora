@@ -8,6 +8,7 @@ import '../services/location_catalog.dart';
 import '../services/localization_service.dart';
 import '../services/order_request_id.dart';
 import '../services/saved_dropoff_places.dart';
+import '../services/store_cart.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
@@ -15,6 +16,7 @@ import '../services/validators.dart';
 import '../widgets/dropoff_pin_card.dart';
 import '../widgets/saved_dropoff_places_bar.dart';
 import '../widgets/store_identity.dart';
+import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/insurance_debt_dialog.dart';
 import '../widgets/missing_fields.dart';
@@ -32,6 +34,10 @@ import 'store_order_screen.dart';
 /// LOCATION_REQUIRED_PLACE, the governorate and city fields appear (the
 /// store's governorate to start with), and the server keeps the choice
 /// (audit 2026-12-10: there was nowhere to choose it).
+///
+/// With a [cart] (an official store, owner 2026-12-15) it is «سلتك»: the
+/// cart's lines instead of the text, a note for the store, the items'
+/// total with the insurance, and «أرسل الطلب للمتجر».
 class StoreOrderFormScreen extends StatefulWidget {
   final String token;
   final ShopStore store;
@@ -40,12 +46,24 @@ class StoreOrderFormScreen extends StatefulWidget {
   final String phone;
   final StoreOrderService? service;
 
+  /// The cart to send; null for an order written freely.
+  final StoreCart? cart;
+
+  /// Reads the store's list again and reprices the cart (the prices moved).
+  final Future<void> Function()? refreshCart;
+
+  /// The insurance on top of the goods; a test passes its own.
+  final InsuranceService? insuranceService;
+
   const StoreOrderFormScreen({
     super.key,
     required this.token,
     required this.store,
     this.phone = '',
     this.service,
+    this.cart,
+    this.refreshCart,
+    this.insuranceService,
   });
 
   @override
@@ -77,6 +95,43 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
   String? _governorate;
   String? _area;
   final _cityFieldKey = GlobalKey<FormFieldState<String>>();
+
+  /// The cart's note for the store, and the insurance on top (0: none).
+  late final _cartNote = TextEditingController(text: widget.cart?.note ?? '');
+  double _insuranceFee = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final cart = widget.cart;
+    if (cart != null) {
+      cart.addListener(_cartChanged);
+      _loadInsurance();
+    }
+  }
+
+  Future<void> _loadInsurance() async {
+    try {
+      final wallet = await (widget.insuranceService ?? InsuranceService()).mine(
+        widget.token,
+      );
+      if (mounted && wallet.enabled && wallet.fee > 0) {
+        setState(() => _insuranceFee = wallet.fee);
+      }
+    } catch (_) {
+      // Not known: the store's confirmation says it.
+    }
+  }
+
+  /// The cart emptied (its last line taken out): back to the store.
+  void _cartChanged() {
+    if (!mounted) return;
+    if (widget.cart!.isEmpty) {
+      Navigator.maybePop(context);
+      return;
+    }
+    setState(() {});
+  }
 
   GovernorateOption? get _currentGovernorate {
     for (final option in _governorates) {
@@ -120,6 +175,8 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
 
   @override
   void dispose() {
+    widget.cart?.removeListener(_cartChanged);
+    _cartNote.dispose();
     _description.dispose();
     _location.dispose();
     _phone.dispose();
@@ -159,6 +216,7 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
     }
     setState(() => _sending = true);
     var sendAgain = false;
+    final cart = widget.cart;
     final description = _description.text.trim();
     final location = _location.text.trim();
     final phone = _phone.text.trim();
@@ -167,28 +225,51 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
     final governorate = _needsPlace ? _governorate : null;
     final area = _needsPlace ? _area : null;
     try {
-      final order = await _service.place(
-        token: widget.token,
-        storeId: widget.store.id,
-        description: description,
-        phone: phone,
-        location: location,
-        dropoff: dropoff,
-        governorate: governorate,
-        area: area,
-        insuranceDebtPayment: _debtPayment,
-        requestId: _requestId.forContent(
-          [
-            widget.store.id,
+      final items = cart?.lines.map((line) => line.toJson()).toList();
+      final requestId = _requestId.forContent(
+        [
+          widget.store.id,
+          if (items != null)
+            '${items.map((item) => item.toString()).join()}${cart!.note}'
+          else
             description,
-            phone,
-            location,
-            if (dropoff != null) '${dropoff['lat']},${dropoff['lng']}',
-            ?governorate,
-            ?area,
-          ].join('\n'),
-        ),
+          phone,
+          location,
+          if (dropoff != null) '${dropoff['lat']},${dropoff['lng']}',
+          ?governorate,
+          ?area,
+        ].join('\n'),
       );
+      final order = cart != null
+          ? await _service.placeCart(
+              token: widget.token,
+              storeId: widget.store.id,
+              items: items!,
+              note: cart.note,
+              seenTotal: cart.total,
+              phone: phone,
+              location: location,
+              dropoff: dropoff,
+              governorate: governorate,
+              area: area,
+              insuranceDebtPayment: _debtPayment,
+              requestId: requestId,
+            )
+          : await _service.place(
+              token: widget.token,
+              storeId: widget.store.id,
+              description: description,
+              phone: phone,
+              location: location,
+              dropoff: dropoff,
+              governorate: governorate,
+              area: area,
+              insuranceDebtPayment: _debtPayment,
+              requestId: requestId,
+            );
+      // Sent: the cart is done.
+      cart?.removeListener(_cartChanged);
+      cart?.clear();
       if (point != null) {
         unawaited(SavedDropoffPlaces.remember(_userId, point, label: location));
       }
@@ -229,6 +310,17 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
         return;
       }
       AppFeedback.error(context, e.message);
+      // The cart is out of date: the item is gone, or the prices or
+      // choices moved. It is fixed; the customer looks and sends again.
+      if (cart != null) {
+        final itemId = e.itemId;
+        if (e.code == 'ITEM_UNAVAILABLE' && itemId != null) {
+          cart.removeItem(itemId);
+        } else if (e.code == 'PRICES_CHANGED' || e.code == 'INVALID_OPTIONS') {
+          await widget.refreshCart?.call();
+        }
+      }
+      if (!mounted) return;
       // An order from this store is still open: show it (its chat takes
       // what was forgotten).
       final open = e.storeOrderId;
@@ -346,6 +438,152 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
     ];
   }
 
+  /// The cart's lines (how many of each, at one tap), and its note.
+  List<Widget> _cartParts(BuildContext context, StoreCart cart) {
+    final theme = Theme.of(context);
+    String t(String key) => AppLocalization.get(context, key);
+    return [
+      for (final (index, line) in cart.lines.indexed)
+        Padding(
+          key: Key('storeCartLine-$index'),
+          padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.sm),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(line.item.name, style: theme.textTheme.titleMedium),
+                    if (line.options.isNotEmpty)
+                      Text(
+                        line.options.map((option) => option.name).join(' • '),
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    if (line.note.isNotEmpty)
+                      Text('«${line.note}»', style: theme.textTheme.bodySmall),
+                    Text(
+                      '${storeOrderPrice(line.lineTotal)} ₪',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: appToneStyle(context, AppTone.accent).solid,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                key: Key('storeCartLess-$index'),
+                tooltip: t(
+                  line.quantity == 1 ? 'store_cart_remove' : 'store_cart_less',
+                ),
+                onPressed: _sending
+                    ? null
+                    : () => cart.setQuantity(index, line.quantity - 1),
+                icon: Icon(
+                  line.quantity == 1
+                      ? Icons.delete_outline
+                      : Icons.remove_circle_outline,
+                ),
+              ),
+              SizedBox(
+                width: 28,
+                child: Text(
+                  '${line.quantity}',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              IconButton(
+                key: Key('storeCartMore-$index'),
+                tooltip: t('store_cart_more'),
+                onPressed: _sending || line.quantity >= StoreCart.maxQuantity
+                    ? null
+                    : () => cart.setQuantity(index, line.quantity + 1),
+                icon: const Icon(Icons.add_circle_outline),
+              ),
+            ],
+          ),
+        ),
+      _label(context, 'store_cart_note'),
+      TextFormField(
+        key: const Key('storeCartNote'),
+        controller: _cartNote,
+        maxLength: StoreCart.maxNoteLength,
+        minLines: 1,
+        maxLines: 3,
+        decoration: InputDecoration(
+          hintText: t('store_cart_note_hint'),
+          prefixIcon: const Icon(Icons.sticky_note_2_outlined),
+        ),
+        onChanged: (value) => cart.note = value.trim(),
+      ),
+    ];
+  }
+
+  /// The items' total, the insurance on top, what is paid with the goods;
+  /// the delivery is the drivers' offers.
+  Widget _cartSummary(BuildContext context, StoreCart cart) {
+    final theme = Theme.of(context);
+    String t(String key) => AppLocalization.get(context, key);
+    String money(double amount) => '${storeOrderPrice(amount)} ₪';
+    Widget row(String label, String value, {Key? key, bool total = false}) =>
+        Padding(
+          padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.xs),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: total
+                      ? theme.textTheme.titleMedium
+                      : theme.textTheme.bodyLarge,
+                ),
+              ),
+              Text(
+                value,
+                key: key,
+                style: total
+                    ? theme.textTheme.headlineSmall?.copyWith(
+                        color: appToneStyle(context, AppTone.accent).solid,
+                        fontWeight: FontWeight.w800,
+                      )
+                    : theme.textTheme.bodyLarge,
+              ),
+            ],
+          ),
+        );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            row(t('store_cart_items'), money(cart.total)),
+            if (_insuranceFee > 0)
+              row(
+                t('store_cart_insurance'),
+                money(_insuranceFee),
+                key: const Key('storeCartInsurance'),
+              ),
+            const Divider(),
+            row(
+              t('store_cart_total'),
+              money(cart.total + _insuranceFee),
+              key: const Key('storeCartSum'),
+              total: true,
+            ),
+            Text(
+              t('store_cart_delivery_note'),
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _label(BuildContext context, String key) => Padding(
     padding: const EdgeInsetsDirectional.only(
       top: AppSpacing.lg,
@@ -366,9 +604,15 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
         ? AppLocalization.get(context, 'required')
         : null;
 
+    final cart = widget.cart;
     return Scaffold(
       appBar: AppBar(
-        title: Text(AppLocalization.get(context, 'store_order_form_title')),
+        title: Text(
+          AppLocalization.get(
+            context,
+            cart != null ? 'store_cart_title' : 'store_order_form_title',
+          ),
+        ),
       ),
       body: SafeArea(
         child: Form(
@@ -395,27 +639,31 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
                   ),
                   subtitle: Text(shopStorePlace(context, widget.store)),
                 ),
-                Text(
-                  AppLocalization.get(context, 'shop_order_how'),
-                  style: theme.textTheme.bodySmall,
-                ),
-                _label(context, 'store_order_what'),
-                TextFormField(
-                  key: const Key('storeOrderDescription'),
-                  controller: _description,
-                  decoration: InputDecoration(
-                    hintText: AppLocalization.get(
-                      context,
-                      'store_order_what_hint',
-                    ),
-                    prefixIcon: const Icon(Icons.shopping_basket_outlined),
+                if (cart != null)
+                  ..._cartParts(context, cart)
+                else ...[
+                  Text(
+                    AppLocalization.get(context, 'shop_order_how'),
+                    style: theme.textTheme.bodySmall,
                   ),
-                  minLines: 2,
-                  maxLines: 5,
-                  maxLength: StoreOrderService.maxDescriptionLength,
-                  textInputAction: TextInputAction.newline,
-                  validator: required,
-                ),
+                  _label(context, 'store_order_what'),
+                  TextFormField(
+                    key: const Key('storeOrderDescription'),
+                    controller: _description,
+                    decoration: InputDecoration(
+                      hintText: AppLocalization.get(
+                        context,
+                        'store_order_what_hint',
+                      ),
+                      prefixIcon: const Icon(Icons.shopping_basket_outlined),
+                    ),
+                    minLines: 2,
+                    maxLines: 5,
+                    maxLength: StoreOrderService.maxDescriptionLength,
+                    textInputAction: TextInputAction.newline,
+                    validator: required,
+                  ),
+                ],
                 _label(context, 'delivery_location_label'),
                 TextFormField(
                   key: const Key('storeOrderLocation'),
@@ -467,9 +715,13 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
                         : AppLocalization.get(context, 'phone_invalid_hint');
                   },
                 ),
+                if (cart != null) ...[
+                  const SizedBox(height: AppSpacing.lg),
+                  _cartSummary(context, cart),
+                ],
                 const SizedBox(height: AppSpacing.xl),
                 SizedBox(
-                  height: 52,
+                  height: cart != null ? 58 : 52,
                   child: ElevatedButton.icon(
                     key: const Key('storeOrderSend'),
                     onPressed: _sending ? null : _send,
@@ -481,7 +733,10 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
                           )
                         : const Icon(Icons.send_outlined),
                     label: Text(
-                      AppLocalization.get(context, 'store_order_send'),
+                      AppLocalization.get(
+                        context,
+                        cart != null ? 'store_cart_send' : 'store_order_send',
+                      ),
                     ),
                   ),
                 ),

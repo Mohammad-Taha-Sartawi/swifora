@@ -146,6 +146,51 @@ class StoreCatalogItem {
     this.adminHiddenReason = '',
   });
 
+  /// An item as a customer sees it: available or «نفد», the approved
+  /// picture only.
+  factory StoreCatalogItem.fromCustomerJson(Map json) {
+    final picture = json['imageUrl']?.toString() ?? '';
+    return StoreCatalogItem(
+      id: json['id']?.toString() ?? '',
+      categoryId: '',
+      name: json['name']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
+      price: (json['price'] as num?)?.toDouble() ?? 0,
+      unit: json['unit']?.toString() ?? '',
+      status: json['available'] == true
+          ? StoreItemStatus.available
+          : StoreItemStatus.soldOut,
+      optionGroups:
+          (json['optionGroups'] is List
+                  ? json['optionGroups'] as List
+                  : const [])
+              .whereType<Map>()
+              .map(StoreOptionGroup.fromJson)
+              .toList(),
+      image: StoreReviewedImage(
+        url: picture.isEmpty ? '' : ApiConfig.resolveMediaUrl(picture),
+      ),
+    );
+  }
+
+  /// The lowest price it can be ordered at: its price with the cheapest
+  /// choice of each group the customer must choose from.
+  double get fromPrice {
+    var price = this.price;
+    for (final group in optionGroups.where((group) => group.required)) {
+      final prices = group.options.map((option) => option.price).toList()
+        ..sort();
+      for (final extra in prices.take(group.min)) {
+        price += extra;
+      }
+    }
+    return price;
+  }
+
+  /// Whether a choice changes its price ("من 4 ₪").
+  bool get hasPricedOptions =>
+      optionGroups.any((group) => group.options.any((o) => o.price > 0));
+
   factory StoreCatalogItem.fromJson(Map json) => StoreCatalogItem(
     id: json['id']?.toString() ?? '',
     categoryId: json['categoryId']?.toString() ?? '',
@@ -315,6 +360,32 @@ class StoreCatalogService {
   });
 
   static const _catalog = '/stores/me/catalog';
+
+  /// A store's list as customers see it (sections with items, «نفد»
+  /// items included, hidden ones never).
+  Future<List<StoreCatalogCategory>> menu(
+    String token,
+    String storeId,
+  ) => _call(() async {
+    final res = await _dio.get(
+      '/stores/${Uri.encodeComponent(storeId)}/catalog',
+      options: _bearer(token),
+    );
+    final data = res.data;
+    final list = data is Map ? data['categories'] : null;
+    return [
+      for (final category in (list is List ? list : const []).whereType<Map>())
+        StoreCatalogCategory(
+          id: category['id']?.toString() ?? '',
+          name: category['name']?.toString() ?? '',
+          items:
+              (category['items'] is List ? category['items'] as List : const [])
+                  .whereType<Map>()
+                  .map(StoreCatalogItem.fromCustomerJson)
+                  .toList(),
+        ),
+    ];
+  });
 
   Future<StoreCatalog> catalog(String token) => _call(() async {
     final res = await _dio.get(_catalog, options: _bearer(token));

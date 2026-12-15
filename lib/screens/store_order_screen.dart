@@ -12,6 +12,7 @@ import '../services/socket_service.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/store_cart_parts.dart';
 import '../widgets/delivery_code_card.dart';
 import '../widgets/price_change.dart';
 import '../widgets/store_identity.dart';
@@ -782,7 +783,12 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    Text(step.body),
+                    // From the list the price is known: the store confirms.
+                    Text(
+                      order.isCart && order.status == StoreOrderStatus.pending
+                          ? t('store_cart_status_pending_body')
+                          : step.body,
+                    ),
                     if (order.answerBy != null && order.canCancel) ...[
                       const SizedBox(height: AppSpacing.sm),
                       StoreOrderCountdown(
@@ -856,7 +862,9 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
               leading: const Icon(Icons.payments_outlined),
               title: Text(t('store_order_goods_price')),
               subtitle:
-                  order.previousGoodsPrice == null && order.insuranceFee <= 0
+                  order.previousGoodsPrice == null &&
+                      order.insuranceFee <= 0 &&
+                      order.discount <= 0
                   ? null
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -870,6 +878,21 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                                   storeOrderPrice(order.insuranceFee),
                                 ),
                             key: const Key('storeOrderInsurance'),
+                          ),
+                        if (order.discount > 0)
+                          Text(
+                            t('store_cart_discount_from_store').replaceAll(
+                              '{amount}',
+                              storeOrderPrice(order.discount),
+                            ),
+                            key: const Key('storeOrderDiscount'),
+                            style: TextStyle(
+                              color: appToneStyle(
+                                context,
+                                AppTone.success,
+                              ).foreground,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         if (order.previousGoodsPrice != null)
                           StorePriceChangedLine(
@@ -1037,8 +1060,20 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
               ListTile(
                 leading: const Icon(Icons.shopping_basket_outlined),
                 title: Text(t('store_order_your_order')),
-                subtitle: Text(order.description),
+                subtitle: order.isCart && order.cartLines.isNotEmpty
+                    ? null
+                    : Text(order.description),
               ),
+              if (order.isCart && order.cartLines.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    AppSpacing.lg,
+                    0,
+                    AppSpacing.lg,
+                    AppSpacing.md,
+                  ),
+                  child: StoreCartLinesView(order: order),
+                ),
               ListTile(
                 leading: const Icon(Icons.location_on_outlined),
                 title: Text(t('store_order_address')),

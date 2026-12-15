@@ -2,14 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../services/list_screen_navigation.dart';
 import '../services/localization_service.dart';
+import '../services/insurance_service.dart';
 import '../services/location_catalog.dart';
+import '../services/store_cart.dart';
+import '../services/store_catalog_service.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../widgets/store_hours_view.dart';
 import '../widgets/store_identity.dart';
+import '../widgets/store_menu_parts.dart';
 import '../widgets/store_section_visual.dart';
+import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/directions_button.dart';
@@ -176,6 +181,11 @@ class ShopStoreScreen extends StatefulWidget {
   /// Opens a map outside the app; replaced in tests.
   final Future<bool> Function(Uri uri)? openMap;
 
+  /// An official store's list, and the insurance on top of a cart; a test
+  /// passes its own.
+  final StoreCatalogService? catalogService;
+  final InsuranceService? insuranceService;
+
   const ShopStoreScreen({
     super.key,
     required this.token,
@@ -184,6 +194,8 @@ class ShopStoreScreen extends StatefulWidget {
     this.orderService,
     this.customerPhone = '',
     this.openMap,
+    this.catalogService,
+    this.insuranceService,
   });
 
   @override
@@ -199,17 +211,107 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
   late ShopStore _store = widget.store;
   String? _gone;
 
+  /// An official store's list (owner 2026-12-15), the section shown, and
+  /// the customer's cart while they are on its page.
+  late final StoreCatalogService _catalog =
+      widget.catalogService ?? StoreCatalogService();
+  List<StoreCatalogCategory>? _menu;
+  String? _menuError;
+  String? _menuCategory;
+  final StoreCart _cart = StoreCart();
+
   @override
   void initState() {
     super.initState();
     _refresh();
+    if (widget.store.hasCatalog) _loadMenu();
+  }
+
+  @override
+  void dispose() {
+    _cart.dispose();
+    super.dispose();
+  }
+
+  /// The list being read now: one read at a time.
+  Future<void>? _menuLoading;
+
+  /// The list read (again): the cart takes its prices now; what the store
+  /// no longer has leaves the cart, and the customer is told.
+  Future<void> _loadMenu() =>
+      _menuLoading ??= _readMenu().whenComplete(() => _menuLoading = null);
+
+  Future<void> _readMenu() async {
+    try {
+      final menu = await _catalog.menu(widget.token, widget.store.id);
+      if (!mounted) return;
+      setState(() {
+        _menu = menu;
+        _menuError = null;
+        final ids = menu.map((category) => category.id);
+        if (!ids.contains(_menuCategory)) _menuCategory = ids.firstOrNull;
+      });
+      final removed = _cart.refresh(menu.expand((category) => category.items));
+      if (removed > 0 && mounted) {
+        AppFeedback.info(
+          context,
+          AppLocalization.get(context, 'store_cart_items_gone'),
+        );
+      }
+    } on StoreRequestException catch (e) {
+      if (mounted) setState(() => _menuError = e.message);
+    }
+  }
+
+  /// Orders are taken now: open, and no order of theirs still open here.
+  bool get _canOrder => _store.open && _store.openOrderId == null;
+
+  Future<void> _openItem(StoreCatalogItem item) async {
+    final entry = await showModalBottomSheet<StoreCartEntry>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => StoreItemSheet(item: item),
+    );
+    if (entry == null || !mounted) return;
+    _cart.add(entry);
+    AppFeedback.success(
+      context,
+      AppLocalization.get(
+        context,
+        'store_menu_added',
+      ).replaceAll('{name}', item.name),
+    );
+  }
+
+  /// «عرض السلة»: the cart, the address and the number, then it is sent.
+  Future<void> _openCart() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoreOrderFormScreen(
+          token: widget.token,
+          store: _store,
+          phone: widget.customerPhone,
+          service: widget.orderService,
+          cart: _cart,
+          refreshCart: _loadMenu,
+          insuranceService: widget.insuranceService,
+        ),
+      ),
+    );
+    if (mounted) await _refresh();
   }
 
   /// The list may be a little old: the store may have opened or closed.
   Future<void> _refresh() async {
     try {
       final store = await _service.store(widget.token, widget.store.id);
-      if (mounted) setState(() => _store = store);
+      if (!mounted) return;
+      final becameOfficial =
+          store.hasCatalog && _menu == null && _menuLoading == null;
+      setState(() => _store = store);
+      if (becameOfficial) await _loadMenu();
     } on StoreRequestException catch (e) {
       if (!mounted) return;
       if (e.code == 'STORE_NOT_FOUND' || e.code == 'STORES_DISABLED') {
@@ -333,9 +435,173 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
       body: SafeArea(
         child: _gone != null
             ? AppEmptyState(title: _gone!, icon: Icons.storefront_outlined)
-            : RefreshIndicator(onRefresh: _refresh, child: _body(context)),
+            : RefreshIndicator(
+                onRefresh: () async {
+                  await _refresh();
+                  if (_store.hasCatalog) await _loadMenu();
+                },
+                child: _body(context),
+              ),
+      ),
+      bottomNavigationBar: ListenableBuilder(
+        listenable: _cart,
+        builder: (context, _) => _cart.isEmpty || !_canOrder || _gone != null
+            ? const SizedBox.shrink()
+            : _cartBar(context),
       ),
     );
+  }
+
+  /// «عرض السلة»: how many pieces, and their total.
+  Widget _cartBar(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          AppSpacing.md,
+        ),
+        child: SizedBox(
+          height: 58,
+          child: ElevatedButton(
+            key: const Key('shopStoreCartBar'),
+            onPressed: _openCart,
+            child: Row(
+              children: [
+                Container(
+                  constraints: const BoxConstraints(minWidth: 32),
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: AppSpacing.xs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.onPrimary,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    '${_cart.count}',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Text(
+                    AppLocalization.get(context, 'store_menu_view_cart'),
+                  ),
+                ),
+                Text('${storeOrderPrice(_cart.total)} ₪'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// An official store's list: its sections as chips, the items of the one
+  /// shown, and the free-text order for what is not on it.
+  List<Widget> _menuParts(BuildContext context) {
+    final theme = Theme.of(context);
+    String t(String key) => AppLocalization.get(context, key);
+    final menu = _menu;
+    if (menu == null) {
+      return [
+        if (_menuError != null)
+          AppErrorState(message: _menuError!, onRetry: _loadMenu)
+        else
+          const Padding(
+            padding: EdgeInsetsDirectional.all(AppSpacing.xl),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+      ];
+    }
+    final shown = menu.firstWhere(
+      (category) => category.id == _menuCategory,
+      orElse: () => menu.isEmpty
+          ? const StoreCatalogCategory(id: '', name: '')
+          : menu.first,
+    );
+    return [
+      if (menu.length > 1) ...[
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final category in menu) ...[
+                ChoiceChip(
+                  key: Key('shopMenuCategory-${category.id}'),
+                  label: Text(category.name),
+                  selected: category.id == shown.id,
+                  onSelected: (_) =>
+                      setState(() => _menuCategory = category.id),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+      ],
+      ListenableBuilder(
+        listenable: _cart,
+        builder: (context, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final item in shown.items) ...[
+              StoreMenuItemTile(
+                item: item,
+                inCart: _cart.quantityOf(item.id),
+                onTap: _canOrder && item.status == StoreItemStatus.available
+                    ? () => _openItem(item)
+                    : null,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+          ],
+        ),
+      ),
+      if (_canOrder) ...[
+        const SizedBox(height: AppSpacing.sm),
+        SwiforaCard(
+          key: const Key('shopStoreWriteOrder'),
+          onTap: _order,
+          padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+          child: Row(
+            children: [
+              const SwiforaIconTile(
+                icon: Icons.edit_note_outlined,
+                tone: AppTone.primary,
+                size: 44,
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t('store_menu_not_listed'),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    Text(
+                      t('store_menu_write_order'),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ];
   }
 
   Widget _body(BuildContext context) {
@@ -351,11 +617,39 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
       children: [
         // The store in one card: logo, name, rating, open or closed
         // (approved «واضح وكبير», 2026-12-15).
+        if (store.coverUrl.isNotEmpty) ...[
+          ClipRRect(
+            key: const Key('shopStoreCover'),
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+            child: Image.network(
+              store.coverUrl,
+              height: 140,
+              width: double.infinity,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
         SwiforaCard(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ShopStoreLogo(sectionName: store.sectionName, radius: 30),
+              store.logoUrl.isNotEmpty
+                  ? ClipOval(
+                      key: const Key('shopStoreLogoPicture'),
+                      child: Image.network(
+                        store.logoUrl,
+                        width: 60,
+                        height: 60,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => ShopStoreLogo(
+                          sectionName: store.sectionName,
+                          radius: 30,
+                        ),
+                      ),
+                    )
+                  : ShopStoreLogo(sectionName: store.sectionName, radius: 30),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
@@ -392,6 +686,25 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
             ],
           ),
         ),
+        if (store.hasCatalog) ...[
+          const SizedBox(height: AppSpacing.md),
+          if (store.openOrderId != null) ...[
+            _openOrderNotice(context, store.openOrderId!),
+            const SizedBox(height: AppSpacing.md),
+          ] else if (!store.open) ...[
+            Card(
+              child: ListTile(
+                key: const Key('shopStoreOrderNote'),
+                leading: Icon(Icons.schedule_outlined, color: scheme.primary),
+                title: Text(
+                  AppLocalization.get(context, 'shop_store_closed_note'),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          ..._menuParts(context),
+        ],
         if (store.description.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.md),
           Text(
@@ -442,7 +755,10 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
           StoreHoursCard(key: const Key('shopStoreHours'), hours: store.hours!),
         ],
         const SizedBox(height: AppSpacing.md),
-        if (store.openOrderId != null)
+        // An official store's ordering is with its list, above.
+        if (store.hasCatalog)
+          const SizedBox.shrink()
+        else if (store.openOrderId != null)
           _openOrderNotice(context, store.openOrderId!)
         else if (store.open) ...[
           ElevatedButton.icon(

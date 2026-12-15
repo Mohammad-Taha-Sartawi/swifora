@@ -464,6 +464,7 @@ class StoreOrderService {
           data['error'] as String,
           code: data['code']?.toString(),
           storeOrderId: data['storeOrderId']?.toString(),
+          itemId: data['itemId']?.toString(),
         );
       }
       throw StoreRequestException(ErrorText.of(e));
@@ -501,6 +502,44 @@ class StoreOrderService {
         'governorate': ?governorate,
         'area': ?area,
         // A part of an insurance debt, paid with this order.
+        'insuranceDebtPayment': ?insuranceDebtPayment,
+      },
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
+
+  /// Sends a cart to an official store (owner 2026-12-15): its lines
+  /// (item, quantity, chosen options, note) and a note for the store,
+  /// priced by the server from the store's list. [seenTotal]: the total on
+  /// the customer's screen (PRICES_CHANGED when the prices moved).
+  Future<StoreOrderItem> placeCart({
+    required String token,
+    required String storeId,
+    required List<Map<String, dynamic>> items,
+    required String note,
+    required double seenTotal,
+    required String phone,
+    required String location,
+    String? requestId,
+    Map<String, double>? dropoff,
+    String? governorate,
+    String? area,
+    double? insuranceDebtPayment,
+  }) => _call(() async {
+    final res = await _dio.post(
+      '/store-orders',
+      data: {
+        'storeId': storeId,
+        'items': items,
+        'note': note,
+        'seenTotal': seenTotal,
+        'phone': phone,
+        'location': location,
+        'requestId': ?requestId,
+        'dropoff': ?dropoff,
+        'governorate': ?governorate,
+        'area': ?area,
         'insuranceDebtPayment': ?insuranceDebtPayment,
       },
       options: _bearer(token),

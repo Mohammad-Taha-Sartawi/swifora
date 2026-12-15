@@ -223,6 +223,13 @@ class ShopStore {
   /// 9:00 AM»), worked out by the server in Palestine time; display only.
   final StoreNextOpening? nextOpening;
 
+  /// An official store (owner 2026-12-15): it has a list of items to order
+  /// from; and its logo and cover once the team approved them (full
+  /// addresses, or empty).
+  final bool hasCatalog;
+  final String logoUrl;
+  final String coverUrl;
+
   const ShopStore({
     required this.id,
     required this.name,
@@ -239,6 +246,9 @@ class ShopStore {
     this.openOrderId,
     this.hours,
     this.nextOpening,
+    this.hasCatalog = false,
+    this.logoUrl = '',
+    this.coverUrl = '',
   });
 
   factory ShopStore.fromJson(Map<String, dynamic> json) {
@@ -263,6 +273,9 @@ class ShopStore {
           : null,
       hours: StoreHours.fromJson(json['hours']),
       nextOpening: StoreNextOpening.fromJson(json['nextOpening']),
+      hasCatalog: json['hasCatalog'] == true,
+      logoUrl: ApiConfig.resolveMediaUrl(json['logoUrl']?.toString() ?? ''),
+      coverUrl: ApiConfig.resolveMediaUrl(json['coverUrl']?.toString() ?? ''),
     );
   }
 }
@@ -328,11 +341,16 @@ class StoreRequestException implements Exception {
   /// The open order a new one waits for (code STORE_ORDER_OPEN).
   final String? storeOrderId;
 
+  /// The item of a cart the store no longer has, or whose choices
+  /// changed (codes ITEM_UNAVAILABLE, INVALID_OPTIONS).
+  final String? itemId;
+
   const StoreRequestException(
     this.message, {
     this.code,
     this.attemptsLeft,
     this.storeOrderId,
+    this.itemId,
   });
 
   @override
