@@ -1,10 +1,11 @@
 const session = require('express-session');
 const MongoStore = require('connect-mongo').default;
 
-// The staging copy runs on the live address with another port
-// (deployment/staging). Browsers keep cookies per host, not per port, so
-// there its dashboard cookies get their own names
-// (ADMIN_COOKIE_NAMESPACE=staging) and never replace the live dashboard's.
+// A second copy of the dashboard on the same address with another port
+// (there was a staging copy until 2026-12-15) would share the live one's
+// cookies: browsers keep cookies per host, not per port. With
+// ADMIN_COOKIE_NAMESPACE set its cookies get their own names and never
+// replace the live dashboard's.
 function adminCookieName(base, env = process.env) {
   const namespace = String(env.ADMIN_COOKIE_NAMESPACE || '').trim();
   if (!namespace) return base;

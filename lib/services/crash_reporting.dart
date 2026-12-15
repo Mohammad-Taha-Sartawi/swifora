@@ -28,7 +28,7 @@ class _CrashlyticsSink implements CrashSink {
 ///
 /// Only release builds on Android and iOS with Firebase configured report;
 /// on the web (Crashlytics has no web support), in debug and profile builds,
-/// in builds without Firebase (staging) or when Firebase fails to start,
+/// in builds without Firebase or when Firebase fails to start,
 /// everything stays as it was and nothing is sent. No user data is attached:
 /// no user id, email or phone.
 class CrashReporting {

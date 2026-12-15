@@ -1,5 +1,6 @@
-// The staging copy runs on the live address with another port
-// (deployment/staging). Browsers keep cookies per host, not per port, so
+// A second dashboard on the live address with another port (the staging
+// copy, until 2026-12-15) would share its cookies: browsers keep cookies
+// per host, not per port, so
 // with ADMIN_COOKIE_NAMESPACE set its dashboard cookies get their own names
 // and opening one dashboard never signs the other out. Without it the
 // names are the live ones.
