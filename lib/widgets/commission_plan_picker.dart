@@ -90,18 +90,12 @@ class CommissionPlanCard extends StatelessWidget {
                     children: [
                       Text(
                         title,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: AppSpacing.xs),
                       Text(
                         details,
-                        style: TextStyle(
-                          color: scheme.onSurfaceVariant,
-                          fontSize: 13,
-                          height: 1.4,
-                        ),
+                        style: Theme.of(context).textTheme.bodyMedium,
                       ),
                       if (footer != null) ...[
                         const SizedBox(height: AppSpacing.sm),

@@ -334,7 +334,7 @@ class _PeriodTile extends StatelessWidget {
     return Material(
       color: scheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadiusDirectional.circular(AppRadius.lg),
+        borderRadius: BorderRadiusDirectional.circular(AppRadius.xl),
         side: BorderSide(color: scheme.outlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
@@ -349,7 +349,8 @@ class _PeriodTile extends StatelessWidget {
                 children: [
                   Icon(icon, size: AppSizes.iconMd, color: scheme.primary),
                   const SizedBox(width: AppSpacing.sm),
-                  Flexible(
+                  // The whole width: the month's name on one line.
+                  Expanded(
                     child: Text(
                       title,
                       textDirection: titleLtr ? TextDirection.ltr : null,
@@ -362,7 +363,6 @@ class _PeriodTile extends StatelessWidget {
                     const SizedBox(width: AppSpacing.sm),
                     AppStatusChip(label: chipText, tone: AppTone.info),
                   ],
-                  const Spacer(),
                   if (onTap != null)
                     Icon(
                       Directionality.of(context) == TextDirection.rtl
@@ -443,18 +443,16 @@ class _Figure extends StatelessWidget {
         children: [
           Text(
             label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: color ?? theme.colorScheme.onSurfaceVariant,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppSpacing.xxs),
+          // The figures large (approved «واضح وكبير», 2026-12-15).
           Text(
             value,
             textDirection: TextDirection.ltr,
-            style: theme.textTheme.titleSmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.bold,
-            ),
+            style: theme.textTheme.titleLarge?.copyWith(color: color),
           ),
         ],
       ),
