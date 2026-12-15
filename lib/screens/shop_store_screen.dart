@@ -6,6 +6,7 @@ import '../services/location_catalog.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/brand/swifora_brand.dart';
 import '../widgets/store_hours_view.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/store_section_visual.dart';
@@ -348,59 +349,68 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
       children: [
-        Center(
-          child: ShopStoreLogo(sectionName: store.sectionName, radius: 52),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        StoreNameWithBadge(
-          name: store.name,
-          verified: store.verified,
-          center: true,
-          maxLines: 2,
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w800,
+        // The store in one card: logo, name, rating, open or closed
+        // (approved «واضح وكبير», 2026-12-15).
+        SwiforaCard(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ShopStoreLogo(sectionName: store.sectionName, radius: 30),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    StoreNameWithBadge(
+                      name: store.name,
+                      verified: store.verified,
+                      maxLines: 2,
+                      style: theme.textTheme.titleLarge,
+                    ),
+                    StoreIdText(publicId: store.publicId),
+                    if (store.sectionName.isNotEmpty)
+                      Text(
+                        store.sectionName,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    StoreRatingLine(rating: store.rating),
+                    const SizedBox(height: AppSpacing.xs),
+                    ShopOpenBadge(open: store.open),
+                    // Closed: when its hours say it opens next (display
+                    // only).
+                    if (!store.open && store.nextOpening != null) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      StoreNextOpeningLine(
+                        key: const Key('shopStoreNextOpening'),
+                        next: store.nextOpening,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
-        StoreIdText(publicId: store.publicId, center: true),
-        const SizedBox(height: AppSpacing.xs),
-        Center(child: StoreRatingLine(rating: store.rating)),
-        const SizedBox(height: AppSpacing.sm),
-        Center(child: ShopOpenBadge(open: store.open)),
-        // Closed: when its hours say it opens next (display only).
-        if (!store.open && store.nextOpening != null) ...[
-          const SizedBox(height: AppSpacing.xs),
-          Center(
-            child: StoreNextOpeningLine(
-              key: const Key('shopStoreNextOpening'),
-              next: store.nextOpening,
-            ),
-          ),
-        ],
-        if (store.sectionName.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Center(
-            child: Chip(
-              avatar: const Icon(Icons.category_outlined, size: 18),
-              label: Text(store.sectionName),
-            ),
-          ),
-        ],
         if (store.description.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.md),
           Text(
             store.description,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
+            style: theme.textTheme.bodyLarge?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
           ),
         ],
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.md),
         Card(
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.place_outlined),
+                leading: const SwiforaIconTile(
+                  icon: Icons.place_outlined,
+                  tone: AppTone.primary,
+                  size: 44,
+                ),
                 title: Text(AppLocalization.get(context, 'store_place')),
                 subtitle: Text(place.isEmpty ? '—' : place),
               ),
@@ -435,14 +445,11 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
         if (store.openOrderId != null)
           _openOrderNotice(context, store.openOrderId!)
         else if (store.open) ...[
-          SizedBox(
-            height: 52,
-            child: ElevatedButton.icon(
-              key: const Key('shopStoreOrderButton'),
-              onPressed: _order,
-              icon: const Icon(Icons.shopping_bag_outlined),
-              label: Text(AppLocalization.get(context, 'shop_order_button')),
-            ),
+          ElevatedButton.icon(
+            key: const Key('shopStoreOrderButton'),
+            onPressed: _order,
+            icon: const Icon(Icons.shopping_bag_outlined),
+            label: Text(AppLocalization.get(context, 'shop_order_button')),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(

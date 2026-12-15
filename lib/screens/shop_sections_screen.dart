@@ -281,7 +281,7 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
     maxCrossAxisExtent: 220,
     mainAxisSpacing: AppSpacing.md,
     crossAxisSpacing: AppSpacing.md,
-    childAspectRatio: 0.9,
+    childAspectRatio: 1.05,
   );
 
   /// From two letters: the sections that fit (if any), then the stores
@@ -586,14 +586,13 @@ class _SectionTile extends StatelessWidget {
     final count = storeSectionCountText(context, section.storesCount);
     final icon = Container(
       key: Key('shopSectionIcon:${section.id}'),
-      width: 64,
-      height: 64,
+      width: 56,
+      height: 56,
       decoration: BoxDecoration(
         color: tone.background,
-        shape: BoxShape.circle,
-        border: Border.all(color: tone.border),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
-      child: Icon(visual.icon, size: 34, color: tone.foreground),
+      child: Icon(visual.icon, size: 28, color: tone.foreground),
     );
     return Semantics(
       button: true,

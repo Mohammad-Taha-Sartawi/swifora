@@ -855,7 +855,8 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
               key: const Key('storeOrderPrice'),
               leading: const Icon(Icons.payments_outlined),
               title: Text(t('store_order_goods_price')),
-              subtitle: order.previousGoodsPrice == null && order.insuranceFee <= 0
+              subtitle:
+                  order.previousGoodsPrice == null && order.insuranceFee <= 0
                   ? null
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -864,7 +865,10 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                           Text(
                             t('insurance_goods_breakdown')
                                 .replaceFirst('%s', storeOrderPrice(price))
-                                .replaceFirst('%s', storeOrderPrice(order.insuranceFee)),
+                                .replaceFirst(
+                                  '%s',
+                                  storeOrderPrice(order.insuranceFee),
+                                ),
                             key: const Key('storeOrderInsurance'),
                           ),
                         if (order.previousGoodsPrice != null)
@@ -875,10 +879,11 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                           ),
                       ],
                     ),
+              // Prices in gold, large (approved «واضح وكبير», 2026-12-15).
               trailing: Text(
                 '${storeOrderPrice(price + order.insuranceFee)} ₪',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: appToneStyle(context, AppTone.warning).foreground,
                 ),
               ),
             ),
@@ -1046,6 +1051,11 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
           const SizedBox(height: AppSpacing.md),
           OutlinedButton.icon(
             key: const Key('storeOrderCancel'),
+            // Cancelling in red, as every cancel button.
+            style: OutlinedButton.styleFrom(
+              foregroundColor: theme.colorScheme.error,
+              side: BorderSide(color: theme.colorScheme.error, width: 2),
+            ),
             onPressed: _busy
                 ? null
                 : () => _act(
