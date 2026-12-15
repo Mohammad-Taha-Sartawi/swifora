@@ -327,10 +327,12 @@ router.get('/login', noStoreLoginPage, adminCsrfProtection, (req, res) => {
 const tooManyResetRequestsMessage = 'طلبات كثيرة. انتظر 15 دقيقة ثم حاول مرة أخرى.';
 
 // The link pages are never stored, and never send their address (it
-// carries the token) to another site.
+// carries the token) to another site. same-origin, not no-referrer: with
+// no-referrer the browser sends the form's Origin as "null", and the origin
+// guard (security/originPolicy.js) refuses the form with a 403.
 function privateResetPage(req, res, next) {
   res.set('Cache-Control', 'no-store');
-  res.set('Referrer-Policy', 'no-referrer');
+  res.set('Referrer-Policy', 'same-origin');
   next();
 }
 

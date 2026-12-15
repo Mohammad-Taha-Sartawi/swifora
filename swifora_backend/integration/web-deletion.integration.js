@@ -97,7 +97,8 @@ test('an account gets a link; an unknown email gets the same answer and no mail'
   const token = tokenOf(sent[0]);
   const opened = await request(app).get(`/delete-account/confirm?token=${token}`).set('X-Forwarded-For', from()).expect(200);
   assert.match(opened.text, /تأكيد طلب الحذف/);
-  assert.equal(opened.headers['referrer-policy'], 'no-referrer');
+  // Not no-referrer: the browser would then send the form's Origin as "null".
+  assert.equal(opened.headers['referrer-policy'], 'same-origin');
   assert.equal(await AccountDeletionRequest.countDocuments(), 0);
 
   const confirmed = await request(app).post('/delete-account/confirm').set('X-Forwarded-For', from())
