@@ -1,0 +1,553 @@
+// The official store's list of items («قائمتي», owner 2026-12-15): the
+// store's own sections (StoreCategory) and items (StoreItem), with prices,
+// options (size, extras), a state (available / «نفد» / hidden) and a picture
+// the team checks first. A store with items customers can see is an
+// official store: customers order from its list (a free-text order stays
+// possible at every store).
+const mongoose = require('mongoose');
+const Store = require('../models/Store');
+const StoreCategory = require('../models/StoreCategory');
+const StoreItem = require('../models/StoreItem');
+const { storeText } = require('./storeFields');
+const { deleteStoreImage } = require('./storeImages');
+const { storeNamePattern } = require('./storeNameSearch');
+
+const CATEGORY_NAME_MAX = 40;
+const ITEM_NAME_MAX = 60;
+const ITEM_DESCRIPTION_MAX = 300;
+const UNIT_MAX = 20;
+const OPTION_NAME_MAX = 40;
+const REJECT_REASON_MAX = 200;
+const MAX_CATEGORIES = 30;
+const MAX_ITEMS = 500;
+const MAX_GROUPS = 10;
+const MAX_OPTIONS = 20;
+const MAX_PRICE = 10000;
+const MAX_OPTION_PRICE = 1000;
+const STATUSES = Object.freeze(['available', 'sold_out', 'hidden']);
+// What customers see: available and «نفد» (faded); never hidden ones.
+const SHOWN = Object.freeze(['available', 'sold_out']);
+
+class CatalogError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const invalid = (message, code = 'INVALID_CATALOG_FIELD') => new CatalogError(400, code, message);
+
+/** A price in shekels rounded to agorot, or null when not in [min, max]. */
+function priceOf(value, { min = 0, max = MAX_PRICE, allowZero = false } = {}) {
+  const number = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  if (typeof number !== 'number' || !Number.isFinite(number)) return null;
+  const price = Math.round(number * 100) / 100;
+  if (price < min || price > max) return null;
+  if (price === 0 && !allowZero) return null;
+  return price;
+}
+
+function categoryName(value) {
+  const name = storeText(value, CATEGORY_NAME_MAX);
+  if (!name) throw invalid(`اسم القسم مطلوب، ${CATEGORY_NAME_MAX} حرفاً على الأكثر.`);
+  return name;
+}
+
+/** The option groups of an item from what the app sent, checked. */
+function optionGroupsOf(value) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw invalid('خيارات الصنف غير صحيحة.');
+  if (value.length > MAX_GROUPS) throw invalid(`الصنف يقبل ${MAX_GROUPS} مجموعات خيارات على الأكثر.`);
+  return value.map((group) => {
+    if (!group || typeof group !== 'object') throw invalid('خيارات الصنف غير صحيحة.');
+    const name = storeText(group.name, OPTION_NAME_MAX);
+    if (!name) throw invalid(`اسم مجموعة الخيارات مطلوب، ${OPTION_NAME_MAX} حرفاً على الأكثر.`);
+    if (!Array.isArray(group.options) || group.options.length === 0) {
+      throw invalid(`أضف خياراً واحداً على الأقل في «${name}».`);
+    }
+    if (group.options.length > MAX_OPTIONS) throw invalid(`«${name}» تقبل ${MAX_OPTIONS} خياراً على الأكثر.`);
+    const options = group.options.map((option) => {
+      const optionName = storeText(option?.name, OPTION_NAME_MAX);
+      if (!optionName) throw invalid(`اسم الخيار في «${name}» مطلوب، ${OPTION_NAME_MAX} حرفاً على الأكثر.`);
+      const price = option?.price === undefined || option?.price === null || option?.price === ''
+        ? 0
+        : priceOf(option.price, { max: MAX_OPTION_PRICE, allowZero: true });
+      if (price === null) throw invalid(`سعر «${optionName}» غير صحيح (من 0 إلى ${MAX_OPTION_PRICE} ₪).`);
+      return { name: optionName, price };
+    });
+    const names = new Set(options.map((option) => option.name));
+    if (names.size !== options.length) throw invalid(`في «${name}» خياران بنفس الاسم.`);
+    const min = Number.isInteger(group.min) ? group.min : 0;
+    const max = Number.isInteger(group.max) ? group.max : 1;
+    if (min < 0 || max < 1 || min > max || max > options.length) {
+      throw invalid(`عدد الاختيارات في «${name}» غير صحيح.`);
+    }
+    return { name, min, max, options };
+  });
+}
+
+/**
+ * The fields of an item from what the app sent, checked; [partial] for an
+ * edit (only what was sent).
+ */
+function itemFieldsOf(body, { partial = false } = {}) {
+  const source = body && typeof body === 'object' ? body : {};
+  const fields = {};
+  if (!partial || source.name !== undefined) {
+    const name = storeText(source.name, ITEM_NAME_MAX);
+    if (!name) throw invalid(`اسم الصنف مطلوب، ${ITEM_NAME_MAX} حرفاً على الأكثر.`);
+    fields.name = name;
+  }
+  if (!partial || source.description !== undefined) {
+    const description = source.description === undefined || source.description === null
+      ? ''
+      : storeText(source.description, ITEM_DESCRIPTION_MAX);
+    if (description === null) throw invalid(`وصف الصنف ${ITEM_DESCRIPTION_MAX} حرفاً على الأكثر.`);
+    fields.description = description;
+  }
+  if (!partial || source.price !== undefined) {
+    const price = priceOf(source.price);
+    if (price === null) throw invalid(`سعر الصنف مطلوب، أكثر من 0 وحتى ${MAX_PRICE} ₪.`);
+    fields.price = price;
+  }
+  if (!partial || source.unit !== undefined) {
+    const unit = source.unit === undefined || source.unit === null ? '' : storeText(source.unit, UNIT_MAX);
+    if (unit === null) throw invalid(`وحدة البيع ${UNIT_MAX} حرفاً على الأكثر.`);
+    fields.unit = unit;
+  }
+  if (!partial || source.optionGroups !== undefined) fields.optionGroups = optionGroupsOf(source.optionGroups);
+  if (!partial || source.status !== undefined) {
+    const status = source.status === undefined ? 'available' : source.status;
+    if (!STATUSES.includes(status)) throw invalid('حالة الصنف غير صحيحة.');
+    fields.status = status;
+  }
+  return fields;
+}
+
+function imageOf(image) {
+  return {
+    url: image?.url || '',
+    pendingUrl: image?.pendingUrl || '',
+    rejectReason: image?.rejectReason || '',
+  };
+}
+
+function groupsOut(groups) {
+  return (groups || []).map((group) => ({
+    id: String(group._id),
+    name: group.name,
+    min: group.min,
+    max: group.max,
+    options: group.options.map((option) => ({ id: String(option._id), name: option.name, price: option.price })),
+  }));
+}
+
+/** An item as its store sees it (everything, the waiting picture too). */
+function storeItemOut(item) {
+  return {
+    id: String(item._id),
+    categoryId: String(item.categoryId),
+    name: item.name,
+    description: item.description || '',
+    price: item.price,
+    unit: item.unit || '',
+    status: item.status,
+    optionGroups: groupsOut(item.optionGroups),
+    image: imageOf(item.image),
+    adminHidden: item.adminHidden === true,
+    adminHiddenReason: item.adminHidden ? item.adminHiddenReason || '' : '',
+  };
+}
+
+/** An item as customers see it (the approved picture only). */
+function customerItemOut(item) {
+  return {
+    id: String(item._id),
+    name: item.name,
+    description: item.description || '',
+    price: item.price,
+    unit: item.unit || '',
+    available: item.status === 'available',
+    optionGroups: groupsOut(item.optionGroups),
+    imageUrl: item.image?.url || '',
+  };
+}
+
+function shownMatch(storeId) {
+  return { storeId, status: { $in: SHOWN }, adminHidden: { $ne: true } };
+}
+
+/** Keeps Store.catalogCount: how many items customers see. */
+async function refreshCatalogCount(storeId) {
+  const count = await StoreItem.countDocuments(shownMatch(storeId));
+  await Store.updateOne({ _id: storeId }, { $set: { catalogCount: count } });
+  return count;
+}
+
+async function storeOfUser(userId) {
+  const store = await Store.findOne({ userId }).select('_id name logo cover catalogCount').lean();
+  if (!store) throw new CatalogError(404, 'STORE_NOT_FOUND', 'المتجر غير موجود.');
+  return store;
+}
+
+async function categoryOf(storeId, categoryId) {
+  const category = mongoose.isValidObjectId(categoryId)
+    ? await StoreCategory.findOne({ _id: categoryId, storeId })
+    : null;
+  if (!category) throw new CatalogError(404, 'CATEGORY_NOT_FOUND', 'القسم غير موجود.');
+  return category;
+}
+
+async function itemOf(storeId, itemId) {
+  const item = mongoose.isValidObjectId(itemId) ? await StoreItem.findOne({ _id: itemId, storeId }) : null;
+  if (!item) throw new CatalogError(404, 'ITEM_NOT_FOUND', 'الصنف غير موجود.');
+  return item;
+}
+
+/** The whole list as the store sees it: its sections, each with its items. */
+async function storeCatalog(storeId) {
+  const [categories, items] = await Promise.all([
+    StoreCategory.find({ storeId }).sort({ sortOrder: 1, _id: 1 }).lean(),
+    StoreItem.find({ storeId }).sort({ sortOrder: 1, _id: 1 }).lean(),
+  ]);
+  const byCategory = new Map(categories.map((category) => [String(category._id), []]));
+  for (const item of items) byCategory.get(String(item.categoryId))?.push(storeItemOut(item));
+  return categories.map((category) => ({
+    id: String(category._id),
+    name: category.name,
+    items: byCategory.get(String(category._id)) || [],
+  }));
+}
+
+/**
+ * The store's items found by [status] ('unavailable': «نفد» and hidden;
+ * or one state; or all) and a name search ([q], Arabic letter forms
+ * matched), for «نفد أو مخفي».
+ */
+async function findStoreItems(storeId, { status = '', q = '' } = {}) {
+  const match = { storeId };
+  if (status === 'unavailable') match.status = { $in: ['sold_out', 'hidden'] };
+  else if (STATUSES.includes(status)) match.status = status;
+  const search = typeof q === 'string' ? q.trim().slice(0, ITEM_NAME_MAX) : '';
+  if (search) match.name = { $regex: storeNamePattern(search), $options: 'i' };
+  const items = await StoreItem.find(match).sort({ name: 1, _id: 1 }).limit(MAX_ITEMS).lean();
+  return items.map(storeItemOut);
+}
+
+/** The list as customers see it: sections that have items, no hidden item. */
+async function customerCatalog(storeId) {
+  const [categories, items] = await Promise.all([
+    StoreCategory.find({ storeId }).sort({ sortOrder: 1, _id: 1 }).lean(),
+    StoreItem.find(shownMatch(storeId)).sort({ sortOrder: 1, _id: 1 }).lean(),
+  ]);
+  const byCategory = new Map(categories.map((category) => [String(category._id), []]));
+  for (const item of items) byCategory.get(String(item.categoryId))?.push(customerItemOut(item));
+  return categories
+    .map((category) => ({ id: String(category._id), name: category.name, items: byCategory.get(String(category._id)) || [] }))
+    .filter((category) => category.items.length > 0);
+}
+
+async function addCategory(storeId, body) {
+  const name = categoryName(body?.name);
+  const count = await StoreCategory.countDocuments({ storeId });
+  if (count >= MAX_CATEGORIES) {
+    throw new CatalogError(409, 'CATALOG_LIMIT', `القائمة تقبل ${MAX_CATEGORIES} قسماً على الأكثر.`);
+  }
+  const last = await StoreCategory.findOne({ storeId }).sort({ sortOrder: -1 }).select('sortOrder').lean();
+  return StoreCategory.create({ storeId, name, sortOrder: (last?.sortOrder ?? -1) + 1 });
+}
+
+async function renameCategory(storeId, categoryId, body) {
+  const category = await categoryOf(storeId, categoryId);
+  category.name = categoryName(body?.name);
+  category.updatedAt = new Date();
+  await category.save();
+  return category;
+}
+
+/** Deletes an empty section (its items are moved or deleted first). */
+async function deleteCategory(storeId, categoryId) {
+  const category = await categoryOf(storeId, categoryId);
+  if (await StoreItem.exists({ storeId, categoryId: category._id })) {
+    throw new CatalogError(409, 'CATEGORY_NOT_EMPTY', 'في هذا القسم أصناف. انقلها إلى قسم آخر أو احذفها أولاً.');
+  }
+  await category.deleteOne();
+}
+
+/** Puts [ids] (every one of the list, in the new order) in that order. */
+function orderOf(ids, existing) {
+  if (!Array.isArray(ids) || ids.length !== existing.length) throw invalid('الترتيب غير صحيح.');
+  const known = new Set(existing.map((doc) => String(doc._id)));
+  const seen = new Set();
+  for (const id of ids) {
+    if (typeof id !== 'string' || !known.has(id) || seen.has(id)) throw invalid('الترتيب غير صحيح.');
+    seen.add(id);
+  }
+  return ids.map((id, index) => ({ updateOne: { filter: { _id: id }, update: { $set: { sortOrder: index } } } }));
+}
+
+async function reorderCategories(storeId, ids) {
+  const existing = await StoreCategory.find({ storeId }).select('_id').lean();
+  const operations = orderOf(ids, existing);
+  if (operations.length) await StoreCategory.bulkWrite(operations);
+}
+
+async function reorderItems(storeId, categoryId, ids) {
+  const category = await categoryOf(storeId, categoryId);
+  const existing = await StoreItem.find({ storeId, categoryId: category._id }).select('_id').lean();
+  const operations = orderOf(ids, existing);
+  if (operations.length) await StoreItem.bulkWrite(operations);
+}
+
+async function addItem(storeId, body) {
+  const category = await categoryOf(storeId, body?.categoryId);
+  const fields = itemFieldsOf(body);
+  if (await StoreItem.countDocuments({ storeId }) >= MAX_ITEMS) {
+    throw new CatalogError(409, 'CATALOG_LIMIT', `القائمة تقبل ${MAX_ITEMS} صنف على الأكثر.`);
+  }
+  const last = await StoreItem.findOne({ storeId, categoryId: category._id })
+    .sort({ sortOrder: -1 }).select('sortOrder').lean();
+  const item = await StoreItem.create({
+    ...fields,
+    storeId,
+    categoryId: category._id,
+    sortOrder: (last?.sortOrder ?? -1) + 1,
+  });
+  await refreshCatalogCount(storeId);
+  return item;
+}
+
+async function editItem(storeId, itemId, body) {
+  const item = await itemOf(storeId, itemId);
+  const fields = itemFieldsOf(body, { partial: true });
+  if (body?.categoryId !== undefined && String(body.categoryId) !== String(item.categoryId)) {
+    const category = await categoryOf(storeId, body.categoryId);
+    const last = await StoreItem.findOne({ storeId, categoryId: category._id })
+      .sort({ sortOrder: -1 }).select('sortOrder').lean();
+    item.categoryId = category._id;
+    item.sortOrder = (last?.sortOrder ?? -1) + 1;
+  }
+  Object.assign(item, fields, { updatedAt: new Date() });
+  await item.save();
+  await refreshCatalogCount(storeId);
+  return item;
+}
+
+async function setItemStatus(storeId, itemId, status) {
+  if (!STATUSES.includes(status)) throw invalid('حالة الصنف غير صحيحة.');
+  const item = await itemOf(storeId, itemId);
+  item.status = status;
+  item.updatedAt = new Date();
+  await item.save();
+  await refreshCatalogCount(storeId);
+  return item;
+}
+
+async function deleteItem(storeId, itemId) {
+  const item = await itemOf(storeId, itemId);
+  await item.deleteOne();
+  await deleteStoreImage(item.image?.url);
+  await deleteStoreImage(item.image?.pendingUrl);
+  await refreshCatalogCount(storeId);
+}
+
+/**
+ * A new picture waits for the team: the one customers see stays until it
+ * is approved; an earlier waiting one is replaced.
+ */
+function submitImage(image, url) {
+  const old = image?.pendingUrl || '';
+  return {
+    next: { url: image?.url || '', pendingUrl: url, pendingAt: new Date(), rejectReason: '' },
+    remove: old,
+  };
+}
+
+async function setItemImage(storeId, itemId, url) {
+  const item = await itemOf(storeId, itemId);
+  const { next, remove } = submitImage(item.image, url);
+  item.image = next;
+  item.updatedAt = new Date();
+  await item.save();
+  await deleteStoreImage(remove);
+  return item;
+}
+
+async function removeItemImage(storeId, itemId) {
+  const item = await itemOf(storeId, itemId);
+  const { url, pendingUrl } = item.image || {};
+  item.image = {};
+  item.updatedAt = new Date();
+  await item.save();
+  await deleteStoreImage(url);
+  await deleteStoreImage(pendingUrl);
+  return item;
+}
+
+const BRAND_KINDS = Object.freeze(['logo', 'cover']);
+
+async function setStoreImage(storeId, kind, url) {
+  if (!BRAND_KINDS.includes(kind)) throw invalid('نوع الصورة غير صحيح.');
+  const store = await Store.findById(storeId).select(kind).lean();
+  const { next, remove } = submitImage(store?.[kind], url);
+  await Store.updateOne({ _id: storeId }, { $set: { [kind]: next } });
+  await deleteStoreImage(remove);
+  return next;
+}
+
+async function removeStoreImage(storeId, kind) {
+  if (!BRAND_KINDS.includes(kind)) throw invalid('نوع الصورة غير صحيح.');
+  const store = await Store.findById(storeId).select(kind).lean();
+  await Store.updateOne({ _id: storeId }, { $set: { [kind]: {} } });
+  await deleteStoreImage(store?.[kind]?.url);
+  await deleteStoreImage(store?.[kind]?.pendingUrl);
+}
+
+/** The team's answer on a waiting picture: approve shows it, reject drops it. */
+function reviewed(image, approve, reason) {
+  if (!image?.pendingUrl) return null;
+  if (approve) {
+    return {
+      next: { url: image.pendingUrl, pendingUrl: '', pendingAt: null, rejectReason: '' },
+      remove: image.url || '',
+    };
+  }
+  return {
+    next: { url: image.url || '', pendingUrl: '', pendingAt: null, rejectReason: reason },
+    remove: image.pendingUrl,
+  };
+}
+
+/**
+ * The team approves or refuses a store's waiting picture: its logo, its
+ * cover, or an item's ([itemId]). Refusing needs a reason the store sees.
+ */
+async function reviewImage(storeId, { kind, itemId, approve, reason }) {
+  if (typeof approve !== 'boolean') throw invalid('اختر موافقة أو رفض.');
+  const why = approve ? '' : storeText(reason, REJECT_REASON_MAX);
+  if (!approve && !why) throw invalid(`اكتب سبب الرفض (${REJECT_REASON_MAX} حرفاً على الأكثر).`);
+  if (kind === 'item') {
+    const item = await itemOf(storeId, itemId);
+    const result = reviewed(item.image, approve, why);
+    if (!result) throw new CatalogError(409, 'NO_PENDING_IMAGE', 'لا توجد صورة بانتظار المراجعة.');
+    item.image = result.next;
+    await item.save();
+    await deleteStoreImage(result.remove);
+    return;
+  }
+  if (!BRAND_KINDS.includes(kind)) throw invalid('نوع الصورة غير صحيح.');
+  const store = await Store.findById(storeId).select(kind).lean();
+  if (!store) throw new CatalogError(404, 'STORE_NOT_FOUND', 'المتجر غير موجود.');
+  const result = reviewed(store[kind], approve, why);
+  if (!result) throw new CatalogError(409, 'NO_PENDING_IMAGE', 'لا توجد صورة بانتظار المراجعة.');
+  await Store.updateOne({ _id: storeId }, { $set: { [kind]: result.next } });
+  await deleteStoreImage(result.remove);
+}
+
+/** The pictures waiting for the team, oldest first. */
+async function pendingImages({ limit = 100 } = {}) {
+  const [items, stores] = await Promise.all([
+    StoreItem.find({ 'image.pendingAt': { $type: 'date' } })
+      .sort({ 'image.pendingAt': 1 }).limit(limit).select('storeId name image').lean(),
+    Store.find({ $or: [{ 'logo.pendingAt': { $type: 'date' } }, { 'cover.pendingAt': { $type: 'date' } }] })
+      .limit(limit).select('name logo cover').lean(),
+  ]);
+  const storeIds = [...new Set(items.map((item) => String(item.storeId)))];
+  const names = new Map((await Store.find({ _id: { $in: storeIds } }).select('name').lean())
+    .map((store) => [String(store._id), store.name]));
+  const rows = items.map((item) => ({
+    kind: 'item',
+    storeId: String(item.storeId),
+    storeName: names.get(String(item.storeId)) || '',
+    itemId: String(item._id),
+    itemName: item.name,
+    pendingUrl: item.image.pendingUrl,
+    currentUrl: item.image.url || '',
+    at: item.image.pendingAt,
+  }));
+  for (const store of stores) {
+    for (const kind of BRAND_KINDS) {
+      if (!store[kind]?.pendingAt) continue;
+      rows.push({
+        kind,
+        storeId: String(store._id),
+        storeName: store.name,
+        itemId: null,
+        itemName: '',
+        pendingUrl: store[kind].pendingUrl,
+        currentUrl: store[kind].url || '',
+        at: store[kind].pendingAt,
+      });
+    }
+  }
+  rows.sort((a, b) => new Date(a.at) - new Date(b.at));
+  return rows.slice(0, limit);
+}
+
+/** The team hides an item from customers (or shows it again). */
+async function setAdminHidden(storeId, itemId, { hidden, reason }) {
+  if (typeof hidden !== 'boolean') throw invalid('قيمة غير صحيحة.');
+  const why = hidden ? storeText(reason, REJECT_REASON_MAX) : '';
+  if (hidden && !why) throw invalid(`اكتب سبب الإخفاء (${REJECT_REASON_MAX} حرفاً على الأكثر).`);
+  const item = await itemOf(storeId, itemId);
+  item.adminHidden = hidden;
+  item.adminHiddenReason = why;
+  item.updatedAt = new Date();
+  await item.save();
+  await refreshCatalogCount(storeId);
+  return item;
+}
+
+/** Removes a store's whole list and its pictures (the store is gone). */
+async function deleteStoreCatalog(storeId, { logo = null, cover = null } = {}) {
+  const items = await StoreItem.find({ storeId }).select('image').lean();
+  await Promise.all([StoreItem.deleteMany({ storeId }), StoreCategory.deleteMany({ storeId })]);
+  const urls = [];
+  for (const item of items) urls.push(item.image?.url, item.image?.pendingUrl);
+  for (const image of [logo, cover]) urls.push(image?.url, image?.pendingUrl);
+  await Promise.all(urls.filter(Boolean).map((url) => deleteStoreImage(url).catch(() => {})));
+}
+
+/** Sends a CatalogError as JSON; false for anything else. */
+function sendCatalogError(res, err) {
+  if (!(err instanceof CatalogError)) return false;
+  res.status(err.status).json({ success: false, error: err.message, message: err.message, code: err.code });
+  return true;
+}
+
+module.exports = {
+  CatalogError,
+  MAX_CATEGORIES,
+  MAX_ITEMS,
+  STATUSES,
+  addCategory,
+  addItem,
+  customerCatalog,
+  customerItemOut,
+  deleteCategory,
+  deleteItem,
+  deleteStoreCatalog,
+  editItem,
+  findStoreItems,
+  imageOf,
+  itemFieldsOf,
+  optionGroupsOf,
+  pendingImages,
+  priceOf,
+  refreshCatalogCount,
+  removeItemImage,
+  removeStoreImage,
+  renameCategory,
+  reorderCategories,
+  reorderItems,
+  reviewImage,
+  sendCatalogError,
+  setAdminHidden,
+  setItemImage,
+  setItemStatus,
+  setStoreImage,
+  storeCatalog,
+  storeItemOut,
+  storeOfUser,
+};

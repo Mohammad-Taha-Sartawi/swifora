@@ -687,6 +687,10 @@ test('a customer browses a section: their governorate first, a search looks ever
     // Its ID (its account's); not verified by the team yet.
     publicId: (await User.findById(zaytoon.userId).select('publicId').lean()).publicId,
     verified: false,
+    // No approved logo or cover, no list of items (the official store).
+    logoUrl: '',
+    coverUrl: '',
+    hasCatalog: false,
   });
 
   // Another governorate, then a search by name in every governorate.

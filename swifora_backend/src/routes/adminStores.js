@@ -55,6 +55,7 @@ const { deliveryStage } = require('../services/storeHandover');
 const storeBilling = require('../services/storeBilling');
 const { withInvoiceCompany } = require('../services/companyDetails');
 const StoreInvoice = require('../models/StoreInvoice');
+const catalog = require('../services/storeCatalog');
 const { CUSTOMER_CANCEL_REASONS } = require('../services/orderLifecycle');
 const { adminCancelStoreOrder } = require('../services/storeOrders');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
@@ -783,6 +784,74 @@ async function rotateOwner(owner, set) {
   );
   if (rotation.matchedCount !== 1) throw new Error('Concurrent account-state rotation');
 }
+
+// The official store (owner 2026-12-15): pictures stores sent wait here
+// for the team (item pictures, logos, covers), oldest first.
+router.get('/image-reviews', async (req, res) => {
+  try {
+    return res.json({ success: true, images: await catalog.pendingImages() });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// A store's whole list of items, as its store sees it.
+router.get('/:id/catalog', async (req, res) => {
+  try {
+    const store = await Store.findById(req.params.id).select('name logo cover catalogCount').lean();
+    if (!store) return fail(res, 404, STORE_NOT_FOUND);
+    return res.json({
+      success: true,
+      categories: await catalog.storeCatalog(store._id),
+      logo: catalog.imageOf(store.logo),
+      cover: catalog.imageOf(store.cover),
+      catalogCount: store.catalogCount || 0,
+    });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+const IMAGE_KIND_NAMES = Object.freeze({ item: 'صورة صنف', logo: 'شعار المتجر', cover: 'صورة الغلاف' });
+
+// Approve or refuse a waiting picture: { kind: item|logo|cover, itemId,
+// approve, reason }. A refusal tells the store why.
+router.post('/:id/images/review', async (req, res) => {
+  try {
+    const store = await Store.findById(req.params.id).select('userId').lean();
+    if (!store) return fail(res, 404, STORE_NOT_FOUND);
+    const { kind, itemId, approve, reason } = req.body || {};
+    await catalog.reviewImage(store._id, { kind, itemId, approve, reason });
+    if (approve === false) {
+      await tellStore(req.app.get('io'), store.userId, {
+        type: 'store_catalog',
+        title: 'لم تُقبل صورة',
+        body: `لم يقبل فريق Swifora ${IMAGE_KIND_NAMES[kind] || 'صورة'}: ${String(reason).trim().slice(0, 200)}. افتح «قائمتي» لترفع صورة أخرى.`,
+      });
+    }
+    return res.json({ success: true });
+  } catch (err) {
+    if (catalog.sendCatalogError(res, err)) return undefined;
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// Hide an item from customers (a forbidden or wrong item) or show it again:
+// { hidden, reason }. The store is told why.
+router.put('/:id/catalog/items/:itemId/hidden', async (req, res) => {
+  try {
+    const store = await Store.findById(req.params.id).select('userId').lean();
+    if (!store) return fail(res, 404, STORE_NOT_FOUND);
+    const item = await catalog.setAdminHidden(store._id, req.params.itemId, req.body || {});
+    await tellStore(req.app.get('io'), store.userId, item.adminHidden
+      ? { type: 'store_catalog', title: 'أخفينا صنفاً من قائمتك', body: `أخفى فريق Swifora «${item.name}» عن الزبائن: ${item.adminHiddenReason}.` }
+      : { type: 'store_catalog', title: 'رجع صنف لقائمتك', body: `«${item.name}» ظاهر للزبائن من جديد.` });
+    return res.json({ success: true, item: catalog.storeItemOut(item) });
+  } catch (err) {
+    if (catalog.sendCatalogError(res, err)) return undefined;
+    return sendInternalServerFailure(res, err);
+  }
+});
 
 router.get('/:id', async (req, res) => {
   try {

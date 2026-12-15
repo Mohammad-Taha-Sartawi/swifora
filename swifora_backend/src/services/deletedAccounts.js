@@ -213,6 +213,12 @@ async function purgeDeletedAccount(archive) {
       const { deleteStoreImage } = require('./storeImages');
       await deleteStoreImage(kept.store.logoUrl).catch(() => {});
     }
+    // Its list of items, their pictures, its logo and cover (the official
+    // store, 2026-12-15).
+    if (kept?.store?._id) {
+      const { deleteStoreCatalog } = require('./storeCatalog');
+      await deleteStoreCatalog(kept.store._id, { logo: kept.store.logo, cover: kept.store.cover }).catch(() => {});
+    }
   }
 
   await DeletedAccount.deleteOne({ _id: archive._id });

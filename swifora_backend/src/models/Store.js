@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { reviewedImageSchema } = require('./StoreItem');
 
 // An approved store. Its account (email, password, owner's name, status)
 // is the User with role 'store' in userId; this holds what the store shows.
@@ -9,6 +10,14 @@ const storeSchema = new mongoose.Schema({
   // A store has no picture (the owner, 2026-12-08): kept only so the logo
   // of a store approved before is deleted with it. Never sent out.
   logoUrl: { type: String, default: '' },
+  // The official store's logo and cover (owner 2026-12-15): customers see
+  // each only once the team approved it (models/StoreItem.js).
+  logo: { type: reviewedImageSchema, default: () => ({}) },
+  cover: { type: reviewedImageSchema, default: () => ({}) },
+  // How many of its items customers see (available or «نفد»): above 0 it
+  // is an official store and customers order from its list
+  // (services/storeCatalog.js keeps it).
+  catalogCount: { type: Number, default: 0 },
   description: { type: String, default: '', maxlength: 300 },
   phone: { type: String, required: true },
   governorate: { type: String, required: true },

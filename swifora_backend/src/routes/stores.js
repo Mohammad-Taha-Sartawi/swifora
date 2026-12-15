@@ -221,6 +221,11 @@ function customerStore(store, sectionName = '') {
     // Its ID and the blue badge, as customers and drivers have them.
     publicId: store.owner?.[0]?.publicId || '',
     verified: store.owner?.[0]?.accountVerified === true,
+    // The official store (owner 2026-12-15): its logo and cover once the
+    // team approved them, and whether customers order from its list.
+    logoUrl: store.logo?.url || '',
+    coverUrl: store.cover?.url || '',
+    hasCatalog: (store.catalogCount || 0) > 0,
   };
 }
 

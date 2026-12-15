@@ -69,6 +69,7 @@ const userRoutes = require('./routes/users');
 const adRoutes = require('./routes/ads');
 const locationRoutes = require('./routes/locations');
 const storeRoutes = require('./routes/stores');
+const storeCatalogRoutes = require('./routes/storeCatalog');
 const storeOrderRoutes = require('./routes/storeOrders');
 const storeOrderChatRoutes = require('./routes/storeOrderChat');
 const appUpdateRoutes = require('./routes/appUpdate');
@@ -747,6 +748,8 @@ app.use('/api/ads', adRoutes);
 app.use('/api/locations', locationRoutes);
 // The stores (تسوّق): sign-up, sections, the store's own details.
 app.use('/api/stores', storeRoutes);
+// The official store's list of items (قائمتي) and what customers read of it.
+app.use('/api/stores', storeCatalogRoutes);
 // Orders from stores: the customer's and the store's sides.
 app.use('/api/store-orders', storeOrderRoutes);
 app.use('/api/insurance', insuranceRoutes);
