@@ -30,6 +30,7 @@
         <input type="password" name="password" placeholder="كلمة المرور" autocomplete="current-password" required>
         <input type="text" name="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" maxlength="20" placeholder="رمز المصادقة الثنائية أو رمز استرداد">
         <button type="submit"><i class="fas fa-sign-in-alt"></i> تسجيل الدخول</button>
+        <p class="login-help"><a href="/admin/forgot-password">نسيت كلمة المرور؟ (لصاحب المنصة)</a></p>
         <% if (typeof notice !== 'undefined' && notice && !error) { %>
           <div class="login-notice" role="status"><i class="fas fa-clock"></i> <%= notice %></div>
         <% } %>

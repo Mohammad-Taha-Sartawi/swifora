@@ -63,6 +63,12 @@ const adminSchema = new mongoose.Schema(
     // TEMPORARY_PASSWORD_TTL_MS only (routes/adminAuth.js); null once the
     // member chose their own (and for accounts from before this field).
     temporaryPasswordSetAt: { type: Date, default: null },
+    // «نسيت كلمة المرور؟» for the owner (services/adminPasswordReset.js): a
+    // hash of the emailed link, when it stops working, and when the last
+    // one was sent.
+    passwordResetTokenHash: { type: String, default: null, select: false },
+    passwordResetExpiresAt: { type: Date, default: null },
+    passwordResetRequestedAt: { type: Date, default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
     // Frozen by the owner (status "inactive"): sign-in is refused with a
     // message saying so.

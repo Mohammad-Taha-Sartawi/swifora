@@ -7,7 +7,13 @@ const { ipKeyGenerator } = rateLimit;
 const QRCode = require('qrcode');
 const Admin = require('../models/Admin');
 const { adminTwoFactorRequired } = require('../services/adminAccounts');
-const { alertSecurityEvent } = require('../services/adminAlerts');
+const { alertSecurityEvent, notifyAdmins } = require('../services/adminAlerts');
+const {
+  ownerForToken,
+  requestOwnerPasswordReset,
+  resetOwnerPassword,
+  validTokenShape,
+} = require('../services/adminPasswordReset');
 const requireAdminSession = require('../middleware/requireAdminSession');
 const { ADMIN_SESSION_COOKIE, adminCookieName } = require('../middleware/adminSession');
 const { adminCsrfProtection } = require('../security/adminCsrf');
@@ -305,9 +311,106 @@ function noStoreLoginPage(req, res, next) {
   next();
 }
 
+const PASSWORD_RESET_DONE_NOTICE = 'تم تغيير كلمة المرور، وسُجّل الخروج من كل الأجهزة. سجّل الدخول بكلمة المرور الجديدة.';
+
 router.get('/login', noStoreLoginPage, adminCsrfProtection, (req, res) => {
   if (req.session.admin) return res.redirect('/admin');
-  res.render('login', { error: null, notice: req.query?.reason === 'idle' ? IDLE_SIGN_OUT_NOTICE : null });
+  let notice = null;
+  if (req.query?.reason === 'idle') notice = IDLE_SIGN_OUT_NOTICE;
+  if (req.query?.reason === 'password-reset') notice = PASSWORD_RESET_DONE_NOTICE;
+  res.render('login', { error: null, notice });
+});
+
+// ------------------------------------------------------------------
+// «نسيت كلمة المرور؟»: the owner only (services/adminPasswordReset.js).
+// ------------------------------------------------------------------
+const tooManyResetRequestsMessage = 'طلبات كثيرة. انتظر 15 دقيقة ثم حاول مرة أخرى.';
+
+// The link pages are never stored, and never send their address (it
+// carries the token) to another site.
+function privateResetPage(req, res, next) {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  next();
+}
+
+const forgotPasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: (req, res) => res.status(429).render('password-reset', { mode: 'request', error: tooManyResetRequestsMessage }),
+});
+
+const passwordResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: (req, res) => res.status(429).render('password-reset', { mode: 'invalid' }),
+});
+
+function resetTokenOf(value) {
+  return typeof value === 'string' && validTokenShape(value) ? value : '';
+}
+
+router.get('/forgot-password', privateResetPage, adminCsrfProtection, (req, res) => {
+  if (req.session.admin) return res.redirect('/admin');
+  return res.render('password-reset', { mode: 'request' });
+});
+
+router.post('/forgot-password', privateResetPage, adminCsrfProtection, forgotPasswordLimiter, async (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email : '';
+  // The answer is the same, and as quick, whatever the email: it never says
+  // which emails have an account. The email goes out in the background.
+  requestOwnerPasswordReset(req, email)
+    .then(({ sent, owner }) => {
+      if (sent) logAccountEvent(req, owner, 'طلب رابط لإعادة تعيين كلمة المرور عبر البريد');
+    })
+    .catch((error) => {
+      console.error('Admin password reset email not sent:', String(error?.message || error).split('\n')[0]);
+    });
+  return res.render('password-reset', { mode: 'sent' });
+});
+
+router.get('/password-reset', privateResetPage, adminCsrfProtection, passwordResetLimiter, async (req, res) => {
+  try {
+    const token = resetTokenOf(req.query?.token);
+    const owner = token ? await ownerForToken(token) : null;
+    if (!owner) return res.status(410).render('password-reset', { mode: 'invalid' });
+    return res.render('password-reset', { mode: 'form', token, minLength: MIN_ADMIN_PASSWORD_LENGTH });
+  } catch {
+    return res.status(500).render('password-reset', { mode: 'invalid' });
+  }
+});
+
+router.post('/password-reset', privateResetPage, adminCsrfProtection, passwordResetLimiter, async (req, res) => {
+  const token = resetTokenOf(req.body?.token);
+  const again = (error, status = 400) => res.status(status).render('password-reset', {
+    mode: 'form', token, minLength: MIN_ADMIN_PASSWORD_LENGTH, error,
+  });
+  try {
+    const owner = token ? await ownerForToken(token) : null;
+    if (!owner) return res.status(410).render('password-reset', { mode: 'invalid' });
+    // Stored without surrounding spaces, the same as the dashboard form.
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
+    const confirmPassword = typeof req.body?.confirmPassword === 'string' ? req.body.confirmPassword.trim() : '';
+    if (!isValidAdminPassword(newPassword)) {
+      return again(`كلمة المرور الجديدة يجب أن تكون ${MIN_ADMIN_PASSWORD_LENGTH} حرفاً على الأقل`);
+    }
+    if (newPassword !== confirmPassword) return again('كلمة المرور وتأكيدها غير متطابقين');
+    // The owner's devices hear of it before the change signs them out.
+    await notifyAdmins('password-reset').catch(() => {});
+    const updated = await resetOwnerPassword(token, newPassword);
+    if (!updated) return res.status(410).render('password-reset', { mode: 'invalid' });
+    req.app?.get?.('io')?.in(`admin:${updated._id}`).disconnectSockets(true);
+    logAccountEvent(req, updated, 'تغيير كلمة المرور عبر رابط البريد');
+    const finish = () => res.redirect(303, '/admin/login?reason=password-reset');
+    if (typeof req.session?.regenerate === 'function') return req.session.regenerate(() => finish());
+    return finish();
+  } catch {
+    return again('حدث خطأ. يرجى المحاولة مرة أخرى.', 500);
+  }
 });
 
 router.post('/login', noStoreLoginPage, adminCsrfProtection, adminLoginLimiter, adminLoginAccountLimiter, adminLoginEmailLimiter, async (req, res) => {

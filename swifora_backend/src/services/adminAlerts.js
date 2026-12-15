@@ -34,6 +34,10 @@ const KINDS = Object.freeze({
   'new-device-self': { title: 'دخول إلى حسابك من جهاز جديد', body: 'سُجّل دخول إلى حسابك في لوحة التحكم من جهاز جديد. إن لم تكن أنت فأبلغ المسؤول فوراً.', page: 'dashboard' },
   'login-lockout': { title: 'محاولات دخول خاطئة متكررة', body: 'أُوقف الدخول مؤقتاً لأحد حسابات لوحة التحكم بعد محاولات خاطئة متكررة. راجع سجل النشاط.', page: 'staff-activity' },
   'login-lockout-self': { title: 'محاولات دخول خاطئة إلى حسابك', body: 'أُوقف الدخول إلى حسابك مؤقتاً بعد محاولات خاطئة متكررة. إن لم تكن أنت فأبلغ المسؤول.', page: 'dashboard' },
+  // The owner's password is being changed through an emailed link
+  // (services/adminPasswordReset.js); sent before the change signs out
+  // every device.
+  'password-reset': { title: 'تغيير كلمة مرور صاحب المنصة', body: 'يجري الآن تغيير كلمة مرورك في لوحة التحكم عبر رابط أُرسل إلى بريدك. إن لم تكن أنت فاطلب رابطاً جديداً فوراً وراجع بريدك.', page: 'dashboard' },
   'staff-activity': { title: 'حركات جديدة للموظفين', body: 'سجّل موظفو لوحة التحكم حركات جديدة. افتح سجل الحركات لمراجعتها.', page: 'staff-activity' },
   // A staff member asks the owner (services/permissionRequests.js,
   // services/staffRequests.js); the body says who and what (alertStaffRequest).
@@ -61,6 +65,7 @@ const KIND_PERMISSIONS = Object.freeze({
   'login-lockout-self': 'self',
   'staff-activity': 'owner',
   'staff-request': 'owner',
+  'password-reset': 'owner',
   test: 'self',
 });
 

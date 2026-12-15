@@ -186,6 +186,45 @@ function createPasswordRecoveryMailer({
     });
   }
 
+  // «نسيت كلمة المرور؟» on the dashboard, for the owner
+  // (services/adminPasswordReset.js).
+  async function sendAdminPasswordReset({
+    to,
+    name,
+    link,
+  }) {
+    return transporter.sendMail({
+      from: smtpFrom,
+      to,
+      subject:
+        'إعادة تعيين كلمة مرور لوحة تحكم Swifora',
+      text:
+        `مرحباً ${name || ''}،\n\n`
+        + 'وصلنا طلب لإعادة تعيين كلمة مرور حسابك في لوحة تحكم Swifora. لاختيار كلمة مرور جديدة افتح الرابط التالي:\n\n'
+        + `${link}\n\n`
+        + 'الرابط صالح لمدة 30 دقيقة ويعمل مرة واحدة فقط. بعد تغيير كلمة المرور يُسجَّل خروجك من كل الأجهزة، وتبقى المصادقة الثنائية مطلوبة عند الدخول.\n'
+        + 'إن لم تطلب ذلك فتجاهل هذه الرسالة، ولن يتغير شيء.\n\n'
+        + 'فريق Swifora',
+    });
+  }
+
+  async function sendAdminPasswordChanged({
+    to,
+    name,
+  }) {
+    return transporter.sendMail({
+      from: smtpFrom,
+      to,
+      subject:
+        'تم تغيير كلمة مرور لوحة تحكم Swifora',
+      text:
+        `مرحباً ${name || ''}،\n\n`
+        + 'تم تغيير كلمة مرور حسابك في لوحة تحكم Swifora عبر رابط إعادة التعيين، وسُجّل خروجك من كل الأجهزة.\n'
+        + 'إن لم تكن أنت فادخل فوراً إلى بريدك واطلب رابطاً جديداً لتغيير كلمة المرور، وراجع سجل النشاط.\n\n'
+        + 'فريق Swifora',
+    });
+  }
+
   // Notices to whoever runs the server (for example a failed backup).
   async function sendOperatorAlert({
     to,
@@ -208,6 +247,8 @@ function createPasswordRecoveryMailer({
     sendSignupApproved,
     sendEmailVerification,
     sendDeletionConfirmation,
+    sendAdminPasswordReset,
+    sendAdminPasswordChanged,
     sendOperatorAlert,
   };
 }
