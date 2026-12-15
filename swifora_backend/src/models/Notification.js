@@ -7,7 +7,7 @@ const notificationSchema = new mongoose.Schema({
     // A driver who has not opened the app for 22 hours (services/driverPresence.js).
     'availability_expiring',
     // Orders from stores (StoreOrder): the store's side, then the customer's.
-    'store_new_order', 'store_order_agreed', 'store_order_cancelled',
+    'store_new_order', 'store_order_agreed', 'store_order_confirmed', 'store_order_edited', 'store_order_cancelled',
     'store_order_priced', 'store_order_refused', 'store_order_ready',
     'store_order_expired', 'store_order_expired_store', 'store_new_rating',
     // The store or the team ended the customer's order (the customer's).

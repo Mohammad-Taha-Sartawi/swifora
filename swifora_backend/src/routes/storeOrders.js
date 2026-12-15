@@ -19,6 +19,7 @@ const { INVALID_PHONE_MESSAGE, isValidPhoneNumber, normalizePhoneNumber } = requ
 const { canonicalGovernorate, isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { sendInternalServerError } = require('../security/errorResponse');
 const storeOrders = require('../services/storeOrders');
+const storeCart = require('../services/storeCart');
 const storeRatings = require('../services/storeRatings');
 const { driversOfOrders } = require('../services/storeContacts');
 const storeHandover = require('../services/storeHandover');
@@ -50,6 +51,29 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
     id: String(storeOrder._id),
     status: storeOrder.status,
     description: storeOrder.description,
+    // From an official store's list (owner 2026-12-15): its lines, the
+    // lines' total now and the one the customer sent, the store's discount.
+    kind: storeOrder.kind || 'text',
+    ...(storeOrder.kind === 'cart' ? {
+      items: (storeOrder.items || []).map((line) => ({
+        itemId: String(line.itemId),
+        name: line.name,
+        unit: line.unit || '',
+        unitPrice: line.unitPrice,
+        quantity: line.quantity,
+        options: (line.options || []).map((option) => ({ group: option.group, name: option.name, price: option.price })),
+        note: line.note || '',
+        lineTotal: line.lineTotal,
+      })),
+      cartNote: storeOrder.cartNote || '',
+      listTotal: storeOrder.listTotal ?? null,
+      customerTotal: storeOrder.customerTotal ?? null,
+      discount: Number(storeOrder.discount) || 0,
+      confirmedAt: storeOrder.confirmedAt || null,
+      editedAt: storeOrder.editedAt || null,
+      // The three round amounts offered as a discount when it confirms.
+      ...(forStore && storeOrder.status === 'pending' ? { discountOptions: storeCart.discountOptions(storeOrder.listTotal) } : {}),
+    } : {}),
     location: storeOrder.location,
     goodsPrice: storeOrder.goodsPrice ?? null,
     // On top of the goods price, and a part of an earlier debt paid with
@@ -206,7 +230,7 @@ router.get('/store', requireRole('store'), async (req, res) => {
     // goods prices, without those cancelled or brought back (the owner,
     // 2026-12-08: the store sees its day at a glance).
     const today = reportPeriod('today');
-    const [counts, withDriverCount, todayRows] = await Promise.all([
+    const [counts, withDriverCount, todayRows, month] = await Promise.all([
       StoreOrder.aggregate([
         { $match: { storeUserId, status: { $in: ['pending', 'priced', 'preparing'] } } },
         { $group: { _id: '$status', n: { $sum: 1 } } },
@@ -221,6 +245,8 @@ router.get('/store', requireRole('store'), async (req, res) => {
         } },
         { $group: { _id: null, n: { $sum: 1 }, sales: { $sum: { $ifNull: ['$goodsPrice', 0] } } } },
       ]),
+      // This month too, and its items ordered most (owner 2026-12-15).
+      storeCart.monthFigures(storeUserId, reportPeriod('month')),
     ]);
     const count = (status) => counts.find((row) => row._id === status)?.n || 0;
     return res.json({
@@ -232,7 +258,10 @@ router.get('/store', requireRole('store'), async (req, res) => {
         withDriver: withDriverCount,
         todayOrders: todayRows[0]?.n || 0,
         todaySales: Math.round((todayRows[0]?.sales || 0) * 100) / 100,
+        monthOrders: month.monthOrders,
+        monthSales: month.monthSales,
       },
+      topItems: month.topItems,
     });
   } catch (err) {
     return sendInternalServerError(res, err);
@@ -303,6 +332,52 @@ router.put('/store/:id/cancel', requireRole('store'), async (req, res) => {
     if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
     return res.json({ order: (await withCustomers([updated]))[0] });
   } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// An order from the store's list: the store confirms it (owner 2026-12-15),
+// at its total or less ([goodsPrice]: the discount it chose). [seenTotal]:
+// the total on its screen.
+router.put('/store/:id/confirm', requireRole('store'), async (req, res) => {
+  try {
+    const goodsPrice = storeOrders.goodsPriceOf(req.body?.goodsPrice);
+    if (goodsPrice === null) {
+      return res.status(400).json({ error: 'اكتب المبلغ بالشيكل.', code: 'INVALID_GOODS_PRICE' });
+    }
+    const seenTotal = req.body?.seenTotal == null ? null : storeOrders.goodsPriceOf(req.body.seenTotal);
+    const updated = await storeCart.confirmCartOrder({
+      io: req.app.get('io'),
+      storeUserId: req.userId,
+      storeOrderId: req.params.id,
+      goodsPrice,
+      seenTotal,
+    });
+    if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
+    return res.json({ order: (await withCustomers([updated]))[0] });
+  } catch (err) {
+    if (storeCart.sendCartError(res, err)) return undefined;
+    return sendInternalServerError(res, err);
+  }
+});
+
+// «تعديل الطلب» before confirming: [keep] the lines it keeps ({ index,
+// quantity }), [add] items from its list (as a cart). The customer is told.
+router.put('/store/:id/items', requireRole('store'), async (req, res) => {
+  try {
+    const seenTotal = req.body?.seenTotal == null ? null : storeOrders.goodsPriceOf(req.body.seenTotal);
+    const updated = await storeCart.editCartOrder({
+      io: req.app.get('io'),
+      storeUserId: req.userId,
+      storeOrderId: req.params.id,
+      keep: req.body?.keep,
+      add: req.body?.add,
+      seenTotal,
+    });
+    if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
+    return res.json({ order: (await withCustomers([updated]))[0] });
+  } catch (err) {
+    if (storeCart.sendCartError(res, err)) return undefined;
     return sendInternalServerError(res, err);
   }
 });
@@ -412,7 +487,18 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
     const storeId = typeof req.body?.storeId === 'string' ? req.body.storeId : '';
     if (!mongoose.isValidObjectId(storeId)) return invalid('المتجر غير موجود.', 'STORE_NOT_FOUND');
 
-    const description = boundedTrimmedString(req.body?.description, storeOrders.MAX_DESCRIPTION);
+    // From the store's list (owner 2026-12-15): [items] instead of free text.
+    const isCart = Array.isArray(req.body?.items);
+    let cartNote = '';
+    if (isCart) {
+      try {
+        cartNote = storeCart.cartNoteOf(req.body?.note);
+      } catch (error) {
+        if (storeCart.sendCartError(res, error)) return undefined;
+        throw error;
+      }
+    }
+    const description = isCart ? 'cart' : boundedTrimmedString(req.body?.description, storeOrders.MAX_DESCRIPTION);
     if (!description) {
       return typeof req.body?.description === 'string' && req.body.description.trim()
         ? invalid(`الطلب أطول من ${storeOrders.MAX_DESCRIPTION} حرف.`, 'DESCRIPTION_TOO_LONG')
@@ -477,6 +563,29 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
       });
     }
 
+    // The cart priced from the store's list now; a total other than the
+    // one on the customer's screen ([seenTotal]) is not ordered: the app
+    // shows the new prices.
+    let cart = null;
+    if (isCart) {
+      try {
+        const lines = await storeCart.linesFromCart(store._id, req.body.items);
+        const total = storeCart.totalOf(lines);
+        const seenTotal = req.body?.seenTotal == null ? null : storeOrders.goodsPriceOf(req.body.seenTotal);
+        if (seenTotal !== null && seenTotal !== total) {
+          return res.status(409).json({
+            error: 'تغيّرت أسعار بعض الأصناف. راجع السلة وأرسلها من جديد.',
+            code: 'PRICES_CHANGED',
+            total,
+          });
+        }
+        cart = { lines, total };
+      } catch (error) {
+        if (storeCart.sendCartError(res, error)) return undefined;
+        throw error;
+      }
+    }
+
     // The customer's place: the drivers who deliver it are chosen by it.
     if (!String(customer.area || '').trim()) {
       if (!chosenGovernorate || !isValidAreaForGovernorate(chosenGovernorate, chosenArea)) {
@@ -500,7 +609,14 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
         storeUserId: store.userId,
         customerId: req.userId,
         debtCharge,
-        description,
+        description: cart ? storeCart.describeCart(cart.lines, cartNote) : description,
+        ...(cart ? {
+          kind: 'cart',
+          items: cart.lines,
+          cartNote,
+          listTotal: cart.total,
+          customerTotal: cart.total,
+        } : {}),
         phone,
         location,
         dropoff: dropoff || null,
@@ -520,8 +636,8 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
       userId: store.userId,
       storeOrder: created,
       type: 'store_new_order',
-      title: 'طلب جديد',
-      body: description.slice(0, 300),
+      title: cart ? `طلب جديد من قائمتك • ${storeOrders.priceText(cart.total)} ₪` : 'طلب جديد',
+      body: created.description.slice(0, 300),
     });
     return res.status(201).json({ order: (await withStores([created.toObject()]))[0] });
   } catch (err) {

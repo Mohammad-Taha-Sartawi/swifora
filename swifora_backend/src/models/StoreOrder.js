@@ -19,6 +19,27 @@ const STORE_ORDER_STATUSES = Object.freeze([
   'pending', 'priced', 'preparing', 'ready', 'refused', 'cancelled', 'expired',
 ]);
 
+// One line of an order from an official store's list (owner 2026-12-15),
+// as it was when ordered: later changes to the item do not change it.
+const cartLineSchema = new mongoose.Schema({
+  itemId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreItem', required: true },
+  name: { type: String, required: true, maxlength: 60 },
+  unit: { type: String, default: '', maxlength: 20 },
+  // The item's price with its chosen options, for one.
+  unitPrice: { type: Number, required: true, min: 0 },
+  quantity: { type: Number, required: true, min: 1 },
+  options: {
+    type: [new mongoose.Schema({
+      group: { type: String, required: true, maxlength: 40 },
+      name: { type: String, required: true, maxlength: 40 },
+      price: { type: Number, default: 0, min: 0 },
+    }, { _id: false })],
+    default: [],
+  },
+  note: { type: String, default: '', maxlength: 200 },
+  lineTotal: { type: Number, required: true, min: 0 },
+}, { _id: false });
+
 const storeOrderSchema = new mongoose.Schema({
   storeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', required: true },
   // The store's account, so the store's lists need no join.
@@ -104,6 +125,22 @@ const storeOrderSchema = new mongoose.Schema({
   // Who did not answer in time: the store (a new order) or the customer
   // (the price).
   expiredWaitingFor: { type: String, enum: ['store', 'customer', null], default: null },
+  // From an official store's list ('cart', owner 2026-12-15) or written
+  // freely ('text'). A cart order keeps its lines; [description] is then
+  // made from them, for the driver and for older apps.
+  kind: { type: String, enum: ['text', 'cart'], default: 'text' },
+  items: { type: [cartLineSchema], default: undefined },
+  // The cart's note for the store.
+  cartNote: { type: String, default: '', maxlength: 300 },
+  // The lines' total now (the store may edit the lines before it confirms),
+  // and the total the customer sent: the store confirms at most this much
+  // without asking the customer again.
+  listTotal: { type: Number, default: null },
+  customerTotal: { type: Number, default: null },
+  // The store's discount when it confirmed (listTotal - goodsPrice).
+  discount: { type: Number, default: 0 },
+  confirmedAt: { type: Date, default: null },
+  editedAt: { type: Date, default: null },
   // Sent by the app with each new order: the same order sent again (a retry
   // after a lost answer) is not a second one.
   clientRequestId: { type: String, default: null, select: false },
