@@ -13,6 +13,7 @@ import '../bloc/app/app_bloc.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_badge.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/brand/swifora_brand.dart';
 import '../services/list_screen_navigation.dart';
 
 class NotificationsScreen extends StatefulWidget {
@@ -115,8 +116,13 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                         itemBuilder: (_, i) {
                           final n = state.notifications[i];
                           final isPinned = n.pinned;
+                          // A row with a tinted icon tile; unread ones
+                          // tinted teal (approved «واضح وكبير», 2026-12-15).
                           return Card(
-                            margin: const EdgeInsets.only(bottom: 8),
+                            margin: const EdgeInsets.only(
+                              bottom: AppSpacing.sm,
+                            ),
+                            elevation: 0,
                             color: isPinned
                                 ? pinnedTone.background
                                 : (n.read
@@ -126,7 +132,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                                         )),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadiusDirectional.circular(
-                                AppRadius.md,
+                                AppRadius.lg,
                               ),
                               side: BorderSide(
                                 color: isPinned
@@ -136,21 +142,28 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                               ),
                             ),
                             child: ListTile(
-                              leading: Icon(
-                                _iconForType(n.type),
-                                color: isPinned
-                                    ? pinnedTone.foreground
-                                    : scheme.onSurfaceVariant,
+                              contentPadding:
+                                  const EdgeInsetsDirectional.symmetric(
+                                    horizontal: AppSpacing.md,
+                                    vertical: AppSpacing.xs,
+                                  ),
+                              leading: SwiforaIconTile(
+                                icon: _iconForType(n.type),
+                                tone: isPinned
+                                    ? AppTone.warning
+                                    : n.read
+                                    ? AppTone.neutral
+                                    : AppTone.primary,
+                                size: 44,
                               ),
                               title: Row(
                                 children: [
                                   Expanded(
                                     child: Text(
                                       n.title,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: isPinned ? 14 : 13,
-                                      ),
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleMedium,
                                     ),
                                   ),
                                   if (isPinned)
@@ -173,6 +186,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                                 n.body,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodyMedium,
                               ),
                               trailing: n.read && !isPinned
                                   ? null
