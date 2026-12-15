@@ -148,7 +148,7 @@ test('the sign-in page links to «نسيت كلمة المرور؟», for the ow
   const page = await b.get('/admin/forgot-password').expect(200);
   assert.match(page.text, /لصاحب المنصة فقط/);
   assert.equal(page.headers['cache-control'], 'no-store');
-  assert.equal(page.headers['referrer-policy'], 'no-referrer');
+  assert.equal(page.headers['referrer-policy'], 'same-origin');
 });
 
 test('the owner gets a link, chooses a new password, and every session ends', async () => {
@@ -178,7 +178,7 @@ test('the owner gets a link, chooses a new password, and every session ends', as
 
   const form = await b.get(`/admin/password-reset?token=${token}`).expect(200);
   assert.match(form.text, /اختر كلمة مرور جديدة/);
-  assert.equal(form.headers['referrer-policy'], 'no-referrer');
+  assert.equal(form.headers['referrer-policy'], 'same-origin');
   const csrf = csrfOf(form.text);
   const short = await b.post('/admin/password-reset').type('form')
     .send({ token, newPassword: 'short', confirmPassword: 'short', _csrf: csrf }).expect(400);

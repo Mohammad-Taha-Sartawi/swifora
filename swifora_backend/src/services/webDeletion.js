@@ -253,8 +253,10 @@ const RESULT_PAGES = Object.freeze({
 function sendPage(res, status, html) {
   res.set('Content-Security-Policy', PAGE_CSP);
   res.set('Cache-Control', 'no-store');
-  // The token may be in the address: no other site may see it.
-  res.set('Referrer-Policy', 'no-referrer');
+  // The token may be in the address: no other site may see it. same-origin,
+  // not no-referrer: with no-referrer the browser sends the form's Origin as
+  // "null", and the origin guard (security/originPolicy.js) refuses it.
+  res.set('Referrer-Policy', 'same-origin');
   return res.status(status).type('html').send(html);
 }
 
