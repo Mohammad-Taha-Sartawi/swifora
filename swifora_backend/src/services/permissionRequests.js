@@ -7,9 +7,13 @@
 // same request again with OWNER_REQUEST_HEADER, and the server keeps that
 // exact request (method, address, body) with a readable summary. When the
 // owner approves, the server runs it right away as the staff member asked
-// it (services/staffRequestRunner.js) and both see the result. A change
-// that uploads a file cannot be kept: once approved, the staff member does
-// it again, once, within APPROVAL_HOURS.
+// it (services/staffRequestRunner.js) and both see the result.
+//
+// The owner sees everything that will run, before deciding: every field the
+// request sends with its full value (a password only as "hidden"), the
+// address's own fields, the address itself, and any attached file, which is
+// kept with the request (models/StaffRequestFile.js), opened by the owner,
+// and sent again with the approved change exactly as it was attached.
 //
 // Opening a page or a list: the staff member asks to see it; once approved,
 // they may read what that permission shows (never change it) for
@@ -17,15 +21,18 @@
 //
 // The owner's own pages (staff accounts, their log, these requests) and the
 // sensitive actions of services/staffRequests.js keep their own rules.
+const crypto = require('node:crypto');
+const multer = require('multer');
 const StaffRequest = require('../models/StaffRequest');
+const StaffRequestFile = require('../models/StaffRequestFile');
+const { alertStaffRequest } = require('./adminAlerts');
 const {
   PERMISSION_LABELS,
   ROUTE_RULES,
   adminCan,
 } = require('./adminPermissions');
 const {
-  readableDetails,
-  requestDetails,
+  FIELD_LABELS,
   snapshot,
   targetLabel,
 } = require('./staffActivity');
@@ -33,7 +40,12 @@ const {
 const OWNER_REQUEST_HEADER = 'x-owner-request';
 const OWNER_REQUEST_REASON_HEADER = 'x-owner-request-reason';
 const VIEW_HOURS = 24;
-const UPLOAD_HOURS = 24;
+// An address longer than this is refused (not cut: what runs is what the
+// owner saw).
+const PATH_MAX = 500;
+// Files a request may carry to the owner (each kept in one document).
+const FILE_MAX_BYTES = 10 * 1024 * 1024;
+const FILES_MAX = 10;
 const REASON_MAX = 1000;
 const BODY_MAX = 50000;
 const OPEN_MAX = 30;
@@ -68,7 +80,7 @@ function isUpload(req) {
 }
 
 function pathOf(req) {
-  return String(req.originalUrl || '').slice(0, 500);
+  return String(req.originalUrl || '');
 }
 
 function reasonOf(req) {
@@ -134,8 +146,76 @@ function bodyText(body) {
   return text.length > BODY_MAX ? '' : text;
 }
 
-/** What the request does, in words the owner reads. */
-async function describeAction(matched, body, permission) {
+// Field names whose value is not written out: the owner sees that the
+// request sets one (a driver's new password), not what it is.
+const SECRET_FIELD = /pass|secret|token|otp|twofactor|recovery/i;
+
+function plainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Date);
+}
+
+/** A value in full, as the owner reads it (nothing cut). */
+function fullValue(value, key) {
+  if (value === undefined || value === null || value === '') return '(فارغ)';
+  if (typeof value === 'boolean') return value ? 'نعم' : 'لا';
+  if (typeof value === 'number') return String(value);
+  if (Array.isArray(value)) {
+    if (!value.length) return '(فارغ)';
+    if (key === 'permissions') return value.map((p) => PERMISSION_LABELS.get(p) || String(p)).join('، ');
+    if (value.every((item) => item === null || typeof item !== 'object')) return value.map(String).join('، ');
+    return JSON.stringify(value);
+  }
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
+
+/**
+ * Every field [body] sends, inner ones by their path, each with its whole
+ * value: [{ key, label, value }]. Nothing is left out.
+ */
+function completeFields(body, prefix = []) {
+  if (!plainObject(body)) return [];
+  const fields = [];
+  for (const [key, value] of Object.entries(body)) {
+    const path = [...prefix, key];
+    if (plainObject(value) && Object.keys(value).length) {
+      fields.push(...completeFields(value, path));
+    } else {
+      const name = path.join('.');
+      const label = FIELD_LABELS[key];
+      fields.push({
+        key: name,
+        label: label ? `${label} (${name})` : name,
+        value: SECRET_FIELD.test(key) ? '(مخفية: يحدّدها الموظف)' : fullValue(value, key),
+      });
+    }
+  }
+  return fields;
+}
+
+/** The address's own fields (?a=b), which the request sends too. */
+function queryFields(path) {
+  const at = String(path || '').indexOf('?');
+  if (at < 0) return [];
+  return [...new URLSearchParams(path.slice(at + 1))].map(([key, value]) => ({
+    key: `?${key}`,
+    label: `في العنوان: ${key}`,
+    value: SECRET_FIELD.test(key) ? '(مخفية: يحدّدها الموظف)' : (value || '(فارغ)'),
+  }));
+}
+
+function fileSize(bytes) {
+  const size = Number(bytes) || 0;
+  if (size >= 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} ميغابايت`;
+  if (size >= 1024) return `${Math.ceil(size / 1024)} كيلوبايت`;
+  return `${size} بايت`;
+}
+
+/**
+ * What the request does, in words the owner reads, with everything it
+ * sends: { target, details: { action, fields, files, call }, summary }.
+ */
+async function describeAction(matched, body, permission, { method = '', path = '', files = [] } = {}) {
   const rule = matched?.rule;
   const action = rule?.action || permissionLabel(permission);
   const [kind, param] = rule?.target || [];
@@ -146,15 +226,21 @@ async function describeAction(matched, body, permission) {
     const label = targetLabel(kind, record, id);
     target = { kind, id: record?._id || null, label };
   }
-  const fields = readableDetails(requestDetails(body));
-  if (body && Object.keys(body).some((key) => /pass/i.test(key))) {
-    fields.push({ label: 'كلمة المرور الجديدة', value: '(مخفية)' });
-  }
-  const parts = [action];
-  if (target.label) parts[0] = `${action}: ${target.label}`;
-  const listed = fields.slice(0, 12).map((field) => `${field.label}: ${field.value}`).join('، ');
-  const summary = `${parts[0]}${listed ? ` (${listed})` : ''}.`;
-  return { target, details: { action, fields: fields.slice(0, 12) }, summary };
+  const fields = [...completeFields(body), ...queryFields(path)];
+  const shownFiles = files.map((file) => ({
+    field: file.field, name: file.name, type: file.type, size: file.size, sha256: file.sha256,
+  }));
+  const listed = [
+    ...fields.map((field) => `${field.label}: ${field.value}`),
+    ...shownFiles.map((file) => `ملف مرفق: ${file.name} (${file.type}، ${fileSize(file.size)})`),
+  ];
+  const head = target.label ? `${action}: ${target.label}` : action;
+  const summary = `${head}${listed.length ? ` (${listed.join('، ')})` : ''}.`;
+  return {
+    target,
+    details: { action, fields, files: shownFiles, call: { method, path } },
+    summary,
+  };
 }
 
 async function tooMany(admin) {
@@ -162,25 +248,71 @@ async function tooMany(admin) {
   return open >= OPEN_MAX;
 }
 
+const readAttachedFiles = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: FILE_MAX_BYTES,
+    files: FILES_MAX,
+    fields: 100,
+    fieldSize: BODY_MAX,
+    parts: 120,
+  },
+}).any();
+
+/** Reads a form with files (multipart) into req.body and req.files. */
+function readUpload(req, res) {
+  return new Promise((resolve) => {
+    readAttachedFiles(req, res, (error) => resolve(error || null));
+  });
+}
+
+function uploadErrorMessage(error) {
+  if (error?.code === 'LIMIT_FILE_SIZE') {
+    return `الملف المرفق أكبر من ${FILE_MAX_BYTES / (1024 * 1024)} ميغابايت، فلا يمكن إرساله للمدير.`;
+  }
+  if (error?.code === 'LIMIT_FILE_COUNT') return `لا يمكن إرسال أكثر من ${FILES_MAX} ملفات للمدير في طلب واحد.`;
+  return 'تعذّرت قراءة الملفات المرفقة، فلم يُرسَل الطلب للمدير.';
+}
+
 /**
- * Keeps the change this request makes, for the owner to approve:
- * { request, existing } or { error: message }.
+ * Keeps the change this request makes, with any file it attaches, for the
+ * owner to approve: { request, existing } or { error: message }.
  */
-async function captureAction(req, { matched, permission }) {
+async function captureAction(req, res, { matched, permission }) {
   const admin = req.adminUser;
-  const upload = isUpload(req);
-  const body = upload ? '' : bodyText(req.body);
-  if (!upload && !body) return { error: 'هذا الطلب أكبر من أن يُرسَل للمدير.' };
   const method = String(req.method || '').toUpperCase();
   const path = pathOf(req);
+  if (path.length > PATH_MAX) return { error: 'عنوان هذا الطلب أطول من المسموح، فلا يمكن إرساله للمدير.' };
+  let files = [];
+  if (isUpload(req)) {
+    const error = await readUpload(req, res);
+    if (error) return { error: uploadErrorMessage(error) };
+    files = (Array.isArray(req.files) ? req.files : []).map((file) => ({
+      field: cleanText(file.fieldname, 100),
+      name: cleanText(file.originalname, 200) || 'ملف',
+      type: cleanText(file.mimetype, 100) || 'application/octet-stream',
+      size: Number(file.size) || file.buffer?.length || 0,
+      sha256: crypto.createHash('sha256').update(file.buffer).digest('hex'),
+      data: file.buffer,
+    }));
+  }
+  const body = bodyText(req.body);
+  if (!body) return { error: 'هذا الطلب أكبر من أن يُرسَل للمدير.' };
+  const fileKey = files.map((file) => `${file.field}:${file.sha256}`).join(',');
   const open = await StaffRequest.findOne({
-    adminId: admin.id, kind: 'action', status: 'pending', 'call.method': method, 'call.path': path, 'call.body': body,
+    adminId: admin.id,
+    kind: 'action',
+    status: 'pending',
+    'call.method': method,
+    'call.path': path,
+    'call.body': body,
+    'details.fileKey': fileKey,
   });
   if (open) return { request: open, existing: true };
   if (await tooMany(admin)) {
     return { error: `لديك ${OPEN_MAX} طلباً بانتظار قرار المدير. انتظر قراره أو ألغِ بعضها أولاً.` };
   }
-  const described = await describeAction(matched, upload ? {} : JSON.parse(body), permission);
+  const described = await describeAction(matched, JSON.parse(body), permission, { method, path, files });
   const request = await StaffRequest.create({
     adminId: admin.id,
     adminName: admin.fullName || '',
@@ -188,12 +320,38 @@ async function captureAction(req, { matched, permission }) {
     kind: 'action',
     permission,
     target: described.target,
-    details: { ...described.details, upload },
+    details: { ...described.details, upload: files.length > 0, fileKey },
     call: { method, path, body },
     summary: described.summary,
     reason: reasonOf(req),
   });
+  if (files.length) {
+    try {
+      const saved = await StaffRequestFile.insertMany(files.map((file) => ({ requestId: request._id, ...file })));
+      const withIds = described.details.files.map((file, index) => ({ ...file, id: String(saved[index]._id) }));
+      await StaffRequest.updateOne({ _id: request._id }, { $set: { 'details.files': withIds } });
+      request.details = { ...request.details, files: withIds };
+    } catch (error) {
+      console.error('Staff request files not kept:', String(error?.message || error).split('\n')[0]);
+      await StaffRequest.deleteOne({ _id: request._id });
+      return { error: 'تعذّر حفظ الملفات المرفقة، فلم يُرسَل الطلب للمدير.' };
+    }
+  }
   return { request, existing: false };
+}
+
+/** The files kept with a request, for its run (data included). */
+async function requestFiles(requestId) {
+  return StaffRequestFile.find({ requestId }).sort({ _id: 1 }).lean();
+}
+
+/** Drops the files of a request that ran, was refused or withdrawn. */
+async function forgetRequestFiles(requestId) {
+  try {
+    await StaffRequestFile.deleteMany({ requestId });
+  } catch (error) {
+    console.error('Staff request files not removed:', String(error?.message || error).split('\n')[0]);
+  }
 }
 
 /** A staff member asks to see what [permission] shows. */
@@ -223,53 +381,6 @@ async function createViewRequest(admin, input = {}) {
     reason: cleanText(input.reason, REASON_MAX),
   });
   return { request, existing: false };
-}
-
-// ---------------------------------------------------------------
-// A change with a file: approved, the staff member does it again once.
-// ---------------------------------------------------------------
-async function claimUploadGrant(admin, req, now = new Date()) {
-  return StaffRequest.findOneAndUpdate(
-    {
-      adminId: admin.id,
-      kind: 'action',
-      status: 'approved',
-      'details.upload': true,
-      'call.method': String(req.method || '').toUpperCase(),
-      'call.path': pathOf(req),
-      approvedUntil: { $gt: now },
-    },
-    { $set: { status: 'using' } },
-    { sort: { decidedAt: 1 }, returnDocument: 'after' },
-  );
-}
-
-/** Uses the grant once the response says it worked; otherwise keeps it. */
-function finishUploadGrant(res, grant) {
-  let body = null;
-  const originalJson = res.json.bind(res);
-  res.json = (value) => {
-    body = value;
-    return originalJson(value);
-  };
-  let settled = false;
-  // 'close' too: an answer sent before the upload was read ends that way.
-  const settle = () => {
-    if (settled) return;
-    settled = true;
-    const ok = res.writableFinished && res.statusCode < 400 && body?.success !== false;
-    const message = typeof body?.message === 'string' ? body.message.slice(0, 500) : '';
-    StaffRequest.updateOne(
-      { _id: grant._id, status: 'using' },
-      ok
-        ? { $set: { status: 'used', usedAt: new Date(), result: { ok: true, statusCode: res.statusCode, message } } }
-        : { $set: { status: 'approved' } },
-    ).catch((error) => {
-      console.error('Staff upload approval update failed:', String(error?.message || error).split('\n')[0]);
-    });
-  };
-  res.on('finish', settle);
-  res.on('close', settle);
 }
 
 // ---------------------------------------------------------------
@@ -311,12 +422,14 @@ async function denyOrAsk(req, res, { matched, permission, message = DENIED_MESSA
   const requestable = canAskOwner(req, { matched, permission });
   const change = isChange(req.method);
   if (requestable && change && req.get?.(OWNER_REQUEST_HEADER) === '1') {
-    const { request, existing, error } = await captureAction(req, { matched, permission });
+    const { request, existing, error } = await captureAction(req, res, { matched, permission });
     if (error) return refuse(req, res, 400, error, 'OWNER_REQUEST_INVALID');
     const tell = req.app?.get?.('io');
-    if (!existing && tell) {
+    if (!existing) {
+      // The owner hears of it at once: the open dashboard, and the phone.
+      alertStaffRequest(request);
       try {
-        tell.to('owners').emit('staff_requests', {});
+        tell?.to('owners').emit('staff_requests', { created: true });
       } catch {
         // The owner's page catches up on its next load.
       }
@@ -344,20 +457,22 @@ module.exports = {
   DENIED_MESSAGE,
   OWNER_REQUEST_HEADER,
   OWNER_REQUEST_REASON_HEADER,
-  UPLOAD_HOURS,
+  FILE_MAX_BYTES,
+  PATH_MAX,
   VIEW_HOURS,
   VIEW_PERMISSIONS,
   canAskOwner,
   captureAction,
-  claimUploadGrant,
+  completeFields,
   createViewRequest,
   denyOrAsk,
   describeAction,
-  finishUploadGrant,
+  forgetRequestFiles,
   forgetViewGrants,
   isChange,
   permissionLabel,
   refuse,
+  requestFiles,
   requestablePermission,
   viewGrantsFor,
   withViewGrants,

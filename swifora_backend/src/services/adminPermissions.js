@@ -381,6 +381,8 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/staff-requests/count', 'owner', 'عدد طلبات الموظفين', { quiet: true }),
   R('GET', '/admin/staff-requests/mine', 'self', 'عرض طلباتي للمدير'),
   R('POST', '/admin/staff-requests', 'self', 'طلب موافقة المدير'),
+  R('GET', '/admin/staff-requests/:id/files', 'owner', 'عرض ملفات طلب موظف', { quiet: true }),
+  R('GET', '/admin/staff-requests/:id/files/:fileId', 'owner', 'فتح ملف مرفق بطلب موظف'),
   R('POST', '/admin/staff-requests/:id/approve', 'owner', 'قبول طلب موظف'),
   R('POST', '/admin/staff-requests/:id/reject', 'owner', 'رفض طلب موظف'),
   R('POST', '/admin/staff-requests/:id/cancel', 'self', 'إلغاء طلب للمدير'),

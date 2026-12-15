@@ -10724,6 +10724,21 @@ async function loadStaffRequestsBadge() {
   }
 }
 
+function staffRequestFileSize(bytes) {
+  const size = Number(bytes) || 0;
+  if (size >= 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} ميغابايت`;
+  if (size >= 1024) return `${Math.ceil(size / 1024)} كيلوبايت`;
+  return `${size} بايت`;
+}
+
+/** The owner opens a request's attached files before deciding. */
+function staffRequestFileLinks(request) {
+  const files = (request.details?.files || []).filter((file) => file.id);
+  if (!adminAccount.isOwner || !files.length || request.status !== 'pending') return '';
+  const links = files.map((file) => `<a class="staff-btn" href="/admin/staff-requests/${encodeURIComponent(request.id)}/files/${encodeURIComponent(file.id)}" target="_blank" rel="noopener noreferrer"><i class="fas fa-paperclip" aria-hidden="true"></i> افتح ${escapeHtml(file.name)}</a>`).join(' ');
+  return `<div class="staff-request-files"><strong>الملفات المرفقة (افتحها قبل القرار):</strong> ${links}</div>`;
+}
+
 /** The facts of a request for a permission the staff member lacks. */
 function permissionRequestFacts(request) {
   const details = request.details || {};
@@ -10734,9 +10749,13 @@ function permissionRequestFacts(request) {
   ];
   if (request.target?.label) rows.push(['على', request.target.label]);
   if (details.page) rows.push(['الصفحة', details.page]);
+  // Everything the request sends, each field with its whole value.
   (details.fields || []).forEach((field) => rows.push([field.label, field.value]));
-  if (details.upload) {
-    rows.push(['ملاحظة', 'فيه رفع ملف: بعد موافقتك يعيده الموظف بنفسه مرة واحدة خلال 24 ساعة.']);
+  (details.files || []).forEach((file) => {
+    rows.push(['ملف مرفق', `${file.name} (${file.type}، ${staffRequestFileSize(file.size)})`]);
+  });
+  if (request.kind === 'action' && details.call?.path) {
+    rows.push(['العنوان الذي سيُنفَّذ', `${details.call.method || ''} ${details.call.path}`.trim()]);
   }
   if (request.kind === 'view' && request.status === 'approved' && request.approvedUntil) {
     rows.push(['يستطيع العرض حتى', formatDisplayDateTime(request.approvedUntil)]);
@@ -10744,7 +10763,8 @@ function permissionRequestFacts(request) {
   if (request.result?.message) {
     rows.push([request.status === 'failed' ? 'لماذا لم يُنفَّذ' : 'نتيجة التنفيذ', request.result.message]);
   }
-  rows.push(['بالتفصيل', request.summary]);
+  // An action's fields are all listed above; a view says it in one line.
+  if (request.kind !== 'action') rows.push(['بالتفصيل', request.summary]);
   return rows;
 }
 
@@ -10795,6 +10815,7 @@ function staffRequestCard(request) {
       <span class="staff-request-status">${escapeHtml(request.statusLabel)}</span>
     </header>
     <dl class="staff-request-facts">${facts}</dl>
+    ${staffRequestFileLinks(request)}
     <div class="staff-request-reason"><strong>لماذا يحتاجه (بكلام الموظف):</strong><p>${escapeHtml(request.reason || 'لم يكتب سبباً.')}</p></div>
     ${decision}
     ${actions}
@@ -10827,7 +10848,8 @@ async function loadStaffRequests() {
 
 // What approving does, by the kind of request.
 function staffRequestApproveQuestion(kind, upload) {
-  if (kind === 'action' && !upload) return 'قبول طلب الموظف؟ سيُنفَّذ الإجراء الآن باسمه، كما طلبه بالضبط.';
+  if (kind === 'action' && upload) return 'قبول طلب الموظف؟ سيُنفَّذ الإجراء الآن باسمه، كما طلبه بالضبط ومع الملفات المرفقة نفسها.';
+  if (kind === 'action') return 'قبول طلب الموظف؟ سيُنفَّذ الإجراء الآن باسمه، كما طلبه بالضبط.';
   if (kind === 'view') return 'قبول طلب الموظف؟ يستطيع أن يرى ذلك (قراءة فقط، بدون تعديل) لمدة 24 ساعة.';
   return 'قبول طلب الموظف؟ يستطيع تنفيذ هذا الإجراء بالضبط مرة واحدة خلال 24 ساعة.';
 }
@@ -10880,7 +10902,9 @@ document.querySelectorAll('.staff-requests-filter').forEach((button) => {
 });
 
 let staffRequestsTimer = null;
-function onStaffRequests() {
+function onStaffRequests(data) {
+  // A new request: the owner hears it now (the phone gets its own alert).
+  if (data?.created && adminAccount.isOwner) playAlertSound();
   clearTimeout(staffRequestsTimer);
   staffRequestsTimer = setTimeout(() => {
     loadStaffRequestsBadge();
@@ -10921,7 +10945,7 @@ function myDecisionText(request) {
     return `رفض المدير طلبك:\n${summary}${request.decisionNote ? `\nملاحظة المدير: ${request.decisionNote}` : ''}`;
   }
   const note = request.decisionNote ? `\nملاحظة المدير: ${request.decisionNote}` : '';
-  if (request.kind === 'action' && request.status === 'used' && !request.details?.upload) {
+  if (request.kind === 'action' && request.status === 'used') {
     return `وافق المدير على طلبك ونُفِّذ:\n${summary}${request.result?.message ? `\n${request.result.message}` : ''}${note}`;
   }
   if (request.status === 'failed') {

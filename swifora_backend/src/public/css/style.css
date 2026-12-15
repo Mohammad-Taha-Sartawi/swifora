@@ -1865,7 +1865,8 @@ body.side-panel-open { overflow: hidden; }
 .staff-request-status { padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-strong); font-size: 13px; font-weight: 700; }
 .staff-request-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 12px; }
 .staff-request-facts dt { color: var(--text-muted); font-weight: 600; }
-.staff-request-facts dd { margin: 0; color: var(--text-strong); }
+.staff-request-facts dd { margin: 0; color: var(--text-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
+.staff-request-files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
 .staff-request-reason { padding: 10px 12px; border-radius: 10px; background: var(--bg-sunken); }
 .staff-request-reason p { margin: 4px 0 0; white-space: pre-line; color: var(--text); }
 .staff-request-decision { margin: 12px 0 0; color: var(--text-muted); font-size: 14px; }

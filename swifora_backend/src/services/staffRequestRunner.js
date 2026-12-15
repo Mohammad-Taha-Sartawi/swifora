@@ -3,6 +3,10 @@
 // same route, its checks and the staff activity log, as that staff member,
 // who for this one request holds the permission the owner approved.
 //
+// A request with files goes as the same form (multipart) with the files the
+// staff member attached, kept with it (models/StaffRequestFile.js) and
+// checked against the fingerprints the owner saw.
+//
 // The request goes to a private copy of the dashboard's routes listening on
 // 127.0.0.1 for this one call only, with a one-time random key: nothing
 // else can reach it, and nothing reaches the real sign-in or session.
@@ -10,6 +14,7 @@ const crypto = require('node:crypto');
 const http = require('node:http');
 const express = require('express');
 const Admin = require('../models/Admin');
+const { requestFiles } = require('./permissionRequests');
 const emptyBody = require('../middleware/emptyBody');
 const requireAdminPermission = require('../middleware/requireAdminPermission');
 
@@ -141,6 +146,57 @@ function send({ port, method, path, body, key }) {
   });
 }
 
+/** The answer's JSON, or null. */
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function fileBytes(file) {
+  if (Buffer.isBuffer(file?.data)) return file.data;
+  if (file?.data?.buffer) return Buffer.from(file.data.buffer);
+  return Buffer.alloc(0);
+}
+
+/**
+ * The approved form again: its fields, then its files, as they were sent.
+ * [files]: the kept files, each checked against [expected] (the request's
+ * details.files, what the owner saw).
+ */
+function rebuiltForm(body, files, expected) {
+  const fields = parseJson(body || '{}') || {};
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      form.append(name, typeof item === 'string' ? item : JSON.stringify(item));
+    }
+  }
+  const wanted = Array.isArray(expected) ? expected : [];
+  if (files.length !== wanted.length) throw new Error('attached files changed');
+  files.forEach((file, index) => {
+    const bytes = fileBytes(file);
+    const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+    if (sha256 !== file.sha256 || sha256 !== wanted[index]?.sha256 || file.field !== wanted[index]?.field) {
+      throw new Error('attached file changed');
+    }
+    form.append(file.field, new Blob([bytes], { type: file.type || 'application/octet-stream' }), file.name || 'file');
+  });
+  return form;
+}
+
+async function sendForm({ port, method, path, form, key }) {
+  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+    method,
+    body: form,
+    headers: { Accept: 'application/json', [RUN_HEADER]: key },
+    signal: AbortSignal.timeout(RUN_TIMEOUT_MS),
+  });
+  return { statusCode: response.status, json: parseJson(await response.text()) };
+}
+
 /**
  * Runs an approved action ([request], status 'using') as its staff member:
  * { ok, statusCode, message }.
@@ -157,6 +213,15 @@ async function runApprovedAction(app, request) {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) || !/^\/(admin|api\/chat\/admin)\//.test(path)) {
     return { ok: false, statusCode: 0, message: 'لا يمكن تنفيذ هذا الطلب.' };
   }
+  let form = null;
+  if (request.details?.upload === true) {
+    try {
+      form = rebuiltForm(request.call?.body, await requestFiles(request._id), request.details.files);
+    } catch (error) {
+      console.error('Approved staff request files:', String(error?.message || error).split('\n')[0]);
+      return { ok: false, statusCode: 0, message: 'الملفات المرفقة بالطلب لم تعد كما رآها المدير، فلم يُنفَّذ.' };
+    }
+  }
   const key = crypto.randomBytes(32).toString('base64url');
   const server = http.createServer(runnerApp(app, { key, staff, request }));
   await new Promise((resolve, reject) => {
@@ -165,7 +230,9 @@ async function runApprovedAction(app, request) {
   });
   try {
     const { port } = server.address();
-    const { statusCode, json } = await send({ port, method, path, body: request.call?.body, key });
+    const { statusCode, json } = form
+      ? await sendForm({ port, method, path, form, key })
+      : await send({ port, method, path, body: request.call?.body, key });
     const ok = statusCode < 400 && json?.success !== false;
     const message = typeof json?.message === 'string' ? json.message
       : typeof json?.error === 'string' ? json.error : '';

@@ -13,12 +13,9 @@ const { StaffRequestError, matchFor, requireApproval } = require('../services/st
 const {
   DENIED_MESSAGE,
   OWNER_REQUEST_HEADER,
-  claimUploadGrant,
   denyOrAsk,
-  finishUploadGrant,
   isChange,
   refuse,
-  requestablePermission,
   withViewGrants,
 } = require('../services/permissionRequests');
 
@@ -56,23 +53,12 @@ async function requireAdminPermission(req, res, next) {
     }
 
     if (!adminCan(admin, permission)) {
-      // A change with a file the owner approved: this staff member does it
-      // once (services/permissionRequests.js).
-      const grant = changes && requestablePermission(permission) && !admin.isOwner && !matched?.rule?.approval
-        ? await claimUploadGrant(admin, req)
-        : null;
-      if (grant) {
-        req.adminUser = { ...admin, permissions: [...(admin.permissions || []), permission] };
-        req.staffRun = grant;
-        finishUploadGrant(res, grant);
-      } else {
-        // A refused attempt, to change or to open, is worth knowing about
-        // (repeats within a few minutes are logged once).
-        // (A request sent to the owner is always logged.)
-        const asked = req.get?.(OWNER_REQUEST_HEADER) === '1';
-        logOnFinish(req, res, { matched, permission, before: null, denied: true, asked });
-        return denyOrAsk(req, res, { matched, permission });
-      }
+      // A refused attempt, to change or to open, is worth knowing about
+      // (repeats within a few minutes are logged once).
+      // (A request sent to the owner is always logged.)
+      const asked = req.get?.(OWNER_REQUEST_HEADER) === '1';
+      logOnFinish(req, res, { matched, permission, before: null, denied: true, asked });
+      return denyOrAsk(req, res, { matched, permission });
     }
     admin = req.adminUser;
 

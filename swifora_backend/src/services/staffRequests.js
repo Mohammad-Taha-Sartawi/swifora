@@ -17,10 +17,10 @@ const CommissionAction = require('../models/CommissionAction');
 const { splitCommission } = require('./commissionLedger');
 const { adminCan, PERMISSION_LABELS } = require('./adminPermissions');
 const {
-  UPLOAD_HOURS,
   VIEW_HOURS,
   createViewRequest,
   forgetViewGrants,
+  forgetRequestFiles,
 } = require('./permissionRequests');
 
 const APPROVAL_HOURS = 24;
@@ -227,15 +227,14 @@ async function createRequest(admin, input = {}) {
 async function decideRequest(owner, id, { approve, note } = {}, now = new Date()) {
   if (!owner?.isOwner) throw new StaffRequestError(403, 'قبول طلبات الموظفين أو رفضها للمدير فقط.', 'ADMIN_PERMISSION_DENIED');
   if (!validId(String(id))) throw new StaffRequestError(404, 'الطلب غير موجود');
-  const pending = await StaffRequest.findOne({ _id: id, status: 'pending' }).select('kind details.upload').lean();
+  const pending = await StaffRequest.findOne({ _id: id, status: 'pending' }).select('kind').lean();
   const hours = (count) => new Date(now.getTime() + count * 60 * 60 * 1000);
   let decision = { status: 'rejected', 'call.body': '' };
   if (approve === true) {
     if (pending?.kind === 'view') decision = { status: 'approved', approvedUntil: hours(VIEW_HOURS) };
-    else if (pending?.kind === 'action' && pending.details?.upload) {
-      decision = { status: 'approved', approvedUntil: hours(UPLOAD_HOURS) };
-    } else if (pending?.kind === 'action') {
-      // Run now, by the route (services/staffRequestRunner.js).
+    else if (pending?.kind === 'action') {
+      // Run now, by the route (services/staffRequestRunner.js), with the
+      // files kept with it.
       decision = { status: 'using', approvedUntil: null };
     } else decision = { status: 'approved', approvedUntil: hours(APPROVAL_HOURS) };
   }
@@ -257,6 +256,7 @@ async function decideRequest(owner, id, { approve, note } = {}, now = new Date()
     throw new StaffRequestError(exists ? 409 : 404, exists ? 'تم البتّ في هذا الطلب من قبل.' : 'الطلب غير موجود');
   }
   if (updated.kind === 'view') forgetViewGrants(updated.adminId);
+  if (updated.status === 'rejected') await forgetRequestFiles(updated._id);
   return updated;
 }
 
@@ -279,6 +279,7 @@ async function finishAction(request, result, now = new Date()) {
     },
     { returnDocument: 'after' },
   );
+  await forgetRequestFiles(request._id);
   return saved || request;
 }
 
@@ -291,6 +292,7 @@ async function cancelRequest(admin, id) {
     { returnDocument: 'after' },
   );
   if (!updated) throw new StaffRequestError(409, 'لا يمكن إلغاء هذا الطلب (تم البتّ فيه أو ليس لك).');
+  await forgetRequestFiles(updated._id);
   return updated;
 }
 

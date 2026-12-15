@@ -7,11 +7,14 @@
 // (generate once with `npx web-push generate-vapid-keys`); without them
 // nothing is sent and the dashboard offers only the in-page alerts.
 //
-// The messages carry no personal data: only what kind of item arrived.
+// The messages carry no personal data: only what kind of item arrived. The
+// one exception is a staff member's request to the owner, which names the
+// staff member and what they ask (the payload is encrypted for the owner's
+// browser; the push service cannot read it).
 const webPush = require('web-push');
 const Admin = require('../models/Admin');
 const AdminPushSubscription = require('../models/AdminPushSubscription');
-const { adminCan } = require('./adminPermissions');
+const { adminCan, PERMISSION_LABELS } = require('./adminPermissions');
 
 const KINDS = Object.freeze({
   support: { title: 'رسالة دعم جديدة', body: 'وصلت رسالة جديدة إلى محادثات الدعم.', page: 'support-chat' },
@@ -32,6 +35,9 @@ const KINDS = Object.freeze({
   'login-lockout': { title: 'محاولات دخول خاطئة متكررة', body: 'أُوقف الدخول مؤقتاً لأحد حسابات لوحة التحكم بعد محاولات خاطئة متكررة. راجع سجل النشاط.', page: 'staff-activity' },
   'login-lockout-self': { title: 'محاولات دخول خاطئة إلى حسابك', body: 'أُوقف الدخول إلى حسابك مؤقتاً بعد محاولات خاطئة متكررة. إن لم تكن أنت فأبلغ المسؤول.', page: 'dashboard' },
   'staff-activity': { title: 'حركات جديدة للموظفين', body: 'سجّل موظفو لوحة التحكم حركات جديدة. افتح سجل الحركات لمراجعتها.', page: 'staff-activity' },
+  // A staff member asks the owner (services/permissionRequests.js,
+  // services/staffRequests.js); the body says who and what (alertStaffRequest).
+  'staff-request': { title: 'طلب من موظف بانتظار قرارك', body: 'طلب موظف إجراءً لا يملك صلاحيته. افتح «طلبات الموظفين» لتوافق أو ترفض.', page: 'staff-requests' },
   // "Try the alert" in the dashboard: only to the admin who pressed it.
   test: { title: 'تجربة تنبيه سويفورا', body: 'التنبيهات تعمل على هذا الجهاز.', page: 'dashboard' },
 });
@@ -54,6 +60,7 @@ const KIND_PERMISSIONS = Object.freeze({
   'login-lockout': 'owner',
   'login-lockout-self': 'self',
   'staff-activity': 'owner',
+  'staff-request': 'owner',
   test: 'self',
 });
 
@@ -126,12 +133,14 @@ function defaultSender() {
  * Tells every active admin's subscribed devices (or only [adminId]'s) that
  * an item of [kind] arrived. Never throws; callers do not wait for it.
  */
-async function notifyAdmins(kind, { now = Date.now(), adminId = null } = {}) {
-  const message = KINDS[kind];
-  if (!message) return { sent: 0 };
+async function notifyAdmins(kind, { now = Date.now(), adminId = null, body = '', tag = '' } = {}) {
+  const base = KINDS[kind];
+  if (!base) return { sent: 0 };
+  const message = body ? { ...base, body } : base;
   const send = sender || defaultSender();
   if (!send) return { sent: 0 };
-  const cooldownKey = `${kind}:${adminId || 'all'}`;
+  // A request names itself (tag): two requests close together are two alerts.
+  const cooldownKey = `${kind}:${adminId || 'all'}:${tag}`;
   const cooldown = KIND_COOLDOWN_MS[kind] || COOLDOWN_MS;
   if (now - (lastSentAt.get(cooldownKey) || 0) < cooldown) return { sent: 0, throttled: true };
   lastSentAt.set(cooldownKey, now);
@@ -152,7 +161,7 @@ async function notifyAdmins(kind, { now = Date.now(), adminId = null } = {}) {
       (sub) => versions.get(String(sub.adminId)) === (Number(sub.sessionVersion) || 0),
     );
 
-    const payload = JSON.stringify({ kind, tag: `swifora-admin-${kind}`, ...message });
+    const payload = JSON.stringify({ kind, tag: `swifora-admin-${kind}${tag ? `-${tag}` : ''}`, ...message });
     const options = { TTL: TTL_SECONDS, urgency: 'high', topic: kind.replace(/[^A-Za-z0-9_-]/g, '') };
     const results = await Promise.all(current.map(async (sub) => {
       try {
@@ -191,6 +200,34 @@ function alertSecurityEvent(kind, admin) {
   }
 }
 
+/**
+ * A staff member asked the owner for something they may not do: the owner's
+ * devices say who, and what («فلان ما عنده صلاحية ... وبدو: ...»).
+ */
+function staffRequestAlertText(request) {
+  const who = String(request?.adminName || request?.adminEmail || 'موظف').trim();
+  const details = request?.details || {};
+  const target = request?.target?.label ? ` (${request.target.label})` : '';
+  let text;
+  if (request?.kind === 'view') {
+    text = `${who} ما عنده صلاحية ${details.page ? `عرض «${details.page}»` : 'العرض'}، وبدو يشوفها.`;
+  } else if (request?.kind === 'action') {
+    const permission = PERMISSION_LABELS.get(request.permission) || request.permission || '';
+    text = `${who} ما عنده صلاحية «${permission}»، وبدو: ${details.action || 'إجراء'}${target}.`;
+  } else {
+    text = `${who} بدو موافقتك على: ${request?.summary || 'إجراء حساس'}`;
+  }
+  const clipped = text.length > 220 ? `${text.slice(0, 219)}…` : text;
+  return `${clipped} افتح «طلبات الموظفين» لتوافق أو ترفض.`;
+}
+
+function alertStaffRequest(request) {
+  notifyAdmins('staff-request', {
+    body: staffRequestAlertText(request),
+    tag: String(request?._id || request?.id || ''),
+  }).catch(() => {});
+}
+
 /** Fire-and-forget form for route handlers. */
 function alertAdmins(kind) {
   notifyAdmins(kind).catch(() => {});
@@ -210,6 +247,8 @@ module.exports = {
   COOLDOWN_MS,
   alertAdmins,
   alertSecurityEvent,
+  alertStaffRequest,
+  staffRequestAlertText,
   isAllowedPushEndpoint,
   isConfigured,
   notifyAdmins,

@@ -5,6 +5,7 @@
 // against the real routes, on a real MongoDB (in-memory).
 const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -25,6 +26,11 @@ const User = require('../src/models/User');
 const Order = require('../src/models/Order');
 const StaffActivity = require('../src/models/StaffActivity');
 const StaffRequest = require('../src/models/StaffRequest');
+const StaffRequestFile = require('../src/models/StaffRequestFile');
+const Ad = require('../src/models/Ad');
+const AdminPushSubscription = require('../src/models/AdminPushSubscription');
+const alerts = require('../src/services/adminAlerts');
+const { removeAdImageFiles } = require('../src/services/adImageStorage');
 const requireAdminSession = require('../src/middleware/requireAdminSession');
 const requireAdminPermission = require('../src/middleware/requireAdminPermission');
 const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
@@ -102,6 +108,7 @@ beforeEach(async () => {
   await Promise.all([
     Admin.collection.deleteMany({}), User.collection.deleteMany({}), Order.collection.deleteMany({}),
     StaffActivity.collection.deleteMany({}), StaffRequest.collection.deleteMany({}),
+    StaffRequestFile.collection.deleteMany({}),
   ]);
 });
 
@@ -377,38 +384,182 @@ test('seeing a page: asked, approved for a day, reading only', async () => {
   assert.equal(mine.statusLabel, 'موافَق عليه وانتهت مدة العرض');
 });
 
-test('a change with a file: approved, the staff member does it again once', async () => {
+// A real PNG the ads route accepts: wide, 240x108 (2.2 times as wide).
+function makePng(width, height) {
+  const zlib = require('node:zlib');
+  const table = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (buf) => {
+    let c = 0xffffffff;
+    for (const byte of buf) c = table[(c ^ byte) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const sum = Buffer.alloc(4); sum.writeUInt32BE(crc(body));
+    return Buffer.concat([len, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4);
+  header[8] = 8; header[9] = 2; header[10] = 0; header[11] = 0; header[12] = 0;
+  const rows = Buffer.alloc((width * 3 + 1) * height, 0x80);
+  for (let y = 0; y < height; y += 1) rows[y * (width * 3 + 1)] = 0;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+const PNG = makePng(240, 108);
+const AD_ENDS_AT = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+function adUpload(staff, headers = {}) {
+  let req = staff.agent.post('/admin/ads').set('Accept', 'application/json').set('x-csrf-token', staff.token);
+  for (const [name, value] of Object.entries(headers)) req = req.set(name, value);
+  return req.field('title', 'عرض الشتاء').field('body', 'خصم على التوصيل').field('endsAt', AD_ENDS_AT).attach('images', PNG, 'ad.png');
+}
+
+async function removeAdFiles() {
+  const ads = await Ad.find().lean();
+  await removeAdImageFiles(ads.flatMap((ad) => ad.images || []).map((url) => ({ path: path.join(__dirname, '..', 'uploads', 'ads', path.basename(url)) })));
+  await Ad.deleteMany({});
+}
+
+test('a change with a file: the owner opens the file, and approving runs it with that same file', async () => {
   await seedOwner();
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
   const staff = await staffWith(owner, ['ads.view']);
-  const upload = (headers = {}) => {
-    let req = staff.agent.post('/admin/ads').set('Accept', 'application/json').set('x-csrf-token', staff.token);
-    for (const [name, value] of Object.entries(headers)) req = req.set(name, value);
-    return req.field('title', 'عرض الشتاء').attach('images', Buffer.from('not really an image'), 'ad.png');
-  };
-  const refused = await upload().expect(403);
-  assert.equal(refused.body.permission, 'ads.create');
-  assert.equal(refused.body.requestable, true);
-  const sent = await upload(askOwner()).expect(202);
-  const kept = await StaffRequest.findById(sent.body.request.id).lean();
-  assert.equal(kept.details.upload, true);
-  assert.equal(kept.call.body, '');
-  const approved = await owner.post(`/admin/staff-requests/${sent.body.request.id}/approve`).expect(200);
-  assert.equal(approved.body.request.status, 'approved');
-  // Now the same action passes the permission (the route judges the rest).
-  const tried = await upload();
-  assert.notEqual(tried.body.code, 'ADMIN_PERMISSION_DENIED', tried.text);
-  // The route refused the file itself: the approval is kept for another try.
-  for (let i = 0; i < 400; i += 1) {
-    if ((await StaffRequest.findById(sent.body.request.id).lean()).status !== 'using') break;
-    await new Promise((resolve) => setTimeout(resolve, 25));
+  try {
+    const refused = await adUpload(staff).expect(403);
+    assert.equal(refused.body.permission, 'ads.create');
+    assert.equal(refused.body.requestable, true);
+
+    const sent = await adUpload(staff, askOwner('حملة الشتاء')).expect(202);
+    const kept = await StaffRequest.findById(sent.body.request.id).lean();
+    assert.equal(kept.details.upload, true);
+    assert.deepEqual(JSON.parse(kept.call.body), { title: 'عرض الشتاء', body: 'خصم على التوصيل', endsAt: AD_ENDS_AT });
+    assert.equal(kept.details.files.length, 1);
+    const [file] = kept.details.files;
+    assert.equal(file.name, 'ad.png');
+    assert.equal(file.size, PNG.length);
+    assert.equal(file.field, 'images');
+    assert.ok(file.id);
+    assert.equal(await StaffRequestFile.countDocuments({ requestId: kept._id }), 1);
+    // The same again is the same request.
+    assert.equal((await adUpload(staff, askOwner()).expect(202)).body.existing, true);
+
+    // The owner sees every field, and the file, and opens it.
+    const [shown] = (await owner.get('/admin/staff-requests?status=pending').expect(200)).body.requests;
+    assert.ok(shown.details.fields.some((field) => field.key === 'title' && field.value === 'عرض الشتاء'));
+    assert.ok(shown.details.fields.some((field) => field.key === 'body' && field.value === 'خصم على التوصيل'));
+    assert.match(shown.summary, /ملف مرفق: ad\.png/);
+    const opened = await owner.agent.get(`/admin/staff-requests/${shown.id}/files/${file.id}`)
+      .buffer(true).parse((res, done) => { const chunks = []; res.on('data', (c) => chunks.push(c)); res.on('end', () => done(null, Buffer.concat(chunks))); })
+      .expect(200);
+    assert.equal(opened.headers['content-type'], 'image/png');
+    assert.match(opened.headers['content-security-policy'], /sandbox/);
+    assert.ok(Buffer.compare(opened.body, PNG) === 0);
+    // Only the owner opens it.
+    await staff.get(`/admin/staff-requests/${shown.id}/files/${file.id}`).expect(403);
+
+    // Approved: the ad is made, with that same image.
+    const approved = await owner.post(`/admin/staff-requests/${shown.id}/approve`).expect(200);
+    assert.equal(approved.body.request.status, 'used', approved.text);
+    const ad = await Ad.findOne({ title: 'عرض الشتاء' }).lean();
+    assert.ok(ad, 'the ad was made');
+    assert.equal(ad.images.length, 1);
+    const stored = fs.readFileSync(path.join(__dirname, '..', 'uploads', 'ads', path.basename(ad.images[0])));
+    assert.ok(Buffer.compare(stored, PNG) === 0);
+    // Its file is not kept any more, and nothing is left to redo.
+    assert.equal(await StaffRequestFile.countDocuments({ requestId: kept._id }), 0);
+    await adUpload(staff).expect(403);
+  } finally {
+    await removeAdFiles();
   }
-  assert.equal((await StaffRequest.findById(sent.body.request.id).lean()).status, 'approved');
-  // The try is in the log too (written once the answer is sent).
-  const triedLog = await logged({ action: 'إضافة إعلان', denied: false });
-  assert.equal(triedLog.actorEmail, kept.adminEmail);
-  assert.equal(triedLog.success, false);
-  // Writes made once an upload's answer is sent are acknowledged late on
-  // this one-member test database: let them land before it closes.
-  await new Promise((resolve) => setTimeout(resolve, 3000));
+});
+
+test('a file changed after the owner saw it does not run', async () => {
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const staff = await staffWith(owner, ['ads.view']);
+  try {
+    const sent = await adUpload(staff, askOwner()).expect(202);
+    const other = Buffer.from(PNG);
+    other[other.length - 5] ^= 0xff;
+    await StaffRequestFile.updateOne({ requestId: sent.body.request.id }, { $set: { data: other } });
+    const approved = await owner.post(`/admin/staff-requests/${sent.body.request.id}/approve`).expect(200);
+    assert.equal(approved.body.request.status, 'failed');
+    assert.match(approved.body.request.result.message, /الملفات المرفقة بالطلب لم تعد كما رآها المدير/);
+    assert.equal(await Ad.countDocuments(), 0);
+    assert.equal(await StaffRequestFile.countDocuments({ requestId: sent.body.request.id }), 0);
+  } finally {
+    await removeAdFiles();
+  }
+});
+
+test('the owner sees everything the request sends, in full, before deciding', async () => {
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const staff = await staffWith(owner, ['drivers.view']);
+  const target = await driver();
+  const body = { status: 'blocked', reason: 'ب'.repeat(400) };
+  for (let i = 1; i <= 14; i += 1) body[`extra${i}`] = `قيمة ${i}`;
+  body.someId = '507f1f77bcf86cd799439011';
+  body.link = 'https://example.com/a?b=c';
+  body.nested = { inner: { deep: 'عميق' }, list: [1, 2] };
+  body.newPassword = 'Secret-2026-value';
+  const sent = await staff.put(`/admin/drivers/${target._id}/status?mode=fast`, body, askOwner()).expect(202);
+  const [shown] = (await owner.get('/admin/staff-requests?status=pending').expect(200)).body.requests;
+  assert.equal(shown.id, sent.body.request.id);
+  const byKey = new Map(shown.details.fields.map((field) => [field.key, field.value]));
+  assert.equal(byKey.get('reason'), 'ب'.repeat(400));
+  for (let i = 1; i <= 14; i += 1) assert.equal(byKey.get(`extra${i}`), `قيمة ${i}`);
+  assert.equal(byKey.get('someId'), '507f1f77bcf86cd799439011');
+  assert.equal(byKey.get('link'), 'https://example.com/a?b=c');
+  assert.equal(byKey.get('nested.inner.deep'), 'عميق');
+  assert.equal(byKey.get('nested.list'), '1، 2');
+  assert.equal(byKey.get('?mode'), 'fast');
+  assert.equal(byKey.get('newPassword'), '(مخفية: يحدّدها الموظف)');
+  assert.ok(!JSON.stringify(shown).includes('Secret-2026-value'));
+  assert.deepEqual(shown.details.call, { method: 'PUT', path: `/admin/drivers/${target._id}/status?mode=fast` });
+});
+
+test('an address too long to show in full is refused, not cut', async () => {
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const staff = await staffWith(owner, ['drivers.view']);
+  const target = await driver();
+  const refused = await staff.put(`/admin/drivers/${target._id}/status?pad=${'x'.repeat(520)}`, { status: 'blocked' }, askOwner()).expect(400);
+  assert.equal(refused.body.code, 'OWNER_REQUEST_INVALID');
+  assert.match(refused.body.message, /أطول من المسموح/);
+  assert.equal(await StaffRequest.countDocuments(), 0);
+});
+
+test('the owner\'s phone is told who asks for what', async () => {
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const staff = await staffWith(owner, ['drivers.view']);
+  const target = await driver();
+  const ownerAdmin = await Admin.findOne({ email: OWNER_EMAIL }).lean();
+  await AdminPushSubscription.create({
+    adminId: ownerAdmin._id, endpoint: 'https://fcm.googleapis.com/fcm/send/owner-device',
+    keys: { p256dh: 'p', auth: 'a' }, sessionVersion: ownerAdmin.sessionVersion || 0,
+  });
+  const pushes = [];
+  alerts.setSenderForTesting(async (sub, payload) => { pushes.push(JSON.parse(payload)); });
+  try {
+    await staff.put(`/admin/drivers/${target._id}/status`, { status: 'blocked' }, askOwner()).expect(202);
+    for (let i = 0; i < 200 && !pushes.length; i += 1) await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.equal(pushes.length, 1);
+    assert.equal(pushes[0].kind, 'staff-request');
+    assert.equal(pushes[0].page, 'staff-requests');
+    assert.match(pushes[0].body, /^موظف \d+ ما عنده صلاحية «تجميد وتفعيل السائقين»، وبدو: تجميد أو تفعيل سائق \(سائق: سائق \d+ \(78\d+\)\)\. افتح «طلبات الموظفين» لتوافق أو ترفض\.$/);
+    assert.ok(emitted.some(([room, event, data]) => room === 'owners' && event === 'staff_requests' && data.created === true));
+  } finally {
+    alerts.resetForTesting();
+    await AdminPushSubscription.deleteMany({});
+  }
 });
