@@ -352,7 +352,7 @@ class AppTheme {
           disabledBackgroundColor: scheme.onSurface.withValues(alpha: 0.12),
           elevation: AppElevation.none,
           padding: const EdgeInsetsDirectional.symmetric(
-            horizontal: AppSpacing.xl,
+            horizontal: AppSpacing.md,
             vertical: AppSpacing.md,
           ),
           shape: RoundedRectangleBorder(
@@ -372,7 +372,7 @@ class AppTheme {
           foregroundColor: scheme.primary,
           side: BorderSide(color: scheme.primary, width: 2),
           padding: const EdgeInsetsDirectional.symmetric(
-            horizontal: AppSpacing.xl,
+            horizontal: AppSpacing.md,
             vertical: AppSpacing.md,
           ),
           shape: RoundedRectangleBorder(
@@ -388,7 +388,7 @@ class AppTheme {
         style: FilledButton.styleFrom(
           minimumSize: const Size(0, AppSizes.buttonHeight),
           padding: const EdgeInsetsDirectional.symmetric(
-            horizontal: AppSpacing.xl,
+            horizontal: AppSpacing.md,
             vertical: AppSpacing.md,
           ),
           shape: RoundedRectangleBorder(

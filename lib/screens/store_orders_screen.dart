@@ -746,7 +746,10 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
               if (order.insuranceFee > 0)
                 Text(
                   t('insurance_store_note')
-                      .replaceFirst('%s', storeOrderPrice(price + order.insuranceFee))
+                      .replaceFirst(
+                        '%s',
+                        storeOrderPrice(price + order.insuranceFee),
+                      )
                       .replaceFirst('%s', storeOrderPrice(order.insuranceFee)),
                   key: Key('storeOrderInsurance-${order.id}'),
                   style: theme.textTheme.bodySmall,
@@ -872,6 +875,14 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                   Expanded(
                     child: OutlinedButton.icon(
                       key: Key('storeOrderRefuse-${order.id}'),
+                      // Refusing in red, as every cancel button.
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.error,
+                        side: BorderSide(
+                          color: Theme.of(context).colorScheme.error,
+                          width: 2,
+                        ),
+                      ),
                       onPressed: busy ? null : () => _refuse(order),
                       icon: const Icon(Icons.close, size: 18),
                       label: Text(t('store_order_refuse')),

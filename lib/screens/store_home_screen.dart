@@ -579,17 +579,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.xxs),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: scheme.primary, width: 2),
-                ),
-                child: ShopStoreLogo(
-                  sectionName: store.sectionName,
-                  radius: 34,
-                ),
-              ),
+              ShopStoreLogo(sectionName: store.sectionName, radius: 30),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
@@ -740,53 +730,58 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _OrdersCountTile(
-                  tapKey: const Key('storeNewOrdersRow'),
-                  title: AppLocalization.get(context, 'store_orders_tab_new'),
-                  value: counts?.pending,
-                  label: count('store_orders_new_count', newCount),
-                  emphasized: newCount > 0,
-                  onTap: () => _openOrders(StoreOrderTab.newOrders),
+        // The three stages in one strip, split by thin lines (approved
+        // «واضح وكبير», 2026-12-15).
+        SwiforaCard(
+          padding: EdgeInsets.zero,
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _OrdersCountTile(
+                    tapKey: const Key('storeNewOrdersRow'),
+                    title: AppLocalization.get(context, 'store_orders_tab_new'),
+                    value: counts?.pending,
+                    label: count('store_orders_new_count', newCount),
+                    emphasized: newCount > 0,
+                    onTap: () => _openOrders(StoreOrderTab.newOrders),
+                  ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _OrdersCountTile(
-                  tapKey: const Key('storePreparingOrdersRow'),
-                  title: AppLocalization.get(
-                    context,
-                    'store_orders_tab_preparing',
+                const VerticalDivider(width: 1, thickness: 1),
+                Expanded(
+                  child: _OrdersCountTile(
+                    tapKey: const Key('storePreparingOrdersRow'),
+                    title: AppLocalization.get(
+                      context,
+                      'store_orders_tab_preparing',
+                    ),
+                    value: counts?.preparing,
+                    label: count(
+                      'store_orders_preparing_count',
+                      counts?.preparing ?? 0,
+                    ),
+                    onTap: () => _openOrders(StoreOrderTab.preparing),
                   ),
-                  value: counts?.preparing,
-                  label: count(
-                    'store_orders_preparing_count',
-                    counts?.preparing ?? 0,
-                  ),
-                  onTap: () => _openOrders(StoreOrderTab.preparing),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _OrdersCountTile(
-                  tapKey: const Key('storeWithDriverOrdersRow'),
-                  title: AppLocalization.get(
-                    context,
-                    'store_orders_tab_with_driver',
+                const VerticalDivider(width: 1, thickness: 1),
+                Expanded(
+                  child: _OrdersCountTile(
+                    tapKey: const Key('storeWithDriverOrdersRow'),
+                    title: AppLocalization.get(
+                      context,
+                      'store_orders_tab_with_driver',
+                    ),
+                    value: counts?.withDriver,
+                    label: count(
+                      'store_orders_with_driver_count',
+                      counts?.withDriver ?? 0,
+                    ),
+                    onTap: () => _openOrders(StoreOrderTab.withDriver),
                   ),
-                  value: counts?.withDriver,
-                  label: count(
-                    'store_orders_with_driver_count',
-                    counts?.withDriver ?? 0,
-                  ),
-                  onTap: () => _openOrders(StoreOrderTab.withDriver),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         if (priced > 0) ...[
@@ -815,21 +810,12 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
           ).replaceAll('{amount}', storeMoneyText(store.billing.owed))
         : storeBillingPlanText(context, store.billing);
 
-    Widget pair(Widget start, Widget end) => IntrinsicHeight(
-      child: Row(
+    // The pages as rows of one list (approved «واضح وكبير», 2026-12-15).
+    return SwiforaCard(
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpacing.md),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: start),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(child: end),
-        ],
-      ),
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        pair(
           _PageTile(
             tapKey: const Key('storePastOrdersRow'),
             icon: Icons.history,
@@ -837,6 +823,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
             title: AppLocalization.get(context, 'store_home_past_orders'),
             onTap: () => _openOrders(StoreOrderTab.past),
           ),
+          const Divider(height: 1),
           _PageTile(
             tapKey: const Key('storeRatingsRow'),
             icon: Icons.star_outline_rounded,
@@ -845,9 +832,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
             subtitle: rating,
             onTap: _openRatings,
           ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        pair(
+          const Divider(height: 1),
           _PageTile(
             tapKey: const Key('storeBillingRow'),
             icon: Icons.account_balance_wallet_outlined,
@@ -861,6 +846,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
             subtitle: billing,
             onTap: _openBilling,
           ),
+          const Divider(height: 1),
           _PageTile(
             tapKey: const Key('storeInfoTile'),
             icon: Icons.storefront_outlined,
@@ -869,8 +855,8 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
             subtitle: AppLocalization.get(context, 'store_home_info_body'),
             onTap: _openProfile,
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -908,37 +894,40 @@ class _OrdersCountTile extends StatelessWidget {
       label: value == null ? title : label,
       excludeSemantics: true,
       onTap: onTap,
-      child: SwiforaCard(
-        key: tapKey,
-        onTap: onTap,
-        color: emphasized ? tone.background : null,
-        borderColor: emphasized ? tone.border : null,
-        padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: AppSpacing.xs,
-          vertical: AppSpacing.md,
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              value == null ? '–' : '$value',
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w800,
-                color: emphasized ? tone.foreground : scheme.onSurface,
-              ),
+      child: Material(
+        color: emphasized ? tone.background : Colors.transparent,
+        child: InkWell(
+          key: tapKey,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: AppSpacing.xs,
+              vertical: AppSpacing.md,
             ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: emphasized ? tone.foreground : scheme.onSurfaceVariant,
-                fontWeight: FontWeight.w700,
-              ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  value == null ? '–' : '$value',
+                  style: theme.textTheme.headlineLarge?.copyWith(
+                    color: emphasized ? tone.foreground : scheme.primary,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: emphasized
+                        ? tone.foreground
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -977,43 +966,49 @@ class _PageTile extends StatelessWidget {
       label: hasLine ? '$title, $line' : title,
       excludeSemantics: true,
       onTap: onTap,
-      child: SwiforaCard(
+      child: InkWell(
         key: tapKey,
         onTap: onTap,
-        color: emphasized ? style.background : null,
-        borderColor: emphasized ? style.border : null,
-        padding: const EdgeInsetsDirectional.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: style.background,
-                borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+            vertical: AppSpacing.md,
+          ),
+          child: Row(
+            children: [
+              SwiforaIconTile(icon: icon, tone: tone, size: 48),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    if (hasLine) ...[
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        line,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        // Money owed shows in its tone (gold, red).
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: emphasized ? style.foreground : null,
+                          fontWeight: emphasized ? FontWeight.w800 : null,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
-              child: Icon(icon, size: 22, color: style.foreground),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            if (hasLine) ...[
-              const SizedBox(height: AppSpacing.xxs),
-              Text(
-                line,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall,
+              Icon(
+                Icons.chevron_right,
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ],
-          ],
+          ),
         ),
       ),
     );
