@@ -19,7 +19,10 @@ const COLLECTION_TOPICS = Object.freeze({
   pendingproviders: ['dashboard', 'pending-providers'],
   pendingstores: ['dashboard', 'store-requests', 'store-sections'],
   // A store opening or closing changes the home page's stores row.
-  stores: ['dashboard', 'stores', 'store-sections', 'store-billing'],
+  // Its logo and cover wait for the team's review too.
+  stores: ['dashboard', 'stores', 'store-sections', 'store-billing', 'store-images'],
+  // An item picture sent, approved or refused.
+  storeitems: ['store-images'],
   storeorders: ['stores', 'store-orders', 'store-billing'],
   // A store's account with the platform (charges, payments, invoices).
   storebillingentries: ['store-billing'],

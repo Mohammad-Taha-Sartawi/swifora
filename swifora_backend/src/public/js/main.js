@@ -477,6 +477,7 @@ const pages = {
   ads: document.getElementById('page-ads'),
   stores: document.getElementById('page-stores'),
   'store-requests': document.getElementById('page-store-requests'),
+  'store-images': document.getElementById('page-store-images'),
   'store-sections': document.getElementById('page-store-sections'),
   'store-orders': document.getElementById('page-store-orders'),
   'store-billing': document.getElementById('page-store-billing'),
@@ -656,6 +657,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   ads: ['ads.view'],
   stores: ['stores.view'],
   'store-requests': ['stores.view'],
+  'store-images': ['stores.view'],
   'store-sections': ['stores.view'],
   'store-orders': ['stores.view'],
   'store-billing': ['storeBilling.view'],
@@ -731,6 +733,8 @@ const ACTION_PERMISSIONS = Object.freeze({
   deleteAd: 'ads.delete',
   editAd: 'ads.edit',
   approveStoreRequest: 'stores.approve',
+  approveStoreImage: 'stores.catalog',
+  rejectStoreImage: 'stores.catalog',
   selectStoreFromList: 'stores.view',
   viewStoreOrders: 'stores.view',
   showAllStoreOrders: 'stores.view',
@@ -953,6 +957,7 @@ const ALERT_SOURCES = [
   { badge: 'chatBadge', text: 'رسالة دعم جديدة', page: 'support-chat' },
   { badge: 'pendingBadge', text: 'سائق جديد ينتظر الموافقة', page: 'pending-providers' },
   { badge: 'storeRequestsBadge', text: 'متجر جديد ينتظر الموافقة', page: 'store-requests' },
+  { badge: 'storeImagesBadge', text: 'صورة متجر جديدة تنتظر المراجعة', page: 'store-images' },
   { badge: 'driverReportsBadge', text: 'بلاغ جديد عن سائق', page: 'driver-reports' },
   { badge: 'userReportsBadge', text: 'بلاغ جديد عن زبون', page: 'user-reports' },
   { badge: 'storeReportsBadge', text: 'بلاغ جديد عن متجر', page: 'store-reports' },
@@ -2185,6 +2190,7 @@ function loadPageData(page) {
       if (page === 'ads') loadAds();
       if (page === 'stores') loadStoresList();
       if (page === 'store-requests') loadStoreRequests();
+      if (page === 'store-images') loadStoreImages();
       if (page === 'store-sections') loadStoreSections();
       if (page === 'store-orders') loadStoreOrders();
       if (page === 'store-billing') loadStoreBilling();
@@ -2295,7 +2301,7 @@ document.addEventListener('keydown', (event) => {
   const chatBadge = document.getElementById('chatBadge');
   const bottomChatBadge = document.getElementById('bottomChatBadge');
   const moreDot = document.getElementById('bottomMoreDot');
-  const otherBadges = ['pendingBadge', 'storeRequestsBadge', 'driverReportsBadge', 'userReportsBadge', 'storeReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge', 'staffRequestsBadge', 'overdueOrdersBadge']
+  const otherBadges = ['pendingBadge', 'storeRequestsBadge', 'storeImagesBadge', 'driverReportsBadge', 'userReportsBadge', 'storeReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge', 'staffRequestsBadge', 'overdueOrdersBadge']
     .map((id) => document.getElementById(id))
     .filter(Boolean);
   const visible = (badge) => badge && !badge.classList.contains('csp-hidden')
@@ -2446,6 +2452,8 @@ const adminActionHandlers = Object.freeze({
   deleteAd,
   editAd,
   approveStoreRequest,
+  approveStoreImage,
+  rejectStoreImage,
   selectStoreFromList,
   viewStoreOrders,
   showAllStoreOrders,
@@ -4561,6 +4569,7 @@ async function loadDashboardStats() {
       } catch (_) {}
     }
     await refreshStoreRequestsBadge();
+    await refreshStoreImagesBadge();
     adminAlertsReady('stats');
 
     if (!adminCan('dashboard.money')) return;
@@ -10416,6 +10425,103 @@ async function rejectStoreRequest(id) {
   }
 }
 
+// ---- Pictures stores sent (the official store, owner 2026-12-15) ----
+// Item pictures, logos and covers wait here, oldest first; customers see a
+// picture only once it is approved. A refusal's reason reaches the store.
+const STORE_IMAGE_KINDS = Object.freeze({ item: 'صورة صنف', logo: 'شعار المتجر', cover: 'صورة الغلاف' });
+
+async function refreshStoreImagesBadge(count) {
+  const badge = document.getElementById('storeImagesBadge');
+  if (!badge) return;
+  let total = count;
+  if (total === undefined) {
+    if (!adminCan('stores.view')) return;
+    try {
+      const res = await adminFetch('/admin/stores/image-reviews');
+      const data = await res.json();
+      total = Array.isArray(data.images) ? data.images.length : 0;
+    } catch (_) {
+      return;
+    }
+  }
+  badge.textContent = total;
+  setInlineDisplay(badge, total > 0);
+}
+
+function storeImageWhat(image) {
+  return image.kind === 'item'
+    ? `${STORE_IMAGE_KINDS.item}: «${image.itemName || '—'}»`
+    : STORE_IMAGE_KINDS[image.kind] || 'صورة';
+}
+
+async function loadStoreImages() {
+  const container = document.getElementById('storeImagesList');
+  try {
+    const res = await adminFetch('/admin/stores/image-reviews');
+    const data = await res.json();
+    if (!res.ok || data.success === false) throw new Error('image reviews');
+    const list = Array.isArray(data.images) ? data.images : [];
+    refreshStoreImagesBadge(list.length);
+    if (!container) return;
+    if (list.length === 0) {
+      container.innerHTML = '<p data-presentation="p006">لا توجد صور تنتظر المراجعة</p>';
+      return;
+    }
+    const button = (action, image, tone, icon, label) => `<button type="button" class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="3" data-admin-arg-1="${escapeHtml(image.storeId)}" data-admin-arg-2="${escapeHtml(image.kind)}" data-admin-arg-3="${escapeHtml(image.itemId || '')}"><i class="fas ${icon}" aria-hidden="true"></i> ${label}</button>`;
+    container.innerHTML = list.map((image) => {
+      const what = escapeHtml(storeImageWhat(image));
+      const current = image.currentUrl
+        ? `<span class="store-image-current">تحلّ محل الصورة الحالية: <img class="ad-thumb" src="${escapeHtml(image.currentUrl)}" alt="الصورة الحالية" loading="lazy"></span>`
+        : '';
+      return `<article class="store-image-card" data-kind="${escapeHtml(image.kind)}">
+        <a class="store-image-new" href="${escapeHtml(image.pendingUrl)}" target="_blank" rel="noopener noreferrer" title="فتح الصورة بحجمها"><img src="${escapeHtml(image.pendingUrl)}" alt="${what}" loading="lazy"></a>
+        <div class="store-image-body">
+          <strong>${escapeHtml(image.storeName || '—')}</strong>
+          <span>${what}</span>
+          <small>${escapeHtml(formatDisplayDateTime(image.at))}</small>
+          ${current}
+          <div class="store-image-actions">${button('approveStoreImage', image, 'success', 'fa-check', 'موافقة')}${button('rejectStoreImage', image, 'danger', 'fa-times', 'رفض')}</div>
+        </div>
+      </article>`;
+    }).join('');
+  } catch (_) {
+    if (container) container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل الصور</p>';
+  }
+}
+
+async function reviewStoreImage(storeId, kind, itemId, approve, reason) {
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(String(storeId))}/images/review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, itemId: itemId || undefined, approve, reason }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success === false) {
+      adminAlert(data.message || 'تعذّر حفظ المراجعة');
+    }
+  } catch (_) {
+    adminAlert('حدث خطأ');
+  }
+  // Another member of the team may have reviewed it meanwhile.
+  loadStoreImages();
+}
+
+async function approveStoreImage(storeId, kind, itemId) {
+  await reviewStoreImage(storeId, kind, itemId, true);
+}
+
+async function rejectStoreImage(storeId, kind, itemId) {
+  const answer = await adminPrompt('سبب رفض الصورة (يصل إلى المتجر ليرفع صورة أخرى):');
+  if (answer === null || answer === undefined) return;
+  const reason = String(answer).replace(/\s+/g, ' ').trim();
+  if (reason.length < 3) {
+    adminAlert('لم تُرفض الصورة: اكتب السبب (3 أحرف على الأقل).');
+    return;
+  }
+  await reviewStoreImage(storeId, kind, itemId, false, reason);
+}
+
 // ---- Sections of the تسوّق page ----
 let storeSectionsCache = [];
 
@@ -10579,6 +10685,7 @@ const LIVE_PAGE_LOADERS = {
   'broadcast-stores': () => loadBroadcastArchive('stores'),
   stores: () => loadStoresList(),
   'store-requests': () => loadStoreRequests(),
+  'store-images': () => loadStoreImages(),
   'store-sections': () => loadStoreSections(),
   'store-orders': () => loadStoreOrders(),
   'store-billing': () => loadStoreBilling(),
@@ -10591,7 +10698,7 @@ const LIVE_PAGE_LOADERS = {
 };
 
 // Topics whose changes move the sidebar badges or the main counters.
-const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'store-requests', 'driver-reports', 'user-reports', 'store-reports', 'deletion-requests', 'feedback'];
+const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'store-requests', 'store-images', 'driver-reports', 'user-reports', 'store-reports', 'deletion-requests', 'feedback'];
 
 let liveTopics = new Set();
 let liveConnectedBefore = false;

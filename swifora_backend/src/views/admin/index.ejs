@@ -57,6 +57,7 @@
         { page: 'pending-providers', name: 'سائقون', badge: 'pendingBadge', about: 'سائقون سجّلوا من التطبيق وينتظرون مراجعتك: شوف وثائقهم، ثم اقبل أو ارفض.' },
         { page: 'store-requests', name: 'متاجر', badge: 'storeRequestsBadge', about: 'متاجر سجّلت من التطبيق وتنتظر مراجعتك: اقبل أو ارفض.' },
       ] },
+      { page: 'store-images', name: 'مراجعة الصور', badge: 'storeImagesBadge', badgeTitle: 'صور تنتظر المراجعة', about: 'صور أصناف المتاجر وشعاراتها وأغلفتها: ما بتظهر للزبون إلا بعد موافقتك. وافق، أو ارفض واكتب السبب، وبيوصل للمتجر.' },
       { page: 'deletion-requests', name: 'طلبات الحذف', badge: 'deletionRequestsBadge', about: 'مستخدمون طلبوا حذف حساباتهم. راجع المستحقات والطلبات الجارية قبل الموافقة.' },
       { page: 'deleted-accounts', name: 'الحسابات المحذوفة', about: 'كل حساب محذوف يبقى هون 3 أشهر ثم يُمسح نهائياً. تقدر تسترجعه أو تحذفه فوراً.' },
     ] },
@@ -711,6 +712,12 @@
     <div id="page-store-requests" class="page-section">
       <div class="top-header"><h1>طلبات تسجيل المتاجر <small>متاجر سجّلت من التطبيق وتنتظر المراجعة والقبول</small></h1></div>
       <div id="storeRequestsContent"></div>
+    </div>
+
+    <!-- صور المتاجر بانتظار المراجعة (المتجر الرسمي، services/storeCatalog.js) -->
+    <div id="page-store-images" class="page-section">
+      <div class="top-header"><h1>مراجعة الصور <small>صور الأصناف والشعار والغلاف التي رفعتها المتاجر: لا تظهر للزبون إلا بعد الموافقة، والأقدم أولاً</small></h1></div>
+      <div id="storeImagesList" class="store-images-grid"><p>جاري تحميل الصور...</p></div>
     </div>
 
     <!-- أقسام المتاجر -->

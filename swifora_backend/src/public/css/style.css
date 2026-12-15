@@ -254,6 +254,18 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .add-driver-form .btn-cancel-ad { grid-column: span 2; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: transparent; color: var(--text-label); font-weight: 700; font-size: 15px; cursor: pointer; transition: 0.3s; }
 .add-driver-form .btn-cancel-ad:hover { border-color: var(--primary); color: var(--primary-text); }
 .ad-thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; vertical-align: middle; margin-left: 8px; border: 1px solid var(--border); }
+/* Pictures stores sent, waiting for review (the official store) */
+.store-images-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.store-image-card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+.store-image-card[data-kind="cover"] .store-image-new img { aspect-ratio: 2 / 1; }
+.store-image-new { display: block; background: var(--border); }
+.store-image-new img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; }
+.store-image-new:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.store-image-body { display: flex; flex-direction: column; gap: 6px; padding: 14px; }
+.store-image-body small { color: var(--text-muted); }
+.store-image-current { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-muted); }
+.store-image-actions { display: flex; gap: 8px; margin-top: 6px; }
+.store-image-actions .action-btn { flex: 1; min-height: 44px; }
 /* Ads page: tabs, size guide and tracking */
 .ad-tabs { display: flex; gap: 8px; margin: 0 0 18px; flex-wrap: wrap; }
 .ad-tab { padding: 10px 18px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text-label); font-weight: 700; font-size: 14px; cursor: pointer; min-height: 44px; }

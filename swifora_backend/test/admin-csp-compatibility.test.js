@@ -96,9 +96,11 @@ test('presentation tokens preserve all migrated inline styles externally', () =>
   // menu badges are now written once, by the loop over the subjects' tabs
   // in index.ejs (-8). Layout B (2026-12-12): the badges on the kind
   // switch (drivers / customers / stores) have their own loop (+1).
+  // The official store (2026-12-15): «مراجعة الصور» has an empty and an
+  // error line (+2).
   assert.equal(
     tokenMatches.length,
-    84,
+    86,
   );
 
   const tokens = new Set(
@@ -174,7 +176,8 @@ test('delegated browser actions replace legacy inline handlers', () => {
   assert.equal(
     clickActions.length,
     // -1: the card's «تصفير عدادات العمولات للجميع» button was removed (2026-12-12).
-    92,
+    // +1: «مراجعة الصور»: approve or refuse a store's picture (one helper).
+    93,
   );
 
   assert.equal(
@@ -242,14 +245,15 @@ test('delegated admin actions require the admin session capability', () => {
   // +1: "رفض الطلب" on an account deletion request.
   // +1: withdraw an app update notice.
   // +1: «تنزيل Excel» of a month's commission report.
+  // +1: «مراجعة الصور»: approve or refuse a store's picture (one helper).
   assert.equal(
     generatedActions.length,
-    53,
+    54,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    53,
+    54,
   );
 
   const generatedActionLines = browserSource
