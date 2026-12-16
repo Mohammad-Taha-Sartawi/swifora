@@ -897,6 +897,8 @@ router.get('/:id', async (req, res) => {
         // The working hours the store set in its app (null until then):
         // shown read-only in its file.
         hours: publicHours(store.hours),
+        // Whether the store opens and closes by these hours by itself.
+        autoOpen: store.autoOpen?.enabled === true,
         approvedAt: store.approvedAt,
         ownerName: owner.fullName || '',
         email: owner.email || '',

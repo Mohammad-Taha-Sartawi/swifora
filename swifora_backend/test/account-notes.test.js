@@ -53,9 +53,10 @@ test('the driver, customer and store files show the notes, loaded when the file 
   ]) {
     const start = main.indexOf(head);
     const body = main.slice(start, main.indexOf('\n}\n', start));
-    assert.ok(body.includes(`\${accountNotesSection('${kind}', id)}`), kind);
-    assert.ok(body.trimEnd().endsWith('loadAccountNotes(container);'), kind);
+    assert.ok(body.includes(`accountNotesSection('${kind}', id),`), kind);
+    assert.ok(body.trimEnd().endsWith('accountPageLoaded(container);'), kind);
   }
+  assert.match(main, /function accountPageLoaded\(container\) \{[\s\S]*?loadAccountNotes\(container\);/);
   // The note's text and its writer's name are escaped before they are shown.
   assert.match(main, /<p class="acct-note-text">\$\{escapeHtml\(note\.text\)\}<\/p>/);
   assert.match(main, /const who = `\$\{escapeHtml\(note\.authorName\)\}/);

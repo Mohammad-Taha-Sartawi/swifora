@@ -3224,10 +3224,10 @@ async function saveInlineDriverEdits(event) {
 
 const driverResultElement = document.getElementById('driverResult');
 if (driverResultElement) {
-  // A click on the driver's details opens the editor (for an account that
-  // may edit drivers; the button says "غير مخوّل" to the others).
+  // A click on the driver's personal details opens the editor (for an
+  // account that may edit drivers; the button says "غير مخوّل" to the others).
   driverResultElement.addEventListener('click', function (event) {
-    if (!event.target.closest('.acct-fields')) return;
+    if (!event.target.closest('[data-section="personal"] .acct-fields')) return;
     if (event.target.closest('button, a, input, select, textarea')) return;
     const driverId = driverResultElement.dataset.driverId;
     if (driverId && adminActionAllowed('openInlineDriverEdit', [driverId])) openInlineDriverEdit(driverId);
@@ -3316,14 +3316,70 @@ function accountFields(rows) {
   return `<dl class="acct-fields">${rows.filter(Boolean).map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`).join('')}</dl>`;
 }
 
-function accountSection({ key, icon, title, note = '', fields, actions = [] }) {
+function accountSection({ key, icon, title, note = '', fields, actions = [], count = 0 }) {
   const buttons = actions.filter(Boolean);
   return `
-    <section class="acct-section" data-section="${escapeHtml(key)}" aria-label="${escapeHtml(title)}">
+    <section class="acct-section" data-section="${escapeHtml(key)}"${count > 0 ? ` data-index-count="${escapeHtml(count)}"` : ''} aria-label="${escapeHtml(title)}">
       <h5><i class="fas fa-${icon}" aria-hidden="true"></i> ${escapeHtml(title)}${note ? `<span class="acct-note">${escapeHtml(note)}</span>` : ''}</h5>
       ${fields}
       ${buttons.length ? `<div class="acct-actions">${buttons.join('')}</div>` : ''}
     </section>`;
+}
+
+// ---- The account page (the owner, 2026-12-16, «الشكل 2») ----
+// One page per driver, customer or store: the header with its few buttons,
+// then the sections one under the other, and the index at the side
+// (account-page.js builds it and draws «الدعم» and «رسالة له وحده»).
+
+/** The key figures, as the first section. [hint] is already safe HTML. */
+function accountSummarySection(kpis, hint = '') {
+  return `
+    <section class="acct-section acct-summary" data-section="summary" aria-label="ملخّص">
+      <h5><i class="fas fa-chart-simple" aria-hidden="true"></i> ملخّص</h5>
+      <div class="acct-kpis">${kpis.filter(Boolean).join('')}</div>
+      ${hint ? `<p class="acct-hint">${hint}</p>` : ''}
+    </section>`;
+}
+
+/** The header's buttons: «مراسلة» and «رسالة له وحده» jump to their sections. */
+function accountPageQuick(kind, userId, buttons) {
+  const jumps = [];
+  if (typeof accountJumpButton === 'function' && userId) {
+    if (adminCan('chat.view')) jumps.push(accountJumpButton('support', 'مراسلة', 'comments', 'chat'));
+    const target = { driver: 'drivers', user: 'users', store: 'stores' }[kind];
+    if (adminCan(`broadcast.${target}`)) jumps.push(accountJumpButton('direct', 'رسالة له وحده', 'bullhorn'));
+  }
+  return `<div class="acct-quick">${[...jumps, ...buttons].filter(Boolean).join('')}</div>`;
+}
+
+/** «الدعم» and «رسالة له وحده» (account-page.js), or nothing without it. */
+function accountSupportPart(userId) {
+  return typeof accountSupportSection === 'function' ? accountSupportSection(userId) : '';
+}
+
+function accountDirectPart(kind, userId) {
+  return typeof accountDirectSection === 'function' ? accountDirectSection(kind, userId) : '';
+}
+
+function accountPage({ kind, header, quick, sections }) {
+  return `
+    <article class="acct-card acct-page" data-account="${escapeHtml(kind)}">
+      ${header}
+      ${quick}
+      <div class="acct-layout">
+        <nav class="acct-index" aria-label="أقسام الحساب"></nav>
+        <div class="acct-body">${sections.filter(Boolean).join('')}</div>
+      </div>
+    </article>`;
+}
+
+/** After a page is on screen: what each of its sections loads. */
+function accountPageLoaded(container) {
+  container.classList.add('show');
+  loadAccountDevices(container);
+  if (typeof loadAccountInsurance === 'function') loadAccountInsurance(container);
+  loadAccountNotes(container);
+  if (typeof accountPageReady === 'function') accountPageReady(container);
 }
 
 // ---- Team notes on a file (driver, customer, store) ----
@@ -3514,7 +3570,7 @@ function updateAccountNoteCount(input) {
 
 function accountDangerZone(button) {
   return `
-    <div class="acct-danger" role="group" aria-label="منطقة خطرة">
+    <div class="acct-danger" role="group" data-section="danger" aria-label="منطقة خطرة">
       <p><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> منطقة خطرة: الحذف نهائي ولا يمكن التراجع عنه.</p>
       ${button}
     </div>`;
@@ -3664,6 +3720,7 @@ function profileReportsSection(status, role, id, extraActions = []) {
       Number(s.cleared) > 0 && ['بلاغات مُسحت من الملف سابقاً', escapeHtml(Number(s.cleared))],
     ]),
     actions: [...extraActions, clear],
+    count: Number(s.open) || 0,
   });
 }
 
@@ -3766,77 +3823,86 @@ function renderDriverResultFromDB(data) {
     ],
   });
 
-  container.innerHTML = `
-    <article class="acct-card" data-account="driver">
-      ${accountHeader({
-        name: driver.name,
-        badge: verifiedBadge(driver),
-        sub: `سائق · ID ${driver.driverId || ''}${joined}`,
-        chips,
-        phone: driver.phone,
-        email: driver.email,
-      })}
-      <div class="acct-quick">
-        ${accountActionButton('openChat', ['driver', id], 'مراسلة', 'comments', 'chat')}
-        ${accountActionButton('openInlineDriverEdit', [id], 'تعديل البيانات', 'user-pen', 'edit')}
-        ${accountActionButton('viewDriverOrdersViaDB', [id], 'تقرير الطلبات', 'list-check')}
-        ${accountActionButton('viewDocuments', [id, driver.name || ''], 'الوثائق', 'id-card', 'docs')}
-        ${accountActionButton('openAccountStatement', ['driver', id], 'كشف الحساب', 'file-invoice-dollar', 'statement')}
-        ${accountActivityButton(id, `السائق ${driver.name || ''} (${driver.driverId || ''})`)}
-        ${emailConfirmButton(id, driver.emailState)}
-      </div>
-      <div class="acct-kpis">
-        ${accountKpi('طلبات مقبولة', escapeHtml(acceptedOrdersCount ?? 0))}
-        ${accountKpi('طلبات غير مقبولة', escapeHtml(notAcceptedOrdersCount ?? 0))}
-        ${accountKpi('بلاغات ضده', `${escapeHtml(reports)}${openReports > 0 ? ` <small>قيد المراجعة ${escapeHtml(openReports)}</small>` : ''}`, reports > 0 ? 'bad' : '')}
-        ${moneyHidden ? '' : accountKpi('عمولة مستحقة', `${escapeHtml(commission)} <small>₪</small>`, 'money')}
-      </div>
-      <p class="acct-hint">المقبولة: الطلبات التي قبلها الزبون وأُسندت للسائق. غير المقبولة: الطلبات التي رفضها السائق، أو لم يقبل الزبون عرضه، أو انتهت مهلة قبول عرض السعر.</p>
-      ${accountNotesSection('driver', id)}
-      ${accountInsuranceSection('driver', id)}
-      <div class="acct-sections">
-        ${accountSection({
-          key: 'personal',
-          icon: 'user',
-          title: 'البيانات الشخصية',
-          fields: accountFields([
-            ['المحافظة', escapeHtml(driver.governorate || 'غير محدد')],
-            ['المدينة / القرية', escapeHtml(driver.city || driver.area || 'غير محدد')],
-            ['نطاق الطلبات', driver.governorateLevel ? 'كل المحافظة' : 'منطقته فقط'],
-            ['رخصة القيادة', driver.licenseNotAvailable ? '<span class="unpaid-badge">غير متوفرة — سُجّل بدون رخصة</span>' : 'متوفرة'],
-            ['رقم المركبة', driver.vehiclePlate ? `<bdi>${escapeHtml(driver.vehiclePlate)}</bdi>` : 'غير مُدخل'],
-          ]),
-        })}
-        ${moneySection}
-        ${profileReportsSection(driver.profileStatus, 'driver', id, [
+  container.innerHTML = accountPage({
+    kind: 'driver',
+    header: accountHeader({
+      name: driver.name,
+      badge: verifiedBadge(driver),
+      sub: `سائق · ID ${driver.driverId || ''}${joined}`,
+      chips,
+      phone: driver.phone,
+      email: driver.email,
+    }),
+    quick: accountPageQuick('driver', id, [
+      accountActionButton('openInlineDriverEdit', [id], 'تعديل البيانات', 'user-pen', 'edit'),
+    ]),
+    sections: [
+      accountSummarySection([
+        accountKpi('طلبات مقبولة', escapeHtml(acceptedOrdersCount ?? 0)),
+        accountKpi('طلبات غير مقبولة', escapeHtml(notAcceptedOrdersCount ?? 0)),
+        accountKpi('بلاغات ضده', `${escapeHtml(reports)}${openReports > 0 ? ` <small>قيد المراجعة ${escapeHtml(openReports)}</small>` : ''}`, reports > 0 ? 'bad' : ''),
+        moneyHidden ? '' : accountKpi('عمولة مستحقة', `${escapeHtml(commission)} <small>₪</small>`, 'money'),
+      ]),
+      accountSupportPart(id),
+      accountSection({
+        key: 'orders',
+        icon: 'list-check',
+        title: 'الطلبات',
+        fields: accountFields([
+          ['طلبات مقبولة', escapeHtml(acceptedOrdersCount ?? 0)],
+          ['طلبات غير مقبولة', escapeHtml(notAcceptedOrdersCount ?? 0)],
+        ]) + '<p class="acct-hint">المقبولة: الطلبات التي قبلها الزبون وأُسندت للسائق. غير المقبولة: الطلبات التي رفضها السائق، أو لم يقبل الزبون عرضه، أو انتهت مهلة قبول عرض السعر.</p>',
+        actions: [
+          accountActionButton('viewDriverOrdersViaDB', [id], 'تقرير الطلبات', 'list-check'),
           accountActionButton('openDriverReports', [id], 'تقرير رفض وتسليم الطلبات', 'route'),
-        ])}
-        ${accountSection({
-          key: 'manage',
-          icon: 'sliders',
-          title: 'إدارة الحساب',
-          fields: accountFields([
-            ['التوفر', driver.isAvailable ? 'متاح لاستقبال الطلبات' : 'غير متاح'],
-            ['التوثيق', driver.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
-            ['حالة الحساب', getStatusBadge(driver.status)],
-            freezeReasonField(driver),
-          ]),
-          actions: [
-            accountActionButton('toggleDriverAvailability', [id, driver.isAvailable ? 'true' : 'false'], driver.isAvailable ? 'إيقاف التوفر' : 'جعله متاحاً', 'power-off', driver.isAvailable ? 'freeze' : 'activate'),
-            accountVerifiedButton('driver', driver),
-            accountActionButton('changeDriverPassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
-            accountStatusButton('driver', driver),
-          ],
-        })}
-      </div>
-      ${accountDevicesSection('driver', id)}
-      ${accountDangerZone(accountActionButton('deleteDriver', [id], 'حذف السائق', 'trash', 'delete'))}
-    </article>
-  `;
-  container.classList.add('show');
-  loadAccountDevices(container);
-  if (typeof loadAccountInsurance === 'function') loadAccountInsurance(container);
-  loadAccountNotes(container);
+          accountActionButton('openAccountStatement', ['driver', id], 'كشف الحساب', 'file-invoice-dollar', 'statement'),
+        ],
+      }),
+      profileReportsSection(driver.profileStatus, 'driver', id),
+      moneySection,
+      accountInsuranceSection('driver', id),
+      accountDirectPart('driver', id),
+      accountSection({
+        key: 'personal',
+        icon: 'user',
+        title: 'البيانات الشخصية والوثائق',
+        note: 'اضغط على البيانات لتعديلها',
+        fields: accountFields([
+          ['المحافظة', escapeHtml(driver.governorate || 'غير محدد')],
+          ['المدينة / القرية', escapeHtml(driver.city || driver.area || 'غير محدد')],
+          ['نطاق الطلبات', driver.governorateLevel ? 'كل المحافظة' : 'منطقته فقط'],
+          ['رخصة القيادة', driver.licenseNotAvailable ? '<span class="unpaid-badge">غير متوفرة — سُجّل بدون رخصة</span>' : 'متوفرة'],
+          ['رقم المركبة', driver.vehiclePlate ? `<bdi>${escapeHtml(driver.vehiclePlate)}</bdi>` : 'غير مُدخل'],
+        ]),
+        actions: [
+          accountActionButton('viewDocuments', [id, driver.name || ''], 'الوثائق', 'id-card', 'docs'),
+        ],
+      }),
+      accountSection({
+        key: 'manage',
+        icon: 'sliders',
+        title: 'إدارة الحساب',
+        fields: accountFields([
+          ['التوفر', driver.isAvailable ? 'متاح لاستقبال الطلبات' : 'غير متاح'],
+          ['التوثيق', driver.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
+          ['حالة الحساب', getStatusBadge(driver.status)],
+          freezeReasonField(driver),
+        ]),
+        actions: [
+          accountActionButton('toggleDriverAvailability', [id, driver.isAvailable ? 'true' : 'false'], driver.isAvailable ? 'إيقاف التوفر' : 'جعله متاحاً', 'power-off', driver.isAvailable ? 'freeze' : 'activate'),
+          accountVerifiedButton('driver', driver),
+          accountActionButton('changeDriverPassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
+          emailConfirmButton(id, driver.emailState),
+          accountActivityButton(id, `السائق ${driver.name || ''} (${driver.driverId || ''})`),
+          accountStatusButton('driver', driver),
+        ],
+      }),
+      accountNotesSection('driver', id),
+      accountDevicesSection('driver', id),
+      accountDangerZone(accountActionButton('deleteDriver', [id], 'حذف السائق', 'trash', 'delete')),
+    ],
+  });
+  accountPageLoaded(container);
 }
 
 // ================================================
@@ -4272,69 +4338,76 @@ function renderUserResultFromDB(user) {
   const rated = user.rating && user.rating.count > 0;
   const joined = user.joinDate && user.joinDate !== 'غير محدد' ? formatDisplayDate(user.joinDate) : '';
 
-  container.innerHTML = `
-    <article class="acct-card" data-account="user">
-      ${accountHeader({
-        name: user.name,
-        badge: verifiedBadge(user),
-        sub: `زبون · ID ${user.userId || ''}${joined ? ` · منذ ${joined}` : ''}`,
-        chips: [accountStatusChip(user.status), accountVerifiedChip(user), emailStateChip(user.emailState)],
-        phone: user.phone,
-        email: user.email,
-      })}
-      <div class="acct-quick">
-        ${accountActionButton('openChat', ['user', id], 'مراسلة', 'comments', 'chat')}
-        ${accountActionButton('openEditUser', [id], 'تعديل البيانات', 'user-pen', 'edit')}
-        ${accountActionButton('viewUserOrdersViaDB', [id], 'تقرير الطلبات', 'list-check')}
-        ${accountActionButton('openAccountStatement', ['user', id], 'كشف الحساب', 'file-invoice-dollar', 'statement')}
-        ${accountActivityButton(id, `الزبون ${user.name || ''} (${user.userId || ''})`)}
-        ${emailConfirmButton(id, user.emailState)}
-      </div>
-      <div class="acct-kpis">
-        ${accountKpi('عدد الطلبات', escapeHtml(orderCount))}
-        ${accountKpi('تقييم السائقين له', rated
+  container.innerHTML = accountPage({
+    kind: 'user',
+    header: accountHeader({
+      name: user.name,
+      badge: verifiedBadge(user),
+      sub: `زبون · ID ${user.userId || ''}${joined ? ` · منذ ${joined}` : ''}`,
+      chips: [accountStatusChip(user.status), accountVerifiedChip(user), emailStateChip(user.emailState)],
+      phone: user.phone,
+      email: user.email,
+    }),
+    quick: accountPageQuick('user', id, [
+      accountActionButton('openEditUser', [id], 'تعديل البيانات', 'user-pen', 'edit'),
+    ]),
+    sections: [
+      accountSummarySection([
+        accountKpi('عدد الطلبات', escapeHtml(orderCount)),
+        accountKpi('تقييم السائقين له', rated
           ? `${escapeHtml(user.rating.average)} <small>من 5 (${escapeHtml(user.rating.count)} تقييم)</small>`
-          : '<small>لا توجد تقييمات بعد</small>')}
-        ${accountKpi('بلاغات ضده', escapeHtml(reports), reports > 0 ? 'bad' : '')}
-      </div>
-      ${accountNotesSection('user', id)}
-      ${accountInsuranceSection('user', id)}
-      <div class="acct-sections">
-        ${accountSection({
-          key: 'personal',
-          icon: 'user',
-          title: 'البيانات الشخصية',
-          fields: accountFields([
-            ['المحافظة', escapeHtml(user.governorate || 'غير محدد')],
-            ['المدينة / القرية', escapeHtml(user.city || user.area || 'غير محدد')],
-            ['تاريخ التسجيل', escapeHtml(joined || 'غير محدد')],
-          ]),
-        })}
-        ${profileReportsSection(user.profileStatus, 'user', id)}
-        ${accountSection({
-          key: 'manage',
-          icon: 'sliders',
-          title: 'إدارة الحساب',
-          fields: accountFields([
-            ['التوثيق', user.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
-            ['حالة الحساب', getStatusBadge(user.status)],
-            freezeReasonField(user),
-          ]),
-          actions: [
-            accountVerifiedButton('user', user),
-            accountActionButton('changeUserPassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
-            accountStatusButton('user', user),
-          ],
-        })}
-      </div>
-      ${accountDevicesSection('user', id)}
-      ${accountDangerZone(accountActionButton('deleteUser', [id], 'حذف الزبون', 'trash', 'delete'))}
-    </article>
-  `;
-  container.classList.add('show');
-  loadAccountDevices(container);
-  if (typeof loadAccountInsurance === 'function') loadAccountInsurance(container);
-  loadAccountNotes(container);
+          : '<small>لا توجد تقييمات بعد</small>'),
+        accountKpi('بلاغات ضده', escapeHtml(reports), reports > 0 ? 'bad' : ''),
+      ]),
+      accountSupportPart(id),
+      accountSection({
+        key: 'orders',
+        icon: 'list-check',
+        title: 'الطلبات',
+        fields: accountFields([
+          ['عدد الطلبات', escapeHtml(orderCount)],
+        ]),
+        actions: [
+          accountActionButton('viewUserOrdersViaDB', [id], 'تقرير الطلبات', 'list-check'),
+          accountActionButton('openAccountStatement', ['user', id], 'كشف الحساب', 'file-invoice-dollar', 'statement'),
+        ],
+      }),
+      profileReportsSection(user.profileStatus, 'user', id),
+      accountInsuranceSection('user', id),
+      accountDirectPart('user', id),
+      accountSection({
+        key: 'personal',
+        icon: 'user',
+        title: 'البيانات الشخصية',
+        fields: accountFields([
+          ['المحافظة', escapeHtml(user.governorate || 'غير محدد')],
+          ['المدينة / القرية', escapeHtml(user.city || user.area || 'غير محدد')],
+          ['تاريخ التسجيل', escapeHtml(joined || 'غير محدد')],
+        ]),
+      }),
+      accountSection({
+        key: 'manage',
+        icon: 'sliders',
+        title: 'إدارة الحساب',
+        fields: accountFields([
+          ['التوثيق', user.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
+          ['حالة الحساب', getStatusBadge(user.status)],
+          freezeReasonField(user),
+        ]),
+        actions: [
+          accountVerifiedButton('user', user),
+          accountActionButton('changeUserPassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
+          emailConfirmButton(id, user.emailState),
+          accountActivityButton(id, `الزبون ${user.name || ''} (${user.userId || ''})`),
+          accountStatusButton('user', user),
+        ],
+      }),
+      accountNotesSection('user', id),
+      accountDevicesSection('user', id),
+      accountDangerZone(accountActionButton('deleteUser', [id], 'حذف الزبون', 'trash', 'delete')),
+    ],
+  });
+  accountPageLoaded(container);
 }
 
 // ================================================
@@ -9536,95 +9609,117 @@ function renderStoreFile(store) {
   const lastOrder = orders.last ? formatDisplayDate(orders.last) : '';
   const openChip = store.open ? accountChip('مفتوح الآن', 'ok', 'door-open') : accountChip('مغلق', '', 'door-closed');
 
-  container.innerHTML = `
-    <article class="acct-card" data-account="store">
-      ${accountHeader({
-        name: store.name,
-        badge: verifiedBadge(store),
-        sub: `متجر · ${store.sectionName || 'بدون قسم'} · ID ${store.publicId || ''}${approved ? ` · منذ ${approved}` : ''}`,
-        chips: [accountStatusChip(store.status), accountVerifiedChip(store), openChip, emailStateChip(store.emailState)],
-        phone: store.phone,
-        email: store.email,
-      })}
-      <div class="acct-quick">
-        ${accountActionButton('openEditStore', [id], 'تعديل البيانات', 'pen-to-square', 'edit')}
-        ${accountActionButton('viewStoreOrders', [id, store.name], 'طلبات المتجر', 'basket-shopping')}
-        ${accountActionButton('openStoreBilling', [id], 'حسابه مع المنصة', 'file-invoice-dollar')}
-        ${accountVerifiedButton('store', { _id: id, accountVerified: store.accountVerified })}
-        ${accountActivityButton(store.id, `المتجر ${store.name || ''} (${store.publicId || ''})`)}
-        ${emailConfirmButton(store.userId, store.emailState)}
-      </div>
-      <div class="acct-kpis">
-        ${accountKpi('كل الطلبات', escapeHtml(orders.total || 0))}
-        ${accountKpi('عند المتجر الآن', escapeHtml(orders.active || 0), orders.active > 0 ? 'warn' : '')}
-        ${accountKpi('أُرسلت للسائقين', escapeHtml(orders.ready || 0))}
-        ${accountKpi('التقييم', storeRatingText(store.ratings))}
-      </div>
-      ${accountNotesSection('store', id)}
-      ${accountInsuranceSection('store', store.userId)}
-      <div class="acct-sections">
-        ${accountSection({
-          key: 'store',
-          icon: 'store',
-          title: 'بيانات المتجر',
-          fields: accountFields([
-            ['القسم', escapeHtml(store.sectionName || '—')],
-            ['الوصف', escapeHtml(store.description || '—')],
-            ['المحافظة', escapeHtml(store.governorate || '—')],
-            ['المنطقة', escapeHtml(store.area || '—')],
-            ['الموقع على الخريطة', storeMapLink(store.location)],
-            ['آخر طلب', escapeHtml(lastOrder || 'لا توجد طلبات بعد')],
-          ]),
-        })}
-        ${accountSection({
-          key: 'hours',
-          icon: 'clock',
-          title: 'ساعات الدوام',
-          note: 'يحددها المتجر من التطبيق، للعرض فقط',
-          fields: storeHoursFields(store.hours),
-        })}
-        ${accountSection({
-          key: 'ratings',
-          icon: 'star',
-          title: 'تقييمات الزبائن',
-          note: 'آخر 20 تقييماً',
-          fields: storeRatingsHtml(store.ratings),
-        })}
-        ${accountSection({
-          key: 'owner',
-          icon: 'user',
-          title: 'صاحب المتجر',
-          fields: accountFields([
-            ['الاسم', escapeHtml(store.ownerName || '—')],
-            ['البريد الإلكتروني', `<span dir="ltr">${escapeHtml(store.email || '—')}</span>`],
-            ['تاريخ القبول', escapeHtml(approved || '—')],
-          ]),
-        })}
-        ${accountSection({
-          key: 'manage',
-          icon: 'sliders',
-          title: 'إدارة الحساب',
-          note: 'المتجر المجمّد يُغلق ولا يظهر للزبائن ولا يستقبل طلبات',
-          fields: accountFields([
-            ['حالة الحساب', getStatusBadge(store.status)],
-            ['المتجر الآن', store.open ? 'مفتوح ويستقبل طلبات' : 'مغلق'],
-            freezeReasonField(store),
-          ]),
-          actions: [
-            accountActionButton('changeStorePassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
-            store.open ? accountActionButton('closeStoreNow', [id], 'إغلاق المتجر الآن', 'door-closed') : '',
-            storeStatusButton(store),
-          ],
-        })}
-      </div>
-      ${accountDevicesSection('store', id)}
-      ${accountDangerZone(accountActionButton('deleteStore', [id, store.name], 'حذف المتجر', 'trash', 'delete'))}
-    </article>
-  `;
-  container.classList.add('show');
-  loadAccountDevices(container);
-  if (typeof loadAccountInsurance === 'function') loadAccountInsurance(container);
-  loadAccountNotes(container);
+  container.innerHTML = accountPage({
+    kind: 'store',
+    header: accountHeader({
+      name: store.name,
+      badge: verifiedBadge(store),
+      sub: `متجر · ${store.sectionName || 'بدون قسم'} · ID ${store.publicId || ''}${approved ? ` · منذ ${approved}` : ''}`,
+      chips: [accountStatusChip(store.status), accountVerifiedChip(store), openChip, emailStateChip(store.emailState)],
+      phone: store.phone,
+      email: store.email,
+    }),
+    quick: accountPageQuick('store', store.userId, [
+      accountActionButton('openEditStore', [id], 'تعديل البيانات', 'pen-to-square', 'edit'),
+    ]),
+    sections: [
+      accountSummarySection([
+        accountKpi('كل الطلبات', escapeHtml(orders.total || 0)),
+        accountKpi('عند المتجر الآن', escapeHtml(orders.active || 0), orders.active > 0 ? 'warn' : ''),
+        accountKpi('أُرسلت للسائقين', escapeHtml(orders.ready || 0)),
+        accountKpi('التقييم', storeRatingText(store.ratings)),
+      ]),
+      accountSupportPart(store.userId),
+      accountSection({
+        key: 'orders',
+        icon: 'basket-shopping',
+        title: 'الطلبات',
+        fields: accountFields([
+          ['كل الطلبات', escapeHtml(orders.total || 0)],
+          ['عند المتجر الآن', escapeHtml(orders.active || 0)],
+          ['أُرسلت للسائقين', escapeHtml(orders.ready || 0)],
+          ['آخر طلب', escapeHtml(lastOrder || 'لا توجد طلبات بعد')],
+        ]),
+        actions: [
+          accountActionButton('viewStoreOrders', [id, store.name], 'طلبات المتجر', 'basket-shopping'),
+        ],
+      }),
+      accountSection({
+        key: 'money',
+        icon: 'coins',
+        title: 'المال',
+        note: 'حسابه مع المنصة: ما عليه وما دفعه وفواتيره',
+        fields: '',
+        actions: [
+          accountActionButton('openStoreBilling', [id], 'حسابه مع المنصة', 'file-invoice-dollar'),
+        ],
+      }),
+      accountInsuranceSection('store', store.userId),
+      accountDirectPart('store', store.userId),
+      accountSection({
+        key: 'store',
+        icon: 'store',
+        title: 'بيانات المتجر',
+        fields: accountFields([
+          ['القسم', escapeHtml(store.sectionName || '—')],
+          ['الوصف', escapeHtml(store.description || '—')],
+          ['المحافظة', escapeHtml(store.governorate || '—')],
+          ['المنطقة', escapeHtml(store.area || '—')],
+          ['الموقع على الخريطة', storeMapLink(store.location)],
+        ]),
+      }),
+      accountSection({
+        key: 'hours',
+        icon: 'clock',
+        title: 'ساعات الدوام',
+        note: store.autoOpen
+          ? 'يحددها المتجر من التطبيق، ويُفتح ويُغلق تلقائياً حسبها'
+          : 'يحددها المتجر من التطبيق، والفتح والإغلاق يدوي',
+        fields: storeHoursFields(store.hours),
+      }),
+      accountSection({
+        key: 'ratings',
+        icon: 'star',
+        title: 'تقييمات الزبائن',
+        note: 'آخر 20 تقييماً',
+        fields: storeRatingsHtml(store.ratings),
+      }),
+      accountSection({
+        key: 'owner',
+        icon: 'user',
+        title: 'صاحب المتجر',
+        fields: accountFields([
+          ['الاسم', escapeHtml(store.ownerName || '—')],
+          ['البريد الإلكتروني', `<span dir="ltr">${escapeHtml(store.email || '—')}</span>`],
+          ['تاريخ القبول', escapeHtml(approved || '—')],
+        ]),
+      }),
+      accountSection({
+        key: 'manage',
+        icon: 'sliders',
+        title: 'إدارة الحساب',
+        note: 'المتجر المجمّد يُغلق ولا يظهر للزبائن ولا يستقبل طلبات',
+        fields: accountFields([
+          ['حالة الحساب', getStatusBadge(store.status)],
+          ['المتجر الآن', store.open ? 'مفتوح ويستقبل طلبات' : 'مغلق'],
+          ['التوثيق', store.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
+          freezeReasonField(store),
+        ]),
+        actions: [
+          accountVerifiedButton('store', { _id: id, accountVerified: store.accountVerified }),
+          accountActionButton('changeStorePassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
+          store.open ? accountActionButton('closeStoreNow', [id], 'إغلاق المتجر الآن', 'door-closed') : '',
+          emailConfirmButton(store.userId, store.emailState),
+          accountActivityButton(store.id, `المتجر ${store.name || ''} (${store.publicId || ''})`),
+          storeStatusButton(store),
+        ],
+      }),
+      accountNotesSection('store', id),
+      accountDevicesSection('store', id),
+      accountDangerZone(accountActionButton('deleteStore', [id, store.name], 'حذف المتجر', 'trash', 'delete')),
+    ],
+  });
+  accountPageLoaded(container);
 }
 
 // A store's working hours (services/storeHours.js): 7 days, Saturday
