@@ -249,6 +249,11 @@ Future<_Page> _openStore(
   WidgetTester tester, {
   ShopStore store = _official,
 }) async {
+  // A phone's width (the cover keeps its 1640×624 shape across it, the
+  // owner 2026-12-16), tall enough for the list under the store's profile.
+  tester.view.physicalSize = const Size(400, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   final catalog = _FakeCatalog(_menu());
   final orders = _FakeOrders();
   await tester.pumpWidget(

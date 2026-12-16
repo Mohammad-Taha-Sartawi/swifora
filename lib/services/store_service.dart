@@ -199,6 +199,14 @@ class StoreRatings {
   }
 }
 
+/// The usual sizes of a page's pictures, as on Facebook (the owner,
+/// 2026-12-16): the profile photo square, 720×720, shown round; the cover
+/// 1640×624. Another size is cut from the middle to fill its place.
+const int storeLogoSize = 720;
+const int storeCoverWidth = 1640;
+const int storeCoverHeight = 624;
+const double storeCoverAspectRatio = storeCoverWidth / storeCoverHeight;
+
 class ShopStore {
   final String id;
   final String name;
