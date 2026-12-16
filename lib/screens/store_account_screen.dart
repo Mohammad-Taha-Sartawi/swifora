@@ -29,9 +29,10 @@ class StoreAccountScreen extends StatefulWidget {
   /// their own.
   final Future<void> Function(Map<String, String> body)? changePassword;
 
-  /// Sends the working hours from their editor; the default calls the
-  /// server. Tests pass their own.
-  final Future<StoreHours?> Function(StoreHours? hours)? saveHours;
+  /// Sends the working hours and the automatic switch from their editor;
+  /// the default calls the server. Tests pass their own.
+  final Future<StoreHoursSaved> Function(StoreHours? hours, bool auto)?
+  saveHours;
 
   const StoreAccountScreen({
     super.key,
@@ -57,6 +58,7 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
 
   /// The working hours, as last saved from here or as the store came.
   late StoreHours? _hours = widget.store?.hours;
+  late bool _autoOpen = widget.store?.autoOpen ?? false;
 
   Future<void> _openHours() async {
     final saved = await Navigator.of(context).push<StoreHoursSaved>(
@@ -64,11 +66,17 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
         builder: (_) => StoreHoursScreen(
           token: widget.token,
           initial: _hours,
+          initialAuto: _autoOpen,
           save: widget.saveHours,
         ),
       ),
     );
-    if (saved != null && mounted) setState(() => _hours = saved.hours);
+    if (saved != null && mounted) {
+      setState(() {
+        _hours = saved.hours;
+        _autoOpen = saved.auto;
+      });
+    }
   }
 
   @override
@@ -253,7 +261,8 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
             ),
             if (store != null) ...[
               const SizedBox(height: AppSpacing.sm),
-              // Its working hours, shown to customers (display only).
+              // Its working hours, shown to customers; with the automatic
+              // switch they open and close it.
               Card(
                 child: ListTile(
                   key: const Key('storeAccountHours'),
@@ -263,6 +272,8 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
                     t(
                       _hours == null
                           ? 'store_hours_not_set'
+                          : _autoOpen
+                          ? 'store_hours_auto_hint'
                           : 'store_hours_account_hint',
                     ),
                   ),
@@ -329,8 +340,10 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) =>
-                        InsuranceWalletScreen(token: widget.token, customer: false),
+                    builder: (_) => InsuranceWalletScreen(
+                      token: widget.token,
+                      customer: false,
+                    ),
                   ),
                 ),
               ),

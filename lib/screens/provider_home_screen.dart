@@ -12,6 +12,7 @@ import '../bloc/provider/provider_state.dart';
 import '../bloc/notification/notification_bloc.dart';
 import '../bloc/notification/notification_event.dart';
 import '../models/provider_stats.dart';
+import '../models/store_hours.dart';
 import '../models/user_model.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
@@ -43,6 +44,7 @@ import '../widgets/cross_governorate_card.dart';
 import '../widgets/governorate_scope_card.dart';
 import 'commission_payment_screen.dart';
 import 'driver_invoices_screen.dart';
+import 'driver_work_hours_screen.dart';
 import 'earnings_history_screen.dart';
 import 'login_screen.dart';
 import 'pending_orders_screen.dart';
@@ -1357,6 +1359,19 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   _buildAvailabilityCard(context, s),
+                  const SizedBox(height: AppSpacing.sm),
+                  // «مواعيد دوامي»: the availability on and off by itself.
+                  SwiforaActionRow(
+                    tapKey: const Key('providerWorkHours'),
+                    icon: Icons.schedule_outlined,
+                    tone: AppTone.primary,
+                    title: AppLocalization.get(context, 'work_hours_title'),
+                    subtitle: AppLocalization.get(
+                      context,
+                      'work_hours_row_hint',
+                    ),
+                    onTap: _openWorkHours,
+                  ),
                   if (!s.isAvailable) ...[
                     const SizedBox(height: AppSpacing.md),
                     _buildOrdersPausedCard(context, s),
@@ -1852,6 +1867,17 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     if (mounted) {
       _loadSupportUnreadCount();
     }
+  }
+
+  /// «مواعيد دوامي»; saved with auto on, the availability may have moved.
+  Future<void> _openWorkHours() async {
+    final saved = await Navigator.of(context).push<StoreHoursSaved>(
+      MaterialPageRoute(
+        builder: (_) => DriverWorkHoursScreen(token: widget.token),
+      ),
+    );
+    if (saved == null || !mounted) return;
+    context.read<ProviderBloc>().add(LoadProviderStats(token: widget.token));
   }
 
   Widget _buildAvailabilityCard(BuildContext context, ProviderStats s) {

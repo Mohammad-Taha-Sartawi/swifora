@@ -9,37 +9,50 @@ import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
 
-/// What the editor saved (null hours: none are shown to customers).
-class StoreHoursSaved {
-  final StoreHours? hours;
-
-  const StoreHoursSaved(this.hours);
-}
-
-/// The store sets its working hours (ساعات الدوام) from «حسابي»: a row per
-/// day, Saturday first, open or closed, from and to (one or two periods),
-/// and "copy to all days". Customers see them on the store's page; they
-/// never open or close the store (its own switch does).
+/// Working hours (ساعات الدوام): a row per day, Saturday first, open or
+/// closed, from and to (one or two periods), and "copy to all days". The
+/// store sets its own from «حسابي» (customers see them on its page); a
+/// driver sets «مواعيد دوامي» with the same editor. With the automatic
+/// switch on (owner 2026-12-16) the server opens and closes the store, or
+/// turns the driver's availability on and off, at each start and end.
 class StoreHoursScreen extends StatefulWidget {
   final String token;
 
   /// The hours saved before (null: not set yet).
   final StoreHours? initial;
 
-  /// Sends the hours; the default calls the server. Tests pass their own.
-  final Future<StoreHours?> Function(StoreHours? hours)? save;
+  /// The automatic switch as saved; null shows no switch.
+  final bool? initialAuto;
+
+  /// Sends the hours and the automatic switch; the default saves a
+  /// store's. Tests and the driver's screen pass their own.
+  final Future<StoreHoursSaved> Function(StoreHours? hours, bool auto)? save;
 
   /// Asks for a time; the default is the 12-hour time picker. Tests pass
   /// their own.
   final Future<TimeOfDay?> Function(BuildContext context, TimeOfDay initial)?
   pickTime;
 
+  /// The words of the page: the store's by default, the driver's on
+  /// «مواعيد دوامي».
+  final String titleKey;
+  final String noteKey;
+  final String allClosedKey;
+  final String autoTitleKey;
+  final String autoBodyKey;
+
   const StoreHoursScreen({
     super.key,
     required this.token,
     this.initial,
+    this.initialAuto,
     this.save,
     this.pickTime,
+    this.titleKey = 'store_hours_title',
+    this.noteKey = 'store_hours_note',
+    this.allClosedKey = 'store_hours_all_closed',
+    this.autoTitleKey = 'store_hours_auto_title',
+    this.autoBodyKey = 'store_hours_auto_body',
   });
 
   @override
@@ -79,6 +92,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                 .toList(),
     );
   });
+  late bool _auto = widget.initialAuto ?? false;
   bool _saving = false;
   String? _error;
 
@@ -169,6 +183,11 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
       );
       return;
     }
+    // The automatic switch needs a day to work on.
+    if (_auto && hours == null) {
+      setState(() => _error = t('work_hours_auto_needs_day'));
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -176,11 +195,12 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
     try {
       final send =
           widget.save ??
-          (StoreHours? value) => StoreService().saveHours(widget.token, value);
-      final saved = await send(hours);
+          (StoreHours? value, bool auto) =>
+              StoreService().saveHours(widget.token, value, auto: auto);
+      final saved = await send(hours, _auto);
       if (!mounted) return;
       AppFeedback.success(context, t('store_hours_saved'));
-      Navigator.of(context).pop(StoreHoursSaved(saved));
+      Navigator.of(context).pop(saved);
     } on StoreRequestException catch (e) {
       if (mounted) {
         setState(
@@ -384,17 +404,41 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
     final danger = appToneStyle(context, AppTone.danger);
     final allClosed = !_days.any((day) => day.open);
     return Scaffold(
-      appBar: AppBar(title: Text(t('store_hours_title'))),
+      appBar: AppBar(title: Text(t(widget.titleKey))),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
           children: [
             Text(
-              t('store_hours_note'),
+              t(widget.noteKey),
               key: const Key('storeHoursNote'),
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: AppSpacing.md),
+            if (widget.initialAuto != null) ...[
+              Card(
+                child: SwitchListTile(
+                  key: const Key('workHoursAuto'),
+                  secondary: const Icon(Icons.schedule_outlined),
+                  title: Text(
+                    t(widget.autoTitleKey),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(t(widget.autoBodyKey)),
+                  isThreeLine: true,
+                  value: _auto,
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() {
+                          _auto = value;
+                          _error = null;
+                        }),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
             for (var day = 0; day < _days.length; day++) ...[
               _dayCard(context, day),
               const SizedBox(height: AppSpacing.sm),
@@ -428,7 +472,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                 const SizedBox(height: AppSpacing.sm),
               ] else if (allClosed) ...[
                 Text(
-                  t('store_hours_all_closed'),
+                  t(widget.allClosedKey),
                   key: const Key('storeHoursAllClosed'),
                   style: theme.textTheme.bodySmall,
                 ),

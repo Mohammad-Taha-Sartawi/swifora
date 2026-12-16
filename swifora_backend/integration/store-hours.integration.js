@@ -1,7 +1,8 @@
 // A store's working hours (ساعات الدوام, 2026-12-12): the store sets them in
 // its app, customers see them on its page and, while it is closed, when it
 // opens next (on the lists too); the team reads them in the store's file.
-// Display only: saving hours never opens or closes the store. The real app
+// Without the automatic switch (integration/work-hours.integration.js),
+// saving hours never opens or closes the store. The real app
 // routes and the dashboard's store file, on a real MongoDB (in-memory
 // replica set).
 const { after, before, beforeEach, test } = require('node:test');
@@ -205,7 +206,8 @@ test('a store saves its hours, reads them back, and its open switch does not mov
 
   const me = await bearer(request(app).get('/api/stores/me'), token).expect(200);
   assert.deepEqual(me.body.store.hours, saved.body.hours);
-  // Display only.
+  // Without the automatic switch they only show.
+  assert.equal(me.body.store.autoOpen, false);
   assert.equal(me.body.store.open, false);
   assert.equal((await Store.findById(store._id).lean()).open, false);
   await bearer(request(app).put('/api/stores/me/open'), token).send({ open: true }).expect(200);
@@ -213,7 +215,7 @@ test('a store saves its hours, reads them back, and its open switch does not mov
   assert.equal((await Store.findById(store._id).lean()).open, true);
 
   // null clears them.
-  assert.deepEqual((await saveHours(token, null).expect(200)).body, { hours: null });
+  assert.deepEqual((await saveHours(token, null).expect(200)).body, { hours: null, auto: false, open: true });
   assert.equal((await Store.findById(store._id).lean()).hours, null);
 });
 

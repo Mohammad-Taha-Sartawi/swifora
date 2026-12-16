@@ -2,13 +2,16 @@
 // from «حسابي» (a row per day, Saturday first, open or closed, from and to,
 // copy to all days, save with its feedback and no double send), and the
 // customer reads them on the store's page with «يفتح ...» while it is
-// closed, on the list too. Display only: they never open or close a store.
+// closed, on the list too. With «افتح وسكّر تلقائياً» (2026-12-16) the
+// server opens and closes the store by them; a driver sets «مواعيد دوامي»
+// with the same editor and «شغّل توفري تلقائياً».
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/models/user_model.dart';
+import 'package:swifora/screens/driver_work_hours_screen.dart';
 import 'package:swifora/screens/shop_store_screen.dart';
 import 'package:swifora/screens/shop_stores_screen.dart';
 import 'package:swifora/screens/store_account_screen.dart';
@@ -43,11 +46,18 @@ class _Opener extends StatefulWidget {
   final Future<TimeOfDay?> Function(BuildContext, TimeOfDay)? pickTime;
   final void Function(StoreHoursSaved? result) onResult;
 
+  /// The automatic switch as saved (null: no switch), and what each save
+  /// sent for it.
+  final bool? initialAuto;
+  final List<bool>? autoSent;
+
   const _Opener({
     required this.save,
     required this.onResult,
     this.initial,
     this.pickTime,
+    this.initialAuto,
+    this.autoSent,
   });
 
   @override
@@ -66,7 +76,11 @@ class _OpenerState extends State<_Opener> {
               builder: (_) => StoreHoursScreen(
                 token: 't',
                 initial: widget.initial,
-                save: widget.save,
+                initialAuto: widget.initialAuto,
+                save: (hours, auto) async {
+                  widget.autoSent?.add(auto);
+                  return StoreHoursSaved(await widget.save(hours), auto: auto);
+                },
                 pickTime: widget.pickTime,
               ),
             ),
@@ -433,9 +447,9 @@ void main() {
             user: UserModel.fromJson({'id': 'u1', 'role': 'store'}),
             token: 't',
             store: profile,
-            saveHours: (hours) async {
+            saveHours: (hours, auto) async {
               sent.add(hours);
-              return hours;
+              return StoreHoursSaved(hours, auto: auto);
             },
           ),
         ),
@@ -452,6 +466,218 @@ void main() {
       expect(find.byType(StoreAccountScreen), findsOneWidget);
       expect(find.text('لم تُحدَّد بعد'), findsNothing);
       expect(find.text('حدّد أوقات عمل متجرك لكل يوم'), findsOneWidget);
+    });
+  });
+
+  group('the automatic switch', () {
+    testWidgets('a store without the switch sees none', (tester) async {
+      await _openEditor(
+        tester,
+        _Opener(save: (hours) async => hours, onResult: (_) {}),
+      );
+      expect(find.byKey(const Key('workHoursAuto')), findsNothing);
+    });
+
+    testWidgets('turned on, it is sent with the hours and comes back', (
+      tester,
+    ) async {
+      final autoSent = <bool>[];
+      StoreHoursSaved? result;
+      await _openEditor(
+        tester,
+        _Opener(
+          initial: _week({
+            0: [_r('09:00', '17:00')],
+          }),
+          initialAuto: false,
+          autoSent: autoSent,
+          save: (hours) async => hours,
+          onResult: (value) => result = value,
+        ),
+      );
+      expect(
+        find.text('افتح وسكّر المتجر تلقائياً حسب ساعات الدوام'),
+        findsOneWidget,
+      );
+      await _tapKey(tester, 'workHoursAuto');
+      await tester.tap(find.byKey(const Key('storeHoursSave')));
+      await tester.pumpAndSettle();
+      expect(autoSent, [true]);
+      expect(result!.auto, isTrue);
+      expect(result!.hours!.week[0], [_r('09:00', '17:00')]);
+    });
+
+    testWidgets('on with every day closed: refused before sending', (
+      tester,
+    ) async {
+      final autoSent = <bool>[];
+      await _openEditor(
+        tester,
+        _Opener(
+          initialAuto: true,
+          autoSent: autoSent,
+          save: (hours) async => hours,
+          onResult: (_) {},
+        ),
+      );
+      await tester.tap(find.byKey(const Key('storeHoursSave')));
+      await tester.pumpAndSettle();
+      expect(autoSent, isEmpty);
+      expect(
+        _textOf(tester, 'storeHoursError'),
+        'افتح يوم واحد على الأقل حتى يشتغل التلقائي.',
+      );
+      // Turned off, every day closed may be saved (nothing is shown).
+      await _tapKey(tester, 'workHoursAuto');
+      await tester.tap(find.byKey(const Key('storeHoursSave')));
+      await tester.pumpAndSettle();
+      expect(autoSent, [false]);
+    });
+
+    testWidgets('«حسابي» says when the hours open and close the store', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final profile = StoreProfile(
+        id: 's1',
+        name: 'مطعم الزيتون',
+        sectionName: 'مطاعم',
+        description: '',
+        phone: '0599123456',
+        governorate: 'Ramallah',
+        area: 'Al-Bireh',
+        lat: 31.9,
+        lng: 35.2,
+        ownerName: 'محمد أحمد',
+        hours: _week({
+          0: [_r('09:00', '17:00')],
+        }),
+        autoOpen: true,
+      );
+      final autoSent = <bool>[];
+      await tester.pumpWidget(
+        _app(
+          StoreAccountScreen(
+            user: UserModel.fromJson({'id': 'u1', 'role': 'store'}),
+            token: 't',
+            store: profile,
+            saveHours: (hours, auto) async {
+              autoSent.add(auto);
+              return StoreHoursSaved(hours, auto: auto, on: false);
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('المتجر بيفتح ويسكّر تلقائياً حسبها'), findsOneWidget);
+      await _tapKey(tester, 'storeAccountHours');
+      final toggle = tester.widget<SwitchListTile>(
+        find.byKey(const Key('workHoursAuto')),
+      );
+      expect(toggle.value, isTrue);
+      // Turned off and saved: back to the plain hint.
+      await _tapKey(tester, 'workHoursAuto');
+      await tester.tap(find.byKey(const Key('storeHoursSave')));
+      await tester.pumpAndSettle();
+      expect(autoSent, [false]);
+      expect(find.text('المتجر بيفتح ويسكّر تلقائياً حسبها'), findsNothing);
+      expect(find.text('حدّد أوقات عمل متجرك لكل يوم'), findsOneWidget);
+    });
+
+    test('the store profile reads the switch', () {
+      expect(StoreProfile.fromJson({'autoOpen': true}).autoOpen, isTrue);
+      expect(StoreProfile.fromJson({}).autoOpen, isFalse);
+    });
+  });
+
+  group('a driver\'s «مواعيد دوامي»', () {
+    testWidgets('reads them, turns the switch on, saves, and returns', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final sent = <(StoreHours?, bool)>[];
+      StoreHoursSaved? result;
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                key: const Key('openDriverHours'),
+                onPressed: () async {
+                  result = await Navigator.of(context).push<StoreHoursSaved>(
+                    MaterialPageRoute(
+                      builder: (_) => DriverWorkHoursScreen(
+                        token: 't',
+                        load: () async => StoreHoursSaved(
+                          _week({
+                            4: [_r('18:00', '02:00')],
+                          }),
+                        ),
+                        save: (hours, auto) async {
+                          sent.add((hours, auto));
+                          return StoreHoursSaved(hours, auto: auto, on: true);
+                        },
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('openDriverHours')));
+      await tester.pumpAndSettle();
+      // The driver's words, not the store's.
+      expect(find.text('مواعيد دوامي'), findsOneWidget);
+      expect(find.text('شغّل توفري تلقائياً حسب مواعيدي'), findsOneWidget);
+      expect(
+        find.text('افتح وسكّر المتجر تلقائياً حسب ساعات الدوام'),
+        findsNothing,
+      );
+      await _tapKey(tester, 'workHoursAuto');
+      // Wednesday past midnight, as saved.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('storeHoursNextDay:4:0')),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byKey(const Key('storeHoursNextDay:4:0')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('storeHoursSave')));
+      await tester.pumpAndSettle();
+      expect(sent.single.$2, isTrue);
+      expect(sent.single.$1!.week[4], [_r('18:00', '02:00')]);
+      expect(find.byType(DriverWorkHoursScreen), findsNothing);
+      expect(result!.auto, isTrue);
+      expect(result!.on, isTrue);
+    });
+
+    testWidgets('a failed read says why and is tried again', (tester) async {
+      var calls = 0;
+      await tester.pumpWidget(
+        _app(
+          DriverWorkHoursScreen(
+            token: 't',
+            load: () async {
+              calls++;
+              if (calls == 1) throw Exception('تعذّر الاتصال بالخادم');
+              return const StoreHoursSaved(null);
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('تعذّر الاتصال بالخادم'), findsOneWidget);
+      expect(find.byKey(const Key('workHoursAuto')), findsNothing);
+      await tester.tap(find.bySubtype<OutlinedButton>().first);
+      await tester.pumpAndSettle();
+      expect(calls, 2);
+      expect(find.byKey(const Key('workHoursAuto')), findsOneWidget);
     });
   });
 

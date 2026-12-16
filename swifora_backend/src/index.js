@@ -112,6 +112,7 @@ const adminInsuranceRoutes = require('./routes/adminInsurance');
 const insuranceRoutes = require('./routes/insurance');
 const { maintenanceGate, maintenanceStatus } = require('./services/maintenance');
 const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
+const { startWorkHoursSweep, stopWorkHoursSweep } = require('./services/workHours');
 const {
   startDeletedAccountsPurge,
   stopDeletedAccountsPurge,
@@ -440,6 +441,12 @@ async function connectMongo() {
   });
   // Deleted accounts older than three months: removed for good.
   startDeletedAccountsPurge({ isConnected: () => mongoose.connection.readyState === 1 });
+  // Working hours that act: drivers' availability and stores' open switch
+  // at each start and end, for those who turned it on.
+  startWorkHoursSweep({
+    isConnected: () => mongoose.connection.readyState === 1,
+    getIo: () => app.get('io') || null,
+  });
   // Drivers about to drop out after 24 hours without the app: warned.
   startSeenReminders({
     isConnected: () => mongoose.connection.readyState === 1,
@@ -903,6 +910,7 @@ const shutdown = createGracefulShutdown({
     { name: 'commission billing sweep', stop: stopBillingSweep },
     { name: 'deleted accounts purge', stop: stopDeletedAccountsPurge },
     { name: 'driver reminders', stop: stopSeenReminders },
+    { name: 'work hours', stop: stopWorkHoursSweep },
     {
       name: 'live updates',
       stop: async () => {

@@ -184,6 +184,9 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(SwitchListTile), findsNothing);
+      // «مواعيد دوامي» under it (2026-12-16).
+      expect(find.byKey(const Key('providerWorkHours')), findsOneWidget);
+      expect(find.text('My working hours'), findsOneWidget);
     });
   });
 

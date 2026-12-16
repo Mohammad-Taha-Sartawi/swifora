@@ -36,6 +36,8 @@ const {
   PLAN_FIELDS,
 } = require('../services/commissionBilling');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
+const { normalizeHours, publicHours } = require('../services/storeHours');
+const { applyDriverHours } = require('../services/workHours');
 const { attachPriceChanges } = require('../services/orderPriceChange');
 const { returnStateOf } = require('../services/storeReturns');
 const router = express.Router();
@@ -88,6 +90,56 @@ router.put('/availability', async (req, res) => {
     });
   } catch (err) {
     sendInternalServerError(res, err);
+  }
+});
+
+// The driver's working hours (مواعيد دوامي) and whether they switch the
+// availability on and off by themselves (services/workHours.js).
+function workHoursView(driver) {
+  return {
+    hours: publicHours(driver.workHours?.hours),
+    auto: driver.workHours?.auto === true && publicHours(driver.workHours?.hours) !== null,
+    isAvailable: driver.isAvailable !== false,
+  };
+}
+
+const WORK_HOURS_FIELDS = 'workHours isAvailable status deleted blockedUntil commissionBilling.frozenAt';
+
+router.get('/work-hours', async (req, res) => {
+  try {
+    const driver = await User.findOne({ _id: req.userId, role: 'provider', deleted: { $ne: true } })
+      .select(WORK_HOURS_FIELDS).lean();
+    if (!driver) return res.status(404).json({ error: 'Provider not found' });
+    return res.json(workHoursView(driver));
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// { hours (7 days, Saturday first; null clears them), auto }. Saved with
+// auto on, the hours apply at once: on inside a range, off outside it.
+router.put('/work-hours', async (req, res) => {
+  try {
+    const checked = normalizeHours(req.body?.hours);
+    if (checked.error) return res.status(400).json({ error: checked.error, code: checked.code });
+    const auto = req.body?.auto;
+    if (typeof auto !== 'boolean') {
+      return res.status(400).json({ error: 'قيمة غير صحيحة', code: 'INVALID_VALUE' });
+    }
+    if (auto && checked.hours === null) {
+      return res.status(400).json({ error: 'حدّد مواعيد دوامك أولاً.', code: 'HOURS_REQUIRED' });
+    }
+    const driver = await User.findOneAndUpdate(
+      { _id: req.userId, role: 'provider', deleted: { $ne: true } },
+      { $set: { 'workHours.hours': checked.hours, 'workHours.auto': auto, 'workHours.lastAuto': null } },
+      { returnDocument: 'after' },
+    ).select(WORK_HOURS_FIELDS).lean();
+    if (!driver) return res.status(404).json({ error: 'Provider not found' });
+    if (auto) await applyDriverHours(driver);
+    const now = await User.findById(req.userId).select(WORK_HOURS_FIELDS).lean();
+    return res.json(workHoursView(now));
+  } catch (err) {
+    return sendInternalServerError(res, err);
   }
 });
 
