@@ -1480,6 +1480,10 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .acct-contact-line i { color: var(--text-faint); width: 16px; text-align: center; }
 .acct-copy { font-size: 12px; min-height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--primary-text); cursor: pointer; }
 .acct-copy:hover { background: var(--surface-2); }
+/* A copy mark after an ID, number, email, code or name (js/copyable.js). */
+.copy-mark { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-inline-start: 4px; border-radius: 6px; color: var(--text-muted); cursor: pointer; vertical-align: middle; font-size: 12px; opacity: 0.7; }
+.copy-mark:hover, .copy-mark:focus-visible { opacity: 1; color: var(--primary-text); background: var(--surface-2); outline: none; }
+.copy-mark.copied { opacity: 1; color: var(--success); }
 .acct-quick, .acct-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .acct-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
 .acct-kpi { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 12px 14px; }
