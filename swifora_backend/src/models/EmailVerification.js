@@ -11,6 +11,12 @@ const emailVerificationSchema = new mongoose.Schema({
   expiresAt: { type: Date, required: true },
   usedAt: { type: Date, default: null },
   sends: { type: [Date], default: [] },
+  // The link the team sends by SMS or WhatsApp when the email does not
+  // arrive (the owner, 2026-12-16): its own token, so the emailed link keeps
+  // working too. Made only in the dashboard; the server sends nothing.
+  messageTokenHash: { type: String, default: null, index: true },
+  messageExpiresAt: { type: Date, default: null },
+  messageUsedAt: { type: Date, default: null },
   purgeAt: { type: Date, required: true, index: { expires: 0 } },
 }, { timestamps: true });
 

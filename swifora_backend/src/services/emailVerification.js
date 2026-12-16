@@ -188,6 +188,70 @@ async function sendVerificationEmail({ email, name = '', req = null, mailer = nu
 }
 
 /**
+ * A confirmation link the team sends by SMS or WhatsApp, when the email does
+ * not arrive (the owner, 2026-12-16). Nothing is sent from here: the
+ * dashboard puts the link in the message the owner sends from their phone.
+ * It has its own token, so the emailed link keeps working; a newer one
+ * replaces it. Same rules as the email: once, for 24 hours.
+ */
+async function createMessageVerificationLink({ email, req = null }) {
+  const now = Date.now();
+  const token = crypto.randomBytes(32).toString('base64url');
+  await EmailVerification.updateOne(
+    { email },
+    {
+      $set: {
+        messageTokenHash: hashToken(token),
+        messageExpiresAt: new Date(now + LINK_TTL_MS),
+        messageUsedAt: null,
+      },
+      // Kept at least as long as the link works.
+      $max: { purgeAt: new Date(now + PURGE_AFTER_MS) },
+      // No email went out: an email token nobody holds.
+      $setOnInsert: {
+        tokenHash: hashToken(crypto.randomBytes(32).toString('base64url')),
+        expiresAt: new Date(now),
+      },
+    },
+    { upsert: true },
+  );
+  return `${linkBaseUrl(req)}/verify-email?token=${token}`;
+}
+
+/**
+ * The message link for account [userId] when its email still waits for the
+ * link (a new account), or, with [anyUnconfirmed], for any account not
+ * confirmed yet (an old one too). '' otherwise.
+ */
+async function messageLinkForAccount(userId, { req = null, anyUnconfirmed = false } = {}) {
+  // Required here, not at the top: oldAccountsEmail is the newer file.
+  const { EMAIL_STATE_FIELDS, emailStateOf } = require('./oldAccountsEmail');
+  const user = await User.findOne({
+    _id: userId,
+    deleted: { $ne: true },
+    role: { $in: ['customer', 'provider', 'store'] },
+  }).select(`email ${EMAIL_STATE_FIELDS}`).lean();
+  if (!user) return '';
+  const wanted = anyUnconfirmed ? emailStateOf(user) !== 'confirmed' : emailVerificationPending(user);
+  return wanted ? createMessageVerificationLink({ email: user.email, req }) : '';
+}
+
+/** Marks the link of [field] used; the record, or null with why not. */
+async function claimToken(tokenHash, now, fields) {
+  const record = await EmailVerification.findOneAndUpdate(
+    { [fields.hash]: tokenHash, [fields.used]: null, [fields.expires]: { $gt: now } },
+    { $set: { [fields.used]: now } },
+  ).lean();
+  if (record) return { record };
+  const seen = await EmailVerification.findOne({ [fields.hash]: tokenHash }).select(fields.used).lean();
+  if (!seen) return { status: null };
+  return { status: seen[fields.used] ? 'already' : 'expired' };
+}
+
+const EMAIL_TOKEN = { hash: 'tokenHash', used: 'usedAt', expires: 'expiresAt' };
+const MESSAGE_TOKEN = { hash: 'messageTokenHash', used: 'messageUsedAt', expires: 'messageExpiresAt' };
+
+/**
  * Opens a link: marks the address's account (or sign-up request) as
  * confirmed. Returns 'verified', 'already' (opened before), 'expired' or
  * 'invalid'.
@@ -196,22 +260,22 @@ async function confirmEmailToken(token) {
   if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) return 'invalid';
   const tokenHash = hashToken(token);
   const now = new Date();
-  const record = await EmailVerification.findOneAndUpdate(
-    { tokenHash, usedAt: null, expiresAt: { $gt: now } },
-    { $set: { usedAt: now } },
-  ).lean();
-  if (!record) {
-    const seen = await EmailVerification.findOne({ tokenHash }).select('usedAt').lean();
-    if (seen?.usedAt) return 'already';
-    return seen ? 'expired' : 'invalid';
+  let via = 'email';
+  let claim = await claimToken(tokenHash, now, EMAIL_TOKEN);
+  if (!claim.record && !claim.status) {
+    via = 'message';
+    claim = await claimToken(tokenHash, now, MESSAGE_TOKEN);
   }
+  if (!claim.record) return claim.status || 'invalid';
 
-  const { email } = record;
+  const { email } = claim.record;
   const user = await User.updateOne(
     { email, deleted: { $ne: true }, role: { $in: ['customer', 'provider', 'store'] } },
-    { $set: { verified: true, emailVerifiedAt: now } },
+    { $set: { verified: true, emailVerifiedAt: now, emailVerifiedVia: via } },
   );
   if (user.matchedCount > 0) return 'verified';
+  // A message link is made only for an account, never a sign-up request.
+  if (via === 'message') return 'invalid';
   const pendingSet = { $set: { emailVerified: true, emailVerifiedAt: now } };
   const driver = await PendingProvider.updateOne({ email }, pendingSet);
   if (driver.matchedCount > 0) return 'verified';
@@ -336,6 +400,8 @@ module.exports = {
   approvedAccountVerificationFields,
   linkBaseUrl,
   sendVerificationEmail,
+  createMessageVerificationLink,
+  messageLinkForAccount,
   confirmEmailToken,
   verificationPageHtml,
   verifyEmailPage,

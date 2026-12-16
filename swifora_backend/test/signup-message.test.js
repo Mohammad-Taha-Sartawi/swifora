@@ -79,8 +79,40 @@ test('the links open the owner\'s phone with the number and the text; none for a
 });
 
 test('the dashboard opens the box after each acceptance and refusal, and loads the script', () => {
-  assert.equal((main.match(/showSignupMessage\(data\.message, data\.contact\)/g) || []).length, 4);
+  // 4 acceptances and refusals, and the account card's «تأكيد عبر رسالة» (2026-12-16).
+  assert.equal((main.match(/showSignupMessage\(data\.message, data\.contact\)/g) || []).length, 5);
   assert.match(view, /<script src="\/js\/signup-message\.js\?v=<%= assetVersion %>"><\/script>/);
   // The refusal's reason keeps its letters; only spaces are collapsed.
   assert.match(main, /String\(answer\)\.replace\(\/\\s\+\/g, ' '\)\.trim\(\)/);
+});
+
+// The email confirmation link by message, when the email does not arrive
+// (the owner, 2026-12-16).
+test('an approval whose email is not confirmed offers the link first, and says both ways', () => {
+  const { signupMessageChoices, signupMessageHint } = page();
+  const link = 'https://api.swifora.com/verify-email?token=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const contact = { name: 'رنا', role: 'store', outcome: 'approved', confirmLink: link };
+  const choices = signupMessageChoices(contact);
+  assert.equal(choices[0].label, 'ترحيب مع رابط تأكيد البريد');
+  assert.ok(choices[0].text.includes(link));
+  assert.equal(choices.length, 5);
+  assert.equal(choices.at(-1).text, '');
+  assert.match(signupMessageHint(contact), /عبر البريد[\s\S]*عبر رسالة/);
+  // Confirmed already: no link and the usual texts.
+  const plain = signupMessageChoices({ ...contact, confirmLink: '' });
+  assert.equal(plain.length, 4);
+  assert.ok(plain.every((choice) => !choice.text.includes('verify-email')));
+  assert.doesNotMatch(signupMessageHint({ ...contact, confirmLink: '' }), /عبر رسالة/);
+});
+
+test('the card\'s confirm-by-message box: the link in every ready text, never a bad one', () => {
+  const { signupMessageChoices, signupMessageHint } = page();
+  const link = 'https://api.swifora.com/verify-email?token=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  const choices = signupMessageChoices({ name: 'سامي', role: 'provider', outcome: 'confirm', confirmLink: link });
+  assert.equal(choices.map((c) => c.label).join('|'), 'رابط التأكيد|قصيرة|رسالة من عندي');
+  assert.ok(choices.slice(0, 2).every((c) => c.text.includes(link)));
+  assert.match(signupMessageHint({ outcome: 'confirm' }), /لا تحذفه/);
+  const bad = signupMessageChoices({ outcome: 'confirm', confirmLink: 'javascript:alert(1)' });
+  assert.equal(bad.length, 1);
+  assert.equal(bad[0].text, '');
 });

@@ -26,6 +26,7 @@ const {
   verifyEmailPage,
   setEmailVerificationMailerForTests,
   approvedAccountVerificationFields,
+  messageLinkForAccount,
   DAILY_SEND_LIMIT,
 } = require('../src/services/emailVerification');
 
@@ -303,4 +304,76 @@ test('a driver confirms while under review, and approval carries it to the accou
     emailVerifiedAt: null,
     emailVerificationRequired: false,
   });
+});
+
+// The link the team sends by SMS or WhatsApp when the email does not arrive
+// (the owner, 2026-12-16).
+function messageToken(link) {
+  const match = /^https:\/\/api\.swifora\.com\/verify-email\?token=([A-Za-z0-9_-]{43})$/.exec(link);
+  assert.ok(match, `not a link: ${link}`);
+  return match[1];
+}
+
+test('a message link confirms once, beside the emailed link, and says it came by message', async () => {
+  await call('post', '/api/auth/register').send(customer('by.message@example.com')).expect(201);
+  const emailed = tokenOf(sent[0]);
+  const user = await User.findOne({ email: 'by.message@example.com' }).lean();
+
+  const first = messageToken(await messageLinkForAccount(user._id));
+  const link = await messageLinkForAccount(user._id);
+  const token = messageToken(link);
+  const record = await EmailVerification.findOne({ email: 'by.message@example.com' }).lean();
+  // Only the hash, beside the email's own.
+  assert.equal(record.messageTokenHash.length, 64);
+  assert.notEqual(record.messageTokenHash, record.tokenHash);
+  assert.equal(record.sends.length, 1);
+
+  // A newer message link replaces the older one.
+  const stale = await call('get', `/verify-email?token=${first}`).expect(400);
+  assert.match(stale.text, /غير صالح/);
+
+  const page = await call('get', `/verify-email?token=${token}`).expect(200);
+  assert.match(page.text, /تم تأكيد بريدك الإلكتروني/);
+  const confirmed = await User.findOne({ _id: user._id }).lean();
+  assert.equal(confirmed.verified, true);
+  assert.equal(confirmed.emailVerifiedVia, 'message');
+  const again = await call('get', `/verify-email?token=${token}`).expect(200);
+  assert.match(again.text, /مؤكَّد من قبل/);
+
+  // Confirmed: no new link; the emailed one still works and proves the inbox.
+  assert.equal(await messageLinkForAccount(user._id), '');
+  await call('get', `/verify-email?token=${emailed}`).expect(200);
+  assert.equal((await User.findOne({ _id: user._id }).lean()).emailVerifiedVia, 'email');
+});
+
+test('a message link expires after 24 hours', async () => {
+  await call('post', '/api/auth/register').send(customer('late.message@example.com')).expect(201);
+  const user = await User.findOne({ email: 'late.message@example.com' }).lean();
+  const token = messageToken(await messageLinkForAccount(user._id));
+  await EmailVerification.updateOne(
+    { email: 'late.message@example.com' },
+    { $set: { messageExpiresAt: new Date(Date.now() - 1000) } },
+  );
+  const page = await call('get', `/verify-email?token=${token}`).expect(400);
+  assert.match(page.text, /انتهت صلاحية الرابط/);
+  assert.equal((await User.findOne({ _id: user._id }).lean()).verified, false);
+});
+
+test('an old account gets a message link only from its card, with no email record yet', async () => {
+  const old = await User.create({
+    fullName: 'حساب قديم',
+    email: 'old.account@example.com',
+    phoneNumbers: [{ number: '0599000099', primary: true }],
+    password: PASSWORD,
+    role: 'store',
+    area: 'Ramallah',
+  });
+  // Not asked at approval (it is not waiting for a link) …
+  assert.equal(await messageLinkForAccount(old._id), '');
+  // … but its card may send one.
+  const token = messageToken(await messageLinkForAccount(old._id, { anyUnconfirmed: true }));
+  await call('get', `/verify-email?token=${token}`).expect(200);
+  const after = await User.findOne({ _id: old._id }).lean();
+  assert.equal(after.verified, true);
+  assert.equal(after.emailVerifiedVia, 'message');
 });

@@ -102,7 +102,10 @@ async function storeRequest(email, phone) {
 test('accepting or refusing answers with who to message, for the owner\'s own phone', async () => {
   const driver = await driverSignUp('ok.driver@example.test', '0599700002');
   const accepted = await request(app).post(`/admin/drivers/pending/${driver._id}/approve`).expect(200);
-  assert.deepEqual(accepted.body.contact, {
+  // Its email not confirmed yet: the link to send by message too (2026-12-16).
+  const { confirmLink, ...contact } = accepted.body.contact;
+  assert.match(confirmLink, /\/verify-email\?token=[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual(contact, {
     name: 'سائق جديد', phone: '0599700002', international: '+970599700002', role: 'provider', outcome: 'approved',
   });
 
