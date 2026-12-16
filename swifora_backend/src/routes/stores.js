@@ -13,6 +13,7 @@ const PendingStore = require('../models/PendingStore');
 const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
 const { ratingSummary, storeRatings } = require('../services/storeRatings');
+const { imageOf } = require('../services/storeCatalog');
 const { storeImageUpload } = require('../services/storeImages');
 const { storeText, storeLocation, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
 const { personName, PERSON_NAME_MESSAGE } = require('../security/requestInput');
@@ -434,6 +435,11 @@ router.get('/me', auth, requireRole('store'), async (req, res) => {
         hours: publicHours(store.hours),
         autoOpen: store.autoOpen?.enabled === true,
         rating: ratingSummary(store),
+        // Its profile photo and cover, on its own home like a Facebook page
+        // (the owner, 2026-12-16): the approved one, and the new one while
+        // the team reviews it.
+        logo: imageOf(store.logo),
+        cover: imageOf(store.cover),
         // What it owes the platform (the home's row; the details are in
         // /me/billing).
         billing: {

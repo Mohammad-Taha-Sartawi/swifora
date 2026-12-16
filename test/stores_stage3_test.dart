@@ -789,6 +789,10 @@ void main() {
     testWidgets(
       'a new order arrives live: the sound plays and the count grows',
       (tester) async {
+        // A tall phone: the home's rows under the store's cover in view.
+        tester.view.physicalSize = const Size(400, 1600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
         var played = 0;
         final oldPlayer = NewOrderSound.player;
         NewOrderSound.player = () async => played++;

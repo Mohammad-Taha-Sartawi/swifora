@@ -70,80 +70,109 @@ class ShopStoreLogo extends StatelessWidget {
   }
 }
 
-/// The top of a store's page, like a Facebook page (the owner chose «أ»,
-/// 2026-12-16): the cover across the page at [storeCoverAspectRatio] (a
-/// soft band in its section's color without one), the profile photo in a
-/// ring over the cover's lower edge, and under it the name, ID, section,
-/// rating and open or closed.
-class ShopStoreHeader extends StatelessWidget {
-  final ShopStore store;
+/// A store's cover across the width at [storeCoverAspectRatio] (a soft
+/// band in its section's color without one) and its profile photo in a
+/// ring over the cover's lower edge, like a Facebook page (the owner,
+/// 2026-12-16). On the customer's page of the store and on the store's own
+/// home. [ringColor]: what is behind it (the page, or the card).
+class StoreProfileBanner extends StatelessWidget {
+  final String sectionName;
+  final String coverUrl;
+  final String logoUrl;
+  final Color? ringColor;
+  final double logoRadius;
 
-  const ShopStoreHeader({super.key, required this.store});
+  const StoreProfileBanner({
+    super.key,
+    required this.sectionName,
+    this.coverUrl = '',
+    this.logoUrl = '',
+    this.ringColor,
+    this.logoRadius = 44,
+  });
 
-  static const double logoRadius = 44;
   static const double ring = 4;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final visual = StoreSectionVisual.forName(store.sectionName);
+    final visual = StoreSectionVisual.forName(sectionName);
     final tone = appToneStyle(context, visual.tone);
     final band = Container(
       color: tone.background,
       alignment: Alignment.center,
       child: Icon(visual.icon, size: 40, color: tone.border),
     );
-    const overlap = logoRadius + ring;
+    final overlap = logoRadius + ring;
 
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final coverHeight = constraints.maxWidth / storeCoverAspectRatio;
+        return SizedBox(
+          height: coverHeight + overlap,
+          child: Stack(
+            children: [
+              PositionedDirectional(
+                top: 0,
+                start: 0,
+                end: 0,
+                height: coverHeight,
+                child: ClipRRect(
+                  key: const Key('shopStoreCover'),
+                  borderRadius: BorderRadius.circular(AppRadius.xl),
+                  child: coverUrl.isEmpty
+                      ? band
+                      : Image.network(
+                          coverUrl,
+                          key: const Key('shopStoreCoverPicture'),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => band,
+                        ),
+                ),
+              ),
+              PositionedDirectional(
+                bottom: 0,
+                start: AppSpacing.md,
+                child: Container(
+                  key: const Key('shopStoreProfilePhoto'),
+                  padding: const EdgeInsets.all(ring),
+                  decoration: BoxDecoration(
+                    color: ringColor ?? theme.scaffoldBackgroundColor,
+                    shape: BoxShape.circle,
+                  ),
+                  child: ShopStoreLogo(
+                    sectionName: sectionName,
+                    radius: logoRadius,
+                    url: logoUrl,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The top of a store's page, like a Facebook page (the owner chose «أ»,
+/// 2026-12-16): [StoreProfileBanner], and under it the name, ID, section,
+/// rating and open or closed.
+class ShopStoreHeader extends StatelessWidget {
+  final ShopStore store;
+
+  const ShopStoreHeader({super.key, required this.store});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final coverHeight = constraints.maxWidth / storeCoverAspectRatio;
-            return SizedBox(
-              height: coverHeight + overlap,
-              child: Stack(
-                children: [
-                  PositionedDirectional(
-                    top: 0,
-                    start: 0,
-                    end: 0,
-                    height: coverHeight,
-                    child: ClipRRect(
-                      key: const Key('shopStoreCover'),
-                      borderRadius: BorderRadius.circular(AppRadius.xl),
-                      child: store.coverUrl.isEmpty
-                          ? band
-                          : Image.network(
-                              store.coverUrl,
-                              key: const Key('shopStoreCoverPicture'),
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => band,
-                            ),
-                    ),
-                  ),
-                  PositionedDirectional(
-                    bottom: 0,
-                    start: AppSpacing.md,
-                    child: Container(
-                      key: const Key('shopStoreProfilePhoto'),
-                      padding: const EdgeInsets.all(ring),
-                      decoration: BoxDecoration(
-                        color: theme.scaffoldBackgroundColor,
-                        shape: BoxShape.circle,
-                      ),
-                      child: ShopStoreLogo(
-                        sectionName: store.sectionName,
-                        radius: logoRadius,
-                        url: store.logoUrl,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
+        StoreProfileBanner(
+          sectionName: store.sectionName,
+          coverUrl: store.coverUrl,
+          logoUrl: store.logoUrl,
         ),
         const SizedBox(height: AppSpacing.sm),
         Padding(

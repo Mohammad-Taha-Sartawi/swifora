@@ -6,6 +6,7 @@ import 'api_config.dart';
 import 'error_text.dart';
 import 'mobile_api_client.dart';
 import 'signup_push.dart';
+import 'store_catalog_service.dart' show StoreReviewedImage;
 
 export '../models/store_billing.dart';
 export '../models/store_hours.dart';
@@ -69,6 +70,12 @@ class StoreProfile {
   final StoreHours? hours;
   final bool autoOpen;
 
+  /// Its profile photo and cover, on its own home like a Facebook page
+  /// (the owner, 2026-12-16): the new one while the team reviews it, else
+  /// the approved one.
+  final StoreReviewedImage logo;
+  final StoreReviewedImage cover;
+
   const StoreProfile({
     required this.id,
     required this.name,
@@ -87,6 +94,8 @@ class StoreProfile {
     this.verified = false,
     this.hours,
     this.autoOpen = false,
+    this.logo = const StoreReviewedImage(),
+    this.cover = const StoreReviewedImage(),
   });
 
   factory StoreProfile.fromJson(Map<String, dynamic> json) {
@@ -111,6 +120,8 @@ class StoreProfile {
       verified: json['verified'] == true,
       hours: StoreHours.fromJson(json['hours']),
       autoOpen: json['autoOpen'] == true,
+      logo: StoreReviewedImage.fromJson(json['logo']),
+      cover: StoreReviewedImage.fromJson(json['cover']),
     );
   }
 }
