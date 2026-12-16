@@ -972,13 +972,29 @@
     <!-- حسابات الموظفين (المدير فقط) -->
     <div id="page-staff" class="page-section">
       <div class="top-header"><h1>حسابات الموظفين <small>أنشئ حسابات دخول وحدد ما يستطيع كل حساب فعله</small></h1></div>
-      <div class="staff-toolbar">
-        <button type="button" class="staff-btn staff-btn-primary" data-staff-action="new"><i class="fas fa-user-plus" aria-hidden="true"></i> إنشاء حساب جديد</button>
-        <p class="staff-note"><i class="fas fa-crown" aria-hidden="true"></i> حسابك هو حساب المدير: كل الصلاحيات، وأنت وحدك تنشئ الحسابات وتوزع الصلاحيات وترى سجل الحركات.</p>
-      </div>
       <p id="staffStatus" class="staff-status" role="status" aria-live="polite"></p>
-      <div id="staffPresenceSummary" class="staff-presence-summary" aria-live="polite"></div>
-      <div id="staffList" class="staff-list"></div>
+      <!-- كل الموظفين: بطاقات صغيرة، والضغط على بطاقة يفتح صفحة الموظف -->
+      <div id="staffGridView">
+        <div class="staff-toolbar">
+          <label class="staff-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="staffSearch" maxlength="100" placeholder="ابحث بالاسم أو البريد" aria-label="ابحث عن موظف" autocomplete="off"></label>
+          <button type="button" class="staff-btn staff-btn-primary" data-staff-action="new"><i class="fas fa-user-plus" aria-hidden="true"></i> موظف جديد</button>
+        </div>
+        <div id="staffPendingBanner" class="staff-pending-banner" hidden>
+          <span class="staff-pending-count" id="staffPendingCount">0</span>
+          <span class="staff-pending-text" id="staffPendingText"></span>
+          <button type="button" class="staff-btn staff-btn-primary" data-staff-action="open-requests">راجعها</button>
+        </div>
+        <div id="staffPresenceSummary" class="staff-presence-summary" aria-live="polite"></div>
+        <div id="staffList" class="staff-grid"></div>
+      </div>
+      <!-- صفحة موظف واحد: كل شيء عنه بمكان واحد -->
+      <section id="staffDetail" class="staff-detail" hidden aria-labelledby="staffDetailName">
+        <button type="button" class="staff-btn staff-back" data-staff-action="back"><i class="fas fa-arrow-right" aria-hidden="true"></i> كل الموظفين</button>
+        <div id="staffDetailHead"></div>
+        <div id="staffDetailRequests"></div>
+        <div id="staffDetailPerms"></div>
+        <div id="staffDetailActivity"></div>
+      </section>
 
       <div id="staffEditor" class="modal-overlay staff-modal" role="dialog" aria-modal="true" aria-labelledby="staffEditorTitle">
         <div class="modal-box">

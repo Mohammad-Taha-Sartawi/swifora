@@ -123,17 +123,43 @@
   }, 30 * 1000);
 
   // ------------------------------------------------
-  // Accounts
+  // Accounts: a small card for each, and a page for one account with
+  // everything about it: its requests, permissions, actions and latest
+  // activity (owner, 2026-12-16: the three tabs were too far apart).
   // ------------------------------------------------
+  const gridView = document.getElementById('staffGridView');
+  const detail = document.getElementById('staffDetail');
+  const searchInput = document.getElementById('staffSearch');
+  state.pending = [];
+  state.openId = null;
+
+  // The requests waiting for the owner, to count them on each card.
+  async function loadPendingRequests() {
+    try {
+      const response = await adminFetch('/admin/staff-requests?status=pending');
+      const data = await readJson(response);
+      state.pending = response.ok && Array.isArray(data.requests) ? data.requests : [];
+    } catch {
+      state.pending = [];
+    }
+  }
+
+  const pendingFor = (id) => state.pending.filter((request) => request.admin && String(request.admin.id) === String(id));
+
   async function loadStaff() {
     setStatus('staffStatus', 'جاري تحميل الحسابات…');
     try {
-      const response = await adminFetch('/admin/staff');
+      const [response] = await Promise.all([adminFetch('/admin/staff'), loadPendingRequests()]);
       if (!response.ok) throw new Error('staff');
       const data = await response.json();
       state.accounts = Array.isArray(data.accounts) ? data.accounts : [];
       state.groups = Array.isArray(data.groups) ? data.groups : [];
       renderAccounts();
+      if (state.openId) {
+        const account = accountById(state.openId);
+        if (account) renderDetail(account);
+        else closeAccount();
+      }
       setStatus('staffStatus', '');
     } catch {
       setStatus('staffStatus', 'تعذر تحميل الحسابات. حاول مرة أخرى.', 'error');
@@ -155,7 +181,77 @@
       : '<p class="staff-muted">بلا صلاحيات: يرى الرئيسية وإعدادات حسابه فقط.</p>';
   }
 
-  function accountCard(account) {
+  const PRESENCE_SHORT = { active: 'نشط الآن', idle: 'فاتح بلا حركة', hidden: 'الشاشة مصغّرة', offline: 'خارج اللوحة' };
+
+  function initials(name) {
+    const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+    return words.slice(0, 2).map((word) => [...word][0]).join('') || '؟';
+  }
+
+  // One small card: who, whether he is in now, his share of the
+  // permissions, and how many of his requests wait for the owner.
+  function accountTile(account) {
+    const id = escapeHtml(account.id);
+    const pending = pendingFor(account.id).length;
+    const total = permissionTotal();
+    const owned = (account.permissions || []).length;
+    const frozen = !account.isOwner && account.status !== 'active';
+    let status;
+    if (account.isOwner) status = chip('المدير', 'gold');
+    else if (frozen) status = chip('مجمّد', 'danger');
+    else {
+      const presence = presenceState(account);
+      status = `<span class="staff-tile-presence" data-state="${presence}"><span class="staff-presence-dot" aria-hidden="true"></span>${escapeHtml(PRESENCE_SHORT[presence])}</span>`;
+    }
+    const search = `${account.fullName || ''} ${account.email || ''}`.toLowerCase();
+    return `
+      <button type="button" class="staff-tile${frozen ? ' is-frozen' : ''}${account.isOwner ? ' is-owner' : ''}${pending ? ' has-pending' : ''}" data-staff-action="open" data-id="${id}" data-search="${escapeHtml(search)}">
+        ${pending ? `<span class="staff-tile-badge" title="طلبات بانتظار قرارك">${pending}</span>` : ''}
+        <span class="staff-tile-avatar" aria-hidden="true">${account.isOwner ? '<i class="fas fa-crown"></i>' : escapeHtml(initials(account.fullName))}</span>
+        <span class="staff-tile-name">${escapeHtml(account.fullName || '—')}</span>
+        <span class="staff-tile-status">${status}${account.mustChangePassword ? chip('كلمة مؤقتة', 'warning') : ''}</span>
+        <span class="staff-tile-perms">
+          <progress max="${account.isOwner ? 1 : Math.max(total, 1)}" value="${account.isOwner ? 1 : owned}" aria-hidden="true"></progress>
+          <small>${account.isOwner ? 'كل الصلاحيات' : `${owned} من ${total} صلاحية`}</small>
+        </span>
+      </button>`;
+  }
+
+  function filterTiles() {
+    const query = searchInput.value.trim().toLowerCase();
+    list.querySelectorAll('.staff-tile[data-search]').forEach((tile) => {
+      tile.hidden = Boolean(query) && !tile.dataset.search.includes(query);
+    });
+  }
+  searchInput.addEventListener('input', filterTiles);
+
+  function renderPendingBanner() {
+    const banner = document.getElementById('staffPendingBanner');
+    const n = state.pending.length;
+    banner.hidden = !n;
+    document.getElementById('staffPendingCount').textContent = String(n);
+    document.getElementById('staffPendingText').textContent = n === 1 ? 'طلب من فريقك بانتظار قرارك'
+      : n === 2 ? 'طلبان من فريقك بانتظار قرارك'
+        : n <= 10 ? 'طلبات من فريقك بانتظار قرارك' : 'طلباً من فريقك بانتظار قرارك';
+  }
+
+  function renderAccounts() {
+    const staffCount = state.accounts.filter((account) => !account.isOwner).length;
+    list.innerHTML = state.accounts.map(accountTile).join('')
+      + `<button type="button" class="staff-tile staff-tile-new" data-staff-action="new"><span class="staff-tile-avatar" aria-hidden="true"><i class="fas fa-plus"></i></span><span class="staff-tile-name">موظف جديد</span><small>${staffCount ? 'أنشئ حساباً وحدد صلاحياته' : 'لا يوجد موظفون بعد: أنشئ أول حساب'}</small></button>`;
+    filterTiles();
+    renderPresenceSummary();
+    renderPendingBanner();
+    // The open account's page: only the line that moves (in or out).
+    const open = state.openId && accountById(state.openId);
+    const presence = document.getElementById('staffDetailPresence');
+    if (open && presence) presence.innerHTML = open.isOwner || open.status !== 'active' ? '' : presenceLine(open);
+  }
+
+  // ------------------------------------------------
+  // One account's page
+  // ------------------------------------------------
+  function detailHead(account) {
     const name = escapeHtml(account.fullName || '—');
     const id = escapeHtml(account.id);
     const chips = [];
@@ -172,41 +268,139 @@
       facts.push(`<span><i class="fas fa-snowflake" aria-hidden="true"></i> جُمّد: ${escapeHtml(when(account.frozenAt))}</span>`);
     }
 
-    const actions = [
-      `<button type="button" class="staff-btn" data-staff-action="activity" data-id="${id}"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> سجل حركاته</button>`,
-    ];
+    // The everyday buttons in sight; the rare and harsh ones under «المزيد».
+    const actions = [];
+    const more = [];
     if (!account.isOwner) {
-      actions.unshift(`<button type="button" class="staff-btn staff-btn-primary" data-staff-action="edit" data-id="${id}"><i class="fas fa-user-pen" aria-hidden="true"></i> الصلاحيات والاسم</button>`);
-      actions.push(account.status === 'active'
+      actions.push(`<button type="button" class="staff-btn staff-btn-primary" data-staff-action="edit" data-id="${id}"><i class="fas fa-user-pen" aria-hidden="true"></i> الصلاحيات والاسم</button>`);
+      more.push(account.status === 'active'
         ? `<button type="button" class="staff-btn staff-btn-warning" data-staff-action="freeze" data-id="${id}"><i class="fas fa-snowflake" aria-hidden="true"></i> تجميد الدخول</button>`
         : `<button type="button" class="staff-btn staff-btn-success" data-staff-action="unfreeze" data-id="${id}"><i class="fas fa-unlock" aria-hidden="true"></i> إلغاء التجميد</button>`);
-      actions.push(`<button type="button" class="staff-btn" data-staff-action="reset-password" data-id="${id}"><i class="fas fa-key" aria-hidden="true"></i> كلمة مرور مؤقتة جديدة</button>`);
-      actions.push(`<button type="button" class="staff-btn staff-btn-danger" data-staff-action="delete" data-id="${id}"><i class="fas fa-trash" aria-hidden="true"></i> حذف الحساب</button>`);
+      more.push(`<button type="button" class="staff-btn" data-staff-action="reset-password" data-id="${id}"><i class="fas fa-key" aria-hidden="true"></i> كلمة مرور مؤقتة جديدة</button>`);
+      more.push(`<button type="button" class="staff-btn staff-btn-danger" data-staff-action="delete" data-id="${id}"><i class="fas fa-trash" aria-hidden="true"></i> حذف الحساب</button>`);
+    }
+    actions.push(`<button type="button" class="staff-btn" data-staff-action="activity" data-id="${id}"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> كل حركاته</button>`);
+    if (more.length) {
+      actions.push(`<details class="staff-more"><summary class="staff-btn"><i class="fas fa-ellipsis" aria-hidden="true"></i> المزيد</summary><div class="staff-more-menu">${more.join('')}</div></details>`);
     }
 
     return `
-      <article class="staff-card${account.status !== 'active' ? ' is-frozen' : ''}${account.isOwner ? ' is-owner' : ''}">
+      <article class="staff-card staff-detail-card${account.status !== 'active' ? ' is-frozen' : ''}${account.isOwner ? ' is-owner' : ''}">
         <header class="staff-card-head">
-          <span class="staff-avatar" aria-hidden="true"><i class="fas ${account.isOwner ? 'fa-crown' : 'fa-user'}"></i></span>
+          <span class="staff-tile-avatar staff-detail-avatar" aria-hidden="true">${account.isOwner ? '<i class="fas fa-crown"></i>' : escapeHtml(initials(account.fullName))}</span>
           <div class="staff-card-title">
-            <h3>${name}</h3>
+            <h2 id="staffDetailName">${name}</h2>
             <p dir="ltr" class="staff-email">${escapeHtml(account.email)}</p>
           </div>
           <div class="staff-chips">${chips.join('')}</div>
         </header>
-        ${account.isOwner || account.status !== 'active' ? '' : presenceLine(account)}
+        <div id="staffDetailPresence">${account.isOwner || account.status !== 'active' ? '' : presenceLine(account)}</div>
         <div class="staff-facts">${facts.join('')}</div>
-        ${account.isOwner ? '' : `<div class="staff-card-perms"><p class="staff-perm-total">${(account.permissions || []).length} من ${permissionTotal()} صلاحية</p>${permissionSummary(account)}</div>`}
         <div class="staff-actions">${actions.join('')}</div>
       </article>`;
   }
 
-  function renderAccounts() {
-    const staffCount = state.accounts.filter((account) => !account.isOwner).length;
-    list.innerHTML = state.accounts.map(accountCard).join('')
-      + (staffCount ? '' : '<p class="staff-empty">لا توجد حسابات موظفين بعد. اضغط «إنشاء حساب جديد» وحدد صلاحياته.</p>');
-    renderPresenceSummary();
+  // His requests waiting for the owner, with «قبول» and «رفض» (main.js).
+  function renderDetailRequests(account) {
+    const box = document.getElementById('staffDetailRequests');
+    const rows = pendingFor(account.id);
+    if (account.isOwner || !rows.length || typeof staffRequestCard !== 'function') {
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = `
+      <section class="staff-detail-section is-pending">
+        <div class="staff-detail-section-head"><h3><i class="fas fa-hourglass-half" aria-hidden="true"></i> طلباته بانتظار قرارك ${chip(String(rows.length), 'danger')}</h3></div>
+        <div class="staff-requests-list">${rows.map(staffRequestCard).join('')}</div>
+      </section>`;
   }
+
+  function renderDetailPerms(account) {
+    const box = document.getElementById('staffDetailPerms');
+    const body = account.isOwner
+      ? '<p class="staff-muted">حساب المدير: كل الصلاحيات. أنت وحدك تنشئ الحسابات وتوزع الصلاحيات وترى سجل الحركات.</p>'
+      : permissionSummary(account);
+    const edit = account.isOwner ? '' : `<button type="button" class="staff-btn" data-staff-action="edit" data-id="${escapeHtml(account.id)}"><i class="fas fa-pen" aria-hidden="true"></i> تعديل</button>`;
+    const total = account.isOwner ? '' : ` <small>${(account.permissions || []).length} من ${permissionTotal()}</small>`;
+    box.innerHTML = `
+      <section class="staff-detail-section">
+        <div class="staff-detail-section-head"><h3><i class="fas fa-shield-halved" aria-hidden="true"></i> الصلاحيات${total}</h3>${edit}</div>
+        ${body}
+      </section>`;
+  }
+
+  function recentLine(entry) {
+    const tone = toneOf(entry);
+    return `
+      <li class="staff-recent-line" data-result="${escapeHtml(tone)}">
+        ${icon(entry.icon)}
+        <span class="staff-recent-text">${escapeHtml(entry.headline || entry.sentence || entry.action || '')}</span>
+        <span class="activity-result" data-result="${escapeHtml(tone)}">${escapeHtml(RESULTS[tone] || '')}</span>
+        <time datetime="${escapeHtml(String(entry.at || ''))}">${escapeHtml(`${formatDisplayDate(entry.at)} ${formatDisplayTime(entry.at)}`)}</time>
+      </li>`;
+  }
+
+  // His latest lines in the activity log, one line each.
+  async function loadDetailActivity(account) {
+    const box = document.getElementById('staffDetailActivity');
+    const id = escapeHtml(account.id);
+    const section = (body) => `
+      <section class="staff-detail-section">
+        <div class="staff-detail-section-head"><h3><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> آخر حركاته</h3><button type="button" class="staff-btn" data-staff-action="activity" data-id="${id}">كل حركاته <i class="fas fa-chevron-left" aria-hidden="true"></i></button></div>
+        ${body}
+      </section>`;
+    box.innerHTML = section('<p class="staff-muted">جاري التحميل…</p>');
+    let body;
+    try {
+      const response = await adminFetch(`/admin/staff/activity?actor=${encodeURIComponent(account.id)}&page=1`);
+      if (!response.ok) throw new Error('activity');
+      const data = await response.json();
+      const entries = (Array.isArray(data.entries) ? data.entries : []).slice(0, 6);
+      body = entries.length
+        ? `<ul class="staff-recent">${entries.map(recentLine).join('')}</ul>`
+        : '<p class="staff-muted">لا توجد له حركات بعد.</p>';
+    } catch {
+      body = '<p class="staff-muted">تعذر تحميل حركاته. حاول مرة أخرى.</p>';
+    }
+    if (state.openId === account.id) box.innerHTML = section(body);
+  }
+
+  function renderDetail(account) {
+    document.getElementById('staffDetailHead').innerHTML = detailHead(account);
+    renderDetailRequests(account);
+    renderDetailPerms(account);
+  }
+
+  function openAccount(id) {
+    const account = accountById(id);
+    if (!account) return;
+    state.openId = account.id;
+    gridView.hidden = true;
+    detail.hidden = false;
+    renderDetail(account);
+    loadDetailActivity(account);
+    window.scrollTo({ top: 0 });
+    detail.querySelector('.staff-back')?.focus({ preventScroll: true });
+  }
+
+  function closeAccount() {
+    const id = state.openId;
+    state.openId = null;
+    detail.hidden = true;
+    gridView.hidden = false;
+    document.getElementById('staffDetailActivity').innerHTML = '';
+    renderAccounts();
+    if (id) list.querySelector(`.staff-tile[data-id="${CSS.escape(id)}"]`)?.focus();
+  }
+
+  // A request came or was decided: the cards and the open page follow.
+  document.addEventListener('admin:staff-requests-changed', async () => {
+    if (!document.getElementById('page-staff')?.classList.contains('active-page')) return;
+    await loadPendingRequests();
+    renderAccounts();
+    const open = state.openId && accountById(state.openId);
+    if (open) renderDetailRequests(open);
+  });
 
   const accountById = (id) => state.accounts.find((account) => account.id === id);
 
@@ -393,6 +587,9 @@
     'reset-password': (id) => accountAction(id, '/reset-password', 'POST', (account) => `إنشاء كلمة مرور مؤقتة جديدة لـ ${account.fullName}؟ تتوقف كلمة مروره الحالية ويخرج من اللوحة.`),
     delete: (id) => accountAction(id, '', 'DELETE', (account) => `حذف حساب ${account.fullName} نهائياً؟ لن يستطيع الدخول أبداً، ويبقى اسمه وحركاته في سجل الحركات. يصبح بريده متاحاً لحساب جديد.`),
     edit: (id) => { const account = accountById(id); if (account) openEditor(account); },
+    open: (id) => openAccount(id),
+    back: () => closeAccount(),
+    'open-requests': () => navigateTo('staff-requests'),
     activity: (id) => {
       state.presetActor = id;
       navigateTo('staff-activity');
@@ -703,6 +900,10 @@
   // Buttons and page loading
   // ------------------------------------------------
   document.addEventListener('click', (event) => {
+    // «المزيد» folds again on any click outside it, or on one of its buttons.
+    document.querySelectorAll('.staff-more[open]').forEach((menu) => {
+      if (!(event.target instanceof Node) || !menu.querySelector('summary').contains(event.target)) menu.open = false;
+    });
     const button = event.target instanceof Element ? event.target.closest('[data-staff-action]') : null;
     if (!button) return;
     const action = button.dataset.staffAction;
@@ -725,7 +926,13 @@
 
   document.addEventListener('admin:page-open', (event) => {
     const page = event.detail && event.detail.page;
-    if (page === 'staff') loadStaff();
+    // The page opens on the cards, not on the account opened last time.
+    if (page === 'staff') {
+      state.openId = null;
+      detail.hidden = true;
+      gridView.hidden = false;
+      loadStaff();
+    }
     // Opening the log marks the staff activity so far as seen (the badge).
     if (page === 'staff-activity') loadActivity(1).then(() => markStaffActivitySeen());
   });
