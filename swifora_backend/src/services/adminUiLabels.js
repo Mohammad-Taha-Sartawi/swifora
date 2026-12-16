@@ -102,6 +102,7 @@ const ACTIONS = Object.freeze({
   openAccountStatement: ['فتح كشف حساب', 'statements.view'],
   openAccountActivity: ['فتح سجل الحركات على حساب', 'owner'],
   sendEmailConfirmation: ['إرسال رابط تأكيد البريد إلى حساب', 'settings.emailConfirmation'],
+  sendMessageConfirmation: ['تجهيز رابط تأكيد البريد لإرساله برسالة', 'settings.emailConfirmation'],
   openDriverInvoices: ['فتح فواتير سائق', 'invoices.view'],
   openDriverReports: ['فتح إبلاغات سائق', 'reports.view'],
   viewReportDetail: ['فتح تفاصيل بلاغ', 'reports.view'],

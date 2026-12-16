@@ -263,6 +263,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/email-confirmation', 'settings.view', 'عرض تأكيد بريد الحسابات القديمة'),
   R('PUT', '/admin/email-confirmation', 'settings.emailConfirmation', 'تحديد موعد إلزام الحسابات القديمة بتأكيد البريد'),
   R('POST', '/admin/email-confirmation/send/:id', 'settings.emailConfirmation', 'إرسال رابط تأكيد البريد إلى حساب', { target: ['account', 'id'] }),
+  R('POST', '/admin/email-confirmation/message-link/:id', 'settings.emailConfirmation', 'تجهيز رابط تأكيد البريد لإرساله برسالة (SMS أو واتساب)', { target: ['account', 'id'] }),
   R('GET', '/admin/insurance/settings', 'insurance.view', 'عرض إعداد التأمين'),
   R('PUT', '/admin/insurance/settings', 'insurance.settings', 'تشغيل أو إيقاف التأمين وتغيير مبلغه'),
   R('GET', '/admin/insurance/cases', 'insurance.view', 'عرض بلاغات عدم الاستلام'),

@@ -41,7 +41,7 @@ const { applyAccountBlocks } = require('../services/accountBans');
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
 const { signupContact } = require('../services/signupContact');
 const { tellApprovedByPush, tellRejectedByPush } = require('../services/signupPush');
-const { approvedAccountVerificationFields } = require('../services/emailVerification');
+const { approvedAccountVerificationFields, messageLinkForAccount } = require('../services/emailVerification');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { adminCan } = require('../services/adminPermissions');
 rejectInvalidObjectIdParams(router, ['id']);
@@ -1848,12 +1848,17 @@ router.post('/pending/:id/approve', async (req, res) => {
     // And in the app, when it sent its device with the sign-up (services/signupPush.js).
     tellApprovedByPush({ userId: approvalResult.driverId, signupPush: approvalResult.signupPush, role: 'provider' });
 
+    // Its email not confirmed yet: a link to send in the message too.
+    const confirmLink = await messageLinkForAccount(approvalResult.driverId, { req }).catch(() => '');
     return res.json({
       success: true,
       message:
         `تم قبول السائق (${approvalResult.fullName}) بنجاح`,
       // For the message the owner sends from their phone (services/signupContact.js).
-      contact: signupContact({ name: approvalResult.fullName, phone: approvalResult.phone, role: 'provider', outcome: 'approved' }),
+      contact: {
+        ...signupContact({ name: approvalResult.fullName, phone: approvalResult.phone, role: 'provider', outcome: 'approved' }),
+        ...(confirmLink ? { confirmLink } : {}),
+      },
     });
   } catch (_) {
     return sendInternalServerFailure(res, _);

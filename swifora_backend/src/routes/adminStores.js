@@ -26,7 +26,7 @@ const { applyAccountBlocks, phoneInUse } = require('../services/accountBans');
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
 const { signupContact } = require('../services/signupContact');
 const { tellApprovedByPush, tellRejectedByPush } = require('../services/signupPush');
-const { approvedAccountVerificationFields } = require('../services/emailVerification');
+const { approvedAccountVerificationFields, messageLinkForAccount } = require('../services/emailVerification');
 const { mobileSessionRotationFilter } = require('../services/mobileSession');
 const { emailStateOf } = require('../services/oldAccountsEmail');
 const {
@@ -272,11 +272,16 @@ router.post('/requests/:id/approve', async (req, res) => {
     tellApproved({ email: result.email, name: result.ownerName, role: 'store' });
     // And in the app, when it sent its device with the sign-up (services/signupPush.js).
     tellApprovedByPush({ userId: result.userId, signupPush: result.signupPush, role: 'store' });
+    // Its email not confirmed yet: a link to send in the message too.
+    const confirmLink = await messageLinkForAccount(result.userId, { req }).catch(() => '');
     return res.json({
       success: true,
       message: `تم قبول المتجر (${result.storeName}) بنجاح`,
       // For the message the owner sends from their phone (services/signupContact.js).
-      contact: signupContact({ name: result.ownerName, phone: result.phone, role: 'store', outcome: 'approved' }),
+      contact: {
+        ...signupContact({ name: result.ownerName, phone: result.phone, role: 'store', outcome: 'approved' }),
+        ...(confirmLink ? { confirmLink } : {}),
+      },
     });
   } catch (err) {
     return sendInternalServerFailure(res, err);

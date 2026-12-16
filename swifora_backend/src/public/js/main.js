@@ -785,6 +785,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   openAccountStatement: 'statements.view',
   openAccountActivity: 'owner',
   sendEmailConfirmation: 'settings.emailConfirmation',
+  sendMessageConfirmation: 'settings.emailConfirmation',
   openDriverInvoices: 'invoices.view',
   openDriverReports: 'reports.view',
   viewReportDetail: 'reports.view',
@@ -2512,6 +2513,7 @@ const adminActionHandlers = Object.freeze({
   openAccountStatement,
   openAccountActivity,
   sendEmailConfirmation,
+  sendMessageConfirmation,
   openDriverInvoices,
   openDriverReports,
   openInlineDriverEdit,
@@ -8716,10 +8718,15 @@ function emailStateChip(state) {
   return '';
 }
 
-/** Emails the account its confirmation link; only while it is not confirmed. */
+/**
+ * The two ways to confirm, while the account is not confirmed: the link by
+ * email, or (the owner, 2026-12-16) by SMS or WhatsApp when the email does
+ * not arrive.
+ */
 function emailConfirmButton(userId, state) {
   if (state !== 'old' && state !== 'waiting') return '';
-  return accountActionButton('sendEmailConfirmation', [userId], 'إرسال رابط تأكيد البريد', 'envelope');
+  return accountActionButton('sendEmailConfirmation', [userId], 'تأكيد عبر البريد', 'envelope')
+    + accountActionButton('sendMessageConfirmation', [userId], 'تأكيد عبر رسالة', 'comment-sms');
 }
 
 async function sendEmailConfirmation(userId) {
@@ -8732,6 +8739,20 @@ async function sendEmailConfirmation(userId) {
     await adminAlert(data.message || (response.ok ? 'أُرسل رابط التأكيد.' : 'تعذّر إرسال الرابط. حاول مرة أخرى.'));
   } catch {
     await adminAlert('تعذّر إرسال الرابط. تحقق من الاتصال وحاول مرة أخرى.');
+  }
+}
+
+// A one-time link (24 hours) put in a message the owner sends from their
+// phone (signup-message.js); the server sends nothing.
+async function sendMessageConfirmation(userId) {
+  if (!/^[a-f0-9]{24}$/i.test(String(userId))) return;
+  try {
+    const response = await adminFetch(`/admin/email-confirmation/message-link/${encodeURIComponent(userId)}`, { method: 'POST' });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && data.contact?.confirmLink) showSignupMessage(data.message, data.contact);
+    else await adminAlert(data.message || 'تعذّر تجهيز الرابط. حاول مرة أخرى.');
+  } catch {
+    await adminAlert('تعذّر تجهيز الرابط. تحقق من الاتصال وحاول مرة أخرى.');
   }
 }
 

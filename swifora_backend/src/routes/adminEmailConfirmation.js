@@ -15,7 +15,9 @@ const {
   oldUnconfirmedCounts,
   setOldAccountsDeadline,
 } = require('../services/oldAccountsEmail');
-const { sendVerificationEmail } = require('../services/emailVerification');
+const { sendVerificationEmail, messageLinkForAccount } = require('../services/emailVerification');
+const { signupContact } = require('../services/signupContact');
+const { primaryPhoneOf } = require('../services/phoneNumbers');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 
 const router = express.Router();
@@ -73,6 +75,33 @@ router.post('/send/:id', async (req, res) => {
       return res.status(status).json({ success: false, code: result.code, message: result.error });
     }
     return res.json({ success: true, message: `أُرسل رابط التأكيد إلى ${user.email}. صلاحيته 24 ساعة.` });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// A confirmation link to send by SMS or WhatsApp from the owner's phone, when
+// the email does not arrive (the owner, 2026-12-16). Nothing is sent from
+// here; the dashboard opens the message box with the link in the text.
+router.post('/message-link/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const user = mongoose.isValidObjectId(id)
+      ? await User.findOne({ _id: id, deleted: { $ne: true }, role: { $in: ['customer', 'provider', 'store'] } })
+        .select('fullName phoneNumbers role')
+        .lean()
+      : null;
+    if (!user) return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
+    const link = await messageLinkForAccount(user._id, { req, anyUnconfirmed: true });
+    if (!link) {
+      return res.status(409).json({ success: false, message: 'بريد هذا الحساب مؤكَّد من قبل.' });
+    }
+    const phone = primaryPhoneOf(user);
+    return res.json({
+      success: true,
+      message: 'جهّزنا رابط تأكيد يعمل مرة واحدة خلال 24 ساعة. ابعته لصاحب الحساب برسالة، وبضغطة عليه يتأكد بريده.',
+      contact: { ...signupContact({ name: user.fullName, phone, role: user.role, outcome: 'confirm' }), confirmLink: link },
+    });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

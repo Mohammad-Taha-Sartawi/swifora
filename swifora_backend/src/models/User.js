@@ -187,6 +187,10 @@ const userSchema = new mongoose.Schema({
   // Email ownership (password recovery, email change). Not the blue badge.
   verified: { type: Boolean, default: false },
   emailVerifiedAt: { type: Date, default: null },
+  // How the confirmation link reached the account: 'email', or 'message'
+  // (SMS or WhatsApp from the team, services/emailVerification.js). A
+  // message proves the phone, not the inbox. Null for earlier confirmations.
+  emailVerifiedVia: { type: String, enum: ['email', 'message', null], default: null },
   // Signed up after email confirmation began (services/emailVerification.js):
   // until `verified`, the account may only browse. Older accounts and
   // accounts made in the dashboard keep false and are never asked.
