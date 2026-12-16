@@ -180,3 +180,29 @@ test('commissions and areas carry the email and every number for their search bo
   const customer = city.userAccounts.find((a) => a.id === sara._id.toString());
   assert.deepEqual(customer.phones, ['+972527123456']);
 });
+
+test("an account's ID gives that account only, never suggestions from part of a number", async () => {
+  // A driver whose number holds Sara's ID (70001) inside it.
+  await User.create({
+    fullName: 'Number Driver',
+    email: 'number.driver@gmail.com',
+    password: 'x',
+    role: 'provider',
+    status: 'active',
+    publicId: '55100',
+    phoneNumbers: [{ number: '0597000123', primary: true }],
+  });
+
+  // Sara's ID: the customer search gives Sara; the driver search nothing.
+  const customer = await findUser('70001').expect(200);
+  assert.equal(customer.body.user.publicId, '70001');
+  const driver = await findDriver('70001').expect(200);
+  assert.equal(driver.body.error, 'لم يتم العثور على سائق');
+  assert.equal(driver.body.matches, undefined);
+
+  // The driver's own ID still finds him; part of his number (not an ID)
+  // still lists what matches.
+  assert.match(JSON.stringify((await findDriver('55100').expect(200)).body), /55100/);
+  const part = await findDriver('7000123').expect(200);
+  assert.match(JSON.stringify(part.body), /55100/);
+});

@@ -10956,8 +10956,11 @@ function setStaffRequestsBadge(count) {
   const badge = document.getElementById('staffRequestsBadge');
   if (!badge) return;
   const value = Math.max(0, Number(count) || 0);
+  const changed = badge.textContent !== String(value);
   badge.textContent = String(value);
   setInlineDisplay(badge, value > 0);
+  // A request came or was decided: the staff cards (staff.js) show it too.
+  if (changed) document.dispatchEvent(new CustomEvent('admin:staff-requests-changed'));
 }
 
 async function loadStaffRequestsBadge() {
