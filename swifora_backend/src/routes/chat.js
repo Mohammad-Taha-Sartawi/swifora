@@ -89,6 +89,25 @@ const publicContactLimiter = rateLimit({
   },
 });
 
+/**
+ * Marks [sender]'s unread lines in [userId]'s conversation as seen now and
+ * tells the side that wrote them, so its ticks turn blue at once
+ * (`support_read`: to the support team, or to the user's app).
+ */
+async function markSeen(req, userId, sender) {
+  const readAt = new Date();
+  const result = await ChatMessage.updateMany(
+    { userId, sender, read: false },
+    { $set: { read: true, readAt } },
+  );
+  if (!result.modifiedCount) return;
+  const io = req.app.get('io');
+  if (!io) return;
+  const payload = { userId: String(userId), sender, readAt };
+  if (sender === 'user') io.to(`user:${userId}`).emit('support_read', payload);
+  else io.to('support').emit('support_read', payload);
+}
+
 router.get('/history', auth, requireRole('customer', 'provider', 'store'), async (req, res) => {
   try {
     const messages = await ChatMessage.find({ userId: req.userId, resolvedAt: null })
@@ -126,14 +145,8 @@ router.post('/send', auth, requireRole('customer', 'provider', 'store'), chatSen
     });
     alertAdmins('support');
 
-    await ChatMessage.updateMany(
-      {
-        userId: req.userId,
-        sender: 'admin',
-        read: false,
-      },
-      { read: true },
-    );
+    // Writing back means the support lines were seen.
+    await markSeen(req, req.userId, 'admin');
 
     const io = req.app.get('io');
 
@@ -177,14 +190,7 @@ router.get('/unread-count', auth, requireRole('customer', 'provider', 'store'), 
 
 router.put('/read', auth, requireRole('customer', 'provider', 'store'), async (req, res) => {
   try {
-    await ChatMessage.updateMany(
-      {
-        userId: req.userId,
-        sender: 'admin',
-        read: false,
-      },
-      { read: true },
-    );
+    await markSeen(req, req.userId, 'admin');
 
     res.json({ success: true });
   } catch (err) {
@@ -392,16 +398,7 @@ router.post('/admin/messages/:userId/read', async (req, res) => {
         });
     }
 
-    await ChatMessage.updateMany(
-      {
-        userId: rawConversationId,
-        sender: 'user',
-        read: false,
-      },
-      {
-        read: true,
-      },
-    );
+    await markSeen(req, rawConversationId, 'user');
 
     return res.json({
       success: true,

@@ -11391,7 +11391,17 @@ function connectSupportSocket() {
     if (document.getElementById('page-follow-up')?.classList.contains('active-page')) loadFollowUp();
     if (document.getElementById('page-support-chat').classList.contains('active-page')) {
       loadConversations();
-      if (activeChatUserId === data.userId) appendChatMessage('user', data.text, data.createdAt);
+      if (activeChatUserId === data.userId) {
+        appendChatMessage('user', data.text, data.createdAt);
+        // The conversation is open in front of us: the user sees two blue ticks.
+        markActiveChatSeen();
+      }
+    }
+  });
+  // The user opened the conversation in the app: our lines turn blue.
+  supportSocket.on('support_read', (data) => {
+    if (data?.sender === 'admin' && String(activeChatUserId) === String(data.userId)) {
+      markChatTicksRead();
     }
   });
 }
@@ -11630,7 +11640,7 @@ async function loadChatMessages(userId) {
     const messages = await res.json();
     const area = document.getElementById('chatMessagesArea');
     area.innerHTML = '';
-    messages.forEach(m => appendChatMessage(m.sender, m.text, m.createdAt, m.signature));
+    messages.forEach(m => appendChatMessage(m.sender, m.text, m.createdAt, m.signature, { read: m.read }));
     area.scrollTop = area.scrollHeight;
 
     const readRes = await adminFetch(
@@ -11650,6 +11660,46 @@ async function loadChatMessages(userId) {
   } catch (err) { console.error(err); }
 }
 
+// A user line came while their conversation is open: tell the server it was
+// seen (their app turns its ticks blue). Only while the dashboard is in front
+// of us; otherwise once it comes back.
+let pendingSeenChat = null;
+function markActiveChatSeen() {
+  const userId = activeChatUserId;
+  if (!userId || String(userId).startsWith('contact:')) return;
+  if (document.visibilityState !== 'visible') {
+    pendingSeenChat = userId;
+    return;
+  }
+  pendingSeenChat = null;
+  adminFetch(`/api/chat/admin/messages/${userId}/read`, { method: 'POST' })
+    .then((res) => { if (res.ok) loadConversations(); })
+    .catch(() => {});
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && pendingSeenChat && pendingSeenChat === activeChatUserId) {
+    markActiveChatSeen();
+  }
+});
+
+// Ticks under our own (support) lines, like WhatsApp: one grey tick = it
+// reached the user's conversation; two blue ticks = they saw it. Guests
+// (contact:…) have no app to see it in, so their lines carry none.
+function chatTicks(read) {
+  const ticks = document.createElement('span');
+  ticks.className = `chat-ticks${read ? ' read' : ''}`;
+  ticks.textContent = read ? '✓✓' : '✓';
+  ticks.title = read ? 'شافها' : 'وصلت ولسا ما شافها';
+  ticks.setAttribute('aria-label', ticks.title);
+  return ticks;
+}
+
+function markChatTicksRead() {
+  document.querySelectorAll('#chatMessagesArea .chat-ticks:not(.read)').forEach((ticks) => {
+    ticks.replaceWith(chatTicks(true));
+  });
+}
+
 /**
  * The name on a support reply, as the app shows it: «سارة · موظفة دعم» (the
  * owner's choice) or «ملاك · فريق الدعم» (a staff account). '' for none.
@@ -11662,7 +11712,7 @@ function supportSignatureText(signature) {
 
 // [signature]: the name on a support line, as the app shows it
 // (services/supportSignature.js). Every line shows its date and time.
-function appendChatMessage(sender, text, time, signature = null) {
+function appendChatMessage(sender, text, time, signature = null, { read = false } = {}) {
   const area = document.getElementById('chatMessagesArea');
   if (!area) return;
 
@@ -11683,6 +11733,9 @@ function appendChatMessage(sender, text, time, signature = null) {
   const timeEl = document.createElement('div');
   timeEl.className = 'chat-time';
   timeEl.textContent = time ? formatDisplayDateTime(time) : '';
+  if (sender === 'admin' && activeChatUserId && !String(activeChatUserId).startsWith('contact:')) {
+    timeEl.append(' ', chatTicks(read === true));
+  }
 
   div.appendChild(body);
   div.appendChild(timeEl);

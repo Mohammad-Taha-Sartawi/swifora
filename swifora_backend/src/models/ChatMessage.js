@@ -13,7 +13,11 @@ const chatMessageSchema = new mongoose.Schema({
     }, { _id: false }),
     default: undefined,
   },
+  // Seen by the other side (the user for a support line, the support team
+  // for a user's line): the ticks in the app and the dashboard, like
+  // WhatsApp (one tick sent, two blue ticks seen). readAt: when.
   read: { type: Boolean, default: false },
+  readAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
   // "حل المشكلة" in the dashboard: the conversation leaves the open list
   // and the user's app, and is kept in the archive until expiresAt (a year,

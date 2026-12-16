@@ -42,6 +42,9 @@ class SocketService {
       StreamController<Map<String, dynamic>>.broadcast();
   final _supportReplyController =
       StreamController<Map<String, dynamic>>.broadcast();
+  // The support team saw the user's lines (`support_read`): blue ticks.
+  final _supportReadController =
+      StreamController<Map<String, dynamic>>.broadcast();
   final _broadcastController =
       StreamController<Map<String, dynamic>>.broadcast();
   final _accountDeletedController = StreamController<void>.broadcast();
@@ -172,6 +175,11 @@ class SocketService {
       _notificationNewController.add(event);
   Stream<Map<String, dynamic>> get onSupportReply =>
       _supportReplyController.stream;
+  Stream<Map<String, dynamic>> get onSupportRead =>
+      _supportReadController.stream;
+  @visibleForTesting
+  void debugReceiveSupportRead(Map<String, dynamic> event) =>
+      _supportReadController.add(event);
   Stream<Map<String, dynamic>> get onBroadcast => _broadcastController.stream;
   Stream<void> get onAccountDeleted => _accountDeletedController.stream;
   Stream<void> get onSessionRevoked => _sessionRevokedController.stream;
@@ -343,6 +351,12 @@ class SocketService {
       }
     });
 
+    _socket!.on('support_read', (data) {
+      if (data is Map) {
+        _supportReadController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
     _socket!.on('broadcast', (data) {
       if (data is Map) {
         _broadcastController.add(Map<String, dynamic>.from(data));
@@ -451,6 +465,7 @@ class SocketService {
     _orderChatController.close();
     _storeOrderChatController.close();
     _supportReplyController.close();
+    _supportReadController.close();
     _broadcastController.close();
     _accountDeletedController.close();
     _sessionRevokedController.close();

@@ -51,6 +51,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   // The history could not be loaded (not the same as "no messages yet").
   bool _loadFailed = false;
   StreamSubscription? _replySub;
+  StreamSubscription? _readSub;
   Timer? _refreshTimer;
   final PollGate _poll = PollGate();
 
@@ -69,6 +70,15 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
       _scrollToBottom();
       _markAdminRead();
     });
+    // The support team opened the conversation: the user's ticks turn blue.
+    _readSub = SocketService.instance.onSupportRead.listen((event) {
+      if (!mounted || event['sender'] != 'user') return;
+      setState(() {
+        for (final m in _messages) {
+          if (m['sender'] == 'user' && m['_id'] != null) m['read'] = true;
+        }
+      });
+    });
   }
 
   @override
@@ -77,6 +87,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
     _scrollController.dispose();
     _refreshTimer?.cancel();
     _replySub?.cancel();
+    _readSub?.cancel();
     super.dispose();
   }
 
@@ -305,25 +316,44 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                   fontSize: 14,
                                 ),
                               ),
-                              // Every line, sent or received: its day and time.
+                              // Every line, sent or received: its day and time;
+                              // the user's own lines also their ticks.
                               if (formatServerDate(
-                                m['createdAt'],
-                                withTime: true,
-                              ).isNotEmpty)
+                                    m['createdAt'],
+                                    withTime: true,
+                                  ).isNotEmpty ||
+                                  (isUser && !failed))
                                 Padding(
                                   padding: const EdgeInsetsDirectional.only(
                                     top: AppSpacing.xs,
                                   ),
-                                  child: Text(
-                                    formatServerDate(
-                                      m['createdAt'],
-                                      withTime: true,
-                                    ),
-                                    key: Key('supportTime:$i'),
-                                    style: TextStyle(
-                                      color: textColor.withValues(alpha: 0.75),
-                                      fontSize: 11,
-                                    ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        formatServerDate(
+                                          m['createdAt'],
+                                          withTime: true,
+                                        ),
+                                        key: Key('supportTime:$i'),
+                                        style: TextStyle(
+                                          color: textColor.withValues(
+                                            alpha: 0.75,
+                                          ),
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                      if (isUser && !failed) ...[
+                                        const SizedBox(width: AppSpacing.xs),
+                                        SupportTicks(
+                                          key: Key('supportTicks:$i'),
+                                          state: supportTickState(m),
+                                          color: textColor.withValues(
+                                            alpha: 0.75,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ),
                               if (failed)
@@ -400,6 +430,56 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Where a user's own support line is, like WhatsApp.
+enum SupportTickState {
+  /// Still on its way to the server.
+  sending,
+
+  /// It reached the support team (one tick).
+  sent,
+
+  /// The support team saw it (two blue ticks).
+  seen,
+}
+
+SupportTickState supportTickState(Map<String, dynamic> message) {
+  if (message['pending'] == true || message['_id'] == null) {
+    return SupportTickState.sending;
+  }
+  return message['read'] == true
+      ? SupportTickState.seen
+      : SupportTickState.sent;
+}
+
+/// The ticks under a user's line: a clock while sending, one tick sent, two
+/// blue ticks seen. [color] is the bubble's text color, for the first two.
+class SupportTicks extends StatelessWidget {
+  const SupportTicks({super.key, required this.state, required this.color});
+
+  final SupportTickState state;
+  final Color color;
+
+  /// WhatsApp's "seen" blue, bright enough on the teal bubble in both modes.
+  static const seenBlue = Color(0xFF53BDEB);
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, tint, label) = switch (state) {
+      SupportTickState.sending => (
+        Icons.schedule,
+        color,
+        'support_tick_sending',
+      ),
+      SupportTickState.sent => (Icons.done, color, 'support_tick_sent'),
+      SupportTickState.seen => (Icons.done_all, seenBlue, 'support_tick_seen'),
+    };
+    return Semantics(
+      label: AppLocalization.get(context, label),
+      child: ExcludeSemantics(child: Icon(icon, size: 16, color: tint)),
     );
   }
 }

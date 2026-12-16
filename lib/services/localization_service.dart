@@ -3666,6 +3666,9 @@ class AppLocalization {
       'ar': '{name} · {title} دعم',
       'en': '{name} · Support ({title})',
     },
+    'support_tick_sending': {'ar': 'جارٍ الإرسال', 'en': 'Sending'},
+    'support_tick_sent': {'ar': 'وصلت', 'en': 'Delivered'},
+    'support_tick_seen': {'ar': 'شافها الدعم', 'en': 'Seen by support'},
     'support_signature_staff': {
       'ar': '{name} · {title}',
       'en': '{name} · Support team',
