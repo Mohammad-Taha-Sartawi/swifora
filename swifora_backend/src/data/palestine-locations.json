@@ -1,6 +1,6 @@
 {
-  "source": "Palestine (iso2=PS) entry of the former worldwide asset; every other country removed. City Arabic names (native) added in version 2.",
-  "version": 2,
+  "source": "Palestine: the former worldwide asset (version 2, 132 places), plus every locality of the UN OCHA list \"Palestinian Communities in the West Bank and Gaza Strip\" (PCBS codes; version 3, 2026-12-16). Arabic names from the list, or written by hand where it had none.",
+  "version": 3,
   "governorates": [
     {
       "name": "Bethlehem",
@@ -8,6 +8,144 @@
       "latitude": 31.7054,
       "longitude": 35.193688,
       "cities": [
+        {
+          "name": "Abu Nujeim",
+          "native": "ابو نجيم",
+          "latitude": 31.662431,
+          "longitude": 35.1991
+        },
+        {
+          "name": "Ad Duheisha Camp",
+          "native": "مخيم الدهيشة",
+          "latitude": 31.693208,
+          "longitude": 35.184939
+        },
+        {
+          "name": "Al 'Asakira",
+          "native": "العساكرة",
+          "latitude": 31.670693,
+          "longitude": 35.226188
+        },
+        {
+          "name": "Al 'Azza Camp",
+          "native": "مخيم العزة",
+          "latitude": 31.715474,
+          "longitude": 35.20156
+        },
+        {
+          "name": "Al 'Iqab",
+          "native": "العقاب",
+          "latitude": 31.663696,
+          "longitude": 35.233998
+        },
+        {
+          "name": "Al Beida",
+          "native": "البيضا",
+          "latitude": 31.669578,
+          "longitude": 35.181671
+        },
+        {
+          "name": "Al Bqei'ah",
+          "native": "البقيعة",
+          "latitude": 31.719,
+          "longitude": 35.405463
+        },
+        {
+          "name": "Al Fureidis",
+          "native": "الفريديس",
+          "latitude": 31.670966,
+          "longitude": 35.237557
+        },
+        {
+          "name": "Al Haddadiya",
+          "native": "الحدادية",
+          "latitude": 31.711572,
+          "longitude": 35.290595
+        },
+        {
+          "name": "Al Halqum",
+          "native": "الحلقوم",
+          "latitude": 31.647447,
+          "longitude": 35.197707
+        },
+        {
+          "name": "Al Hujeila",
+          "native": "الحجيلة",
+          "latitude": 31.711972,
+          "longitude": 35.251236
+        },
+        {
+          "name": "Al Jab'a",
+          "native": "الجبعة",
+          "latitude": 31.674141,
+          "longitude": 35.078373
+        },
+        {
+          "name": "Al Janab",
+          "native": "الجناب",
+          "latitude": 31.705651,
+          "longitude": 35.24264
+        },
+        {
+          "name": "Al Khas",
+          "native": "الخاص",
+          "latitude": 31.715126,
+          "longitude": 35.2504
+        },
+        {
+          "name": "Al Khushna",
+          "native": "الخشنة",
+          "latitude": 31.685067,
+          "longitude": 35.268007
+        },
+        {
+          "name": "Al Kurshan",
+          "native": "الكرشان",
+          "latitude": 31.724643,
+          "longitude": 35.179261
+        },
+        {
+          "name": "Al Ma'sara",
+          "native": "المعصرة",
+          "latitude": 31.654289,
+          "longitude": 35.180602
+        },
+        {
+          "name": "Al Maniya",
+          "native": "المنية",
+          "latitude": 31.627978,
+          "longitude": 35.216597
+        },
+        {
+          "name": "Al Manshiya",
+          "native": "المنشية",
+          "latitude": 31.641793,
+          "longitude": 35.193436
+        },
+        {
+          "name": "Al Orentelleh",
+          "native": "العرنتلة",
+          "latitude": 31.667456,
+          "longitude": 35.244275
+        },
+        {
+          "name": "Al Walaja",
+          "native": "الولجة",
+          "latitude": 31.730434,
+          "longitude": 35.163366
+        },
+        {
+          "name": "Al Walayda",
+          "native": "الولايدة",
+          "latitude": 31.560442,
+          "longitude": 35.241274
+        },
+        {
+          "name": "Al Wata",
+          "native": "الوطاة",
+          "latitude": 31.723228,
+          "longitude": 35.200544
+        },
         {
           "name": "Al-Dawha",
           "native": "الدوحة",
@@ -25,6 +163,48 @@
           "native": "العبيدية",
           "latitude": 31.723864,
           "longitude": 35.271221
+        },
+        {
+          "name": "Ar Rawa'in",
+          "native": "الرواعين",
+          "latitude": 31.539453,
+          "longitude": 35.256272
+        },
+        {
+          "name": "Arab ar Rashayida",
+          "native": "عرب الرشايدة",
+          "latitude": 31.568341,
+          "longitude": 35.234334
+        },
+        {
+          "name": "Arab ar Rashayida al Barriya",
+          "native": "عرب الرشايدة البرية",
+          "latitude": 31.533268,
+          "longitude": 35.288426
+        },
+        {
+          "name": "Artas",
+          "native": "إرطاس",
+          "latitude": 31.689229,
+          "longitude": 35.18817
+        },
+        {
+          "name": "Ash Shawawra",
+          "native": "أشواورة",
+          "latitude": 31.690408,
+          "longitude": 35.271679
+        },
+        {
+          "name": "Ath Thabra",
+          "native": "الثبرة",
+          "latitude": 31.663517,
+          "longitude": 35.17827
+        },
+        {
+          "name": "Ayda Camp",
+          "native": "مخيم عايدة",
+          "latitude": 31.719324,
+          "longitude": 35.198607
         },
         {
           "name": "Battir",
@@ -51,10 +231,58 @@
           "longitude": 35.20793
         },
         {
+          "name": "Beit Ta'mir",
+          "native": "بيت تعمر",
+          "latitude": 31.674698,
+          "longitude": 35.241842
+        },
+        {
           "name": "Bethlehem",
           "native": "بيت لحم",
           "latitude": 31.705416,
           "longitude": 35.181843
+        },
+        {
+          "name": "Bir Onah",
+          "native": "بئر عونه",
+          "latitude": 31.723081,
+          "longitude": 35.189742
+        },
+        {
+          "name": "Bureid'a",
+          "native": "بريضعة",
+          "latitude": 31.683408,
+          "longitude": 35.229324
+        },
+        {
+          "name": "Dar Salah",
+          "native": "دار صلاح",
+          "latitude": 31.71352,
+          "longitude": 35.272271
+        },
+        {
+          "name": "Dhahrat an Nada",
+          "native": "ظهرة الندى",
+          "latitude": 31.69085,
+          "longitude": 35.234343
+        },
+        {
+          "name": "Fakht al Jul",
+          "native": "فخت الجول",
+          "latitude": 31.695152,
+          "longitude": 35.250838
+        },
+        {
+          "name": "Harmala",
+          "native": "حرملة",
+          "latitude": 31.661154,
+          "longitude": 35.221709
+        },
+        {
+          "name": "Hindaza",
+          "native": "هندازة",
+          "latitude": 31.689835,
+          "longitude": 35.207415
         },
         {
           "name": "Husan",
@@ -63,10 +291,148 @@
           "longitude": 35.112825
         },
         {
+          "name": "Jabal Al Deek",
+          "native": "جبل الديك",
+          "latitude": 31.712934,
+          "longitude": 35.226539
+        },
+        {
+          "name": "Jabal Harasah",
+          "native": "جبل هراسة",
+          "latitude": 31.702819,
+          "longitude": 35.243048
+        },
+        {
+          "name": "Jannatah (Beit Falouh)",
+          "native": "جناتة بيت فلوح",
+          "latitude": 31.668539,
+          "longitude": 35.21848
+        },
+        {
+          "name": "Jubbet adh Dhib",
+          "native": "جبة الذيب",
+          "latitude": 31.663562,
+          "longitude": 35.247843
+        },
+        {
+          "name": "Juhdum",
+          "native": "جهضم",
+          "latitude": 31.706259,
+          "longitude": 35.266597
+        },
+        {
+          "name": "Jurat ash Sham'a",
+          "native": "جورة الشمعة",
+          "latitude": 31.651788,
+          "longitude": 35.170129
+        },
+        {
+          "name": "Khallet 'Afana",
+          "native": "خلة عفانة",
+          "latitude": 31.648658,
+          "longitude": 35.141181
+        },
+        {
+          "name": "Khallet al Balluta",
+          "native": "خلة البلوطة",
+          "latitude": 31.678156,
+          "longitude": 35.134244
+        },
+        {
+          "name": "Khallet al Haddad",
+          "native": "خلة الحداد",
+          "latitude": 31.657869,
+          "longitude": 35.191444
+        },
+        {
+          "name": "Khallet al Louza",
+          "native": "خلة اللوزة",
+          "latitude": 31.673606,
+          "longitude": 35.201164
+        },
+        {
+          "name": "Khallet al Qaranin",
+          "native": "خلة القرانين",
+          "latitude": 31.661959,
+          "longitude": 35.212573
+        },
+        {
+          "name": "Khallet an Nu'man",
+          "native": "خلة النعمان",
+          "latitude": 31.71759,
+          "longitude": 35.24209
+        },
+        {
+          "name": "Khallet Hamad",
+          "native": "خلة حمد",
+          "latitude": 31.687146,
+          "longitude": 35.217523
+        },
+        {
+          "name": "Khallet Hammameh",
+          "native": "خلة حمامة",
+          "latitude": 31.721144,
+          "longitude": 35.194238
+        },
+        {
+          "name": "Khallet Sakariya",
+          "native": "خلة سكاريا",
+          "latitude": 31.659146,
+          "longitude": 35.125158
+        },
+        {
+          "name": "Khirbet ad Deir",
+          "native": "خربة الدير",
+          "latitude": 31.651573,
+          "longitude": 35.211425
+        },
+        {
+          "name": "Khirbet an Nahla",
+          "native": "خربة النحلة",
+          "latitude": 31.675584,
+          "longitude": 35.18089
+        },
+        {
+          "name": "Khirbet Tuqu'",
+          "native": "خربة تقوع",
+          "latitude": 31.628774,
+          "longitude": 35.207171
+        },
+        {
+          "name": "Kisan",
+          "native": "كيسان",
+          "latitude": 31.611148,
+          "longitude": 35.224579
+        },
+        {
+          "name": "Marah Ma'alla",
+          "native": "مراح معلا",
+          "latitude": 31.649467,
+          "longitude": 35.175769
+        },
+        {
+          "name": "Marah Rabah",
+          "native": "مراح رباح",
+          "latitude": 31.634464,
+          "longitude": 35.187913
+        },
+        {
           "name": "Nahalin",
           "native": "نحالين",
           "latitude": 31.685642,
           "longitude": 35.099762
+        },
+        {
+          "name": "Rakhme",
+          "native": "رخمة",
+          "latitude": 31.677714,
+          "longitude": 35.220886
+        },
+        {
+          "name": "Ras al Wad",
+          "native": "راس الواد",
+          "latitude": 31.691703,
+          "longitude": 35.258881
         },
         {
           "name": "Tuqu'",
@@ -75,10 +441,70 @@
           "longitude": 35.19189
         },
         {
+          "name": "Umm 'Asla",
+          "native": "أم عسلة",
+          "latitude": 31.69931,
+          "longitude": 35.282012
+        },
+        {
+          "name": "Umm al Qasseis",
+          "native": "أم القسيس",
+          "latitude": 31.704344,
+          "longitude": 35.254043
+        },
+        {
+          "name": "Umm Salamuna",
+          "native": "أم سلمونة",
+          "latitude": 31.645169,
+          "longitude": 35.166492
+        },
+        {
+          "name": "Wadi al 'Arayis",
+          "native": "وادي العرايس",
+          "latitude": 31.710387,
+          "longitude": 35.283171
+        },
+        {
+          "name": "Wadi an Nis",
+          "native": "وادي النيص",
+          "latitude": 31.653751,
+          "longitude": 35.1613
+        },
+        {
+          "name": "Wadi Fukin",
+          "native": "وادي فوكين",
+          "latitude": 31.706785,
+          "longitude": 35.103461
+        },
+        {
+          "name": "Wadi Muhammad",
+          "native": "وادي محمد",
+          "latitude": 31.634377,
+          "longitude": 35.198705
+        },
+        {
+          "name": "Wadi Rahhal",
+          "native": "وادي رحال",
+          "latitude": 31.66466,
+          "longitude": 35.167542
+        },
+        {
+          "name": "Wadi Umm Qal'a",
+          "native": "وادي أم قلعة",
+          "latitude": 31.688691,
+          "longitude": 35.224853
+        },
+        {
           "name": "Za'atara",
           "native": "زعترة",
           "latitude": 31.674478,
           "longitude": 35.234491
+        },
+        {
+          "name": "Zatara al Kurshan",
+          "native": "زعترة الكرشان",
+          "latitude": 31.669822,
+          "longitude": 35.28447
         }
       ]
     },
@@ -89,16 +515,52 @@
       "longitude": 34.286164,
       "cities": [
         {
+          "name": "Al Bureij Camp",
+          "native": "مخيم البريج",
+          "latitude": 31.4387,
+          "longitude": 34.401585
+        },
+        {
+          "name": "Al Maghazi Camp",
+          "native": "مخيم المغازي",
+          "latitude": 31.422353,
+          "longitude": 34.383847
+        },
+        {
+          "name": "Al Musaddar",
+          "native": "المصدر",
+          "latitude": 31.415194,
+          "longitude": 34.375846
+        },
+        {
+          "name": "An Nuseirat Camp",
+          "native": "مخيم النصيرات",
+          "latitude": 31.448967,
+          "longitude": 34.391296
+        },
+        {
           "name": "az-Zawayda",
           "native": "الزوايدة",
           "latitude": 31.429797,
           "longitude": 34.350142
         },
         {
+          "name": "Deir al Balah Camp",
+          "native": "مخيم دير البلح",
+          "latitude": 31.424967,
+          "longitude": 34.339777
+        },
+        {
           "name": "Deir al-Balah",
           "native": "دير البلح",
           "latitude": 31.417174,
           "longitude": 34.330331
+        },
+        {
+          "name": "Wadi as Salqa",
+          "native": "وادي السلقا",
+          "latitude": 31.389235,
+          "longitude": 34.356636
         }
       ]
     },
@@ -109,16 +571,40 @@
       "longitude": 34.149989,
       "cities": [
         {
+          "name": "Al Mughraqa (Abu Middein)",
+          "native": "المغراقه",
+          "latitude": 31.468567,
+          "longitude": 34.418164
+        },
+        {
           "name": "Al-Zahra",
           "native": "الزهراء",
           "latitude": 31.472468,
           "longitude": 34.377829
         },
         {
+          "name": "Ash Shati' Camp",
+          "native": "مخيم الشاطىء",
+          "latitude": 31.532764,
+          "longitude": 34.444998
+        },
+        {
           "name": "Gaza City",
           "native": "مدينة غزة",
           "latitude": 31.501729,
           "longitude": 34.446245
+        },
+        {
+          "name": "Juhor ad Dik",
+          "native": "جحر الديك",
+          "latitude": 31.456825,
+          "longitude": 34.440132
+        },
+        {
+          "name": "Madinat al 'Awda",
+          "native": "مدينة العودة",
+          "latitude": 31.54235,
+          "longitude": 34.45788
         }
       ]
     },
@@ -129,10 +615,274 @@
       "longitude": 35.063947,
       "cities": [
         {
+          "name": "A Seefer",
+          "native": "السيفر",
+          "latitude": 31.364411,
+          "longitude": 35.113679
+        },
+        {
+          "name": "Abda",
+          "native": "عبدة",
+          "latitude": 31.464711,
+          "longitude": 35.024137
+        },
+        {
+          "name": "Abo El-Henna",
+          "native": "أبو الحنا",
+          "latitude": 31.412126,
+          "longitude": 34.909084
+        },
+        {
+          "name": "Abu al 'Asja",
+          "native": "أبو العسجا",
+          "latitude": 31.441074,
+          "longitude": 35.010365
+        },
+        {
+          "name": "Abu al 'Urqan",
+          "native": "أبو العرقان",
+          "latitude": 31.431392,
+          "longitude": 35.020753
+        },
+        {
+          "name": "Abu al Ghuzlan",
+          "native": "أبو الغزلان",
+          "latitude": 31.436769,
+          "longitude": 35.008721
+        },
+        {
+          "name": "Abu Suhweila",
+          "native": "أبو سحويلة",
+          "latitude": 31.454296,
+          "longitude": 34.917319
+        },
+        {
+          "name": "Ad Deirat",
+          "native": "الديرات",
+          "latitude": 31.443464,
+          "longitude": 35.162286
+        },
+        {
+          "name": "AD Duweir",
+          "native": "الدوير",
+          "latitude": 31.462765,
+          "longitude": 35.130909
+        },
+        {
+          "name": "Ad Duwwara",
+          "native": "الدوارة",
+          "latitude": 31.558025,
+          "longitude": 35.142142
+        },
+        {
           "name": "ad-Dhahiriya",
           "native": "الظاهرية",
           "latitude": 31.409672,
           "longitude": 34.954908
+        },
+        {
+          "name": "Al 'Alaqa al Fauqa",
+          "native": "العلقة الفوقا",
+          "latitude": 31.460499,
+          "longitude": 35.008962
+        },
+        {
+          "name": "Al 'Alaqa at Tahta",
+          "native": "العلقة التحتا",
+          "latitude": 31.455675,
+          "longitude": 35.004308
+        },
+        {
+          "name": "Al 'Arrub Camp",
+          "native": "مخيم العروب",
+          "latitude": 31.622903,
+          "longitude": 35.136378
+        },
+        {
+          "name": "Al 'Ein",
+          "native": "العين",
+          "latitude": 31.467234,
+          "longitude": 35.1753
+        },
+        {
+          "name": "Al 'Uddeisa",
+          "native": "العديسة",
+          "latitude": 31.545625,
+          "longitude": 35.142451
+        },
+        {
+          "name": "Al Abaidiya",
+          "native": "العبيدية",
+          "latitude": 31.447691,
+          "longitude": 35.220163
+        },
+        {
+          "name": "Al Baqa'a",
+          "native": "البقعه",
+          "latitude": 31.543123,
+          "longitude": 35.128164
+        },
+        {
+          "name": "Al Baqqar",
+          "native": "البقار",
+          "latitude": 31.599199,
+          "longitude": 35.086467
+        },
+        {
+          "name": "Al Bira",
+          "native": "البيرة",
+          "latitude": 31.437531,
+          "longitude": 34.925625
+        },
+        {
+          "name": "Al Bowereh (Aqabat Injeleh)",
+          "native": "البويره عقبة انجيله",
+          "latitude": 31.481373,
+          "longitude": 35.123596
+        },
+        {
+          "name": "Al Burj",
+          "native": "البرج",
+          "latitude": 31.435244,
+          "longitude": 34.916994
+        },
+        {
+          "name": "Al Buweib",
+          "native": "البويب",
+          "latitude": 31.464603,
+          "longitude": 35.156544
+        },
+        {
+          "name": "Al Fawwar Camp",
+          "native": "مخيم الفوار",
+          "latitude": 31.479763,
+          "longitude": 35.064355
+        },
+        {
+          "name": "Al Ganoub",
+          "native": "الجنوب",
+          "latitude": 31.595685,
+          "longitude": 35.201665
+        },
+        {
+          "name": "Al Heila",
+          "native": "الحيلة",
+          "latitude": 31.472106,
+          "longitude": 35.108224
+        },
+        {
+          "name": "Al Hijra",
+          "native": "الهجرة",
+          "latitude": 31.489025,
+          "longitude": 35.057163
+        },
+        {
+          "name": "Al Jalajel",
+          "native": "الجلاجل",
+          "latitude": 31.526352,
+          "longitude": 35.137797
+        },
+        {
+          "name": "Al Jwaya",
+          "native": "الجوايا",
+          "latitude": 31.424014,
+          "longitude": 35.151833
+        },
+        {
+          "name": "Al Karmil",
+          "native": "الكرمل",
+          "latitude": 31.426041,
+          "longitude": 35.131551
+        },
+        {
+          "name": "Al Khamajat",
+          "native": "الخمجات",
+          "latitude": 31.545029,
+          "longitude": 35.043772
+        },
+        {
+          "name": "Al Kum",
+          "native": "ألكوم",
+          "latitude": 31.533858,
+          "longitude": 34.963037
+        },
+        {
+          "name": "Al Majd",
+          "native": "المجد",
+          "latitude": 31.480676,
+          "longitude": 34.952121
+        },
+        {
+          "name": "Al Mashareqa Altahta",
+          "native": "المشارقة التحتا",
+          "latitude": 31.511065,
+          "longitude": 35.108551
+        },
+        {
+          "name": "Al Muntar",
+          "native": "المنطار",
+          "latitude": 31.43632,
+          "longitude": 35.075278
+        },
+        {
+          "name": "Al Muwarraq",
+          "native": "المورق",
+          "latitude": 31.529034,
+          "longitude": 34.966814
+        },
+        {
+          "name": "An Najada",
+          "native": "النجادة",
+          "latitude": 31.408109,
+          "longitude": 35.212391
+        },
+        {
+          "name": "Anab al Kabir",
+          "native": "عناب الكبير",
+          "latitude": 31.397774,
+          "longitude": 34.927604
+        },
+        {
+          "name": "Ar Rakeez",
+          "native": "الركيز",
+          "latitude": 31.40622,
+          "longitude": 35.149123
+        },
+        {
+          "name": "Ar Ramadin",
+          "native": "الرماضين",
+          "latitude": 31.378514,
+          "longitude": 34.914396
+        },
+        {
+          "name": "Ar Rifa'iyya",
+          "native": "الرفاعية",
+          "latitude": 31.448931,
+          "longitude": 35.151532
+        },
+        {
+          "name": "Ar Rihiya",
+          "native": "الريحية",
+          "latitude": 31.470274,
+          "longitude": 35.078766
+        },
+        {
+          "name": "Arab al Fureijat",
+          "native": "عرب الفريجات",
+          "latitude": 31.3562,
+          "longitude": 34.91995
+        },
+        {
+          "name": "As Simiya",
+          "native": "السيميا",
+          "latitude": 31.410843,
+          "longitude": 35.047679
+        },
+        {
+          "name": "As Sura",
+          "native": "الصرة",
+          "latitude": 31.470456,
+          "longitude": 34.999071
         },
         {
           "name": "as-Samu",
@@ -141,16 +891,82 @@
           "longitude": 35.044688
         },
         {
+          "name": "Ash Shuyukh",
+          "native": "الشيوخ",
+          "latitude": 31.565819,
+          "longitude": 35.165305
+        },
+        {
+          "name": "At Tabaqa",
+          "native": "الطبقة",
+          "latitude": 31.497675,
+          "longitude": 35.01516
+        },
+        {
+          "name": "At Taybe",
+          "native": "الطيبة",
+          "latitude": 31.562598,
+          "longitude": 35.049943
+        },
+        {
+          "name": "At Tuwani",
+          "native": "التواني",
+          "latitude": 31.412845,
+          "longitude": 35.153335
+        },
+        {
           "name": "Bani Na'im",
           "native": "بني نعيم",
           "latitude": 31.5149,
           "longitude": 35.14474
         },
         {
+          "name": "Beit 'Amra",
+          "native": "بيت عمرة",
+          "latitude": 31.449404,
+          "longitude": 35.048267
+        },
+        {
           "name": "Beit 'Awwa",
           "native": "بيت عوا",
           "latitude": 31.506752,
           "longitude": 34.929561
+        },
+        {
+          "name": "Beit 'Einun",
+          "native": "بيت عينون",
+          "latitude": 31.565825,
+          "longitude": 35.130789
+        },
+        {
+          "name": "Beit ar Rush al Fauqa",
+          "native": "بيت الروش الفوقا",
+          "latitude": 31.451006,
+          "longitude": 34.927188
+        },
+        {
+          "name": "Beit ar Rush at Tahta",
+          "native": "بيت الروش التحتا",
+          "latitude": 31.462859,
+          "longitude": 34.936499
+        },
+        {
+          "name": "Beit Kahil",
+          "native": "بيت كاحل",
+          "latitude": 31.570083,
+          "longitude": 35.065478
+        },
+        {
+          "name": "Beit Maqdum",
+          "native": "بيت مقدوم",
+          "latitude": 31.534494,
+          "longitude": 34.971412
+        },
+        {
+          "name": "Beit Mirsim",
+          "native": "بيت مرسم",
+          "latitude": 31.450582,
+          "longitude": 34.917689
         },
         {
           "name": "Beit Ula",
@@ -165,10 +981,64 @@
           "longitude": 35.081599
         },
         {
+          "name": "Bir Musallam",
+          "native": "بير مسلم",
+          "latitude": 31.572662,
+          "longitude": 34.982625
+        },
+        {
+          "name": "Birin",
+          "native": "بيرين",
+          "latitude": 31.490845,
+          "longitude": 35.146808
+        },
+        {
+          "name": "Biyar al 'Arus",
+          "native": "بيار العروس",
+          "latitude": 31.466166,
+          "longitude": 35.117969
+        },
+        {
+          "name": "Deir al 'Asal al Fauqa",
+          "native": "دير العسل الفوقا",
+          "latitude": 31.467703,
+          "longitude": 34.938436
+        },
+        {
+          "name": "Deir al 'Asal at Tahta",
+          "native": "دير العسل التحتا",
+          "latitude": 31.473251,
+          "longitude": 34.944975
+        },
+        {
+          "name": "Deir al Hawa",
+          "native": "دير الهوا",
+          "latitude": 31.369464,
+          "longitude": 34.929518
+        },
+        {
+          "name": "Deir Razih",
+          "native": "دير رازح",
+          "latitude": 31.46538,
+          "longitude": 35.040997
+        },
+        {
+          "name": "Deir Sa'eeda",
+          "native": "دير سعيدة",
+          "latitude": 31.357514,
+          "longitude": 34.929232
+        },
+        {
           "name": "Deir Sammit",
           "native": "دير سامت",
           "latitude": 31.519963,
           "longitude": 34.952071
+        },
+        {
+          "name": "Dkaika",
+          "native": "الدقيقة",
+          "latitude": 31.384589,
+          "longitude": 35.224781
         },
         {
           "name": "Dura",
@@ -177,10 +1047,58 @@
           "longitude": 35.006927
         },
         {
+          "name": "Farsh Alhawa",
+          "native": "فرش الهوا",
+          "latitude": 31.558304,
+          "longitude": 35.079158
+        },
+        {
+          "name": "Fer'a",
+          "native": "فرعة",
+          "latitude": 31.54956,
+          "longitude": 35.011487
+        },
+        {
+          "name": "Fuqeiqis",
+          "native": "فقيقيس",
+          "latitude": 31.488873,
+          "longitude": 34.986829
+        },
+        {
+          "name": "Hadab al 'Alaqa",
+          "native": "حدب العلقة",
+          "latitude": 31.454406,
+          "longitude": 34.995385
+        },
+        {
+          "name": "Hadab al Fawwar",
+          "native": "حدب ألفوار",
+          "latitude": 31.477176,
+          "longitude": 35.054617
+        },
+        {
+          "name": "Halaweh",
+          "native": "حلاوة",
+          "latitude": 31.364754,
+          "longitude": 35.158213
+        },
+        {
           "name": "Halhul",
           "native": "حلحول",
           "latitude": 31.579924,
           "longitude": 35.079304
+        },
+        {
+          "name": "Hamrush",
+          "native": "حمروش",
+          "latitude": 31.603948,
+          "longitude": 35.175498
+        },
+        {
+          "name": "Haribat an Nabi",
+          "native": "هريبة النبي",
+          "latitude": 31.377599,
+          "longitude": 35.108703
         },
         {
           "name": "Hebron",
@@ -189,10 +1107,172 @@
           "longitude": 35.079226
         },
         {
+          "name": "Hitta",
+          "native": "حتا",
+          "latitude": 31.62036,
+          "longitude": 35.021021
+        },
+        {
+          "name": "Hiwara",
+          "native": "حوارة",
+          "latitude": 31.45398,
+          "longitude": 35.192422
+        },
+        {
+          "name": "Humsa",
+          "native": "حمصة",
+          "latitude": 31.531541,
+          "longitude": 34.985165
+        },
+        {
+          "name": "Hureiz",
+          "native": "حريز",
+          "latitude": 31.469363,
+          "longitude": 35.124861
+        },
+        {
+          "name": "I'zeiz",
+          "native": "إعزيز",
+          "latitude": 31.430728,
+          "longitude": 35.08119
+        },
+        {
           "name": "Idhna",
           "native": "إذنا",
           "latitude": 31.557286,
           "longitude": 34.958643
+        },
+        {
+          "name": "Imneizil",
+          "native": "إمنيزل",
+          "latitude": 31.371305,
+          "longitude": 35.105674
+        },
+        {
+          "name": "Imreish",
+          "native": "إمريش",
+          "latitude": 31.468293,
+          "longitude": 35.011536
+        },
+        {
+          "name": "Iqtait",
+          "native": "اقطيط",
+          "latitude": 31.405264,
+          "longitude": 34.915673
+        },
+        {
+          "name": "Irqan Turad",
+          "native": "عرقان طراد",
+          "latitude": 31.605375,
+          "longitude": 35.154738
+        },
+        {
+          "name": "Isfey al Fauqa",
+          "native": "إسفه فوقا",
+          "latitude": 31.397738,
+          "longitude": 35.180782
+        },
+        {
+          "name": "Isfey al Tihta",
+          "native": "إسفه تحتا",
+          "latitude": 31.399354,
+          "longitude": 35.186613
+        },
+        {
+          "name": "Iskeik",
+          "native": "إسكيك",
+          "latitude": 31.465778,
+          "longitude": 34.957126
+        },
+        {
+          "name": "Jala",
+          "native": "جالا",
+          "latitude": 31.620915,
+          "longitude": 35.072044
+        },
+        {
+          "name": "Jinba",
+          "native": "جنبا",
+          "latitude": 31.364576,
+          "longitude": 35.140266
+        },
+        {
+          "name": "Jourat al Jamal",
+          "native": "جورة الجمل",
+          "latitude": 31.417299,
+          "longitude": 35.085907
+        },
+        {
+          "name": "Jurat al Khiel",
+          "native": "جورة الخيل",
+          "latitude": 31.591534,
+          "longitude": 35.179053
+        },
+        {
+          "name": "Jurun al Louz",
+          "native": "جرون اللوز",
+          "latitude": 31.549045,
+          "longitude": 35.184593
+        },
+        {
+          "name": "Juwai & Kafr Jul",
+          "native": "جوي وكفر جول",
+          "latitude": 31.434343,
+          "longitude": 34.952033
+        },
+        {
+          "name": "Karma",
+          "native": "كرمة",
+          "latitude": 31.451269,
+          "longitude": 35.027273
+        },
+        {
+          "name": "Khallet 'Arabi",
+          "native": "خلة عربي",
+          "latitude": 31.459499,
+          "longitude": 35.05246
+        },
+        {
+          "name": "Khallet al 'Aqed",
+          "native": "خلة العقد",
+          "latitude": 31.468491,
+          "longitude": 34.986521
+        },
+        {
+          "name": "Khallet al Maiyya",
+          "native": "خلة المية",
+          "latitude": 31.442287,
+          "longitude": 35.144763
+        },
+        {
+          "name": "Khallet Athaba'",
+          "native": "خلة أثابة",
+          "latitude": 31.393403,
+          "longitude": 35.157793
+        },
+        {
+          "name": "Khallet Edar",
+          "native": "خلة الدار",
+          "latitude": 31.49361,
+          "longitude": 35.114133
+        },
+        {
+          "name": "Khallet Hajar Fauqa",
+          "native": "خلة حجر الفوقا",
+          "latitude": 31.463755,
+          "longitude": 35.16466
+        },
+        {
+          "name": "Khallet Hajar Tahta",
+          "native": "خلة حجر التحتا",
+          "latitude": 31.456881,
+          "longitude": 35.165813
+        },
+        {
+          "name": "Khallet Salih",
+          "native": "خلة صالح",
+          "latitude": 31.419785,
+          "longitude": 35.115548
         },
         {
           "name": "Kharas",
@@ -201,10 +1281,346 @@
           "longitude": 35.023651
         },
         {
+          "name": "Kharoubeh",
+          "native": "الخروبة",
+          "latitude": 31.401588,
+          "longitude": 35.161341
+        },
+        {
+          "name": "Khashem ad Daraj",
+          "native": "خشم الدرج الهذالين",
+          "latitude": 31.429283,
+          "longitude": 35.243995
+        },
+        {
+          "name": "Khashem al Karem",
+          "native": "خشم الكرم",
+          "latitude": 31.41939,
+          "longitude": 35.238806
+        },
+        {
+          "name": "Kheroshewesh Wal Hadedeyah",
+          "native": "خيروشيوش والحديدية",
+          "latitude": 31.441747,
+          "longitude": 35.129588
+        },
+        {
+          "name": "Khirbet Abu Hamid",
+          "native": "خربة ابو حامد",
+          "latitude": 31.473878,
+          "longitude": 34.952047
+        },
+        {
+          "name": "Khirbet ad Deir",
+          "native": "خربة الدير",
+          "latitude": 31.655847,
+          "longitude": 35.026069
+        },
+        {
+          "name": "Khirbet al Fakheit",
+          "native": "خربة الفخيت",
+          "latitude": 31.377107,
+          "longitude": 35.16623
+        },
+        {
+          "name": "Khirbet al Hasaka",
+          "native": "خربة الحسكة",
+          "latitude": 31.566958,
+          "longitude": 35.091637
+        },
+        {
+          "name": "Khirbet al Kharaba",
+          "native": "خربة الخرابة",
+          "latitude": 31.368415,
+          "longitude": 35.08881
+        },
+        {
+          "name": "Khirbet al Majaz",
+          "native": "خربة المجاز",
+          "latitude": 31.378914,
+          "longitude": 35.187977
+        },
+        {
+          "name": "Khirbet al Mantara",
+          "native": "خربة المنطرة",
+          "latitude": 31.631981,
+          "longitude": 35.111925
+        },
+        {
+          "name": "Khirbet ar Rahwa",
+          "native": "خربة الرهوة",
+          "latitude": 31.364277,
+          "longitude": 34.950366
+        },
+        {
+          "name": "Khirbet ar Ratheem",
+          "native": "خربة الرثيم",
+          "latitude": 31.367888,
+          "longitude": 35.024945
+        },
+        {
+          "name": "Khirbet at Tabban",
+          "native": "خربة التبان",
+          "latitude": 31.382047,
+          "longitude": 35.174007
+        },
+        {
+          "name": "Khirbet at Tawamin",
+          "native": "خربة التوامين",
+          "latitude": 31.391449,
+          "longitude": 35.13799
+        },
+        {
+          "name": "Khirbet Bir al 'Idd",
+          "native": "خربة بير العد",
+          "latitude": 31.373464,
+          "longitude": 35.13151
+        },
+        {
+          "name": "Khirbet Bism",
+          "native": "خربة بسم",
+          "latitude": 31.461293,
+          "longitude": 35.032343
+        },
+        {
+          "name": "Khirbet Deir Shams",
+          "native": "خربة دير شمس",
+          "latitude": 31.407735,
+          "longitude": 35.020941
+        },
+        {
+          "name": "Khirbet Ghuwein al Fauqa",
+          "native": "خربة غوين الفوقا",
+          "latitude": 31.361052,
+          "longitude": 35.079142
+        },
+        {
+          "name": "Khirbet Jamrura",
+          "native": "خربة جمرورة",
+          "latitude": 31.583209,
+          "longitude": 34.976677
+        },
+        {
+          "name": "Khirbet Mushrif",
+          "native": "خربة مشرف عذاب",
+          "latitude": 31.625471,
+          "longitude": 35.025762
+        },
+        {
+          "name": "Khirbet Salama",
+          "native": "خربة سلامة",
+          "latitude": 31.49108,
+          "longitude": 34.997943
+        },
+        {
+          "name": "Khirbet Sarura",
+          "native": "خربة صارورة",
+          "latitude": 31.404689,
+          "longitude": 35.151426
+        },
+        {
+          "name": "Khirbet Shuweika",
+          "native": "خربة شويكة",
+          "latitude": 31.402408,
+          "longitude": 35.002702
+        },
+        {
+          "name": "Khirbet Tawil ash Shih",
+          "native": "خربة طويل الشيح",
+          "latitude": 31.389871,
+          "longitude": 35.211685
+        },
+        {
+          "name": "Khirbet Zanuta",
+          "native": "خربة زنوتة",
+          "latitude": 31.372854,
+          "longitude": 34.994946
+        },
+        {
+          "name": "Khurisa",
+          "native": "خريسة",
+          "latitude": 31.45985,
+          "longitude": 35.128024
+        },
+        {
+          "name": "Khursa",
+          "native": "خرسا",
+          "latitude": 31.482573,
+          "longitude": 35.01734
+        },
+        {
+          "name": "Kureise",
+          "native": "كريسة",
+          "latitude": 31.523427,
+          "longitude": 35.015594
+        },
+        {
+          "name": "Kurza",
+          "native": "كرزة",
+          "latitude": 31.440666,
+          "longitude": 34.999035
+        },
+        {
+          "name": "Kuziba",
+          "native": "كوزيبا",
+          "latitude": 31.599274,
+          "longitude": 35.157312
+        },
+        {
+          "name": "Ma'in",
+          "native": "معين",
+          "latitude": 31.410349,
+          "longitude": 35.132294
+        },
+        {
+          "name": "Maghayir al Abeed",
+          "native": "مغاير العبيد",
+          "latitude": 31.386968,
+          "longitude": 35.184383
+        },
+        {
+          "name": "Mantiqat Shi'b al Butum",
+          "native": "منطقة شعب البطن",
+          "latitude": 31.394509,
+          "longitude": 35.13259
+        },
+        {
+          "name": "Marah al Baqqar",
+          "native": "مراح البقار",
+          "latitude": 31.475978,
+          "longitude": 34.984456
+        },
+        {
+          "name": "Masafer Bani Na'im",
+          "native": "مسافر بني نعيم",
+          "latitude": 31.505487,
+          "longitude": 35.20494
+        },
+        {
+          "name": "Mirkez",
+          "native": "مركز",
+          "latitude": 31.363843,
+          "longitude": 35.150248
+        },
+        {
           "name": "Nuba",
           "native": "نوبا",
           "latitude": 31.613821,
           "longitude": 35.005792
+        },
+        {
+          "name": "Om Al Amad (Sahel Wadi Elma)",
+          "native": "أم العمد سهل واد الماء",
+          "latitude": 31.453568,
+          "longitude": 35.135392
+        },
+        {
+          "name": "Om Ashoqhan",
+          "native": "أم الشقحان",
+          "latitude": 31.44872,
+          "longitude": 35.138776
+        },
+        {
+          "name": "Osaileh",
+          "native": "عصيلة",
+          "latitude": 31.390298,
+          "longitude": 34.923583
+        },
+        {
+          "name": "Qafan al Khamis",
+          "native": "قفان الخميس",
+          "latitude": 31.569824,
+          "longitude": 35.148209
+        },
+        {
+          "name": "Qalqas",
+          "native": "قلقس",
+          "latitude": 31.491723,
+          "longitude": 35.095185
+        },
+        {
+          "name": "Qawawis",
+          "native": "قواويس",
+          "latitude": 31.394346,
+          "longitude": 35.14245
+        },
+        {
+          "name": "Qezoun",
+          "native": "قيزون",
+          "latitude": 31.559863,
+          "longitude": 35.104462
+        },
+        {
+          "name": "Qila",
+          "native": "قيلا",
+          "latitude": 31.610813,
+          "longitude": 35.003514
+        },
+        {
+          "name": "Qinan an Najma",
+          "native": "قنان النجمة",
+          "latitude": 31.448111,
+          "longitude": 35.060511
+        },
+        {
+          "name": "Qinan an Namir",
+          "native": "قنان النمر",
+          "latitude": 31.545183,
+          "longitude": 35.181307
+        },
+        {
+          "name": "Qinan Jaber",
+          "native": "قنان جابر",
+          "latitude": 31.431437,
+          "longitude": 35.109872
+        },
+        {
+          "name": "Qla’a Zeta",
+          "native": "قلاع زيتا",
+          "latitude": 31.55872,
+          "longitude": 35.125296
+        },
+        {
+          "name": "Qurnet ar Ras",
+          "native": "قرنة الراس",
+          "latitude": 31.450046,
+          "longitude": 35.119172
+        },
+        {
+          "name": "Qussa",
+          "native": "قصة",
+          "latitude": 31.58961,
+          "longitude": 34.959385
+        },
+        {
+          "name": "Rabud",
+          "native": "رابود",
+          "latitude": 31.438978,
+          "longitude": 35.01651
+        },
+        {
+          "name": "Rafada",
+          "native": "رفادة",
+          "latitude": 31.518886,
+          "longitude": 35.039616
+        },
+        {
+          "name": "Ras al Jora",
+          "native": "راس الجورة",
+          "latitude": 31.604315,
+          "longitude": 34.997904
+        },
+        {
+          "name": "Ras at Tawil",
+          "native": "راس الطويل",
+          "latitude": 31.564831,
+          "longitude": 35.147317
+        },
+        {
+          "name": "Rojom Eshayeb",
+          "native": "رجوم الشايب",
+          "latitude": 31.407331,
+          "longitude": 35.225088
         },
         {
           "name": "Sa'ir",
@@ -213,10 +1629,58 @@
           "longitude": 35.123176
         },
         {
+          "name": "Saadet Tha'lah",
+          "native": "سعدة ثعلة",
+          "latitude": 31.420029,
+          "longitude": 35.192016
+        },
+        {
+          "name": "Safa",
+          "native": "صافا",
+          "latitude": 31.638242,
+          "longitude": 35.0986
+        },
+        {
+          "name": "Shamaliyyat at Hawa",
+          "native": "شمالية الهوى",
+          "latitude": 31.593589,
+          "longitude": 35.145681
+        },
+        {
+          "name": "Shuyukh al 'Arrub",
+          "native": "شيوخ العروب",
+          "latitude": 31.616074,
+          "longitude": 35.145417
+        },
+        {
+          "name": "Sikka",
+          "native": "سكة",
+          "latitude": 31.491429,
+          "longitude": 34.943336
+        },
+        {
+          "name": "Somara",
+          "native": "سومرة",
+          "latitude": 31.419085,
+          "longitude": 34.931112
+        },
+        {
+          "name": "Suba",
+          "native": "سوبا",
+          "latitude": 31.542206,
+          "longitude": 34.993078
+        },
+        {
           "name": "Surif",
           "native": "صوريف",
           "latitude": 31.649586,
           "longitude": 35.044112
+        },
+        {
+          "name": "Susiya",
+          "native": "سوسيا",
+          "latitude": 31.400875,
+          "longitude": 35.108356
         },
         {
           "name": "Taffuh",
@@ -231,10 +1695,178 @@
           "longitude": 34.993574
         },
         {
+          "name": "Tarrama",
+          "native": "طرامة",
+          "latitude": 31.480511,
+          "longitude": 35.032346
+        },
+        {
+          "name": "Tarusa",
+          "native": "طاروسة",
+          "latitude": 31.523745,
+          "longitude": 34.987095
+        },
+        {
+          "name": "Tatrit",
+          "native": "تطريط",
+          "latitude": 31.351063,
+          "longitude": 34.92792
+        },
+        {
+          "name": "Tawas",
+          "native": "طواس",
+          "latitude": 31.488822,
+          "longitude": 34.955971
+        },
+        {
+          "name": "Tha'lah",
+          "native": "ثعلة",
+          "latitude": 31.425149,
+          "longitude": 35.175597
+        },
+        {
+          "name": "Tuba",
+          "native": "طوبا",
+          "latitude": 31.406821,
+          "longitude": 35.177354
+        },
+        {
+          "name": "Umm ad Daraj",
+          "native": "أم الدرج عرب الكعابنه",
+          "latitude": 31.445492,
+          "longitude": 35.201186
+        },
+        {
+          "name": "Umm al Butm",
+          "native": "أم البطم",
+          "latitude": 31.60996,
+          "longitude": 35.193566
+        },
+        {
+          "name": "Umm al Kheir",
+          "native": "ام الخير",
+          "latitude": 31.427417,
+          "longitude": 35.195648
+        },
+        {
+          "name": "Umm Al Qaáran",
+          "native": "أم القعران",
+          "latitude": 31.383479,
+          "longitude": 34.995914
+        },
+        {
+          "name": "Umm At Tiran",
+          "native": "أم الطيران",
+          "latitude": 31.382676,
+          "longitude": 34.9917
+        },
+        {
+          "name": "Umm Fagarah",
+          "native": "أم فجارة",
+          "latitude": 31.402703,
+          "longitude": 35.150435
+        },
+        {
+          "name": "Umm Lasafa",
+          "native": "أم لصفا",
+          "latitude": 31.43622,
+          "longitude": 35.156344
+        },
+        {
+          "name": "Umm Qussa",
+          "native": "أم قصة",
+          "latitude": 31.443007,
+          "longitude": 35.223556
+        },
+        {
+          "name": "Umm Sidra",
+          "native": "أم سدرة",
+          "latitude": 31.358666,
+          "longitude": 34.909872
+        },
+        {
+          "name": "Umm Zaitonah",
+          "native": "أم زيتونة",
+          "latitude": 31.476848,
+          "longitude": 35.142139
+        },
+        {
+          "name": "Wadi 'Ubeid",
+          "native": "وادي عبيد",
+          "latitude": 31.490615,
+          "longitude": 35.006381
+        },
+        {
+          "name": "Wadi al Amayer",
+          "native": "وادي العماير",
+          "latitude": 31.385495,
+          "longitude": 35.079163
+        },
+        {
+          "name": "Wadi al Amayer Herders",
+          "native": "تجمع وادي العماير الرعوي",
+          "latitude": 31.37463,
+          "longitude": 35.084387
+        },
+        {
+          "name": "Wadi al Ghrous",
+          "native": "وادي الغروس",
+          "latitude": 31.534524,
+          "longitude": 35.122424
+        },
+        {
+          "name": "Wadi al Kilab",
+          "native": "وادي الكلاب",
+          "latitude": 31.448309,
+          "longitude": 34.973131
+        },
+        {
+          "name": "Wadi ar Rim",
+          "native": "وادي الريم",
+          "latitude": 31.549323,
+          "longitude": 35.19435
+        },
+        {
+          "name": "Wadi as Sada",
+          "native": "وادي السادة",
+          "latitude": 31.459495,
+          "longitude": 35.07991
+        },
+        {
+          "name": "Wadi ash Shajina",
+          "native": "وادي الشاجنة",
+          "latitude": 31.469518,
+          "longitude": 35.031874
+        },
+        {
+          "name": "Wadih",
+          "native": "واضح",
+          "latitude": 31.503866,
+          "longitude": 35.001448
+        },
+        {
+          "name": "Wedadie",
+          "native": "الودادية",
+          "latitude": 31.367256,
+          "longitude": 35.00849
+        },
+        {
+          "name": "Yaqeen",
+          "native": "يقين",
+          "latitude": 31.501441,
+          "longitude": 35.156241
+        },
+        {
           "name": "Yatta",
           "native": "يطا",
           "latitude": 31.444184,
           "longitude": 35.069505
+        },
+        {
+          "name": "Zif",
+          "native": "زيف",
+          "latitude": 31.466983,
+          "longitude": 35.137627
         }
       ]
     },
@@ -245,10 +1877,124 @@
       "longitude": 35.085689,
       "cities": [
         {
+          "name": "Aba al Gharbiya",
+          "native": "عابا الغربية",
+          "latitude": 32.459093,
+          "longitude": 35.323793
+        },
+        {
+          "name": "Ad Damayra",
+          "native": "الضمايرة",
+          "latitude": 32.406322,
+          "longitude": 35.228587
+        },
+        {
+          "name": "Adebal",
+          "native": "اديبال",
+          "latitude": 32.44781,
+          "longitude": 35.180723
+        },
+        {
           "name": "Ajjah",
           "native": "عجة",
           "latitude": 32.360017,
           "longitude": 35.177394
+        },
+        {
+          "name": "Al 'Araqa",
+          "native": "العرقة",
+          "latitude": 32.469414,
+          "longitude": 35.203302
+        },
+        {
+          "name": "Al 'Asa'asa",
+          "native": "العصاعصة",
+          "latitude": 32.329432,
+          "longitude": 35.204181
+        },
+        {
+          "name": "Al 'Attara",
+          "native": "العطارة",
+          "latitude": 32.326478,
+          "longitude": 35.162517
+        },
+        {
+          "name": "Al Fandaqumiya",
+          "native": "الفندقومية",
+          "latitude": 32.321486,
+          "longitude": 35.203129
+        },
+        {
+          "name": "Al Hafira",
+          "native": "الحفيرة حفيرة عرا",
+          "latitude": 32.40898,
+          "longitude": 35.231844
+        },
+        {
+          "name": "Al Hashimiya",
+          "native": "الهاشمية",
+          "latitude": 32.465376,
+          "longitude": 35.223309
+        },
+        {
+          "name": "Al Jalama",
+          "native": "الجلمة",
+          "latitude": 32.508018,
+          "longitude": 35.313642
+        },
+        {
+          "name": "Al Jameelat",
+          "native": "الجميلات",
+          "latitude": 32.468074,
+          "longitude": 35.338905
+        },
+        {
+          "name": "Al Jarba",
+          "native": "الجربا",
+          "latitude": 32.384996,
+          "longitude": 35.258688
+        },
+        {
+          "name": "Al Judeida",
+          "native": "الجديدة",
+          "latitude": 32.33647,
+          "longitude": 35.303093
+        },
+        {
+          "name": "Al Khuljan",
+          "native": "الخلجان",
+          "latitude": 32.454949,
+          "longitude": 35.144943
+        },
+        {
+          "name": "Al Kufeir",
+          "native": "الكفير",
+          "latitude": 32.371783,
+          "longitude": 35.341227
+        },
+        {
+          "name": "Al Manshiya",
+          "native": "المنشية",
+          "latitude": 32.44085,
+          "longitude": 35.2181
+        },
+        {
+          "name": "Al Mansura",
+          "native": "المنصورة",
+          "latitude": 32.386465,
+          "longitude": 35.216361
+        },
+        {
+          "name": "Al Mughayyir",
+          "native": "المغير",
+          "latitude": 32.421521,
+          "longitude": 35.387463
+        },
+        {
+          "name": "Al Mutilla",
+          "native": "المطلة",
+          "latitude": 32.419856,
+          "longitude": 35.407122
         },
         {
           "name": "al-Yamun",
@@ -257,10 +2003,106 @@
           "longitude": 35.212992
         },
         {
+          "name": "Anin",
+          "native": "عانين",
+          "latitude": 32.501793,
+          "longitude": 35.16957
+        },
+        {
+          "name": "Anza",
+          "native": "عنزة",
+          "latitude": 32.35682,
+          "longitude": 35.218296
+        },
+        {
+          "name": "Ar Rama",
+          "native": "الرامة",
+          "latitude": 32.359259,
+          "longitude": 35.172496
+        },
+        {
+          "name": "Arab al Hamdun",
+          "native": "عرب الحمدون",
+          "latitude": 32.463272,
+          "longitude": 35.182844
+        },
+        {
+          "name": "Arab as Suweitat",
+          "native": "عرب السويطات",
+          "latitude": 32.444879,
+          "longitude": 35.308504
+        },
+        {
+          "name": "Arabbuna",
+          "native": "عربونة",
+          "latitude": 32.511302,
+          "longitude": 35.363394
+        },
+        {
           "name": "Arrabah",
           "native": "عرابة",
           "latitude": 32.40331,
           "longitude": 35.185314
+        },
+        {
+          "name": "Arrana",
+          "native": "عرانة",
+          "latitude": 32.498299,
+          "longitude": 35.322165
+        },
+        {
+          "name": "As Sa'aida",
+          "native": "السعايدة",
+          "latitude": 32.50544,
+          "longitude": 35.199607
+        },
+        {
+          "name": "Ash Shuhada",
+          "native": "الشهداء",
+          "latitude": 32.429335,
+          "longitude": 35.272737
+        },
+        {
+          "name": "At Tarem",
+          "native": "الطرم",
+          "latitude": 32.461543,
+          "longitude": 35.191763
+        },
+        {
+          "name": "At Tayba",
+          "native": "الطيبة",
+          "latitude": 32.516229,
+          "longitude": 35.186831
+        },
+        {
+          "name": "Az Zawiya",
+          "native": "الزاوية",
+          "latitude": 32.375365,
+          "longitude": 35.232035
+        },
+        {
+          "name": "Barghasha",
+          "native": "برغشة",
+          "latitude": 32.477287,
+          "longitude": 35.378517
+        },
+        {
+          "name": "Barta'a ash Sharqiya",
+          "native": "برطعة الشرقية",
+          "latitude": 32.472152,
+          "longitude": 35.095099
+        },
+        {
+          "name": "Beit Qad",
+          "native": "بيت قاد",
+          "latitude": 32.470264,
+          "longitude": 35.356668
+        },
+        {
+          "name": "Bir al Basha",
+          "native": "بير الباشا",
+          "latitude": 32.420976,
+          "longitude": 35.231269
         },
         {
           "name": "Burqin",
@@ -269,10 +2111,64 @@
           "longitude": 35.241088
         },
         {
+          "name": "Dahiyat Sabah al Kheir",
+          "native": "ضاحية صباح الخير",
+          "latitude": 32.488959,
+          "longitude": 35.299128
+        },
+        {
           "name": "Deir Abu Da'if",
           "native": "دير أبو ضعيف",
           "latitude": 32.456095,
           "longitude": 35.344322
+        },
+        {
+          "name": "Deir Ghazala",
+          "native": "دير غزالة",
+          "latitude": 32.495797,
+          "longitude": 35.351111
+        },
+        {
+          "name": "Dhaher al 'Abed",
+          "native": "ظهر العبد",
+          "latitude": 32.45062,
+          "longitude": 35.094032
+        },
+        {
+          "name": "Dhaher al Malih",
+          "native": "ظهر المالح",
+          "latitude": 32.473455,
+          "longitude": 35.159186
+        },
+        {
+          "name": "Fahma",
+          "native": "فحمة",
+          "latitude": 32.383075,
+          "longitude": 35.180396
+        },
+        {
+          "name": "Fahma al Jadida",
+          "native": "فحمة الجديدة",
+          "latitude": 32.389342,
+          "longitude": 35.209458
+        },
+        {
+          "name": "Faqqu'a",
+          "native": "فقوعة",
+          "latitude": 32.491191,
+          "longitude": 35.398205
+        },
+        {
+          "name": "Firasin",
+          "native": "فراسين",
+          "latitude": 32.424648,
+          "longitude": 35.108459
+        },
+        {
+          "name": "Imreiha",
+          "native": "إمريحة",
+          "latitude": 32.432595,
+          "longitude": 35.145958
         },
         {
           "name": "Jaba",
@@ -281,10 +2177,34 @@
           "longitude": 35.199564
         },
         {
+          "name": "Jabal al Aqra'a",
+          "native": "جبل الأقرع",
+          "latitude": 32.423035,
+          "longitude": 35.183009
+        },
+        {
+          "name": "Jalbun",
+          "native": "جلبون",
+          "latitude": 32.460036,
+          "longitude": 35.412601
+        },
+        {
+          "name": "Jalqamus",
+          "native": "جلقموس",
+          "latitude": 32.424388,
+          "longitude": 35.363692
+        },
+        {
           "name": "Jenin",
           "native": "جنين",
           "latitude": 32.457284,
           "longitude": 35.281614
+        },
+        {
+          "name": "Jenin Camp",
+          "native": "مخيم جنين",
+          "latitude": 32.460176,
+          "longitude": 35.287714
         },
         {
           "name": "Kafr Dan",
@@ -293,10 +2213,118 @@
           "longitude": 35.233187
         },
         {
+          "name": "Kafr Qud",
+          "native": "كفر قود",
+          "latitude": 32.457078,
+          "longitude": 35.228469
+        },
+        {
           "name": "Kafr Rai",
           "native": "كفر راعي",
           "latitude": 32.373452,
           "longitude": 35.134936
+        },
+        {
+          "name": "Khallet Anjas",
+          "native": "خلة عنجص",
+          "latitude": 32.497094,
+          "longitude": 35.192542
+        },
+        {
+          "name": "Khirbet 'Abdallah al Yunis",
+          "native": "خربة عبد الله اليون",
+          "latitude": 32.475625,
+          "longitude": 35.114042
+        },
+        {
+          "name": "Khirbet Abu 'Anqar",
+          "native": "خربة أبو عنقر",
+          "latitude": 32.494047,
+          "longitude": 35.388471
+        },
+        {
+          "name": "Khirbet al Mkahhal",
+          "native": "خربة المكحل",
+          "latitude": 32.426448,
+          "longitude": 35.14023
+        },
+        {
+          "name": "Khirbet al Muntar al Gharbiya",
+          "native": "خربة المنطار الغرب",
+          "latitude": 32.461082,
+          "longitude": 35.112948
+        },
+        {
+          "name": "Khirbet al Muntar ash Sharqiya",
+          "native": "خربة المنطار الشرق",
+          "latitude": 32.458827,
+          "longitude": 35.122318
+        },
+        {
+          "name": "Khirbet al-Hamaam",
+          "native": "خربة الحمام",
+          "latitude": 32.418879,
+          "longitude": 35.127892
+        },
+        {
+          "name": "Khirbet ash Sheikh Sa'eed",
+          "native": "خربةالشيخ سعيد",
+          "latitude": 32.471578,
+          "longitude": 35.108005
+        },
+        {
+          "name": "Khirbet Fraseen",
+          "native": "خربة فراسين",
+          "latitude": 32.429982,
+          "longitude": 35.119054
+        },
+        {
+          "name": "Khirbet Kharruba",
+          "native": "خربة خروبة",
+          "latitude": 32.396946,
+          "longitude": 35.387435
+        },
+        {
+          "name": "Khirbet Marah ar Raha",
+          "native": "خربة مراح الرهى",
+          "latitude": 32.403137,
+          "longitude": 35.380206
+        },
+        {
+          "name": "Khirbet Mas'ud",
+          "native": "خربة مسعود عراق الدوا",
+          "latitude": 32.443332,
+          "longitude": 35.113594
+        },
+        {
+          "name": "Khirbet Sab'ein",
+          "native": "خربة سبعين",
+          "latitude": 32.435599,
+          "longitude": 35.327462
+        },
+        {
+          "name": "Khirbet Suruj",
+          "native": "خربة سروج",
+          "latitude": 32.487518,
+          "longitude": 35.19673
+        },
+        {
+          "name": "Kufeirit",
+          "native": "كفيرت",
+          "latitude": 32.442697,
+          "longitude": 35.204487
+        },
+        {
+          "name": "Mantiqat al Heish",
+          "native": "منطقة الهيش",
+          "latitude": 32.350978,
+          "longitude": 35.328861
+        },
+        {
+          "name": "Mashru' Beit Qad",
+          "native": "مشروع بيت قاد",
+          "latitude": 32.474814,
+          "longitude": 35.365339
         },
         {
           "name": "Meithalun",
@@ -305,10 +2333,52 @@
           "longitude": 35.250884
         },
         {
+          "name": "Mirka",
+          "native": "مركة",
+          "latitude": 32.396103,
+          "longitude": 35.238451
+        },
+        {
+          "name": "Misliya",
+          "native": "مسلية",
+          "latitude": 32.387426,
+          "longitude": 35.290585
+        },
+        {
+          "name": "Nazlat ash Sheikh Zeid",
+          "native": "نزلة الشيخ زيد",
+          "latitude": 32.462394,
+          "longitude": 35.175509
+        },
+        {
           "name": "Qabatiya",
           "native": "قباطية",
           "latitude": 32.409617,
           "longitude": 35.259493
+        },
+        {
+          "name": "Qeiqis al Qsur",
+          "native": "قيقس القصور",
+          "latitude": 32.449875,
+          "longitude": 35.11093
+        },
+        {
+          "name": "Raba",
+          "native": "رابا",
+          "latitude": 32.388559,
+          "longitude": 35.377326
+        },
+        {
+          "name": "Rummana",
+          "native": "رمانة",
+          "latitude": 32.524978,
+          "longitude": 35.20608
+        },
+        {
+          "name": "Sanur",
+          "native": "صانور",
+          "latitude": 32.356439,
+          "longitude": 35.244741
         },
         {
           "name": "Silat ad-Dhahr",
@@ -323,6 +2393,96 @@
           "longitude": 35.206847
         },
         {
+          "name": "Sir",
+          "native": "صير",
+          "latitude": 32.363032,
+          "longitude": 35.314656
+        },
+        {
+          "name": "Siris",
+          "native": "سيريس",
+          "latitude": 32.328028,
+          "longitude": 35.290837
+        },
+        {
+          "name": "Tannin",
+          "native": "تنين",
+          "latitude": 32.408043,
+          "longitude": 35.342942
+        },
+        {
+          "name": "Telfit",
+          "native": "تلفيت",
+          "latitude": 32.401293,
+          "longitude": 35.341
+        },
+        {
+          "name": "Ti'innik",
+          "native": "تعنك",
+          "latitude": 32.519967,
+          "longitude": 35.22162
+        },
+        {
+          "name": "Tura al Gharbiya",
+          "native": "طورة الغربية",
+          "latitude": 32.468174,
+          "longitude": 35.153664
+        },
+        {
+          "name": "Tura ash Sharqiya",
+          "native": "طورة الشرقية",
+          "latitude": 32.466564,
+          "longitude": 35.165963
+        },
+        {
+          "name": "Umm ar Rihan",
+          "native": "أم الريحان",
+          "latitude": 32.483182,
+          "longitude": 35.142008
+        },
+        {
+          "name": "Umm at Tut",
+          "native": "أم التوت",
+          "latitude": 32.432497,
+          "longitude": 35.344433
+        },
+        {
+          "name": "Umm Dar",
+          "native": "أم دار",
+          "latitude": 32.457028,
+          "longitude": 35.137123
+        },
+        {
+          "name": "Umm Qabub",
+          "native": "أم قابوب",
+          "latitude": 32.4688,
+          "longitude": 35.373145
+        },
+        {
+          "name": "Wad ad Dabi' (Aba al ash Sharqiya)",
+          "native": "وادي الضبع",
+          "latitude": 32.454991,
+          "longitude": 35.33261
+        },
+        {
+          "name": "Wadi al Khazrak",
+          "native": "وادي الخزرك",
+          "latitude": 32.491122,
+          "longitude": 35.162761
+        },
+        {
+          "name": "Wadi Du'oq",
+          "native": "وادي دعوق",
+          "latitude": 32.392719,
+          "longitude": 35.22125
+        },
+        {
+          "name": "Wadi Shobash",
+          "native": "وادي شوباش",
+          "latitude": 32.405668,
+          "longitude": 35.399629
+        },
+        {
           "name": "Ya'bad",
           "native": "يعبد",
           "latitude": 32.446868,
@@ -333,6 +2493,18 @@
           "native": "الزبابدة",
           "latitude": 32.385236,
           "longitude": 35.302879
+        },
+        {
+          "name": "Zabda",
+          "native": "زبدة",
+          "latitude": 32.448904,
+          "longitude": 35.128955
+        },
+        {
+          "name": "Zububa",
+          "native": "زبوبا",
+          "latitude": 32.542109,
+          "longitude": 35.222102
         }
       ]
     },
@@ -342,6 +2514,42 @@
       "latitude": 31.967643,
       "longitude": 35.135428,
       "cities": [
+        {
+          "name": "Al Hathroura",
+          "native": "الحثرورة",
+          "latitude": 31.816348,
+          "longitude": 35.375341
+        },
+        {
+          "name": "Al Jiftlik - al Musaffah",
+          "native": "الجفتلك المصفح",
+          "latitude": 32.160778,
+          "longitude": 35.483416
+        },
+        {
+          "name": "Al Jiftlik-abu al 'Ajaj",
+          "native": "الجفتلك أبو العجاج",
+          "latitude": 32.126494,
+          "longitude": 35.494138
+        },
+        {
+          "name": "Al Jiftlik-ash-Shuneh",
+          "native": "الجفتلك الشونة",
+          "latitude": 32.154551,
+          "longitude": 35.47156
+        },
+        {
+          "name": "Al Jiftlik-Garb al Muthallath",
+          "native": "الجفتلك غرب المثلث",
+          "latitude": 32.142073,
+          "longitude": 35.49815
+        },
+        {
+          "name": "Al Mashru' Bedouins",
+          "native": "تجمع المشروع البدوي",
+          "latitude": 31.869648,
+          "longitude": 35.499518
+        },
         {
           "name": "al-Auja",
           "native": "العوجا",
@@ -355,10 +2563,148 @@
           "longitude": 35.446602
         },
         {
+          "name": "An Nabi Musa Bedouins",
+          "native": "النبي موسى",
+          "latitude": 31.795534,
+          "longitude": 35.411757
+        },
+        {
+          "name": "An Nuwei'ma",
+          "native": "النويعمة",
+          "latitude": 31.889872,
+          "longitude": 35.442703
+        },
+        {
+          "name": "An Nuwei'ma Al-Fauqa Bedouins",
+          "native": "تجمع النويعمة الفوقا البدوي",
+          "latitude": 31.897162,
+          "longitude": 35.428794
+        },
+        {
+          "name": "Aqbat Jaber Camp",
+          "native": "مخيم عقبة جبر",
+          "latitude": 31.840015,
+          "longitude": 35.440392
+        },
+        {
+          "name": "Az Zubeidat",
+          "native": "الزبيدات",
+          "latitude": 32.172726,
+          "longitude": 35.529904
+        },
+        {
+          "name": "Deir al Qilt",
+          "native": "دير القلط",
+          "latitude": 31.842408,
+          "longitude": 35.409027
+        },
+        {
+          "name": "Deir Hajla",
+          "native": "دير حجلة",
+          "latitude": 31.820211,
+          "longitude": 35.50159
+        },
+        {
+          "name": "Deir Quruntul",
+          "native": "دير قرنطل",
+          "latitude": 31.874729,
+          "longitude": 35.432346
+        },
+        {
+          "name": "Ein ad Duyuk al Fauqa",
+          "native": "عين الديوك الفوقا",
+          "latitude": 31.889969,
+          "longitude": 35.425178
+        },
+        {
+          "name": "Ein ad Duyuk al Fauqa Bedouins",
+          "native": "تجمع عين الديوك الفوقا البدوي",
+          "latitude": 31.896255,
+          "longitude": 35.419618
+        },
+        {
+          "name": "Ein ad Duyuk at Tahta",
+          "native": "عين الديوك التحتا",
+          "latitude": 31.867143,
+          "longitude": 35.438733
+        },
+        {
+          "name": "Ein as Sultan Camp",
+          "native": "مخيم عين السلطان",
+          "latitude": 31.877284,
+          "longitude": 35.445571
+        },
+        {
+          "name": "Ein el Qilt",
+          "native": "عين القلط",
+          "latitude": 31.835609,
+          "longitude": 35.379742
+        },
+        {
+          "name": "Fasayil",
+          "native": "فصايل",
+          "latitude": 32.025308,
+          "longitude": 35.443312
+        },
+        {
+          "name": "Fasayil al Fauqa",
+          "native": "فصايل الفوقا",
+          "latitude": 32.034175,
+          "longitude": 35.435819
+        },
+        {
+          "name": "Fasayil al Wusta",
+          "native": "فصايل الوسطى",
+          "latitude": 32.02987,
+          "longitude": 35.441477
+        },
+        {
+          "name": "Isteih",
+          "native": "اسطيح",
+          "latitude": 31.853992,
+          "longitude": 35.43516
+        },
+        {
           "name": "Jericho",
           "native": "أريحا",
           "latitude": 31.859507,
           "longitude": 35.443908
+        },
+        {
+          "name": "Marj al Ghazal",
+          "native": "مرج الغزال",
+          "latitude": 32.166944,
+          "longitude": 35.526581
+        },
+        {
+          "name": "Marj Na'ja",
+          "native": "مرج نعجة",
+          "latitude": 32.184642,
+          "longitude": 35.537992
+        },
+        {
+          "name": "Marj Na'ja Herders",
+          "native": "تجمع مرج نعجة الرعوي",
+          "latitude": 32.175751,
+          "longitude": 35.531463
+        },
+        {
+          "name": "Ras 'Ein al 'Auja",
+          "native": "رأس عين العوجا",
+          "latitude": 31.94489,
+          "longitude": 35.403339
+        },
+        {
+          "name": "Sateh al Bahr",
+          "native": "سطح البحر",
+          "latitude": 31.806378,
+          "longitude": 35.39502
+        },
+        {
+          "name": "Umm Daleen",
+          "native": "أم دالين",
+          "latitude": 32.083861,
+          "longitude": 35.493432
         }
       ]
     },
@@ -375,10 +2721,184 @@
           "longitude": 35.237122
         },
         {
+          "name": "Abu George Road Bedouins - Kassara",
+          "native": "تجمع طريق أبو جورج البدوي الكسارة",
+          "latitude": 31.806919,
+          "longitude": 35.308827
+        },
+        {
+          "name": "Abu George Road Bedouins - Nkheila",
+          "native": "تجمع طريق أبو جورج البدوي النخيلة",
+          "latitude": 31.813521,
+          "longitude": 35.299533
+        },
+        {
+          "name": "Abu Nuwar",
+          "native": "أبو نوار",
+          "latitude": 31.761791,
+          "longitude": 35.29351
+        },
+        {
+          "name": "Abu Shusheh Bedouins",
+          "native": "تجمع أبو شوشة البدوي",
+          "latitude": 31.86629,
+          "longitude": 35.254102
+        },
+        {
+          "name": "Al 'Eizariya",
+          "native": "العيزرية",
+          "latitude": 31.76986,
+          "longitude": 35.269531
+        },
+        {
+          "name": "Al 'Isawiya",
+          "native": "العيسوية",
+          "latitude": 31.798516,
+          "longitude": 35.2497
+        },
+        {
+          "name": "Al Bowereh",
+          "native": "البويرة",
+          "latitude": 31.857091,
+          "longitude": 35.312917
+        },
+        {
+          "name": "Al Jib",
+          "native": "الجيب",
+          "latitude": 31.851276,
+          "longitude": 35.181707
+        },
+        {
+          "name": "Al Judeira",
+          "native": "الجديرة",
+          "latitude": 31.855999,
+          "longitude": 35.197118
+        },
+        {
+          "name": "Al Khalayleh",
+          "native": "الخلايلة",
+          "latitude": 31.849927,
+          "longitude": 35.165096
+        },
+        {
+          "name": "Al Khalayleh Bedouins",
+          "native": "تجمع الخلايلة البدوي",
+          "latitude": 31.851661,
+          "longitude": 35.164251
+        },
+        {
+          "name": "Al Muntar",
+          "native": "المنطار",
+          "latitude": 31.745162,
+          "longitude": 35.318236
+        },
+        {
+          "name": "Al Qubeiba",
+          "native": "القبيبة",
+          "latitude": 31.838519,
+          "longitude": 35.136938
+        },
+        {
+          "name": "An Nabi Samwil",
+          "native": "النبي صموئيل",
+          "latitude": 31.833003,
+          "longitude": 35.182899
+        },
+        {
+          "name": "An Nabi Samwil Bedouins",
+          "native": "تجمع النبي صموئيل البدوي",
+          "latitude": 31.836141,
+          "longitude": 35.187317
+        },
+        {
+          "name": "Anata",
+          "native": "عناتا",
+          "latitude": 31.811012,
+          "longitude": 35.261055
+        },
+        {
           "name": "Ar-Ram",
           "native": "الرام",
           "latitude": 31.849286,
           "longitude": 35.212889
+        },
+        {
+          "name": "Arab al Jahilin - al Jabal",
+          "native": "عرب الجهالين الجبل",
+          "latitude": 31.759387,
+          "longitude": 35.285105
+        },
+        {
+          "name": "As Sawahira al Gharbiya",
+          "native": "السواحرة الغربية",
+          "latitude": 31.743209,
+          "longitude": 35.244369
+        },
+        {
+          "name": "As Sawahira ash Sharqiya",
+          "native": "السواحرة الشرقية",
+          "latitude": 31.744861,
+          "longitude": 35.270767
+        },
+        {
+          "name": "As Suwwana",
+          "native": "أصوانة",
+          "latitude": 31.783769,
+          "longitude": 35.243473
+        },
+        {
+          "name": "Ash Shayyah",
+          "native": "ألشياح",
+          "latitude": 31.775419,
+          "longitude": 35.246138
+        },
+        {
+          "name": "Ash Sheikh Sa'd",
+          "native": "الشيخ سعد",
+          "latitude": 31.736346,
+          "longitude": 35.255855
+        },
+        {
+          "name": "At Tur",
+          "native": "أطور",
+          "latitude": 31.781605,
+          "longitude": 35.250066
+        },
+        {
+          "name": "At Tur Bedouins",
+          "native": "تجمع الطور البدوي",
+          "latitude": 31.782757,
+          "longitude": 35.259493
+        },
+        {
+          "name": "Ath Thuri",
+          "native": "أثوري",
+          "latitude": 31.764649,
+          "longitude": 35.235143
+        },
+        {
+          "name": "Az Za'ayyem",
+          "native": "الزعيم",
+          "latitude": 31.788569,
+          "longitude": 35.264656
+        },
+        {
+          "name": "Az Za'ayyem Bedouins",
+          "native": "تجمع الزعيم البدوي",
+          "latitude": 31.795851,
+          "longitude": 35.268674
+        },
+        {
+          "name": "Az Za'ayyem Za'atreh Herders",
+          "native": "تجمع الزعيم الزعاترة الرعوي",
+          "latitude": 31.795855,
+          "longitude": 35.277953
+        },
+        {
+          "name": "Bab az Zahira",
+          "native": "باب الزاهرة",
+          "latitude": 31.78069,
+          "longitude": 35.238682
         },
         {
           "name": "Beit 'Anan",
@@ -387,10 +2907,82 @@
           "longitude": 35.091119
         },
         {
+          "name": "Beit Duqqu",
+          "native": "بيت دقو",
+          "latitude": 31.858555,
+          "longitude": 35.13168
+        },
+        {
+          "name": "Beit Hanina",
+          "native": "بيت حنينا",
+          "latitude": 31.830222,
+          "longitude": 35.2268
+        },
+        {
+          "name": "Beit Hanina - Al Marwaha West",
+          "native": "بيت حنينا المروحة الغربية",
+          "latitude": 31.835732,
+          "longitude": 35.215103
+        },
+        {
+          "name": "Beit Hanina - Dahiyat Al Bareed",
+          "native": "بيت حنينا ضاحية البريد",
+          "latitude": 31.843482,
+          "longitude": 35.232824
+        },
+        {
+          "name": "Beit Hanina al Balad",
+          "native": "بيت حنينا البلد",
+          "latitude": 31.830262,
+          "longitude": 35.207218
+        },
+        {
+          "name": "Beit Ijza",
+          "native": "بيت إجزا",
+          "latitude": 31.847106,
+          "longitude": 35.151531
+        },
+        {
+          "name": "Beit Iksa",
+          "native": "بيت إكسا",
+          "latitude": 31.818394,
+          "longitude": 35.179005
+        },
+        {
+          "name": "Beit Iksa Bedouins",
+          "native": "تجمع بيت إكسا البدوي",
+          "latitude": 31.833595,
+          "longitude": 35.166512
+        },
+        {
+          "name": "Beit Safafa",
+          "native": "بيت صفافا",
+          "latitude": 31.741167,
+          "longitude": 35.202871
+        },
+        {
+          "name": "Beit Surik",
+          "native": "بيت سوريك",
+          "latitude": 31.823917,
+          "longitude": 35.148831
+        },
+        {
           "name": "Biddu",
           "native": "بدو",
           "latitude": 31.834458,
           "longitude": 35.074417
+        },
+        {
+          "name": "Bir al Maskoob A",
+          "native": "بئر المسكوب أ",
+          "latitude": 31.802498,
+          "longitude": 35.314037
+        },
+        {
+          "name": "Bir al Maskoob B",
+          "native": "بئر المسكوب ب",
+          "latitude": 31.802618,
+          "longitude": 35.308842
         },
         {
           "name": "Bir Nabala",
@@ -399,10 +2991,22 @@
           "longitude": 35.180235
         },
         {
+          "name": "Dahiyat al Aqbat Bedouins",
+          "native": "تجمع ضاحية الأقباط البدوي",
+          "latitude": 31.850544,
+          "longitude": 35.259231
+        },
+        {
           "name": "East Jerusalem",
           "native": "القدس الشرقية",
           "latitude": 31.796504,
           "longitude": 35.010543
+        },
+        {
+          "name": "Fheidat",
+          "native": "فهيدات",
+          "latitude": 31.815218,
+          "longitude": 35.274909
         },
         {
           "name": "Hizma",
@@ -411,10 +3015,124 @@
           "longitude": 35.242631
         },
         {
+          "name": "Jaba'",
+          "native": "جبع",
+          "latitude": 31.857856,
+          "longitude": 35.257245
+        },
+        {
+          "name": "Jaba' (Tajammu' Badawi)",
+          "native": "جبع تجمع بدوي",
+          "latitude": 31.85256,
+          "longitude": 35.262913
+        },
+        {
+          "name": "Jabal al Baba",
+          "native": "جبل البابا",
+          "latitude": 31.77439,
+          "longitude": 35.279681
+        },
+        {
+          "name": "Jabal al Mukabbir",
+          "native": "جبل المكبر",
+          "latitude": 31.754483,
+          "longitude": 35.246059
+        },
+        {
           "name": "Kafr Aqab",
           "native": "كفر عقب",
           "latitude": 31.874723,
           "longitude": 35.21724
+        },
+        {
+          "name": "Khan Al Ahmar - Abu al Helu",
+          "native": "الخان الأحمر أبو الحلو",
+          "latitude": 31.811778,
+          "longitude": 35.339066
+        },
+        {
+          "name": "Khan al Ahmar - Abu Falah",
+          "native": "الخان الأحمر أبو فلاح",
+          "latitude": 31.805549,
+          "longitude": 35.336432
+        },
+        {
+          "name": "Khan Al Ahmar - Makab as Samen",
+          "native": "الخان الأحمر مكب السمن",
+          "latitude": 31.812435,
+          "longitude": 35.325781
+        },
+        {
+          "name": "Khan al Ahmar - Mihtawish",
+          "native": "الخان الأحمر محتوش",
+          "latitude": 31.812268,
+          "longitude": 35.331676
+        },
+        {
+          "name": "Khan Al Ahmar - Wadi As Sider",
+          "native": "الخان الأحمر وادي السدر",
+          "latitude": 31.809077,
+          "longitude": 35.34357
+        },
+        {
+          "name": "Kharayib Umm al Lahim",
+          "native": "خرائب أم اللحم",
+          "latitude": 31.839273,
+          "longitude": 35.094564
+        },
+        {
+          "name": "khirbet Khamis",
+          "native": "خربة خميس",
+          "latitude": 31.724278,
+          "longitude": 35.196583
+        },
+        {
+          "name": "Latoon Abu Jumaa",
+          "native": "لطون أبو جمعة",
+          "latitude": 31.794756,
+          "longitude": 35.296819
+        },
+        {
+          "name": "Ma'azi Jaba'",
+          "native": "معازي جبع",
+          "latitude": 31.860544,
+          "longitude": 35.268405
+        },
+        {
+          "name": "Mikhmas",
+          "native": "مخماس",
+          "latitude": 31.872124,
+          "longitude": 35.277307
+        },
+        {
+          "name": "Mikhmas Bedouins",
+          "native": "تجمع مخماس البدوي",
+          "latitude": 31.878028,
+          "longitude": 35.287409
+        },
+        {
+          "name": "North 'Anata Bedouins",
+          "native": "تجمع عناتا الشمالي البدوي",
+          "latitude": 31.819177,
+          "longitude": 35.270666
+        },
+        {
+          "name": "North Al Jib Bedouins",
+          "native": "تجمع الجيب الشمالي البدوي",
+          "latitude": 31.8563,
+          "longitude": 35.189118
+        },
+        {
+          "name": "North Beit Hanina Al Balad Bedouins",
+          "native": "تجمع بيت حنينا البلد الشمالي البدوي",
+          "latitude": 31.841354,
+          "longitude": 35.208033
+        },
+        {
+          "name": "North Bir Nabala Bedouins",
+          "native": "تجمع بير نبالا الشمالي البدوي",
+          "latitude": 31.856622,
+          "longitude": 35.205795
         },
         {
           "name": "Qalandiya",
@@ -423,10 +3141,154 @@
           "longitude": 35.187314
         },
         {
+          "name": "Qalandiya Camp",
+          "native": "مخيم قلنديا",
+          "latitude": 31.867923,
+          "longitude": 35.228748
+        },
+        {
           "name": "Qatanna",
           "native": "قطنة",
           "latitude": 31.826957,
           "longitude": 35.0896
+        },
+        {
+          "name": "Rafat",
+          "native": "رافات",
+          "latitude": 31.871233,
+          "longitude": 35.192891
+        },
+        {
+          "name": "Ras al 'Amud",
+          "native": "راس ألعمود",
+          "latitude": 31.769733,
+          "longitude": 35.248725
+        },
+        {
+          "name": "Ras Shihadeh Bedouins",
+          "native": "تجمع رأس شحادة البدوي",
+          "latitude": 31.805508,
+          "longitude": 35.249926
+        },
+        {
+          "name": "Sharafat",
+          "native": "شرفات",
+          "latitude": 31.74065,
+          "longitude": 35.191411
+        },
+        {
+          "name": "Sheikh Jarrah",
+          "native": "شيخ جراح",
+          "latitude": 31.797386,
+          "longitude": 35.233293
+        },
+        {
+          "name": "Shu'fat",
+          "native": "شعفاط",
+          "latitude": 31.813643,
+          "longitude": 35.230981
+        },
+        {
+          "name": "Shu'fat Camp",
+          "native": "مخيم شعفاط",
+          "latitude": 31.811527,
+          "longitude": 35.245416
+        },
+        {
+          "name": "Silwan",
+          "native": "سلوان",
+          "latitude": 31.76977,
+          "longitude": 35.238911
+        },
+        {
+          "name": "South 'Anata Bedouins (Wa'ar al Beik)",
+          "native": "تجمع عناتا الجنوبي البدوي وعر البيك",
+          "latitude": 31.80585,
+          "longitude": 35.264624
+        },
+        {
+          "name": "South Al Jib Bedouins",
+          "native": "تجمع الجيب الجنوبي البدوي",
+          "latitude": 31.840646,
+          "longitude": 35.181772
+        },
+        {
+          "name": "South Bir Nabala Bedouins",
+          "native": "تجمع بير نبالا الجنوبي البدوي",
+          "latitude": 31.844278,
+          "longitude": 35.207211
+        },
+        {
+          "name": "Sur Bahir",
+          "native": "صور باهر",
+          "latitude": 31.732639,
+          "longitude": 35.238445
+        },
+        {
+          "name": "Surkhi Qunbar",
+          "native": "سرخي قنبر",
+          "latitude": 31.760477,
+          "longitude": 35.253098
+        },
+        {
+          "name": "Tal al 'Addasa Bedouins",
+          "native": "تجمع تل العدسة البدوي",
+          "latitude": 31.849227,
+          "longitude": 35.215532
+        },
+        {
+          "name": "Tublas",
+          "native": "طبلاس",
+          "latitude": 31.827798,
+          "longitude": 35.267843
+        },
+        {
+          "name": "Umm al-'Asafir",
+          "native": "أم العصافير",
+          "latitude": 31.718102,
+          "longitude": 35.222274
+        },
+        {
+          "name": "Umm Tuba",
+          "native": "أم طوبا",
+          "latitude": 31.730489,
+          "longitude": 35.229859
+        },
+        {
+          "name": "Wadi Abu Hindi",
+          "native": "وادي أبو هندي",
+          "latitude": 31.758817,
+          "longitude": 35.317568
+        },
+        {
+          "name": "Wadi al A'awaj",
+          "native": "وادي الأعوج",
+          "latitude": 31.769613,
+          "longitude": 35.315898
+        },
+        {
+          "name": "Wadi al Jimel",
+          "native": "وادي الجمل",
+          "latitude": 31.773761,
+          "longitude": 35.285199
+        },
+        {
+          "name": "Wadi al Joz",
+          "native": "وادي الجوز",
+          "latitude": 31.788581,
+          "longitude": 35.232097
+        },
+        {
+          "name": "Wadi Beit Hanina Bedouins",
+          "native": "تجمع وادي بيت حنينا البدوي",
+          "latitude": 31.831115,
+          "longitude": 35.200483
+        },
+        {
+          "name": "Wadi Sneysel",
+          "native": "وادي سنيسل",
+          "latitude": 31.802128,
+          "longitude": 35.305816
         }
       ]
     },
@@ -449,10 +3311,28 @@
           "longitude": 34.326033
         },
         {
+          "name": "Al Fukhkhari",
+          "native": "الفخاري",
+          "latitude": 31.296795,
+          "longitude": 34.324073
+        },
+        {
+          "name": "Al Mawasi (Khan Yunis)",
+          "native": "المواصي خانيونس",
+          "latitude": 31.348932,
+          "longitude": 34.258576
+        },
+        {
           "name": "Al-Qarara",
           "native": "القرارة",
           "latitude": 31.371347,
           "longitude": 34.31466
+        },
+        {
+          "name": "As Sureij",
+          "native": "السريج",
+          "latitude": 31.362262,
+          "longitude": 34.352509
         },
         {
           "name": "Bani Suheila",
@@ -467,10 +3347,46 @@
           "longitude": 34.283399
         },
         {
+          "name": "Khan Yunis Camp",
+          "native": "مخيم خانيونس",
+          "latitude": 31.348696,
+          "longitude": 34.295166
+        },
+        {
           "name": "Khuzaʽa",
           "native": "خزاعة",
           "latitude": 31.307057,
           "longitude": 34.339447
+        },
+        {
+          "name": "Qa' al Kharaba",
+          "native": "قاع الخرابة",
+          "latitude": 31.314342,
+          "longitude": 34.313504
+        },
+        {
+          "name": "Qa' al Qurein",
+          "native": "قاع القرين",
+          "latitude": 31.31217,
+          "longitude": 34.328417
+        },
+        {
+          "name": "Qizan an Najjar",
+          "native": "قيزان النجار",
+          "latitude": 31.324921,
+          "longitude": 34.282896
+        },
+        {
+          "name": "Umm al Kilab",
+          "native": "أم الكلاب",
+          "latitude": 31.29465,
+          "longitude": 34.289439
+        },
+        {
+          "name": "Umm Kameil",
+          "native": "أم كميل",
+          "latitude": 31.300801,
+          "longitude": 34.303527
         }
       ]
     },
@@ -481,10 +3397,106 @@
       "longitude": 35.206479,
       "cities": [
         {
+          "name": "Abu Kbash",
+          "native": "أبو كباش",
+          "latitude": 32.211992,
+          "longitude": 35.440596
+        },
+        {
+          "name": "Ad Dawa",
+          "native": "الدوا",
+          "latitude": 32.13449,
+          "longitude": 35.388378
+        },
+        {
+          "name": "Al 'Aqrabaniya",
+          "native": "العقربانية",
+          "latitude": 32.251972,
+          "longitude": 35.378725
+        },
+        {
+          "name": "Al Badhan",
+          "native": "الباذان",
+          "latitude": 32.261445,
+          "longitude": 35.325923
+        },
+        {
+          "name": "Al Ja'waneh",
+          "native": "الجعوانة",
+          "latitude": 32.181304,
+          "longitude": 35.391951
+        },
+        {
+          "name": "Al Juneid",
+          "native": "الجنيد",
+          "latitude": 32.225005,
+          "longitude": 35.208282
+        },
+        {
+          "name": "Al Lubban ash Sharqiya",
+          "native": "أللبن الشرقية",
+          "latitude": 32.070607,
+          "longitude": 35.241288
+        },
+        {
+          "name": "Al Mas'udiya",
+          "native": "المسعودية",
+          "latitude": 32.282278,
+          "longitude": 35.176402
+        },
+        {
+          "name": "Alttawel and Tall al Khashaba",
+          "native": "تل الخشبة",
+          "latitude": 32.105605,
+          "longitude": 35.367508
+        },
+        {
+          "name": "Ammuriya",
+          "native": "عمورية",
+          "latitude": 32.063899,
+          "longitude": 35.210793
+        },
+        {
+          "name": "An Naqura",
+          "native": "الناقورة",
+          "latitude": 32.26398,
+          "longitude": 35.198012
+        },
+        {
+          "name": "An Nassariya",
+          "native": "النصارية",
+          "latitude": 32.244117,
+          "longitude": 35.392645
+        },
+        {
           "name": "Aqraba",
           "native": "عقربا",
           "latitude": 32.12762,
           "longitude": 35.322135
+        },
+        {
+          "name": "Ar Rajman",
+          "native": "الرجمان",
+          "latitude": 32.151725,
+          "longitude": 35.368673
+        },
+        {
+          "name": "Arab al Ka'abneh",
+          "native": "عرب الكعابنة",
+          "latitude": 32.054323,
+          "longitude": 35.375432
+        },
+        {
+          "name": "As Sawiya",
+          "native": "الساوية",
+          "latitude": 32.084993,
+          "longitude": 35.257213
+        },
+        {
+          "name": "Asira al Qibliya",
+          "native": "عصيرة القبلية",
+          "latitude": 32.175997,
+          "longitude": 35.213489
         },
         {
           "name": "Asira ash-Shamaliya",
@@ -493,10 +3505,64 @@
           "longitude": 35.247571
         },
         {
+          "name": "Askar Camp",
+          "native": "مخيم عسكر",
+          "latitude": 32.217841,
+          "longitude": 35.30069
+        },
+        {
+          "name": "Awarta",
+          "native": "عورتا",
+          "latitude": 32.161817,
+          "longitude": 35.287015
+        },
+        {
+          "name": "Azmut",
+          "native": "عزموط",
+          "latitude": 32.223776,
+          "longitude": 35.311078
+        },
+        {
+          "name": "Balata Camp",
+          "native": "مخيم بلاطة",
+          "latitude": 32.206319,
+          "longitude": 35.28671
+        },
+        {
+          "name": "Beit Dajan",
+          "native": "بيت دجن",
+          "latitude": 32.192958,
+          "longitude": 35.372492
+        },
+        {
           "name": "Beit Furik",
           "native": "بيت فوريك",
           "latitude": 32.17549,
           "longitude": 35.315884
+        },
+        {
+          "name": "Beit Hasan",
+          "native": "بيت حسن",
+          "latitude": 32.237942,
+          "longitude": 35.404237
+        },
+        {
+          "name": "Beit Iba",
+          "native": "بيت إيبا",
+          "latitude": 32.242196,
+          "longitude": 35.197755
+        },
+        {
+          "name": "Beit Imrin",
+          "native": "بيت إمرين",
+          "latitude": 32.292592,
+          "longitude": 35.216598
+        },
+        {
+          "name": "Beit Wazan",
+          "native": "بيت وزن",
+          "latitude": 32.230644,
+          "longitude": 35.215113
         },
         {
           "name": "Beita",
@@ -505,10 +3571,112 @@
           "longitude": 35.265799
         },
         {
+          "name": "Bizzariya",
+          "native": "بزاريه",
+          "latitude": 32.307899,
+          "longitude": 35.166226
+        },
+        {
+          "name": "Burin",
+          "native": "بورين",
+          "latitude": 32.182727,
+          "longitude": 35.249487
+        },
+        {
+          "name": "Burqa",
+          "native": "برقة",
+          "latitude": 32.300028,
+          "longitude": 35.190866
+        },
+        {
+          "name": "Deir al Hatab",
+          "native": "دير الحطب",
+          "latitude": 32.216497,
+          "longitude": 35.320768
+        },
+        {
+          "name": "Deir Sharaf",
+          "native": "دير شرف",
+          "latitude": 32.253814,
+          "longitude": 35.187804
+        },
+        {
+          "name": "Duma",
+          "native": "دوما",
+          "latitude": 32.057506,
+          "longitude": 35.367717
+        },
+        {
+          "name": "Ein Beit el Mai Camp",
+          "native": "مخيم عين بيت الماء",
+          "latitude": 32.23062,
+          "longitude": 35.248917
+        },
+        {
+          "name": "Ein Shibli",
+          "native": "عين شبلي",
+          "latitude": 32.230096,
+          "longitude": 35.424768
+        },
+        {
+          "name": "Einabus",
+          "native": "عينبوس",
+          "latitude": 32.147736,
+          "longitude": 35.243636
+        },
+        {
+          "name": "Furush Beit Dajan",
+          "native": "فروش بيت دجن",
+          "latitude": 32.185065,
+          "longitude": 35.453076
+        },
+        {
+          "name": "Humsa - Al Farsheh",
+          "native": "حمصة الفرشة",
+          "latitude": 32.207119,
+          "longitude": 35.452062
+        },
+        {
+          "name": "Humsa - Al Jufeh",
+          "native": "حمصة الجوفة",
+          "latitude": 32.187374,
+          "longitude": 35.458538
+        },
+        {
+          "name": "Humsa - Basaliya",
+          "native": "حمصة البصالية",
+          "latitude": 32.19795,
+          "longitude": 35.455279
+        },
+        {
           "name": "Huwara",
           "native": "حوارة",
           "latitude": 32.151347,
           "longitude": 35.236199
+        },
+        {
+          "name": "Ijnisinya",
+          "native": "إجنسنيا",
+          "latitude": 32.272772,
+          "longitude": 35.216062
+        },
+        {
+          "name": "Iraq Burin",
+          "native": "عراق بورين",
+          "latitude": 32.200462,
+          "longitude": 35.242267
+        },
+        {
+          "name": "Jafa an Nun",
+          "native": "جفا النون",
+          "latitude": 32.137108,
+          "longitude": 35.389395
+        },
+        {
+          "name": "Jalud",
+          "native": "جالود",
+          "latitude": 32.068538,
+          "longitude": 35.315887
         },
         {
           "name": "Jammain",
@@ -517,10 +3685,88 @@
           "longitude": 35.182742
         },
         {
+          "name": "Jurish",
+          "native": "جوريش",
+          "latitude": 32.10186,
+          "longitude": 35.322365
+        },
+        {
+          "name": "Kafr Qalil",
+          "native": "كفر قليل",
+          "latitude": 32.190353,
+          "longitude": 35.279538
+        },
+        {
+          "name": "Khallet Alatot",
+          "native": "خلة العطوط",
+          "latitude": 32.193532,
+          "longitude": 35.189263
+        },
+        {
+          "name": "Khirbet al Marajim",
+          "native": "خربة المراجم",
+          "latitude": 32.048835,
+          "longitude": 35.358088
+        },
+        {
+          "name": "Khirbet Sarra",
+          "native": "خربة صرة",
+          "latitude": 32.063056,
+          "longitude": 35.31274
+        },
+        {
+          "name": "Khirbet Tall al Ghar",
+          "native": "خربة تل الغار",
+          "latitude": 32.243771,
+          "longitude": 35.380087
+        },
+        {
+          "name": "Khirbet Tana",
+          "native": "خربة طانا",
+          "latitude": 32.155839,
+          "longitude": 35.397535
+        },
+        {
+          "name": "Lifjim",
+          "native": "لفجم",
+          "latitude": 32.122709,
+          "longitude": 35.407339
+        },
+        {
+          "name": "Madama",
+          "native": "مادما",
+          "latitude": 32.18416,
+          "longitude": 35.232268
+        },
+        {
+          "name": "Majdal Bani Fadil",
+          "native": "مجدل بني فاضل",
+          "latitude": 32.083245,
+          "longitude": 35.364173
+        },
+        {
           "name": "Nablus",
           "native": "نابلس",
           "latitude": 32.224376,
           "longitude": 35.206479
+        },
+        {
+          "name": "Nisf Jubeil",
+          "native": "نصف جبيل",
+          "latitude": 32.28342,
+          "longitude": 35.219569
+        },
+        {
+          "name": "Odala",
+          "native": "أودلا",
+          "latitude": 32.153584,
+          "longitude": 35.276777
+        },
+        {
+          "name": "Osarin",
+          "native": "أوصرين",
+          "latitude": 32.126064,
+          "longitude": 35.310282
         },
         {
           "name": "Qabalan",
@@ -529,10 +3775,124 @@
           "longitude": 35.267129
         },
         {
+          "name": "Qaryut",
+          "native": "قريوت",
+          "latitude": 32.069207,
+          "longitude": 35.297531
+        },
+        {
+          "name": "Qusin",
+          "native": "قوصين",
+          "latitude": 32.238538,
+          "longitude": 35.186032
+        },
+        {
+          "name": "Qusra",
+          "native": "قصرة",
+          "latitude": 32.086382,
+          "longitude": 35.330659
+        },
+        {
+          "name": "Rujeib",
+          "native": "روجيب",
+          "latitude": 32.193042,
+          "longitude": 35.293355
+        },
+        {
+          "name": "Sahel Deir Sharaf ('Arab De'is)",
+          "native": "سهل دير شرف عرب دعيس",
+          "latitude": 32.257964,
+          "longitude": 35.163439
+        },
+        {
+          "name": "Salim",
+          "native": "سالم",
+          "latitude": 32.209486,
+          "longitude": 35.329779
+        },
+        {
+          "name": "Samaritan Village",
+          "native": "حي السامريين",
+          "latitude": 32.203411,
+          "longitude": 35.269734
+        },
+        {
+          "name": "Sarra",
+          "native": "صرة",
+          "latitude": 32.210452,
+          "longitude": 35.189957
+        },
+        {
           "name": "Sebastia",
           "native": "سبسطية",
           "latitude": 32.278275,
           "longitude": 35.178033
+        },
+        {
+          "name": "Shihda wa Hamlan",
+          "native": "شحدة وهملان",
+          "latitude": 32.235674,
+          "longitude": 35.387403
+        },
+        {
+          "name": "Talfit",
+          "native": "تلفيت",
+          "latitude": 32.085226,
+          "longitude": 35.294165
+        },
+        {
+          "name": "Talluza",
+          "native": "طلوزة",
+          "latitude": 32.271364,
+          "longitude": 35.296131
+        },
+        {
+          "name": "Tell",
+          "native": "تل",
+          "latitude": 32.199444,
+          "longitude": 35.211927
+        },
+        {
+          "name": "Urif",
+          "native": "عوريف",
+          "latitude": 32.158114,
+          "longitude": 35.225243
+        },
+        {
+          "name": "Yanun",
+          "native": "يانون",
+          "latitude": 32.158645,
+          "longitude": 35.359632
+        },
+        {
+          "name": "Yasid",
+          "native": "ياصيد",
+          "latitude": 32.295295,
+          "longitude": 35.278217
+        },
+        {
+          "name": "Yatma",
+          "native": "يتما",
+          "latitude": 32.10854,
+          "longitude": 35.271215
+        },
+        {
+          "name": "Za'tara",
+          "native": "زعترة",
+          "latitude": 32.122738,
+          "longitude": 35.257088
+        },
+        {
+          "name": "Zawata",
+          "native": "زواتا",
+          "latitude": 32.240299,
+          "longitude": 35.219236
+        },
+        {
+          "name": "Zeita Jamma'in",
+          "native": "زيتا جماعين",
+          "latitude": 32.13746,
+          "longitude": 35.185299
         }
       ]
     },
@@ -542,6 +3902,24 @@
       "latitude": 31.547506,
       "longitude": 34.428141,
       "cities": [
+        {
+          "name": "'Arab Maslakh Beit Lahya",
+          "native": "عرب المسلخ بيت لاهي",
+          "latitude": 31.535243,
+          "longitude": 34.517911
+        },
+        {
+          "name": "Al Qaraya al Badawiya al Maslakh",
+          "native": "أم النصر القرية البدو",
+          "latitude": 31.559739,
+          "longitude": 34.517863
+        },
+        {
+          "name": "As Siafa",
+          "native": "السيافا",
+          "latitude": 31.584334,
+          "longitude": 34.491482
+        },
         {
           "name": "Beit Hanoun",
           "native": "بيت حانون",
@@ -565,6 +3943,12 @@
           "native": "جباليا",
           "latitude": 31.529431,
           "longitude": 34.459141
+        },
+        {
+          "name": "Jabalya Camp",
+          "native": "مخيم جباليا",
+          "latitude": 31.537562,
+          "longitude": 34.496682
         }
       ]
     },
@@ -575,10 +3959,82 @@
       "longitude": 34.9937,
       "cities": [
         {
+          "name": "Ad Dab'a",
+          "native": "الضبعة",
+          "latitude": 32.158311,
+          "longitude": 35.009642
+        },
+        {
+          "name": "Al Funduq",
+          "native": "الفندق",
+          "latitude": 32.189485,
+          "longitude": 35.133674
+        },
+        {
+          "name": "Al Mudawwar",
+          "native": "المدور",
+          "latitude": 32.143179,
+          "longitude": 35.011711
+        },
+        {
+          "name": "An Nabi Elyas",
+          "native": "النبي إلياس",
+          "latitude": 32.184348,
+          "longitude": 35.01835
+        },
+        {
+          "name": "Arab Abu Farda",
+          "native": "عرب أبو فردة",
+          "latitude": 32.17665,
+          "longitude": 34.993745
+        },
+        {
+          "name": "Arab ar Ramadin al Janubi",
+          "native": "عرب الرماضين الجنوبي",
+          "latitude": 32.174226,
+          "longitude": 34.988505
+        },
+        {
+          "name": "Arab ar Ramadin ash Shamali",
+          "native": "عرب الرماضين الشمالي",
+          "latitude": 32.194036,
+          "longitude": 35.000288
+        },
+        {
           "name": "Azzun",
           "native": "عزون",
           "latitude": 32.177135,
           "longitude": 35.035357
+        },
+        {
+          "name": "Azzun 'Atma",
+          "native": "عزون عتمة",
+          "latitude": 32.122663,
+          "longitude": 35.017276
+        },
+        {
+          "name": "Baqat al Hatab",
+          "native": "باقة الحطب",
+          "latitude": 32.204626,
+          "longitude": 35.11373
+        },
+        {
+          "name": "Beit Amin",
+          "native": "بيت أمين",
+          "latitude": 32.131664,
+          "longitude": 35.020837
+        },
+        {
+          "name": "Falamya",
+          "native": "فلامية",
+          "latitude": 32.225667,
+          "longitude": 35.023323
+        },
+        {
+          "name": "Far'ata",
+          "native": "فرعتا",
+          "latitude": 32.190342,
+          "longitude": 35.166766
         },
         {
           "name": "Hableh",
@@ -587,16 +4043,124 @@
           "longitude": 34.95768
         },
         {
+          "name": "Hajja",
+          "native": "حجة",
+          "latitude": 32.202362,
+          "longitude": 35.131304
+        },
+        {
+          "name": "Immatin",
+          "native": "إماتين",
+          "latitude": 32.191325,
+          "longitude": 35.157797
+        },
+        {
+          "name": "Isla",
+          "native": "عسلة",
+          "latitude": 32.172328,
+          "longitude": 35.036995
+        },
+        {
+          "name": "Izbat Abu Hamada",
+          "native": "عزبة أبو حمادة",
+          "latitude": 32.196853,
+          "longitude": 35.060443
+        },
+        {
+          "name": "Izbat al Ashqar",
+          "native": "عزبة الأشقر",
+          "latitude": 32.140234,
+          "longitude": 35.020076
+        },
+        {
+          "name": "Izbat at Tabib",
+          "native": "عزبة الطبيب",
+          "latitude": 32.181337,
+          "longitude": 35.03437
+        },
+        {
+          "name": "Izbat Jal'ud",
+          "native": "عزبة جلعود",
+          "latitude": 32.150372,
+          "longitude": 34.998492
+        },
+        {
+          "name": "Izbat Salman",
+          "native": "عزبة سلمان",
+          "latitude": 32.141254,
+          "longitude": 34.999636
+        },
+        {
+          "name": "Jayyus",
+          "native": "جيوس",
+          "latitude": 32.200732,
+          "longitude": 35.03473
+        },
+        {
+          "name": "Jinsafut",
+          "native": "جنصافوط",
+          "latitude": 32.179524,
+          "longitude": 35.130835
+        },
+        {
+          "name": "Jit",
+          "native": "جيت",
+          "latitude": 32.214172,
+          "longitude": 35.170357
+        },
+        {
+          "name": "Kafr Laqif",
+          "native": "كفر لاقف",
+          "latitude": 32.181634,
+          "longitude": 35.091054
+        },
+        {
+          "name": "Kafr Qaddum",
+          "native": "كفر قدوم",
+          "latitude": 32.22104,
+          "longitude": 35.144347
+        },
+        {
           "name": "Kafr Thulth",
           "native": "كفر ثلث",
           "latitude": 32.152833,
           "longitude": 35.02469
         },
         {
+          "name": "Khirbet Sir",
+          "native": "خربة صير",
+          "latitude": 32.196847,
+          "longitude": 35.055799
+        },
+        {
           "name": "Qalqilya",
           "native": "قلقيلية",
           "latitude": 32.196049,
           "longitude": 34.960913
+        },
+        {
+          "name": "Ras 'Atiya",
+          "native": "راس عطية",
+          "latitude": 32.158682,
+          "longitude": 34.989959
+        },
+        {
+          "name": "Ras at Tira",
+          "native": "راس الطيرة",
+          "latitude": 32.16191,
+          "longitude": 35.010263
+        },
+        {
+          "name": "Sanniriya",
+          "native": "سنيريا",
+          "latitude": 32.128579,
+          "longitude": 35.047312
+        },
+        {
+          "name": "Wadi ar Rasha",
+          "native": "وادي الرشا",
+          "latitude": 32.167189,
+          "longitude": 34.996163
         }
       ]
     },
@@ -631,10 +4195,22 @@
           "longitude": 34.222882
         },
         {
+          "name": "Rafah Camp",
+          "native": "مخيم رفح",
+          "latitude": 31.284343,
+          "longitude": 34.25168
+        },
+        {
           "name": "Shokat as-Sufi",
           "native": "شوكة الصوفي",
           "latitude": 31.250912,
           "longitude": 34.245167
+        },
+        {
+          "name": "Tall as Sultan",
+          "native": "مخيم تل السلطان",
+          "latitude": 31.309223,
+          "longitude": 34.241819
         }
       ]
     },
@@ -644,6 +4220,96 @@
       "latitude": 31.943015,
       "longitude": 34.864565,
       "cities": [
+        {
+          "name": "Abu Qash",
+          "native": "ابو قش",
+          "latitude": 31.949998,
+          "longitude": 35.183909
+        },
+        {
+          "name": "Abu Shukheidim",
+          "native": "ابو شخيدم",
+          "latitude": 31.96491,
+          "longitude": 35.172146
+        },
+        {
+          "name": "Abud",
+          "native": "عابود",
+          "latitude": 32.016696,
+          "longitude": 35.068649
+        },
+        {
+          "name": "Abwein",
+          "native": "عبوين",
+          "latitude": 32.0324,
+          "longitude": 35.200759
+        },
+        {
+          "name": "Ajjul",
+          "native": "عجول",
+          "latitude": 32.022465,
+          "longitude": 35.179005
+        },
+        {
+          "name": "Al Am'ari Camp",
+          "native": "مخيم الأمعري",
+          "latitude": 31.89395,
+          "longitude": 35.210794
+        },
+        {
+          "name": "Al Jalazun Camp",
+          "native": "مخيم الجلزون",
+          "latitude": 31.950184,
+          "longitude": 35.212692
+        },
+        {
+          "name": "Al Janiya",
+          "native": "الجانية",
+          "latitude": 31.938279,
+          "longitude": 35.12088
+        },
+        {
+          "name": "Al Karameh (Beit Nuba)",
+          "native": "بيت نوبا",
+          "latitude": 31.859178,
+          "longitude": 35.044224
+        },
+        {
+          "name": "Al Lubban al Gharbi",
+          "native": "اللبن الغربي",
+          "latitude": 32.034945,
+          "longitude": 35.039248
+        },
+        {
+          "name": "Al Mazra'a al Qibliya",
+          "native": "المزرعة القبلية",
+          "latitude": 31.954186,
+          "longitude": 35.159178
+        },
+        {
+          "name": "Al Midya",
+          "native": "المدية",
+          "latitude": 31.935962,
+          "longitude": 35.004111
+        },
+        {
+          "name": "Al Mu'arrajat Centre",
+          "native": "بدو المعرجات",
+          "latitude": 31.912627,
+          "longitude": 35.350754
+        },
+        {
+          "name": "Al Mu'arrajat East",
+          "native": "المعرجات الشرقية",
+          "latitude": 31.917575,
+          "longitude": 35.39877
+        },
+        {
+          "name": "Al Mughayyir",
+          "native": "المغير",
+          "latitude": 32.018694,
+          "longitude": 35.34467
+        },
         {
           "name": "Al-Bireh",
           "native": "البيرة",
@@ -657,10 +4323,52 @@
           "longitude": 35.255532
         },
         {
+          "name": "An Nabi Salih",
+          "native": "النبي صالح",
+          "latitude": 32.016376,
+          "longitude": 35.124542
+        },
+        {
+          "name": "Arura",
+          "native": "عارورة",
+          "latitude": 32.041626,
+          "longitude": 35.173802
+        },
+        {
+          "name": "At Tayba",
+          "native": "الطيبة",
+          "latitude": 31.953885,
+          "longitude": 35.299502
+        },
+        {
+          "name": "At Tira",
+          "native": "الطيرة",
+          "latitude": 31.870465,
+          "longitude": 35.12575
+        },
+        {
+          "name": "Atara",
+          "native": "عطارة",
+          "latitude": 31.999531,
+          "longitude": 35.203687
+        },
+        {
           "name": "Bani Zeid al-Sharqiya",
           "native": "بني زيد الشرقية",
           "latitude": 32.040743,
           "longitude": 35.153278
+        },
+        {
+          "name": "Beit 'Ur al Fauqa",
+          "native": "بيت عور الفوقا",
+          "latitude": 31.884959,
+          "longitude": 35.115437
+        },
+        {
+          "name": "Beit 'Ur at Tahta",
+          "native": "بيت عور التحتا",
+          "latitude": 31.895923,
+          "longitude": 35.079788
         },
         {
           "name": "Beit Liqya",
@@ -669,10 +4377,40 @@
           "longitude": 35.044602
         },
         {
+          "name": "Beit Rima (Bani Zeid)",
+          "native": "دير غسانة بني زيد",
+          "latitude": 32.032934,
+          "longitude": 35.102826
+        },
+        {
+          "name": "Beit Sira",
+          "native": "بيت سيرا",
+          "latitude": 31.887912,
+          "longitude": 35.046379
+        },
+        {
+          "name": "Beitillu",
+          "native": "بيتللو",
+          "latitude": 31.974226,
+          "longitude": 35.119306
+        },
+        {
+          "name": "Beitin",
+          "native": "بيتين",
+          "latitude": 31.928037,
+          "longitude": 35.239876
+        },
+        {
           "name": "Beitunia",
           "native": "بيتونيا",
           "latitude": 31.889315,
           "longitude": 35.149213
+        },
+        {
+          "name": "Bil'in",
+          "native": "بلعين",
+          "latitude": 31.928565,
+          "longitude": 35.071564
         },
         {
           "name": "Bir Zeit",
@@ -681,10 +4419,70 @@
           "longitude": 35.175442
         },
         {
+          "name": "Budrus",
+          "native": "بدرس",
+          "latitude": 31.966513,
+          "longitude": 34.99339
+        },
+        {
+          "name": "Burham",
+          "native": "برهام",
+          "latitude": 31.98811,
+          "longitude": 35.175239
+        },
+        {
+          "name": "Burqa",
+          "native": "برقة",
+          "latitude": 31.896828,
+          "longitude": 35.253947
+        },
+        {
+          "name": "Dar Faza'a",
+          "native": "دار فزاع",
+          "latitude": 31.918555,
+          "longitude": 35.321278
+        },
+        {
+          "name": "Deir 'Ammar",
+          "native": "دير عمار",
+          "latitude": 31.968717,
+          "longitude": 35.107304
+        },
+        {
+          "name": "Deir 'Ammar Camp",
+          "native": "مخيم دير عمار",
+          "latitude": 31.966283,
+          "longitude": 35.098974
+        },
+        {
+          "name": "Deir Abu Mash'al",
+          "native": "دير أبو مشعل",
+          "latitude": 31.998357,
+          "longitude": 35.069125
+        },
+        {
+          "name": "Deir Abu Masha'al Herders",
+          "native": "تجمع دير أبو مشعل الرعوي",
+          "latitude": 32.004483,
+          "longitude": 35.060337
+        },
+        {
+          "name": "Deir as Sudan",
+          "native": "دير السودان",
+          "latitude": 32.027887,
+          "longitude": 35.153219
+        },
+        {
           "name": "Deir Dibwan",
           "native": "دير دبوان",
           "latitude": 31.911239,
           "longitude": 35.248388
+        },
+        {
+          "name": "Deir Ibzi'",
+          "native": "دير إبزيع",
+          "latitude": 31.917058,
+          "longitude": 35.121771
         },
         {
           "name": "Deir Jarir",
@@ -693,10 +4491,184 @@
           "longitude": 35.273176
         },
         {
+          "name": "Deir Nidham",
+          "native": "دير نظام",
+          "latitude": 32.003219,
+          "longitude": 35.114106
+        },
+        {
+          "name": "Deir Nidham Bedouins - Al Hossa",
+          "native": "تجمع دير نظام البدوي الحصى",
+          "latitude": 32.002756,
+          "longitude": 35.102365
+        },
+        {
+          "name": "Deir Qaddis",
+          "native": "دير قديس",
+          "latitude": 31.94825,
+          "longitude": 35.043372
+        },
+        {
+          "name": "Dura al Qar'a",
+          "native": "دورا القرع",
+          "latitude": 31.958767,
+          "longitude": 35.228297
+        },
+        {
+          "name": "East Tayba Bedouins",
+          "native": "تجمع الطيبة الشرقي البدوي",
+          "latitude": 31.93926,
+          "longitude": 35.328639
+        },
+        {
+          "name": "Ein 'Arik",
+          "native": "عين عريك",
+          "latitude": 31.906693,
+          "longitude": 35.142644
+        },
+        {
+          "name": "Ein ar Rashash",
+          "native": "عين الرشاش",
+          "latitude": 32.035048,
+          "longitude": 35.368912
+        },
+        {
+          "name": "Ein Ayoub Bedouins",
+          "native": "عين أيوب",
+          "latitude": 31.949932,
+          "longitude": 35.092983
+        },
+        {
+          "name": "Ein Jaryout",
+          "native": "عين جريوت",
+          "latitude": 31.891918,
+          "longitude": 35.158623
+        },
+        {
+          "name": "Ein Qiniya",
+          "native": "عين قينيا",
+          "latitude": 31.926573,
+          "longitude": 35.149637
+        },
+        {
+          "name": "Ein Qiniya Bedouins - Wadi ad Dulum",
+          "native": "تجمع عين قينيا البدوي وادي الدلم",
+          "latitude": 31.931491,
+          "longitude": 35.158493
+        },
+        {
+          "name": "Ein Samiya",
+          "native": "عين سامية",
+          "latitude": 31.977638,
+          "longitude": 35.341204
+        },
+        {
+          "name": "Ein Siniya",
+          "native": "عين سينيا",
+          "latitude": 31.970937,
+          "longitude": 35.228092
+        },
+        {
+          "name": "Ein Yabrud",
+          "native": "عين يبرود",
+          "latitude": 31.948549,
+          "longitude": 35.250115
+        },
+        {
+          "name": "Jammala",
+          "native": "جمالا",
+          "latitude": 31.972853,
+          "longitude": 35.091745
+        },
+        {
+          "name": "Jibiya",
+          "native": "جيبيا",
+          "latitude": 31.997869,
+          "longitude": 35.16008
+        },
+        {
+          "name": "Jifna",
+          "native": "جفنا",
+          "latitude": 31.962663,
+          "longitude": 35.214742
+        },
+        {
+          "name": "Jilijliya",
+          "native": "جلجيليا",
+          "latitude": 32.028833,
+          "longitude": 35.227309
+        },
+        {
+          "name": "Kafr 'Ein",
+          "native": "كفر عين",
+          "latitude": 32.047293,
+          "longitude": 35.120285
+        },
+        {
+          "name": "Kafr Malik",
+          "native": "كفر مالك",
+          "latitude": 31.987866,
+          "longitude": 35.311959
+        },
+        {
+          "name": "Kafr Ni'ma",
+          "native": "كفر نعمة",
+          "latitude": 31.92638,
+          "longitude": 35.096583
+        },
+        {
+          "name": "Khallet al Maghara",
+          "native": "خلة المغارة",
+          "latitude": 31.893087,
+          "longitude": 35.312489
+        },
+        {
           "name": "Kharbatha al-Misbah",
           "native": "خربثا المصباح",
           "latitude": 31.8853,
           "longitude": 35.051473
+        },
+        {
+          "name": "Kharbatha Bani Harith",
+          "native": "خربثا بني حارث",
+          "latitude": 31.945244,
+          "longitude": 35.07245
+        },
+        {
+          "name": "Khirbet Abu Falah",
+          "native": "خربة أبو فلاح",
+          "latitude": 32.015596,
+          "longitude": 35.300853
+        },
+        {
+          "name": "Khirbet kafr Sheiyhan",
+          "native": "خربة كفر شيان",
+          "latitude": 31.896483,
+          "longitude": 35.160334
+        },
+        {
+          "name": "Kobar",
+          "native": "كوبر",
+          "latitude": 31.987127,
+          "longitude": 35.157497
+        },
+        {
+          "name": "Kobar Bedouins",
+          "native": "تجمع كوبر البدوي",
+          "latitude": 31.983379,
+          "longitude": 35.147535
+        },
+        {
+          "name": "Maghayer ad Deir",
+          "native": "مغاير الدير",
+          "latitude": 31.887559,
+          "longitude": 35.321645
+        },
+        {
+          "name": "Mazari' an Nubani",
+          "native": "مزارع النوباني",
+          "latitude": 32.04891,
+          "longitude": 35.16488
         },
         {
           "name": "Ni'lin",
@@ -705,10 +4677,52 @@
           "longitude": 35.000861
         },
         {
+          "name": "Qaddura Camp",
+          "native": "قدورة",
+          "latitude": 31.901517,
+          "longitude": 35.206095
+        },
+        {
+          "name": "Qarawat Bani Zeid",
+          "native": "قراوة بني زيد",
+          "latitude": 32.054288,
+          "longitude": 35.129093
+        },
+        {
+          "name": "Qibya",
+          "native": "قبيه",
+          "latitude": 31.976703,
+          "longitude": 35.009743
+        },
+        {
           "name": "Ramallah",
           "native": "رام الله",
           "latitude": 31.907417,
           "longitude": 35.164682
+        },
+        {
+          "name": "Rammun",
+          "native": "رمون",
+          "latitude": 31.933032,
+          "longitude": 35.297757
+        },
+        {
+          "name": "Rantis",
+          "native": "رنتيس",
+          "latitude": 32.029065,
+          "longitude": 35.018545
+        },
+        {
+          "name": "Ras al Tin",
+          "native": "رأس التين",
+          "latitude": 31.989652,
+          "longitude": 35.373102
+        },
+        {
+          "name": "Ras Karkar",
+          "native": "راس كركر",
+          "latitude": 31.942457,
+          "longitude": 35.107229
         },
         {
           "name": "Rawabi",
@@ -717,10 +4731,34 @@
           "longitude": 35.171294
         },
         {
+          "name": "Saffa",
+          "native": "صفا",
+          "latitude": 31.904687,
+          "longitude": 35.06179
+        },
+        {
+          "name": "Shabtin",
+          "native": "شبتين",
+          "latitude": 31.973457,
+          "longitude": 35.049294
+        },
+        {
+          "name": "Shuqba",
+          "native": "شقبا",
+          "latitude": 31.987029,
+          "longitude": 35.040276
+        },
+        {
           "name": "Silwad",
           "native": "سلواد",
           "latitude": 31.979424,
           "longitude": 35.241265
+        },
+        {
+          "name": "Silwad Camp",
+          "native": "مخيم سلواد",
+          "latitude": 31.968341,
+          "longitude": 35.26182
         },
         {
           "name": "Sinjil",
@@ -729,10 +4767,40 @@
           "longitude": 35.243335
         },
         {
+          "name": "Surda",
+          "native": "صردا",
+          "latitude": 31.938247,
+          "longitude": 35.200603
+        },
+        {
           "name": "Turmus Ayya",
           "native": "ترمسعيا",
           "latitude": 32.03276,
           "longitude": 35.267775
+        },
+        {
+          "name": "Umm Safa",
+          "native": "أم صفا",
+          "latitude": 32.008823,
+          "longitude": 35.16525
+        },
+        {
+          "name": "Wadi as Seeq",
+          "native": "وادي السيق",
+          "latitude": 31.901138,
+          "longitude": 35.325035
+        },
+        {
+          "name": "Wadi Salman",
+          "native": "وادي سلمان",
+          "latitude": 31.880008,
+          "longitude": 35.08825
+        },
+        {
+          "name": "Yabrud",
+          "native": "يبرود",
+          "latitude": 31.974514,
+          "longitude": 35.244964
         }
       ]
     },
@@ -742,6 +4810,24 @@
       "latitude": 32.111227,
       "longitude": 34.957877,
       "cities": [
+        {
+          "name": "Abu Sultan",
+          "native": "أبو سلطان",
+          "latitude": 32.132178,
+          "longitude": 35.061246
+        },
+        {
+          "name": "Al Matwi",
+          "native": "المطوي",
+          "latitude": 32.083278,
+          "longitude": 35.129339
+        },
+        {
+          "name": "Arab Al Khouli/Wadi Kana",
+          "native": "عرب الخولي وادي قانا",
+          "latitude": 32.161715,
+          "longitude": 35.068168
+        },
         {
           "name": "az-Zawiya",
           "native": "الزاوية",
@@ -759,6 +4845,18 @@
           "native": "بروقين",
           "latitude": 32.072647,
           "longitude": 35.077806
+        },
+        {
+          "name": "Dar Abu Basal",
+          "native": "دار أبو بصل",
+          "latitude": 32.110918,
+          "longitude": 35.133108
+        },
+        {
+          "name": "Dar abu Kayed",
+          "native": "دار أبو كايد",
+          "latitude": 32.100427,
+          "longitude": 35.132545
         },
         {
           "name": "Deir Ballut",
@@ -785,16 +4883,46 @@
           "longitude": 35.123116
         },
         {
+          "name": "Iraq al Sakhra",
+          "native": "عراق الصخرة",
+          "latitude": 32.075643,
+          "longitude": 35.13646
+        },
+        {
           "name": "Iskaka",
           "native": "اسكاكا",
           "latitude": 32.102955,
           "longitude": 35.203949
         },
         {
+          "name": "Izbat Abu Adam",
+          "native": "عزبة أبو آدم",
+          "latitude": 32.094116,
+          "longitude": 35.123236
+        },
+        {
+          "name": "Jbour and 'Anani",
+          "native": "الجبور والعناني",
+          "latitude": 32.065349,
+          "longitude": 35.005153
+        },
+        {
           "name": "Kafr ad-Dik",
           "native": "كفر الديك",
           "latitude": 32.068635,
           "longitude": 35.060508
+        },
+        {
+          "name": "Khirbet Qeis",
+          "native": "خربة قيس",
+          "latitude": 32.062467,
+          "longitude": 35.177744
+        },
+        {
+          "name": "Khirbet Susa",
+          "native": "خربة سوسة",
+          "latitude": 32.078597,
+          "longitude": 35.083418
         },
         {
           "name": "Kifl Hares",
@@ -815,6 +4943,12 @@
           "longitude": 35.030374
         },
         {
+          "name": "Muhaajir",
+          "native": "المهاجر",
+          "latitude": 32.089979,
+          "longitude": 35.160728
+        },
+        {
           "name": "Qarawat Bani Hassan",
           "native": "قراوة بني حسان",
           "latitude": 32.128539,
@@ -833,10 +4967,28 @@
           "longitude": 35.024687
         },
         {
+          "name": "Salfit",
+          "native": "سلفيت",
+          "latitude": 32.084115,
+          "longitude": 35.180997
+        },
+        {
           "name": "Sarta",
           "native": "سرطة",
           "latitude": 32.103369,
           "longitude": 35.071238
+        },
+        {
+          "name": "Umm al Hamam",
+          "native": "أم الحمام",
+          "latitude": 32.076149,
+          "longitude": 35.005983
+        },
+        {
+          "name": "Wadi Qana",
+          "native": "وادي قانا",
+          "latitude": 32.158581,
+          "longitude": 35.1112
         },
         {
           "name": "Yasuf",
@@ -853,10 +5005,196 @@
       "longitude": 34.851098,
       "cities": [
         {
+          "name": "Ad Deir",
+          "native": "الدير",
+          "latitude": 32.38069,
+          "longitude": 35.528789
+        },
+        {
           "name": "Al 'Aqaba",
           "native": "العقبة",
           "latitude": 32.352571,
           "longitude": 35.326748
+        },
+        {
+          "name": "Al Farisiya- al Jubiya",
+          "native": "الفارسية الجوبية",
+          "latitude": 32.367335,
+          "longitude": 35.528087
+        },
+        {
+          "name": "Al Farisiya-al Zu'bi",
+          "native": "الفارسية الزعبي",
+          "latitude": 32.371312,
+          "longitude": 35.516171
+        },
+        {
+          "name": "Al Farisiya-Ihmayyer",
+          "native": "الفارسية احمير",
+          "latitude": 32.357445,
+          "longitude": 35.50884
+        },
+        {
+          "name": "Al Farisiya-Khallet Khader",
+          "native": "الفارسية خلة خضر",
+          "latitude": 32.360298,
+          "longitude": 35.518792
+        },
+        {
+          "name": "Al Farisiya-Nab'a al Ghazal",
+          "native": "الفارسية نبع الغزال",
+          "latitude": 32.34241,
+          "longitude": 35.510196
+        },
+        {
+          "name": "Al Hadidiya",
+          "native": "الحديدية",
+          "latitude": 32.247531,
+          "longitude": 35.496928
+        },
+        {
+          "name": "Al Qaffaf",
+          "native": "القفاف",
+          "latitude": 32.39491,
+          "longitude": 35.495662
+        },
+        {
+          "name": "Aqqaba",
+          "native": "عقابه",
+          "latitude": 32.35057,
+          "longitude": 35.349764
+        },
+        {
+          "name": "Ath Thaghra",
+          "native": "الثغرة",
+          "latitude": 32.329623,
+          "longitude": 35.389547
+        },
+        {
+          "name": "Bardala",
+          "native": "بردلة",
+          "latitude": 32.386524,
+          "longitude": 35.480365
+        },
+        {
+          "name": "Ein al Hilwa",
+          "native": "عين الحلوة",
+          "latitude": 32.32474,
+          "longitude": 35.502964
+        },
+        {
+          "name": "Ein al Hilwa - Um al Jmal",
+          "native": "عين الحلوة أم الجمال",
+          "latitude": 32.329562,
+          "longitude": 35.502505
+        },
+        {
+          "name": "Ein al Hilwa - Wadi al Faw",
+          "native": "عين الحلوة وادي الفاو",
+          "latitude": 32.318684,
+          "longitude": 35.495479
+        },
+        {
+          "name": "Ein el Beida",
+          "native": "عين البيضا",
+          "latitude": 32.38091,
+          "longitude": 35.509113
+        },
+        {
+          "name": "El Far'a Camp",
+          "native": "مخيم الفارعة",
+          "latitude": 32.293834,
+          "longitude": 35.344063
+        },
+        {
+          "name": "Hammamat al Maleh",
+          "native": "حمامات المالح",
+          "latitude": 32.329064,
+          "longitude": 35.478682
+        },
+        {
+          "name": "Hammamat al Maleh - Al Burj",
+          "native": "حمامات المالح البرج",
+          "latitude": 32.328556,
+          "longitude": 35.459972
+        },
+        {
+          "name": "Hammamat al Maleh - Al Meiteh",
+          "native": "حمامات المالح الميتة",
+          "latitude": 32.326246,
+          "longitude": 35.472078
+        },
+        {
+          "name": "Humsa - Al Bqai'a",
+          "native": "حمصة البقيعة",
+          "latitude": 32.226885,
+          "longitude": 35.49224
+        },
+        {
+          "name": "Ibziq",
+          "native": "إبزيق",
+          "latitude": 32.376475,
+          "longitude": 35.405877
+        },
+        {
+          "name": "Kardala",
+          "native": "كردلة",
+          "latitude": 32.379266,
+          "longitude": 35.492875
+        },
+        {
+          "name": "Kashda",
+          "native": "كشدة",
+          "latitude": 32.30131,
+          "longitude": 35.329974
+        },
+        {
+          "name": "Khirbet 'Atuf",
+          "native": "خربة عاطوف",
+          "latitude": 32.26264,
+          "longitude": 35.436968
+        },
+        {
+          "name": "Khirbet ar Ras al Ahmar",
+          "native": "خربة الراس الأحمر",
+          "latitude": 32.265563,
+          "longitude": 35.458245
+        },
+        {
+          "name": "Khirbet Samra",
+          "native": "خربة سمرة",
+          "latitude": 32.293774,
+          "longitude": 35.491768
+        },
+        {
+          "name": "Khirbet Tell el Himma",
+          "native": "خربة تل الحمة",
+          "latitude": 32.370141,
+          "longitude": 35.499184
+        },
+        {
+          "name": "Khirbet Yarza",
+          "native": "خربة يرزة",
+          "latitude": 32.308175,
+          "longitude": 35.435685
+        },
+        {
+          "name": "Mak-hul",
+          "native": "مكحول",
+          "latitude": 32.267777,
+          "longitude": 35.502691
+        },
+        {
+          "name": "Ras al Far'a",
+          "native": "راس الفارعة",
+          "latitude": 32.287377,
+          "longitude": 35.331787
+        },
+        {
+          "name": "Salhab",
+          "native": "سلحب",
+          "latitude": 32.35445,
+          "longitude": 35.372561
         },
         {
           "name": "Tammun",
@@ -865,10 +5203,28 @@
           "longitude": 35.365189
         },
         {
+          "name": "Tayasir",
+          "native": "تياسير",
+          "latitude": 32.33978,
+          "longitude": 35.397568
+        },
+        {
           "name": "Tubas",
           "native": "طوباس",
           "latitude": 32.32112,
           "longitude": 35.349353
+        },
+        {
+          "name": "Umm al 'Obor",
+          "native": "أم العبر",
+          "latitude": 32.23471,
+          "longitude": 35.547704
+        },
+        {
+          "name": "Wadi al Far'a",
+          "native": "وادي الفارعة",
+          "latitude": 32.281562,
+          "longitude": 35.342307
         }
       ]
     },
@@ -879,10 +5235,58 @@
       "longitude": 34.923111,
       "cities": [
         {
+          "name": "Akkaba",
+          "native": "عكابة",
+          "latitude": 32.448968,
+          "longitude": 35.081514
+        },
+        {
+          "name": "Al Haffasi",
+          "native": "الحفاصي",
+          "latitude": 32.291991,
+          "longitude": 35.074683
+        },
+        {
+          "name": "Al Jarushiya",
+          "native": "الجاروشية",
+          "latitude": 32.344923,
+          "longitude": 35.050237
+        },
+        {
+          "name": "Al Masqufa",
+          "native": "المسقوفة",
+          "latitude": 32.334259,
+          "longitude": 35.055953
+        },
+        {
+          "name": "An Nazla al Gharbiya",
+          "native": "النزلة الغربية",
+          "latitude": 32.401792,
+          "longitude": 35.08224
+        },
+        {
+          "name": "An Nazla al Wusta",
+          "native": "النزلة الوسطى",
+          "latitude": 32.410175,
+          "longitude": 35.093339
+        },
+        {
+          "name": "An Nazla ash Sharqiya",
+          "native": "النزلة الشرقية",
+          "latitude": 32.411171,
+          "longitude": 35.108301
+        },
+        {
           "name": "Anabta",
           "native": "عنبتا",
           "latitude": 32.307287,
           "longitude": 35.098878
+        },
+        {
+          "name": "Ar Ras",
+          "native": "الراس",
+          "latitude": 32.25164,
+          "longitude": 35.062657
         },
         {
           "name": "Attil",
@@ -909,16 +5313,178 @@
           "longitude": 35.10968
         },
         {
+          "name": "Deir al Ghusun",
+          "native": "دير الغصون",
+          "latitude": 32.352772,
+          "longitude": 35.076039
+        },
+        {
+          "name": "Dhinnaba",
+          "native": "ذنابة",
+          "latitude": 32.31084,
+          "longitude": 35.042434
+        },
+        {
+          "name": "Far'un",
+          "native": "فرعون",
+          "latitude": 32.286974,
+          "longitude": 35.024089
+        },
+        {
+          "name": "Iktaba",
+          "native": "إكتابا",
+          "latitude": 32.326932,
+          "longitude": 35.056185
+        },
+        {
+          "name": "Illar",
+          "native": "علار",
+          "latitude": 32.372124,
+          "longitude": 35.107609
+        },
+        {
+          "name": "Izbat Abu Khameish",
+          "native": "عزبة أبو خميش",
+          "latitude": 32.309907,
+          "longitude": 35.085929
+        },
+        {
+          "name": "Izbat al Khilal",
+          "native": "عزبة الخلال",
+          "latitude": 32.301953,
+          "longitude": 35.098943
+        },
+        {
+          "name": "Izbat Shufa",
+          "native": "عزبة شوفة",
+          "latitude": 32.284788,
+          "longitude": 35.04568
+        },
+        {
+          "name": "Kafa",
+          "native": "كفا",
+          "latitude": 32.293904,
+          "longitude": 35.050298
+        },
+        {
+          "name": "Kafr 'Abbush",
+          "native": "كفر عبوش",
+          "latitude": 32.222701,
+          "longitude": 35.084241
+        },
+        {
+          "name": "Kafr al Labad",
+          "native": "كفر اللبد",
+          "latitude": 32.297245,
+          "longitude": 35.10654
+        },
+        {
+          "name": "Kafr Jammal",
+          "native": "كفر جمال",
+          "latitude": 32.225065,
+          "longitude": 35.044941
+        },
+        {
+          "name": "Kafr Rumman",
+          "native": "كفر رمان",
+          "latitude": 32.316064,
+          "longitude": 35.127694
+        },
+        {
+          "name": "Kafr Sur",
+          "native": "كفر صور",
+          "latitude": 32.243867,
+          "longitude": 35.064557
+        },
+        {
+          "name": "Kafr Zibad",
+          "native": "كفر زيباد",
+          "latitude": 32.22433,
+          "longitude": 35.071232
+        },
+        {
+          "name": "Khirbet at Tayyah",
+          "native": "خربة الطياح",
+          "latitude": 32.293294,
+          "longitude": 35.044741
+        },
+        {
+          "name": "Khirbet Jubara",
+          "native": "خربة جبارة",
+          "latitude": 32.268535,
+          "longitude": 35.041469
+        },
+        {
+          "name": "Kur",
+          "native": "كور",
+          "latitude": 32.235635,
+          "longitude": 35.097012
+        },
+        {
+          "name": "Nazlat 'Isa",
+          "native": "نزلة عيسى",
+          "latitude": 32.415286,
+          "longitude": 35.057313
+        },
+        {
+          "name": "Nazlat Abu Nar",
+          "native": "نزلة أبو نار",
+          "latitude": 32.40626,
+          "longitude": 35.074855
+        },
+        {
+          "name": "Nur Shams Camp",
+          "native": "مخيم نور شمس",
+          "latitude": 32.317811,
+          "longitude": 35.05888
+        },
+        {
           "name": "Qaffin",
           "native": "قفين",
           "latitude": 32.433412,
           "longitude": 35.0637
         },
         {
+          "name": "Ramin",
+          "native": "رامين",
+          "latitude": 32.287848,
+          "longitude": 35.151136
+        },
+        {
+          "name": "Saffarin",
+          "native": "سفارين",
+          "latitude": 32.261815,
+          "longitude": 35.109365
+        },
+        {
+          "name": "Seida",
+          "native": "صيدا",
+          "latitude": 32.385935,
+          "longitude": 35.120375
+        },
+        {
+          "name": "Shufa",
+          "native": "شوفة",
+          "latitude": 32.27588,
+          "longitude": 35.083319
+        },
+        {
           "name": "Tulkarm",
           "native": "طولكرم",
           "latitude": 32.307965,
           "longitude": 35.008029
+        },
+        {
+          "name": "Tulkarm Camp",
+          "native": "مخيم طولكرم",
+          "latitude": 32.313782,
+          "longitude": 35.03502
+        },
+        {
+          "name": "Zeita",
+          "native": "زيتا",
+          "latitude": 32.384502,
+          "longitude": 35.056021
         }
       ]
     }

@@ -12130,6 +12130,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 let adminAreasByGovernorate = {};
+// The Arabic name of each stored (English) village value, for the forms.
+let adminAreaNatives = {};
 
 async function loadAreasForDropdown() {
   try {
@@ -12142,6 +12144,12 @@ async function loadAreasForDropdown() {
         Array.isArray(state.cities) ? state.cities : [],
       ]),
     );
+    adminAreaNatives = {};
+    for (const state of states) {
+      (state.cities || []).forEach((city, i) => {
+        if (state.natives && state.natives[i]) adminAreaNatives[city] = state.natives[i];
+      });
+    }
 
     // The driver's form and the store's form.
     for (const [governorateId, areaId] of [['driverGovernorateSelect', 'driverAreaSelect'], ['storeGovernorateSelect', 'storeAreaSelect']]) {
@@ -12188,10 +12196,13 @@ function fillGovernorateAndArea(governorateSelect, areaSelect) {
       itself.textContent = `من ${governorate} نفسها`;
       areaSelect.appendChild(itself);
 
-      for (const city of adminAreasByGovernorate[governorate] || []) {
+      const label = (city) => adminAreaNatives[city] || city;
+      const cities = [...(adminAreasByGovernorate[governorate] || [])]
+        .sort((a, b) => label(a).localeCompare(label(b), 'ar'));
+      for (const city of cities) {
         const option = document.createElement('option');
         option.value = city;
-        option.textContent = city;
+        option.textContent = label(city);
         areaSelect.appendChild(option);
       }
     };
