@@ -1055,6 +1055,21 @@ async function waitForType(user, type) {
   assert.fail(`no ${type} notification; got ${(await notificationsOf(user)).join(', ')}`);
 }
 
+test('an old driver app (no code box) starts a store order without the hand-over code, not stuck', async () => {
+  const { storeUser, storeToken, buyerToken, placed, orderId, driverToken, offerId } = await readyWithOffer();
+  await asUser(buyerToken).post(`/api/offers/${offerId}/accept`).expect(200);
+  await waitForType(storeUser, 'store_driver_accepted');
+
+  // The old app sends no body at all.
+  const old = await request(app).put(`/api/orders/${orderId}/fulfilling`)
+    .set('Authorization', `Bearer ${driverToken}`).set('X-Forwarded-For', from());
+  assert.equal(old.status, 200, JSON.stringify(old.body));
+  assert.equal((await Order.findById(orderId).lean()).status, 'fulfilling');
+  // The store sees the goods left with the driver.
+  const shown = await storeView(storeToken, placed.id);
+  assert.notEqual(shown.order.delivery.stage, 'driver_on_way');
+});
+
 test('the hand-over: the driver types the store\'s code to pick up; the store is told at each step', async () => {
   const ctx = await readyWithOffer();
   const { storeUser, storeToken, buyerToken, placed, orderId, driverToken, offerId } = ctx;
@@ -1068,8 +1083,8 @@ test('the hand-over: the driver types the store\'s code to pick up; the store is
   assert.match(code, /^\d{4}$/);
   const wrong = code === '0000' ? '1111' : '0000';
 
-  // No code, a wrong code: the delivery does not start.
-  const none = await asUser(driverToken).put(`/api/orders/${orderId}/fulfilling`);
+  // An empty code, a wrong code: the delivery does not start.
+  const none = await asUser(driverToken).put(`/api/orders/${orderId}/fulfilling`, { code: '' });
   assert.equal(none.status, 400);
   assert.equal(none.body.code, 'HANDOVER_CODE_REQUIRED');
   const bad = await asUser(driverToken).put(`/api/orders/${orderId}/fulfilling`, { code: wrong });

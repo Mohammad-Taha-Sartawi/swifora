@@ -753,8 +753,14 @@ router.put('/:id/fulfilling', auth, requireRole('provider'), async (req, res) =>
       });
     }
     // A store order starts only with the hand-over code the store gives
-    // the driver at pick-up.
-    await storeHandover.checkPickupCode({ orderId: req.params.id, providerId: req.userId, code: req.body?.code });
+    // the driver at pick-up. A driver app from before codes (the build on
+    // Google Play and the App Store, 2026-12-16) sends no code at all and has
+    // no box to type one: it starts as before codes, so it is not stuck. The
+    // new app always sends the code for a store order.
+    const oldApp = !req.body || typeof req.body !== 'object' || req.body.code === undefined;
+    if (!oldApp) {
+      await storeHandover.checkPickupCode({ orderId: req.params.id, providerId: req.userId, code: req.body.code });
+    }
     const order = await lifecycle.transitionOrder({ orderId: req.params.id, providerId: req.userId, from: 'accepted', to: 'fulfilling' });
     // The customer's delivery code (not passengers): theirs only.
     const deliveryCode = await deliveryCodes.issueDeliveryCode(order);
