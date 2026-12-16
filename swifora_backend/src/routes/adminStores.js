@@ -39,7 +39,7 @@ const {
 } = require('../security/passwordPolicy');
 const { normalizeMobileEmail, isValidMobileEmail } = require('../security/mobileEmail');
 const { newAccountEmailProblem } = require('../services/emailCheck');
-const { accountSearchConditions } = require('../services/accountSearch');
+const { searchConditions } = require('../services/accountSearch');
 const { storeNamePattern, isSearchLongEnough } = require('../services/storeNameSearch');
 const {
   normalizePhoneNumber,
@@ -404,14 +404,15 @@ router.post('/', async (req, res) => {
 async function storeSearchFilter(raw) {
   const query = String(raw ?? '').trim().slice(0, 100);
   if (!query) return null;
-  const conditions = accountSearchConditions(query);
+  // An account's ID: that store only (services/accountSearch.js).
+  const conditions = await searchConditions(query);
   const owners = conditions
     ? await User.find({ $and: [{ role: 'store' }, conditions.any] }).select('_id').limit(200).lean()
     : [];
   const any = [{ userId: { $in: owners.map((owner) => owner._id) } }];
   // The store's own name, phone and id (the account fields are the owner's).
   if (conditions) any.push(...conditions.any.$or.filter((condition) => ['name', 'phone', '_id'].includes(Object.keys(condition)[0])));
-  if (isSearchLongEnough(query)) any.push({ name: { $regex: storeNamePattern(query), $options: 'i' } });
+  if (!conditions?.byId && isSearchLongEnough(query)) any.push({ name: { $regex: storeNamePattern(query), $options: 'i' } });
   return { $or: any };
 }
 
