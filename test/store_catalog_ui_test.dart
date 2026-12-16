@@ -545,6 +545,38 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'the page as customers see it, with the usual sizes; the cover',
+      (tester) async {
+        _tallView(tester);
+        final service = _FakeCatalog([
+          const StoreCatalogCategory(id: 'c1', name: 'معجنات'),
+        ]);
+        await tester.pumpWidget(
+          _app(
+            StoreCatalogScreen(
+              token: 't',
+              service: service,
+              pickImage: (source) async => _picture,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('صفحتك كما يراها الزبون'), findsOneWidget);
+        expect(find.textContaining('الصورة الشخصية'), findsWidgets);
+        expect(find.textContaining('720×720'), findsOneWidget);
+        expect(find.textContaining('1640×624'), findsWidgets);
+        // Tapping the cover in the preview changes the cover.
+        await tester.tap(
+          find.byKey(const Key('storeCatalogBrandPreview-cover')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('storePictureGallery')));
+        await tester.pumpAndSettle();
+        expect(service.calls, contains('brand cover p.jpg'));
+      },
+    );
   });
 
   group('«صنف جديد»', () {

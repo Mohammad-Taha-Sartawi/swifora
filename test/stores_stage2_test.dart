@@ -65,6 +65,40 @@ const _sea = ShopStore(
   open: true,
 );
 
+// A store with its profile photo and cover (the owner, 2026-12-16).
+const _withPictures = ShopStore(
+  id: 's9',
+  name: 'مطعم منقوشة',
+  sectionName: 'مطاعم',
+  governorate: 'Ramallah',
+  area: 'Al-Bireh',
+  open: true,
+  logoUrl: 'http://x/logo.jpg',
+  coverUrl: 'http://x/cover.jpg',
+);
+
+class _PicturesStoreService extends _FakeStoreService {
+  @override
+  Future<ShopStorePage> browse({
+    required String token,
+    required String sectionId,
+    String governorate = '',
+    String search = '',
+    int page = 1,
+  }) async => const ShopStorePage(
+    stores: [_withPictures, _sanabel],
+    pages: 1,
+    total: 2,
+  );
+}
+
+/// A phone's screen (390×844), as the store's page is seen.
+void _phoneView(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1170, 2532);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+}
+
 typedef _Browse = ({String governorate, String search, int page});
 
 class _FakeStoreService extends StoreService {
@@ -190,6 +224,104 @@ Widget _stores(_FakeStoreService service) => _app(
 );
 
 void main() {
+  group('the store\'s page like a Facebook page', () {
+    testWidgets(
+      'the list shows only the profile photo, else the section icon',
+      (tester) async {
+        await tester.pumpWidget(_stores(_PicturesStoreService()));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('shopStore:s9')),
+            matching: find.byKey(const Key('shopStoreLogoPicture')),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('shopStore:s2')),
+            matching: find.byKey(const Key('shopStoreLogoPicture')),
+          ),
+          findsNothing,
+        );
+        // No cover in the list: it is for the store's own page.
+        expect(find.byKey(const Key('shopStoreCoverPicture')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'the page: the cover, the photo over its edge, the name under',
+      (tester) async {
+        _phoneView(tester);
+        await tester.pumpWidget(
+          _app(
+            ShopStoreScreen(
+              token: 't',
+              store: _withPictures,
+              service: _FakeStoreService(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final cover = tester.getRect(find.byKey(const Key('shopStoreCover')));
+        final photo = tester.getRect(
+          find.byKey(const Key('shopStoreProfilePhoto')),
+        );
+        final name = tester.getRect(
+          find.descendant(
+            of: find.byType(ShopStoreHeader),
+            matching: find.text('مطعم منقوشة'),
+          ),
+        );
+        expect(find.byKey(const Key('shopStoreCoverPicture')), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('shopStoreProfilePhoto')),
+            matching: find.byKey(const Key('shopStoreLogoPicture')),
+          ),
+          findsOneWidget,
+        );
+        // The cover keeps the 1640×624 shape across the page.
+        expect(
+          cover.width / cover.height,
+          closeTo(storeCoverAspectRatio, 0.01),
+        );
+        // The photo sits over the cover's lower edge, at its start (right in
+        // Arabic), and the name comes under both.
+        expect(photo.top, lessThan(cover.bottom));
+        expect(photo.bottom, greaterThan(cover.bottom));
+        expect(photo.right, greaterThan(cover.center.dx));
+        expect(name.top, greaterThan(photo.bottom - 1));
+      },
+    );
+
+    testWidgets('without pictures: a band in the section\'s color, its icon', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          ShopStoreScreen(
+            token: 't',
+            store: _zaytoon,
+            service: _FakeStoreService(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shopStoreCover')), findsOneWidget);
+      expect(find.byKey(const Key('shopStoreProfilePhoto')), findsOneWidget);
+      expect(find.byKey(const Key('shopStoreCoverPicture')), findsNothing);
+      expect(find.byKey(const Key('shopStoreLogoPicture')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(ShopStoreHeader),
+          matching: find.text('مطعم الزيتون'),
+        ),
+        findsOneWidget,
+      );
+    });
+  });
+
   group('the تسوّق card on the customer home', () {
     late Ux03Harness harness;
     setUp(() {
@@ -578,6 +710,7 @@ void main() {
   testWidgets(
     'a store shows its details, opens its place on the map, and says when it is closed',
     (tester) async {
+      _phoneView(tester);
       // A refresh that fails keeps what the list showed.
       final opened = <Uri>[];
       await tester.pumpWidget(

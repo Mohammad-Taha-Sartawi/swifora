@@ -327,7 +327,9 @@ class _ShopStoreTile extends StatelessWidget {
       padding: const EdgeInsetsDirectional.all(AppSpacing.md),
       child: Row(
         children: [
-          ShopStoreLogo(sectionName: store.sectionName),
+          // Before it is opened, only the store's profile photo
+          // (the owner, 2026-12-16).
+          ShopStoreLogo(sectionName: store.sectionName, url: store.logoUrl),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(

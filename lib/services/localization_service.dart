@@ -4166,8 +4166,19 @@ class AppLocalization {
       'ar': 'رجع «{name}» متوفراً',
       'en': '"{name}" is available again',
     },
-    'store_catalog_logo': {'ar': 'الشعار', 'en': 'Logo'},
-    'store_catalog_cover': {'ar': 'الغلاف', 'en': 'Cover'},
+    // The store's page like a Facebook page (the owner, 2026-12-16).
+    'store_catalog_logo': {'ar': 'الصورة الشخصية', 'en': 'Profile photo'},
+    'store_catalog_cover': {'ar': 'الخلفية', 'en': 'Cover photo'},
+    'store_catalog_brand_title': {
+      'ar': 'صفحتك كما يراها الزبون',
+      'en': 'Your page as customers see it',
+    },
+    'store_catalog_brand_hint': {
+      'ar':
+          'الصورة الشخصية مربعة وتظهر دائرية، وتظهر وحدها في قائمة المتاجر. الخلفية عريضة وتظهر أعلى صفحتك. الصورة بمقاس آخر تُقصّ من الوسط. تظهر للزبائن بعد موافقة الإدارة.',
+      'en':
+          'The profile photo is square and shown round; it alone shows in the stores list. The cover is wide and tops your page. Another size is cut from the middle. Customers see them once the team approves them.',
+    },
     'store_catalog_picture_add': {'ar': 'أضف صورة', 'en': 'Add a picture'},
     'store_catalog_picture_change': {
       'ar': 'تغيير الصورة',
