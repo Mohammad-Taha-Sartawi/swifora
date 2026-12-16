@@ -8,6 +8,8 @@
 //    المتاجر», to this account only; its app shows it the same way;
 //  - the orders, reports, money, insurance, data, management, team notes and
 //    devices sections main.js draws, each with its own buttons.
+// On a phone (the owner, 2026-12-16, «الشكل 2» للجوال) the index is a grid of
+// large tiles; a tile opens its section alone, «كل الأقسام» goes back.
 // main.js draws the page (accountPage) and calls accountPageReady.
 // Uses main.js: adminFetch, adminCan, adminAlert, escapeHtml,
 // formatDisplayDateTime.
@@ -278,7 +280,8 @@ function buildAccountIndex(card) {
     part.id = `acct-${kind}-${key}`;
     const icon = part.querySelector('h5 i')?.className || (key === 'danger' ? 'fas fa-triangle-exclamation' : 'fas fa-circle');
     const count = Number(part.dataset.indexCount) || 0;
-    return `<a href="#${escapeHtml(part.id)}" data-index-for="${escapeHtml(key)}"${key === 'danger' ? ' class="danger"' : ''}>
+    const classes = [key === 'danger' ? 'danger' : '', count > 0 ? 'has-count' : ''].filter(Boolean).join(' ');
+    return `<a href="#${escapeHtml(part.id)}" data-index-for="${escapeHtml(key)}"${classes ? ` class="${classes}"` : ''}>
       <span><i class="${escapeHtml(icon)}" aria-hidden="true"></i> ${escapeHtml(accountSectionLabel(part))}</span>
       <span class="acct-index-count"${count > 0 ? '' : ' hidden'}>${escapeHtml(count)}</span>
     </a>`;
@@ -300,13 +303,49 @@ function buildAccountIndex(card) {
 }
 
 function setAccountIndexCount(card, key, count) {
-  const badge = card?.querySelector(`.acct-index [data-index-for="${key}"] .acct-index-count`);
+  const link = card?.querySelector(`.acct-index [data-index-for="${key}"]`);
+  const badge = link?.querySelector('.acct-index-count');
   if (!badge) return;
   badge.textContent = String(count);
   badge.hidden = !(Number(count) > 0);
+  link.classList.toggle('has-count', Number(count) > 0);
+}
+
+// ---- Phones: one section at a time ----
+const accountPhoneQuery = window.matchMedia('(max-width: 760px)');
+// The section open on a phone, kept when the same page is drawn again
+// (after an action redraws it).
+let accountPhoneOpen = null;
+
+function openAccountPhoneSection(card, key) {
+  const part = card.querySelector(`.acct-body > [data-section="${key}"]`);
+  if (!part) return;
+  card.querySelectorAll('.acct-body > .acct-phone-current').forEach((other) => other.classList.remove('acct-phone-current'));
+  part.classList.add('acct-phone-current');
+  card.dataset.phoneOpen = key;
+  accountPhoneOpen = { account: card.dataset.accountId, key };
+  card.scrollIntoView({ block: 'start' });
+  const focusable = part.querySelector('textarea, input, button, [tabindex]');
+  if (focusable) focusable.focus({ preventScroll: true });
+}
+
+function closeAccountPhoneSection(card) {
+  const key = card.dataset.phoneOpen;
+  delete card.dataset.phoneOpen;
+  card.querySelectorAll('.acct-body > .acct-phone-current').forEach((part) => part.classList.remove('acct-phone-current'));
+  accountPhoneOpen = null;
+  const tile = card.querySelector(`.acct-index [data-index-for="${key}"]`);
+  if (tile) {
+    tile.scrollIntoView({ block: 'center' });
+    tile.focus({ preventScroll: true });
+  }
 }
 
 function jumpToAccountSection(card, key) {
+  if (accountPhoneQuery.matches) {
+    openAccountPhoneSection(card, key);
+    return;
+  }
   const part = card.querySelector(`.acct-body > [data-section="${key}"]`);
   if (!part) return;
   part.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -321,12 +360,26 @@ function accountPageReady(container) {
   buildAccountIndex(card);
   loadAccountSupport(card);
   loadAccountDirect(card);
+  // Drawn again after an action: the same section stays open on a phone.
+  if (accountPhoneOpen && accountPhoneOpen.account === card.dataset.accountId) {
+    const part = card.querySelector(`.acct-body > [data-section="${accountPhoneOpen.key}"]`);
+    if (part) {
+      part.classList.add('acct-phone-current');
+      card.dataset.phoneOpen = accountPhoneOpen.key;
+    }
+  } else {
+    accountPhoneOpen = null;
+  }
 }
 
 document.addEventListener('click', (event) => {
   if (!(event.target instanceof Element)) return;
   const card = event.target.closest('.acct-page');
   if (!card) return;
+  if (event.target.closest('[data-acct-back]')) {
+    closeAccountPhoneSection(card);
+    return;
+  }
   const jump = event.target.closest('[data-acct-jump]');
   if (jump) {
     jumpToAccountSection(card, jump.dataset.acctJump);

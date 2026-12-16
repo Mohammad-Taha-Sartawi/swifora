@@ -51,3 +51,15 @@ Server changes made for it:
 - The store's file says whether the store opens by its hours by itself (`autoOpen`).
 
 The skill's registry (`.claude/skills/swifora-ui-ux/references/admin-status.md`) still needs this entry.
+
+## On a phone («الشكل 2» للجوال): owner approval, 2026-12-16
+
+The owner asked for a phone version. Three pictures were drawn: sections that open in place, large tiles, and tabs you swipe. The owner chose the second, large tiles («الشكل 2»).
+
+What is approved, on screens 760px wide or narrower:
+
+- **The header.** It has three large buttons: مراسلة, رسالة له and اتصال. اتصال calls the account's phone. تعديل البيانات moves into the data section.
+- **The sections are large tiles,** two per row. Each tile has its icon and name, and a number when something waits in it.
+- **A tile opens its section on its own,** and «كل الأقسام» goes back to the tiles. When an action redraws the page, the same section stays open.
+- **The bottom bar.** It is الرئيسية، الطلبات، الحسابات، الدعم، المزيد. Each item opens its subject as the side menu does, so الرئيسية opens on بانتظارك.
+- **On a computer nothing changes.**

@@ -35,6 +35,7 @@ function draw(kind, data, { owner = true, can = () => true } = {}) {
     adminAccount: { isOwner: owner },
     adminActionCapability: 'cap',
     adminTimeFormat: '24h',
+    window: { matchMedia: () => ({ matches: false }) },
     document: { getElementById: () => container, addEventListener() {} },
     formatDisplayDate: (value) => `[${value}]`,
     formatDisplayDateTime: (value) => `[${value}]`,
@@ -147,7 +148,9 @@ test('the driver page: header, its few buttons, sections in order with their but
   assert.deepEqual(sectionActions(html, 'orders'), ['viewDriverOrdersViaDB', 'openDriverReports', 'openAccountStatement']);
   assert.deepEqual(sectionActions(html, 'reports'), ['clearProfileReports']);
   assert.deepEqual(sectionActions(html, 'money'), ['openPaymentCodeWindow', 'markPaid', 'resetDriverCommission', 'openDriverInvoices']);
-  assert.deepEqual(sectionActions(html, 'personal'), ['viewDocuments']);
+  // «تعديل البيانات» is in the header on a computer, in the data on a phone.
+  assert.deepEqual(sectionActions(html, 'personal'), ['openInlineDriverEdit', 'viewDocuments']);
+  assert.match(between(html, 'data-section="personal"', 'data-section="manage"'), /class="action-btn edit acct-phone-only"/);
   assert.deepEqual(sectionActions(html, 'manage'),
     ['toggleDriverAvailability', 'toggleAccountVerified', 'changeDriverPassword', 'openAccountActivity', 'freezeDriver']);
 
@@ -250,6 +253,7 @@ test('the customer page follows the same layout, without money', () => {
   assert.deepEqual(sections(html), ['summary', 'support', 'orders', 'reports', 'insurance', 'direct',
     'personal', 'manage', 'notes', 'devices', 'danger']);
   assert.deepEqual(sectionActions(html, 'orders'), ['viewUserOrdersViaDB', 'openAccountStatement']);
+  assert.deepEqual(sectionActions(html, 'personal'), ['openEditUser']);
   assert.deepEqual(sectionActions(html, 'manage'), ['toggleAccountVerified', 'changeUserPassword', 'openAccountActivity', 'freezeUser']);
   assert.deepEqual(actions(html.slice(html.indexOf('class="acct-danger"'))), ['deleteUser']);
   assert.match(html, /data-direct-target="users" data-direct-user="u1"/);
@@ -312,6 +316,8 @@ test('the store page follows the same layout; its hours say whether it opens by 
     'store', 'hours', 'ratings', 'owner', 'manage', 'notes', 'devices', 'danger']);
   assert.deepEqual(sectionActions(html, 'orders'), ['viewStoreOrders']);
   assert.deepEqual(sectionActions(html, 'money'), ['openStoreBilling']);
+  assert.deepEqual(sectionActions(html, 'store'), ['openEditStore']);
+  assert.match(html, /<a class="action-btn call acct-phone-only" href="tel:0599000111">/);
   assert.deepEqual(sectionActions(html, 'manage'),
     ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'openAccountActivity', 'freezeStore']);
   assert.deepEqual(actions(html.slice(html.indexOf('class="acct-danger"'))), ['deleteStore']);
@@ -357,4 +363,49 @@ test('account-page.js talks to the right addresses and keeps the dashboard CSP',
   assert.doesNotMatch(accountPageJs, /style=|\son[a-z]+=/);
   const view = fs.readFileSync(path.join(root, 'src/views/admin/index.ejs'), 'utf8');
   assert.match(view, /<script src="\/js\/account-page\.js\?v=<%= assetVersion %>"><\/script>/);
+});
+
+// The owner, 2026-12-16 («الشكل 2» للجوال): on a phone the header has three
+// large buttons (مراسلة، رسالة له، اتصال), the sections are a grid of large
+// tiles, and a tile opens its section alone with «كل الأقسام» to go back.
+test('on a phone: «اتصال», the tiles and one section at a time', () => {
+  const html = draw('driver', driverAnswer());
+  const quick = between(html, 'class="acct-quick"', 'class="acct-layout"');
+  // مراسلة، رسالة له، اتصال (a phone call; only digits and + reach the link).
+  assert.match(quick, /data-acct-jump="support"[\s\S]*data-acct-jump="direct"[\s\S]*<a class="action-btn call acct-phone-only" href="tel:0599410001">/);
+  const odd = driverAnswer();
+  odd.driver.phone = '+970 59-941"0001';
+  assert.match(draw('driver', odd), /href="tel:\+970599410001"/);
+  const none = driverAnswer();
+  none.driver.phone = '';
+  assert.equal(draw('driver', none).includes('tel:'), false);
+  // The way back, and the page knows whose it is.
+  assert.match(html, /<article class="acct-card acct-page" data-account="driver" data-account-id="d1">/);
+  assert.match(html, /<button type="button" class="acct-phone-back" data-acct-back>/);
+
+  const css = fs.readFileSync(path.join(root, 'src/public/css/style.css'), 'utf8').replace(/\r\n/g, '\n');
+  const phone = css.slice(css.indexOf('@media (max-width: 760px) {\n  .acct-card .acct-phone-only'));
+  assert.ok(phone.length > 0);
+  for (const rule of [
+    '.acct-index { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));',
+    '.acct-body { display: none; }',
+    '.acct-page[data-phone-open] .acct-index { display: none; }',
+    '.acct-page[data-phone-open] .acct-body > [data-section]:not(.acct-phone-current) { display: none; }',
+    '.acct-card .acct-quick .action-btn.edit:not(.acct-phone-only) { display: none; }',
+  ]) assert.ok(phone.includes(rule), rule);
+  assert.match(css, /\.acct-card \.acct-phone-only, \.acct-phone-back \{ display: none; \}/);
+
+  // A tile or a header button opens one section on a phone; the page drawn
+  // again after an action keeps it open.
+  assert.match(accountPageJs, /function jumpToAccountSection\(card, key\) \{\n?\r?\n?\s*if \(accountPhoneQuery\.matches\) \{\s*openAccountPhoneSection\(card, key\);/);
+  assert.match(accountPageJs, /if \(event\.target\.closest\('\[data-acct-back\]'\)\) \{\s*closeAccountPhoneSection\(card\);/);
+  assert.match(accountPageJs, /accountPhoneOpen\.account === card\.dataset\.accountId/);
+});
+
+test('the bottom bar opens a subject as the menu does', () => {
+  const view = fs.readFileSync(path.join(root, 'src/views/admin/index.ejs'), 'utf8');
+  for (const [page, subject] of [['dashboard', 'home'], ['orders', 'orders'], ['drivers', 'accounts'], ['support-chat', 'support']]) {
+    assert.ok(view.includes(`data-nav-page="${page}" data-nav-subject="${subject}"`), subject);
+  }
+  assert.match(main, /if \(button\.dataset\.navSubject\) openSubject\(button\.dataset\.navSubject\);/);
 });

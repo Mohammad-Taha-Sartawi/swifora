@@ -1577,6 +1577,34 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
   .acct-index a { flex-shrink: 0; white-space: nowrap; }
   .acct-direct-grid { grid-template-columns: minmax(0, 1fr); }
 }
+.acct-card .acct-phone-only, .acct-phone-back { display: none; }
+/* Phones (owner 2026-12-16, «الشكل 2» للجوال): the header's three large
+   buttons (مراسلة، رسالة له، اتصال), the sections as a grid of large tiles,
+   and one section at a time with «كل الأقسام» to go back. */
+@media (max-width: 760px) {
+  .acct-card .acct-phone-only { display: inline-flex; }
+  .acct-card .acct-quick .action-btn.edit:not(.acct-phone-only) { display: none; }
+  .acct-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .acct-card .acct-quick .action-btn { min-height: 52px; padding: 0 6px; justify-content: center; align-items: center; text-align: center; font-size: 13px; text-decoration: none; }
+  .acct-quick .action-btn.call { border-color: color-mix(in srgb, var(--success) 45%, var(--border)); }
+  .acct-quick .action-btn.call i { color: var(--success-text); }
+  .acct-index { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0; border: none; background: none; max-height: none; overflow: visible; }
+  .acct-index a { position: relative; min-height: 92px; flex-direction: column; justify-content: center; gap: 0; padding: 10px 8px; border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--surface); text-align: center; white-space: normal; font-size: 14px; }
+  .acct-index a > span:first-child { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .acct-index a i { width: auto; font-size: 24px; color: var(--primary-text); }
+  .acct-index a[aria-current="true"] { background: var(--surface); color: var(--text); }
+  .acct-index a.has-count { border-color: color-mix(in srgb, var(--warning) 55%, var(--border-subtle)); }
+  .acct-index a.danger { border-color: var(--danger-border); }
+  .acct-index-count { position: absolute; top: 8px; left: 8px; }
+  .acct-body { display: none; }
+  .acct-page[data-phone-open] .acct-index { display: none; }
+  .acct-page[data-phone-open] .acct-body { display: flex; }
+  .acct-page[data-phone-open] .acct-body > [data-section]:not(.acct-phone-current) { display: none; }
+  .acct-page[data-phone-open] .acct-phone-back { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+  .acct-page[data-phone-open] .acct-phone-back i { color: var(--primary-text); }
+  .acct-body > [data-section] { scroll-margin-top: 70px; }
+  .acct-card .acct-actions .action-btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
+}
 
 /* Store billing (حسابات المتاجر) */
 .store-billing-title { font-size: 17px; margin: 0 0 14px; color: var(--text-strong); }
