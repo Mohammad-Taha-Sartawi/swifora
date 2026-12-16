@@ -30,6 +30,7 @@ import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../widgets/ui/broadcast_popup.dart';
+import '../widgets/ui/important_alert.dart';
 import '../widgets/brand/swifora_home_chrome.dart';
 import '../services/ad_repository.dart';
 import 'create_order_screen.dart';
@@ -72,7 +73,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen>
-    with WidgetsBindingObserver, BroadcastPopupHost {
+    with WidgetsBindingObserver, BroadcastPopupHost, ImportantAlertHost {
   final OrderService _orderService = OrderService();
   Timer? _notifTimer;
   final PollGate _poll = PollGate();
@@ -273,6 +274,8 @@ class _HomeScreenState extends State<HomeScreen>
       // ready: its screen opens by itself, as a new offer does.
       SocketService.instance.onNotificationNew.listen(_openForNotification),
     ]);
+    // A refused request to delete the account: the red window.
+    listenForImportantNotices(SocketService.instance.onNotificationNew);
 
     _broadcastSub = SocketService.instance.onBroadcast.listen((_) {
       if (!mounted) return;
@@ -626,7 +629,10 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
       // The live event opens it (or says it) already.
       if (SocketService.instance.isConnected &&
-          NotificationRouter.customerLiveTypes.contains(message.data['type'])) {
+          (NotificationRouter.customerLiveTypes.contains(
+                message.data['type'],
+              ) ||
+              importantNoticeIcons.containsKey(message.data['type']))) {
         return;
       }
       final text = [

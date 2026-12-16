@@ -126,13 +126,11 @@ class GoogleAuthApi {
       if (data is Map) return Map<String, dynamic>.from(data);
       throw AuthRequestException(ErrorText.text('generic'));
     } on DioException catch (e) {
-      final data = e.response?.data;
-      final code = data is Map ? data['code'] : null;
       // In the app's language: the server's Arabic text as it is, its
       // English ones and the network's state translated.
       throw AuthRequestException(
         ErrorText.forDio(e),
-        code: code is String && code.isNotEmpty ? code : null,
+        code: authErrorCode(e.response?.data),
       );
     }
   }

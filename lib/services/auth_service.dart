@@ -21,6 +21,26 @@ class SessionRejectedException implements Exception {
 
 /// A login or sign-up request the server refused, with its machine-readable
 /// code when the server sent one (for example `INVALID_CREDENTIALS`).
+/// The code of a refused sign-in, from the server's answer [data]. A refusal
+/// of an inactive account says which it is (swifora_backend
+/// services/accountFreeze.js inactiveAccountState): the sign-in screen shows
+/// a frozen or deleted account in the red window, and one under review as a
+/// request waiting for review.
+String? authErrorCode(Object? data) {
+  final code = data is Map ? data['code'] : null;
+  if (code == 'ACCOUNT_INACTIVE' && data is Map) {
+    switch (data['state']) {
+      case 'frozen':
+        return 'ACCOUNT_FROZEN';
+      case 'deleted':
+        return 'ACCOUNT_DELETED';
+      case 'review':
+        return 'ACCOUNT_UNDER_REVIEW';
+    }
+  }
+  return code is String && code.isNotEmpty ? code : null;
+}
+
 class AuthRequestException implements Exception {
   final String message;
   final String? code;
@@ -194,11 +214,7 @@ class AuthService implements AuthGateway {
     return null;
   }
 
-  String? _serverCode(DioException e) {
-    final data = e.response?.data;
-    final code = data is Map ? data['code'] : null;
-    return code is String && code.isNotEmpty ? code : null;
-  }
+  String? _serverCode(DioException e) => authErrorCode(e.response?.data);
 
   String _dioErrorMessage(DioException e) {
     switch (e.type) {

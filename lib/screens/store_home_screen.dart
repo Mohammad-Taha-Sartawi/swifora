@@ -31,6 +31,7 @@ import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/important_alert.dart';
 import 'account_deletion_screen.dart';
 import 'feedback_screen.dart';
 import 'login_screen.dart';
@@ -77,7 +78,7 @@ class StoreHomeScreen extends StatefulWidget {
 }
 
 class _StoreHomeScreenState extends State<StoreHomeScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, ImportantAlertHost {
   late final StoreService _service = widget.service ?? StoreService();
   late final StoreOrderService _orderService =
       widget.orderService ?? StoreOrderService();
@@ -106,6 +107,9 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     _subs.add(socket.onStoreOrdersChanged.listen((_) => _loadCounts()));
     _subs.add(socket.onStoreOrderNew.listen((_) => _newOrderArrived()));
     _subs.add(socket.onNotificationNew.listen(_openForNotification));
+    // Closed for unpaid dues, or a refused request to delete the account:
+    // the red window.
+    listenForImportantNotices(socket.onNotificationNew);
     _subs.add(socket.onStoreBillingChanged.listen((_) => _load()));
     // The team verified the store (or took the badge off).
     _subs.add(socket.onAccountChanged.listen((_) => _load()));
@@ -163,7 +167,8 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
         if (!mounted || message.data['type'] == 'store_new_order') return;
         // The live event opens it (or says it) already.
         if (SocketService.instance.isConnected &&
-            NotificationRouter.storeLiveTypes.contains(message.data['type'])) {
+            (NotificationRouter.storeLiveTypes.contains(message.data['type']) ||
+                importantNoticeIcons.containsKey(message.data['type']))) {
           return;
         }
         final text = [

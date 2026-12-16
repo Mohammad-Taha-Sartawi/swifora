@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'api_config.dart';
+import 'important_notice.dart';
 import 'session_token.dart';
 
 class SocketService {
@@ -348,7 +349,20 @@ class SocketService {
       }
     });
 
+    // The team froze the account: why, just before the connection is
+    // closed; the sign-in screen shows it in the red window.
+    _socket!.on('account_frozen', (data) {
+      final message = data is Map ? data['message'] : null;
+      ImportantNotice.keep(
+        ImportantNotice(
+          ImportantNoticeKind.frozen,
+          message is String ? message : '',
+        ),
+      );
+    });
+
     _socket!.on('account_deleted', (_) {
+      ImportantNotice.keep(const ImportantNotice(ImportantNoticeKind.deleted));
       _accountDeletedController.add(null);
     });
 
@@ -377,8 +391,9 @@ class SocketService {
   void _handleDisconnect(dynamic reason, {DateTime? now}) {
     if (reason != 'io server disconnect') return;
     final at = now ?? DateTime.now();
-    _serverDisconnects
-        .removeWhere((time) => at.difference(time) > _serverReconnectWindow);
+    _serverDisconnects.removeWhere(
+      (time) => at.difference(time) > _serverReconnectWindow,
+    );
     _serverDisconnects.add(at);
     if (_serverDisconnects.length > _maxServerReconnects) {
       _serverDisconnects.clear();

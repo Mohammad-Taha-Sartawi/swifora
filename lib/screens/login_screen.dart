@@ -21,6 +21,7 @@ import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
 import '../services/push_notification_service.dart';
 import '../services/email_verification_service.dart';
+import '../services/important_notice.dart';
 import '../services/store_service.dart';
 import '../services/validators.dart';
 import '../services/theme_service.dart';
@@ -28,6 +29,7 @@ import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/apple_sign_in_button.dart';
 import '../widgets/ui/google_sign_in_button.dart';
+import '../widgets/ui/important_alert.dart';
 import '../widgets/ui/startup_cover.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
 import '../widgets/brand/swifora_brand.dart';
@@ -118,6 +120,64 @@ class _LoginScreenState extends State<LoginScreen> {
     _loadAreas();
     _showPushesHere();
     _loadStoresStatus();
+    _showWhySessionEnded();
+  }
+
+  /// The team froze or deleted the account while the app was open: the
+  /// home went back here, and the reason shows in the red window.
+  void _showWhySessionEnded() {
+    final notice = ImportantNotice.take();
+    if (notice == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final deleted = notice.kind == ImportantNoticeKind.deleted;
+      unawaited(
+        showImportantAlert(
+          context,
+          title: AppLocalization.get(
+            context,
+            deleted ? 'account_deleted_title' : 'account_frozen_title',
+          ),
+          message: notice.message.trim().isNotEmpty
+              ? notice.message
+              : AppLocalization.get(
+                  context,
+                  deleted
+                      ? 'account_deleted_default'
+                      : 'account_frozen_default',
+                ),
+          icon: deleted
+              ? Icons.person_off_outlined
+              : Icons.lock_outline_rounded,
+        ),
+      );
+    });
+  }
+
+  /// A refusal the user must not miss shows in the red window (frozen,
+  /// deleted, sign-up refused), and an account under review as such; true
+  /// when it was shown so.
+  bool _showRefusal(String? code, String message) {
+    final (titleKey, icon) = switch (code) {
+      'ACCOUNT_FROZEN' => ('account_frozen_title', Icons.lock_outline_rounded),
+      'ACCOUNT_DELETED' => ('account_deleted_title', Icons.person_off_outlined),
+      'SIGNUP_REJECTED' => ('signup_rejected_title', Icons.cancel_outlined),
+      _ => (null, null),
+    };
+    if (code == 'ACCOUNT_UNDER_REVIEW') {
+      _showPendingApproval(message);
+      return true;
+    }
+    if (titleKey == null || icon == null) return false;
+    unawaited(
+      showImportantAlert(
+        context,
+        title: AppLocalization.get(context, titleKey),
+        message: message,
+        icon: icon,
+      ),
+    );
+    return true;
   }
 
   Future<void> _loadStoresStatus() async {
@@ -456,6 +516,8 @@ class _LoginScreenState extends State<LoginScreen> {
       result.message,
       confirmEmail: result.confirmEmail,
       password: result.password,
+      phone: result.phone,
+      justSignedUp: true,
     );
   }
 
@@ -793,9 +855,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     _showPendingApproval(
                       state.message,
                       confirmEmail: state.emailVerificationPending,
+                      // From the sign-up form: the request was just sent.
+                      justSignedUp: !_isLogin,
                     );
                   }
                   if (state is AuthError) {
+                    if (_showRefusal(state.code, state.message)) return;
                     AppFeedback.error(
                       context,
                       state.code == 'INVALID_CREDENTIALS'
@@ -1021,7 +1086,9 @@ class _LoginScreenState extends State<LoginScreen> {
       final result = await _googleAuthApi.signIn(idToken: idToken, role: role);
       await _finishSocialSignIn(result, _googleAuthApi, role);
     } on AuthRequestException catch (error) {
-      if (mounted) AppFeedback.error(context, error.message);
+      if (mounted && !_showRefusal(error.code, error.message)) {
+        AppFeedback.error(context, error.message);
+      }
     } catch (_) {
       if (mounted) {
         AppFeedback.error(
@@ -1050,7 +1117,9 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       await _finishSocialSignIn(result, _appleAuthApi, role);
     } on AuthRequestException catch (error) {
-      if (mounted) AppFeedback.error(context, error.message);
+      if (mounted && !_showRefusal(error.code, error.message)) {
+        AppFeedback.error(context, error.message);
+      }
     } catch (_) {
       if (mounted) {
         AppFeedback.error(
@@ -1346,14 +1415,22 @@ class _LoginScreenState extends State<LoginScreen> {
   /// A driver's sign-up waits for admin approval. Move to the sign-in form
   /// with the email and password kept, so signing in after approval is one
   /// tap, and say clearly that this is not an error.
+  ///
+  /// It also says how long the review takes (from one hour to 24 hours) and
+  /// where the answer comes: the number entered, and the email if there is
+  /// one (the owner, 2026-12-16). Right after signing up ([justSignedUp])
+  /// it says the request was received; signing in, the server's words.
   void _showPendingApproval(
     String message, {
     bool confirmEmail = false,
     String? password,
+    String? phone,
+    bool justSignedUp = false,
   }) {
     // For a new confirmation email while the request waits for review.
     final email = _emailController.text.trim();
     final secret = password ?? _passwordController.text;
+    final number = (phone ?? _phoneController.text).trim();
     // The role signed up with: a customer held for review (a blocked
     // device or number) signs in as a customer, not as a driver.
     final role = _selectedRole;
@@ -1364,30 +1441,68 @@ class _LoginScreenState extends State<LoginScreen> {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        key: const Key('pendingApprovalDialog'),
         icon: const Icon(Icons.hourglass_top_rounded),
-        title: Text(AppLocalization.get(dialogContext, 'account_under_review')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              confirmEmail
-                  ? '$message\n\n${AppLocalization.get(dialogContext, 'email_verify_signup_body').replaceAll('{email}', email)}'
-                  : message,
-            ),
-            // A driver's or a store's request: the answer comes as a
-            // notification (swifora_backend/src/services/signupPush.js).
-            if (role != 'customer') ...[
-              const SizedBox(height: AppSpacing.md),
+        title: Text(
+          AppLocalization.get(
+            dialogContext,
+            justSignedUp ? 'signup_review_title' : 'account_under_review',
+          ),
+          textAlign: TextAlign.center,
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!justSignedUp) ...[
+                Text(message),
+                const SizedBox(height: AppSpacing.md),
+              ],
               Text(
-                AppLocalization.get(
+                AppLocalization.get(dialogContext, 'signup_review_time'),
+                key: const ValueKey('signup-review-time'),
+                style: Theme.of(
                   dialogContext,
-                  'signup_answer_notification',
-                ),
-                key: const ValueKey('signup-answer-notification'),
+                ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
               ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                number.isEmpty
+                    ? AppLocalization.get(
+                        dialogContext,
+                        'signup_review_contact',
+                      )
+                    : AppLocalization.get(
+                        dialogContext,
+                        'signup_review_contact_phone',
+                        // The number reads left to right inside Arabic.
+                      ).replaceAll('{phone}', '\u2066$number\u2069'),
+                key: const ValueKey('signup-review-contact'),
+              ),
+              if (confirmEmail) ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  AppLocalization.get(
+                    dialogContext,
+                    'email_verify_signup_body',
+                  ).replaceAll('{email}', email),
+                ),
+              ],
+              // A driver's or a store's request: the answer comes as a
+              // notification (swifora_backend/src/services/signupPush.js).
+              if (role != 'customer') ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  AppLocalization.get(
+                    dialogContext,
+                    'signup_answer_notification',
+                  ),
+                  key: const ValueKey('signup-answer-notification'),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
         actions: [
           // Only a driver's or a store's request can be sent again.
@@ -1397,8 +1512,14 @@ class _LoginScreenState extends State<LoginScreen> {
               secret.isNotEmpty)
             _PendingResendButton(email: email, password: secret, role: role),
           TextButton(
+            key: const Key('pendingApprovalOk'),
             onPressed: () => Navigator.pop(dialogContext),
-            child: Text(AppLocalization.get(dialogContext, 'ok')),
+            child: Text(
+              AppLocalization.get(
+                dialogContext,
+                justSignedUp ? 'signup_review_ok' : 'ok',
+              ),
+            ),
           ),
         ],
       ),

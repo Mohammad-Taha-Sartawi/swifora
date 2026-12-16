@@ -24,6 +24,7 @@ import 'store_location_picker_screen.dart';
 /// [confirmEmail] says one was sent.
 typedef StoreSignUpResult = ({
   String email,
+  String phone,
   String password,
   String message,
   bool confirmEmail,
@@ -211,6 +212,7 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
       if (!mounted) return;
       Navigator.pop<StoreSignUpResult>(context, (
         email: email,
+        phone: Validators.normalizePhone(_phoneController.text),
         password: _passwordController.text,
         confirmEmail: _service.lastSignUpConfirmsEmail,
         message: message.isNotEmpty

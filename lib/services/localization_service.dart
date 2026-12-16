@@ -3658,6 +3658,50 @@ class AppLocalization {
       'ar': '{name} · {title} دعم',
       'en': '{name} · Support ({title})',
     },
+    // The red window (widgets/ui/important_alert.dart) and the review of a
+    // new sign-up (the owner, 2026-12-16).
+    'important_alert_ok': {'ar': 'موافق', 'en': 'OK'},
+    'account_frozen_title': {
+      'ar': 'تم تجميد حسابك',
+      'en': 'Your account was frozen',
+    },
+    'account_frozen_default': {
+      'ar': 'تم تجميد حسابك. للاستفسار تواصل مع فريق الدعم.',
+      'en': 'Your account was frozen. For questions, contact support.',
+    },
+    'account_deleted_title': {
+      'ar': 'تم حذف حسابك',
+      'en': 'Your account was deleted',
+    },
+    'account_deleted_default': {
+      'ar': 'تم حذف هذا الحساب. يرجى إنشاء حساب جديد.',
+      'en': 'This account was deleted. Please create a new account.',
+    },
+    'signup_rejected_title': {
+      'ar': 'لم تتم الموافقة على طلبك',
+      'en': 'Your request was not approved',
+    },
+    'signup_review_title': {
+      'ar': 'تم استلام طلبك، وسيتم مراجعته',
+      'en': 'We received your request; it will be reviewed',
+    },
+    'signup_review_time': {
+      'ar': 'المراجعة تأخذ من ساعة إلى 24 ساعة.',
+      'en': 'The review takes from one hour up to 24 hours.',
+    },
+    'signup_review_contact_phone': {
+      'ar':
+          'سنخبرك بالنتيجة على رقمك {phone}، وعلى بريدك الإلكتروني إن أدخلته.',
+      'en':
+          'We will tell you the result on your number {phone}, and by email if you entered one.',
+    },
+    'signup_review_contact': {
+      'ar':
+          'سنخبرك بالنتيجة على الرقم الذي أدخلته، وعلى بريدك الإلكتروني إن أدخلته.',
+      'en':
+          'We will tell you the result on the number you entered, and by email if you entered one.',
+    },
+    'signup_review_ok': {'ar': 'فهمت', 'en': 'Got it'},
     'account_under_review': {
       'ar': 'حسابك قيد المراجعة',
       'en': 'Your account is under review',

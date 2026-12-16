@@ -445,11 +445,19 @@ test('activation settles the freeze notices, old ones too, and reaches the close
 test('a frozen account trying to sign in reads why', async () => {
   const password = 'Cedar!River2026#Strong';
   await User.updateOne({ _id: customer._id }, { $set: { password: await bcrypt.hash(password, 4) } });
+  emitted.length = 0;
   await request(app).put(`/admin/users/${customer._id}/status`)
     .send({ status: 'blocked', reason: 'مخالفة شروط الاستخدام' }).expect(200);
+  // The open app reads why in its red window, before it is signed out.
+  const live = emitted.find((e) => e.event === 'account_frozen' && e.room === `user:${customer._id}`);
+  assert.deepEqual(live.payload, {
+    title: 'تم تجميد حسابك',
+    message: 'تم تجميد حسابك. السبب: مخالفة شروط الاستخدام. للاستفسار تواصل مع فريق الدعم.',
+  });
   const refused = await request(app).post('/api/auth/login')
     .send({ email: 'customer@gmail.com', password, role: 'customer' }).expect(403);
   assert.equal(refused.body.code, 'ACCOUNT_INACTIVE');
+  assert.equal(refused.body.state, 'frozen');
   assert.equal(refused.body.error, 'تم تجميد حسابك. السبب: مخالفة شروط الاستخدام. للاستفسار تواصل مع فريق الدعم.');
 
   // Frozen the old way ("inactive", no reason): the same sentence without one.

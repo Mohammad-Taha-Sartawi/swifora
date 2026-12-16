@@ -34,7 +34,7 @@ const {
 } = require('../services/mobileSession');
 const { governorateKey, isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { findActiveAccountByEmail } = require('../services/accountRelease');
-const { inactiveAccountMessage } = require('../services/accountFreeze');
+const { inactiveAccountMessage, inactiveAccountState } = require('../services/accountFreeze');
 const { requestDevice } = require('../services/deviceIdentity');
 const { rejectionFor, rejectionMessage, clearRejection } = require('../services/signupRejections');
 const {
@@ -336,6 +336,8 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
       return res.status(403).json({
         error: inactiveAccountMessage(user),
         code: 'ACCOUNT_INACTIVE',
+        // The app shows a frozen or deleted account in its red window.
+        state: inactiveAccountState(user),
       });
     }
 
@@ -552,6 +554,7 @@ function socialSignIn(provider) {
           return res.status(403).json({
             error: inactiveAccountMessage(user),
             code: 'ACCOUNT_INACTIVE',
+            state: inactiveAccountState(user),
           });
         }
         if (!user[idField]) {

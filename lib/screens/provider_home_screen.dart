@@ -36,6 +36,7 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../widgets/ui/broadcast_popup.dart';
+import '../widgets/ui/important_alert.dart';
 import '../widgets/ui/star_rating_dialog.dart';
 import '../widgets/brand/swifora_home_chrome.dart';
 import '../widgets/commission_billing_notice.dart';
@@ -74,7 +75,7 @@ class ProviderHomeScreen extends StatefulWidget {
 }
 
 class _ProviderHomeScreenState extends State<ProviderHomeScreen>
-    with WidgetsBindingObserver, BroadcastPopupHost {
+    with WidgetsBindingObserver, BroadcastPopupHost, ImportantAlertHost {
   final ProviderService _providerService = ProviderService();
   // The delivery under way, for its route on the dashboard card (loaded
   // again when the count of active orders changes).
@@ -553,6 +554,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       // accepted offer does); over a form it is a message with "عرض".
       SocketService.instance.onNotificationNew.listen(_openForPriceAnswer),
     ]);
+    // Frozen for an unpaid commission, or a refused request to delete the
+    // account: the red window.
+    listenForImportantNotices(SocketService.instance.onNotificationNew);
 
     _broadcastSub = SocketService.instance.onBroadcast.listen((_) {
       if (!mounted) return;
@@ -711,7 +715,8 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       if (!mounted) return;
       // The live event opens it (or says it) already.
       if (SocketService.instance.isConnected &&
-          _priceAnswerTypes.contains(message.data['type'])) {
+          (_priceAnswerTypes.contains(message.data['type']) ||
+              importantNoticeIcons.containsKey(message.data['type']))) {
         return;
       }
       final text = [
