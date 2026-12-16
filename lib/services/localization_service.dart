@@ -4158,6 +4158,15 @@ class AppLocalization {
     // The store's page like a Facebook page (the owner, 2026-12-16).
     'store_catalog_logo': {'ar': 'الصورة الشخصية', 'en': 'Profile photo'},
     'store_catalog_cover': {'ar': 'الخلفية', 'en': 'Cover photo'},
+    'store_home_pictures_change': {
+      'ar': 'تغيير الصورة الشخصية والخلفية',
+      'en': 'Change the profile photo and cover',
+    },
+    'store_home_pictures_pending': {
+      'ar': 'صورك الجديدة بانتظار موافقة الإدارة، وبعدها يراها الزبائن.',
+      'en':
+          'Your new pictures wait for the team; customers see them once approved.',
+    },
     'store_catalog_brand_title': {
       'ar': 'صفحتك كما يراها الزبون',
       'en': 'Your page as customers see it',

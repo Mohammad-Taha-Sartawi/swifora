@@ -259,6 +259,8 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
         builder: (_) => StoreCatalogScreen(token: widget.token),
       ),
     );
+    // A new photo or cover shows on the home card.
+    if (mounted) await _load();
   }
 
   Future<void> _openBilling() async {
@@ -560,9 +562,12 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     );
   }
 
-  /// The store as customers know it: its section's icon, name and badge,
-  /// ID, section, place, rating and description.
+  /// The store as customers know it, like its page (the owner, 2026-12-16):
+  /// its cover and profile photo (the new ones while the team reviews them;
+  /// a tap opens «قائمتي» to change them), then its name and badge, ID,
+  /// section, place, rating and description.
   Widget _storeCard(BuildContext context, StoreProfile store) {
+    String t(String key) => AppLocalization.get(context, key);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final muted = theme.textTheme.bodySmall?.copyWith(
@@ -596,35 +601,56 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ShopStoreLogo(sectionName: store.sectionName, radius: 30),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    StoreNameWithBadge(
-                      key: const Key('storeHomeName'),
-                      name: store.name,
-                      verified: store.verified,
-                      maxLines: 2,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    StoreIdText(publicId: store.publicId),
-                    if (store.sectionName.isNotEmpty)
-                      line(Icons.category_outlined, store.sectionName),
-                    if (place.isNotEmpty) line(Icons.place_outlined, place),
-                    const SizedBox(height: AppSpacing.xs),
-                    StoreRatingLine(rating: store.rating),
-                  ],
-                ),
+          Semantics(
+            button: true,
+            label: t('store_home_pictures_change'),
+            child: GestureDetector(
+              key: const Key('storeHomeBanner'),
+              onTap: _openCatalog,
+              child: StoreProfileBanner(
+                sectionName: store.sectionName,
+                coverUrl: store.cover.shown,
+                logoUrl: store.logo.shown,
+                ringColor: theme.cardColor,
+                logoRadius: 36,
               ),
-            ],
+            ),
           ),
+          if (store.logo.pendingUrl.isNotEmpty ||
+              store.cover.pendingUrl.isNotEmpty)
+            Padding(
+              key: const Key('storeHomePicturesPending'),
+              padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.hourglass_top_outlined,
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: AppSpacing.xxs),
+                  Expanded(
+                    child: Text(t('store_home_pictures_pending'), style: muted),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: AppSpacing.sm),
+          StoreNameWithBadge(
+            key: const Key('storeHomeName'),
+            name: store.name,
+            verified: store.verified,
+            maxLines: 2,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          StoreIdText(publicId: store.publicId),
+          if (store.sectionName.isNotEmpty)
+            line(Icons.category_outlined, store.sectionName),
+          if (place.isNotEmpty) line(Icons.place_outlined, place),
+          const SizedBox(height: AppSpacing.xs),
+          StoreRatingLine(rating: store.rating),
           if (store.description.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
             Text(

@@ -772,7 +772,87 @@ void main() {
     );
     final user = UserModel.fromJson({'id': 'u1', 'role': 'store'});
 
+    testWidgets('its home shows its cover and profile photo, like its page', (
+      tester,
+    ) async {
+      _phoneView(tester);
+      final service = _FakeStoreService(
+        profile: StoreProfile.fromJson({
+          'id': 's1',
+          'name': 'مطعم الزيتون',
+          'sectionName': 'مطاعم',
+          'phone': '0599123456',
+          'governorate': 'Ramallah',
+          'area': 'Al-Bireh',
+          'logo': {'url': '', 'pendingUrl': '/uploads/stores/new-logo.jpg'},
+          'cover': {'url': '/uploads/stores/cover.jpg'},
+        }),
+      );
+      await tester.pumpWidget(
+        _app(
+          StoreHomeScreen(
+            live: false,
+            orderService: _NoStoreOrders(),
+            user: user,
+            token: 't',
+            service: service,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final card = find.byKey(const Key('storeHomeCard'));
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.byKey(const Key('shopStoreCoverPicture')),
+        ),
+        findsOneWidget,
+      );
+      // The new photo shows to its owner while the team reviews it, and
+      // says so.
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.byKey(const Key('shopStoreLogoPicture')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('صورك الجديدة بانتظار موافقة الإدارة، وبعدها يراها الزبائن.'),
+        findsOneWidget,
+      );
+      final photo = tester.getRect(
+        find.byKey(const Key('shopStoreProfilePhoto')),
+      );
+      final cover = tester.getRect(find.byKey(const Key('shopStoreCover')));
+      final name = tester.getRect(find.byKey(const Key('storeHomeName')));
+      expect(photo.top, lessThan(cover.bottom));
+      expect(name.top, greaterThan(photo.bottom - 1));
+    });
+
+    testWidgets('without pictures: its section\'s band, and no waiting note', (
+      tester,
+    ) async {
+      _phoneView(tester);
+      await tester.pumpWidget(
+        _app(
+          StoreHomeScreen(
+            live: false,
+            orderService: _NoStoreOrders(),
+            user: user,
+            token: 't',
+            service: _FakeStoreService(profile: profile),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeHomeBanner')), findsOneWidget);
+      expect(find.byKey(const Key('shopStoreCoverPicture')), findsNothing);
+      expect(find.byKey(const Key('storeHomePicturesPending')), findsNothing);
+    });
+
     testWidgets('it starts closed and the switch opens it', (tester) async {
+      _phoneView(tester);
       final service = _FakeStoreService(profile: profile);
       await tester.pumpWidget(
         _app(
@@ -796,6 +876,7 @@ void main() {
     testWidgets('when saving fails it says so and stays as it was', (
       tester,
     ) async {
+      _phoneView(tester);
       final service = _FakeStoreService(profile: profile, openFails: true);
       await tester.pumpWidget(
         _app(

@@ -343,6 +343,11 @@ test('pictures wait for the team; approved ones reach customers, refused ones te
   assert.match(logo.pendingUrl, /^\/uploads\/stores\//);
   await store.put('/api/stores/me/cover').attach('image', JPEG, 'cover.jpg').expect(200);
   assert.equal(imageFiles().length, 3);
+  // Its own home shows them while they wait (the owner, 2026-12-16).
+  let myProfile = (await store.get('/api/stores/me').expect(200)).body.store;
+  assert.equal(myProfile.logo.pendingUrl, logo.pendingUrl);
+  assert.equal(myProfile.logo.url, '');
+  assert.match(myProfile.cover.pendingUrl, /^\/uploads\/stores\//);
 
   // Customers do not see waiting pictures.
   let seen = (await buyer.get(`/api/stores/${storeDoc._id}/catalog`).expect(200)).body;
@@ -374,6 +379,9 @@ test('pictures wait for the team; approved ones reach customers, refused ones te
   assert.equal(imageFiles().length, 2);
   const mine = (await store.get('/api/stores/me/catalog').expect(200)).body;
   assert.equal(mine.cover.rejectReason, 'الصورة غير واضحة');
+  myProfile = (await store.get('/api/stores/me').expect(200)).body.store;
+  assert.equal(myProfile.logo.url, logo.pendingUrl);
+  assert.equal(myProfile.cover.rejectReason, 'الصورة غير واضحة');
   const notice = await Notification.findOne({ userId: user._id, type: 'store_catalog' }).lean();
   assert.match(notice.body, /صورة الغلاف: الصورة غير واضحة/);
 
