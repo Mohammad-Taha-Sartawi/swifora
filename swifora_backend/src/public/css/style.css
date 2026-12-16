@@ -1336,6 +1336,10 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
    headings, a view by account; a refused attempt in red, a failed one in
    amber. */
 .activity-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+/* The staff log's account list: a deleted account in red (js/staff.js fillActors). */
+#activityActor option { color: var(--text); }
+#activityActor option.activity-actor-deleted, #activityActor.activity-actor-deleted { color: var(--danger-text); }
+#activityActor.activity-actor-deleted { border-color: var(--danger); }
 .activity-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .activity-tab[aria-selected="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .activity-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

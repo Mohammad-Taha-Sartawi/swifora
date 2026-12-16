@@ -1,6 +1,7 @@
 // The owner's name in support chats (the owner, 2026-12-16): the owner picks
 // «موظف» or «موظفة» and a name in حسابي; each support line they send keeps it,
-// and the customer's app gets it with the line. Staff replies carry none.
+// and the customer's app gets it with the line. A staff account's replies
+// carry the name the owner gave it («موظف 1 · فريق الدعم»); staff cannot change it.
 // A real sign-in against the real routes on a real MongoDB (in-memory).
 const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -180,7 +181,7 @@ test('the owner sets their name; their replies carry it to the app, old ones kee
   assert.equal(plain.body.signature, undefined);
 });
 
-test('staff replies carry no name, and staff cannot set one', async () => {
+test('staff replies carry their account name, and staff cannot set one', async () => {
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
   await owner.put('/admin/api/support-signature', { title: 'موظفة', name: 'سارة' }).expect(200);
   const helper = await staff(owner);
@@ -190,8 +191,14 @@ test('staff replies carry no name, and staff cannot set one', async () => {
   assert.equal((await helper.get('/admin/api/support-signature')).status, 403);
 
   const { user, token } = await customer();
+  const staffName = { title: 'فريق الدعم', name: 'موظف 1' };
   const reply = await helper.post(`/api/chat/admin/reply/${user._id}`, { text: 'أهلاً.' }).expect(201);
-  assert.equal(reply.body.signature, undefined);
+  assert.deepEqual(reply.body.signature, staffName);
+  await helper.post(`/admin/chat/send/user/${user._id}`, { text: 'كيف بساعدك؟' }).expect(200);
+  const live = emitted.filter((e) => e.event === 'support_reply');
+  assert.deepEqual(live.map((e) => e.data.signature), [staffName, staffName]);
   const history = (await request(app).get('/api/chat/history').set('Authorization', `Bearer ${token}`).expect(200)).body;
-  assert.equal(history[0].signature, undefined);
+  assert.deepEqual(history.map((m) => m.signature), [staffName, staffName]);
+  // The owner's choice is theirs only: it did not reach the staff lines.
+  assert.ok(history.every((m) => m.signature.name !== 'سارة'));
 });

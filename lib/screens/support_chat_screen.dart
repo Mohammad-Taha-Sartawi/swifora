@@ -20,13 +20,19 @@ Map<String, String>? supportSignatureOf(Map<String, dynamic> message) {
   return {'title': title, 'name': name};
 }
 
-/// «سارة · موظفة دعم».
+/// «سارة · موظفة دعم» (the owner's choice) or «ملاك · فريق الدعم» (a staff
+/// account's own name).
 String supportSignatureLabel(
   BuildContext context,
   Map<String, String> signature,
-) => AppLocalization.get(context, 'support_signature')
-    .replaceAll('{name}', signature['name']!)
-    .replaceAll('{title}', signature['title']!);
+) {
+  final title = signature['title']!;
+  final chosen = title == 'موظف' || title == 'موظفة';
+  return AppLocalization.get(
+    context,
+    chosen ? 'support_signature' : 'support_signature_staff',
+  ).replaceAll('{name}', signature['name']!).replaceAll('{title}', title);
+}
 
 class SupportChatScreen extends StatefulWidget {
   final String token;

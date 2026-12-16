@@ -3658,6 +3658,10 @@ class AppLocalization {
       'ar': '{name} · {title} دعم',
       'en': '{name} · Support ({title})',
     },
+    'support_signature_staff': {
+      'ar': '{name} · {title}',
+      'en': '{name} · Support team',
+    },
     // The red window (widgets/ui/important_alert.dart) and the review of a
     // new sign-up (the owner, 2026-12-16).
     'important_alert_ok': {'ar': 'موافق', 'en': 'OK'},
