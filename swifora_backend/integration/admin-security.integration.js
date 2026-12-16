@@ -72,6 +72,7 @@ before(async () => {
     res.render('index', {
       page: 'dashboard',
       adminTimeFormat: '12h',
+      adminSession: requireAdminSession.adminSessionView(req.session.admin),
       adminAccount: {
         fullName: req.adminUser.fullName,
         isOwner: req.adminUser.isOwner === true,
@@ -296,6 +297,42 @@ test('30 minutes without use signs the session out; background refreshes do not 
   assert.equal(gone.status, 401);
   const login = await request(app).get('/admin/login?reason=idle').expect(200);
   assert.match(login.text, /تم تسجيل خروجك تلقائياً بعد 30 دقيقة/);
+});
+
+test('«احفظ هذا الجهاز»: open 24 hours from sign-in, idle or not, then signed out; the box stays ticked on that browser', async () => {
+  await seedOwner();
+  const agent = request.agent(app);
+  const page = await agent.get('/admin/login').expect(200);
+  assert.match(page.text, /name="rememberDevice" value="1">/, 'not ticked on a new browser');
+  const csrf = page.text.match(/name="_csrf" value="([^"]+)"/)[1];
+  const res = await agent.post('/admin/login').type('form')
+    .send({ identifier: OWNER_EMAIL, password: OWNER_PASSWORD, twoFactorCode: '', rememberDevice: '1', _csrf: csrf });
+  assert.equal(res.status, 302, res.text);
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD, { agent: request.agent(app) });
+  const dashboard = await agent.get('/admin').expect(200);
+  assert.match(dashboard.text, /<meta name="admin-session" content="remembered" data-ends-at="\d+">/);
+  assert.match(owner.html, /<meta name="admin-session" content="normal" data-ends-at="\d+">/);
+  const token = dashboard.text.match(/<meta name="csrf-token" content="([^"]+)">/)[1];
+  const probe = (idle) => agent.get('/admin/api/probe').set('Accept', 'application/json')
+    .set('x-csrf-token', token).set('x-admin-idle-seconds', String(idle));
+
+  // Hours unused: still open (the other browser, not saved, is signed out).
+  clockOffset = 5 * 60 * MINUTE;
+  assert.equal((await probe(5 * 60 * 60)).status, 200);
+  assert.equal((await owner.get('/admin/api/probe', { idle: 5 * 60 * 60 })).status, 401);
+  clockOffset = 23 * 60 * MINUTE;
+  assert.equal((await probe(18 * 60 * 60)).status, 200);
+  // Past 24 hours from sign-in: signed out.
+  clockOffset = 24 * 60 * MINUTE + MINUTE;
+  const ended = await probe(0);
+  assert.equal(ended.status, 401);
+  assert.equal(ended.body.code, 'ADMIN_SESSION_INVALID');
+  clockOffset = 0;
+
+  // The next sign-in on this browser has the box ticked, and says why it ended.
+  const again = await agent.get('/admin/login?reason=expired').expect(200);
+  assert.match(again.text, /name="rememberDevice" value="1" checked>/);
+  assert.match(again.text, /انتهت مدة الدخول/);
 });
 
 test('a sign-in from a new browser alerts the owner; the same browser again does not', async () => {

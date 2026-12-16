@@ -85,6 +85,29 @@ function refuseWhileTemporaryPassword(req, res) {
 }
 
 const IDLE_SIGN_OUT_NOTICE = 'تم تسجيل خروجك تلقائياً بعد 30 دقيقة دون استخدام. سجّل الدخول من جديد.';
+const EXPIRED_SIGN_OUT_NOTICE = 'انتهت مدة الدخول، فسُجّل خروجك تلقائياً. سجّل الدخول من جديد.';
+
+// «احفظ هذا الجهاز» (the owner, 2026-12-16): the session is open 24 hours
+// from sign-in, idle or not (middleware/requireAdminSession.js). This
+// cookie only keeps the box ticked on this browser's next sign-in.
+const REMEMBER_COOKIE = adminCookieName('swifora_admin.remember');
+const REMEMBER_COOKIE_MAX_AGE_MS = 400 * 24 * 60 * 60 * 1000;
+
+function rememberWanted(req) {
+  const value = req.body?.rememberDevice;
+  return value === true || value === '1' || value === 'on' || value === 'true';
+}
+
+function keepRememberChoice(res, remember) {
+  const options = {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/admin',
+  };
+  if (remember) res.cookie(REMEMBER_COOKIE, '1', { ...options, maxAge: REMEMBER_COOKIE_MAX_AGE_MS });
+  else res.clearCookie(REMEMBER_COOKIE, options);
+}
 const TWO_FACTOR_REQUIRED_MESSAGE =
   'المصادقة الثنائية إجبارية على حسابات لوحة التحكم ولا يمكن تعطيلها.';
 
@@ -317,8 +340,9 @@ router.get('/login', noStoreLoginPage, adminCsrfProtection, (req, res) => {
   if (req.session.admin) return res.redirect('/admin');
   let notice = null;
   if (req.query?.reason === 'idle') notice = IDLE_SIGN_OUT_NOTICE;
+  if (req.query?.reason === 'expired') notice = EXPIRED_SIGN_OUT_NOTICE;
   if (req.query?.reason === 'password-reset') notice = PASSWORD_RESET_DONE_NOTICE;
-  res.render('login', { error: null, notice });
+  res.render('login', { error: null, notice, rememberChecked: req.cookies?.[REMEMBER_COOKIE] === '1' });
 });
 
 // ------------------------------------------------------------------
@@ -416,6 +440,9 @@ router.post('/password-reset', privateResetPage, adminCsrfProtection, passwordRe
 });
 
 router.post('/login', noStoreLoginPage, adminCsrfProtection, adminLoginLimiter, adminLoginAccountLimiter, adminLoginEmailLimiter, async (req, res) => {
+  // A refused sign-in shows the form again with the box as it was.
+  const remember = rememberWanted(req);
+  res.locals.rememberChecked = remember;
   try {
     const identifier = String(req.body.identifier || '').trim().toLowerCase();
     const password = typeof req.body.password === 'string' ? req.body.password : '';
@@ -483,7 +510,10 @@ router.post('/login', noStoreLoginPage, adminCsrfProtection, adminLoginLimiter, 
         // Start of the session's fixed lifetime (requireAdminSession).
         loginAt: Date.now(),
         lastActiveAt: Date.now(),
+        // «احفظ هذا الجهاز»: 24 hours, no idle sign-out.
+        ...(remember ? { remembered: true } : {}),
       };
+      keepRememberChoice(res, remember);
       req.session.save((saveErr) => {
         if (saveErr) return res.status(500).render('login', { error: 'حدث خطأ. يرجى المحاولة مرة أخرى.' });
         Admin.updateOne({ _id: admin._id }, { $set: { lastLoginAt: new Date() } }).catch(() => {});

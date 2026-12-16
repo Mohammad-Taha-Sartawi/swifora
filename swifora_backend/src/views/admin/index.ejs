@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="csrf-token" content="<%= csrfToken %>">
   <meta name="robots" content="noindex, nofollow">
+  <meta name="admin-session" content="<%= typeof adminSession === 'object' && adminSession && adminSession.remembered ? 'remembered' : 'normal' %>" data-ends-at="<%= typeof adminSession === 'object' && adminSession ? Number(adminSession.endsAt) || 0 : 0 %>">
   <meta name="admin-time-format" content="<%= typeof adminTimeFormat === 'string' && adminTimeFormat === '24h' ? '24h' : '12h' %>">
   <title>سويفورا — لوحة التحكم</title>
   <meta name="theme-color" content="#061624">

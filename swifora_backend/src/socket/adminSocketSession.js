@@ -1,11 +1,9 @@
 // A dashboard's live connection follows the same rules as its requests
 // (middleware/requireAdminSession.js): it ends when the session does (12
-// hours after sign-in, 30 minutes without use, or signed out), and support
+// hours after sign-in, 30 minutes without use, or signed out; a saved
+// device: 24 hours, never idle), and support
 // messages reach it only while the account may read the chats.
-const {
-  ADMIN_SESSION_MAX_AGE_MS,
-  ADMIN_IDLE_TIMEOUT_MS,
-} = require('../middleware/requireAdminSession');
+const { adminSessionLimits } = require('../middleware/requireAdminSession');
 const { mustSetupTwoFactor } = require('../services/adminAccounts');
 const { adminCan } = require('../services/adminPermissions');
 
@@ -19,12 +17,13 @@ const CHECK_EVERY_MS = 60 * 1000;
  */
 function adminSessionProblem(sessionAdmin, now = Date.now()) {
   if (!sessionAdmin?.id || sessionAdmin.role !== 'admin') return 'signed-out';
+  const limits = adminSessionLimits(sessionAdmin);
   const loginAt = Number(sessionAdmin.loginAt);
-  if (Number.isFinite(loginAt) && loginAt > 0 && now - loginAt > ADMIN_SESSION_MAX_AGE_MS) {
+  if (Number.isFinite(loginAt) && loginAt > 0 && now - loginAt > limits.maxAgeMs) {
     return 'expired';
   }
   const lastActiveAt = Number(sessionAdmin.lastActiveAt);
-  if (Number.isFinite(lastActiveAt) && lastActiveAt > 0 && now - lastActiveAt > ADMIN_IDLE_TIMEOUT_MS) {
+  if (limits.idleMs !== null && Number.isFinite(lastActiveAt) && lastActiveAt > 0 && now - lastActiveAt > limits.idleMs) {
     return 'idle';
   }
   return null;
