@@ -97,10 +97,11 @@ test('presentation tokens preserve all migrated inline styles externally', () =>
   // in index.ejs (-8). Layout B (2026-12-12): the badges on the kind
   // switch (drivers / customers / stores) have their own loop (+1).
   // The official store (2026-12-15): «مراجعة الصور» has an empty and an
-  // error line (+2).
+  // error line (+2). The order details (2026-12-16): «لا توجد عروض» and
+  // «لا يوجد سجل رفض» are styled by their own classes, or left out (-2).
   assert.equal(
     tokenMatches.length,
-    86,
+    84,
   );
 
   const tokens = new Set(

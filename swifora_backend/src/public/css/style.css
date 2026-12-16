@@ -794,12 +794,65 @@ tr.feedback-implemented .feedback-message { text-decoration: line-through; opaci
 .order-meta { color: var(--text-muted); font-size: 12px; line-height: 1.7; }
 .order-without-code { color: var(--warning-text); font-weight: 700; }
 .order-section-title { color: var(--text-strong); font-weight: 700; margin: 18px 0 8px; font-size: 15px; }
-.order-chat-row.from-driver { border-inline-start: 3px solid var(--primary); }
-.order-chat-row .line span { white-space: pre-wrap; word-break: break-word; }
 .order-chat-image { display: block; max-width: 220px; max-height: 220px; margin-top: 6px; border-radius: 8px; object-fit: cover; }
 .order-offer-row { border: 1px solid var(--border-subtle); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
 .order-offer-row .line { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; color: var(--text); font-size: 13px; }
 .order-offer-row .line .muted { color: var(--text-muted); }
+
+/* Order details: summary, people, offers table, chat (owner, 2026-12-16) */
+#orderDetailsSub .order-status-badge { vertical-align: middle; }
+.order-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.order-summary > div { background: var(--bg-sunken); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.order-summary small { display: block; color: var(--text-muted); font-size: 12px; }
+.order-summary span { color: var(--text-strong); font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
+.order-description { margin: 0 0 10px; color: var(--text-strong); font-size: 14px; overflow-wrap: anywhere; }
+.order-description span { color: var(--text-muted); font-weight: 600; }
+.order-people { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.order-person { border: 1px solid var(--border-subtle); border-radius: 12px; padding: 10px 12px; display: grid; gap: 3px; align-content: start; min-width: 0; }
+.order-person.is-empty { border-style: dashed; color: var(--text-muted); }
+.order-person-role { color: var(--text-muted); font-size: 12px; font-weight: 600; }
+.order-person-name { color: var(--text-strong); font-size: 15px; overflow-wrap: anywhere; }
+.order-person-facts { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--text); font-size: 13px; }
+.order-ending { display: flex; gap: 10px; align-items: flex-start; border-radius: 12px; padding: 10px 12px; margin-bottom: 4px; font-size: 13px; }
+.order-ending[data-tone="danger"] { background: color-mix(in srgb, var(--danger) 9%, var(--surface)); border: 1px solid var(--danger-border); color: var(--danger-text); }
+.order-ending[data-tone="success"] { background: color-mix(in srgb, var(--success) 9%, var(--surface)); border: 1px solid color-mix(in srgb, var(--success) 40%, transparent); color: var(--success-text); }
+.order-ending i { margin-top: 3px; }
+.order-ending p { margin: 2px 0 0; color: var(--text); overflow-wrap: anywhere; }
+.order-chip { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 700; white-space: nowrap; vertical-align: middle; background: var(--bg-sunken); color: var(--text-muted); }
+.order-chip[data-tone="info"] { background: color-mix(in srgb, var(--primary) 13%, transparent); color: var(--primary-text); }
+.order-chip[data-tone="pending"] { background: color-mix(in srgb, var(--warning) 14%, transparent); color: var(--warning-text); }
+.order-chip[data-tone="accepted"] { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success-text); }
+.order-chip[data-tone="rejected"] { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger-text); }
+.order-section-note { color: var(--text-faint); font-weight: 400; font-size: 12px; }
+.order-empty { color: var(--text-muted); font-size: 13px; margin: 0; }
+.order-offers-wrap { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: 12px; }
+.order-offers-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.order-offers-table th { text-align: start; color: var(--text-muted); font-weight: 600; font-size: 12px; padding: 8px 10px; background: var(--bg-sunken); white-space: nowrap; }
+.order-offers-table td { padding: 9px 10px; border-top: 1px solid var(--border-subtle); vertical-align: middle; color: var(--text); }
+.order-offers-table tr.is-accepted td { background: color-mix(in srgb, var(--success) 9%, transparent); }
+.order-offers-table tr.is-accepted td:first-child { box-shadow: inset -3px 0 0 var(--success); }
+.order-offer-driver { min-width: 170px; }
+.order-offer-driver .order-person-name { font-size: 14px; }
+.order-offer-price b { color: var(--text-strong); white-space: nowrap; }
+.order-offer-when { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.order-chat { display: grid; gap: 8px; padding: 10px; border-radius: 12px; background: var(--bg-sunken); }
+.order-chat-row { max-width: 82%; padding: 8px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border-subtle); }
+.order-chat-row.from-customer { justify-self: start; border-start-start-radius: 4px; }
+.order-chat-row.from-driver { justify-self: end; border-start-end-radius: 4px; background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
+.order-chat-who { font-size: 12px; font-weight: 700; color: var(--primary-text); }
+.order-chat-row.from-customer .order-chat-who { color: var(--text-label); }
+.order-chat-text { margin: 3px 0 0; color: var(--text-strong); font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+.order-chat-time { display: block; margin-top: 3px; color: var(--text-faint); font-size: 11px; }
+.order-plain-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border-subtle); border-radius: 12px; }
+.order-plain-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; border-top: 1px solid var(--border-subtle); font-size: 13px; }
+.order-plain-list li:first-child { border-top: 0; }
+.order-plain-list li > span:first-child { flex: 1; min-width: 160px; }
+.order-plain-list time { color: var(--text-muted); font-size: 12px; }
+@media (max-width: 600px) {
+  .order-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .order-people { grid-template-columns: 1fr; }
+  .order-chat-row { max-width: 94%; }
+}
 
 /* Modal detail rows (orders) */
 .modal-box .row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }

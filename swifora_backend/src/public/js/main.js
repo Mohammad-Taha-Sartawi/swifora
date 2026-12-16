@@ -7854,56 +7854,110 @@ function adminDeliveryCodeRow(order) {
   return `<div class="row"><span class="label">تأكيد التسليم</span><span class="value${cls}">${escapeHtml(text)}</span></div>`;
 }
 
+// A value with its own copy mark (copyable.js does the copying).
+function adminCopyValue(shown, value, label) {
+  const text = String(shown ?? '');
+  if (!value) return escapeHtml(text);
+  return `<span class="copy-value">${escapeHtml(text)}<span class="copy-mark" role="button" tabindex="0" data-copy-value="${escapeHtml(String(value))}" aria-label="نسخ ${escapeHtml(label)}" title="نسخ ${escapeHtml(label)}"><i class="fas fa-copy" aria-hidden="true"></i></span></span>`;
+}
+
+// A person on an order (the customer, the driver, a driver who offered): the
+// name, the ID and the phone, each copied on its own.
+function adminOrderPerson(person) {
+  const facts = [];
+  if (person.publicId) facts.push(`<span>ID ${adminCopyValue(person.publicId, person.publicId, 'ID')}</span>`);
+  if (person.phone) facts.push(`<span dir="ltr">${adminCopyValue(person.phone, person.phone, 'الرقم')}</span>`);
+  return `<strong class="order-person-name">${adminCopyValue(person.name, person.name, 'الاسم')}${verifiedBadge(person)}</strong>
+    ${facts.length ? `<span class="order-person-facts">${facts.join('')}</span>` : ''}`;
+}
+
+function adminOfferDriver(offer) {
+  const driver = offer.providerId && typeof offer.providerId === 'object' ? offer.providerId : {};
+  const phones = Array.isArray(driver.phoneNumbers) ? driver.phoneNumbers : [];
+  const primary = phones.find((phone) => phone.primary) || phones[0] || {};
+  return {
+    name: driver.fullName || 'غير محدد',
+    publicId: driver.publicId || '',
+    phone: primary.number || '',
+    accountVerified: driver.accountVerified === true,
+  };
+}
+
+const ADMIN_OFFER_STATUS = Object.freeze({
+  pending: ['بانتظار الزبون', 'pending'],
+  accepted: ['مقبول', 'accepted'],
+  rejected: ['مرفوض', 'rejected'],
+});
+
+// Every driver's offer, the cheapest first; the accepted one stands out.
+function adminOrderOffersTable(order, offers) {
+  if (!offers.length) return '<p class="order-empty">لم يقدّم أي سائق عرضاً.</p>';
+  const sorted = [...offers].sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
+  const cheapest = Math.min(...sorted.map((offer) => Number(offer.price) || 0));
+  const rows = sorted.map((offer) => {
+    const [label, tone] = ADMIN_OFFER_STATUS[offer.status] || [offer.status || '—', 'pending'];
+    const isCheapest = sorted.length > 1 && (Number(offer.price) || 0) === cheapest;
+    const reject = offer.status === 'pending'
+      ? `<button class="order-action-btn reject" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="adminRejectOffer" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(String(order._id))}" data-admin-arg-2="${escapeHtml(String(offer._id))}"><i class="fas fa-times"></i> رفض</button>`
+      : '';
+    return `<tr class="${offer.status === 'accepted' ? 'is-accepted' : ''}">
+      <td class="order-offer-driver">${adminOrderPerson(adminOfferDriver(offer))}</td>
+      <td class="order-offer-price"><b>${escapeHtml(String(offer.price || 0))} شيكل</b>${isCheapest ? ' <span class="order-chip" data-tone="info">الأرخص</span>' : ''}</td>
+      <td>${escapeHtml(String(offer.estimatedTime || 0))} دقيقة</td>
+      <td><span class="order-chip" data-tone="${tone}"${offer.rejectionReason ? ` title="${escapeHtml(offer.rejectionReason)}"` : ''}>${escapeHtml(label)}</span></td>
+      <td class="order-offer-when">${escapeHtml(adminOrderDate(offer.createdAt))}</td>
+      <td>${reject}</td>
+    </tr>`;
+  }).join('');
+  return `<div class="order-offers-wrap"><table class="order-offers-table">
+    <thead><tr><th scope="col">السائق</th><th scope="col">العرض</th><th scope="col">خلال</th><th scope="col">الحالة</th><th scope="col">وقت العرض</th><th scope="col" aria-label="إجراء"></th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+}
+
+// What ended the order (cancelled or completed by the team or the system).
+function adminOrderEnding(order) {
+  if (order.cancelledAt) {
+    const who = order.cancelledBy === 'customer' ? 'الزبون' : (order.cancelledBy === 'store' ? 'المتجر (أعاد السائق البضاعة)' : (order.cancelledByAdminId?.fullName || 'الإدارة'));
+    return `<div class="order-ending" data-tone="danger"><i class="fas fa-ban" aria-hidden="true"></i><div><strong>أُلغي ${escapeHtml(adminOrderDate(order.cancelledAt))} · ألغاه ${escapeHtml(who)}</strong><p>السبب: ${escapeHtml(order.cancelReason || 'غير مسجل')}</p></div></div>`;
+  }
+  if (order.completedBy) {
+    const who = order.completedBy === 'system' ? 'النظام تلقائياً (لم يردّ الزبون على تأكيد الاستلام)' : (order.completedByAdminId?.fullName || 'الإدارة');
+    const reason = order.completedBy === 'admin' ? `<p>سبب الإكمال: ${escapeHtml(order.completeReason || 'غير مسجل')}</p>` : '';
+    return `<div class="order-ending" data-tone="success"><i class="fas fa-check-double" aria-hidden="true"></i><div><strong>أُنجز ${escapeHtml(adminOrderDate(order.completedAt))} · أكمله ${escapeHtml(who)}</strong>${reason}</div></div>`;
+  }
+  return '';
+}
+
 async function openOrderDetails(orderId) {
   try {
     const res = await adminFetch(`/admin/orders/${encodeURIComponent(orderId)}`);
     const data = await res.json();
     if (data.error) { adminAlert(data.error); return; }
 
-    const { order, offers, rejections } = data;
+    const { order } = data;
+    const offers = Array.isArray(data.offers) ? data.offers : [];
+    const rejections = Array.isArray(data.rejections) ? data.rejections : [];
     const customer = adminOrderCustomer(order);
     const provider = adminOrderProvider(order);
+    const summary = [
+      ['النوع', adminOrderTypeLabel(order.type)],
+      ['السعر', `${order.price || 0} شيكل`],
+      ['المنطقة', order.area || 'غير محدد'],
+      ['أُنشئ', adminOrderDate(order.createdAt)],
+    ];
 
+    // The order at a glance, then who is on it, then how it ended.
     let html = `
-      <div class="row"><span class="label">رقم الطلب</span><span class="value">${escapeHtml(String(order._id))}</span></div>
-      <div class="row"><span class="label">النوع</span><span class="value">${escapeHtml(adminOrderTypeLabel(order.type))}</span></div>
-      <div class="row"><span class="label">الحالة</span><span class="value">${adminOrderStatusBadge(order.status)}</span></div>
-      <div class="row"><span class="label">الزبون</span><span class="value">${escapeHtml(customer.name)}${verifiedBadge(customer)} ${customer.publicId ? `(ID ${escapeHtml(customer.publicId)})` : ''}${customer.phone ? ` - ${escapeHtml(customer.phone)}` : ''}</span></div>
-      <div class="row"><span class="label">السائق</span><span class="value">${escapeHtml(provider.name)}${verifiedBadge(provider)} ${provider.publicId ? `(ID ${escapeHtml(provider.publicId)})` : ''}${provider.phone ? ` - ${escapeHtml(provider.phone)}` : ''}</span></div>
-      <div class="row"><span class="label">المنطقة</span><span class="value">${escapeHtml(order.area || 'غير محدد')}</span></div>
-      <div class="row"><span class="label">الوصف</span><span class="value">${escapeHtml(order.description || '')}</span></div>
-      <div class="row"><span class="label">هاتف الطلب</span><span class="value">${escapeHtml(order.phone || '')}</span></div>
-      <div class="row"><span class="label">السعر</span><span class="value">${escapeHtml(String(order.price || 0))}</span></div>
-      <div class="row"><span class="label">تاريخ الإنشاء</span><span class="value">${escapeHtml(adminOrderDate(order.createdAt))}</span></div>
-      <div class="row"><span class="label">انتهاء مهلة العرض</span><span class="value">${escapeHtml(adminOrderDate(order.offerWindowExpiredAt))}</span></div>
-      <div class="row"><span class="label">نهاية التعليق</span><span class="value">${escapeHtml(adminOrderDate(order.offerSuspendedUntil))}</span></div>
-      <div class="row"><span class="label">تاريخ الإنجاز</span><span class="value">${escapeHtml(adminOrderDate(order.completedAt))}</span></div>
-      ${adminDeliveryCodeRow(order)}
-      ${order.completedBy ? `
-      <div class="row"><span class="label">أكمله</span><span class="value">${escapeHtml(order.completedBy === 'system' ? 'النظام تلقائياً (لم يردّ الزبون على تأكيد الاستلام)' : (order.completedByAdminId?.fullName || 'الإدارة'))}</span></div>
-      ${order.completedBy === 'admin' ? `<div class="row"><span class="label">سبب الإكمال</span><span class="value">${escapeHtml(order.completeReason || 'غير مسجل')}</span></div>` : ''}` : ''}
-      ${order.cancelledAt ? `
-      <div class="row"><span class="label">تاريخ الإلغاء</span><span class="value">${escapeHtml(adminOrderDate(order.cancelledAt))}</span></div>
-      <div class="row"><span class="label">ألغاه</span><span class="value">${escapeHtml(order.cancelledBy === 'customer' ? 'الزبون' : (order.cancelledBy === 'store' ? 'المتجر (أعاد السائق البضاعة)' : (order.cancelledByAdminId?.fullName || 'الإدارة')))}</span></div>
-      <div class="row"><span class="label">سبب الإلغاء</span><span class="value">${escapeHtml(order.cancelReason || 'غير مسجل')}</span></div>` : ''}
+      <div class="order-summary">${summary.map(([label, value]) => `<div><small>${escapeHtml(label)}</small><span>${escapeHtml(value)}</span></div>`).join('')}</div>
+      ${order.description ? `<p class="order-description"><span>الوصف:</span> ${escapeHtml(order.description)}</p>` : ''}
+      <div class="order-people">
+        <div class="order-person"><span class="order-person-role">الزبون</span>${adminOrderPerson(customer)}</div>
+        <div class="order-person${order.providerId ? '' : ' is-empty'}"><span class="order-person-role">${order.providerId ? 'السائق' : 'السائق: لم يُعيَّن بعد'}</span>${order.providerId ? adminOrderPerson(provider) : ''}</div>
+      </div>
+      ${adminOrderEnding(order)}
+      <div class="order-section-title">عروض السائقين <span class="order-chip" data-tone="info">${offers.length}</span></div>
+      ${adminOrderOffersTable(order, offers)}
     `;
-
-    html += '<div class="order-section-title">عروض الأسعار</div>';
-    if (!offers || offers.length === 0) {
-      html += '<p data-presentation="p030">لا توجد عروض.</p>';
-    } else {
-      offers.forEach((offer) => {
-        const offerProvider = offer.providerId && typeof offer.providerId === 'object' ? offer.providerId : {};
-        const rejectButton = offer.status === 'pending'
-          ? `<button class="order-action-btn reject" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="adminRejectOffer" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(String(order._id))}" data-admin-arg-2="${escapeHtml(String(offer._id))}"><i class="fas fa-times"></i> رفض العرض</button>`
-          : '';
-        html += `<div class="order-offer-row">
-          <div class="line"><strong>${escapeHtml(offerProvider.fullName || 'غير محدد')}${verifiedBadge(offerProvider)}</strong><span>${escapeHtml(String(offer.price || 0))} شيكل</span></div>
-          <div class="line"><span class="muted">الوقت: ${escapeHtml(String(offer.estimatedTime || 0))} دقيقة</span><span class="muted">${escapeHtml(offer.status || '')}</span></div>
-          <div class="line"><span class="muted">${escapeHtml(adminOrderDate(offer.createdAt))}</span>${rejectButton}</div>
-        </div>`;
-      });
-    }
 
     const returns = Array.isArray(data.deliveryReturns) ? data.deliveryReturns : [];
     if (returns.length > 0) {
@@ -7928,41 +7982,57 @@ async function openOrderDetails(orderId) {
       });
     }
 
+    // The customer's chat with the drivers, to read (owner, 2026-12-16):
+    // the customer on one side, each driver on the other, by time.
     const chat = Array.isArray(data.chat) ? data.chat : [];
     if (chat.length > 0) {
-      html += '<div class="order-section-title">محادثة الزبون والسائق</div>';
+      html += `<div class="order-section-title">المحادثة <span class="order-chip" data-tone="neutral">${chat.length}</span> <small class="order-section-note">للقراءة فقط</small></div>`;
       const safeOrderId = encodeURIComponent(String(order._id));
+      html += '<div class="order-chat">';
       chat.forEach((message) => {
+        const fromDriver = message.sender === 'provider';
         const driver = message.providerId && typeof message.providerId === 'object' ? message.providerId : {};
-        const who = message.sender === 'provider'
-          ? `السائق ${driver.fullName || ''}${driver.publicId ? ` (ID ${driver.publicId})` : ''}`
-          : `الزبون ${customer.name || ''}`;
+        const who = fromDriver
+          ? `السائق ${escapeHtml(driver.fullName || '')}${driver.publicId ? ` · ID ${adminCopyValue(driver.publicId, driver.publicId, 'ID')}` : ''}`
+          : `الزبون ${escapeHtml(customer.name || '')}`;
         const image = message.imageId
           ? `<a href="/admin/orders/${safeOrderId}/chat-images/${encodeURIComponent(String(message.imageId))}" target="_blank" rel="noopener"><img class="order-chat-image" src="/admin/orders/${safeOrderId}/chat-images/${encodeURIComponent(String(message.imageId))}" alt="صورة من المحادثة" loading="lazy"></a>`
           : '';
-        html += `<div class="order-offer-row order-chat-row ${message.sender === 'provider' ? 'from-driver' : 'from-customer'}">
-          <div class="line"><strong>${escapeHtml(who)}</strong><span class="muted">${escapeHtml(adminOrderDate(message.createdAt))}</span></div>
-          ${message.text ? `<div class="line"><span>${escapeHtml(message.text)}</span></div>` : ''}
+        html += `<div class="order-chat-row ${fromDriver ? 'from-driver' : 'from-customer'}">
+          <div class="order-chat-who">${who}</div>
+          ${message.text ? `<p class="order-chat-text">${escapeHtml(message.text)}</p>` : ''}
           ${image}
+          <time class="order-chat-time">${escapeHtml(adminOrderDate(message.createdAt))}</time>
         </div>`;
       });
+      html += '</div>';
     }
 
-    html += '<div class="order-section-title">سجل الرفض والانتهاء</div>';
-    if (!rejections || rejections.length === 0) {
-      html += '<p data-presentation="p030">لا يوجد سجل رفض.</p>';
-    } else {
+    // Drivers who turned it down, or whose offer time ran out.
+    if (rejections.length > 0) {
+      html += `<div class="order-section-title">سائقون رفضوا أو انتهت مهلتهم <span class="order-chip" data-tone="neutral">${rejections.length}</span></div>`;
+      html += '<ul class="order-plain-list">';
       rejections.forEach((rejection) => {
-        const rejectionProvider = rejection.providerId && typeof rejection.providerId === 'object' ? rejection.providerId : {};
-        const reason = rejection.reason === 'offer_expired' ? 'انتهاء مدة عرض السعر' : 'تم رفض الطلب من جهتك';
-        html += `<div class="order-offer-row">
-          <div class="line"><strong>${escapeHtml(rejectionProvider.fullName || 'غير محدد')}${verifiedBadge(rejectionProvider)}</strong><span class="muted">${escapeHtml(adminOrderDate(rejection.createdAt))}</span></div>
-          <div class="line"><span class="muted">${escapeHtml(reason)}</span></div>
-        </div>`;
+        const driver = rejection.providerId && typeof rejection.providerId === 'object' ? rejection.providerId : {};
+        const reason = rejection.reason === 'offer_expired' ? 'انتهت مدة عرض السعر' : 'رفض الطلب';
+        html += `<li><span>${adminCopyValue(driver.fullName || 'غير محدد', driver.fullName, 'الاسم')}${verifiedBadge(driver)}${driver.publicId ? ` · ID ${adminCopyValue(driver.publicId, driver.publicId, 'ID')}` : ''}</span><span class="order-chip" data-tone="neutral">${escapeHtml(reason)}</span><time>${escapeHtml(adminOrderDate(rejection.createdAt))}</time></li>`;
       });
+      html += '</ul>';
     }
 
-    document.getElementById('orderDetailsSub').textContent = `طلب #${String(order._id).slice(-8)} - ${customer.name}`;
+    // The rest, only the lines that have something.
+    const more = [
+      ['رقم الطلب كاملاً', adminCopyValue(String(order._id), String(order._id), 'رقم الطلب')],
+      ['هاتف الطلب', order.phone ? `<span dir="ltr">${adminCopyValue(order.phone, order.phone, 'الرقم')}</span>` : ''],
+      ['انتهاء مهلة العرض', escapeHtml(adminOrderDate(order.offerWindowExpiredAt))],
+      ['نهاية التعليق', escapeHtml(adminOrderDate(order.offerSuspendedUntil))],
+      ['تاريخ الإنجاز', order.completedBy ? '' : escapeHtml(adminOrderDate(order.completedAt))],
+    ].filter(([, value]) => value);
+    html += '<div class="order-section-title">تفاصيل أخرى</div>';
+    html += more.map(([label, value]) => `<div class="row"><span class="label">${escapeHtml(label)}</span><span class="value">${value}</span></div>`).join('');
+    html += adminDeliveryCodeRow(order);
+
+    document.getElementById('orderDetailsSub').innerHTML = `طلب #${adminCopyValue(String(order._id).slice(-8), String(order._id), 'رقم الطلب')} · ${adminOrderStatusBadge(order.status)}`;
     document.getElementById('orderDetailsContent').innerHTML = html;
     document.getElementById('orderDetailsModal').classList.add('show');
   } catch (err) {
