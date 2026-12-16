@@ -1,10 +1,10 @@
 // A store's working hours (ساعات الدوام, 2026-12-12): checking what the store
 // sends, and when a closed store opens next, on the wall clock in Palestine
-// (Asia/Hebron), across midnight and the daylight-saving changes. Display
-// only: nothing here opens or closes a store.
+// (Asia/Hebron), across midnight and the daylight-saving changes; and
+// whether a moment is inside them (services/workHours.js switches by it).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeHours, publicHours, nextOpening } = require('../src/services/storeHours');
+const { normalizeHours, publicHours, nextOpening, isWithinHours } = require('../src/services/storeHours');
 
 const ZONE = 'Asia/Hebron';
 const CLOSED = [];
@@ -141,4 +141,34 @@ test('nextOpening across the daylight-saving changes (Asia/Hebron, 2026)', () =>
 test('nextOpening ignores hours that are not valid', () => {
   assert.equal(nextOpening({ 0: 'always' }, at('2026-01-10T08:00:00Z'), ZONE), null);
   assert.equal(nextOpening(week({ 0: [range('25:00', '26:00')] }), at('2026-01-10T08:00:00Z'), ZONE), null);
+});
+
+test('isWithinHours: inside a range, not at its end; nothing without hours', () => {
+  // 2026-12-16 is a Wednesday (index 4); 10:00 in Palestine is 08:00 UTC.
+  const hours = week({ 4: [range('09:00', '13:00'), range('16:00', '22:00')] });
+  assert.equal(isWithinHours(hours, at('2026-12-16T08:00:00Z'), ZONE), true);
+  assert.equal(isWithinHours(hours, at('2026-12-16T06:59:00Z'), ZONE), false);
+  assert.equal(isWithinHours(hours, at('2026-12-16T07:00:00Z'), ZONE), true);
+  // 13:00 is the end: out.
+  assert.equal(isWithinHours(hours, at('2026-12-16T11:00:00Z'), ZONE), false);
+  assert.equal(isWithinHours(hours, at('2026-12-16T15:00:00Z'), ZONE), true);
+  // Another day is closed.
+  assert.equal(isWithinHours(hours, at('2026-12-17T08:00:00Z'), ZONE), false);
+  assert.equal(isWithinHours(null, at('2026-12-16T08:00:00Z'), ZONE), false);
+  assert.equal(isWithinHours('every day', at('2026-12-16T08:00:00Z'), ZONE), false);
+});
+
+test('isWithinHours: a range past midnight goes on into the next day', () => {
+  // Wednesday 18:00 to 02:00.
+  const hours = week({ 4: [range('18:00', '02:00')] });
+  // Wednesday 23:30 in Palestine.
+  assert.equal(isWithinHours(hours, at('2026-12-16T21:30:00Z'), ZONE), true);
+  // Thursday 01:30: still in.
+  assert.equal(isWithinHours(hours, at('2026-12-16T23:30:00Z'), ZONE), true);
+  // Thursday 02:00: out.
+  assert.equal(isWithinHours(hours, at('2026-12-17T00:00:00Z'), ZONE), false);
+  // Until midnight exactly: in at 23:59, out at 00:00.
+  const late = week({ 4: [range('20:00', '00:00')] });
+  assert.equal(isWithinHours(late, at('2026-12-16T21:59:00Z'), ZONE), true);
+  assert.equal(isWithinHours(late, at('2026-12-16T22:00:00Z'), ZONE), false);
 });

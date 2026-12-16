@@ -116,6 +116,16 @@ const userSchema = new mongoose.Schema({
   // customer sees it with the driver's photo (services/driverIdentity.js).
   vehiclePlate: { type: String, default: '', trim: true, maxlength: 20 },
   isAvailable: { type: Boolean, default: true },
+  // A driver's working hours (مواعيد دوامي), the shape of a store's
+  // (services/storeHours.js). With auto on, services/workHours.js turns
+  // isAvailable on when a range starts and off when it ends; the driver's
+  // own switch still works in between. lastAuto: what the hours last said
+  // (null: not applied yet), so each start or end acts once.
+  workHours: {
+    hours: { type: mongoose.Schema.Types.Mixed, default: null },
+    auto: { type: Boolean, default: false },
+    lastAuto: { type: Boolean, default: null },
+  },
   // When the driver last used the app (services/driverPresence.js): with
   // isAvailable, a driver counts as available only if seen in 24 hours.
   lastSeenAt: { type: Date, default: null },

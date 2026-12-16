@@ -31,7 +31,7 @@ const protectedFiles = new Map([
   // +2: the driver's invoices (list, one invoice).
   // +2: the driver's commission plan (read, change).
   // +1: the driver's earnings history.
-  ['src/routes/provider.js', 15],
+  ['src/routes/provider.js', 17], // +2: the driver's working hours (read, save).
   ['src/routes/reports.js', 2],
   // +3: the account deletion request (status, send, withdraw).
   // +2: drivers in other governorates (opt-in, the customer's counts).
@@ -115,7 +115,7 @@ test('all STARS-009A HTTP 500 sites use the safe helper', () => {
     total += calls.length;
   }
 
-  assert.equal(total, 92);
+  assert.equal(total, 94);
 });
 
 test('controlled non-500 application errors remain intact', () => {

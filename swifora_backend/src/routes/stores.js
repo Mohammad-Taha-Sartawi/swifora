@@ -49,6 +49,7 @@ const { DEFAULT_PLAN, normalizePlan } = require('../services/commissionSettings'
 const { openStoreOrderOf } = require('../services/storeOrders');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
 const { normalizeHours, publicHours, nextOpening } = require('../services/storeHours');
+const { applyStoreHours } = require('../services/workHours');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -366,20 +367,40 @@ router.put('/me/open', auth, requireRole('store'), async (req, res) => {
   }
 });
 
-// The signed-in store sets its working hours (or clears them with null):
-// shown to customers only, its open switch stays its own
-// (services/storeHours.js has the shape: 7 days, Saturday first).
+// The signed-in store sets its working hours (or clears them with null),
+// shown to customers (services/storeHours.js has the shape: 7 days,
+// Saturday first), and { auto } whether they open and close it by
+// themselves (services/workHours.js; left as it is when not sent, off once
+// the hours are cleared). Saved with auto on, they apply at once.
 router.put('/me/hours', auth, requireRole('store'), async (req, res) => {
   try {
     const checked = normalizeHours(req.body?.hours);
     if (checked.error) return res.status(400).json({ error: checked.error, code: checked.code });
-    const store = await Store.findOneAndUpdate(
+    const auto = req.body?.auto;
+    if (auto !== undefined && typeof auto !== 'boolean') {
+      return res.status(400).json({ error: 'قيمة غير صحيحة', code: 'INVALID_VALUE' });
+    }
+    if (auto === true && checked.hours === null) {
+      return res.status(400).json({ error: 'حدّد ساعات الدوام أولاً.', code: 'HOURS_REQUIRED' });
+    }
+    const set = { hours: checked.hours, 'autoOpen.lastAuto': null };
+    if (auto !== undefined) set['autoOpen.enabled'] = auto;
+    if (checked.hours === null) set['autoOpen.enabled'] = false;
+    let store = await Store.findOneAndUpdate(
       { userId: req.userId },
-      { $set: { hours: checked.hours } },
+      { $set: set },
       { returnDocument: 'after' },
-    ).select('hours').lean();
+    ).select('userId hours open autoOpen billing.frozenAt').lean();
     if (!store) return res.status(404).json({ error: 'Store not found', code: 'STORE_NOT_FOUND' });
-    return res.json({ hours: publicHours(store.hours) });
+    if (store.autoOpen?.enabled === true) {
+      await applyStoreHours(store);
+      store = await Store.findById(store._id).select('hours open autoOpen').lean();
+    }
+    return res.json({
+      hours: publicHours(store.hours),
+      auto: store.autoOpen?.enabled === true,
+      open: store.open === true,
+    });
   } catch (err) {
     return sendInternalServerError(res, err);
   }
@@ -406,8 +427,10 @@ router.get('/me', auth, requireRole('store'), async (req, res) => {
         publicId: owner?.publicId || '',
         verified: owner?.accountVerified === true,
         open: store.open === true,
-        // Its working hours (null until set), for its editor in «حسابي».
+        // Its working hours (null until set), for its editor in «حسابي»,
+        // and whether they open and close it by themselves.
         hours: publicHours(store.hours),
+        autoOpen: store.autoOpen?.enabled === true,
         rating: ratingSummary(store),
         // What it owes the platform (the home's row; the details are in
         // /me/billing).

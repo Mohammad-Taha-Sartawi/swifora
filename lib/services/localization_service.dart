@@ -2228,11 +2228,54 @@ class AppLocalization {
       'en': 'Set your store\'s hours for each day',
     },
     'store_hours_not_set': {'ar': 'لم تُحدَّد بعد', 'en': 'Not set yet'},
+    'store_hours_auto_title': {
+      'ar': 'افتح وسكّر المتجر تلقائياً حسب ساعات الدوام',
+      'en': 'Open and close the store by these hours',
+    },
+    'store_hours_auto_body': {
+      'ar':
+          'بيفتح المتجر لما تبلّش أي فترة، وبيسكّر لما تخلص. وبتقدر تفتح أو تسكّر بإيدك بينهم.',
+      'en':
+          'The store opens when a period starts and closes when it ends. You can still open or close it yourself in between.',
+    },
+    'store_hours_auto_hint': {
+      'ar': 'المتجر بيفتح ويسكّر تلقائياً حسبها',
+      'en': 'The store opens and closes by them',
+    },
+    'work_hours_title': {'ar': 'مواعيد دوامي', 'en': 'My working hours'},
+    'work_hours_row_hint': {
+      'ar': 'حدّد أيام وساعات شغلك، وخلّي توفرك يشتغل ويطفى لحاله',
+      'en': 'Set your days and hours, and let your availability switch itself',
+    },
+    'work_hours_note': {
+      'ar':
+          'حدّد الأيام والساعات اللي بتشتغل فيها. هاي المواعيد إلك، وما بتظهر للزبائن.',
+      'en':
+          'Set the days and hours you work. They are for you; customers don\'t see them.',
+    },
+    'work_hours_all_closed': {
+      'ar': 'كل الأيام مسكّرة.',
+      'en': 'Every day is off.',
+    },
+    'work_hours_auto_title': {
+      'ar': 'شغّل توفري تلقائياً حسب مواعيدي',
+      'en': 'Switch my availability by these hours',
+    },
+    'work_hours_auto_body': {
+      'ar':
+          'بتصير متاح لاستقبال الطلبات لما تبلّش أي فترة، وبيطفى توفرك لما تخلص. وبتقدر تشغّل أو تطفي بإيدك بينهم.',
+      'en':
+          'You become available when a period starts and unavailable when it ends. You can still switch it yourself in between.',
+    },
+    'work_hours_auto_needs_day': {
+      'ar': 'افتح يوم واحد على الأقل حتى يشتغل التلقائي.',
+      'en': 'Turn on at least one day for the automatic switch.',
+    },
     'store_hours_note': {
       'ar':
-          'تظهر هذه الأوقات للزبائن في صفحة متجرك للعرض فقط، ويبقى فتح المتجر وإغلاقه من مفتاح «المتجر مفتوح للطلبات».',
+          'تظهر هذه الأوقات للزبائن في صفحة متجرك. وإذا شغّلت الفتح والإغلاق التلقائي، بيفتح المتجر ويسكّر حسبها.',
       'en':
-          'Customers see these hours on your store page, for information only; you still open and close the store with the "Open for orders" switch.',
+          'Customers see these hours on your store page. With the automatic switch on, the store opens and closes by them.',
     },
     'store_hours_all_closed': {
       'ar': 'كل الأيام مغلقة، فلن تظهر ساعات الدوام للزبائن.',

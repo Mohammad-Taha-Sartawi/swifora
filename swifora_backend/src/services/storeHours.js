@@ -1,7 +1,9 @@
-// A store's working hours (ساعات الدوام): the store sets them in its app
-// («حسابي»), customers see them on its page and, while it is closed, when
-// it opens next. DISPLAY ONLY: whether the store takes orders stays its own
-// switch (Store.open); nothing here opens or closes a store.
+// Working hours (ساعات الدوام): a store sets them in its app («حسابي»),
+// customers see them on its page and, while it is closed, when it opens
+// next. A driver sets the same shape (مواعيد دوامي). By themselves they are
+// for display; with the automatic switch on (Store.autoOpen,
+// User.workHours.auto) services/workHours.js opens and closes the store, or
+// turns the driver's availability on and off, at each start and end.
 //
 // The shape (Store.hours): null when not set (nothing is shown), or 7 days,
 // Saturday first as the Palestinian week starts:
@@ -122,8 +124,29 @@ function nextOpening(value, now = new Date(), timeZone = reportTimeZone()) {
   return null;
 }
 
+/**
+ * Whether [now] falls inside the hours, on the wall clock in Palestine: in
+ * one of today's ranges, or in the part after midnight of a range of the
+ * day before. False without hours.
+ */
+function isWithinHours(value, now = new Date(), timeZone = reportTimeZone()) {
+  const hours = publicHours(value);
+  if (!hours) return false;
+  const clock = wallClock(now, timeZone);
+  for (const range of hours[clock.day]) {
+    const { from, to } = span(range);
+    if (clock.minute >= from && clock.minute < to) return true;
+  }
+  for (const range of hours[(clock.day + DAYS - 1) % DAYS]) {
+    const { to } = span(range);
+    if (to > MINUTES_PER_DAY && clock.minute < to - MINUTES_PER_DAY) return true;
+  }
+  return false;
+}
+
 module.exports = {
   normalizeHours,
   publicHours,
   nextOpening,
+  isWithinHours,
 };

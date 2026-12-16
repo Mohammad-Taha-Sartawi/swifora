@@ -139,3 +139,14 @@ class StoreNextOpening {
     );
   }
 }
+
+/// What the editor saved (null hours: none are shown to customers); with
+/// the automatic switch, whether it is on and the switch the hours control
+/// now (the store open, the driver available).
+class StoreHoursSaved {
+  final StoreHours? hours;
+  final bool auto;
+  final bool? on;
+
+  const StoreHoursSaved(this.hours, {this.auto = false, this.on});
+}

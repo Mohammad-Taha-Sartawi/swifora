@@ -29,11 +29,19 @@ const storeSchema = new mongoose.Schema({
   // Open for orders: the store's own switch. A newly approved store starts
   // closed until it opens itself.
   open: { type: Boolean, default: false },
-  // Its working hours, shown to customers (display only: they never open
-  // or close it). Null until the store sets them; else 7 days, Saturday
-  // first, each [] (closed) or one or two { from, to } 'HH:MM' ranges,
-  // checked by services/storeHours.js, which documents the shape.
+  // Its working hours, shown to customers. Null until the store sets them;
+  // else 7 days, Saturday first, each [] (closed) or one or two { from, to }
+  // 'HH:MM' ranges, checked by services/storeHours.js, which documents the
+  // shape.
   hours: { type: mongoose.Schema.Types.Mixed, default: null },
+  // Opens and closes by its hours (the store's choice, off by default):
+  // services/workHours.js opens it when a range starts and closes it when
+  // it ends; its own switch still works in between. lastAuto: what the
+  // hours last said (null: not applied yet), so each start or end acts once.
+  autoOpen: {
+    enabled: { type: Boolean, default: false },
+    lastAuto: { type: Boolean, default: null },
+  },
   // Its customers' ratings (StoreRating), kept here for the lists:
   // the average is ratingSum / ratingCount (services/storeRatings.js).
   ratingSum: { type: Number, default: 0 },

@@ -63,8 +63,10 @@ class StoreProfile {
   final String publicId;
   final bool verified;
 
-  /// Its working hours (null until it sets them); display only.
+  /// Its working hours (null until it sets them), and whether they open
+  /// and close it by themselves.
   final StoreHours? hours;
+  final bool autoOpen;
 
   const StoreProfile({
     required this.id,
@@ -83,6 +85,7 @@ class StoreProfile {
     this.publicId = '',
     this.verified = false,
     this.hours,
+    this.autoOpen = false,
   });
 
   factory StoreProfile.fromJson(Map<String, dynamic> json) {
@@ -106,6 +109,7 @@ class StoreProfile {
       publicId: json['publicId']?.toString() ?? '',
       verified: json['verified'] == true,
       hours: StoreHours.fromJson(json['hours']),
+      autoOpen: json['autoOpen'] == true,
     );
   }
 }
@@ -566,17 +570,26 @@ class StoreService {
     }
   }
 
-  /// The signed-in store saves its working hours (null clears them); the
-  /// hours the server kept. They never open or close the store.
-  Future<StoreHours?> saveHours(String token, StoreHours? hours) async {
+  /// The signed-in store saves its working hours (null clears them) and
+  /// whether they open and close it by themselves; what the server kept,
+  /// and whether the store is open now.
+  Future<StoreHoursSaved> saveHours(
+    String token,
+    StoreHours? hours, {
+    required bool auto,
+  }) async {
     try {
       final res = await _dio.put(
         '/stores/me/hours',
-        data: {'hours': hours?.toJson()},
+        data: {'hours': hours?.toJson(), 'auto': auto},
         options: _bearer(token),
       );
-      final data = res.data;
-      return StoreHours.fromJson(data is Map ? data['hours'] : null);
+      final data = res.data is Map ? res.data as Map : const {};
+      return StoreHoursSaved(
+        StoreHours.fromJson(data['hours']),
+        auto: data['auto'] == true,
+        on: data['open'] == true,
+      );
     } on DioException catch (e) {
       throw _refusal(e);
     }

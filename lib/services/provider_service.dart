@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import '../models/driver_earnings.dart';
 import '../models/driver_invoice.dart';
 import '../models/provider_stats.dart';
+import '../models/store_hours.dart';
 import 'api_config.dart';
 import 'mobile_api_client.dart';
 
@@ -274,6 +275,55 @@ class ProviderService {
             : 'Failed to load invoice',
       );
     }
+  }
+
+  /// The driver's working hours (مواعيد دوامي) and whether they switch
+  /// the availability by themselves (owner 2026-12-16).
+  Future<StoreHoursSaved> workHours(String token) async {
+    try {
+      final res = await _dio.get(
+        '/provider/work-hours',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      return _workHoursOf(res.data);
+    } on DioException catch (e) {
+      throw Exception(_errorOf(e, 'Failed to load working hours'));
+    }
+  }
+
+  /// Saves them; with auto on they apply at once (the availability now
+  /// comes back in [StoreHoursSaved.on]).
+  Future<StoreHoursSaved> saveWorkHours(
+    String token,
+    StoreHours? hours, {
+    required bool auto,
+  }) async {
+    try {
+      final res = await _dio.put(
+        '/provider/work-hours',
+        data: {'hours': hours?.toJson(), 'auto': auto},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      return _workHoursOf(res.data);
+    } on DioException catch (e) {
+      throw Exception(_errorOf(e, 'Failed to save working hours'));
+    }
+  }
+
+  static StoreHoursSaved _workHoursOf(Object? data) {
+    final json = data is Map ? data : const {};
+    return StoreHoursSaved(
+      StoreHours.fromJson(json['hours']),
+      auto: json['auto'] == true,
+      on: json['isAvailable'] == true,
+    );
+  }
+
+  static String _errorOf(DioException e, String fallback) {
+    final data = e.response?.data;
+    return data is Map && data['error'] is String
+        ? data['error'] as String
+        : fallback;
   }
 
   Future<void> setAvailability(String token, bool available) async {
