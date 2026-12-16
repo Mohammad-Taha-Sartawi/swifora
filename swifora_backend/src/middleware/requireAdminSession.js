@@ -13,6 +13,26 @@ const {
 const ADMIN_SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 // Signed out after this long without the person using the dashboard.
 const ADMIN_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+// A device saved at sign-in («احفظ هذا الجهاز»; the owner, 2026-12-16):
+// open 24 hours from sign-in, and not signed out for being idle. Then a
+// new sign-in (with its two-factor code) for another 24 hours.
+const REMEMBERED_SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** How long [sessionAdmin] lives: { maxAgeMs, idleMs } (idleMs null: no idle sign-out). */
+function adminSessionLimits(sessionAdmin) {
+  return sessionAdmin?.remembered === true
+    ? { maxAgeMs: REMEMBERED_SESSION_MAX_AGE_MS, idleMs: null }
+    : { maxAgeMs: ADMIN_SESSION_MAX_AGE_MS, idleMs: ADMIN_IDLE_TIMEOUT_MS };
+}
+
+/** For the dashboard page (main.js): a saved device, and when the session ends (ms). */
+function adminSessionView(sessionAdmin) {
+  const loginAt = Number(sessionAdmin?.loginAt);
+  return {
+    remembered: sessionAdmin?.remembered === true,
+    endsAt: Number.isFinite(loginAt) && loginAt > 0 ? loginAt + adminSessionLimits(sessionAdmin).maxAgeMs : 0,
+  };
+}
 // The last activity is saved when it moved on by at least this much.
 const ACTIVITY_SAVE_STEP_MS = 60 * 1000;
 // The dashboard sends how long its user has been away (main.js); its own
@@ -124,10 +144,11 @@ function createRequireAdminSession({
     // often it is used: a stolen cookie cannot be kept alive forever.
     // Sessions from before this rule get their clock started now.
     const now = clock();
+    const limits = adminSessionLimits(sessionAdmin);
     const loginAt = Number(sessionAdmin.loginAt);
     if (!Number.isFinite(loginAt) || loginAt <= 0) {
       sessionAdmin.loginAt = now;
-    } else if (now - loginAt > ADMIN_SESSION_MAX_AGE_MS) {
+    } else if (now - loginAt > limits.maxAgeMs) {
       return rejectAdminSession(req, res);
     }
 
@@ -137,7 +158,7 @@ function createRequireAdminSession({
     if (!Number.isFinite(lastActiveAt) || lastActiveAt <= 0) {
       lastActiveAt = now;
       sessionAdmin.lastActiveAt = now;
-    } else if (now - lastActiveAt > ADMIN_IDLE_TIMEOUT_MS) {
+    } else if (limits.idleMs !== null && now - lastActiveAt > limits.idleMs) {
       return rejectAdminSession(req, res, 'idle');
     }
     const activityAt = Math.min(reportedActivityAt(req, now), now);
@@ -192,6 +213,12 @@ requireAdminSession.ADMIN_SESSION_MAX_AGE_MS =
   ADMIN_SESSION_MAX_AGE_MS;
 requireAdminSession.ADMIN_IDLE_TIMEOUT_MS =
   ADMIN_IDLE_TIMEOUT_MS;
+requireAdminSession.REMEMBERED_SESSION_MAX_AGE_MS =
+  REMEMBERED_SESSION_MAX_AGE_MS;
+requireAdminSession.adminSessionLimits =
+  adminSessionLimits;
+requireAdminSession.adminSessionView =
+  adminSessionView;
 requireAdminSession.IDLE_HEADER =
   IDLE_HEADER;
 

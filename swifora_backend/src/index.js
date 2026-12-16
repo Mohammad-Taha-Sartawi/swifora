@@ -807,6 +807,9 @@ app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermissi
   res.render('index', {
     page: 'dashboard',
     adminTimeFormat: req.adminUser?.timeFormat === '24h' ? '24h' : '12h',
+    // A saved device, and when this session ends: the page signs itself
+    // out then (main.js).
+    adminSession: requireAdminSession.adminSessionView(req.session.admin),
     // What this account may see and do: the page hides the rest (the
     // server refuses it anyway, middleware/requireAdminPermission.js).
     adminAccount: {

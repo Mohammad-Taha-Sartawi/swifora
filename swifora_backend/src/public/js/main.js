@@ -154,6 +154,12 @@ const ADMIN_IDLE_LIMIT_MS = 30 * 60 * 1000;
 const ADMIN_IDLE_WARNING_MS = 28 * 60 * 1000;
 const ADMIN_HEARTBEAT_MS = 4 * 60 * 1000;
 const ADMIN_ACTIVITY_KEY = 'swifora-admin-last-activity';
+// A device saved at sign-in («احفظ هذا الجهاز») stays open until the
+// session's end, idle or not; every session signs out at its end (12 hours,
+// or 24 on a saved device) instead of failing quietly.
+const adminSessionMeta = document.querySelector('meta[name="admin-session"]');
+const ADMIN_SESSION_REMEMBERED = adminSessionMeta?.getAttribute('content') === 'remembered';
+const ADMIN_SESSION_ENDS_AT = Number(adminSessionMeta?.getAttribute('data-ends-at')) || 0;
 let adminLastLocalActivity = Date.now();
 let adminLastHeartbeat = Date.now();
 let adminSigningOutForIdle = false;
@@ -190,7 +196,7 @@ function noteAdminActivity() {
   window.addEventListener(type, noteAdminActivity, { passive: true, capture: true });
 });
 
-async function signOutForIdle() {
+async function signOutForIdle(reason = 'idle') {
   if (adminSigningOutForIdle) return;
   adminSigningOutForIdle = true;
   try {
@@ -198,17 +204,23 @@ async function signOutForIdle() {
   } catch {
     // The server signs the session out on its own as well.
   }
-  window.location.href = '/admin/login?reason=idle';
+  window.location.href = `/admin/login?reason=${reason === 'expired' ? 'expired' : 'idle'}`;
 }
 
 function checkAdminIdle() {
-  const idle = Date.now() - adminLastActivity();
-  const warning = document.getElementById('idleWarning');
-  if (idle >= ADMIN_IDLE_LIMIT_MS) {
-    signOutForIdle();
+  if (ADMIN_SESSION_ENDS_AT && Date.now() >= ADMIN_SESSION_ENDS_AT) {
+    signOutForIdle('expired');
     return;
   }
-  if (warning) warning.hidden = idle < ADMIN_IDLE_WARNING_MS;
+  const idle = Date.now() - adminLastActivity();
+  const warning = document.getElementById('idleWarning');
+  if (!ADMIN_SESSION_REMEMBERED) {
+    if (idle >= ADMIN_IDLE_LIMIT_MS) {
+      signOutForIdle();
+      return;
+    }
+    if (warning) warning.hidden = idle < ADMIN_IDLE_WARNING_MS;
+  }
   // Working on a long form sends nothing: tell the server the person is here.
   if (idle < 60 * 1000 && Date.now() - adminLastHeartbeat >= ADMIN_HEARTBEAT_MS) {
     adminLastHeartbeat = Date.now();

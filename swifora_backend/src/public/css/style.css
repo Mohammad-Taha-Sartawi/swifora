@@ -136,6 +136,9 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
 .login-box button { width: 100%; padding: 14px; border: none; border-radius: 14px; background: var(--primary); color: var(--on-primary); font-weight: 800; font-size: 18px; cursor: pointer; transition: 0.3s; }
 .login-box button:hover { background: var(--primary-hover); transform: scale(1.02); }
 .login-box .error-msg { color: var(--danger-text); font-size: 14px; margin-top: 10px; display: none; }
+.login-box .login-remember { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 15px; text-align: right; color: var(--text-muted); font-size: 14px; line-height: 1.6; cursor: pointer; }
+.login-box .login-remember input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; padding: 0; accent-color: var(--primary); cursor: pointer; }
+.login-box .login-remember strong { color: var(--text-strong); }
 .login-box .error-msg.show { display: block; }
 .login-box .login-help { color: var(--text-muted); font-size: 14px; line-height: 1.7; margin: 12px 0 0; }
 .login-box .login-help a { color: var(--primary-text); font-weight: 600; }
