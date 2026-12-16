@@ -349,7 +349,7 @@ void main() {
       Map<String, dynamic> refusal(String? state) => {
         'error': 'x',
         'code': 'ACCOUNT_INACTIVE',
-        if (state != null) 'state': state,
+        'state': ?state,
       };
       expect(authErrorCode(refusal('frozen')), 'ACCOUNT_FROZEN');
       expect(authErrorCode(refusal('deleted')), 'ACCOUNT_DELETED');
