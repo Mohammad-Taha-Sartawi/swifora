@@ -29,10 +29,32 @@ class ShopStoreLogo extends StatelessWidget {
   final String sectionName;
   final double radius;
 
-  const ShopStoreLogo({super.key, this.sectionName = '', this.radius = 28});
+  /// The store's own picture (its profile photo, approved by the team);
+  /// empty, or failing to load: its section's icon.
+  final String url;
+
+  const ShopStoreLogo({
+    super.key,
+    this.sectionName = '',
+    this.radius = 28,
+    this.url = '',
+  });
 
   @override
   Widget build(BuildContext context) {
+    if (url.isNotEmpty) {
+      return ClipOval(
+        child: Image.network(
+          url,
+          key: const Key('shopStoreLogoPicture'),
+          width: radius * 2,
+          height: radius * 2,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) =>
+              ShopStoreLogo(sectionName: sectionName, radius: radius),
+        ),
+      );
+    }
     final visual = StoreSectionVisual.forName(sectionName);
     final tone = appToneStyle(context, visual.tone);
     return Container(
@@ -44,6 +66,120 @@ class ShopStoreLogo extends StatelessWidget {
         border: Border.all(color: tone.border),
       ),
       child: Icon(visual.icon, size: radius, color: tone.foreground),
+    );
+  }
+}
+
+/// The top of a store's page, like a Facebook page (the owner chose «أ»,
+/// 2026-12-16): the cover across the page at [storeCoverAspectRatio] (a
+/// soft band in its section's color without one), the profile photo in a
+/// ring over the cover's lower edge, and under it the name, ID, section,
+/// rating and open or closed.
+class ShopStoreHeader extends StatelessWidget {
+  final ShopStore store;
+
+  const ShopStoreHeader({super.key, required this.store});
+
+  static const double logoRadius = 44;
+  static const double ring = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final visual = StoreSectionVisual.forName(store.sectionName);
+    final tone = appToneStyle(context, visual.tone);
+    final band = Container(
+      color: tone.background,
+      alignment: Alignment.center,
+      child: Icon(visual.icon, size: 40, color: tone.border),
+    );
+    const overlap = logoRadius + ring;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final coverHeight = constraints.maxWidth / storeCoverAspectRatio;
+            return SizedBox(
+              height: coverHeight + overlap,
+              child: Stack(
+                children: [
+                  PositionedDirectional(
+                    top: 0,
+                    start: 0,
+                    end: 0,
+                    height: coverHeight,
+                    child: ClipRRect(
+                      key: const Key('shopStoreCover'),
+                      borderRadius: BorderRadius.circular(AppRadius.xl),
+                      child: store.coverUrl.isEmpty
+                          ? band
+                          : Image.network(
+                              store.coverUrl,
+                              key: const Key('shopStoreCoverPicture'),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => band,
+                            ),
+                    ),
+                  ),
+                  PositionedDirectional(
+                    bottom: 0,
+                    start: AppSpacing.md,
+                    child: Container(
+                      key: const Key('shopStoreProfilePhoto'),
+                      padding: const EdgeInsets.all(ring),
+                      decoration: BoxDecoration(
+                        color: theme.scaffoldBackgroundColor,
+                        shape: BoxShape.circle,
+                      ),
+                      child: ShopStoreLogo(
+                        sectionName: store.sectionName,
+                        radius: logoRadius,
+                        url: store.logoUrl,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: AppSpacing.xs,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              StoreNameWithBadge(
+                name: store.name,
+                verified: store.verified,
+                maxLines: 2,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              StoreIdText(publicId: store.publicId),
+              if (store.sectionName.isNotEmpty)
+                Text(store.sectionName, style: theme.textTheme.bodyMedium),
+              const SizedBox(height: AppSpacing.xxs),
+              StoreRatingLine(rating: store.rating),
+              const SizedBox(height: AppSpacing.xs),
+              ShopOpenBadge(open: store.open),
+              // Closed: when its hours say it opens next (display only).
+              if (!store.open && store.nextOpening != null) ...[
+                const SizedBox(height: AppSpacing.xs),
+                StoreNextOpeningLine(
+                  key: const Key('shopStoreNextOpening'),
+                  next: store.nextOpening,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -615,77 +751,10 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
       children: [
-        // The store in one card: logo, name, rating, open or closed
-        // (approved «واضح وكبير», 2026-12-15).
-        if (store.coverUrl.isNotEmpty) ...[
-          ClipRRect(
-            key: const Key('shopStoreCover'),
-            borderRadius: BorderRadius.circular(AppRadius.xl),
-            child: Image.network(
-              store.coverUrl,
-              height: 140,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-        SwiforaCard(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              store.logoUrl.isNotEmpty
-                  ? ClipOval(
-                      key: const Key('shopStoreLogoPicture'),
-                      child: Image.network(
-                        store.logoUrl,
-                        width: 60,
-                        height: 60,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => ShopStoreLogo(
-                          sectionName: store.sectionName,
-                          radius: 30,
-                        ),
-                      ),
-                    )
-                  : ShopStoreLogo(sectionName: store.sectionName, radius: 30),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    StoreNameWithBadge(
-                      name: store.name,
-                      verified: store.verified,
-                      maxLines: 2,
-                      style: theme.textTheme.titleLarge,
-                    ),
-                    StoreIdText(publicId: store.publicId),
-                    if (store.sectionName.isNotEmpty)
-                      Text(
-                        store.sectionName,
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    StoreRatingLine(rating: store.rating),
-                    const SizedBox(height: AppSpacing.xs),
-                    ShopOpenBadge(open: store.open),
-                    // Closed: when its hours say it opens next (display
-                    // only).
-                    if (!store.open && store.nextOpening != null) ...[
-                      const SizedBox(height: AppSpacing.xs),
-                      StoreNextOpeningLine(
-                        key: const Key('shopStoreNextOpening'),
-                        next: store.nextOpening,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+        // The store's profile, like a Facebook page (the owner chose «أ»,
+        // 2026-12-16): its cover, its photo over the cover's edge, then its
+        // name, rating and open or closed.
+        ShopStoreHeader(store: store),
         if (store.hasCatalog) ...[
           const SizedBox(height: AppSpacing.md),
           if (store.openOrderId != null) ...[

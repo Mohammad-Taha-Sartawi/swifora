@@ -484,60 +484,183 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
     );
   }
 
-  /// The store's logo and cover, as customers will see them once the team
-  /// approved them.
+  /// The store's profile photo and cover, laid out as customers see its
+  /// page (like a Facebook page, the owner 2026-12-16), with the usual
+  /// sizes. Each waits for the team before customers see it.
   Widget _brandCard(StoreCatalog catalog) {
     final theme = Theme.of(context);
-    Widget part(String kind, StoreReviewedImage image, IconData icon) {
-      final note = storePictureNote(context, image);
-      return Expanded(
-        child: InkWell(
-          key: Key('storeCatalogBrand-$kind'),
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          onTap: _busy == null ? () => _changeBrand(kind, image) : null,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.all(AppSpacing.xs),
-            child: Column(
-              children: [
-                _busy == kind
-                    ? const SizedBox(
-                        width: 64,
-                        height: 64,
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    : StoreCatalogPicture(url: image.shown, icon: icon),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  t('store_catalog_$kind'),
-                  style: theme.textTheme.titleSmall,
-                ),
-                Text(
-                  note ??
-                      t(
-                        image.isEmpty
-                            ? 'store_catalog_picture_add'
-                            : 'store_catalog_picture_change',
-                      ),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
+    final scheme = theme.colorScheme;
+    const logoRadius = 36.0;
+    const ring = 3.0;
+
+    Widget busy(String kind, Widget child) => _busy == kind
+        ? Container(
+            color: scheme.surfaceContainerHighest,
+            alignment: Alignment.center,
+            child: const CircularProgressIndicator(),
+          )
+        : child;
+
+    Widget placeholder(IconData icon, String size) => Container(
+      color: scheme.surfaceContainerHighest,
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: scheme.onSurfaceVariant),
+          Text(
+            size,
+            textDirection: TextDirection.ltr,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
             ),
+          ),
+        ],
+      ),
+    );
+
+    Widget picture(String kind, StoreReviewedImage image, Widget empty) => busy(
+      kind,
+      image.shown.isEmpty
+          ? empty
+          : Image.network(
+              image.shown,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => empty,
+            ),
+    );
+
+    Widget line(String kind, StoreReviewedImage image, String size) {
+      final note =
+          storePictureNote(context, image) ??
+          t(
+            image.isEmpty
+                ? 'store_catalog_picture_add'
+                : 'store_catalog_picture_change',
+          );
+      return InkWell(
+        key: Key('storeCatalogBrand-$kind'),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: _busy == null ? () => _changeBrand(kind, image) : null,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(text: t('store_catalog_$kind')),
+                          TextSpan(
+                            text: '  $size',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    Text(
+                      note,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.edit_outlined, color: scheme.primary),
+            ],
           ),
         ),
       );
     }
 
+    const logoSize = '$storeLogoSize×$storeLogoSize';
+    const coverSize = '$storeCoverWidth×$storeCoverHeight';
     return SwiforaCard(
       padding: const EdgeInsetsDirectional.all(AppSpacing.md),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          part('logo', catalog.logo, Icons.storefront_outlined),
-          const SizedBox(width: AppSpacing.md),
-          part('cover', catalog.cover, Icons.panorama_outlined),
+          Text(
+            t('store_catalog_brand_title'),
+            style: theme.textTheme.titleSmall,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final coverHeight = constraints.maxWidth / storeCoverAspectRatio;
+              return SizedBox(
+                height: coverHeight + logoRadius + ring,
+                child: Stack(
+                  children: [
+                    PositionedDirectional(
+                      top: 0,
+                      start: 0,
+                      end: 0,
+                      height: coverHeight,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.lg),
+                        child: GestureDetector(
+                          key: const Key('storeCatalogBrandPreview-cover'),
+                          onTap: _busy == null
+                              ? () => _changeBrand('cover', catalog.cover)
+                              : null,
+                          child: picture(
+                            'cover',
+                            catalog.cover,
+                            placeholder(Icons.panorama_outlined, coverSize),
+                          ),
+                        ),
+                      ),
+                    ),
+                    PositionedDirectional(
+                      bottom: 0,
+                      start: AppSpacing.md,
+                      child: Container(
+                        padding: const EdgeInsets.all(ring),
+                        decoration: BoxDecoration(
+                          color: theme.cardColor,
+                          shape: BoxShape.circle,
+                        ),
+                        child: GestureDetector(
+                          key: const Key('storeCatalogBrandPreview-logo'),
+                          onTap: _busy == null
+                              ? () => _changeBrand('logo', catalog.logo)
+                              : null,
+                          child: ClipOval(
+                            child: SizedBox.square(
+                              dimension: logoRadius * 2,
+                              child: picture(
+                                'logo',
+                                catalog.logo,
+                                placeholder(Icons.storefront_outlined, ''),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          line('logo', catalog.logo, logoSize),
+          line('cover', catalog.cover, coverSize),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            t('store_catalog_brand_hint'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
         ],
       ),
     );
