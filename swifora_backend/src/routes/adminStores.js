@@ -24,6 +24,8 @@ const { notificationExpiry } = require('../services/notificationWindow');
 const { freezeFields, normalizeFreezeReason, notifyAccountStatus } = require('../services/accountFreeze');
 const { applyAccountBlocks, phoneInUse } = require('../services/accountBans');
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
+const { tellSignupBySms } = require('../services/signupSms');
+const { tellApprovedByPush, tellRejectedByPush } = require('../services/signupPush');
 const { approvedAccountVerificationFields } = require('../services/emailVerification');
 const { mobileSessionRotationFilter } = require('../services/mobileSession');
 const { emailStateOf } = require('../services/oldAccountsEmail');
@@ -217,7 +219,7 @@ router.post('/requests/:id/approve', async (req, res) => {
     const result = await executeTransaction({
       startSession: () => mongoose.startSession(),
       work: async (session) => {
-        const pending = await PendingStore.findById(req.params.id).select('+password').session(session);
+        const pending = await PendingStore.findById(req.params.id).select('+password +signupPush').session(session);
         if (!pending) return { outcome: 'not_found' };
         const [user] = await User.create([{
           fullName: pending.ownerName,
@@ -253,6 +255,9 @@ router.post('/requests/:id/approve', async (req, res) => {
           storeName: pending.storeName,
           ownerName: pending.ownerName,
           email: pending.email,
+          phone: pending.phone,
+          signupPush: pending.signupPush,
+          userId: user._id,
           logoUrl: pending.logoUrl,
           storeId: created._id,
         };
@@ -265,6 +270,10 @@ router.post('/requests/:id/approve', async (req, res) => {
     await storeBilling.chargeStoreSubscription(result.storeId);
     // The owner learns they can sign in (not awaited: mail must not slow this).
     tellApproved({ email: result.email, name: result.ownerName, role: 'store' });
+    // And by SMS from the owner's phone, when switched on (services/signupSms.js).
+    tellSignupBySms({ phone: result.phone, role: 'store', outcome: 'approved' });
+    // And in the app, when it sent its device with the sign-up (services/signupPush.js).
+    tellApprovedByPush({ userId: result.userId, signupPush: result.signupPush, role: 'store' });
     return res.json({ success: true, message: `تم قبول المتجر (${result.storeName}) بنجاح` });
   } catch (err) {
     return sendInternalServerFailure(res, err);
@@ -276,10 +285,12 @@ router.delete('/requests/:id/reject', async (req, res) => {
     // The reason reaches the owner (signing in and email).
     const { reason, error } = rejectionReasonFrom(req.body);
     if (error) return fail(res, 400, error);
-    const pending = await PendingStore.findOneAndDelete({ _id: req.params.id }).select('+password').lean();
+    const pending = await PendingStore.findOneAndDelete({ _id: req.params.id }).select('+password +signupPush').lean();
     if (!pending) return fail(res, 404, 'طلب التسجيل غير موجود');
     await deleteStoreImage(pending.logoUrl);
     const { emailed } = await recordRejection({ pending, role: 'store', reason });
+    tellSignupBySms({ phone: pending.phone, role: 'store', outcome: 'rejected', reason });
+    tellRejectedByPush({ signupPush: pending.signupPush, role: 'store' });
     return res.json({
       success: true,
       emailed,

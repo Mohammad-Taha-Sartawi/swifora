@@ -664,7 +664,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   areas: ['areas.view'],
   // Every row's reader: commissions, maintenance (read by everyone, switched
   // with settings.maintenance), insurance.
-  settings: ['settings.view', 'commissions.settings', 'settings.maintenance', 'insurance.view'],
+  settings: ['settings.view', 'commissions.settings', 'settings.maintenance', 'settings.sms', 'insurance.view'],
   legal: ['settings.view'],
   'app-update': ['appUpdate.send', 'appUpdate.view'],
   staff: ['owner'],

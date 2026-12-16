@@ -183,6 +183,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['settings.legal', 'تعديل سياسة الخصوصية وشروط الاستخدام'],
       ['settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة (يتوقف التطبيق لكل المستخدمين) وتعديل رسالته'],
       ['settings.emailConfirmation', 'تأكيد بريد الحسابات القديمة: تحديد موعد الإلزام، وإرسال رابط التأكيد لحساب'],
+      ['settings.sms', 'رسائل SMS من الجوال عند قبول أو رفض سائق أو متجر: تشغيلها وإيقافها وإرسال رسالة تجربة'],
     ],
   },
   {
@@ -256,6 +257,11 @@ const ROUTE_RULES = Object.freeze([
   // dashboard); switching it and its message need settings.maintenance.
   R('GET', '/admin/maintenance', 'self', 'عرض حالة وضع الصيانة'),
   R('PUT', '/admin/maintenance', 'settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة'),
+
+  // SMS to sign-ups from the owner's phone (routes/adminSms.js).
+  R('GET', '/admin/sms', 'settings.view', 'عرض حالة رسائل SMS عند قبول التسجيل أو رفضه'),
+  R('PUT', '/admin/sms', 'settings.sms', 'تشغيل أو إيقاف رسائل SMS عند قبول التسجيل أو رفضه'),
+  R('POST', '/admin/sms/test', 'settings.sms', 'إرسال رسالة SMS تجربة من الجوال'),
 
   // Old accounts' email confirmation (routes/adminEmailConfirmation.js).
   R('GET', '/admin/email-confirmation', 'settings.view', 'عرض تأكيد بريد الحسابات القديمة'),

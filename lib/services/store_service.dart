@@ -5,6 +5,7 @@ import '../models/store_hours.dart';
 import 'api_config.dart';
 import 'error_text.dart';
 import 'mobile_api_client.dart';
+import 'signup_push.dart';
 
 export '../models/store_billing.dart';
 export '../models/store_hours.dart';
@@ -409,6 +410,8 @@ class StoreService {
   /// Sends the sign-up; the server's message ("under review") on success.
   Future<String> register(StoreRegistration store) async {
     lastSignUpConfirmsEmail = false;
+    // The request waits for the team: this phone is told the answer.
+    final push = await SignupPush.read();
     final form = FormData.fromMap({
       'ownerName': store.ownerName,
       'email': store.email,
@@ -424,6 +427,7 @@ class StoreService {
       'privacyPolicy': 'true',
       if (store.commissionPlan.isNotEmpty)
         'commissionPlan': store.commissionPlan,
+      for (final entry in push.entries) entry.key: entry.value.toString(),
     });
     try {
       final res = await _dio.post('/stores/register', data: form);

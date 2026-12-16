@@ -193,6 +193,13 @@ void main() {
       expect(gateway.loginRoles, ['store']);
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(find.text('حسابك قيد المراجعة من قبل الإدارة.'), findsOneWidget);
+      // The answer comes as a notification: keep them on.
+      expect(
+        find.text(
+          'رح يوصلك إشعار على جوالك أول ما نوافق على طلبك، فخلّي الإشعارات مفعّلة.',
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text('حسناً').last);
       await tester.pumpAndSettle();

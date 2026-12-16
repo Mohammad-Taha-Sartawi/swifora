@@ -76,7 +76,7 @@ test(
     assert.equal(
       (
         adminDriversSource.match(
-          /PendingProvider\s*\.findById\(req\.params\.id\)\s*\.select\(\s*'\+password \+providerDocuments'\s*,?\s*\)/g,
+          /PendingProvider\s*\.findById\(req\.params\.id\)\s*\.select\(\s*'\+password \+providerDocuments \+signupPush'\s*,?\s*\)/g,
         )
         || []
       ).length,

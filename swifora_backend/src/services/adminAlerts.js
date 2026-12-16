@@ -26,6 +26,8 @@ const KINDS = Object.freeze({
   'store-report': { title: 'بلاغ جديد عن متجر', body: 'وصل بلاغ جديد عن متجر.', page: 'store-reports' },
   'deletion-request': { title: 'طلب حذف حساب جديد', body: 'وصل طلب جديد لحذف حساب.', page: 'deletion-requests' },
   feedback: { title: 'اقتراح جديد من مستخدم', body: 'وصل اقتراح أو ملاحظة جديدة على التطبيق.', page: 'feedback' },
+  // A customer signed up (routes/auth.js); the body names them.
+  'new-customer': { title: 'زبون جديد سجّل', body: 'سجّل زبون جديد في التطبيق.', page: 'users' },
   // Blocked phones and numbers (services/accountBans.js).
   'account-review': { title: 'حساب جديد ينتظر المراجعة', body: 'سجّل زبون من جهاز أو برقم محظور، وحسابه ينتظر موافقتك.', page: 'users' },
   'blocked-device-login': { title: 'دخول من جهاز محظور', body: 'دخل حساب فعّال من جهاز محظور بسبب حساب آخر مجمّد. راجع أجهزة الحساب.', page: 'users' },
@@ -57,6 +59,7 @@ const KIND_PERMISSIONS = Object.freeze({
   'store-report': 'reports.view',
   'deletion-request': 'deletionRequests.view',
   feedback: 'feedback.view',
+  'new-customer': 'users.view',
   'account-review': 'users.status',
   'blocked-device-login': 'users.status',
   'new-device': 'owner',
@@ -233,6 +236,21 @@ function alertStaffRequest(request) {
   }).catch(() => {});
 }
 
+/**
+ * A customer signed up: the team's devices say who (the owner, 2026-12-16).
+ * Several close together make one alert (the cooldown).
+ */
+function newCustomerAlertText(user) {
+  const name = String(user?.fullName || '').trim().slice(0, 60);
+  const where = String(user?.governorate || user?.area || '').trim().slice(0, 40);
+  if (!name) return KINDS['new-customer'].body;
+  return `سجّل زبون جديد: ${name}${where ? ` (${where})` : ''}.`;
+}
+
+function alertNewCustomer(user) {
+  notifyAdmins('new-customer', { body: newCustomerAlertText(user) }).catch(() => {});
+}
+
 /** Fire-and-forget form for route handlers. */
 function alertAdmins(kind) {
   notifyAdmins(kind).catch(() => {});
@@ -251,6 +269,8 @@ module.exports = {
   KINDS,
   COOLDOWN_MS,
   alertAdmins,
+  alertNewCustomer,
+  newCustomerAlertText,
   alertSecurityEvent,
   alertStaffRequest,
   staffRequestAlertText,

@@ -1366,10 +1366,28 @@ class _LoginScreenState extends State<LoginScreen> {
       builder: (dialogContext) => AlertDialog(
         icon: const Icon(Icons.hourglass_top_rounded),
         title: Text(AppLocalization.get(dialogContext, 'account_under_review')),
-        content: Text(
-          confirmEmail
-              ? '$message\n\n${AppLocalization.get(dialogContext, 'email_verify_signup_body').replaceAll('{email}', email)}'
-              : message,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              confirmEmail
+                  ? '$message\n\n${AppLocalization.get(dialogContext, 'email_verify_signup_body').replaceAll('{email}', email)}'
+                  : message,
+            ),
+            // A driver's or a store's request: the answer comes as a
+            // notification (swifora_backend/src/services/signupPush.js).
+            if (role != 'customer') ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                AppLocalization.get(
+                  dialogContext,
+                  'signup_answer_notification',
+                ),
+                key: const ValueKey('signup-answer-notification'),
+              ),
+            ],
+          ],
         ),
         actions: [
           // Only a driver's or a store's request can be sent again.

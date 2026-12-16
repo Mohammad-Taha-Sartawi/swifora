@@ -2359,8 +2359,10 @@ class AppLocalization {
       'en': 'Send the registration request',
     },
     'store_register_review_note': {
-      'ar': 'يصلك الرد بعد مراجعة الإدارة لطلبك.',
-      'en': 'You will get an answer once the team has reviewed your request.',
+      'ar':
+          'يصلك الرد بإشعار على جوالك بعد مراجعة الإدارة لطلبك، فخلّي الإشعارات مفعّلة.',
+      'en':
+          'You will get the answer as a notification once the team has reviewed your request, so keep notifications on.',
     },
     'store_request_sent': {
       'ar': 'تم إرسال طلب تسجيل المتجر. حسابك قيد المراجعة من قبل الإدارة.',
@@ -3612,6 +3614,12 @@ class AppLocalization {
     'account_under_review': {
       'ar': 'حسابك قيد المراجعة',
       'en': 'Your account is under review',
+    },
+    'signup_answer_notification': {
+      'ar':
+          'رح يوصلك إشعار على جوالك أول ما نوافق على طلبك، فخلّي الإشعارات مفعّلة.',
+      'en':
+          'You will get a notification on your phone as soon as we accept your request, so keep notifications on.',
     },
     'invalid_credentials': {
       'ar': 'البريد الإلكتروني أو كلمة المرور أو نوع الحساب غير صحيح',

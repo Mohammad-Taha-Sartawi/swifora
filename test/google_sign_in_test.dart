@@ -173,6 +173,10 @@ void main() {
     expect(path, endsWith('/auth/google'));
     expect(body, {'idToken': 'google-id-token', 'role': 'provider'});
     expect(find.text('Your account is being reviewed.'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('signup-answer-notification')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('closing the Google picker does nothing', (tester) async {

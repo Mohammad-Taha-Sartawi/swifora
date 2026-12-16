@@ -53,7 +53,8 @@ const {
   noteDevices,
   phoneInUse,
 } = require('../services/accountBans');
-const { alertAdmins } = require('../services/adminAlerts');
+const { alertAdmins, alertNewCustomer } = require('../services/adminAlerts');
+const { signupPushFrom } = require('../services/signupPush');
 const {
   isGoogleSignInConfigured,
   verifyGoogleIdToken,
@@ -184,6 +185,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
         governorate: registrationGovernorate,
         commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
         banMatch: holdRecord(blocks),
+        signupPush: signupPushFrom(req.body),
         ...(isEmailVerificationOn() ? { emailVerificationRequired: true } : {}),
       });
       alertAdmins('pending-driver');
@@ -226,6 +228,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       alertAdmins('account-review');
       return res.status(201).json({ ...UNDER_REVIEW, emailVerification });
     }
+    alertNewCustomer(user);
 
     const sessionVersion =
       mobileSessionVersion(user);
@@ -694,6 +697,7 @@ function socialComplete(provider) {
           governorate,
           commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
           banMatch: holdRecord(blocks),
+          signupPush: signupPushFrom(req.body),
           // Google or Apple proved the email.
           emailVerified: true,
           emailVerifiedAt: new Date(),
@@ -727,6 +731,7 @@ function socialComplete(provider) {
         alertAdmins('account-review');
         return res.status(201).json(UNDER_REVIEW);
       }
+      alertNewCustomer(user);
       await noteDriverSeen(user);
       return res.status(201).json(issueMobileSession(user));
     } catch (err) {

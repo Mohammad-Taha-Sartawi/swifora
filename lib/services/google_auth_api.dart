@@ -4,6 +4,7 @@ import 'api_config.dart';
 import 'auth_service.dart';
 import 'error_text.dart';
 import 'mobile_api_client.dart';
+import 'signup_push.dart';
 
 /// What the server answered to "Sign in with Google" (or with Apple: the
 /// same answer).
@@ -96,7 +97,12 @@ class GoogleAuthApi {
     String governorate = '',
     String area = '',
     String commissionPlan = '',
-  }) {
+  }) async {
+    // A driver's request waits for the team: its phone is told the answer
+    // (a driver picks a plan; a customer is signed in at once).
+    final push = commissionPlan.isNotEmpty
+        ? await SignupPush.read()
+        : const <String, Object>{};
     return _post('/auth/$provider/complete', {
       'registrationToken': registrationToken,
       'fullName': fullName,
@@ -106,6 +112,7 @@ class GoogleAuthApi {
       if (commissionPlan.isNotEmpty) 'commissionPlan': commissionPlan,
       // Asked just before this call (terms, then privacy policy).
       'privacyPolicy': true,
+      ...push,
     });
   }
 

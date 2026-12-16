@@ -4,6 +4,7 @@ import 'api_config.dart';
 import 'device_identity.dart';
 import 'error_text.dart';
 import 'maintenance_service.dart';
+import 'signup_push.dart';
 
 class SessionRejectedException implements Exception {
   final int? statusCode;
@@ -114,12 +115,17 @@ class AuthService implements AuthGateway {
         'privacyPolicy': privacyPolicy,
       };
 
+      // A driver's request waits for the team: its phone is told the answer.
+      final push = role == 'provider'
+          ? await SignupPush.read()
+          : const <String, Object>{};
       final response = await _dio.post(
         '/auth/register',
         data: {
           ...fields,
           // The commission plan a driver picks (per_order or subscription).
           if (commissionPlan.isNotEmpty) 'commissionPlan': commissionPlan,
+          ...push,
         },
       );
 

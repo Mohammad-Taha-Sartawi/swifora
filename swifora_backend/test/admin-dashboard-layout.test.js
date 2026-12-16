@@ -149,8 +149,8 @@ test('settings: one row per setting; the forms keep their ids; the report is a p
   const html = renderDashboard();
   const settings = html.slice(html.indexOf('id="page-settings"'), html.indexOf('id="page-legal"'));
   const rows = [...settings.matchAll(/<details class="settings-row"[^>]*>\s*<summary>[\s\S]*?<strong>([^<]+)<\/strong>/g)].map((m) => m[1]);
-  assert.deepEqual(rows, ['وضع الصيانة', 'تأكيد بريد الحسابات القديمة', 'تأمين الطلبات', 'عمولة المنصة على كل طلب', 'الاشتراك الشهري وضريبة القيمة المضافة', 'بيانات الشركة على الفواتير']);
-  for (const id of ['maintenancePanel', 'maintenanceForm', 'emailConfirmPanel', 'emailConfirmForm', 'insurancePanel', 'insuranceForm', 'commissionSettingsForm', 'commissionPlanSettingsForm', 'companyDetailsForm']) {
+  assert.deepEqual(rows, ['وضع الصيانة', 'رسائل SMS عند القبول أو الرفض', 'تأكيد بريد الحسابات القديمة', 'تأمين الطلبات', 'عمولة المنصة على كل طلب', 'الاشتراك الشهري وضريبة القيمة المضافة', 'بيانات الشركة على الفواتير']);
+  for (const id of ['maintenancePanel', 'maintenanceForm', 'smsPanel', 'smsTestForm', 'emailConfirmPanel', 'emailConfirmForm', 'insurancePanel', 'insuranceForm', 'commissionSettingsForm', 'commissionPlanSettingsForm', 'companyDetailsForm']) {
     assert.match(settings, new RegExp(`id="${id}"`), id);
   }
   // The maintenance banner opens its row.

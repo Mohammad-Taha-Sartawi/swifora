@@ -56,6 +56,17 @@ const pendingProviderSchema = new mongoose.Schema({
   licenseType: { type: String, default: '' },
   // The commission plan picked at sign-up, applied on approval.
   commissionPlan: { type: String, enum: ['per_order', 'subscription'], default: 'per_order' },
+  // The device that sent the sign-up (services/signupPush.js): told when
+  // the team answers, and the new account's on approval. Never shown.
+  signupPush: {
+    type: new mongoose.Schema({
+      token: { type: String, required: true },
+      platform: { type: String, default: 'unknown' },
+      appBuild: { type: Number, default: null },
+    }, { _id: false }),
+    default: null,
+    select: false,
+  },
   // The sign-up came from a blocked phone or with a blocked number
   // (services/accountBans.js): shown to the team reviewing it. Null if not.
   banMatch: {

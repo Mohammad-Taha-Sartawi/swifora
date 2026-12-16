@@ -290,3 +290,28 @@ test('"try the alert" reaches only the admin who pressed it', async () => {
   const again = await request(app).post('/admin/push/test').set('x-test-admin', String(a._id)).expect(200);
   assert.equal(again.body.throttled, true);
 });
+
+test('a customer signing up alerts the team by name, only accounts that may see users', async () => {
+  const owner = await admin({ isOwner: true, permissions: [] });
+  const chat = await admin({ permissions: ['chat.view'] });
+  await subscribe(owner, 'owner-phone').expect(201);
+  await subscribe(chat, 'chat-phone').expect(201);
+
+  await request(app).post('/api/auth/register').set('X-Forwarded-For', from()).send({
+    fullName: 'New Customer',
+    email: 'newcustomer@example.test',
+    phone: '0599777888',
+    password: PASSWORD,
+    role: 'customer',
+    area: 'Al-Bireh',
+    governorate: 'رام الله والبيرة',
+  }).expect(201);
+
+  const sent = await waitForPushes(1);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].endpoint, endpoint('owner-phone'));
+  assert.equal(sent[0].payload.kind, 'new-customer');
+  assert.equal(sent[0].payload.title, 'زبون جديد سجّل');
+  assert.equal(sent[0].payload.body, 'سجّل زبون جديد: New Customer (رام الله والبيرة).');
+  assert.equal(sent[0].payload.page, 'users');
+});

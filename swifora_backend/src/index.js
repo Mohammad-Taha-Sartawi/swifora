@@ -107,6 +107,7 @@ const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
 const adminActivityRoutes = require('./routes/adminActivity');
 const adminMaintenanceRoutes = require('./routes/adminMaintenance');
+const adminSmsRoutes = require('./routes/adminSms');
 const adminEmailConfirmationRoutes = require('./routes/adminEmailConfirmation');
 const adminInsuranceRoutes = require('./routes/adminInsurance');
 const insuranceRoutes = require('./routes/insurance');
@@ -792,6 +793,7 @@ app.use('/admin/staff', requireAdminSession, adminCsrfProtection, requireAdminPe
 app.use('/admin/activity', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminActivityRoutes);
 // Maintenance mode: the switch and the app's message (settings page).
 app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMaintenanceRoutes);
+app.use('/admin/sms', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminSmsRoutes);
 // Old accounts' email confirmation: the day, the counts, a link to one account.
 app.use('/admin/email-confirmation', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminEmailConfirmationRoutes);
 app.use('/admin/insurance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminInsuranceRoutes);

@@ -22,6 +22,7 @@ const { newAccountEmailProblem } = require('../services/emailCheck');
 const { normalizePhoneNumber, isValidPhoneNumber, INVALID_PHONE_MESSAGE } = require('../services/phoneNumbers');
 const { requestDevice } = require('../services/deviceIdentity');
 const { clearRejection } = require('../services/signupRejections');
+const { signupPushFrom } = require('../services/signupPush');
 const { isEmailVerificationOn, sendVerificationEmail } = require('../services/emailVerification');
 const { PHONE_IN_USE, findBlocks, holdRecord, phoneInUse } = require('../services/accountBans');
 const {
@@ -177,6 +178,7 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
         location,
         commissionPlan: normalizePlan(body.commissionPlan) || DEFAULT_PLAN,
         banMatch: holdRecord(blocks),
+        signupPush: signupPushFrom(body),
         ...(isEmailVerificationOn() ? { emailVerificationRequired: true } : {}),
       });
     } catch (error) {
