@@ -359,6 +359,9 @@ const ROUTE_RULES = Object.freeze([
   // Broadcast messages.
   R('POST', '/admin/broadcast/:target', (params) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[params.target] || 'broadcast.users', 'إرسال رسالة جماعية'),
   R('GET', '/admin/broadcast/archive/:target', 'broadcast.view', 'عرض أرشيف الرسائل الجماعية'),
+  // The same message to one account, from its page (owner 2026-12-16).
+  R('POST', '/admin/broadcast/:target/to/:userId', (params) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[params.target] || 'broadcast.users', 'إرسال رسالة لحساب واحد', { target: ['account', 'userId'] }),
+  R('GET', '/admin/broadcast/to/:userId', 'broadcast.view', 'عرض الرسائل المرسلة لحساب'),
   R('GET', '/admin/app-update', 'appUpdate.view', 'عرض إشعارات تحديث التطبيق'),
   R('POST', '/admin/app-update', 'appUpdate.send', 'إرسال إشعار تحديث التطبيق'),
   R('POST', '/admin/app-update/:id/withdraw', 'appUpdate.send', 'إلغاء إشعار تحديث التطبيق'),

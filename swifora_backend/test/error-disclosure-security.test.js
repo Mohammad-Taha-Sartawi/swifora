@@ -290,7 +290,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
     ],
     [
       'src/routes/adminBroadcast.js',
-      { error: 0, failure: 2 },
+      // +2: one account's message (send, its list), owner 2026-12-16.
+      { error: 0, failure: 4 },
     ],
     [
       'src/routes/adminChat.js',
@@ -386,10 +387,10 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +1 error: a month's commission report for the accountant (adminApi.js).
   // +2 error: the owner's name in support chats (adminApi.js).
   assert.equal(errorTotal, 36);
-  assert.equal(failureTotal, 38);
+  assert.equal(failureTotal, 40);
   assert.equal(
     errorTotal + failureTotal,
-    74,
+    76,
   );
 });
 
