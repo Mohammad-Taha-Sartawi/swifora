@@ -1675,8 +1675,13 @@ document.querySelectorAll('[data-subject-action]').forEach((button) => {
   button.addEventListener('click', () => navigateTo(button.dataset.subjectAction));
 });
 
+// The phone's bottom bar opens a subject as the menu does: its first section
+// this account may open (الرئيسية opens on بانتظارك).
 document.querySelectorAll('.bottom-nav-item[data-nav-page]').forEach((button) => {
-  button.addEventListener('click', () => navigateTo(button.dataset.navPage));
+  button.addEventListener('click', () => {
+    if (button.dataset.navSubject) openSubject(button.dataset.navSubject);
+    else navigateTo(button.dataset.navPage);
+  });
 });
 
 // One search in the top bar (layout B): a driver, customer or store by name,
@@ -3353,15 +3358,23 @@ function accountSummarySection(kpis, hint = '') {
     </section>`;
 }
 
-/** The header's buttons: «مراسلة» and «رسالة له وحده» jump to their sections. */
-function accountPageQuick(kind, userId, buttons) {
+/**
+ * The header's buttons: «مراسلة» and «رسالة له وحده» open their sections;
+ * on a phone (the owner, 2026-12-16, «الشكل 2» للجوال) «اتصال» calls the
+ * account, and «تعديل البيانات» is inside its data section instead.
+ */
+function accountPageQuick(kind, userId, buttons, phone = '') {
   const jumps = [];
   if (typeof accountJumpButton === 'function' && userId) {
     if (adminCan('chat.view')) jumps.push(accountJumpButton('support', 'مراسلة', 'comments', 'chat'));
     const target = { driver: 'drivers', user: 'users', store: 'stores' }[kind];
     if (adminCan(`broadcast.${target}`)) jumps.push(accountJumpButton('direct', 'رسالة له وحده', 'bullhorn'));
   }
-  return `<div class="acct-quick">${[...jumps, ...buttons].filter(Boolean).join('')}</div>`;
+  const number = String(phone || '').replace(/[^\d+]/g, '');
+  const call = number
+    ? `<a class="action-btn call acct-phone-only" href="tel:${escapeHtml(number)}"><i class="fas fa-phone" aria-hidden="true"></i> اتصال</a>`
+    : '';
+  return `<div class="acct-quick">${[...jumps, call, ...buttons].filter(Boolean).join('')}</div>`;
 }
 
 /** «الدعم» and «رسالة له وحده» (account-page.js), or nothing without it. */
@@ -3373,14 +3386,19 @@ function accountDirectPart(kind, userId) {
   return typeof accountDirectSection === 'function' ? accountDirectSection(kind, userId) : '';
 }
 
-function accountPage({ kind, header, quick, sections }) {
+// On a phone the index is a grid of large tiles and one section shows at a
+// time, with «كل الأقسام» to go back (account-page.js).
+function accountPage({ kind, id, header, quick, sections }) {
   return `
-    <article class="acct-card acct-page" data-account="${escapeHtml(kind)}">
+    <article class="acct-card acct-page" data-account="${escapeHtml(kind)}" data-account-id="${escapeHtml(id)}">
       ${header}
       ${quick}
       <div class="acct-layout">
         <nav class="acct-index" aria-label="أقسام الحساب"></nav>
-        <div class="acct-body">${sections.filter(Boolean).join('')}</div>
+        <div class="acct-body">
+          <button type="button" class="acct-phone-back" data-acct-back><i class="fas fa-arrow-right" aria-hidden="true"></i> كل الأقسام</button>
+          ${sections.filter(Boolean).join('')}
+        </div>
       </div>
     </article>`;
 }
@@ -3837,6 +3855,7 @@ function renderDriverResultFromDB(data) {
 
   container.innerHTML = accountPage({
     kind: 'driver',
+    id,
     header: accountHeader({
       name: driver.name,
       badge: verifiedBadge(driver),
@@ -3847,7 +3866,7 @@ function renderDriverResultFromDB(data) {
     }),
     quick: accountPageQuick('driver', id, [
       accountActionButton('openInlineDriverEdit', [id], 'تعديل البيانات', 'user-pen', 'edit'),
-    ]),
+    ], driver.phone),
     sections: [
       accountSummarySection([
         accountKpi('طلبات مقبولة', escapeHtml(acceptedOrdersCount ?? 0)),
@@ -3887,6 +3906,7 @@ function renderDriverResultFromDB(data) {
           ['رقم المركبة', driver.vehiclePlate ? `<bdi>${escapeHtml(driver.vehiclePlate)}</bdi>` : 'غير مُدخل'],
         ]),
         actions: [
+          accountActionButton('openInlineDriverEdit', [id], 'تعديل البيانات', 'user-pen', 'edit acct-phone-only'),
           accountActionButton('viewDocuments', [id, driver.name || ''], 'الوثائق', 'id-card', 'docs'),
         ],
       }),
@@ -4352,6 +4372,7 @@ function renderUserResultFromDB(user) {
 
   container.innerHTML = accountPage({
     kind: 'user',
+    id,
     header: accountHeader({
       name: user.name,
       badge: verifiedBadge(user),
@@ -4362,7 +4383,7 @@ function renderUserResultFromDB(user) {
     }),
     quick: accountPageQuick('user', id, [
       accountActionButton('openEditUser', [id], 'تعديل البيانات', 'user-pen', 'edit'),
-    ]),
+    ], user.phone),
     sections: [
       accountSummarySection([
         accountKpi('عدد الطلبات', escapeHtml(orderCount)),
@@ -4396,6 +4417,9 @@ function renderUserResultFromDB(user) {
           ['المدينة / القرية', escapeHtml(user.city || user.area || 'غير محدد')],
           ['تاريخ التسجيل', escapeHtml(joined || 'غير محدد')],
         ]),
+        actions: [
+          accountActionButton('openEditUser', [id], 'تعديل البيانات', 'user-pen', 'edit acct-phone-only'),
+        ],
       }),
       accountSection({
         key: 'manage',
@@ -9624,6 +9648,7 @@ function renderStoreFile(store) {
 
   container.innerHTML = accountPage({
     kind: 'store',
+    id,
     header: accountHeader({
       name: store.name,
       badge: verifiedBadge(store),
@@ -9634,7 +9659,7 @@ function renderStoreFile(store) {
     }),
     quick: accountPageQuick('store', store.userId, [
       accountActionButton('openEditStore', [id], 'تعديل البيانات', 'pen-to-square', 'edit'),
-    ]),
+    ], store.phone),
     sections: [
       accountSummarySection([
         accountKpi('كل الطلبات', escapeHtml(orders.total || 0)),
@@ -9680,6 +9705,9 @@ function renderStoreFile(store) {
           ['المنطقة', escapeHtml(store.area || '—')],
           ['الموقع على الخريطة', storeMapLink(store.location)],
         ]),
+        actions: [
+          accountActionButton('openEditStore', [id], 'تعديل البيانات', 'pen-to-square', 'edit acct-phone-only'),
+        ],
       }),
       accountSection({
         key: 'hours',
