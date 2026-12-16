@@ -410,13 +410,24 @@
   const actorSelect = document.getElementById('activityActor');
   const activityList = document.getElementById('activityList');
 
+  // A deleted account is red in the list, and the box is red while one is
+  // chosen (the owner, 2026-12-16: not to mix them up with active ones).
+  function markDeletedActor() {
+    const chosen = actorSelect.selectedOptions[0];
+    actorSelect.classList.toggle('activity-actor-deleted', Boolean(chosen?.classList.contains('activity-actor-deleted')));
+  }
+  actorSelect.addEventListener('change', markDeletedActor);
+
   function fillActors(actors) {
     const current = state.presetActor || actorSelect.value;
     actorSelect.innerHTML = '<option value="">كل الحسابات</option>' + actors.map((actor) => {
-      const suffix = actor.isOwner ? ' (المدير)' : actor.deleted ? ' (محذوف)' : '';
-      return `<option value="${escapeHtml(actor.id)}">${escapeHtml(`${actor.fullName || actor.email}${suffix}`)}</option>`;
+      const deleted = !actor.isOwner && actor.deleted;
+      const suffix = actor.isOwner ? ' (المدير)' : deleted ? ' (محذوف)' : '';
+      const mark = deleted ? ' class="activity-actor-deleted"' : '';
+      return `<option value="${escapeHtml(actor.id)}"${mark}>${escapeHtml(`${actor.fullName || actor.email}${suffix}`)}</option>`;
     }).join('');
     actorSelect.value = actors.some((actor) => actor.id === current) ? current : '';
+    markDeletedActor();
   }
 
   const shown = (value) => (value === null || value === undefined || value === '' ? '—' : String(value));
