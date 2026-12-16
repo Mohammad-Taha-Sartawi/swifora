@@ -664,7 +664,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   areas: ['areas.view'],
   // Every row's reader: commissions, maintenance (read by everyone, switched
   // with settings.maintenance), insurance.
-  settings: ['settings.view', 'commissions.settings', 'settings.maintenance', 'settings.sms', 'insurance.view'],
+  settings: ['settings.view', 'commissions.settings', 'settings.maintenance', 'insurance.view'],
   legal: ['settings.view'],
   'app-update': ['appUpdate.send', 'appUpdate.view'],
   staff: ['owner'],
@@ -10388,8 +10388,10 @@ async function approveStoreRequest(id) {
   try {
     const res = await adminFetch(`/admin/stores/requests/${encodeURIComponent(String(id))}/approve`, { method: 'POST' });
     const data = await res.json();
-    adminAlert(data.message || (data.success ? 'تم قبول المتجر' : 'تعذر قبول المتجر'));
     if (data.success) loadStoreRequests();
+    // Then a message to the owner, from the owner's phone (signup-message.js).
+    if (data.success && data.contact) showSignupMessage(data.message, data.contact);
+    else adminAlert(data.message || (data.success ? 'تم قبول المتجر' : 'تعذر قبول المتجر'));
   } catch (_) {
     adminAlert('حدث خطأ');
   }
@@ -10400,7 +10402,7 @@ async function approveStoreRequest(id) {
 async function askRejectionReason(what) {
   const answer = await adminPrompt(`سبب رفض ${what} (يصل إلى صاحب الطلب عند تسجيل الدخول وإلى بريده):`);
   if (answer === null || answer === undefined) return null;
-  const reason = String(answer).replace(/s+/g, ' ').trim();
+  const reason = String(answer).replace(/\s+/g, ' ').trim();
   if (reason.length < 3) {
     adminAlert('لم يُرفض الطلب: اكتب سبب الرفض (3 أحرف على الأقل).');
     return null;
@@ -10418,8 +10420,9 @@ async function rejectStoreRequest(id) {
       body: JSON.stringify({ reason }),
     });
     const data = await res.json();
-    adminAlert(data.message || (data.success ? 'تم رفض الطلب' : 'تعذر رفض الطلب'));
     if (data.success) loadStoreRequests();
+    if (data.success && data.contact) showSignupMessage(data.message, data.contact);
+    else adminAlert(data.message || (data.success ? 'تم رفض الطلب' : 'تعذر رفض الطلب'));
   } catch (_) {
     adminAlert('حدث خطأ');
   }
@@ -11922,9 +11925,11 @@ async function approveProvider(id) {
       await res.json();
 
     if (data.success) {
-      adminAlert(data.message);
       loadPendingProviders();
       loadDashboardStats();
+      // Then a message to the driver, from the owner's phone (signup-message.js).
+      if (data.contact) showSignupMessage(data.message, data.contact);
+      else adminAlert(data.message);
     } else {
       adminAlert(
         data.message
@@ -11947,8 +11952,9 @@ async function rejectProvider(id) {
     });
     const data = await res.json();
     if (data.success) {
-      adminAlert(data.message);
       loadPendingProviders();
+      if (data.contact) showSignupMessage(data.message, data.contact);
+      else adminAlert(data.message);
     } else {
       adminAlert(data.message);
     }

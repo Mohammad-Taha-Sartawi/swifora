@@ -825,36 +825,6 @@
           </section>
           </div>
         </details>
-        <details class="settings-row" id="smsRow" data-perm-any="settings.view settings.sms">
-          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-comment-sms"></i></span><span class="settings-row-text"><strong>رسائل SMS عند القبول أو الرفض</strong><small>رسالة من جوالك للسائق أو المتجر لما توافق على تسجيله أو ترفضه</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
-          <div class="settings-row-body">
-            <!-- js/sms.js, routes/adminSms.js, services/signupSms.js -->
-            <section id="smsPanel" class="maintenance-panel" aria-labelledby="smsTitle">
-              <div id="smsBar" class="feature-bar" data-state="loading">
-                <span class="feature-bar-icon" aria-hidden="true"><i class="fas fa-comment-sms"></i></span>
-                <div class="feature-bar-text">
-                  <strong id="smsTitle">رسائل SMS من جوالك</strong>
-                  <p id="smsStatus" class="feature-bar-message" role="status">جاري التحميل...</p>
-                </div>
-                <button type="button" id="smsEnabled" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="smsTitle smsState" data-perm-disable="settings.sms" disabled>
-                  <span class="feature-switch-track" aria-hidden="true"><span class="feature-switch-thumb"></span></span>
-                  <span id="smsState" class="feature-switch-label">...</span>
-                </button>
-              </div>
-              <ul class="email-confirm-how">
-                <li><strong>عند القبول:</strong> «تمت الموافقة على تسجيلك… ادخل للتطبيق بنفس البريد وكلمة المرور».</li>
-                <li><strong>عند الرفض:</strong> «لم تتم الموافقة على طلبك» مع السبب اللي بتكتبه.</li>
-                <li>الرسائل بتطلع من الجوال اللي عليه تطبيق SMS Gateway، فلازم يضل شغّال وعليه إنترنت.</li>
-              </ul>
-              <form id="smsTestForm" class="email-confirm-form">
-                <label for="smsTestPhone">جرّب: ابعت رسالة تجربة لرقم</label>
-                <input type="text" id="smsTestPhone" inputmode="numeric" dir="ltr" autocomplete="off" maxlength="16" placeholder="0599123456" data-perm-disable="settings.sms">
-                <button type="submit" class="maintenance-save" data-perm-disable="settings.sms"><i class="fas fa-paper-plane" aria-hidden="true"></i> ابعت رسالة تجربة</button>
-              </form>
-              <p id="smsMessage" class="settings-message" role="status"></p>
-            </section>
-          </div>
-        </details>
         <details class="settings-row" id="emailConfirmRow" data-perm-any="settings.view">
           <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-envelope-circle-check"></i></span><span class="settings-row-text"><strong>تأكيد بريد الحسابات القديمة</strong><small>الحسابات اللي انعملت قبل تأكيد البريد: كم واحد ما أكّد، وموعد الإلزام</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
           <div class="settings-row-body">
@@ -1129,8 +1099,8 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/main.js?v=<%= assetVersion %>"></script>
+  <script src="/js/signup-message.js?v=<%= assetVersion %>"></script>
   <script src="/js/maintenance.js?v=<%= assetVersion %>"></script>
-  <script src="/js/sms.js?v=<%= assetVersion %>"></script>
   <script src="/js/email-confirmation.js?v=<%= assetVersion %>"></script>
   <script src="/js/insurance.js?v=<%= assetVersion %>"></script>
   <% if (isOwner) { %><script src="/js/staff.js?v=<%= assetVersion %>"></script><% } %>

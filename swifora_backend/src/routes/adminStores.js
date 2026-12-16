@@ -24,7 +24,7 @@ const { notificationExpiry } = require('../services/notificationWindow');
 const { freezeFields, normalizeFreezeReason, notifyAccountStatus } = require('../services/accountFreeze');
 const { applyAccountBlocks, phoneInUse } = require('../services/accountBans');
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
-const { tellSignupBySms } = require('../services/signupSms');
+const { signupContact } = require('../services/signupContact');
 const { tellApprovedByPush, tellRejectedByPush } = require('../services/signupPush');
 const { approvedAccountVerificationFields } = require('../services/emailVerification');
 const { mobileSessionRotationFilter } = require('../services/mobileSession');
@@ -270,11 +270,14 @@ router.post('/requests/:id/approve', async (req, res) => {
     await storeBilling.chargeStoreSubscription(result.storeId);
     // The owner learns they can sign in (not awaited: mail must not slow this).
     tellApproved({ email: result.email, name: result.ownerName, role: 'store' });
-    // And by SMS from the owner's phone, when switched on (services/signupSms.js).
-    tellSignupBySms({ phone: result.phone, role: 'store', outcome: 'approved' });
     // And in the app, when it sent its device with the sign-up (services/signupPush.js).
     tellApprovedByPush({ userId: result.userId, signupPush: result.signupPush, role: 'store' });
-    return res.json({ success: true, message: `تم قبول المتجر (${result.storeName}) بنجاح` });
+    return res.json({
+      success: true,
+      message: `تم قبول المتجر (${result.storeName}) بنجاح`,
+      // For the message the owner sends from their phone (services/signupContact.js).
+      contact: signupContact({ name: result.ownerName, phone: result.phone, role: 'store', outcome: 'approved' }),
+    });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }
@@ -289,12 +292,12 @@ router.delete('/requests/:id/reject', async (req, res) => {
     if (!pending) return fail(res, 404, 'طلب التسجيل غير موجود');
     await deleteStoreImage(pending.logoUrl);
     const { emailed } = await recordRejection({ pending, role: 'store', reason });
-    tellSignupBySms({ phone: pending.phone, role: 'store', outcome: 'rejected', reason });
     tellRejectedByPush({ signupPush: pending.signupPush, role: 'store' });
     return res.json({
       success: true,
       emailed,
       message: `تم رفض طلب المتجر (${pending.storeName})${emailed ? '، وأُرسل السبب إلى بريد صاحبه' : ''}. يرى السبب عند تسجيل الدخول.`,
+      contact: signupContact({ name: pending.ownerName, phone: pending.phone, role: 'store', outcome: 'rejected', reason }),
     });
   } catch (err) {
     return sendInternalServerFailure(res, err);

@@ -1886,6 +1886,16 @@ body.side-panel-open { overflow: hidden; }
 .staff-request-decision { margin: 12px 0 0; color: var(--text-muted); font-size: 14px; }
 .staff-request-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
 textarea.admin-dialog-input { min-height: 110px; resize: vertical; font: inherit; }
+/* The message after accepting or refusing a sign-up (js/signup-message.js). */
+.signup-message { width: min(520px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; }
+.signup-message-to { margin: -6px 0 12px; color: var(--text-muted); font-weight: 700; }
+.signup-message-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.signup-message-choice { min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; }
+.signup-message-choice[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 700; }
+.signup-message-note { margin: -8px 0 12px; min-height: 1.4em; color: var(--text-muted); font-size: 14px; }
+.admin-dialog-actions .signup-message-send { flex: 1 1 120px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 10px; background: var(--primary); color: var(--on-primary); font-weight: 700; text-decoration: none; }
+.signup-message-send[aria-disabled="true"] { opacity: .55; pointer-events: none; }
+.signup-message-choice:focus-visible, .signup-message-send:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @media (max-width: 600px) { .staff-request-facts { grid-template-columns: 1fr; } }
 
 /* إضافة متجر: its description box, the hints, and the map check. */

@@ -39,7 +39,7 @@ router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('drive
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
 const { applyAccountBlocks } = require('../services/accountBans');
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
-const { tellSignupBySms } = require('../services/signupSms');
+const { signupContact } = require('../services/signupContact');
 const { tellApprovedByPush, tellRejectedByPush } = require('../services/signupPush');
 const { approvedAccountVerificationFields } = require('../services/emailVerification');
 const { pageRequest, pageInfo } = require('../services/listPage');
@@ -1845,8 +1845,6 @@ router.post('/pending/:id/approve', async (req, res) => {
     await chargeSubscription(approvalResult.driverId);
     // They learn they can sign in (not awaited: mail must not slow this).
     tellApproved({ email: approvalResult.email, name: approvalResult.fullName, role: 'provider' });
-    // And by SMS from the owner's phone, when switched on (services/signupSms.js).
-    tellSignupBySms({ phone: approvalResult.phone, role: 'provider', outcome: 'approved' });
     // And in the app, when it sent its device with the sign-up (services/signupPush.js).
     tellApprovedByPush({ userId: approvalResult.driverId, signupPush: approvalResult.signupPush, role: 'provider' });
 
@@ -1854,6 +1852,8 @@ router.post('/pending/:id/approve', async (req, res) => {
       success: true,
       message:
         `تم قبول السائق (${approvalResult.fullName}) بنجاح`,
+      // For the message the owner sends from their phone (services/signupContact.js).
+      contact: signupContact({ name: approvalResult.fullName, phone: approvalResult.phone, role: 'provider', outcome: 'approved' }),
     });
   } catch (_) {
     return sendInternalServerFailure(res, _);
@@ -1895,13 +1895,13 @@ router.delete('/pending/:id/reject', async (req, res) => {
       }
 
       const { emailed } = await recordRejection({ pending, role: 'provider', reason });
-      tellSignupBySms({ phone: pending.phone, role: 'provider', outcome: 'rejected', reason });
       tellRejectedByPush({ signupPush: pending.signupPush, role: 'provider' });
       return res.json({
         success: true,
         emailed,
         message:
           `تم رفض طلب السائق (${pending.fullName})${emailed ? '، وأُرسل السبب إلى بريده' : ''}. يرى السبب عند تسجيل الدخول.`,
+        contact: signupContact({ name: pending.fullName, phone: pending.phone, role: 'provider', outcome: 'rejected', reason }),
       });
     } catch (_) {
       return sendInternalServerFailure(res, _);

@@ -47,7 +47,6 @@ const ADMIN_ROUTES = Object.freeze([
   ['/admin/staff', 'adminStaff'],
   ['/admin/activity', 'adminActivity'],
   ['/admin/maintenance', 'adminMaintenance'],
-  ['/admin/sms', 'adminSms'],
   ['/admin/email-confirmation', 'adminEmailConfirmation'],
   ['/admin/insurance', 'adminInsurance'],
 ]);
