@@ -24,6 +24,7 @@ import 'package:swifora/services/location_catalog.dart';
 import 'package:swifora/services/mobile_api_client.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/widgets/ui/area_picker_field.dart';
 
 class _Vault implements TokenVault {
   @override
@@ -312,11 +313,7 @@ void main() {
           )
           .didChange(firstGovernorate);
       await tester.pumpAndSettle();
-      final cityField = find.byWidgetPredicate(
-        (w) =>
-            w is DropdownButtonFormField<String> &&
-            w.key != const Key('orderGovernorateField'),
-      );
+      final cityField = find.byType(AreaPickerField);
       tester.state<FormFieldState<String>>(cityField).didChange(firstCity);
       await tester.pumpAndSettle();
       // The messages go away once both are chosen.

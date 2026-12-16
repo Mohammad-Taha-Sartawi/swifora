@@ -21,6 +21,7 @@ import 'package:swifora/services/mobile_api_client.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/theme_service.dart';
 import 'package:swifora/widgets/ui/google_sign_in_button.dart';
+import 'package:swifora/widgets/ui/area_picker_field.dart';
 
 class _Vault implements TokenVault {
   @override
@@ -234,9 +235,7 @@ void main() {
     final firstCity =
         ((governorates.first['cities'] as List).first as Map)['name'] as String;
     tester
-        .state<FormFieldState<String>>(
-          find.byType(DropdownButtonFormField<String>).last,
-        )
+        .state<FormFieldState<String>>(find.byType(AreaPickerField))
         .didChange(firstCity);
     await tester.pumpAndSettle();
 

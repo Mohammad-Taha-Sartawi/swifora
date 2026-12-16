@@ -31,6 +31,7 @@ import 'package:swifora/services/socket_service.dart';
 import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/widgets/ui/area_picker_field.dart';
 
 /// Serves the governorates and cities, as the server does.
 class _Places implements HttpClientAdapter {
@@ -444,7 +445,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(service.placed, isNull);
 
-        await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+        await tester.tap(find.byType(AreaPickerField));
         await tester.pumpAndSettle();
         await tester.tap(find.text('البيرة').last);
         await tester.pumpAndSettle();

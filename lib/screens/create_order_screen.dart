@@ -26,6 +26,7 @@ import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/insurance_debt_dialog.dart';
 import '../widgets/missing_fields.dart';
+import '../widgets/ui/area_picker_field.dart';
 
 /// M-CREATE-ORDER (owner-approved layout). Submission is one step. The
 /// approved image also shows a review step and photo attachments; those
@@ -707,20 +708,19 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
           validator: (value) => value == null ? required : null,
         ),
         const SizedBox(height: AppSpacing.md),
-        DropdownButtonFormField<String>(
+        AreaPickerField(
           key: _cityFieldKey,
           initialValue: _area,
-          isExpanded: true,
           decoration: InputDecoration(
             labelText: AppLocalization.get(context, 'city_village'),
             prefixIcon: const Icon(Icons.location_city_outlined),
           ),
-          items: governorate == null
-              ? const <DropdownMenuItem<String>>[]
-              : [
-                  DropdownMenuItem(
-                    value: governorate.areaValue,
-                    child: Text(
+          choices: governorate == null
+              ? const <AreaChoice>[]
+              : governorateAreaChoices(
+                  governorate,
+                  arabic: isAr,
+                  wholeLabel:
                       AppLocalization.get(
                         context,
                         'profile_whole_governorate',
@@ -728,19 +728,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                         '%s',
                         isAr ? governorate.nativeName : governorate.displayName,
                       ),
-                    ),
-                  ),
-                  ...governorate
-                      .citiesSortedFor(arabic: isAr)
-                      .map(
-                        (city) => DropdownMenuItem(
-                          value: city,
-                          child: Text(
-                            governorate.cityLabel(city, arabic: isAr),
-                          ),
-                        ),
-                      ),
-                ],
+                ),
           onChanged: governorate == null
               ? null
               : (value) => setState(() => _area = value),

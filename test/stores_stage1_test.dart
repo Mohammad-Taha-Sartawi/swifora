@@ -28,6 +28,7 @@ import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/widgets/ui/area_picker_field.dart';
 
 class _FakeStoreService extends StoreService {
   _FakeStoreService({this.enabled = true, this.registerError, this.profile});
@@ -364,7 +365,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('رام الله').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
+      await tester.tap(find.byType(AreaPickerField));
       await tester.pumpAndSettle();
       await tester.tap(find.text('من رام الله نفسها').last);
       await tester.pumpAndSettle();

@@ -25,6 +25,7 @@ import '../widgets/ui/verified_badge.dart';
 import '../services/error_text.dart';
 import 'commission_plan_screen.dart';
 import 'insurance_wallet_screen.dart';
+import '../widgets/ui/area_picker_field.dart';
 
 class ProfileScreen extends StatefulWidget {
   final UserModel user;
@@ -887,42 +888,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     },
             ),
             const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
+            AreaPickerField(
               key: _cityFieldKey,
               initialValue: _selectedArea,
-              isExpanded: true,
               decoration: InputDecoration(
                 labelText: AppLocalization.get(context, 'town_city'),
                 border: const OutlineInputBorder(),
               ),
-              items: governorate == null
-                  ? const <DropdownMenuItem<String>>[]
-                  : [
-                      DropdownMenuItem(
-                        value: governorate.areaValue,
-                        child: Text(
-                          AppLocalization.get(
-                            context,
-                            'profile_whole_governorate',
-                          ).replaceFirst('%s', governorate.nativeName),
-                        ),
-                      ),
-                      ...governorate
-                          .citiesSortedFor(
-                            arabic: LocationCatalog.isArabic(context),
-                          )
-                          .map(
-                            (city) => DropdownMenuItem(
-                              value: city,
-                              child: Text(
-                                governorate.cityLabel(
-                                  city,
-                                  arabic: LocationCatalog.isArabic(context),
-                                ),
-                              ),
-                            ),
-                          ),
-                    ],
+              choices: governorate == null
+                  ? const <AreaChoice>[]
+                  : governorateAreaChoices(
+                      governorate,
+                      arabic: LocationCatalog.isArabic(context),
+                      wholeLabel: AppLocalization.get(
+                        context,
+                        'profile_whole_governorate',
+                      ).replaceFirst('%s', governorate.nativeName),
+                    ),
               onChanged: governorate == null || _savingLocation
                   ? null
                   : (value) => setState(() => _selectedArea = value),

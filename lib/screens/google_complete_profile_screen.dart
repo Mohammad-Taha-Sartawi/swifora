@@ -12,6 +12,7 @@ import '../widgets/commission_plan_picker.dart';
 import '../widgets/missing_fields.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
+import '../widgets/ui/area_picker_field.dart';
 
 /// After "Continue with Google" for a new driver: the details the admin
 /// review needs and Google does not give us (phone, governorate, city and
@@ -275,20 +276,19 @@ class _GoogleCompleteProfileScreenState
                             : const LinearProgressIndicator(),
                       ),
                     const SizedBox(height: AppSpacing.md),
-                    DropdownButtonFormField<String>(
+                    AreaPickerField(
                       key: _cityFieldKey,
                       initialValue: _area,
-                      isExpanded: true,
                       decoration: _decoration(
                         AppLocalization.get(context, 'city_village'),
                         Icons.location_city_outlined,
                       ),
-                      items: governorate == null
-                          ? const <DropdownMenuItem<String>>[]
-                          : [
-                              DropdownMenuItem(
-                                value: governorate.areaValue,
-                                child: Text(
+                      choices: governorate == null
+                          ? const <AreaChoice>[]
+                          : governorateAreaChoices(
+                              governorate,
+                              arabic: isAr,
+                              wholeLabel:
                                   AppLocalization.get(
                                     context,
                                     'profile_whole_governorate',
@@ -298,22 +298,7 @@ class _GoogleCompleteProfileScreenState
                                         ? governorate.nativeName
                                         : governorate.displayName,
                                   ),
-                                ),
-                              ),
-                              ...governorate
-                                  .citiesSortedFor(arabic: isAr)
-                                  .map(
-                                    (city) => DropdownMenuItem(
-                                      value: city,
-                                      child: Text(
-                                        governorate.cityLabel(
-                                          city,
-                                          arabic: isAr,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                            ],
+                            ),
                       onChanged: governorate == null
                           ? null
                           : (value) => setState(() => _area = value),

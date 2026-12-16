@@ -52,3 +52,37 @@ test('the dashboard shows the Arabic name and keeps the stored value', () => {
   assert.match(src, /option\.value = city;\s*option\.textContent = label\(city\);/);
   assert.match(src, /localeCompare\(label\(b\), 'ar'\)/);
 });
+
+test('the dashboard village search narrows the list and picks the first match', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/public/js/main.js'), 'utf8');
+  const start = src.indexOf('function normalizeAreaSearch(');
+  const end = src.indexOf('// Empties and shuts the search box');
+  assert.ok(start > 0 && end > start);
+  const { normalizeAreaSearch, filterAreaOptions } = new Function(
+    `${src.slice(start, end)}; return { normalizeAreaSearch, filterAreaOptions };`,
+  )();
+  const options = [['', 'اختر القرية أو المدينة...'], ['رام الله والبيرة', 'من رام الله والبيرة نفسها'],
+    ['Al-Bireh', 'البيرة'], ['Bir Zeit', 'بيرزيت'], ['Beitunia', 'بيتونيا']]
+    .map(([value, textContent]) => ({ value, textContent, hidden: false }));
+  const select = { options, value: '' };
+
+  filterAreaOptions(select, 'بيرز');
+  assert.equal(select.value, 'Bir Zeit');
+  assert.deepEqual(options.filter((o) => o.value && !o.hidden).map((o) => o.value), ['Bir Zeit']);
+
+  filterAreaOptions(select, 'beitunia');
+  assert.equal(select.value, 'Beitunia');
+
+  filterAreaOptions(select, 'لا يوجد');
+  assert.equal(select.value, '');
+
+  filterAreaOptions(select, '');
+  assert.ok(options.every((o) => !o.hidden));
+  assert.equal(normalizeAreaSearch('أَرِيحا'), normalizeAreaSearch('اريحا'));
+});
+
+test('each village list in the dashboard has its search box', () => {
+  const ejs = fs.readFileSync(path.join(__dirname, '../src/views/admin/index.ejs'), 'utf8');
+  assert.match(ejs, /id="driverAreaSelectSearch"[^>]*>\s*<select name="driverArea" id="driverAreaSelect"/);
+  assert.match(ejs, /id="storeAreaSelectSearch"[^>]*>\s*<select name="area" id="storeAreaSelect"/);
+});

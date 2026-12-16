@@ -44,6 +44,7 @@ import 'google_complete_profile_screen.dart';
 import 'legal_document_screen.dart';
 import 'force_change_password_screen.dart';
 import 'guest_support_screen.dart';
+import '../widgets/ui/area_picker_field.dart';
 
 class LoginScreen extends StatefulWidget {
   /// Replaced in tests.
@@ -653,41 +654,22 @@ class _LoginScreenState extends State<LoginScreen> {
                 if (_governorates.isEmpty && (_areasLoading || _areasFailed))
                   _areasStatus(context),
                 const SizedBox(height: AppSpacing.md),
-                DropdownButtonFormField<String>(
+                AreaPickerField(
                   key: _cityFieldKey,
                   initialValue: _selectedArea,
-                  isExpanded: true,
                   decoration: _inputDecoration(
                     AppLocalization.get(context, 'city_village'),
                     Icons.location_city_outlined,
                   ),
-                  items: _currentGovernorate == null
-                      ? const <DropdownMenuItem<String>>[]
-                      : [
-                          DropdownMenuItem(
-                            value: _currentGovernorate!.areaValue,
-                            child: Text(
-                              isAr
-                                  ? 'من ${_currentGovernorate!.nativeName} نفسها'
-                                  : 'From '
-                                        '${_governorateLabel(_currentGovernorate!, false)}'
-                                        ' itself',
-                            ),
-                          ),
-                          ..._currentGovernorate!
-                              .citiesSortedFor(arabic: isAr)
-                              .map(
-                                (city) => DropdownMenuItem(
-                                  value: city,
-                                  child: Text(
-                                    _currentGovernorate!.cityLabel(
-                                      city,
-                                      arabic: isAr,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                        ],
+                  choices: _currentGovernorate == null
+                      ? const <AreaChoice>[]
+                      : governorateAreaChoices(
+                          _currentGovernorate!,
+                          arabic: isAr,
+                          wholeLabel: isAr
+                              ? 'من ${_currentGovernorate!.nativeName} نفسها'
+                              : 'From ${_governorateLabel(_currentGovernorate!, false)} itself',
+                        ),
                   onChanged: _currentGovernorate == null
                       ? null
                       : (value) => setState(() => _selectedArea = value),

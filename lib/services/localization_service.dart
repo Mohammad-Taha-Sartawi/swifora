@@ -2479,6 +2479,14 @@ class AppLocalization {
     'area_region': {'ar': 'المنطقة', 'en': 'Area / Region'},
     'governorate': {'ar': 'المحافظة', 'en': 'Governorate'},
     'city_village': {'ar': 'المدينة / القرية', 'en': 'City / Village'},
+    'area_search_hint': {
+      'ar': 'ابحث عن مدينتك أو قريتك',
+      'en': 'Search for your town or village',
+    },
+    'area_search_empty': {
+      'ar': 'لا يوجد مكان بهذا الاسم. جرّب جزءًا من الاسم.',
+      'en': 'No place by that name. Try part of the name.',
+    },
     'no_account': {'ar': 'ليس لديك حساب؟ ', 'en': "Don't have an account? "},
     'have_account': {
       'ar': 'لديك حساب بالفعل؟ ',

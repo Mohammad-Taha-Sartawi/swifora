@@ -17,6 +17,7 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
 import '../widgets/missing_fields.dart';
 import 'store_location_picker_screen.dart';
+import '../widgets/ui/area_picker_field.dart';
 
 /// What the sign-up screen returns once the request is sent: the email (to
 /// sign in with after approval) and the server's "under review" message.
@@ -406,15 +407,14 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
                   : null,
             ),
             const SizedBox(height: AppSpacing.md),
-            DropdownButtonFormField<String>(
+            AreaPickerField(
               key: _areaFieldKey,
               initialValue: _area,
-              isExpanded: true,
               decoration: _decoration(
                 'city_village',
                 Icons.location_city_outlined,
               ),
-              items: _areaItems(isAr),
+              choices: _areaItems(isAr),
               onChanged: _governorate == null
                   ? null
                   : (value) => setState(() => _area = value),
@@ -533,27 +533,16 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
     );
   }
 
-  List<DropdownMenuItem<String>> _areaItems(bool isAr) {
+  List<AreaChoice> _areaItems(bool isAr) {
     final governorate = _governorate;
     if (governorate == null) return const [];
-    return [
-      DropdownMenuItem(
-        value: governorate.areaValue,
-        child: Text(
-          isAr
-              ? 'من ${governorate.nativeName} نفسها'
-              : 'From ${governorate.displayName} itself',
-        ),
-      ),
-      ...governorate
-          .citiesSortedFor(arabic: isAr)
-          .map(
-            (city) => DropdownMenuItem(
-              value: city,
-              child: Text(governorate.cityLabel(city, arabic: isAr)),
-            ),
-          ),
-    ];
+    return governorateAreaChoices(
+      governorate,
+      arabic: isAr,
+      wholeLabel: isAr
+          ? 'من ${governorate.nativeName} نفسها'
+          : 'From ${governorate.displayName} itself',
+    );
   }
 
   Widget _sectionTitle(BuildContext context, String key) => Padding(

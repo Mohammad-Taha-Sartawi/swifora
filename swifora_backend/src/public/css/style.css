@@ -2060,3 +2060,6 @@ textarea.admin-dialog-input { min-height: 110px; resize: vertical; font: inherit
 .add-driver-form .form-group small.field-note-error { color: var(--danger-text); font-weight: 700; }
 .add-driver-form .form-group small a { color: var(--primary); font-weight: 700; }
 .link-button { padding: 0; border: none; background: none; color: var(--primary); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+/* The village search box above each village list (add driver / add store). */
+.form-group .area-search { margin-bottom: 6px; }

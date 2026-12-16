@@ -2126,6 +2126,7 @@ document.getElementById('addStoreForm')?.addEventListener('submit', async (event
     if (areaSelect) {
       areaSelect.innerHTML = '<option value="">اختر القرية أو المدينة...</option>';
       areaSelect.disabled = true;
+      resetAreaSearch(areaSelect);
     }
     loadStoresList();
     loadDashboardStats();
@@ -2824,6 +2825,7 @@ async function addNewDriver() {
       if (areaSelect) {
         areaSelect.innerHTML = '<option value="">اختر القرية أو المدينة...</option>';
         areaSelect.disabled = true;
+        resetAreaSearch(areaSelect);
       }
       loadDashboardStats();
 
@@ -12133,6 +12135,43 @@ let adminAreasByGovernorate = {};
 // The Arabic name of each stored (English) village value, for the forms.
 let adminAreaNatives = {};
 
+// Folds the spellings people type either way (أ/ا, ة/ه, ى/ي, no diacritics,
+// no spaces or dashes), for the village search box above each list.
+function normalizeAreaSearch(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(/[\s\-'`’ʼ_.,()/&]+/g, '');
+}
+
+// Shows only the villages matching the box and picks the first of them.
+function filterAreaOptions(areaSelect, query) {
+  const q = normalizeAreaSearch(query);
+  let first = null;
+  for (const option of areaSelect.options) {
+    if (!option.value) continue;
+    const match = !q
+      || normalizeAreaSearch(option.textContent).includes(q)
+      || normalizeAreaSearch(option.value).includes(q);
+    option.hidden = !match;
+    if (match && !first) first = option;
+  }
+  if (q) areaSelect.value = first ? first.value : '';
+}
+
+// Empties and shuts the search box of [areaSelect] (after a form reset).
+function resetAreaSearch(areaSelect) {
+  const search = document.getElementById(`${areaSelect.id}Search`);
+  if (!search) return;
+  search.value = '';
+  search.disabled = areaSelect.disabled;
+}
+
 async function loadAreasForDropdown() {
   try {
     const res = await adminFetch('/data/areas.json');
@@ -12187,6 +12226,7 @@ function fillGovernorateAndArea(governorateSelect, areaSelect) {
 
       if (!governorate) {
         areaSelect.disabled = true;
+        resetAreaSearch(areaSelect);
         return;
       }
 
@@ -12205,7 +12245,14 @@ function fillGovernorateAndArea(governorateSelect, areaSelect) {
         option.textContent = label(city);
         areaSelect.appendChild(option);
       }
+      resetAreaSearch(areaSelect);
     };
+
+    const search = document.getElementById(`${areaSelect.id}Search`);
+    if (search && search.dataset.bound !== '1') {
+      search.dataset.bound = '1';
+      search.addEventListener('input', () => filterAreaOptions(areaSelect, search.value));
+    }
 
     if (governorateSelect.dataset.changeBound !== '1') {
       governorateSelect.dataset.changeBound = '1';
