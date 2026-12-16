@@ -15,6 +15,10 @@ String storeHoursTimeText(String time) {
   return formatClockTime(minutes ~/ 60, minutes % 60);
 }
 
+/// Today in the hours' week (0 Saturday ... 6 Friday), by the phone's
+/// clock.
+int storeTodayIndex(DateTime now) => (now.weekday + 1) % 7;
+
 /// The name of [day]: 0 Saturday ... 6 Friday.
 String storeWeekdayName(BuildContext context, int day) =>
     AppLocalization.get(context, 'store_hours_day_$day');

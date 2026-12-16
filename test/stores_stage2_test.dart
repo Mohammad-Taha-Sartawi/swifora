@@ -75,6 +75,7 @@ const _withPictures = ShopStore(
   open: true,
   logoUrl: 'http://x/logo.jpg',
   coverUrl: 'http://x/cover.jpg',
+  publicId: '81000000001',
 );
 
 class _PicturesStoreService extends _FakeStoreService {
@@ -286,12 +287,39 @@ void main() {
           cover.width / cover.height,
           closeTo(storeCoverAspectRatio, 0.01),
         );
-        // The photo sits over the cover's lower edge, at its start (right in
-        // Arabic), and the name comes under both.
-        expect(photo.top, lessThan(cover.bottom));
-        expect(photo.bottom, greaterThan(cover.bottom));
+        // «٣ب»: one card rises over the cover's lower edge; the photo sits
+        // over the card's top at its start (right in Arabic), not in the
+        // middle, and the name is beside it inside the card.
+        final card = tester.getRect(find.byKey(const Key('shopStoreInfoCard')));
+        expect(card.top, lessThan(cover.bottom));
+        expect(photo.top, lessThan(card.top));
+        expect(photo.bottom, greaterThan(card.top));
         expect(photo.right, greaterThan(cover.center.dx));
-        expect(name.top, greaterThan(photo.bottom - 1));
+        expect(photo.center.dx, isNot(closeTo(cover.center.dx, 20)));
+        expect(name.right, lessThan(photo.left));
+        expect(name.top, greaterThan(card.top));
+        // The ID in a pill with one copy icon.
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('shopStoreInfoCard')),
+            matching: find.byIcon(Icons.copy_rounded),
+          ),
+          findsOneWidget,
+        );
+        // Its hours, place and rating are rows of the same card.
+        for (final key in [
+          'shopStoreHoursRow',
+          'shopStoreMapButton',
+          'shopStoreRatingRow',
+        ]) {
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('shopStoreInfoCard')),
+              matching: find.byKey(Key(key)),
+            ),
+            findsOneWidget,
+          );
+        }
       },
     );
 
@@ -728,7 +756,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('مشاوي وسلطات'), findsOneWidget);
-      expect(find.text('مفتوح'), findsOneWidget);
+      expect(find.text('مفتوح الآن'), findsOneWidget);
       expect(find.byKey(const Key('shopStoreOrderButton')), findsOneWidget);
       await tester.tap(find.byKey(const Key('shopStoreMapButton')));
       await tester.pumpAndSettle();
@@ -751,7 +779,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('مغلق'), findsOneWidget);
+      expect(find.text('مغلق الآن'), findsOneWidget);
       expect(find.text('المتجر مغلق الآن ولا يستقبل طلبات.'), findsOneWidget);
       expect(find.byKey(const Key('shopStoreOrderButton')), findsNothing);
     },
