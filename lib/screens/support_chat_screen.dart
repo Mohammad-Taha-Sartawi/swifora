@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
+import '../services/date_format.dart';
 import '../services/poll_gate.dart';
 import '../services/support_chat_service.dart';
 import '../services/socket_service.dart';
@@ -8,6 +9,24 @@ import '../services/theme_service.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/failed_message_retry.dart';
+
+/// The owner's name on a support reply: { title, name }, or null.
+Map<String, String>? supportSignatureOf(Map<String, dynamic> message) {
+  final raw = message['signature'];
+  if (raw is! Map) return null;
+  final title = raw['title']?.toString().trim() ?? '';
+  final name = raw['name']?.toString().trim() ?? '';
+  if (title.isEmpty || name.isEmpty) return null;
+  return {'title': title, 'name': name};
+}
+
+/// «سارة · موظفة دعم».
+String supportSignatureLabel(
+  BuildContext context,
+  Map<String, String> signature,
+) => AppLocalization.get(context, 'support_signature')
+    .replaceAll('{name}', signature['name']!)
+    .replaceAll('{title}', signature['title']!);
 
 class SupportChatScreen extends StatefulWidget {
   final String token;
@@ -251,6 +270,28 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              // The owner's name on their reply
+                              // (swifora_backend/src/services/supportSignature.js).
+                              if (!isUser && supportSignatureOf(m) != null)
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    bottom: AppSpacing.xs,
+                                  ),
+                                  child: Text(
+                                    supportSignatureLabel(
+                                      context,
+                                      supportSignatureOf(m)!,
+                                    ),
+                                    key: Key('supportSignature:$i'),
+                                    style: TextStyle(
+                                      color: failed
+                                          ? textColor
+                                          : scheme.primary,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
                               Text(
                                 m['text'] ?? '',
                                 style: TextStyle(
@@ -258,6 +299,27 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                   fontSize: 14,
                                 ),
                               ),
+                              // Every line, sent or received: its day and time.
+                              if (formatServerDate(
+                                m['createdAt'],
+                                withTime: true,
+                              ).isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    top: AppSpacing.xs,
+                                  ),
+                                  child: Text(
+                                    formatServerDate(
+                                      m['createdAt'],
+                                      withTime: true,
+                                    ),
+                                    key: Key('supportTime:$i'),
+                                    style: TextStyle(
+                                      color: textColor.withValues(alpha: 0.75),
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
                               if (failed)
                                 FailedMessageRetry(
                                   key: Key('supportRetry:${m['createdAt']}'),

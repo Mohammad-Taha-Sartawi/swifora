@@ -52,6 +52,15 @@ const adminSchema = new mongoose.Schema(
     // How this admin reads times in the dashboard: 12-hour with AM/PM, or
     // 24-hour. Always in Palestine time.
     timeFormat: { type: String, enum: ['12h', '24h'], default: '12h' },
+    // The owner's name in support chats: «موظف» or «موظفة» and a name
+    // (services/supportSignature.js). Null: none.
+    supportSignature: {
+      type: new mongoose.Schema({
+        title: { type: String, enum: ['موظف', 'موظفة'], required: true },
+        name: { type: String, required: true, maxlength: 30 },
+      }, { _id: false }),
+      default: null,
+    },
     // The owner can do everything, and is the only one who manages staff
     // accounts and reads their activity log. Every other account can do
     // what [permissions] lists (services/adminPermissions.js).

@@ -4432,7 +4432,8 @@ function renderChatMessages(messages, name, paging = null) {
   messages.forEach(msg => {
     const div = document.createElement('div');
     div.className = `chat-msg ${msg.sender === 'admin' ? 'admin' : 'other'}`;
-    const senderName = msg.sender === 'admin' ? 'المدير' : (name || 'الطرف الآخر');
+    const signed = msg.sender === 'admin' && msg.signature?.name ? `${msg.signature.name} · ${msg.signature.title} دعم` : '';
+    const senderName = msg.sender === 'admin' ? (signed || 'المدير') : (name || 'الطرف الآخر');
     div.innerHTML = `<div class="sender-name">${escapeHtml(senderName)}</div>${escapeHtml(msg.text)}<span class="time">${escapeHtml(msg.at ? formatDisplayDateTime(msg.at) : msg.time)}</span>`;
     container.appendChild(div);
   });
@@ -11410,7 +11411,7 @@ async function loadChatMessages(userId) {
     const messages = await res.json();
     const area = document.getElementById('chatMessagesArea');
     area.innerHTML = '';
-    messages.forEach(m => appendChatMessage(m.sender, m.text, m.createdAt));
+    messages.forEach(m => appendChatMessage(m.sender, m.text, m.createdAt, m.signature));
     area.scrollTop = area.scrollHeight;
 
     const readRes = await adminFetch(
@@ -11430,12 +11431,21 @@ async function loadChatMessages(userId) {
   } catch (err) { console.error(err); }
 }
 
-function appendChatMessage(sender, text, time) {
+// [signature]: the owner's support name on their line, as the app shows it
+// (services/supportSignature.js). Every line shows its date and time.
+function appendChatMessage(sender, text, time, signature = null) {
   const area = document.getElementById('chatMessagesArea');
   if (!area) return;
 
   const div = document.createElement('div');
   div.className = `chat-msg ${sender}`;
+
+  if (signature?.name && signature?.title) {
+    const sign = document.createElement('div');
+    sign.className = 'chat-signature';
+    sign.textContent = `${signature.name} · ${signature.title} دعم`;
+    div.appendChild(sign);
+  }
 
   const body = document.createElement('div');
   body.className = 'chat-text';
@@ -11443,7 +11453,7 @@ function appendChatMessage(sender, text, time) {
 
   const timeEl = document.createElement('div');
   timeEl.className = 'chat-time';
-  timeEl.textContent = time ? formatDisplayTime(time) : '';
+  timeEl.textContent = time ? formatDisplayDateTime(time) : '';
 
   div.appendChild(body);
   div.appendChild(timeEl);
@@ -11483,10 +11493,13 @@ async function sendAdminReply() {
       );
     }
 
+    // The saved line: its time, and the owner's name when set.
+    const sent = await res.json().catch(() => ({}));
     appendChatMessage(
       'admin',
       text,
-      new Date().toISOString(),
+      sent.createdAt || new Date().toISOString(),
+      sent.signature || null,
     );
     loadConversations();
   } catch (err) {
@@ -11647,7 +11660,7 @@ async function openArchivedConversation(conversation) {
     if (activeArchiveKey !== key) return;
     const area = document.getElementById('chatMessagesArea');
     area.innerHTML = '';
-    messages.forEach((m) => appendChatMessage(m.sender, m.text, m.createdAt));
+    messages.forEach((m) => appendChatMessage(m.sender, m.text, m.createdAt, m.signature));
     area.scrollTop = area.scrollHeight;
   } catch (err) {
     console.error(err);

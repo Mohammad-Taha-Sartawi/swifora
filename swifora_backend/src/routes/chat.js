@@ -8,6 +8,7 @@ const ContactRequest = require('../models/ContactRequest');
 const User = require('../models/User');
 const { sendPushToUser, supportReplyPush } = require('../services/pushNotifications');
 const { alertAdmins } = require('../services/adminAlerts');
+const { signatureFor } = require('../services/supportSignature');
 const { retentionEnd } = require('../services/dataRetention');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
@@ -477,11 +478,14 @@ router.post('/admin/reply/:userId', async (req, res) => {
       });
     }
 
+    // The owner's lines carry their name (services/supportSignature.js).
+    const signature = await signatureFor(req.adminUser);
     const msg = await ChatMessage.create({
       userId: rawConversationId,
       sender: 'admin',
       text,
       read: false,
+      ...(signature ? { signature } : {}),
     });
 
     const io = req.app.get('io');
@@ -493,6 +497,7 @@ router.post('/admin/reply/:userId', async (req, res) => {
         sender: 'admin',
         text: msg.text,
         createdAt: msg.createdAt,
+        ...(signature ? { signature } : {}),
       });
     }
 

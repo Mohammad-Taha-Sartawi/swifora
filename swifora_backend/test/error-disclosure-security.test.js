@@ -281,7 +281,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
       // +2: the commission plans' values (get/put).
       // +2: the company's tax details on invoices (get/put).
       // +1: a month's commission report for the accountant (CSV).
-      { error: 14, failure: 0 },
+      // +2: the owner's name in support chats (get/put).
+      { error: 16, failure: 0 },
     ],
     [
       'src/routes/adminAreas.js',
@@ -383,11 +384,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // -2 error: the commission card setting is gone (adminApi.js).
   // +2 error: the company's tax details on invoices (adminApi.js).
   // +1 error: a month's commission report for the accountant (adminApi.js).
-  assert.equal(errorTotal, 34);
+  // +2 error: the owner's name in support chats (adminApi.js).
+  assert.equal(errorTotal, 36);
   assert.equal(failureTotal, 38);
   assert.equal(
     errorTotal + failureTotal,
-    72,
+    74,
   );
 });
 

@@ -117,6 +117,9 @@ class MockApi {
 
   int supportUnreadCount = 0;
 
+  /// `/api/chat/history`: the support chat's lines.
+  List<Map<String, dynamic>> supportHistory = [];
+
   int statsRequests = 0;
 
   /// Optional artificial latency so tests can observe genuine loading states.
@@ -167,6 +170,7 @@ class MockApi {
     pendingOrders = [];
     offeredOrders = [];
     supportUnreadCount = 0;
+    supportHistory = [];
     statsRequests = 0;
     responseDelay = Duration.zero;
     notifications = [];
@@ -558,6 +562,8 @@ class _MockApiAdapter implements HttpClientAdapter {
         data = _api.notifications;
       case '/api/notifications/unread-count':
         data = {'count': 0};
+      case '/api/chat/history':
+        data = _api.supportHistory;
       case '/api/chat/unread-count':
         data = {'count': _api.supportUnreadCount};
       case '/api/provider/availability':

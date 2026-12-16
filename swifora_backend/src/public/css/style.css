@@ -720,6 +720,8 @@ tr.feedback-implemented .feedback-message { text-decoration: line-through; opaci
 .chat-window .chat-msg.user { align-self: flex-end; background: var(--primary); color: var(--on-primary); border-bottom-right-radius: 4px; }
 .chat-window .chat-msg.admin { align-self: flex-start; background: var(--surface-2); color: var(--text); border-bottom-left-radius: 4px; border: 1px solid var(--border); }
 .chat-window .chat-time { font-size: 10px; color: var(--text-muted); margin-top: 4px; text-align: left; }
+/* The owner's support name on their line, as the app shows it (js/main.js appendChatMessage). */
+.chat-window .chat-signature { font-size: 12px; font-weight: 700; color: var(--primary-text); margin-bottom: 3px; }
 .chat-window .chat-msg.user .chat-time { text-align: right; color: color-mix(in srgb, var(--on-primary) 60%, transparent); }
 .chat-window .chat-input-area { padding: 12px 20px; border-top: 1px solid var(--border); display: flex; gap: 10px; background: var(--surface); }
 .chat-window .chat-input-area input { flex: 1; padding: 10px 16px; border-radius: 24px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-strong); font-size: 14px; outline: none; }

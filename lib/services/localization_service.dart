@@ -3654,6 +3654,10 @@ class AppLocalization {
       'en':
           'Until you tap the link you can only browse the app, with no orders or actions.',
     },
+    'support_signature': {
+      'ar': '{name} · {title} دعم',
+      'en': '{name} · Support ({title})',
+    },
     'account_under_review': {
       'ar': 'حسابك قيد المراجعة',
       'en': 'Your account is under review',

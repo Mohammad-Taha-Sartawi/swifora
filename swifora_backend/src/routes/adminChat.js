@@ -2,6 +2,7 @@ const { sendInternalServerError } = require('../security/errorResponse');
 const express = require('express');
 const mongoose = require('mongoose');
 const ChatMessage = require('../models/ChatMessage');
+const { signatureFor } = require('../services/supportSignature');
 const User = require('../models/User');
 const { sendPushToUser, supportReplyPush } = require('../services/pushNotifications');
 const { pageRequest, pageInfo } = require('../services/listPage');
@@ -115,11 +116,14 @@ router.post('/send/:type/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'الطرف غير موجود' });
     }
 
+    // The owner's lines carry their name (services/supportSignature.js).
+    const signature = await signatureFor(req.adminUser);
     const message = await ChatMessage.create({
       userId: target._id,
       sender: 'admin',
       text,
       read: false,
+      ...(signature ? { signature } : {}),
     });
 
     const io = req.app.get('io');
@@ -131,6 +135,7 @@ router.post('/send/:type/:id', async (req, res) => {
         sender: 'admin',
         text: message.text,
         createdAt: message.createdAt,
+        ...(signature ? { signature } : {}),
       });
     }
 

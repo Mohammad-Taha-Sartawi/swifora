@@ -230,6 +230,8 @@ const ROUTE_RULES = Object.freeze([
   // The dashboard page and the account's own settings.
   R('GET', '/admin', 'always', 'فتح لوحة التحكم'),
   R('PUT', '/admin/api/preferences', 'self', 'تغيير طريقة عرض الوقت'),
+  R('GET', '/admin/api/support-signature', 'owner', 'عرض اسمك بمحادثات الدعم'),
+  R('PUT', '/admin/api/support-signature', 'owner', 'تغيير اسمك بمحادثات الدعم'),
   R('GET', '/admin/push/config', 'self', 'إعداد التنبيهات'),
   R('POST', '/admin/push/subscriptions', 'self', 'تفعيل التنبيهات على جهاز'),
   R('DELETE', '/admin/push/subscriptions', 'self', 'إيقاف التنبيهات على جهاز'),

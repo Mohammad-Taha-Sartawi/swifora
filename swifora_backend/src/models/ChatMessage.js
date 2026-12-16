@@ -4,6 +4,15 @@ const chatMessageSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   sender: { type: String, enum: ['user', 'admin'], required: true },
   text: { type: String, required: true, maxlength: 2000 },
+  // A reply from the owner: the name they set, shown in the app inside the
+  // bubble («سارة · موظفة دعم»), as it was when sent (services/supportSignature.js).
+  signature: {
+    type: new mongoose.Schema({
+      title: { type: String, required: true },
+      name: { type: String, required: true },
+    }, { _id: false }),
+    default: undefined,
+  },
   read: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now },
   // "حل المشكلة" in the dashboard: the conversation leaves the open list
