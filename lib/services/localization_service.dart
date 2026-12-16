@@ -3658,6 +3658,10 @@ class AppLocalization {
       'ar': '{name} · {title} دعم',
       'en': '{name} · Support ({title})',
     },
+    'support_signature_staff': {
+      'ar': '{name} · {title}',
+      'en': '{name} · Support team',
+    },
     'account_under_review': {
       'ar': 'حسابك قيد المراجعة',
       'en': 'Your account is under review',

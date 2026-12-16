@@ -303,7 +303,7 @@ router.get('/top-driver', async (req, res) => {
 router.get('/support-signature', async (req, res) => {
   try {
     if (!req.adminUser?.isOwner) return res.status(403).json({ success: false, message: 'لصاحب المنصة فقط.' });
-    const signature = await signatureFor(req.adminUser);
+    const signature = await signatureFor({ ...req.adminUser, isOwner: true });
     return res.json({ success: true, signature, titles: TITLES });
   } catch (err) {
     return sendInternalServerError(res, err);

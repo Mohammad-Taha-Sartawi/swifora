@@ -1,7 +1,7 @@
 // The owner's name in support chats: what may be saved (services/supportSignature.js).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { TITLES, signatureFor, signatureFromBody } = require('../src/services/supportSignature');
+const { STAFF_TITLE, TITLES, signatureFor, signatureFromBody } = require('../src/services/supportSignature');
 
 test('a title and a plain name are kept, spaces tidied', () => {
   assert.deepEqual(TITLES, ['موظف', 'موظفة']);
@@ -25,7 +25,8 @@ test('a wrong title, a short, long or odd name is refused in Arabic', () => {
   }
 });
 
-test('only the owner signs; staff and a missing account sign nothing', async () => {
-  assert.equal(await signatureFor({ isOwner: false, id: 'x' }), null);
+test('no account signs nothing; staff lines say «فريق الدعم»', async () => {
   assert.equal(await signatureFor(null), null);
+  assert.equal(await signatureFor({ isOwner: true }), null);
+  assert.equal(STAFF_TITLE, 'فريق الدعم');
 });

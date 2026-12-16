@@ -4505,7 +4505,7 @@ function renderChatMessages(messages, name, paging = null) {
   messages.forEach(msg => {
     const div = document.createElement('div');
     div.className = `chat-msg ${msg.sender === 'admin' ? 'admin' : 'other'}`;
-    const signed = msg.sender === 'admin' && msg.signature?.name ? `${msg.signature.name} · ${msg.signature.title} دعم` : '';
+    const signed = msg.sender === 'admin' ? supportSignatureText(msg.signature) : '';
     const senderName = msg.sender === 'admin' ? (signed || 'المدير') : (name || 'الطرف الآخر');
     div.innerHTML = `<div class="sender-name">${escapeHtml(senderName)}</div>${escapeHtml(msg.text)}<span class="time">${escapeHtml(msg.at ? formatDisplayDateTime(msg.at) : msg.time)}</span>`;
     container.appendChild(div);
@@ -11526,7 +11526,17 @@ async function loadChatMessages(userId) {
   } catch (err) { console.error(err); }
 }
 
-// [signature]: the owner's support name on their line, as the app shows it
+/**
+ * The name on a support reply, as the app shows it: «سارة · موظفة دعم» (the
+ * owner's choice) or «ملاك · فريق الدعم» (a staff account). '' for none.
+ */
+function supportSignatureText(signature) {
+  if (!signature?.name || !signature?.title) return '';
+  const title = signature.title === 'موظف' || signature.title === 'موظفة' ? `${signature.title} دعم` : signature.title;
+  return `${signature.name} · ${title}`;
+}
+
+// [signature]: the name on a support line, as the app shows it
 // (services/supportSignature.js). Every line shows its date and time.
 function appendChatMessage(sender, text, time, signature = null) {
   const area = document.getElementById('chatMessagesArea');
@@ -11538,7 +11548,7 @@ function appendChatMessage(sender, text, time, signature = null) {
   if (signature?.name && signature?.title) {
     const sign = document.createElement('div');
     sign.className = 'chat-signature';
-    sign.textContent = `${signature.name} · ${signature.title} دعم`;
+    sign.textContent = supportSignatureText(signature);
     div.appendChild(sign);
   }
 

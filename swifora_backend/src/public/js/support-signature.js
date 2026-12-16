@@ -2,7 +2,8 @@
 // 2026-12-16): «موظف» or «موظفة» and a name; the app shows it inside each
 // support reply the owner sends («سارة · موظفة دعم»). The server:
 // routes/adminApi.js /support-signature, services/supportSignature.js.
-// Uses main.js: adminFetch.
+// Staff accounts' lines carry their own account name (no setting here).
+// Uses main.js: adminFetch, supportSignatureText.
 (function supportSignature() {
   const open = document.getElementById('supportSignatureOpen');
   const summary = document.getElementById('supportSignatureSummary');
@@ -11,7 +12,7 @@
   const TITLES = ['موظف', 'موظفة'];
   let current = null; // { title, name } or null
 
-  const label = (signature) => (signature ? `${signature.name} · ${signature.title} دعم` : '');
+  const label = (signature) => supportSignatureText(signature);
 
   function showSummary() {
     if (!summary) return;
@@ -34,6 +35,8 @@
   }
 
   function openBox() {
+    const panel = document.getElementById('accountPanel');
+    if (panel && !panel.hidden) document.getElementById('accountToggle')?.click();
     const overlay = document.createElement('div');
     overlay.className = 'admin-dialog-overlay';
     const box = document.createElement('div');

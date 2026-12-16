@@ -60,17 +60,31 @@ void main() {
           'sender': 'admin',
           'text': 'Anything else?',
           'createdAt': staffAt,
+          'signature': {'title': 'فريق الدعم', 'name': 'ملاك'},
+        },
+        {
+          '_id': 'm4',
+          'sender': 'admin',
+          'text': 'Old reply.',
+          'createdAt': staffAt,
         },
       ];
 
       await harness.pumpScreen(tester, Ux03Screen.supportChat);
       await tester.pumpAndSettle();
 
-      // Only the owner's line carries the name.
-      expect(find.byKey(const Key('supportSignature:1')), findsOneWidget);
-      expect(find.textContaining('سارة'), findsOneWidget);
+      // The owner's chosen name, a staff member's account name; the user's
+      // own line and an old reply without one carry none (English here).
+      expect(
+        tester.widget<Text>(find.byKey(const Key('supportSignature:1'))).data,
+        'سارة · Support (موظفة)',
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('supportSignature:2'))).data,
+        'ملاك · Support team',
+      );
       expect(find.byKey(const Key('supportSignature:0')), findsNothing);
-      expect(find.byKey(const Key('supportSignature:2')), findsNothing);
+      expect(find.byKey(const Key('supportSignature:3')), findsNothing);
 
       // Every line, sent and received, shows its day and time.
       for (final entry in {0: userAt, 1: ownerAt, 2: staffAt}.entries) {
