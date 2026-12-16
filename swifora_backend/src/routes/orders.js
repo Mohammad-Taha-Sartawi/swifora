@@ -792,11 +792,18 @@ router.put('/:id/fulfilling', auth, requireRole('provider'), async (req, res) =>
 // asked to confirm (completed after 15 minutes with no answer).
 router.put('/:id/complete', auth, requireRole('provider'), async (req, res) => {
   try {
+    // A driver app from before delivery codes (the build on Google Play and
+    // the App Store, 2026-12-16) sends neither a code nor «الزبون ما معه
+    // الرمز» and has no box to type one: it is finished as before codes
+    // (the customer confirms, or it completes after 15 minutes), so those
+    // drivers are not stuck. The new app always sends one of the two.
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const oldApp = body.code === undefined && body.withoutCode === undefined;
     const how = await deliveryCodes.checkDeliveryCode({
       orderId: req.params.id,
       providerId: req.userId,
-      code: req.body?.code,
-      withoutCode: req.body?.withoutCode === true,
+      code: body.code,
+      withoutCode: body.withoutCode === true || oldApp,
     });
     const io = req.app.get('io');
 

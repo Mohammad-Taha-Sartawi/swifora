@@ -153,8 +153,8 @@ test('the customer gets the code; the driver never sees it and finishes with it'
   assert.equal(notice.title, 'السائق في الطريق إليك');
   assert.match(notice.body, new RegExp(`رمز الاستلام: ${code}`));
 
-  // No code, a wrong code: not finished.
-  const none = await complete(driver, orderId);
+  // An empty code, a wrong code: not finished.
+  const none = await complete(driver, orderId, { code: '' });
   assert.equal(none.status, 400);
   assert.equal(none.body.code, 'DELIVERY_CODE_REQUIRED');
   const wrong = code === '0000' ? '1111' : '0000';
@@ -261,4 +261,21 @@ test('an order started before codes is finished as before', async () => {
   const asked = await complete(driver, orderId);
   assert.equal(asked.status, 200);
   assert.ok(asked.body.completionRequestedAt);
+});
+
+test('an old driver app (no code box) is not stuck: finished as before codes, the customer confirms', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const { orderId } = await startedOrder(customer, driver, 'product');
+  assert.match(await customerCode(customer, orderId), /^\d{4}$/);
+
+  // The old app sends no body at all.
+  const old = await complete(driver, orderId);
+  assert.equal(old.status, 200, JSON.stringify(old.body));
+  assert.notEqual(old.body.status, 'completed', 'not completed by the driver alone');
+  const order = await Order.findById(orderId).lean();
+  assert.equal(order.status, 'fulfilling');
+  assert.ok(order.completionRequestedAt, 'the customer is asked to confirm, as before codes');
+  assert.ok(emitted.some((e) => e.room === `user:${customer.id}` && e.event === 'delivery_confirmation_requested'));
+  assert.ok(await Notification.exists({ userId: customer.id, type: 'delivery_confirmation' }));
 });
