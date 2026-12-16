@@ -714,6 +714,10 @@ void main() {
       final line = _textOf(tester, 'shopStoreNextOpening');
       expect(line, startsWith('يفتح غداً'));
       expect(line, contains('9:00 AM'));
+      // The week opens from the hours row («الدوام ›»).
+      expect(find.byKey(const Key('shopStoreHours')), findsNothing);
+      await tester.tap(find.byKey(const Key('shopStoreHoursRow')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('shopStoreHours')), findsOneWidget);
       expect(
         _textOf(tester, 'storeHoursDay:0'),
@@ -761,6 +765,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('shopStoreNextOpening')), findsNothing);
+      // No hours: the row says it is open and opens nothing.
+      await tester.tap(find.byKey(const Key('shopStoreHoursRow')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('shopStoreHours')), findsNothing);
     });
 

@@ -17,6 +17,7 @@ import '../widgets/store_section_visual.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/directions_button.dart';
 import 'order_chat_screen.dart';
 import 'store_order_form_screen.dart';
@@ -155,60 +156,420 @@ class StoreProfileBanner extends StatelessWidget {
   }
 }
 
-/// The top of a store's page, like a Facebook page (the owner chose «أ»,
-/// 2026-12-16): [StoreProfileBanner], and under it the name, ID, section,
-/// rating and open or closed.
+/// The top of a store's page (the owner chose «٣ب», with the photo at the
+/// side, 2026-12-16): the cover across the page, and over its lower edge
+/// one card: the profile photo at its start, rising above it, beside the
+/// name, section and ID; then three rows: open or closed and today's hours
+/// (a tap shows the week), the place (a tap opens the map) and the rating.
 class ShopStoreHeader extends StatelessWidget {
   final ShopStore store;
 
-  const ShopStoreHeader({super.key, required this.store});
+  /// Opens the store's place in a maps app; null without a location.
+  final VoidCallback? onOpenMap;
+
+  const ShopStoreHeader({super.key, required this.store, this.onOpenMap});
+
+  static const double logoRadius = 42;
+  static const double ring = 4;
+
+  /// How far the card rises over the cover, and the photo over the card.
+  static const double lift = 40;
+  static const double rise = 44;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        StoreProfileBanner(
-          sectionName: store.sectionName,
-          coverUrl: store.coverUrl,
-          logoUrl: store.logoUrl,
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Padding(
-          padding: const EdgeInsetsDirectional.symmetric(
-            horizontal: AppSpacing.xs,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              StoreNameWithBadge(
-                name: store.name,
-                verified: store.verified,
-                maxLines: 2,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
+    final scheme = theme.colorScheme;
+    final visual = StoreSectionVisual.forName(store.sectionName);
+    final tone = appToneStyle(context, visual.tone);
+    final band = Container(
+      color: tone.background,
+      alignment: Alignment.center,
+      child: Icon(visual.icon, size: 40, color: tone.border),
+    );
+    const photoSize = (logoRadius + ring) * 2;
+    final cardColor = scheme.surfaceContainerLow;
+    final divider = Divider(height: 1, color: scheme.outlineVariant);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final coverHeight = constraints.maxWidth / storeCoverAspectRatio;
+        final cardTop = coverHeight - lift;
+        return Stack(
+          fit: StackFit.passthrough,
+          children: [
+            PositionedDirectional(
+              top: 0,
+              start: 0,
+              end: 0,
+              height: coverHeight,
+              child: ClipRRect(
+                key: const Key('shopStoreCover'),
+                borderRadius: BorderRadius.circular(AppRadius.xl),
+                child: store.coverUrl.isEmpty
+                    ? band
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.network(
+                            store.coverUrl,
+                            key: const Key('shopStoreCoverPicture'),
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => band,
+                          ),
+                          // A soft shade at the bottom, under the card.
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.bottomCenter,
+                                end: Alignment.center,
+                                colors: [Color(0x59000000), Color(0x00000000)],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsetsDirectional.only(
+                top: cardTop,
+                start: AppSpacing.sm,
+                end: AppSpacing.sm,
+              ),
+              child: SwiforaCard(
+                key: const Key('shopStoreInfoCard'),
+                color: cardColor,
+                padding: EdgeInsets.zero,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        AppSpacing.md,
+                        AppSpacing.sm,
+                        AppSpacing.md,
+                        AppSpacing.md,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: photoSize - rise - AppSpacing.sm,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(width: photoSize),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  StoreNameWithBadge(
+                                    name: store.name,
+                                    verified: store.verified,
+                                    maxLines: 2,
+                                    style: theme.textTheme.titleLarge?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  if (store.sectionName.isNotEmpty)
+                                    Text(
+                                      store.sectionName,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  if (store.publicId.isNotEmpty) ...[
+                                    const SizedBox(height: AppSpacing.xs),
+                                    // Smaller on a narrow phone, never cut.
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment:
+                                          AlignmentDirectional.centerStart,
+                                      child: _StoreIdPill(
+                                        publicId: store.publicId,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    divider,
+                    _hoursRow(context),
+                    divider,
+                    _placeRow(context),
+                    divider,
+                    _ratingRow(context),
+                  ],
                 ),
               ),
-              StoreIdText(publicId: store.publicId),
-              if (store.sectionName.isNotEmpty)
-                Text(store.sectionName, style: theme.textTheme.bodyMedium),
-              const SizedBox(height: AppSpacing.xxs),
-              StoreRatingLine(rating: store.rating),
-              const SizedBox(height: AppSpacing.xs),
-              ShopOpenBadge(open: store.open),
-              // Closed: when its hours say it opens next (display only).
-              if (!store.open && store.nextOpening != null) ...[
-                const SizedBox(height: AppSpacing.xs),
-                StoreNextOpeningLine(
-                  key: const Key('shopStoreNextOpening'),
-                  next: store.nextOpening,
+            ),
+            PositionedDirectional(
+              top: cardTop - rise,
+              start: AppSpacing.sm + AppSpacing.md - ring,
+              child: Container(
+                key: const Key('shopStoreProfilePhoto'),
+                padding: const EdgeInsets.all(ring),
+                decoration: BoxDecoration(
+                  color: cardColor,
+                  shape: BoxShape.circle,
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x2E000000),
+                      blurRadius: 14,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
                 ),
+                child: ShopStoreLogo(
+                  sectionName: store.sectionName,
+                  radius: logoRadius,
+                  url: store.logoUrl,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Open now (a green dot) and today's hours, or closed and when it opens.
+  Widget _hoursRow(BuildContext context) {
+    final theme = Theme.of(context);
+    final hours = store.hours;
+    final today = hours == null
+        ? const <StoreHoursRange>[]
+        : hours.week[storeTodayIndex(DateTime.now())];
+    final success = appToneStyle(context, AppTone.success).solid;
+    final next = storeNextOpeningText(context, store.nextOpening);
+    return _ShopStoreInfoRow(
+      key: const Key('shopStoreHoursRow'),
+      icon: Icons.schedule_rounded,
+      tone: store.open ? AppTone.success : AppTone.neutral,
+      title: Row(
+        children: [
+          if (store.open) ...[
+            Container(
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(
+                color: success,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: success.withValues(alpha: 0.25),
+                    spreadRadius: 3,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+          ],
+          Flexible(
+            child: Text(
+              AppLocalization.get(
+                context,
+                store.open ? 'shop_open_now' : 'shop_closed_now',
+              ),
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+      subtitle: store.open
+          ? (today.isEmpty
+                ? null
+                : Text(
+                    AppLocalization.get(
+                      context,
+                      'shop_today_hours',
+                    ).replaceAll('{hours}', storeDayHoursText(context, today)),
+                  ))
+          : (next == null
+                ? null
+                : Text(next, key: const Key('shopStoreNextOpening'))),
+      action: AppLocalization.get(context, 'shop_hours_link'),
+      onTap: hours == null ? null : () => _showWeek(context, hours),
+    );
+  }
+
+  Widget _placeRow(BuildContext context) {
+    final place = shopStorePlace(context, store);
+    return _ShopStoreInfoRow(
+      key: const Key('shopStoreMapButton'),
+      icon: Icons.place_rounded,
+      tone: AppTone.primary,
+      title: Text(
+        place.isEmpty ? AppLocalization.get(context, 'store_place') : place,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(
+          context,
+        ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+      ),
+      subtitle: place.isEmpty
+          ? null
+          : Text(AppLocalization.get(context, 'store_place')),
+      action: AppLocalization.get(context, 'shop_map_link'),
+      tapLabel: AppLocalization.get(context, 'shop_store_location'),
+      onTap: onOpenMap,
+    );
+  }
+
+  Widget _ratingRow(BuildContext context) {
+    final rating = store.rating;
+    final none = rating.count == 0;
+    return _ShopStoreInfoRow(
+      key: const Key('shopStoreRatingRow'),
+      icon: Icons.star_rounded,
+      tone: AppTone.warning,
+      title: none
+          ? Text(
+              AppLocalization.get(context, 'store_rating_none'),
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+            )
+          : StoreRatingLine(rating: rating),
+      subtitle: none
+          ? Text(AppLocalization.get(context, 'shop_rating_none_hint'))
+          : StoreRatingStars(value: rating.average.round()),
+    );
+  }
+
+  Future<void> _showWeek(BuildContext context, StoreHours hours) {
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            AppSpacing.lg,
+            0,
+            AppSpacing.lg,
+            AppSpacing.lg,
+          ),
+          child: StoreHoursCard(key: const Key('shopStoreHours'), hours: hours),
+        ),
+      ),
+    );
+  }
+}
+
+/// One row of the store's card: a tinted icon, a title and a line under
+/// it, and at the end what a tap does («الدوام ›», «الخريطة ›»).
+class _ShopStoreInfoRow extends StatelessWidget {
+  final IconData icon;
+  final AppTone tone;
+  final Widget title;
+  final Widget? subtitle;
+  final String? action;
+  final VoidCallback? onTap;
+
+  /// What a screen reader says the tap does, when the short [action] is
+  /// not enough.
+  final String? tapLabel;
+
+  const _ShopStoreInfoRow({
+    super.key,
+    required this.icon,
+    required this.tone,
+    required this.title,
+    this.subtitle,
+    this.action,
+    this.onTap,
+    this.tapLabel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tappable = onTap != null && action != null;
+    final row = Padding(
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      child: Row(
+        children: [
+          SwiforaIconTile(icon: icon, tone: tone, size: 44),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                title,
+                if (subtitle != null)
+                  DefaultTextStyle.merge(
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    child: subtitle!,
+                  ),
               ],
-            ],
+            ),
+          ),
+          if (tappable) ...[
+            const SizedBox(width: AppSpacing.xs),
+            Text(
+              action!,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: scheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 20, color: scheme.primary),
+          ],
+        ],
+      ),
+    );
+    if (!tappable) return row;
+    return Semantics(
+      button: true,
+      hint: tapLabel,
+      child: InkWell(onTap: onTap, child: row),
+    );
+  }
+}
+
+/// The store's ID in a soft pill; a tap copies it.
+class _StoreIdPill extends StatelessWidget {
+  final String publicId;
+
+  const _StoreIdPill({required this.publicId});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    // The pill around [CopyableId], whose copy icon is its own.
+    return Container(
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpacing.xs),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: CopyableId(
+        id: publicId,
+        child: Text(
+          'ID $publicId',
+          key: const Key('storePublicId'),
+          textDirection: TextDirection.ltr,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -773,17 +1134,16 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final store = _store;
-    final place = shopStorePlace(context, store);
     final hasLocation = store.lat != null && store.lng != null;
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
       children: [
-        // The store's profile, like a Facebook page (the owner chose «أ»,
-        // 2026-12-16): its cover, its photo over the cover's edge, then its
-        // name, rating and open or closed.
-        ShopStoreHeader(store: store),
+        // The store's profile, like a Facebook page (the owner chose «٣ب»,
+        // 2026-12-16): its cover, and over its edge one card with its photo,
+        // name, hours, place and rating.
+        ShopStoreHeader(store: store, onOpenMap: hasLocation ? _openMap : null),
         if (store.hasCatalog) ...[
           const SizedBox(height: AppSpacing.md),
           if (store.openOrderId != null) ...[
@@ -811,46 +1171,6 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
               color: scheme.onSurfaceVariant,
             ),
           ),
-        ],
-        const SizedBox(height: AppSpacing.md),
-        Card(
-          child: Column(
-            children: [
-              ListTile(
-                leading: const SwiforaIconTile(
-                  icon: Icons.place_outlined,
-                  tone: AppTone.primary,
-                  size: 44,
-                ),
-                title: Text(AppLocalization.get(context, 'store_place')),
-                subtitle: Text(place.isEmpty ? '—' : place),
-              ),
-              if (hasLocation)
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(
-                    AppSpacing.lg,
-                    0,
-                    AppSpacing.lg,
-                    AppSpacing.md,
-                  ),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      key: const Key('shopStoreMapButton'),
-                      onPressed: _openMap,
-                      icon: const Icon(Icons.map_outlined, size: 18),
-                      label: Text(
-                        AppLocalization.get(context, 'shop_store_location'),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (store.hours != null) ...[
-          const SizedBox(height: AppSpacing.sm),
-          StoreHoursCard(key: const Key('shopStoreHours'), hours: store.hours!),
         ],
         const SizedBox(height: AppSpacing.md),
         // An official store's ordering is with its list, above.
