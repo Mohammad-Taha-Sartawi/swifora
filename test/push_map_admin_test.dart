@@ -185,7 +185,9 @@ void main() {
     ).readAsStringSync();
 
     expect(view, contains('commissionSettingsForm'));
-    expect(view, contains('commissionType'));
+    // A fixed amount per order, with the VAT under it (the owner, 2026-12-17).
+    expect(view, isNot(contains('commissionType')));
+    expect(view, contains('commissionVatPercent'));
     expect(view, contains('commissionValue'));
     expect(script, contains('loadCommissionSettings'));
     expect(script, contains('saveCommissionSettings'));
