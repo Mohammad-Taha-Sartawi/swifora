@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../services/socket_service.dart';
 import '../services/list_screen_navigation.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
@@ -63,10 +64,16 @@ class _ShopStoresScreenState extends State<ShopStoresScreen>
   /// Only the latest request's answer is shown.
   int _request = 0;
 
+  /// A store opened or closed: the list is read again at once.
+  StreamSubscription<void>? _storesChangedSub;
+
   @override
   void initState() {
     super.initState();
     _load();
+    _storesChangedSub = SocketService.instance.onStoresChanged.listen(
+      (_) => unawaited(_reloadQuietly()),
+    );
     (widget.loadGovernorates ?? LocationCatalog.load)().then((list) {
       if (mounted) setState(() => _governorates = list);
     }, onError: (Object _) {});
@@ -74,6 +81,7 @@ class _ShopStoresScreenState extends State<ShopStoresScreen>
 
   @override
   void dispose() {
+    _storesChangedSub?.cancel();
     _debounce?.cancel();
     _search.dispose();
     super.dispose();
@@ -107,6 +115,40 @@ class _ShopStoresScreenState extends State<ShopStoresScreen>
         _error = e.message;
         _loading = false;
       });
+    }
+  }
+
+  /// The pages shown, read again without the loading circle (a store
+  /// opened or closed while the customer looks at the list).
+  Future<void> _reloadQuietly() async {
+    if (_loading || _loadingMore || _error != null) return;
+    final request = ++_request;
+    final pages = _page < 1 ? 1 : _page;
+    try {
+      final stores = <ShopStore>[];
+      var last = 1;
+      var hasMore = false;
+      for (var page = 1; page <= pages; page++) {
+        final result = await _service.browse(
+          token: widget.token,
+          sectionId: widget.section.id,
+          governorate: _governorate,
+          search: _search.text,
+          page: page,
+        );
+        stores.addAll(result.stores);
+        last = result.page;
+        hasMore = result.hasMore;
+        if (!hasMore) break;
+      }
+      if (!mounted || request != _request) return;
+      setState(() {
+        _stores = stores;
+        _page = last;
+        _hasMore = hasMore;
+      });
+    } on StoreRequestException catch (_) {
+      // The list shown stays; the next change or a pull tries again.
     }
   }
 

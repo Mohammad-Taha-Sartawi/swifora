@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
+import '../services/socket_service.dart';
 import '../services/list_screen_navigation.dart';
 import '../services/localization_service.dart';
 import '../services/insurance_service.dart';
@@ -838,15 +840,30 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
   String? _menuCategory;
   final StoreCart _cart = StoreCart();
 
+  /// The store opened or closed, or its list changed: seen at once (the
+  /// owner, 2026-12-17).
+  final List<StreamSubscription<void>> _liveSubs = [];
+
   @override
   void initState() {
     super.initState();
     _refresh();
     if (widget.store.hasCatalog) _loadMenu();
+    _liveSubs.addAll([
+      SocketService.instance.onStoresChanged.listen((_) {
+        if (mounted && _gone == null) unawaited(_refresh());
+      }),
+      SocketService.instance.onStoreMenuChanged.listen((_) {
+        if (mounted && _gone == null && _menu != null) unawaited(_loadMenu());
+      }),
+    ]);
   }
 
   @override
   void dispose() {
+    for (final sub in _liveSubs) {
+      sub.cancel();
+    }
     _cart.dispose();
     super.dispose();
   }
