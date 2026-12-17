@@ -137,11 +137,15 @@ class StoreCatalogScreen extends StatefulWidget {
   final StoreCatalogService? service;
   final StoreImagePicker? pickImage;
 
+  /// The store's section: the examples for its items' choices.
+  final String sectionName;
+
   const StoreCatalogScreen({
     super.key,
     required this.token,
     this.service,
     this.pickImage,
+    this.sectionName = '',
   });
 
   @override
@@ -291,6 +295,7 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
           item: item,
           service: _service,
           pickImage: widget.pickImage,
+          sectionName: widget.sectionName,
         ),
       ),
     );

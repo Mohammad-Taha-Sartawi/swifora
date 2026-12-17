@@ -23,6 +23,7 @@ import 'package:swifora/services/auth_service.dart';
 import 'package:swifora/services/notification_router.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/store_catalog_service.dart';
+import 'package:swifora/services/store_option_examples.dart';
 import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
@@ -871,8 +872,152 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('storeItemSave')));
       await tester.tap(find.byKey(const Key('storeItemSave')));
       await tester.pumpAndSettle();
-      expect(find.text('في «إضافات» خياران بنفس الاسم'), findsOneWidget);
+      expect(find.text('في «إضافات» جوابان بنفس الاسم'), findsOneWidget);
       expect(service.drafts, isEmpty);
+    });
+  });
+
+  group('the choices, with examples by what the store sells', () {
+    test('a section brings its own examples, general ones otherwise', () {
+      String kind(String section) => storeOptionExamplesFor(section).id;
+      expect(kind('ملابس وأحذية'), 'clothes');
+      expect(kind('مخابز ومعجنات'), 'bakery');
+      expect(kind('مطاعم'), 'grill');
+      expect(kind('حلويات'), 'sweets');
+      expect(kind('قهوة وكافيهات'), 'drinks');
+      expect(kind('عصائر ومشروبات'), 'drinks');
+      expect(kind('لحوم ودواجن'), 'byWeight');
+      expect(kind('صيدليات'), 'pharmacy');
+      expect(kind('سوبرماركت وبقالة'), 'grocery');
+      expect(kind('مياه وغاز'), 'grocery');
+      expect(kind('إلكترونيات وجوالات'), 'general');
+      expect(kind(''), 'general');
+    });
+
+    Future<_FakeCatalog> openNewItem(
+      WidgetTester tester,
+      String sectionName,
+    ) async {
+      _tallView(tester);
+      final service = _FakeCatalog([
+        const StoreCatalogCategory(id: 'c1', name: 'قسم'),
+      ]);
+      await tester.pumpWidget(
+        _app(
+          StoreCatalogScreen(
+            token: 't',
+            service: service,
+            sectionName: sectionName,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCatalogNewItem')));
+      await tester.pumpAndSettle();
+      return service;
+    }
+
+    testWidgets('a clothes shop: «+ مقاسات» comes ready, examples inside', (
+      tester,
+    ) async {
+      final service = await openNewItem(tester, 'ملابس وأحذية');
+      expect(find.textContaining('«أي مقاس؟»'), findsOneWidget);
+      expect(find.text('مقاسات'), findsOneWidget);
+      expect(find.text('ألوان'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('storeItemAddPreset-0')));
+      await tester.pumpAndSettle();
+      final name = tester.widget<TextField>(
+        find.byKey(const Key('storeItemGroupName-0')),
+      );
+      expect(name.controller!.text, 'المقاس');
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.byKey(const Key('storeItemGroupRequired-0')),
+            )
+            .value,
+        isTrue,
+      );
+      expect(find.text('نعم: ما يقدر يطلب بدون ما يختار'), findsOneWidget);
+      expect(find.text('واحد بس'), findsOneWidget);
+      // Four empty answers, their examples grey inside.
+      expect(find.byKey(const Key('storeItemOptionName-0-3')), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('storeItemOptionName-0-0')))
+            .decoration!
+            .hintText,
+        'مثال: S',
+      );
+      expect(find.text('مثال: هيك يشوفها الزبون'), findsOneWidget);
+
+      // What is written replaces the example in the preview; empty rows
+      // are left out on save.
+      await tester.enterText(
+        find.byKey(const Key('storeItemOptionName-0-0')),
+        'صغير',
+      );
+      await tester.enterText(
+        find.byKey(const Key('storeItemOptionName-0-1')),
+        'كبير',
+      );
+      await tester.enterText(
+        find.byKey(const Key('storeItemOptionPrice-0-1')),
+        '10',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('هيك يشوفها الزبون'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('storeItemGroupPreview-0')),
+          matching: find.text('+ 10 ₪'),
+        ),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byKey(const Key('storeItemName')), 'قميص');
+      await tester.enterText(find.byKey(const Key('storeItemPrice')), '60');
+      await tester.ensureVisible(find.byKey(const Key('storeItemSave')));
+      await tester.tap(find.byKey(const Key('storeItemSave')));
+      await tester.pumpAndSettle();
+      final group = service.drafts.single.optionGroups.single;
+      expect(group.name, 'المقاس');
+      expect(group.min, 1);
+      expect(group.max, 1);
+      expect(group.options.map((option) => option.name), ['صغير', 'كبير']);
+      expect(group.options.last.price, 10);
+    });
+
+    testWidgets('a grill: «إضافات» is optional, up to 4', (tester) async {
+      await openNewItem(tester, 'مطاعم');
+      expect(find.textContaining('«شو بدك معها؟»'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('storeItemAddPreset-1')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('storeItemGroupName-0')))
+            .controller!
+            .text,
+        'مع الوجبة',
+      );
+      expect(find.text('لا: يقدر يتركها فاضية'), findsOneWidget);
+      expect(find.text('لحد 4'), findsOneWidget);
+      expect(find.text('اختياري · حتى 4'), findsOneWidget);
+      expect(find.text('ثومية'), findsOneWidget);
+    });
+
+    testWidgets('«سؤال آخر» starts empty, with examples to follow', (
+      tester,
+    ) async {
+      await openNewItem(tester, '');
+      await tester.tap(find.byKey(const Key('storeItemAddGroup')));
+      await tester.pumpAndSettle();
+      final name = tester.widget<TextField>(
+        find.byKey(const Key('storeItemGroupName-0')),
+      );
+      expect(name.controller!.text, isEmpty);
+      expect(name.decoration!.hintText, 'مثال: الحجم');
+      expect(find.text('لا: يقدر يتركها فاضية'), findsOneWidget);
     });
   });
 

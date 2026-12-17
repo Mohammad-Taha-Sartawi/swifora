@@ -4,11 +4,13 @@ import 'package:image_picker/image_picker.dart';
 
 import '../services/localization_service.dart';
 import '../services/store_catalog_service.dart';
+import '../services/store_option_examples.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
+import '../widgets/ui/app_tone.dart';
 import 'store_catalog_screen.dart';
 
 /// «صنف جديد» and changing an item (owner 2026-12-15): its picture (waits
@@ -27,6 +29,9 @@ class StoreItemFormScreen extends StatefulWidget {
   final StoreCatalogService service;
   final StoreImagePicker? pickImage;
 
+  /// The store's section («حلويات»): the choices' examples come from it.
+  final String sectionName;
+
   const StoreItemFormScreen({
     super.key,
     required this.token,
@@ -35,6 +40,7 @@ class StoreItemFormScreen extends StatefulWidget {
     this.categoryId,
     this.item,
     this.pickImage,
+    this.sectionName = '',
   });
 
   @override
@@ -63,10 +69,14 @@ class _GroupEdit {
   int max;
   final List<_OptionEdit> options;
 
+  /// The ready question it came from: its examples stand in its boxes.
+  final StoreOptionPreset? preset;
+
   _GroupEdit({
     String name = '',
     this.required = false,
     this.max = 1,
+    this.preset,
     List<_OptionEdit>? options,
   }) : name = TextEditingController(text: name),
        options = options ?? [_OptionEdit(), _OptionEdit()];
@@ -126,6 +136,8 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
   bool _saving = false;
 
   String t(String key) => AppLocalization.get(context, key);
+
+  late final _examples = storeOptionExamplesFor(widget.sectionName);
 
   String _initialCategory() {
     final ids = widget.categories.map((category) => category.id).toList();
@@ -394,17 +406,14 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
+              _optionsHelp(),
+              const SizedBox(height: AppSpacing.md),
               for (final (index, group) in _groups.indexed) ...[
                 _groupCard(index, group),
                 const SizedBox(height: AppSpacing.md),
               ],
               if (_groups.length < StoreCatalogService.maxOptionGroups)
-                OutlinedButton.icon(
-                  key: const Key('storeItemAddGroup'),
-                  onPressed: () => setState(() => _groups.add(_GroupEdit())),
-                  icon: const Icon(Icons.add),
-                  label: Text(t('store_item_add_options')),
-                ),
+                _readyButtons(),
               const SizedBox(height: AppSpacing.xl),
               SizedBox(
                 height: 58,
@@ -490,10 +499,117 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
 
   /// A group of choices: its name, whether the customer must choose, how
   /// many they may choose, and its options with their extra price.
+  /// The examples' language: the app's.
+  String _ex(StoreExampleText text) =>
+      storeExampleText(text, AppLocalization.isArabic(context));
+
+  String _hint(String text) => t('store_item_example').replaceAll('{x}', text);
+
+  /// «شو هي الخيارات؟», its example from what this store sells.
+  Widget _optionsHelp() {
+    final theme = Theme.of(context);
+    final tone = appToneStyle(context, AppTone.primary);
+    return Container(
+      key: const Key('storeItemOptionsHelp'),
+      padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: tone.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.help_outline, color: tone.foreground),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  t('store_item_options_help_title'),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: tone.foreground,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  _ex(_examples.intro),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: tone.foreground,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The ready questions for this store («+ مقاسات», «+ ألوان»...) and
+  /// «+ سؤال آخر» (an empty one).
+  Widget _readyButtons() {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          t('store_item_options_ready'),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            for (final (i, preset) in _examples.presets.indexed)
+              OutlinedButton.icon(
+                key: Key('storeItemAddPreset-$i'),
+                onPressed: () => _addGroup(preset),
+                icon: const Icon(Icons.add),
+                label: Text(_ex(preset.button)),
+              ),
+            OutlinedButton.icon(
+              key: const Key('storeItemAddGroup'),
+              onPressed: () => _addGroup(null),
+              icon: const Icon(Icons.add),
+              label: Text(t('store_item_options_other')),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// A ready question comes with its name and settings, and as many empty
+  /// answers as its examples (they stand grey inside).
+  void _addGroup(StoreOptionPreset? preset) => setState(() {
+    if (preset == null) {
+      _groups.add(_GroupEdit());
+      return;
+    }
+    final rows = preset.answers.length.clamp(2, StoreCatalogService.maxOptions);
+    _groups.add(
+      _GroupEdit(
+        name: _ex(preset.question),
+        required: preset.required,
+        max: preset.max,
+        preset: preset,
+        options: [for (var i = 0; i < rows; i++) _OptionEdit()],
+      ),
+    );
+  });
+
   Widget _groupCard(int index, _GroupEdit group) {
     final theme = Theme.of(context);
+    final example = group.preset ?? _examples.presets.first;
     final count = group.options.length;
     final max = group.max.clamp(1, count < 1 ? 1 : count);
+    void changed(String _) => setState(() {});
     return SwiforaCard(
       key: Key('storeItemGroup-$index'),
       padding: const EdgeInsetsDirectional.all(AppSpacing.md),
@@ -507,9 +623,11 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
                   key: Key('storeItemGroupName-$index'),
                   controller: group.name,
                   maxLength: StoreCatalogService.maxOptionNameLength,
+                  onChanged: changed,
                   decoration: InputDecoration(
                     labelText: t('store_item_group_name'),
-                    hintText: t('store_item_group_name_hint'),
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
+                    hintText: _hint(_ex(example.question)),
                     counterText: '',
                   ),
                 ),
@@ -527,17 +645,42 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
           SwitchListTile(
             key: Key('storeItemGroupRequired-$index'),
             contentPadding: EdgeInsets.zero,
-            title: Text(t('store_item_group_required')),
-            subtitle: Text(t('store_item_group_required_body')),
+            title: Text(
+              t('store_item_group_required_title'),
+              style: theme.textTheme.titleSmall,
+            ),
+            subtitle: Text(
+              t(
+                group.required
+                    ? 'store_item_group_required_body'
+                    : 'store_item_group_optional_body',
+              ),
+            ),
             value: group.required,
             onChanged: (value) => setState(() => group.required = value),
           ),
           Row(
             children: [
               Expanded(
-                child: Text(
-                  t('store_item_group_max').replaceAll('{n}', '$max'),
-                  style: theme.textTheme.bodyLarge,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t('store_item_group_max_title'),
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    Text(
+                      max == 1
+                          ? t('store_item_group_max_one')
+                          : t(
+                              'store_item_group_max_many',
+                            ).replaceAll('{n}', '$max'),
+                      key: Key('storeItemGroupMaxText-$index'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               IconButton(
@@ -547,6 +690,12 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
                     ? () => setState(() => group.max = max - 1)
                     : null,
                 icon: const Icon(Icons.remove_circle_outline),
+              ),
+              Text(
+                '$max',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               IconButton(
                 key: Key('storeItemGroupMaxUp-$index'),
@@ -569,8 +718,13 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
                       key: Key('storeItemOptionName-$index-$row'),
                       controller: option.name,
                       maxLength: StoreCatalogService.maxOptionNameLength,
+                      onChanged: changed,
                       decoration: InputDecoration(
                         labelText: t('store_item_option_name'),
+                        floatingLabelBehavior: FloatingLabelBehavior.always,
+                        hintText: row < example.answers.length
+                            ? _hint(_ex(example.answers[row].name))
+                            : null,
                         counterText: '',
                       ),
                     ),
@@ -585,8 +739,15 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
                         decimal: true,
                       ),
                       inputFormatters: _priceInput,
+                      onChanged: changed,
                       decoration: InputDecoration(
                         labelText: t('store_item_option_price'),
+                        floatingLabelBehavior: FloatingLabelBehavior.always,
+                        hintText:
+                            row < example.answers.length &&
+                                example.answers[row].price > 0
+                            ? _numberText(example.answers[row].price)
+                            : '0',
                         prefixText: '+',
                         suffixText: '₪',
                       ),
@@ -613,6 +774,124 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
                     setState(() => group.options.add(_OptionEdit())),
                 icon: const Icon(Icons.add),
                 label: Text(t('store_item_add_option')),
+              ),
+            ),
+          _groupPreview(index, group, example, max),
+        ],
+      ),
+    );
+  }
+
+  /// The question as the customer sees it: what was written, or this
+  /// store's examples until an answer is.
+  Widget _groupPreview(
+    int index,
+    _GroupEdit group,
+    StoreOptionPreset example,
+    int max,
+  ) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final written = [
+      for (final option in group.options)
+        if (option.name.text.trim().isNotEmpty)
+          (
+            name: option.name.text.trim(),
+            price: _priceOf(option.price.text) ?? 0,
+          ),
+    ];
+    final isExample = written.isEmpty;
+    final answers = isExample
+        ? [
+            for (final answer in example.answers)
+              (name: _ex(answer.name), price: answer.price),
+          ]
+        : written;
+    final typed = group.name.text.trim();
+    final name = typed.isEmpty ? _ex(example.question) : typed;
+    final tone = appToneStyle(
+      context,
+      group.required ? AppTone.danger : AppTone.neutral,
+    );
+    final rule = [
+      t(
+        group.required
+            ? 'store_item_preview_required'
+            : 'store_item_preview_optional',
+      ),
+      max == 1
+          ? t('store_item_preview_one')
+          : t('store_item_preview_up_to').replaceAll('{n}', '$max'),
+    ].join(' · ');
+    return Container(
+      key: Key('storeItemGroupPreview-$index'),
+      margin: const EdgeInsetsDirectional.only(top: AppSpacing.sm),
+      padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            t(
+              isExample
+                  ? 'store_item_preview_example'
+                  : 'store_item_preview_title',
+            ),
+            style: theme.textTheme.labelMedium?.copyWith(color: muted),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  name,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: tone.background,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Text(
+                  rule,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: tone.foreground,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          for (final answer in answers)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  Icon(
+                    max == 1
+                        ? Icons.radio_button_unchecked
+                        : Icons.check_box_outline_blank,
+                    size: 18,
+                    color: muted,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: Text(answer.name)),
+                  Text(
+                    answer.price > 0
+                        ? '+ ${storeCatalogPrice(answer.price)}'
+                        : t('store_item_preview_free'),
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  ),
+                ],
               ),
             ),
         ],
