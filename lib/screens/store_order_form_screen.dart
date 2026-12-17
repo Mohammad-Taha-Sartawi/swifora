@@ -14,6 +14,7 @@ import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../services/validators.dart';
 import '../widgets/dropoff_pin_card.dart';
+import '../widgets/store_cart_remove.dart';
 import '../widgets/saved_dropoff_places_bar.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/ui/app_tone.dart';
@@ -426,11 +427,40 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
     ];
   }
 
-  /// The cart's lines (how many of each, at one tap), and its note.
+  /// Takes a line out (with the question, unless the customer chose not
+  /// to be asked again).
+  Future<void> _removeLine(StoreCart cart, int index) async {
+    if (index >= cart.lines.length) return;
+    final line = cart.lines[index];
+    final ok = await confirmStoreCartRemove(context, itemName: line.item.name);
+    if (!ok || !mounted) return;
+    final now = cart.lines.indexWhere((other) => identical(other, line));
+    if (now >= 0) cart.setQuantity(now, 0);
+  }
+
+  /// Empties the cart; the last line out goes back to the store.
+  Future<void> _clearCart(StoreCart cart) async {
+    if (!await confirmStoreCartRemove(context)) return;
+    if (mounted) cart.clear();
+  }
+
+  /// The cart's lines (how many of each, at one tap; one tap takes a line
+  /// out, one empties the cart: the owner, 2026-12-17), and its note.
   List<Widget> _cartParts(BuildContext context, StoreCart cart) {
     final theme = Theme.of(context);
+    final danger = theme.colorScheme.error;
     String t(String key) => AppLocalization.get(context, key);
     return [
+      Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: TextButton.icon(
+          key: const Key('storeCartClear'),
+          onPressed: _sending ? null : () => _clearCart(cart),
+          style: TextButton.styleFrom(foregroundColor: danger),
+          icon: const Icon(Icons.remove_shopping_cart_outlined),
+          label: Text(t('store_cart_clear')),
+        ),
+      ),
       for (final (index, line) in cart.lines.indexed)
         Padding(
           key: Key('storeCartLine-$index'),
@@ -461,17 +491,12 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
               ),
               IconButton(
                 key: Key('storeCartLess-$index'),
-                tooltip: t(
-                  line.quantity == 1 ? 'store_cart_remove' : 'store_cart_less',
-                ),
-                onPressed: _sending
+                tooltip: t('store_cart_less'),
+                // One stays: taking it out is the bin's job.
+                onPressed: _sending || line.quantity <= 1
                     ? null
                     : () => cart.setQuantity(index, line.quantity - 1),
-                icon: Icon(
-                  line.quantity == 1
-                      ? Icons.delete_outline
-                      : Icons.remove_circle_outline,
-                ),
+                icon: const Icon(Icons.remove_circle_outline),
               ),
               SizedBox(
                 width: 28,
@@ -490,6 +515,13 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
                     ? null
                     : () => cart.setQuantity(index, line.quantity + 1),
                 icon: const Icon(Icons.add_circle_outline),
+              ),
+              IconButton(
+                key: Key('storeCartRemove-$index'),
+                tooltip: t('store_cart_remove'),
+                color: danger,
+                onPressed: _sending ? null : () => _removeLine(cart, index),
+                icon: const Icon(Icons.delete_outline),
               ),
             ],
           ),

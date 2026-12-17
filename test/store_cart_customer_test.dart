@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swifora/bloc/app/app_bloc.dart';
 import 'package:swifora/bloc/auth/auth_bloc.dart';
 import 'package:swifora/bloc/notification/notification_bloc.dart';
@@ -22,6 +23,7 @@ import 'package:swifora/services/store_catalog_service.dart';
 import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/widgets/store_cart_remove.dart';
 import 'package:swifora/widgets/store_menu_parts.dart';
 
 // ------------------------------------------------------------------
@@ -287,6 +289,8 @@ Future<void> _addPlain(WidgetTester tester, String id) async {
 
 void main() {
   setUpAll(() => ApiConfig.initForTesting('http://127.0.0.1:1'));
+  // Each test starts with «لا تسألني مرة ثانية» not chosen.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('the store page', () {
     testWidgets('shows the list by section; «نفد» cannot be ordered', (
@@ -514,15 +518,119 @@ void main() {
       expect(find.byKey(const Key('shopStoreCartBar')), findsNothing);
     });
 
-    testWidgets('the last line taken out: back to the store', (tester) async {
+    testWidgets('minus stops at one: taking it out is the bin\'s job', (
+      tester,
+    ) async {
       await _openStore(tester);
       await _addPlain(tester, 'i1');
       await tester.tap(find.byKey(const Key('shopStoreCartBar')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('storeCartLess-0')));
       await tester.pumpAndSettle();
+      expect(find.byType(StoreOrderFormScreen), findsOneWidget);
+      expect(find.byKey(const Key('storeCartLine-0')), findsOneWidget);
+    });
+
+    testWidgets('the bin asks; «إلغاء» keeps the item', (tester) async {
+      await _openStore(tester);
+      await _addPlain(tester, 'i1');
+      await _addPlain(tester, 'i2');
+      await tester.tap(find.byKey(const Key('shopStoreCartBar')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCartRemove-0')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeCartRemoveDialog')), findsOneWidget);
+      expect(find.textContaining('من السلة؟'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('storeCartRemoveCancel')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeCartLine-1')), findsOneWidget);
+    });
+
+    testWidgets('the bin takes one item out with all its quantity', (
+      tester,
+    ) async {
+      await _openStore(tester);
+      await _addPlain(tester, 'i1');
+      await _addPlain(tester, 'i1');
+      await _addPlain(tester, 'i2');
+      await tester.tap(find.byKey(const Key('shopStoreCartBar')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCartRemove-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCartRemoveOk')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeCartLine-0')), findsOneWidget);
+      expect(find.byKey(const Key('storeCartLine-1')), findsNothing);
+      expect(find.byType(StoreOrderFormScreen), findsOneWidget);
+    });
+
+    testWidgets('the last item out: back to the store, no cart bar', (
+      tester,
+    ) async {
+      await _openStore(tester);
+      await _addPlain(tester, 'i1');
+      await tester.tap(find.byKey(const Key('shopStoreCartBar')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCartRemove-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCartRemoveOk')));
+      await tester.pumpAndSettle();
       expect(find.byType(StoreOrderFormScreen), findsNothing);
       expect(find.byKey(const Key('shopStoreCartBar')), findsNothing);
+    });
+
+    testWidgets('«إفراغ السلة» empties it all and goes back', (tester) async {
+      await _openStore(tester);
+      await _addPlain(tester, 'i1');
+      await _addPlain(tester, 'i2');
+      await tester.tap(find.byKey(const Key('shopStoreCartBar')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCartClear')));
+      await tester.pumpAndSettle();
+      expect(find.text('تفرّغ السلة كلها؟'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('storeCartRemoveOk')));
+      await tester.pumpAndSettle();
+      expect(find.byType(StoreOrderFormScreen), findsNothing);
+      expect(find.byKey(const Key('shopStoreCartBar')), findsNothing);
+    });
+
+    testWidgets('«لا تسألني مرة ثانية»: kept, and no question after', (
+      tester,
+    ) async {
+      await _openStore(tester);
+      await _addPlain(tester, 'i1');
+      await _addPlain(tester, 'i2');
+      await tester.tap(find.byKey(const Key('shopStoreCartBar')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCartRemove-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCartRemoveNoAsk')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCartRemoveOk')));
+      await tester.pumpAndSettle();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(StoreCartRemovePreference.storageKey), isTrue);
+      // The next item goes at once, and the cart empty goes back.
+      await tester.tap(find.byKey(const Key('storeCartRemove-0')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeCartRemoveDialog')), findsNothing);
+      expect(find.byType(StoreOrderFormScreen), findsNothing);
+    });
+
+    testWidgets('«إلغاء» never keeps «لا تسألني مرة ثانية»', (tester) async {
+      await _openStore(tester);
+      await _addPlain(tester, 'i1');
+      await tester.tap(find.byKey(const Key('shopStoreCartBar')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCartClear')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCartRemoveNoAsk')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCartRemoveCancel')));
+      await tester.pumpAndSettle();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(StoreCartRemovePreference.storageKey), isNull);
+      expect(find.byKey(const Key('storeCartLine-0')), findsOneWidget);
     });
 
     testWidgets('an item the store no longer has leaves the cart', (
