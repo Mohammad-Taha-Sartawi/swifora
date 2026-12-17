@@ -207,8 +207,23 @@ test('an account that may change the commission sees its card; the log keeps the
   const logged = await lastLog('تغيير عمولة المنصة');
   assert.equal(logged.message, 'عمولة المنصة: من 10% إلى 12 شيكل');
 
+  // A fixed amount only, with the VAT under it (the owner, 2026-12-18).
+  const percent = await changer.put('/admin/api/commission-settings', { type: 'percent', value: 10 });
+  assert.equal(percent.status, 400);
+  assert.equal((await changer.put('/admin/api/commission-settings', { value: 2, vatPercent: 120 })).status, 400);
+  const withVat = await changer.put('/admin/api/commission-settings', { value: 2, vatPercent: 17 }).expect(200);
+  assert.deepEqual(withVat.body.config, { type: 'fixed', value: 2, vatPercent: 17 });
+  assert.equal((await lastLog('تغيير عمولة المنصة')).message, 'عمولة المنصة: من 12 شيكل إلى 2 شيكل، الضريبة من 16% إلى 17%');
+  // The subscription card no longer sends the VAT: it stays.
+  await changer.put('/admin/api/commission-plan-settings', { subscriptionAmount: 99 }).expect(200);
+  const plans = await changer.get('/admin/api/commission-plan-settings').expect(200);
+  assert.equal(plans.body.subscriptionAmount, 99);
+  assert.equal(plans.body.vatPercent, 17);
+
   const viewer = await staffWith(owner, ['settings.view']);
-  assert.equal((await viewer.get('/admin/api/commission-settings').expect(200)).body.type, 'fixed');
+  const seen = (await viewer.get('/admin/api/commission-settings').expect(200)).body;
+  assert.equal(seen.type, 'fixed');
+  assert.equal(seen.vatPercent, 17);
   const other = await staffWith(owner, ['drivers.view']);
   await other.get('/admin/api/commission-settings').expect(403);
 });

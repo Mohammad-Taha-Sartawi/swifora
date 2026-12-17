@@ -5,7 +5,7 @@ const RejectedOrder = require('../models/RejectedOrder');
 const User = require('../models/User');
 const { executeTransaction } = require('./transaction');
 const { ACCEPTABLE_OFFER_ORDER_STATES, canAcceptOfferRecord, nextProviderStatus } = require('./orderState');
-const { bookedCommission, planOf } = require('./commissionSettings');
+const { bookedCommission, driverCommissionConfig, planOf } = require('./commissionSettings');
 const { recordActivity } = require('./accountActivity');
 const { primaryPhoneOf, maskPhone } = require('./phoneNumbers');
 const { CLEARED: priceChangeCleared, noPendingOrderPriceChange } = require('./orderPriceChange');
@@ -590,7 +590,7 @@ async function acceptOffer({
       // subscription (charged when its cycle ends).
       const { platformCommission, commissionVat, commissionVatPercent } = bookedCommission(
         offer.price,
-        { plan: planOf(provider), config: commissionConfig, vatPercent },
+        { plan: planOf(provider), config: driverCommissionConfig(provider, commissionConfig), vatPercent },
       );
       const providerEarning =
         Math.round(

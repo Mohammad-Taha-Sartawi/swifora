@@ -1,4 +1,5 @@
 const CommissionSetting = require('../models/CommissionSetting');
+const User = require('../models/User');
 
 const DEFAULT_COMMISSION = Object.freeze({
   type: 'fixed',
@@ -125,6 +126,51 @@ function bookedCommission(price, { plan = DEFAULT_PLAN, config = DEFAULT_COMMISS
   };
 }
 
+/**
+ * The per-order amount for [account] (a driver) now: the one kept for the
+ * rest of the month it was in when the general amount changed, or the
+ * general one [general].
+ */
+function driverCommissionConfig(account, general, now = new Date()) {
+  const billing = account?.commissionBilling || {};
+  const value = Number(billing.lockedRateValue);
+  if (billing.lockedRateUntil && new Date(billing.lockedRateUntil) > now
+    && billing.lockedRateValue !== null && Number.isFinite(value)) {
+    return normalizeCommissionConfig({ type: billing.lockedRateType, value });
+  }
+  return general;
+}
+
+/**
+ * Before the general per-order amount changes from [previous]: every
+ * driver in a month of collection keeps [previous] until that month ends
+ * (one already keeping an older one keeps that).
+ */
+async function keepDriversRateUntilMonthEnd(previous, now = new Date()) {
+  const config = normalizeCommissionConfig(previous);
+  const moved = await User.updateMany(
+    {
+      role: 'provider',
+      commissionPlan: { $ne: 'subscription' },
+      'commissionBilling.enabled': true,
+      'commissionBilling.cycleEndsAt': { $gt: now },
+      $or: [
+        { 'commissionBilling.lockedRateUntil': null },
+        { 'commissionBilling.lockedRateUntil': { $lte: now } },
+      ],
+    },
+    [{
+      $set: {
+        'commissionBilling.lockedRateType': { $literal: config.type },
+        'commissionBilling.lockedRateValue': { $literal: config.value },
+        'commissionBilling.lockedRateUntil': '$commissionBilling.cycleEndsAt',
+      },
+    }],
+    { updatePipeline: true },
+  );
+  return moved.modifiedCount || 0;
+}
+
 function calculateCommission(price, config = DEFAULT_COMMISSION) {
   const normalized = normalizeCommissionConfig(config);
   const orderPrice = Number(price) || 0;
@@ -152,4 +198,6 @@ module.exports = {
   normalizeCommissionConfig,
   getCommissionConfig,
   calculateCommission,
+  driverCommissionConfig,
+  keepDriversRateUntilMonthEnd,
 };

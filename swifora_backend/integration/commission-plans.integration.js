@@ -185,6 +185,31 @@ test('per order books the commission with VAT; the subscription books none', asy
   assert.equal(third.platformCommission, 1.1);
 });
 
+test('a new general per-order amount: a driver in a month keeps the old one until it ends', async () => {
+  const { keepDriversRateUntilMonthEnd } = require('../src/services/commissionSettings');
+  await CommissionSetting.updateOne({ key: 'platform' }, { $set: { type: 'fixed', value: 1, vatPercent: 0 } }, { upsert: true });
+  const customer = await account('customer');
+  const monthEnd = new Date(Date.now() + 10 * DAY);
+  const inMonth = await account('provider', {
+    commissionBilling: { enabled: true, cycleDays: 30, cycleStartedAt: new Date(Date.now() - 20 * DAY), cycleEndsAt: monthEnd },
+  });
+  const noMonth = await account('provider');
+
+  await keepDriversRateUntilMonthEnd({ type: 'fixed', value: 1 });
+  await CommissionSetting.updateOne({ key: 'platform' }, { $set: { value: 2 } });
+  assert.equal((await fresh(inMonth.id)).commissionBilling.lockedRateUntil.getTime(), monthEnd.getTime());
+  // A second change in the same month keeps the first old amount.
+  await keepDriversRateUntilMonthEnd({ type: 'fixed', value: 2 });
+  assert.equal((await fresh(inMonth.id)).commissionBilling.lockedRateValue, 1);
+
+  assert.equal((await acceptedOrder(customer, inMonth, 20)).platformCommission, 1, 'the month runs at the old amount');
+  assert.equal((await acceptedOrder(customer, noMonth, 20)).platformCommission, 2, 'no month: the new one at once');
+
+  // The month ended: the new amount.
+  await User.updateOne({ _id: inMonth.id }, { $set: { 'commissionBilling.lockedRateUntil': new Date(Date.now() - 1000) } });
+  assert.equal((await acceptedOrder(customer, inMonth, 20)).platformCommission, 2);
+});
+
 test('the plan changes only with nothing owed; the subscription is charged when each month starts', async () => {
   const customer = await account('customer');
   const driver = await account('provider');

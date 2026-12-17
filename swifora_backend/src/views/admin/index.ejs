@@ -892,18 +892,17 @@
           </div>
         </details>
         <details class="settings-row" data-perm-any="settings.view commissions.settings">
-          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-percent"></i></span><span class="settings-row-text"><strong>عمولة المنصة على كل طلب</strong><small>مبلغ ثابت أو نسبة من سعر الطلب، على الطلبات الجديدة</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
+          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-percent"></i></span><span class="settings-row-text"><strong>عمولة المنصة على كل طلب</strong><small>مبلغ ثابت لكل طلب وضريبة القيمة المضافة عليه، على الطلبات الجديدة</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
           <div class="settings-row-body">
             <div class="settings-card" data-perm-any="settings.view commissions.settings">
               <div class="icon"><i class="fas fa-percent"></i></div>
               <h3>عمولة المنصة</h3>
-              <p>حدد مبلغاً ثابتاً لكل طلب أو نسبة مئوية من سعر الطلب. تُطبق على الطلبات الجديدة فقط.</p>
+              <p>لكل من يختار «عمولة على كل طلب» من السائقين والمتاجر: مبلغ ثابت لكل طلب ناجح، تُضاف عليه ضريبة القيمة المضافة. المبلغ الجديد: على السائق والمتجر من بداية شهره الجديد (يكمل شهره الحالي على المبلغ القديم)، وفوراً على من لا يُحصَّل منه شهرياً. المتجر الذي أعطاه الفريق مبلغاً خاصاً من صفحته يبقى عليه.</p>
               <form id="commissionSettingsForm">
-                <select id="commissionType" aria-label="نوع العمولة" data-perm-disable="commissions.settings">
-                  <option value="fixed">مبلغ ثابت (شيكل)</option>
-                  <option value="percent">نسبة مئوية (%)</option>
-                </select>
-                <input id="commissionValue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" required aria-label="قيمة العمولة" data-perm-disable="commissions.settings">
+                <label for="commissionValue">العمولة على كل طلب (شيكل)</label>
+                <input id="commissionValue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" required data-perm-disable="commissions.settings">
+                <label for="commissionVatPercent">ضريبة القيمة المضافة على العمولة (%)</label>
+                <input id="commissionVatPercent" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" max="100" step="0.01" required data-perm-disable="commissions.settings">
                 <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ إعدادات العمولة</button>
               </form>
               <p id="commissionSettingsMessage" class="settings-message" role="status"></p>
@@ -911,17 +910,15 @@
           </div>
         </details>
         <details class="settings-row" data-perm-any="settings.view commissions.settings">
-          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-layer-group"></i></span><span class="settings-row-text"><strong>الاشتراك الشهري وضريبة القيمة المضافة</strong><small>مبلغ الاشتراك، ونسبة الضريبة على العمولة لكل طلب</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
+          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-layer-group"></i></span><span class="settings-row-text"><strong>الاشتراك الشهري</strong><small>مبلغ الاشتراك الشهري الثابت</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
           <div class="settings-row-body">
             <div class="settings-card" data-perm-any="settings.view commissions.settings">
               <div class="icon"><i class="fas fa-layer-group"></i></div>
-              <h3>خطط العمولة وضريبة القيمة المضافة</h3>
-              <p>يختار السائق والمتجر عند التسجيل: عمولة لكل طلب ناجح (المبلغ أعلاه) تُضاف عليها ضريبة القيمة المضافة، أو اشتراك شهري ثابت كل 30 يوماً (ضريبته 0) يُحسب عليه أول كل شهر ويدفعه خلاله، ويغيّر خطته فوراً متى لم تكن عليه مستحقات. تُطبق القيم الجديدة على الطلبات والدورات الجديدة.</p>
+              <h3>الاشتراك الشهري</h3>
+              <p>يختار السائق والمتجر عند التسجيل: عمولة لكل طلب ناجح (المبلغ والضريبة أعلاه)، أو اشتراك شهري ثابت كل 30 يوماً (ضريبته 0) يُحسب عليه أول كل شهر ويدفعه خلاله، ويغيّر خطته فوراً متى لم تكن عليه مستحقات. تُطبق القيم الجديدة على الطلبات والدورات الجديدة.</p>
               <form id="commissionPlanSettingsForm">
                 <label for="planSubscriptionAmount">الاشتراك الشهري (شيكل)</label>
                 <input id="planSubscriptionAmount" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0.01" step="0.01" required data-perm-disable="commissions.settings">
-                <label for="planVatPercent">ضريبة القيمة المضافة على العمولة لكل طلب (%)</label>
-                <input id="planVatPercent" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" max="100" step="0.01" required data-perm-disable="commissions.settings">
                 <button type="submit" class="btn-action reset" data-perm-disable="commissions.settings"><i class="fas fa-save"></i> حفظ</button>
               </form>
               <p id="commissionPlanSettingsMessage" class="settings-message" role="status"></p>
