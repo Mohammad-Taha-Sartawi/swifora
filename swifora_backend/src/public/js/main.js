@@ -4912,11 +4912,12 @@ async function loadCommissionSettings() {
     const res = await adminFetch('/admin/api/commission-settings');
     if (!res.ok) return;
     const data = await res.json();
-    const typeEl = document.getElementById('commissionType');
     const valueEl = document.getElementById('commissionValue');
-    if (!typeEl || !valueEl) return;
-    typeEl.value = data.type === 'percent' ? 'percent' : 'fixed';
-    valueEl.value = data.value;
+    const vatEl = document.getElementById('commissionVatPercent');
+    if (!valueEl || !vatEl) return;
+    // A percent saved before 2026-12-18 shows empty: a fixed amount is due.
+    valueEl.value = data.type === 'percent' ? '' : data.value;
+    vatEl.value = data.vatPercent;
     const message = document.getElementById('commissionSettingsMessage');
     if (message) {
       message.textContent = '';
@@ -4929,16 +4930,21 @@ async function loadCommissionSettings() {
 
 async function saveCommissionSettings(event) {
   event.preventDefault();
-  const typeEl = document.getElementById('commissionType');
   const valueEl = document.getElementById('commissionValue');
+  const vatEl = document.getElementById('commissionVatPercent');
   const message = document.getElementById('commissionSettingsMessage');
-  if (!typeEl || !valueEl || !message) return;
+  if (!valueEl || !vatEl || !message) return;
 
-  const type = typeEl.value;
   const value = Number(valueEl.value);
+  const vatPercent = Number(vatEl.value);
 
-  if (!Number.isFinite(value) || value < 0) {
-    message.textContent = 'أدخل قيمة صحيحة للعمولة.';
+  if (String(valueEl.value).trim() === '' || !Number.isFinite(value) || value < 0) {
+    message.textContent = 'أدخل مبلغ العمولة بالشيكل.';
+    message.className = 'settings-message error';
+    return;
+  }
+  if (String(vatEl.value).trim() === '' || !Number.isFinite(vatPercent) || vatPercent < 0 || vatPercent > 100) {
+    message.textContent = 'أدخل نسبة ضريبة القيمة المضافة من 0 إلى 100.';
     message.className = 'settings-message error';
     return;
   }
@@ -4947,7 +4953,7 @@ async function saveCommissionSettings(event) {
     const res = await adminFetch('/admin/api/commission-settings', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type, value }),
+      body: JSON.stringify({ type: 'fixed', value, vatPercent }),
     });
     const data = await res.json();
 
@@ -4958,6 +4964,7 @@ async function saveCommissionSettings(event) {
     }
 
     valueEl.value = data.config.value;
+    vatEl.value = data.config.vatPercent;
     message.textContent = 'تم حفظ إعدادات العمولة بنجاح.';
     message.className = 'settings-message success';
   } catch (err) {
@@ -4971,17 +4978,16 @@ if (commissionSettingsForm) {
   commissionSettingsForm.addEventListener('submit', saveCommissionSettings);
 }
 
-// ---- Commission plans: the monthly subscription and the VAT ----
+// ---- Commission plans: the monthly subscription (the VAT is with the
+// per-order commission above) ----
 async function loadCommissionPlanSettings() {
   const amountEl = document.getElementById('planSubscriptionAmount');
-  const vatEl = document.getElementById('planVatPercent');
-  if (!amountEl || !vatEl) return;
+  if (!amountEl) return;
   try {
     const res = await adminFetch('/admin/api/commission-plan-settings');
     if (!res.ok) return;
     const data = await res.json();
     amountEl.value = data.subscriptionAmount;
-    vatEl.value = data.vatPercent;
     const message = document.getElementById('commissionPlanSettingsMessage');
     if (message) {
       message.textContent = '';
@@ -4995,16 +5001,14 @@ async function loadCommissionPlanSettings() {
 async function saveCommissionPlanSettings(event) {
   event.preventDefault();
   const amountEl = document.getElementById('planSubscriptionAmount');
-  const vatEl = document.getElementById('planVatPercent');
   const message = document.getElementById('commissionPlanSettingsMessage');
-  if (!amountEl || !vatEl || !message) return;
+  if (!amountEl || !message) return;
   try {
     const res = await adminFetch('/admin/api/commission-plan-settings', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         subscriptionAmount: Number(amountEl.value),
-        vatPercent: Number(vatEl.value),
       }),
     });
     const data = await res.json();
@@ -5014,8 +5018,7 @@ async function saveCommissionPlanSettings(event) {
       return;
     }
     amountEl.value = data.settings.subscriptionAmount;
-    vatEl.value = data.settings.vatPercent;
-    message.textContent = 'تم حفظ خطط العمولة.';
+    message.textContent = 'تم حفظ الاشتراك الشهري.';
     message.className = 'settings-message success';
   } catch (err) {
     message.textContent = 'تعذر حفظ خطط العمولة.';

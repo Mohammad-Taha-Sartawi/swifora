@@ -426,21 +426,26 @@ router.get('/commission-settings', async (req, res) => {
     if (!adminCan(req.adminUser, 'settings.view') && !adminCan(req.adminUser, 'commissions.settings')) {
       return res.status(403).json({ success: false, message: 'ليس لديك صلاحية لهذا الإجراء.', code: 'ADMIN_PERMISSION_DENIED' });
     }
-    res.json(await getCommissionConfig());
+    // With the VAT on it, set in the same card (the owner, 2026-12-18).
+    const { vatPercent } = await getPlanSettings();
+    res.json({ ...(await getCommissionConfig()), vatPercent });
   } catch (err) {
     sendInternalServerError(res, err);
   }
 });
 
+// The per-order commission: a fixed amount in shekels, the same for every
+// driver and store on «عمولة على كل طلب», with the VAT added on it
+// (the owner, 2026-12-18: no percent).
 router.put('/commission-settings', async (req, res) => {
   try {
-    const type = req.body?.type;
+    const type = req.body?.type === undefined ? 'fixed' : req.body.type;
     const value = Number(req.body?.value);
 
-    if (type !== 'fixed' && type !== 'percent') {
+    if (type !== 'fixed') {
       return res.status(400).json({
         success: false,
-        message: 'نوع العمولة يجب أن يكون مبلغاً ثابتاً أو نسبة مئوية.',
+        message: 'العمولة لكل طلب مبلغ ثابت بالشيكل.',
       });
     }
 
@@ -451,14 +456,16 @@ router.put('/commission-settings', async (req, res) => {
       });
     }
 
-    if (type === 'percent' && value > 100) {
+    const vatGiven = req.body?.vatPercent !== undefined && req.body?.vatPercent !== null && req.body?.vatPercent !== '';
+    const vat = Number(req.body?.vatPercent);
+    if (vatGiven && (!Number.isFinite(vat) || vat < 0 || vat > 100)) {
       return res.status(400).json({
         success: false,
-        message: 'نسبة العمولة لا يمكن أن تتجاوز 100%.',
+        message: 'نسبة ضريبة القيمة المضافة من 0 إلى 100.',
       });
     }
 
-    if (type === 'fixed' && value > 100000) {
+    if (value > 100000) {
       return res.status(400).json({
         success: false,
         message: 'مبلغ العمولة الثابت كبير جداً.',
@@ -466,12 +473,14 @@ router.put('/commission-settings', async (req, res) => {
     }
 
     const previous = await getCommissionConfig();
+    const previousVat = (await getPlanSettings()).vatPercent;
     const setting = await CommissionSetting.findOneAndUpdate(
       { key: 'platform' },
       {
         $set: {
           type,
           value,
+          ...(vatGiven ? { vatPercent: Math.round(vat * 100) / 100 } : {}),
           updatedAt: new Date(),
         },
       },
@@ -483,11 +492,13 @@ router.put('/commission-settings', async (req, res) => {
     ).lean();
 
     const config = normalizeCommissionConfig(setting);
+    const { vatPercent } = await getPlanSettings();
     res.json({
       success: true,
-      config,
+      config: { ...config, vatPercent },
       // For the staff log: the value before and after.
-      message: `عمولة المنصة: من ${commissionText(previous)} إلى ${commissionText(config)}`,
+      message: `عمولة المنصة: من ${commissionText(previous)} إلى ${commissionText(config)}`
+        + (vatGiven && previousVat !== vatPercent ? `، الضريبة من ${previousVat}% إلى ${vatPercent}%` : ''),
     });
   } catch (err) {
     sendInternalServerError(res, err);
@@ -510,15 +521,17 @@ router.get('/commission-plan-settings', async (req, res) => {
 router.put('/commission-plan-settings', async (req, res) => {
   try {
     const previous = await getPlanSettings();
+    // The VAT is set with the per-order commission now; kept when not sent.
     const result = await setPlanSettings({
       subscriptionAmount: req.body?.subscriptionAmount,
-      vatPercent: req.body?.vatPercent,
+      vatPercent: req.body?.vatPercent ?? previous.vatPercent,
     });
     if (!result.ok) return res.status(400).json({ success: false, message: result.error });
     res.json({
       success: true,
       settings: result.settings,
-      message: `خطط العمولة: الاشتراك من ${previous.subscriptionAmount} إلى ${result.settings.subscriptionAmount} شيكل، الضريبة من ${previous.vatPercent}% إلى ${result.settings.vatPercent}%`,
+      message: `خطط العمولة: الاشتراك من ${previous.subscriptionAmount} إلى ${result.settings.subscriptionAmount} شيكل`
+        + (previous.vatPercent !== result.settings.vatPercent ? `، الضريبة من ${previous.vatPercent}% إلى ${result.settings.vatPercent}%` : ''),
     });
   } catch (err) {
     sendInternalServerError(res, err);
