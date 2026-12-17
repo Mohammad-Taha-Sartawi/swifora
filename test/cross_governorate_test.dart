@@ -4,6 +4,7 @@
 //  * the customer's home shows the drivers of the customer's governorate
 //    who are in other governorates right now;
 //  * the customer can order from one of those governorates.
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/screens/create_order_screen.dart';
@@ -234,6 +235,38 @@ void main() {
       expect(switchOn(tester), isFalse);
       expect(find.textContaining('allowed "all the time"'), findsOneWidget);
       expect(find.text('Open settings'), findsOneWidget);
+    });
+
+    testWidgets('on iPhone the steps name "Always"', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        accessAnswers = [LocationAccess.foregroundOnly];
+        await pumpCard(tester);
+        await tester.tap(find.byKey(const Key('crossGovernorateSwitch')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('"Change to Always Allow"'), findsOneWidget);
+        expect(find.textContaining('Allow all the time'), findsNothing);
+        await tester.tap(find.text('I agree, allow GPS'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('must be "Always"'), findsOneWidget);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('on iPhone the Arabic steps name «دائماً»', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        await pumpCard(tester, locale: const Locale('ar'));
+        await tester.tap(find.byKey(const Key('crossGovernorateSwitch')));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('«التغيير إلى السماح دائماً»'),
+          findsOneWidget,
+        );
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
 
     testWidgets('a failed save goes back', (tester) async {

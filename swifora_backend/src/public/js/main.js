@@ -5039,9 +5039,43 @@ async function loadBroadcastArchive(target, page) {
 // ================================================
 // 13b. إشعار تحديث التطبيق
 // ================================================
-// Sent by hand once the new version is live in Google Play
-// (routes/adminAppUpdate.js); a second click does not send it again.
+// Sent by hand once the new version is live in Google Play or the App
+// Store, for each platform apart (routes/adminAppUpdate.js); a second click
+// does not send it again.
 let appUpdateSending = false;
+let appUpdateState = { newest: {}, iosStoreReady: false };
+
+const APP_UPDATE_STORE = { android: 'Google Play', ios: 'App Store' };
+const APP_UPDATE_PLATFORM = { android: 'Android', ios: 'iPhone' };
+
+function appUpdatePlatform() {
+  return document.getElementById('appUpdatePlatform')?.value === 'ios' ? 'ios' : 'android';
+}
+
+/** The default text names the chosen store; text the staff wrote is kept. */
+function appUpdateDefaultBody(platform) {
+  return `نسخة جديدة من التطبيق متوفرة الآن على ${APP_UPDATE_STORE[platform]}. حدّث التطبيق لتحصل على أحدث الميزات والإصلاحات.`;
+}
+
+function renderAppUpdatePlatform() {
+  const platform = appUpdatePlatform();
+  const newest = document.getElementById('appUpdateNewestDevice');
+  const build = appUpdateState.newest[platform];
+  if (newest) {
+    newest.textContent = build ? `أحدث نسخة على أجهزة ${APP_UPDATE_PLATFORM[platform]} الآن: ${build}` : '';
+  }
+  const notReady = document.getElementById('appUpdateIosNotReady');
+  if (notReady) notReady.hidden = !(platform === 'ios' && !appUpdateState.iosStoreReady);
+}
+
+document.getElementById('appUpdatePlatform')?.addEventListener('change', () => {
+  const platform = appUpdatePlatform();
+  const body = document.getElementById('appUpdateBody');
+  if (body && Object.keys(APP_UPDATE_STORE).some((p) => body.value.trim() === appUpdateDefaultBody(p))) {
+    body.value = appUpdateDefaultBody(platform);
+  }
+  renderAppUpdatePlatform();
+});
 
 async function sendAppUpdate() {
   if (appUpdateSending) return;
@@ -5050,10 +5084,12 @@ async function sendAppUpdate() {
   const title = document.getElementById('appUpdateTitle').value.trim();
   const body = document.getElementById('appUpdateBody').value.trim();
   const mandatory = document.getElementById('appUpdateMandatory').checked;
+  const platform = appUpdatePlatform();
+  const store = APP_UPDATE_STORE[platform];
 
   if (!/^\d+$/.test(versionText) || Number(versionText) < 1) {
     resultDiv.className = 'broadcast-result error';
-    resultDiv.textContent = 'الرجاء إدخال رقم النسخة (Version code) كما يظهر في Google Play.';
+    resultDiv.textContent = `الرجاء إدخال رقم النسخة (Build number) كما يظهر في ${store}.`;
     return;
   }
   if (!title || !body) {
@@ -5062,8 +5098,8 @@ async function sendAppUpdate() {
     return;
   }
   const question = mandatory
-    ? `إرسال إشعار تحديث إجباري للنسخة ${versionText}؟\nمن عليه نسخة أقدم لن يستطيع استخدام التطبيق حتى يحدّثه. تأكد أن النسخة ظاهرة للمستخدمين في Google Play.`
-    : `إرسال إشعار تحديث للنسخة ${versionText} إلى كل من عليه نسخة أقدم؟`;
+    ? `إرسال إشعار تحديث إجباري لـ ${APP_UPDATE_PLATFORM[platform]}، النسخة ${versionText}؟\nمن عليه نسخة أقدم لن يستطيع استخدام التطبيق حتى يحدّثه. تأكد أن النسخة ظاهرة للمستخدمين في ${store}.`
+    : `إرسال إشعار تحديث لـ ${APP_UPDATE_PLATFORM[platform]}، النسخة ${versionText}، إلى كل من عليه نسخة أقدم؟`;
   if (!(await adminConfirm(question))) return;
 
   appUpdateSending = true;
@@ -5073,12 +5109,12 @@ async function sendAppUpdate() {
     const res = await adminFetch('/admin/app-update', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ versionCode: Number(versionText), title, body, mandatory }),
+      body: JSON.stringify({ platform, versionCode: Number(versionText), title, body, mandatory }),
     });
     const data = await res.json();
     if (data.success) {
       resultDiv.className = 'broadcast-result success';
-      resultDiv.innerHTML = `تم إرسال إشعار التحديث إلى <strong>${escapeHtml(data.count)}</strong> جهاز.<br><span>النسخة: ${escapeHtml(versionText)}${mandatory ? ' (إجباري)' : ''}</span>`;
+      resultDiv.innerHTML = `تم إرسال إشعار التحديث إلى <strong>${escapeHtml(data.count)}</strong> جهاز.<br><span>${escapeHtml(APP_UPDATE_PLATFORM[platform])}، النسخة: ${escapeHtml(versionText)}${mandatory ? ' (إجباري)' : ''}</span>`;
       document.getElementById('appUpdateMandatory').checked = false;
       loadAppUpdates(1);
     } else {
@@ -5108,7 +5144,6 @@ async function withdrawAppUpdate(id) {
 
 async function loadAppUpdates(page) {
   const container = document.getElementById('appUpdateArchive');
-  const newest = document.getElementById('appUpdateNewestDevice');
   if (!container) return;
   const list = 'app-update';
 
@@ -5117,11 +5152,11 @@ async function loadAppUpdates(page) {
     const data = await res.json();
     const notices = data && Array.isArray(data.notices) ? data.notices : [];
 
-    if (newest) {
-      newest.textContent = data && data.newestDeviceBuild
-        ? `أحدث نسخة على أجهزة المستخدمين الآن: ${data.newestDeviceBuild}`
-        : '';
-    }
+    appUpdateState = {
+      newest: (data && data.newestDeviceBuilds) || { android: data && data.newestDeviceBuild },
+      iosStoreReady: Boolean(data && data.iosStoreReady),
+    };
+    renderAppUpdatePlatform();
 
     if (listPagePastEnd(data, notices)) {
       await loadAppUpdates(data.pages);
@@ -5144,7 +5179,7 @@ async function loadAppUpdates(page) {
           ? `<button type="button" class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="withdrawAppUpdate" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(notice._id)}">إلغاء</button>`
           : '';
         return `<div class="archive-item">
-          <div class="archive-title">النسخة ${escapeHtml(notice.versionCode)} ${state}</div>
+          <div class="archive-title">${escapeHtml(APP_UPDATE_PLATFORM[notice.platform] || 'Android')} · النسخة ${escapeHtml(notice.versionCode)} ${state}</div>
           <div class="archive-body"><strong>${escapeHtml(notice.title)}</strong><br>${escapeHtml(notice.body)}</div>
           <div class="archive-meta">
             <span>${escapeHtml(notice.recipientCount)} جهاز</span>

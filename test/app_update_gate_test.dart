@@ -1,6 +1,7 @@
 // A newer version in Google Play is offered above every screen: an optional
 // update as a message with "Update now" / "Later", a mandatory one as a
 // cover nothing can be used behind (widgets/ui/app_update_gate.dart).
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -326,6 +327,32 @@ void main() {
         expect(requests, hasLength(2));
       });
     });
+  });
+  testWidgets('on iPhone the App Store page opens, and the texts name it', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      final fixture = _Fixture(launchResult: false)
+        ..answer = {
+          ..._answer(body: ''),
+          'storeUrl': 'https://apps.apple.com/app/id6700000001',
+        };
+      await tester.pumpWidget(_app(fixture));
+      await tester.pumpAndSettle();
+      expect(AppUpdateService.platformName, 'ios');
+      expect(find.textContaining('App Store'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('appUpdateNowButton')));
+      await tester.pumpAndSettle();
+      // Only the App Store page: no Google Play link on an iPhone.
+      expect(fixture.launched, [
+        Uri.parse('https://apps.apple.com/app/id6700000001'),
+      ]);
+      expect(find.textContaining('تعذر فتح App Store'), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 }
 

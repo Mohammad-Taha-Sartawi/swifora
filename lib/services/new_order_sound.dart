@@ -3,8 +3,9 @@ import 'package:flutter/services.dart';
 
 /// The new-order sound while the app is open. With the app in the
 /// background or closed, Android plays it from the `swifora_new_order`
-/// notification channel (MainActivity.kt); while it is open no
-/// notification is shown, so the app asks for the sound itself.
+/// notification channel (MainActivity.kt) and iPhone from the push's sound
+/// (new_order.wav in the app); while it is open no notification is shown,
+/// so the app asks for the sound itself (MainActivity.kt, AppDelegate.swift).
 class NewOrderSound {
   NewOrderSound._();
 
@@ -24,7 +25,11 @@ class NewOrderSound {
   }
 
   static Future<void> _playOnDevice() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
+      return;
+    }
     await _channel.invokeMethod<bool>('playNewOrder');
   }
 }
