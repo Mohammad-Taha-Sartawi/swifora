@@ -16,6 +16,7 @@ const { DEFAULT_LEGAL_TEXT } = require('../services/legalDefaults');
 const { adminCan } = require('../services/adminPermissions');
 const { attentionSummary } = require('../services/adminAttention');
 const { TITLES, signatureFor, signatureFromBody } = require('../services/supportSignature');
+const SupportQuickReply = require('../models/SupportQuickReply');
 
 const { LEGAL_DOCUMENT_KEYS, LEGAL_DOCUMENT_MAX_LENGTH } = LegalDocument;
 const {
@@ -323,6 +324,77 @@ router.put('/support-signature', async (req, res) => {
         ? `تم. ردودك بالدعم رح تظهر باسم «${signature.name} · ${signature.title} دعم».`
         : 'تم. ردودك بالدعم رح تظهر بدون اسم.',
     });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// Ready replies for support chats (the owner, 2026-12-17): everyone who
+// answers support picks from them; only the owner adds, changes or removes.
+const QUICK_REPLIES_MAX = 50;
+
+function quickReplyFromBody(body) {
+  const title = typeof body?.title === 'string' ? body.title.trim() : '';
+  const text = typeof body?.text === 'string' ? body.text.trim() : '';
+  if (!title) return { error: 'اكتب اسمًا قصيرًا للرد (مثلاً: رابط التطبيق).' };
+  if (title.length > 40) return { error: 'اسم الرد طويل. 40 حرفًا على الأكثر.' };
+  if (!text) return { error: 'اكتب نص الرد.' };
+  if (text.length > 2000) return { error: 'نص الرد طويل. 2000 حرف على الأكثر.' };
+  return { title, text };
+}
+
+const quickReplyView = (reply) => ({ id: String(reply._id), title: reply.title, text: reply.text });
+const ownerOnly = (req, res) => {
+  if (req.adminUser?.isOwner) return false;
+  res.status(403).json({ success: false, message: 'لصاحب المنصة فقط.' });
+  return true;
+};
+
+router.get('/quick-replies', async (req, res) => {
+  try {
+    const replies = await SupportQuickReply.find().sort({ title: 1 }).lean();
+    return res.json({ success: true, replies: replies.map(quickReplyView), canManage: req.adminUser?.isOwner === true });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+router.post('/quick-replies', async (req, res) => {
+  try {
+    if (ownerOnly(req, res)) return undefined;
+    const { title, text, error } = quickReplyFromBody(req.body);
+    if (error) return res.status(400).json({ success: false, message: error });
+    if (await SupportQuickReply.countDocuments() >= QUICK_REPLIES_MAX) {
+      return res.status(400).json({ success: false, message: `وصلت للحد (${QUICK_REPLIES_MAX} ردًا). احذف ردًا قديمًا أولاً.` });
+    }
+    const reply = await SupportQuickReply.create({ title, text });
+    return res.status(201).json({ success: true, reply: quickReplyView(reply) });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+router.put('/quick-replies/:id', async (req, res) => {
+  try {
+    if (ownerOnly(req, res)) return undefined;
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الرد غير موجود.' });
+    const { title, text, error } = quickReplyFromBody(req.body);
+    if (error) return res.status(400).json({ success: false, message: error });
+    const reply = await SupportQuickReply.findByIdAndUpdate(req.params.id, { $set: { title, text } }, { new: true });
+    if (!reply) return res.status(404).json({ success: false, message: 'الرد غير موجود.' });
+    return res.json({ success: true, reply: quickReplyView(reply) });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+router.delete('/quick-replies/:id', async (req, res) => {
+  try {
+    if (ownerOnly(req, res)) return undefined;
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الرد غير موجود.' });
+    const result = await SupportQuickReply.deleteOne({ _id: req.params.id });
+    if (!result.deletedCount) return res.status(404).json({ success: false, message: 'الرد غير موجود.' });
+    return res.json({ success: true });
   } catch (err) {
     return sendInternalServerError(res, err);
   }

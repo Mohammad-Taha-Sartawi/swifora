@@ -89,6 +89,21 @@ const publicContactLimiter = rateLimit({
   },
 });
 
+// A conversation solved in the dashboard stays in the user's app for a day
+// (the owner, 2026-12-17), so they can read the last answer, then leaves it.
+const RESOLVED_VISIBLE_MS = 24 * 60 * 60 * 1000;
+
+/** The user's own lines and replies still shown in their app at [now]. */
+function visibleToUser(userId, now = new Date()) {
+  return {
+    userId,
+    $or: [
+      { resolvedAt: null },
+      { resolvedAt: { $gt: new Date(now.getTime() - RESOLVED_VISIBLE_MS) } },
+    ],
+  };
+}
+
 /**
  * Marks [sender]'s unread lines in [userId]'s conversation as seen now and
  * tells the side that wrote them, so its ticks turn blue at once
@@ -110,7 +125,7 @@ async function markSeen(req, userId, sender) {
 
 router.get('/history', auth, requireRole('customer', 'provider', 'store'), async (req, res) => {
   try {
-    const messages = await ChatMessage.find({ userId: req.userId, resolvedAt: null })
+    const messages = await ChatMessage.find(visibleToUser(req.userId))
       .sort({ createdAt: 1 })
       .limit(200)
       .lean();
@@ -176,10 +191,9 @@ router.post('/send', auth, requireRole('customer', 'provider', 'store'), chatSen
 router.get('/unread-count', auth, requireRole('customer', 'provider', 'store'), async (req, res) => {
   try {
     const count = await ChatMessage.countDocuments({
-      userId: req.userId,
+      ...visibleToUser(req.userId),
       sender: 'admin',
       read: false,
-      resolvedAt: null,
     });
 
     res.json({ count });
@@ -654,15 +668,18 @@ router.delete('/admin/resolve/:userId', async (req, res) => {
 
     // Kept in the archive for a year, then removed by MongoDB
     // (services/dataRetention.js).
+    // The user's lines count as seen; a support reply they have not opened
+    // yet stays unread, so their app still shows it (for 24 hours).
     const resolvedAt = new Date();
     await ChatMessage.updateMany(
       { userId: rawConversationId, resolvedAt: null },
-      { $set: { resolvedAt, expiresAt: retentionEnd(resolvedAt), read: true } },
+      { $set: { resolvedAt, expiresAt: retentionEnd(resolvedAt) } },
     );
+    await markSeen(req, rawConversationId, 'user');
 
     res.json({
       success: true,
-      message: 'تم حل المشكلة، ونُقلت المحادثة إلى الأرشيف لمدة سنة.',
+      message: 'تم حل المشكلة، ونُقلت المحادثة إلى الأرشيف لمدة سنة. تبقى عند المستخدم 24 ساعة ثم تختفي من تطبيقه.',
     });
   } catch (err) {
     sendInternalServerError(res, err);

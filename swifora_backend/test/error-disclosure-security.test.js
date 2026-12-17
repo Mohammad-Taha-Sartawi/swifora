@@ -282,7 +282,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
       // +2: the company's tax details on invoices (get/put).
       // +1: a month's commission report for the accountant (CSV).
       // +2: the owner's name in support chats (get/put).
-      { error: 16, failure: 0 },
+      // +4: ready replies in support chats (list/add/change/remove), 2026-12-17.
+      { error: 20, failure: 0 },
     ],
     [
       'src/routes/adminAreas.js',
@@ -386,11 +387,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +2 error: the company's tax details on invoices (adminApi.js).
   // +1 error: a month's commission report for the accountant (adminApi.js).
   // +2 error: the owner's name in support chats (adminApi.js).
-  assert.equal(errorTotal, 36);
+  // +4 error: ready replies in support chats (adminApi.js).
+  assert.equal(errorTotal, 40);
   assert.equal(failureTotal, 40);
   assert.equal(
     errorTotal + failureTotal,
-    76,
+    80,
   );
 });
 

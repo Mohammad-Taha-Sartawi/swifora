@@ -11554,6 +11554,7 @@ async function openSupportChat(
         زائر غير مسجل — يصله ردك داخل التطبيق في نافذة "التواصل مع الدعم"، وعلى بريده الإلكتروني إن كان قد كتبه.
       </p>
       <div class="chat-input-area">
+        ${adminCan('chat.send') ? '<button type="button" id="quickRepliesButton" class="quick-replies-button" aria-haspopup="dialog" aria-expanded="false" title="ردود جاهزة"><i class="fas fa-bolt" aria-hidden="true"></i><span>ردود جاهزة</span></button>' : ''}
         <input
           type="text"
           id="adminChatInput"
@@ -11576,6 +11577,7 @@ async function openSupportChat(
         <p data-presentation="p006">جاري التحميل...</p>
       </div>
       <div class="chat-input-area">
+        ${adminCan('chat.send') ? '<button type="button" id="quickRepliesButton" class="quick-replies-button" aria-haspopup="dialog" aria-expanded="false" title="ردود جاهزة"><i class="fas fa-bolt" aria-hidden="true"></i><span>ردود جاهزة</span></button>' : ''}
         <input
           type="text"
           id="adminChatInput"
@@ -11744,7 +11746,9 @@ function appendChatMessage(sender, text, time, signature = null, { read = false 
   area.scrollTop = area.scrollHeight;
 }
 
-async function sendAdminReply() {
+// [presetText]: a ready reply sent as it is (quick-replies.js); otherwise
+// what is typed in the box.
+async function sendAdminReply(presetText = null) {
   const input =
     document.getElementById('adminChatInput');
 
@@ -11752,10 +11756,11 @@ async function sendAdminReply() {
     return;
   }
 
-  const text = input.value.trim();
+  const preset = typeof presetText === 'string';
+  const text = (preset ? presetText : input.value).trim();
   if (!text) return;
 
-  input.value = '';
+  if (!preset) input.value = '';
 
   try {
     const res = await adminFetch(
@@ -11957,13 +11962,13 @@ async function resolveChat(userId) {
     adminAlert(PERMISSION_DENIED_MESSAGE);
     return;
   }
-  if (!await adminConfirm('هل أنت متأكد من حل هذه المشكلة؟ ستُنقل المحادثة إلى الأرشيف وتبقى محفوظة سنة كاملة، ثم تُحذف تلقائياً.')) return;
+  if (!await adminConfirm('هل أنت متأكد من حل هذه المشكلة؟ ستُنقل المحادثة إلى الأرشيف وتبقى محفوظة سنة كاملة، ثم تُحذف تلقائياً. وتبقى ظاهرة في تطبيق المستخدم 24 ساعة، ثم تختفي منه.')) return;
   try {
     const res = await adminFetch(`/api/chat/admin/resolve/${userId}`, { method: 'DELETE' });
     if (!res.ok) throw new Error(`Resolve failed with HTTP ${res.status}`);
     activeChatUserId = null;
     archivedConversations = null;
-    document.getElementById('chatWindow').innerHTML = '<div class="chat-empty-state"><i class="fas fa-check-circle" data-presentation="p033"></i><p data-presentation="p008">تم حل المشكلة، ونُقلت المحادثة إلى الأرشيف لمدة سنة.</p></div>';
+    document.getElementById('chatWindow').innerHTML = '<div class="chat-empty-state"><i class="fas fa-check-circle" data-presentation="p033"></i><p data-presentation="p008">تم حل المشكلة، ونُقلت المحادثة إلى الأرشيف لمدة سنة. تبقى عند المستخدم 24 ساعة ثم تختفي من تطبيقه.</p></div>';
     loadConversations();
     setInlineDisplay(document.getElementById('chatBadge'), false);
     document.getElementById('chatBadge').textContent = '0';

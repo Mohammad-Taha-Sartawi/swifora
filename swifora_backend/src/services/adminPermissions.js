@@ -232,6 +232,11 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/api/preferences', 'self', 'تغيير طريقة عرض الوقت'),
   R('GET', '/admin/api/support-signature', 'owner', 'عرض اسمك بمحادثات الدعم'),
   R('PUT', '/admin/api/support-signature', 'owner', 'تغيير اسمك بمحادثات الدعم'),
+  // Ready replies in support chats: used by whoever answers, managed by the owner.
+  R('GET', '/admin/api/quick-replies', 'chat.send', 'عرض الردود الجاهزة بالدعم', { quiet: true }),
+  R('POST', '/admin/api/quick-replies', 'owner', 'إضافة رد جاهز للدعم'),
+  R('PUT', '/admin/api/quick-replies/:id', 'owner', 'تعديل رد جاهز للدعم'),
+  R('DELETE', '/admin/api/quick-replies/:id', 'owner', 'حذف رد جاهز للدعم'),
   R('GET', '/admin/push/config', 'self', 'إعداد التنبيهات'),
   R('POST', '/admin/push/subscriptions', 'self', 'تفعيل التنبيهات على جهاز'),
   R('DELETE', '/admin/push/subscriptions', 'self', 'إيقاف التنبيهات على جهاز'),
