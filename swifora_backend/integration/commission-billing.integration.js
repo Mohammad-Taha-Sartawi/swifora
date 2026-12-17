@@ -393,6 +393,29 @@ test('five wrong codes lock the box for an hour', async () => {
   assert.ok(stats.body.commissionBilling.codeLockedUntil);
 });
 
+test('wrong codes sent together do not get past five tries', async () => {
+  const { driver } = await frozenDriverWithDue(4);
+  const { code } = (await (await fullCode(driver.id)).req.expect(200)).body;
+  const wrong = (n) => String((Number(code) + 1 + n) % 100000000).padStart(8, '0');
+  const answers = await Promise.all(Array.from({ length: 12 }, (_, n) => driver
+    .as(request(app).post('/api/provider/commission/confirm-code')).send({ code: wrong(n) })));
+  const statuses = answers.map((answer) => answer.status);
+  assert.equal(statuses.filter((status) => status === 400).length, 4, statuses.join(','));
+  assert.equal(statuses.filter((status) => status === 429).length, 8, statuses.join(','));
+  await driver.as(request(app).post('/api/provider/commission/confirm-code')).send({ code }).expect(429);
+});
+
+test('a right code gives its try back: four wrong, then the right one pays', async () => {
+  const { driver } = await frozenDriverWithDue(4);
+  const { code } = (await (await fullCode(driver.id)).req.expect(200)).body;
+  const wrong = code === '00000000' ? '00000001' : '00000000';
+  for (let i = 0; i < 4; i += 1) {
+    await driver.as(request(app).post('/api/provider/commission/confirm-code')).send({ code: wrong }).expect(400);
+  }
+  await driver.as(request(app).post('/api/provider/commission/confirm-code')).send({ code }).expect(200);
+  assert.equal((await fresh(driver.id)).commissionBilling.codeFailures, 0);
+});
+
 test('"paid" from the dashboard also unfreezes, restarts the cycle and cancels codes', async () => {
   const { driver } = await frozenDriverWithDue(6);
   const { code } = (await (await fullCode(driver.id)).req.expect(200)).body;

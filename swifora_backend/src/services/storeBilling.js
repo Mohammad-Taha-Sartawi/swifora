@@ -37,6 +37,7 @@ const { createUserNotification } = require('./mobileNotifications');
 const { PLAN_CYCLE_DAYS, getPlanSettings, normalizePlan, vatOf } = require('./commissionSettings');
 const { companyView, getCompanyDetails } = require('./companyDetails');
 const { voidStoreInsurance, goodsKeptByDriver } = require('./insurance');
+const { takeCodeTry, lockCodeTries, giveBackCodeTry } = require('./codeTries');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = 3;
@@ -960,21 +961,23 @@ async function confirmStorePaymentCode({ io = null, storeUserId, code, now = new
   if (billing.codeLockedUntil && new Date(billing.codeLockedUntil) > now) {
     throw new StoreBillingError('CODE_LOCKED', 429, 'أدخلت رموزاً خاطئة عدة مرات. حاول بعد ساعة أو تواصل مع الدعم.', { lockedUntil: billing.codeLockedUntil });
   }
+  // One try, taken before the compare (services/codeTries.js).
+  const tries = {
+    Model: Store, filter: { _id: store._id }, path: 'billing', max: MAX_CODE_FAILURES, lockMs: CODE_LOCK_MS, now,
+  };
+  const taken = await takeCodeTry(tries);
+  if (!taken.ok) {
+    throw new StoreBillingError('CODE_LOCKED', 429, 'أدخلت رموزاً خاطئة عدة مرات. حاول بعد ساعة أو تواصل مع الدعم.', { lockedUntil: taken.lockedUntil });
+  }
   const latest = await StorePaymentCode.findOne({ storeId: store._id, usedAt: null, cancelledAt: null })
     .sort({ createdAt: -1 }).lean();
   if (!latest || !sameHash(latest.codeHash, hashCode(store._id, typed))) {
-    const failures = (billing.codeFailures || 0) + 1;
-    const locked = failures >= MAX_CODE_FAILURES;
-    await Store.updateOne({ _id: store._id }, {
-      $set: locked
-        ? { 'billing.codeFailures': 0, 'billing.codeLockedUntil': new Date(now.getTime() + CODE_LOCK_MS) }
-        : { 'billing.codeFailures': failures },
-    });
-    if (locked) {
-      throw new StoreBillingError('CODE_LOCKED', 429, 'أدخلت رموزاً خاطئة عدة مرات. حاول بعد ساعة أو تواصل مع الدعم.', { lockedUntil: new Date(now.getTime() + CODE_LOCK_MS) });
+    if (taken.used >= MAX_CODE_FAILURES) {
+      throw new StoreBillingError('CODE_LOCKED', 429, 'أدخلت رموزاً خاطئة عدة مرات. حاول بعد ساعة أو تواصل مع الدعم.', { lockedUntil: await lockCodeTries(tries) });
     }
-    throw new StoreBillingError('CODE_INVALID', 400, 'رمز تأكيد الدفع غير صحيح.', { attemptsLeft: MAX_CODE_FAILURES - failures });
+    throw new StoreBillingError('CODE_INVALID', 400, 'رمز تأكيد الدفع غير صحيح.', { attemptsLeft: MAX_CODE_FAILURES - taken.used });
   }
+  await giveBackCodeTry(tries);
   if (latest.expiresAt <= now) throw new StoreBillingError('CODE_EXPIRED', 410, 'انتهت صلاحية الرمز. اطلب رمزاً جديداً من الدعم.');
   const used = await StorePaymentCode.findOneAndUpdate(
     { _id: latest._id, usedAt: null, cancelledAt: null },

@@ -622,61 +622,84 @@ class _LoginScreenState extends State<LoginScreen> {
                   },
                 ),
                 const SizedBox(height: AppSpacing.md),
-                DropdownButtonFormField<String>(
-                  key: const Key('governorateDropdown'),
-                  initialValue: _selectedGovernorate,
-                  isExpanded: true,
-                  decoration: _inputDecoration(
-                    AppLocalization.get(context, 'governorate'),
-                    Icons.map_outlined,
-                  ),
-                  items: _governorates
-                      .map(
-                        (governorate) => DropdownMenuItem(
-                          value: governorate.name,
-                          child: Text(_governorateLabel(governorate, isAr)),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) {
-                    // The previous city belongs to another governorate and
-                    // must never remain selected after changing it.
-                    _cityFieldKey.currentState?.didChange(null);
-                    setState(() {
-                      _selectedGovernorate = value;
-                      _selectedArea = null;
-                    });
+                // Side by side (the owner, 2026-12-17); one under the other
+                // on a narrow phone, where the names would be cut.
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final governorateField = DropdownButtonFormField<String>(
+                      key: const Key('governorateDropdown'),
+                      initialValue: _selectedGovernorate,
+                      isExpanded: true,
+                      decoration: _inputDecoration(
+                        AppLocalization.get(context, 'governorate'),
+                        Icons.map_outlined,
+                      ),
+                      items: _governorates
+                          .map(
+                            (governorate) => DropdownMenuItem(
+                              value: governorate.name,
+                              child: Text(_governorateLabel(governorate, isAr)),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) {
+                        // The previous city belongs to another governorate and
+                        // must never remain selected after changing it.
+                        _cityFieldKey.currentState?.didChange(null);
+                        setState(() {
+                          _selectedGovernorate = value;
+                          _selectedArea = null;
+                        });
+                      },
+                      validator: (value) => value == null
+                          ? AppLocalization.get(context, 'required')
+                          : null,
+                    );
+                    final cityField = AreaPickerField(
+                      key: _cityFieldKey,
+                      initialValue: _selectedArea,
+                      decoration: _inputDecoration(
+                        AppLocalization.get(context, 'city_village'),
+                        Icons.location_city_outlined,
+                      ),
+                      choices: _currentGovernorate == null
+                          ? const <AreaChoice>[]
+                          : governorateAreaChoices(
+                              _currentGovernorate!,
+                              arabic: isAr,
+                              wholeLabel: isAr
+                                  ? 'من ${_currentGovernorate!.nativeName} نفسها'
+                                  : 'From ${_governorateLabel(_currentGovernorate!, false)} itself',
+                            ),
+                      onChanged: _currentGovernorate == null
+                          ? null
+                          : (value) => setState(() => _selectedArea = value),
+                      validator: (value) => value == null
+                          ? AppLocalization.get(context, 'required')
+                          : null,
+                    );
+                    if (constraints.maxWidth < 340) {
+                      return Column(
+                        children: [
+                          governorateField,
+                          const SizedBox(height: AppSpacing.md),
+                          cityField,
+                        ],
+                      );
+                    }
+                    return Row(
+                      key: const Key('governorateCityRow'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: governorateField),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: cityField),
+                      ],
+                    );
                   },
-                  validator: (value) => value == null
-                      ? AppLocalization.get(context, 'required')
-                      : null,
                 ),
                 if (_governorates.isEmpty && (_areasLoading || _areasFailed))
                   _areasStatus(context),
-                const SizedBox(height: AppSpacing.md),
-                AreaPickerField(
-                  key: _cityFieldKey,
-                  initialValue: _selectedArea,
-                  decoration: _inputDecoration(
-                    AppLocalization.get(context, 'city_village'),
-                    Icons.location_city_outlined,
-                  ),
-                  choices: _currentGovernorate == null
-                      ? const <AreaChoice>[]
-                      : governorateAreaChoices(
-                          _currentGovernorate!,
-                          arabic: isAr,
-                          wholeLabel: isAr
-                              ? 'من ${_currentGovernorate!.nativeName} نفسها'
-                              : 'From ${_governorateLabel(_currentGovernorate!, false)} itself',
-                        ),
-                  onChanged: _currentGovernorate == null
-                      ? null
-                      : (value) => setState(() => _selectedArea = value),
-                  validator: (value) => value == null
-                      ? AppLocalization.get(context, 'required')
-                      : null,
-                ),
                 const SizedBox(height: AppSpacing.lg),
                 if (_selectedRole == 'provider') ...[
                   CommissionPlanPicker(

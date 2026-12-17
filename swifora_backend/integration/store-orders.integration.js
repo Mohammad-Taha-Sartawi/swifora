@@ -1655,6 +1655,19 @@ test('return code: the driver waits 10 minutes, presses «استرجاع», and 
   assert.ok(driver);
 });
 
+test('return code: the customer answers during the wait, then refuses: a second report needs no wait', async () => {
+  const { orderId, driverToken } = await pickedUp();
+  await asUser(driverToken).post(`/api/orders/${orderId}/cannot-deliver`, { reason: 'customer_unreachable', returnFlow: 2 }).expect(200);
+  assert.ok(new Date((await issueOf(driverToken, orderId)).waitUntil) > new Date());
+  await asUser(driverToken).post(`/api/orders/${orderId}/cannot-deliver`, { reason: 'customer_refused', returnFlow: 2 }).expect(200);
+  const issue = await issueOf(driverToken, orderId);
+  assert.equal(issue.reason, 'customer_refused');
+  assert.equal(issue.waitUntil, null);
+  assert.equal(await DeliveryReturn.countDocuments({ orderId }), 2, 'both count toward the 3 a week');
+  await asUser(driverToken).post(`/api/orders/${orderId}/start-return`).expect(200);
+  assert.equal((await issueOf(driverToken, orderId)).returnStarted, true);
+});
+
 test('return code: the store refuses the goods back; they stay with the driver and the store keeps its commission', async () => {
   const Report = require('../src/models/Report');
   const { storeToken, buyer, buyerToken, placed, orderId, driver, driverToken } = await pickedUp({ goodsPrice: 40 });
@@ -1778,9 +1791,18 @@ test('return code: goods the store refused cannot be "taken back" afterwards, an
   assert.ok(orderId);
 });
 
-test('return code: a return with a code is closed by the code only; the store alone is asked to update', async () => {
+test('return code: an old store app (no { codes: true }) still closes a return that has a code', async () => {
+  const { storeToken, placed, orderId } = await onItsWayBack();
+  await api(storeToken).put(`/store/${placed.id}/returned`).expect(200);
+  assert.equal((await storeView(storeToken, placed.id)).order.delivery.stage, 'returned');
+  const order = await Order.findById(orderId).lean();
+  assert.equal(order.status, 'cancelled');
+  assert.equal(order.cancelledBy, 'store');
+});
+
+test('return code: a return with a code is closed by the code only; the new store app alone is refused', async () => {
   const { storeToken, placed, orderId, driverToken, returnCode } = await onItsWayBack();
-  const alone = await api(storeToken).put(`/store/${placed.id}/returned`);
+  const alone = await api(storeToken).put(`/store/${placed.id}/returned`, { codes: true });
   assert.equal(alone.status, 409);
   assert.equal(alone.body.code, 'RETURN_CODE_NEEDED');
   assert.match(alone.body.error, /حدّث التطبيق/);

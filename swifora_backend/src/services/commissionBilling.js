@@ -37,6 +37,7 @@ const { executeTransaction } = require('./transaction');
 const { createUserNotification } = require('./mobileNotifications');
 const { recordActivity } = require('./accountActivity');
 const { issueDriverInvoice } = require('./driverInvoices');
+const { takeCodeTry, lockCodeTries, giveBackCodeTry } = require('./codeTries');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = 3;
@@ -458,6 +459,20 @@ async function confirmCode({ driverId, code, io, now }) {
     );
   }
 
+  // One try, taken before the compare (services/codeTries.js).
+  const tries = {
+    Model: User, filter: { _id: driver._id }, path: 'commissionBilling', max: MAX_CODE_FAILURES, lockMs: CODE_LOCK_MS, now,
+  };
+  const taken = await takeCodeTry(tries);
+  if (!taken.ok) {
+    return failure(
+      429,
+      'CODE_LOCKED',
+      'تم إيقاف إدخال الرمز مؤقتاً بسبب محاولات خاطئة متكررة. حاول بعد ساعة أو تواصل مع الدعم.',
+      { lockedUntil: taken.lockedUntil },
+    );
+  }
+
   const active = await PaymentCode.findOne({
     driverId: driver._id,
     usedAt: null,
@@ -466,29 +481,20 @@ async function confirmCode({ driverId, code, io, now }) {
   const matches = Boolean(active) && sameHash(hashCode(driver._id.toString(), value), active.codeHash);
 
   if (!matches) {
-    const failures = (Number(billing.codeFailures) || 0) + 1;
-    const lock = failures >= MAX_CODE_FAILURES;
-    await User.updateOne(
-      { _id: driver._id },
-      {
-        $set: {
-          'commissionBilling.codeFailures': lock ? 0 : failures,
-          'commissionBilling.codeLockedUntil': lock ? new Date(now.getTime() + CODE_LOCK_MS) : null,
-        },
-      },
-    );
-    if (lock) {
+    if (taken.used >= MAX_CODE_FAILURES) {
       return failure(
         429,
         'CODE_LOCKED',
         'تم إيقاف إدخال الرمز مؤقتاً بسبب محاولات خاطئة متكررة. حاول بعد ساعة أو تواصل مع الدعم.',
-        { lockedUntil: new Date(now.getTime() + CODE_LOCK_MS) },
+        { lockedUntil: await lockCodeTries(tries) },
       );
     }
     return failure(400, 'CODE_INVALID', 'رمز التأكيد غير صحيح.', {
-      attemptsLeft: MAX_CODE_FAILURES - failures,
+      attemptsLeft: MAX_CODE_FAILURES - taken.used,
     });
   }
+  await giveBackCodeTry(tries);
+  driver = await User.findById(driver._id);
 
   if (active.expiresAt <= now) {
     return failure(410, 'CODE_EXPIRED', 'انتهت صلاحية رمز التأكيد. اطلب رمزاً جديداً من فريق المبيعات.');

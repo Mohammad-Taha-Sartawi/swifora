@@ -126,6 +126,34 @@ function adminConfirm(message) {
   return adminDialog({ message, kind: 'confirm', danger });
 }
 
+/**
+ * A request of this staff member still waits for the owner: they may take
+ * it back (the owner, 2026-12-17). [request]: as the server presents it.
+ */
+async function offerWithdrawMyRequest(request) {
+  const when = request?.createdAt ? ` (أرسلته ${formatDisplayDateTime(request.createdAt)})` : '';
+  const withdraw = await adminConfirm([
+    `طلبك ما زال بانتظار قرار المدير${when}:`,
+    request?.summary || '',
+    '',
+    'بدك تسحب الطلب؟ اضغط «تأكيد» لسحبه، أو «إلغاء» ليضل عند المدير.',
+  ].join('\n'));
+  if (!withdraw || !request?.id) return false;
+  try {
+    const res = await adminFetch(`/admin/staff-requests/${encodeURIComponent(request.id)}/cancel`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const data = await res.json().catch(() => ({}));
+    await adminAlert(res.ok && data.success ? 'سحبت طلبك، وما عاد يظهر عند المدير.' : (data.message || 'تعذر سحب الطلب.'));
+    return res.ok && data.success;
+  } catch (_) {
+    await adminAlert('حدث خطأ في الاتصال. لم يُسحب الطلب.');
+    return false;
+  }
+}
+
 // After a request was sent to the owner, the screen's own "refused" alert
 // that follows is not shown (offerOwnerRequest).
 let adminAlertMutedUntil = 0;
@@ -358,10 +386,10 @@ async function offerOwnerRequest(response, input, init) {
   try {
     const sent = await nativeFetch(input, { ...init, headers });
     const result = await sent.json().catch(() => ({}));
-    if (sent.status === 202 && result.success) {
-      await adminAlert(result.existing
-        ? `طلبك ما زال بانتظار قرار المدير:\n${result.request?.summary || ''}`
-        : `وصل طلبك للمدير:\n${result.request?.summary || ''}\nيصلك هنا إشعار بقراره.`);
+    if (sent.status === 202 && result.success && result.existing) {
+      await offerWithdrawMyRequest(result.request);
+    } else if (sent.status === 202 && result.success) {
+      await adminAlert(`وصل طلبك للمدير:\n${result.request?.summary || ''}\nيصلك هنا إشعار بقراره.`);
     } else {
       await adminAlert(result.message || 'تعذر إرسال الطلب للمدير.');
     }
@@ -640,9 +668,11 @@ async function askOwnerToView(permission, page = '', attempt = null) {
       adminAlert(data.message || 'تعذر إرسال الطلب للمدير.');
       return;
     }
-    adminAlert(data.existing
-      ? `طلبك ما زال بانتظار قرار المدير:\n${data.request.summary}`
-      : `وصل طلبك للمدير:\n${data.request.summary}`);
+    if (data.existing) {
+      await offerWithdrawMyRequest(data.request);
+      return;
+    }
+    adminAlert(`وصل طلبك للمدير:\n${data.request.summary}`);
   } catch (_) {
     adminAlert('حدث خطأ في الاتصال. لم يُرسَل الطلب.');
   }
@@ -5443,9 +5473,11 @@ async function requestOwnerApproval(kind, match, what, previous = null) {
       adminAlert(data.message || 'تعذر إرسال الطلب للمدير.');
       return false;
     }
-    adminAlert(data.existing
-      ? `طلبك ما زال بانتظار قرار المدير:\n${data.request.summary}`
-      : `وصل طلبك للمدير:\n${data.request.summary}\nلما يوافق، اضغط نفس الزر مرة ثانية لتنفيذه (مرة واحدة خلال 24 ساعة).`);
+    if (data.existing) {
+      await offerWithdrawMyRequest(data.request);
+      return true;
+    }
+    adminAlert(`وصل طلبك للمدير:\n${data.request.summary}\nلما يوافق، اضغط نفس الزر مرة ثانية لتنفيذه (مرة واحدة خلال 24 ساعة).`);
     return true;
   } catch (_) {
     adminAlert('حدث خطأ في الاتصال. لم يُرسَل الطلب.');
@@ -5462,7 +5494,7 @@ async function askOwnerFirst(kind, match, what) {
   const latest = await myApprovalFor(kind, match);
   if (latest?.status === 'approved') return false;
   if (latest?.status === 'pending') {
-    adminAlert(`طلبك لهذا الإجراء ما زال بانتظار قرار المدير (أرسلته ${formatDisplayDateTime(latest.createdAt)}):\n${latest.summary}`);
+    await offerWithdrawMyRequest(latest);
     return true;
   }
   await requestOwnerApproval(kind, match, what, latest);
