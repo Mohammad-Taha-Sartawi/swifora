@@ -596,7 +596,7 @@ test('a new general per-order amount: a store pays its month at the old one, the
   assert.equal(await owedOf(general.token), 1);
 
   // The month ended: the new amount; the store's own one stays.
-  const end = new Date((await rate(general.store)).cycleEndsAt.getTime() + 1000);
+  const end = new Date((await rate(older.store)).cycleEndsAt.getTime() + 1000); // the last to open
   await runStoreBillingSweep({ now: end });
   assert.equal((await rate(general.store)).commissionValue, 2);
   assert.equal((await rate(older.store)).commissionValue, 2);

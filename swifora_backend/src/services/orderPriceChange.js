@@ -9,7 +9,7 @@
 const Order = require('../models/Order');
 const Offer = require('../models/Offer');
 const User = require('../models/User');
-const { bookedCommission, getCommissionConfig } = require('./commissionSettings');
+const { bookedCommission, driverCommissionConfig, getCommissionConfig } = require('./commissionSettings');
 const { isCommissionDue } = require('./commissionLedger');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
@@ -169,12 +169,12 @@ async function answerOrderPriceChange({ io, customerId, orderId, accept, seenPri
   let set = {};
   let taken = accept;
   if (accept) {
-    const driver = await User.findById(current.providerId).select('commissionPaidAt commissionPaid').lean();
+    const driver = await User.findById(current.providerId).select('commissionPaidAt commissionPaid commissionBilling').lean();
     if (isCommissionDue(current, driver)) {
       // The plan and VAT the order was booked with.
       const { platformCommission, commissionVat, commissionVatPercent } = bookedCommission(change.price, {
         plan: current.commissionPlan || 'per_order',
-        config: await getCommissionConfig(),
+        config: driverCommissionConfig(driver, await getCommissionConfig()),
         vatPercent: current.commissionVatPercent || 0,
       });
       set = {

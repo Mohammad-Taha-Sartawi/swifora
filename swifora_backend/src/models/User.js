@@ -166,6 +166,11 @@ const userSchema = new mongoose.Schema({
     // Wrong payment codes in a row; the code box locks after too many.
     codeFailures: { type: Number, default: 0 },
     codeLockedUntil: { type: Date, default: null },
+    // The general per-order amount changed during the driver's month: the
+    // old one until that month ends (the owner, 2026-12-18).
+    lockedRateType: { type: String, default: null },
+    lockedRateValue: { type: Number, default: null },
+    lockedRateUntil: { type: Date, default: null },
   },
   blockedUntil: { type: Date, default: null },
   // Store orders this customer left at the door (services/customerRefusals.js):
