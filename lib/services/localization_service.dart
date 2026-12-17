@@ -4136,6 +4136,54 @@ class AppLocalization {
     // The official store (owner 2026-12-15): «قائمتي», «صنف جديد», an
     // order from the list (confirm with a discount, edit), this month.
     'store_catalog_title': {'ar': 'قائمتي', 'en': 'My menu'},
+    // «قائمتي», layout «أ» (the owner, 2026-12-17).
+    'store_catalog_hint': {
+      'ar':
+          'المس شارة الحالة لتغييرها، والنقاط الثلاث للتعديل أو النقل أو الحذف.',
+      'en':
+          'Tap the status to change it, and the three dots to edit, move or delete.',
+    },
+    'store_catalog_close': {'ar': 'إغلاق', 'en': 'Close'},
+    'store_catalog_pictures': {'ar': 'صور صفحتك', 'en': 'Your page pictures'},
+    'store_catalog_pictures_body': {
+      'ar': 'الخلفية والصورة الشخصية',
+      'en': 'Cover and profile photo',
+    },
+    'store_catalog_pictures_change': {'ar': 'تغيير', 'en': 'Change'},
+    'store_catalog_items_label': {'ar': 'أصناف', 'en': 'Items'},
+    'store_catalog_sections_label': {'ar': 'أقسام', 'en': 'Sections'},
+    'store_catalog_add_item_short': {'ar': 'صنف', 'en': 'Item'},
+    'store_catalog_item_actions': {'ar': 'خيارات الصنف', 'en': 'Item options'},
+    'store_catalog_edit_hint': {
+      'ar': 'الاسم والسعر والصورة والإضافات',
+      'en': 'Name, price, picture and options',
+    },
+    'store_catalog_move_item': {
+      'ar': 'نقل لقسم آخر',
+      'en': 'Move to another section',
+    },
+    'store_catalog_move_to': {'ar': 'انقله إلى', 'en': 'Move it to'},
+    'store_catalog_delete_hint': {
+      'ar': 'يُحذف من قائمتك نهائيًا',
+      'en': 'Removed from your menu for good',
+    },
+    'store_catalog_delete_tip': {
+      'ar': 'إذا بدك توقفه مؤقتًا، اختر «نفد» أو «مخفي» بدل الحذف.',
+      'en': 'To stop it for a while, choose "Sold out" or "Hidden" instead.',
+    },
+    'store_catalog_status_title': {'ar': 'حالة الصنف', 'en': 'Item status'},
+    'store_item_available_hint': {
+      'ar': 'يظهر للزبائن ويقدرون يطلبونه',
+      'en': 'Customers see it and can order it',
+    },
+    'store_item_sold_out_hint': {
+      'ar': 'يظهر للزبائن بدون طلب، لحد ما ترجّعه',
+      'en': 'Customers see it but cannot order it, until you bring it back',
+    },
+    'store_item_hidden_hint': {
+      'ar': 'لا يظهر للزبائن أبدًا',
+      'en': 'Customers do not see it',
+    },
     'store_catalog_home_body': {
       'ar': 'الأصناف والأسعار والصور',
       'en': 'Items, prices and pictures',
@@ -4279,10 +4327,6 @@ class AppLocalization {
       'ar': 'وصف قصير (اختياري)',
       'en': 'Short description (optional)',
     },
-    'store_item_add_options': {
-      'ar': 'أضف خيارات (حجم، إضافات)',
-      'en': 'Add options (size, extras)',
-    },
     'store_item_save': {'ar': 'حفظ الصنف', 'en': 'Save item'},
     'store_item_saved': {'ar': 'حُفظ الصنف', 'en': 'Item saved'},
     'store_item_saved_picture': {
@@ -4299,37 +4343,80 @@ class AppLocalization {
       'en':
           '"{name}" will be deleted from your menu. Past orders stay as they are.',
     },
-    'store_item_group_name': {'ar': 'اسم المجموعة', 'en': 'Group name'},
-    'store_item_group_name_hint': {'ar': 'الحجم، إضافات', 'en': 'Size, extras'},
+    'store_item_group_name': {
+      'ar': 'السؤال اللي يشوفه الزبون',
+      'en': 'The question the customer sees',
+    },
     'store_item_group_name_required': {
-      'ar': 'اكتب اسم كل مجموعة خيارات',
-      'en': 'Write the name of every option group',
+      'ar': 'اكتب السؤال في كل مجموعة',
+      'en': 'Write the question in every group',
     },
-    'store_item_group_remove': {'ar': 'حذف المجموعة', 'en': 'Remove group'},
+    'store_item_group_remove': {'ar': 'حذف السؤال', 'en': 'Remove question'},
     'store_item_group_required': {'ar': 'إجباري', 'en': 'Required'},
-    'store_item_group_required_body': {
-      'ar': 'لازم يختار الزبون منها',
-      'en': 'The customer must choose from it',
+    'store_item_group_required_title': {
+      'ar': 'لازم يختار؟',
+      'en': 'Must they choose?',
     },
-    'store_item_group_max': {'ar': 'يختار حتى {n}', 'en': 'Chooses up to {n}'},
+    'store_item_group_required_body': {
+      'ar': 'نعم: ما يقدر يطلب بدون ما يختار',
+      'en': 'Yes: they cannot order without choosing',
+    },
     'store_item_group_max_less': {'ar': 'أقل', 'en': 'Fewer'},
     'store_item_group_max_more': {'ar': 'أكثر', 'en': 'More'},
     'store_item_group_needs_option': {
-      'ar': 'أضف خياراً واحداً على الأقل في «{name}»',
-      'en': 'Add at least one option in "{name}"',
+      'ar': 'أضف جوابًا واحدًا على الأقل في «{name}»',
+      'en': 'Add at least one answer in "{name}"',
     },
-    'store_item_option_name': {'ar': 'الخيار', 'en': 'Option'},
-    'store_item_option_price': {'ar': 'زيادة', 'en': 'Extra'},
-    'store_item_option_remove': {'ar': 'حذف الخيار', 'en': 'Remove option'},
+    'store_item_option_name': {'ar': 'الجواب', 'en': 'Answer'},
+    'store_item_option_price': {'ar': 'يزيد السعر', 'en': 'Adds'},
+    'store_item_option_remove': {'ar': 'حذف الجواب', 'en': 'Remove answer'},
     'store_item_option_duplicate': {
-      'ar': 'في «{name}» خياران بنفس الاسم',
-      'en': '"{name}" has two options with the same name',
+      'ar': 'في «{name}» جوابان بنفس الاسم',
+      'en': '"{name}" has two answers with the same name',
     },
     'store_item_option_price_invalid': {
       'ar': 'سعر «{name}» من 0 إلى 1000',
       'en': 'The price of "{name}" is 0 to 1000',
     },
-    'store_item_add_option': {'ar': 'أضف خياراً', 'en': 'Add an option'},
+    // The choices, in plain words with examples by what the store sells
+    // (the owner, 2026-12-17).
+    'store_item_example': {'ar': 'مثال: {x}', 'en': 'e.g. {x}'},
+    'store_item_options_help_title': {
+      'ar': 'شو هي الخيارات؟',
+      'en': 'What are choices?',
+    },
+    'store_item_options_ready': {
+      'ar': 'أضف سؤالًا جاهزًا:',
+      'en': 'Add a ready question:',
+    },
+    'store_item_options_other': {'ar': 'سؤال آخر', 'en': 'Another question'},
+    'store_item_group_optional_body': {
+      'ar': 'لا: يقدر يتركها فاضية',
+      'en': 'No: they can leave it empty',
+    },
+    'store_item_group_max_title': {
+      'ar': 'كم جواب يقدر ياخذ؟',
+      'en': 'How many answers can they take?',
+    },
+    'store_item_group_max_one': {'ar': 'واحد بس', 'en': 'Only one'},
+    'store_item_group_max_many': {'ar': 'لحد {n}', 'en': 'Up to {n}'},
+    'store_item_preview_title': {
+      'ar': 'هيك يشوفها الزبون',
+      'en': 'How the customer sees it',
+    },
+    'store_item_preview_example': {
+      'ar': 'مثال: هيك يشوفها الزبون',
+      'en': 'Example: how the customer sees it',
+    },
+    'store_item_preview_required': {'ar': 'إجباري', 'en': 'Required'},
+    'store_item_preview_optional': {'ar': 'اختياري', 'en': 'Optional'},
+    'store_item_preview_one': {'ar': 'اختر 1', 'en': 'Choose 1'},
+    'store_item_preview_up_to': {'ar': 'حتى {n}', 'en': 'Up to {n}'},
+    'store_item_preview_free': {'ar': 'بدون زيادة', 'en': 'No extra'},
+    'store_item_add_option': {
+      'ar': 'أضف جوابًا آخر',
+      'en': 'Add another answer',
+    },
     'store_cart_total': {'ar': 'المجموع', 'en': 'Total'},
     'store_cart_confirm': {'ar': 'تأكيد الطلب', 'en': 'Confirm order'},
     'store_cart_confirmed': {

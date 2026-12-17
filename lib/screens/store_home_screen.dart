@@ -291,7 +291,10 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => StoreCatalogScreen(token: widget.token),
+        builder: (_) => StoreCatalogScreen(
+          token: widget.token,
+          sectionName: _store?.sectionName ?? '',
+        ),
       ),
     );
     // A new photo or cover shows on the home card.

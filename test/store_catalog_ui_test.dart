@@ -10,6 +10,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swifora/bloc/app/app_bloc.dart';
 import 'package:swifora/bloc/auth/auth_bloc.dart';
 import 'package:swifora/bloc/notification/notification_bloc.dart';
@@ -22,6 +23,7 @@ import 'package:swifora/services/auth_service.dart';
 import 'package:swifora/services/notification_router.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/store_catalog_service.dart';
+import 'package:swifora/services/store_option_examples.dart';
 import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
@@ -115,6 +117,53 @@ class _FakeCatalog extends StoreCatalogService {
       ...categories,
       StoreCatalogCategory(id: 'c${categories.length + 1}', name: name),
     ];
+  }
+
+  @override
+  Future<void> deleteItem(String token, String id) async {
+    calls.add('delete $id');
+    categories = [
+      for (final category in categories)
+        StoreCatalogCategory(
+          id: category.id,
+          name: category.name,
+          items: [
+            for (final entry in category.items)
+              if (entry.id != id) entry,
+          ],
+        ),
+    ];
+  }
+
+  @override
+  Future<StoreCatalogItem> editItem(
+    String token,
+    String id,
+    StoreItemDraft draft,
+  ) async {
+    calls.add('edit $id ${draft.categoryId}');
+    drafts.add(draft);
+    final old = _all.firstWhere((item) => item.id == id);
+    final moved = _item(
+      old.id,
+      draft.name,
+      draft.price,
+      categoryId: draft.categoryId,
+      status: old.status,
+    );
+    categories = [
+      for (final category in categories)
+        StoreCatalogCategory(
+          id: category.id,
+          name: category.name,
+          items: [
+            for (final entry in category.items)
+              if (entry.id != id) entry,
+            if (category.id == draft.categoryId) moved,
+          ],
+        ),
+    ];
+    return moved;
   }
 
   @override
@@ -439,20 +488,30 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('4 صنف'), findsOneWidget);
+      // Layout «أ»: how many items and sections, every section on the page.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('storeCatalogCount')),
+          matching: find.text('4'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('أصناف'), findsOneWidget);
       expect(find.text('فطيرة جبنة'), findsOneWidget);
       expect(find.text('4 ₪'), findsOneWidget);
       expect(find.text('الصورة بانتظار المراجعة'), findsOneWidget);
       expect(find.text('لم تُقبل الصورة: غير واضحة'), findsOneWidget);
       expect(find.text('أخفاه فريق سويفورا: صورة مخالفة'), findsOneWidget);
-      // The other section's items are behind its chip.
-      expect(find.text('كعك بالسمسم'), findsNothing);
-      await tester.tap(find.byKey(const Key('storeCatalogCategory-c2')));
-      await tester.pumpAndSettle();
       expect(find.text('كعك بالسمسم'), findsOneWidget);
+      expect(find.byKey(const Key('storeCatalogSection-c2')), findsOneWidget);
 
-      // «نفد»: one tap, and «نفد أو مخفي» shows up.
+      // «نفد» from the state's button, each state told what it means, and
+      // «نفد أو مخفي» shows up.
       expect(find.byKey(const Key('storeCatalogUnavailableRow')), findsNothing);
+      await tester.tap(find.byKey(const Key('storeCatalogStatusButton-i4')));
+      await tester.pumpAndSettle();
+      expect(find.text('يظهر للزبائن بدون طلب، لحد ما ترجّعه'), findsOneWidget);
+      expect(find.text('لا يظهر للزبائن أبدًا'), findsOneWidget);
       await tester.tap(find.byKey(const Key('storeCatalogStatus-i4-soldOut')));
       await tester.pumpAndSettle();
       expect(service.calls, contains('status i4 soldOut'));
@@ -535,6 +594,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // The pictures sit in one row; it opens their card.
+      expect(find.byKey(const Key('storeCatalogBrand-logo')), findsNothing);
+      await tester.tap(find.byKey(const Key('storeCatalogBrandRow')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('storeCatalogBrand-logo')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('storePictureGallery')));
@@ -563,6 +626,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('storeCatalogBrandRow')));
+        await tester.pumpAndSettle();
         expect(find.text('صفحتك كما يراها الزبون'), findsOneWidget);
         expect(find.textContaining('الصورة الشخصية'), findsWidgets);
         expect(find.textContaining('720×720'), findsOneWidget);
@@ -577,6 +642,116 @@ void main() {
         expect(service.calls, contains('brand cover p.jpg'));
       },
     );
+  });
+
+  group('«قائمتي», layout «أ»', () {
+    _FakeCatalog twoSections() => _FakeCatalog([
+      StoreCatalogCategory(
+        id: 'c1',
+        name: 'معجنات',
+        items: [_item('i1', 'فطيرة جبنة', 4), _item('i2', 'صفيحة', 5)],
+      ),
+      StoreCatalogCategory(
+        id: 'c2',
+        name: 'كعك',
+        items: [_item('i3', 'كعك بالسمسم', 2, categoryId: 'c2')],
+      ),
+    ]);
+
+    testWidgets('⋮ → حذف asks first, and says «نفد» or «مخفي» instead', (
+      tester,
+    ) async {
+      _tallView(tester);
+      final service = twoSections();
+      await tester.pumpWidget(
+        _app(StoreCatalogScreen(token: 't', service: service)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCatalogItemMenu-i2')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeItemAction-edit')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('storeItemAction-delete')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('اختر «نفد» أو «مخفي»'), findsOneWidget);
+      // Cancelled: nothing deleted.
+      await tester.tap(find.text('إلغاء'));
+      await tester.pumpAndSettle();
+      expect(service.calls.where((c) => c.startsWith('delete')), isEmpty);
+
+      await tester.tap(find.byKey(const Key('storeCatalogItemMenu-i2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeItemAction-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('حذف').last);
+      await tester.pumpAndSettle();
+      expect(service.calls, contains('delete i2'));
+      expect(find.text('صفيحة'), findsNothing);
+    });
+
+    testWidgets('⋮ → نقل لقسم آخر keeps the item and moves it', (tester) async {
+      _tallView(tester);
+      final service = twoSections();
+      await tester.pumpWidget(
+        _app(StoreCatalogScreen(token: 't', service: service)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCatalogItemMenu-i1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeItemAction-move')));
+      await tester.pumpAndSettle();
+      // Only the other sections are offered.
+      expect(find.byKey(const Key('storeItemMove-c1')), findsNothing);
+      await tester.tap(find.byKey(const Key('storeItemMove-c2')));
+      await tester.pumpAndSettle();
+      expect(service.calls, contains('edit i1 c2'));
+      expect(service.drafts.last.name, 'فطيرة جبنة');
+      expect(service.drafts.last.price, 4);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('storeCatalogSection-c2')),
+          matching: find.text('فطيرة جبنة'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the hint shows until closed, then stays closed here', (
+      tester,
+    ) async {
+      _tallView(tester);
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(
+        _app(StoreCatalogScreen(token: 't', service: twoSections())),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeCatalogHint')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('storeCatalogHintClose')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeCatalogHint')), findsNothing);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('store_catalog_hint_seen'), isTrue);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        _app(StoreCatalogScreen(token: 't', service: twoSections())),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeCatalogHint')), findsNothing);
+    });
+
+    testWidgets('«+ صنف» in a section starts the item in that section', (
+      tester,
+    ) async {
+      _tallView(tester);
+      await tester.pumpWidget(
+        _app(StoreCatalogScreen(token: 't', service: twoSections())),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCatalogAddItem-c2')));
+      await tester.pumpAndSettle();
+      expect(find.text('كعك'), findsWidgets);
+      expect(find.byKey(const Key('storeCatalogNewItem')), findsNothing);
+    });
   });
 
   group('«صنف جديد»', () {
@@ -697,8 +872,152 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('storeItemSave')));
       await tester.tap(find.byKey(const Key('storeItemSave')));
       await tester.pumpAndSettle();
-      expect(find.text('في «إضافات» خياران بنفس الاسم'), findsOneWidget);
+      expect(find.text('في «إضافات» جوابان بنفس الاسم'), findsOneWidget);
       expect(service.drafts, isEmpty);
+    });
+  });
+
+  group('the choices, with examples by what the store sells', () {
+    test('a section brings its own examples, general ones otherwise', () {
+      String kind(String section) => storeOptionExamplesFor(section).id;
+      expect(kind('ملابس وأحذية'), 'clothes');
+      expect(kind('مخابز ومعجنات'), 'bakery');
+      expect(kind('مطاعم'), 'grill');
+      expect(kind('حلويات'), 'sweets');
+      expect(kind('قهوة وكافيهات'), 'drinks');
+      expect(kind('عصائر ومشروبات'), 'drinks');
+      expect(kind('لحوم ودواجن'), 'byWeight');
+      expect(kind('صيدليات'), 'pharmacy');
+      expect(kind('سوبرماركت وبقالة'), 'grocery');
+      expect(kind('مياه وغاز'), 'grocery');
+      expect(kind('إلكترونيات وجوالات'), 'general');
+      expect(kind(''), 'general');
+    });
+
+    Future<_FakeCatalog> openNewItem(
+      WidgetTester tester,
+      String sectionName,
+    ) async {
+      _tallView(tester);
+      final service = _FakeCatalog([
+        const StoreCatalogCategory(id: 'c1', name: 'قسم'),
+      ]);
+      await tester.pumpWidget(
+        _app(
+          StoreCatalogScreen(
+            token: 't',
+            service: service,
+            sectionName: sectionName,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeCatalogNewItem')));
+      await tester.pumpAndSettle();
+      return service;
+    }
+
+    testWidgets('a clothes shop: «+ مقاسات» comes ready, examples inside', (
+      tester,
+    ) async {
+      final service = await openNewItem(tester, 'ملابس وأحذية');
+      expect(find.textContaining('«أي مقاس؟»'), findsOneWidget);
+      expect(find.text('مقاسات'), findsOneWidget);
+      expect(find.text('ألوان'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('storeItemAddPreset-0')));
+      await tester.pumpAndSettle();
+      final name = tester.widget<TextField>(
+        find.byKey(const Key('storeItemGroupName-0')),
+      );
+      expect(name.controller!.text, 'المقاس');
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.byKey(const Key('storeItemGroupRequired-0')),
+            )
+            .value,
+        isTrue,
+      );
+      expect(find.text('نعم: ما يقدر يطلب بدون ما يختار'), findsOneWidget);
+      expect(find.text('واحد بس'), findsOneWidget);
+      // Four empty answers, their examples grey inside.
+      expect(find.byKey(const Key('storeItemOptionName-0-3')), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('storeItemOptionName-0-0')))
+            .decoration!
+            .hintText,
+        'مثال: S',
+      );
+      expect(find.text('مثال: هيك يشوفها الزبون'), findsOneWidget);
+
+      // What is written replaces the example in the preview; empty rows
+      // are left out on save.
+      await tester.enterText(
+        find.byKey(const Key('storeItemOptionName-0-0')),
+        'صغير',
+      );
+      await tester.enterText(
+        find.byKey(const Key('storeItemOptionName-0-1')),
+        'كبير',
+      );
+      await tester.enterText(
+        find.byKey(const Key('storeItemOptionPrice-0-1')),
+        '10',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('هيك يشوفها الزبون'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('storeItemGroupPreview-0')),
+          matching: find.text('+ 10 ₪'),
+        ),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byKey(const Key('storeItemName')), 'قميص');
+      await tester.enterText(find.byKey(const Key('storeItemPrice')), '60');
+      await tester.ensureVisible(find.byKey(const Key('storeItemSave')));
+      await tester.tap(find.byKey(const Key('storeItemSave')));
+      await tester.pumpAndSettle();
+      final group = service.drafts.single.optionGroups.single;
+      expect(group.name, 'المقاس');
+      expect(group.min, 1);
+      expect(group.max, 1);
+      expect(group.options.map((option) => option.name), ['صغير', 'كبير']);
+      expect(group.options.last.price, 10);
+    });
+
+    testWidgets('a grill: «إضافات» is optional, up to 4', (tester) async {
+      await openNewItem(tester, 'مطاعم');
+      expect(find.textContaining('«شو بدك معها؟»'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('storeItemAddPreset-1')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('storeItemGroupName-0')))
+            .controller!
+            .text,
+        'مع الوجبة',
+      );
+      expect(find.text('لا: يقدر يتركها فاضية'), findsOneWidget);
+      expect(find.text('لحد 4'), findsOneWidget);
+      expect(find.text('اختياري · حتى 4'), findsOneWidget);
+      expect(find.text('ثومية'), findsOneWidget);
+    });
+
+    testWidgets('«سؤال آخر» starts empty, with examples to follow', (
+      tester,
+    ) async {
+      await openNewItem(tester, '');
+      await tester.tap(find.byKey(const Key('storeItemAddGroup')));
+      await tester.pumpAndSettle();
+      final name = tester.widget<TextField>(
+        find.byKey(const Key('storeItemGroupName-0')),
+      );
+      expect(name.controller!.text, isEmpty);
+      expect(name.decoration!.hintText, 'مثال: الحجم');
+      expect(find.text('لا: يقدر يتركها فاضية'), findsOneWidget);
     });
   });
 
