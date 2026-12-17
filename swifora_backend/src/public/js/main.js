@@ -510,6 +510,7 @@ const pages = {
   ads: document.getElementById('page-ads'),
   stores: document.getElementById('page-stores'),
   'store-requests': document.getElementById('page-store-requests'),
+  'store-changes': document.getElementById('page-store-changes'),
   'store-images': document.getElementById('page-store-images'),
   'store-deals': document.getElementById('page-store-deals'),
   'store-sections': document.getElementById('page-store-sections'),
@@ -691,6 +692,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   ads: ['ads.view'],
   stores: ['stores.view'],
   'store-requests': ['stores.view'],
+  'store-changes': ['stores.view'],
   'store-images': ['stores.view'],
   'store-deals': ['stores.view'],
   'store-sections': ['stores.view'],
@@ -731,6 +733,7 @@ const FOLLOW_UP_PERMISSIONS = Object.freeze({
   feedback: 'feedback.view',
   'overdue-orders': 'orders.view',
   'store-requests': 'stores.view',
+  'store-changes': 'stores.view',
   'store-reports': 'reports.view',
 });
 
@@ -768,6 +771,9 @@ const ACTION_PERMISSIONS = Object.freeze({
   deleteAd: 'ads.delete',
   editAd: 'ads.edit',
   approveStoreRequest: 'stores.approve',
+  approveStoreChange: 'stores.edit',
+  rejectStoreChange: 'stores.edit',
+  openStoreChangeStore: 'stores.view',
   approveStoreImage: 'stores.catalog',
   rejectStoreImage: 'stores.catalog',
   removeStoreDeal: 'stores.catalog',
@@ -994,6 +1000,7 @@ const ALERT_SOURCES = [
   { badge: 'chatBadge', text: 'رسالة دعم جديدة', page: 'support-chat' },
   { badge: 'pendingBadge', text: 'سائق جديد ينتظر الموافقة', page: 'pending-providers' },
   { badge: 'storeRequestsBadge', text: 'متجر جديد ينتظر الموافقة', page: 'store-requests' },
+  { badge: 'storeChangesBadge', text: 'طلب تغيير بيانات متجر', page: 'store-changes' },
   { badge: 'storeImagesBadge', text: 'صورة متجر جديدة تنتظر المراجعة', page: 'store-images' },
   { badge: 'driverReportsBadge', text: 'بلاغ جديد عن سائق', page: 'driver-reports' },
   { badge: 'userReportsBadge', text: 'بلاغ جديد عن زبون', page: 'user-reports' },
@@ -2233,6 +2240,7 @@ function loadPageData(page) {
       if (page === 'ads') loadAds();
       if (page === 'stores') loadStoresList();
       if (page === 'store-requests') loadStoreRequests();
+      if (page === 'store-changes') loadStoreChanges();
       if (page === 'store-images') loadStoreImages();
       if (page === 'store-deals') loadStoreDeals();
       if (page === 'store-sections') loadStoreSections();
@@ -2345,7 +2353,7 @@ document.addEventListener('keydown', (event) => {
   const chatBadge = document.getElementById('chatBadge');
   const bottomChatBadge = document.getElementById('bottomChatBadge');
   const moreDot = document.getElementById('bottomMoreDot');
-  const otherBadges = ['pendingBadge', 'storeRequestsBadge', 'storeImagesBadge', 'driverReportsBadge', 'userReportsBadge', 'storeReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge', 'staffRequestsBadge', 'overdueOrdersBadge']
+  const otherBadges = ['pendingBadge', 'storeRequestsBadge', 'storeChangesBadge', 'storeImagesBadge', 'driverReportsBadge', 'userReportsBadge', 'storeReportsBadge', 'deletionRequestsBadge', 'feedbackBadge', 'staffActivityBadge', 'staffRequestsBadge', 'overdueOrdersBadge']
     .map((id) => document.getElementById(id))
     .filter(Boolean);
   const visible = (badge) => badge && !badge.classList.contains('csp-hidden')
@@ -2496,6 +2504,9 @@ const adminActionHandlers = Object.freeze({
   deleteAd,
   editAd,
   approveStoreRequest,
+  approveStoreChange,
+  rejectStoreChange,
+  openStoreChangeStore,
   approveStoreImage,
   rejectStoreImage,
   removeStoreDeal,
@@ -3116,6 +3127,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
           <div class="form-group"><label>الاسم الكامل</label><input id="inlineDriverName" type="text" maxlength="120" value="${escapeHtml(driver.name || '')}" required></div>
           <div class="form-group"><label>البريد الإلكتروني</label><input id="inlineDriverEmail" type="email" maxlength="160" value="${escapeHtml(driver.email || '')}" required></div>
           <div class="form-group"><label>رقم الجوال</label><input id="inlineDriverPhone" type="text" maxlength="30" value="${escapeHtml(driver.phone || '')}" required></div>
+          <div class="form-group full-width"><label>أرقام إضافية <small>حتى 3 أرقام، اترك الخانة فاضية لحذف الرقم</small></label><div class="other-phones">${[0, 1, 2].map((index) => `<input id="inlineDriverPhone${index + 2}" type="tel" maxlength="30" dir="ltr" aria-label="رقم إضافي ${index + 1}" value="${escapeHtml((driver.otherPhones || [])[index] || '')}">`).join('')}</div></div>
           <div class="form-group"><label>رقم المركبة</label><input id="inlineDriverVehiclePlate" type="text" maxlength="20" dir="auto" value="${escapeHtml(driver.vehiclePlate || '')}"><small>يظهر للزبون مع صورة السائق بعد قبول عرضه.</small></div>
           <div class="form-group"><label>المحافظة</label><select id="inlineDriverGovernorate" required>${inlineGovernorateOptions(driver.governorate || '')}</select></div>
           <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(driver.governorate || '', driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
@@ -3127,6 +3139,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
             <label class="checkbox-line"><input id="inlineDriverGovernorateLevel" type="checkbox"${driver.governorateLevel === true ? ' checked' : ''}> استقبال طلبات على مستوى المحافظة</label>
           </div>
           ${moneyHidden ? '' : billingFormFields(driver.commissionBilling)}
+          <div class="form-group full-width"><label>مواعيد الدوام</label><div id="inlineDriverHours"></div></div>
         </div>
         <div id="inlineDriverMsg" class="msg"></div>
         <button type="submit" class="btn-submit-driver"><i class="fas fa-save"></i> حفظ التغييرات</button>
@@ -3138,6 +3151,10 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
   const form = document.getElementById('inlineDriverForm');
   if (form) form.addEventListener('submit', saveInlineDriverEdits);
   bindBillingFormFields();
+  renderHoursEditor(document.getElementById('inlineDriverHours'), driver.workHours?.hours, {
+    auto: driver.workHours?.auto === true,
+    note: 'مع «تلقائياً» بيصير السائق متاح لحاله أول الدوام وغير متاح آخره.',
+  });
 
   const governorate = document.getElementById('inlineDriverGovernorate');
   if (governorate) {
@@ -3161,7 +3178,16 @@ async function saveInlineDriverEdits(event) {
   event.preventDefault();
   const msg = document.getElementById('inlineDriverMsg');
   const id = document.getElementById('inlineDriverId').value;
+  const hoursBox = document.getElementById('inlineDriverHours');
+  const hours = readHoursEditor(hoursBox);
+  if (hours.error) {
+    msg.textContent = hours.error;
+    msg.className = 'msg error';
+    return;
+  }
   const payload = {
+    otherPhones: otherPhonesFromInputs(['inlineDriverPhone2', 'inlineDriverPhone3', 'inlineDriverPhone4']),
+    workHours: { hours: hours.hours, auto: hours.hours !== null && hoursEditorAuto(hoursBox) },
     publicId: document.getElementById('inlineDriverPublicId').value.trim(),
     fullName: document.getElementById('inlineDriverName').value.trim(),
     email: document.getElementById('inlineDriverEmail').value.trim(),
@@ -4709,6 +4735,7 @@ async function loadDashboardStats() {
       } catch (_) {}
     }
     await refreshStoreRequestsBadge();
+    await refreshStoreChangesBadge();
     await refreshStoreImagesBadge();
     adminAlertsReady('stats');
 
@@ -4741,6 +4768,7 @@ const FOLLOW_UP_GROUPS = Object.freeze({
   feedback: { title: 'الاقتراحات الجديدة', hint: 'لم تُراجع بعد', icon: 'fa-lightbulb', tone: 'tone-gold', page: 'feedback' },
   'overdue-orders': { title: 'طلبات طوّلت', hint: 'مقبولة منذ 6 ساعات ولم تبدأ، أو قيد التوصيل منذ 3 ساعات', icon: 'fa-hourglass-half', tone: 'tone-danger', page: 'orders', orderStatus: 'overdue' },
   'store-requests': { title: 'طلبات انضمام المتاجر', hint: 'بانتظار المراجعة والقبول', icon: 'fa-store', tone: 'tone-warning', page: 'store-requests' },
+  'store-changes': { title: 'تغيير بيانات المتاجر', hint: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها', icon: 'fa-envelope-open-text', tone: 'tone-warning', page: 'store-changes' },
   'store-reports': { title: 'بلاغات عن المتاجر', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'tone-danger', page: 'store-reports', reportType: 'store' },
 });
 
@@ -4758,6 +4786,9 @@ function followUpItemAction(key, item) {
   } else if (key === 'overdue-orders') {
     action = 'openOrderDetails';
     args = [item.id];
+  } else if (key === 'store-changes') {
+    action = 'approveStoreChange';
+    args = [item.storeId];
   }
   if (!action) return '';
   const argAttributes = args.map((arg, index) => ` data-admin-arg-${index + 1}="${escapeHtml(String(arg))}"`).join('');
@@ -7004,6 +7035,9 @@ async function openEditUser(userId) {
     document.getElementById('userEditName').value = user.name || '';
     document.getElementById('userEditEmail').value = user.email || '';
     document.getElementById('userEditPhone').value = user.phone || '';
+    ['userEditPhone2', 'userEditPhone3', 'userEditPhone4'].forEach((inputId, index) => {
+      document.getElementById(inputId).value = (user.otherPhones || [])[index] || '';
+    });
     document.getElementById('userEditPublicId').value = user.publicId || user.userId || '';
     fillEditGovernorateSelect(user.governorate || '', 'userEditGovernorate');
     fillEditAreaSelect(
@@ -7032,6 +7066,7 @@ async function saveUserEdits(event) {
     fullName: document.getElementById('userEditName').value.trim(),
     email: document.getElementById('userEditEmail').value.trim(),
     phone: document.getElementById('userEditPhone').value.trim(),
+    otherPhones: otherPhonesFromInputs(['userEditPhone2', 'userEditPhone3', 'userEditPhone4']),
     publicId: document.getElementById('userEditPublicId').value.trim(),
     governorate: document.getElementById('userEditGovernorate').value,
     area: document.getElementById('userEditArea').value,
@@ -9786,6 +9821,17 @@ function renderStoreFile(store) {
         accountKpi('أُرسلت للسائقين', escapeHtml(orders.ready || 0)),
         accountKpi('التقييم', storeRatingText(store.ratings)),
       ]),
+      store.changeRequest && accountSection({
+        key: 'change-request',
+        icon: 'envelope-open-text',
+        title: 'طلب تغيير بيانات',
+        note: `أرسله المتجر ${formatDisplayDate(store.changeRequest.createdAt)}`,
+        fields: `<p class="store-change-message">${escapeHtml(store.changeRequest.message)}</p>`,
+        actions: [
+          accountActionButton('approveStoreChange', [id], 'موافقة وتعديل', 'pen-to-square', 'success'),
+          accountActionButton('rejectStoreChange', [id, store.changeRequest.id], 'رفض', 'times', 'danger'),
+        ],
+      }),
       accountSupportPart(store.userId),
       accountSection({
         key: 'orders',
@@ -9823,6 +9869,8 @@ function renderStoreFile(store) {
           ['المحافظة', escapeHtml(store.governorate || '—')],
           ['المنطقة', escapeHtml(store.area || '—')],
           ['الموقع على الخريطة', storeMapLink(store.location)],
+          ['الصورة الشخصية', store.logo?.url ? storeImageHtml(store.logo.url, 'الصورة الشخصية') : '—'],
+          ['الغلاف', store.cover?.url ? storeImageHtml(store.cover.url, 'الغلاف') : '—'],
         ]),
         actions: [
           accountActionButton('openEditStore', [id], 'تعديل البيانات', 'pen-to-square', 'edit acct-phone-only'),
@@ -9833,9 +9881,12 @@ function renderStoreFile(store) {
         icon: 'clock',
         title: 'ساعات الدوام',
         note: store.autoOpen
-          ? 'يحددها المتجر من التطبيق، ويُفتح ويُغلق تلقائياً حسبها'
-          : 'يحددها المتجر من التطبيق، والفتح والإغلاق يدوي',
+          ? 'يحددها المتجر أو الفريق، ويُفتح ويُغلق تلقائياً حسبها'
+          : 'يحددها المتجر أو الفريق، والفتح والإغلاق يدوي',
         fields: storeHoursFields(store.hours),
+        actions: [
+          accountActionButton('openEditStore', [id], 'تعديل الساعات', 'pen-to-square'),
+        ],
       }),
       accountSection({
         key: 'ratings',
@@ -10007,12 +10058,16 @@ async function deleteStore(id, name) {
   loadDashboardStats();
 }
 
-// ---- Editing a store: its name, section, phone, description, owner and email ----
-async function openEditStore(id) {
+// ---- Editing a store: everything about it (the owner, 2026-12-17: full
+// access, as for drivers and customers) ----
+// [fromRequest]: opened from the store's «اطلب تغيير بيانات المتجر»
+// («موافقة وتعديل»): its words show on top and saving closes the request.
+async function openEditStore(id, fromRequest = '') {
   try {
     const res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}`);
     const data = await res.json();
     if (!res.ok || !data.success) { adminAlert(data.message || 'تعذر تحميل بيانات المتجر.'); return; }
+    await ensureAdminAreasLoaded();
     const store = data.store;
     document.getElementById('storeEditId').value = store.id;
     document.getElementById('storeEditSub').textContent = `${store.name} — ID ${store.publicId || ''}`;
@@ -10021,11 +10076,35 @@ async function openEditStore(id) {
     document.getElementById('storeEditDescription').value = store.description || '';
     document.getElementById('storeEditOwner').value = store.ownerName || '';
     document.getElementById('storeEditEmail').value = store.email || '';
+    document.getElementById('storeEditPublicId').value = store.publicId || '';
     const section = document.getElementById('storeEditSection');
     section.innerHTML = (data.sections || [])
       .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`)
       .join('');
     section.value = store.sectionId;
+    fillEditGovernorateSelect(store.governorate || '', 'storeEditGovernorate');
+    fillEditAreaSelect(store.governorate || '', store.area || '', 'storeEditArea');
+    document.getElementById('storeEditLocation').value = '';
+    document.getElementById('storeEditLocationNow').innerHTML = store.location
+      ? `الحالي: ${storeMapLink(store.location)}`
+      : '';
+    renderHoursEditor(document.getElementById('storeEditHours'), store.hours, {
+      note: store.autoOpen
+        ? 'المتجر يُفتح ويُغلق تلقائياً حسب هذه الساعات.'
+        : 'الفتح والإغلاق يدوي من تطبيق المتجر.',
+    });
+    showStoreEditImages(store);
+
+    const request = fromRequest && store.changeRequest ? store.changeRequest : null;
+    const box = document.getElementById('storeEditRequest');
+    box.hidden = !request;
+    document.getElementById('storeEditRequestId').value = request ? request.id : '';
+    document.getElementById('storeEditRequestText').textContent = request ? request.message : '';
+    document.getElementById('storeEditRequestTime').textContent = request?.createdAt
+      ? `أُرسل ${formatDisplayDate(request.createdAt)}`
+      : '';
+    document.getElementById('storeEditSubmitText').textContent = request ? 'حفظ وإغلاق الطلب' : 'حفظ التعديلات';
+
     const msg = document.getElementById('storeEditMsg');
     msg.textContent = '';
     msg.className = 'msg';
@@ -10033,6 +10112,124 @@ async function openEditStore(id) {
   } catch (_) {
     adminAlert('تعذر تحميل بيانات المتجر.');
   }
+}
+
+/** The store's photo and cover in its edit window (what customers see). */
+function showStoreEditImages(store) {
+  for (const [kind, img, none] of [['logo', 'storeEditLogoImg', 'storeEditLogoNone'], ['cover', 'storeEditCoverImg', 'storeEditCoverNone']]) {
+    const url = store[kind]?.url || '';
+    const image = document.getElementById(img);
+    image.hidden = !url;
+    if (url) image.src = url; else image.removeAttribute('src');
+    document.getElementById(none).hidden = Boolean(url);
+    document.getElementById(`storeEdit${kind === 'logo' ? 'Logo' : 'Cover'}Remove`).hidden = !url;
+  }
+}
+
+/** Puts [file] as the store's photo or cover at once, or removes it. */
+async function changeStoreEditImage(kind, file) {
+  const id = document.getElementById('storeEditId').value;
+  const msg = document.getElementById('storeEditMsg');
+  msg.textContent = file ? 'جاري رفع الصورة...' : 'جاري الحذف...';
+  msg.className = 'msg';
+  try {
+    let res;
+    if (file) {
+      const formData = new FormData();
+      formData.append('image', file);
+      res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}/images/${kind}`, { method: 'PUT', body: formData });
+    } else {
+      if (!await adminConfirm(kind === 'logo' ? 'حذف الصورة الشخصية للمتجر؟' : 'حذف غلاف المتجر؟')) { msg.textContent = ''; return; }
+      res = await adminFetch(`/admin/stores/${encodeURIComponent(id)}/images/${kind}`, { method: 'DELETE' });
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      msg.textContent = data.message || 'تعذر تغيير الصورة.';
+      msg.className = 'msg error';
+      return;
+    }
+    const fresh = await adminFetch(`/admin/stores/${encodeURIComponent(id)}`).then((reply) => reply.json()).catch(() => null);
+    if (fresh?.store) showStoreEditImages(fresh.store);
+    msg.textContent = file ? 'تم تغيير الصورة، وتظهر للزبائن الآن.' : 'تم حذف الصورة.';
+    msg.className = 'msg success';
+    afterStoreChange(id);
+  } catch (_) {
+    msg.textContent = 'تعذر الاتصال بالخادم.';
+    msg.className = 'msg error';
+  }
+}
+
+for (const kind of ['logo', 'cover']) {
+  const name = kind === 'logo' ? 'Logo' : 'Cover';
+  document.getElementById(`storeEdit${name}File`)?.addEventListener('change', (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) changeStoreEditImage(kind, file);
+  });
+  document.getElementById(`storeEdit${name}Remove`)?.addEventListener('click', () => changeStoreEditImage(kind, null));
+}
+
+document.getElementById('storeEditGovernorate')?.addEventListener('change', (event) => {
+  fillEditAreaSelect(event.target.value, '', 'storeEditArea');
+});
+
+// ---- Working hours in an edit window (a store's, or a driver's «مواعيد
+// دوامي»): 7 days from Saturday, each closed or one or two ranges ----
+/** Draws the hours editor in [container] from [hours] (null: none set). */
+function renderHoursEditor(container, hours, { note = '', auto = null } = {}) {
+  if (!container) return;
+  const set = Array.isArray(hours) && hours.length === 7;
+  const timeInput = (day, part, value, label) => `<input type="time" data-day="${day}" data-part="${part}" value="${escapeHtml(value || '')}" aria-label="${escapeHtml(label)}">`;
+  const rows = STORE_WEEKDAYS.map((name, day) => {
+    const ranges = set && Array.isArray(hours[day]) ? hours[day] : [];
+    const [first = {}, second = {}] = ranges;
+    return `<div class="hours-row"><span class="hours-day">${escapeHtml(name)}</span>
+      <span class="hours-range">${timeInput(day, 'from1', first.from, `${name}: من`)}<span aria-hidden="true">–</span>${timeInput(day, 'to1', first.to, `${name}: إلى`)}</span>
+      <span class="hours-range">${timeInput(day, 'from2', second.from, `${name}: فترة ثانية من`)}<span aria-hidden="true">–</span>${timeInput(day, 'to2', second.to, `${name}: فترة ثانية إلى`)}</span></div>`;
+  }).join('');
+  container.innerHTML = `<div class="hours-editor">
+    <label class="checkbox-line"><input type="checkbox" data-hours-none${set ? '' : ' checked'}> بلا ساعات دوام</label>
+    ${auto === null ? '' : `<label class="checkbox-line"><input type="checkbox" data-hours-auto${auto ? ' checked' : ''}> يشتغل ويطفي تلقائياً حسبها</label>`}
+    <div class="hours-rows"${set ? '' : ' hidden'}>${rows}<small>اترك اليوم فاضي إذا كان عطلة، والفترة الثانية اختيارية.</small></div>
+    ${note ? `<small>${escapeHtml(note)}</small>` : ''}
+  </div>`;
+  const none = container.querySelector('[data-hours-none]');
+  none.addEventListener('change', () => {
+    container.querySelector('.hours-rows').hidden = none.checked;
+  });
+}
+
+/** The hours the editor says: { hours } (null: none) or { error }. */
+function readHoursEditor(container) {
+  if (!container || container.querySelector('[data-hours-none]')?.checked) return { hours: null };
+  const value = (day, part) => container.querySelector(`[data-day="${day}"][data-part="${part}"]`)?.value || '';
+  const hours = [];
+  for (let day = 0; day < 7; day += 1) {
+    const ranges = [];
+    for (const [from, to] of [['from1', 'to1'], ['from2', 'to2']]) {
+      const start = value(day, from);
+      const end = value(day, to);
+      if (!start && !end) continue;
+      if (!start || !end) return { error: `أكمل وقت البداية والنهاية ليوم ${STORE_WEEKDAYS[day]}.` };
+      if (start === end) return { error: `البداية والنهاية ليوم ${STORE_WEEKDAYS[day]} نفس الوقت.` };
+      ranges.push({ from: start, to: end });
+    }
+    hours.push(ranges);
+  }
+  if (hours.every((ranges) => ranges.length === 0)) return { hours: null };
+  return { hours };
+}
+
+/** Whether the editor's «يشتغل ويطفي تلقائياً» is on. */
+function hoursEditorAuto(container) {
+  return container?.querySelector('[data-hours-auto]')?.checked === true;
+}
+
+/** The other numbers typed in [ids] (empty ones left out). */
+function otherPhonesFromInputs(ids) {
+  return ids
+    .map((inputId) => document.getElementById(inputId)?.value.trim() || '')
+    .filter(Boolean);
 }
 
 function closeStoreEdit() {
@@ -10043,6 +10240,13 @@ document.getElementById('storeEditForm')?.addEventListener('submit', async (even
   event.preventDefault();
   const id = document.getElementById('storeEditId').value;
   const msg = document.getElementById('storeEditMsg');
+  const hours = readHoursEditor(document.getElementById('storeEditHours'));
+  if (hours.error) {
+    msg.textContent = hours.error;
+    msg.className = 'msg error';
+    return;
+  }
+  const changeRequestId = document.getElementById('storeEditRequestId').value;
   msg.textContent = 'جاري الحفظ...';
   msg.className = 'msg';
   try {
@@ -10056,6 +10260,12 @@ document.getElementById('storeEditForm')?.addEventListener('submit', async (even
         description: document.getElementById('storeEditDescription').value,
         ownerName: document.getElementById('storeEditOwner').value,
         email: document.getElementById('storeEditEmail').value,
+        publicId: document.getElementById('storeEditPublicId').value.trim(),
+        governorate: document.getElementById('storeEditGovernorate').value,
+        area: document.getElementById('storeEditArea').value,
+        location: document.getElementById('storeEditLocation').value.trim(),
+        hours: hours.hours,
+        ...(changeRequestId ? { changeRequestId } : {}),
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -10065,8 +10275,11 @@ document.getElementById('storeEditForm')?.addEventListener('submit', async (even
       return;
     }
     closeStoreEdit();
-    adminAlert(data.message || 'تم تحديث بيانات المتجر.');
+    adminAlert(changeRequestId
+      ? 'تم حفظ التعديلات وإغلاق الطلب، ووصل للمتجر إشعار «تم تعديل بياناتك».'
+      : (data.message || 'تم تحديث بيانات المتجر.'));
     afterStoreChange(id);
+    if (changeRequestId) loadStoreChanges();
   } catch (_) {
     msg.textContent = 'تعذر الاتصال بالخادم.';
     msg.className = 'msg error';
@@ -10676,6 +10889,88 @@ async function loadStoreRequests() {
   }
 }
 
+// ---- «تغيير بيانات المتاجر» (the owner, 2026-12-17): a store cannot change
+// its own details; it asks in its own words. «موافقة وتعديل» opens its edit
+// window with the request on top (saving closes it and tells the store);
+// «رفض» asks why and the store sees it. ----
+async function loadStoreChanges() {
+  const container = document.getElementById('storeChangesContent');
+  try {
+    const res = await adminFetch('/admin/stores/change-requests');
+    const data = await res.json();
+    const list = Array.isArray(data.requests) ? data.requests : [];
+    refreshStoreChangesBadge(list.length);
+    if (!container) return;
+    if (list.length === 0) {
+      container.innerHTML = '<p class="muted">لا توجد طلبات تغيير بيانات من المتاجر.</p>';
+      return;
+    }
+    container.innerHTML = `<div class="store-change-list">${list.map((request) => `
+      <article class="store-change-card">
+        <header><strong>${escapeHtml(request.storeName)}</strong> <small>ID ${escapeHtml(request.storePublicId || '')} · ${escapeHtml(formatDisplayDate(request.createdAt))}</small></header>
+        <p class="store-change-message">${escapeHtml(request.message)}</p>
+        <div class="acct-actions">
+          ${accountActionButton('approveStoreChange', [request.storeId], 'موافقة وتعديل', 'pen-to-square', 'success')}
+          ${accountActionButton('rejectStoreChange', [request.storeId, request.id], 'رفض', 'times', 'danger')}
+          ${accountActionButton('openStoreChangeStore', [request.storeId], 'صفحة المتجر', 'store')}
+        </div>
+      </article>`).join('')}</div>`;
+  } catch (_) {
+    if (container) container.innerHTML = '<p class="muted">حدث خطأ أثناء تحميل طلبات تغيير البيانات.</p>';
+  }
+}
+
+async function refreshStoreChangesBadge(count) {
+  const badge = document.getElementById('storeChangesBadge');
+  if (!badge) return;
+  let total = count;
+  if (total === undefined) {
+    if (!adminCan('stores.view')) return;
+    try {
+      const res = await adminFetch('/admin/stores/change-requests');
+      const data = await res.json();
+      total = Array.isArray(data.requests) ? data.requests.length : 0;
+    } catch (_) {
+      return;
+    }
+  }
+  badge.textContent = total;
+  setInlineDisplay(badge, total > 0);
+}
+
+/** «صفحة المتجر» from a request: the stores page, with its file open. */
+function openStoreChangeStore(storeId) {
+  navigateTo('stores');
+  openStoreFile(storeId);
+}
+
+function approveStoreChange(storeId) {
+  return openEditStore(storeId, 'request');
+}
+
+async function rejectStoreChange(storeId, requestId) {
+  const answer = await adminPrompt('سبب رفض طلب تغيير البيانات (يصل للمتجر):');
+  if (answer === null || answer === undefined) return;
+  const reason = String(answer).replace(/\s+/g, ' ').trim();
+  if (reason.length < 3) {
+    adminAlert('لم يُرفض الطلب: اكتب سبب الرفض (3 أحرف على الأقل).');
+    return;
+  }
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(storeId)}/change-requests/${encodeURIComponent(requestId)}/reject`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason }),
+    });
+    const data = await res.json().catch(() => ({}));
+    adminAlert(data.success ? 'رُفض الطلب، ووصل للمتجر السبب.' : (data.message || 'تعذر رفض الطلب.'));
+    loadStoreChanges();
+    if (storeFileId === String(storeId)) openStoreFile(storeId);
+  } catch (_) {
+    adminAlert('حدث خطأ');
+  }
+}
+
 async function approveStoreRequest(id) {
   const request = storeRequestsShown.find((row) => String(row.id) === String(id));
   const sectionId = await chooseStoreRequestSection(request);
@@ -11043,6 +11338,7 @@ const LIVE_PAGE_LOADERS = {
   'broadcast-stores': () => loadBroadcastArchive('stores'),
   stores: () => loadStoresList(),
   'store-requests': () => loadStoreRequests(),
+  'store-changes': () => loadStoreChanges(),
   'store-images': () => loadStoreImages(),
   'store-deals': () => loadStoreDeals(),
   'store-sections': () => loadStoreSections(),
@@ -11057,7 +11353,7 @@ const LIVE_PAGE_LOADERS = {
 };
 
 // Topics whose changes move the sidebar badges or the main counters.
-const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'store-requests', 'store-images', 'driver-reports', 'user-reports', 'store-reports', 'deletion-requests', 'feedback'];
+const LIVE_BADGE_TOPICS = ['dashboard', 'pending-providers', 'store-requests', 'store-changes', 'store-images', 'driver-reports', 'user-reports', 'store-reports', 'deletion-requests', 'feedback'];
 
 let liveTopics = new Set();
 let liveConnectedBefore = false;

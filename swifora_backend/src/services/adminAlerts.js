@@ -20,6 +20,8 @@ const KINDS = Object.freeze({
   support: { title: 'رسالة دعم جديدة', body: 'وصلت رسالة جديدة إلى محادثات الدعم.', page: 'support-chat' },
   'pending-driver': { title: 'سائق جديد ينتظر الموافقة', body: 'وصل طلب تسجيل سائق جديد.', page: 'pending-providers' },
   'pending-store': { title: 'متجر جديد ينتظر الموافقة', body: 'وصل طلب تسجيل متجر جديد.', page: 'store-requests' },
+  // «اطلب تغيير بيانات المتجر» (services/storeChangeRequests.js).
+  'store-change': { title: 'طلب تغيير بيانات متجر', body: 'طلب متجر تغيير بياناته (الاسم أو العنوان أو غيرها).', page: 'store-changes' },
   'store-no-driver': { title: 'طلبية متجر بلا سائق', body: 'طلبية جاهزة في متجر لم يتقدم لها سائق خلال 10 دقائق، فأُرسلت للمحافظة كلها.', page: 'store-orders' },
   'driver-report': { title: 'بلاغ جديد عن سائق', body: 'وصل بلاغ جديد عن سائق.', page: 'driver-reports' },
   'user-report': { title: 'بلاغ جديد عن زبون', body: 'وصل بلاغ جديد عن زبون.', page: 'user-reports' },

@@ -57,6 +57,7 @@
       { name: 'طلبات الانضمام', kinds: [
         { page: 'pending-providers', name: 'سائقون', badge: 'pendingBadge', about: 'سائقون سجّلوا من التطبيق وينتظرون مراجعتك: شوف وثائقهم، ثم اقبل أو ارفض.' },
         { page: 'store-requests', name: 'متاجر', badge: 'storeRequestsBadge', about: 'متاجر سجّلت من التطبيق وتنتظر مراجعتك: اقبل أو ارفض.' },
+        { page: 'store-changes', name: 'تغيير بيانات المتاجر', badge: 'storeChangesBadge', about: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها: «موافقة وتعديل» بتفتح بياناته وفوقها الطلب، والحفظ بيسكّر الطلب ويبلّغ المتجر.' },
       ] },
       { page: 'store-images', name: 'مراجعة الصور', badge: 'storeImagesBadge', badgeTitle: 'صور تنتظر المراجعة', about: 'صور أصناف المتاجر وشعاراتها وأغلفتها: ما بتظهر للزبون إلا بعد موافقتك. وافق، أو ارفض واكتب السبب، وبيوصل للمتجر.' },
       { page: 'store-deals', name: 'عروض المتاجر', about: 'الأصناف اللي حطّتها المتاجر في «خصومات وعروض المتاجر»: بتظهر للزبون فوراً وبتنتهي لحالها. إذا عرض غلط أو مضلّل أزله واكتب السبب، وبيوصل للمتجر.' },
@@ -717,6 +718,12 @@
     <div id="page-store-requests" class="page-section">
       <div class="top-header"><h1>طلبات تسجيل المتاجر <small>متاجر سجّلت من التطبيق وتنتظر المراجعة والقبول</small></h1></div>
       <div id="storeRequestsContent"></div>
+    </div>
+
+    <!-- طلبات تغيير بيانات المتاجر (services/storeChangeRequests.js) -->
+    <div id="page-store-changes" class="page-section">
+      <div class="top-header"><h1>تغيير بيانات المتاجر <small>المتجر ما بيقدر يغيّر بياناته بنفسه: بيكتب شو بده، وانت بتعدّل أو بترفض، والأقدم أولاً</small></h1></div>
+      <div id="storeChangesContent"><p>جاري تحميل الطلبات...</p></div>
     </div>
 
     <!-- صور المتاجر بانتظار المراجعة (المتجر الرسمي، services/storeCatalog.js) -->

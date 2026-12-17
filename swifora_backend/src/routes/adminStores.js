@@ -59,6 +59,11 @@ const { withInvoiceCompany } = require('../services/companyDetails');
 const StoreInvoice = require('../models/StoreInvoice');
 const catalog = require('../services/storeCatalog');
 const deals = require('../services/storeDeals');
+const changeRequests = require('../services/storeChangeRequests');
+const { normalizeHours } = require('../services/storeHours');
+const { applyStoreHours } = require('../services/workHours');
+const { findActiveAccountByPublicId } = require('../services/accountRelease');
+const { isValidAdminPublicId } = require('../utils/publicId');
 const { CUSTOMER_CANCEL_REASONS } = require('../services/orderLifecycle');
 const { adminCancelStoreOrder } = require('../services/storeOrders');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
@@ -797,6 +802,7 @@ async function tellStore(io, userId, notice) {
   await createUserNotification({ io, userId, expireAt: notificationExpiry(), ...notice })
     .catch((error) => console.error('Store notification failed:', error.message));
   if (io) io.to(`user:${userId}`).emit('store_billing_changed', {});
+  if (io && notice.type === 'store_change_request') io.to(`user:${userId}`).emit('store_change_request', {});
 }
 
 async function storeWithOwner(id) {
@@ -847,6 +853,34 @@ router.get('/deals', async (req, res) => {
       }),
     });
   } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// «اطلب تغيير بيانات المتجر» (the owner, 2026-12-17): the stores' waiting
+// requests, oldest first. The team makes the change from the store's edit
+// window (PUT /:id/profile with changeRequestId) or refuses it.
+router.get('/change-requests', async (req, res) => {
+  try {
+    return res.json({ success: true, requests: await changeRequests.pendingRequests() });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+router.post('/:id/change-requests/:requestId/reject', async (req, res) => {
+  try {
+    const store = await Store.findById(req.params.id).select('userId').lean();
+    if (!store) return fail(res, 404, STORE_NOT_FOUND);
+    const request = await changeRequests.rejectRequest(store._id, req.params.requestId, req.body?.reason, req.adminUser?._id);
+    await tellStore(req.app.get('io'), store.userId, {
+      type: 'store_change_request',
+      title: 'لم يُقبل طلب تغيير بياناتك',
+      body: `${request.rejectReason}. تقدر تبعث طلب جديد من «حسابي».`,
+    });
+    return res.json({ success: true, request: changeRequests.requestOut(request) });
+  } catch (err) {
+    if (changeRequests.sendChangeRequestError(res, err, { admin: true })) return undefined;
     return sendInternalServerFailure(res, err);
   }
 });
@@ -945,12 +979,13 @@ router.get('/:id', async (req, res) => {
     const found = await storeWithOwner(req.params.id);
     if (!found) return fail(res, 404, STORE_NOT_FOUND);
     const { store, owner } = found;
-    const [names, counts, sections, lastOrder, ratings] = await Promise.all([
+    const [names, counts, sections, lastOrder, ratings, changeRequest] = await Promise.all([
       sectionNames([store.sectionId]),
       storeOrderCounts([store._id]),
       StoreSection.find().sort({ sortOrder: 1, createdAt: 1 }).select('name').lean(),
       StoreOrder.findOne({ storeId: store._id }).sort({ createdAt: -1 }).select('createdAt').lean(),
       storeRatings(store._id, { limit: 20, forTeam: true }),
+      changeRequests.pendingRequest(store._id),
     ]);
     const orders = counts.get(String(store._id)) || {};
     return res.json({
@@ -989,6 +1024,11 @@ router.get('/:id', async (req, res) => {
         },
         // The customers' ratings: average, stars, the latest 20 with comments.
         ratings,
+        // Its profile photo and cover (shown, and any waiting for review).
+        logo: catalog.imageOf(store.logo),
+        cover: catalog.imageOf(store.cover),
+        // Its waiting «اطلب تغيير بيانات المتجر», or null.
+        changeRequest: changeRequests.requestOut(changeRequest),
       },
       sections: sections.map((section) => ({ id: String(section._id), name: section.name })),
     });
@@ -997,8 +1037,12 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// The store's name, section, phone and description, and its owner's name
-// and email. Its place and map point stay as approved.
+// Everything about a store (the owner, 2026-12-17: full access, as for
+// drivers and customers): its name, section, phone and description, its
+// owner's name, email and ID, and when sent its governorate and area, its
+// map point (a Google Maps link or "lat, lng"), and its hours (null clears
+// them). With [changeRequestId] the store's waiting request is done and
+// the store is told.
 router.put('/:id/profile', async (req, res) => {
   try {
     const found = await storeWithOwner(req.params.id);
@@ -1020,6 +1064,38 @@ router.put('/:id/profile', async (req, res) => {
     if (!mongoose.isValidObjectId(sectionId) || !await StoreSection.exists({ _id: sectionId })) {
       return fail(res, 400, 'القسم غير موجود.');
     }
+    const place = {};
+    if (body.governorate !== undefined || body.area !== undefined) {
+      const governorate = typeof body.governorate === 'string' ? body.governorate.trim() : '';
+      const area = typeof body.area === 'string' ? body.area.trim() : '';
+      if (!isValidAreaForGovernorate(governorate, area)) return fail(res, 400, 'اختر المحافظة والقرية أو المدينة.');
+      place.governorate = governorate;
+      place.area = area;
+    }
+    if (body.location !== undefined && String(body.location).trim() !== '') {
+      const location = storeLocationFromText(String(body.location));
+      if (!location) {
+        return fail(res, 400, 'موقع المتجر غير مفهوم. الصق رابط المكان من خرائط Google (الرابط الطويل)، أو الإحداثيات مثل: 31.90, 35.20 (داخل فلسطين).');
+      }
+      place.location = location;
+    }
+    let hours;
+    if (body.hours !== undefined) {
+      const checked = normalizeHours(body.hours);
+      if (checked.error) return fail(res, 400, checked.error);
+      hours = checked.hours;
+    }
+    const publicId = body.publicId === undefined ? owner.publicId : String(body.publicId || '').trim();
+    if (!publicId || !isValidAdminPublicId(publicId)) return fail(res, 400, 'ID المتجر يجب أن يتكون من أرقام فقط.');
+    if (publicId !== owner.publicId) {
+      const other = await findActiveAccountByPublicId(publicId);
+      if (other && !other._id.equals(owner._id)) return fail(res, 409, 'هذا الـ ID مستخدم في حساب آخر.');
+    }
+    const changeRequestId = body.changeRequestId ? String(body.changeRequestId) : '';
+    if (changeRequestId && !await changeRequests.pendingRequest(store._id)
+      .then((request) => request && String(request._id) === changeRequestId)) {
+      return fail(res, 409, 'تم الرد على طلب التغيير من قبل. حدّث الصفحة.');
+    }
     if (email !== owner.email) {
       const emailProblem = await newAccountEmailProblem(email);
       if (emailProblem) return fail(res, 400, emailProblem.error);
@@ -1030,9 +1106,15 @@ router.put('/:id/profile', async (req, res) => {
     await executeTransaction({
       startSession: () => mongoose.startSession(),
       work: async (session) => {
+        const set = { name, description, phone, sectionId, ...place };
+        if (hours !== undefined) {
+          set.hours = hours;
+          set['autoOpen.lastAuto'] = null;
+          if (hours === null) set['autoOpen.enabled'] = false;
+        }
         await Store.updateOne(
           { _id: store._id },
-          { $set: { name, description, phone, sectionId } },
+          { $set: set },
           { runValidators: true, session },
         );
         await User.updateOne(
@@ -1043,15 +1125,59 @@ router.put('/:id/profile', async (req, res) => {
               name: ownerName,
               email,
               phoneNumbers: replacePrimaryPhone(owner.phoneNumbers, phone),
+              publicId,
             },
           },
           { runValidators: true, session },
         );
       },
     });
+    // New hours with auto open on: open or close it by them now.
+    if (hours) {
+      const fresh = await Store.findById(store._id).select('userId hours open autoOpen billing.frozenAt').lean();
+      if (fresh?.autoOpen?.enabled === true) await applyStoreHours(fresh);
+    }
+    if (changeRequestId) {
+      await changeRequests.completeRequest(store._id, changeRequestId, req.adminUser?._id).catch(() => {});
+      await tellStore(req.app.get('io'), owner._id, {
+        type: 'store_change_request',
+        title: 'تم تعديل بياناتك',
+        body: 'عدّل فريق Swifora بيانات متجرك حسب طلبك. افتح «حسابي» لتشوفها.',
+      });
+    }
     return res.json({ success: true, message: 'تم تحديث بيانات المتجر.' });
   } catch (err) {
-    if (err?.code === 11000) return fail(res, 409, 'البريد الإلكتروني مستخدم في حساب آخر.');
+    if (err?.code === 11000) return fail(res, 409, 'البريد الإلكتروني أو الـ ID مستخدم في حساب آخر.');
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// The store's profile photo (logo) or cover, put by the team (multipart
+// field "image"): shown at once, no review. DELETE removes it.
+router.put('/:id/images/:kind', storeImageUpload('image'), async (req, res) => {
+  try {
+    const store = await Store.findById(req.params.id).select('_id').lean();
+    if (!store) return fail(res, 404, STORE_NOT_FOUND);
+    if (!['logo', 'cover'].includes(req.params.kind)) return fail(res, 400, 'نوع الصورة غير صحيح.');
+    const url = await saveStoreImage(req.file);
+    if (!url) return fail(res, 400, STORE_IMAGE_MESSAGE);
+    await catalog.setApprovedStoreImage(store._id, req.params.kind, url);
+    return res.json({ success: true, image: catalog.imageOf((await Store.findById(store._id).select(req.params.kind).lean())[req.params.kind]) });
+  } catch (err) {
+    if (catalog.sendCatalogError(res, err)) return undefined;
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+router.delete('/:id/images/:kind', async (req, res) => {
+  try {
+    const store = await Store.findById(req.params.id).select('_id').lean();
+    if (!store) return fail(res, 404, STORE_NOT_FOUND);
+    if (!['logo', 'cover'].includes(req.params.kind)) return fail(res, 400, 'نوع الصورة غير صحيح.');
+    await catalog.removeStoreImage(store._id, req.params.kind);
+    return res.json({ success: true });
+  } catch (err) {
+    if (catalog.sendCatalogError(res, err)) return undefined;
     return sendInternalServerFailure(res, err);
   }
 });

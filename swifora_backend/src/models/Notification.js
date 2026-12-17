@@ -6,6 +6,8 @@ const notificationSchema = new mongoose.Schema({
   type: { type: String, enum: ['new_offer', 'offer_accepted', 'offer_not_selected', 'driver_taken', 'order_pending', 'new_order', 'offer_submitted', 'order_completed', 'delivery_confirmation', 'delivery_confirmed', 'delivery_rejected', 'new_rating', 'customer_rated', 'report_reply', 'broadcast', 'order_cancelled', 'order_no_offers', 'order_no_drivers', 'delivery_returned', 'delivery_issue', 'store_billing_changed', 'store_closed', 'store_catalog', 'account_deletion_declined', 'acceptance_revoked', 'commission_due', 'commission_frozen', 'commission_confirmed', 'account_status', 'order_resent',
     // A driver who has not opened the app for 22 hours (services/driverPresence.js).
     'availability_expiring',
+    // The team's answer on a store's «اطلب تغيير بيانات المتجر».
+    'store_change_request',
     // Orders from stores (StoreOrder): the store's side, then the customer's.
     'store_new_order', 'store_order_agreed', 'store_order_confirmed', 'store_order_edited', 'store_order_cancelled',
     'store_order_priced', 'store_order_refused', 'store_order_ready',

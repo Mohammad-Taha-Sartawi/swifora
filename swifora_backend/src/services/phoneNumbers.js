@@ -39,6 +39,47 @@ function replacePrimaryPhone(phoneNumbers, phone) {
   return [{ number: phone, primary: true }, ...others];
 }
 
+// The team may add up to this many numbers besides the main one.
+const MAX_OTHER_PHONES = 3;
+
+/**
+ * The account's other numbers as the team's form sent them ([value]: an
+ * array; empty entries, repeats and the main number [primary] are dropped,
+ * and at most MAX_OTHER_PHONES may be left). { others } or { error }; { others:
+ * undefined } when the form did not send them (kept as they are).
+ */
+function otherPhonesFrom(value, primary) {
+  if (value === undefined) return { others: undefined };
+  if (!Array.isArray(value) || value.length > MAX_OTHER_PHONES * 3) {
+    return { error: `أرقام إضافية ${MAX_OTHER_PHONES} على الأكثر.` };
+  }
+  const others = [];
+  for (const raw of value) {
+    const number = normalizePhoneNumber(raw);
+    if (!number) continue;
+    if (!isValidPhoneNumber(number)) return { error: `الرقم الإضافي ${number} غير صحيح. ${INVALID_PHONE_MESSAGE}` };
+    if (number !== primary && !others.includes(number)) others.push(number);
+  }
+  if (others.length > MAX_OTHER_PHONES) return { error: `أرقام إضافية ${MAX_OTHER_PHONES} على الأكثر.` };
+  return { others };
+}
+
+/** The account's numbers: [primary] first, then [others]. */
+function phoneListOf(primary, others) {
+  return [
+    { number: primary, primary: true },
+    ...others.map((number) => ({ number, primary: false })),
+  ];
+}
+
+/** The account's numbers other than the main one. */
+function otherPhonesOf(user) {
+  const main = primaryPhoneOf(user);
+  return ((user && user.phoneNumbers) || [])
+    .map((entry) => entry && entry.number)
+    .filter((number) => number && number !== main);
+}
+
 /** The account's main number (older accounts may keep it in `phone`). */
 function primaryPhoneOf(user) {
   const numbers = (user && user.phoneNumbers) || [];
@@ -65,6 +106,10 @@ module.exports = {
   isValidPhoneNumber,
   replacePrimaryPhone,
   primaryPhoneOf,
+  otherPhonesFrom,
+  otherPhonesOf,
+  phoneListOf,
+  MAX_OTHER_PHONES,
   maskPhone,
   INVALID_PHONE_MESSAGE,
 };

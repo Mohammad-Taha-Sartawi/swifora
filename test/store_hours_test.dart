@@ -102,6 +102,17 @@ Future<void> _openEditor(WidgetTester tester, _Opener opener) async {
   await tester.pumpAndSettle();
 }
 
+/// Scrolls the account page down to the row with [key] (the page is
+/// longer than the screen since «تغيير بيانات المتجر», 2026-12-17).
+Future<void> _scrollTo(WidgetTester tester, String key) async {
+  await tester.scrollUntilVisible(
+    find.byKey(Key(key)),
+    200,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.pumpAndSettle();
+}
+
 Future<void> _tapKey(WidgetTester tester, String key) async {
   final finder = find.byKey(Key(key));
   await tester.ensureVisible(finder);
@@ -447,6 +458,7 @@ void main() {
             user: UserModel.fromJson({'id': 'u1', 'role': 'store'}),
             token: 't',
             store: profile,
+            loadChangeRequest: () async => null,
             saveHours: (hours, auto) async {
               sent.add(hours);
               return StoreHoursSaved(hours, auto: auto);
@@ -455,6 +467,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _scrollTo(tester, 'storeAccountHours');
       expect(find.text('لم تُحدَّد بعد'), findsOneWidget);
       await _tapKey(tester, 'storeAccountHours');
       expect(find.byType(StoreHoursScreen), findsOneWidget);
@@ -563,6 +576,7 @@ void main() {
             user: UserModel.fromJson({'id': 'u1', 'role': 'store'}),
             token: 't',
             store: profile,
+            loadChangeRequest: () async => null,
             saveHours: (hours, auto) async {
               autoSent.add(auto);
               return StoreHoursSaved(hours, auto: auto, on: false);
@@ -571,6 +585,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _scrollTo(tester, 'storeAccountHours');
       expect(find.text('المتجر بيفتح ويسكّر تلقائياً حسبها'), findsOneWidget);
       await _tapKey(tester, 'storeAccountHours');
       final toggle = tester.widget<SwitchListTile>(

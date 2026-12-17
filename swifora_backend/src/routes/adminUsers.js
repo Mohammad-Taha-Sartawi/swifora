@@ -8,7 +8,7 @@ router.use(require('../services/accountNotes').accountNotesRoutes('user'));
 // The file's phones and blocks (services/accountBans.js).
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('user'));
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
-const { applyAccountBlocks } = require('../services/accountBans');
+const { applyAccountBlocks, phoneInUse } = require('../services/accountBans');
 rejectInvalidObjectIdParams(router, ['id']);
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
@@ -60,6 +60,9 @@ const {
   primaryPhoneOf,
   INVALID_PHONE_MESSAGE,
   replacePrimaryPhone,
+  otherPhonesFrom,
+  otherPhonesOf,
+  phoneListOf,
 } = require('../services/phoneNumbers');
 
 router.get('/', async (req, res) => {
@@ -133,6 +136,8 @@ router.get('/search', async (req, res) => {
       name: user.fullName || user.name,
       email: user.email,
       phone: primaryPhoneOf(user),
+      // Its other numbers (the team may change them: «أرقام إضافية»).
+      otherPhones: otherPhonesOf(user),
       joinDate: user.createdAt ? user.createdAt.toISOString().split('T')[0] : 'غير محدد',
       area: user.area || 'غير محدد',
       governorate: location.governorate,
@@ -256,6 +261,14 @@ router.put('/:id/profile', async (req, res) => {
         return res.json({ success: false, message: 'هذا الـ ID مستخدم في حساب آخر.' });
       }
     }
+    const { others, error: othersError } = otherPhonesFrom(body.otherPhones, phone);
+    if (othersError) return res.json({ success: false, message: othersError });
+    for (const number of others || []) {
+      const had = (customer.phoneNumbers || []).some((entry) => entry.number === number);
+      if (!had && await phoneInUse(number, 'customer', { exceptUserId: customer._id })) {
+        return res.json({ success: false, message: `الرقم ${number} مستخدم في حساب زبون آخر.` });
+      }
+    }
 
     const updated = await User.findByIdAndUpdate(
       customer._id,
@@ -264,7 +277,9 @@ router.put('/:id/profile', async (req, res) => {
           fullName,
           name: fullName,
           email,
-          phoneNumbers: replacePrimaryPhone(customer.phoneNumbers, phone),
+          phoneNumbers: others
+            ? phoneListOf(phone, others)
+            : replacePrimaryPhone(customer.phoneNumbers, phone),
           area: requestedArea,
           governorate,
           publicId,

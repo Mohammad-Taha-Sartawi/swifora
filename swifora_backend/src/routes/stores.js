@@ -15,6 +15,7 @@ const StoreSection = require('../models/StoreSection');
 const { ratingSummary, storeRatings } = require('../services/storeRatings');
 const { imageOf, customerItemOut } = require('../services/storeCatalog');
 const { runningDeals } = require('../services/storeDeals');
+const changeRequests = require('../services/storeChangeRequests');
 const { storeImageUpload } = require('../services/storeImages');
 const { storeText, storeLocation, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
 
@@ -455,6 +456,32 @@ router.put('/me/hours', auth, requireRole('store'), async (req, res) => {
       open: store.open === true,
     });
   } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// «اطلب تغيير بيانات المتجر» (the owner, 2026-12-17): a store cannot change
+// its name, address or number itself; it writes what it wants changed and
+// the team does it. GET: its latest request (waiting, or the last answer).
+router.get('/me/change-request', auth, requireRole('store'), async (req, res) => {
+  try {
+    const store = await Store.findOne({ userId: req.userId }).select('_id').lean();
+    if (!store) return res.status(404).json({ error: 'Store not found', code: 'STORE_NOT_FOUND' });
+    return res.json({ request: changeRequests.requestOut(await changeRequests.latestRequest(store._id)) });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+router.post('/me/change-request', auth, requireRole('store'), async (req, res) => {
+  try {
+    const store = await Store.findOne({ userId: req.userId }).select('_id').lean();
+    if (!store) return res.status(404).json({ error: 'Store not found', code: 'STORE_NOT_FOUND' });
+    const request = await changeRequests.submitRequest(store._id, req.userId, req.body);
+    alertAdmins('store-change');
+    return res.status(201).json({ request: changeRequests.requestOut(request) });
+  } catch (err) {
+    if (changeRequests.sendChangeRequestError(res, err)) return undefined;
     return sendInternalServerError(res, err);
   }
 });

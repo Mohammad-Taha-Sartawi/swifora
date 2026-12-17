@@ -34,6 +34,7 @@ const KIND_PAGES = {
   feedback: 'feedback',
   'overdue-orders': 'orders',
   'store-requests': 'store-requests',
+  'store-changes': 'store-changes',
   'store-reports': 'store-reports',
 };
 

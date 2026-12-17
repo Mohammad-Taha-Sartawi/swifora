@@ -361,6 +361,53 @@ class StoreRegistration {
 }
 
 /// A refusal from the server, with its words and code (INVALID_PHONE...).
+/// «اطلب تغيير بيانات المتجر» (the owner, 2026-12-17): a store cannot
+/// change its name, place or number itself; it writes what it wants
+/// changed and the team does it ([status] 'done') or refuses it
+/// ('rejected', with [rejectReason]). One waits ('pending') at a time.
+class StoreChangeRequest {
+  final String id;
+  final String message;
+  final String status;
+  final String rejectReason;
+  final DateTime? createdAt;
+  final DateTime? decidedAt;
+
+  /// The most a request may say (the server's limit).
+  static const maxLength = 500;
+
+  /// The least it may say.
+  static const minLength = 5;
+
+  const StoreChangeRequest({
+    required this.id,
+    required this.message,
+    required this.status,
+    this.rejectReason = '',
+    this.createdAt,
+    this.decidedAt,
+  });
+
+  bool get pending => status == 'pending';
+  bool get done => status == 'done';
+  bool get rejected => status == 'rejected';
+
+  /// The request in [json], or null when there is none.
+  static StoreChangeRequest? fromJson(dynamic json) {
+    if (json is! Map) return null;
+    final id = json['id']?.toString() ?? '';
+    if (id.isEmpty) return null;
+    return StoreChangeRequest(
+      id: id,
+      message: json['message']?.toString() ?? '',
+      status: json['status']?.toString() ?? '',
+      rejectReason: json['rejectReason']?.toString() ?? '',
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? ''),
+      decidedAt: DateTime.tryParse(json['decidedAt']?.toString() ?? ''),
+    );
+  }
+}
+
 class StoreRequestException implements Exception {
   final String message;
   final String? code;
@@ -620,6 +667,40 @@ class StoreService {
         auto: data['auto'] == true,
         on: data['open'] == true,
       );
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// The signed-in store's latest «اطلب تغيير بيانات المتجر» (waiting, or
+  /// the team's last answer), or null when it never asked.
+  Future<StoreChangeRequest?> changeRequest(String token) async {
+    try {
+      final res = await _dio.get(
+        '/stores/me/change-request',
+        options: _bearer(token),
+      );
+      final data = res.data is Map ? res.data as Map : const {};
+      return StoreChangeRequest.fromJson(data['request']);
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// Sends what the store wants changed; the waiting request.
+  Future<StoreChangeRequest> askForChange(String token, String message) async {
+    try {
+      final res = await _dio.post(
+        '/stores/me/change-request',
+        data: {'message': message},
+        options: _bearer(token),
+      );
+      final data = res.data is Map ? res.data as Map : const {};
+      final request = StoreChangeRequest.fromJson(data['request']);
+      if (request == null) {
+        throw const StoreRequestException('Invalid server response');
+      }
+      return request;
     } on DioException catch (e) {
       throw _refusal(e);
     }

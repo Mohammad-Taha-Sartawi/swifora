@@ -37,7 +37,7 @@ router.use(require('../services/accountNotes').accountNotesRoutes('driver'));
 // The file's phones and blocks (services/accountBans.js).
 router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('driver'));
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
-const { applyAccountBlocks } = require('../services/accountBans');
+const { applyAccountBlocks, phoneInUse } = require('../services/accountBans');
 const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
 const { signupContact } = require('../services/signupContact');
 const { tellApprovedByPush, tellRejectedByPush } = require('../services/signupPush');
@@ -72,7 +72,12 @@ const {
   primaryPhoneOf,
   replacePrimaryPhone,
   INVALID_PHONE_MESSAGE,
+  otherPhonesFrom,
+  otherPhonesOf,
+  phoneListOf,
 } = require('../services/phoneNumbers');
+const { normalizeHours, publicHours } = require('../services/storeHours');
+const { applyDriverHours } = require('../services/workHours');
 const { generatePublicId, isValidAdminPublicId } = require('../utils/publicId');
 const { profileReportStatus, clearProfileReports } = require('../services/profileReports');
 const { latestUndoableAction, actionSummary } = require('../services/commissionActions');
@@ -409,6 +414,12 @@ router.get('/search', async (req, res) => {
       name: match.fullName || match.name,
       email: match.email,
       phone: primaryPhoneOf(match),
+      // Its other numbers, and its «مواعيد دوامي» (the team may change both).
+      otherPhones: otherPhonesOf(match),
+      workHours: {
+        hours: publicHours(match.workHours?.hours),
+        auto: match.workHours?.auto === true && publicHours(match.workHours?.hours) !== null,
+      },
       licenseNotAvailable: match.licenseNotAvailable === true,
       vehiclePlate: match.vehiclePlate || '',
       isAvailable: match.isAvailable !== false,
@@ -808,6 +819,26 @@ router.put('/:id/profile', async (req, res) => {
       });
     }
 
+    // Its other numbers (kept as they are when not sent).
+    const { others, error: othersError } = otherPhonesFrom(body.otherPhones, phone);
+    if (othersError) return res.json({ success: false, message: othersError });
+    for (const number of others || []) {
+      const had = (driver.phoneNumbers || []).some((entry) => entry.number === number);
+      if (!had && await phoneInUse(number, 'provider', { exceptUserId: driver._id })) {
+        return res.json({ success: false, message: `الرقم ${number} مستخدم في حساب سائق آخر.` });
+      }
+    }
+
+    // Its «مواعيد دوامي»: { hours (7 days, Saturday first; null clears
+    // them), auto }; kept as they are when not sent.
+    let workHours;
+    if (body.workHours !== undefined) {
+      const checked = normalizeHours(body.workHours?.hours ?? null);
+      if (checked.error) return res.json({ success: false, message: checked.error });
+      const auto = body.workHours?.auto === true && checked.hours !== null;
+      workHours = { hours: checked.hours, auto };
+    }
+
     let commissionAdjustment =
       Number(driver.commissionAdjustment) || 0;
     // The due amount before and after a manual change (statement line).
@@ -873,7 +904,9 @@ router.put('/:id/profile', async (req, res) => {
       fullName,
       name: fullName,
       email,
-      phoneNumbers: replacePrimaryPhone(driver.phoneNumbers, phone),
+      phoneNumbers: others
+        ? phoneListOf(phone, others)
+        : replacePrimaryPhone(driver.phoneNumbers, phone),
       area: requestedArea,
       governorate,
       governorateLevel,
@@ -886,6 +919,12 @@ router.put('/:id/profile', async (req, res) => {
 
     if (publicId) {
       updates.publicId = publicId;
+    }
+
+    if (workHours) {
+      updates['workHours.hours'] = workHours.hours;
+      updates['workHours.auto'] = workHours.auto;
+      updates['workHours.lastAuto'] = null;
     }
 
     // Frozen or activated from the profile form: no reason given here.
@@ -938,6 +977,12 @@ router.put('/:id/profile', async (req, res) => {
 
     if (statusMoved && status === 'active') {
       await settleFreezeNotices(driver._id);
+    }
+
+    // Hours saved with auto on apply at once (as from the driver's app).
+    if (workHours?.auto && status === 'active') {
+      await applyDriverHours(updated);
+      Object.assign(updated, await User.findById(driver._id).select('isAvailable workHours').lean());
     }
 
     const io = req.app.get('io');

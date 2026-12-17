@@ -50,10 +50,8 @@ class AppLocalization {
       'en': 'One last step: add your phone and area so drivers can reach you.',
     },
     'google_complete_hint_driver': {
-      'ar':
-          'أكمل بيانات السائق: الهاتف والمحافظة والمدينة ونوع الخدمات. يُراجع طلبك من الإدارة قبل التفعيل.',
-      'en':
-          'Complete your driver details: phone, governorate, city and services. Your request is reviewed before activation.',
+      'ar': 'أكمل بيانات السائق: الهاتف والمحافظة والمدينة ونوع الخدمات. يُراجع طلبك من الإدارة قبل التفعيل.',
+      'en': 'Complete your driver details: phone, governorate, city and services. Your request is reviewed before activation.',
     },
     'google_complete_submit_customer': {
       'ar': 'إنشاء الحساب',
@@ -78,8 +76,7 @@ class AppLocalization {
     'phone_invalid_hint': {
       'ar':
           'رقم غير صحيح. أدخل رقم جوال من 10 أرقام يبدأ بـ 05، مثل 0599123456',
-      'en':
-          'Invalid number. Enter a 10-digit mobile number starting with 05, e.g. 0599123456',
+      'en': 'Invalid number. Enter a 10-digit mobile number starting with 05, e.g. 0599123456',
     },
     'email_incomplete': {
       'ar': 'البريد غير صحيح. اكتبه كاملاً، مثل name@gmail.com',
@@ -131,10 +128,8 @@ class AppLocalization {
       'en': 'A new update is available',
     },
     'app_update_default_body': {
-      'ar':
-          'نسخة جديدة من سويفورا متوفرة على Google Play. حدّث التطبيق لتحصل على أحدث الميزات والإصلاحات.',
-      'en':
-          'A new version of Swifora is available on Google Play. Update the app to get the latest features and fixes.',
+      'ar': 'نسخة جديدة من سويفورا متوفرة على Google Play. حدّث التطبيق لتحصل على أحدث الميزات والإصلاحات.',
+      'en': 'A new version of Swifora is available on Google Play. Update the app to get the latest features and fixes.',
     },
     'app_update_required_note': {
       'ar': 'هذا التحديث مطلوب لمتابعة استخدام التطبيق.',
@@ -142,8 +137,7 @@ class AppLocalization {
     },
     'app_update_store_failed': {
       'ar': 'تعذر فتح Google Play. افتح متجر Google Play وابحث عن Swifora.',
-      'en':
-          'Could not open Google Play. Open the Google Play Store and search for Swifora.',
+      'en': 'Could not open Google Play. Open the Google Play Store and search for Swifora.',
     },
     // Maintenance mode, switched on in the dashboard
     // (screens/maintenance_screen.dart).
@@ -157,8 +151,7 @@ class AppLocalization {
     },
     'maintenance_note': {
       'ar': 'بياناتك محفوظة، وستعود إلى حيث كنت عند انتهاء الصيانة.',
-      'en':
-          'Your data is safe. You will return to where you were once maintenance ends.',
+      'en': 'Your data is safe. You will return to where you were once maintenance ends.',
     },
     'maintenance_retry': {'ar': 'حاول مرة أخرى', 'en': 'Try again'},
     'maintenance_still_on': {
@@ -186,8 +179,7 @@ class AppLocalization {
     },
     'accept_offer_confirm_message': {
       'ar': 'ستقبل عرض %s بسعر %s. بعد القبول يبدأ السائق بتنفيذ طلبك.',
-      'en':
-          'You\'re accepting %s\'s offer of %s. After you accept, the driver starts on your order.',
+      'en': 'You\'re accepting %s\'s offer of %s. After you accept, the driver starts on your order.',
     },
     'accept_offer_confirm': {'ar': 'قبول العرض', 'en': 'Accept offer'},
     'driver_generic': {'ar': 'السائق', 'en': 'the driver'},
@@ -198,18 +190,15 @@ class AppLocalization {
     'approve_delivery_confirm_message': {
       'ar':
           'أكّد فقط إذا وصلك الطلب. بعد التأكيد يُغلق الطلب ولا يمكن التراجع.',
-      'en':
-          'Only confirm if your order has arrived. Once confirmed, the order is closed and this can\'t be undone.',
+      'en': 'Only confirm if your order has arrived. Once confirmed, the order is closed and this can\'t be undone.',
     },
     'start_delivery_confirm_title': {
       'ar': 'بدء التوصيل الآن؟',
       'en': 'Start the delivery now?',
     },
     'start_delivery_confirm_message': {
-      'ar':
-          'سيعرف الزبون أنك في الطريق، ولن تستطيع قبول طلب آخر حتى تنتهي من هذا الطلب.',
-      'en':
-          'The customer will see that you\'re on your way, and you can\'t take another order until this one is done.',
+      'ar': 'سيعرف الزبون أنك في الطريق، ولن تستطيع قبول طلب آخر حتى تنتهي من هذا الطلب.',
+      'en': 'The customer will see that you\'re on your way, and you can\'t take another order until this one is done.',
     },
     // Android's persistent notification while the driver's location is
     // shared with the customer during a delivery (also in the background).
@@ -219,8 +208,7 @@ class AppLocalization {
     },
     'delivery_location_notice_text': {
       'ar': 'سويفورا تشارك موقعك مع الزبون أثناء التوصيل',
-      'en':
-          'Swifora is sharing your location with the customer during the delivery',
+      'en': 'Swifora is sharing your location with the customer during the delivery',
     },
     'delivery_location_notice_channel': {
       'ar': 'الموقع أثناء التوصيل',
@@ -253,21 +241,16 @@ class AppLocalization {
     },
     'store_chat_read_only': {'ar': 'قراءة المحادثة', 'en': 'Read the chat'},
     'store_chat_price_note': {
-      'ar':
-          'ما تتفقان عليه في المحادثة لا يغيّر السعر الذي كتبه المتجر. تنتهي المحادثة عندما يصبح الطلب جاهزاً للتسليم.',
-      'en':
-          'What you agree on in the chat does not change the price the store wrote. The chat ends when the order is ready for pickup.',
+      'ar': 'ما تتفقان عليه في المحادثة لا يغيّر السعر الذي كتبه المتجر. تنتهي المحادثة عندما يصبح الطلب جاهزاً للتسليم.',
+      'en': 'What you agree on in the chat does not change the price the store wrote. The chat ends when the order is ready for pickup.',
     },
     'store_chat_closed': {
-      'ar':
-          'انتهت محادثة المتجر لهذا الطلب: يمكنك قراءتها فقط. بعد التجهيز تتم المحادثة مع السائق.',
-      'en':
-          'The store chat for this order has ended: you can only read it. After it is ready, you chat with the driver.',
+      'ar': 'انتهت محادثة المتجر لهذا الطلب: يمكنك قراءتها فقط. بعد التجهيز تتم المحادثة مع السائق.',
+      'en': 'The store chat for this order has ended: you can only read it. After it is ready, you chat with the driver.',
     },
     'store_chat_empty_store': {
       'ar': 'إذا احتجت توضيحاً أو لم يتوفر غرض، اسأل الزبون هنا.',
-      'en':
-          'If you need details or an item is not available, ask the customer here.',
+      'en': 'If you need details or an item is not available, ask the customer here.',
     },
     'store_chat_empty_customer': {
       'ar': 'يمكنك مراسلة المتجر هنا بخصوص طلبك حتى يصبح جاهزاً.',
@@ -296,8 +279,7 @@ class AppLocalization {
     },
     'order_chat_price_note': {
       'ar': 'ما تتفقان عليه في المحادثة لا يغيّر سعر الطلب في التطبيق.',
-      'en':
-          'What you agree on in the chat does not change the order price in the app.',
+      'en': 'What you agree on in the chat does not change the order price in the app.',
     },
     'order_chat_closed': {
       'ar': 'انتهى الطلب: يمكنك قراءة المحادثة فقط.',
@@ -309,8 +291,7 @@ class AppLocalization {
     },
     'order_chat_empty_provider': {
       'ar': 'إذا لم يتوفر الطلب كما هو أو احتجت توضيحاً، اسأل الزبون هنا.',
-      'en':
-          'If the order is not available as it is, or you need details, ask the customer here.',
+      'en': 'If the order is not available as it is, or you need details, ask the customer here.',
     },
     'order_chat_empty_customer': {
       'ar': 'يمكنك مراسلة السائق هنا بخصوص طلبك.',
@@ -358,24 +339,18 @@ class AppLocalization {
       'en': 'Please wait a minute',
     },
     'cannot_deliver_chat_hint': {
-      'ar':
-          'جرّب أولاً مراسلة الزبون من زر «محادثة الزبون»، فقد يقبل بديلاً أو يرد عليك.',
-      'en':
-          'Try messaging the customer first with "Chat with the customer": they may accept a substitute or answer you.',
+      'ar': 'جرّب أولاً مراسلة الزبون من زر «محادثة الزبون»، فقد يقبل بديلاً أو يرد عليك.',
+      'en': 'Try messaging the customer first with "Chat with the customer": they may accept a substitute or answer you.',
     },
     'cannot_deliver': {'ar': 'لا أستطيع التوصيل', 'en': "I can't deliver"},
     'delivery_problem': {'ar': 'مشكلة في التوصيل', 'en': 'Delivery problem'},
     'cannot_deliver_message': {
-      'ar':
-          'سيعود الطلب للزبون ليختار سائقاً آخر، ولن يظهر لك مرة أخرى. يُسأل الزبون إن كان الطلب قد وصله. يمكنك استخدام هذا الخيار 3 مرات في الأسبوع.',
-      'en':
-          'The order goes back to the customer to choose another driver, and you will not see it again. The customer is asked whether it arrived. You can use this 3 times a week.',
+      'ar': 'سيعود الطلب للزبون ليختار سائقاً آخر، ولن يظهر لك مرة أخرى. يُسأل الزبون إن كان الطلب قد وصله. يمكنك استخدام هذا الخيار 3 مرات في الأسبوع.',
+      'en': 'The order goes back to the customer to choose another driver, and you will not see it again. The customer is asked whether it arrived. You can use this 3 times a week.',
     },
     'delivery_problem_message': {
-      'ar':
-          'إن كان الزبون لا يرد تنتظره 10 دقائق. طلب المتجر تعيده بعدها للمتجر فيعطيك رمز الاسترجاع، وغيره يتابعه فريق سويفورا معك ومع الزبون. يُحسب ضمن 3 مرات في الأسبوع.',
-      'en':
-          'If the customer does not answer you wait 10 minutes. A store order then goes back to the store, which gives you the return code; other orders are followed by the team. It counts toward 3 times a week.',
+      'ar': 'إن كان الزبون لا يرد تنتظره 10 دقائق. طلب المتجر تعيده بعدها للمتجر فيعطيك رمز الاسترجاع، وغيره يتابعه فريق سويفورا معك ومع الزبون. يُحسب ضمن 3 مرات في الأسبوع.',
+      'en': 'If the customer does not answer you wait 10 minutes. A store order then goes back to the store, which gives you the return code; other orders are followed by the team. It counts toward 3 times a week.',
     },
     'return_reason_title': {'ar': 'السبب', 'en': 'Reason'},
     'return_reason_customer_unreachable': {
@@ -396,22 +371,16 @@ class AppLocalization {
     },
     'return_reason_other': {'ar': 'سبب آخر', 'en': 'Another reason'},
     'cannot_deliver_limit_note': {
-      'ar':
-          'استخدمت خيار «لا أستطيع التوصيل» 3 مرات هذا الأسبوع. لأي مشكلة في هذا الطلب تواصل مع الدعم.',
-      'en':
-          "You used \"I can't deliver\" 3 times this week. For a problem with this order, contact support.",
+      'ar': 'استخدمت خيار «لا أستطيع التوصيل» 3 مرات هذا الأسبوع. لأي مشكلة في هذا الطلب تواصل مع الدعم.',
+      'en': "You used \"I can't deliver\" 3 times this week. For a problem with this order, contact support.",
     },
     'delivery_issue_note': {
-      'ar':
-          'أبلغ السائق عن مشكلة في توصيل طلبك (%s). فريق سويفورا يتابع الموضوع ويتواصل معك.',
-      'en':
-          'The driver reported a problem delivering your order (%s). The Swifora team is following it up and will contact you.',
+      'ar': 'أبلغ السائق عن مشكلة في توصيل طلبك (%s). فريق سويفورا يتابع الموضوع ويتواصل معك.',
+      'en': 'The driver reported a problem delivering your order (%s). The Swifora team is following it up and will contact you.',
     },
     'delivery_issue_unreachable': {
-      'ar':
-          'حاول السائق الوصول إليك ولم يتمكن. ردّ على هاتفك أو راسله من محادثة الطلب الآن: بعد 10 دقائق قد تُعاد الطلبية ويُسجَّل ذلك على حسابك.',
-      'en':
-          'The driver tried to reach you and could not. Answer your phone or message them in the order chat now: after 10 minutes the order may be taken back and this is recorded on your account.',
+      'ar': 'حاول السائق الوصول إليك ولم يتمكن. ردّ على هاتفك أو راسله من محادثة الطلب الآن: بعد 10 دقائق قد تُعاد الطلبية ويُسجَّل ذلك على حسابك.',
+      'en': 'The driver tried to reach you and could not. Answer your phone or message them in the order chat now: after 10 minutes the order may be taken back and this is recorded on your account.',
     },
     'delivery_return_question': {
       'ar': 'أبلغ السائق أنه لا يستطيع توصيل طلبك (%s). هل وصلك الطلب؟',
@@ -432,10 +401,8 @@ class AppLocalization {
       'en': 'Did the order really arrive?',
     },
     'delivery_return_received_confirm_message': {
-      'ar':
-          'سيكتمل الطلب باسم السائق الذي أعاده وتُبلَّغ الإدارة. اختر هذا فقط إذا استلمت الطلب.',
-      'en':
-          'The order is completed under the driver who returned it and the team is told. Choose this only if you received the order.',
+      'ar': 'سيكتمل الطلب باسم السائق الذي أعاده وتُبلَّغ الإدارة. اختر هذا فقط إذا استلمت الطلب.',
+      'en': 'The order is completed under the driver who returned it and the team is told. Choose this only if you received the order.',
     },
     'complete_delivery_confirm_title': {
       'ar': 'هل سلّمت الطلب؟',
@@ -443,8 +410,7 @@ class AppLocalization {
     },
     'complete_delivery_confirm_message': {
       'ar': 'سنطلب من الزبون تأكيد الاستلام. اضغط فقط بعد تسليم الطلب.',
-      'en':
-          'We\'ll ask the customer to confirm receipt. Only tap this after you\'ve handed the order over.',
+      'en': 'We\'ll ask the customer to confirm receipt. Only tap this after you\'ve handed the order over.',
     },
     'conflict_title': {
       'ar': 'تعذّر إكمال العملية',
@@ -464,8 +430,7 @@ class AppLocalization {
     },
     'delete_order_confirm_message': {
       'ar': 'سيُحذف الطلب ولن يصل إلى السائقين. لا يمكن التراجع عن ذلك.',
-      'en':
-          'The order will be deleted and won\'t reach any drivers. This can\'t be undone.',
+      'en': 'The order will be deleted and won\'t reach any drivers. This can\'t be undone.',
     },
     'delete_phone_confirm_title': {
       'ar': 'حذف الرقم؟',
@@ -506,8 +471,7 @@ class AppLocalization {
     },
     'support_start_hint': {
       'ar': 'اكتب سؤالك أو مشكلتك وسيرد عليك فريق الدعم هنا.',
-      'en':
-          'Write your question or problem and the support team will reply here.',
+      'en': 'Write your question or problem and the support team will reply here.',
     },
     'support_history_failed': {
       'ar': 'تعذّر تحميل المحادثة.',
@@ -609,16 +573,12 @@ class AppLocalization {
     },
     'profile_whole_governorate': {'ar': 'من %s نفسها', 'en': 'Anywhere in %s'},
     'profile_scope_carried': {
-      'ar':
-          'خيار العمل على مستوى المحافظة مفعّل، وسيُطبّق تلقائياً على المحافظة الجديدة.',
-      'en':
-          'Governorate-wide work is on and will apply to the new governorate automatically.',
+      'ar': 'خيار العمل على مستوى المحافظة مفعّل، وسيُطبّق تلقائياً على المحافظة الجديدة.',
+      'en': 'Governorate-wide work is on and will apply to the new governorate automatically.',
     },
     'profile_location_note': {
-      'ar':
-          'تغيير المنطقة يؤثر على الطلبات الجديدة فقط. الطلبات الحالية تبقى في منطقتها الأصلية.',
-      'en':
-          'Changing the area only affects new orders. Current orders stay in their original area.',
+      'ar': 'تغيير المنطقة يؤثر على الطلبات الجديدة فقط. الطلبات الحالية تبقى في منطقتها الأصلية.',
+      'en': 'Changing the area only affects new orders. Current orders stay in their original area.',
     },
     'profile_save_location': {
       'ar': 'حفظ المحافظة والقرية',
@@ -654,32 +614,24 @@ class AppLocalization {
     },
     'delete_account': {'ar': 'حذف الحساب', 'en': 'Delete account'},
     'delete_account_declined': {
-      'ar':
-          'لم تتم الموافقة على طلب حذف حسابك السابق. السبب: %s. حسابك ما زال فعّالاً، ويمكنك إرسال طلب جديد بعد معالجة السبب.',
-      'en':
-          'Your last request to delete the account was declined. Reason: %s. Your account is still active; you can send a new request once this is settled.',
+      'ar': 'لم تتم الموافقة على طلب حذف حسابك السابق. السبب: %s. حسابك ما زال فعّالاً، ويمكنك إرسال طلب جديد بعد معالجة السبب.',
+      'en': 'Your last request to delete the account was declined. Reason: %s. Your account is still active; you can send a new request once this is settled.',
     },
     'delete_account_title': {
       'ar': 'طلب حذف الحساب',
       'en': 'Request account deletion',
     },
     'delete_account_explain_driver': {
-      'ar':
-          'يصل طلبك إلى فريق سويفورا للمراجعة. نتحقق أولاً من أي عمولة مستحقة للمنصة لم تُدفع بعد، ثم يُحذف حسابك. تُحفظ بياناتك 3 أشهر بعد الحذف، ثم تُحذف نهائياً.',
-      'en':
-          'Your request goes to the Swifora team for review. We first check for any platform commission still unpaid; then your account is deleted. Your data is kept for 3 months after that, then deleted for good.',
+      'ar': 'يصل طلبك إلى فريق سويفورا للمراجعة. نتحقق أولاً من أي عمولة مستحقة للمنصة لم تُدفع بعد، ثم يُحذف حسابك. تُحفظ بياناتك 3 أشهر بعد الحذف، ثم تُحذف نهائياً.',
+      'en': 'Your request goes to the Swifora team for review. We first check for any platform commission still unpaid; then your account is deleted. Your data is kept for 3 months after that, then deleted for good.',
     },
     'delete_account_explain_customer': {
-      'ar':
-          'يصل طلبك إلى فريق سويفورا للمراجعة. إن كانت لديك طلبات لم تكتمل بعد ننتظر انتهاءها، ثم يُحذف حسابك. تُحفظ بياناتك 3 أشهر بعد الحذف، ثم تُحذف نهائياً.',
-      'en':
-          'Your request goes to the Swifora team for review. If you have orders not finished yet we wait for them; then your account is deleted. Your data is kept for 3 months after that, then deleted for good.',
+      'ar': 'يصل طلبك إلى فريق سويفورا للمراجعة. إن كانت لديك طلبات لم تكتمل بعد ننتظر انتهاءها، ثم يُحذف حسابك. تُحفظ بياناتك 3 أشهر بعد الحذف، ثم تُحذف نهائياً.',
+      'en': 'Your request goes to the Swifora team for review. If you have orders not finished yet we wait for them; then your account is deleted. Your data is kept for 3 months after that, then deleted for good.',
     },
     'delete_account_explain_store': {
-      'ar':
-          'يصل طلبك إلى فريق سويفورا للمراجعة. لا يُحذف المتجر ما دام عنده طلب لم يُسلَّم بعد أو رسوم مستحقة للمنصة لم تُدفع. بعد الحذف يختفي متجرك من التطبيق، وتُحفظ بياناته 3 أشهر ثم تُحذف نهائياً.',
-      'en':
-          'Your request goes to the Swifora team for review. The store is not deleted while it has an order not delivered yet or platform fees still unpaid. Once deleted, your store disappears from the app; its data is kept for 3 months, then deleted for good.',
+      'ar': 'يصل طلبك إلى فريق سويفورا للمراجعة. لا يُحذف المتجر ما دام عنده طلب لم يُسلَّم بعد أو رسوم مستحقة للمنصة لم تُدفع. بعد الحذف يختفي متجرك من التطبيق، وتُحفظ بياناته 3 أشهر ثم تُحذف نهائياً.',
+      'en': 'Your request goes to the Swifora team for review. The store is not deleted while it has an order not delivered yet or platform fees still unpaid. Once deleted, your store disappears from the app; its data is kept for 3 months, then deleted for good.',
     },
     'delete_account_explain_withdraw': {
       'ar': 'يمكنك التراجع عن الطلب ما دام قيد المراجعة.',
@@ -778,10 +730,8 @@ class AppLocalization {
       'en': 'Delete your account?',
     },
     'delete_account_confirm': {
-      'ar':
-          'سيُرسل طلب حذف حسابك إلى الإدارة. بعد الموافقة عليه لا يمكن استرجاع الحساب.',
-      'en':
-          'Your deletion request will be sent to the admins. Once approved, the account cannot be restored.',
+      'ar': 'سيُرسل طلب حذف حسابك إلى الإدارة. بعد الموافقة عليه لا يمكن استرجاع الحساب.',
+      'en': 'Your deletion request will be sent to the admins. Once approved, the account cannot be restored.',
     },
     'delete_account_sent': {
       'ar': 'تم إرسال طلب حذف الحساب',
@@ -867,8 +817,7 @@ class AppLocalization {
     'frequent_items_save': {'ar': 'احفظ النص', 'en': 'Save text'},
     'frequent_items_empty': {
       'ar': 'اكتب ما تطلبه كثيراً واحفظه، لتضيفه بلمسة في المرة القادمة.',
-      'en':
-          'Write something you order often and save it, to add it with a tap next time.',
+      'en': 'Write something you order often and save it, to add it with a tap next time.',
     },
     'frequent_items_use': {
       'ar': 'أضِفه إلى الوصف',
@@ -899,26 +848,21 @@ class AppLocalization {
       'en': 'The description is at its limit.',
     },
     'order_description_hint': {
-      'ar':
-          'مثال: دواء من صيدلية، أو طلب بقالة… أخبر السائق ماذا يحتاج أن يحضر لك',
-      'en':
-          'E.g. medicine from a pharmacy, or groceries… tell the driver what to bring',
+      'ar': 'مثال: دواء من صيدلية، أو طلب بقالة… أخبر السائق ماذا يحتاج أن يحضر لك',
+      'en': 'E.g. medicine from a pharmacy, or groceries… tell the driver what to bring',
     },
     'order_place_label': {'ar': 'منطقتك', 'en': 'Your area'},
     'order_place_hint': {
       'ar': 'نرسل طلبك إلى السائقين في منطقتك، ونحفظها لطلباتك القادمة.',
-      'en':
-          'Your order goes to drivers in your area. We remember it for next time.',
+      'en': 'Your order goes to drivers in your area. We remember it for next time.',
     },
     'delivery_location_label': {
       'ar': 'موقع التوصيل',
       'en': 'Delivery location',
     },
     'delivery_location_visibility_note': {
-      'ar':
-          'يظهر هذا الوصف للسائقين ليحددوا السعر؛ تفاصيل مثل رقم البيت أعطها للسائق بعد القبول.',
-      'en':
-          'Drivers see this to price your order; give details like the house number to the driver after you accept.',
+      'ar': 'يظهر هذا الوصف للسائقين ليحددوا السعر؛ تفاصيل مثل رقم البيت أعطها للسائق بعد القبول.',
+      'en': 'Drivers see this to price your order; give details like the house number to the driver after you accept.',
     },
     'offer_order_summary': {
       'ar': 'الطلب الذي تسعّره',
@@ -934,10 +878,8 @@ class AppLocalization {
       'en': 'Set your exact place on the map',
     },
     'dropoff_ask_body': {
-      'ar':
-          'لسرعة ودقة وصول السائق إليك، حدّد مكان التسليم بالضبط. يظهر للسائق فقط بعد أن تقبل عرضه.',
-      'en':
-          'So the driver reaches you quickly and exactly, set the delivery place. The driver sees it only after you accept their offer.',
+      'ar': 'لسرعة ودقة وصول السائق إليك، حدّد مكان التسليم بالضبط. يظهر للسائق فقط بعد أن تقبل عرضه.',
+      'en': 'So the driver reaches you quickly and exactly, set the delivery place. The driver sees it only after you accept their offer.',
     },
     'dropoff_set_title': {
       'ar': 'تم تحديد موقعك على الخريطة',
@@ -955,15 +897,12 @@ class AppLocalization {
     'dropoff_clear': {'ar': 'إزالة', 'en': 'Remove'},
     'dropoff_title': {'ar': 'مكان التسليم', 'en': 'Delivery place'},
     'dropoff_picker_hint': {
-      'ar':
-          'اضغط على مكان التسليم بالضبط (بيتك أو مدخل العمارة)، أو استخدم موقعك الحالي إذا كنت هناك.',
-      'en':
-          'Tap the exact delivery place (your home or the building entrance), or use your current location if you are there.',
+      'ar': 'اضغط على مكان التسليم بالضبط (بيتك أو مدخل العمارة)، أو استخدم موقعك الحالي إذا كنت هناك.',
+      'en': 'Tap the exact delivery place (your home or the building entrance), or use your current location if you are there.',
     },
     'dropoff_outside': {
       'ar': 'الموقع خارج فلسطين. اختر مكان التسليم على الخريطة.',
-      'en':
-          'This place is outside Palestine. Choose the delivery place on the map.',
+      'en': 'This place is outside Palestine. Choose the delivery place on the map.',
     },
     // The last delivery places, kept on the phone only, and the store
     // search at the top of تسوّق (the owner, 2026-12-12).
@@ -1039,16 +978,12 @@ class AppLocalization {
     'store_register': {'ar': 'سجّل متجرك', 'en': 'Register your store'},
     'store_register_title': {'ar': 'تسجيل متجر', 'en': 'Register a store'},
     'store_register_intro': {
-      'ar':
-          'املأ بيانات متجرك. تراجع الإدارة الطلب، وبعد الموافقة تدخل بالبريد الإلكتروني وكلمة المرور.',
-      'en':
-          'Fill in your store\'s details. The team reviews the request; once approved, sign in with the email and password.',
+      'ar': 'املأ بيانات متجرك. تراجع الإدارة الطلب، وبعد الموافقة تدخل بالبريد الإلكتروني وكلمة المرور.',
+      'en': 'Fill in your store\'s details. The team reviews the request; once approved, sign in with the email and password.',
     },
     'store_register_load_failed': {
-      'ar':
-          'تعذر تحميل أقسام المتاجر والمحافظات. تحقق من الاتصال وحاول مرة أخرى.',
-      'en':
-          'Could not load the store sections and governorates. Check the connection and try again.',
+      'ar': 'تعذر تحميل أقسام المتاجر والمحافظات. تحقق من الاتصال وحاول مرة أخرى.',
+      'en': 'Could not load the store sections and governorates. Check the connection and try again.',
     },
     'store_details': {'ar': 'بيانات المتجر', 'en': 'Store details'},
     'store_name': {'ar': 'اسم المتجر', 'en': 'Store name'},
@@ -1062,16 +997,12 @@ class AppLocalization {
       'en': 'What does your store sell?',
     },
     'store_section_note_hint': {
-      'ar':
-          'لم تجد قسمك في القائمة؟ اكتب ماذا تبيع، والإدارة تحدّد القسم عند قبول طلبك.',
-      'en':
-          'Your section is not in the list? Write what you sell; the team picks the section when it approves you.',
+      'ar': 'لم تجد قسمك في القائمة؟ اكتب ماذا تبيع، والإدارة تحدّد القسم عند قبول طلبك.',
+      'en': 'Your section is not in the list? Write what you sell; the team picks the section when it approves you.',
     },
     'store_section_note_hint_none': {
-      'ar':
-          'مثلاً: منقوشة وفطائر، خضار وفواكه. الإدارة تحدّد قسم متجرك عند قبول طلبك.',
-      'en':
-          'For example: pastries, or fruit and vegetables. The team picks your store\'s section when it approves you.',
+      'ar': 'مثلاً: منقوشة وفطائر، خضار وفواكه. الإدارة تحدّد قسم متجرك عند قبول طلبك.',
+      'en': 'For example: pastries, or fruit and vegetables. The team picks your store\'s section when it approves you.',
     },
     'store_section_note_short': {
       'ar': 'اكتب حرفين على الأقل',
@@ -1092,16 +1023,12 @@ class AppLocalization {
     'store_section_search': {'ar': 'ابحث عن قسم', 'en': 'Search sections'},
     'commission_plan_title': {'ar': 'خطة العمولة', 'en': 'Commission plan'},
     'commission_plan_pick_hint': {
-      'ar':
-          'اختر كيف تدفع عمولة المنصة. يمكنك تغييرها لاحقاً من حسابك عندما لا تكون عليك مستحقات.',
-      'en':
-          'Choose how you pay the platform. You can change it later from your account when nothing is owed.',
+      'ar': 'اختر كيف تدفع عمولة المنصة. يمكنك تغييرها لاحقاً من حسابك عندما لا تكون عليك مستحقات.',
+      'en': 'Choose how you pay the platform. You can change it later from your account when nothing is owed.',
     },
     'commission_plan_account_hint': {
-      'ar':
-          'تتغير الخطة فوراً عندما لا تكون عليك مستحقات. الاشتراك يُحسب عليك أول كل شهر ويُدفع خلال الشهر، وإذا دفعته يمكنك العودة إلى العمولة على كل طلب متى شئت.',
-      'en':
-          'The plan changes at once when nothing is owed. The subscription is charged at the start of each month and paid during it; once paid you can go back to per order any time.',
+      'ar': 'تتغير الخطة فوراً عندما لا تكون عليك مستحقات. الاشتراك يُحسب عليك أول كل شهر ويُدفع خلال الشهر، وإذا دفعته يمكنك العودة إلى العمولة على كل طلب متى شئت.',
+      'en': 'The plan changes at once when nothing is owed. The subscription is charged at the start of each month and paid during it; once paid you can go back to per order any time.',
     },
     'commission_plan_required': {
       'ar': 'اختر خطة العمولة',
@@ -1124,10 +1051,8 @@ class AppLocalization {
       'en': 'Fixed monthly subscription',
     },
     'commission_plan_subscription_details': {
-      'ar':
-          '{amount} ₪ كل {days} يوماً مهما كان عدد طلباتك، تُحسب أول كل شهر وتُدفع خلاله. ضريبة القيمة المضافة: 0 ₪',
-      'en':
-          '₪{amount} every {days} days, however many orders, charged at the start of each month and paid during it. VAT: ₪0',
+      'ar': '{amount} ₪ كل {days} يوماً مهما كان عدد طلباتك، تُحسب أول كل شهر وتُدفع خلاله. ضريبة القيمة المضافة: 0 ₪',
+      'en': '₪{amount} every {days} days, however many orders, charged at the start of each month and paid during it. VAT: ₪0',
     },
     'commission_plan_current': {'ar': 'خطتك الحالية', 'en': 'Your plan now'},
     'commission_plan_pending': {
@@ -1156,10 +1081,8 @@ class AppLocalization {
       'en': 'The plan cannot change now',
     },
     'commission_plan_dues_body': {
-      'ar':
-          'لا يمكن تغيير عمولة المنصة إلا بعد دفع كامل المستحقات في محفظتك ({amount} ₪).',
-      'en':
-          'The platform commission can change only after all dues in your wallet are paid (₪{amount}).',
+      'ar': 'لا يمكن تغيير عمولة المنصة إلا بعد دفع كامل المستحقات في محفظتك ({amount} ₪).',
+      'en': 'The platform commission can change only after all dues in your wallet are paid (₪{amount}).',
     },
     'commission_plan_pay_dues': {'ar': 'دفع المستحقات', 'en': 'Pay dues'},
     'commission_plan_confirm_title': {
@@ -1167,16 +1090,12 @@ class AppLocalization {
       'en': 'Change the commission plan?',
     },
     'commission_plan_confirm_subscription': {
-      'ar':
-          'يبدأ اشتراكك الشهري الآن، ويُضاف {amount} ₪ إلى مستحقاتك فوراً، وتدفعه خلال {days} يوماً. بعدها يُضاف اشتراك الشهر الجديد في أوله. لا عمولة على الطلبات خلال الاشتراك.',
-      'en':
-          'Your subscription starts now: ₪{amount} is added to your dues at once, to pay within {days} days. Each new month\'s fee is added when it starts. No fee per order meanwhile.',
+      'ar': 'يبدأ اشتراكك الشهري الآن، ويُضاف {amount} ₪ إلى مستحقاتك فوراً، وتدفعه خلال {days} يوماً. بعدها يُضاف اشتراك الشهر الجديد في أوله. لا عمولة على الطلبات خلال الاشتراك.',
+      'en': 'Your subscription starts now: ₪{amount} is added to your dues at once, to pay within {days} days. Each new month\'s fee is added when it starts. No fee per order meanwhile.',
     },
     'commission_plan_confirm_per_order': {
-      'ar':
-          'تبدأ العمولة على كل طلب من الآن، ولا يُحسب عليك اشتراك الشهر القادم.',
-      'en':
-          'The per-order fee starts now, and no next month\'s subscription is charged.',
+      'ar': 'تبدأ العمولة على كل طلب من الآن، ولا يُحسب عليك اشتراك الشهر القادم.',
+      'en': 'The per-order fee starts now, and no next month\'s subscription is charged.',
     },
     'commission_plan_none': {'ar': 'لم تُحدد بعد', 'en': 'Not chosen yet'},
     'invoice_vat_line': {
@@ -1317,8 +1236,7 @@ class AppLocalization {
     'deals_empty_title': {'ar': 'ما في عروض الآن', 'en': 'No offers right now'},
     'deals_empty_body': {
       'ar': 'لما متجر في محافظتك يحط صنف بالعروض بيظهر هون.',
-      'en':
-          'When a store in your governorate puts an item on offer, it shows here.',
+      'en': 'When a store in your governorate puts an item on offer, it shows here.',
     },
     'deals_add': {'ar': 'أضف', 'en': 'Add'},
     'deals_closed': {'ar': 'مغلق', 'en': 'Closed'},
@@ -1333,10 +1251,8 @@ class AppLocalization {
     },
     'shop_clear_search': {'ar': 'مسح البحث', 'en': 'Clear the search'},
     'shop_sections_search_intro': {
-      'ar':
-          'ابحث هنا عن اهتماماتك أو عمّا تريد شراءه (مثل: دواء، حلويات، هدايا) ونُظهر لك القسم المناسب.',
-      'en':
-          'Search here for what interests you or what you want to buy (like medicine, sweets, gifts) and we show you the right section.',
+      'ar': 'ابحث هنا عن اهتماماتك أو عمّا تريد شراءه (مثل: دواء، حلويات، هدايا) ونُظهر لك القسم المناسب.',
+      'en': 'Search here for what interests you or what you want to buy (like medicine, sweets, gifts) and we show you the right section.',
     },
     'shop_sections_search_hint': {
       'ar': 'ماذا تريد أن تشتري اليوم؟',
@@ -1381,10 +1297,8 @@ class AppLocalization {
       'en': 'Order from this store',
     },
     'shop_order_how': {
-      'ar':
-          'اكتب ما تريد، فيكتب المتجر ثمن البضاعة. بعد موافقتك يحضّر طلبك، ثم يُرسل للسائقين وتختار عرض التوصيل المناسب.',
-      'en':
-          'Write what you want and the store writes the goods price. Once you agree it prepares your order, then it goes to the drivers and you choose a delivery offer.',
+      'ar': 'اكتب ما تريد، فيكتب المتجر ثمن البضاعة. بعد موافقتك يحضّر طلبك، ثم يُرسل للسائقين وتختار عرض التوصيل المناسب.',
+      'en': 'Write what you want and the store writes the goods price. Once you agree it prepares your order, then it goes to the drivers and you choose a delivery offer.',
     },
     'store_order_form_title': {
       'ar': 'طلب من المتجر',
@@ -1423,10 +1337,8 @@ class AppLocalization {
       'en': 'The store set the price',
     },
     'store_order_status_priced_body': {
-      'ar':
-          'وافق على السعر ليبدأ المتجر بالتحضير. بعد الموافقة لا يمكن إلغاء الطلب.',
-      'en':
-          'Agree to the price and the store starts preparing. After agreeing the order can\'t be cancelled.',
+      'ar': 'وافق على السعر ليبدأ المتجر بالتحضير. بعد الموافقة لا يمكن إلغاء الطلب.',
+      'en': 'Agree to the price and the store starts preparing. After agreeing the order can\'t be cancelled.',
     },
     'store_order_status_preparing': {
       'ar': 'المتجر يحضّر طلبيتك',
@@ -1434,18 +1346,15 @@ class AppLocalization {
     },
     'store_order_status_preparing_body': {
       'ar': 'عندما تجهز تُرسل للسائقين وتصلك عروض التوصيل.',
-      'en':
-          'When it\'s ready it goes to the drivers and their delivery offers reach you.',
+      'en': 'When it\'s ready it goes to the drivers and their delivery offers reach you.',
     },
     'store_order_status_ready': {
       'ar': 'طلبيتك جاهزة للتسليم',
       'en': 'Your order is ready for pick-up',
     },
     'store_order_status_ready_body': {
-      'ar':
-          'أرسلناها للسائقين. اختر عرض التوصيل المناسب، وادفع للسائق ثمن البضاعة مع أجرة التوصيل.',
-      'en':
-          'We sent it to the drivers. Choose a delivery offer and pay the driver the goods price with the delivery price.',
+      'ar': 'أرسلناها للسائقين. اختر عرض التوصيل المناسب، وادفع للسائق ثمن البضاعة مع أجرة التوصيل.',
+      'en': 'We sent it to the drivers. Choose a delivery offer and pay the driver the goods price with the delivery price.',
     },
     'store_order_status_refused': {
       'ar': 'اعتذر المتجر عن طلبك',
@@ -1486,14 +1395,12 @@ class AppLocalization {
     'store_order_status_expired_store_body': {
       'ar':
           'لم يرد المتجر خلال 10 دقائق فأُلغي الطلب. يمكنك الطلب من متجر آخر.',
-      'en':
-          'The store did not answer within 10 minutes, so the order was cancelled. You can order from another store.',
+      'en': 'The store did not answer within 10 minutes, so the order was cancelled. You can order from another store.',
     },
     'store_order_status_expired_customer_body': {
       'ar':
           'لم توافق على السعر خلال 30 دقيقة فأُلغي الطلب. يمكنك الطلب من جديد.',
-      'en':
-          'You did not agree to the price within 30 minutes, so the order was cancelled. You can order again.',
+      'en': 'You did not agree to the price within 30 minutes, so the order was cancelled. You can order again.',
     },
     'store_answer_left_store': {
       'ar': 'باقي لرد المتجر',
@@ -1534,10 +1441,8 @@ class AppLocalization {
       'en': 'Write a price between 9 and 100000 shekels.',
     },
     'driver_price_change_info': {
-      'ar':
-          'الزبون قبل عرضك: السعر الجديد يصله، فيوافق عليه، أو يبقي السعر القديم، أو يختار سائقاً آخر، أو يلغي الطلب. إن لم يرد خلال 30 دقيقة يبقى السعر المقبول.',
-      'en':
-          'The customer accepted your offer: the new price goes to them to accept, keep the old price, choose another driver or cancel the order. With no answer within 30 minutes, the accepted price stays.',
+      'ar': 'الزبون قبل عرضك: السعر الجديد يصله، فيوافق عليه، أو يبقي السعر القديم، أو يختار سائقاً آخر، أو يلغي الطلب. إن لم يرد خلال 30 دقيقة يبقى السعر المقبول.',
+      'en': 'The customer accepted your offer: the new price goes to them to accept, keep the old price, choose another driver or cancel the order. With no answer within 30 minutes, the accepted price stays.',
     },
     'driver_price_change_waiting_body': {
       'ar': 'لا يمكن «بدء التوصيل» حتى يرد الزبون أو تنتهي المهلة.',
@@ -1545,14 +1450,11 @@ class AppLocalization {
     },
     'driver_price_change_sent': {
       'ar': 'أُرسل السعر الجديد للزبون. انتظر موافقته قبل «بدء التوصيل».',
-      'en':
-          'The new price was sent to the customer. Wait for their answer before "Start delivery".',
+      'en': 'The new price was sent to the customer. Wait for their answer before "Start delivery".',
     },
     'driver_offer_price_info': {
-      'ar':
-          'السعر الجديد يحل محل عرضك ويصل للزبون فوراً، ويبدأ وقت العرض من جديد.',
-      'en':
-          'The new price replaces your offer and reaches the customer at once; the offer time starts again.',
+      'ar': 'السعر الجديد يحل محل عرضك ويصل للزبون فوراً، ويبدأ وقت العرض من جديد.',
+      'en': 'The new price replaces your offer and reaches the customer at once; the offer time starts again.',
     },
     'driver_offer_price_changed': {
       'ar': 'تم تعديل سعر عرضك وأُبلغ الزبون.',
@@ -1592,16 +1494,12 @@ class AppLocalization {
       'en': 'That is the price now. Write the new one.',
     },
     'store_price_change_priced_info': {
-      'ar':
-          'الزبون لم يوافق بعد: السعر الجديد يحل محل القديم ويبدأ وقت موافقته من جديد.',
-      'en':
-          'The customer has not agreed yet: the new price replaces the old one and their time starts again.',
+      'ar': 'الزبون لم يوافق بعد: السعر الجديد يحل محل القديم ويبدأ وقت موافقته من جديد.',
+      'en': 'The customer has not agreed yet: the new price replaces the old one and their time starts again.',
     },
     'store_price_change_agreed_info': {
-      'ar':
-          'الزبون وافق على السعر: السعر الجديد يصله، فيوافق عليه، أو يبقي السعر القديم، أو يلغي الطلب. إن لم يرد خلال 30 دقيقة يبقى السعر القديم.',
-      'en':
-          'The customer agreed already: the new price goes to them to accept, keep the old price or cancel the order. With no answer within 30 minutes, the old price stays.',
+      'ar': 'الزبون وافق على السعر: السعر الجديد يصله، فيوافق عليه، أو يبقي السعر القديم، أو يلغي الطلب. إن لم يرد خلال 30 دقيقة يبقى السعر القديم.',
+      'en': 'The customer agreed already: the new price goes to them to accept, keep the old price or cancel the order. With no answer within 30 minutes, the old price stays.',
     },
     'store_price_change_send': {'ar': 'حفظ السعر', 'en': 'Save price'},
     'store_price_change_send_ask': {
@@ -1614,8 +1512,7 @@ class AppLocalization {
     },
     'store_price_change_sent': {
       'ar': 'أُرسل السعر الجديد للزبون. انتظر موافقته قبل «جاهز للتسليم».',
-      'en':
-          'The new price was sent to the customer. Wait for their answer before "Ready for pick-up".',
+      'en': 'The new price was sent to the customer. Wait for their answer before "Ready for pick-up".',
     },
     'store_price_change_waiting': {
       'ar': 'بانتظار موافقة الزبون على',
@@ -1650,8 +1547,7 @@ class AppLocalization {
     },
     'store_order_place_needed': {
       'ar': 'اختر منطقتك مرة واحدة ليصل طلبك إلى السائقين القريبين، ثم أرسله.',
-      'en':
-          'Choose your area once so nearby drivers get your order, then send it.',
+      'en': 'Choose your area once so nearby drivers get your order, then send it.',
     },
     'store_order_other_store': {
       'ar': 'اطلب من متجر ثاني',
@@ -1709,10 +1605,8 @@ class AppLocalization {
       'en': 'You have an open order from this store',
     },
     'shop_open_order_body': {
-      'ar':
-          'إن نسيت شيئاً اكتبه للمتجر في محادثة الطلب، وسيعدّل السعر إن لزم. تقدر تطلب من جديد بعد توصيل طلبك.',
-      'en':
-          'If you forgot something, write it to the store in the order chat; it will change the price if needed. You can order again once it is delivered.',
+      'ar': 'إن نسيت شيئاً اكتبه للمتجر في محادثة الطلب، وسيعدّل السعر إن لزم. تقدر تطلب من جديد بعد توصيل طلبك.',
+      'en': 'If you forgot something, write it to the store in the order chat; it will change the price if needed. You can order again once it is delivered.',
     },
     'shop_open_order_view': {'ar': 'عرض الطلب', 'en': 'View order'},
     'shop_open_order_chat': {
@@ -1780,16 +1674,12 @@ class AppLocalization {
       'en': 'Agree to the price?',
     },
     'store_order_agree_body': {
-      'ar':
-          'يبدأ المتجر بتجهيز طلبيتك خصيصاً لك فوراً، فلا يمكنك بعد الموافقة إلغاؤها أو إرجاعها. رفض استلامها عند الباب أو عدم الرد على السائق يُسجَّل مخالفة على حسابك، وتكرارها يجمّد الحساب.',
-      'en':
-          'The store starts making your order for you at once, so after you agree you can\'t cancel or return it. Refusing it at the door or not answering the driver is recorded against your account, and doing it again freezes the account.',
+      'ar': 'يبدأ المتجر بتجهيز طلبيتك خصيصاً لك فوراً، فلا يمكنك بعد الموافقة إلغاؤها أو إرجاعها. رفض استلامها عند الباب أو عدم الرد على السائق يُسجَّل مخالفة على حسابك، وتكرارها يجمّد الحساب.',
+      'en': 'The store starts making your order for you at once, so after you agree you can\'t cancel or return it. Refusing it at the door or not answering the driver is recorded against your account, and doing it again freezes the account.',
     },
     'store_order_agree_warning': {
-      'ar':
-          'انتبه: الطلبية تُجهَّز خصيصاً لك. بعد الموافقة على السعر لا يمكن إلغاؤها أو إرجاعها، ورفض استلامها يُسجَّل مخالفة على حسابك.',
-      'en':
-          'Note: the order is made for you. Once you agree to the price it can\'t be cancelled or returned, and refusing it is recorded against your account.',
+      'ar': 'انتبه: الطلبية تُجهَّز خصيصاً لك. بعد الموافقة على السعر لا يمكن إلغاؤها أو إرجاعها، ورفض استلامها يُسجَّل مخالفة على حسابك.',
+      'en': 'Note: the order is made for you. Once you agree to the price it can\'t be cancelled or returned, and refusing it is recorded against your account.',
     },
     'store_order_view_offers': {
       'ar': 'عرض عروض التوصيل',
@@ -1876,26 +1766,19 @@ class AppLocalization {
     },
     'store_billing_due_notice': {
       'ar': 'عليك {amount} ₪ للمنصة. ادفعها قبل {date} حتى لا يُغلق متجرك.',
-      'en':
-          'You owe the platform {amount} ₪. Pay by {date} so your store is not closed.',
+      'en': 'You owe the platform {amount} ₪. Pay by {date} so your store is not closed.',
     },
     'store_billing_frozen_notice': {
-      'ar':
-          'متجرك مغلق مؤقتاً لعدم دفع {amount} ₪ للمنصة. ادفعها وأدخل رمز تأكيد الدفع فيُفتح من جديد.',
-      'en':
-          'Your store is closed for not paying {amount} ₪ to the platform. Pay and enter the payment code to reopen it.',
+      'ar': 'متجرك مغلق مؤقتاً لعدم دفع {amount} ₪ للمنصة. ادفعها وأدخل رمز تأكيد الدفع فيُفتح من جديد.',
+      'en': 'Your store is closed for not paying {amount} ₪ to the platform. Pay and enter the payment code to reopen it.',
     },
     'store_billing_how_to_pay': {
-      'ar':
-          'لدفع مستحقات المنصة تواصل مع فريق المبيعات على واتساب، وبعد الدفع يرسل لك رمز تأكيد تُدخله هنا.',
-      'en':
-          'To pay the platform, contact the sales team on WhatsApp. After you pay they send you a code to enter here.',
+      'ar': 'لدفع مستحقات المنصة تواصل مع فريق المبيعات على واتساب، وبعد الدفع يرسل لك رمز تأكيد تُدخله هنا.',
+      'en': 'To pay the platform, contact the sales team on WhatsApp. After you pay they send you a code to enter here.',
     },
     'store_billing_code_instructions': {
-      'ar':
-          'أدخل رمز تأكيد الدفع (8 أرقام) كما وصلك من فريق المبيعات. يعمل مرة واحدة ولمدة 24 ساعة.',
-      'en':
-          'Enter the 8-digit payment code the sales team sent you. It works once, for 24 hours.',
+      'ar': 'أدخل رمز تأكيد الدفع (8 أرقام) كما وصلك من فريق المبيعات. يعمل مرة واحدة ولمدة 24 ساعة.',
+      'en': 'Enter the 8-digit payment code the sales team sent you. It works once, for 24 hours.',
     },
     'store_billing_code_format': {
       'ar': 'رمز تأكيد الدفع 8 أرقام.',
@@ -1912,8 +1795,7 @@ class AppLocalization {
     'store_billing_paid_partial': {
       'ar':
           'تم تأكيد دفعة {amount} ₪. الباقي {remaining} ₪. الفاتورة {invoice}.',
-      'en':
-          'Payment of {amount} ₪ confirmed. {remaining} ₪ left. Invoice {invoice}.',
+      'en': 'Payment of {amount} ₪ confirmed. {remaining} ₪ left. Invoice {invoice}.',
     },
     'store_billing_paid_label': {'ar': 'المدفوع', 'en': 'Paid'},
     'store_billing_remaining_label': {'ar': 'الباقي', 'en': 'Left'},
@@ -1965,11 +1847,56 @@ class AppLocalization {
     'store_account_store_name': {'ar': 'اسم المتجر', 'en': 'Store name'},
     'store_account_section': {'ar': 'القسم', 'en': 'Section'},
     'store_account_id': {'ar': 'رقم الحساب', 'en': 'Account number'},
-    'store_account_change_note': {
-      'ar':
-          'لتغيير اسم المتجر أو قسمه أو موقعه أو رقمه تواصل مع الدعم، وتعتمده الإدارة.',
-      'en':
-          'To change the store name, section, place or phone, contact support; the team approves it.',
+    // «اطلب تغيير بيانات المتجر» (the owner, 2026-12-17).
+    'store_change_title': {
+      'ar': 'تغيير بيانات المتجر',
+      'en': 'Change store details',
+    },
+    'store_change_hint': {
+      'ar': 'اسم المتجر وقسمه وعنوانه ورقمه يغيّرها فريق سويفورا. اكتب ما تريد تغييره، ونعدّله لك.',
+      'en': 'The Swifora team changes the store name, section, address and phone. Write what you want changed and we will do it.',
+    },
+    'store_change_button': {
+      'ar': 'اطلب تغيير بيانات المتجر',
+      'en': 'Request a change',
+    },
+    'store_change_pending_title': {
+      'ar': 'طلبك عند الفريق',
+      'en': 'Your request is with the team',
+    },
+    'store_change_pending_hint': {
+      'ar': 'نردّ عليك بإشعار',
+      'en': 'We will reply with a notification',
+    },
+    'store_change_sent_at': {'ar': 'أُرسل {date}', 'en': 'Sent {date}'},
+    'store_change_rejected': {
+      'ar': 'لم يُقبل طلبك الأخير: {reason}',
+      'en': 'Your last request was not accepted: {reason}',
+    },
+    'store_change_done': {
+      'ar': 'تم تعديل بياناتك حسب طلبك الأخير.',
+      'en': 'Your details were changed as you asked.',
+    },
+    'store_change_sheet_hint': {
+      'ar': 'اكتب ما تريد تغييره بالتفصيل: الاسم الجديد، أو العنوان، أو الرقم، أو أي شيء آخر.',
+      'en': 'Write in detail what you want changed: the new name, address, phone or anything else.',
+    },
+    'store_change_field_label': {
+      'ar': 'ما الذي تريد تغييره؟',
+      'en': 'What do you want changed?',
+    },
+    'store_change_field_example': {
+      'ar': 'مثلاً: غيّروا اسم المتجر إلى «مخبز الياسمين»',
+      'en': 'For example: change the store name to “Jasmine Bakery”',
+    },
+    'store_change_too_short': {
+      'ar': 'اكتب {min} أحرف على الأقل.',
+      'en': 'Write at least {min} characters.',
+    },
+    'store_change_send': {'ar': 'إرسال الطلب', 'en': 'Send request'},
+    'store_change_sent': {
+      'ar': 'وصل طلبك للفريق، ونردّ عليك بإشعار.',
+      'en': 'The team got your request and will reply with a notification.',
     },
     'store_orders_tab_with_driver': {
       'ar': 'مع السائق',
@@ -2023,10 +1950,8 @@ class AppLocalization {
       'en': 'Got the goods back?',
     },
     'store_goods_returned_body': {
-      'ar':
-          'أكّد فقط بعد أن تصلك البضاعة وتعيد للسائق ثمنها. يُغلق الطلب ويُبلَّغ السائق والزبون.',
-      'en':
-          'Confirm only once the goods are back and you paid the driver back. The order is closed and the driver and the customer are told.',
+      'ar': 'أكّد فقط بعد أن تصلك البضاعة وتعيد للسائق ثمنها. يُغلق الطلب ويُبلَّغ السائق والزبون.',
+      'en': 'Confirm only once the goods are back and you paid the driver back. The order is closed and the driver and the customer are told.',
     },
     'store_goods_returned_button': {
       'ar': 'استلمت البضاعة المرتجعة',
@@ -2048,8 +1973,7 @@ class AppLocalization {
     'return_wait_title': {'ar': 'انتظر الزبون', 'en': 'Wait for the customer'},
     'return_wait_body': {
       'ar': 'حاول الاتصال بالزبون أو مراسلته. إن ردّ سلّمه الطلب كالمعتاد.',
-      'en':
-          'Try to call or message the customer. If they answer, deliver as usual.',
+      'en': 'Try to call or message the customer. If they answer, deliver as usual.',
     },
     'return_team_title': {
       'ar': 'فريق سويفورا يتابع الطلب',
@@ -2057,18 +1981,15 @@ class AppLocalization {
     },
     'return_team_body': {
       'ar': 'وصل بلاغك للفريق، وسيتواصل معك ومع الزبون.',
-      'en':
-          'Your report reached the team; they will contact you and the customer.',
+      'en': 'Your report reached the team; they will contact you and the customer.',
     },
     'return_ready_title': {
       'ar': 'أعد البضاعة للمتجر',
       'en': 'Take the goods back to the store',
     },
     'return_ready_body': {
-      'ar':
-          'اضغط «استرجاع» وارجع للمتجر الذي استلمت منه. يعيد لك ثمن البضاعة ويعطيك رمز الاسترجاع.',
-      'en':
-          'Press Return and go back to the store you picked up from. It pays you back and gives you the return code.',
+      'ar': 'اضغط «استرجاع» وارجع للمتجر الذي استلمت منه. يعيد لك ثمن البضاعة ويعطيك رمز الاسترجاع.',
+      'en': 'Press Return and go back to the store you picked up from. It pays you back and gives you the return code.',
     },
     'return_start_button': {'ar': 'استرجاع', 'en': 'Return'},
     'return_started_title': {
@@ -2076,10 +1997,8 @@ class AppLocalization {
       'en': 'The store has the return code',
     },
     'return_started_body': {
-      'ar':
-          'سلّم البضاعة للمتجر الذي استلمت منه، فيعيد لك ثمنها ويعطيك رمز الاسترجاع لتكتبه هنا.',
-      'en':
-          'Hand the goods to the store you picked up from; it pays you back and gives you the return code to type here.',
+      'ar': 'سلّم البضاعة للمتجر الذي استلمت منه، فيعيد لك ثمنها ويعطيك رمز الاسترجاع لتكتبه هنا.',
+      'en': 'Hand the goods to the store you picked up from; it pays you back and gives you the return code to type here.',
     },
     'return_code_button': {
       'ar': 'أدخل رمز الاسترجاع',
@@ -2087,10 +2006,8 @@ class AppLocalization {
     },
     'return_code_title': {'ar': 'رمز الاسترجاع', 'en': 'Return code'},
     'return_code_note': {
-      'ar':
-          'سلّم البضاعة لـ{store} وخذ ثمنها {price} ₪، ثم اكتب الرمز المكوّن من 4 أرقام الذي يعطيك إياه.',
-      'en':
-          'Hand the goods to {store}, take back their price ({price} ₪), then type the 4-digit code it gives you.',
+      'ar': 'سلّم البضاعة لـ{store} وخذ ثمنها {price} ₪، ثم اكتب الرمز المكوّن من 4 أرقام الذي يعطيك إياه.',
+      'en': 'Hand the goods to {store}, take back their price ({price} ₪), then type the 4-digit code it gives you.',
     },
     'return_code_label': {'ar': 'رمز الاسترجاع', 'en': 'Return code'},
     'return_code_send': {'ar': 'تأكيد الاسترجاع', 'en': 'Confirm the return'},
@@ -2104,20 +2021,16 @@ class AppLocalization {
     },
     'store_return_code_title': {'ar': 'رمز الاسترجاع', 'en': 'Return code'},
     'store_return_code_body': {
-      'ar':
-          'بعد أن تستلم البضاعة وتعيد للسائق ثمنها، أعطه هذا الرمز ليكتبه، فيُغلق الطلب.',
-      'en':
-          'Once you have the goods back and paid the driver back, give them this code to type, and the order closes.',
+      'ar': 'بعد أن تستلم البضاعة وتعيد للسائق ثمنها، أعطه هذا الرمز ليكتبه، فيُغلق الطلب.',
+      'en': 'Once you have the goods back and paid the driver back, give them this code to type, and the order closes.',
     },
     'store_return_refuse_title': {
       'ar': 'رفض استرجاع البضاعة؟',
       'en': 'Refuse the goods back?',
     },
     'store_return_refuse_body': {
-      'ar':
-          'تبقى البضاعة مع السائق الذي دفع لك ثمنها، ويُغلق الطلب، وتبقى عمولة الطلب عليك.',
-      'en':
-          'The goods stay with the driver, who paid you for them; the order closes and you still owe its commission.',
+      'ar': 'تبقى البضاعة مع السائق الذي دفع لك ثمنها، ويُغلق الطلب، وتبقى عمولة الطلب عليك.',
+      'en': 'The goods stay with the driver, who paid you for them; the order closes and you still owe its commission.',
     },
     'store_return_refuse_done': {
       'ar': 'رُفض الاسترجاع وأُغلق الطلب.',
@@ -2129,8 +2042,7 @@ class AppLocalization {
     },
     'store_order_delivery_kept': {
       'ar': 'تعذّر التوصيل، ورفض المتجر استرجاع البضاعة فبقيت مع السائق',
-      'en':
-          'Delivery failed; the store refused the goods back, so they stayed with the driver',
+      'en': 'Delivery failed; the store refused the goods back, so they stayed with the driver',
     },
     'delivery_code_title': {'ar': 'رمز الاستلام', 'en': 'Delivery code'},
     'delivery_code_note_start': {
@@ -2143,8 +2055,7 @@ class AppLocalization {
     },
     'delivery_code_note_end': {
       'ar': '. الرمز هو تأكيدك على الاستلام، وبيحفظ حقك وحق السائق.',
-      'en':
-          '. The code is your confirmation that you received it, and it protects you and the driver.',
+      'en': '. The code is your confirmation that you received it, and it protects you and the driver.',
     },
     'delivery_code_someone_else': {
       'ar': 'إذا حدا غيرك رح يستلم، ابعتله الرمز.',
@@ -2154,10 +2065,8 @@ class AppLocalization {
     'delivery_code_share': {'ar': 'إرسال الرمز', 'en': 'Send code'},
     'delivery_code_copied': {'ar': 'تم نسخ الرمز', 'en': 'Code copied'},
     'delivery_code_share_text': {
-      'ar':
-          'رمز استلام طلبي من سويفورا: {code}\nأعطِه للسائق فقط بعد ما تستلم الطلب وتتأكد منه.',
-      'en':
-          'My Swifora delivery code: {code}\nGive it to the driver only once you have the order and checked it.',
+      'ar': 'رمز استلام طلبي من سويفورا: {code}\nأعطِه للسائق فقط بعد ما تستلم الطلب وتتأكد منه.',
+      'en': 'My Swifora delivery code: {code}\nGive it to the driver only once you have the order and checked it.',
     },
     'delivery_code_share_copied': {
       'ar': 'تم نسخ الرسالة مع الرمز، الصقها في المحادثة.',
@@ -2185,10 +2094,8 @@ class AppLocalization {
       'en': 'Delivering without the code',
     },
     'delivery_without_code_message': {
-      'ar':
-          'سنطلب من الزبون تأكيد الاستلام من التطبيق، وإذا ما ردّ خلال 15 دقيقة يكتمل الطلب تلقائياً. يُسجَّل عند الإدارة أن الطلب سُلّم بدون رمز.',
-      'en':
-          'The customer is asked to confirm in the app; with no answer in 15 minutes the order completes. The team sees it was delivered without the code.',
+      'ar': 'سنطلب من الزبون تأكيد الاستلام من التطبيق، وإذا ما ردّ خلال 15 دقيقة يكتمل الطلب تلقائياً. يُسجَّل عند الإدارة أن الطلب سُلّم بدون رمز.',
+      'en': 'The customer is asked to confirm in the app; with no answer in 15 minutes the order completes. The team sees it was delivered without the code.',
     },
     'delivery_without_code_send': {
       'ar': 'اطلب التأكيد من الزبون',
@@ -2203,10 +2110,8 @@ class AppLocalization {
       'en': 'Picking the order up from the store',
     },
     'handover_code_note': {
-      'ar':
-          'ادفع لـ{store} ثمن البضاعة {price} ₪، واطلب منه رمز التسليم (4 أرقام) واكتبه هنا لبدء التوصيل.',
-      'en':
-          'Pay {store} the goods price, {price} ₪, ask for the 4-digit hand-over code and type it here to start the delivery.',
+      'ar': 'ادفع لـ{store} ثمن البضاعة {price} ₪، واطلب منه رمز التسليم (4 أرقام) واكتبه هنا لبدء التوصيل.',
+      'en': 'Pay {store} the goods price, {price} ₪, ask for the 4-digit hand-over code and type it here to start the delivery.',
     },
     'handover_the_store': {'ar': 'المتجر', 'en': 'the store'},
     'handover_code_label': {'ar': 'رمز التسليم', 'en': 'Hand-over code'},
@@ -2215,10 +2120,8 @@ class AppLocalization {
       'en': 'Picked up: start delivering',
     },
     'cancel_order_store': {
-      'ar':
-          'جهّز المتجر طلبيتك. سيُبلَّغ المتجر بالإلغاء وسببه، ويُسجَّل الإلغاء على حسابك.',
-      'en':
-          'The store already prepared your order. The store is told you cancelled and why, and it is kept on your account.',
+      'ar': 'جهّز المتجر طلبيتك. سيُبلَّغ المتجر بالإلغاء وسببه، ويُسجَّل الإلغاء على حسابك.',
+      'en': 'The store already prepared your order. The store is told you cancelled and why, and it is kept on your account.',
     },
     'store_orders_new_count': {'ar': 'جديدة: {n}', 'en': 'New: {n}'},
     'store_orders_waiting_count': {
@@ -2231,8 +2134,7 @@ class AppLocalization {
     },
     'store_orders_empty_new': {
       'ar': 'لا توجد طلبات جديدة. تصلك الطلبات وأنت مفتوح، مع صوت تنبيه.',
-      'en':
-          'No new orders. Orders reach you while you are open, with an alert sound.',
+      'en': 'No new orders. Orders reach you while you are open, with an alert sound.',
     },
     'store_orders_empty_new_open': {
       'ar': 'لا طلبات جديدة الآن',
@@ -2240,8 +2142,7 @@ class AppLocalization {
     },
     'store_orders_empty_new_open_body': {
       'ar': 'متجرك مفتوح. عند وصول طلب تسمع تنبيهاً ويظهر هنا.',
-      'en':
-          'Your store is open. When an order arrives you hear an alert and it shows here.',
+      'en': 'Your store is open. When an order arrives you hear an alert and it shows here.',
     },
     'store_orders_empty_new_closed': {
       'ar': 'متجرك مغلق، لا تصلك طلبات',
@@ -2272,8 +2173,7 @@ class AppLocalization {
     'store_order_price_hint': {'ar': 'بالشيكل', 'en': 'In shekels'},
     'store_order_price_note': {
       'ar': 'يراه الزبون قبل أن يوافق، ويدفعه لك السائق عند الاستلام.',
-      'en':
-          'The customer sees it before agreeing; the driver pays it to you on pick-up.',
+      'en': 'The customer sees it before agreeing; the driver pays it to you on pick-up.',
     },
     'store_order_price_invalid': {
       'ar': 'اكتب سعراً أكبر من 0 وحتى 10000.',
@@ -2305,8 +2205,7 @@ class AppLocalization {
     },
     'store_order_ready_body': {
       'ar': 'يُرسل الطلب للسائقين، ويدفع لك السائق ثمن البضاعة عند الاستلام.',
-      'en':
-          'The order goes to the drivers; the driver pays you the goods price on pick-up.',
+      'en': 'The order goes to the drivers; the driver pays you the goods price on pick-up.',
     },
     'store_order_ready_done': {
       'ar': 'أُرسل الطلب للسائقين.',
@@ -2364,10 +2263,8 @@ class AppLocalization {
       'en': 'Open and close the store by these hours',
     },
     'store_hours_auto_body': {
-      'ar':
-          'بيفتح المتجر لما تبلّش أي فترة، وبيسكّر لما تخلص. وبتقدر تفتح أو تسكّر بإيدك بينهم.',
-      'en':
-          'The store opens when a period starts and closes when it ends. You can still open or close it yourself in between.',
+      'ar': 'بيفتح المتجر لما تبلّش أي فترة، وبيسكّر لما تخلص. وبتقدر تفتح أو تسكّر بإيدك بينهم.',
+      'en': 'The store opens when a period starts and closes when it ends. You can still open or close it yourself in between.',
     },
     'store_hours_auto_hint': {
       'ar': 'المتجر بيفتح ويسكّر تلقائياً حسبها',
@@ -2379,10 +2276,8 @@ class AppLocalization {
       'en': 'Set your days and hours, and let your availability switch itself',
     },
     'work_hours_note': {
-      'ar':
-          'حدّد الأيام والساعات اللي بتشتغل فيها. هاي المواعيد إلك، وما بتظهر للزبائن.',
-      'en':
-          'Set the days and hours you work. They are for you; customers don\'t see them.',
+      'ar': 'حدّد الأيام والساعات اللي بتشتغل فيها. هاي المواعيد إلك، وما بتظهر للزبائن.',
+      'en': 'Set the days and hours you work. They are for you; customers don\'t see them.',
     },
     'work_hours_all_closed': {
       'ar': 'كل الأيام مسكّرة.',
@@ -2393,20 +2288,16 @@ class AppLocalization {
       'en': 'Switch my availability by these hours',
     },
     'work_hours_auto_body': {
-      'ar':
-          'بتصير متاح لاستقبال الطلبات لما تبلّش أي فترة، وبيطفى توفرك لما تخلص. وبتقدر تشغّل أو تطفي بإيدك بينهم.',
-      'en':
-          'You become available when a period starts and unavailable when it ends. You can still switch it yourself in between.',
+      'ar': 'بتصير متاح لاستقبال الطلبات لما تبلّش أي فترة، وبيطفى توفرك لما تخلص. وبتقدر تشغّل أو تطفي بإيدك بينهم.',
+      'en': 'You become available when a period starts and unavailable when it ends. You can still switch it yourself in between.',
     },
     'work_hours_auto_needs_day': {
       'ar': 'افتح يوم واحد على الأقل حتى يشتغل التلقائي.',
       'en': 'Turn on at least one day for the automatic switch.',
     },
     'store_hours_note': {
-      'ar':
-          'تظهر هذه الأوقات للزبائن في صفحة متجرك. وإذا شغّلت الفتح والإغلاق التلقائي، بيفتح المتجر ويسكّر حسبها.',
-      'en':
-          'Customers see these hours on your store page. With the automatic switch on, the store opens and closes by them.',
+      'ar': 'تظهر هذه الأوقات للزبائن في صفحة متجرك. وإذا شغّلت الفتح والإغلاق التلقائي، بيفتح المتجر ويسكّر حسبها.',
+      'en': 'Customers see these hours on your store page. With the automatic switch on, the store opens and closes by them.',
     },
     'store_hours_all_closed': {
       'ar': 'كل الأيام مغلقة، فلن تظهر ساعات الدوام للزبائن.',
@@ -2493,17 +2384,14 @@ class AppLocalization {
     },
     'store_location_title': {'ar': 'موقع المتجر', 'en': 'Store location'},
     'store_location_hint': {
-      'ar':
-          'اضغط على مكان المتجر في الخريطة، أو استخدم موقعك الحالي إذا كنت في المتجر.',
-      'en':
-          'Tap the store\'s place on the map, or use your current location if you are at the store.',
+      'ar': 'اضغط على مكان المتجر في الخريطة، أو استخدم موقعك الحالي إذا كنت في المتجر.',
+      'en': 'Tap the store\'s place on the map, or use your current location if you are at the store.',
     },
     'store_location_mine': {'ar': 'موقعي الحالي', 'en': 'My current location'},
     'store_location_confirm': {'ar': 'تأكيد الموقع', 'en': 'Confirm location'},
     'store_location_outside': {
       'ar': 'الموقع خارج فلسطين. اختر مكان المتجر على الخريطة.',
-      'en':
-          'This place is outside Palestine. Choose the store\'s place on the map.',
+      'en': 'This place is outside Palestine. Choose the store\'s place on the map.',
     },
     'store_location_permission': {
       'ar': 'اسمح للتطبيق باستخدام الموقع، أو اختر المكان على الخريطة.',
@@ -2533,15 +2421,12 @@ class AppLocalization {
       'en': 'Send the registration request',
     },
     'store_register_review_note': {
-      'ar':
-          'يصلك الرد بإشعار على جوالك بعد مراجعة الإدارة لطلبك، فخلّي الإشعارات مفعّلة.',
-      'en':
-          'You will get the answer as a notification once the team has reviewed your request, so keep notifications on.',
+      'ar': 'يصلك الرد بإشعار على جوالك بعد مراجعة الإدارة لطلبك، فخلّي الإشعارات مفعّلة.',
+      'en': 'You will get the answer as a notification once the team has reviewed your request, so keep notifications on.',
     },
     'store_request_sent': {
       'ar': 'تم إرسال طلب تسجيل المتجر. حسابك قيد المراجعة من قبل الإدارة.',
-      'en':
-          'The store registration request was sent. Your account is under review.',
+      'en': 'The store registration request was sent. Your account is under review.',
     },
     'store_home_new_alert': {
       'ar': 'طلبات جديدة بانتظارك: {n}',
@@ -2575,10 +2460,8 @@ class AppLocalization {
       'en': 'Password Change Required',
     },
     'forced_password_body': {
-      'ar':
-          'تم تعيين كلمة مرور جديدة لحسابك من قبل الإدارة. يجب تغييرها الآن قبل استخدام التطبيق.',
-      'en':
-          'Your password was set by the administration. You must change it now before using the app.',
+      'ar': 'تم تعيين كلمة مرور جديدة لحسابك من قبل الإدارة. يجب تغييرها الآن قبل استخدام التطبيق.',
+      'en': 'Your password was set by the administration. You must change it now before using the app.',
     },
     'forced_password_hint': {
       'ar': 'أدخل كلمة المرور المؤقتة التي حصلت عليها من الإدارة.',
@@ -2602,10 +2485,8 @@ class AppLocalization {
       'en': 'Could not change the password. Please try again.',
     },
     'password_change_session_failed': {
-      'ar':
-          'تم تغيير كلمة المرور، لكن تعذر تحديث الجلسة. أعد تشغيل التطبيق وسجّل الدخول بكلمة المرور الجديدة.',
-      'en':
-          'The password was changed, but the session could not be refreshed. Restart the app and sign in with the new password.',
+      'ar': 'تم تغيير كلمة المرور، لكن تعذر تحديث الجلسة. أعد تشغيل التطبيق وسجّل الدخول بكلمة المرور الجديدة.',
+      'en': 'The password was changed, but the session could not be refreshed. Restart the app and sign in with the new password.',
     },
     'area_region': {'ar': 'المنطقة', 'en': 'Area / Region'},
     'governorate': {'ar': 'المحافظة', 'en': 'Governorate'},
@@ -2646,10 +2527,8 @@ class AppLocalization {
     },
     'recovery_code': {'ar': 'رمز الاستعادة', 'en': 'Recovery Code'},
     'recovery_code_generic_notice': {
-      'ar':
-          'إذا كان هناك حساب مؤهل مرتبط بهذا البريد، فسيتم إرسال رمز الاستعادة إليه.',
-      'en':
-          'If an eligible account exists for this email, a recovery code will be sent.',
+      'ar': 'إذا كان هناك حساب مؤهل مرتبط بهذا البريد، فسيتم إرسال رمز الاستعادة إليه.',
+      'en': 'If an eligible account exists for this email, a recovery code will be sent.',
     },
     'new_password': {'ar': 'كلمة المرور الجديدة', 'en': 'New Password'},
     'reset_password': {'ar': 'تغيير كلمة المرور', 'en': 'Reset Password'},
@@ -2792,10 +2671,8 @@ class AppLocalization {
     'rate_driver': {'ar': 'تقييم السائق', 'en': 'Rate the driver'},
     'order_again': {'ar': 'اطلب مرة ثانية', 'en': 'Order again'},
     'order_again_note': {
-      'ar':
-          'هذا الطلب منسوخ من طلب سابق. راجع التفاصيل وعدّلها إن لزم، ثم أرسله.',
-      'en':
-          'Copied from an earlier order. Check the details, change them if needed, then send it.',
+      'ar': 'هذا الطلب منسوخ من طلب سابق. راجع التفاصيل وعدّلها إن لزم، ثم أرسله.',
+      'en': 'Copied from an earlier order. Check the details, change them if needed, then send it.',
     },
     'your_rating': {'ar': 'تقييمك: %d من 5', 'en': 'Your rating: %d of 5'},
     'rating_comment_hint': {
@@ -2805,13 +2682,11 @@ class AppLocalization {
     'guest_waiting_reply': {
       'ar':
           'وصلت رسالتك. سيظهر رد فريق الدعم هنا، وعلى بريدك الإلكتروني أيضاً.',
-      'en':
-          'Message received. The support reply will appear here and in your email.',
+      'en': 'Message received. The support reply will appear here and in your email.',
     },
     'guest_thread_closed': {
       'ar': 'لم تعد هذه المحادثة متاحة. يمكنك إرسال رسالة جديدة.',
-      'en':
-          'This conversation is no longer available. You can send a new message.',
+      'en': 'This conversation is no longer available. You can send a new message.',
     },
     'guest_new_message': {'ar': 'رسالة جديدة', 'en': 'New message'},
     'rate_customer_title': {
@@ -2904,16 +2779,12 @@ class AppLocalization {
       'en': 'Order reception is paused',
     },
     'orders_paused_pending': {
-      'ar':
-          'يوجد %d طلب بانتظار عرض سعر. فعّل استقبال الطلبات لتتمكن من فتحها وتقديم عرض سعر.',
-      'en':
-          '%d order(s) are waiting for a price offer. Enable order reception to open them and submit an offer.',
+      'ar': 'يوجد %d طلب بانتظار عرض سعر. فعّل استقبال الطلبات لتتمكن من فتحها وتقديم عرض سعر.',
+      'en': '%d order(s) are waiting for a price offer. Enable order reception to open them and submit an offer.',
     },
     'orders_paused_empty': {
-      'ar':
-          'لا توجد طلبات بانتظار عرض سعر حالياً. سيظهر العداد هنا فور وصول طلبات جديدة.',
-      'en':
-          'No orders are waiting for a price offer right now. The counter will update here when new orders arrive.',
+      'ar': 'لا توجد طلبات بانتظار عرض سعر حالياً. سيظهر العداد هنا فور وصول طلبات جديدة.',
+      'en': 'No orders are waiting for a price offer right now. The counter will update here when new orders arrive.',
     },
     'orders_paused_support_hint': {
       'ar': 'التواصل مع الدعم متاح دائماً.',
@@ -2939,10 +2810,8 @@ class AppLocalization {
     'commission_due_amount': {'ar': 'المبلغ المستحق', 'en': 'Amount due'},
     'payment_method': {'ar': 'طريقة الدفع', 'en': 'Payment method'},
     'payment_contact_sales_whatsapp': {
-      'ar':
-          'لترتيب دفع عمولة المنصة، تواصل مع فريق المبيعات عبر واتساب على الرقم التالي:',
-      'en':
-          'To arrange payment of the platform commission, contact our sales team on WhatsApp at:',
+      'ar': 'لترتيب دفع عمولة المنصة، تواصل مع فريق المبيعات عبر واتساب على الرقم التالي:',
+      'en': 'To arrange payment of the platform commission, contact our sales team on WhatsApp at:',
     },
     'payment_whatsapp_label': {
       'ar': 'رقم واتساب المبيعات',
@@ -2957,10 +2826,8 @@ class AppLocalization {
       'en': 'WhatsApp number copied.',
     },
     'payment_follow_up_note': {
-      'ar':
-          'بعد ترتيب الدفع، يرسل لك فريق المبيعات رمز تأكيد خاصاً بحسابك تُدخله في «تأكيد الدفع» أدناه، فيُحدَّث عداد المستحقات فوراً.',
-      'en':
-          'After arranging payment, the sales team sends you a confirmation code for your account. Enter it in "Confirm payment" below and the due commission updates at once.',
+      'ar': 'بعد ترتيب الدفع، يرسل لك فريق المبيعات رمز تأكيد خاصاً بحسابك تُدخله في «تأكيد الدفع» أدناه، فيُحدَّث عداد المستحقات فوراً.',
+      'en': 'After arranging payment, the sales team sends you a confirmation code for your account. Enter it in "Confirm payment" below and the due commission updates at once.',
     },
     'payment_code_section_title': {
       'ar': 'تأكيد الدفع',
@@ -2969,8 +2836,7 @@ class AppLocalization {
     'payment_code_instructions': {
       'ar':
           'أدخل رمز تأكيد الدفع المكوّن من 8 أرقام كما وصلك من فريق المبيعات.',
-      'en':
-          'Enter the 8-digit payment confirmation code the sales team sent you.',
+      'en': 'Enter the 8-digit payment confirmation code the sales team sent you.',
     },
     'payment_code_label': {
       'ar': 'رمز تأكيد الدفع',
@@ -2986,8 +2852,7 @@ class AppLocalization {
     },
     'earnings_history_note': {
       'ar': 'تُحسب الطلبات والأرباح بحسب وقت قبول الزبون للعرض، بتوقيت فلسطين.',
-      'en':
-          'Orders and earnings count from when the customer accepted the offer, in Palestine time.',
+      'en': 'Orders and earnings count from when the customer accepted the offer, in Palestine time.',
     },
     'earnings_history_load_error': {
       'ar': 'تعذّر تحميل سجل الأرباح.',
@@ -2999,8 +2864,7 @@ class AppLocalization {
     },
     'earnings_history_empty_message': {
       'ar': 'تظهر هنا أرباحك عن كل شهر بعد أن يقبل الزبائن عروضك.',
-      'en':
-          'Your earnings for each month appear here once customers accept your offers.',
+      'en': 'Your earnings for each month appear here once customers accept your offers.',
     },
     'earnings_month_load_error': {
       'ar': 'تعذّر تحميل أيام هذا الشهر.',
@@ -3041,8 +2905,7 @@ class AppLocalization {
     },
     'invoices_empty_message': {
       'ar': 'تصدر فاتورة تلقائياً عند كل دفعة عمولة مؤكدة.',
-      'en':
-          'An invoice is issued automatically for every confirmed commission payment.',
+      'en': 'An invoice is issued automatically for every confirmed commission payment.',
     },
     'invoices_load_error': {
       'ar': 'تعذّر تحميل الفواتير.',
@@ -3079,10 +2942,8 @@ class AppLocalization {
     'invoice_method_other': {'ar': 'طريقة أخرى', 'en': 'Another method'},
     'invoice_activity': {'ar': 'ملخص النشاط', 'en': 'Activity summary'},
     'invoice_partial_note': {
-      'ar':
-          'جزء من هذه الفترة قبل بدء السجل التفصيلي، فقد تكون بعض الأعداد أقل من الواقع.',
-      'en':
-          'Part of this period is before detailed logging began, so some counts may be lower than actual.',
+      'ar': 'جزء من هذه الفترة قبل بدء السجل التفصيلي، فقد تكون بعض الأعداد أقل من الواقع.',
+      'en': 'Part of this period is before detailed logging began, so some counts may be lower than actual.',
     },
     'invoice_summary_received': {'ar': 'طلبات وصلتك', 'en': 'Orders received'},
     'invoice_summary_offersSent': {
@@ -3183,18 +3044,15 @@ class AppLocalization {
     },
     'payment_code_expired': {
       'ar': 'انتهت صلاحية رمز التأكيد. اطلب رمزاً جديداً من فريق المبيعات.',
-      'en':
-          'The confirmation code has expired. Ask the sales team for a new one.',
+      'en': 'The confirmation code has expired. Ask the sales team for a new one.',
     },
     'payment_code_used': {
       'ar': 'تم استخدام رمز التأكيد هذا مسبقاً.',
       'en': 'This confirmation code has already been used.',
     },
     'payment_code_locked': {
-      'ar':
-          'تم إيقاف إدخال الرمز مؤقتاً بسبب محاولات خاطئة متكررة. حاول بعد ساعة أو تواصل مع الدعم.',
-      'en':
-          'Code entry is paused after repeated wrong attempts. Try again in an hour or contact support.',
+      'ar': 'تم إيقاف إدخال الرمز مؤقتاً بسبب محاولات خاطئة متكررة. حاول بعد ساعة أو تواصل مع الدعم.',
+      'en': 'Code entry is paused after repeated wrong attempts. Try again in an hour or contact support.',
     },
     'payment_code_network': {
       'ar': 'تعذر الاتصال بالخادم. تحقق من الإنترنت وحاول مجدداً.',
@@ -3210,8 +3068,7 @@ class AppLocalization {
     },
     'payment_code_success_partial_unfrozen': {
       'ar': 'تم تأكيد دفع {amount} من عمولة المنصة وإعادة تفعيل حسابك.',
-      'en':
-          'Payment of {amount} of the platform commission confirmed, and your account is active again.',
+      'en': 'Payment of {amount} of the platform commission confirmed, and your account is active again.',
     },
     'payment_code_remaining': {
       'ar': 'المتبقي عليك {amount}.',
@@ -3220,8 +3077,7 @@ class AppLocalization {
     'payment_code_remaining_by': {
       'ar':
           'المتبقي عليك {amount}، ادفعه قبل {date} حتى لا تُجمَّد الخدمة لديك.',
-      'en':
-          'You still owe {amount}; pay it before {date} so your service is not frozen.',
+      'en': 'You still owe {amount}; pay it before {date} so your service is not frozen.',
     },
     'payment_code_success_unfrozen': {
       'ar': 'تم تأكيد دفع المستحقات وإعادة تفعيل حسابك',
@@ -3232,26 +3088,20 @@ class AppLocalization {
       'en': 'Platform commission due',
     },
     'commission_grace_message': {
-      'ar':
-          'عليك دفع عمولة المنصة المستحقة ({amount} شيكل) خلال {days} أيام، قبل {deadline}، وإلا سيتم تجميد الخدمة لديك.',
-      'en':
-          'Pay the platform commission due ({amount} ILS) within {days} days, before {deadline}, or your service will be frozen.',
+      'ar': 'عليك دفع عمولة المنصة المستحقة ({amount} شيكل) خلال {days} أيام، قبل {deadline}، وإلا سيتم تجميد الخدمة لديك.',
+      'en': 'Pay the platform commission due ({amount} ILS) within {days} days, before {deadline}, or your service will be frozen.',
     },
     'commission_frozen_title': {
       'ar': 'تم تجميد الحساب',
       'en': 'Account frozen',
     },
     'commission_frozen_message': {
-      'ar':
-          'تم تجميد حسابك لعدم دفع عمولة المنصة المستحقة ({amount} شيكل). تواصل مع الدعم، وبعد الدفع أدخل رمز تأكيد الدفع لإعادة تفعيل حسابك.',
-      'en':
-          'Your account is frozen because the platform commission due ({amount} ILS) was not paid. Contact support, then enter the payment confirmation code to reactivate your account.',
+      'ar': 'تم تجميد حسابك لعدم دفع عمولة المنصة المستحقة ({amount} شيكل). تواصل مع الدعم، وبعد الدفع أدخل رمز تأكيد الدفع لإعادة تفعيل حسابك.',
+      'en': 'Your account is frozen because the platform commission due ({amount} ILS) was not paid. Contact support, then enter the payment confirmation code to reactivate your account.',
     },
     'commission_frozen_offer': {
-      'ar':
-          'الخدمة مجمّدة لعدم دفع عمولة المنصة المستحقة. أكّد الدفع من «ادفع الآن» لإعادة تفعيلها.',
-      'en':
-          'Your service is frozen until the due platform commission is paid. Confirm the payment from "Pay now" to reactivate it.',
+      'ar': 'الخدمة مجمّدة لعدم دفع عمولة المنصة المستحقة. أكّد الدفع من «ادفع الآن» لإعادة تفعيلها.',
+      'en': 'Your service is frozen until the due platform commission is paid. Confirm the payment from "Pay now" to reactivate it.',
     },
     'commission_pay_later': {'ar': 'لاحقاً', 'en': 'Later'},
     'commission_due_note': {
@@ -3332,10 +3182,8 @@ class AppLocalization {
       'en': 'Driver requested delivery confirmation',
     },
     'delivery_confirmation_requested_body': {
-      'ar':
-          'يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال 15 دقيقة يكتمل الطلب تلقائياً.',
-      'en':
-          'Please approve the delivery or reject it. If you do not answer within 15 minutes, the order is completed automatically.',
+      'ar': 'يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال 15 دقيقة يكتمل الطلب تلقائياً.',
+      'en': 'Please approve the delivery or reject it. If you do not answer within 15 minutes, the order is completed automatically.',
     },
     'approve_delivery': {
       'ar': 'الموافقة على التسليم',
@@ -3358,10 +3206,8 @@ class AppLocalization {
       'en': 'Reject delivery confirmation?',
     },
     'reject_delivery_confirm_message': {
-      'ar':
-          'سيتم إبلاغ السائق بأنك لم توافق على التسليم، وسيبقى الطلب قيد التنفيذ.',
-      'en':
-          'The driver will be notified that you rejected the delivery, and the order will remain in progress.',
+      'ar': 'سيتم إبلاغ السائق بأنك لم توافق على التسليم، وسيبقى الطلب قيد التنفيذ.',
+      'en': 'The driver will be notified that you rejected the delivery, and the order will remain in progress.',
     },
     'waiting_customer_confirmation': {
       'ar': 'تم إرسال طلب تأكيد التسليم إلى الزبون.',
@@ -3380,16 +3226,12 @@ class AppLocalization {
       'en': 'You have already submitted an offer for this order.',
     },
     'provider_busy_offer': {
-      'ar':
-          'لا يمكنك تقديم عرض الآن لأن لديك طلباً نشطاً. أكمل طلبك الحالي أولاً.',
-      'en':
-          'You cannot submit an offer while you have an active order. Complete your current order first.',
+      'ar': 'لا يمكنك تقديم عرض الآن لأن لديك طلباً نشطاً. أكمل طلبك الحالي أولاً.',
+      'en': 'You cannot submit an offer while you have an active order. Complete your current order first.',
     },
     'provider_unavailable_offer': {
-      'ar':
-          'استقبال الطلبات متوقف. فعّل خيار استقبال الطلبات أولاً لتتمكن من تقديم عرض سعر.',
-      'en':
-          'Order reception is paused. Enable receiving orders before submitting your offer.',
+      'ar': 'استقبال الطلبات متوقف. فعّل خيار استقبال الطلبات أولاً لتتمكن من تقديم عرض سعر.',
+      'en': 'Order reception is paused. Enable receiving orders before submitting your offer.',
     },
     'offer_cooldown_active': {
       'ar': 'لا يمكن تقديم عرض سعر حاليا',
@@ -3422,10 +3264,8 @@ class AppLocalization {
       'en': 'Driver no longer available',
     },
     'driver_taken_notification_body': {
-      'ar':
-          'هذا السائق استلم طلباً آخر، لذلك أُلغي عرض سعره. يمكنك إعادة إرسال الطلب مرة أخرى لسائق آخر متاح، أو قبول عرض سائق آخر.',
-      'en':
-          'This driver took another order, so their offer was cancelled. You can resend the order to another available driver, or accept another driver offer.',
+      'ar': 'هذا السائق استلم طلباً آخر، لذلك أُلغي عرض سعره. يمكنك إعادة إرسال الطلب مرة أخرى لسائق آخر متاح، أو قبول عرض سائق آخر.',
+      'en': 'This driver took another order, so their offer was cancelled. You can resend the order to another available driver, or accept another driver offer.',
     },
     'offer_rejected_by_team_body': {
       'ar': 'رفض فريق Swifora عرضك على هذا الطلب.',
@@ -3497,10 +3337,8 @@ class AppLocalization {
     },
     'order_cancelled': {'ar': 'تم إلغاء الطلب', 'en': 'Order cancelled'},
     'cancel_order_accepted_confirm': {
-      'ar':
-          'لم يبدأ السائق التوصيل بعد. إن ألغيت الطلب سيُبلَّغ السائق ولن يُرسل الطلب لسائقين آخرين.',
-      'en':
-          'The driver has not started the delivery yet. If you cancel, the driver is told and the order is not sent to other drivers.',
+      'ar': 'لم يبدأ السائق التوصيل بعد. إن ألغيت الطلب سيُبلَّغ السائق ولن يُرسل الطلب لسائقين آخرين.',
+      'en': 'The driver has not started the delivery yet. If you cancel, the driver is told and the order is not sent to other drivers.',
     },
     'cancel_reason_title': {'ar': 'سبب الإلغاء', 'en': 'Reason for cancelling'},
     'reject_reason_title': {
@@ -3631,30 +3469,24 @@ class AppLocalization {
       'en': 'Cancel the accepted offer?',
     },
     'revoke_acceptance_confirm': {
-      'ar':
-          'لم يبدأ السائق التوصيل بعد. إن ألغيت القبول سيُبلَّغ السائق، ويعود طلبك مفتوحاً لتصلك عروض جديدة.',
-      'en':
-          'The driver has not started the delivery yet. If you cancel, the driver is told and your order is open for new offers again.',
+      'ar': 'لم يبدأ السائق التوصيل بعد. إن ألغيت القبول سيُبلَّغ السائق، ويعود طلبك مفتوحاً لتصلك عروض جديدة.',
+      'en': 'The driver has not started the delivery yet. If you cancel, the driver is told and your order is open for new offers again.',
     },
     'revoke_acceptance_done': {
       'ar': 'تم إلغاء قبول عرض السعر. طلبك مفتوح الآن لعروض جديدة.',
       'en': 'Acceptance cancelled. Your order is open for new offers.',
     },
     'acceptance_revoked_body': {
-      'ar':
-          'ألغى الزبون قبول عرض سعرك قبل بدء التوصيل، فلم يعد الطلب مسنداً إليك.',
-      'en':
-          'The customer cancelled the acceptance of your offer before the delivery started; the order is no longer yours.',
+      'ar': 'ألغى الزبون قبول عرض سعرك قبل بدء التوصيل، فلم يعد الطلب مسنداً إليك.',
+      'en': 'The customer cancelled the acceptance of your offer before the delivery started; the order is no longer yours.',
     },
     'withdraw_offer_confirm_title': {
       'ar': 'إلغاء عرض السعر؟',
       'en': 'Withdraw your offer?',
     },
     'withdraw_offer_confirm': {
-      'ar':
-          'سيختفي عرضك عند الزبون، ويعود الطلب إلى قائمة الطلبات الجديدة، فتستطيع تقديم عرض جديد إن أردت.',
-      'en':
-          'The customer will no longer see your offer. The order goes back to your new orders, where you can send a new offer.',
+      'ar': 'سيختفي عرضك عند الزبون، ويعود الطلب إلى قائمة الطلبات الجديدة، فتستطيع تقديم عرض جديد إن أردت.',
+      'en': 'The customer will no longer see your offer. The order goes back to your new orders, where you can send a new offer.',
     },
     'withdraw_offer_done': {
       'ar': 'تم إلغاء عرض السعر. الطلب عاد إلى الطلبات الجديدة.',
@@ -3662,8 +3494,7 @@ class AppLocalization {
     },
     'withdraw_offer_gone': {
       'ar': 'لم يعد بالإمكان إلغاء عرض السعر هذا: قُبل أو انتهت مدته.',
-      'en':
-          'This offer can no longer be withdrawn: it was accepted or has expired.',
+      'en': 'This offer can no longer be withdrawn: it was accepted or has expired.',
     },
     'offer_withdrawn_by_driver': {
       'ar': 'ألغى أحد السائقين عرض السعر الذي قدّمه.',
@@ -3694,8 +3525,7 @@ class AppLocalization {
     },
     'governoratesLoadFailed': {
       'ar': 'تعذّر تحميل المحافظات. تحقق من الاتصال بالخادم ثم أعد المحاولة.',
-      'en':
-          'Could not load the governorates. Check the connection to the server and try again.',
+      'en': 'Could not load the governorates. Check the connection to the server and try again.',
     },
     'profile': {'ar': 'الملف الشخصي', 'en': 'Profile'},
     // The app's tour of its buttons (widgets/ui/app_tour.dart).
@@ -3730,10 +3560,8 @@ class AppLocalization {
     'legal_privacy_title': {'ar': 'سياسة الخصوصية', 'en': 'Privacy Policy'},
     'reject_terms_title': {'ar': 'الشروط مطلوبة', 'en': 'Agreement Required'},
     'reject_terms_body': {
-      'ar':
-          'الموافقة على شروط الخدمة وسياسة الخصوصية هي جزء أساسي من استخدام هذا التطبيق. لا يمكنك إنشاء حساب دون الموافقة عليهما.',
-      'en':
-          'Agreeing to the Terms of Service and Privacy Policy is a required part of using this app. You cannot create an account without agreeing to them.',
+      'ar': 'الموافقة على شروط الخدمة وسياسة الخصوصية هي جزء أساسي من استخدام هذا التطبيق. لا يمكنك إنشاء حساب دون الموافقة عليهما.',
+      'en': 'Agreeing to the Terms of Service and Privacy Policy is a required part of using this app. You cannot create an account without agreeing to them.',
     },
     'ok': {'ar': 'حسناً', 'en': 'OK'},
     'email_verify_title': {
@@ -3741,10 +3569,8 @@ class AppLocalization {
       'en': 'Confirm your email',
     },
     'email_verify_body': {
-      'ar':
-          'أرسلنا رابط تأكيد إلى {email}. افتح بريدك واضغط الرابط. حتى ذلك يمكنك تصفّح التطبيق فقط، دون طلبات أو إجراءات. إن لم تجد الرسالة فابحث في مجلد الرسائل غير المرغوب فيها.',
-      'en':
-          'We sent a confirmation link to {email}. Open your email and tap the link. Until then you can only browse the app, with no orders or actions. If you cannot find it, look in your spam folder.',
+      'ar': 'أرسلنا رابط تأكيد إلى {email}. افتح بريدك واضغط الرابط. حتى ذلك يمكنك تصفّح التطبيق فقط، دون طلبات أو إجراءات. إن لم تجد الرسالة فابحث في مجلد الرسائل غير المرغوب فيها.',
+      'en': 'We sent a confirmation link to {email}. Open your email and tap the link. Until then you can only browse the app, with no orders or actions. If you cannot find it, look in your spam folder.',
     },
     'email_verify_resend': {
       'ar': 'أعد إرسال رسالة التأكيد',
@@ -3768,10 +3594,8 @@ class AppLocalization {
       'en': 'Your email is not confirmed yet. Open the email and tap its link.',
     },
     'email_confirm_old_body': {
-      'ar':
-          'لحماية حسابك، أكّد أن {email} بريدك: اضغط «أرسل رابط التأكيد» ثم افتح الرابط من بريدك. يمكنك استخدام التطبيق كالمعتاد.',
-      'en':
-          'To protect your account, confirm that {email} is yours: tap "Send the link", then open it from your email. You can use the app as usual.',
+      'ar': 'لحماية حسابك، أكّد أن {email} بريدك: اضغط «أرسل رابط التأكيد» ثم افتح الرابط من بريدك. يمكنك استخدام التطبيق كالمعتاد.',
+      'en': 'To protect your account, confirm that {email} is yours: tap "Send the link", then open it from your email. You can use the app as usual.',
     },
     'email_confirm_old_deadline': {
       'ar': 'من {date} يصبح التطبيق للتصفّح فقط حتى تؤكّد بريدك.',
@@ -3791,15 +3615,12 @@ class AppLocalization {
       'en': 'Open your email',
     },
     'email_verify_signup_body': {
-      'ar':
-          'أرسلنا رابط تأكيد إلى {email}. افتح بريدك واضغط الرابط ليتأكّد أن البريد لك. صلاحية الرابط 24 ساعة.',
-      'en':
-          'We sent a confirmation link to {email}. Open your email and tap the link to confirm it is yours. The link works for 24 hours.',
+      'ar': 'أرسلنا رابط تأكيد إلى {email}. افتح بريدك واضغط الرابط ليتأكّد أن البريد لك. صلاحية الرابط 24 ساعة.',
+      'en': 'We sent a confirmation link to {email}. Open your email and tap the link to confirm it is yours. The link works for 24 hours.',
     },
     'email_verify_signup_browse': {
       'ar': 'حتى تضغط الرابط يمكنك تصفّح التطبيق فقط، دون طلبات أو إجراءات.',
-      'en':
-          'Until you tap the link you can only browse the app, with no orders or actions.',
+      'en': 'Until you tap the link you can only browse the app, with no orders or actions.',
     },
     'support_signature': {
       'ar': '{name} · {title} دعم',
@@ -3846,14 +3667,11 @@ class AppLocalization {
     'signup_review_contact_phone': {
       'ar':
           'سنخبرك بالنتيجة على رقمك {phone}، وعلى بريدك الإلكتروني إن أدخلته.',
-      'en':
-          'We will tell you the result on your number {phone}, and by email if you entered one.',
+      'en': 'We will tell you the result on your number {phone}, and by email if you entered one.',
     },
     'signup_review_contact': {
-      'ar':
-          'سنخبرك بالنتيجة على الرقم الذي أدخلته، وعلى بريدك الإلكتروني إن أدخلته.',
-      'en':
-          'We will tell you the result on the number you entered, and by email if you entered one.',
+      'ar': 'سنخبرك بالنتيجة على الرقم الذي أدخلته، وعلى بريدك الإلكتروني إن أدخلته.',
+      'en': 'We will tell you the result on the number you entered, and by email if you entered one.',
     },
     'signup_review_ok': {'ar': 'فهمت', 'en': 'Got it'},
     'account_under_review': {
@@ -3861,10 +3679,8 @@ class AppLocalization {
       'en': 'Your account is under review',
     },
     'signup_answer_notification': {
-      'ar':
-          'رح يوصلك إشعار على جوالك أول ما نوافق على طلبك، فخلّي الإشعارات مفعّلة.',
-      'en':
-          'You will get a notification on your phone as soon as we accept your request, so keep notifications on.',
+      'ar': 'رح يوصلك إشعار على جوالك أول ما نوافق على طلبك، فخلّي الإشعارات مفعّلة.',
+      'en': 'You will get a notification on your phone as soon as we accept your request, so keep notifications on.',
     },
     'invalid_credentials': {
       'ar': 'البريد الإلكتروني أو كلمة المرور أو نوع الحساب غير صحيح',
@@ -3907,10 +3723,8 @@ class AppLocalization {
       'en': 'Send orders across the governorate',
     },
     'governorate_scope_customer_subtitle': {
-      'ar':
-          'عند التفعيل تصل طلباتك الجديدة إلى السائقين في كل قرى ومدن محافظة %s الذين فعّلوا هذا الخيار.',
-      'en':
-          'When enabled, your new orders can reach drivers across %s governorate who enabled this option.',
+      'ar': 'عند التفعيل تصل طلباتك الجديدة إلى السائقين في كل قرى ومدن محافظة %s الذين فعّلوا هذا الخيار.',
+      'en': 'When enabled, your new orders can reach drivers across %s governorate who enabled this option.',
     },
     // Suggestions and feedback about the app.
     'feedback_title': {
@@ -3918,10 +3732,8 @@ class AppLocalization {
       'en': 'Suggestions and feedback',
     },
     'feedback_intro': {
-      'ar':
-          'نحب أن نسمع منك: اقترح ميزة، أو فكرة لتحسين التطبيق، أو أي ملاحظة على تجربتك. يقرأ فريق سويفورا كل رسالة.',
-      'en':
-          'We would love to hear from you: suggest a feature, an idea to improve the app, or any remark about your experience. The Swifora team reads every message.',
+      'ar': 'نحب أن نسمع منك: اقترح ميزة، أو فكرة لتحسين التطبيق، أو أي ملاحظة على تجربتك. يقرأ فريق سويفورا كل رسالة.',
+      'en': 'We would love to hear from you: suggest a feature, an idea to improve the app, or any remark about your experience. The Swifora team reads every message.',
     },
     'feedback_category_label': {'ar': 'نوع الرسالة', 'en': 'Type'},
     'feedback_category_suggestion': {'ar': 'اقتراح', 'en': 'Suggestion'},
@@ -3951,26 +3763,20 @@ class AppLocalization {
       'en': 'Receive orders while I am in other governorates',
     },
     'cross_gov_subtitle': {
-      'ar':
-          'تصلك طلبات زبائن محافظتك (%s) أثناء تواجدك في محافظات أخرى. يجمع التطبيق موقعك كل 10 دقائق حتى عندما يكون مغلقاً.',
-      'en':
-          'Get orders from customers of your governorate (%s) while you are in other governorates. The app collects your location every 10 minutes, even when it is closed.',
+      'ar': 'تصلك طلبات زبائن محافظتك (%s) أثناء تواجدك في محافظات أخرى. يجمع التطبيق موقعك كل 10 دقائق حتى عندما يكون مغلقاً.',
+      'en': 'Get orders from customers of your governorate (%s) while you are in other governorates. The app collects your location every 10 minutes, even when it is closed.',
     },
     'cross_gov_consent_title': {
       'ar': 'السماح بجمع موقعك عبر GPS',
       'en': 'Allow collecting your location with GPS',
     },
     'cross_gov_consent_message': {
-      'ar':
-          'سيجمع التطبيق معلومات موقعك من خلال خدمة GPS كل 10 دقائق، حتى عندما يكون التطبيق مغلقاً أو غير مستخدم، وذلك لاستخدامها في استقبال الطلبات من زبائن محافظتك (%s) خلال تواجدك في محافظات أخرى.\n\nتشغيل GPS يزيد استهلاك بطارية جهازك، وبالسماح للتطبيق بتشغيله فأنت توافق على ذلك.\n\nفي الخطوة التالية اختر «السماح طوال الوقت» لموقع الجهاز.',
-      'en':
-          'The app will collect your location with GPS every 10 minutes, even when the app is closed or not in use, to use it for receiving orders from customers of your governorate (%s) while you are in other governorates.\n\nUsing the GPS increases your device battery use. By allowing the app to use it, you agree to this.\n\nIn the next step, choose "Allow all the time" for the device location.',
+      'ar': 'سيجمع التطبيق معلومات موقعك من خلال خدمة GPS كل 10 دقائق، حتى عندما يكون التطبيق مغلقاً أو غير مستخدم، وذلك لاستخدامها في استقبال الطلبات من زبائن محافظتك (%s) خلال تواجدك في محافظات أخرى.\n\nتشغيل GPS يزيد استهلاك بطارية جهازك، وبالسماح للتطبيق بتشغيله فأنت توافق على ذلك.\n\nفي الخطوة التالية اختر «السماح طوال الوقت» لموقع الجهاز.',
+      'en': 'The app will collect your location with GPS every 10 minutes, even when the app is closed or not in use, to use it for receiving orders from customers of your governorate (%s) while you are in other governorates.\n\nUsing the GPS increases your device battery use. By allowing the app to use it, you agree to this.\n\nIn the next step, choose "Allow all the time" for the device location.',
     },
     'cross_gov_consent_message_ios': {
-      'ar':
-          'سيجمع التطبيق معلومات موقعك من خلال خدمة GPS كل 10 دقائق، حتى عندما يكون التطبيق مغلقاً أو غير مستخدم، وذلك لاستخدامها في استقبال الطلبات من زبائن محافظتك (%s) خلال تواجدك في محافظات أخرى.\n\nتشغيل GPS يزيد استهلاك بطارية جهازك، وبالسماح للتطبيق بتشغيله فأنت توافق على ذلك.\n\nعلى الآيفون يُختار «دائماً» من الإعدادات: افتح الإعدادات ثم «الموقع» واختر «دائماً»، ثم ارجع وفعّل الخيار.',
-      'en':
-          'The app will collect your location with GPS every 10 minutes, even when the app is closed or not in use, to use it for receiving orders from customers of your governorate (%s) while you are in other governorates.\n\nUsing the GPS increases your device battery use. By allowing the app to use it, you agree to this.\n\nOn iPhone "Always" is chosen in Settings: open Settings, then "Location", choose "Always", then come back and turn the option on.',
+      'ar': 'سيجمع التطبيق معلومات موقعك من خلال خدمة GPS كل 10 دقائق، حتى عندما يكون التطبيق مغلقاً أو غير مستخدم، وذلك لاستخدامها في استقبال الطلبات من زبائن محافظتك (%s) خلال تواجدك في محافظات أخرى.\n\nتشغيل GPS يزيد استهلاك بطارية جهازك، وبالسماح للتطبيق بتشغيله فأنت توافق على ذلك.\n\nعلى الآيفون يُختار «دائماً» من الإعدادات: افتح الإعدادات ثم «الموقع» واختر «دائماً»، ثم ارجع وفعّل الخيار.',
+      'en': 'The app will collect your location with GPS every 10 minutes, even when the app is closed or not in use, to use it for receiving orders from customers of your governorate (%s) while you are in other governorates.\n\nUsing the GPS increases your device battery use. By allowing the app to use it, you agree to this.\n\nOn iPhone "Always" is chosen in Settings: open Settings, then "Location", choose "Always", then come back and turn the option on.',
     },
     'cross_gov_consent_allow': {
       'ar': 'أوافق وأسمح بتشغيل GPS',
@@ -3981,23 +3787,17 @@ class AppLocalization {
       'en': 'Stop orders in other governorates?',
     },
     'cross_gov_disable_message': {
-      'ar':
-          'بتعطيل هذا الخيار لن تستقبل طلبات من زبائن محافظتك (%s) أثناء تواجدك في محافظات أخرى، وسيتوقف التطبيق عن جمع موقعك لهذا الغرض.',
-      'en':
-          'If you turn this off, you will not receive orders from customers of your governorate (%s) while you are in other governorates, and the app stops collecting your location for this.',
+      'ar': 'بتعطيل هذا الخيار لن تستقبل طلبات من زبائن محافظتك (%s) أثناء تواجدك في محافظات أخرى، وسيتوقف التطبيق عن جمع موقعك لهذا الغرض.',
+      'en': 'If you turn this off, you will not receive orders from customers of your governorate (%s) while you are in other governorates, and the app stops collecting your location for this.',
     },
     'cross_gov_disable_confirm': {'ar': 'تعطيل', 'en': 'Turn off'},
     'cross_gov_foreground_only': {
-      'ar':
-          'لتعمل هذه الميزة والتطبيق مغلق يجب السماح بالموقع «طوال الوقت». اختر ذلك من الإعدادات ثم فعّل الخيار.',
-      'en':
-          'For this to work while the app is closed, location must be allowed "all the time". Choose it in the settings, then turn the option on.',
+      'ar': 'لتعمل هذه الميزة والتطبيق مغلق يجب السماح بالموقع «طوال الوقت». اختر ذلك من الإعدادات ثم فعّل الخيار.',
+      'en': 'For this to work while the app is closed, location must be allowed "all the time". Choose it in the settings, then turn the option on.',
     },
     'cross_gov_foreground_only_ios': {
-      'ar':
-          'لتعمل هذه الميزة والتطبيق مغلق اختر للموقع «دائماً»: افتح الإعدادات ثم «الموقع» واختر «دائماً»، ثم فعّل الخيار.',
-      'en':
-          'For this to work while the app is closed, choose "Always" for location: open Settings, then "Location", choose "Always", then turn the option on.',
+      'ar': 'لتعمل هذه الميزة والتطبيق مغلق اختر للموقع «دائماً»: افتح الإعدادات ثم «الموقع» واختر «دائماً»، ثم فعّل الخيار.',
+      'en': 'For this to work while the app is closed, choose "Always" for location: open Settings, then "Location", choose "Always", then turn the option on.',
     },
     'cross_gov_enabled': {
       'ar': 'ستصلك الطلبات أثناء تواجدك في محافظات أخرى.',
@@ -4014,13 +3814,11 @@ class AppLocalization {
     'cross_gov_saving': {'ar': 'جارٍ الحفظ…', 'en': 'Saving…'},
     'cross_gov_permission_denied': {
       'ar': 'لم يُسمح للتطبيق باستخدام الموقع، فلن يُفعَّل الخيار.',
-      'en':
-          'The app was not allowed to use your location, so the option stays off.',
+      'en': 'The app was not allowed to use your location, so the option stays off.',
     },
     'cross_gov_service_disabled': {
       'ar': 'خدمة الموقع (GPS) مطفأة في جهازك. شغّلها ثم فعّل الخيار.',
-      'en':
-          'Location (GPS) is off on your device. Turn it on, then enable the option.',
+      'en': 'Location (GPS) is off on your device. Turn it on, then enable the option.',
     },
     'open_settings': {'ar': 'فتح الإعدادات', 'en': 'Open settings'},
     // Customer home: drivers of the customer's governorate elsewhere.
@@ -4039,8 +3837,7 @@ class AppLocalization {
     'away_drivers_row': {'ar': '%d سائق', 'en': '%d drivers'},
     'away_drivers_hint': {
       'ar': 'يمكنك طلب توصيل من إحدى هذه المحافظات عند إنشاء طلب جديد.',
-      'en':
-          'You can order a delivery from one of these governorates when you create an order.',
+      'en': 'You can order a delivery from one of these governorates when you create an order.',
     },
     // Create order: from another governorate.
     'pickup_other_gov_title': {
@@ -4048,10 +3845,8 @@ class AppLocalization {
       'en': 'Order from another governorate',
     },
     'pickup_other_gov_subtitle': {
-      'ar':
-          'يُرسَل طلبك فقط لسائقي محافظتك المتواجدين الآن في المحافظة التي تختارها.',
-      'en':
-          'Your order goes only to drivers of your governorate who are in the governorate you choose right now.',
+      'ar': 'يُرسَل طلبك فقط لسائقي محافظتك المتواجدين الآن في المحافظة التي تختارها.',
+      'en': 'Your order goes only to drivers of your governorate who are in the governorate you choose right now.',
     },
     'pickup_governorate_label': {
       'ar': 'محافظة الاستلام',
@@ -4070,10 +3865,8 @@ class AppLocalization {
       'en': 'Receive orders from the whole governorate',
     },
     'governorate_scope_provider_subtitle': {
-      'ar':
-          'عند التفعيل تستقبل الطلبات من كل قرى ومدن محافظة %s. عند الإيقاف تستقبل طلبات منطقتك فقط.',
-      'en':
-          'When on, you receive orders from every city and village in %s governorate. When off, only orders from your own area.',
+      'ar': 'عند التفعيل تستقبل الطلبات من كل قرى ومدن محافظة %s. عند الإيقاف تستقبل طلبات منطقتك فقط.',
+      'en': 'When on, you receive orders from every city and village in %s governorate. When off, only orders from your own area.',
     },
     'governorate_scope_enabled': {
       'ar': 'تم تفعيل العمل على مستوى المحافظة.',
@@ -4094,16 +3887,12 @@ class AppLocalization {
       'en': 'Warning: this order is outside your area',
     },
     'governorate_outside_area_message': {
-      'ar':
-          'الطلب من %s داخل محافظة %s، بينما منطقتك المسجلة هي %s. يمكنك المتابعة إذا كنت مستعداً للعمل خارج قريتك.',
-      'en':
-          'The order is from %s in %s governorate, while your registered area is %s. Continue only if you are willing to work outside your village.',
+      'ar': 'الطلب من %s داخل محافظة %s، بينما منطقتك المسجلة هي %s. يمكنك المتابعة إذا كنت مستعداً للعمل خارج قريتك.',
+      'en': 'The order is from %s in %s governorate, while your registered area is %s. Continue only if you are willing to work outside your village.',
     },
     'governorate_outside_area_note': {
-      'ar':
-          'يظهر لك هذا الطلب لأنك فعّلت خيار العمل على مستوى المحافظة، وصاحب الطلب فعّله أيضاً.',
-      'en':
-          'You see this order because you enabled governorate-level mode and the customer enabled it too.',
+      'ar': 'يظهر لك هذا الطلب لأنك فعّلت خيار العمل على مستوى المحافظة، وصاحب الطلب فعّله أيضاً.',
+      'en': 'You see this order because you enabled governorate-level mode and the customer enabled it too.',
     },
     'governorate_outside_area_confirm': {
       'ar': 'متابعة تقديم العرض',
@@ -4119,8 +3908,7 @@ class AppLocalization {
     },
     'provider_outside_area_card': {
       'ar': 'هذا العرض من سائق خارج منطقتك: %s — محافظة %s.',
-      'en':
-          'This offer is from a driver outside your area: %s in %s governorate.',
+      'en': 'This offer is from a driver outside your area: %s in %s governorate.',
     },
     'provider_outside_area_title': {
       'ar': 'السائق من خارج منطقتك',
@@ -4129,8 +3917,7 @@ class AppLocalization {
     'provider_outside_area_message': {
       'ar':
           'هذا السائق من %s — محافظة %s، بينما طلبك في %s. هل تريد قبول عرضه؟',
-      'en':
-          'This driver is from %s in %s governorate, while your order is in %s. Accept this offer?',
+      'en': 'This driver is from %s in %s governorate, while your order is in %s. Accept this offer?',
     },
     'provider_outside_area_confirm': {'ar': 'قبول العرض', 'en': 'Accept offer'},
     // The order insurance (services/insurance_service.dart).
@@ -4144,16 +3931,12 @@ class AppLocalization {
       'en': 'The insurance is off for now: nothing is added to prices.',
     },
     'insurance_about_customer': {
-      'ar':
-          'يُضاف %s ₪ تأمين على كل سعر تقبله. بعد استلام طلبك يصير رصيداً لك. إذا طلبت ولم تستلم بلا سبب، يقرّر فريق سويفورا تعويض السائق أو المتجر منه، والباقي يُدفع مع طلباتك القادمة. الرصيد يبقى ما دام حسابك فعّالاً، ويُعاد لك عند حذف الحساب.',
-      'en':
-          '%s ₪ of insurance is added to every price you accept. Once your order is delivered it becomes your credit. If you order and don’t take it without a reason, the Swifora team may pay the driver or store from it, and the rest is paid with your next orders. The credit stays while your account is active and is paid back when it is deleted.',
+      'ar': 'يُضاف %s ₪ تأمين على كل سعر تقبله. بعد استلام طلبك يصير رصيداً لك. إذا طلبت ولم تستلم بلا سبب، يقرّر فريق سويفورا تعويض السائق أو المتجر منه، والباقي يُدفع مع طلباتك القادمة. الرصيد يبقى ما دام حسابك فعّالاً، ويُعاد لك عند حذف الحساب.',
+      'en': '%s ₪ of insurance is added to every price you accept. Once your order is delivered it becomes your credit. If you order and don’t take it without a reason, the Swifora team may pay the driver or store from it, and the rest is paid with your next orders. The credit stays while your account is active and is paid back when it is deleted.',
     },
     'insurance_about_partner': {
-      'ar':
-          'على كل سعر يقبله الزبون يُضاف %s ₪ تأمين تقبضه للمنصة. إذا لم يستلم الزبون طلبه، يقرّر الفريق تعويضك، ويُخصم التعويض مما عليك للمنصة.',
-      'en':
-          '%s ₪ of insurance is added to every price the customer accepts; you collect it for the platform. If a customer doesn’t take their order, the team decides your compensation, taken off what you owe the platform.',
+      'ar': 'على كل سعر يقبله الزبون يُضاف %s ₪ تأمين تقبضه للمنصة. إذا لم يستلم الزبون طلبه، يقرّر الفريق تعويضك، ويُخصم التعويض مما عليك للمنصة.',
+      'en': '%s ₪ of insurance is added to every price the customer accepts; you collect it for the platform. If a customer doesn’t take their order, the team decides your compensation, taken off what you owe the platform.',
     },
     'insurance_credit': {'ar': 'رصيد لك', 'en': 'Your credit'},
     'insurance_debt': {'ar': 'دين عليك', 'en': 'You owe'},
@@ -4185,8 +3968,7 @@ class AppLocalization {
     },
     'insurance_accept_price': {
       'ar': '%s ₪ (%s ₪ للسائق + %s ₪ تأمين يصير رصيداً لك بعد الاستلام)',
-      'en':
-          '%s ₪ (%s ₪ for the driver + %s ₪ insurance, your credit after delivery)',
+      'en': '%s ₪ (%s ₪ for the driver + %s ₪ insurance, your credit after delivery)',
     },
     'insurance_debt_title': {
       'ar': 'عليك مبلغ تأمين',
@@ -4197,10 +3979,8 @@ class AppLocalization {
       'en': 'You owe %s ₪ for orders you didn’t take:',
     },
     'insurance_debt_how': {
-      'ar':
-          'لتقديم طلب، وافق على دفع جزء منه مع هذا الطلب (2 ₪ على الأقل). تدفعه للسائق مع سعر الطلب، ويصل لمن تضرّر.',
-      'en':
-          'To order, agree to pay a part of it with this order (at least 2 ₪). You pay it to the driver with the order price, and it goes to whoever was harmed.',
+      'ar': 'لتقديم طلب، وافق على دفع جزء منه مع هذا الطلب (2 ₪ على الأقل). تدفعه للسائق مع سعر الطلب، ويصل لمن تضرّر.',
+      'en': 'To order, agree to pay a part of it with this order (at least 2 ₪). You pay it to the driver with the order price, and it goes to whoever was harmed.',
     },
     'insurance_debt_amount': {
       'ar': 'المبلغ الذي تدفعه مع هذا الطلب (%s على الأقل)',
@@ -4219,10 +3999,8 @@ class AppLocalization {
       'en': '%s ₪ goods + %s ₪ insurance',
     },
     'insurance_store_note': {
-      'ar':
-          'يدفع الزبون %s ₪: منها %s ₪ تأمين يدفعه لك السائق وتدفعه للمنصة مع عمولتها.',
-      'en':
-          'The customer pays %s ₪: %s ₪ of it is insurance the driver pays you and you pay the platform with its commission.',
+      'ar': 'يدفع الزبون %s ₪: منها %s ₪ تأمين يدفعه لك السائق وتدفعه للمنصة مع عمولتها.',
+      'en': 'The customer pays %s ₪: %s ₪ of it is insurance the driver pays you and you pay the platform with its commission.',
     },
     'insurance_collect_total': {
       'ar': 'اقبض من الزبون %s',
@@ -4246,10 +4024,8 @@ class AppLocalization {
       'en': 'Get things for your store, or send something with a driver',
     },
     'store_direct_order_note': {
-      'ar':
-          'موقع التوصيل معبّى بموقع متجرك «{name}». غيّره إذا بدّك السائق يوصّل لمكان ثاني.',
-      'en':
-          'The delivery place is your store "{name}". Change it to have the driver deliver somewhere else.',
+      'ar': 'موقع التوصيل معبّى بموقع متجرك «{name}». غيّره إذا بدّك السائق يوصّل لمكان ثاني.',
+      'en': 'The delivery place is your store "{name}". Change it to have the driver deliver somewhere else.',
     },
     'store_direct_order_address': {
       'ar': 'متجر {name} - {area}',
@@ -4265,16 +4041,13 @@ class AppLocalization {
     },
     'store_direct_orders_empty': {
       'ar': 'لما تطلب سائق، بيطلع طلبك هون ومعه عروض السائقين.',
-      'en':
-          'When you request a driver, your order and the drivers\' offers show here.',
+      'en': 'When you request a driver, your order and the drivers\' offers show here.',
     },
     'order_from_store_badge': {'ar': 'متجر', 'en': 'Store'},
     // «قائمتي», layout «أ» (the owner, 2026-12-17).
     'store_catalog_hint': {
-      'ar':
-          'المس شارة الحالة لتغييرها، والنقاط الثلاث للتعديل أو النقل أو الحذف.',
-      'en':
-          'Tap the status to change it, and the three dots to edit, move or delete.',
+      'ar': 'المس شارة الحالة لتغييرها، والنقاط الثلاث للتعديل أو النقل أو الحذف.',
+      'en': 'Tap the status to change it, and the three dots to edit, move or delete.',
     },
     'store_catalog_close': {'ar': 'إغلاق', 'en': 'Close'},
     'store_catalog_pictures': {'ar': 'صور صفحتك', 'en': 'Your page pictures'},
@@ -4328,10 +4101,8 @@ class AppLocalization {
       'en': 'Your menu is empty',
     },
     'store_catalog_empty_body': {
-      'ar':
-          'ابدأ بقسم (مثل «معجنات» أو «مشروبات»)، ثم أضف أصنافه بأسعارها. الزبون يطلب منها مباشرة، ويبقى الطلب بالكتابة متاحاً.',
-      'en':
-          'Start with a section (like "Pastries" or "Drinks"), then add its items with their prices. Customers order from it directly; ordering by writing stays available.',
+      'ar': 'ابدأ بقسم (مثل «معجنات» أو «مشروبات»)، ثم أضف أصنافه بأسعارها. الزبون يطلب منها مباشرة، ويبقى الطلب بالكتابة متاحاً.',
+      'en': 'Start with a section (like "Pastries" or "Drinks"), then add its items with their prices. Customers order from it directly; ordering by writing stays available.',
     },
     'store_catalog_category_new': {'ar': 'قسم جديد', 'en': 'New section'},
     'store_catalog_category_add': {'ar': 'قسم', 'en': 'Section'},
@@ -4399,18 +4170,15 @@ class AppLocalization {
     'store_home_ratings_link': {'ar': 'التقييمات', 'en': 'Ratings'},
     'store_home_pictures_pending': {
       'ar': 'صورك الجديدة بانتظار موافقة الإدارة، وبعدها يراها الزبائن.',
-      'en':
-          'Your new pictures wait for the team; customers see them once approved.',
+      'en': 'Your new pictures wait for the team; customers see them once approved.',
     },
     'store_catalog_brand_title': {
       'ar': 'صفحتك كما يراها الزبون',
       'en': 'Your page as customers see it',
     },
     'store_catalog_brand_hint': {
-      'ar':
-          'الصورة الشخصية مربعة وتظهر دائرية، وتظهر وحدها في قائمة المتاجر. الخلفية عريضة وتظهر أعلى صفحتك. الصورة بمقاس آخر تُقصّ من الوسط. تظهر للزبائن بعد موافقة الإدارة.',
-      'en':
-          'The profile photo is square and shown round; it alone shows in the stores list. The cover is wide and tops your page. Another size is cut from the middle. Customers see them once the team approves them.',
+      'ar': 'الصورة الشخصية مربعة وتظهر دائرية، وتظهر وحدها في قائمة المتاجر. الخلفية عريضة وتظهر أعلى صفحتك. الصورة بمقاس آخر تُقصّ من الوسط. تظهر للزبائن بعد موافقة الإدارة.',
+      'en': 'The profile photo is square and shown round; it alone shows in the stores list. The cover is wide and tops your page. Another size is cut from the middle. Customers see them once the team approves them.',
     },
     'store_catalog_picture_add': {'ar': 'أضف صورة', 'en': 'Add a picture'},
     'store_catalog_picture_change': {
@@ -4473,8 +4241,7 @@ class AppLocalization {
     'store_item_delete': {'ar': 'حذف الصنف', 'en': 'Delete item'},
     'store_item_delete_body': {
       'ar': 'سيُحذف «{name}» من قائمتك. الطلبات السابقة تبقى كما هي.',
-      'en':
-          '"{name}" will be deleted from your menu. Past orders stay as they are.',
+      'en': '"{name}" will be deleted from your menu. Past orders stay as they are.',
     },
     'store_item_group_name': {
       'ar': 'السؤال اللي يشوفه الزبون',
@@ -4558,17 +4325,13 @@ class AppLocalization {
     },
     'store_cart_edit_title': {'ar': 'تعديل الطلب', 'en': 'Edit the order'},
     'store_cart_edit_body': {
-      'ar':
-          'بعد ما تتفق مع الزبون بالمحادثة: غيّر الكمية، أو اجعلها 0 لإزالة الصنف، أو أضف من قائمتك.',
-      'en':
-          'After agreeing with the customer in the chat: change a quantity, set it to 0 to remove the item, or add from your menu.',
+      'ar': 'بعد ما تتفق مع الزبون بالمحادثة: غيّر الكمية، أو اجعلها 0 لإزالة الصنف، أو أضف من قائمتك.',
+      'en': 'After agreeing with the customer in the chat: change a quantity, set it to 0 to remove the item, or add from your menu.',
     },
     'store_cart_edit_add': {'ar': 'أضف من قائمتك', 'en': 'Add from your menu'},
     'store_cart_edit_above': {
-      'ar':
-          'المجموع صار أكثر مما أرسله الزبون: بعد التأكيد يوافق الزبون من جديد.',
-      'en':
-          'The total is now more than the customer sent: after you confirm, the customer agrees again.',
+      'ar': 'المجموع صار أكثر مما أرسله الزبون: بعد التأكيد يوافق الزبون من جديد.',
+      'en': 'The total is now more than the customer sent: after you confirm, the customer agrees again.',
     },
     'store_cart_edit_send': {'ar': 'إرسال التعديل', 'en': 'Send the change'},
     'store_cart_edit_empty': {
@@ -4579,8 +4342,7 @@ class AppLocalization {
     'store_cart_more': {'ar': 'أكثر', 'en': 'More'},
     'store_cart_status_pending_body': {
       'ar': 'وصل طلبك للمتجر، وسيؤكده بنفس الأسعار أو بخصم لك.',
-      'en':
-          'The store has your order and will confirm it at these prices or with a discount for you.',
+      'en': 'The store has your order and will confirm it at these prices or with a discount for you.',
     },
     'store_cart_discount_from_store': {
       'ar': 'المتجر عطاك خصم {amount} ₪',
@@ -4588,8 +4350,7 @@ class AppLocalization {
     },
     'store_cart_items_gone': {
       'ar': 'بعض الأصناف ما عادت متوفرة، شلناها من سلتك.',
-      'en':
-          'Some items are no longer available; they were taken out of your cart.',
+      'en': 'Some items are no longer available; they were taken out of your cart.',
     },
     'store_menu_added': {
       'ar': 'انضاف «{name}» للسلة',
@@ -4639,8 +4400,7 @@ class AppLocalization {
     'store_cart_insurance': {'ar': 'التأمين', 'en': 'Insurance'},
     'store_cart_delivery_note': {
       'ar': 'سعر التوصيل منفصل: بتختاره من عروض السائقين لما يجهز الطلب.',
-      'en':
-          'Delivery is separate: you choose it from the drivers\' offers when the order is ready.',
+      'en': 'Delivery is separate: you choose it from the drivers\' offers when the order is ready.',
     },
     'store_discount_title': {
       'ar': 'هل تود خصم للزبون؟',

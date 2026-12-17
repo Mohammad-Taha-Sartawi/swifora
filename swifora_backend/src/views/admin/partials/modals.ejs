@@ -132,6 +132,7 @@
         <div class="form-group"><label>الاسم الكامل</label><input id="userEditName" type="text" maxlength="120" required></div>
         <div class="form-group"><label>البريد الإلكتروني</label><input id="userEditEmail" type="email" maxlength="160" required></div>
         <div class="form-group"><label>رقم الجوال</label><input id="userEditPhone" type="tel" maxlength="30" required></div>
+        <div class="form-group full-width"><label>أرقام إضافية <small>حتى 3 أرقام، اترك الخانة فاضية لحذف الرقم</small></label><div class="other-phones"><input id="userEditPhone2" type="tel" maxlength="30" dir="ltr" aria-label="رقم إضافي 1"><input id="userEditPhone3" type="tel" maxlength="30" dir="ltr" aria-label="رقم إضافي 2"><input id="userEditPhone4" type="tel" maxlength="30" dir="ltr" aria-label="رقم إضافي 3"></div></div>
         <div class="form-group"><label>المعرف العام (ID)</label><input id="userEditPublicId" type="text" inputmode="numeric" maxlength="50" required></div>
         <div class="form-group"><label>المحافظة</label><select id="userEditGovernorate" required></select></div>
         <div class="form-group"><label>القرية / المدينة</label><select id="userEditArea" required></select></div>
@@ -147,18 +148,47 @@
   <div class="modal-box driver-edit-modal">
     <h2><i class="fas fa-store"></i> تعديل بيانات المتجر</h2>
     <div class="sub" id="storeEditSub">---</div>
+    <!-- «اطلب تغيير بيانات المتجر»: what the store asked for, while editing from it. -->
+    <div id="storeEditRequest" class="store-edit-request" hidden>
+      <strong><i class="fas fa-envelope-open-text" aria-hidden="true"></i> طلب المتجر</strong>
+      <p id="storeEditRequestText"></p>
+      <small id="storeEditRequestTime"></small>
+    </div>
     <form id="storeEditForm">
       <input type="hidden" id="storeEditId">
+      <input type="hidden" id="storeEditRequestId">
+      <h3 class="edit-part-title">المتجر</h3>
       <div class="form-grid">
         <div class="form-group"><label for="storeEditName">اسم المتجر</label><input id="storeEditName" type="text" maxlength="60" required></div>
         <div class="form-group"><label for="storeEditSection">القسم</label><select id="storeEditSection" required></select></div>
         <div class="form-group"><label for="storeEditPhone">هاتف المتجر</label><input id="storeEditPhone" type="tel" maxlength="30" required></div>
-        <div class="form-group"><label for="storeEditOwner">اسم صاحب المتجر</label><input id="storeEditOwner" type="text" maxlength="120" required></div>
-        <div class="form-group"><label for="storeEditEmail">البريد الإلكتروني (للدخول)</label><input id="storeEditEmail" type="email" maxlength="160" required></div>
         <div class="form-group"><label for="storeEditDescription">الوصف</label><input id="storeEditDescription" type="text" maxlength="300"></div>
       </div>
+      <h3 class="edit-part-title">صاحب المتجر والحساب</h3>
+      <div class="form-grid">
+        <div class="form-group"><label for="storeEditOwner">اسم صاحب المتجر</label><input id="storeEditOwner" type="text" maxlength="120" required></div>
+        <div class="form-group"><label for="storeEditEmail">البريد الإلكتروني (للدخول)</label><input id="storeEditEmail" type="email" maxlength="160" required></div>
+        <div class="form-group"><label for="storeEditPublicId">ID المتجر (المعرف العام)</label><input id="storeEditPublicId" type="text" inputmode="numeric" maxlength="50" dir="ltr" required></div>
+      </div>
+      <h3 class="edit-part-title">المكان</h3>
+      <div class="form-grid">
+        <div class="form-group"><label for="storeEditGovernorate">المحافظة</label><select id="storeEditGovernorate" required></select></div>
+        <div class="form-group"><label for="storeEditArea">القرية / المدينة</label><select id="storeEditArea" required></select></div>
+        <div class="form-group full-width"><label for="storeEditLocation">الموقع على الخريطة</label><input id="storeEditLocation" type="text" maxlength="2000" dir="ltr" placeholder="31.90, 35.20"><small>اتركه كما هو، أو الصق رابط المكان من خرائط Google أو الإحداثيات. <span id="storeEditLocationNow"></span></small></div>
+      </div>
+      <h3 class="edit-part-title">ساعات الدوام</h3>
+      <div id="storeEditHours"></div>
+      <h3 class="edit-part-title">الصورة الشخصية والغلاف <small>تتغيّر فوراً، بلا مراجعة</small></h3>
+      <div class="store-edit-images">
+        <div class="store-edit-image" data-kind="logo"><img id="storeEditLogoImg" alt="الصورة الشخصية للمتجر" hidden><span class="muted" id="storeEditLogoNone">بلا صورة</span>
+          <label class="action-btn"><i class="fas fa-upload" aria-hidden="true"></i> تغيير الصورة<input type="file" id="storeEditLogoFile" accept="image/jpeg,image/png,image/webp" hidden></label>
+          <button type="button" class="action-btn danger" id="storeEditLogoRemove"><i class="fas fa-trash" aria-hidden="true"></i> حذف</button></div>
+        <div class="store-edit-image" data-kind="cover"><img id="storeEditCoverImg" alt="غلاف المتجر" hidden><span class="muted" id="storeEditCoverNone">بلا غلاف</span>
+          <label class="action-btn"><i class="fas fa-upload" aria-hidden="true"></i> تغيير الغلاف<input type="file" id="storeEditCoverFile" accept="image/jpeg,image/png,image/webp" hidden></label>
+          <button type="button" class="action-btn danger" id="storeEditCoverRemove"><i class="fas fa-trash" aria-hidden="true"></i> حذف</button></div>
+      </div>
       <div id="storeEditMsg" class="msg"></div>
-      <button type="submit" class="btn-submit-driver"><i class="fas fa-save"></i> حفظ التعديلات</button>
+      <button type="submit" class="btn-submit-driver" id="storeEditSubmit"><i class="fas fa-save"></i> <span id="storeEditSubmitText">حفظ التعديلات</span></button>
       <button type="button" class="modal-close-btn" data-admin-action="closeStoreEdit" data-admin-arg-count="0"><i class="fas fa-times"></i> إلغاء</button>
     </form>
   </div>

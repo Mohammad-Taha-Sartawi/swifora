@@ -406,6 +406,18 @@ async function setStoreImage(storeId, kind, url) {
   return next;
 }
 
+/** The team puts a picture straight on the store's page (no review). */
+async function setApprovedStoreImage(storeId, kind, url) {
+  if (!BRAND_KINDS.includes(kind)) throw invalid('نوع الصورة غير صحيح.');
+  const store = await Store.findById(storeId).select(kind).lean();
+  await Store.updateOne(
+    { _id: storeId },
+    { $set: { [kind]: { url, pendingUrl: '', pendingAt: null, rejectReason: '' } } },
+  );
+  await deleteStoreImage(store?.[kind]?.url);
+  await deleteStoreImage(store?.[kind]?.pendingUrl);
+}
+
 async function removeStoreImage(storeId, kind) {
   if (!BRAND_KINDS.includes(kind)) throw invalid('نوع الصورة غير صحيح.');
   const store = await Store.findById(storeId).select(kind).lean();
@@ -556,6 +568,7 @@ module.exports = {
   setAdminHidden,
   setItemImage,
   setItemStatus,
+  setApprovedStoreImage,
   setStoreImage,
   storeCatalog,
   storeItemOut,

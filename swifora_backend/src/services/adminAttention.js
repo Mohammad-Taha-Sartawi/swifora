@@ -19,12 +19,14 @@
 //   overdue-orders    orders taken by a driver that have taken too long
 //                     (services/overdueOrders.js; the orders list, "طوّلت")
 //   store-requests    stores' sign-ups not approved or rejected yet
+//   store-changes     stores' «اطلب تغيير بيانات المتجر» not answered yet
 //   store-reports     reports about stores still in review or in progress
 //
 // A kind is counted only for an account allowed to see it, so the answer
 // never tells anyone how many items wait in a section they may not open.
 const PendingProvider = require('../models/PendingProvider');
 const PendingStore = require('../models/PendingStore');
+const { pendingRequests: storeChangeRequests } = require('./storeChangeRequests');
 const ChatMessage = require('../models/ChatMessage');
 const ContactRequest = require('../models/ContactRequest');
 const User = require('../models/User');
@@ -89,6 +91,20 @@ async function storeRequests() {
       title: item.storeName || item.ownerName || '',
       detail: [item.ownerName, [item.governorate, item.area].filter(Boolean).join(' - ')].filter(Boolean).join(' · '),
       at: item.createdAt || null,
+    })),
+  };
+}
+
+async function storeChanges() {
+  const requests = await storeChangeRequests();
+  return {
+    count: requests.length,
+    items: requests.slice(-ITEMS_PER_GROUP).reverse().map((request) => ({
+      id: request.id,
+      storeId: request.storeId,
+      title: request.storeName,
+      detail: request.message.length > 80 ? `${request.message.slice(0, 80)}…` : request.message,
+      at: request.createdAt,
     })),
   };
 }
@@ -287,6 +303,7 @@ const ATTENTION_GROUPS = Object.freeze([
   { key: 'feedback', permission: 'feedback.view', load: feedback },
   { key: 'overdue-orders', permission: 'orders.view', load: overdueOrders },
   { key: 'store-requests', permission: 'stores.view', load: storeRequests },
+  { key: 'store-changes', permission: 'stores.view', load: storeChanges },
   { key: 'store-reports', permission: 'reports.view', load: reports('store') },
 ].map((group) => Object.freeze(group)));
 

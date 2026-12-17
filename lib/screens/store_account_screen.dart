@@ -11,6 +11,7 @@ import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../services/validators.dart';
 import '../widgets/ui/app_feedback.dart';
+import '../widgets/store_change_parts.dart';
 import '../widgets/ui/app_password_toggle.dart';
 import 'commission_plan_screen.dart';
 import 'insurance_wallet_screen.dart';
@@ -18,8 +19,9 @@ import 'store_hours_screen.dart';
 
 /// The store's account (its "Profile" in the account menu, as customers and
 /// drivers have): the store's details as the team approved them, and the
-/// password. The name, section and place are changed through support (the
-/// team approves them); the store changes its password itself.
+/// password. The store cannot change its name, section, place or number
+/// itself: «اطلب تغيير بيانات المتجر» sends the team what it wants changed
+/// (the owner, 2026-12-17). It changes its password itself.
 class StoreAccountScreen extends StatefulWidget {
   final UserModel user;
   final String token;
@@ -34,6 +36,11 @@ class StoreAccountScreen extends StatefulWidget {
   final Future<StoreHoursSaved> Function(StoreHours? hours, bool auto)?
   saveHours;
 
+  /// Reads the store's latest change request and sends a new one; the
+  /// defaults call the server. Tests pass their own.
+  final Future<StoreChangeRequest?> Function()? loadChangeRequest;
+  final Future<StoreChangeRequest> Function(String message)? askForChange;
+
   const StoreAccountScreen({
     super.key,
     required this.user,
@@ -41,6 +48,8 @@ class StoreAccountScreen extends StatefulWidget {
     this.store,
     this.changePassword,
     this.saveHours,
+    this.loadChangeRequest,
+    this.askForChange,
   });
 
   @override
@@ -59,6 +68,55 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
   /// The working hours, as last saved from here or as the store came.
   late StoreHours? _hours = widget.store?.hours;
   late bool _autoOpen = widget.store?.autoOpen ?? false;
+
+  /// The latest «اطلب تغيير بيانات المتجر», once read.
+  StoreChangeRequest? _change;
+  bool _changeLoading = true;
+  bool _changeSending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadChange();
+  }
+
+  Future<void> _loadChange() async {
+    StoreChangeRequest? request;
+    try {
+      final load = widget.loadChangeRequest;
+      request = load != null
+          ? await load()
+          : await StoreService().changeRequest(widget.token);
+    } catch (_) {
+      // Not known (offline, an older server): the button still shows.
+    }
+    if (!mounted) return;
+    setState(() {
+      _change = request;
+      _changeLoading = false;
+    });
+  }
+
+  Future<void> _askForChange() async {
+    if (_changeSending) return;
+    final message = await showStoreChangeSheet(context);
+    if (message == null || !mounted) return;
+    String t(String key) => AppLocalization.get(context, key);
+    setState(() => _changeSending = true);
+    try {
+      final ask = widget.askForChange;
+      final request = ask != null
+          ? await ask(message)
+          : await StoreService().askForChange(widget.token, message);
+      if (!mounted) return;
+      setState(() => _change = request);
+      AppFeedback.success(context, t('store_change_sent'));
+    } catch (e) {
+      if (mounted) AppFeedback.error(context, ErrorText.of(e));
+    } finally {
+      if (mounted) setState(() => _changeSending = false);
+    }
+  }
 
   Future<void> _openHours() async {
     final saved = await Navigator.of(context).push<StoreHoursSaved>(
@@ -233,10 +291,10 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            Text(
-              t('store_account_change_note'),
-              key: const Key('storeAccountChangeNote'),
-              style: theme.textTheme.bodySmall,
+            StoreChangeCard(
+              request: _change,
+              loading: _changeLoading || _changeSending,
+              onAsk: _askForChange,
             ),
             const SizedBox(height: AppSpacing.lg),
             // The commission plan: per order with VAT, or monthly.

@@ -34,7 +34,7 @@ test('the menu is by job; every page is one tab, or one kind of a tab', () => {
   assert.deepEqual(Object.keys(byId), ['home', 'orders', 'accounts', 'money', 'support', 'messages', 'settings', 'staff']);
   assert.deepEqual(byId.home, [['follow-up'], ['dashboard'], ['areas']]);
   assert.deepEqual(byId.orders, [['orders'], ['store-orders']]);
-  assert.deepEqual(byId.accounts, [['drivers', 'users', 'stores'], ['pending-providers', 'store-requests'], ['store-images'], ['store-deals'], ['deletion-requests'], ['deleted-accounts']]);
+  assert.deepEqual(byId.accounts, [['drivers', 'users', 'stores'], ['pending-providers', 'store-requests', 'store-changes'], ['store-images'], ['store-deals'], ['deletion-requests'], ['deleted-accounts']]);
   assert.deepEqual(byId.money, [['commissions'], ['store-billing'], ['payment-confirmation'], ['commission-report']]);
   assert.deepEqual(byId.support, [['support-chat'], ['driver-reports', 'user-reports', 'store-reports'], ['feedback']]);
   assert.deepEqual(byId.messages, [['broadcast-drivers', 'broadcast-users', 'broadcast-stores']]);
@@ -99,13 +99,13 @@ test('home: opens on بانتظارك; every waiting count sits on the tab or ki
     pendingBadge: 'pending-providers', chatBadge: 'support-chat', driverReportsBadge: 'driver-reports',
     userReportsBadge: 'user-reports', deletionRequestsBadge: 'deletion-requests', staffActivityBadge: 'staff-activity',
     feedbackBadge: 'feedback', overdueOrdersBadge: 'orders', storeRequestsBadge: 'store-requests', storeReportsBadge: 'store-reports',
-    storeImagesBadge: 'store-images',
+    storeImagesBadge: 'store-images', storeChangesBadge: 'store-changes',
   };
   for (const [badge, page] of Object.entries(badges)) {
     assert.match(html, new RegExp(`class="subject-(?:tab|kind)" data-page="${page}"[^\\n]*id="${badge}"`), `${badge} belongs to ${page}`);
   }
   // A tab with kinds shows their total before it is opened.
-  assert.match(html, /data-pages="pending-providers store-requests"[^\n]*class="subject-tab-sum"/);
+  assert.match(html, /data-pages="pending-providers store-requests store-changes"[^\n]*class="subject-tab-sum"/);
   assert.match(html, /data-pages="driver-reports user-reports store-reports"[^\n]*class="subject-tab-sum"/);
   assert.match(main, /\(function setUpKindTabCounts\(\)/);
   // The menu is the way to every service: no second grid of links.

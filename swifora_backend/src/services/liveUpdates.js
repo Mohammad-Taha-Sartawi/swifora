@@ -30,6 +30,8 @@ const COLLECTION_TOPICS = Object.freeze({
   storebillingentries: ['store-billing'],
   storeinvoices: ['store-billing'],
   storesections: ['store-sections'],
+  // «اطلب تغيير بيانات المتجر»: the team's list and the store's file.
+  storechangerequests: ['dashboard', 'store-changes', 'stores'],
   appfeatures: ['stores'],
   reports: ['dashboard', 'driver-reports', 'user-reports', 'store-reports'],
   commissionpayments: ['dashboard', 'commissions', 'drivers', 'deletion-requests'],

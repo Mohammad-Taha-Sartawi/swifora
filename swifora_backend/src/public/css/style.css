@@ -183,6 +183,38 @@ body { background: var(--bg); color: var(--text); display: flex; height: 100vh; 
   .driver-edit-modal .form-group.full-width { grid-column: span 1; }
 }
 
+/* Full edit (the owner, 2026-12-17): a store's request on top of its
+   edit window, the parts of the form, photos, hours and extra numbers. */
+.store-edit-request { margin: 0 0 16px; padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); background: color-mix(in srgb, var(--warning) 12%, transparent); }
+.store-edit-request strong { color: var(--warning-text); display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.store-edit-request p { margin: 6px 0 4px; color: var(--text-strong); line-height: 1.7; white-space: pre-wrap; }
+.store-edit-request[hidden] { display: none; }
+.edit-part-title { margin: 18px 0 10px; font-size: 14px; font-weight: 800; color: var(--primary-text); border-bottom: 1px solid var(--border-subtle); padding-bottom: 6px; }
+.edit-part-title small { font-weight: 600; color: var(--text-muted); margin-inline-start: 6px; }
+.store-edit-images { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.store-edit-image { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-sunken); }
+.store-edit-image img { width: 100%; max-height: 120px; object-fit: cover; border-radius: 10px; }
+.store-edit-image[data-kind="logo"] img { width: 88px; height: 88px; border-radius: 50%; }
+.store-edit-image label.action-btn { cursor: pointer; }
+.store-edit-image [hidden] { display: none; }
+.hours-editor { display: flex; flex-direction: column; gap: 8px; }
+.hours-rows { display: flex; flex-direction: column; gap: 6px; }
+.hours-rows[hidden] { display: none; }
+.hours-row { display: grid; grid-template-columns: 90px 1fr 1fr; gap: 10px; align-items: center; }
+.hours-day { font-weight: 700; color: var(--text-label); font-size: 13px; }
+.hours-range { display: flex; align-items: center; gap: 6px; }
+.driver-edit-modal .hours-range input, .driver-inline-editor .hours-range input { padding: 8px; }
+.other-phones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.store-change-list { display: flex; flex-direction: column; gap: 12px; }
+.store-change-card { padding: 14px 16px; border: 1px solid var(--border); border-inline-start: 4px solid var(--warning); border-radius: 12px; background: var(--surface); }
+.store-change-card header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.store-change-card header small { color: var(--text-muted); }
+.store-change-message { margin: 8px 0; color: var(--text-strong); line-height: 1.8; white-space: pre-wrap; }
+@media (max-width: 640px) {
+  .store-edit-images, .other-phones { grid-template-columns: 1fr; }
+  .hours-row { grid-template-columns: 1fr; }
+}
+
 /* Inline driver editor */
 .driver-inline-editor h4 { color: var(--primary-text); font-size: 19px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
 .driver-inline-editor .sub { color: var(--text-muted); font-size: 13px; margin-bottom: 16px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 10px; }
