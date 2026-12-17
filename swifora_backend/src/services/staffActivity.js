@@ -143,7 +143,6 @@ const FIELD_LABELS = {
   enabled: 'مفعّل',
   commissionType: 'نوع العمولة',
   commissionValue: 'قيمة العمولة',
-  commissionVatPercent: 'ضريبة القيمة المضافة على العمولة',
   // The company's tax details on invoices (services/companyDetails.js).
   companyName: 'اسم الشركة',
   companyDealerNumber: 'رقم المشتغل المرخص',
@@ -572,7 +571,6 @@ const NESTED_LABELS = {
   subscriptionAmount: 'مبلغ الاشتراك',
   commissionType: 'نوع العمولة',
   commissionValue: 'قيمة العمولة',
-  commissionVatPercent: 'ضريبة القيمة المضافة على العمولة',
   enabled: 'التحصيل مفعّل',
   cycleDays: 'أيام الشهر',
   cycleStartedAt: 'بداية الشهر',

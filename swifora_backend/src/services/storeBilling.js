@@ -101,15 +101,7 @@ function planView(store) {
     subscriptionAmount: plan === 'subscription' ? round2(billing.subscriptionAmount) : null,
     commissionType: plan === 'commission' ? (billing.commissionType === 'fixed' ? 'fixed' : 'percent') : null,
     commissionValue: plan === 'commission' ? round2(billing.commissionValue) : null,
-    // null: the general rate (Settings).
-    commissionVatPercent: plan === 'commission' ? storeVatPercent(store) : null,
   };
-}
-
-/** The store's own VAT % on its commission, or null (the general rate). */
-function storeVatPercent(store) {
-  const value = billingOf(store).commissionVatPercent;
-  return value === null || value === undefined || !Number.isFinite(Number(value)) ? null : round2(value);
 }
 
 /** The platform's share of an order of [goodsPrice] under [store]'s plan. */
@@ -393,9 +385,8 @@ async function bookStoreCommission(storeOrder, { now = new Date() } = {}) {
     const share = commissionFor(store, storeOrder.goodsPrice);
     if (!(share > 0)) return null;
     const plan = planView(store);
-    // VAT on top of the per-order commission (the owner, 2026-12-09): the
-    // store's own rate, or the general one (2026-12-17).
-    const vatPercent = plan.commissionVatPercent ?? (await getPlanSettings()).vatPercent;
+    // VAT on top of the per-order commission (the owner, 2026-12-09).
+    const { vatPercent } = await getPlanSettings();
     const vat = vatOf(share, vatPercent);
     return await StoreBillingEntry.create({
       storeId: store._id,
@@ -588,17 +579,6 @@ async function configureStoreBilling(storeId, input, { now = new Date() } = {}) 
     }
     set['billing.commissionType'] = type;
     set['billing.commissionValue'] = value;
-    // Empty: the general rate in Settings.
-    const vatInput = input.commissionVatPercent;
-    if (vatInput === undefined || vatInput === null || String(vatInput).trim() === '') {
-      set['billing.commissionVatPercent'] = null;
-    } else {
-      const vat = Number(String(vatInput).trim());
-      if (!Number.isFinite(vat) || vat < 0 || vat > 100) {
-        throw new StoreBillingError('INVALID_VAT', 400, 'ضريبة القيمة المضافة نسبة من 0 إلى 100، أو اتركها فارغة للنسبة العامة.');
-      }
-      set['billing.commissionVatPercent'] = round2(vat);
-    }
   }
 
   const enabled = input.enabled === true || input.enabled === 'true';
