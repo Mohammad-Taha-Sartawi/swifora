@@ -314,3 +314,38 @@ test('the dashboard page carries what may be asked to see', () => {
   const index = read('src/index.js');
   assert.match(index, /viewPermissions: VIEW_PERMISSIONS,/);
 });
+
+test('a request still waiting: the staff member may withdraw it (owner, 2026-12-17)', async () => {
+  const code = slice('async function offerWithdrawMyRequest(request)', '// After a request was sent to the owner');
+  const run = async (answer) => {
+    const calls = { confirms: [], alerts: [], fetches: [] };
+    const context = {
+      formatDisplayDateTime: () => '17/12/2026 9:00 م',
+      adminConfirm: (message) => { calls.confirms.push(message); return Promise.resolve(answer); },
+      adminAlert: (message) => { calls.alerts.push(message); return Promise.resolve(); },
+      adminFetch: (url, init) => {
+        calls.fetches.push({ url, method: init.method });
+        return Promise.resolve({ ok: true, json: async () => ({ success: true }) });
+      },
+      encodeURIComponent,
+    };
+    vm.runInNewContext(`${code}\nthis.result = offerWithdrawMyRequest({ id: 'r1', summary: 'ملخص', createdAt: '2026-12-17T19:00:00Z' });`, context);
+    return { withdrawn: await context.result, calls };
+  };
+
+  const kept = await run(false);
+  assert.equal(kept.withdrawn, false);
+  assert.match(kept.calls.confirms[0], /ما زال بانتظار قرار المدير \(أرسلته 17\/12\/2026 9:00 م\):\nملخص/);
+  assert.match(kept.calls.confirms[0], /بدك تسحب الطلب؟/);
+  assert.deepEqual(kept.calls.fetches, []);
+
+  const withdrawn = await run(true);
+  assert.equal(withdrawn.withdrawn, true);
+  assert.deepEqual(withdrawn.calls.fetches, [{ url: '/admin/staff-requests/r1/cancel', method: 'POST' }]);
+  assert.deepEqual(withdrawn.calls.alerts, ['سحبت طلبك، وما عاد يظهر عند المدير.']);
+});
+
+test('every «still waiting» answer offers the withdraw', () => {
+  assert.doesNotMatch(main, /adminAlert\([^;]*ما زال بانتظار قرار المدير/);
+  assert.equal(main.match(/offerWithdrawMyRequest\(/g).length, 5, 'the function and its four callers');
+});

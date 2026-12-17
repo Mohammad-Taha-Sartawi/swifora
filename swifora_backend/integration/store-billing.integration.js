@@ -408,6 +408,21 @@ test('five wrong payment codes pause typing them for an hour', async () => {
   assert.equal((await as(token).post('/api/stores/me/billing/confirm-code', { code: '12' })).status, 400);
 });
 
+test('wrong payment codes sent together do not get past five tries', async () => {
+  const { store, token } = await openStore();
+  const owner = await ownerBrowser();
+  await owner.post(`/admin/stores/${store._id}/billing/adjustments`, { amount: 25, note: 'رسوم' }).expect(200);
+  const made = await owner.post(`/admin/stores/${store._id}/billing/code`, { kind: 'full' }).expect(200);
+  const wrong = (n) => String((Number(made.body.code) + 1 + n) % 100000000).padStart(8, '0');
+  const answers = await Promise.all(Array.from({ length: 12 }, (_, n) => as(token)
+    .post('/api/stores/me/billing/confirm-code', { code: wrong(n) })));
+  const statuses = answers.map((answer) => answer.status);
+  assert.equal(statuses.filter((status) => status === 400).length, 4, statuses.join(','));
+  assert.equal(statuses.filter((status) => status === 429).length, 8, statuses.join(','));
+  // Locked: even the right code waits.
+  assert.equal((await as(token).post('/api/stores/me/billing/confirm-code', { code: made.body.code })).status, 429);
+});
+
 test('a price the customer accepts after agreeing moves the commission; a refused one does not', async () => {
   const { store, token } = await openStore();
   const owner = await ownerBrowser();
