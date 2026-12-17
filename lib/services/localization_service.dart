@@ -1221,6 +1221,108 @@ class AppLocalization {
       'en': 'More than {n} stores',
     },
     'shop_entry_title': {'ar': 'تسوّق من المتاجر', 'en': 'Shop from stores'},
+    // «خصومات وعروض المتاجر» (the owner, 2026-12-17).
+    'store_deal_action': {'ar': 'ضع في العروض', 'en': 'Put on offer'},
+    'store_deal_action_hint': {
+      'ar': 'سعر أقل لعدد أيام تختاره',
+      'en': 'A lower price for the days you choose',
+    },
+    'store_deal_edit': {'ar': 'تعديل العرض', 'en': 'Edit the offer'},
+    'store_deal_stop': {'ar': 'إيقاف العرض', 'en': 'Stop the offer'},
+    'store_deal_stop_hint': {
+      'ar': 'يرجع الصنف لسعره فوراً',
+      'en': 'The item goes back to its price now',
+    },
+    'store_deal_title': {
+      'ar': 'ضع الصنف في العروض',
+      'en': 'Put the item on offer',
+    },
+    'store_deal_now_price': {
+      'ar': 'سعره الآن: {price}',
+      'en': 'Its price now: {price}',
+    },
+    'store_deal_price_label': {'ar': 'سعر العرض', 'en': 'Offer price'},
+    'store_deal_price_help': {
+      'ar': 'الزبون بيشوف {old} مشطوب وجنبه {new}',
+      'en': 'Customers see {old} struck through and {new} next to it',
+    },
+    'store_deal_price_error': {
+      'ar': 'سعر العرض لازم يكون أقل من {price}',
+      'en': 'The offer price must be below {price}',
+    },
+    'store_deal_days_label': {'ar': 'مدة العرض', 'en': 'How long'},
+    'store_deal_day_1': {'ar': 'يوم', 'en': '1 day'},
+    'store_deal_day_3': {'ar': '3 أيام', 'en': '3 days'},
+    'store_deal_day_7': {'ar': 'أسبوع', 'en': 'A week'},
+    'store_deal_day_14': {'ar': 'أسبوعين', 'en': '2 weeks'},
+    'store_deal_day_30': {'ar': 'شهر', 'en': 'A month'},
+    'store_deal_days_custom': {'ar': 'عدد أيام…', 'en': 'Number of days…'},
+    'store_deal_days_field': {
+      'ar': 'كم يوم؟ (من 1 إلى 30)',
+      'en': 'How many days? (1 to 30)',
+    },
+    'store_deal_days_error': {
+      'ar': 'من يوم إلى 30 يوماً',
+      'en': 'From 1 to 30 days',
+    },
+    'store_deal_ends': {
+      'ar': 'ينتهي العرض {date}، ويرجع سعره لحاله',
+      'en': 'The offer ends {date}, then the price goes back by itself',
+    },
+    'store_deal_instant_note': {
+      'ar': 'بيظهر للزبائن فوراً في «خصومات وعروض المتاجر»',
+      'en': 'Customers see it at once in «Store deals»',
+    },
+    'store_deal_start': {'ar': 'ابدأ العرض', 'en': 'Start the offer'},
+    'store_deal_save': {'ar': 'احفظ العرض', 'en': 'Save the offer'},
+    'store_deal_started': {
+      'ar': 'بدأ العرض: الزبائن بيشوفوه الآن',
+      'en': 'The offer started: customers see it now',
+    },
+    'store_deal_stopped': {
+      'ar': 'وقّفنا العرض، ورجع «{name}» لسعره',
+      'en': 'The offer stopped; «{name}» is back to its price',
+    },
+    'store_deal_chip': {'ar': '{percent} · {left}', 'en': '{percent} · {left}'},
+    'store_deal_off': {'ar': 'خصم {percent}%', 'en': '{percent}% off'},
+    'store_deal_last_day': {'ar': 'آخر يوم', 'en': 'Last day'},
+    'store_deal_two_days': {'ar': 'باقي يومين', 'en': '2 days left'},
+    'store_deal_days_left': {'ar': 'باقي {n} أيام', 'en': '{n} days left'},
+    'store_deal_days_left_many': {
+      'ar': 'باقي {n} يوماً',
+      'en': '{n} days left',
+    },
+    'store_deal_instead': {
+      'ar': '{price} بدل {old}',
+      'en': '{price} instead of {old}',
+    },
+    'deals_title': {'ar': 'خصومات وعروض المتاجر', 'en': 'Store deals'},
+    'deals_home_one': {
+      'ar': 'عرض واحد · خصم {percent}%',
+      'en': '1 offer · {percent}% off',
+    },
+    'deals_home_two': {
+      'ar': 'عرضان · خصم لحد {percent}%',
+      'en': '2 offers · up to {percent}% off',
+    },
+    'deals_home_few': {
+      'ar': '{n} عروض · خصم لحد {percent}%',
+      'en': '{n} offers · up to {percent}% off',
+    },
+    'deals_home_many': {
+      'ar': '{n} عرضاً · خصم لحد {percent}%',
+      'en': '{n} offers · up to {percent}% off',
+    },
+    'deals_all': {'ar': 'الكل', 'en': 'All'},
+    'deals_empty_title': {'ar': 'ما في عروض الآن', 'en': 'No offers right now'},
+    'deals_empty_body': {
+      'ar': 'لما متجر في محافظتك يحط صنف بالعروض بيظهر هون.',
+      'en':
+          'When a store in your governorate puts an item on offer, it shows here.',
+    },
+    'deals_add': {'ar': 'أضف', 'en': 'Add'},
+    'deals_closed': {'ar': 'مغلق', 'en': 'Closed'},
+    'deals_store_closed': {'ar': 'مغلق الآن', 'en': 'Closed now'},
     'shop_no_sections': {
       'ar': 'لا توجد أقسام متاجر حالياً.',
       'en': 'There are no store sections right now.',

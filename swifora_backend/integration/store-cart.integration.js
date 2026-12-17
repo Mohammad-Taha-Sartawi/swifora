@@ -356,6 +356,18 @@ test('a free-text order cannot be confirmed or edited as a cart; another store c
   await asUser(secondBuyer).put(`/api/store-orders/store/${cart.id}/confirm`, { goodsPrice: 4 }).expect(403);
 });
 
+test('an item on offer is ordered at its offer price', async () => {
+  const { store, shop, drink } = await officialStore();
+  await shop.put(`/api/stores/me/catalog/items/${drink.id}/deal`, { price: 3, days: 2 }).expect(200);
+  const buyer = asUser((await customer()).token);
+  // The screen still showed the old price: refused with the new total.
+  const stale = await buyer.post('/api/store-orders', order(store._id, [{ itemId: drink.id, quantity: 2 }], { seenTotal: 8 })).expect(409);
+  assert.equal(stale.body.code, 'PRICES_CHANGED');
+  assert.equal(stale.body.total, 6);
+  const placed = await buyer.post('/api/store-orders', order(store._id, [{ itemId: drink.id, quantity: 2 }], { seenTotal: 6 })).expect(201);
+  assert.equal(placed.body.order.listTotal, 6);
+});
+
 test('the store\'s list shows this month and its items ordered most', async () => {
   const { store, token: storeToken, shawarma, drink } = await officialStore();
   const shop = asUser(storeToken);

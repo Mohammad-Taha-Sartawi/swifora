@@ -48,6 +48,9 @@ import '../services/list_screen_navigation.dart';
 import '../widgets/ui/verified_badge.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
+import '../services/store_catalog_service.dart';
+import '../widgets/store_deal_parts.dart';
+import 'store_deals_screen.dart';
 import 'account_deletion_screen.dart';
 import 'shop_sections_screen.dart';
 import 'store_order_screen.dart';
@@ -62,6 +65,9 @@ class HomeScreen extends StatefulWidget {
   final StoreService? storeService;
   final StoreOrderService? storeOrderService;
 
+  /// «خصومات وعروض المتاجر» (2026-12-17); replaced in tests.
+  final StoreCatalogService? catalogService;
+
   const HomeScreen({
     super.key,
     required this.user,
@@ -69,6 +75,7 @@ class HomeScreen extends StatefulWidget {
     required this.token,
     this.storeService,
     this.storeOrderService,
+    this.catalogService,
   });
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -93,6 +100,13 @@ class _HomeScreenState extends State<HomeScreen>
   /// when there is at least one.
   late final StoreService _storeService = widget.storeService ?? StoreService();
   List<StoreSection> _shopSections = const [];
+
+  /// The offers in the customer's governorate: the row under تسوّق shows
+  /// while there is one (the owner, 2026-12-17).
+  late final StoreCatalogService _catalogService =
+      widget.catalogService ?? StoreCatalogService();
+  StoreDeals _deals = const StoreDeals();
+  StreamSubscription<void>? _dealsSub;
 
   /// The customer's orders from stores: "طلباتي من المتاجر" shows while
   /// there is one; [_activeStoreOrders] are still with a store.
@@ -192,6 +206,11 @@ class _HomeScreenState extends State<HomeScreen>
     _loadOrderCounts();
     _loadAvailableDriversCount();
     _loadShopSections();
+    _loadDeals();
+    // An offer started or ended, a store opened or closed: seen at once.
+    _dealsSub = SocketService.instance.onStoreMenuChanged.listen(
+      (_) => _loadDeals(),
+    );
     _loadStoreOrders();
     _storeOrdersSub = SocketService.instance.onStoreOrdersChanged.listen(
       (_) => _loadStoreOrders(),
@@ -498,6 +517,37 @@ class _HomeScreenState extends State<HomeScreen>
     if (mounted) setState(() => _shopSections = sections);
   }
 
+  Future<void> _loadDeals() async {
+    try {
+      final deals = await _catalogService.deals(
+        widget.token,
+        governorate: widget.user.governorate,
+      );
+      if (mounted) setState(() => _deals = deals);
+    } catch (_) {
+      // Offline or an older server: the row keeps what it showed.
+    }
+  }
+
+  Future<void> _openDeals() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoreDealsScreen(
+          token: widget.token,
+          governorate: widget.user.governorate,
+          customerPhone: widget.user.phone,
+          catalogService: _catalogService,
+          storeService: _storeService,
+          orderService: _storeOrderService,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    unawaited(_loadDeals());
+    unawaited(_loadStoreOrders());
+  }
+
   void _openShop() {
     Navigator.push(
       context,
@@ -692,6 +742,7 @@ class _HomeScreenState extends State<HomeScreen>
     _httpSessionRejectedSub?.cancel();
     _supportReplySub?.cancel();
     _storeOrdersSub?.cancel();
+    _dealsSub?.cancel();
     super.dispose();
   }
 
@@ -845,6 +896,22 @@ class _HomeScreenState extends State<HomeScreen>
                                       .join('، '),
                                   onTap: _openShop,
                                 ),
+                              if (_shopSections.isNotEmpty &&
+                                  _deals.count > 0) ...[
+                                const Divider(),
+                                _buildHomeTile(
+                                  context,
+                                  key: const Key('dealsEntryRow'),
+                                  icon: Icons.local_offer_outlined,
+                                  tone: AppTone.danger,
+                                  title: AppLocalization.get(
+                                    context,
+                                    'deals_title',
+                                  ),
+                                  subtitle: storeDealsHomeText(context, _deals),
+                                  onTap: _openDeals,
+                                ),
+                              ],
                               if (_shopSections.isNotEmpty &&
                                   (_availableDriversCount ?? 0) > 0)
                                 const Divider(),

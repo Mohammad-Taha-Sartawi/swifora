@@ -59,6 +59,7 @@
         { page: 'store-requests', name: 'متاجر', badge: 'storeRequestsBadge', about: 'متاجر سجّلت من التطبيق وتنتظر مراجعتك: اقبل أو ارفض.' },
       ] },
       { page: 'store-images', name: 'مراجعة الصور', badge: 'storeImagesBadge', badgeTitle: 'صور تنتظر المراجعة', about: 'صور أصناف المتاجر وشعاراتها وأغلفتها: ما بتظهر للزبون إلا بعد موافقتك. وافق، أو ارفض واكتب السبب، وبيوصل للمتجر.' },
+      { page: 'store-deals', name: 'عروض المتاجر', about: 'الأصناف اللي حطّتها المتاجر في «خصومات وعروض المتاجر»: بتظهر للزبون فوراً وبتنتهي لحالها. إذا عرض غلط أو مضلّل أزله واكتب السبب، وبيوصل للمتجر.' },
       { page: 'deletion-requests', name: 'طلبات الحذف', badge: 'deletionRequestsBadge', about: 'مستخدمون طلبوا حذف حساباتهم. راجع المستحقات والطلبات الجارية قبل الموافقة.' },
       { page: 'deleted-accounts', name: 'الحسابات المحذوفة', about: 'كل حساب محذوف يبقى هون 3 أشهر ثم يُمسح نهائياً. تقدر تسترجعه أو تحذفه فوراً.' },
     ] },
@@ -722,6 +723,12 @@
     <div id="page-store-images" class="page-section">
       <div class="top-header"><h1>مراجعة الصور <small>صور الأصناف والشعار والغلاف التي رفعتها المتاجر: لا تظهر للزبون إلا بعد الموافقة، والأقدم أولاً</small></h1></div>
       <div id="storeImagesList" class="store-images-grid"><p>جاري تحميل الصور...</p></div>
+    </div>
+
+    <!-- خصومات وعروض المتاجر (services/storeDeals.js) -->
+    <div id="page-store-deals" class="page-section">
+      <div class="top-header"><h1>عروض المتاجر <small>الأصناف اللي عليها عروض الآن، الأكبر خصماً أولاً: بتظهر للزبون فوراً وبتنتهي لحالها</small></h1></div>
+      <div id="storeDealsList" class="store-images-grid"><p>جاري تحميل العروض...</p></div>
     </div>
 
     <!-- أقسام المتاجر -->

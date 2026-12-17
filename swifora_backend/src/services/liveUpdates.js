@@ -22,7 +22,7 @@ const COLLECTION_TOPICS = Object.freeze({
   // Its logo and cover wait for the team's review too.
   stores: ['dashboard', 'stores', 'store-sections', 'store-billing', 'store-images'],
   // An item picture sent, approved or refused.
-  storeitems: ['store-images'],
+  storeitems: ['store-images', 'store-deals'],
   // A store's own sections of its list (customers' store page, live).
   storecategories: [],
   storeorders: ['stores', 'store-orders', 'store-billing'],

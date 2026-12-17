@@ -6,6 +6,7 @@ import '../services/store_catalog_service.dart';
 import '../services/store_order_service.dart';
 import '../services/theme_service.dart';
 import 'brand/swifora_brand.dart';
+import 'store_deal_parts.dart';
 import 'ui/app_tone.dart';
 
 String _money(double amount) => '${storeOrderPrice(amount)} ₪';
@@ -117,13 +118,25 @@ class StoreMenuItemTile extends StatelessWidget {
                         style: theme.textTheme.bodyMedium,
                       ),
                     const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      available ? price : t('store_item_sold_out'),
+                    // On offer (2026-12-17): its own price struck after.
+                    StoreDealPriceLine(
+                      price: available ? price : t('store_item_sold_out'),
+                      deal: available ? item.deal : null,
                       style: theme.textTheme.titleMedium?.copyWith(
                         color: available ? gold : scheme.onSurfaceVariant,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
+                    if (available && item.deal != null)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          top: AppSpacing.xxs,
+                        ),
+                        child: StoreDealChip(
+                          key: Key('storeMenuDeal-${item.id}'),
+                          deal: item.deal!,
+                        ),
+                      ),
                   ],
                 ),
               ),

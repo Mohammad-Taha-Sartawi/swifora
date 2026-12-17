@@ -11,6 +11,7 @@ const StoreItem = require('../models/StoreItem');
 const { storeText } = require('./storeFields');
 const { deleteStoreImage } = require('./storeImages');
 const { storeNamePattern } = require('./storeNameSearch');
+const { dealOut, priceNow } = require('./storeDealPrice');
 
 const CATEGORY_NAME_MAX = 40;
 const ITEM_NAME_MAX = 60;
@@ -161,6 +162,8 @@ function storeItemOut(item) {
     image: imageOf(item.image),
     adminHidden: item.adminHidden === true,
     adminHiddenReason: item.adminHidden ? item.adminHiddenReason || '' : '',
+    // Its running offer («خصومات وعروض المتاجر»), or null.
+    deal: dealOut(item),
   };
 }
 
@@ -170,9 +173,12 @@ function customerItemOut(item) {
     id: String(item._id),
     name: item.name,
     description: item.description || '',
-    price: item.price,
+    // What the customer pays now: the offer price while it runs (older
+    // apps show it as the price; newer ones strike [deal.listPrice]).
+    price: priceNow(item),
     unit: item.unit || '',
     available: item.status === 'available',
+    deal: dealOut(item),
     optionGroups: groupsOut(item.optionGroups),
     imageUrl: item.image?.url || '',
   };

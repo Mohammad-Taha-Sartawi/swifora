@@ -13,7 +13,8 @@ const PendingStore = require('../models/PendingStore');
 const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
 const { ratingSummary, storeRatings } = require('../services/storeRatings');
-const { imageOf } = require('../services/storeCatalog');
+const { imageOf, customerItemOut } = require('../services/storeCatalog');
+const { runningDeals } = require('../services/storeDeals');
 const { storeImageUpload } = require('../services/storeImages');
 const { storeText, storeLocation, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
 
@@ -313,6 +314,44 @@ router.get('/list', auth, requireRole('customer'), async (req, res) => {
       enabled: true,
       stores: result.rows.map((store) => customerStore(store, section.name)),
       ...pageInfo(result.count[0]?.total || 0, paging),
+    });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// «خصومات وعروض المتاجر» (the owner, 2026-12-17): the items on offer in
+// [governorate]'s stores (the stores customers can open there), biggest
+// discount first, each with its store; [sections] counts them by section
+// for the chips at the top, [count] and [maxPercent] fill the home row.
+router.get('/deals', auth, requireRole('customer'), async (req, res) => {
+  try {
+    const governorate = typeof req.query.governorate === 'string' ? req.query.governorate.trim() : '';
+    const match = { catalogCount: { $gt: 0 } };
+    if (governorate) {
+      match.governorate = { $in: governorateAliases(canonicalGovernorate(governorate) || governorate) };
+    }
+    const stores = await Store.aggregate([{ $match: match }, ...ACTIVE_OWNER]);
+    const sectionIds = [...new Set(stores.map((store) => String(store.sectionId)))];
+    const sections = await StoreSection.find({ _id: { $in: sectionIds }, active: true })
+      .select('name sortOrder').sort({ sortOrder: 1, name: 1 }).lean();
+    const sectionNames = new Map(sections.map((section) => [String(section._id), section.name]));
+    const shown = stores.filter((store) => sectionNames.has(String(store.sectionId)));
+    const byId = new Map(shown.map((store) => [String(store._id), store]));
+    const found = await runningDeals({ storeIds: shown.map((store) => store._id) });
+    const rows = found.map(({ item }) => {
+      const store = byId.get(String(item.storeId));
+      return { item: customerItemOut(item), store: customerStore(store, sectionNames.get(String(store.sectionId))) };
+    });
+    const counts = new Map();
+    for (const row of rows) counts.set(row.store.sectionId, (counts.get(row.store.sectionId) || 0) + 1);
+    return res.json({
+      deals: rows,
+      sections: sections
+        .filter((section) => counts.has(String(section._id)))
+        .map((section) => ({ id: String(section._id), name: section.name, count: counts.get(String(section._id)) })),
+      count: rows.length,
+      maxPercent: found.reduce((max, row) => Math.max(max, row.percent), 0),
     });
   } catch (err) {
     return sendInternalServerError(res, err);

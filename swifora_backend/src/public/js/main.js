@@ -511,6 +511,7 @@ const pages = {
   stores: document.getElementById('page-stores'),
   'store-requests': document.getElementById('page-store-requests'),
   'store-images': document.getElementById('page-store-images'),
+  'store-deals': document.getElementById('page-store-deals'),
   'store-sections': document.getElementById('page-store-sections'),
   'store-orders': document.getElementById('page-store-orders'),
   'store-billing': document.getElementById('page-store-billing'),
@@ -691,6 +692,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   stores: ['stores.view'],
   'store-requests': ['stores.view'],
   'store-images': ['stores.view'],
+  'store-deals': ['stores.view'],
   'store-sections': ['stores.view'],
   'store-orders': ['stores.view'],
   'store-billing': ['storeBilling.view'],
@@ -768,6 +770,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   approveStoreRequest: 'stores.approve',
   approveStoreImage: 'stores.catalog',
   rejectStoreImage: 'stores.catalog',
+  removeStoreDeal: 'stores.catalog',
   selectStoreFromList: 'stores.view',
   viewStoreOrders: 'stores.view',
   showAllStoreOrders: 'stores.view',
@@ -2231,6 +2234,7 @@ function loadPageData(page) {
       if (page === 'stores') loadStoresList();
       if (page === 'store-requests') loadStoreRequests();
       if (page === 'store-images') loadStoreImages();
+      if (page === 'store-deals') loadStoreDeals();
       if (page === 'store-sections') loadStoreSections();
       if (page === 'store-orders') loadStoreOrders();
       if (page === 'store-billing') loadStoreBilling();
@@ -2494,6 +2498,7 @@ const adminActionHandlers = Object.freeze({
   approveStoreRequest,
   approveStoreImage,
   rejectStoreImage,
+  removeStoreDeal,
   selectStoreFromList,
   viewStoreOrders,
   showAllStoreOrders,
@@ -10820,6 +10825,61 @@ async function rejectStoreImage(storeId, kind, itemId) {
   await reviewStoreImage(storeId, kind, itemId, false, reason);
 }
 
+// ---- «خصومات وعروض المتاجر» (the owner, 2026-12-17) ----
+async function loadStoreDeals() {
+  const container = document.getElementById('storeDealsList');
+  if (!container) return;
+  try {
+    const res = await adminFetch('/admin/stores/deals');
+    const data = await res.json();
+    if (!res.ok || data.success === false) throw new Error('deals');
+    const list = Array.isArray(data.deals) ? data.deals : [];
+    if (list.length === 0) {
+      container.innerHTML = '<p data-presentation="p006">لا توجد عروض الآن</p>';
+      return;
+    }
+    container.innerHTML = list.map((deal) => {
+      const picture = deal.imageUrl
+        ? `<a class="store-image-new" href="${escapeHtml(deal.imageUrl)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(deal.imageUrl)}" alt="${escapeHtml(deal.itemName)}" loading="lazy"></a>`
+        : '';
+      return `<article class="store-image-card">
+        ${picture}
+        <div class="store-image-body">
+          <strong>${escapeHtml(deal.itemName || '—')}</strong>
+          <span>${escapeHtml(deal.storeName || '—')} · ${escapeHtml(deal.governorate || '')}</span>
+          <span><b>${escapeHtml(String(deal.price))} ₪</b> بدل <s>${escapeHtml(String(deal.listPrice))} ₪</s> (خصم ${escapeHtml(String(deal.percent))}%)</span>
+          <small>ينتهي ${escapeHtml(formatDisplayDateTime(deal.endsAt))}</small>
+          <div class="store-image-actions"><button type="button" class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="removeStoreDeal" data-admin-arg-count="2" data-admin-arg-1="${escapeHtml(deal.storeId)}" data-admin-arg-2="${escapeHtml(deal.itemId)}"><i class="fas fa-times" aria-hidden="true"></i> إزالة العرض</button></div>
+        </div>
+      </article>`;
+    }).join('');
+  } catch (_) {
+    container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل العروض</p>';
+  }
+}
+
+async function removeStoreDeal(storeId, itemId) {
+  const answer = await adminPrompt('سبب إزالة العرض (يصل إلى المتجر):');
+  if (answer === null || answer === undefined) return;
+  const reason = String(answer).replace(/\s+/g, ' ').trim();
+  if (reason.length < 3) {
+    adminAlert('لم يُزل العرض: اكتب السبب (3 أحرف على الأقل).');
+    return;
+  }
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(String(storeId))}/catalog/items/${encodeURIComponent(String(itemId))}/deal`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success === false) adminAlert(data.message || 'تعذّر إزالة العرض');
+  } catch (_) {
+    adminAlert('حدث خطأ');
+  }
+  loadStoreDeals();
+}
+
 // ---- Sections of the تسوّق page ----
 let storeSectionsCache = [];
 
@@ -10984,6 +11044,7 @@ const LIVE_PAGE_LOADERS = {
   stores: () => loadStoresList(),
   'store-requests': () => loadStoreRequests(),
   'store-images': () => loadStoreImages(),
+  'store-deals': () => loadStoreDeals(),
   'store-sections': () => loadStoreSections(),
   'store-orders': () => loadStoreOrders(),
   'store-billing': () => loadStoreBilling(),

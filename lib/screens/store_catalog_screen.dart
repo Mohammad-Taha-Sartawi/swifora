@@ -8,6 +8,7 @@ import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
+import '../widgets/store_deal_parts.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
@@ -790,6 +791,38 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
                 subtitle: Text(t('store_catalog_edit_hint')),
                 onTap: () => Navigator.pop(sheet, 'edit'),
               ),
+              if (!item.adminHidden && item.deal == null)
+                ListTile(
+                  key: const Key('storeItemAction-deal'),
+                  leading: Icon(
+                    Icons.local_offer_outlined,
+                    color: appToneStyle(sheet, AppTone.danger).solid,
+                  ),
+                  title: Text(t('store_deal_action')),
+                  subtitle: Text(t('store_deal_action_hint')),
+                  onTap: () => Navigator.pop(sheet, 'deal'),
+                ),
+              if (!item.adminHidden && item.deal != null) ...[
+                ListTile(
+                  key: const Key('storeItemAction-deal'),
+                  leading: Icon(
+                    Icons.local_offer_outlined,
+                    color: appToneStyle(sheet, AppTone.danger).solid,
+                  ),
+                  title: Text(t('store_deal_edit')),
+                  subtitle: Text(
+                    '${storeCatalogPrice(item.deal!.price)} · ${storeDealLeftText(sheet, item.deal!)}',
+                  ),
+                  onTap: () => Navigator.pop(sheet, 'deal'),
+                ),
+                ListTile(
+                  key: const Key('storeItemAction-stopDeal'),
+                  leading: const Icon(Icons.block_outlined),
+                  title: Text(t('store_deal_stop')),
+                  subtitle: Text(t('store_deal_stop_hint')),
+                  onTap: () => Navigator.pop(sheet, 'stopDeal'),
+                ),
+              ],
               if (others.isNotEmpty)
                 ListTile(
                   key: const Key('storeItemAction-move'),
@@ -817,10 +850,47 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
     switch (action) {
       case 'edit':
         await _openItem(item: item);
+      case 'deal':
+        await _putOnOffer(item);
+      case 'stopDeal':
+        await _stopDeal(item);
       case 'move':
         await _moveItem(item, others);
       case 'delete':
         await _deleteItem(item);
+    }
+  }
+
+  /// «ضع في العروض» (the owner, 2026-12-17): it shows to customers at once.
+  Future<void> _putOnOffer(StoreCatalogItem item) async {
+    final choice = await showStoreDealSheet(context, item);
+    if (choice == null || !mounted) return;
+    var done = false;
+    await _send(item.id, () async {
+      await _service.setDeal(
+        widget.token,
+        item.id,
+        price: choice.price,
+        days: choice.days,
+      );
+      done = true;
+    });
+    if (done && mounted) {
+      AppFeedback.success(context, t('store_deal_started'));
+    }
+  }
+
+  Future<void> _stopDeal(StoreCatalogItem item) async {
+    var done = false;
+    await _send(item.id, () async {
+      await _service.stopDeal(widget.token, item.id);
+      done = true;
+    });
+    if (done && mounted) {
+      AppFeedback.success(
+        context,
+        t('store_deal_stopped').replaceAll('{name}', item.name),
+      );
     }
   }
 
@@ -1141,16 +1211,18 @@ class StoreCatalogItemCard extends StatelessWidget {
                       style: theme.textTheme.titleMedium,
                     ),
                     const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      [
-                        storeCatalogPrice(item.price),
+                    StoreDealPriceLine(
+                      price: [
+                        storeCatalogPrice(item.deal?.price ?? item.price),
                         if (item.unit.isNotEmpty) item.unit,
                       ].join(' / '),
+                      deal: item.deal,
                       style: theme.textTheme.titleMedium?.copyWith(
                         color: price,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
+                    if (item.deal != null) StoreDealChip(deal: item.deal!),
                     if (note != null)
                       Text(
                         note,
@@ -1386,16 +1458,27 @@ class StoreCatalogItemRow extends StatelessWidget {
                       color: off ? theme.colorScheme.onSurfaceVariant : null,
                     ),
                   ),
-                  Text(
-                    [
-                      storeCatalogPrice(item.price),
+                  StoreDealPriceLine(
+                    price: [
+                      storeCatalogPrice(item.deal?.price ?? item.price),
                       if (item.unit.isNotEmpty) item.unit,
                     ].join(' / '),
+                    deal: item.deal,
                     style: theme.textTheme.bodyLarge?.copyWith(
                       color: price,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
+                  if (item.deal != null)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        top: AppSpacing.xxs,
+                      ),
+                      child: StoreDealChip(
+                        key: Key('storeCatalogDeal-${item.id}'),
+                        deal: item.deal!,
+                      ),
+                    ),
                   if (note != null)
                     Text(
                       note,

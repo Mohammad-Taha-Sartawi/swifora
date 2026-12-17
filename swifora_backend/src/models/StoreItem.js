@@ -29,6 +29,15 @@ const reviewedImageSchema = new mongoose.Schema({
   rejectReason: { type: String, default: '' },
 }, { _id: false });
 
+// «خصومات وعروض المتاجر» (the owner, 2026-12-17): a lower price for a
+// number of days the store chose. Customers pay [price] until [endsAt];
+// then the item is at its own price again (nothing to switch off).
+const dealSchema = new mongoose.Schema({
+  price: { type: Number, required: true, min: 0 },
+  startsAt: { type: Date, required: true },
+  endsAt: { type: Date, required: true },
+}, { _id: false });
+
 const storeItemSchema = new mongoose.Schema({
   storeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', required: true },
   categoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreCategory', required: true },
@@ -48,11 +57,14 @@ const storeItemSchema = new mongoose.Schema({
   adminHidden: { type: Boolean, default: false },
   adminHiddenReason: { type: String, default: '' },
   sortOrder: { type: Number, default: 0 },
+  deal: { type: dealSchema, default: null },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });
 
 storeItemSchema.index({ storeId: 1, categoryId: 1, sortOrder: 1 });
+// The customers' «خصومات وعروض المتاجر» and the team's list.
+storeItemSchema.index({ 'deal.endsAt': 1 }, { partialFilterExpression: { 'deal.endsAt': { $type: 'date' } } });
 // The team's «مراجعة الصور».
 storeItemSchema.index({ 'image.pendingAt': 1 }, { partialFilterExpression: { 'image.pendingAt': { $type: 'date' } } });
 
