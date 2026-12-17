@@ -93,6 +93,7 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  final _sectionNoteController = TextEditingController();
   final _areaFieldKey = GlobalKey<FormFieldState<String>>();
 
   late final StoreService _service = widget.service ?? StoreService();
@@ -136,6 +137,7 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _sectionNoteController.dispose();
     super.dispose();
   }
 
@@ -200,7 +202,10 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
           email: email,
           password: _passwordController.text,
           storeName: _storeNameController.text.trim(),
-          sectionId: _sectionId!,
+          sectionId: _sectionId ?? '',
+          sectionNote: _sectionId == null
+              ? _sectionNoteController.text.trim()
+              : '',
           description: _descriptionController.text.trim(),
           phone: Validators.normalizePhone(_phoneController.text),
           governorate: _governorate?.areaValue ?? '',
@@ -239,8 +244,6 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
   Widget _sectionField(BuildContext context) => FormField<String>(
     key: const Key('storeSectionField'),
     initialValue: _sectionId,
-    validator: (value) =>
-        value == null ? AppLocalization.get(context, 'required') : null,
     builder: (field) {
       StoreSection? selected;
       for (final section in _sections) {
@@ -266,7 +269,21 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
           decoration: _decoration('store_section', icon).copyWith(
             errorText: field.errorText,
             hintText: AppLocalization.get(context, 'store_section_pick_title'),
-            suffixIcon: const Icon(Icons.arrow_drop_down),
+            // Picked by mistake: cleared, it writes what it sells instead.
+            suffixIcon: selected == null
+                ? const Icon(Icons.arrow_drop_down)
+                : IconButton(
+                    key: const Key('storeSectionClear'),
+                    tooltip: AppLocalization.get(
+                      context,
+                      'store_section_clear',
+                    ),
+                    icon: const Icon(Icons.close),
+                    onPressed: () {
+                      field.didChange(null);
+                      setState(() => _sectionId = null);
+                    },
+                  ),
           ),
           child: Text(
             selected?.name ?? '',
@@ -297,12 +314,6 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
       return AppErrorState(
         message: AppLocalization.get(context, 'store_register_load_failed'),
         onRetry: _load,
-      );
-    }
-    if (_sections.isEmpty) {
-      return AppEmptyState(
-        icon: Icons.storefront_outlined,
-        title: AppLocalization.get(context, 'store_register_unavailable'),
       );
     }
     final isAr = AppLocalization.isArabic(context);
@@ -341,8 +352,45 @@ class _StoreRegisterScreenState extends State<StoreRegisterScreen> {
               },
             ),
             const SizedBox(height: AppSpacing.sm),
-            _sectionField(context),
-            const SizedBox(height: AppSpacing.md),
+            // The sign-up never waits for sections (the owner, 2026-12-17):
+            // its section if it finds it, else what it sells, and the team
+            // picks the section on approval.
+            if (_sections.isNotEmpty) ...[
+              _sectionField(context),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            if (_sectionId == null) ...[
+              TextFormField(
+                key: const Key('storeSectionNoteField'),
+                controller: _sectionNoteController,
+                maxLength: 80,
+                textInputAction: TextInputAction.next,
+                decoration:
+                    _decoration(
+                      'store_section_note',
+                      Icons.sell_outlined,
+                    ).copyWith(
+                      helperText: AppLocalization.get(
+                        context,
+                        _sections.isEmpty
+                            ? 'store_section_note_hint_none'
+                            : 'store_section_note_hint',
+                      ),
+                      helperMaxLines: 3,
+                    ),
+                validator: (value) {
+                  final text = value?.trim() ?? '';
+                  if (text.isEmpty) {
+                    return AppLocalization.get(context, 'required');
+                  }
+                  return text.length < 2
+                      ? AppLocalization.get(context, 'store_section_note_short')
+                      : null;
+                },
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            const SizedBox(height: AppSpacing.xs),
             TextFormField(
               key: const Key('storeDescriptionField'),
               controller: _descriptionController,

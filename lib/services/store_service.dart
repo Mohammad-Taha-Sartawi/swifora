@@ -327,7 +327,12 @@ class StoreRegistration {
   final String email;
   final String password;
   final String storeName;
+
+  /// Its section, or empty when none fits (or none exists yet): then
+  /// [sectionNote] says what it sells and the team picks the section on
+  /// approval (the owner, 2026-12-17).
   final String sectionId;
+  final String sectionNote;
   final String description;
   final String phone;
   final String governorate;
@@ -343,7 +348,8 @@ class StoreRegistration {
     required this.email,
     required this.password,
     required this.storeName,
-    required this.sectionId,
+    this.sectionId = '',
+    this.sectionNote = '',
     required this.description,
     required this.phone,
     required this.governorate,
@@ -440,7 +446,8 @@ class StoreService {
       'email': store.email,
       'password': store.password,
       'storeName': store.storeName,
-      'sectionId': store.sectionId,
+      if (store.sectionId.isNotEmpty) 'sectionId': store.sectionId,
+      if (store.sectionId.isEmpty) 'sectionNote': store.sectionNote,
       'description': store.description,
       'phone': store.phone,
       'governorate': store.governorate,
