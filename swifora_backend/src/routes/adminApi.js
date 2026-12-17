@@ -474,6 +474,11 @@ router.put('/commission-settings', async (req, res) => {
 
     const previous = await getCommissionConfig();
     const previousVat = (await getPlanSettings()).vatPercent;
+    // Stores on the general amount move to the new one when their month
+    // ends (services/storeBilling.js); those from before are sorted first.
+    if (previous.type !== type || previous.value !== value) {
+      await require('../services/storeBilling').sortStoresBeforeRateChange(previous);
+    }
     const setting = await CommissionSetting.findOneAndUpdate(
       { key: 'platform' },
       {

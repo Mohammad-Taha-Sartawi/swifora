@@ -54,6 +54,11 @@ const storeSchema = new mongoose.Schema({
     subscriptionAmount: { type: Number, default: 0 },
     commissionType: { type: String, enum: ['percent', 'fixed'], default: 'percent' },
     commissionValue: { type: Number, default: 0 },
+    // A per-order amount of the store's own, set by the team (true), or the
+    // general one in Settings, which it follows from its next month
+    // (false). Unset: a store from before 2026-12-18, sorted when the
+    // general amount first changes (storeBilling.sortStoresBeforeRateChange).
+    ownRate: { type: Boolean },
     enabled: { type: Boolean, default: false },
     cycleDays: { type: Number, default: 30 },
     cycleStartedAt: { type: Date, default: null },

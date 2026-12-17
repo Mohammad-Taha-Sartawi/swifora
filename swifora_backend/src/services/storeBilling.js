@@ -579,6 +579,9 @@ async function configureStoreBilling(storeId, input, { now = new Date() } = {}) 
     }
     set['billing.commissionType'] = type;
     set['billing.commissionValue'] = value;
+    // The general amount: it follows Settings; anything else is its own.
+    const { perOrder } = await getPlanSettings();
+    set['billing.ownRate'] = !(type === 'fixed' && perOrder.type !== 'percent' && value === round2(perOrder.value));
   }
 
   const enabled = input.enabled === true || input.enabled === 'true';
@@ -627,7 +630,46 @@ function perOrderPlanFields(settings) {
     'billing.plan': 'commission',
     'billing.commissionType': settings.perOrder.type === 'percent' ? 'percent' : 'fixed',
     'billing.commissionValue': settings.perOrder.value,
+    'billing.ownRate': false,
   };
+}
+
+/**
+ * Before the general per-order amount changes from [previous]: a store
+ * from before the ownRate mark is sorted, on the general amount (follows
+ * it) or on one the team gave it (keeps it).
+ */
+async function sortStoresBeforeRateChange(previous) {
+  const legacy = { 'billing.plan': 'commission', 'billing.ownRate': { $exists: false } };
+  if (previous?.type !== 'percent') {
+    await Store.updateMany(
+      { ...legacy, 'billing.commissionType': 'fixed', 'billing.commissionValue': round2(previous?.value) },
+      { $set: { 'billing.ownRate': false } },
+    );
+  }
+  await Store.updateMany(legacy, { $set: { 'billing.ownRate': true } });
+}
+
+/**
+ * The general per-order amount changed: a store that follows it pays its
+ * month at the old amount, and the new one from the next month (the
+ * owner, 2026-12-18). A store with no month running takes it now.
+ */
+async function applyGeneralRateAtMonthEnd(settings, now = new Date()) {
+  if (settings.perOrder.type === 'percent') return 0;
+  const value = round2(settings.perOrder.value);
+  const moved = await Store.updateMany(
+    {
+      'billing.plan': 'commission',
+      'billing.ownRate': false,
+      $and: [
+        { $or: [{ 'billing.cycleEndsAt': null }, { 'billing.cycleEndsAt': { $lte: now } }] },
+        { $or: [{ 'billing.commissionType': { $ne: 'fixed' } }, { 'billing.commissionValue': { $ne: value } }] },
+      ],
+    },
+    { $set: { 'billing.commissionType': 'fixed', 'billing.commissionValue': value } },
+  );
+  return moved.modifiedCount || 0;
 }
 
 function subscriptionPlanFields(settings) {
@@ -649,6 +691,7 @@ async function approvedStoreBilling(plan, now = new Date()) {
     subscriptionAmount: subscription ? settings.subscriptionAmount : 0,
     commissionType: settings.perOrder.type === 'percent' ? 'percent' : 'fixed',
     commissionValue: subscription ? 0 : settings.perOrder.value,
+    ownRate: false,
     enabled: true,
     cycleDays: PLAN_CYCLE_DAYS,
     cycleStartedAt: now,
@@ -1105,6 +1148,8 @@ async function runStoreBillingSweep({ io = null, now = new Date() } = {}) {
     { 'billing.pendingPlan': 'commission', 'billing.cycleEndsAt': { $lte: now } },
     { $set: { ...perOrderPlanFields(settings), 'billing.pendingPlan': null } },
   );
+  // A month that ended: the new general per-order amount from now on.
+  await applyGeneralRateAtMonthEnd(settings, now);
   const rolled = await rollStoreSubscriptionMonths({ io, now });
   const stores = await Store.find({
     $or: [
@@ -1182,6 +1227,8 @@ async function runStoreBillingSweep({ io = null, now = new Date() } = {}) {
 }
 
 module.exports = {
+  applyGeneralRateAtMonthEnd,
+  sortStoresBeforeRateChange,
   changeStorePlan,
   approvedStoreBilling,
   storeAppPlan,

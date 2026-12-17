@@ -94,6 +94,7 @@ before(async () => {
   app.use('/admin', require('../src/routes/adminAuth'));
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
   app.use('/admin/stores', ...gate, require('../src/routes/adminStores'));
+  app.use('/admin/api', ...gate, require('../src/routes/adminApi'));
   app.use('/admin/orders', ...gate, require('../src/routes/adminOrders'));
   app.use('/admin/broadcast', ...gate, require('../src/routes/adminBroadcast'));
   app.use('/admin/reports', ...gate, require('../src/routes/adminReports'));
@@ -570,6 +571,40 @@ test('plans: the store sign-up keeps the plan picked; the plans\' values are pub
 
 // Full-app review (2026-12-09): once the customer agreed, nobody could end
 // a store order, so it could hang in "preparing" for ever.
+test('a new general per-order amount: a store pays its month at the old one, then the new; its own amount stays', async () => {
+  await CommissionSetting.updateOne({ key: 'platform' }, { $set: { type: 'fixed', value: 1, vatPercent: 0 } });
+  const owner = await ownerBrowser();
+  const plan = (value) => ({ plan: 'commission', commissionType: 'fixed', commissionValue: value, enabled: true, cycleDays: 30 });
+  const general = await openStore();
+  await owner.put(`/admin/stores/${general.store._id}/billing`, plan(1)).expect(200);
+  const own = await openStore();
+  await owner.put(`/admin/stores/${own.store._id}/billing`, plan(3)).expect(200);
+  const older = await openStore();
+  await owner.put(`/admin/stores/${older.store._id}/billing`, plan(1)).expect(200);
+  await Store.updateOne({ _id: older.store._id }, { $unset: { 'billing.ownRate': '' } });
+  const rate = async (store) => (await Store.findById(store._id).lean()).billing;
+  assert.equal((await rate(general.store)).ownRate, false);
+  assert.equal((await rate(own.store)).ownRate, true);
+
+  await owner.put('/admin/api/commission-settings', { value: 2, vatPercent: 0 }).expect(200);
+  assert.equal((await rate(older.store)).ownRate, false, 'a store from before on the general amount follows it');
+
+  // The month is still running: the old amount.
+  await runStoreBillingSweep({ now: new Date() });
+  assert.equal((await rate(general.store)).commissionValue, 1);
+  await readyOrder(general.store, general.token, 30);
+  assert.equal(await owedOf(general.token), 1);
+
+  // The month ended: the new amount; the store's own one stays.
+  const end = new Date((await rate(general.store)).cycleEndsAt.getTime() + 1000);
+  await runStoreBillingSweep({ now: end });
+  assert.equal((await rate(general.store)).commissionValue, 2);
+  assert.equal((await rate(older.store)).commissionValue, 2);
+  assert.equal((await rate(own.store)).commissionValue, 3);
+  // The old month is still owed at the old amount.
+  assert.equal(await owedOf(general.token), 1);
+});
+
 test('the store cancels an order it is preparing, with a reason; its commission is taken off', async () => {
   const { store, user, token } = await openStore();
   const owner = await ownerBrowser();
