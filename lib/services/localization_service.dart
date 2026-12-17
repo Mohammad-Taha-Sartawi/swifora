@@ -4136,6 +4136,37 @@ class AppLocalization {
     // The official store (owner 2026-12-15): «قائمتي», «صنف جديد», an
     // order from the list (confirm with a discount, edit), this month.
     'store_catalog_title': {'ar': 'قائمتي', 'en': 'My menu'},
+    // A store ordering a driver for itself (the owner, 2026-12-17).
+    'store_direct_order_row': {'ar': 'اطلب سائق', 'en': 'Request a driver'},
+    'store_direct_order_title': {'ar': 'اطلب سائق', 'en': 'Request a driver'},
+    'store_direct_order_row_body': {
+      'ar': 'جيب أغراض لمتجرك أو ابعث إشي مع سائق',
+      'en': 'Get things for your store, or send something with a driver',
+    },
+    'store_direct_order_note': {
+      'ar':
+          'موقع التوصيل معبّى بموقع متجرك «{name}». غيّره إذا بدّك السائق يوصّل لمكان ثاني.',
+      'en':
+          'The delivery place is your store "{name}". Change it to have the driver deliver somewhere else.',
+    },
+    'store_direct_order_address': {
+      'ar': 'متجر {name} - {area}',
+      'en': '{name} store - {area}',
+    },
+    'store_orders_section_customers': {
+      'ar': 'طلبات الزبائن',
+      'en': 'Customers\' orders',
+    },
+    'store_orders_section_drivers': {
+      'ar': 'طلباتي من السائقين',
+      'en': 'My driver orders',
+    },
+    'store_direct_orders_empty': {
+      'ar': 'لما تطلب سائق، بيطلع طلبك هون ومعه عروض السائقين.',
+      'en':
+          'When you request a driver, your order and the drivers\' offers show here.',
+    },
+    'order_from_store_badge': {'ar': 'متجر', 'en': 'Store'},
     // «قائمتي», layout «أ» (the owner, 2026-12-17).
     'store_catalog_hint': {
       'ar':

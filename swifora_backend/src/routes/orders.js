@@ -13,10 +13,11 @@ const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
 const { recordActivity } = require('../services/accountActivity');
 const {
-  orderCreateLimiter,
+  ownerOrderCreateLimiter,
   orderCreateIpLimiter,
   priceChangeLimiter,
 } = require('../security/actionRateLimit');
+const { ORDER_OWNER_ROLES, storeRequesterFor } = require('../services/storeRequester');
 const {
   boundedFiniteNumber,
   boundedTrimmedString,
@@ -72,7 +73,7 @@ function clientRequestIdOf(value) {
   return typeof value === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(value) ? value : null;
 }
 
-router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
+router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
   try {
     const type = boundedTrimmedString(req.body?.type, 20);
     const description = boundedTrimmedString(req.body?.description, MAX_ORDER_DESCRIPTION);
@@ -147,9 +148,19 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
       });
     }
 
+    // A store ordering a driver for itself (the owner, 2026-12-17): its
+    // store's place sends the order, and drivers see the store.
+    let requester = null;
+    if (user.role === 'store') {
+      requester = await storeRequesterFor(user._id);
+      if (!requester) {
+        return res.status(403).json({ error: 'لا يوجد متجر لهذا الحساب.', code: 'STORE_NOT_FOUND' });
+      }
+    }
+
     // The place this customer chose now, when the account has none yet.
     const hasChosenPlace = Boolean(String(user.governorate || '').trim());
-    if (!hasChosenPlace && chosenGovernorate) {
+    if (!requester && !hasChosenPlace && chosenGovernorate) {
       if (!isValidAreaForGovernorate(chosenGovernorate, area)) {
         return invalid('اختر المحافظة والمدينة أو القرية.', 'LOCATION_REQUIRED');
       }
@@ -158,12 +169,12 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
     }
 
     // Registered area is authoritative; GPS-detected area is a fallback only
-    const orderArea = user.area || area || '';
+    const orderArea = requester ? requester.store.area : (user.area || area || '');
     if (!orderArea) {
       // No driver room to send it to: the app asks for the place first.
       return invalid('اختر المحافظة والمدينة أو القرية.', 'LOCATION_REQUIRED');
     }
-    const orderGovernorate = governorateKey(user);
+    const orderGovernorate = governorateKey(requester ? requester.store : user);
     let pickupGovernorate = '';
     if (requestedPickupGovernorate) {
       pickupGovernorate = canonicalGovernorate(requestedPickupGovernorate);
@@ -192,6 +203,7 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
     try {
       order = await Order.create({
         customerId: req.userId,
+        byStore: requester ? requester.byStore : null,
         debtCharge,
         type,
         description,
@@ -219,7 +231,12 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
       by: 'customer',
       orderId: order._id,
       customerId: req.userId,
-      meta: { orderType: type, area: order.area, governorate: order.governorate },
+      meta: {
+        orderType: type,
+        area: order.area,
+        governorate: order.governorate,
+        ...(requester ? { byStore: requester.byStore.name } : {}),
+      },
     });
 
     // Live event for open apps and a push for closed ones.
@@ -233,7 +250,7 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
   }
 });
 
-router.get('/', auth, requireRole('customer'), async (req, res) => {
+router.get('/', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     await lifecycle.expireStaleOffers();
     await lifecycle.finalizeExpiredOrders();
@@ -324,7 +341,7 @@ router.get('/:id', auth, async (req, res) => {
 
     const customerId = order.customerId?._id?.toString()
       || order.customerId?.toString();
-    const isCustomer = req.userRole === 'customer' && customerId === req.userId;
+    const isCustomer = ORDER_OWNER_ROLES.includes(req.userRole) && customerId === req.userId;
     const isAssignedProvider = req.userRole === 'provider'
       && order.providerId?.toString() === req.userId;
     const isAvailableProvider = req.userRole === 'provider'
@@ -455,7 +472,7 @@ router.get('/:id', auth, async (req, res) => {
 // only and only under the rule of services/driverIdentity.js (accepted or
 // on the way, or delivered in the last 24 hours). Never cached; there is
 // no public link to it. Other customers, drivers and stores are refused.
-router.get('/:id/driver-photo', auth, requireRole('customer'), async (req, res) => {
+router.get('/:id/driver-photo', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     const order = await Order.findById(req.params.id)
       .select('customerId providerId status completedAt')
@@ -497,7 +514,7 @@ router.get('/:id/driver-photo', auth, requireRole('customer'), async (req, res) 
   }
 });
 
-router.post('/:id/rating', auth, requireRole('customer'), async (req, res) => {
+router.post('/:id/rating', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(404).json({ error: 'Order not found' });
@@ -708,7 +725,7 @@ router.put('/:id/price-change', auth, requireRole('provider'), priceChangeLimite
 // The customer answers the driver's new price: accept takes it, refuse
 // keeps the accepted one.
 for (const [path, accept] of [['accept', true], ['refuse', false]]) {
-  router.put(`/:id/price-change/${path}`, auth, requireRole('customer'), async (req, res) => {
+  router.put(`/:id/price-change/${path}`, auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
     try {
       let seenPrice = null;
       if (accept && req.body?.price !== undefined && req.body?.price !== null) {
@@ -866,7 +883,7 @@ router.put('/:id/complete', auth, requireRole('provider'), async (req, res) => {
   }
 });
 
-router.put('/:id/confirm-delivery', auth, requireRole('customer'), async (req, res) => {
+router.put('/:id/confirm-delivery', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     const order = await lifecycle.confirmDelivery({
       orderId: req.params.id,
@@ -904,7 +921,7 @@ router.put('/:id/confirm-delivery', auth, requireRole('customer'), async (req, r
   }
 });
 
-router.put('/:id/reject-delivery', auth, requireRole('customer'), async (req, res) => {
+router.put('/:id/reject-delivery', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     const order = await lifecycle.rejectDelivery({
       orderId: req.params.id,
@@ -1015,7 +1032,7 @@ router.post('/:id/cannot-deliver', auth, requireRole('provider'), async (req, re
 });
 
 // The customer answers "did the order arrive?" after a driver returned it.
-router.put('/:id/delivery-return', auth, requireRole('customer'), async (req, res) => {
+router.put('/:id/delivery-return', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     if (typeof req.body?.received !== 'boolean') {
       return res.status(400).json({ code: 'ANSWER_REQUIRED', message: 'اختر: وصلني الطلب أو لم يصلني.' });

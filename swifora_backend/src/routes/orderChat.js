@@ -23,7 +23,7 @@ function sendChatError(res, err) {
   return sendInternalServerError(res, err);
 }
 
-router.use(auth, requireRole('customer', 'provider'));
+router.use(auth, requireRole('customer', 'provider', 'store'));
 
 const roleOf = (req) => (req.userRole === 'provider' ? 'provider' : 'customer');
 

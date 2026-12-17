@@ -43,6 +43,8 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
       status: value.status,
       createdAt: value.createdAt,
       phoneMasked: maskedPhone(value.phone),
+      // A store ordering for itself: who it is from (2026-12-17).
+      byStore: value.byStore ? { name: value.byStore.name, sectionName: value.byStore.sectionName } : null,
     };
     const areaRoom = `area:${value.area || ''}`;
     if (value.crossGovernorate === true) {
@@ -100,7 +102,7 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
   await sendPushToUsers(
     eligibleDrivers.map((driver) => driver._id),
     {
-      title: 'طلب جديد',
+      title: value.byStore?.name ? `طلب جديد من متجر ${value.byStore.name}` : 'طلب جديد',
       body: `${value.description || 'طلب جديد'} — ${await arabicAreaName(value.area)}`.trim(),
       data: {
         type: 'new_order',

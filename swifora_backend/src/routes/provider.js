@@ -11,6 +11,7 @@ const Rating = require('../models/Rating');
 const CustomerRating = require('../models/CustomerRating');
 const { attachCustomerRatings } = require('../services/customerRatings');
 const { attachStoreContacts } = require('../services/storeContacts');
+const { attachStoreRequesters } = require('../services/storeRequester');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
@@ -470,6 +471,8 @@ router.get('/pending-orders', async (req, res) => {
     await attachCustomerRatings(orders);
     // A store order: the store's number, to call it at pickup.
     await attachStoreContacts(orders);
+    // A store ordering for itself: its photo and stars.
+    await attachStoreRequesters(orders);
     res.json(orders.map(maskedOrder));
   } catch (err) {
     sendInternalServerError(res, err);
@@ -491,6 +494,7 @@ router.get('/offered-orders', async (req, res) => {
     }).populate('customerId', 'fullName publicId accountVerified').sort({ createdAt: -1 }).lean();
     await attachCustomerRatings(orders);
     await attachStoreContacts(orders);
+    await attachStoreRequesters(orders);
 
     const offerMap = {};
     offers.forEach(o => { offerMap[o.orderId.toString()] = { id: o._id, price: o.price, estimatedTime: o.estimatedTime || 0 }; });

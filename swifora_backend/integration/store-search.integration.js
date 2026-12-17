@@ -11,6 +11,7 @@ const path = require('node:path');
 process.env.NODE_ENV = 'test';
 process.env.EMAIL_DOMAIN_CHECK = 'off';
 process.env.JWT_SECRET = 'swifora-integration-jwt-secret-2026-12-store-search';
+process.env.SESSION_SECRET = 'swifora-integration-session-secret-2026-12-store-search';
 
 const bcrypt = require('bcryptjs');
 const express = require('express');

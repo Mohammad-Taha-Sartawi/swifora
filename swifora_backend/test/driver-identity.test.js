@@ -78,7 +78,7 @@ test('identity fields only for the accepted driver under the rule', () => {
 
 test('the photo route is for customers, no-store, and the plate is a team field', () => {
   const orders = read('src/routes/orders.js');
-  assert.match(orders, /router\.get\('\/:id\/driver-photo', auth, requireRole\('customer'\)/);
+  assert.match(orders, /router\.get\('\/:id\/driver-photo', auth, requireRole\(\.\.\.ORDER_OWNER_ROLES\)/);
   const route = orders.slice(orders.indexOf("router.get('/:id/driver-photo'"));
   assert.match(route, /customerSeesDriverIdentity\(order, req\.userId\)/);
   assert.match(route, /'Cache-Control': 'private, no-store, max-age=0'/);

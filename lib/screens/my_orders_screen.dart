@@ -50,6 +50,11 @@ class MyOrdersScreen extends StatefulWidget {
   /// tests.
   final StoreOrderService? storeOrderService;
   final StoreService? storeService;
+
+  /// Inside another page (a store's «طلباتي من السائقين», 2026-12-17): no
+  /// top bar of its own, and [emptyHintKey] under "no orders".
+  final bool embedded;
+  final String emptyHintKey;
   const MyOrdersScreen({
     super.key,
     required this.token,
@@ -59,6 +64,8 @@ class MyOrdersScreen extends StatefulWidget {
     this.user,
     this.storeOrderService,
     this.storeService,
+    this.embedded = false,
+    this.emptyHintKey = 'no_orders_customer_hint',
   });
   @override
   State<MyOrdersScreen> createState() => _MyOrdersScreenState();
@@ -868,10 +875,12 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(AppLocalization.get(context, widget.titleKey)),
-          centerTitle: true,
-        ),
+        appBar: widget.embedded
+            ? null
+            : AppBar(
+                title: Text(AppLocalization.get(context, widget.titleKey)),
+                centerTitle: true,
+              ),
         body: SafeArea(
           top: false,
           child: Center(
@@ -894,7 +903,7 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                       title: AppLocalization.get(context, 'no_orders'),
                       message: AppLocalization.get(
                         context,
-                        'no_orders_customer_hint',
+                        widget.emptyHintKey,
                       ),
                     )
                   : widget.readOnlyReport
