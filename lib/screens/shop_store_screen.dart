@@ -806,6 +806,10 @@ class ShopStoreScreen extends StatefulWidget {
   final StoreCatalogService? catalogService;
   final InsuranceService? insuranceService;
 
+  /// An item to open as soon as the list is read: «أضف» on «خصومات وعروض
+  /// المتاجر» (2026-12-17) brings the customer here with it open.
+  final String? openItemId;
+
   const ShopStoreScreen({
     super.key,
     required this.token,
@@ -816,6 +820,7 @@ class ShopStoreScreen extends StatefulWidget {
     this.openMap,
     this.catalogService,
     this.insuranceService,
+    this.openItemId,
   });
 
   @override
@@ -840,6 +845,11 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
   String? _menuCategory;
   final StoreCart _cart = StoreCart();
 
+  /// [ShopStoreScreen.openItemId] was opened (once), after the store's
+  /// details were read (open now? an order of theirs still open here?).
+  bool _openedAsked = false;
+  late Future<void> _firstRefresh;
+
   /// The store opened or closed, or its list changed: seen at once (the
   /// owner, 2026-12-17).
   final List<StreamSubscription<void>> _liveSubs = [];
@@ -847,8 +857,8 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
   @override
   void initState() {
     super.initState();
-    _refresh();
-    if (widget.store.hasCatalog) _loadMenu();
+    _firstRefresh = _refresh();
+    if (widget.store.hasCatalog || widget.openItemId != null) _loadMenu();
     _liveSubs.addAll([
       SocketService.instance.onStoresChanged.listen((_) {
         if (mounted && _gone == null) unawaited(_refresh());
@@ -893,8 +903,33 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
           AppLocalization.get(context, 'store_cart_items_gone'),
         );
       }
+      _openAskedItem(menu);
     } on StoreRequestException catch (e) {
       if (mounted) setState(() => _menuError = e.message);
+    }
+  }
+
+  /// The item «أضف» was tapped for on the deals page: its section shown,
+  /// and its page open when it can be ordered now.
+  void _openAskedItem(List<StoreCatalogCategory> menu) {
+    final id = widget.openItemId;
+    if (id == null || _openedAsked || !mounted) return;
+    _openedAsked = true;
+    for (final category in menu) {
+      for (final item in category.items) {
+        if (item.id != id) continue;
+        setState(() => _menuCategory = category.id);
+        unawaited(() async {
+          await _firstRefresh;
+          if (mounted &&
+              _gone == null &&
+              _canOrder &&
+              item.status == StoreItemStatus.available) {
+            await _openItem(item);
+          }
+        }());
+        return;
+      }
     }
   }
 

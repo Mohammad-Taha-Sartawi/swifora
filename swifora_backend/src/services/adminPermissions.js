@@ -354,6 +354,8 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/stores/:id/catalog', 'stores.view', 'عرض قائمة أصناف متجر', { target: ['store', 'id'] }),
   R('POST', '/admin/stores/:id/images/review', 'stores.catalog', 'الموافقة على صورة متجر أو رفضها', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/catalog/items/:itemId/hidden', 'stores.catalog', 'إخفاء صنف من قائمة متجر أو إظهاره', { target: ['store', 'id'] }),
+  R('GET', '/admin/stores/deals', 'stores.view', 'عرض خصومات وعروض المتاجر'),
+  R('DELETE', '/admin/stores/:id/catalog/items/:itemId/deal', 'stores.catalog', 'إزالة عرض صنف من خصومات وعروض المتاجر', { target: ['store', 'id'] }),
   R('GET', '/admin/stores/:id', 'stores.view', 'فتح ملف متجر', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/profile', 'stores.edit', 'تعديل بيانات متجر', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/status', 'stores.status', 'تجميد أو تفعيل متجر', { target: ['store', 'id'] }),

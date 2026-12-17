@@ -193,6 +193,8 @@ test('a cart is priced from the store\'s list, and refused when something is off
   const buyer = asUser(token);
   const big = optionId(shawarma, 'كبير');
   const cheese = optionId(shawarma, 'جبنة');
+  // Saved as "required" by an older app: optional all the same.
+  assert.deepEqual(shawarma.optionGroups.map((group) => group.min), [0, 0]);
 
   // Each try from another customer (5 orders in 10 minutes each).
   const fresh = async () => asUser((await customer()).token);
@@ -200,9 +202,10 @@ test('a cart is priced from the store\'s list, and refused when something is off
   const soldOutRes = await (await fresh()).post('/api/store-orders', order(store._id, [{ itemId: soldOut.id, quantity: 1 }])).expect(409);
   assert.equal(soldOutRes.body.code, 'ITEM_UNAVAILABLE');
   assert.equal(soldOutRes.body.itemId, soldOut.id);
-  // The size is required.
-  const noSize = await (await fresh()).post('/api/store-orders', order(store._id, [{ itemId: shawarma.id, quantity: 1 }])).expect(409);
-  assert.equal(noSize.body.code, 'INVALID_OPTIONS');
+  // One size at most (nothing has to be chosen since 2026-12-17).
+  const normal = optionId(shawarma, 'عادي');
+  const twoSizes = await (await fresh()).post('/api/store-orders', order(store._id, [{ itemId: shawarma.id, quantity: 1, optionIds: [normal, big] }])).expect(409);
+  assert.equal(twoSizes.body.code, 'INVALID_OPTIONS');
   // A drink's id is no option of the shawarma.
   await (await fresh()).post('/api/store-orders', order(store._id, [{ itemId: shawarma.id, quantity: 1, optionIds: [big, drink.id] }])).expect(409);
   const other = await officialStore();
@@ -351,6 +354,18 @@ test('a free-text order cannot be confirmed or edited as a cart; another store c
   await other.shop.put(`/api/store-orders/store/${cart.id}/confirm`, { goodsPrice: 4 }).expect(404);
   // A customer cannot confirm.
   await asUser(secondBuyer).put(`/api/store-orders/store/${cart.id}/confirm`, { goodsPrice: 4 }).expect(403);
+});
+
+test('an item on offer is ordered at its offer price', async () => {
+  const { store, shop, drink } = await officialStore();
+  await shop.put(`/api/stores/me/catalog/items/${drink.id}/deal`, { price: 3, days: 2 }).expect(200);
+  const buyer = asUser((await customer()).token);
+  // The screen still showed the old price: refused with the new total.
+  const stale = await buyer.post('/api/store-orders', order(store._id, [{ itemId: drink.id, quantity: 2 }], { seenTotal: 8 })).expect(409);
+  assert.equal(stale.body.code, 'PRICES_CHANGED');
+  assert.equal(stale.body.total, 6);
+  const placed = await buyer.post('/api/store-orders', order(store._id, [{ itemId: drink.id, quantity: 2 }], { seenTotal: 6 })).expect(201);
+  assert.equal(placed.body.order.listTotal, 6);
 });
 
 test('the store\'s list shows this month and its items ordered most', async () => {

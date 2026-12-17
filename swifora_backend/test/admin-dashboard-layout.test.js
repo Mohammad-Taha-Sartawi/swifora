@@ -34,7 +34,7 @@ test('the menu is by job; every page is one tab, or one kind of a tab', () => {
   assert.deepEqual(Object.keys(byId), ['home', 'orders', 'accounts', 'money', 'support', 'messages', 'settings', 'staff']);
   assert.deepEqual(byId.home, [['follow-up'], ['dashboard'], ['areas']]);
   assert.deepEqual(byId.orders, [['orders'], ['store-orders']]);
-  assert.deepEqual(byId.accounts, [['drivers', 'users', 'stores'], ['pending-providers', 'store-requests'], ['store-images'], ['deletion-requests'], ['deleted-accounts']]);
+  assert.deepEqual(byId.accounts, [['drivers', 'users', 'stores'], ['pending-providers', 'store-requests'], ['store-images'], ['store-deals'], ['deletion-requests'], ['deleted-accounts']]);
   assert.deepEqual(byId.money, [['commissions'], ['store-billing'], ['payment-confirmation'], ['commission-report']]);
   assert.deepEqual(byId.support, [['support-chat'], ['driver-reports', 'user-reports', 'store-reports'], ['feedback']]);
   assert.deepEqual(byId.messages, [['broadcast-drivers', 'broadcast-users', 'broadcast-stores']]);

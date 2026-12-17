@@ -11,6 +11,7 @@ const StoreItem = require('../models/StoreItem');
 const StoreOrder = require('../models/StoreOrder');
 const Store = require('../models/Store');
 const { storeText } = require('./storeFields');
+const { priceNow } = require('./storeDealPrice');
 const { bookStoreCommission } = require('./storeBilling');
 const { bookStoreInsurance, currentFee } = require('./insurance');
 const storeOrders = require('./storeOrders');
@@ -63,7 +64,8 @@ async function linesFromCart(storeId, cart, { allowEmpty = false } = {}) {
     for (const group of item.optionGroups || []) {
       const picked = group.options.filter((option) => chosen.includes(String(option._id)));
       used += picked.length;
-      if (picked.length < group.min || picked.length > group.max) {
+      // Nothing has to be chosen (the owner, 2026-12-17), at most [max].
+      if (picked.length > group.max) {
         throw new CartError(409, 'INVALID_OPTIONS', `اختر من «${group.name}» في «${item.name}» من جديد.`, { itemId: entry.itemId });
       }
       for (const option of picked) options.push({ group: group.name, name: option.name, price: option.price });
@@ -76,7 +78,8 @@ async function linesFromCart(storeId, cart, { allowEmpty = false } = {}) {
       ? ''
       : storeText(entry.note, LINE_NOTE_MAX);
     if (note === null) throw bad(`الملاحظة ${LINE_NOTE_MAX} حرفاً على الأكثر.`);
-    const unitPrice = money(item.price + options.reduce((sum, option) => sum + option.price, 0));
+    // The offer price while the item is on offer (2026-12-17).
+    const unitPrice = money(priceNow(item) + options.reduce((sum, option) => sum + option.price, 0));
     return {
       itemId: item._id,
       name: item.name,

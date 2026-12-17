@@ -10,7 +10,8 @@ const optionSchema = new mongoose.Schema({
 });
 
 // «الحجم» (choose 1), «إضافات» (up to 3)...: the customer chooses at
-// least [min] and at most [max] of its options; min 0 = optional.
+// least [min] and at most [max] of its options; min 0 = optional. Since
+// 2026-12-17 every question is optional (min is no longer kept or used).
 const optionGroupSchema = new mongoose.Schema({
   name: { type: String, required: true, maxlength: 40 },
   min: { type: Number, default: 0, min: 0 },
@@ -26,6 +27,15 @@ const reviewedImageSchema = new mongoose.Schema({
   pendingAt: { type: Date, default: null },
   // Why the team refused the last one (shown to the store).
   rejectReason: { type: String, default: '' },
+}, { _id: false });
+
+// «خصومات وعروض المتاجر» (the owner, 2026-12-17): a lower price for a
+// number of days the store chose. Customers pay [price] until [endsAt];
+// then the item is at its own price again (nothing to switch off).
+const dealSchema = new mongoose.Schema({
+  price: { type: Number, required: true, min: 0 },
+  startsAt: { type: Date, required: true },
+  endsAt: { type: Date, required: true },
 }, { _id: false });
 
 const storeItemSchema = new mongoose.Schema({
@@ -47,11 +57,14 @@ const storeItemSchema = new mongoose.Schema({
   adminHidden: { type: Boolean, default: false },
   adminHiddenReason: { type: String, default: '' },
   sortOrder: { type: Number, default: 0 },
+  deal: { type: dealSchema, default: null },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });
 
 storeItemSchema.index({ storeId: 1, categoryId: 1, sortOrder: 1 });
+// The customers' «خصومات وعروض المتاجر» and the team's list.
+storeItemSchema.index({ 'deal.endsAt': 1 }, { partialFilterExpression: { 'deal.endsAt': { $type: 'date' } } });
 // The team's «مراجعة الصور».
 storeItemSchema.index({ 'image.pendingAt': 1 }, { partialFilterExpression: { 'image.pendingAt': { $type: 'date' } } });
 

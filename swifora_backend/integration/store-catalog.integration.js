@@ -171,6 +171,7 @@ async function ownerBrowser() {
     get: (url) => json(agent.get(url)),
     post: (url) => json(agent.post(url)),
     put: (url) => json(agent.put(url)),
+    delete: (url) => json(agent.delete(url)),
   };
 }
 
@@ -291,7 +292,7 @@ test('wrong items, options and states are refused with a clear message', async (
     { name: 'خبز', price: 'abc' },
     { name: 'خبز', price: 3, status: 'gone' },
     { name: 'خبز', price: 3, optionGroups: [{ name: 'الحجم', min: 1, max: 1, options: [] }] },
-    { name: 'خبز', price: 3, optionGroups: [{ name: 'الحجم', min: 2, max: 1, options: [{ name: 'أ' }, { name: 'ب' }] }] },
+    { name: 'خبز', price: 3, optionGroups: [{ name: 'الحجم', max: 0, options: [{ name: 'أ' }, { name: 'ب' }] }] },
     { name: 'خبز', price: 3, optionGroups: [{ name: 'الحجم', min: 0, max: 3, options: [{ name: 'أ' }, { name: 'ب' }] }] },
     { name: 'خبز', price: 3, optionGroups: [{ name: 'الحجم', options: [{ name: 'أ' }, { name: 'أ' }] }] },
     { name: 'خبز', price: 3, optionGroups: [{ name: 'إضافات', options: [{ name: 'جبنة', price: -2 }] }] },
@@ -433,6 +434,84 @@ test('the team hides a wrong item from customers and shows it again; the store i
   seen = (await buyer.get(`/api/stores/${storeDoc._id}/catalog`).expect(200)).body;
   assert.equal(seen.categories[0].items[0].name, 'فطيرة جبنة');
   assert.equal((await Store.findById(storeDoc._id).lean()).catalogCount, 3);
+});
+
+test('«خصومات وعروض المتاجر»: the store puts an item on offer, customers see it, the team removes it', async () => {
+  const { store: storeDoc, token } = await makeStore();
+  const shop = as(token);
+  const category = (await shop.post('/api/stores/me/catalog/categories').send({ name: 'حلويات' }).expect(201)).body.category;
+  const add = async (body) => (await shop.post('/api/stores/me/catalog/items').send({ categoryId: category.id, ...body }).expect(201)).body.item;
+  const baklava = await add({ name: 'بقلاوة', price: 35, unit: 'كيلو' });
+  const kunafa = await add({ name: 'كنافة', price: 20 });
+  const cake = await add({ name: 'كيكة', price: 10 });
+
+  // Wrong offers: not lower, no days, too many days, another store's item.
+  const higher = await shop.put(`/api/stores/me/catalog/items/${baklava.id}/deal`).send({ price: 35, days: 7 }).expect(400);
+  assert.equal(higher.body.code, 'INVALID_DEAL_PRICE');
+  assert.equal((await shop.put(`/api/stores/me/catalog/items/${baklava.id}/deal`).send({ price: 28 }).expect(400)).body.code, 'INVALID_DEAL_DAYS');
+  assert.equal((await shop.put(`/api/stores/me/catalog/items/${baklava.id}/deal`).send({ price: 28, days: 31 }).expect(400)).body.code, 'INVALID_DEAL_DAYS');
+  const other = await makeStore();
+  await as(other.token).put(`/api/stores/me/catalog/items/${baklava.id}/deal`).send({ price: 28, days: 7 }).expect(404);
+
+  // 35 → 28 for a week: 20% off; kunafa 20 → 15 for 5 days: 25% off.
+  const started = Date.now();
+  const onOffer = (await shop.put(`/api/stores/me/catalog/items/${baklava.id}/deal`).send({ price: 28, days: 7 }).expect(200)).body.item;
+  assert.equal(onOffer.price, 35);
+  assert.equal(onOffer.deal.price, 28);
+  assert.equal(onOffer.deal.listPrice, 35);
+  assert.equal(onOffer.deal.percent, 20);
+  const days = (Date.parse(onOffer.deal.endsAt) - started) / (24 * 60 * 60 * 1000);
+  assert.ok(days > 6.99 && days < 7.01, String(days));
+  await shop.put(`/api/stores/me/catalog/items/${kunafa.id}/deal`).send({ price: 15, days: 5 }).expect(200);
+  // The store's list shows it.
+  const list = (await shop.get('/api/stores/me/catalog').expect(200)).body.categories[0].items;
+  assert.equal(list.find((item) => item.id === baklava.id).deal.percent, 20);
+  assert.equal(list.find((item) => item.id === cake.id).deal, null);
+
+  // The customer pays the offer price; the store's page strikes the old one.
+  const buyer = as(await customer());
+  const page = (await buyer.get(`/api/stores/${storeDoc._id}/catalog`).expect(200)).body.categories[0].items;
+  const shown = page.find((item) => item.id === baklava.id);
+  assert.equal(shown.price, 28);
+  assert.equal(shown.deal.listPrice, 35);
+
+  // «خصومات وعروض المتاجر» in the customer's governorate: biggest first.
+  const deals = (await buyer.get(`/api/stores/deals?governorate=${encodeURIComponent(RAMALLAH)}`).expect(200)).body;
+  assert.deepEqual(deals.deals.map((row) => row.item.name), ['كنافة', 'بقلاوة']);
+  assert.equal(deals.deals[0].store.id, String(storeDoc._id));
+  assert.equal(deals.deals[0].store.name, 'مخبز الياسمين');
+  assert.equal(deals.count, 2);
+  assert.equal(deals.maxPercent, 25);
+  assert.deepEqual(deals.sections.map((section) => [section.name, section.count]), [['مخابز', 2]]);
+  // Another governorate has none.
+  assert.equal((await buyer.get('/api/stores/deals?governorate=Nablus').expect(200)).body.count, 0);
+  // Stores cannot read it.
+  await shop.get('/api/stores/deals').expect(403);
+
+  // «نفد» leaves the deals page; an offer that ended is gone by itself.
+  await shop.put(`/api/stores/me/catalog/items/${kunafa.id}/status`).send({ status: 'sold_out' }).expect(200);
+  await StoreItem.updateOne({ _id: baklava.id }, { $set: { 'deal.endsAt': new Date(Date.now() - 1000) } });
+  assert.equal((await buyer.get('/api/stores/deals').expect(200)).body.count, 0);
+  const ended = (await buyer.get(`/api/stores/${storeDoc._id}/catalog`).expect(200)).body.categories[0].items.find((item) => item.id === baklava.id);
+  assert.equal(ended.price, 35);
+  assert.equal(ended.deal, null);
+
+  // The store stops one early.
+  await shop.put(`/api/stores/me/catalog/items/${cake.id}/deal`).send({ price: 8, days: 1 }).expect(200);
+  const stopped = (await shop.delete(`/api/stores/me/catalog/items/${cake.id}/deal`).expect(200)).body.item;
+  assert.equal(stopped.deal, null);
+
+  // The team sees the running ones and removes one with a reason.
+  await shop.put(`/api/stores/me/catalog/items/${cake.id}/deal`).send({ price: 8, days: 3 }).expect(200);
+  const owner = await ownerBrowser();
+  const running = (await owner.get('/admin/stores/deals').expect(200)).body.deals;
+  assert.deepEqual(running.map((deal) => [deal.itemName, deal.storeName, deal.percent]), [['كيكة', 'مخبز الياسمين', 20]]);
+  await owner.delete(`/admin/stores/${storeDoc._id}/catalog/items/${cake.id}/deal`).send({}).expect(400);
+  await owner.delete(`/admin/stores/${storeDoc._id}/catalog/items/${cake.id}/deal`).send({ reason: 'السعر مضلّل' }).expect(200);
+  assert.equal((await owner.get('/admin/stores/deals').expect(200)).body.deals.length, 0);
+  const notice = await Notification.findOne({ title: 'أزلنا عرضاً من قائمتك' }).lean();
+  assert.match(notice.body, /كيكة/);
+  assert.match(notice.body, /السعر مضلّل/);
 });
 
 test('a store whose account is frozen has no list for customers', async () => {

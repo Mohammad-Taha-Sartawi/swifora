@@ -58,6 +58,7 @@ const storeBilling = require('../services/storeBilling');
 const { withInvoiceCompany } = require('../services/companyDetails');
 const StoreInvoice = require('../models/StoreInvoice');
 const catalog = require('../services/storeCatalog');
+const deals = require('../services/storeDeals');
 const { CUSTOMER_CANCEL_REASONS } = require('../services/orderLifecycle');
 const { adminCancelStoreOrder } = require('../services/storeOrders');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
@@ -822,6 +823,34 @@ async function rotateOwner(owner, set) {
   if (rotation.matchedCount !== 1) throw new Error('Concurrent account-state rotation');
 }
 
+// «خصومات وعروض المتاجر» (the owner, 2026-12-17): every running offer,
+// biggest discount first, with its store, for the team to check.
+router.get('/deals', async (req, res) => {
+  try {
+    const found = await deals.runningDeals({ limit: 500 });
+    const storeIds = [...new Set(found.map(({ item }) => String(item.storeId)))];
+    const stores = await Store.find({ _id: { $in: storeIds } }).select('name governorate area').lean();
+    const byId = new Map(stores.map((store) => [String(store._id), store]));
+    return res.json({
+      success: true,
+      deals: found.map(({ item }) => {
+        const store = byId.get(String(item.storeId));
+        return {
+          storeId: String(item.storeId),
+          storeName: store?.name || '',
+          governorate: store?.governorate || '',
+          itemId: String(item._id),
+          itemName: item.name,
+          imageUrl: item.image?.url || '',
+          ...deals.dealOut(item),
+        };
+      }),
+    });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
 // The official store (owner 2026-12-15): pictures stores sent wait here
 // for the team (item pictures, logos, covers), oldest first.
 router.get('/image-reviews', async (req, res) => {
@@ -883,6 +912,27 @@ router.put('/:id/catalog/items/:itemId/hidden', async (req, res) => {
     await tellStore(req.app.get('io'), store.userId, item.adminHidden
       ? { type: 'store_catalog', title: 'أخفينا صنفاً من قائمتك', body: `أخفى فريق Swifora «${item.name}» عن الزبائن: ${item.adminHiddenReason}.` }
       : { type: 'store_catalog', title: 'رجع صنف لقائمتك', body: `«${item.name}» ظاهر للزبائن من جديد.` });
+    return res.json({ success: true, item: catalog.storeItemOut(item) });
+  } catch (err) {
+    if (catalog.sendCatalogError(res, err)) return undefined;
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// The team removes an offer (wrong, misleading): { reason }; the store
+// is told why. The item stays at its own price.
+router.delete('/:id/catalog/items/:itemId/deal', async (req, res) => {
+  try {
+    const store = await Store.findById(req.params.id).select('userId').lean();
+    if (!store) return fail(res, 404, STORE_NOT_FOUND);
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+    if (reason.length < 3) return fail(res, 400, 'اكتب سبب إزالة العرض (3 أحرف على الأقل).');
+    const item = await deals.stopDeal(store._id, req.params.itemId);
+    await tellStore(req.app.get('io'), store.userId, {
+      type: 'store_catalog',
+      title: 'أزلنا عرضاً من قائمتك',
+      body: `أزال فريق Swifora عرض «${item.name}» من خصومات وعروض المتاجر: ${reason}. رجع الصنف لسعره.`,
+    });
     return res.json({ success: true, item: catalog.storeItemOut(item) });
   } catch (err) {
     if (catalog.sendCatalogError(res, err)) return undefined;

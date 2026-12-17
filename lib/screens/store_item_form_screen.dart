@@ -65,7 +65,6 @@ class _OptionEdit {
 /// A group of options being written.
 class _GroupEdit {
   final TextEditingController name;
-  bool required;
   int max;
   final List<_OptionEdit> options;
 
@@ -74,7 +73,6 @@ class _GroupEdit {
 
   _GroupEdit({
     String name = '',
-    this.required = false,
     this.max = 1,
     this.preset,
     List<_OptionEdit>? options,
@@ -121,7 +119,6 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
     for (final group in _item?.optionGroups ?? const <StoreOptionGroup>[])
       _GroupEdit(
         name: group.name,
-        required: group.required,
         max: group.max,
         options: [
           for (final option in group.options)
@@ -228,7 +225,8 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
       groups.add(
         StoreOptionGroup(
           name: name,
-          min: group.required ? 1 : 0,
+          // Never required (the owner, 2026-12-17).
+          min: 0,
           max: max,
           options: options,
         ),
@@ -596,7 +594,6 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
     _groups.add(
       _GroupEdit(
         name: _ex(preset.question),
-        required: preset.required,
         max: preset.max,
         preset: preset,
         options: [for (var i = 0; i < rows; i++) _OptionEdit()],
@@ -642,22 +639,31 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
               ),
             ],
           ),
-          SwitchListTile(
-            key: Key('storeItemGroupRequired-$index'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              t('store_item_group_required_title'),
-              style: theme.textTheme.titleSmall,
+          // Every question is optional (the owner, 2026-12-17): the
+          // customer may order without answering it.
+          Padding(
+            key: Key('storeItemGroupOptionalNote-$index'),
+            padding: const EdgeInsetsDirectional.symmetric(
+              vertical: AppSpacing.sm,
             ),
-            subtitle: Text(
-              t(
-                group.required
-                    ? 'store_item_group_required_body'
-                    : 'store_item_group_optional_body',
-              ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.check_box_outline_blank,
+                  size: 20,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    t('store_item_group_optional_note'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            value: group.required,
-            onChanged: (value) => setState(() => group.required = value),
           ),
           Row(
             children: [
@@ -809,16 +815,9 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
         : written;
     final typed = group.name.text.trim();
     final name = typed.isEmpty ? _ex(example.question) : typed;
-    final tone = appToneStyle(
-      context,
-      group.required ? AppTone.danger : AppTone.neutral,
-    );
+    final tone = appToneStyle(context, AppTone.neutral);
     final rule = [
-      t(
-        group.required
-            ? 'store_item_preview_required'
-            : 'store_item_preview_optional',
-      ),
+      t('store_item_preview_optional'),
       max == 1
           ? t('store_item_preview_one')
           : t('store_item_preview_up_to').replaceAll('{n}', '$max'),

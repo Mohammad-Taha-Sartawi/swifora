@@ -10,6 +10,7 @@ const User = require('../models/User');
 const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
 const catalog = require('../services/storeCatalog');
+const deals = require('../services/storeDeals');
 const { storeImageUpload, saveStoreImage, deleteStoreImage, STORE_IMAGE_MESSAGE } = require('../services/storeImages');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const { sendInternalServerError } = require('../security/errorResponse');
@@ -101,6 +102,18 @@ router.put('/me/catalog/items/:itemId', ...onlyStore, forStore(async (req, res, 
 // متوفر / نفد / مخفي, from «قائمتي» or the orders screen.
 router.put('/me/catalog/items/:itemId/status', ...onlyStore, forStore(async (req, res, store) => {
   const item = await catalog.setItemStatus(store._id, req.params.itemId, req.body?.status);
+  res.json({ item: catalog.storeItemOut(item) });
+}));
+
+// «ضع في العروض» (the owner, 2026-12-17): { price, days }. It shows to
+// customers at once and ends by itself; DELETE stops it now.
+router.put('/me/catalog/items/:itemId/deal', ...onlyStore, forStore(async (req, res, store) => {
+  const item = await deals.setDeal(store._id, req.params.itemId, req.body);
+  res.json({ item: catalog.storeItemOut(item) });
+}));
+
+router.delete('/me/catalog/items/:itemId/deal', ...onlyStore, forStore(async (req, res, store) => {
+  const item = await deals.stopDeal(store._id, req.params.itemId);
   res.json({ item: catalog.storeItemOut(item) });
 }));
 

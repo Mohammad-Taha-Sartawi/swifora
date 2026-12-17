@@ -99,9 +99,10 @@ test('presentation tokens preserve all migrated inline styles externally', () =>
   // The official store (2026-12-15): «مراجعة الصور» has an empty and an
   // error line (+2). The order details (2026-12-16): «لا توجد عروض» and
   // «لا يوجد سجل رفض» are styled by their own classes, or left out (-2).
+  // «عروض المتاجر» (2026-12-17): its empty and error lines (+2).
   assert.equal(
     tokenMatches.length,
-    84,
+    86,
   );
 
   const tokens = new Set(
@@ -178,7 +179,8 @@ test('delegated browser actions replace legacy inline handlers', () => {
     clickActions.length,
     // -1: the card's «تصفير عدادات العمولات للجميع» button was removed (2026-12-12).
     // +1: «مراجعة الصور»: approve or refuse a store's picture (one helper).
-    93,
+    // +1: «عروض المتاجر»: remove a store's offer (2026-12-17).
+    94,
   );
 
   assert.equal(
@@ -247,14 +249,15 @@ test('delegated admin actions require the admin session capability', () => {
   // +1: withdraw an app update notice.
   // +1: «تنزيل Excel» of a month's commission report.
   // +1: «مراجعة الصور»: approve or refuse a store's picture (one helper).
+  // +1: «عروض المتاجر»: remove a store's offer (2026-12-17).
   assert.equal(
     generatedActions.length,
-    54,
+    55,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    54,
+    55,
   );
 
   const generatedActionLines = browserSource

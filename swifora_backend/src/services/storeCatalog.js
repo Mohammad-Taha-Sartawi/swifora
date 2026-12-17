@@ -11,6 +11,7 @@ const StoreItem = require('../models/StoreItem');
 const { storeText } = require('./storeFields');
 const { deleteStoreImage } = require('./storeImages');
 const { storeNamePattern } = require('./storeNameSearch');
+const { dealOut, priceNow } = require('./storeDealPrice');
 
 const CATEGORY_NAME_MAX = 40;
 const ITEM_NAME_MAX = 60;
@@ -78,9 +79,12 @@ function optionGroupsOf(value) {
     });
     const names = new Set(options.map((option) => option.name));
     if (names.size !== options.length) throw invalid(`في «${name}» خياران بنفس الاسم.`);
-    const min = Number.isInteger(group.min) ? group.min : 0;
+    // Every question is optional for the customer (the owner, 2026-12-17:
+    // a required one kept customers from ordering what they wanted); what
+    // an older app sends as "required" is not kept.
+    const min = 0;
     const max = Number.isInteger(group.max) ? group.max : 1;
-    if (min < 0 || max < 1 || min > max || max > options.length) {
+    if (max < 1 || max > options.length) {
       throw invalid(`عدد الاختيارات في «${name}» غير صحيح.`);
     }
     return { name, min, max, options };
@@ -137,7 +141,8 @@ function groupsOut(groups) {
   return (groups || []).map((group) => ({
     id: String(group._id),
     name: group.name,
-    min: group.min,
+    // Optional, even on items saved while a question could be required.
+    min: 0,
     max: group.max,
     options: group.options.map((option) => ({ id: String(option._id), name: option.name, price: option.price })),
   }));
@@ -157,6 +162,8 @@ function storeItemOut(item) {
     image: imageOf(item.image),
     adminHidden: item.adminHidden === true,
     adminHiddenReason: item.adminHidden ? item.adminHiddenReason || '' : '',
+    // Its running offer («خصومات وعروض المتاجر»), or null.
+    deal: dealOut(item),
   };
 }
 
@@ -166,9 +173,12 @@ function customerItemOut(item) {
     id: String(item._id),
     name: item.name,
     description: item.description || '',
-    price: item.price,
+    // What the customer pays now: the offer price while it runs (older
+    // apps show it as the price; newer ones strike [deal.listPrice]).
+    price: priceNow(item),
     unit: item.unit || '',
     available: item.status === 'available',
+    deal: dealOut(item),
     optionGroups: groupsOut(item.optionGroups),
     imageUrl: item.image?.url || '',
   };
