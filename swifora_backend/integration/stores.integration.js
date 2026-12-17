@@ -416,6 +416,54 @@ test('a store has no picture: one an older app sends is neither stored nor shown
   assert.equal(listed.logoUrl, undefined);
 });
 
+// The owner (2026-12-17): the sign-up is an ordinary page, never closed for
+// want of sections; the team picks the section on approval.
+test('with no section at all a store signs up with what it sells; the team picks its section on approval', async () => {
+  assert.equal(await StoreSection.countDocuments(), 0);
+  const { req } = registerStore({ sectionNote: '  بيع منقوشة وفطاير  ', email: 'no.section@example.test' });
+  assert.equal((await req).status, 201);
+  const saved = await PendingStore.findOne({ email: 'no.section@example.test' }).lean();
+  assert.equal(saved.sectionId, null);
+  assert.equal(saved.sectionNote, 'بيع منقوشة وفطاير');
+
+  const owner = await ownerBrowser();
+  const [pending] = (await owner.get('/admin/stores/requests').expect(200)).body;
+  assert.equal(pending.sectionId, '');
+  assert.equal(pending.sectionName, '');
+  assert.equal(pending.sectionNote, 'بيع منقوشة وفطاير');
+
+  // Not without a section: it could not be found in تسوّق.
+  const refused = await owner.post(`/admin/stores/requests/${pending.id}/approve`);
+  assert.equal(refused.status, 400);
+  assert.equal(refused.body.code, 'SECTION_REQUIRED');
+  assert.equal((await owner.post(`/admin/stores/requests/${pending.id}/approve`, { sectionId: 'nope' })).status, 400);
+
+  const bakery = await StoreSection.create({ name: 'مخابز' });
+  const approved = await owner.post(`/admin/stores/requests/${pending.id}/approve`, { sectionId: String(bakery._id) });
+  assert.equal(approved.status, 200, approved.text);
+  const store = await Store.findOne({ name: saved.storeName }).lean();
+  assert.equal(String(store.sectionId), String(bakery._id));
+  assert.equal((await storeLogin('no.section@example.test')).status, 200);
+});
+
+test('the store picked a section: the team may approve it as it is or move it', async () => {
+  const owner = await ownerBrowser();
+  const sectionId = String(await openWithSection(owner));
+  const other = await StoreSection.create({ name: 'حلويات' });
+  assert.equal((await registerStore({ sectionId, email: 'moved@example.test', phone: '0599123401' }).req).status, 201);
+  assert.equal((await registerStore({ sectionId, email: 'kept2@example.test', phone: '0599123402' }).req).status, 201);
+  const list = (await owner.get('/admin/stores/requests').expect(200)).body;
+  const moved = list.find((row) => row.email === 'moved@example.test');
+  const kept = list.find((row) => row.email === 'kept2@example.test');
+  assert.equal(moved.sectionId, sectionId);
+  assert.equal((await owner.post(`/admin/stores/requests/${kept.id}/approve`)).status, 200);
+  assert.equal((await owner.post(`/admin/stores/requests/${moved.id}/approve`, { sectionId: String(other._id) })).status, 200);
+  const stores = await Store.find({}).lean();
+  const sectionOf = (name) => String(stores.find((row) => row.name === name).sectionId);
+  assert.equal(sectionOf(kept.storeName), sectionId);
+  assert.equal(sectionOf(moved.storeName), String(other._id));
+});
+
 test('the sign-up checks every field and keeps no picture of a refused form', async () => {
   const owner = await ownerBrowser();
   const sectionId = String(await openWithSection(owner));
@@ -433,6 +481,9 @@ test('the sign-up checks every field and keeps no picture of a refused form', as
     [{ sectionId, privacyPolicy: 'false' }, {}, 'PRIVACY_POLICY_REQUIRED'],
     [{ sectionId: String(hidden._id) }, {}, 'INVALID_SECTION'],
     [{ sectionId: 'nope' }, {}, 'INVALID_SECTION'],
+    // No section and nothing said about what it sells.
+    [{}, {}, 'SECTION_NOTE_REQUIRED'],
+    [{ sectionNote: 'ا' }, {}, 'SECTION_NOTE_REQUIRED'],
   ];
   for (const [fields, options, code] of cases) {
     const { req } = registerStore(fields, options);

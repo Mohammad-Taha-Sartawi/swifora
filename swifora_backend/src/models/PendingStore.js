@@ -10,7 +10,11 @@ const pendingStoreSchema = new mongoose.Schema({
   password: { type: String, required: true, select: false },
   // The store.
   storeName: { type: String, required: true, maxlength: 60 },
-  sectionId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreSection', required: true },
+  // Its section when it found it in the list; without one (none fits, or
+  // none exists yet) it says what it sells and the team picks or adds the
+  // section on approval (the owner, 2026-12-17).
+  sectionId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreSection', default: null },
+  sectionNote: { type: String, default: '', maxlength: 80 },
   // Stores have no picture any more (the owner, 2026-12-08); only requests
   // sent before that have one, deleted with the request.
   logoUrl: { type: String, default: '' },

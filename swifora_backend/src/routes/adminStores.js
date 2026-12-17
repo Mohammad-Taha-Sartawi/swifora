@@ -188,7 +188,10 @@ router.get('/requests', async (req, res) => {
       ownerName: request.ownerName,
       email: request.email,
       phone: request.phone,
-      sectionName: names.get(String(request.sectionId)) || '',
+      sectionId: request.sectionId ? String(request.sectionId) : '',
+      sectionName: request.sectionId ? names.get(String(request.sectionId)) || '' : '',
+      // What it sells when it picked no section: the team picks one on approval.
+      sectionNote: request.sectionNote || '',
       description: request.description || '',
       governorate: request.governorate,
       area: request.area,
@@ -205,8 +208,22 @@ router.get('/requests', async (req, res) => {
 
 router.post('/requests/:id/approve', async (req, res) => {
   try {
-    const request = await PendingStore.findById(req.params.id).select('email').lean();
+    const request = await PendingStore.findById(req.params.id).select('email sectionId').lean();
     if (!request) return fail(res, 404, 'طلب التسجيل غير موجود');
+    // The section the team picks here, or the one the store picked; a
+    // store without one cannot be found in تسوّق, so it needs one now.
+    const chosen = req.body?.sectionId;
+    let sectionId = request.sectionId || null;
+    if (chosen !== undefined && chosen !== null && String(chosen) !== '') {
+      const section = mongoose.isValidObjectId(chosen)
+        ? await StoreSection.findById(chosen).select('_id').lean()
+        : null;
+      if (!section) return fail(res, 400, 'القسم المختار غير موجود.');
+      sectionId = section._id;
+    }
+    if (!sectionId || !await StoreSection.exists({ _id: sectionId })) {
+      return res.status(400).json({ success: false, message: 'اختر قسم المتجر قبل القبول.', code: 'SECTION_REQUIRED' });
+    }
     // The email may have been taken since (by a customer, say): the request
     // cannot become an account with it.
     if (await findActiveAccountByEmail(request.email)) {
@@ -238,7 +255,7 @@ router.post('/requests/:id/approve', async (req, res) => {
         const [created] = await Store.create([{
           userId: user._id,
           name: pending.storeName,
-          sectionId: pending.sectionId,
+          sectionId,
           description: pending.description || '',
           phone: pending.phone,
           governorate: pending.governorate,

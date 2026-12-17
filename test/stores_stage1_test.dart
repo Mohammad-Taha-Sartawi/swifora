@@ -31,13 +31,18 @@ import 'package:swifora/services/theme_service.dart';
 import 'package:swifora/widgets/ui/area_picker_field.dart';
 
 class _FakeStoreService extends StoreService {
-  _FakeStoreService({this.enabled = true, this.registerError, this.profile});
+  _FakeStoreService({
+    this.enabled = true,
+    this.registerError,
+    this.profile,
+    this.sectionList = const [
+      StoreSection(id: 'sec1', name: 'مطاعم'),
+      StoreSection(id: 'sec2', name: 'مخابز'),
+    ],
+  });
 
   final bool enabled;
-  final List<StoreSection> sectionList = const [
-    StoreSection(id: 'sec1', name: 'مطاعم'),
-    StoreSection(id: 'sec2', name: 'مخابز'),
-  ];
+  final List<StoreSection> sectionList;
   final StoreRequestException? registerError;
   final StoreProfile? profile;
   final List<StoreRegistration> sent = [];
@@ -306,8 +311,14 @@ void main() {
       StoreRequestException? registerError,
       bool pickLocation = true,
       List<StoreSignUpResult?>? results,
+      List<StoreSection>? sections,
     }) async {
-      final service = _FakeStoreService(registerError: registerError);
+      final service = sections == null
+          ? _FakeStoreService(registerError: registerError)
+          : _FakeStoreService(
+              registerError: registerError,
+              sectionList: sections,
+            );
       await tester.binding.setSurfaceSize(const Size(500, 2600));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
@@ -344,15 +355,22 @@ void main() {
       return service;
     }
 
-    Future<void> fill(WidgetTester tester) async {
+    Future<void> fill(WidgetTester tester, {String? sectionNote}) async {
       await tester.enterText(
         find.byKey(const Key('storeNameField')),
         'مطعم الزيتون',
       );
-      await tester.tap(find.byKey(const Key('storeSectionField')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('مطاعم').last);
-      await tester.pumpAndSettle();
+      if (sectionNote == null) {
+        await tester.tap(find.byKey(const Key('storeSectionField')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('مطاعم').last);
+        await tester.pumpAndSettle();
+      } else {
+        await tester.enterText(
+          find.byKey(const Key('storeSectionNoteField')),
+          sectionNote,
+        );
+      }
       await tester.enterText(
         find.byKey(const Key('storeDescriptionField')),
         'مشاوي',
@@ -394,6 +412,45 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('storeRegisterSubmit')));
     }
 
+    // The owner (2026-12-17): an ordinary sign-up page, never closed for
+    // want of sections; the team picks the section on approval.
+    testWidgets(
+      'with no section at all the page works: it asks what it sells',
+      (tester) async {
+        final service = await openForm(tester, sections: const []);
+        expect(find.byKey(const Key('storeSectionField')), findsNothing);
+        expect(find.byKey(const Key('storeSectionNoteField')), findsOneWidget);
+        await fill(tester, sectionNote: 'منقوشة وفطائر');
+        await tester.tap(find.byKey(const Key('storeRegisterSubmit')));
+        await tester.pumpAndSettle();
+        expect(service.sent, hasLength(1));
+        expect(service.sent.single.sectionId, '');
+        expect(service.sent.single.sectionNote, 'منقوشة وفطائر');
+      },
+    );
+
+    testWidgets(
+      'a section picked by mistake is cleared: it writes what it sells',
+      (tester) async {
+        final service = await openForm(tester);
+        // The list is there; until a section is picked it may say instead.
+        expect(find.byKey(const Key('storeSectionNoteField')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('storeSectionField')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('مخابز').last);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('storeSectionNoteField')), findsNothing);
+        await tester.tap(find.byKey(const Key('storeSectionClear')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('storeSectionNoteField')), findsOneWidget);
+        await fill(tester, sectionNote: 'خضار وفواكه');
+        await tester.tap(find.byKey(const Key('storeRegisterSubmit')));
+        await tester.pumpAndSettle();
+        expect(service.sent.single.sectionId, '');
+        expect(service.sent.single.sectionNote, 'خضار وفواكه');
+      },
+    );
+
     testWidgets(
       'a complete form is sent with its place, and returns the email',
       (tester) async {
@@ -407,6 +464,7 @@ void main() {
         final sent = service.sent.single;
         expect(sent.storeName, 'مطعم الزيتون');
         expect(sent.sectionId, 'sec1');
+        expect(sent.sectionNote, '');
         expect(sent.description, 'مشاوي');
         expect(sent.phone, '0599123456');
         expect(sent.governorate, 'رام الله والبيرة');
@@ -462,7 +520,7 @@ void main() {
           message.data,
           'راجع هذه الحقول:\n'
           '• اسم المتجر: مطلوب\n'
-          '• قسم المتجر: مطلوب\n'
+          '• ماذا يبيع متجرك؟: مطلوب\n'
           '• هاتف المتجر: مطلوب\n'
           '• المحافظة: مطلوب\n'
           '• المدينة / القرية: مطلوب\n'

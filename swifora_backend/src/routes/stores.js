@@ -16,6 +16,9 @@ const { ratingSummary, storeRatings } = require('../services/storeRatings');
 const { imageOf } = require('../services/storeCatalog');
 const { storeImageUpload } = require('../services/storeImages');
 const { storeText, storeLocation, STORE_NAME_MAX, STORE_DESCRIPTION_MAX } = require('../services/storeFields');
+
+// What a store sells, in its own words, when no section fits.
+const STORE_SECTION_NOTE_MAX = 80;
 const { personName, PERSON_NAME_MESSAGE } = require('../security/requestInput');
 const { normalizeMobileEmail, isValidMobileEmail } = require('../security/mobileEmail');
 const { isReservedGuestEmail } = require('../services/contactRequest');
@@ -146,10 +149,17 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
       return refuse('يجب الموافقة على شروط الاستخدام وسياسة الخصوصية.', 'PRIVACY_POLICY_REQUIRED');
     }
 
-    const section = mongoose.isValidObjectId(body.sectionId)
+    // Its section, or what it sells when it found none that fits (the
+    // owner, 2026-12-17): the sign-up never waits for a section to exist.
+    const sectionGiven = body.sectionId !== undefined && body.sectionId !== null && String(body.sectionId).trim() !== '';
+    const section = sectionGiven && mongoose.isValidObjectId(body.sectionId)
       ? await StoreSection.findOne({ _id: body.sectionId, active: true }).select('_id').lean()
       : null;
-    if (!section) return refuse('اختر قسم المتجر.', 'INVALID_SECTION');
+    if (sectionGiven && !section) return refuse('اختر قسم المتجر.', 'INVALID_SECTION');
+    const sectionNote = section ? '' : storeText(body.sectionNote ?? '', STORE_SECTION_NOTE_MAX);
+    if (!section && (!sectionNote || sectionNote.length < 2)) {
+      return refuse('اكتب ماذا يبيع متجرك.', 'SECTION_NOTE_REQUIRED');
+    }
 
     // A complete address on a domain that really receives mail.
     const emailProblem = await newAccountEmailProblem(email);
@@ -172,7 +182,8 @@ router.post('/register', storeRegistrationLimiter, storeImageUpload('logo'), asy
         email,
         password: await bcrypt.hash(body.password, PASSWORD_HASH_ROUNDS),
         storeName,
-        sectionId: section._id,
+        sectionId: section ? section._id : null,
+        sectionNote,
         description,
         phone,
         governorate,

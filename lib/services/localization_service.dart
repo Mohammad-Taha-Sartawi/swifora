@@ -1050,10 +1050,6 @@ class AppLocalization {
       'en':
           'Could not load the store sections and governorates. Check the connection and try again.',
     },
-    'store_register_unavailable': {
-      'ar': 'تسجيل المتاجر غير متاح حالياً.',
-      'en': 'Store registration is not available right now.',
-    },
     'store_details': {'ar': 'بيانات المتجر', 'en': 'Store details'},
     'store_name': {'ar': 'اسم المتجر', 'en': 'Store name'},
     'store_name_short': {
@@ -1061,6 +1057,30 @@ class AppLocalization {
       'en': 'The store name needs at least 2 letters',
     },
     'store_section': {'ar': 'قسم المتجر', 'en': 'Store section'},
+    'store_section_note': {
+      'ar': 'ماذا يبيع متجرك؟',
+      'en': 'What does your store sell?',
+    },
+    'store_section_note_hint': {
+      'ar':
+          'لم تجد قسمك في القائمة؟ اكتب ماذا تبيع، والإدارة تحدّد القسم عند قبول طلبك.',
+      'en':
+          'Your section is not in the list? Write what you sell; the team picks the section when it approves you.',
+    },
+    'store_section_note_hint_none': {
+      'ar':
+          'مثلاً: منقوشة وفطائر، خضار وفواكه. الإدارة تحدّد قسم متجرك عند قبول طلبك.',
+      'en':
+          'For example: pastries, or fruit and vegetables. The team picks your store\'s section when it approves you.',
+    },
+    'store_section_note_short': {
+      'ar': 'اكتب حرفين على الأقل',
+      'en': 'At least 2 letters',
+    },
+    'store_section_clear': {
+      'ar': 'قسمي غير موجود',
+      'en': 'My section is not listed',
+    },
     'store_section_pick_title': {
       'ar': 'اختر قسم متجرك',
       'en': 'Choose your store\'s section',

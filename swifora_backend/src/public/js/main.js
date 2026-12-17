@@ -9,7 +9,7 @@
 // [checkbox]: a prompt with a tick box under its field; it then answers
 // { text, checked }.
 // [multiline]: a prompt with a box for a few lines (Enter adds a line).
-function adminDialog({ message, kind, danger = false, password = false, checkbox = '', multiline = false }) {
+function adminDialog({ message, kind, danger = false, password = false, checkbox = '', multiline = false, options = [], selected = '' }) {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'admin-dialog-overlay';
@@ -34,6 +34,21 @@ function adminDialog({ message, kind, danger = false, password = false, checkbox
       input.className = 'admin-dialog-input';
       input.autocomplete = password ? 'new-password' : 'off';
       input.setAttribute('aria-label', String(message ?? ''));
+      box.append(input);
+    }
+
+    // A choice from a list (a store's section on approval).
+    if (kind === 'select') {
+      input = document.createElement('select');
+      input.className = 'admin-dialog-input';
+      input.setAttribute('aria-label', String(message ?? ''));
+      for (const option of options) {
+        const item = document.createElement('option');
+        item.value = String(option.value);
+        item.textContent = String(option.label);
+        input.append(item);
+      }
+      if (selected) input.value = String(selected);
       box.append(input);
     }
 
@@ -71,10 +86,11 @@ function adminDialog({ message, kind, danger = false, password = false, checkbox
     const previousFocus = document.activeElement;
     const okValue = () => {
       if (kind === 'prompt') return check ? { text: input.value, checked: check.checked } : input.value;
+      if (kind === 'select') return input.value;
       if (kind === 'confirm') return true;
       return undefined;
     };
-    const cancelValue = kind === 'prompt' ? null : kind === 'confirm' ? false : undefined;
+    const cancelValue = kind === 'prompt' || kind === 'select' ? null : kind === 'confirm' ? false : undefined;
 
     function close(value) {
       document.removeEventListener('keydown', onKey, true);
@@ -124,6 +140,11 @@ function adminAlert(message) {
     return Promise.resolve(undefined);
   }
   return adminDialog({ message, kind: 'alert' });
+}
+
+// One of [options] ({ value, label }), or null when cancelled.
+function adminSelect(message, options, selected = '') {
+  return adminDialog({ message, kind: 'select', options, selected });
 }
 
 function adminPrompt(message, { password = false, checkbox = '', multiline = false } = {}) {
@@ -10577,12 +10598,50 @@ async function viewStoreOrderChat(id) {
 }
 
 // ---- New store sign-ups ----
+// The requests on screen, for the section asked on approval.
+let storeRequestsShown = [];
+
+// The section of a store being approved (the owner, 2026-12-17): the one it
+// picked, changeable; without one, what it sells is shown and the team
+// must pick one. Undefined when cancelled or impossible.
+async function chooseStoreRequestSection(request) {
+  let sections = [];
+  try {
+    const res = await adminFetch('/admin/stores/sections');
+    if (!res.ok) throw new Error('sections');
+    const list = await res.json();
+    sections = Array.isArray(list) ? list : [];
+  } catch (_) {
+    adminAlert('تعذر تحميل أقسام المتاجر. حاول مرة أخرى.');
+    return undefined;
+  }
+  if (sections.length === 0) {
+    adminAlert('لا توجد أقسام متاجر بعد. أضف قسماً من صفحة «أقسام المتاجر»، ثم اقبل الطلب.');
+    return undefined;
+  }
+  const what = request?.sectionNote ? `\nكتب المتجر أنه يبيع: «${request.sectionNote}»` : '';
+  const options = [
+    ...(request?.sectionId ? [] : [{ value: '', label: 'اختر القسم...' }]),
+    ...sections.map((section) => ({
+      value: section.id,
+      label: section.active === false ? `${section.name} (مخفي)` : section.name,
+    })),
+  ];
+  for (;;) {
+    const chosen = await adminSelect(`قسم متجر «${request?.storeName || ''}» (يظهر فيه للزبائن):${what}`, options, request?.sectionId || '');
+    if (chosen === null || chosen === undefined) return undefined;
+    if (chosen) return chosen;
+    adminAlert('اختر قسماً للمتجر قبل القبول.');
+  }
+}
+
 async function loadStoreRequests() {
   const container = document.getElementById('storeRequestsContent');
   try {
     const res = await adminFetch('/admin/stores/requests');
     const requests = await res.json();
     const list = Array.isArray(requests) ? requests : [];
+    storeRequestsShown = list;
     refreshStoreRequestsBadge(list.length);
     if (!container) return;
     if (list.length === 0) {
@@ -10592,7 +10651,7 @@ async function loadStoreRequests() {
     const button = (action, id, tone, icon, label) => `<button class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(id)}" data-presentation="p034"><i class="fas ${icon}"></i> ${label}</button>`;
     const rows = list.map((request) => `<tr>
         <td><strong>${escapeHtml(request.storeName)}</strong>${request.description ? `<br><small>${escapeHtml(request.description)}</small>` : ''}${banMatchNote(request.banMatch)}</td>
-        <td>${escapeHtml(request.sectionName || '—')}</td>
+        <td>${request.sectionName ? escapeHtml(request.sectionName) : '<strong>بدون قسم</strong>'}${request.sectionNote ? `<br><small>يبيع: ${escapeHtml(request.sectionNote)}</small>` : ''}</td>
         <td>${escapeHtml(request.ownerName)}<br><small dir="ltr">${escapeHtml(request.email)}</small>${emailConfirmNote(request)}</td>
         <td dir="ltr">${escapeHtml(request.phone)}</td>
         <td>${escapeHtml(request.governorate)}<br><small>${escapeHtml(request.area)}</small></td>
@@ -10613,9 +10672,16 @@ async function loadStoreRequests() {
 }
 
 async function approveStoreRequest(id) {
+  const request = storeRequestsShown.find((row) => String(row.id) === String(id));
+  const sectionId = await chooseStoreRequestSection(request);
+  if (!sectionId) return;
   if (!await adminConfirm('هل أنت متأكد من قبول طلب هذا المتجر؟ سيتمكن صاحبه من الدخول إلى التطبيق كمتجر.')) return;
   try {
-    const res = await adminFetch(`/admin/stores/requests/${encodeURIComponent(String(id))}/approve`, { method: 'POST' });
+    const res = await adminFetch(`/admin/stores/requests/${encodeURIComponent(String(id))}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sectionId }),
+    });
     const data = await res.json();
     if (data.success) loadStoreRequests();
     // Then a message to the owner, from the owner's phone (signup-message.js).
