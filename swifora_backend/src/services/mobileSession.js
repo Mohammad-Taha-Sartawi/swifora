@@ -42,6 +42,8 @@ function publicMobileUser(user) {
     accountVerified: user.accountVerified === true,
     // The driver receives orders while in other governorates.
     crossGovernorateOptIn: user.crossGovernorateOptIn === true,
+    // The app's tour was finished or skipped (shown once per account).
+    appTourSeen: Boolean(user.appTourSeenAt),
     // Signed up but has not opened the email's link yet: may only browse
     // (services/emailVerification.js); an old account is asked kindly, then
     // the same from the owner's day (services/oldAccountsEmail.js).

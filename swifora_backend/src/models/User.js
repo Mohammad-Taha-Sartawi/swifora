@@ -203,6 +203,10 @@ const userSchema = new mongoose.Schema({
   // (sharing GPS every 10 minutes while the app runs, which uses battery).
   crossGovernorateOptIn: { type: Boolean, default: false },
   crossGovernorateConsentAt: { type: Date, default: null },
+  // The app's tour of its buttons (the owner, 2026-12-17): when this account
+  // finished or skipped it. Kept on the account so a new phone does not show
+  // it again; «دليل الاستخدام» in the account menu replays it at any time.
+  appTourSeenAt: { type: Date, default: null },
   // Where the driver's last GPS fix is (canonical governorate key) and when.
   currentGovernorate: { type: String, default: '' },
   currentGovernorateAt: { type: Date, default: null },

@@ -27,6 +27,8 @@ import '../widgets/email_verification_notice.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/store_report.dart';
 import '../widgets/brand/swifora_home_chrome.dart';
+import '../widgets/ui/app_tour.dart';
+import '../widgets/ui/app_tour_steps.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
@@ -103,6 +105,20 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     super.initState();
     _load();
     _loadCounts();
+    // The tour of this screen's buttons, once per account (the owner,
+    // 2026-12-17).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        AppTour.startIfNew(
+          context,
+          user: widget.user,
+          token: widget.token,
+          steps: AppTourSteps.store,
+        ),
+      );
+    });
+
     final socket = SocketService.instance;
     _subs.add(socket.onStoreOrdersChanged.listen((_) => _loadCounts()));
     _subs.add(socket.onStoreOrderNew.listen((_) => _newOrderArrived()));
@@ -431,6 +447,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
       fullName: _store?.name ?? widget.user.fullName,
       accountVerified: _store?.verified ?? widget.user.accountVerified,
       onProfile: _openProfile,
+      onAppTour: () => AppTour.show(context, steps: AppTourSteps.store),
       onFeedback: () => Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => FeedbackScreen(token: widget.token)),

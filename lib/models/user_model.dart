@@ -30,6 +30,10 @@ class UserModel {
   /// confirms; null while there is none.
   final DateTime? emailConfirmationDeadline;
 
+  /// The app's tour of its buttons was finished or skipped (shown once per
+  /// account). Taken as seen when the server does not say (an older server).
+  final bool appTourSeen;
+
   UserModel({
     required this.id,
     required this.fullName,
@@ -46,6 +50,7 @@ class UserModel {
     this.emailVerificationPending = false,
     this.emailConfirmationSuggested = false,
     this.emailConfirmationDeadline,
+    this.appTourSeen = true,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -67,6 +72,7 @@ class UserModel {
       emailConfirmationDeadline: DateTime.tryParse(
         json['emailConfirmationDeadline']?.toString() ?? '',
       ),
+      appTourSeen: json['appTourSeen'] != false,
     );
   }
 
@@ -86,5 +92,6 @@ class UserModel {
     'emailVerificationPending': emailVerificationPending,
     'emailConfirmationSuggested': emailConfirmationSuggested,
     'emailConfirmationDeadline': emailConfirmationDeadline?.toIso8601String(),
+    'appTourSeen': appTourSeen,
   };
 }

@@ -253,7 +253,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
 
     res.status(201).json({
       token,
-      user: { id: user._id, fullName: user.fullName, email: user.email, phone, role: user.role, area: user.area, governorate: user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId, mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, ...emailStateFields(user) },
+      user: { id: user._id, fullName: user.fullName, email: user.email, phone, role: user.role, area: user.area, governorate: user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId, mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, appTourSeen: Boolean(user.appTourSeenAt), ...emailStateFields(user) },
       emailVerification,
     });
   } catch (err) {
@@ -374,7 +374,7 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
 
     res.json({
       token,
-      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, ...emailStateFields(user) },
+      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, appTourSeen: Boolean(user.appTourSeenAt), ...emailStateFields(user) },
     });
   } catch (err) {
     sendInternalServerError(res, err);

@@ -240,6 +240,7 @@ test(
         publicId: 'USR-001',
         accountVerified: false,
         crossGovernorateOptIn: false,
+        appTourSeen: false,
         emailVerificationPending: false,
         // Never asked and never proved: asked kindly (services/oldAccountsEmail.js).
         emailConfirmationSuggested: true,

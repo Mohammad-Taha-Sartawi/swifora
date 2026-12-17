@@ -121,6 +121,15 @@ class UserService {
     }
   }
 
+  /// The app's tour was finished or skipped: not shown again on any phone.
+  Future<void> setAppTourSeen(String token) async {
+    await _dio.put(
+      '/users/app-tour',
+      data: {'seen': true},
+      options: Options(headers: {'Authorization': 'Bearer $token'}),
+    );
+  }
+
   /// Drivers registered in the customer's governorate, and how many of them
   /// are in other governorates right now.
   Future<AwayDriversSummary> getAwayDrivers(String token) async {

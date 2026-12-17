@@ -295,6 +295,18 @@ router.put('/cross-governorate', async (req, res) => {
   }
 });
 
+// The app's tour of its buttons was finished or skipped (seen: true), or
+// asked again from «دليل الاستخدام» (seen: false). Any signed-in account.
+router.put('/app-tour', async (req, res) => {
+  try {
+    const seen = req.body?.seen !== false;
+    await User.updateOne({ _id: req.userId }, { $set: { appTourSeenAt: seen ? new Date() : null } });
+    res.json({ success: true, seen });
+  } catch (err) {
+    sendInternalServerError(res, err);
+  }
+});
+
 // The customer's home: drivers registered in the customer's governorate and
 // how many of them are in other governorates right now.
 router.get('/away-drivers', requireRole('customer'), async (req, res) => {

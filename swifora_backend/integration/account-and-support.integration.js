@@ -337,3 +337,25 @@ test('commission report: today and this month, by driver, in Palestine time', as
     [b.user._id.toString(), 5],
   ]);
 });
+
+// The app's tour of its buttons (the owner, 2026-12-17): shown once per
+// account, new or old; kept on the account so a new phone does not show it.
+test('the app tour is kept as seen on the account', async () => {
+  const customer = await account('customer');
+  const login = () => request(app)
+    .post('/api/auth/login')
+    .send({ email: customer.email, password: PASSWORD, role: 'customer' });
+
+  assert.equal((await login()).body.user.appTourSeen, false);
+
+  const seen = await request(app).put('/api/users/app-tour').set(bearer(customer.token)).send({ seen: true });
+  assert.equal(seen.status, 200);
+  assert.equal(seen.body.seen, true);
+  assert.ok((await User.findById(customer.user._id)).appTourSeenAt instanceof Date);
+  assert.equal((await login()).body.user.appTourSeen, true);
+
+  await request(app).put('/api/users/app-tour').set(bearer(customer.token)).send({ seen: false }).expect(200);
+  assert.equal((await login()).body.user.appTourSeen, false);
+
+  await request(app).put('/api/users/app-tour').send({ seen: true }).expect(401);
+});

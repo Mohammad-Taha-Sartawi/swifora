@@ -35,7 +35,8 @@ const protectedFiles = new Map([
   ['src/routes/reports.js', 2],
   // +3: the account deletion request (status, send, withdraw).
   // +2: drivers in other governorates (opt-in, the customer's counts).
-  ['src/routes/users.js', 22],
+  // +1: the app's tour seen (2026-12-17).
+  ['src/routes/users.js', 23],
 ]);
 
 function read(relative) {
@@ -115,7 +116,7 @@ test('all STARS-009A HTTP 500 sites use the safe helper', () => {
     total += calls.length;
   }
 
-  assert.equal(total, 94);
+  assert.equal(total, 95);
 });
 
 test('controlled non-500 application errors remain intact', () => {

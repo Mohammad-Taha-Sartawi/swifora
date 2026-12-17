@@ -39,6 +39,8 @@ import '../widgets/ui/broadcast_popup.dart';
 import '../widgets/ui/important_alert.dart';
 import '../widgets/ui/star_rating_dialog.dart';
 import '../widgets/brand/swifora_home_chrome.dart';
+import '../widgets/ui/app_tour.dart';
+import '../widgets/ui/app_tour_steps.dart';
 import '../widgets/commission_billing_notice.dart';
 import '../services/ad_repository.dart';
 import '../widgets/cross_governorate_card.dart';
@@ -268,6 +270,19 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   @override
   void initState() {
     super.initState();
+    // The tour of this screen's buttons, once per account (the owner,
+    // 2026-12-17).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        AppTour.startIfNew(
+          context,
+          user: widget.user,
+          token: widget.token,
+          steps: AppTourSteps.driver,
+        ),
+      );
+    });
     // Messages sent from the dashboard while the app was closed.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(showPendingBroadcasts(widget.token));
@@ -1117,6 +1132,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       fullName: _user.fullName,
       accountVerified: _user.accountVerified,
       onProfile: _openProfile,
+      onAppTour: () => AppTour.show(context, steps: AppTourSteps.driver),
       onFeedback: () => Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => FeedbackScreen(token: widget.token)),
