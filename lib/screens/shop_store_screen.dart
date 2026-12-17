@@ -156,18 +156,50 @@ class StoreProfileBanner extends StatelessWidget {
   }
 }
 
-/// The top of a store's page (the owner chose «٣ب», with the photo at the
-/// side, 2026-12-16): the cover across the page, and over its lower edge
-/// one card: the profile photo at its start, rising above it, beside the
-/// name, section and ID; then three rows: open or closed and today's hours
-/// (a tap shows the week), the place (a tap opens the map) and the rating.
-class ShopStoreHeader extends StatelessWidget {
-  final ShopStore store;
+/// A store's profile like a Facebook page, «٣ب» (the owner, 2026-12-16):
+/// the cover across the width, and over its lower edge one card: the
+/// profile photo at its start, rising above it, beside the name, a line
+/// under it and the ID; then [rows] ([StoreInfoRow]s). On the customer's
+/// page of the store and on the store's own home (the owner, 2026-12-17).
+class StoreProfileCard extends StatelessWidget {
+  final String sectionName;
+  final String coverUrl;
+  final String logoUrl;
+  final String name;
+  final bool verified;
 
-  /// Opens the store's place in a maps app; null without a location.
-  final VoidCallback? onOpenMap;
+  /// Under the name: the section, or the section and the place.
+  final String details;
+  final String publicId;
 
-  const ShopStoreHeader({super.key, required this.store, this.onOpenMap});
+  /// Under the ID: a note for its owner, or the description.
+  final Widget? note;
+  final List<Widget> rows;
+
+  /// Over the cover's top corner (the owner's «تغيير الصور»).
+  final Widget? coverBadge;
+  final VoidCallback? onCoverTap;
+  final String? coverTapLabel;
+  final Key? cardKey;
+  final Key? nameKey;
+
+  const StoreProfileCard({
+    super.key,
+    required this.sectionName,
+    required this.name,
+    this.coverUrl = '',
+    this.logoUrl = '',
+    this.verified = false,
+    this.details = '',
+    this.publicId = '',
+    this.note,
+    this.rows = const [],
+    this.coverBadge,
+    this.onCoverTap,
+    this.coverTapLabel,
+    this.cardKey,
+    this.nameKey,
+  });
 
   static const double logoRadius = 42;
   static const double ring = 4;
@@ -180,7 +212,7 @@ class ShopStoreHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final visual = StoreSectionVisual.forName(store.sectionName);
+    final visual = StoreSectionVisual.forName(sectionName);
     final tone = appToneStyle(context, visual.tone);
     final band = Container(
       color: tone.background,
@@ -190,6 +222,45 @@ class ShopStoreHeader extends StatelessWidget {
     const photoSize = (logoRadius + ring) * 2;
     final cardColor = scheme.surfaceContainerLow;
     final divider = Divider(height: 1, color: scheme.outlineVariant);
+
+    Widget cover = ClipRRect(
+      key: const Key('shopStoreCover'),
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+      child: coverUrl.isEmpty
+          ? band
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.network(
+                  coverUrl,
+                  key: const Key('shopStoreCoverPicture'),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => band,
+                ),
+                // A soft shade at the bottom, under the card.
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.center,
+                      colors: [Color(0x59000000), Color(0x00000000)],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
+    if (onCoverTap != null) {
+      cover = Semantics(
+        button: true,
+        label: coverTapLabel,
+        child: GestureDetector(
+          key: const Key('storeProfileCoverTap'),
+          onTap: onCoverTap,
+          child: cover,
+        ),
+      );
+    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -203,34 +274,14 @@ class ShopStoreHeader extends StatelessWidget {
               start: 0,
               end: 0,
               height: coverHeight,
-              child: ClipRRect(
-                key: const Key('shopStoreCover'),
-                borderRadius: BorderRadius.circular(AppRadius.xl),
-                child: store.coverUrl.isEmpty
-                    ? band
-                    : Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Image.network(
-                            store.coverUrl,
-                            key: const Key('shopStoreCoverPicture'),
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => band,
-                          ),
-                          // A soft shade at the bottom, under the card.
-                          const DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.bottomCenter,
-                                end: Alignment.center,
-                                colors: [Color(0x59000000), Color(0x00000000)],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
+              child: cover,
             ),
+            if (coverBadge != null)
+              PositionedDirectional(
+                top: AppSpacing.sm,
+                end: AppSpacing.sm,
+                child: coverBadge!,
+              ),
             Padding(
               padding: EdgeInsetsDirectional.only(
                 top: cardTop,
@@ -238,7 +289,7 @@ class ShopStoreHeader extends StatelessWidget {
                 end: AppSpacing.sm,
               ),
               child: SwiforaCard(
-                key: const Key('shopStoreInfoCard'),
+                key: cardKey,
                 color: cardColor,
                 padding: EdgeInsets.zero,
                 child: Column(
@@ -265,31 +316,32 @@ class ShopStoreHeader extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   StoreNameWithBadge(
-                                    name: store.name,
-                                    verified: store.verified,
+                                    key: nameKey,
+                                    name: name,
+                                    verified: verified,
                                     maxLines: 2,
                                     style: theme.textTheme.titleLarge?.copyWith(
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
-                                  if (store.sectionName.isNotEmpty)
+                                  if (details.isNotEmpty)
                                     Text(
-                                      store.sectionName,
+                                      details,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                       style: theme.textTheme.bodyMedium
                                           ?.copyWith(
                                             color: scheme.onSurfaceVariant,
                                           ),
                                     ),
-                                  if (store.publicId.isNotEmpty) ...[
+                                  if (publicId.isNotEmpty) ...[
                                     const SizedBox(height: AppSpacing.xs),
                                     // Smaller on a narrow phone, never cut.
                                     FittedBox(
                                       fit: BoxFit.scaleDown,
                                       alignment:
                                           AlignmentDirectional.centerStart,
-                                      child: _StoreIdPill(
-                                        publicId: store.publicId,
-                                      ),
+                                      child: _StoreIdPill(publicId: publicId),
                                     ),
                                   ],
                                 ],
@@ -299,12 +351,17 @@ class ShopStoreHeader extends StatelessWidget {
                         ),
                       ),
                     ),
-                    divider,
-                    _hoursRow(context),
-                    divider,
-                    _placeRow(context),
-                    divider,
-                    _ratingRow(context),
+                    if (note != null)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          AppSpacing.md,
+                          0,
+                          AppSpacing.md,
+                          AppSpacing.md,
+                        ),
+                        child: note!,
+                      ),
+                    for (final row in rows) ...[divider, row],
                   ],
                 ),
               ),
@@ -327,15 +384,42 @@ class ShopStoreHeader extends StatelessWidget {
                   ],
                 ),
                 child: ShopStoreLogo(
-                  sectionName: store.sectionName,
+                  sectionName: sectionName,
                   radius: logoRadius,
-                  url: store.logoUrl,
+                  url: logoUrl,
                 ),
               ),
             ),
           ],
         );
       },
+    );
+  }
+}
+
+/// The top of a store's page for the customer: [StoreProfileCard] with
+/// three rows: open or closed and today's hours (a tap shows the week), the
+/// place (a tap opens the map) and the rating.
+class ShopStoreHeader extends StatelessWidget {
+  final ShopStore store;
+
+  /// Opens the store's place in a maps app; null without a location.
+  final VoidCallback? onOpenMap;
+
+  const ShopStoreHeader({super.key, required this.store, this.onOpenMap});
+
+  @override
+  Widget build(BuildContext context) {
+    return StoreProfileCard(
+      cardKey: const Key('shopStoreInfoCard'),
+      sectionName: store.sectionName,
+      coverUrl: store.coverUrl,
+      logoUrl: store.logoUrl,
+      name: store.name,
+      verified: store.verified,
+      details: store.sectionName,
+      publicId: store.publicId,
+      rows: [_hoursRow(context), _placeRow(context), _ratingRow(context)],
     );
   }
 
@@ -348,7 +432,7 @@ class ShopStoreHeader extends StatelessWidget {
         : hours.week[storeTodayIndex(DateTime.now())];
     final success = appToneStyle(context, AppTone.success).solid;
     final next = storeNextOpeningText(context, store.nextOpening);
-    return _ShopStoreInfoRow(
+    return StoreInfoRow(
       key: const Key('shopStoreHoursRow'),
       icon: Icons.schedule_rounded,
       tone: store.open ? AppTone.success : AppTone.neutral,
@@ -403,7 +487,7 @@ class ShopStoreHeader extends StatelessWidget {
 
   Widget _placeRow(BuildContext context) {
     final place = shopStorePlace(context, store);
-    return _ShopStoreInfoRow(
+    return StoreInfoRow(
       key: const Key('shopStoreMapButton'),
       icon: Icons.place_rounded,
       tone: AppTone.primary,
@@ -427,7 +511,7 @@ class ShopStoreHeader extends StatelessWidget {
   Widget _ratingRow(BuildContext context) {
     final rating = store.rating;
     final none = rating.count == 0;
-    return _ShopStoreInfoRow(
+    return StoreInfoRow(
       key: const Key('shopStoreRatingRow'),
       icon: Icons.star_rounded,
       tone: AppTone.warning,
@@ -465,9 +549,10 @@ class ShopStoreHeader extends StatelessWidget {
   }
 }
 
-/// One row of the store's card: a tinted icon, a title and a line under
-/// it, and at the end what a tap does («الدوام ›», «الخريطة ›»).
-class _ShopStoreInfoRow extends StatelessWidget {
+/// One row of [StoreProfileCard]: a tinted icon, a title and a line under
+/// it, and at the end what a tap does («الدوام ›», «الخريطة ›») or
+/// [trailing] (the owner's open switch).
+class StoreInfoRow extends StatelessWidget {
   final IconData icon;
   final AppTone tone;
   final Widget title;
@@ -479,7 +564,10 @@ class _ShopStoreInfoRow extends StatelessWidget {
   /// not enough.
   final String? tapLabel;
 
-  const _ShopStoreInfoRow({
+  /// At the end instead of [action] (a switch).
+  final Widget? trailing;
+
+  const StoreInfoRow({
     super.key,
     required this.icon,
     required this.tone,
@@ -488,13 +576,14 @@ class _ShopStoreInfoRow extends StatelessWidget {
     this.action,
     this.onTap,
     this.tapLabel,
+    this.trailing,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final tappable = onTap != null && action != null;
+    final tappable = onTap != null && (action != null || trailing != null);
     final row = Padding(
       padding: const EdgeInsetsDirectional.symmetric(
         horizontal: AppSpacing.md,
@@ -519,7 +608,10 @@ class _ShopStoreInfoRow extends StatelessWidget {
               ],
             ),
           ),
-          if (tappable) ...[
+          if (trailing != null) ...[
+            const SizedBox(width: AppSpacing.xs),
+            trailing!,
+          ] else if (tappable) ...[
             const SizedBox(width: AppSpacing.xs),
             Text(
               action!,

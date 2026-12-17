@@ -567,7 +567,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('مطعم الزيتون'), findsOneWidget);
-    expect(find.text('مطاعم'), findsOneWidget);
+    // The section, beside the place under the name.
+    expect(find.textContaining('مطاعم'), findsOneWidget);
     expect(find.text('مشاوي'), findsOneWidget);
     // The details and the password are one tile away.
     await tester.tap(find.byKey(const Key('storeInfoTile')));

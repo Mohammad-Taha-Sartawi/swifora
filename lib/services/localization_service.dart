@@ -4190,6 +4190,12 @@ class AppLocalization {
       'ar': 'تغيير الصورة الشخصية والخلفية',
       'en': 'Change the profile photo and cover',
     },
+    'store_home_pictures_button': {
+      'ar': 'تغيير الصور',
+      'en': 'Change pictures',
+    },
+    'store_home_edit': {'ar': 'تعديل', 'en': 'Edit'},
+    'store_home_ratings_link': {'ar': 'التقييمات', 'en': 'Ratings'},
     'store_home_pictures_pending': {
       'ar': 'صورك الجديدة بانتظار موافقة الإدارة، وبعدها يراها الزبائن.',
       'en':

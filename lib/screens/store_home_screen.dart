@@ -24,7 +24,7 @@ import '../services/support_chat_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../widgets/email_verification_notice.dart';
-import '../widgets/store_identity.dart';
+import '../widgets/store_hours_view.dart';
 import '../widgets/store_report.dart';
 import '../widgets/brand/swifora_home_chrome.dart';
 import '../widgets/ui/app_tour.dart';
@@ -38,6 +38,7 @@ import 'account_deletion_screen.dart';
 import 'feedback_screen.dart';
 import 'login_screen.dart';
 import 'shop_store_screen.dart';
+import 'store_hours_screen.dart';
 import 'store_account_screen.dart';
 import 'store_billing_screen.dart';
 import 'store_catalog_screen.dart';
@@ -265,6 +266,24 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
       ),
     );
     await _load();
+  }
+
+  /// Its working hours, from the home's hours row (the same editor as in
+  /// «حسابي»).
+  Future<void> _openHours() async {
+    final store = _store;
+    if (store == null) return;
+    await Navigator.push<StoreHoursSaved>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoreHoursScreen(
+          token: widget.token,
+          initial: store.hours,
+          initialAuto: store.autoOpen,
+        ),
+      ),
+    );
+    if (mounted) await _load();
   }
 
   /// «قائمتي»: the store's items, prices and pictures (owner 2026-12-15).
@@ -561,8 +580,6 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
             StoreBillingNotice(billing: store.billing, onTap: _openBilling),
             const SizedBox(height: AppSpacing.md),
           ],
-          _openCard(context, store),
-          const SizedBox(height: AppSpacing.md),
           if (newCount > 0) ...[
             _newOrdersAlert(context, newCount),
             const SizedBox(height: AppSpacing.sm),
@@ -579,10 +596,11 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     );
   }
 
-  /// The store as customers know it, like its page (the owner, 2026-12-16):
-  /// its cover and profile photo (the new ones while the team reviews them;
-  /// a tap opens «قائمتي» to change them), then its name and badge, ID,
-  /// section, place, rating and description.
+  /// The store as customers see its page, «٣ب» (the owner, 2026-12-17):
+  /// its cover and photo (the new ones while the team reviews them;
+  /// «تغيير الصور» opens «قائمتي»), name, section and place, ID; then rows:
+  /// open for orders with its switch, today's hours («تعديل» opens the
+  /// editor), and the rating («التقييمات» opens them).
   Widget _storeCard(BuildContext context, StoreProfile store) {
     String t(String key) => AppLocalization.get(context, key);
     final theme = Theme.of(context);
@@ -590,135 +608,176 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: scheme.onSurfaceVariant,
     );
+    final titleStyle = theme.textTheme.titleSmall?.copyWith(
+      fontWeight: FontWeight.w800,
+    );
     final place = [
       LocationCatalog.localize(context, store.governorate),
       LocationCatalog.localize(context, store.area),
     ].where((part) => part.trim().isNotEmpty).toSet().join(' - ');
-
-    Widget line(IconData icon, String text) => Padding(
-      padding: const EdgeInsetsDirectional.only(top: AppSpacing.xxs),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: scheme.onSurfaceVariant),
-          const SizedBox(width: AppSpacing.xxs),
-          Flexible(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: muted,
-            ),
-          ),
-        ],
-      ),
-    );
-
-    return SwiforaCard(
-      key: const Key('storeHomeCard'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            button: true,
-            label: t('store_home_pictures_change'),
-            child: GestureDetector(
-              key: const Key('storeHomeBanner'),
-              onTap: _openCatalog,
-              child: StoreProfileBanner(
-                sectionName: store.sectionName,
-                coverUrl: store.cover.shown,
-                logoUrl: store.logo.shown,
-                ringColor: theme.cardColor,
-                logoRadius: 36,
-              ),
-            ),
-          ),
-          if (store.logo.pendingUrl.isNotEmpty ||
-              store.cover.pendingUrl.isNotEmpty)
-            Padding(
-              key: const Key('storeHomePicturesPending'),
-              padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.hourglass_top_outlined,
-                    size: 16,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: AppSpacing.xxs),
-                  Expanded(
-                    child: Text(t('store_home_pictures_pending'), style: muted),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: AppSpacing.sm),
-          StoreNameWithBadge(
-            key: const Key('storeHomeName'),
-            name: store.name,
-            verified: store.verified,
-            maxLines: 2,
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          StoreIdText(publicId: store.publicId),
-          if (store.sectionName.isNotEmpty)
-            line(Icons.category_outlined, store.sectionName),
-          if (place.isNotEmpty) line(Icons.place_outlined, place),
-          const SizedBox(height: AppSpacing.xs),
-          StoreRatingLine(rating: store.rating),
-          if (store.description.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              store.description,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  /// Open or closed, in the colour and the words of its state.
-  Widget _openCard(BuildContext context, StoreProfile store) {
-    final theme = Theme.of(context);
     final open = _open ?? store.open;
-    final tone = appToneStyle(
-      context,
-      open ? AppTone.success : AppTone.neutral,
-    );
-    return SwiforaCard(
-      key: const Key('storeOpenCard'),
-      color: tone.background,
-      borderColor: tone.border,
-      padding: const EdgeInsetsDirectional.symmetric(vertical: AppSpacing.xs),
-      child: SwitchListTile(
-        key: const Key('storeOpenSwitch'),
-        value: open,
-        onChanged: _saving ? null : _setOpen,
-        secondary: Icon(
-          open ? Icons.storefront : Icons.storefront_outlined,
-          size: 30,
-          color: tone.foreground,
-        ),
-        title: Text(
-          AppLocalization.get(context, 'store_open_switch'),
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-            color: tone.foreground,
+    final pending =
+        store.logo.pendingUrl.isNotEmpty || store.cover.pendingUrl.isNotEmpty;
+    final hours = store.hours;
+    final today = hours == null
+        ? const <StoreHoursRange>[]
+        : hours.week[storeTodayIndex(DateTime.now())];
+    final success = appToneStyle(context, AppTone.success).solid;
+    final none = store.rating.count == 0;
+
+    return StoreProfileCard(
+      key: const Key('storeHomeCard'),
+      cardKey: const Key('storeHomeInfoCard'),
+      nameKey: const Key('storeHomeName'),
+      sectionName: store.sectionName,
+      coverUrl: store.cover.shown,
+      logoUrl: store.logo.shown,
+      name: store.name,
+      verified: store.verified,
+      details: [
+        store.sectionName,
+        place,
+      ].where((part) => part.isNotEmpty).join(' · '),
+      publicId: store.publicId,
+      onCoverTap: _openCatalog,
+      coverTapLabel: t('store_home_pictures_change'),
+      coverBadge: Material(
+        color: const Color(0x8C000000),
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const Key('storeHomeBanner'),
+          onTap: _openCatalog,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: AppSpacing.xxs + 2,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.photo_camera_outlined,
+                  size: 16,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: AppSpacing.xxs),
+                Text(
+                  t('store_home_pictures_button'),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        subtitle: Text(
-          AppLocalization.get(
-            context,
-            open ? 'store_open_on' : 'store_open_off',
-          ),
-          style: theme.textTheme.bodyMedium?.copyWith(color: tone.foreground),
         ),
       ),
+      note: pending || store.description.isNotEmpty
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (pending)
+                  Row(
+                    key: const Key('storeHomePicturesPending'),
+                    children: [
+                      Icon(
+                        Icons.hourglass_top_outlined,
+                        size: 16,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: AppSpacing.xxs),
+                      Expanded(
+                        child: Text(
+                          t('store_home_pictures_pending'),
+                          style: muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                if (pending && store.description.isNotEmpty)
+                  const SizedBox(height: AppSpacing.xs),
+                if (store.description.isNotEmpty)
+                  Text(
+                    store.description,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            )
+          : null,
+      rows: [
+        // Open or closed for orders; the row and the switch both change it.
+        StoreInfoRow(
+          key: const Key('storeOpenSwitch'),
+          icon: open ? Icons.storefront : Icons.storefront_outlined,
+          tone: open ? AppTone.success : AppTone.neutral,
+          title: Row(
+            children: [
+              if (open) ...[
+                Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    color: success,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: success.withValues(alpha: 0.25),
+                        spreadRadius: 3,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+              ],
+              Flexible(child: Text(t('store_open_switch'), style: titleStyle)),
+            ],
+          ),
+          subtitle: Text(t(open ? 'store_open_on' : 'store_open_off')),
+          trailing: Switch(value: open, onChanged: _saving ? null : _setOpen),
+          onTap: _saving ? null : () => _setOpen(!open),
+        ),
+        StoreInfoRow(
+          key: const Key('storeHomeHours'),
+          icon: Icons.schedule_rounded,
+          tone: AppTone.primary,
+          title: Text(
+            hours == null
+                ? '${t('store_hours_title')}: ${t('store_hours_not_set')}'
+                : t(
+                    'shop_today_hours',
+                  ).replaceAll('{hours}', storeDayHoursText(context, today)),
+            style: titleStyle,
+          ),
+          subtitle: Text(
+            t(
+              hours == null
+                  ? 'store_hours_account_hint'
+                  : store.autoOpen
+                  ? 'store_hours_auto_hint'
+                  : 'store_hours_account_hint',
+            ),
+          ),
+          action: t('store_home_edit'),
+          onTap: _openHours,
+        ),
+        StoreInfoRow(
+          key: const Key('storeHomeRating'),
+          icon: Icons.star_rounded,
+          tone: AppTone.warning,
+          title: none
+              ? Text(t('store_rating_none'), style: titleStyle)
+              : StoreRatingLine(rating: store.rating),
+          subtitle: none
+              ? Text(t('shop_rating_none_hint'))
+              : StoreRatingStars(value: store.rating.average.round()),
+          action: t('store_home_ratings_link'),
+          onTap: none ? null : _openRatings,
+        ),
+      ],
     );
   }
 

@@ -20,6 +20,7 @@ import 'package:swifora/screens/shop_sections_screen.dart';
 import 'package:swifora/screens/shop_store_screen.dart';
 import 'package:swifora/screens/shop_stores_screen.dart';
 import 'package:swifora/screens/store_home_screen.dart';
+import 'package:swifora/screens/store_hours_screen.dart';
 import 'package:swifora/screens/store_order_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/auth_service.dart';
@@ -854,8 +855,51 @@ void main() {
       );
       final cover = tester.getRect(find.byKey(const Key('shopStoreCover')));
       final name = tester.getRect(find.byKey(const Key('storeHomeName')));
-      expect(photo.top, lessThan(cover.bottom));
-      expect(name.top, greaterThan(photo.bottom - 1));
+      // «٣ب» like its page (the owner, 2026-12-17): the card rises over
+      // the cover, the photo over the card at its start, the name beside
+      // the photo; the open switch, the hours and the rating are its rows.
+      final info = tester.getRect(find.byKey(const Key('storeHomeInfoCard')));
+      expect(info.top, lessThan(cover.bottom));
+      expect(photo.top, lessThan(info.top));
+      expect(photo.bottom, greaterThan(info.top));
+      expect(photo.right, greaterThan(cover.center.dx));
+      expect(name.right, lessThan(photo.left));
+      for (final key in [
+        'storeOpenSwitch',
+        'storeHomeHours',
+        'storeHomeRating',
+      ]) {
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('storeHomeInfoCard')),
+            matching: find.byKey(Key(key)),
+          ),
+          findsOneWidget,
+        );
+      }
+      expect(find.byKey(const Key('storeOpenCard')), findsNothing);
+      expect(find.text('تغيير الصور'), findsOneWidget);
+    });
+
+    testWidgets('the hours row opens the hours editor', (tester) async {
+      _phoneView(tester);
+      await tester.pumpWidget(
+        _app(
+          StoreHomeScreen(
+            live: false,
+            orderService: _NoStoreOrders(),
+            user: user,
+            token: 't',
+            service: _FakeStoreService(profile: profile),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // No hours yet: the row says so.
+      expect(find.text('ساعات الدوام: لم تُحدَّد بعد'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('storeHomeHours')));
+      await tester.pumpAndSettle();
+      expect(find.byType(StoreHoursScreen), findsOneWidget);
     });
 
     testWidgets('without pictures: its section\'s band, and no waiting note', (
