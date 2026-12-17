@@ -73,3 +73,22 @@ test('a new ad tells the apps to reload their banner', async () => {
   assert.ok(await waitFor((item) => item.event === 'ads_changed'
     && item.room === 'role:provider'));
 });
+
+// The owner, 2026-12-17: a store that opens shows open to customers at once.
+test('a store opening tells the customers\' apps at once', async () => {
+  const stores = mongoose.connection.db.collection('stores');
+  const { insertedId } = await stores.insertOne({ name: 'روما', open: false });
+  sent.length = 0;
+  await stores.updateOne({ _id: insertedId }, { $set: { open: true } });
+  assert.ok(await waitFor((item) => item.event === 'stores_changed'
+    && item.room === 'role:customer'));
+});
+
+test('a store\'s item changing tells the customers\' store page', async () => {
+  const items = mongoose.connection.db.collection('storeitems');
+  const { insertedId } = await items.insertOne({ name: 'كنافة', available: true });
+  sent.length = 0;
+  await items.updateOne({ _id: insertedId }, { $set: { available: false } });
+  assert.ok(await waitFor((item) => item.event === 'store_menu_changed'
+    && item.room === 'role:customer'));
+});

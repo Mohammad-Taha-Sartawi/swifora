@@ -23,6 +23,8 @@ const COLLECTION_TOPICS = Object.freeze({
   stores: ['dashboard', 'stores', 'store-sections', 'store-billing', 'store-images'],
   // An item picture sent, approved or refused.
   storeitems: ['store-images'],
+  // A store's own sections of its list (customers' store page, live).
+  storecategories: [],
   storeorders: ['stores', 'store-orders', 'store-billing'],
   // A store's account with the platform (charges, payments, invoices).
   storebillingentries: ['store-billing'],
@@ -64,12 +66,23 @@ const ACCOUNT_FIELDS = Object.freeze([
   'verified',
 ]);
 
+// Store fields customers see in the stores lists and on a store's page
+// (the owner, 2026-12-17: a store that opens must show open at once, or
+// customers go to another).
+const STORE_PUBLIC_FIELDS = Object.freeze([
+  'open', 'name', 'sectionId', 'logo', 'cover', 'logoUrl', 'description',
+  'phone', 'governorate', 'area', 'location', 'hours', 'catalogCount',
+  'ratingSum', 'ratingCount',
+]);
+
 const ADMIN_DELAY_MS = 1000;
 const APP_DELAY_MS = Object.freeze({
   ads_changed: 2000,
   drivers_changed: 5000,
   account_changed: 1000,
   earnings_changed: 1000,
+  stores_changed: 1000,
+  store_menu_changed: 1500,
 });
 
 function changedFields(change) {
@@ -108,6 +121,17 @@ function planLiveEffects(change) {
       && touches(change, ACCOUNT_FIELDS)) {
       appEvents.push({ room: `user:${id}`, event: 'account_changed' });
     }
+  }
+
+  // A store opened or closed (by itself, by its hours, by the team), or
+  // what customers see of it changed: their lists and its page reload.
+  if (collection === 'stores' && touches(change, STORE_PUBLIC_FIELDS)) {
+    appEvents.push({ room: 'role:customer', event: 'stores_changed' });
+  }
+  // A store's list changed (an item, its price, it ran out): the page of
+  // that store, if open, reads it again.
+  if (collection === 'storeitems' || collection === 'storecategories') {
+    appEvents.push({ room: 'role:customer', event: 'store_menu_changed' });
   }
 
   if (collection === 'commissionsettings') {
@@ -251,6 +275,7 @@ module.exports = {
   ACCOUNT_FIELDS,
   AVAILABILITY_FIELDS,
   COLLECTION_TOPICS,
+  STORE_PUBLIC_FIELDS,
   createDebouncer,
   createLiveNotifier,
   planLiveEffects,

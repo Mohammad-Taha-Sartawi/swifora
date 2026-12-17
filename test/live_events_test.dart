@@ -22,6 +22,8 @@ void main() {
       socket.onDriversChanged.listen((_) => received.add('drivers')),
       socket.onAccountChanged.listen((_) => received.add('account')),
       socket.onEarningsChanged.listen((_) => received.add('earnings')),
+      socket.onStoresChanged.listen((_) => received.add('stores')),
+      socket.onStoreMenuChanged.listen((_) => received.add('menu')),
     ];
 
     for (final event in [
@@ -29,12 +31,21 @@ void main() {
       'drivers_changed',
       'account_changed',
       'earnings_changed',
+      'stores_changed',
+      'store_menu_changed',
       'unknown_event',
     ]) {
       socket.debugReceiveLiveEvent(event);
     }
     await Future<void>.delayed(Duration.zero);
-    expect(received, ['ads', 'drivers', 'account', 'earnings']);
+    expect(received, [
+      'ads',
+      'drivers',
+      'account',
+      'earnings',
+      'stores',
+      'menu',
+    ]);
     for (final sub in subs) {
       await sub.cancel();
     }

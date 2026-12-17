@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../services/socket_service.dart';
 import '../services/list_screen_navigation.dart';
 import '../services/api_config.dart';
 import '../services/localization_service.dart';
@@ -72,14 +73,21 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
 
   static const _searchDelay = Duration(milliseconds: 350);
 
+  /// A store opened or closed: the stores found are read again at once.
+  StreamSubscription<void>? _storesChangedSub;
+
   @override
   void initState() {
     super.initState();
     _load();
+    _storesChangedSub = SocketService.instance.onStoresChanged.listen(
+      (_) => unawaited(_findQuietly()),
+    );
   }
 
   @override
   void dispose() {
+    _storesChangedSub?.cancel();
     _debounce?.cancel();
     _searchController.dispose();
     super.dispose();
@@ -149,6 +157,37 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
         _findError = e.message;
         _finding = false;
       });
+    }
+  }
+
+  /// The stores found, read again without the loading circle.
+  Future<void> _findQuietly() async {
+    if (!_searchingStores || _finding || _findingMore) return;
+    final request = ++_findRequest;
+    final pages = _foundPage < 1 ? 1 : _foundPage;
+    try {
+      final stores = <ShopStore>[];
+      var last = 1;
+      var more = false;
+      for (var page = 1; page <= pages; page++) {
+        final result = await _service.search(
+          token: widget.token,
+          search: _query,
+          page: page,
+        );
+        stores.addAll(result.stores);
+        last = result.page;
+        more = result.hasMore;
+        if (!more) break;
+      }
+      if (!mounted || request != _findRequest) return;
+      setState(() {
+        _found = stores;
+        _foundPage = last;
+        _foundMore = more;
+      });
+    } on StoreRequestException catch (_) {
+      // What is shown stays.
     }
   }
 
