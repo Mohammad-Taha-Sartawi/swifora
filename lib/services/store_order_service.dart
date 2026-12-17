@@ -800,9 +800,12 @@ class StoreOrderService {
 
   /// "استلمت البضاعة المرتجعة": the goods a driver could not deliver are
   /// back (and the store paid the driver back): the order is closed.
+  /// `codes: true` says this app knows return codes: a return that has one
+  /// is closed by the driver typing it, not here.
   Future<StoreOrderItem> returned(String token, String id) => _call(() async {
     final res = await _dio.put(
       '/store-orders/store/${Uri.encodeComponent(id)}/returned',
+      data: const {'codes': true},
       options: _bearer(token),
     );
     return _one(res);

@@ -327,13 +327,14 @@ class StoreBillingSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Gold all the time (the owner, 2026-12-17), red once frozen.
     final tone = appToneStyle(
       context,
       billing.frozen
           ? AppTone.danger
           : billing.due
           ? AppTone.warning
-          : AppTone.primary,
+          : AppTone.accent,
     );
     return Container(
       key: const Key('storeBillingSummary'),

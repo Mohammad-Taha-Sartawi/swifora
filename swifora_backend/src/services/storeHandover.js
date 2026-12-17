@@ -299,8 +299,15 @@ async function storeDeliveryEvent(io, order, event, { reasonText = '', reason = 
  * A return that has a return code is confirmed by the driver typing it
  * ([byCode], services/storeReturns.js), not by the store alone: a store
  * whose app does not show the code yet is asked to update it.
+ *
+ * Except [oldStoreApp]: a store app from before return codes (the build on
+ * Google Play and the App Store, 2026-12-16) has no «تأكيد الاسترجاع» to
+ * show, so its «استلمت الأغراض» still closes the return, as before codes
+ * (the owner, 2026-12-17). Remove with the forced update of the next build.
  */
-async function confirmGoodsReturned({ io = null, storeUserId, storeOrderId, byCode = false, now = new Date() }) {
+async function confirmGoodsReturned({
+  io = null, storeUserId, storeOrderId, byCode = false, oldStoreApp = false, now = new Date(),
+}) {
   const current = await StoreOrder.findOne({
     _id: storeOrderId,
     storeUserId,
@@ -310,7 +317,7 @@ async function confirmGoodsReturned({ io = null, storeUserId, storeOrderId, byCo
     returnRefusedAt: null,
   }).lean();
   if (!current) return null;
-  if (current.returnCode && !byCode) {
+  if (current.returnCode && !byCode && !oldStoreApp) {
     throw new HandoverError(
       'RETURN_CODE_NEEDED',
       409,

@@ -121,6 +121,46 @@ void main() {
       );
     });
 
+    testWidgets(
+      'reports again under the return panel until the goods head back',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 6000);
+        tester.view.devicePixelRatio = 2;
+        addTearDown(tester.view.reset);
+        Map<String, dynamic> issue(bool returnStarted) => {
+          'reason': 'customer_unreachable',
+          'reportedAt': '2026-11-19T18:20:00.000Z',
+          'waitUntil': null,
+          'serverNow': '2026-11-19T18:40:00.000Z',
+          'storeReturn': true,
+          'returnStarted': returnStarted,
+        };
+        harness.api.activeOrders = [
+          {..._order('w-1', 'fulfilling'), 'deliveryIssue': issue(false)},
+          {..._order('s-1', 'fulfilling'), 'deliveryIssue': issue(true)},
+        ];
+        await pump(tester, screen);
+
+        // The customer answered, then refused: a second report.
+        expect(find.byKey(const Key('deliveryReturn:w-1')), findsOneWidget);
+        await tapVisible(tester, find.byKey(const Key('cannotDeliver:w-1')));
+        await tester.tap(
+          find.byKey(const Key('returnReason:customer_refused')),
+        );
+        await settle(tester);
+        await tester.tap(find.byKey(const Key('confirmCannotDeliver')));
+        await settle(tester);
+        expect(harness.api.cannotDeliverCalls.single, {
+          'orderId': 'w-1',
+          'reason': 'customer_refused',
+        });
+
+        // On the way back to the store: nothing more to report.
+        expect(find.byKey(const Key('deliveryReturn:s-1')), findsOneWidget);
+        expect(find.byKey(const Key('cannotDeliver:s-1')), findsNothing);
+      },
+    );
+
     testWidgets('not once the customer is asked to confirm the delivery', (
       tester,
     ) async {

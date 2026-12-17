@@ -758,7 +758,7 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                   _buildChatButton(context, o),
                                   // A problem reported after the start: the
                                   // wait, then the return or the team.
-                                  if (o['deliveryIssue'] is Map)
+                                  if (o['deliveryIssue'] is Map) ...[
                                     DeliveryReturnPanel(
                                       key: Key('deliveryReturn:${o['_id']}'),
                                       orderId: o['_id']?.toString() ?? '',
@@ -770,7 +770,18 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                       onEnterCode: () => _enterReturnCode(
                                         Map<String, dynamic>.from(o as Map),
                                       ),
-                                    )
+                                    ),
+                                    // Until the goods head back to the store
+                                    // the driver may report again, e.g. the
+                                    // customer answered, then refused (the
+                                    // owner, 2026-12-17; it counts toward
+                                    // the 3 a week).
+                                    if ((o['deliveryIssue'] as Map)[
+                                                'returnStarted'] !=
+                                            true &&
+                                        !completionRequested)
+                                      _buildCannotDeliver(context, o),
+                                  ]
                                   // Before the start the order can be given
                                   // back; after it, a problem reported. Not
                                   // once the customer is asked to confirm.

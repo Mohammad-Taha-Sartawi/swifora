@@ -196,6 +196,13 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 150));
     await waitForGovernorateOptions(tester);
 
+    // The governorate and the city side by side, on one line.
+    expect(find.byKey(const Key('governorateCityRow')), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(const Key('governorateDropdown'))).dy,
+      tester.getTopLeft(find.byType(AreaPickerField)).dy,
+    );
+
     // Registration fields: name(0), phone(1), area dropdown, email(2),
     // password(3), confirm(4) in customer mode.
     await tester.enterText(find.byType(TextFormField).at(0), 'Test Person');

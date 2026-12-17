@@ -440,12 +440,17 @@ router.put('/store/:id/ready', requireRole('store'), async (req, res) => {
 
 // The store got back the goods a driver could not deliver after picking
 // them up (and paid the driver back the goods price): the order is closed.
+// The app that knows return codes sends { codes: true }; one from before
+// them sends nothing and may still close a return that has a code (see
+// confirmGoodsReturned).
 router.put('/store/:id/returned', requireRole('store'), async (req, res) => {
   try {
+    const oldStoreApp = !(req.body && typeof req.body === 'object' && req.body.codes === true);
     const updated = await storeHandover.confirmGoodsReturned({
       io: req.app.get('io'),
       storeUserId: req.userId,
       storeOrderId: req.params.id,
+      oldStoreApp,
     });
     if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
     return res.json({ order: (await withCustomers([updated]))[0] });
