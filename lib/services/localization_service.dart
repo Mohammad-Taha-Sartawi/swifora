@@ -4136,6 +4136,54 @@ class AppLocalization {
     // The official store (owner 2026-12-15): «قائمتي», «صنف جديد», an
     // order from the list (confirm with a discount, edit), this month.
     'store_catalog_title': {'ar': 'قائمتي', 'en': 'My menu'},
+    // «قائمتي», layout «أ» (the owner, 2026-12-17).
+    'store_catalog_hint': {
+      'ar':
+          'المس شارة الحالة لتغييرها، والنقاط الثلاث للتعديل أو النقل أو الحذف.',
+      'en':
+          'Tap the status to change it, and the three dots to edit, move or delete.',
+    },
+    'store_catalog_close': {'ar': 'إغلاق', 'en': 'Close'},
+    'store_catalog_pictures': {'ar': 'صور صفحتك', 'en': 'Your page pictures'},
+    'store_catalog_pictures_body': {
+      'ar': 'الخلفية والصورة الشخصية',
+      'en': 'Cover and profile photo',
+    },
+    'store_catalog_pictures_change': {'ar': 'تغيير', 'en': 'Change'},
+    'store_catalog_items_label': {'ar': 'أصناف', 'en': 'Items'},
+    'store_catalog_sections_label': {'ar': 'أقسام', 'en': 'Sections'},
+    'store_catalog_add_item_short': {'ar': 'صنف', 'en': 'Item'},
+    'store_catalog_item_actions': {'ar': 'خيارات الصنف', 'en': 'Item options'},
+    'store_catalog_edit_hint': {
+      'ar': 'الاسم والسعر والصورة والإضافات',
+      'en': 'Name, price, picture and options',
+    },
+    'store_catalog_move_item': {
+      'ar': 'نقل لقسم آخر',
+      'en': 'Move to another section',
+    },
+    'store_catalog_move_to': {'ar': 'انقله إلى', 'en': 'Move it to'},
+    'store_catalog_delete_hint': {
+      'ar': 'يُحذف من قائمتك نهائيًا',
+      'en': 'Removed from your menu for good',
+    },
+    'store_catalog_delete_tip': {
+      'ar': 'إذا بدك توقفه مؤقتًا، اختر «نفد» أو «مخفي» بدل الحذف.',
+      'en': 'To stop it for a while, choose "Sold out" or "Hidden" instead.',
+    },
+    'store_catalog_status_title': {'ar': 'حالة الصنف', 'en': 'Item status'},
+    'store_item_available_hint': {
+      'ar': 'يظهر للزبائن ويقدرون يطلبونه',
+      'en': 'Customers see it and can order it',
+    },
+    'store_item_sold_out_hint': {
+      'ar': 'يظهر للزبائن بدون طلب، لحد ما ترجّعه',
+      'en': 'Customers see it but cannot order it, until you bring it back',
+    },
+    'store_item_hidden_hint': {
+      'ar': 'لا يظهر للزبائن أبدًا',
+      'en': 'Customers do not see it',
+    },
     'store_catalog_home_body': {
       'ar': 'الأصناف والأسعار والصور',
       'en': 'Items, prices and pictures',
