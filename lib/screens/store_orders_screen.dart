@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'my_orders_screen.dart';
 import 'package:flutter/services.dart';
 
 import '../services/list_screen_navigation.dart';
@@ -46,6 +47,10 @@ class StoreOrdersScreen extends StatefulWidget {
   /// The store's list, for the items «تعديل الطلب» may add.
   final StoreCatalogService? catalogService;
 
+  /// «اطلب سائق» (the owner, 2026-12-17): with it the page has two parts,
+  /// «طلبات الزبائن» and «طلباتي من السائقين» (the store's own orders).
+  final Future<void> Function()? onRequestDriver;
+
   const StoreOrdersScreen({
     super.key,
     required this.token,
@@ -55,6 +60,7 @@ class StoreOrdersScreen extends StatefulWidget {
     this.storeService,
     this.reportService,
     this.catalogService,
+    this.onRequestDriver,
   });
 
   @override
@@ -77,6 +83,10 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
 
   /// The order a step is being sent for (one at a time).
   String? _busyId;
+
+  /// «طلباتي من السائقين» is shown, and how many times it was reloaded.
+  bool _drivers = false;
+  int _driversRound = 0;
   StreamSubscription<void>? _changedSub;
 
   /// Whether the store is open (null: not known, so not shown).
@@ -418,6 +428,107 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     return count > 0 ? '$label ($count)' : label;
   }
 
+  /// The order tabs, and over them «طلبات الزبائن» / «طلباتي من السائقين»
+  /// when the store may order drivers.
+  PreferredSizeWidget _bottom(BuildContext context) {
+    final tabs = TabBar(
+      controller: _tabs,
+      isScrollable: true,
+      tabAlignment: TabAlignment.start,
+      tabs: [
+        for (final tab in StoreOrderTab.values)
+          Tab(
+            key: Key('storeOrdersTab-${tab.name}'),
+            text: _tabLabel(context, tab),
+          ),
+      ],
+    );
+    if (widget.onRequestDriver == null) return tabs;
+    String t(String key) => AppLocalization.get(context, key);
+    return PreferredSize(
+      preferredSize: Size.fromHeight(
+        60 + (_drivers ? 0 : tabs.preferredSize.height),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              AppSpacing.md,
+              AppSpacing.xs,
+              AppSpacing.md,
+              AppSpacing.sm,
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<bool>(
+                key: const Key('storeOrdersSection'),
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: false,
+                    icon: const Icon(Icons.storefront_outlined),
+                    label: Text(
+                      t('store_orders_section_customers'),
+                      key: const Key('storeOrdersSection-customers'),
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    icon: const Icon(Icons.delivery_dining_outlined),
+                    label: Text(
+                      t('store_orders_section_drivers'),
+                      key: const Key('storeOrdersSection-drivers'),
+                    ),
+                  ),
+                ],
+                selected: {_drivers},
+                onSelectionChanged: (value) =>
+                    setState(() => _drivers = value.first),
+              ),
+            ),
+          ),
+          if (!_drivers) tabs,
+        ],
+      ),
+    );
+  }
+
+  /// «طلباتي من السائقين»: the store's own orders to drivers, followed as a
+  /// customer follows theirs, and «اطلب سائق» under them.
+  Widget _driverOrders(BuildContext context) {
+    return SafeArea(
+      child: Column(
+        children: [
+          Expanded(
+            child: MyOrdersScreen(
+              key: ValueKey('storeDirectOrders-$_driversRound'),
+              token: widget.token,
+              embedded: true,
+              emptyHintKey: 'store_direct_orders_empty',
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const Key('storeDirectOrderButton'),
+                onPressed: () async {
+                  await widget.onRequestDriver?.call();
+                  if (mounted) setState(() => _driversRound++);
+                },
+                icon: const Icon(Icons.add),
+                label: Text(
+                  AppLocalization.get(context, 'store_direct_order_row'),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     trackListItems(null);
@@ -441,35 +552,26 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
               ),
             ),
         ],
-        bottom: TabBar(
-          controller: _tabs,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          tabs: [
-            for (final tab in StoreOrderTab.values)
-              Tab(
-                key: Key('storeOrdersTab-${tab.name}'),
-                text: _tabLabel(context, tab),
-              ),
-          ],
-        ),
+        bottom: _bottom(context),
       ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            _todayStrip(context),
-            Expanded(
-              child: TabBarView(
-                controller: _tabs,
+      body: _drivers
+          ? _driverOrders(context)
+          : SafeArea(
+              child: Column(
                 children: [
-                  for (final tab in StoreOrderTab.values)
-                    _tabBody(context, tab),
+                  _todayStrip(context),
+                  Expanded(
+                    child: TabBarView(
+                      controller: _tabs,
+                      children: [
+                        for (final tab in StoreOrderTab.values)
+                          _tabBody(context, tab),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
-          ],
-        ),
-      ),
     );
   }
 

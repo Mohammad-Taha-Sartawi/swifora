@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:latlong2/latlong.dart';
+import '../bloc/order/order_bloc.dart';
 
 import '../bloc/auth/auth_bloc.dart';
 import '../bloc/auth/auth_event.dart';
@@ -35,6 +37,7 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/important_alert.dart';
 import 'account_deletion_screen.dart';
+import 'create_order_screen.dart';
 import 'feedback_screen.dart';
 import 'login_screen.dart';
 import 'shop_store_screen.dart';
@@ -356,6 +359,37 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     );
   }
 
+  /// «اطلب سائق» (the owner, 2026-12-17): the customer's order screen, its
+  /// delivery place filled with the store's.
+  Future<void> _openDirectOrder() async {
+    final store = _store;
+    if (store == null) return;
+    final area = LocationCatalog.localize(context, store.area);
+    final lat = store.lat;
+    final lng = store.lng;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BlocProvider(
+          create: (_) => OrderBloc(),
+          child: CreateOrderScreen(
+            user: widget.user,
+            token: widget.token,
+            storePlace: StoreOrderPlace(
+              name: store.name,
+              address: AppLocalization.get(
+                context,
+                'store_direct_order_address',
+              ).replaceAll('{name}', store.name).replaceAll('{area}', area),
+              point: lat != null && lng != null ? LatLng(lat, lng) : null,
+              phone: store.phone,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _openOrders(StoreOrderTab tab) async {
     await Navigator.push(
       context,
@@ -365,6 +399,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
           initialTab: tab,
           service: _orderService,
           storeService: _service,
+          onRequestDriver: _openDirectOrder,
         ),
       ),
     );
@@ -983,6 +1018,18 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
             title: AppLocalization.get(context, 'store_catalog_title'),
             subtitle: AppLocalization.get(context, 'store_catalog_home_body'),
             onTap: _openCatalog,
+          ),
+          const Divider(height: 1),
+          _PageTile(
+            tapKey: const Key('storeDirectOrderRow'),
+            icon: Icons.delivery_dining_outlined,
+            tone: AppTone.accent,
+            title: AppLocalization.get(context, 'store_direct_order_row'),
+            subtitle: AppLocalization.get(
+              context,
+              'store_direct_order_row_body',
+            ),
+            onTap: _openDirectOrder,
           ),
           const Divider(height: 1),
           _PageTile(

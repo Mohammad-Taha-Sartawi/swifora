@@ -2,6 +2,21 @@ const mongoose = require('mongoose');
 
 const orderSchema = new mongoose.Schema({
   customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  // A store owner ordering a driver directly (the owner, 2026-12-17): the
+  // order is the store account's (customerId), and drivers see the store —
+  // its name, section and photo — instead of a customer.
+  byStore: {
+    type: new mongoose.Schema(
+      {
+        storeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', required: true },
+        name: { type: String, default: '' },
+        sectionName: { type: String, default: '' },
+        logoUrl: { type: String, default: '' },
+      },
+      { _id: false },
+    ),
+    default: null,
+  },
   providerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   type: { type: String, enum: ['product', 'people', 'goods'], required: true },
   description: { type: String, required: true, maxlength: 2000 },

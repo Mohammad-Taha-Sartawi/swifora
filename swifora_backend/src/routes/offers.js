@@ -14,9 +14,10 @@ const {
   offerCreateLimiter,
   offerCreateIpLimiter,
   priceChangeLimiter,
-  orderCreateLimiter,
+  ownerOrderCreateLimiter,
   orderCreateIpLimiter,
 } = require('../security/actionRateLimit');
+const { ORDER_OWNER_ROLES } = require('../services/storeRequester');
 const {
   boundedTrimmedString,
   boundedFiniteNumber,
@@ -212,7 +213,7 @@ router.put('/:id/price', auth, requireRole('provider'), priceChangeLimiter, asyn
 });
 
 // Resend rejected order to other providers
-router.post('/:orderId/resend', auth, requireRole('customer'), orderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
+router.post('/:orderId/resend', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
   try {
     const { order, closedOffers } = await lifecycle.resetOrderWithOffers({
       orderId: req.params.orderId,
@@ -236,7 +237,7 @@ router.post('/:orderId/resend', auth, requireRole('customer'), orderCreateLimite
 // The customer takes back an accepted offer before the driver started the
 // delivery: the order is open for offers again, the commission and the
 // driver's earning for it are dropped, and the driver is told at once.
-router.post('/:orderId/revoke-acceptance', auth, requireRole('customer'), acceptanceRevokeIpLimiter, acceptanceRevokeLimiter, async (req, res) => {
+router.post('/:orderId/revoke-acceptance', auth, requireRole(...ORDER_OWNER_ROLES), acceptanceRevokeIpLimiter, acceptanceRevokeLimiter, async (req, res) => {
   try {
     const result = await lifecycle.revokeAcceptance({ orderId: req.params.orderId, customerId: req.userId });
     const io = req.app.get('io');
@@ -278,7 +279,7 @@ router.post('/:orderId/revoke-acceptance', auth, requireRole('customer'), accept
 // while offers come in, or after accepting one. The reason is one of
 // CUSTOMER_CANCEL_REASONS (older apps send none). Drivers it concerns are
 // told; nobody is sent the order again.
-router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) => {
+router.post('/:orderId/cancel', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
     if (reason && !Object.hasOwn(lifecycle.CUSTOMER_CANCEL_REASONS, reason)) {
@@ -352,7 +353,7 @@ router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) 
   }
 });
 
-router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) => {
+router.get('/order/:orderId', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     const order = await Order.findOne({
       _id: req.params.orderId,
@@ -478,7 +479,7 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
   }
 });
 
-router.post('/:id/accept', auth, requireRole('customer'), async (req, res) => {
+router.post('/:id/accept', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     // The price the app showed (newer apps send it).
     let seenPrice = null;

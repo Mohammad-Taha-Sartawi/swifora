@@ -59,6 +59,22 @@ class OrderDraft {
   );
 }
 
+/// A store ordering a driver for itself (the owner, 2026-12-17): its name,
+/// its address and pin fill the delivery place, its number the phone.
+class StoreOrderPlace {
+  final String name;
+  final String address;
+  final LatLng? point;
+  final String phone;
+
+  const StoreOrderPlace({
+    required this.name,
+    this.address = '',
+    this.point,
+    this.phone = '',
+  });
+}
+
 class CreateOrderScreen extends StatefulWidget {
   final UserModel user;
   final String token;
@@ -71,12 +87,16 @@ class CreateOrderScreen extends StatefulWidget {
   /// now (from the home): the customer may order from one of them.
   final List<AwayGovernorate> awayGovernorates;
 
+  /// The store's place when a store orders (its place sends the order).
+  final StoreOrderPlace? storePlace;
+
   const CreateOrderScreen({
     super.key,
     required this.user,
     required this.token,
     this.awayGovernorates = const [],
     this.draft,
+    this.storePlace,
   });
 
   @override
@@ -137,7 +157,14 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       _locationController.text = draft.location;
       if (draft.phone.trim().isNotEmpty) _phoneController.text = draft.phone;
     }
-    if (widget.user.governorate.trim().isEmpty) _loadPlaces();
+    final store = widget.storePlace;
+    if (store != null && draft == null) {
+      _locationController.text = store.address;
+      _dropoff = store.point;
+      if (store.phone.trim().isNotEmpty) _phoneController.text = store.phone;
+    }
+    // A store's order goes out from the store's place: nothing to ask.
+    if (store == null && widget.user.governorate.trim().isEmpty) _loadPlaces();
   }
 
   /// "Order from another governorate": a switch, then the governorate.
@@ -388,7 +415,12 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                             child: Semantics(
                               header: true,
                               child: Text(
-                                AppLocalization.get(context, 'new_order'),
+                                AppLocalization.get(
+                                  context,
+                                  widget.storePlace == null
+                                      ? 'new_order'
+                                      : 'store_direct_order_title',
+                                ),
                                 textAlign: TextAlign.center,
                                 style: theme.textTheme.headlineSmall?.copyWith(
                                   fontWeight: FontWeight.w900,
@@ -416,6 +448,17 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                             context,
                             'order_again_note',
                           ),
+                        ),
+                      ],
+                      if (widget.storePlace != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _DraftNote(
+                          noteKey: const Key('storeDirectOrderNote'),
+                          icon: Icons.storefront_outlined,
+                          text: AppLocalization.get(
+                            context,
+                            'store_direct_order_note',
+                          ).replaceAll('{name}', widget.storePlace!.name),
                         ),
                       ],
                       const SizedBox(height: AppSpacing.xl),
@@ -826,14 +869,20 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
 /// "Started from an earlier order: check the details, then send."
 class _DraftNote extends StatelessWidget {
   final String text;
+  final IconData icon;
+  final Key noteKey;
 
-  const _DraftNote({required this.text});
+  const _DraftNote({
+    required this.text,
+    this.icon = Icons.replay_rounded,
+    this.noteKey = const Key('orderAgainNote'),
+  });
 
   @override
   Widget build(BuildContext context) {
     final tone = appToneStyle(context, AppTone.info);
     return Container(
-      key: const Key('orderAgainNote'),
+      key: noteKey,
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: tone.background,
@@ -842,7 +891,7 @@ class _DraftNote extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.replay_rounded, color: tone.foreground),
+          Icon(icon, color: tone.foreground),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(text, style: TextStyle(color: tone.foreground)),

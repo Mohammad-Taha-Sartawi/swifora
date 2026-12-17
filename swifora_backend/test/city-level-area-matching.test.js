@@ -25,7 +25,7 @@ test('registration area is matched exactly at village/city level', () => {
 
   // Orders take the customer's registered area (not GPS) and providers only
   // see orders from their area or an enabled governorate-wide scope.
-  assert.match(orders, /const orderArea = user\.area \|\| area \|\| ''/);
+  assert.match(orders, /const orderArea = requester \? requester\.store\.area : \(user\.area \|\| area \|\| ''\)/);
   assert.match(orders, /canProviderSeeOrder\(req\.authUser, order\)/);
   assert.match(
     provider,

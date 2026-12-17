@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../screens/shop_store_screen.dart' show ShopStoreLogo;
+import '../services/api_config.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
 import '../services/store_order_service.dart' show storeOrderPrice;
@@ -103,7 +105,7 @@ class OrderCardHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Row(
+    final header = Row(
       children: [
         Container(
           width: 44,
@@ -136,6 +138,120 @@ class OrderCardHeader extends StatelessWidget {
         ),
         ?trailing,
       ],
+    );
+    final byStore = order['byStore'];
+    if (byStore is! Map) return header;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        const SizedBox(height: AppSpacing.sm),
+        OrderFromStore(order: order),
+      ],
+    );
+  }
+}
+
+/// A store ordering a driver for itself (the owner, 2026-12-17): its photo,
+/// name with «متجر», section and stars, where a customer's order shows
+/// nothing more.
+class OrderFromStore extends StatelessWidget {
+  final Map<String, dynamic> order;
+
+  const OrderFromStore({super.key, required this.order});
+
+  @override
+  Widget build(BuildContext context) {
+    final byStore = order['byStore'];
+    if (byStore is! Map) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final name = (byStore['name'] ?? '').toString();
+    final section = (byStore['sectionName'] ?? '').toString();
+    final logo = ApiConfig.resolveMediaUrl(
+      (byStore['logoUrl'] ?? '').toString(),
+    );
+    final rating = byStore['rating'];
+    final count = rating is Map ? (rating['count'] as num?)?.toInt() ?? 0 : 0;
+    final average = rating is Map
+        ? (rating['average'] as num?)?.toDouble() ?? 0
+        : 0.0;
+    final tone = appToneStyle(context, AppTone.primary);
+    return Container(
+      key: Key('orderFromStore:${order['_id'] ?? ''}'),
+      padding: const EdgeInsetsDirectional.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Row(
+        children: [
+          ShopStoreLogo(sectionName: section, url: logo, radius: 20),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Container(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tone.background,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        border: Border.all(color: tone.border),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.storefront_outlined,
+                            size: 14,
+                            color: tone.foreground,
+                          ),
+                          const SizedBox(width: 2),
+                          Text(
+                            AppLocalization.get(
+                              context,
+                              'order_from_store_badge',
+                            ),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: tone.foreground,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  [
+                    if (section.isNotEmpty) section,
+                    if (count > 0) '★ ${average.toStringAsFixed(1)}',
+                  ].join(' · '),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

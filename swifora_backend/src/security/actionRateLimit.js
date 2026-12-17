@@ -10,6 +10,8 @@ const ACTION_RATE_LIMIT_RESPONSE = Object.freeze({
 
 const ORDER_CREATE_WINDOW_MS = 10 * 60 * 1000;
 const ORDER_CREATE_LIMIT = 5;
+// A store ordering drivers for itself sends more (the owner, 2026-12-17).
+const STORE_ORDER_CREATE_LIMIT = 10;
 const ORDER_CREATE_IP_LIMIT = 20;
 
 const OFFER_CREATE_WINDOW_MS = 10 * 60 * 1000;
@@ -102,6 +104,18 @@ const orderCreateLimiter = createActionLimiter({
   windowMs: ORDER_CREATE_WINDOW_MS,
   limit: ORDER_CREATE_LIMIT,
 });
+
+const storeOrderCreateLimiter = createActionLimiter({
+  prefix: 'store-order-create',
+  windowMs: ORDER_CREATE_WINDOW_MS,
+  limit: STORE_ORDER_CREATE_LIMIT,
+});
+
+/** New direct orders: 5 in 10 minutes for a customer, 10 for a store. */
+function ownerOrderCreateLimiter(req, res, next) {
+  const limiter = req.userRole === 'store' ? storeOrderCreateLimiter : orderCreateLimiter;
+  return limiter(req, res, next);
+}
 
 const orderCreateIpLimiter = createIpActionLimiter({
   prefix: 'order-create',
@@ -223,6 +237,7 @@ module.exports = {
   paymentCodeIpLimiter,
   ORDER_CREATE_WINDOW_MS,
   ORDER_CREATE_LIMIT,
+  STORE_ORDER_CREATE_LIMIT,
   ORDER_CREATE_IP_LIMIT,
   OFFER_CREATE_WINDOW_MS,
   OFFER_CREATE_LIMIT,
@@ -242,6 +257,7 @@ module.exports = {
   createActionLimiter,
   createIpActionLimiter,
   orderCreateLimiter,
+  ownerOrderCreateLimiter,
   orderCreateIpLimiter,
   offerCreateLimiter,
   offerCreateIpLimiter,
