@@ -4384,14 +4384,6 @@ class AppLocalization {
     },
     'store_item_group_remove': {'ar': 'حذف السؤال', 'en': 'Remove question'},
     'store_item_group_required': {'ar': 'إجباري', 'en': 'Required'},
-    'store_item_group_required_title': {
-      'ar': 'لازم يختار؟',
-      'en': 'Must they choose?',
-    },
-    'store_item_group_required_body': {
-      'ar': 'نعم: ما يقدر يطلب بدون ما يختار',
-      'en': 'Yes: they cannot order without choosing',
-    },
     'store_item_group_max_less': {'ar': 'أقل', 'en': 'Fewer'},
     'store_item_group_max_more': {'ar': 'أكثر', 'en': 'More'},
     'store_item_group_needs_option': {
@@ -4421,9 +4413,9 @@ class AppLocalization {
       'en': 'Add a ready question:',
     },
     'store_item_options_other': {'ar': 'سؤال آخر', 'en': 'Another question'},
-    'store_item_group_optional_body': {
-      'ar': 'لا: يقدر يتركها فاضية',
-      'en': 'No: they can leave it empty',
+    'store_item_group_optional_note': {
+      'ar': 'اختياري للزبون: بيقدر يطلب بدون ما يختار منه',
+      'en': 'Optional for the customer: they can order without choosing',
     },
     'store_item_group_max_title': {
       'ar': 'كم جواب يقدر ياخذ؟',
@@ -4439,7 +4431,6 @@ class AppLocalization {
       'ar': 'مثال: هيك يشوفها الزبون',
       'en': 'Example: how the customer sees it',
     },
-    'store_item_preview_required': {'ar': 'إجباري', 'en': 'Required'},
     'store_item_preview_optional': {'ar': 'اختياري', 'en': 'Optional'},
     'store_item_preview_one': {'ar': 'اختر 1', 'en': 'Choose 1'},
     'store_item_preview_up_to': {'ar': 'حتى {n}', 'en': 'Up to {n}'},

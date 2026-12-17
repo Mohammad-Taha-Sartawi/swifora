@@ -19,14 +19,12 @@ typedef StoreExampleAnswer = ({StoreExampleText name, double price});
 class StoreOptionPreset {
   final StoreExampleText button;
   final StoreExampleText question;
-  final bool required;
   final int max;
   final List<StoreExampleAnswer> answers;
 
   const StoreOptionPreset({
     required this.button,
     required this.question,
-    required this.required,
     required this.max,
     required this.answers,
   });
@@ -64,14 +62,12 @@ final _clothes = StoreOptionExamples(
     StoreOptionPreset(
       button: (ar: 'مقاسات', en: 'Sizes'),
       question: (ar: 'المقاس', en: 'Size'),
-      required: true,
       max: 1,
       answers: [_a('S', 'S'), _a('M', 'M'), _a('L', 'L'), _a('XL', 'XL', 5)],
     ),
     StoreOptionPreset(
       button: (ar: 'ألوان', en: 'Colours'),
       question: (ar: 'اللون', en: 'Colour'),
-      required: true,
       max: 1,
       answers: [_a('أسود', 'Black'), _a('أبيض', 'White'), _a('كحلي', 'Navy')],
     ),
@@ -88,7 +84,6 @@ final _bakery = StoreOptionExamples(
     StoreOptionPreset(
       button: (ar: 'أحجام', en: 'Sizes'),
       question: _size,
-      required: true,
       max: 1,
       answers: [
         _a('صغيرة', 'Small'),
@@ -99,7 +94,6 @@ final _bakery = StoreOptionExamples(
     StoreOptionPreset(
       button: (ar: 'إضافات', en: 'Extras'),
       question: _extras,
-      required: false,
       max: 3,
       answers: [
         _a('جبنة زيادة', 'Extra cheese', 3),
@@ -120,7 +114,6 @@ final _grill = StoreOptionExamples(
     StoreOptionPreset(
       button: (ar: 'الكمية', en: 'Amount'),
       question: (ar: 'الكمية', en: 'Amount'),
-      required: true,
       max: 1,
       answers: [
         _a('ربع كيلو', 'Quarter kilo'),
@@ -131,7 +124,6 @@ final _grill = StoreOptionExamples(
     StoreOptionPreset(
       button: (ar: 'إضافات', en: 'Extras'),
       question: (ar: 'مع الوجبة', en: 'With the meal'),
-      required: false,
       max: 4,
       answers: [
         _a('ثومية', 'Garlic sauce', 2),
@@ -153,14 +145,12 @@ final _sweets = StoreOptionExamples(
     StoreOptionPreset(
       button: _weight,
       question: _weight,
-      required: true,
       max: 1,
       answers: [_a('نص كيلو', 'Half kilo'), _a('كيلو', 'Kilo', 40)],
     ),
     StoreOptionPreset(
       button: (ar: 'إضافات', en: 'Extras'),
       question: _extras,
-      required: false,
       max: 3,
       answers: [
         _a('شمعة', 'Candle', 2),
@@ -181,7 +171,6 @@ final _drinks = StoreOptionExamples(
     StoreOptionPreset(
       button: (ar: 'أحجام', en: 'Sizes'),
       question: _size,
-      required: true,
       max: 1,
       answers: [
         _a('صغير', 'Small'),
@@ -192,7 +181,6 @@ final _drinks = StoreOptionExamples(
     StoreOptionPreset(
       button: (ar: 'السكر', en: 'Sugar'),
       question: (ar: 'السكر', en: 'Sugar'),
-      required: true,
       max: 1,
       answers: [_a('بدون', 'None'), _a('وسط', 'Medium'), _a('زيادة', 'Extra')],
     ),
@@ -209,7 +197,6 @@ final _grocery = StoreOptionExamples(
     StoreOptionPreset(
       button: _pack,
       question: _pack,
-      required: true,
       max: 1,
       answers: [
         _a('حبة', 'One'),
@@ -220,7 +207,6 @@ final _grocery = StoreOptionExamples(
     StoreOptionPreset(
       button: (ar: 'النكهة', en: 'Flavour'),
       question: (ar: 'النكهة', en: 'Flavour'),
-      required: true,
       max: 1,
       answers: [
         _a('أصلي', 'Original'),
@@ -241,7 +227,6 @@ final _byWeight = StoreOptionExamples(
     StoreOptionPreset(
       button: _weight,
       question: _weight,
-      required: true,
       max: 1,
       answers: [
         _a('نص كيلو', 'Half kilo'),
@@ -252,7 +237,6 @@ final _byWeight = StoreOptionExamples(
     StoreOptionPreset(
       button: (ar: 'التجهيز', en: 'Preparation'),
       question: (ar: 'التجهيز', en: 'Preparation'),
-      required: false,
       max: 1,
       answers: [
         _a('صحيح', 'Whole'),
@@ -273,14 +257,12 @@ final _pharmacy = StoreOptionExamples(
     StoreOptionPreset(
       button: _pack,
       question: _pack,
-      required: true,
       max: 1,
       answers: [_a('شريط', 'Strip'), _a('علبة كاملة', 'Full box', 15)],
     ),
     StoreOptionPreset(
       button: (ar: 'الحجم', en: 'Size'),
       question: _size,
-      required: true,
       max: 1,
       answers: [_a('100 مل', '100 ml'), _a('200 مل', '200 ml', 12)],
     ),
@@ -297,7 +279,6 @@ final _general = StoreOptionExamples(
     StoreOptionPreset(
       button: (ar: 'أحجام', en: 'Sizes'),
       question: _size,
-      required: true,
       max: 1,
       answers: [
         _a('صغير', 'Small'),
@@ -308,7 +289,6 @@ final _general = StoreOptionExamples(
     StoreOptionPreset(
       button: (ar: 'ألوان', en: 'Colours'),
       question: (ar: 'اللون', en: 'Colour'),
-      required: true,
       max: 1,
       answers: [_a('أسود', 'Black'), _a('أبيض', 'White'), _a('أزرق', 'Blue')],
     ),

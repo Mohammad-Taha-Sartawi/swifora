@@ -805,7 +805,6 @@ void main() {
         find.byKey(const Key('storeItemGroupName-0')),
         'الحجم',
       );
-      await tester.tap(find.byKey(const Key('storeItemGroupRequired-0')));
       await tester.enterText(
         find.byKey(const Key('storeItemOptionName-0-0')),
         'صغيرة',
@@ -830,7 +829,7 @@ void main() {
       expect(draft.categoryId, 'c1');
       final group = draft.optionGroups.single;
       expect(group.name, 'الحجم');
-      expect(group.min, 1);
+      expect(group.min, 0);
       expect(group.max, 1);
       expect(group.options.map((option) => option.name), ['صغيرة', 'كبيرة']);
       expect(group.options.last.price, 3);
@@ -931,15 +930,16 @@ void main() {
         find.byKey(const Key('storeItemGroupName-0')),
       );
       expect(name.controller!.text, 'المقاس');
+      // Optional for the customer, always (the owner, 2026-12-17).
       expect(
-        tester
-            .widget<SwitchListTile>(
-              find.byKey(const Key('storeItemGroupRequired-0')),
-            )
-            .value,
-        isTrue,
+        find.byKey(const Key('storeItemGroupOptionalNote-0')),
+        findsOneWidget,
       );
-      expect(find.text('نعم: ما يقدر يطلب بدون ما يختار'), findsOneWidget);
+      expect(
+        find.text('اختياري للزبون: بيقدر يطلب بدون ما يختار منه'),
+        findsOneWidget,
+      );
+      expect(find.text('لازم يختار؟'), findsNothing);
       expect(find.text('واحد بس'), findsOneWidget);
       // Four empty answers, their examples grey inside.
       expect(find.byKey(const Key('storeItemOptionName-0-3')), findsOneWidget);
@@ -982,7 +982,7 @@ void main() {
       await tester.pumpAndSettle();
       final group = service.drafts.single.optionGroups.single;
       expect(group.name, 'المقاس');
-      expect(group.min, 1);
+      expect(group.min, 0);
       expect(group.max, 1);
       expect(group.options.map((option) => option.name), ['صغير', 'كبير']);
       expect(group.options.last.price, 10);
@@ -1000,7 +1000,10 @@ void main() {
             .text,
         'مع الوجبة',
       );
-      expect(find.text('لا: يقدر يتركها فاضية'), findsOneWidget);
+      expect(
+        find.text('اختياري للزبون: بيقدر يطلب بدون ما يختار منه'),
+        findsOneWidget,
+      );
       expect(find.text('لحد 4'), findsOneWidget);
       expect(find.text('اختياري · حتى 4'), findsOneWidget);
       expect(find.text('ثومية'), findsOneWidget);
@@ -1017,7 +1020,10 @@ void main() {
       );
       expect(name.controller!.text, isEmpty);
       expect(name.decoration!.hintText, 'مثال: الحجم');
-      expect(find.text('لا: يقدر يتركها فاضية'), findsOneWidget);
+      expect(
+        find.text('اختياري للزبون: بيقدر يطلب بدون ما يختار منه'),
+        findsOneWidget,
+      );
     });
   });
 

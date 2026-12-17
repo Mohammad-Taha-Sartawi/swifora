@@ -291,7 +291,7 @@ test('wrong items, options and states are refused with a clear message', async (
     { name: 'خبز', price: 'abc' },
     { name: 'خبز', price: 3, status: 'gone' },
     { name: 'خبز', price: 3, optionGroups: [{ name: 'الحجم', min: 1, max: 1, options: [] }] },
-    { name: 'خبز', price: 3, optionGroups: [{ name: 'الحجم', min: 2, max: 1, options: [{ name: 'أ' }, { name: 'ب' }] }] },
+    { name: 'خبز', price: 3, optionGroups: [{ name: 'الحجم', max: 0, options: [{ name: 'أ' }, { name: 'ب' }] }] },
     { name: 'خبز', price: 3, optionGroups: [{ name: 'الحجم', min: 0, max: 3, options: [{ name: 'أ' }, { name: 'ب' }] }] },
     { name: 'خبز', price: 3, optionGroups: [{ name: 'الحجم', options: [{ name: 'أ' }, { name: 'أ' }] }] },
     { name: 'خبز', price: 3, optionGroups: [{ name: 'إضافات', options: [{ name: 'جبنة', price: -2 }] }] },

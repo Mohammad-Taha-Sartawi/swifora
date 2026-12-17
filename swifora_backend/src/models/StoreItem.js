@@ -10,7 +10,8 @@ const optionSchema = new mongoose.Schema({
 });
 
 // «الحجم» (choose 1), «إضافات» (up to 3)...: the customer chooses at
-// least [min] and at most [max] of its options; min 0 = optional.
+// least [min] and at most [max] of its options; min 0 = optional. Since
+// 2026-12-17 every question is optional (min is no longer kept or used).
 const optionGroupSchema = new mongoose.Schema({
   name: { type: String, required: true, maxlength: 40 },
   min: { type: Number, default: 0, min: 0 },

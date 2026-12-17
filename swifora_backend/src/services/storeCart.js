@@ -63,7 +63,8 @@ async function linesFromCart(storeId, cart, { allowEmpty = false } = {}) {
     for (const group of item.optionGroups || []) {
       const picked = group.options.filter((option) => chosen.includes(String(option._id)));
       used += picked.length;
-      if (picked.length < group.min || picked.length > group.max) {
+      // Nothing has to be chosen (the owner, 2026-12-17), at most [max].
+      if (picked.length > group.max) {
         throw new CartError(409, 'INVALID_OPTIONS', `اختر من «${group.name}» في «${item.name}» من جديد.`, { itemId: entry.itemId });
       }
       for (const option of picked) options.push({ group: group.name, name: option.name, price: option.price });
