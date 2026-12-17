@@ -10481,6 +10481,12 @@ function storeMoney(value) {
   return `${escapeHtml(Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }))} ₪`;
 }
 
+/** " 16%" for a store with its own VAT rate; nothing for the general rate. */
+function storeVatText(billing) {
+  const vat = billing.commissionVatPercent;
+  return vat === null || vat === undefined ? '' : ` ${escapeHtml(vat)}%`;
+}
+
 function storePlanText(billing) {
   if (billing.plan === 'subscription') {
     const pending = billing.pendingPlan ? ' (ينتقل إلى العمولة لكل طلب عند نهاية الدورة)' : '';
@@ -10488,8 +10494,8 @@ function storePlanText(billing) {
   }
   if (billing.plan === 'commission') {
     return billing.commissionType === 'fixed'
-      ? `عمولة ${storeMoney(billing.commissionValue)} لكل طلب + ضريبة القيمة المضافة`
-      : `عمولة ${escapeHtml(billing.commissionValue)}% من ثمن البضاعة + ضريبة القيمة المضافة`;
+      ? `عمولة ${storeMoney(billing.commissionValue)} لكل طلب + ضريبة القيمة المضافة${storeVatText(billing)}`
+      : `عمولة ${escapeHtml(billing.commissionValue)}% من ثمن البضاعة + ضريبة القيمة المضافة${storeVatText(billing)}`;
   }
   return 'بلا رسوم';
 }
@@ -10636,6 +10642,7 @@ function renderStoreBillingDetail(id, name, billing) {
             ${storeBillingOption('fixed', 'مبلغ ثابت لكل طلب', billing.commissionType)}
           </select></label>
           <label>قيمة العمولة <input id="storeBillingCommissionValue" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" step="0.01" value="${escapeHtml(billing.commissionValue ?? '')}"></label>
+          <label>ضريبة القيمة المضافة على العمولة (%) <input id="storeBillingCommissionVat" type="text" data-number inputmode="decimal" dir="ltr" autocomplete="off" min="0" max="100" step="0.01" placeholder="فارغ: النسبة العامة" value="${escapeHtml(billing.commissionVatPercent ?? '')}"><small>اتركها فارغة لتُطبَّق النسبة العامة من الإعدادات.</small></label>
           <label>مدة الدورة (يوم) <input id="storeBillingCycleDays" type="text" data-number inputmode="numeric" dir="ltr" autocomplete="off" min="1" max="365" step="1" value="${escapeHtml(billing.cycleDays || 30)}"></label>
           <label class="store-billing-check"><input id="storeBillingEnabled" type="checkbox"${billing.enabled ? ' checked' : ''}> تشغيل التحصيل: تنبيه في نهاية الدورة، ثم مهلة ${escapeHtml(billing.graceDays || 3)} أيام، ثم تجميد</label>
           ${accountActionButton('saveStoreBillingPlan', [id], 'حفظ', 'save', 'edit')}
@@ -10708,6 +10715,7 @@ function saveStoreBillingPlan(id) {
     subscriptionAmount: storeBillingValue('storeBillingSubscription'),
     commissionType: storeBillingValue('storeBillingCommissionType'),
     commissionValue: storeBillingValue('storeBillingCommissionValue'),
+    commissionVatPercent: storeBillingValue('storeBillingCommissionVat'),
     cycleDays: storeBillingValue('storeBillingCycleDays'),
     enabled: document.getElementById('storeBillingEnabled')?.checked === true,
   }, () => 'حُفظ اشتراك المتجر.');

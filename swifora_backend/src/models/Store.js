@@ -54,6 +54,9 @@ const storeSchema = new mongoose.Schema({
     subscriptionAmount: { type: Number, default: 0 },
     commissionType: { type: String, enum: ['percent', 'fixed'], default: 'percent' },
     commissionValue: { type: Number, default: 0 },
+    // VAT % on this store's per-order commission (the owner, 2026-12-17);
+    // null: the general rate in the dashboard Settings.
+    commissionVatPercent: { type: Number, default: null },
     enabled: { type: Boolean, default: false },
     cycleDays: { type: Number, default: 30 },
     cycleStartedAt: { type: Date, default: null },

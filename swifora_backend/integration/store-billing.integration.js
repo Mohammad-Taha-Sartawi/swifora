@@ -570,6 +570,37 @@ test('plans: the store sign-up keeps the plan picked; the plans\' values are pub
 
 // Full-app review (2026-12-09): once the customer agreed, nobody could end
 // a store order, so it could hang in "preparing" for ever.
+test('a store has its own VAT on its per-order commission; empty keeps the general rate', async () => {
+  await CommissionSetting.updateOne({ key: 'platform' }, { $set: { vatPercent: 16 } });
+  const { store, token } = await openStore();
+  const owner = await ownerBrowser();
+  const bad = await owner.put(`/admin/stores/${store._id}/billing`, {
+    plan: 'commission', commissionType: 'fixed', commissionValue: 10, commissionVatPercent: '120',
+  });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.code, 'INVALID_VAT');
+
+  const saved = await owner.put(`/admin/stores/${store._id}/billing`, {
+    plan: 'commission', commissionType: 'fixed', commissionValue: 10, commissionVatPercent: '5',
+  }).expect(200);
+  assert.equal(saved.body.billing.commissionVatPercent, 5);
+  await readyOrder(store, token, 30);
+  assert.equal(await owedOf(token), 10.5);
+  const own = await StoreBillingEntry.findOne({ storeId: store._id, kind: 'commission' }).lean();
+  assert.equal(own.vat, 0.5);
+  assert.equal(own.vatPercent, 5);
+
+  // Emptied: the general 16% again.
+  const general = await owner.put(`/admin/stores/${store._id}/billing`, {
+    plan: 'commission', commissionType: 'fixed', commissionValue: 10, commissionVatPercent: '',
+  }).expect(200);
+  assert.equal(general.body.billing.commissionVatPercent, null);
+  await readyOrder(store, token, 30);
+  const [, next] = await StoreBillingEntry.find({ storeId: store._id, kind: 'commission' }).sort({ at: 1, _id: 1 }).lean();
+  assert.equal(next.vat, 1.6);
+  assert.equal(next.vatPercent, 16);
+});
+
 test('the store cancels an order it is preparing, with a reason; its commission is taken off', async () => {
   const { store, user, token } = await openStore();
   const owner = await ownerBrowser();
