@@ -42,6 +42,7 @@ import 'feedback_screen.dart';
 import 'login_screen.dart';
 import 'shop_store_screen.dart';
 import 'store_hours_screen.dart';
+import 'store_sales_screen.dart';
 import 'store_account_screen.dart';
 import 'store_billing_screen.dart';
 import 'store_catalog_screen.dart';
@@ -258,6 +259,17 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
     } on StoreRequestException catch (_) {
       // The card still opens the orders, which show their own error.
     }
+  }
+
+  /// «مبيعاتي» (the owner, 2026-12-18).
+  Future<void> _openSales() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            StoreSalesScreen(token: widget.token, service: _orderService),
+      ),
+    );
   }
 
   Future<void> _openRatings() async {
@@ -1018,6 +1030,15 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
             title: AppLocalization.get(context, 'store_catalog_title'),
             subtitle: AppLocalization.get(context, 'store_catalog_home_body'),
             onTap: _openCatalog,
+          ),
+          const Divider(height: 1),
+          _PageTile(
+            tapKey: const Key('storeSalesRow'),
+            icon: Icons.bar_chart_rounded,
+            tone: AppTone.accent,
+            title: AppLocalization.get(context, 'store_sales_title'),
+            subtitle: AppLocalization.get(context, 'store_sales_row_body'),
+            onTap: _openSales,
           ),
           const Divider(height: 1),
           _PageTile(

@@ -25,7 +25,7 @@ const { driversOfOrders } = require('../services/storeContacts');
 const storeHandover = require('../services/storeHandover');
 const storeReturns = require('../services/storeReturns');
 const deliveryCodes = require('../services/deliveryCode');
-const { reportPeriod } = require('../services/commissionReport');
+const { lastMonthPeriod, reportPeriod } = require('../services/commissionReport');
 
 const { dropoffPoint } = require('../services/storeFields');
 const { InsuranceError, debtForNewOrder } = require('../services/insurance');
@@ -275,6 +275,24 @@ router.get('/store', requireRole('store'), async (req, res) => {
       },
       topItems: month.topItems,
     });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// «مبيعاتي» (the owner, 2026-12-18): today, this month and last month in
+// Palestine time: orders, sales (the agreed goods prices, without delivery),
+// the ones that did not go through, and the items ordered most.
+router.get('/store/sales', requireRole('store'), async (req, res) => {
+  try {
+    const storeUserId = new mongoose.Types.ObjectId(req.userId);
+    const now = new Date();
+    const [today, month, lastMonth] = await Promise.all([
+      storeCart.salesFigures(storeUserId, reportPeriod('today', now)),
+      storeCart.salesFigures(storeUserId, reportPeriod('month', now)),
+      storeCart.salesFigures(storeUserId, lastMonthPeriod(now)),
+    ]);
+    return res.json({ today, month, lastMonth });
   } catch (err) {
     return sendInternalServerError(res, err);
   }

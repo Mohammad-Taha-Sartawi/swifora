@@ -275,6 +275,31 @@ async function monthFigures(storeUserId, period) {
   };
 }
 
+/**
+ * «مبيعاتي» (the owner, 2026-12-18): for [period] ({ from, to }), what
+ * [monthFigures] says (orders agreed, sales: the goods prices agreed,
+ * without delivery or insurance, its top items) and the orders that did
+ * not go through: refused, cancelled, expired or brought back.
+ */
+async function salesFigures(storeUserId, period) {
+  const [figures, missed] = await Promise.all([
+    monthFigures(storeUserId, period),
+    StoreOrder.countDocuments({
+      storeUserId,
+      createdAt: { $gte: period.from, $lt: period.to },
+      $or: [{ status: { $in: ['refused', 'cancelled', 'expired'] } }, { returnedAt: { $ne: null } }],
+    }),
+  ]);
+  return {
+    from: period.from,
+    to: period.to,
+    orders: figures.monthOrders,
+    sales: figures.monthSales,
+    notCompleted: missed,
+    topItems: figures.topItems,
+  };
+}
+
 function sendCartError(res, err) {
   if (!(err instanceof CartError)) return false;
   res.status(err.status).json({ error: err.message, message: err.message, code: err.code, ...err.extra });
@@ -288,6 +313,7 @@ module.exports = {
   cartNoteOf,
   confirmCartOrder,
   describeCart,
+  salesFigures,
   discountOptions,
   editCartOrder,
   linesFromCart,

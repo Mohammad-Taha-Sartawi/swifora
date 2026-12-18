@@ -8,6 +8,7 @@ import 'package:swifora/bloc/app/app_bloc.dart';
 import 'package:swifora/bloc/notification/notification_bloc.dart';
 import 'package:swifora/screens/home_screen.dart';
 import 'package:swifora/screens/shop_store_screen.dart';
+import 'package:swifora/screens/store_sales_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/date_format.dart';
 import 'package:swifora/services/store_order_service.dart';
@@ -101,6 +102,22 @@ class _NoDeals extends StoreCatalogService {
   @override
   Future<List<StoreCatalogCategory>> menu(String token, String storeId) async =>
       const [];
+}
+
+/// «مبيعاتي»: one answer, or a refusal.
+class _Sales extends StoreOrderService {
+  _Sales({this.report, this.fail});
+
+  final StoreSalesReport? report;
+  final StoreRequestException? fail;
+  int asked = 0;
+
+  @override
+  Future<StoreSalesReport> sales(String token) async {
+    asked += 1;
+    if (fail case final error?) throw error;
+    return report!;
+  }
 }
 
 void main() {
@@ -346,6 +363,86 @@ void main() {
       expect(await StorePrepPreference.load(), 45);
       await StorePrepPreference.save(7);
       expect(await StorePrepPreference.load(), 45);
+    });
+  });
+
+  group('«مبيعاتي»', () {
+    test('read from the server', () {
+      final report = StoreSalesReport.fromJson({
+        'today': {
+          'orders': 2,
+          'sales': 42.5,
+          'notCompleted': 1,
+          'topItems': [
+            {'name': 'شاورما', 'quantity': 3},
+            {'name': '', 'quantity': 1},
+          ],
+        },
+        'lastMonth': {'orders': 1, 'sales': 20},
+      });
+      expect(report.today.orders, 2);
+      expect(report.today.sales, 42.5);
+      expect(report.today.notCompleted, 1);
+      expect(report.today.topItems.single.name, 'شاورما');
+      expect(report.month.orders, 0);
+      expect(report.lastMonth.sales, 20);
+    });
+
+    testWidgets('today first; the periods switch; amounts without delivery', (
+      tester,
+    ) async {
+      _tallView(tester);
+      await tester.pumpWidget(
+        _app(
+          StoreSalesScreen(
+            token: 't',
+            service: _Sales(
+              report: const StoreSalesReport(
+                today: StoreSalesPeriod(
+                  orders: 2,
+                  sales: 42.5,
+                  notCompleted: 1,
+                  topItems: [(name: 'شاورما', quantity: 3)],
+                ),
+                month: StoreSalesPeriod(
+                  orders: 31,
+                  sales: 1240,
+                  topItems: [
+                    (name: 'شاورما', quantity: 40),
+                    (name: 'فلافل', quantity: 12),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('مبيعاتي'), findsOneWidget);
+      expect(find.text('42.50 ₪'), findsOneWidget);
+      expect(find.text('× 3'), findsOneWidget);
+      expect(find.textContaining('بدون التوصيل'), findsOneWidget);
+
+      await tester.tap(find.text('هالشهر'));
+      await tester.pumpAndSettle();
+      expect(find.text('31'), findsOneWidget);
+      expect(find.text('1240 ₪'), findsOneWidget);
+      expect(find.text('فلافل'), findsOneWidget);
+
+      await tester.tap(find.text('الشهر الماضي'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 ₪'), findsOneWidget);
+      expect(find.text('ما في أصناف من قائمتك بهالفترة'), findsOneWidget);
+    });
+
+    testWidgets('refused: says why, and tries again', (tester) async {
+      final service = _Sales(fail: const StoreRequestException('ما في نت'));
+      await tester.pumpWidget(
+        _app(StoreSalesScreen(token: 't', service: service)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('ما في نت'), findsOneWidget);
+      expect(service.asked, 1);
     });
   });
 }

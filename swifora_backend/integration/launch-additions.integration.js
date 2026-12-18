@@ -261,3 +261,58 @@ test('preparation time: the store\'s page says how long it usually takes, from 3
 
   assert.deepEqual((await page()).body.store.prepTypical, { from: 20, to: 25 });
 });
+
+// ------------------------------------------------------------------
+// «مبيعاتي»
+// ------------------------------------------------------------------
+test('sales report: today, this month, last month; what did not go through; top items', async () => {
+  const { reportPeriod, lastMonthPeriod } = require('../src/services/commissionReport');
+  const { store, user: storeUser } = await makeStore();
+  const storeToken = await signIn(storeUser);
+  const buyer = await customer();
+  const today = reportPeriod('today');
+  const month = reportPeriod('month');
+  const last = lastMonthPeriod();
+  const inToday = new Date(today.from.getTime() + 60000);
+  const inLastMonth = new Date(last.from.getTime() + 3600000);
+
+  const line = (name, quantity, unitPrice) => ({
+    itemId: new mongoose.Types.ObjectId(), name, unitPrice, quantity, lineTotal: unitPrice * quantity,
+  });
+  const shawarma = new mongoose.Types.ObjectId();
+  // Today: two sold (one from the list), one refused, one brought back.
+  await textOrder(store, storeUser, buyer.user, {
+    kind: 'cart', status: 'ready', goodsPrice: 30, agreedAt: inToday, createdAt: inToday,
+    items: [{ ...line('شاورما', 3, 10), itemId: shawarma }],
+  });
+  await textOrder(store, storeUser, buyer.user, { status: 'preparing', goodsPrice: 12.5, agreedAt: inToday, createdAt: inToday });
+  await textOrder(store, storeUser, buyer.user, { status: 'refused', createdAt: inToday });
+  await textOrder(store, storeUser, buyer.user, {
+    status: 'ready', goodsPrice: 40, agreedAt: inToday, createdAt: inToday, returnedAt: inToday,
+  });
+  // Last month: one sold, with the same item.
+  await textOrder(store, storeUser, buyer.user, {
+    kind: 'cart', status: 'ready', goodsPrice: 20, agreedAt: inLastMonth, createdAt: inLastMonth,
+    items: [{ ...line('شاورما', 2, 10), itemId: shawarma }],
+  });
+  // Another store's: never counted.
+  const other = await makeStore('مخبز القدس');
+  await textOrder(other.store, other.user, buyer.user, { status: 'ready', goodsPrice: 99, agreedAt: inToday, createdAt: inToday });
+
+  const res = await bearer(request(app).get('/api/store-orders/store/sales'), storeToken).expect(200);
+  assert.equal(res.body.today.orders, 2);
+  assert.equal(res.body.today.sales, 42.5);
+  assert.equal(res.body.today.notCompleted, 2);
+  assert.deepEqual(res.body.today.topItems.map((item) => [item.name, item.quantity]), [['شاورما', 3]]);
+  assert.equal(new Date(res.body.today.from).getTime(), today.from.getTime());
+  // The month holds today (they are the same days at least).
+  assert.ok(res.body.month.orders >= 2);
+  assert.equal(new Date(res.body.month.from).getTime(), month.from.getTime());
+  assert.equal(res.body.lastMonth.orders, 1);
+  assert.equal(res.body.lastMonth.sales, 20);
+  assert.equal(res.body.lastMonth.notCompleted, 0);
+  assert.equal(new Date(res.body.lastMonth.to).getTime(), month.from.getTime());
+
+  // A customer cannot read it.
+  await bearer(request(app).get('/api/store-orders/store/sales'), buyer.token).expect(403);
+});

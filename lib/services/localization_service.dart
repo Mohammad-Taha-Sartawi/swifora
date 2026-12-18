@@ -4695,6 +4695,28 @@ class AppLocalization {
       'en': 'Removed from your favourite stores',
     },
     'store_closed_short': {'ar': 'مسكّر', 'en': 'Closed'},
+    // «مبيعاتي» (the owner, 2026-12-18).
+    'store_sales_title': {'ar': 'مبيعاتي', 'en': 'My sales'},
+    'store_sales_row_body': {
+      'ar': 'اليوم، هالشهر والشهر الماضي',
+      'en': 'Today, this month and last month',
+    },
+    'store_sales_today': {'ar': 'اليوم', 'en': 'Today'},
+    'store_sales_month': {'ar': 'هالشهر', 'en': 'This month'},
+    'store_sales_last_month': {'ar': 'الشهر الماضي', 'en': 'Last month'},
+    'store_sales_orders': {'ar': 'طلبات', 'en': 'Orders'},
+    'store_sales_amount': {'ar': 'مبيعات', 'en': 'Sales'},
+    'store_sales_missed': {'ar': 'ما تمّت', 'en': 'Not completed'},
+    'store_sales_top': {'ar': 'الأكثر طلباً', 'en': 'Ordered most'},
+    'store_sales_top_none': {
+      'ar': 'ما في أصناف من قائمتك بهالفترة',
+      'en': 'No items from your list in this period',
+    },
+    'store_sales_note': {
+      'ar': 'المبالغ هي ثمن البضاعة المتّفق عليه مع الزبون، بدون التوصيل.',
+      'en':
+          'Amounts are the goods prices agreed with customers, without delivery.',
+    },
     // «وقت التحضير» (the owner, 2026-12-18).
     'store_prep_title': {'ar': 'وقت التحضير', 'en': 'Preparation time'},
     'store_prep_minutes': {'ar': '{n} د', 'en': '{n} min'},
