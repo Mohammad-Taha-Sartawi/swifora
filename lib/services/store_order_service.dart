@@ -145,6 +145,10 @@ class StoreOrderItem {
   /// The order insurance on top of [goodsPrice] (the owner, 2026-12-13):
   /// the customer pays it with the goods, the store owes it to the platform.
   final double insuranceFee;
+
+  /// A part of an earlier insurance debt the customer agreed to pay with
+  /// this order (widgets/insurance_debt_dialog.dart); the driver collects it.
+  final double debtCharge;
   final String refuseReason;
 
   /// The price before the store's last change, and what changed.
@@ -248,6 +252,7 @@ class StoreOrderItem {
     this.location = '',
     this.goodsPrice,
     this.insuranceFee = 0,
+    this.debtCharge = 0,
     this.refuseReason = '',
     this.previousGoodsPrice,
     this.priceNote = '',
@@ -322,6 +327,7 @@ class StoreOrderItem {
       location: json['location']?.toString() ?? '',
       goodsPrice: (json['goodsPrice'] as num?)?.toDouble(),
       insuranceFee: (json['insuranceFee'] as num?)?.toDouble() ?? 0,
+      debtCharge: (json['debtCharge'] as num?)?.toDouble() ?? 0,
       refuseReason: json['refuseReason']?.toString() ?? '',
       previousGoodsPrice: (json['previousGoodsPrice'] as num?)?.toDouble(),
       priceNote: json['priceNote']?.toString() ?? '',

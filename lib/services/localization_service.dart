@@ -4475,6 +4475,15 @@ class AppLocalization {
       'ar': 'أوافق، أكمل الطلب',
       'en': 'I agree, continue',
     },
+    'insurance_order_debt_title': {
+      'ar': 'دين تأمين سابق عليك',
+      'en': 'Your earlier insurance debt',
+    },
+    'insurance_order_debt_note': {
+      'ar': 'وافقت تدفعه لما طلبت. بتدفعه للسائق مع التوصيل.',
+      'en':
+          'You agreed to pay it when ordering. Pay it to the driver on delivery.',
+    },
     'insurance_goods_breakdown': {
       'ar': '%s ₪ ثمن البضاعة + %s ₪ تأمين',
       'en': '%s ₪ goods + %s ₪ insurance',

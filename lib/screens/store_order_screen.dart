@@ -952,6 +952,25 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
             ),
           ),
         ],
+        // The earlier debt the customer agreed to pay when ordering (the
+        // owner, 2026-12-18): its own line, paid to the driver.
+        if (order.debtCharge > 0) ...[
+          const SizedBox(height: AppSpacing.md),
+          Card(
+            child: ListTile(
+              key: const Key('storeOrderDebt'),
+              leading: const Icon(Icons.shield_outlined),
+              title: Text(t('insurance_order_debt_title')),
+              subtitle: Text(t('insurance_order_debt_note')),
+              trailing: Text(
+                '${storeOrderPrice(order.debtCharge)} ₪',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: appToneStyle(context, AppTone.warning).foreground,
+                ),
+              ),
+            ),
+          ),
+        ],
         if (order.priceChange != null) ...[
           const SizedBox(height: AppSpacing.md),
           Card(
