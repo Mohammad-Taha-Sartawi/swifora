@@ -5,6 +5,7 @@
 // "stores").
 const express = require('express');
 const mongoose = require('mongoose');
+const displayTime = require('../services/displayTime');
 const User = require('../models/User');
 const storeCart = require('../services/storeCart');
 const { reportPeriod } = require('../services/commissionReport');
@@ -753,7 +754,28 @@ router.get('/:id/billing/invoices/:invoiceId', async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.invoiceId)) return fail(res, 404, 'الفاتورة غير موجودة');
     const invoice = await StoreInvoice.findOne({ _id: req.params.invoiceId, storeId: req.params.id }).lean();
     if (!invoice) return fail(res, 404, 'الفاتورة غير موجودة');
-    return res.json({ success: true, invoice: storeBilling.invoiceView(await withInvoiceCompany(invoice)) });
+    return res.json({ success: true, invoice: storeBilling.invoiceView(await withInvoiceCompany(invoice), { names: true }) });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// The invoice as a page to print or save as PDF, like the driver's.
+router.get('/:id/billing/invoices/:invoiceId/print', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.invoiceId)) return fail(res, 404, 'الفاتورة غير موجودة');
+    const invoice = await StoreInvoice.findOne({ _id: req.params.invoiceId, storeId: req.params.id }).lean();
+    if (!invoice) return fail(res, 404, 'الفاتورة غير موجودة');
+    res.set('Cache-Control', 'no-store');
+    return res.render('store-invoice', {
+      invoice: storeBilling.invoiceView(await withInvoiceCompany(invoice), { names: true }),
+      time: displayTime,
+      timeFormat: req.adminUser?.timeFormat === '24h' ? '24h' : '12h',
+      methodLabel: {
+        store_code: 'رمز تأكيد الدفع في التطبيق',
+        store_code_partial: 'دفعة جزئية برمز تأكيد الدفع في التطبيق',
+      }[invoice.method] || 'تأكيد من لوحة التحكم',
+    });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

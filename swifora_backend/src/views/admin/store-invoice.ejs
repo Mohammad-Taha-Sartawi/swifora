@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>فاتورة <%= invoice.code %> — <%= invoice.store.name %></title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/css/account-report.css">
+  <script src="/js/account-report.js" defer></script>
+</head>
+<body>
+<%
+  const fmtDateTime = (v) => time.formatDateTime(v, timeFormat);
+  const money = (v) => time.money(v);
+%>
+<main class="doc invoice">
+  <div class="toolbar no-print">
+    <span class="toolbar-spacer"></span>
+    <button type="button" class="btn btn-primary" data-print>طباعة / حفظ PDF</button>
+  </div>
+
+  <header class="doc-head invoice-head">
+    <div>
+      <p class="brand">سويفورا <span dir="ltr">Swifora</span></p>
+      <% if (invoice.company) { %>
+        <div class="company-details">
+          <% if (invoice.company.name) { %><p class="company-name"><%= invoice.company.name %></p><% } %>
+          <% if (invoice.company.dealerNumber) { %><p>رقم المشتغل المرخص: <span dir="ltr"><%= invoice.company.dealerNumber %></span></p><% } %>
+          <% if (invoice.company.address) { %><p><%= invoice.company.address %></p><% } %>
+        </div>
+      <% } %>
+      <h1>فاتورة مبيعات متجر<% if (invoice.partial) { %> — دفعة جزئية<% } %></h1>
+      <p class="muted">طلبات المتجر ومبيعاته وما للمنصة عن الفترة المدفوعة</p>
+    </div>
+    <dl class="invoice-meta">
+      <div><dt>رقم الفاتورة</dt><dd dir="ltr"><strong><%= invoice.code %></strong></dd></div>
+      <div><dt>تاريخ الإصدار</dt><dd dir="ltr"><%= fmtDateTime(invoice.issuedAt) %></dd></div>
+      <div><dt>طريقة الدفع</dt><dd><%= methodLabel %></dd></div>
+    </dl>
+  </header>
+
+  <section class="parties">
+    <div>
+      <h2>المتجر</h2>
+      <p><strong><%= invoice.store.name || '—' %></strong></p>
+      <p>ID: <span dir="ltr"><%= invoice.store.publicId || '—' %></span></p>
+      <p>الجوال: <span dir="ltr"><%= invoice.store.phone || '—' %></span></p>
+      <p><%= [invoice.store.governorate, invoice.store.area].filter(Boolean).join(' — ') %></p>
+    </div>
+    <div>
+      <h2>الفترة</h2>
+      <p>من: <span dir="ltr"><%= invoice.periodFrom ? fmtDateTime(invoice.periodFrom) : 'بداية الحساب' %></span></p>
+      <p>إلى: <span dir="ltr"><%= fmtDateTime(invoice.periodTo) %></span></p>
+    </div>
+  </section>
+
+  <% if (invoice.summaryRows) { %>
+  <section>
+    <h2>نشاط المتجر في الفترة</h2>
+    <table class="summary-table">
+      <tbody>
+      <% invoice.summaryRows.forEach(function (row) { %>
+        <tr><td><%= row.label %></td><td class="num"><strong><%= row.value %></strong></td></tr>
+      <% }); %>
+      </tbody>
+    </table>
+  </section>
+  <% } %>
+
+  <section>
+    <h2>الطلبات (<%= invoice.orders.length %>)</h2>
+    <% if (invoice.orders.length === 0) { %>
+      <p class="muted">لا توجد طلبات في هذه الفترة.</p>
+    <% } else { %>
+      <table>
+        <thead><tr><th>#</th><th>رقم الطلب</th><th>تاريخ الموافقة</th><th>الزبون</th><th>الحالة</th><th>ثمن البضاعة</th><th>عمولة المنصة</th><th>منها ضريبة</th><th>تأمين</th></tr></thead>
+        <tbody>
+        <% invoice.orders.forEach(function (o, i) { %>
+          <tr>
+            <td class="num"><%= i + 1 %></td>
+            <td dir="ltr"><%= o.orderNumber %></td>
+            <td dir="ltr" class="nowrap"><%= o.agreedAt ? fmtDateTime(o.agreedAt) : '—' %></td>
+            <td><%= o.customerName || '—' %><% if (o.customerPublicId) { %><br><span class="muted small nowrap">ID <span dir="ltr"><%= o.customerPublicId %></span></span><% } %></td>
+            <td><%= o.status || '—' %></td>
+            <td class="num"><%= money(o.goodsPrice) %></td>
+            <td class="num"><%= money(o.commission) %></td>
+            <td class="num"><%= money(o.vat) %></td>
+            <td class="num"><%= money(o.insurance) %></td>
+          </tr>
+        <% }); %>
+        </tbody>
+      </table>
+    <% } %>
+  </section>
+
+  <section>
+    <h2>بنود الحساب (<%= invoice.lines.length %>)</h2>
+    <% if (invoice.lines.length === 0) { %>
+      <p class="muted">لا بنود جديدة: دفعة من مستحقات سابقة.</p>
+    <% } else { %>
+      <table>
+        <thead><tr><th>#</th><th>البند</th><th>الوقت</th><th>المبلغ</th></tr></thead>
+        <tbody>
+        <% invoice.lines.forEach(function (line, i) { %>
+          <tr>
+            <td class="num"><%= i + 1 %></td>
+            <td><%= line.description %><% if (line.vat > 0) { %> <span class="muted small">(منها ضريبة <%= money(line.vat) %>)</span><% } %></td>
+            <td dir="ltr" class="nowrap"><%= line.at ? fmtDateTime(line.at) : '—' %></td>
+            <td class="num"><%= money(line.amount) %></td>
+          </tr>
+        <% }); %>
+        </tbody>
+      </table>
+    <% } %>
+  </section>
+
+  <section class="totals">
+    <table>
+      <tbody>
+        <tr><td>إجمالي ثمن البضاعة المباعة</td><td class="num"><%= money(invoice.goodsTotal) %> شيكل</td></tr>
+        <% if (invoice.vatTotal > 0) { %>
+          <tr><td>البنود قبل الضريبة</td><td class="num"><%= money(invoice.totalBeforeVat) %> شيكل</td></tr>
+          <tr><td>ضريبة القيمة المضافة <%= money(invoice.vatPercent) %>%</td><td class="num"><%= money(invoice.vatTotal) %> شيكل</td></tr>
+        <% } %>
+        <% if (invoice.plan === 'subscription') { %>
+          <tr><td>ضريبة القيمة المضافة على الاشتراك</td><td class="num">0 شيكل</td></tr>
+        <% } %>
+        <tr class="total-row"><td>إجمالي المستحق للمنصة</td><td class="num"><%= money(invoice.totalDue) %> شيكل</td></tr>
+        <tr class="total-row paid-row"><td>المبلغ المدفوع للمنصة</td><td class="num"><%= money(invoice.paidAmount) %> شيكل</td></tr>
+        <tr><td>المتبقي على المتجر بعد الدفع</td><td class="num"><%= money(invoice.remaining) %> شيكل</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <footer class="doc-foot muted">
+    فاتورة صادرة إلكترونياً من نظام سويفورا عند تأكيد الدفع. الأوقات بتوقيت فلسطين.
+    تُحسب عمولة الطلب عند موافقة الزبون على السعر.
+  </footer>
+</main>
+</body>
+</html>

@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:printing/printing.dart';
 
 import '../services/date_format.dart';
 import '../services/localization_service.dart';
 import '../services/socket_service.dart';
+import '../services/store_invoice_pdf.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/invoice_company_header.dart';
@@ -13,6 +15,8 @@ import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import 'commission_payment_screen.dart';
+import 'driver_invoices_screen.dart'
+    show DriverInvoicePdfHandler, InvoiceRow, InvoiceSection;
 
 /// The store's account with the platform ("حسابي مع المنصة"), as drivers
 /// have theirs: its plan, what it owes now, the cycle and the deadlines,
@@ -647,28 +651,44 @@ class _StoreCodeCardState extends State<_StoreCodeCard> {
   }
 }
 
-/// One invoice: the store, the lines it settles, what was due, paid and
-/// left.
+/// One invoice, as detailed as the driver's (the owner, 2026-12-18): the
+/// store, the period's activity and orders, the lines it settles, what was
+/// due, paid and left, and a PDF to print, save or share.
 class StoreInvoiceScreen extends StatefulWidget {
   final String token;
   final String invoiceId;
   final StoreService? service;
+
+  /// Replace the system print dialog and share sheet (tests).
+  final DriverInvoicePdfHandler? printPdf;
+  final DriverInvoicePdfHandler? sharePdf;
 
   const StoreInvoiceScreen({
     super.key,
     required this.token,
     required this.invoiceId,
     this.service,
+    this.printPdf,
+    this.sharePdf,
   });
 
   @override
   State<StoreInvoiceScreen> createState() => _StoreInvoiceScreenState();
 }
 
+Future<void> _systemPrint(String fileName, Uint8List bytes) =>
+    Printing.layoutPdf(name: fileName, onLayout: (_) async => bytes);
+
+Future<void> _systemShare(String fileName, Uint8List bytes) =>
+    Printing.sharePdf(bytes: bytes, filename: fileName);
+
 class _StoreInvoiceScreenState extends State<StoreInvoiceScreen> {
   late final StoreService _service = widget.service ?? StoreService();
   StoreInvoice? _invoice;
   String? _error;
+
+  /// A PDF is being prepared: both buttons wait.
+  bool _busy = false;
 
   @override
   void initState() {
@@ -688,141 +708,327 @@ class _StoreInvoiceScreenState extends State<StoreInvoiceScreen> {
     }
   }
 
+  /// The text of [key], or [fallback] (the server's Arabic) when the app
+  /// has none.
+  String _text(String key, [String? fallback]) {
+    final text = AppLocalization.get(context, key);
+    return text == key ? (fallback ?? key) : text;
+  }
+
+  Future<void> _exportPdf(
+    StoreInvoice invoice,
+    DriverInvoicePdfHandler handler,
+  ) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final errorText = AppLocalization.get(context, 'invoice_pdf_error');
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    try {
+      final bytes = await buildStoreInvoicePdf(invoice, text: _text, rtl: rtl);
+      await handler('${invoice.code}.pdf', bytes);
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(errorText)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final invoice = _invoice;
-    final theme = Theme.of(context);
-    String money(double value) => '${storeMoneyText(value)} ₪';
-    Widget row(String key, String value, {bool strong = false}) => Padding(
-      padding: const EdgeInsetsDirectional.symmetric(vertical: AppSpacing.xs),
-      child: Row(
-        children: [
-          Expanded(child: Text(AppLocalization.get(context, key))),
-          Text(
-            value,
-            textDirection: TextDirection.ltr,
-            style: strong ? const TextStyle(fontWeight: FontWeight.w800) : null,
-          ),
-        ],
-      ),
-    );
     return Scaffold(
       appBar: AppBar(
-        title: Text(AppLocalization.get(context, 'store_invoice_title')),
+        title: Text(
+          invoice?.code ?? AppLocalization.get(context, 'store_invoice_title'),
+          textDirection: invoice == null ? null : TextDirection.ltr,
+        ),
+        centerTitle: true,
       ),
       body: SafeArea(
+        top: false,
         child: invoice == null
             ? (_error != null
                   ? AppErrorState(message: _error!, onRetry: _load)
                   : const AppLoadingState())
-            : ListView(
-                padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
-                children: [
-                  // The company's tax details, only when the server sent
-                  // some.
-                  if (invoice.company case final company?)
-                    InvoiceCompanyHeader(company: company),
-                  Text(
-                    invoice.code,
-                    key: const Key('storeInvoiceCode'),
-                    textDirection: TextDirection.ltr,
-                    textAlign: TextAlign.start,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+            : Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: ListView(
+                    padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+                    children: _sections(context, invoice),
                   ),
-                  if (invoice.issuedAt != null)
-                    Text(formatDisplayDateTime(invoice.issuedAt!)),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    [
-                      invoice.storeName,
-                      if (invoice.storePublicId.isNotEmpty)
-                        'ID ${invoice.storePublicId}',
-                    ].join(' · '),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Card(
-                    child: Column(
-                      children: [
-                        if (invoice.lines.isEmpty)
-                          ListTile(
-                            title: Text(
-                              AppLocalization.get(
-                                context,
-                                'store_invoice_no_lines',
-                              ),
-                            ),
-                          ),
-                        for (final line in invoice.lines)
-                          ListTile(
-                            title: Text(line.description),
-                            subtitle: line.at == null
-                                ? null
-                                : Text(formatDisplayDateTime(line.at!)),
-                            trailing: Text(
-                              money(line.amount),
-                              textDirection: TextDirection.ltr,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  // VAT: on the per-order commission; 0 on the subscription.
-                  if (invoice.vatTotal > 0) ...[
-                    row(
-                      'invoice_commission_before_vat',
-                      money(invoice.totalBeforeVat),
-                    ),
-                    Padding(
-                      key: const Key('storeInvoiceVat'),
-                      padding: const EdgeInsetsDirectional.symmetric(
-                        vertical: AppSpacing.xs,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              AppLocalization.get(
-                                context,
-                                'invoice_vat_line',
-                              ).replaceAll(
-                                '{vat}',
-                                storeMoneyText(invoice.vatPercent),
-                              ),
-                            ),
-                          ),
-                          Text(
-                            money(invoice.vatTotal),
-                            textDirection: TextDirection.ltr,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ] else if (invoice.plan == 'subscription')
-                    row('invoice_vat_zero', money(0)),
-                  row('store_invoice_total_due', money(invoice.totalDue)),
-                  row(
-                    'store_billing_paid_label',
-                    money(invoice.paidAmount),
-                    strong: true,
-                  ),
-                  row(
-                    'store_billing_remaining_label',
-                    money(invoice.remaining),
-                  ),
-                  if (invoice.partial)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        top: AppSpacing.sm,
-                      ),
-                      child: Text(
-                        AppLocalization.get(context, 'store_invoice_partial'),
-                      ),
-                    ),
-                ],
+                ),
               ),
+      ),
+    );
+  }
+
+  List<Widget> _sections(BuildContext context, StoreInvoice invoice) {
+    final theme = Theme.of(context);
+    String t(String key) => AppLocalization.get(context, key);
+    String money(double value) =>
+        '${storeMoneyText(value)} ${AppLocalization.get(context, 'shekel')}';
+    String date(DateTime? value) =>
+        value == null ? '' : formatDisplayDateTime(value);
+    final muted = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return [
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('storeInvoicePrintButton'),
+              onPressed: _busy
+                  ? null
+                  : () => _exportPdf(invoice, widget.printPdf ?? _systemPrint),
+              icon: const Icon(Icons.print_outlined),
+              label: Text(t('invoice_print'), textAlign: TextAlign.center),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('storeInvoiceShareButton'),
+              onPressed: _busy
+                  ? null
+                  : () => _exportPdf(invoice, widget.sharePdf ?? _systemShare),
+              icon: const Icon(Icons.share_outlined),
+              label: Text(t('invoice_share'), textAlign: TextAlign.center),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.md),
+      // The company's tax details, only when the server sent some.
+      if (invoice.company case final company?)
+        InvoiceCompanyHeader(company: company),
+      InvoiceSection(
+        title: t('invoice_details'),
+        icon: Icons.receipt_long_outlined,
+        children: [
+          InvoiceRow(label: t('invoice_store'), value: invoice.storeName),
+          if (invoice.storePublicId.isNotEmpty)
+            InvoiceRow(
+              label: t('invoice_store_id'),
+              value: invoice.storePublicId,
+              ltr: true,
+            ),
+          InvoiceRow(
+            key: const Key('storeInvoiceCode'),
+            label: t('invoice_number'),
+            value: invoice.code,
+            ltr: true,
+          ),
+          InvoiceRow(
+            label: t('invoice_issued_at'),
+            value: date(invoice.issuedAt),
+            ltr: true,
+          ),
+          if (invoice.periodTo != null)
+            InvoiceRow(
+              label: t('invoice_period'),
+              value: '${date(invoice.periodFrom)} — ${date(invoice.periodTo)}',
+              ltr: true,
+            ),
+          InvoiceRow(
+            label: t('invoice_method'),
+            value: _text(
+              'invoice_method_${invoice.method}',
+              t('invoice_method_other'),
+            ),
+          ),
+        ],
+      ),
+      if (invoice.summary.isNotEmpty) ...[
+        const SizedBox(height: AppSpacing.md),
+        InvoiceSection(
+          key: const Key('storeInvoiceActivity'),
+          title: t('invoice_activity'),
+          icon: Icons.insights_outlined,
+          children: [
+            for (final row in invoice.summary)
+              InvoiceRow(
+                label: _text('store_invoice_summary_${row.key}', row.label),
+                value: '${row.value}',
+              ),
+          ],
+        ),
+      ],
+      const SizedBox(height: AppSpacing.md),
+      InvoiceSection(
+        key: const Key('storeInvoiceOrders'),
+        title: t('store_invoice_orders'),
+        icon: Icons.storefront_outlined,
+        children: [
+          if (invoice.orders.isEmpty)
+            Text(t('store_invoice_no_orders'), style: muted),
+          for (final order in invoice.orders)
+            _StoreInvoiceOrderTile(
+              order: order,
+              status: _text(
+                'store_invoice_status_${order.statusKey}',
+                order.status,
+              ),
+              money: money,
+            ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.md),
+      InvoiceSection(
+        key: const Key('storeInvoiceLines'),
+        title: t('store_invoice_lines'),
+        icon: Icons.list_alt_outlined,
+        children: [
+          if (invoice.lines.isEmpty)
+            Text(t('store_invoice_no_lines'), style: muted),
+          for (final line in invoice.lines)
+            InvoiceRow(
+              label: [
+                line.description,
+                if (line.at != null) date(line.at),
+              ].join('\n'),
+              value: money(line.amount),
+            ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.md),
+      InvoiceSection(
+        key: const Key('storeInvoiceTotals'),
+        title: t('invoice_totals'),
+        icon: Icons.account_balance_wallet_outlined,
+        children: [
+          if (invoice.goodsTotal > 0)
+            InvoiceRow(
+              label: t('store_invoice_goods_total'),
+              value: money(invoice.goodsTotal),
+            ),
+          // VAT: on the per-order commission; 0 on the subscription.
+          if (invoice.vatTotal > 0) ...[
+            InvoiceRow(
+              label: t('invoice_commission_before_vat'),
+              value: money(invoice.totalBeforeVat),
+            ),
+            InvoiceRow(
+              key: const Key('storeInvoiceVat'),
+              label: t(
+                'invoice_vat_line',
+              ).replaceAll('{vat}', storeMoneyText(invoice.vatPercent)),
+              value: money(invoice.vatTotal),
+            ),
+          ] else if (invoice.plan == 'subscription')
+            InvoiceRow(label: t('invoice_vat_zero'), value: money(0)),
+          InvoiceRow(
+            label: t('invoice_total_due'),
+            value: money(invoice.totalDue),
+          ),
+          InvoiceRow(
+            label: t('invoice_paid'),
+            value: money(invoice.paidAmount),
+            strong: true,
+          ),
+          if (invoice.remaining > 0)
+            InvoiceRow(
+              label: t('invoice_remaining'),
+              value: money(invoice.remaining),
+            ),
+          if (invoice.partial)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(top: AppSpacing.sm),
+              child: Text(t('store_invoice_partial'), style: muted),
+            ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.lg),
+      Text(
+        t('invoice_footer'),
+        textAlign: TextAlign.center,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    ];
+  }
+}
+
+/// One order of the invoice: its number, when the customer agreed, the
+/// customer's ID (never the name), its status, the goods and the commission.
+class _StoreInvoiceOrderTile extends StatelessWidget {
+  final StoreInvoiceOrder order;
+  final String status;
+  final String Function(double value) money;
+
+  const _StoreInvoiceOrderTile({
+    required this.order,
+    required this.status,
+    required this.money,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+    final customer = order.customerPublicId.isEmpty
+        ? ''
+        : ' · ${AppLocalization.get(context, 'invoice_customer_id')}: '
+              '${order.customerPublicId}';
+    return Container(
+      margin: const EdgeInsetsDirectional.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadiusDirectional.circular(AppRadius.md),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  status,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              Text(
+                order.orderNumber,
+                textDirection: TextDirection.ltr,
+                style: muted,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            '${order.agreedAt == null ? '' : formatDisplayDateTime(order.agreedAt!)}$customer',
+            style: muted,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.lg,
+            runSpacing: AppSpacing.xs,
+            children: [
+              Text(
+                '${AppLocalization.get(context, 'store_invoice_goods')}: '
+                '${money(order.goodsPrice)}',
+                style: theme.textTheme.bodySmall,
+              ),
+              Text(
+                '${AppLocalization.get(context, 'invoice_order_commission')}: '
+                '${money(order.commission)}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

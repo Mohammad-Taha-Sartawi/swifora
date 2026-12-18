@@ -144,6 +144,66 @@ class StoreInvoiceLine {
       );
 }
 
+/// One row of the invoice's activity summary (received, agreed, ...), with
+/// the server's Arabic label for keys the app has no text for.
+class StoreInvoiceSummaryRow {
+  final String key;
+  final String label;
+  final int value;
+
+  const StoreInvoiceSummaryRow({
+    required this.key,
+    this.label = '',
+    this.value = 0,
+  });
+
+  factory StoreInvoiceSummaryRow.fromJson(Map<String, dynamic> json) =>
+      StoreInvoiceSummaryRow(
+        key: json['key']?.toString() ?? '',
+        label: json['label']?.toString() ?? '',
+        value: (json['value'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// One order of the invoice's period: agreed with the customer, what it
+/// sold and what the platform took on it. The customer by ID only.
+class StoreInvoiceOrder {
+  final String orderNumber;
+  final DateTime? agreedAt;
+  final String customerPublicId;
+  final String statusKey;
+  final String status;
+  final double goodsPrice;
+  final double commission;
+  final double vat;
+  final double insurance;
+
+  const StoreInvoiceOrder({
+    required this.orderNumber,
+    this.agreedAt,
+    this.customerPublicId = '',
+    this.statusKey = '',
+    this.status = '',
+    this.goodsPrice = 0,
+    this.commission = 0,
+    this.vat = 0,
+    this.insurance = 0,
+  });
+
+  factory StoreInvoiceOrder.fromJson(Map<String, dynamic> json) =>
+      StoreInvoiceOrder(
+        orderNumber: json['orderNumber']?.toString() ?? '',
+        agreedAt: _date(json['agreedAt']),
+        customerPublicId: json['customerPublicId']?.toString() ?? '',
+        statusKey: json['statusKey']?.toString() ?? '',
+        status: json['status']?.toString() ?? '',
+        goodsPrice: _money(json['goodsPrice']),
+        commission: _money(json['commission']),
+        vat: _money(json['vat']),
+        insurance: _money(json['insurance']),
+      );
+}
+
 /// An invoice opened: the store, its lines, what was due, paid and left.
 class StoreInvoice {
   final String id;
@@ -155,6 +215,16 @@ class StoreInvoice {
   final InvoiceCompany? company;
   final String storeName;
   final String storePublicId;
+  final String storePhone;
+  final String storePlace;
+  final DateTime? periodFrom;
+  final DateTime? periodTo;
+
+  /// The period's activity (empty on invoices issued before it was kept)
+  /// and its orders, as on the driver's invoice.
+  final List<StoreInvoiceSummaryRow> summary;
+  final List<StoreInvoiceOrder> orders;
+  final double goodsTotal;
   final List<StoreInvoiceLine> lines;
   final double totalDue;
   final double paidAmount;
@@ -176,6 +246,13 @@ class StoreInvoice {
     this.company,
     this.storeName = '',
     this.storePublicId = '',
+    this.storePhone = '',
+    this.storePlace = '',
+    this.periodFrom,
+    this.periodTo,
+    this.summary = const [],
+    this.orders = const [],
+    this.goodsTotal = 0,
     this.lines = const [],
     this.totalDue = 0,
     this.paidAmount = 0,
@@ -197,6 +274,20 @@ class StoreInvoice {
       company: InvoiceCompany.fromJson(json['company']),
       storeName: store is Map ? store['name']?.toString() ?? '' : '',
       storePublicId: store is Map ? store['publicId']?.toString() ?? '' : '',
+      storePhone: store is Map ? store['phone']?.toString() ?? '' : '',
+      storePlace: store is Map
+          ? [store['governorate'], store['area']]
+                .map((part) => part?.toString() ?? '')
+                .where((part) => part.isNotEmpty)
+                .join(' - ')
+          : '',
+      periodFrom: _date(json['periodFrom']),
+      periodTo: _date(json['periodTo']),
+      summary: _maps(
+        json['summaryRows'],
+      ).map(StoreInvoiceSummaryRow.fromJson).toList(),
+      orders: _maps(json['orders']).map(StoreInvoiceOrder.fromJson).toList(),
+      goodsTotal: _money(json['goodsTotal']),
       lines: _maps(json['lines']).map(StoreInvoiceLine.fromJson).toList(),
       totalDue: _money(json['totalDue']),
       paidAmount: _money(json['paidAmount']),

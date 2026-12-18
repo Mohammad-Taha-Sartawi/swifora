@@ -1952,7 +1952,74 @@ class AppLocalization {
       'en': 'Cancelled: the delivery was cancelled',
     },
     'store_invoice_title': {'ar': 'الفاتورة', 'en': 'Invoice'},
-    'store_invoice_total_due': {'ar': 'المستحق', 'en': 'Due'},
+    // The store's invoice, as detailed as the driver's (2026-12-18).
+    'invoice_store': {'ar': 'المتجر', 'en': 'Store'},
+    'invoice_store_id': {'ar': 'ID المتجر', 'en': 'Store ID'},
+    'invoice_method_store_code': {
+      'ar': 'رمز تأكيد في التطبيق',
+      'en': 'Confirmation code in the app',
+    },
+    'invoice_method_store_code_partial': {
+      'ar': 'دفعة جزئية برمز تأكيد في التطبيق',
+      'en': 'Part payment with a confirmation code in the app',
+    },
+    'store_invoice_orders': {'ar': 'الطلبات', 'en': 'Orders'},
+    'store_invoice_no_orders': {
+      'ar': 'ما في طلبات بهالفترة.',
+      'en': 'No orders in this period.',
+    },
+    'store_invoice_agreed_at': {'ar': 'تاريخ الموافقة', 'en': 'Agreed on'},
+    'store_invoice_goods': {'ar': 'ثمن البضاعة', 'en': 'Goods'},
+    'store_invoice_goods_total': {
+      'ar': 'مجموع ثمن البضاعة المباعة',
+      'en': 'Goods sold in total',
+    },
+    'store_invoice_lines': {'ar': 'بنود الحساب', 'en': 'Account lines'},
+    'store_invoice_line': {'ar': 'البند', 'en': 'Line'},
+    'store_invoice_summary_received': {
+      'ar': 'طلبات وصلتك',
+      'en': 'Orders received',
+    },
+    'store_invoice_summary_priced': {
+      'ar': 'طلبات حطيت سعرها',
+      'en': 'Orders you priced',
+    },
+    'store_invoice_summary_agreed': {
+      'ar': 'طلبات وافق عليها الزبون',
+      'en': 'Orders the customer agreed to',
+    },
+    'store_invoice_summary_delivered': {
+      'ar': 'طلبات توصّلت للزبون',
+      'en': 'Orders delivered',
+    },
+    'store_invoice_summary_refused': {
+      'ar': 'طلبات رفضتها',
+      'en': 'Orders you refused',
+    },
+    'store_invoice_summary_cancelled': {
+      'ar': 'طلبات انلغت',
+      'en': 'Orders cancelled',
+    },
+    'store_invoice_summary_expired': {
+      'ar': 'طلبات انتهت مهلتها',
+      'en': 'Orders that timed out',
+    },
+    'store_invoice_summary_returned': {
+      'ar': 'طلبات رجعت للمتجر',
+      'en': 'Orders returned to the store',
+    },
+    'store_invoice_status_delivered': {'ar': 'توصّل', 'en': 'Delivered'},
+    'store_invoice_status_returned': {
+      'ar': 'رجع للمتجر',
+      'en': 'Returned to the store',
+    },
+    'store_invoice_status_preparing': {
+      'ar': 'قيد التحضير',
+      'en': 'Being prepared',
+    },
+    'store_invoice_status_ready': {'ar': 'مع السائق', 'en': 'With the driver'},
+    'store_invoice_status_cancelled': {'ar': 'انلغى', 'en': 'Cancelled'},
+    'store_invoice_status_expired': {'ar': 'انتهت مهلته', 'en': 'Timed out'},
     'store_invoice_no_lines': {
       'ar': 'دفعة من مستحقات سابقة.',
       'en': 'A payment of earlier dues.',
