@@ -697,9 +697,11 @@ class InsuranceCollectStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final fee = OrderCardParts.insuranceFeeOf(order);
     final debt = OrderCardParts.debtChargeOf(order);
-    if (fee + debt <= 0) return const SizedBox.shrink();
-    final price = (order['price'] as num?)?.toDouble() ?? 0;
     final goods = OrderCardParts.goodsPriceOf(order) ?? 0;
+    // A store order shows it even without insurance (the owner,
+    // 2026-12-18): what to collect in all, and the store's part.
+    if (fee + debt <= 0 && goods <= 0) return const SizedBox.shrink();
+    final price = (order['price'] as num?)?.toDouble() ?? 0;
     final storeFee = OrderCardParts.storeInsuranceFeeOf(order);
     final total = price + fee + debt + goods + storeFee;
     final tone = appToneStyle(context, AppTone.info);
@@ -708,15 +710,16 @@ class InsuranceCollectStrip extends StatelessWidget {
     final rows = <(String, String)>[
       (t('insurance_collect_yours'), money(price)),
       if (goods > 0) (t('insurance_collect_store'), money(goods + storeFee)),
-      (
-        t('insurance_collect_platform'),
-        debt > 0
-            ? t('insurance_collect_platform_detail')
-                  .replaceFirst('%s', money(fee + debt))
-                  .replaceFirst('%s', storeOrderPrice(fee))
-                  .replaceFirst('%s', storeOrderPrice(debt))
-            : money(fee),
-      ),
+      if (fee + debt > 0)
+        (
+          t('insurance_collect_platform'),
+          debt > 0
+              ? t('insurance_collect_platform_detail')
+                    .replaceFirst('%s', money(fee + debt))
+                    .replaceFirst('%s', storeOrderPrice(fee))
+                    .replaceFirst('%s', storeOrderPrice(debt))
+              : money(fee),
+        ),
     ];
     return Container(
       key: Key('insuranceCollect:${order['_id'] ?? ''}'),
@@ -744,6 +747,86 @@ class InsuranceCollectStrip extends StatelessWidget {
               '$label: $value',
               style: TextStyle(fontSize: 13, color: tone.foreground),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// For the customer, once a driver took the order (the owner, 2026-12-18):
+/// all they pay the driver, line by line: the delivery with its insurance,
+/// a store's goods with theirs, and a part of an earlier debt they agreed
+/// to pay. Only when there is more than the delivery price alone.
+class CustomerPayStrip extends StatelessWidget {
+  final Map<String, dynamic> order;
+
+  const CustomerPayStrip({super.key, required this.order});
+
+  @override
+  Widget build(BuildContext context) {
+    final price = OrderCardParts._amount(order['price']);
+    final fee = OrderCardParts.insuranceFeeOf(order);
+    final goods = OrderCardParts.goodsPriceOf(order) ?? 0;
+    final storeFee = OrderCardParts.storeInsuranceFeeOf(order);
+    final debt = OrderCardParts.debtChargeOf(order);
+    if (price <= 0 || (goods <= 0 && debt <= 0)) {
+      return const SizedBox.shrink();
+    }
+    final total = price + fee + goods + storeFee + debt;
+    final insurance = fee + storeFee;
+    final tone = appToneStyle(context, AppTone.info);
+    String t(String key) => AppLocalization.get(context, key);
+    String money(double value) => '${storeOrderPrice(value)} ${t('shekel')}';
+    String withFee(double base, double extra, String breakdown) => extra > 0
+        ? '${money(base + extra)} (${t(breakdown).replaceFirst('%s', storeOrderPrice(base)).replaceFirst('%s', storeOrderPrice(extra))})'
+        : money(base);
+    final rows = <(String, String)>[
+      (
+        t('customer_pay_delivery'),
+        withFee(price, fee, 'customer_pay_breakdown'),
+      ),
+      if (goods > 0)
+        (
+          t('customer_pay_goods'),
+          withFee(goods, storeFee, 'customer_pay_breakdown'),
+        ),
+      if (debt > 0) (t('customer_pay_debt'), money(debt)),
+    ];
+    return Container(
+      key: Key('customerPay:${order['_id'] ?? ''}'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: tone.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            t('customer_pay_total').replaceFirst('%s', money(total)),
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 15,
+              color: tone.foreground,
+            ),
+          ),
+          const SizedBox(height: 4),
+          for (final (label, value) in rows)
+            Text(
+              '$label: $value',
+              style: TextStyle(fontSize: 13, color: tone.foreground),
+            ),
+          if (insurance > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              t(
+                'customer_pay_credit_note',
+              ).replaceFirst('%s', storeOrderPrice(insurance)),
+              style: TextStyle(fontSize: 12, color: tone.foreground),
+            ),
+          ],
         ],
       ),
     );

@@ -588,7 +588,9 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                     const SizedBox(height: 10),
                                     GoodsPriceStrip(order: o, forDriver: true),
                                   ],
-                                  if (OrderCardParts.forPlatformOf(o) > 0) ...[
+                                  if (OrderCardParts.forPlatformOf(o) > 0 ||
+                                      OrderCardParts.goodsPriceOf(o) !=
+                                          null) ...[
                                     const SizedBox(height: 10),
                                     InsuranceCollectStrip(order: o),
                                   ],

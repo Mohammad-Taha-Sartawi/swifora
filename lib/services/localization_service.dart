@@ -4475,6 +4475,15 @@ class AppLocalization {
       'ar': 'أوافق، أكمل الطلب',
       'en': 'I agree, continue',
     },
+    'insurance_order_debt_title': {
+      'ar': 'دين تأمين سابق عليك',
+      'en': 'Your earlier insurance debt',
+    },
+    'insurance_order_debt_note': {
+      'ar': 'وافقت تدفعه لما طلبت. بتدفعه للسائق مع التوصيل.',
+      'en':
+          'You agreed to pay it when ordering. Pay it to the driver on delivery.',
+    },
     'insurance_goods_breakdown': {
       'ar': '%s ₪ ثمن البضاعة + %s ₪ تأمين',
       'en': '%s ₪ goods + %s ₪ insurance',
@@ -4484,6 +4493,25 @@ class AppLocalization {
           'يدفع الزبون %s ₪: منها %s ₪ تأمين يدفعه لك السائق وتدفعه للمنصة مع عمولتها.',
       'en':
           'The customer pays %s ₪: %s ₪ of it is insurance the driver pays you and you pay the platform with its commission.',
+    },
+    'customer_pay_total': {
+      'ar': 'المجموع اللي بتدفعه للسائق: %s',
+      'en': 'In all, you pay the driver %s',
+    },
+    'customer_pay_delivery': {'ar': 'التوصيل', 'en': 'Delivery'},
+    'customer_pay_goods': {'ar': 'البضاعة', 'en': 'Goods'},
+    'customer_pay_debt': {
+      'ar': 'دين تأمين سابق وافقت تدفعه',
+      'en': 'Earlier insurance debt you agreed to pay',
+    },
+    'customer_pay_breakdown': {
+      'ar': '%s + %s تأمين',
+      'en': '%s + %s insurance',
+    },
+    'customer_pay_credit_note': {
+      'ar': 'التأمين (%s شيكل) بيرجع رصيد إلك بمحفظة التأمين بعد ما تستلم.',
+      'en':
+          'The insurance (%s ₪) becomes credit in your insurance wallet after delivery.',
     },
     'insurance_collect_total': {
       'ar': 'اقبض من الزبون %s',

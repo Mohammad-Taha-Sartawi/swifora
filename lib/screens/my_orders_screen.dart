@@ -1070,6 +1070,12 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                             forDriver: false,
                                           ),
                                         ],
+                                        // All they pay the driver (the
+                                        // owner, 2026-12-18).
+                                        if (o['providerId'] != null) ...[
+                                          const SizedBox(height: 10),
+                                          CustomerPayStrip(order: o),
+                                        ],
                                       ],
                                     ),
                                   ),

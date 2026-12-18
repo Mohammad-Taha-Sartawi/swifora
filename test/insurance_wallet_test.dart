@@ -177,6 +177,52 @@ void main() {
     expect(find.byType(Container), findsNothing);
   });
 
+  // The owner, 2026-12-18: 10 goods + 1 insurance = 11 to the store; the
+  // driver offers 20, the customer sees 21; the driver collects 32.
+  testWidgets('the customer sees all they pay; the driver all to collect', (tester) async {
+    final order = <String, dynamic>{
+      '_id': 'c1',
+      'type': 'product',
+      'storeOrderId': 's1',
+      'providerId': 'p1',
+      'price': 20,
+      'insuranceFee': 1,
+      'goodsPrice': 10,
+      'storeInsuranceFee': 1,
+    };
+    await tester.pumpWidget(_app(Scaffold(body: Column(children: [
+      CustomerPayStrip(order: order),
+      InsuranceCollectStrip(order: order),
+    ]))));
+    expect(find.text('المجموع اللي بتدفعه للسائق: 32 شيكل'), findsOneWidget);
+    expect(find.text('التوصيل: 21 شيكل (20 + 1 تأمين)'), findsOneWidget);
+    expect(find.text('البضاعة: 11 شيكل (10 + 1 تأمين)'), findsOneWidget);
+    expect(find.textContaining('التأمين (2 شيكل) بيرجع رصيد إلك'), findsOneWidget);
+    expect(find.textContaining('اقبض من الزبون 32'), findsOneWidget);
+    expect(find.text('للمتجر: 11 شيكل'), findsOneWidget);
+
+    // With an earlier debt agreed to: its own line, in the total.
+    await tester.pumpWidget(_app(Scaffold(body: CustomerPayStrip(order: {...order, 'debtCharge': 3}))));
+    expect(find.text('المجموع اللي بتدفعه للسائق: 35 شيكل'), findsOneWidget);
+    expect(find.text('دين تأمين سابق وافقت تدفعه: 3 شيكل'), findsOneWidget);
+
+    // Insurance off: the driver still sees what to collect and the store's part.
+    final plain = <String, dynamic>{'_id': 'c2', 'type': 'product', 'storeOrderId': 's1', 'providerId': 'p1', 'price': 20, 'goodsPrice': 10};
+    await tester.pumpWidget(_app(Scaffold(body: Column(children: [
+      CustomerPayStrip(order: plain),
+      InsuranceCollectStrip(order: plain),
+    ]))));
+    expect(find.text('المجموع اللي بتدفعه للسائق: 30 شيكل'), findsOneWidget);
+    expect(find.textContaining('بيرجع رصيد'), findsNothing);
+    expect(find.textContaining('اقبض من الزبون 30'), findsOneWidget);
+    expect(find.text('للمتجر: 10 شيكل'), findsOneWidget);
+    expect(find.textContaining('للمنصة'), findsNothing);
+
+    // A plain delivery with no debt: the price alone, no box.
+    await tester.pumpWidget(_app(Scaffold(body: CustomerPayStrip(order: const {'_id': 'd', 'providerId': 'p1', 'price': 15, 'insuranceFee': 1}))));
+    expect(find.byType(Container), findsNothing);
+  });
+
   testWidgets('the wallet screen: credit, debt and why, and every line', (tester) async {
     await tester.pumpWidget(_app(InsuranceWalletScreen(token: 't', service: _FakeInsurance(_owing))));
     await tester.pumpAndSettle();

@@ -810,6 +810,39 @@ void main() {
       expect(find.text('16 ₪'), findsOneWidget);
       await _reveal(tester, find.byKey(const Key('storeCartLines-so2')));
       expect(find.byKey(const Key('storeCartLines-so2')), findsOneWidget);
+      // No earlier debt on this order: no debt line.
+      expect(find.byKey(const Key('storeOrderDebt')), findsNothing);
+    });
+
+    // The owner, 2026-12-18: the earlier debt the customer agreed to pay
+    // when ordering shows on its own line.
+    testWidgets('the earlier debt agreed to on ordering', (tester) async {
+      final orders = _FakeOrders()
+        ..last = StoreOrderItem.fromJson({
+          'id': 'so3',
+          'status': 'preparing',
+          'description': 'عرايس مشوي',
+          'location': 'البيرة',
+          'storeName': 'مشاوي يافا',
+          'goodsPrice': 2.5,
+          'insuranceFee': 1,
+          'debtCharge': 3,
+        });
+      await tester.pumpWidget(
+        _app(StoreOrderScreen(token: 't', orderId: 'so3', service: orders)),
+      );
+      await tester.pumpAndSettle();
+      final debt = find.byKey(const Key('storeOrderDebt'));
+      await _reveal(tester, debt);
+      expect(debt, findsOneWidget);
+      expect(find.text('دين تأمين سابق عليك'), findsOneWidget);
+      expect(
+        find.text('وافقت تدفعه لما طلبت. بتدفعه للسائق مع التوصيل.'),
+        findsOneWidget,
+      );
+      expect(find.text('3 ₪'), findsOneWidget);
+      // The goods card keeps its own figure.
+      expect(find.text('3.50 ₪'), findsOneWidget);
     });
   });
 
