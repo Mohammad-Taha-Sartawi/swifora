@@ -3719,6 +3719,22 @@ class AppLocalization {
     'report_driver': {'ar': 'الابلاغ عن سائق', 'en': 'Report a Driver'},
     'report_customer': {'ar': 'الابلاغ عن زبون', 'en': 'Report a Customer'},
     'report_store': {'ar': 'الابلاغ عن متجر', 'en': 'Report a Store'},
+    // «بلّغ» from where it happened (the owner, 2026-12-18).
+    'report_the_store': {'ar': 'بلّغ عن المتجر', 'en': 'Report the store'},
+    'report_the_driver': {'ar': 'بلّغ عن السائق', 'en': 'Report the driver'},
+    'report_the_customer': {
+      'ar': 'بلّغ عن الزبون',
+      'en': 'Report the customer',
+    },
+    'report_this_item': {'ar': 'بلّغ عن هالصنف', 'en': 'Report this item'},
+    'report_short': {'ar': 'بلّغ', 'en': 'Report'},
+    'report_about': {'ar': 'البلاغ عن:', 'en': 'About:'},
+    'report_order_driver': {'ar': 'سائق هالطلب', 'en': "This order's driver"},
+    'report_order_customer': {
+      'ar': 'زبون هالطلب',
+      'en': "This order's customer",
+    },
+    'report_order_store': {'ar': 'متجر هالطلب', 'en': "This order's store"},
     'report_sent': {
       'ar': 'تم إرسال البلاغ بنجاح',
       'en': 'Report sent successfully',

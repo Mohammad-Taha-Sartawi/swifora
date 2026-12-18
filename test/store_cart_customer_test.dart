@@ -17,6 +17,7 @@ import 'package:swifora/screens/store_order_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/auth_service.dart';
 import 'package:swifora/services/insurance_service.dart';
+import 'package:swifora/services/report_service.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/store_cart.dart';
 import 'package:swifora/services/store_catalog_service.dart';
@@ -250,6 +251,7 @@ class _Page {
 Future<_Page> _openStore(
   WidgetTester tester, {
   ShopStore store = _official,
+  ReportService? reports,
 }) async {
   // A phone's width (the cover keeps its 1640×624 shape across it, the
   // owner 2026-12-16), tall enough for the list under the store's profile.
@@ -268,6 +270,7 @@ Future<_Page> _openStore(
         catalogService: catalog,
         insuranceService: _FakeInsurance(),
         customerPhone: '0599111222',
+        reportService: reports,
       ),
     ),
   );
@@ -283,6 +286,26 @@ Future<void> _addPlain(WidgetTester tester, String id) async {
   await tester.pumpAndSettle();
 }
 
+/// Keeps «بلّغ» reports instead of sending them.
+class _Reports extends ReportService {
+  final List<Map<String, Object>> sent = [];
+
+  @override
+  Future<List<Map<String, dynamic>>> getMyReports(String token) async => [];
+
+  @override
+  Future<Map<String, dynamic>> submitReport({
+    required String token,
+    required String reportedPublicId,
+    required String reportType,
+    required String content,
+    Map<String, String> about = const {},
+  }) async {
+    sent.add({'id': reportedPublicId, 'type': reportType, 'about': about});
+    return {'success': true};
+  }
+}
+
 // ------------------------------------------------------------------
 // Tests
 // ------------------------------------------------------------------
@@ -293,6 +316,44 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('the store page', () {
+    testWidgets(
+      '«بلّغ عن المتجر» and «بلّغ عن هالصنف» need no ID (2026-12-18)',
+      (tester) async {
+        final reports = _Reports();
+        await _openStore(tester, reports: reports);
+
+        // The store, from the flag at the top.
+        await tester.tap(find.byKey(const Key('shopStoreReport')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('reportAbout')), findsOneWidget);
+        expect(find.textContaining('مطعم الزيتون'), findsWidgets);
+        expect(find.byKey(const Key('pasteReportedId')), findsNothing);
+        await tester.enterText(find.byType(TextFormField), 'الطلب وصل بارد');
+        await tester.tap(find.text('إرسال البلاغ'));
+        await tester.pumpAndSettle();
+        expect(reports.sent.single['about'], {'storeId': 's1'});
+        expect(reports.sent.single['type'], 'store');
+        expect(
+          find.byKey(const Key('reportAbout')),
+          findsNothing,
+          reason: 'back on the store',
+        );
+
+        // An item, from its sheet.
+        await _reveal(tester, find.byKey(const Key('storeMenuItem-i1')));
+        await tester.tap(find.byKey(const Key('storeMenuItem-i1')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byKey(const Key('storeItemReport')));
+        await tester.tap(find.byKey(const Key('storeItemReport')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('شاورما · مطعم الزيتون'), findsOneWidget);
+        await tester.enterText(find.byType(TextFormField), 'اللحمة نيّة');
+        await tester.tap(find.text('إرسال البلاغ'));
+        await tester.pumpAndSettle();
+        expect(reports.sent.last['about'], {'itemId': 'i1'});
+      },
+    );
+
     testWidgets('shows the list by section; «نفد» cannot be ordered', (
       tester,
     ) async {

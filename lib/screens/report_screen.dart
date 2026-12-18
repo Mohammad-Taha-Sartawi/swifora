@@ -24,6 +24,13 @@ class ReportScreen extends StatefulWidget {
   /// Sends and lists the reports; a test passes its own.
   final ReportService? service;
 
+  /// Sent from where it happened (the owner, 2026-12-18): a store's page,
+  /// an item or an order ({'storeId': …}, {'itemId': …}, {'orderId': …}).
+  /// No ID to type then: [aboutLabel] says who it is about, and the screen
+  /// closes once it is sent.
+  final Map<String, String> about;
+  final String aboutLabel;
+
   const ReportScreen({
     super.key,
     required this.token,
@@ -31,6 +38,8 @@ class ReportScreen extends StatefulWidget {
     required this.title,
     this.initialPublicId = '',
     this.service,
+    this.about = const {},
+    this.aboutLabel = '',
   });
 
   @override
@@ -49,6 +58,8 @@ class _ReportScreenState extends State<ReportScreen> {
   bool _loadingHistory = true;
   bool _historyFailed = false;
   bool _sending = false;
+
+  bool get _fromPlace => widget.about.isNotEmpty;
 
   @override
   void initState() {
@@ -85,11 +96,20 @@ class _ReportScreenState extends State<ReportScreen> {
     try {
       await _service.submitReport(
         token: widget.token,
-        reportedPublicId: _idController.text.trim(),
+        reportedPublicId: _fromPlace ? '' : _idController.text.trim(),
         reportType: widget.reportType,
         content: _contentController.text.trim(),
+        about: widget.about,
       );
       if (!mounted) return;
+      if (_fromPlace) {
+        AppFeedback.success(
+          context,
+          AppLocalization.get(context, 'report_sent'),
+        );
+        Navigator.of(context).pop(true);
+        return;
+      }
       _idController.clear();
       _contentController.clear();
       AppFeedback.success(context, AppLocalization.get(context, 'report_sent'));
@@ -167,44 +187,75 @@ class _ReportScreenState extends State<ReportScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    TextFormField(
-                      controller: _idController,
-                      textDirection: TextDirection.ltr,
-                      decoration: InputDecoration(
-                        labelText: AppLocalization.get(
-                          context,
-                          'report_id_label',
+                    if (_fromPlace)
+                      Container(
+                        key: const Key('reportAbout'),
+                        padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerHighest,
+                          borderRadius: BorderRadiusDirectional.circular(
+                            AppRadius.md,
+                          ),
                         ),
-                        hintText: AppLocalization.get(
-                          context,
-                          'report_id_hint',
+                        child: Row(
+                          children: [
+                            Icon(Icons.flag_outlined, color: dangerTone.solid),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Text(
+                                '${AppLocalization.get(context, 'report_about')} '
+                                '${widget.aboutLabel}',
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
                         ),
-                        border: const OutlineInputBorder(),
-                        prefixIcon: const Icon(Icons.person_search),
-                        suffixIcon: IconButton(
-                          key: const Key('pasteReportedId'),
-                          tooltip: AppLocalization.get(context, 'paste_id'),
-                          icon: const Icon(Icons.content_paste_rounded),
-                          onPressed: () async {
-                            final pasted = await pasteAccountId(_idController);
-                            if (!pasted && context.mounted) {
-                              AppFeedback.info(
-                                context,
-                                AppLocalization.get(context, 'paste_id_empty'),
+                      )
+                    else
+                      TextFormField(
+                        controller: _idController,
+                        textDirection: TextDirection.ltr,
+                        decoration: InputDecoration(
+                          labelText: AppLocalization.get(
+                            context,
+                            'report_id_label',
+                          ),
+                          hintText: AppLocalization.get(
+                            context,
+                            'report_id_hint',
+                          ),
+                          border: const OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.person_search),
+                          suffixIcon: IconButton(
+                            key: const Key('pasteReportedId'),
+                            tooltip: AppLocalization.get(context, 'paste_id'),
+                            icon: const Icon(Icons.content_paste_rounded),
+                            onPressed: () async {
+                              final pasted = await pasteAccountId(
+                                _idController,
                               );
-                            }
-                          },
+                              if (!pasted && context.mounted) {
+                                AppFeedback.info(
+                                  context,
+                                  AppLocalization.get(
+                                    context,
+                                    'paste_id_empty',
+                                  ),
+                                );
+                              }
+                            },
+                          ),
                         ),
+                        keyboardType: TextInputType.number,
+                        // Account IDs are digits: Arabic-Indic digits are
+                        // converted, anything else is not typed at all.
+                        inputFormatters: const [LatinDigitsFormatter()],
+                        maxLength: 12,
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? AppLocalization.get(context, 'required')
+                            : null,
                       ),
-                      keyboardType: TextInputType.number,
-                      // Account IDs are digits: Arabic-Indic digits are
-                      // converted, anything else is not typed at all.
-                      inputFormatters: const [LatinDigitsFormatter()],
-                      maxLength: 12,
-                      validator: (v) => (v == null || v.trim().isEmpty)
-                          ? AppLocalization.get(context, 'required')
-                          : null,
-                    ),
                     const SizedBox(height: 16),
                     TextFormField(
                       controller: _contentController,

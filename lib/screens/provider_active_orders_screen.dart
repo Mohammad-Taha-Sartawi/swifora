@@ -16,6 +16,7 @@ import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
 import '../widgets/delivery_code_dialog.dart';
 import '../widgets/trip_safety.dart';
+import '../widgets/store_report.dart';
 import '../widgets/delivery_photo.dart';
 import '../widgets/handover_code_dialog.dart';
 import '../widgets/order_card_parts.dart';
@@ -793,6 +794,19 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                       role: 'driver',
                                     ),
                                   ],
+                                  // «بلّغ عن الزبون» and, on a store's
+                                  // delivery, «بلّغ عن المتجر» (the owner,
+                                  // 2026-12-18).
+                                  ReportOrderButtons(
+                                    token: widget.token,
+                                    about: {
+                                      'orderId': o['_id']?.toString() ?? '',
+                                    },
+                                    types: [
+                                      'user',
+                                      if (o['storeOrderId'] != null) 'store',
+                                    ],
+                                  ),
                                   // A problem reported after the start: the
                                   // wait, then the return or the team.
                                   if (o['deliveryIssue'] is Map) ...[

@@ -37,6 +37,7 @@ const AppFeature = require('../src/models/AppFeature');
 const CommissionSetting = require('../src/models/CommissionSetting');
 const PendingStore = require('../src/models/PendingStore');
 const Report = require('../src/models/Report');
+const StoreItem = require('../src/models/StoreItem');
 const BroadcastMessage = require('../src/models/BroadcastMessage');
 const emptyBody = require('../src/middleware/emptyBody');
 const requireAdminSession = require('../src/middleware/requireAdminSession');
@@ -810,6 +811,54 @@ test('a customer or a driver can report a store; the team sees it with the store
   assert.equal(reports[0].category, 'الابلاغ عن متجر');
   const list = (await owner.get('/admin/reports/store').expect(200)).body;
   assert.equal(list.reports.length, 2);
+});
+
+test('«بلّغ» from where it happened: the store page, an item, an order; the server finds who', async () => {
+  const owner = await ownerBrowser();
+  const { store, user: storeUser, token: storeToken } = await openStore();
+  const { storeOrderId, orderId, buyerToken } = await readyOrder(store, storeToken, 30);
+  const buyer = await StoreOrder.findById(storeOrderId).select('customerId').lean();
+  const driver = await account('provider');
+  const driverToken = await signIn(driver);
+  await Order.updateOne({ _id: orderId }, { $set: { providerId: driver._id, status: 'accepted' } });
+  const send = (token, body) => as(token).post('/api/reports', { content: 'مشكلة', ...body });
+
+  // The store's page, then one of its items.
+  const page = await send(buyerToken, { reportType: 'store', storeId: String(store._id) });
+  assert.equal(page.status, 201, page.text);
+  assert.equal(String(page.body.report.reportedUserId), String(storeUser._id));
+  assert.equal(page.body.report.reportedPublicId, storeUser.publicId);
+  const item = await StoreItem.create({ storeId: store._id, categoryId: new mongoose.Types.ObjectId(), name: 'عرايس مشوي', price: 12 });
+  const aboutItem = await send(buyerToken, { reportType: 'store', itemId: String(item._id) });
+  assert.equal(aboutItem.status, 201, aboutItem.text);
+  assert.equal(aboutItem.body.report.itemName, 'عرايس مشوي');
+  assert.equal(String(aboutItem.body.report.reportedUserId), String(storeUser._id));
+  assert.equal((await send(buyerToken, { reportType: 'driver', itemId: String(item._id) })).status, 400);
+
+  // The customer's store order: the store, and its driver.
+  const fromOrder = await send(buyerToken, { reportType: 'store', storeOrderId });
+  assert.equal(fromOrder.status, 201, fromOrder.text);
+  assert.equal(String(fromOrder.body.report.storeOrderId), storeOrderId);
+  assert.equal(String(fromOrder.body.report.orderId), String(orderId));
+  const theDriver = await send(buyerToken, { reportType: 'driver', storeOrderId });
+  assert.equal(String(theDriver.body.report.reportedUserId), String(driver._id));
+
+  // The driver on the delivery: the customer is the store order's, not
+  // the store's account; and the store.
+  const theCustomer = await send(driverToken, { reportType: 'user', orderId: String(orderId) });
+  assert.equal(theCustomer.status, 201, theCustomer.text);
+  assert.equal(String(theCustomer.body.report.reportedUserId), String(buyer.customerId));
+  const theStore = await send(driverToken, { reportType: 'store', orderId: String(orderId) });
+  assert.equal(String(theStore.body.report.reportedUserId), String(storeUser._id));
+
+  // Someone else's order is refused; nobody reports themselves.
+  const stranger = await signIn(await account('customer'));
+  assert.equal((await send(stranger, { reportType: 'store', storeOrderId })).status, 403);
+  assert.equal((await send(driverToken, { reportType: 'driver', orderId: String(orderId) })).status, 400);
+
+  // The team sees where it came from.
+  const detail = (await owner.get(`/admin/reports/detail/${aboutItem.body.report.reportId}`).expect(200)).body.report;
+  assert.equal(detail.itemName, 'عرايس مشوي');
 });
 
 test('a message to every store reaches the active stores only, and is in the stores archive', async () => {

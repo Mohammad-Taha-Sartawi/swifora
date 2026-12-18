@@ -5879,7 +5879,7 @@ async function openReplyModal(type, reportId) {
     const report = data.report;
 
     document.getElementById('reportDetailTitle').textContent = `إبلاغ رقم ${report.reportId} - ${report.category}`;
-    document.getElementById('reportDetailContent').innerHTML = `${sosActionsHtml(report)}<div data-presentation="p023"><div class="row"><span class="label">المرسل:</span><span class="value">${escapeHtml(report.reporter)}</span></div><div class="row"><span class="label">النوع:</span><span class="value">${escapeHtml(report.category)}</span></div><div class="row"><span class="label">التاريخ:</span><span class="value">${escapeHtml(formatDisplayDate(report.date))}</span></div><div class="row"><span class="label">الحالة:</span><span class="value">${getReportStatusBadge(report.status)}</span></div><div data-presentation="p024"><span data-presentation="p025">المحتوى الكامل:</span><p data-presentation="p026">${escapeHtml(report.content)}</p></div></div>`;
+    document.getElementById('reportDetailContent').innerHTML = `${sosActionsHtml(report)}${reportContextHtml(report)}<div data-presentation="p023"><div class="row"><span class="label">المرسل:</span><span class="value">${escapeHtml(report.reporter)}</span></div><div class="row"><span class="label">النوع:</span><span class="value">${escapeHtml(report.category)}</span></div><div class="row"><span class="label">التاريخ:</span><span class="value">${escapeHtml(formatDisplayDate(report.date))}</span></div><div class="row"><span class="label">الحالة:</span><span class="value">${getReportStatusBadge(report.status)}</span></div><div data-presentation="p024"><span data-presentation="p025">المحتوى الكامل:</span><p data-presentation="p026">${escapeHtml(report.content)}</p></div></div>`;
     renderChatThread(report);
     document.getElementById('reportDetailModal').classList.add('show');
     document.getElementById('replyInput').value = '';
@@ -5898,6 +5898,22 @@ function reportCategoryHtml(category) {
 }
 
 /** A «طوارئ» report's buttons: the place, the order, a call. */
+/**
+ * Where a report was sent from (the owner, 2026-12-18): the item of a
+ * store, or an order, with a button to open it.
+ */
+function reportContextHtml(report) {
+  if (report.category === SOS_CATEGORY) return '';
+  const parts = [];
+  if (report.itemName) parts.push(`<span>🏷️ عن صنف: <strong>${escapeHtml(report.itemName)}</strong></span>`);
+  const storeOrderId = String(report.storeOrderId || '');
+  if (/^[a-f0-9]{24}$/.test(storeOrderId)) parts.push(`<span>من طلب متجر <strong dir="ltr">#${escapeHtml(storeOrderId.slice(-8))}</strong></span>`);
+  const orderId = String(report.orderId || '');
+  if (/^[a-f0-9]{24}$/.test(orderId)) parts.push(accountActionButton('openOrderDetails', [orderId], 'تفاصيل الطلب', 'receipt', 'info'));
+  if (!parts.length) return '';
+  return `<div class="report-context"><strong>انبعت من:</strong> ${parts.join(' · ')}</div>`;
+}
+
 function sosActionsHtml(report) {
   if (report.category !== SOS_CATEGORY) return '';
   const content = String(report.content || '');

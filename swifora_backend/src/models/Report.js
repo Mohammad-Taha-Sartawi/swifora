@@ -21,6 +21,11 @@ const reportSchema = new mongoose.Schema({
   content: { type: String, required: true, maxlength: 2000 },
   // «طوارئ» on a trip (services/tripSafety.js): the order it was pressed on.
   orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
+  // «بلّغ» from where it happened (services/reportContext.js): the store
+  // order, or the item (its name then) it was sent from.
+  storeOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreOrder', default: null },
+  itemId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreItem', default: null },
+  itemName: { type: String, default: '', maxlength: 80 },
   replies: [replySchema],
   // Cleared from the reported person's profile in the dashboard: the report
   // stays (reports pages, reporter's history) but no longer counts against

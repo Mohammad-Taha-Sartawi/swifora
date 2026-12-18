@@ -190,7 +190,10 @@ class StoreMenuItemTile extends StatelessWidget {
 class StoreItemSheet extends StatefulWidget {
   final StoreCatalogItem item;
 
-  const StoreItemSheet({super.key, required this.item});
+  /// «بلّغ عن هالصنف» (the owner, 2026-12-18): the sheet closes, then this.
+  final VoidCallback? onReport;
+
+  const StoreItemSheet({super.key, required this.item, this.onReport});
 
   @override
   State<StoreItemSheet> createState() => _StoreItemSheetState();
@@ -337,6 +340,22 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
                       hintText: t('store_menu_note_hint'),
                     ),
                   ),
+                  if (widget.onReport != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        key: const Key('storeItemReport'),
+                        onPressed: () {
+                          Navigator.pop(context);
+                          widget.onReport!();
+                        },
+                        icon: const Icon(Icons.flag_outlined, size: 18),
+                        label: Text(t('report_this_item')),
+                        style: TextButton.styleFrom(
+                          foregroundColor: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

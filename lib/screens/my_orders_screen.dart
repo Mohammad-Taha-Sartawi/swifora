@@ -16,6 +16,7 @@ import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/delivery_code_card.dart';
 import '../widgets/trip_safety.dart';
+import '../widgets/store_report.dart';
 import '../widgets/delivery_photo.dart';
 import '../widgets/order_card_parts.dart';
 import '../widgets/order_report_parts.dart';
@@ -1100,6 +1101,30 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                       orderId: o['_id']?.toString() ?? '',
                                       role: 'customer',
                                       canShare: o['type'] == 'people',
+                                    ),
+                                  ),
+                                // «بلّغ عن السائق» on an order a driver took
+                                // (the owner, 2026-12-18).
+                                if (o['providerId'] != null &&
+                                    !widget.readOnlyReport &&
+                                    const [
+                                      'accepted',
+                                      'fulfilling',
+                                      'completed',
+                                    ].contains(o['status']))
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      12,
+                                      0,
+                                      12,
+                                      6,
+                                    ),
+                                    child: ReportOrderButtons(
+                                      token: widget.token,
+                                      about: {
+                                        'orderId': o['_id']?.toString() ?? '',
+                                      },
+                                      types: const ['driver'],
                                     ),
                                   ),
                                 if ((o['status'] == 'accepted' ||
