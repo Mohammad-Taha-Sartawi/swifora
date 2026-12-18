@@ -8072,6 +8072,24 @@ function adminOrderEnding(order) {
   return '';
 }
 
+const GOODS_SIZE_LABELS = Object.freeze({ small: 'صغيرة', medium: 'وسط', large: 'كبيرة (بدها سيارة كبيرة)' });
+
+/**
+ * The new order form's answers (the owner, 2026-12-18): from where to
+ * where, how many ride, the goods' size and loading help, the shop.
+ */
+function adminOrderFormHtml(order) {
+  const rows = [];
+  if (order.pickup) rows.push(['من', order.pickup]);
+  if (order.pickup && order.location) rows.push(['إلى', order.location]);
+  if (order.passengers) rows.push(['عدد الركاب', order.passengers >= 4 ? '4 أو أكثر' : String(order.passengers)]);
+  if (order.goodsSize) rows.push(['حجم البضاعة', GOODS_SIZE_LABELS[order.goodsSize] || order.goodsSize]);
+  if (order.goodsSize) rows.push(['مساعدة بالتحميل', order.loadingHelp ? 'آه' : 'لا']);
+  if (order.shopName) rows.push(['من محل', order.shopName]);
+  if (!rows.length) return '';
+  return `<div class="order-summary">${rows.map(([label, value]) => `<div><small>${escapeHtml(label)}</small><span>${escapeHtml(value)}</span></div>`).join('')}</div>`;
+}
+
 async function openOrderDetails(orderId) {
   try {
     const res = await adminFetch(`/admin/orders/${encodeURIComponent(orderId)}`);
@@ -8094,6 +8112,7 @@ async function openOrderDetails(orderId) {
     let html = `
       <div class="order-summary">${summary.map(([label, value]) => `<div><small>${escapeHtml(label)}</small><span>${escapeHtml(value)}</span></div>`).join('')}</div>
       ${order.description ? `<p class="order-description"><span>الوصف:</span> ${escapeHtml(order.description)}</p>` : ''}
+      ${adminOrderFormHtml(order)}
       <div class="order-people">
         <div class="order-person"><span class="order-person-role">الزبون</span>${adminOrderPerson(customer)}</div>
         <div class="order-person${order.providerId ? '' : ' is-empty'}"><span class="order-person-role">${order.providerId ? 'السائق' : 'السائق: لم يُعيَّن بعد'}</span>${order.providerId ? adminOrderPerson(provider) : ''}</div>

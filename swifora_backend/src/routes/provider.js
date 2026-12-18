@@ -715,8 +715,8 @@ router.get('/orders', async (req, res) => {
       providerId: req.userId,
       status: { $in: ['accepted', 'fulfilling'] },
     }).sort({ createdAt: -1 })
-      // Their own orders: with the exact place the customer set.
-      .select('+dropoff')
+      // Their own orders: with the exact places the customer set.
+      .select('+dropoff +pickupPoint')
       .populate('customerId', 'fullName publicId accountVerified')
       .lean();
     await attachStoreContacts(orders);

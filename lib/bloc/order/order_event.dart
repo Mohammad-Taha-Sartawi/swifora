@@ -28,6 +28,9 @@ class CreateOrderEvent extends OrderEvent {
   /// order (widgets/insurance_debt_dialog.dart), when they owe one.
   final double? insuranceDebtPayment;
 
+  /// The new form's answers for the order's type (services/order_form.dart).
+  final Map<String, Object?> form;
+
   const CreateOrderEvent({
     required this.token,
     required this.type,
@@ -40,6 +43,7 @@ class CreateOrderEvent extends OrderEvent {
     this.requestId,
     this.dropoff,
     this.insuranceDebtPayment,
+    this.form = const {},
   });
 
   /// The same order, with the part of an insurance debt paid with it.
@@ -55,6 +59,7 @@ class CreateOrderEvent extends OrderEvent {
     requestId: requestId,
     dropoff: dropoff,
     insuranceDebtPayment: payment,
+    form: form,
   );
 
   @override
@@ -70,5 +75,6 @@ class CreateOrderEvent extends OrderEvent {
     requestId,
     dropoff,
     insuranceDebtPayment,
+    form,
   ];
 }

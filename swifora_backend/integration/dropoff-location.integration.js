@@ -169,3 +169,90 @@ test('a point outside Palestine is refused; no point is fine', async () => {
   const stored = await Order.findById(plain.body._id).select('+dropoff').lean();
   assert.equal(stored.dropoff, null);
 });
+
+// The new order form, one per type (the owner, 2026-12-18): a ride and
+// goods say where from; the exact start point stays private like the
+// delivery point. Older apps still send the description alone.
+test('a ride and goods: where from, how many, how big; the start point stays private', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const other = await account('provider');
+  const START = { lat: 31.91, lng: 35.21 };
+
+  // A ride needs where from and how many ride.
+  const ride = { type: 'people', description: 'من: البيرة\nإلى: رام الله', phone: '0599123456', location: 'رام الله', details: '' };
+  const noStart = await customer.as(request(app).post('/api/orders')).send({ ...ride, passengers: 2 });
+  assert.equal(noStart.status, 400);
+  assert.equal(noStart.body.code, 'PICKUP_REQUIRED');
+  const noCount = await customer.as(request(app).post('/api/orders')).send({ ...ride, pickup: 'البيرة' });
+  assert.equal(noCount.body.code, 'PASSENGERS_REQUIRED');
+  const tooFar = await customer.as(request(app).post('/api/orders')).send({ ...ride, pickup: 'البيرة', passengers: 2, pickupPoint: { lat: 48.85, lng: 2.35 } });
+  assert.equal(tooFar.body.code, 'INVALID_PICKUP');
+
+  const created = await customer.as(request(app).post('/api/orders')).send({
+    ...ride, pickup: 'البيرة، شارع القدس', pickupPoint: START, passengers: 3,
+    // Not for a ride: dropped.
+    goodsSize: 'large', shopName: 'x',
+  }).expect(201);
+  const orderId = created.body._id;
+  assert.equal(created.body.pickup, 'البيرة، شارع القدس');
+  assert.equal(created.body.passengers, 3);
+  assert.equal(created.body.goodsSize, null);
+  assert.equal(created.body.shopName, '');
+
+  // Told to drivers with where from and how many, without the point.
+  const told = emitted.filter((e) => e.event === 'new_order');
+  assert.ok(told.length > 0);
+  for (const e of told) {
+    assert.equal(e.payload.pickup, 'البيرة، شارع القدس');
+    assert.equal(e.payload.passengers, 3);
+    assert.equal(JSON.stringify(e.payload).includes('pickupPoint'), false);
+  }
+  const hasStart = (body) => JSON.stringify(body).includes('"pickupPoint"');
+  const pending = (await other.as(request(app).get('/api/provider/pending-orders')).expect(200)).body;
+  const listed = JSON.stringify(pending);
+  assert.ok(listed.includes('البيرة، شارع القدس'));
+  assert.equal(hasStart(pending), false);
+  assert.equal(hasStart((await driver.as(request(app).get(`/api/orders/${orderId}`)).expect(200)).body), false);
+
+  // Accepted: that driver gets the start point too.
+  const sent = await driver.as(request(app).post('/api/offers')).send({ orderId, price: 20, estimatedTime: 15 }).expect(201);
+  await customer.as(request(app).post(`/api/offers/${sent.body._id}/accept`)).expect(200);
+  const mine = (await driver.as(request(app).get(`/api/orders/${orderId}`)).expect(200)).body;
+  assert.deepEqual(mine.pickupPoint, START);
+  const list = (await driver.as(request(app).get('/api/provider/orders')).expect(200)).body;
+  assert.deepEqual(list.find((order) => order._id === orderId).pickupPoint, START);
+
+  // Goods need what, and how big (other customers: a few orders a minute).
+  const mover = await account('customer');
+  const buyer = await account('customer');
+  const goods = { type: 'goods', description: 'من: جنين', phone: '0599123456', location: 'نابلس', pickup: 'جنين', details: 'ثلاجة' };
+  const noSize = await mover.as(request(app).post('/api/orders')).send(goods);
+  assert.equal(noSize.body.code, 'GOODS_SIZE_REQUIRED');
+  const noWhat = await mover.as(request(app).post('/api/orders')).send({ ...goods, details: '', goodsSize: 'small' });
+  assert.equal(noWhat.body.code, 'DESCRIPTION_REQUIRED');
+  const load = await mover.as(request(app).post('/api/orders')).send({ ...goods, goodsSize: 'large', loadingHelp: true, passengers: 2 }).expect(201);
+  assert.equal(load.body.goodsSize, 'large');
+  assert.equal(load.body.loadingHelp, true);
+  assert.equal(load.body.passengers, null);
+
+  // A product: the shop, optional.
+  const product = await buyer.as(request(app).post('/api/orders')).send({
+    type: 'product', description: 'دوا\nمن محل: صيدلية', phone: '0599123456', location: 'الطيرة', details: 'دوا', shopName: 'صيدلية',
+  }).expect(201);
+  assert.equal(product.body.shopName, 'صيدلية');
+  assert.equal(product.body.pickup, '');
+
+  // An older app: the description alone, as before.
+  const older = await buyer.as(request(app).post('/api/orders')).send({
+    type: 'people', description: 'من البيرة لرام الله', phone: '0599123456', location: 'رام الله',
+  }).expect(201);
+  assert.equal(older.body.details, null);
+  assert.equal(older.body.passengers, null);
+
+  // The dashboard shows the answers.
+  const admin = (await request(app).get(`/admin/orders/${orderId}`).expect(200)).body;
+  const shown = JSON.stringify(admin);
+  assert.ok(shown.includes('البيرة، شارع القدس'));
+  assert.ok(shown.includes('"passengers":3'));
+});

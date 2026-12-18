@@ -24,10 +24,11 @@ void main() {
     await tester.tap(find.text('Product Order'));
     await tester.pump();
 
-    final fields = find.byType(TextFormField);
-    await tester.enterText(fields.at(0), 'Two boxes');
-    await tester.enterText(fields.at(1), 'Main street');
-    await tester.enterText(fields.at(2), '0501234567');
+    Future<void> type(String key, String text) =>
+        tester.enterText(find.byKey(Key(key)), text);
+    await type('orderDescriptionField', 'Two boxes');
+    await type('orderLocationField', 'Main street');
+    await type('orderPhoneField', '0501234567');
 
     final submit = find.text('Submit Order');
     await tester.ensureVisible(submit);

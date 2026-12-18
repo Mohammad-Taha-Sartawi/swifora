@@ -31,6 +31,7 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         requestId: event.requestId,
         dropoff: event.dropoff,
         insuranceDebtPayment: event.insuranceDebtPayment,
+        form: event.form,
       );
       emit(OrderSuccess(order: OrderModel.fromJson(data)));
     } on InsuranceDebtRequired catch (debt) {

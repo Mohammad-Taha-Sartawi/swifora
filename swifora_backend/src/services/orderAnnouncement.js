@@ -40,6 +40,13 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
       governorate: value.governorate,
       governorateLevel: value.governorateLevel,
       location: value.location,
+      // The new form's answers (2026-12-18); never the exact points.
+      details: value.details ?? null,
+      pickup: value.pickup || '',
+      passengers: value.passengers ?? null,
+      goodsSize: value.goodsSize ?? null,
+      loadingHelp: value.loadingHelp ?? null,
+      shopName: value.shopName || '',
       status: value.status,
       createdAt: value.createdAt,
       phoneMasked: maskedPhone(value.phone),

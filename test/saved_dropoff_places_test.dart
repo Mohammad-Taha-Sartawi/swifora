@@ -167,7 +167,7 @@ void main() {
             user: Ux03Harness.customer,
             token: 'test-token',
             draft: const OrderDraft(
-              type: 'goods',
+              type: 'product',
               description: 'Two boxes of books',
               location: 'Al-Tireh, building 4',
               phone: '0599123456',
