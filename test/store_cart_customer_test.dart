@@ -401,7 +401,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('إجباري'), findsOneWidget);
-      expect(find.text('اختياري • لحد 2'), findsOneWidget);
+      expect(find.text('اختار لحد 2'), findsOneWidget);
       expect(find.text('أضف للسلة • 12 ₪'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('storeItemOption-big')));

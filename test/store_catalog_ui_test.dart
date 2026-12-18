@@ -940,12 +940,17 @@ void main() {
         find.byKey(const Key('storeItemGroupOptionalNote-0')),
         findsOneWidget,
       );
-      expect(
-        find.text('اختياري للزبون: بيقدر يطلب بدون ما يختار منه'),
-        findsOneWidget,
-      );
+      expect(find.text('الزبون مش مجبور يختار منه'), findsOneWidget);
       expect(find.text('لازم يختار؟'), findsNothing);
-      expect(find.text('واحد بس'), findsOneWidget);
+      // Two plain choices; a size is «واحد».
+      expect(
+        tester
+            .widget<SegmentedButton<bool>>(
+              find.byKey(const Key('storeItemGroupHowMany-0')),
+            )
+            .selected,
+        {false},
+      );
       // Four empty answers, their examples grey inside.
       expect(find.byKey(const Key('storeItemOptionName-0-3')), findsOneWidget);
       expect(
@@ -1005,12 +1010,17 @@ void main() {
             .text,
         'مع الوجبة',
       );
+      expect(find.text('الزبون مش مجبور يختار منه'), findsOneWidget);
+      // Extras: «أكثر من واحد»; the customer reads «اختار اللي بدك».
       expect(
-        find.text('اختياري للزبون: بيقدر يطلب بدون ما يختار منه'),
-        findsOneWidget,
+        tester
+            .widget<SegmentedButton<bool>>(
+              find.byKey(const Key('storeItemGroupHowMany-0')),
+            )
+            .selected,
+        {true},
       );
-      expect(find.text('لحد 4'), findsOneWidget);
-      expect(find.text('اختياري · حتى 4'), findsOneWidget);
+      expect(find.text('اختار اللي بدك'), findsOneWidget);
       expect(find.text('ثومية'), findsOneWidget);
     });
 
@@ -1025,9 +1035,67 @@ void main() {
       );
       expect(name.controller!.text, isEmpty);
       expect(name.decoration!.hintText, 'مثال: الحجم');
+      expect(find.text('الزبون مش مجبور يختار منه'), findsOneWidget);
+    });
+
+    testWidgets('«اضافات» typed by hand: «أكثر من واحد» by itself; the '
+        'customer may take all of them', (tester) async {
+      final service = await openNewItem(tester, '');
+      await tester.tap(find.byKey(const Key('storeItemAddGroup')));
+      await tester.pumpAndSettle();
+      SegmentedButton<bool> howMany() => tester.widget<SegmentedButton<bool>>(
+        find.byKey(const Key('storeItemGroupHowMany-0')),
+      );
+      expect(howMany().selected, {false});
+      await tester.enterText(
+        find.byKey(const Key('storeItemGroupName-0')),
+        'اضافات',
+      );
+      await tester.pumpAndSettle();
+      expect(howMany().selected, {true});
+      for (final (row, name) in ['شطة', 'مخلل', 'ثوم'].indexed) {
+        if (row == 2) {
+          await tester.ensureVisible(
+            find.byKey(const Key('storeItemAddOption-0')),
+          );
+          await tester.tap(find.byKey(const Key('storeItemAddOption-0')));
+          await tester.pumpAndSettle();
+        }
+        await tester.enterText(
+          find.byKey(Key('storeItemOptionName-0-$row')),
+          name,
+        );
+      }
+      await tester.enterText(find.byKey(const Key('storeItemName')), 'عرايس');
+      await tester.enterText(find.byKey(const Key('storeItemPrice')), '2.5');
+      await tester.ensureVisible(find.byKey(const Key('storeItemSave')));
+      await tester.tap(find.byKey(const Key('storeItemSave')));
+      await tester.pumpAndSettle();
+      final group = service.drafts.single.optionGroups.single;
+      expect(group.options.length, 3);
+      expect(group.max, 3);
+    });
+
+    testWidgets('«واحد» pressed stays, even for «إضافات»', (tester) async {
+      await openNewItem(tester, '');
+      await tester.tap(find.byKey(const Key('storeItemAddGroup')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeItemGroupMany-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeItemGroupOne-0')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('storeItemGroupName-0')),
+        'إضافات',
+      );
+      await tester.pumpAndSettle();
       expect(
-        find.text('اختياري للزبون: بيقدر يطلب بدون ما يختار منه'),
-        findsOneWidget,
+        tester
+            .widget<SegmentedButton<bool>>(
+              find.byKey(const Key('storeItemGroupHowMany-0')),
+            )
+            .selected,
+        {false},
       );
     });
   });

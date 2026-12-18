@@ -419,6 +419,8 @@ class _GroupRule extends StatelessWidget {
     );
     final text = group.required
         ? t('store_item_group_required')
+        : group.max >= group.options.length && group.max > 1
+        ? t('store_menu_optional_many')
         : group.max > 1
         ? t('store_menu_optional_up_to').replaceAll('{n}', '${group.max}')
         : t('store_menu_optional');
