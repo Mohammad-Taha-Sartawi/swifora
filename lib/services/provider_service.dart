@@ -434,14 +434,20 @@ class ProviderService {
   Future<String> cannotDeliver(
     String token,
     String orderId,
-    String reason,
-  ) async {
+    String reason, {
+    String note = '',
+  }) async {
     try {
       final response = await _dio.post(
         '/orders/$orderId/cannot-deliver',
         // 2: this app waits for a customer who does not answer and takes
         // a store order's goods back with a return code.
-        data: {'reason': reason, 'returnFlow': 2},
+        data: {
+          'reason': reason,
+          'returnFlow': 2,
+          // «سبب آخر»: what the driver wrote.
+          if (note.isNotEmpty) 'reasonNote': note,
+        },
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
       final data = response.data;

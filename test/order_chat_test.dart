@@ -296,7 +296,7 @@ void main() {
   testWidgets('after the pick-up the driver can say the customer refused it', (
     tester,
   ) async {
-    String? chosen;
+    CannotDeliverAnswer? chosen;
     await pump(
       tester,
       Builder(
@@ -313,6 +313,46 @@ void main() {
     await settle(tester);
     await tester.tap(find.byKey(const Key('confirmCannotDeliver')));
     await settle(tester);
-    expect(chosen, 'customer_refused');
+    expect(chosen?.reason, 'customer_refused');
+  });
+
+  testWidgets('«سبب آخر» asks the driver to write it before sending', (
+    tester,
+  ) async {
+    CannotDeliverAnswer? chosen;
+    await pump(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () async =>
+              chosen = await showCannotDeliverDialog(context, started: true),
+          child: const Text('open'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await settle(tester);
+    expect(find.byKey(const Key('returnReasonNote')), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('returnReason:other')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('returnReason:other')));
+    await settle(tester);
+    expect(find.byKey(const Key('returnReasonNote')), findsOneWidget);
+
+    // Not sent while empty.
+    await tester.ensureVisible(find.byKey(const Key('returnReasonNote')));
+    await settle(tester);
+    final send = find.byKey(const Key('confirmCannotDeliver'));
+    expect(tester.widget<ElevatedButton>(send).onPressed, isNull);
+
+    await tester.enterText(
+      find.byKey(const Key('returnReasonNote')),
+      '  الطريق مسكّر  ',
+    );
+    await settle(tester);
+    await tester.tap(send);
+    await settle(tester);
+    expect(chosen?.reason, 'other');
+    expect(chosen?.note, 'الطريق مسكّر');
   });
 }

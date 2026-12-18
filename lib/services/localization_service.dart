@@ -395,6 +395,10 @@ class AppLocalization {
       'en': 'Vehicle breakdown',
     },
     'return_reason_other': {'ar': 'سبب آخر', 'en': 'Another reason'},
+    'return_reason_other_hint': {
+      'ar': 'اكتب شو السبب',
+      'en': 'Write the reason',
+    },
     'cannot_deliver_limit_note': {
       'ar':
           'استخدمت خيار «لا أستطيع التوصيل» 3 مرات هذا الأسبوع. لأي مشكلة في هذا الطلب تواصل مع الدعم.',

@@ -15,6 +15,8 @@ const deliveryReturnSchema = new mongoose.Schema({
     enum: ['customer_unreachable', 'customer_refused', 'item_unavailable', 'vehicle_breakdown', 'other'],
     required: true,
   },
+  // «سبب آخر»: what the driver wrote (2026-12-18); for the team only.
+  reasonNote: { type: String, default: '', maxlength: 200 },
   // The order as the driver had it, to complete it on them if the customer
   // says it arrived.
   price: { type: Number, default: 0 },

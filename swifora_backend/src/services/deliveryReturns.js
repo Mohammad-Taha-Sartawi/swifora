@@ -96,9 +96,15 @@ async function systemReportAboutDriver(driverId, category, content) {
  * The driver [providerId] cannot deliver [orderId]. Returns
  * `{ stage, order, returnsUsed, limitReached }`.
  */
-async function cannotDeliver({ io = null, orderId, providerId, reason, returnFlow = false, now = new Date() }) {
+async function cannotDeliver({ io = null, orderId, providerId, reason, reasonNote = '', returnFlow = false, now = new Date() }) {
   if (!Object.hasOwn(RETURN_REASONS, reason)) {
     throw new DeliveryReturnError('RETURN_REASON_INVALID', 400, 'اختر سبباً من القائمة.');
+  }
+  // «سبب آخر» with the driver's words (the owner, 2026-12-18): the new app
+  // asks for them; older apps send none.
+  const note = reason === 'other' && typeof reasonNote === 'string' ? reasonNote.trim() : '';
+  if (note.length > 200) {
+    throw new DeliveryReturnError('RETURN_REASON_NOTE_TOO_LONG', 400, 'اكتب السبب بأقل من 200 حرف.');
   }
   if (!mongoose.isValidObjectId(orderId)) {
     throw new DeliveryReturnError('ORDER_NOT_AVAILABLE', 404, 'الطلب غير موجود.');
@@ -175,6 +181,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, returnFlo
       customerId: order.customerId,
       stage,
       reason,
+      reasonNote: note,
       waitUntil: newFlow ? waitUntilFor(reason, now) : null,
       withReturnCode: newFlow && Boolean(order.storeOrderId),
       price: order.price,
@@ -190,6 +197,9 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, returnFlo
 
   const { stage, order, returnsUsed, returnDoc } = result;
   const reasonText = RETURN_REASONS[reason];
+  // For the team: the reason with the driver's own words. The customer is
+  // told the reason only.
+  const teamReasonText = note ? `${reasonText}: «${note}»` : reasonText;
   const what = orderLabel(order);
   await recordActivity({
     type: stage === 'before_start' ? 'delivery_returned' : 'delivery_issue_reported',
@@ -261,7 +271,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, returnFlo
         reportedPublicId: customer.publicId,
         reportedUserId: order.customerId,
         category: 'مشكلة في التوصيل',
-        content: `بعد بدء التوصيل أبلغ السائق أنه لا يستطيع إكمال توصيل الطلب${what} (رقم ${order._id}). السبب: ${reasonText}. ${returnDoc.withReturnCode
+        content: `بعد بدء التوصيل أبلغ السائق أنه لا يستطيع إكمال توصيل الطلب${what} (رقم ${order._id}). السبب: ${teamReasonText}. ${returnDoc.withReturnCode
           ? `${returnDoc.waitUntil ? 'ينتظر السائق الزبون 10 دقائق، ثم ' : ''}يعيد السائق البضاعة إلى المتجر، فيُغلق الطلب برمز الاسترجاع من المتجر أو برفض المتجر استرجاعها. إن سلّمها للزبون اكتمل الطلب كالمعتاد. لا تُلغِ الطلب ولا تُكمله إلا إذا تعثّر ذلك.`
           : 'الطلب ما زال قيد التوصيل: ألغِه أو أكمله من صفحة الطلبات بعد التواصل مع الطرفين.'}`,
       });
@@ -274,7 +284,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, returnFlo
     await systemReportAboutDriver(
       providerId,
       'تكرار عدم التوصيل',
-      `استخدم السائق خيار «لا أستطيع التوصيل» ${RETURN_LIMIT} مرات خلال 7 أيام (آخرها للطلب رقم ${order._id}، السبب: ${reasonText}). لن يظهر له الخيار حتى تمرّ 7 أيام على أقدمها؛ راجع طلباته في تفاصيل الطلبات.`,
+      `استخدم السائق خيار «لا أستطيع التوصيل» ${RETURN_LIMIT} مرات خلال 7 أيام (آخرها للطلب رقم ${order._id}، السبب: ${teamReasonText}). لن يظهر له الخيار حتى تمرّ 7 أيام على أقدمها؛ راجع طلباته في تفاصيل الطلبات.`,
     ).catch(() => {});
   }
 
