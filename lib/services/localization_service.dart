@@ -4676,6 +4676,25 @@ class AppLocalization {
       'en': 'Send the order to the store',
     },
     'store_cart_remove': {'ar': 'شيل من السلة', 'en': 'Remove from cart'},
+    // Favourite stores (the owner, 2026-12-18).
+    'store_favorites_title': {
+      'ar': 'متاجري المفضلة',
+      'en': 'My favourite stores',
+    },
+    'store_favorite_add': {'ar': 'أضف للمفضلة', 'en': 'Add to favourites'},
+    'store_favorite_remove': {
+      'ar': 'شيل من المفضلة',
+      'en': 'Remove from favourites',
+    },
+    'store_favorite_added': {
+      'ar': 'انضاف لمتاجرك المفضلة',
+      'en': 'Added to your favourite stores',
+    },
+    'store_favorite_removed': {
+      'ar': 'انشال من متاجرك المفضلة',
+      'en': 'Removed from your favourite stores',
+    },
+    'store_closed_short': {'ar': 'مسكّر', 'en': 'Closed'},
     // Taking an item out, emptying the cart (the owner, 2026-12-17).
     'store_cart_clear': {'ar': 'إفراغ السلة', 'en': 'Empty cart'},
     'store_cart_remove_title': {

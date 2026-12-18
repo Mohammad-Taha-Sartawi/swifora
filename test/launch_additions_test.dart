@@ -1,0 +1,229 @@
+// The additions before the public launch (the owner, 2026-12-18).
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:swifora/bloc/app/app_bloc.dart';
+import 'package:swifora/bloc/notification/notification_bloc.dart';
+import 'package:swifora/screens/home_screen.dart';
+import 'package:swifora/screens/shop_store_screen.dart';
+import 'package:swifora/services/api_config.dart';
+import 'package:swifora/services/store_catalog_service.dart';
+import 'package:swifora/services/store_service.dart';
+import 'package:swifora/services/theme_service.dart';
+
+import 'ux03_screen_harness.dart';
+
+Widget _app(Widget home, {ThemeMode mode = ThemeMode.light}) =>
+    MultiBlocProvider(
+      providers: [
+        BlocProvider(create: (_) => AppBloc()),
+        BlocProvider(create: (_) => NotificationBloc()),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: mode,
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: home,
+      ),
+    );
+
+void _tallView(WidgetTester tester) {
+  tester.view.physicalSize = const Size(900, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+ShopStore _shop(
+  String id,
+  String name, {
+  bool open = true,
+  bool favorite = false,
+}) => ShopStore.fromJson({
+  'id': id,
+  'name': name,
+  'sectionName': 'مطاعم',
+  'governorate': 'رام الله والبيرة',
+  'area': 'Al-Bireh',
+  'location': {'lat': 31.9, 'lng': 35.2},
+  'open': open,
+  'favorite': favorite,
+});
+
+/// The store's page and the home: what the customer's ♡ sent.
+class _FavoriteStores extends StoreService {
+  _FavoriteStores(this.shop, {this.saved = const []});
+
+  ShopStore shop;
+  List<ShopStore> saved;
+  final List<String> calls = [];
+  StoreRequestException? failNext;
+
+  @override
+  Future<ShopStore> store(String token, String id) async => shop;
+
+  @override
+  Future<List<StoreSection>> sections() async => const [
+    StoreSection(id: 'sec-مطاعم', name: 'مطاعم'),
+  ];
+
+  @override
+  Future<List<ShopStore>> favorites(String token) async => saved;
+
+  @override
+  Future<bool> setFavorite(String token, String id, bool favorite) async {
+    calls.add('$id $favorite');
+    final fail = failNext;
+    if (fail != null) {
+      failNext = null;
+      throw fail;
+    }
+    return favorite;
+  }
+}
+
+class _NoDeals extends StoreCatalogService {
+  @override
+  Future<StoreDeals> deals(String token, {String governorate = ''}) async =>
+      const StoreDeals();
+
+  @override
+  Future<List<StoreCatalogCategory>> menu(String token, String storeId) async =>
+      const [];
+}
+
+void main() {
+  setUpAll(() => ApiConfig.initForTesting('http://127.0.0.1:1'));
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  group('favourite stores', () {
+    test('the store\'s page says whether it is a favourite', () {
+      expect(_shop('s1', 'أ').favorite, isFalse);
+      expect(_shop('s1', 'أ', favorite: true).favorite, isTrue);
+      expect(_shop('s1', 'أ').withFavorite(true).favorite, isTrue);
+      expect(_shop('s1', 'أ').withFavorite(true).name, 'أ');
+    });
+
+    Future<_FavoriteStores> openPage(WidgetTester tester) async {
+      _tallView(tester);
+      final service = _FavoriteStores(_shop('s1', 'مطعم الزيتون'));
+      await tester.pumpWidget(
+        _app(
+          ShopStoreScreen(
+            token: 't',
+            store: service.shop,
+            service: service,
+            catalogService: _NoDeals(),
+            customerPhone: '0599000000',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return service;
+    }
+
+    testWidgets('♡ on the cover adds the store, a second tap takes it out', (
+      tester,
+    ) async {
+      final service = await openPage(tester);
+      final heart = find.byKey(const Key('shopStoreFavorite'));
+      expect(heart, findsOneWidget);
+      expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
+
+      await tester.tap(heart);
+      await tester.pumpAndSettle();
+      expect(service.calls, ['s1 true']);
+      expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+      expect(find.text('انضاف لمتاجرك المفضلة'), findsOneWidget);
+
+      await tester.tap(heart);
+      await tester.pumpAndSettle();
+      expect(service.calls, ['s1 true', 's1 false']);
+      expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
+    });
+
+    testWidgets('refused: the heart goes back and the customer is told', (
+      tester,
+    ) async {
+      final service = await openPage(tester);
+      service.failNext = const StoreRequestException('ما قدرنا نحفظها');
+      await tester.tap(find.byKey(const Key('shopStoreFavorite')));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
+      expect(find.text('ما قدرنا نحفظها'), findsOneWidget);
+    });
+
+    group('on the home', () {
+      late Ux03Harness harness;
+
+      setUp(() {
+        harness = Ux03Harness();
+        harness.api.reset();
+      });
+      tearDown(() => harness.dispose());
+
+      Future<void> pumpHome(WidgetTester tester, List<ShopStore> saved) async {
+        tester.view.physicalSize = const Size(1080, 6000);
+        tester.view.devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          harness.app(
+            HomeScreen(
+              user: Ux03Harness.customer,
+              role: 'customer',
+              token: 'test-token',
+              storeService: _FavoriteStores(
+                _shop('s1', 'مطعم الزيتون'),
+                saved: saved,
+              ),
+              catalogService: _NoDeals(),
+            ),
+            themeMode: ThemeMode.light,
+            locale: const Locale('ar'),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+
+      Future<void> leave(WidgetTester tester) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+
+      testWidgets('«متاجري المفضلة» under «تسوّق», a closed one says so', (
+        tester,
+      ) async {
+        await pumpHome(tester, [
+          _shop('s1', 'مطعم الزيتون'),
+          _shop('s2', 'حلويات الأقصى', open: false),
+        ]);
+        final row = find.byKey(const Key('favoriteStoresRow'));
+        expect(row, findsOneWidget);
+        expect(
+          tester.getTopLeft(row).dy >
+              tester.getTopLeft(find.byKey(const Key('shopEntryRow'))).dy,
+          isTrue,
+        );
+        expect(find.text('متاجري المفضلة'), findsOneWidget);
+        expect(find.byKey(const Key('favoriteStore-s1')), findsOneWidget);
+        expect(find.text('مسكّر'), findsOneWidget);
+        await leave(tester);
+      });
+
+      testWidgets('none saved: no row', (tester) async {
+        await pumpHome(tester, const []);
+        expect(find.byKey(const Key('shopEntryRow')), findsOneWidget);
+        expect(find.byKey(const Key('favoriteStoresRow')), findsNothing);
+        await leave(tester);
+      });
+    });
+  });
+}

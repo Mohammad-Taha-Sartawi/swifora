@@ -29,6 +29,8 @@ import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/brand/swifora_brand.dart';
+import '../widgets/favorite_stores_row.dart';
+import 'shop_store_screen.dart';
 import '../widgets/ui/broadcast_popup.dart';
 import '../widgets/ui/important_alert.dart';
 import '../widgets/brand/swifora_home_chrome.dart';
@@ -107,6 +109,9 @@ class _HomeScreenState extends State<HomeScreen>
       widget.catalogService ?? StoreCatalogService();
   StoreDeals _deals = const StoreDeals();
   StreamSubscription<void>? _dealsSub;
+
+  /// «متاجري المفضلة» (the owner, 2026-12-18): shown while there is one.
+  List<ShopStore> _favoriteStores = const [];
 
   /// The customer's orders from stores: "طلباتي من المتاجر" shows while
   /// there is one; [_activeStoreOrders] are still with a store.
@@ -207,6 +212,7 @@ class _HomeScreenState extends State<HomeScreen>
     _loadAvailableDriversCount();
     _loadShopSections();
     _loadDeals();
+    _loadFavoriteStores();
     // An offer started or ended, a store opened or closed: seen at once.
     _dealsSub = SocketService.instance.onStoreMenuChanged.listen(
       (_) => _loadDeals(),
@@ -529,6 +535,33 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  Future<void> _loadFavoriteStores() async {
+    try {
+      final stores = await _storeService.favorites(widget.token);
+      if (mounted) setState(() => _favoriteStores = stores);
+    } catch (_) {
+      // Offline or an older server: the row keeps what it showed.
+    }
+  }
+
+  Future<void> _openFavoriteStore(ShopStore store) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ShopStoreScreen(
+          token: widget.token,
+          store: store,
+          service: _storeService,
+          orderService: _storeOrderService,
+          customerPhone: widget.user.phone,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    unawaited(_loadFavoriteStores());
+    unawaited(_loadStoreOrders());
+  }
+
   Future<void> _openDeals() async {
     await Navigator.push(
       context,
@@ -805,6 +838,7 @@ class _HomeScreenState extends State<HomeScreen>
                   await _loadOrderCounts();
                   await _loadAvailableDriversCount();
                   await _loadShopSections();
+                  await _loadFavoriteStores();
                   await _loadStoreOrders();
                   await _loadSupportUnreadCount();
                 },
@@ -919,6 +953,14 @@ class _HomeScreenState extends State<HomeScreen>
                                 _buildNearbyDriversTile(context),
                             ],
                           ),
+                        ),
+                      ],
+                      if (_shopSections.isNotEmpty &&
+                          _favoriteStores.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        FavoriteStoresRow(
+                          stores: _favoriteStores,
+                          onOpen: _openFavoriteStore,
                         ),
                       ],
                       if (_availableDriversCount == 0) ...[

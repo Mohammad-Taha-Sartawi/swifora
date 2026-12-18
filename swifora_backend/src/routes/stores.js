@@ -626,6 +626,70 @@ router.get('/me/ratings', auth, requireRole('store'), async (req, res) => {
 });
 
 // One store, as a customer sees it.
+// The customer's favourite stores (the owner, 2026-12-18): «متاجري المفضلة»
+// on the home screen, newest first. Only stores customers can still open
+// are listed; a gone one stays saved but hidden.
+const MAX_FAVORITE_STORES = 50;
+
+router.get('/favorites', auth, requireRole('customer'), async (req, res) => {
+  try {
+    const user = await User.findById(req.userId).select('favoriteStores').lean();
+    const ids = (user?.favoriteStores || []).map(String);
+    if (ids.length === 0) return res.json({ stores: [] });
+    const rows = await Store.aggregate([
+      { $match: { _id: { $in: ids.map((id) => new mongoose.Types.ObjectId(id)) } } },
+      ...ACTIVE_OWNER,
+    ]);
+    const sections = await StoreSection.find({ _id: { $in: rows.map((store) => store.sectionId) }, active: true })
+      .select('name')
+      .lean();
+    const sectionNames = new Map(sections.map((section) => [String(section._id), section.name]));
+    const byId = new Map(rows.map((store) => [String(store._id), store]));
+    const stores = ids
+      .map((id) => byId.get(id))
+      .filter((store) => store && sectionNames.has(String(store.sectionId)))
+      .map((store) => customerStore(store, sectionNames.get(String(store.sectionId))));
+    return res.json({ stores });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// ♡ on a store's page: adds it to the front of the favourites, or takes it
+// out. Answers with whether it is a favourite now.
+router.put('/:id/favorite', auth, requireRole('customer'), async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
+    }
+    const storeId = new mongoose.Types.ObjectId(req.params.id);
+    const exists = await Store.exists({ _id: storeId });
+    if (!exists) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
+    await User.updateOne({ _id: req.userId }, { $pull: { favoriteStores: storeId } });
+    await User.updateOne(
+      { _id: req.userId },
+      { $push: { favoriteStores: { $each: [storeId], $position: 0, $slice: MAX_FAVORITE_STORES } } },
+    );
+    return res.json({ favorite: true });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+router.delete('/:id/favorite', auth, requireRole('customer'), async (req, res) => {
+  try {
+    if (mongoose.isValidObjectId(req.params.id)) {
+      await User.updateOne(
+        { _id: req.userId },
+        { $pull: { favoriteStores: new mongoose.Types.ObjectId(req.params.id) } },
+      );
+    }
+    return res.json({ favorite: false });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
 router.get('/:id', auth, requireRole('customer'), async (req, res) => {
   try {
     const [store] = await Store.aggregate([
@@ -638,12 +702,14 @@ router.get('/:id', auth, requireRole('customer'), async (req, res) => {
     // The customer's open order there: one at a time per store, so the app
     // shows it instead of a new order form.
     const open = await openStoreOrderOf(req.userId, store._id, { io: req.app.get('io') });
+    const favorite = await User.exists({ _id: req.userId, favoriteStores: store._id });
     return res.json({
       store: {
         ...customerStore(store, section.name),
         // Its working hours, on its page (the lists carry nextOpening only).
         hours: publicHours(store.hours),
         openOrderId: open ? String(open._id) : null,
+        favorite: Boolean(favorite),
       },
     });
   } catch (err) {
