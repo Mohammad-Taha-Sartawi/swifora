@@ -290,9 +290,9 @@ test('a staff account gets only the kinds it may see; nothing else is counted', 
 test('the page is the first tab of the home subject; signed out, nothing is told', async () => {
   await seedOwner();
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
-  assert.match(owner.html, /<section class="subject-head" data-subject="home"[^>]*>[\s\S]*?<button type="button" role="tab" class="subject-tab" data-page="follow-up" data-pages="follow-up" aria-selected="false" aria-controls="page-follow-up" data-about="[^"]+"><span class="subject-tab-name">بانتظارك<\/span>/);
+  assert.match(owner.html, /<section class="subject-head" data-subject="home"[^>]*>[\s\S]*?<button type="button" role="tab" class="subject-tab" data-page="follow-up" data-pages="follow-up" aria-selected="false" aria-controls="page-follow-up" data-about="[^"]+"><span class="subject-tab-name">بتستناك<\/span>/);
   assert.match(owner.html, /id="page-follow-up" class="page-section"/);
-  assert.match(owner.html, /<h1>تحتاج متابعة <small>/);
+  assert.match(owner.html, /<h1>بتستناك <small>/);
   // The old home cards are gone: the list is the one place.
   assert.doesNotMatch(owner.html, /attention-card|dashAttentionTitle/);
 

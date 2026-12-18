@@ -180,7 +180,8 @@ test('delegated browser actions replace legacy inline handlers', () => {
     // -1: the card's «تصفير عدادات العمولات للجميع» button was removed (2026-12-12).
     // +1: «مراجعة الصور»: approve or refuse a store's picture (one helper).
     // +1: «عروض المتاجر»: remove a store's offer (2026-12-17).
-    94,
+    // +1: «بتستناك»: قبول / رفض right on a waiting item (2026-12-18).
+    95,
   );
 
   assert.equal(
@@ -250,14 +251,15 @@ test('delegated admin actions require the admin session capability', () => {
   // +1: «تنزيل Excel» of a month's commission report.
   // +1: «مراجعة الصور»: approve or refuse a store's picture (one helper).
   // +1: «عروض المتاجر»: remove a store's offer (2026-12-17).
+  // +1: «بتستناك»: قبول / رفض right on a waiting item (one helper, 2026-12-18).
   assert.equal(
     generatedActions.length,
-    55,
+    56,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    55,
+    56, // +1: «بتستناك» قبول / رفض (2026-12-18)
   );
 
   const generatedActionLines = browserSource

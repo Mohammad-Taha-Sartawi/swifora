@@ -651,4 +651,53 @@ router.put('/legal/:key', async (req, res) => {
   }
 });
 
+// An order by its number (the last characters of its id, as the dashboard
+// shows it), from the search in the top bar (the owner, 2026-12-18: every
+// thing one step away). Delivery orders, and the stores' orders for an
+// account that may see them.
+const ORDER_NUMBER = /^#?([0-9a-f]{4,24})$/i;
+router.get('/order-lookup', async (req, res) => {
+  try {
+    const match = ORDER_NUMBER.exec(String(req.query.q || '').trim());
+    if (!match) return res.json({ success: true, orders: [], storeOrders: [] });
+    const tail = match[1].toLowerCase();
+    const endsWith = { $expr: { $regexMatch: { input: { $toString: '$_id' }, regex: `${tail}$` } } };
+    const StoreOrder = require('../models/StoreOrder');
+    const [orders, storeOrders] = await Promise.all([
+      Order.find(endsWith).sort({ createdAt: -1 }).limit(8)
+        .select('status type area customerId createdAt').populate('customerId', 'fullName').lean(),
+      adminCan(req.adminUser, 'stores.view')
+        ? StoreOrder.find(endsWith).sort({ createdAt: -1 }).limit(8).select('status storeId customerId createdAt').lean()
+        : [],
+    ]);
+    const [stores, customers] = await Promise.all([
+      Store.find({ _id: { $in: storeOrders.map((row) => row.storeId) } }).select('name').lean(),
+      User.find({ _id: { $in: storeOrders.map((row) => row.customerId) } }).select('fullName').lean(),
+    ]);
+    const nameOf = (list, key) => new Map(list.map((item) => [String(item._id), item[key] || '']));
+    const storeName = nameOf(stores, 'name');
+    const customerName = nameOf(customers, 'fullName');
+    res.json({
+      success: true,
+      orders: orders.map((order) => ({
+        _id: String(order._id),
+        status: order.status,
+        type: order.type,
+        area: order.area || '',
+        customerName: order.customerId?.fullName || '',
+        createdAt: order.createdAt,
+      })),
+      storeOrders: storeOrders.map((order) => ({
+        _id: String(order._id),
+        status: order.status,
+        storeName: storeName.get(String(order.storeId)) || '',
+        customerName: customerName.get(String(order.customerId)) || '',
+        createdAt: order.createdAt,
+      })),
+    });
+  } catch (err) {
+    sendInternalServerError(res, err);
+  }
+});
+
 module.exports = router;

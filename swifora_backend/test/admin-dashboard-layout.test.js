@@ -136,13 +136,15 @@ test('one search in the top bar: drivers, customers and stores, and the orders s
   assert.match(main, /permission: 'stores\.view', url: \(q\) => `\/admin\/stores\?q=\$\{encodeURIComponent\(q\)\}`/);
   assert.match(main, /GLOBAL_SEARCH_KINDS\.filter\(\(kind\) => adminCan\(kind\.permission\)\)/);
   assert.match(main, /const orders = adminCan\('orders\.view'\)/);
-  // It runs on Enter, not on every key (each search is in the staff log).
-  assert.match(main, /form\.addEventListener\('submit', \(event\) => \{\r?\n\s+event\.preventDefault\(\);\r?\n\s+search\(\);/);
-  assert.doesNotMatch(main, /globalSearchInput'\)\?\.addEventListener\('input'/);
-  // A result opens the account where it lives.
-  assert.match(main, /if \(item\.dataset\.globalKind === 'driver'\) \{ navigateTo\('drivers'\); searchDriverById\(id\); \}/);
-  assert.match(main, /if \(item\.dataset\.globalKind === 'user'\) \{ navigateTo\('users'\); searchUserById\(id\); \}/);
-  assert.match(main, /if \(item\.dataset\.globalKind === 'store'\) \{ navigateTo\('stores'\); openStoreFile\(id\); \}/);
+  // Enter, or a short pause while typing (the owner, 2026-12-18).
+  assert.match(main, /form\.addEventListener\('submit', \(event\) => \{\r?\n\s+event\.preventDefault\(\);\r?\n\s+clearTimeout\(typing\);\r?\n\s+search\(\);/);
+  assert.match(main, /typing = setTimeout\(search, 350\);/);
+  // A result opens in a popup, on the page you are on (quick-access.js).
+  assert.match(main, /if \(item\.dataset\.globalKind === 'driver'\) \{ openAccountPopup\('driver', id\); return; \}/);
+  assert.match(main, /if \(item\.dataset\.globalKind === 'user'\) \{ openAccountPopup\('user', id\); return; \}/);
+  assert.match(main, /if \(item\.dataset\.globalKind === 'store'\) \{ openAccountPopup\('store', id\); return; \}/);
+  // An order by its number.
+  assert.match(main, /\/admin\/api\/order-lookup\?q=/);
 });
 
 test('settings: one row per setting; the forms keep their ids; the report is a page', () => {

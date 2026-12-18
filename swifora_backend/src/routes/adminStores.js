@@ -568,6 +568,12 @@ router.get('/orders', async (req, res) => {
       if (!mongoose.isValidObjectId(storeId)) return fail(res, 400, 'المتجر غير موجود');
       match.storeId = new mongoose.Types.ObjectId(storeId);
     }
+    // One order (its popup, opened from anywhere in the dashboard).
+    const orderId = typeof req.query.id === 'string' ? req.query.id : '';
+    if (orderId) {
+      if (!mongoose.isValidObjectId(orderId)) return fail(res, 400, 'الطلب غير موجود');
+      match._id = new mongoose.Types.ObjectId(orderId);
+    }
 
     const [rows, total, counts] = await Promise.all([
       StoreOrder.find(match).sort({ createdAt: -1 }).skip(paging.skip).limit(paging.pageSize).lean(),

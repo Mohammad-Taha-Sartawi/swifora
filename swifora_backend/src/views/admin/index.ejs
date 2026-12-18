@@ -37,7 +37,7 @@
   // fills (the ids it already uses).
   const subjects = [
     { id: 'home', icon: 'fa-house', name: 'الرئيسية', desc: 'ما ينتظر قرارك، وأرقام المنصة', tabs: [
-      { page: 'follow-up', name: 'بانتظارك', about: 'كل طلب أو بلاغ أو محادثة ينتظر إجراءً منك، بقائمة واحدة مجمّعة حسب النوع. اضغط أي سطر لتذهب لمكانه مباشرة.' },
+      { page: 'follow-up', name: 'بتستناك', about: 'كل ما ينتظر قرارك: اضغط أي رقم فوق لتفتح قائمته، أو قرّر من السطر نفسه (قبول، رفض، رد، فتح). أي اسم أو رقم طلب بيفتح ملفه فوراً.' },
       { page: 'dashboard', name: 'أرقام', about: 'أرقام الحسابات، وطلبات هذا الشهر، وعمولة المنصة. اضغط أي رقم لفتح قائمته.' },
       { page: 'areas', name: 'حسب المنطقة', about: 'كم سائق وكم زبون مسجّل في كل محافظة ومدينة، مرتّبة من الأكثر للأقل، مع أسمائهم.' },
     ] },
@@ -64,13 +64,13 @@
       { page: 'deletion-requests', name: 'طلبات الحذف', badge: 'deletionRequestsBadge', about: 'مستخدمون طلبوا حذف حساباتهم. راجع المستحقات والطلبات الجارية قبل الموافقة.' },
       { page: 'deleted-accounts', name: 'الحسابات المحذوفة', about: 'كل حساب محذوف يبقى هون 3 أشهر ثم يُمسح نهائياً. تقدر تسترجعه أو تحذفه فوراً.' },
     ] },
-    { id: 'money', icon: 'fa-wallet', name: 'المال', desc: 'العمولات والدفعات وتقرير الشهر', tabs: [
+    { id: 'money', icon: 'fa-wallet', name: 'الفلوس', desc: 'العمولات والدفعات وتقرير الشهر', tabs: [
       { page: 'commissions', name: 'عمولة السائقين', about: 'كم على كل سائق من عمولة للمنصة، وأرباح المنصة من العمولات.' },
       { page: 'store-billing', name: 'حسابات المتاجر', about: 'لكل متجر: بلا رسوم، أو اشتراك، أو عمولة على كل طلب. وكم عليه للمنصة، وتسجيل دفعاته وفواتيره.' },
       { page: 'payment-confirmation', name: 'استلام دفعة من سائق', about: 'بعد ما تستلم المبلغ من السائق: ابحث عنه، واعمل «رمز تأكيد الدفع» وأرسله له. الرمز له وحده، لمرة واحدة، ويشتغل 24 ساعة.' },
       { page: 'commission-report', name: 'تقرير العمولة', about: 'عمولة المنصة اليوم أو هذا الشهر لكل سائق، وتنزيل تقرير أي شهر بملف Excel للمحاسب (السائقون والمتاجر).' },
     ] },
-    { id: 'support', icon: 'fa-headset', name: 'الدعم والبلاغات', desc: 'المحادثات والبلاغات والاقتراحات', tabs: [
+    { id: 'support', icon: 'fa-headset', name: 'الدعم', desc: 'المحادثات والبلاغات والاقتراحات', tabs: [
       { page: 'support-chat', name: 'محادثات الدعم', badge: 'chatBadge', about: 'رسائل الزبائن والسائقين والمتاجر لفريق الدعم، والرد عليها. المحادثات المنتهية في «الأرشيف».' },
       { name: 'البلاغات', kinds: [
         { page: 'driver-reports', name: 'عن سائقين', badge: 'driverReportsBadge', about: 'شكاوى أرسلها الزبائن والمتاجر من التطبيق عن سائقين. البلاغ المغلق يُحذف تلقائياً بعد سنة.' },
@@ -79,14 +79,14 @@
       ] },
       { page: 'feedback', name: 'الاقتراحات', badge: 'feedbackBadge', about: 'أفكار وملاحظات أرسلها المستخدمون لتحسين التطبيق: علّمها كمقروءة أو منفّذة.' },
     ] },
-    { id: 'messages', icon: 'fa-bullhorn', name: 'الرسائل', desc: 'إشعار لكل السائقين أو الزبائن أو المتاجر', tabs: [
+    { id: 'messages', more: true, icon: 'fa-bullhorn', name: 'الرسائل', desc: 'إشعار لكل السائقين أو الزبائن أو المتاجر', tabs: [
       { name: 'رسالة جماعية', kinds: [
         { page: 'broadcast-drivers', name: 'لكل السائقين', about: 'إشعار يوصل لكل السائقين على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
         { page: 'broadcast-users', name: 'لكل الزبائن', about: 'إشعار يوصل لكل الزبائن على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
         { page: 'broadcast-stores', name: 'لكل المتاجر', about: 'إشعار يوصل لكل المتاجر على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
       ] },
     ] },
-    { id: 'settings', icon: 'fa-sliders', name: 'الإعدادات', desc: 'الأسعار والشركة والتطبيق', tabs: [
+    { id: 'settings', more: true, icon: 'fa-sliders', name: 'الإعدادات', desc: 'الأسعار والشركة والتطبيق', tabs: [
       { page: 'settings', name: 'الإعدادات العامة', about: 'كل إعداد بسطر باسمه: وضع الصيانة، وعمولة المنصة، والاشتراك وضريبة القيمة المضافة، وبيانات الشركة على الفواتير. اضغط السطر لتفتحه.' },
       { page: 'app-update', name: 'تحديث التطبيق', about: 'لما تنزل نسخة جديدة على Google Play: إشعار للأجهزة اللي عليها نسخة أقدم، ورسالة تحديث بالتطبيق (عادية أو إجبارية).' },
       { page: 'ads', name: 'الإعلانات في التطبيق', about: 'إعلانات بتظهر للزبائن أو السائقين في التطبيق: إضافتها وتعديلها، وكم واحد شافها وضغط عليها.' },
@@ -95,7 +95,7 @@
     ] },
   ];
   if (isOwner) {
-    subjects.push({ id: 'staff', icon: 'fa-user-shield', name: 'الموظفون', desc: 'حسابات فريق العمل وطلباتهم وصلاحياتهم وسجلّهم', tabs: [
+    subjects.push({ id: 'staff', more: true, icon: 'fa-user-shield', name: 'الموظفون', desc: 'حسابات فريق العمل وطلباتهم وصلاحياتهم وسجلّهم', tabs: [
       { page: 'staff-requests', name: 'طلبات الموظفين', badge: 'staffRequestsBadge', badgeTitle: 'طلبات تنتظر قرارك', about: 'كل ما يطلبه موظف وليس من صلاحياته: من طلب، ومتى، وماذا بالضبط، ولماذا. اقبل أو ارفض. الإجراء العادي يُنفَّذ فور موافقتك كما طلبه بالضبط؛ وطلب العرض يسمح له بالقراءة 24 ساعة؛ والإجراء الحساس (تصفير عداد، تراجع عن دفع أو تصفير، تعديل مبلغ مستحق، دفع بدون رمز) أو الذي فيه رفع ملف يستطيع تنفيذه بنفسه مرة واحدة خلال 24 ساعة. وكل شيء يُسجَّل في سجل الحركات.' },
       { page: 'staff', name: 'حسابات الموظفين', about: 'إنشاء حساب لموظف، وتحديد شو مسموح له يشوف ويعمل، وإيقاف حسابه.' },
       { page: 'staff-activity', name: 'سجل حركات الموظفين', badge: 'staffActivityBadge', badgeTitle: 'حركات جديدة للموظفين', about: 'كل ما عمله كل موظف في اللوحة، مع التصفية حسب الموظف والتاريخ والنوع.' },
@@ -274,12 +274,13 @@
          kind (filled by main.js from /admin/api/attention; each kind only
          for an account allowed to see it). -->
     <div id="page-follow-up" class="page-section">
-      <div class="top-header"><h1>تحتاج متابعة <small>كل ما ينتظر إجراءً من الإدارة، مجمّعاً حسب النوع</small></h1></div>
+      <div class="top-header"><h1>بتستناك <small>كل ما ينتظر قرارك، بضغطة وحدة</small></h1></div>
       <% if (!isOwner) { %>
       <section class="dash-section staff-welcome" aria-label="ترحيب">
         <p><i class="fas fa-user-shield" aria-hidden="true"></i> مرحباً <strong><%= account.fullName || '' %></strong>. تظهر لك في القائمة الأقسام المسموحة لحسابك فقط.</p>
       </section>
       <% } %>
+      <div class="home-counters" id="homeCounters" aria-label="ملخص ما ينتظرك"></div>
       <p class="follow-up-summary" id="followUpSummary" role="status" aria-live="polite">جاري التحميل...</p>
       <div id="followUpContent" class="follow-up-grid"></div>
     </div>
@@ -312,12 +313,14 @@
         </div>
         <p class="search-help" id="orderSearchHelp">ابحث برقم الطلب كما يظهر في القائمة (آخر 8 خانات، مثل 1a2b3c4d) أو برقمه الكامل، أو برقم الحساب (ID) للزبون أو السائق، أو برقم هاتف الطلب أو هاتف الزبون أو السائق بأي صيغة (0599123456 أو ‎+970599123456)، أو بكلمة من وصف الطلب.</p>
       </div>
+      <div class="status-chips" id="orderStatusChips" aria-label="حالات الطلبات"></div>
       <div id="ordersContent" class="result-card"></div>
     </div>
 
     <!-- السائقين -->
     <div id="page-drivers" class="page-section">
       <div class="top-header"><h1>إدارة السائقين <small>بحث بالـ ID أو رقم الهاتف أو البريد الإلكتروني أو الاسم</small></h1></div>
+      <div class="decision-strip" data-decision-strip hidden><i class="fas fa-user-clock" aria-hidden="true"></i><span><strong data-decision-count>0</strong> تسجيلات بتستنى قرارك</span><button type="button" class="decision-strip-open" data-home-counter="signups">راجعها هون</button></div>
       <div class="search-container">
         <div class="search-box">
           <input type="search" dir="auto" id="driverSearchInput" placeholder="ابحث بالـ ID أو رقم الهاتف أو البريد الإلكتروني أو الاسم" aria-label="بحث عن سائق">
@@ -331,6 +334,7 @@
     <!-- المستخدمين -->
     <div id="page-users" class="page-section">
       <div class="top-header"><h1>إدارة المستخدمين <small>بحث بالـ ID أو رقم الهاتف أو البريد الإلكتروني أو الاسم</small></h1></div>
+      <div class="decision-strip" data-decision-strip hidden><i class="fas fa-user-clock" aria-hidden="true"></i><span><strong data-decision-count>0</strong> تسجيلات بتستنى قرارك</span><button type="button" class="decision-strip-open" data-home-counter="signups">راجعها هون</button></div>
       <div class="search-container">
         <div class="search-box">
           <input type="search" dir="auto" id="userSearchInput" placeholder="ابحث بالـ ID أو رقم الهاتف أو البريد الإلكتروني أو الاسم" aria-label="بحث عن مستخدم">
@@ -710,6 +714,7 @@
     <!-- المتاجر -->
     <div id="page-stores" class="page-section">
       <div class="top-header"><h1>المتاجر <small>المتاجر المقبولة</small></h1></div>
+      <div class="decision-strip" data-decision-strip hidden><i class="fas fa-user-clock" aria-hidden="true"></i><span><strong data-decision-count>0</strong> تسجيلات بتستنى قرارك</span><button type="button" class="decision-strip-open" data-home-counter="signups">راجعها هون</button></div>
       <div id="storeResult" class="result-card"></div>
       <div id="storesList" class="commissions-table-container"><p>جاري تحميل المتاجر...</p></div>
     </div>
@@ -1035,7 +1040,7 @@
         </div>
       </div>
 
-      <div id="staffPasswordModal" class="modal-overlay staff-modal" role="dialog" aria-modal="true" aria-labelledby="staffPasswordTitle">
+      <div id="staffPasswordModal" class="modal-overlay staff-modal" data-quick-confirm="كلمة السر بتنعرض مرة وحدة بس. نسختها؟ بدك تسكّر؟" role="dialog" aria-modal="true" aria-labelledby="staffPasswordTitle">
         <div class="modal-box staff-password-box">
           <h2 id="staffPasswordTitle"><i class="fas fa-key" aria-hidden="true"></i> كلمة المرور المؤقتة</h2>
           <p class="sub" id="staffPasswordFor"></p>
@@ -1117,11 +1122,13 @@
 
   </main>
 
-  <!-- Phones: the main destinations one tap away; "More" opens the full menu. -->
+  <!-- Phones: the five sections one tap away; "More" opens the full menu
+       (the owner, 2026-12-18). -->
   <nav class="bottom-nav" id="bottomNav" aria-label="تنقل سريع">
     <button type="button" class="bottom-nav-item active" data-nav-page="dashboard" data-nav-subject="home"><i class="fas fa-chart-pie"></i><span>الرئيسية</span></button>
     <button type="button" class="bottom-nav-item" data-nav-page="orders" data-nav-subject="orders"><i class="fas fa-shopping-cart"></i><span>الطلبات</span></button>
     <button type="button" class="bottom-nav-item" data-nav-page="drivers" data-nav-subject="accounts"><i class="fas fa-users"></i><span>الحسابات</span></button>
+    <button type="button" class="bottom-nav-item" data-nav-page="commissions" data-nav-subject="money"><i class="fas fa-wallet"></i><span>الفلوس</span></button>
     <button type="button" class="bottom-nav-item" data-nav-page="support-chat" data-nav-subject="support"><i class="fas fa-headset"></i><span>الدعم</span><span class="bottom-nav-badge" id="bottomChatBadge" hidden></span></button>
     <button type="button" class="bottom-nav-item" data-nav-menu aria-controls="adminSidebar"><i class="fas fa-bars"></i><span>المزيد</span><span class="bottom-nav-dot" id="bottomMoreDot" hidden></span></button>
   </nav>
@@ -1129,6 +1136,7 @@
   <%- include('partials/modals') %>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/quick-access.js?v=<%= assetVersion %>"></script>
   <script src="/js/main.js?v=<%= assetVersion %>"></script>
   <script src="/js/signup-message.js?v=<%= assetVersion %>"></script>
   <script src="/js/maintenance.js?v=<%= assetVersion %>"></script>

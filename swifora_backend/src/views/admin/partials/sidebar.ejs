@@ -7,9 +7,13 @@
   <!-- One entry per subject (layout B, by job, approved 2026-12-12): its
        name and what it is for. Its sections are the tabs at the top of the
        page (index.ejs); the count is the waiting work in all of them. -->
+  <!-- Five every day, the rest under «المزيد» (the owner, 2026-12-18). -->
   <ul class="subject-nav">
-    <% subjects.forEach(function (subject) { %>
-    <li><button type="button" class="subject-item" data-subject="<%= subject.id %>"><i class="fas <%= subject.icon %>" aria-hidden="true"></i><span class="subject-text"><span class="subject-name"><%= subject.name %></span><span class="subject-desc"><%= subject.desc %></span></span><span class="subject-count" hidden></span></button></li>
+    <% subjects.forEach(function (subject, index) { %>
+    <% if (subject.more && !(index > 0 && subjects[index - 1].more)) { %>
+    <li class="subject-more-label" aria-hidden="true">المزيد</li>
+    <% } %>
+    <li<%- subject.more ? ' class="subject-more"' : '' %>><button type="button" class="subject-item" data-subject="<%= subject.id %>"><i class="fas <%= subject.icon %>" aria-hidden="true"></i><span class="subject-text"><span class="subject-name"><%= subject.name %></span><span class="subject-desc"><%= subject.desc %></span></span><span class="subject-count" hidden></span></button></li>
     <% }); %>
   </ul>
 
