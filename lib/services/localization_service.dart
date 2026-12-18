@@ -3425,6 +3425,37 @@ class AppLocalization {
       'en': 'Waiting for the driver to start delivery',
     },
     'track_driver': {'ar': 'تتبع السائق', 'en': 'Track driver'},
+    // The map's blue line and time of arrival (2026-12-18).
+    'route_minutes': {'ar': '%s دقايق', 'en': '%s min'},
+    'route_minute': {'ar': 'دقيقة', 'en': '1 min'},
+    'route_arrives_you': {'ar': 'بيوصلك الساعة %s', 'en': 'Arrives at %s'},
+    'route_arrives_store': {
+      'ar': 'بيوصل محلك الساعة %s',
+      'en': 'At your store at %s',
+    },
+    'route_km': {'ar': '%s كم', 'en': '%s km'},
+    'route_m': {'ar': '%s متر', 'en': '%s m'},
+    'route_via_store': {
+      'ar': 'السائق رايح يستلم طلبك من %s',
+      'en': 'The driver is picking up your order at %s',
+    },
+    'route_via_store_plain': {
+      'ar': 'السائق رايح يستلم طلبك من المتجر',
+      'en': 'The driver is picking up your order at the store',
+    },
+    'route_on_way': {'ar': 'السائق جايك', 'en': 'The driver is on the way'},
+    'route_to_store': {
+      'ar': 'جهّز الطلب، السائق جاي يستلم',
+      'en': 'Get the order ready, the driver is coming',
+    },
+    'route_approximate': {'ar': 'وقت تقريبي', 'en': 'Approximate time'},
+    'route_stale': {
+      'ar': 'آخر موقع للسائق من أكثر من 5 دقايق',
+      'en': "The driver's last position is over 5 minutes old",
+    },
+    'route_center': {'ar': 'رجّع الخريطة', 'en': 'Recenter the map'},
+    'route_chat': {'ar': 'محادثة', 'en': 'Chat'},
+    'store_track_driver': {'ar': 'تتبّع السائق', 'en': 'Track the driver'},
     'driver_location': {'ar': 'موقع السائق', 'en': 'Driver location'},
     // The accepted driver's photo and plate (widgets/ui/driver_photo_avatar.dart).
     'driver_photo': {'ar': 'صورة السائق', 'en': "Driver's photo"},

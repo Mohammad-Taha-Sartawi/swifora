@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'api_config.dart';
 import 'insurance_service.dart';
 import 'mobile_api_client.dart';
+import 'order_route.dart';
 
 class OrderService {
   late final Dio _dio;
@@ -89,6 +90,22 @@ class OrderService {
       if (bytes == null || bytes.isEmpty) return null;
       return Uint8List.fromList(bytes);
     } on DioException {
+      return null;
+    }
+  }
+
+  /// The driver's way on the streets and the time of arrival (the
+  /// customer's, or the store's until the pick-up), or null when there is
+  /// none yet (no position, no place) or it could not be read.
+  Future<OrderRoute?> getRoute(String token, String orderId) async {
+    try {
+      final response = await _dio.get(
+        '/orders/${Uri.encodeComponent(orderId)}/route',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final data = response.data;
+      return data is Map ? OrderRoute.fromJson(data['route']) : null;
+    } catch (_) {
       return null;
     }
   }

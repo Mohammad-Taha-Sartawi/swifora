@@ -25,7 +25,8 @@ const protectedFiles = new Map([
   ['src/routes/offers.js', 7],
   // +1 each: the driver cannot deliver (orders), its weekly status (provider).
   // +2: the driver's new price and the customer's answer to it.
-  ['src/routes/orders.js', 15],
+  // +1: the driver's way and time of arrival on the map (2026-12-18).
+  ['src/routes/orders.js', 16],
   // +1: the driver withdraws a price offer.
   // +1: the driver confirms a commission payment with a code.
   // +2: the driver's invoices (list, one invoice).
@@ -116,7 +117,7 @@ test('all STARS-009A HTTP 500 sites use the safe helper', () => {
     total += calls.length;
   }
 
-  assert.equal(total, 95);
+  assert.equal(total, 96);
 });
 
 test('controlled non-500 application errors remain intact', () => {

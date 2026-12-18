@@ -8,6 +8,9 @@ const RejectedOrder = require('../models/RejectedOrder');
 const Rating = require('../models/Rating');
 const CustomerRating = require('../models/CustomerRating');
 const User = require('../models/User');
+const Store = require('../models/Store');
+const StoreOrder = require('../models/StoreOrder');
+const { routeThrough } = require('../services/orderRoute');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
@@ -318,6 +321,97 @@ router.get('/', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
     res.json(orders);
   } catch (err) {
     sendInternalServerError(res, err);
+  }
+});
+
+// The driver's way on the streets and the time of arrival (the owner,
+// 2026-12-18), for the map of an order a driver took (accepted or on its
+// way):
+// - the customer: the driver to them (through the store first while the
+//   goods are not picked up yet); a store that ordered a driver itself is
+//   the customer, and sees the driver to it until the pick-up;
+// - the store of a customer's store order: the driver to the store, until
+//   the pick-up only;
+// - the driver: the same way as the customer.
+// { route: null } when a place is not known (the driver's position, or
+// the delivery place the customer did not set).
+const DRIVER_POSITION_STALE_MS = 5 * 60 * 1000;
+
+router.get('/:id/route', auth, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+    const order = await Order.findById(req.params.id)
+      .select('+dropoff customerId providerId status byStore storeOrderId')
+      .lean();
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+
+    const isCustomer = ORDER_OWNER_ROLES.includes(req.userRole) && String(order.customerId) === req.userId;
+    const isDriver = req.userRole === 'provider' && String(order.providerId || '') === req.userId;
+    let storeId = order.byStore?.storeId || null;
+    if (!storeId && order.storeOrderId) {
+      storeId = (await StoreOrder.findById(order.storeOrderId).select('storeId').lean())?.storeId || null;
+    }
+    const store = storeId ? await Store.findById(storeId).select('userId location').lean() : null;
+    const isStore = req.userRole === 'store' && store && String(store.userId) === req.userId;
+    if (!isCustomer && !isDriver && !isStore) {
+      return res.status(403).json({ error: 'Order not available' });
+    }
+    if (!['accepted', 'fulfilling'].includes(order.status) || !order.providerId) {
+      return res.json({ route: null, reason: 'NO_DRIVER_ON_WAY' });
+    }
+
+    const driver = await User.findById(order.providerId)
+      .select('lastLatitude lastLongitude lastLocationUpdate').lean();
+    if (!driver || !Number.isFinite(driver.lastLatitude) || !Number.isFinite(driver.lastLongitude)) {
+      return res.json({ route: null, reason: 'NO_DRIVER_POSITION' });
+    }
+    const from = { lat: driver.lastLatitude, lng: driver.lastLongitude };
+    // A store's goods are picked up with the hand-over code, which starts
+    // the delivery: until then the driver goes to the store first.
+    const pickup = store?.location && Number.isFinite(store.location.lat) && order.status === 'accepted'
+      ? { lat: store.location.lat, lng: store.location.lng }
+      : null;
+    const dropoff = order.dropoff && Number.isFinite(order.dropoff.lat) ? order.dropoff : null;
+
+    let stops;
+    let target;
+    if (isStore && !isCustomer) {
+      // A customer's store order: the store sees the way to itself only.
+      if (!pickup) return res.json({ route: null, reason: 'PICKED_UP' });
+      stops = [pickup];
+      target = 'store';
+    } else if (order.byStore && pickup) {
+      // The store's own order: the driver comes to it first.
+      stops = [pickup];
+      target = 'store';
+    } else if (dropoff) {
+      stops = pickup ? [pickup, dropoff] : [dropoff];
+      target = 'dropoff';
+    } else if (pickup) {
+      stops = [pickup];
+      target = 'store';
+    } else {
+      return res.json({ route: null, reason: 'NO_DROPOFF' });
+    }
+
+    const route = await routeThrough([from, ...stops]);
+    const updatedAt = driver.lastLocationUpdate ? new Date(driver.lastLocationUpdate) : null;
+    return res.json({
+      route: {
+        ...route,
+        etaAt: new Date(Date.now() + route.durationSeconds * 1000).toISOString(),
+        target,
+        driver: { lat: from.lat, lng: from.lng, updatedAt },
+        stale: !updatedAt || Date.now() - updatedAt.getTime() > DRIVER_POSITION_STALE_MS,
+        store: pickup,
+        // The delivery place: the customer's own and the driver's only.
+        dropoff: (isCustomer || isDriver) && target === 'dropoff' ? dropoff : null,
+      },
+    });
+  } catch (err) {
+    return sendInternalServerError(res, err);
   }
 });
 
