@@ -141,6 +141,10 @@ const storeOrderSchema = new mongoose.Schema({
   discount: { type: Number, default: 0 },
   confirmedAt: { type: Date, default: null },
   editedAt: { type: Date, default: null },
+  // How long the store said it needs to prepare it, in minutes (the owner,
+  // 2026-12-18): chosen when it confirms or prices it; counted from when
+  // the customer agreed (agreedAt). Null: not said.
+  prepMinutes: { type: Number, default: null },
   // Sent by the app with each new order: the same order sent again (a retry
   // after a lost answer) is not a second one.
   clientRequestId: { type: String, default: null, select: false },

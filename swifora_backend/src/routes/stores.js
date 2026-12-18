@@ -53,7 +53,7 @@ const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const storeBilling = require('../services/storeBilling');
 const { withInvoiceCompany } = require('../services/companyDetails');
 const { DEFAULT_PLAN, normalizePlan } = require('../services/commissionSettings');
-const { openStoreOrderOf } = require('../services/storeOrders');
+const { openStoreOrderOf, typicalPrep } = require('../services/storeOrders');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
 const { normalizeHours, publicHours, nextOpening } = require('../services/storeHours');
 const { applyStoreHours } = require('../services/workHours');
@@ -703,6 +703,7 @@ router.get('/:id', auth, requireRole('customer'), async (req, res) => {
     // shows it instead of a new order form.
     const open = await openStoreOrderOf(req.userId, store._id, { io: req.app.get('io') });
     const favorite = await User.exists({ _id: req.userId, favoriteStores: store._id });
+    const prepTypical = await typicalPrep(store._id);
     return res.json({
       store: {
         ...customerStore(store, section.name),
@@ -710,6 +711,8 @@ router.get('/:id', auth, requireRole('customer'), async (req, res) => {
         hours: publicHours(store.hours),
         openOrderId: open ? String(open._id) : null,
         favorite: Boolean(favorite),
+        // «التحضير عادة 15–25 د» (the owner, 2026-12-18), or null.
+        prepTypical,
       },
     });
   } catch (err) {

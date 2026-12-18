@@ -9,9 +9,12 @@ import 'package:swifora/bloc/notification/notification_bloc.dart';
 import 'package:swifora/screens/home_screen.dart';
 import 'package:swifora/screens/shop_store_screen.dart';
 import 'package:swifora/services/api_config.dart';
+import 'package:swifora/services/date_format.dart';
+import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_catalog_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/widgets/store_prep_time.dart';
 
 import 'ux03_screen_harness.dart';
 
@@ -224,6 +227,125 @@ void main() {
         expect(find.byKey(const Key('favoriteStoresRow')), findsNothing);
         await leave(tester);
       });
+    });
+  });
+
+  group('preparation time', () {
+    test('read from the server', () {
+      final order = StoreOrderItem.fromJson({
+        'id': 'o1',
+        'status': 'preparing',
+        'prepMinutes': 20,
+        'readyBy': '2026-12-18T17:40:00.000Z',
+      });
+      expect(order.prepMinutes, 20);
+      expect(
+        order.readyBy!.isAtSameMomentAs(DateTime.utc(2026, 12, 18, 17, 40)),
+        isTrue,
+      );
+      expect(StoreOrderItem.fromJson({'id': 'o2'}).readyBy, isNull);
+
+      final shop = ShopStore.fromJson({
+        'id': 's1',
+        'name': 'أ',
+        'prepTypical': {'from': 15, 'to': 25},
+      });
+      expect(shop.prepTypical, (15, 25));
+      expect(shop.withFavorite(true).prepTypical, (15, 25));
+      expect(
+        ShopStore.fromJson({
+          'id': 's1',
+          'name': 'أ',
+          'prepTypical': {'from': 30, 'to': 10},
+        }).prepTypical,
+        isNull,
+      );
+    });
+
+    testWidgets('the customer sees about when it is ready, then «هلأ»', (
+      tester,
+    ) async {
+      final now = DateTime.now();
+      final readyBy = now.add(const Duration(minutes: 18, seconds: 10));
+      late BuildContext captured;
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: Builder(
+              builder: (context) {
+                captured = context;
+                return StoreReadyByLine(readyBy: readyBy);
+              },
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.text(
+          'جاهز تقريباً الساعة ${formatDisplayTime(readyBy)} (خلال 19 د)',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        storeReadyByText(captured, readyBy, now: readyBy),
+        'المفروض يكون جاهز هلأ',
+      );
+      expect(storePrepLabel(captured, 60), 'ساعة');
+      expect(storePrepLabel(captured, 15), '15 د');
+    });
+
+    testWidgets('the store\'s page: «التحضير عادة 15–25 د»', (tester) async {
+      _tallView(tester);
+      final service = _FavoriteStores(
+        ShopStore.fromJson({
+          'id': 's1',
+          'name': 'مطعم الزيتون',
+          'sectionName': 'مطاعم',
+          'open': true,
+          'prepTypical': {'from': 15, 'to': 25},
+        }),
+      );
+      await tester.pumpWidget(
+        _app(
+          ShopStoreScreen(
+            token: 't',
+            store: service.shop,
+            service: service,
+            catalogService: _NoDeals(),
+            customerPhone: '0599000000',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shopStorePrepRow')), findsOneWidget);
+      expect(find.text('التحضير عادة 15–25 د'), findsOneWidget);
+    });
+
+    testWidgets('the chips: one chosen, a tap picks another', (tester) async {
+      final prep = ValueNotifier(20);
+      addTearDown(prep.dispose);
+      await tester.pumpWidget(
+        _app(Scaffold(body: StorePrepPicker(notifier: prep))),
+      );
+      expect(find.text('وقت التحضير'), findsOneWidget);
+      expect(find.byType(ChoiceChip), findsNWidgets(6));
+      await tester.tap(find.byKey(const Key('storePrep-60')));
+      await tester.pump();
+      expect(prep.value, 60);
+      expect(
+        tester
+            .widget<ChoiceChip>(find.byKey(const Key('storePrep-60')))
+            .selected,
+        isTrue,
+      );
+    });
+
+    test('the store\'s last choice is offered again', () async {
+      expect(await StorePrepPreference.load(), 20);
+      await StorePrepPreference.save(45);
+      expect(await StorePrepPreference.load(), 45);
+      await StorePrepPreference.save(7);
+      expect(await StorePrepPreference.load(), 45);
     });
   });
 }

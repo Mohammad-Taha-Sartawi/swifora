@@ -192,6 +192,11 @@ class StoreOrderItem {
   /// order, the customer the price); then it ends as [StoreOrderStatus.expired].
   final DateTime? answerBy;
 
+  /// «وقت التحضير» (the owner, 2026-12-18): the minutes the store said, and
+  /// when it should be ready while it is being prepared (null otherwise).
+  final int? prepMinutes;
+  final DateTime? readyBy;
+
   /// For an expired order, who did not answer: 'store' or 'customer'.
   final String expiredWaitingFor;
 
@@ -264,6 +269,8 @@ class StoreOrderItem {
     this.driverPhone = '',
     this.driverPublicId = '',
     this.answerBy,
+    this.prepMinutes,
+    this.readyBy,
     this.expiredWaitingFor = '',
     this.cancelledBy = '',
     this.cancelReason = '',
@@ -336,6 +343,8 @@ class StoreOrderItem {
       driverPhone: field(driver, 'phone'),
       driverPublicId: field(driver, 'publicId'),
       answerBy: _dateOf(json['answerBy']),
+      prepMinutes: (json['prepMinutes'] as num?)?.toInt(),
+      readyBy: _dateOf(json['readyBy']),
       expiredWaitingFor: json['expiredWaitingFor']?.toString() ?? '',
       cancelledBy: json['cancelledBy']?.toString() ?? '',
       cancelReason: json['cancelReason']?.toString() ?? '',
@@ -682,10 +691,15 @@ class StoreOrderService {
     String id,
     double goodsPrice, {
     double? seenTotal,
+    int? prepMinutes,
   }) => _call(() async {
     final res = await _dio.put(
       '/store-orders/store/${Uri.encodeComponent(id)}/confirm',
-      data: {'goodsPrice': goodsPrice, 'seenTotal': ?seenTotal},
+      data: {
+        'goodsPrice': goodsPrice,
+        'seenTotal': ?seenTotal,
+        'prepMinutes': ?prepMinutes,
+      },
       options: _bearer(token),
     );
     return _one(res);
@@ -719,16 +733,21 @@ class StoreOrderService {
     return _one(res);
   });
 
-  /// The store accepts the order and writes the goods price.
-  Future<StoreOrderItem> price(String token, String id, double goodsPrice) =>
-      _call(() async {
-        final res = await _dio.put(
-          '/store-orders/store/${Uri.encodeComponent(id)}/price',
-          data: {'goodsPrice': goodsPrice},
-          options: _bearer(token),
-        );
-        return _one(res);
-      });
+  /// The store accepts the order and writes the goods price, and how long
+  /// it needs to prepare it.
+  Future<StoreOrderItem> price(
+    String token,
+    String id,
+    double goodsPrice, {
+    int? prepMinutes,
+  }) => _call(() async {
+    final res = await _dio.put(
+      '/store-orders/store/${Uri.encodeComponent(id)}/price',
+      data: {'goodsPrice': goodsPrice, 'prepMinutes': ?prepMinutes},
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
 
   /// The store changes its price before "جاهز للتسليم": priced, it replaces
   /// the old one; preparing, it waits for the customer's yes.

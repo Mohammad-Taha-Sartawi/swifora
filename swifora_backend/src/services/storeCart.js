@@ -132,7 +132,7 @@ function discountOptions(total) {
  * insurance are booked; above it (the store added to the order) the customer
  * agrees first. Returns the order, or null when it is not a new cart order.
  */
-async function confirmCartOrder({ io, storeUserId, storeOrderId, goodsPrice, seenTotal = null }) {
+async function confirmCartOrder({ io, storeUserId, storeOrderId, goodsPrice, seenTotal = null, prepMinutes = null }) {
   await storeOrders.expireStoreOrders({ io, match: { _id: storeOrderId } });
   const current = await StoreOrder.findOne({ _id: storeOrderId, storeUserId, status: 'pending', kind: 'cart' }).lean();
   if (!current) return null;
@@ -155,6 +155,7 @@ async function confirmCartOrder({ io, storeUserId, storeOrderId, goodsPrice, see
         insuranceFee,
         pricedAt: now,
         confirmedAt: now,
+        prepMinutes,
         ...(straight ? { agreedAt: now } : {}),
       },
     },
@@ -176,7 +177,7 @@ async function confirmCartOrder({ io, storeUserId, storeOrderId, goodsPrice, see
     storeOrder: updated,
     type: 'store_order_confirmed',
     title: `${storeName} أكّد طلبك`,
-    body: `ثمن البضاعة ${price} ₪${fee}${discount}. المتجر بيحضّره الآن.`,
+    body: `ثمن البضاعة ${price} ₪${fee}${discount}. المتجر بيحضّره الآن${prepMinutes ? `، جاهز تقريباً خلال ${prepMinutes} دقيقة` : ''}.`,
   } : {
     userId: updated.customerId,
     storeOrder: updated,

@@ -13,6 +13,7 @@ import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/store_cart_parts.dart';
+import '../widgets/store_prep_time.dart';
 import '../widgets/delivery_code_card.dart';
 import '../widgets/price_change.dart';
 import '../widgets/store_identity.dart';
@@ -789,6 +790,14 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                           ? t('store_cart_status_pending_body')
                           : step.body,
                     ),
+                    if (order.status == StoreOrderStatus.preparing &&
+                        order.readyBy != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      StoreReadyByLine(
+                        key: const Key('storeOrderReadyBy'),
+                        readyBy: order.readyBy!,
+                      ),
+                    ],
                     if (order.answerBy != null && order.canCancel) ...[
                       const SizedBox(height: AppSpacing.sm),
                       StoreOrderCountdown(

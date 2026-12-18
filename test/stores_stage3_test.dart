@@ -215,13 +215,18 @@ class _FakeOrders extends StoreOrderService {
     );
   }
 
+  /// The preparation time sent with the last price.
+  int? lastPrep;
+
   @override
   Future<StoreOrderItem> price(
     String token,
     String id,
-    double goodsPrice,
-  ) async {
+    double goodsPrice, {
+    int? prepMinutes,
+  }) async {
     calls.add('price $id $goodsPrice');
+    lastPrep = prepMinutes;
     _maybeFail();
     return _set(id, StoreOrderStatus.priced, price: goodsPrice);
   }
@@ -726,9 +731,19 @@ void main() {
         find.byKey(const Key('storeOrderPriceField')),
         '٢٥٫٥',
       );
+      // «وقت التحضير»: 20 د at first; the store picks 30.
+      expect(
+        tester
+            .widget<ChoiceChip>(find.byKey(const Key('storePrep-20')))
+            .selected,
+        isTrue,
+      );
+      await tester.tap(find.byKey(const Key('storePrep-30')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('storeOrderPriceSend')));
       await tester.pumpAndSettle();
       expect(service.calls, ['price a 25.5']);
+      expect(service.lastPrep, 30);
       // Now waiting for the customer: no more price or refuse.
       expect(find.byKey(const Key('storeOrderPrice-a')), findsNothing);
       expect(find.byKey(const Key('storeOrderRefuse-a')), findsNothing);

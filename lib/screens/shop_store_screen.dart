@@ -15,6 +15,7 @@ import '../widgets/brand/swifora_brand.dart';
 import '../widgets/store_hours_view.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/store_menu_parts.dart';
+import '../widgets/store_prep_time.dart';
 import '../widgets/store_section_visual.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
@@ -431,7 +432,26 @@ class ShopStoreHeader extends StatelessWidget {
       details: store.sectionName,
       publicId: store.publicId,
       coverBadge: onFavorite == null ? null : _favoriteButton(context),
-      rows: [_hoursRow(context), _placeRow(context), _ratingRow(context)],
+      rows: [
+        _hoursRow(context),
+        _placeRow(context),
+        _ratingRow(context),
+        if (store.prepTypical case final range?)
+          StoreInfoRow(
+            key: const Key('shopStorePrepRow'),
+            icon: Icons.timer_outlined,
+            tone: AppTone.primary,
+            title: Text(
+              storePrepTypicalText(context, range),
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            subtitle: Text(
+              AppLocalization.get(context, 'store_prep_typical_hint'),
+            ),
+          ),
+      ],
     );
   }
 

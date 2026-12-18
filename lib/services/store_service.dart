@@ -257,6 +257,10 @@ class ShopStore {
   /// Whether the customer put it in «متاجري المفضلة» (its page only).
   final bool favorite;
 
+  /// How long it usually takes to prepare an order, in minutes («التحضير
+  /// عادة 15–25 د», its page only); null with too few orders.
+  final (int, int)? prepTypical;
+
   const ShopStore({
     required this.id,
     required this.name,
@@ -277,6 +281,7 @@ class ShopStore {
     this.logoUrl = '',
     this.coverUrl = '',
     this.favorite = false,
+    this.prepTypical,
   });
 
   ShopStore withFavorite(bool value) => ShopStore(
@@ -299,6 +304,7 @@ class ShopStore {
     logoUrl: logoUrl,
     coverUrl: coverUrl,
     favorite: value,
+    prepTypical: prepTypical,
   );
 
   factory ShopStore.fromJson(Map<String, dynamic> json) {
@@ -327,8 +333,18 @@ class ShopStore {
       logoUrl: ApiConfig.resolveMediaUrl(json['logoUrl']?.toString() ?? ''),
       coverUrl: ApiConfig.resolveMediaUrl(json['coverUrl']?.toString() ?? ''),
       favorite: json['favorite'] == true,
+      prepTypical: _prepTypicalOf(json['prepTypical']),
     );
   }
+}
+
+(int, int)? _prepTypicalOf(Object? value) {
+  if (value is! Map) return null;
+  final from = (value['from'] as num?)?.toInt();
+  final to = (value['to'] as num?)?.toInt();
+  return from != null && to != null && from > 0 && to >= from
+      ? (from, to)
+      : null;
 }
 
 /// One page of a section's stores.

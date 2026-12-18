@@ -31,6 +31,20 @@ const RAMALLAH = 'رام الله والبيرة';
 let replSet;
 let app;
 
+// The live updates: written down, never sent.
+const emitted = [];
+function fakeIo() {
+  const room = (name) => {
+    const target = {
+      except: () => target,
+      emit: (event, payload) => emitted.push([name, event, payload]),
+      disconnectSockets: () => {},
+    };
+    return target;
+  };
+  return { to: room, in: room, emit: (event, payload) => emitted.push(['*', event, payload]) };
+}
+
 before(async () => {
   replSet = await MongoMemoryReplSet.create({
     replSet: { count: 1, storageEngine: 'wiredTiger' },
@@ -42,10 +56,12 @@ before(async () => {
 
   app = express();
   app.set('trust proxy', 'loopback');
+  app.set('io', fakeIo());
   app.use(express.json());
   app.use(emptyBody);
   app.use('/api/auth', require('../src/routes/auth'));
   app.use('/api/stores', require('../src/routes/stores'));
+  app.use('/api/store-orders', require('../src/routes/storeOrders'));
 });
 
 after(async () => {
@@ -175,4 +191,73 @@ test('favourites: only customers; another customer has their own list', async ()
   await bearer(request(app).put(`/api/stores/${store._id}/favorite`), a.token).expect(200);
   const other = await bearer(request(app).get('/api/stores/favorites'), b.token).expect(200);
   assert.deepEqual(other.body.stores, []);
+});
+
+// ------------------------------------------------------------------
+// Preparation time
+// ------------------------------------------------------------------
+async function textOrder(store, storeUser, buyer, extra = {}) {
+  return StoreOrder.create({
+    storeId: store._id,
+    storeUserId: storeUser._id,
+    customerId: buyer._id,
+    description: '2 شاورما وبيبسي',
+    phone: '0599111222',
+    location: 'البيرة، شارع القدس',
+    ...extra,
+  });
+}
+
+test('preparation time: the store says it with the price; once agreed the customer sees when it is ready', async () => {
+  const { store, user: storeUser } = await makeStore();
+  const storeToken = await signIn(storeUser);
+  const buyer = await customer();
+  const order = await textOrder(store, storeUser, buyer.user);
+
+  // Not one of the choices.
+  const wrong = await bearer(request(app).put(`/api/store-orders/store/${order._id}/price`), storeToken)
+    .send({ goodsPrice: 30, prepMinutes: 7 });
+  assert.equal(wrong.status, 400, wrong.text);
+  assert.equal(wrong.body.code, 'INVALID_PREP_MINUTES');
+
+  const priced = await bearer(request(app).put(`/api/store-orders/store/${order._id}/price`), storeToken)
+    .send({ goodsPrice: 30, prepMinutes: 20 }).expect(200);
+  assert.equal(priced.body.order.prepMinutes, 20);
+  assert.equal(priced.body.order.readyBy, null);
+
+  const before = Date.now();
+  await bearer(request(app).put(`/api/store-orders/${order._id}/agree`), buyer.token).send({ goodsPrice: 30 }).expect(200);
+  const seen = await bearer(request(app).get(`/api/store-orders/${order._id}`), buyer.token).expect(200);
+  assert.equal(seen.body.order.status, 'preparing');
+  const readyBy = new Date(seen.body.order.readyBy).getTime();
+  assert.ok(readyBy >= before + 20 * 60000 && readyBy <= Date.now() + 20 * 60000, seen.body.order.readyBy);
+
+  // Without one, as older apps send: nothing is said.
+  const plain = await textOrder(store, storeUser, buyer.user);
+  const older = await bearer(request(app).put(`/api/store-orders/store/${plain._id}/price`), storeToken)
+    .send({ goodsPrice: 12 }).expect(200);
+  assert.equal(older.body.order.prepMinutes, null);
+});
+
+test('preparation time: the store\'s page says how long it usually takes, from 3 orders on', async () => {
+  const { store, user: storeUser } = await makeStore();
+  const buyer = await customer();
+  const page = () => bearer(request(app).get(`/api/stores/${store._id}`), buyer.token).expect(200);
+  assert.equal((await page()).body.store.prepTypical, null);
+
+  const now = Date.now();
+  for (const minutes of [12, 18, 22, 25, 40]) {
+    const agreedAt = new Date(now - (minutes + 60) * 60000);
+    await textOrder(store, storeUser, buyer.user, {
+      status: 'ready',
+      goodsPrice: 20,
+      agreedAt,
+      readyAt: new Date(agreedAt.getTime() + minutes * 60000),
+    });
+  }
+  // Too old to count.
+  const old = new Date(now - 90 * 24 * 3600 * 1000);
+  await textOrder(store, storeUser, buyer.user, { status: 'ready', agreedAt: old, readyAt: new Date(old.getTime() + 120 * 60000) });
+
+  assert.deepEqual((await page()).body.store.prepTypical, { from: 20, to: 25 });
 });

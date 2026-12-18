@@ -4695,6 +4695,26 @@ class AppLocalization {
       'en': 'Removed from your favourite stores',
     },
     'store_closed_short': {'ar': 'مسكّر', 'en': 'Closed'},
+    // «وقت التحضير» (the owner, 2026-12-18).
+    'store_prep_title': {'ar': 'وقت التحضير', 'en': 'Preparation time'},
+    'store_prep_minutes': {'ar': '{n} د', 'en': '{n} min'},
+    'store_prep_hour': {'ar': 'ساعة', 'en': '1 hour'},
+    'store_prep_ready_by': {
+      'ar': 'جاهز تقريباً الساعة {time} (خلال {n} د)',
+      'en': 'Ready at about {time} (in {n} min)',
+    },
+    'store_prep_ready_now': {
+      'ar': 'المفروض يكون جاهز هلأ',
+      'en': 'It should be ready now',
+    },
+    'store_prep_typical': {
+      'ar': 'التحضير عادة {from}–{to} د',
+      'en': 'Usually ready in {from}–{to} min',
+    },
+    'store_prep_typical_hint': {
+      'ar': 'من آخر طلبات المتجر',
+      'en': 'From the store\'s recent orders',
+    },
     // Taking an item out, emptying the cart (the owner, 2026-12-17).
     'store_cart_clear': {'ar': 'إفراغ السلة', 'en': 'Empty cart'},
     'store_cart_remove_title': {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/localization_service.dart';
+import 'store_prep_time.dart';
 import '../services/store_catalog_service.dart';
 import '../services/store_order_service.dart';
 import '../services/theme_service.dart';
@@ -130,10 +131,15 @@ class StoreDiscountSheet extends StatefulWidget {
   /// The three round amounts (from the server).
   final List<double> options;
 
+  /// «وقت التحضير» chips above the buttons (the owner, 2026-12-18), when
+  /// given: the choice stays in it.
+  final ValueNotifier<int>? prep;
+
   const StoreDiscountSheet({
     super.key,
     required this.total,
     required this.options,
+    this.prep,
   });
 
   @override
@@ -236,6 +242,10 @@ class _StoreDiscountSheetState extends State<StoreDiscountSheet> {
                 ),
                 onChanged: (_) => setState(() {}),
               ),
+              if (widget.prep case final prep?) ...[
+                const SizedBox(height: AppSpacing.md),
+                StorePrepPicker(notifier: prep),
+              ],
               const SizedBox(height: AppSpacing.lg),
               SizedBox(
                 height: 58,
