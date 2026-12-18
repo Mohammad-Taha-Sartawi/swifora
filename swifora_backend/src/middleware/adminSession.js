@@ -16,7 +16,9 @@ function adminCookieName(base, env = process.env) {
 }
 
 const ADMIN_SESSION_COOKIE = adminCookieName('swifora_admin.sid');
-const SESSION_TTL_SECONDS = 24 * 60 * 60;
+// Long enough for a saved device (7 days, requireAdminSession.js); each
+// session's own cookie is set to its real length at sign-in (adminAuth.js).
+const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 function createAdminSessionOptions({ mongoUri, sessionSecret, store, clientPromise, isProduction = process.env.NODE_ENV === 'production' }) {
   let sessionStore = store;

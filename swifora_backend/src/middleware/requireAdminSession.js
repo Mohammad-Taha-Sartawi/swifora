@@ -13,10 +13,11 @@ const {
 const ADMIN_SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 // Signed out after this long without the person using the dashboard.
 const ADMIN_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
-// A device saved at sign-in («احفظ هذا الجهاز»; the owner, 2026-12-16):
-// open 24 hours from sign-in, and not signed out for being idle. Then a
-// new sign-in (with its two-factor code) for another 24 hours.
-const REMEMBERED_SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+// A device saved at sign-in («احفظ هذا الجهاز»; the owner, 2026-12-16;
+// 7 days since 2026-12-18): open 7 days from sign-in, and not signed out
+// for being idle. Then a new sign-in (with its two-factor code) for
+// another 7 days.
+const REMEMBERED_SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** How long [sessionAdmin] lives: { maxAgeMs, idleMs } (idleMs null: no idle sign-out). */
 function adminSessionLimits(sessionAdmin) {

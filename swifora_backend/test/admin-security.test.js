@@ -146,28 +146,30 @@ test('an admin session ends 12 hours after sign-in, however often it is used', a
   assert.ok(legacy.admin.loginAt >= before);
 });
 
-test('a device saved at sign-in stays open 24 hours from sign-in, idle or not; then it ends', async () => {
-  // The owner, 2026-12-16: «احفظ هذا الجهاز» — no sign-out every half hour.
+test('a device saved at sign-in stays open 7 days from sign-in, idle or not; then it ends', async () => {
+  // The owner, 2026-12-16: «احفظ هذا الجهاز» — no sign-out every half hour;
+  // 2026-12-18: 7 days instead of 24 hours.
   const middleware = requireAdminSession.createRequireAdminSession({
     loadAdmin: async () => activeAdmin(),
   });
   const HOUR = 60 * 60 * 1000;
-  assert.equal(requireAdminSession.REMEMBERED_SESSION_MAX_AGE_MS, 24 * HOUR);
+  const DAY = 24 * HOUR;
+  assert.equal(requireAdminSession.REMEMBERED_SESSION_MAX_AGE_MS, 7 * DAY);
   const session = (extra) => ({
     admin: { id: '507f1f77bcf86cd799439011', role: 'admin', sessionVersion: 0, ...extra },
   });
 
-  // Saved: 20 hours after sign-in, unused for 10 of them, still open.
+  // Saved: 6 days after sign-in, unused for 2 of them, still open.
   const kept = await runAdminMiddleware(
-    session({ remembered: true, loginAt: Date.now() - 20 * HOUR, lastActiveAt: Date.now() - 10 * HOUR }),
+    session({ remembered: true, loginAt: Date.now() - 6 * DAY, lastActiveAt: Date.now() - 2 * DAY }),
     '/admin',
     middleware,
   );
   assert.equal(kept.nextCalled, true);
 
-  // Saved: past 24 hours, signed out (not as idle).
+  // Saved: past 7 days, signed out (not as idle).
   const ended = await runAdminMiddleware(
-    session({ remembered: true, loginAt: Date.now() - 24 * HOUR - 1000, lastActiveAt: Date.now() }),
+    session({ remembered: true, loginAt: Date.now() - 7 * DAY - 1000, lastActiveAt: Date.now() }),
     '/admin',
     middleware,
   );
@@ -183,7 +185,7 @@ test('a device saved at sign-in stays open 24 hours from sign-in, idle or not; t
   assert.equal(idle.nextCalled, false);
   assert.equal(idle.redirectPath, '/admin/login?reason=idle');
 
-  assert.deepEqual(requireAdminSession.adminSessionLimits({ remembered: true }), { maxAgeMs: 24 * HOUR, idleMs: null });
+  assert.deepEqual(requireAdminSession.adminSessionLimits({ remembered: true }), { maxAgeMs: 7 * DAY, idleMs: null });
   assert.deepEqual(requireAdminSession.adminSessionLimits({}), { maxAgeMs: 12 * HOUR, idleMs: 30 * 60 * 1000 });
   // Only a real true counts, not a string slipped into a session.
   assert.equal(requireAdminSession.adminSessionLimits({ remembered: 'true' }).idleMs, 30 * 60 * 1000);
@@ -323,6 +325,8 @@ test('the dashboard page: no idle sign-out on a saved device, and every session 
   assert.match(mainJs, /const ADMIN_SESSION_REMEMBERED = adminSessionMeta\?\.getAttribute\('content'\) === 'remembered';/);
   assert.match(mainJs, /if \(ADMIN_SESSION_ENDS_AT && Date\.now\(\) >= ADMIN_SESSION_ENDS_AT\) \{\s+signOutForIdle\('expired'\);/);
   assert.match(mainJs, /if \(!ADMIN_SESSION_REMEMBERED\) \{\s+if \(idle >= ADMIN_IDLE_LIMIT_MS\) \{\s+signOutForIdle\(\);/);
+  // The sign-in page says how long a saved device stays open.
+  assert.match(loginView, /يضل الدخول مفتوح 7 أيام بدون خروج تلقائي/);
   // The choice is the person's, at sign-in, off unless this browser chose it before.
   assert.match(loginView, /<input type="checkbox" name="rememberDevice" value="1"<%= typeof rememberChecked !== 'undefined' && rememberChecked \? ' checked' : '' %>>/);
 });

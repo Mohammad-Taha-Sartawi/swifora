@@ -205,7 +205,7 @@ const ADMIN_HEARTBEAT_MS = 4 * 60 * 1000;
 const ADMIN_ACTIVITY_KEY = 'swifora-admin-last-activity';
 // A device saved at sign-in («احفظ هذا الجهاز») stays open until the
 // session's end, idle or not; every session signs out at its end (12 hours,
-// or 24 on a saved device) instead of failing quietly.
+// or 7 days on a saved device) instead of failing quietly.
 const adminSessionMeta = document.querySelector('meta[name="admin-session"]');
 const ADMIN_SESSION_REMEMBERED = adminSessionMeta?.getAttribute('content') === 'remembered';
 const ADMIN_SESSION_ENDS_AT = Number(adminSessionMeta?.getAttribute('data-ends-at')) || 0;

@@ -30,9 +30,9 @@ test('a session allows a live connection only within its limits', () => {
   assert.equal(adminSessionProblem(admin(), NOW), null);
   assert.equal(adminSessionProblem(admin({ loginAt: NOW - 12 * HOUR - MINUTE }), NOW), 'expired');
   assert.equal(adminSessionProblem(admin({ lastActiveAt: NOW - 31 * MINUTE }), NOW), 'idle');
-  // A saved device: never idle, ends 24 hours after sign-in.
-  assert.equal(adminSessionProblem(admin({ remembered: true, lastActiveAt: NOW - 10 * HOUR, loginAt: NOW - 20 * HOUR }), NOW), null);
-  assert.equal(adminSessionProblem(admin({ remembered: true, loginAt: NOW - 24 * HOUR - MINUTE }), NOW), 'expired');
+  // A saved device: never idle, ends 7 days after sign-in.
+  assert.equal(adminSessionProblem(admin({ remembered: true, lastActiveAt: NOW - 48 * HOUR, loginAt: NOW - 6 * 24 * HOUR }), NOW), null);
+  assert.equal(adminSessionProblem(admin({ remembered: true, loginAt: NOW - 7 * 24 * HOUR - MINUTE }), NOW), 'expired');
   assert.equal(adminSessionProblem(undefined, NOW), 'signed-out');
   assert.equal(adminSessionProblem({ id: 'x', role: 'customer' }, NOW), 'signed-out');
   // Sessions from before these rules (no times yet) are not cut off.

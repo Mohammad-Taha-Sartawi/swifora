@@ -510,9 +510,11 @@ router.post('/login', noStoreLoginPage, adminCsrfProtection, adminLoginLimiter, 
         // Start of the session's fixed lifetime (requireAdminSession).
         loginAt: Date.now(),
         lastActiveAt: Date.now(),
-        // «احفظ هذا الجهاز»: 24 hours, no idle sign-out.
+        // «احفظ هذا الجهاز»: 7 days, no idle sign-out.
         ...(remember ? { remembered: true } : {}),
       };
+      // The browser keeps the cookie only as long as the session can live.
+      req.session.cookie.maxAge = requireAdminSession.adminSessionLimits(req.session.admin).maxAgeMs;
       keepRememberChoice(res, remember);
       req.session.save((saveErr) => {
         if (saveErr) return res.status(500).render('login', { error: 'حدث خطأ. يرجى المحاولة مرة أخرى.' });

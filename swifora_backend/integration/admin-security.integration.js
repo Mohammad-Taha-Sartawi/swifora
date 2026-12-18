@@ -299,7 +299,7 @@ test('30 minutes without use signs the session out; background refreshes do not 
   assert.match(login.text, /تم تسجيل خروجك تلقائياً بعد 30 دقيقة/);
 });
 
-test('«احفظ هذا الجهاز»: open 24 hours from sign-in, idle or not, then signed out; the box stays ticked on that browser', async () => {
+test('«احفظ هذا الجهاز»: open 7 days from sign-in, idle or not, then signed out; the box stays ticked on that browser', async () => {
   await seedOwner();
   const agent = request.agent(app);
   const page = await agent.get('/admin/login').expect(200);
@@ -308,6 +308,22 @@ test('«احفظ هذا الجهاز»: open 24 hours from sign-in, idle or not,
   const res = await agent.post('/admin/login').type('form')
     .send({ identifier: OWNER_EMAIL, password: OWNER_PASSWORD, twoFactorCode: '', rememberDevice: '1', _csrf: csrf });
   assert.equal(res.status, 302, res.text);
+  // The browser keeps the saved session's cookie 7 days, a normal one 12 hours.
+  const sidExpiry = (response) => {
+    const sid = (response.headers['set-cookie'] || []).find((c) => c.startsWith('swifora_admin.sid='));
+    assert.ok(sid, 'session cookie set');
+    return Date.parse(sid.match(/Expires=([^;]+)/)[1]) - Date.now();
+  };
+  const DAY = 24 * 60 * MINUTE;
+  const savedFor = sidExpiry(res);
+  assert.ok(savedFor > 7 * DAY - 5 * MINUTE && savedFor <= 7 * DAY, String(savedFor));
+  const plainAgent = request.agent(app);
+  const plainPage = await plainAgent.get('/admin/login').expect(200);
+  const plain = await plainAgent.post('/admin/login').type('form')
+    .send({ identifier: OWNER_EMAIL, password: OWNER_PASSWORD, twoFactorCode: '', _csrf: plainPage.text.match(/name="_csrf" value="([^"]+)"/)[1] });
+  assert.equal(plain.status, 302, plain.text);
+  const plainFor = sidExpiry(plain);
+  assert.ok(plainFor > 12 * 60 * MINUTE - 5 * MINUTE && plainFor <= 12 * 60 * MINUTE, String(plainFor));
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD, { agent: request.agent(app) });
   const dashboard = await agent.get('/admin').expect(200);
   assert.match(dashboard.text, /<meta name="admin-session" content="remembered" data-ends-at="\d+">/);
@@ -320,10 +336,10 @@ test('«احفظ هذا الجهاز»: open 24 hours from sign-in, idle or not,
   clockOffset = 5 * 60 * MINUTE;
   assert.equal((await probe(5 * 60 * 60)).status, 200);
   assert.equal((await owner.get('/admin/api/probe', { idle: 5 * 60 * 60 })).status, 401);
-  clockOffset = 23 * 60 * MINUTE;
-  assert.equal((await probe(18 * 60 * 60)).status, 200);
-  // Past 24 hours from sign-in: signed out.
-  clockOffset = 24 * 60 * MINUTE + MINUTE;
+  clockOffset = 6 * DAY;
+  assert.equal((await probe(2 * 24 * 60 * 60)).status, 200);
+  // Past 7 days from sign-in: signed out.
+  clockOffset = 7 * DAY + MINUTE;
   const ended = await probe(0);
   assert.equal(ended.status, 401);
   assert.equal(ended.body.code, 'ADMIN_SESSION_INVALID');
