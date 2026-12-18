@@ -113,6 +113,7 @@ const ACTIONS = Object.freeze({
   openDriverInvoices: ['فتح فواتير سائق', 'invoices.view'],
   openDriverReports: ['فتح إبلاغات سائق', 'reports.view'],
   viewReportDetail: ['فتح تفاصيل بلاغ', 'reports.view'],
+  printIncident: ['طباعة ملف حادث من بلاغ', 'reports.view'],
   openInlineDriverEdit: ['تعديل بيانات سائق', 'drivers.edit'],
   openEditUser: ['تعديل بيانات مستخدم', 'users.edit'],
   openOrderDetails: ['فتح تفاصيل طلب', 'orders.view'],

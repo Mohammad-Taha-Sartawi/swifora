@@ -370,6 +370,7 @@ async function reportForTeam({ order, storeOrder, kind, reason = '' }) {
       reporter: bySystem ? 'النظام (تلقائي)' : String(order.providerId || 'system'),
       reportedPublicId: about.publicId,
       reportedUserId: subjectId,
+      orderId: order._id,
       category: 'مشكلة في التوصيل',
       content: {
         refused: `${what}: لم يستلمها الزبون، ورفض المتجر استرجاعها، فبقيت البضاعة مع السائق الذي دفع ثمنها ${paid}. قرّروا تعويض السائق عن ثمنها والمشوار.`,

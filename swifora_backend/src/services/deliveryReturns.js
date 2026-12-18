@@ -260,6 +260,9 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, returnFlo
         reporter: String(providerId),
         reportedPublicId: customer.publicId,
         reportedUserId: order.customerId,
+        // The order, so the dashboard opens it and the team can write to
+        // its customer and driver (routes/adminReports.js).
+        orderId: order._id,
         category: 'مشكلة في التوصيل',
         content: `بعد بدء التوصيل أبلغ السائق أنه لا يستطيع إكمال توصيل الطلب${what} (رقم ${order._id}). السبب: ${reasonText}. ${returnDoc.withReturnCode
           ? `${returnDoc.waitUntil ? 'ينتظر السائق الزبون 10 دقائق، ثم ' : ''}يعيد السائق البضاعة إلى المتجر، فيُغلق الطلب برمز الاسترجاع من المتجر أو برفض المتجر استرجاعها. إن سلّمها للزبون اكتمل الطلب كالمعتاد. لا تُلغِ الطلب ولا تُكمله إلا إذا تعثّر ذلك.`

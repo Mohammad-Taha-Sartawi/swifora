@@ -121,9 +121,12 @@ test('legacy chat, report detail, and report replies encode message text', () =>
   for (const marker of [
     '${escapeHtml(senderName)}',
     '${escapeHtml(msg.at ? formatDisplayDateTime(msg.at) : msg.time)}',
-    '${escapeHtml(report.reporter)}',
+    // The reporter by name, opening its file (quickAccountLink escapes).
+    '${reportReporterLink(report)}',
     '${escapeHtml(report.category)}',
-    '${escapeHtml(formatDisplayDate(report.date))}',
+    '${escapeHtml(report.createdAt ? formatDisplayDateTime(report.createdAt) : formatDisplayDate(report.date))}',
+    // Whom a team reply reached.
+    "${escapeHtml(msg.to.join('، '))}",
     '${escapeHtml(report.content)}',
   ]) {
     assert.ok(

@@ -5,6 +5,8 @@ const replySchema = new mongoose.Schema({
   text: { type: String, required: true },
   time: { type: String, default: () => new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) },
   at: { type: Date, default: Date.now },
+  // A team reply: whom it reached (names, as the dashboard shows them).
+  to: { type: [String], default: undefined },
 }, { _id: false });
 
 const reportSchema = new mongoose.Schema({

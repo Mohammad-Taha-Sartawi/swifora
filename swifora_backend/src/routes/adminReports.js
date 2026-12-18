@@ -3,6 +3,7 @@ const express = require('express');
 const { notificationExpiry } = require('../services/notificationWindow');
 const router = express.Router();
 const Report = require('../models/Report');
+const { incidentFile, replyPeople, personLabel } = require('../services/reportIncident');
 const { CLOSED_REPORT_STATUSES, retentionEnd } = require('../services/dataRetention');
 const {
   createUserNotification,
@@ -21,9 +22,13 @@ router.get('/:type', async (req, res) => {
 
 router.get('/detail/:id', async (req, res) => {
   try {
-    const report = await Report.findOne({ reportId: req.params.id });
+    const report = await Report.findOne({ reportId: req.params.id })
+      .populate('reporterId', 'fullName publicId role')
+      .populate('reportedUserId', 'fullName publicId role');
     if (!report) return res.json({ error: 'الإبلاغ غير موجود' });
-    res.json({ report });
+    // The incident file: people, order, what happened when.
+    const incident = await incidentFile(report.toObject());
+    res.json({ report, incident, people: incident.people, order: incident.order });
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -44,24 +49,45 @@ router.post('/reply/:id', async (req, res) => {
 
     const report = await Report.findOne({ reportId: req.params.id });
     if (!report) return res.json({ success: false, message: 'الإبلاغ غير موجود' });
+
+    // To whom: people of this report only; without a choice, the reporter
+    // (as before).
+    const { people, order } = await replyPeople(report);
+    const asked = Array.isArray(req.body?.to) ? req.body.to.map(String) : null;
+    const recipients = asked
+      ? people.filter((p) => asked.includes(p.id))
+      : people.filter((p) => p.reporter);
+    if (recipients.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'اختار لمين بدك تبعت الرد.',
+      });
+    }
+
     report.replies.push({
       sender: 'admin',
       text,
-      time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
+      time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
+      to: recipients.map(personLabel),
     });
     await report.save();
 
     const io = req.app.get('io');
-    await createUserNotification({
-      io,
-      userId: report.reporterId,
-      type: 'report_reply',
-      title: 'رد جديد على بلاغك',
-      body: text,
-      expireAt: notificationExpiry(),
-    }).catch(() => {});
+    for (const person of recipients) {
+      await createUserNotification({
+        io,
+        userId: person.id,
+        orderId: order?._id || null,
+        type: 'report_reply',
+        title: person.reporter
+          ? 'رد فريق سويفورا على بلاغك'
+          : order ? 'رسالة من فريق سويفورا عن طلبك' : 'رسالة من فريق سويفورا',
+        body: text,
+        expireAt: notificationExpiry(),
+      }).catch(() => {});
+    }
 
-    res.json({ success: true, report });
+    res.json({ success: true, report, sentTo: recipients.map(personLabel) });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }

@@ -859,6 +859,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   viewUserOrdersViaDB: 'orders.view',
   openReplyModal: 'reports.reply',
   sendReply: 'reports.reply',
+  printIncident: 'reports.view',
   resolveReport: 'reports.status',
   approveDeletionRequest: 'deletionRequests.approve',
   declineDeletionRequest: 'deletionRequests.approve',
@@ -2652,6 +2653,7 @@ const adminActionHandlers = Object.freeze({
   downloadCommissionCsv,
   sendChatMessage,
   sendReply,
+  printIncident,
   adminCancelOrder,
   adminCompleteOrder,
   adminEndSuspension,
@@ -6086,8 +6088,9 @@ async function openReplyModal(type, reportId) {
     const report = data.report;
 
     document.getElementById('reportDetailTitle').textContent = `إبلاغ رقم ${report.reportId} - ${report.category}`;
-    document.getElementById('reportDetailContent').innerHTML = `${sosActionsHtml(report)}<div data-presentation="p023"><div class="row"><span class="label">المرسل:</span><span class="value">${escapeHtml(report.reporter)}</span></div><div class="row"><span class="label">النوع:</span><span class="value">${escapeHtml(report.category)}</span></div><div class="row"><span class="label">التاريخ:</span><span class="value">${escapeHtml(formatDisplayDate(report.date))}</span></div><div class="row"><span class="label">الحالة:</span><span class="value">${getReportStatusBadge(report.status)}</span></div><div data-presentation="p024"><span data-presentation="p025">المحتوى الكامل:</span><p data-presentation="p026">${escapeHtml(report.content)}</p></div></div>`;
+    document.getElementById('reportDetailContent').innerHTML = incidentHtml(report, data.incident || {}, type);
     renderChatThread(report);
+    renderReplyTo(data.people || []);
     document.getElementById('reportDetailModal').classList.add('show');
     document.getElementById('replyInput').value = '';
   } catch (err) { adminAlert('حدث خطأ في فتح الإبلاغ'); }
@@ -6119,6 +6122,126 @@ function sosActionsHtml(report) {
   return `<div class="sos-actions"><strong>🚨 طوارئ أثناء رحلة.</strong> اتصل فيه فوراً، وبعدها غيّر الحالة لـ«تم الحل».<div>${buttons}</div></div>`;
 }
 
+const ROLE_KINDS = Object.freeze({ provider: 'driver', customer: 'user', store: 'store' });
+
+function incidentRow(label, valueHtml) {
+  return valueHtml ? `<div class="row"><span class="label">${escapeHtml(label)}:</span><span class="value">${valueHtml}</span></div>` : '';
+}
+
+function mapPointLink(point, label) {
+  if (!point || point.lat == null || point.lng == null) return '';
+  const url = `https://maps.google.com/?q=${Number(point.lat)},${Number(point.lng)}`;
+  return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)} (${Number(point.lat).toFixed(5)}, ${Number(point.lng).toFixed(5)})</a>`;
+}
+
+/** One person of the incident: name (opens the file), contacts, vehicle. */
+function incidentPersonHtml(person) {
+  const kind = ROLE_KINDS[person.role];
+  const name = kind && person.publicId
+    ? quickAccountLink(kind, person.publicId, person.name)
+    : escapeHtml(person.name);
+  const phones = (person.phones || [])
+    .map((phone) => `<a href="tel:${escapeHtml(phone.replace(/[^\d+]/g, ''))}" dir="ltr">${escapeHtml(phone)}</a>`)
+    .join('، ');
+  const place = person.lastPlace
+    ? `${mapPointLink(person.lastPlace, 'آخر موقع')}${person.lastPlace.at ? ` — ${escapeHtml(formatDisplayDateTime(person.lastPlace.at))}` : ''}`
+    : '';
+  return `<div class="incident-person">
+    <div class="incident-person-head"><strong>${name}</strong> <span class="incident-tag">${escapeHtml(person.roleName || '')}</span> <span class="incident-as">${escapeHtml((person.as || []).join('، '))}</span></div>
+    ${incidentRow('رقم الحساب (ID)', escapeHtml(person.publicId || ''))}
+    ${incidentRow('الهاتف', phones)}
+    ${incidentRow('البريد', escapeHtml(person.email || ''))}
+    ${incidentRow('المنطقة', escapeHtml(person.area || ''))}
+    ${incidentRow('رقم المركبة', person.vehiclePlate ? `<span dir="ltr">${escapeHtml(person.vehiclePlate)}</span>` : '')}
+    ${incidentRow('نوع الرخصة', escapeHtml(person.licenseType || ''))}
+    ${incidentRow('آخر موقع للسائق', place)}
+  </div>`;
+}
+
+/**
+ * The report as an incident file (owner, 2026-12-18): who, which order,
+ * what happened when (sent, accepted, picked up, the emergency press, the
+ * team's replies), ready to print for the authorities.
+ */
+function incidentHtml(report, incident, type) {
+  const people = incident.people || [];
+  const order = incident.order;
+  const reported = report.reportedUserId && typeof report.reportedUserId === 'object' ? report.reportedUserId : null;
+  const reportedKind = ROLE_KINDS[reported?.role] || type;
+  const reportedHtml = report.reportedPublicId
+    ? quickAccountLink(reportedKind, report.reportedPublicId, reported?.fullName ? `${reported.fullName} (ID ${report.reportedPublicId})` : `ID ${report.reportedPublicId}`)
+    : '';
+  const summary = `<div class="incident-section" data-presentation="p023"><h4>البلاغ</h4>
+    ${incidentRow('رقم البلاغ', escapeHtml(report.reportId))}
+    <div class="row"><span class="label">النوع:</span><span class="value">${escapeHtml(report.category)}</span></div>
+    <div class="row"><span class="label">وقت البلاغ:</span><span class="value">${escapeHtml(report.createdAt ? formatDisplayDateTime(report.createdAt) : formatDisplayDate(report.date))}</span></div>
+    <div class="row"><span class="label">المرسل:</span><span class="value">${reportReporterLink(report)}</span></div>
+    ${incidentRow('عن', reportedHtml)}
+    ${incidentRow('مكان الطوارئ', incident.sosPlace ? `<a href="${escapeHtml(incident.sosPlace)}" target="_blank" rel="noopener noreferrer">افتح على الخريطة</a>` : '')}
+    <div class="row"><span class="label">الحالة:</span><span class="value">${getReportStatusBadge(report.status)}</span></div>
+  </div>`;
+  const orderHtml = order ? `<div class="incident-section"><h4>الطلب</h4>
+    ${incidentRow('رقم الطلب', `<span dir="ltr">${escapeHtml(order.number)}</span> <span class="incident-muted" dir="ltr">${escapeHtml(order._id)}</span>`)}
+    ${incidentRow('النوع', escapeHtml(order.type))}
+    ${incidentRow('الحالة الآن', escapeHtml(order.status))}
+    ${incidentRow('وقت إرسال الطلب', escapeHtml(formatDisplayDateTime(order.createdAt)))}
+    ${incidentRow('وقت قبول السائق', escapeHtml(order.acceptedAt ? formatDisplayDateTime(order.acceptedAt) : ''))}
+    ${incidentRow('المتجر', escapeHtml(order.store))}
+    ${incidentRow('شو الطلب', escapeHtml(order.description))}
+    ${incidentRow('المنطقة', escapeHtml(order.area))}
+    ${incidentRow('العنوان المكتوب', escapeHtml(order.location))}
+    ${incidentRow('مكان التسليم', mapPointLink(order.dropoff, 'على الخريطة'))}
+    ${incidentRow('هاتف الطلب', order.phone ? `<a href="tel:${escapeHtml(order.phone.replace(/[^\d+]/g, ''))}" dir="ltr">${escapeHtml(order.phone)}</a>` : '')}
+    ${incidentRow('سعر التوصيل', order.price ? `${escapeHtml(String(order.price))} ₪` : '')}
+    <div class="incident-no-print">${accountActionButton('openOrderDetails', [order._id], 'تفاصيل الطلب كاملة', 'receipt', 'info')}</div>
+  </div>` : '';
+  const timeline = (incident.timeline || []).map((event) => `<li class="incident-event ${escapeHtml(event.kind || '')}"><span class="incident-time">${escapeHtml(formatDisplayDateTime(event.at))}</span><span>${escapeHtml(event.text)}</span></li>`).join('');
+  return `${sosActionsHtml(report)}<div id="incidentFile" class="incident-file">
+    <div class="incident-print-head"><strong>ملف حادث — سويفورا</strong><span>طُبع: ${escapeHtml(formatDisplayDateTime(new Date()))}</span></div>
+    <div class="incident-no-print incident-actions">${accountActionButton('printIncident', [], 'طباعة / حفظ PDF للسلطات', 'print', 'info')}</div>
+    ${summary}
+    ${people.length ? `<div class="incident-section"><h4>الأشخاص</h4>${people.map(incidentPersonHtml).join('')}</div>` : ''}
+    ${orderHtml}
+    ${timeline ? `<div class="incident-section"><h4>شو صار ووقتيش</h4><ol class="incident-timeline">${timeline}</ol></div>` : ''}
+    <div data-presentation="p024"><span data-presentation="p025">نص البلاغ الكامل:</span><p data-presentation="p026" class="incident-content">${escapeHtml(report.content)}</p></div>
+  </div>`;
+}
+
+/** Prints the open incident file alone (style.css: body.print-incident). */
+function printIncident() {
+  document.body.classList.add('print-incident');
+  window.addEventListener('afterprint', () => document.body.classList.remove('print-incident'), { once: true });
+  window.print();
+}
+
+/**
+ * «الرد بيوصل لـ»: the report's people (the reporter, the one reported,
+ * the order's customer and driver), each a box; the reporter ticked.
+ * The reply reaches them as a notification in their app.
+ */
+function renderReplyTo(people) {
+  const box = document.getElementById('replyTo');
+  box.replaceChildren();
+  if (people.length === 0) return;
+  const title = document.createElement('div');
+  title.className = 'reply-to-title';
+  title.textContent = 'الرد بيوصل لـ (إشعار بتطبيقه):';
+  box.appendChild(title);
+  people.forEach((person) => {
+    const label = document.createElement('label');
+    label.className = 'reply-to-person';
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.value = person.id;
+    check.checked = person.reporter || (!people.some((p) => p.reporter) && person === people[0]);
+    const text = document.createElement('span');
+    const role = person.roleName ? ` (${person.roleName})` : '';
+    text.textContent = `${person.name}${role} — ${person.as.join('، ')}`;
+    label.append(check, text);
+    box.appendChild(label);
+  });
+}
+
 function renderChatThread(report) {
   const threadDiv = document.getElementById('chatThread');
   threadDiv.innerHTML = '';
@@ -6129,8 +6252,9 @@ function renderChatThread(report) {
   report.replies.forEach(msg => {
     const div = document.createElement('div');
     div.className = `chat-msg ${msg.sender === 'admin' ? 'admin' : 'other'}`;
-    const senderName = msg.sender === 'admin' ? 'المدير' : (report.reporter || 'المرسل');
-    div.innerHTML = `<div class="sender-name">${escapeHtml(senderName)}</div>${escapeHtml(msg.text)}<span class="time">${escapeHtml(msg.at ? formatDisplayDateTime(msg.at) : msg.time)}</span>`;
+    const senderName = msg.sender === 'admin' ? 'المدير' : reportReporterName(report);
+    const to = msg.sender === 'admin' && Array.isArray(msg.to) && msg.to.length ? `<div class="reply-sent-to">← ${escapeHtml(msg.to.join('، '))}</div>` : '';
+    div.innerHTML = `<div class="sender-name">${escapeHtml(senderName)}</div>${escapeHtml(msg.text)}${to}<span class="time">${escapeHtml(msg.at ? formatDisplayDateTime(msg.at) : msg.time)}</span>`;
     threadDiv.appendChild(div);
   });
   threadDiv.scrollTop = threadDiv.scrollHeight;
@@ -6141,19 +6265,24 @@ async function sendReply() {
   const input = document.getElementById('replyInput');
   const text = input.value.trim();
   if (!text) { adminAlert('الرجاء كتابة رد.'); return; }
+  const boxes = [...document.querySelectorAll('#replyTo input[type="checkbox"]')];
+  const to = boxes.filter((b) => b.checked).map((b) => b.value);
+  if (boxes.length && to.length === 0) { adminAlert('اختار لمين بدك تبعت الرد.'); return; }
 
   try {
     const res = await adminFetch(`/admin/reports/reply/${currentReportId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text })
+      body: JSON.stringify(boxes.length ? { text, to } : { text })
     });
     const data = await res.json();
     if (data.success) {
       renderChatThread(data.report);
       input.value = '';
       loadDashboardStats();
-      adminAlert('تم إرسال الرد بنجاح.');
+      adminAlert(data.sentTo?.length
+        ? `وصل الرد لـ: ${data.sentTo.join('، ')}، كإشعار بتطبيقه.`
+        : 'تم إرسال الرد بنجاح.');
     } else {
       adminAlert(data.message);
     }
