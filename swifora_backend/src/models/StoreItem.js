@@ -47,6 +47,10 @@ const storeItemSchema = new mongoose.Schema({
   price: { type: Number, required: true, min: 0 },
   // How it is sold, free text: «حبة»، «كيلو»، «علبة» (optional).
   unit: { type: String, default: '', maxlength: 20 },
+  // 'weight' (the owner, 2026-12-18): [price] is for one kilo and the
+  // customer orders kilos in quarters (0.25، 0.5، 1.5…), the price worked
+  // out; 'piece': whole pieces, as before.
+  sellBy: { type: String, enum: ['piece', 'weight'], default: 'piece' },
   // available: customers order it; sold_out («نفد»): shown faded, not
   // orderable, until the store makes it available again (it does not come
   // back by itself, owner 2026-12-15); hidden: customers do not see it.

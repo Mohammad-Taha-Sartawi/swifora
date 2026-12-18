@@ -11,6 +11,7 @@ import '../services/saved_dropoff_places.dart';
 import '../services/store_cart.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
+import '../services/store_weight.dart';
 import '../services/theme_service.dart';
 import '../services/validators.dart';
 import '../widgets/dropoff_pin_card.dart';
@@ -491,17 +492,26 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
               ),
               IconButton(
                 key: Key('storeCartLess-$index'),
-                tooltip: t('store_cart_less'),
-                // One stays: taking it out is the bin's job.
-                onPressed: _sending || line.quantity <= 1
+                tooltip: t(
+                  line.item.byWeight
+                      ? 'store_cart_less_weight'
+                      : 'store_cart_less',
+                ),
+                // The least stays (a piece, a quarter kilo): taking it out
+                // is the bin's job.
+                onPressed:
+                    _sending || line.quantity <= StoreCart.fit(line.item, 0)
                     ? null
-                    : () => cart.setQuantity(index, line.quantity - 1),
+                    : () => cart.step(index, more: false),
                 icon: const Icon(Icons.remove_circle_outline),
               ),
-              SizedBox(
-                width: 28,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 28),
                 child: Text(
-                  '${line.quantity}',
+                  line.item.byWeight
+                      ? '${storeQuantityNumber(line.quantity)} ${t('store_menu_kg')}'
+                      : storeQuantityNumber(line.quantity),
+                  key: Key('storeCartAmount-$index'),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
@@ -510,10 +520,15 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
               ),
               IconButton(
                 key: Key('storeCartMore-$index'),
-                tooltip: t('store_cart_more'),
-                onPressed: _sending || line.quantity >= StoreCart.maxQuantity
+                tooltip: t(
+                  line.item.byWeight
+                      ? 'store_cart_more_weight'
+                      : 'store_cart_more',
+                ),
+                onPressed:
+                    _sending || line.quantity >= StoreCart.fit(line.item, 1e9)
                     ? null
-                    : () => cart.setQuantity(index, line.quantity + 1),
+                    : () => cart.step(index, more: true),
                 icon: const Icon(Icons.add_circle_outline),
               ),
               IconButton(

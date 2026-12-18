@@ -11,6 +11,9 @@ const storeSectionSchema = new mongoose.Schema({
   sortOrder: { type: Number, default: 0 },
   // A hidden section is not offered to new stores nor shown to customers.
   active: { type: Boolean, default: true },
+  // The add-item form its stores get (services/sectionKinds.js: «مطاعم»،
+  // «لحوم ودواجن»، «عطور وتجميل»… or 'general'); '' = guessed from the name.
+  formKind: { type: String, default: '', maxlength: 30 },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });

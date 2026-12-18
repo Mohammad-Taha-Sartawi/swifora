@@ -84,6 +84,7 @@ before(async () => {
   app.use(cookieParser());
   app.use('/api/auth', require('../src/routes/auth'));
   app.use('/api/stores', require('../src/routes/stores'));
+  app.use('/api/stores', require('../src/routes/storeCatalog'));
   app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));
   app.use('/admin', require('../src/routes/adminAuth'));
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
@@ -147,8 +148,9 @@ async function browser(email, password) {
     post: (url, body = {}) => call('post', url).send(body),
     del: (url, body) => (body ? call('delete', url).send(body) : call('delete', url)),
     /** The section form as main.js sends it (FormData). */
-    section: (method, url, { name, sortOrder = '0', active = 'true', image } = {}) => {
+    section: (method, url, { name, sortOrder = '0', active = 'true', image, formKind } = {}) => {
       let req = call(method, url).field('name', name).field('sortOrder', sortOrder).field('active', active);
+      if (formKind !== undefined) req = req.field('formKind', formKind);
       if (image) req = req.attach('image', image, { filename: 'section.jpg', contentType: 'image/jpeg' });
       return req;
     },
@@ -840,4 +842,34 @@ test('the dashboard store list searches by store name (أ/ا, ة/ه alike), phon
   // A customer's account is not a store's owner.
   await User.create({ role: 'customer', fullName: 'سامي الزبون', email: 'sami.customer@example.test', phone: '0599000111', password: 'x'.repeat(60), status: 'active' });
   assert.deepEqual(await names('سامي'), ['حلويات الزهرة']);
+});
+
+test('each section gives its stores their own add-item form: guessed from its name, or picked by staff', async () => {
+  const owner = await ownerBrowser();
+  const kinds = (await owner.get('/admin/stores/section-kinds').expect(200)).body.kinds;
+  assert.ok(kinds.some((kind) => kind.id === 'perfume' && kind.weight === false));
+  assert.ok(kinds.some((kind) => kind.id === 'meat' && kind.weight === true));
+  assert.equal(kinds.at(-1).id, 'general');
+
+  const perfumeId = await openWithSection(owner, 'عطور وتجميل');
+  const listed = (await owner.get('/admin/stores/sections').expect(200)).body;
+  assert.deepEqual([listed[0].formKind, listed[0].kind], ['', 'perfume']);
+  const store = await shop(await StoreSection.findById(perfumeId), 'عطور الشرق');
+  const storeToken = await signIn(await User.findById(store.userId), 'store', STORE_PASSWORD);
+  const me = () => request(app).get('/api/stores/me').set('Authorization', `Bearer ${storeToken}`).expect(200);
+  assert.equal((await me()).body.store.sectionKind, 'perfume');
+
+  // A name no word fits: the neutral form, until staff pick one.
+  const renamed = await owner.section('put', `/admin/stores/sections/${perfumeId}`, { name: 'متفرقات' });
+  assert.equal(renamed.body.success, true, renamed.text);
+  assert.equal((await me()).body.store.sectionKind, 'general');
+  const picked = await owner.section('put', `/admin/stores/sections/${perfumeId}`, { name: 'متفرقات', formKind: 'gifts' });
+  assert.equal(picked.body.success, true, picked.text);
+  assert.equal((await me()).body.store.sectionKind, 'gifts');
+  // The store app's list screen reads it with its items.
+  const catalog = await request(app).get('/api/stores/me/catalog').set('Authorization', `Bearer ${storeToken}`).expect(200);
+  assert.deepEqual(catalog.body.section, { name: 'متفرقات', kind: 'gifts' });
+  const wrong = await owner.section('put', `/admin/stores/sections/${perfumeId}`, { name: 'متفرقات', formKind: 'rockets' });
+  assert.equal(wrong.status, 400);
+  assert.equal((await StoreSection.findById(perfumeId).lean()).formKind, 'gifts');
 });

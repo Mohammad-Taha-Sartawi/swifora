@@ -4,6 +4,7 @@ import '../services/localization_service.dart';
 import '../services/store_cart.dart';
 import '../services/store_catalog_service.dart';
 import '../services/store_order_service.dart';
+import '../services/store_weight.dart';
 import '../services/theme_service.dart';
 import 'brand/swifora_brand.dart';
 import 'store_deal_parts.dart';
@@ -59,17 +60,33 @@ class StoreMenuPicture extends StatelessWidget {
 /// cart.
 class StoreMenuItemTile extends StatelessWidget {
   final StoreCatalogItem item;
-  final int inCart;
+
+  /// In the cart: pieces, or kilos for an item sold by weight.
+  final double inCart;
 
   /// Null when it cannot be ordered now (sold out, the store closed).
   final VoidCallback? onTap;
+
+  /// A plain piece (no choices, the owner 2026-12-18): «+» adds one at
+  /// once and «− 2 +» changes its line without opening its page.
+  /// [plainInCart]: the pieces on that line.
+  final VoidCallback? onAddOne;
+  final VoidCallback? onRemoveOne;
+  final int plainInCart;
 
   const StoreMenuItemTile({
     super.key,
     required this.item,
     required this.onTap,
     this.inCart = 0,
+    this.onAddOne,
+    this.onRemoveOne,
+    this.plainInCart = 0,
   });
+
+  /// «أضف» right on the list: a piece with nothing to choose.
+  bool get _quick =>
+      onAddOne != null && !item.byWeight && item.optionGroups.isEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -78,18 +95,28 @@ class StoreMenuItemTile extends StatelessWidget {
     String t(String key) => AppLocalization.get(context, key);
     final available = item.status == StoreItemStatus.available;
     final gold = appToneStyle(context, AppTone.accent).solid;
-    final price = item.hasPricedOptions
+    final arabic = AppLocalization.isArabic(context);
+    final basePrice = item.hasPricedOptions
         ? t('store_menu_from').replaceAll('{amount}', _money(item.fromPrice))
         : _money(item.price);
+    // By the kilo: «60 ₪ للكيلو».
+    final price = item.byWeight
+        ? '$basePrice ${t('store_menu_per_kilo')}'
+        : basePrice;
+    final inCartText = item.byWeight
+        ? storeWeightText(inCart, arabic)
+        : storeQuantityNumber(inCart);
+    final quick = _quick && available;
     return Semantics(
       button: onTap != null,
       label: [
         item.name,
         price,
         if (!available) t('store_item_sold_out'),
-        if (inCart > 0) t('store_menu_in_cart').replaceAll('{n}', '$inCart'),
+        if (inCart > 0) t('store_menu_in_cart').replaceAll('{n}', inCartText),
       ].join('، '),
-      excludeSemantics: true,
+      // Its «+» and «−» stay reachable on their own.
+      excludeSemantics: !quick,
       child: Opacity(
         opacity: available ? 1 : 0.55,
         child: SwiforaCard(
@@ -140,7 +167,15 @@ class StoreMenuItemTile extends StatelessWidget {
                   ],
                 ),
               ),
-              if (available && onTap != null) ...[
+              if (quick) ...[
+                const SizedBox(width: AppSpacing.sm),
+                _QuickAdd(
+                  item: item,
+                  count: plainInCart,
+                  onAdd: onAddOne!,
+                  onRemove: onRemoveOne,
+                ),
+              ] else if (available && onTap != null) ...[
                 const SizedBox(width: AppSpacing.sm),
                 inCart > 0
                     ? Container(
@@ -150,12 +185,15 @@ class StoreMenuItemTile extends StatelessWidget {
                           minHeight: 40,
                         ),
                         alignment: Alignment.center,
+                        padding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: AppSpacing.xs,
+                        ),
                         decoration: BoxDecoration(
                           color: scheme.primary,
-                          shape: BoxShape.circle,
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
                         ),
                         child: Text(
-                          '$inCart',
+                          storeQuantityNumber(inCart),
                           style: theme.textTheme.titleMedium?.copyWith(
                             color: scheme.onPrimary,
                             fontWeight: FontWeight.w800,
@@ -193,7 +231,16 @@ class StoreItemSheet extends StatefulWidget {
   /// «بلّغ عن هالصنف» (the owner, 2026-12-18): the sheet closes, then this.
   final VoidCallback? onReport;
 
-  const StoreItemSheet({super.key, required this.item, this.onReport});
+  /// The note's example by what the store sells («اكتب نوع سيارتك وسنة
+  /// الصنع»); null: the general one.
+  final String? noteHint;
+
+  const StoreItemSheet({
+    super.key,
+    required this.item,
+    this.onReport,
+    this.noteHint,
+  });
 
   @override
   State<StoreItemSheet> createState() => _StoreItemSheetState();
@@ -210,7 +257,19 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
       },
   ];
   final _note = TextEditingController();
-  int _quantity = 1;
+
+  /// Pieces, or kilos (in quarters) for an item sold by weight: half a
+  /// kilo to start (the owner, 2026-12-18).
+  late double _quantity = widget.item.byWeight ? storeWeightStart : 1;
+
+  bool get _byWeight => widget.item.byWeight;
+  double get _step => _byWeight ? storeWeightStep : 1;
+  double get _min => _byWeight ? storeWeightStep : 1;
+  double get _max =>
+      _byWeight ? storeMaxWeight : StoreCart.maxQuantity.toDouble();
+
+  void _setQuantity(double value) =>
+      setState(() => _quantity = StoreCart.fit(widget.item, value));
 
   String t(String key) => AppLocalization.get(context, key);
 
@@ -302,6 +361,46 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
+                  // «كم بدك؟»: ربع، نص، كيلو، 2 كيلو; any other weight
+                  // with − and + below.
+                  if (_byWeight) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      t('store_menu_how_much'),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                        for (final kilos in storeWeightChoices)
+                          ChoiceChip(
+                            key: Key(
+                              'storeItemWeight-${storeQuantityNumber(kilos)}',
+                            ),
+                            label: Text(
+                              storeWeightText(
+                                kilos,
+                                AppLocalization.isArabic(context),
+                              ),
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            selected: _quantity == kilos,
+                            onSelected: (_) => _setQuantity(kilos),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      t('store_menu_other_weight'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                   for (final (index, group) in item.optionGroups.indexed) ...[
                     const SizedBox(height: AppSpacing.lg),
                     Row(
@@ -337,7 +436,7 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
                     maxLength: StoreCart.maxLineNoteLength,
                     decoration: InputDecoration(
                       labelText: t('store_menu_note'),
-                      hintText: t('store_menu_note_hint'),
+                      hintText: widget.noteHint ?? t('store_menu_note_hint'),
                     ),
                   ),
                   if (widget.onReport != null)
@@ -365,16 +464,20 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
                 children: [
                   IconButton.filledTonal(
                     key: const Key('storeItemLess'),
-                    tooltip: t('store_cart_less'),
-                    onPressed: _quantity > 1
-                        ? () => setState(() => _quantity--)
+                    tooltip: t(
+                      _byWeight ? 'store_cart_less_weight' : 'store_cart_less',
+                    ),
+                    onPressed: _quantity > _min
+                        ? () => _setQuantity(_quantity - _step)
                         : null,
                     icon: const Icon(Icons.remove),
                   ),
-                  SizedBox(
-                    width: 44,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 44),
                     child: Text(
-                      '$_quantity',
+                      _byWeight
+                          ? '${storeQuantityNumber(_quantity)} ${t('store_menu_kg')}'
+                          : storeQuantityNumber(_quantity),
                       key: const Key('storeItemQuantity'),
                       textAlign: TextAlign.center,
                       style: theme.textTheme.titleLarge?.copyWith(
@@ -384,9 +487,11 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
                   ),
                   IconButton.filledTonal(
                     key: const Key('storeItemMore'),
-                    tooltip: t('store_cart_more'),
-                    onPressed: _quantity < StoreCart.maxQuantity
-                        ? () => setState(() => _quantity++)
+                    tooltip: t(
+                      _byWeight ? 'store_cart_more_weight' : 'store_cart_more',
+                    ),
+                    onPressed: _quantity < _max
+                        ? () => _setQuantity(_quantity + _step)
                         : null,
                     icon: const Icon(Icons.add),
                   ),
@@ -501,6 +606,64 @@ class _OptionRow extends StatelessWidget {
               )
             : null,
       ),
+    );
+  }
+}
+
+/// «+» on a plain piece (the owner, 2026-12-18): one tap adds it; then
+/// «− 2 +» right on the list.
+class _QuickAdd extends StatelessWidget {
+  final StoreCatalogItem item;
+  final int count;
+  final VoidCallback onAdd;
+  final VoidCallback? onRemove;
+
+  const _QuickAdd({
+    required this.item,
+    required this.count,
+    required this.onAdd,
+    this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    String t(String key) =>
+        AppLocalization.get(context, key).replaceAll('{name}', item.name);
+    if (count == 0) {
+      return IconButton.filled(
+        key: Key('storeMenuAddOne-${item.id}'),
+        tooltip: t('store_menu_add_one'),
+        onPressed: onAdd,
+        icon: const Icon(Icons.add),
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton.filledTonal(
+          key: Key('storeMenuLess-${item.id}'),
+          tooltip: t('store_menu_remove_one'),
+          onPressed: onRemove,
+          icon: const Icon(Icons.remove),
+        ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 28),
+          child: Text(
+            '$count',
+            key: Key('storeMenuCount-${item.id}'),
+            textAlign: TextAlign.center,
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+          ),
+        ),
+        IconButton.filled(
+          key: Key('storeMenuMore-${item.id}'),
+          tooltip: t('store_menu_add_one'),
+          onPressed: count < StoreCart.maxQuantity ? onAdd : null,
+          icon: const Icon(Icons.add),
+        ),
+      ],
     );
   }
 }

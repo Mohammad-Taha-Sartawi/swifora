@@ -27,7 +27,9 @@ const cartLineSchema = new mongoose.Schema({
   unit: { type: String, default: '', maxlength: 20 },
   // The item's price with its chosen options, for one.
   unitPrice: { type: Number, required: true, min: 0 },
-  quantity: { type: Number, required: true, min: 1 },
+  // Pieces, or kilos (in quarters) for an item sold by weight.
+  quantity: { type: Number, required: true, min: 0.25 },
+  sellBy: { type: String, enum: ['piece', 'weight'], default: 'piece' },
   options: {
     type: [new mongoose.Schema({
       group: { type: String, required: true, maxlength: 40 },

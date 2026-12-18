@@ -11932,6 +11932,33 @@ async function removeStoreDeal(storeId, itemId) {
 
 // ---- Sections of the تسوّق page ----
 let storeSectionsCache = [];
+// The add-item forms a section can give its stores (the owner, 2026-12-18).
+let storeSectionKinds = [];
+
+async function loadStoreSectionKinds() {
+  if (storeSectionKinds.length) return;
+  try {
+    const res = await adminFetch('/admin/stores/section-kinds');
+    const data = await res.json();
+    storeSectionKinds = Array.isArray(data.kinds) ? data.kinds : [];
+  } catch (_) {
+    storeSectionKinds = [];
+  }
+  const select = document.getElementById('storeSectionKind');
+  if (!select) return;
+  for (const kind of storeSectionKinds) {
+    const option = document.createElement('option');
+    option.value = kind.id;
+    option.textContent = kind.weight ? `${kind.label} (فيه بيع بالوزن)` : kind.label;
+    select.appendChild(option);
+  }
+}
+
+function storeSectionKindText(section) {
+  const kind = storeSectionKinds.find((item) => item.id === section.kind);
+  const label = kind ? kind.label : (section.kind || '—');
+  return section.formKind ? label : `${label} (تلقائي)`;
+}
 
 function setStoreSectionMessage(message, type = '') {
   const element = document.getElementById('storeSectionMsg');
@@ -11946,6 +11973,8 @@ function resetStoreSectionForm() {
   form.reset();
   form.dataset.editingId = '';
   document.getElementById('storeSectionActive').value = 'true';
+  const kind = document.getElementById('storeSectionKind');
+  if (kind) kind.value = '';
   setStoreSectionMessage('');
 }
 
@@ -11953,6 +11982,7 @@ async function loadStoreSections() {
   const container = document.getElementById('storeSectionsList');
   if (!container) return;
   try {
+    await loadStoreSectionKinds();
     const res = await adminFetch('/admin/stores/sections');
     const sections = await res.json();
     storeSectionsCache = Array.isArray(sections) ? sections : [];
@@ -11964,13 +11994,14 @@ async function loadStoreSections() {
     const rows = storeSectionsCache.map((section) => `<tr>
         <td>${storeImageHtml(section.imageUrl, section.name)}<strong>${escapeHtml(section.name)}</strong></td>
         <td>${section.active ? '<span class="paid-badge">ظاهر</span>' : '<span class="unpaid-badge">مخفي</span>'}</td>
+        <td>${escapeHtml(storeSectionKindText(section))}</td>
         <td>${escapeHtml(section.stores)}</td>
         <td>${escapeHtml(section.pending)}</td>
         <td>${button('editStoreSection', section.id, 'info', 'fa-pen', 'تعديل')}${button('deleteStoreSection', section.id, 'danger', 'fa-trash', 'حذف')}</td>
       </tr>`).join('');
     container.innerHTML = `<h3>الأقسام</h3>
       <table class="commissions-table">
-        <thead><tr><th>القسم</th><th>الحالة</th><th>المتاجر</th><th>طلبات تنتظر</th><th>الإجراءات</th></tr></thead>
+        <thead><tr><th>القسم</th><th>الحالة</th><th>نموذج المنتجات</th><th>المتاجر</th><th>طلبات تنتظر</th><th>الإجراءات</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>`;
   } catch (_) {
@@ -11986,6 +12017,8 @@ function editStoreSection(id) {
   document.getElementById('storeSectionName').value = section.name;
   document.getElementById('storeSectionImage').value = '';
   document.getElementById('storeSectionActive').value = section.active ? 'true' : 'false';
+  const kind = document.getElementById('storeSectionKind');
+  if (kind) kind.value = section.formKind || '';
   setStoreSectionMessage(`تعديل القسم: ${section.name}. اترك الصورة فارغة للإبقاء على الحالية.`);
   form.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
@@ -12013,6 +12046,8 @@ async function saveStoreSection(event) {
   const body = new FormData();
   body.append('name', document.getElementById('storeSectionName').value.trim());
   body.append('active', document.getElementById('storeSectionActive').value);
+  const kind = document.getElementById('storeSectionKind');
+  if (kind) body.append('formKind', kind.value);
   const image = document.getElementById('storeSectionImage').files[0];
   if (image) {
     if (image.size > 3 * 1024 * 1024) {

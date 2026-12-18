@@ -10,6 +10,7 @@ const User = require('../models/User');
 const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
 const catalog = require('../services/storeCatalog');
+const sectionKinds = require('../services/sectionKinds');
 const deals = require('../services/storeDeals');
 const { storeImageUpload, saveStoreImage, deleteStoreImage, STORE_IMAGE_MESSAGE } = require('../services/storeImages');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
@@ -49,9 +50,13 @@ function brandOut(store) {
 
 // The store's whole list: its sections with their items, its logo and cover.
 router.get('/me/catalog', ...onlyStore, forStore(async (req, res, store) => {
+  const section = await StoreSection.findById(store.sectionId).select('name formKind').lean();
   res.json({
     categories: await catalog.storeCatalog(store._id),
     ...brandOut(store),
+    // Its section and the add-item form it gives (the owner, 2026-12-18:
+    // «لكل قسم نموذج خاص فيه»; services/sectionKinds.js).
+    section: { name: section?.name || '', kind: sectionKinds.kindOf(section) },
     limits: { categories: catalog.MAX_CATEGORIES, items: catalog.MAX_ITEMS },
   });
 }));

@@ -29,8 +29,12 @@ class StoreItemFormScreen extends StatefulWidget {
   final StoreCatalogService service;
   final StoreImagePicker? pickImage;
 
-  /// The store's section («حلويات»): the choices' examples come from it.
+  /// The store's section («حلويات») and its kind as the server sent it
+  /// ('sweets'): the form of its kind (the owner, 2026-12-18: «لكل قسم
+  /// نموذج خاص فيه»), its examples and ready questions, and «بالوزن» for
+  /// food sold by the kilo only.
   final String sectionName;
+  final String sectionKind;
 
   const StoreItemFormScreen({
     super.key,
@@ -41,6 +45,7 @@ class StoreItemFormScreen extends StatefulWidget {
     this.item,
     this.pickImage,
     this.sectionName = '',
+    this.sectionKind = '',
   });
 
   @override
@@ -146,7 +151,18 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
 
   String t(String key) => AppLocalization.get(context, key);
 
-  late final _examples = storeOptionExamplesFor(widget.sectionName);
+  late final _examples = storeOptionExamplesFor(
+    widget.sectionName,
+    kind: widget.sectionKind,
+  );
+
+  /// Sold by the kilo: a new item of a butcher's starts so; an item saved
+  /// so keeps it, even if its section's kind changed since.
+  late bool _byWeight =
+      _item?.byWeight ?? (_examples.weight && _examples.startsByWeight);
+
+  /// «كيف بتبيعه؟» is asked only where food is sold by the kilo.
+  bool get _asksHowSold => _examples.weight || (_item?.byWeight ?? false);
 
   String _initialCategory() {
     final ids = widget.categories.map((category) => category.id).toList();
@@ -257,7 +273,9 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
       name: _name.text.trim(),
       description: _description.text.trim(),
       price: _priceOf(_price.text)!,
-      unit: _unit.text.trim(),
+      // By the kilo the server writes «كيلو».
+      unit: _byWeight ? '' : _unit.text.trim(),
+      byWeight: _byWeight,
       optionGroups: groups,
     );
     setState(() => _saving = true);
@@ -341,12 +359,19 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
                 controller: _name,
                 maxLength: StoreCatalogService.maxItemNameLength,
                 textInputAction: TextInputAction.next,
-                decoration: InputDecoration(labelText: t('store_item_name')),
+                decoration: InputDecoration(
+                  labelText: t('store_item_name'),
+                  hintText: _hint(_ex(_examples.itemName)),
+                ),
                 validator: (value) => (value ?? '').trim().isEmpty
                     ? t('store_item_name_required')
                     : null,
               ),
               const SizedBox(height: AppSpacing.sm),
+              if (_asksHowSold) ...[
+                _howSold(),
+                const SizedBox(height: AppSpacing.md),
+              ],
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -359,7 +384,11 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
                       ),
                       inputFormatters: _priceInput,
                       decoration: InputDecoration(
-                        labelText: t('store_item_price'),
+                        labelText: t(
+                          _byWeight
+                              ? 'store_item_price_kilo'
+                              : 'store_item_price',
+                        ),
                         suffixText: '₪',
                       ),
                       validator: (value) {
@@ -372,21 +401,35 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
                       },
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: TextFormField(
-                      key: const Key('storeItemUnit'),
-                      controller: _unit,
-                      maxLength: StoreCatalogService.maxUnitLength,
-                      decoration: InputDecoration(
-                        labelText: t('store_item_unit'),
-                        hintText: t('store_item_unit_hint'),
-                        counterText: '',
+                  // By the kilo there is no unit to write: «كيلو».
+                  if (!_byWeight) ...[
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: TextFormField(
+                        key: const Key('storeItemUnit'),
+                        controller: _unit,
+                        maxLength: StoreCatalogService.maxUnitLength,
+                        decoration: InputDecoration(
+                          labelText: t('store_item_unit'),
+                          hintText: _hint(_ex(_examples.unit)),
+                          counterText: '',
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
+              if (_byWeight)
+                Padding(
+                  key: const Key('storeItemWeightNote'),
+                  padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs),
+                  child: Text(
+                    t('store_item_weight_note'),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
               const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<String>(
                 key: const Key('storeItemCategory'),
@@ -414,6 +457,7 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
                 maxLines: 4,
                 decoration: InputDecoration(
                   labelText: t('store_item_description'),
+                  hintText: _hint(_ex(_examples.description)),
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -516,6 +560,45 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
 
   String _hint(String text) => t('store_item_example').replaceAll('{x}', text);
 
+  /// «كيف بتبيعه؟ بالحبة / بالوزن (كيلو)» (the owner, 2026-12-18): by
+  /// the kilo, the price is for one kilo and the customer picks ربع، نص،
+  /// كيلو or any quarter.
+  Widget _howSold() {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(t('store_item_sell_by'), style: theme.textTheme.titleSmall),
+        const SizedBox(height: AppSpacing.xs),
+        SegmentedButton<bool>(
+          key: const Key('storeItemSellBy'),
+          showSelectedIcon: false,
+          segments: [
+            ButtonSegment(
+              value: false,
+              icon: const Icon(Icons.inventory_2_outlined, size: 18),
+              label: Text(
+                t('store_item_by_piece'),
+                key: const Key('storeItemByPiece'),
+              ),
+            ),
+            ButtonSegment(
+              value: true,
+              icon: const Icon(Icons.scale_outlined, size: 18),
+              label: Text(
+                t('store_item_by_weight'),
+                key: const Key('storeItemByWeight'),
+              ),
+            ),
+          ],
+          selected: {_byWeight},
+          onSelectionChanged: (value) =>
+              setState(() => _byWeight = value.first),
+        ),
+      ],
+    );
+  }
+
   /// «شو هي الخيارات؟», its example from what this store sells.
   Widget _optionsHelp() {
     final theme = Theme.of(context);
@@ -616,7 +699,7 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
 
   Widget _groupCard(int index, _GroupEdit group) {
     final theme = Theme.of(context);
-    final example = group.preset ?? _examples.presets.first;
+    final example = group.preset ?? _examples.sample;
     final count = group.options.length;
     // How the customer's preview shows it: one, or any of them.
     final max = group.many ? (count < 1 ? 1 : count) : 1;

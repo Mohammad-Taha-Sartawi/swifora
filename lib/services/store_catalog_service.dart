@@ -167,6 +167,10 @@ class StoreCatalogItem {
 
   /// How it is sold ("حبة", "كيلو"); may be empty.
   final String unit;
+
+  /// Sold by the kilo (the owner, 2026-12-18): [price] is for one kilo and
+  /// the customer orders kilos in quarters, the price worked out.
+  final bool byWeight;
   final StoreItemStatus status;
   final List<StoreOptionGroup> optionGroups;
   final StoreReviewedImage image;
@@ -186,6 +190,7 @@ class StoreCatalogItem {
     this.description = '',
     required this.price,
     this.unit = '',
+    this.byWeight = false,
     this.status = StoreItemStatus.available,
     this.optionGroups = const [],
     this.image = const StoreReviewedImage(),
@@ -205,6 +210,7 @@ class StoreCatalogItem {
       description: json['description']?.toString() ?? '',
       price: (json['price'] as num?)?.toDouble() ?? 0,
       unit: json['unit']?.toString() ?? '',
+      byWeight: json['sellBy'] == 'weight',
       status: json['available'] == true
           ? StoreItemStatus.available
           : StoreItemStatus.soldOut,
@@ -247,6 +253,7 @@ class StoreCatalogItem {
     description: json['description']?.toString() ?? '',
     price: (json['price'] as num?)?.toDouble() ?? 0,
     unit: json['unit']?.toString() ?? '',
+    byWeight: json['sellBy'] == 'weight',
     status: storeItemStatusOf(json['status']),
     optionGroups:
         (json['optionGroups'] is List ? json['optionGroups'] as List : const [])
@@ -359,10 +366,17 @@ class StoreCatalog {
   final StoreReviewedImage logo;
   final StoreReviewedImage cover;
 
+  /// The store's section and the kind of add-item form it gives
+  /// ('meat', 'perfume'…), as the server sent them; '' from older ones.
+  final String sectionName;
+  final String sectionKind;
+
   const StoreCatalog({
     this.categories = const [],
     this.logo = const StoreReviewedImage(),
     this.cover = const StoreReviewedImage(),
+    this.sectionName = '',
+    this.sectionKind = '',
   });
 
   Iterable<StoreCatalogItem> get items =>
@@ -378,6 +392,12 @@ class StoreCatalog {
               .toList(),
       logo: StoreReviewedImage.fromJson(json['logo']),
       cover: StoreReviewedImage.fromJson(json['cover']),
+      sectionName: json['section'] is Map
+          ? (json['section'] as Map)['name']?.toString() ?? ''
+          : '',
+      sectionKind: json['section'] is Map
+          ? (json['section'] as Map)['kind']?.toString() ?? ''
+          : '',
     );
   }
 }
@@ -389,6 +409,9 @@ class StoreItemDraft {
   final String description;
   final double price;
   final String unit;
+
+  /// By the kilo: [price] is for one kilo (the server sets the unit).
+  final bool byWeight;
   final List<StoreOptionGroup> optionGroups;
 
   const StoreItemDraft({
@@ -397,6 +420,7 @@ class StoreItemDraft {
     this.description = '',
     required this.price,
     this.unit = '',
+    this.byWeight = false,
     this.optionGroups = const [],
   });
 
@@ -406,6 +430,7 @@ class StoreItemDraft {
     'description': description,
     'price': price,
     'unit': unit,
+    'sellBy': byWeight ? 'weight' : 'piece',
     'optionGroups': [for (final group in optionGroups) group.toJson()],
   };
 }

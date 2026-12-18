@@ -4749,6 +4749,37 @@ class AppLocalization {
     },
     'store_item_unit': {'ar': 'الوحدة', 'en': 'Unit'},
     'store_item_unit_hint': {'ar': 'حبة، كيلو، علبة', 'en': 'piece, kilo, can'},
+    // How it is sold (the owner, 2026-12-18): by the piece or by the kilo.
+    'store_item_sell_by': {'ar': 'كيف بتبيعه؟', 'en': 'How do you sell it?'},
+    'store_item_by_piece': {'ar': 'بالحبة', 'en': 'By the piece'},
+    'store_item_by_weight': {'ar': 'بالوزن (كيلو)', 'en': 'By weight (kilo)'},
+    'store_item_price_kilo': {'ar': 'سعر الكيلو', 'en': 'Price per kilo'},
+    'store_item_weight_note': {
+      'ar': 'الزبون بيختار ربع، نص، كيلو أو أي وزن، والسعر بينحسب لحاله.',
+      'en':
+          'The customer picks a quarter, half, a kilo or any weight; the price is worked out.',
+    },
+    'store_menu_per_kilo': {'ar': 'للكيلو', 'en': 'per kilo'},
+    'store_menu_kg': {'ar': 'كغ', 'en': 'kg'},
+    'store_menu_how_much': {'ar': 'كم بدك؟', 'en': 'How much?'},
+    'store_menu_other_weight': {'ar': 'وزن ثاني؟', 'en': 'Another weight?'},
+    'store_cart_less_weight': {
+      'ar': 'ربع كيلو أقل',
+      'en': 'A quarter kilo less',
+    },
+    'store_cart_more_weight': {
+      'ar': 'ربع كيلو أكثر',
+      'en': 'A quarter kilo more',
+    },
+    'store_menu_add_one': {'ar': 'أضف {name}', 'en': 'Add {name}'},
+    'store_menu_remove_one': {
+      'ar': 'شيل وحدة من {name}',
+      'en': 'One less {name}',
+    },
+    'store_catalog_category_ideas': {
+      'ar': 'أفكار لأقسام متجرك:',
+      'en': 'Ideas for your sections:',
+    },
     'store_item_category': {'ar': 'القسم', 'en': 'Section'},
     'store_item_description': {
       'ar': 'وصف قصير (اختياري)',

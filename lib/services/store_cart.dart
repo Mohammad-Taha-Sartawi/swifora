@@ -1,13 +1,15 @@
 import 'package:flutter/foundation.dart';
 
 import 'store_catalog_service.dart';
+import 'store_weight.dart';
 
-/// One line of the customer's cart: an item, its chosen options, how many,
-/// and a note for the store.
+/// One line of the customer's cart: an item, its chosen options, how many
+/// (or how many kilos, in quarters, for an item sold by weight), and a note
+/// for the store.
 class StoreCartEntry {
   final StoreCatalogItem item;
   final List<StoreItemOption> options;
-  final int quantity;
+  final double quantity;
   final String note;
 
   const StoreCartEntry({
@@ -33,10 +35,13 @@ class StoreCartEntry {
         other.options.map((option) => option.id).toList()..sort(),
       );
 
+  /// No choices and no note: the line «أضف» on the list adds to.
+  bool get plain => options.isEmpty && note.isEmpty;
+
   StoreCartEntry copyWith({
     StoreCatalogItem? item,
     List<StoreItemOption>? options,
-    int? quantity,
+    double? quantity,
   }) => StoreCartEntry(
     item: item ?? this.item,
     options: options ?? this.options,
@@ -47,7 +52,8 @@ class StoreCartEntry {
   /// As the server takes it (POST /api/store-orders, items).
   Map<String, dynamic> toJson() => {
     'itemId': item.id,
-    'quantity': quantity,
+    // Whole pieces go as whole numbers; kilos as 0.25, 1.5…
+    'quantity': item.byWeight ? quantity : quantity.round(),
     'optionIds': [for (final option in options) option.id],
     if (note.isNotEmpty) 'note': note,
   };
@@ -71,43 +77,75 @@ class StoreCart extends ChangeNotifier {
   List<StoreCartEntry> get lines => List.unmodifiable(_lines);
   bool get isEmpty => _lines.isEmpty;
 
-  /// How many pieces in all.
-  int get count => _lines.fold(0, (sum, line) => sum + line.quantity);
+  /// How many in all: the pieces, and one for each line sold by weight.
+  int get count => _lines.fold(
+    0,
+    (sum, line) => sum + (line.item.byWeight ? 1 : line.quantity.round()),
+  );
 
   double get total =>
       _money(_lines.fold<double>(0, (sum, line) => sum + line.lineTotal));
 
-  /// How many of [itemId] are in the cart (all its lines).
-  int quantityOf(String itemId) => _lines
+  /// How many of [itemId] are in the cart (all its lines): pieces, or
+  /// kilos for an item sold by weight.
+  double quantityOf(String itemId) => _lines
       .where((line) => line.item.id == itemId)
-      .fold(0, (sum, line) => sum + line.quantity);
+      .fold(0.0, (sum, line) => sum + line.quantity);
+
+  /// [quantity] made right for [item]: whole pieces 1–50, or kilos in
+  /// quarters from a quarter to 50.
+  static double fit(StoreCatalogItem item, double quantity) => item.byWeight
+      ? storeWeightFit(quantity)
+      : quantity.round().clamp(1, maxQuantity).toDouble();
 
   /// Adds a line, or more of the same line.
   void add(StoreCartEntry entry) {
     final index = _lines.indexWhere((line) => line.sameAs(entry));
     if (index >= 0) {
-      final quantity = (_lines[index].quantity + entry.quantity).clamp(
-        1,
-        maxQuantity,
+      final line = _lines[index];
+      _lines[index] = line.copyWith(
+        quantity: fit(line.item, line.quantity + entry.quantity),
       );
-      _lines[index] = _lines[index].copyWith(quantity: quantity);
     } else if (_lines.length < maxLines) {
-      _lines.add(entry);
+      _lines.add(entry.copyWith(quantity: fit(entry.item, entry.quantity)));
     }
     notifyListeners();
   }
 
   /// A line's quantity; 0 takes it out.
-  void setQuantity(int index, int quantity) {
+  void setQuantity(int index, double quantity) {
     if (index < 0 || index >= _lines.length) return;
     if (quantity <= 0) {
       _lines.removeAt(index);
     } else {
       _lines[index] = _lines[index].copyWith(
-        quantity: quantity.clamp(1, maxQuantity),
+        quantity: fit(_lines[index].item, quantity),
       );
     }
     notifyListeners();
+  }
+
+  /// One step more or less of a line: a piece, or a quarter of a kilo.
+  void step(int index, {required bool more}) {
+    if (index < 0 || index >= _lines.length) return;
+    final line = _lines[index];
+    final by = line.item.byWeight ? storeWeightStep : 1.0;
+    setQuantity(index, line.quantity + (more ? by : -by));
+  }
+
+  /// The plain line of [item] (no choices, no note), or -1: what «+» and
+  /// «−» on the store's list change.
+  int plainLineOf(String itemId) =>
+      _lines.indexWhere((line) => line.item.id == itemId && line.plain);
+
+  /// «+» on the list: one more piece, without opening the item's page.
+  void addOne(StoreCatalogItem item) =>
+      add(StoreCartEntry(item: item, quantity: 1));
+
+  /// «−» on the list: one less of its plain line.
+  void removeOne(StoreCatalogItem item) {
+    final index = plainLineOf(item.id);
+    if (index >= 0) step(index, more: false);
   }
 
   /// Takes out every line of [itemId] (the store no longer has it).

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/localization_service.dart';
 import '../services/store_catalog_service.dart';
+import '../services/store_option_examples.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
@@ -138,7 +139,8 @@ class StoreCatalogScreen extends StatefulWidget {
   final StoreCatalogService? service;
   final StoreImagePicker? pickImage;
 
-  /// The store's section: the examples for its items' choices.
+  /// The store's section: its add-item form (the server's word wins, it
+  /// comes with the list: staff may have picked the form's kind).
   final String sectionName;
 
   const StoreCatalogScreen({
@@ -227,13 +229,34 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
   Future<void> _setStatus(StoreCatalogItem item, StoreItemStatus status) =>
       _send(item.id, () => _service.setStatus(widget.token, item.id, status));
 
+  /// The add-item form of this store's section (the owner, 2026-12-18:
+  /// «لكل قسم نموذج خاص فيه»).
+  StoreOptionExamples get _examples {
+    final catalog = _catalog;
+    final name = (catalog?.sectionName ?? '').isNotEmpty
+        ? catalog!.sectionName
+        : widget.sectionName;
+    return storeOptionExamplesFor(name, kind: catalog?.sectionKind ?? '');
+  }
+
   Future<void> _addCategory() async {
+    final arabic = AppLocalization.isArabic(context);
+    final taken = {
+      for (final category in _catalog?.categories ?? <StoreCatalogCategory>[])
+        category.name,
+    };
     final name = await showDialog<String>(
       context: context,
       builder: (_) => StoreNameDialog(
         title: t('store_catalog_category_new'),
         label: t('store_catalog_category_name'),
         maxLength: StoreCatalogService.maxCategoryNameLength,
+        // Sections a store of its kind starts with («رجالي»، «نسائي»…).
+        ideas: [
+          for (final idea in _examples.categories)
+            if (!taken.contains(storeExampleText(idea, arabic)))
+              storeExampleText(idea, arabic),
+        ],
       ),
     );
     if (name == null || !mounted) return;
@@ -296,7 +319,10 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
           item: item,
           service: _service,
           pickImage: widget.pickImage,
-          sectionName: widget.sectionName,
+          sectionName: catalog.sectionName.isNotEmpty
+              ? catalog.sectionName
+              : widget.sectionName,
+          sectionKind: catalog.sectionKind,
         ),
       ),
     );
@@ -1714,12 +1740,17 @@ class StoreNameDialog extends StatefulWidget {
   final String initial;
   final int maxLength;
 
+  /// Names to pick with one tap (a new section of a perfume store:
+  /// «رجالي»، «نسائي»…).
+  final List<String> ideas;
+
   const StoreNameDialog({
     super.key,
     required this.title,
     required this.label,
     required this.maxLength,
     this.initial = '',
+    this.ideas = const [],
   });
 
   @override
@@ -1745,14 +1776,44 @@ class _StoreNameDialogState extends State<StoreNameDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(widget.title),
-      content: TextField(
-        key: const Key('storeNameField'),
-        controller: _name,
-        autofocus: true,
-        maxLength: widget.maxLength,
-        textInputAction: TextInputAction.done,
-        decoration: InputDecoration(labelText: widget.label),
-        onSubmitted: (_) => _save(),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const Key('storeNameField'),
+            controller: _name,
+            autofocus: true,
+            maxLength: widget.maxLength,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(labelText: widget.label),
+            onSubmitted: (_) => _save(),
+          ),
+          if (widget.ideas.isNotEmpty) ...[
+            Text(
+              AppLocalization.get(context, 'store_catalog_category_ideas'),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                for (final (i, idea) in widget.ideas.indexed)
+                  ActionChip(
+                    key: Key('storeNameIdea-$i'),
+                    label: Text(idea),
+                    onPressed: () => setState(() {
+                      _name.text = idea;
+                      _name.selection = TextSelection.collapsed(
+                        offset: idea.length,
+                      );
+                    }),
+                  ),
+              ],
+            ),
+          ],
+        ],
       ),
       actions: [
         TextButton(
