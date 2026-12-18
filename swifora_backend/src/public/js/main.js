@@ -6169,7 +6169,7 @@ async function sendReply() {
       renderChatThread(data.report);
       input.value = '';
       loadDashboardStats();
-      adminAlert('تم إرسال الرد بنجاح.');
+      adminAlert('وصل الرد لمحادثة الدعم عند صاحب البلاغ.');
     } else {
       adminAlert(data.message);
     }

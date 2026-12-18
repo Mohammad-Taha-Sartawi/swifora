@@ -37,6 +37,7 @@ const AppFeature = require('../src/models/AppFeature');
 const CommissionSetting = require('../src/models/CommissionSetting');
 const PendingStore = require('../src/models/PendingStore');
 const Report = require('../src/models/Report');
+const ChatMessage = require('../src/models/ChatMessage');
 const StoreItem = require('../src/models/StoreItem');
 const BroadcastMessage = require('../src/models/BroadcastMessage');
 const emptyBody = require('../src/middleware/emptyBody');
@@ -91,6 +92,7 @@ before(async () => {
   app.use('/api/stores', require('../src/routes/stores'));
   app.use('/api/offers', require('../src/routes/offers'));
   app.use('/api/reports', require('../src/routes/reports'));
+  app.use('/api/chat', require('../src/routes/chat'));
   app.use(createAdminSessionMiddleware({ store: new session.MemoryStore(), sessionSecret: process.env.SESSION_SECRET }));
   app.use('/admin', require('../src/routes/adminAuth'));
   const gate = [requireAdminSession, adminCsrfProtection, requireAdminPermission];
@@ -121,7 +123,7 @@ after(async () => {
 beforeEach(async () => {
   await Promise.all([
     Admin, User, Store, StoreSection, StoreOrder, StoreBillingEntry, StorePaymentCode, StoreInvoice,
-    Order, Notification, AccountActivity, AppFeature, CommissionSetting, PendingStore, Report, BroadcastMessage,
+    Order, Notification, AccountActivity, AppFeature, CommissionSetting, PendingStore, Report, BroadcastMessage, ChatMessage,
   ].map((model) => model.collection.deleteMany({})));
   emitted.length = 0;
   // The amounts below are before VAT; the plans' test sets it.
@@ -859,6 +861,23 @@ test('«بلّغ» from where it happened: the store page, an item, an order; th
   // The team sees where it came from.
   const detail = (await owner.get(`/admin/reports/detail/${aboutItem.body.report.reportId}`).expect(200)).body.report;
   assert.equal(detail.itemName, 'عرايس مشوي');
+
+  // The team's reply reaches the reporter's support chat (the owner,
+  // 2026-12-18), where they can answer, not the notifications; the report
+  // keeps its copy.
+  const reportId = aboutItem.body.report.reportId;
+  const replied = await owner.post(`/admin/reports/reply/${reportId}`, { text: 'شكراً، تواصلنا مع المتجر' }).expect(200);
+  assert.equal(replied.body.report.replies.at(-1).text, 'شكراً، تواصلنا مع المتجر');
+  const chat = (await as(buyerToken).get('/api/chat/history').expect(200)).body;
+  const lines = Array.isArray(chat) ? chat : chat.messages;
+  const line = lines.find((m) => m.sender === 'admin');
+  assert.equal(line.text, `بخصوص بلاغك #${reportId}:\nشكراً، تواصلنا مع المتجر`);
+  assert.equal(await Notification.countDocuments({ title: 'رد جديد على بلاغك' }), 0);
+  const answer = await as(buyerToken).post('/api/chat/send', { text: 'تمام، شكراً' });
+  assert.equal(answer.status, 201, answer.text);
+  assert.equal(await ChatMessage.countDocuments({ userId: buyer.customerId }), 2);
+  // Too long once the heading is added: refused, nothing sent.
+  assert.equal((await owner.post(`/admin/reports/reply/${reportId}`, { text: 'x'.repeat(1990) })).status, 400);
 });
 
 test('a message to every store reaches the active stores only, and is in the stores archive', async () => {

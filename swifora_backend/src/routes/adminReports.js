@@ -7,6 +7,10 @@ const { CLOSED_REPORT_STATUSES, retentionEnd } = require('../services/dataRetent
 const {
   createUserNotification,
 } = require('../services/mobileNotifications');
+const { sendSupportMessage } = require('../services/supportMessage');
+
+// A reply opens with the report it answers (the support chat holds them all).
+const replyHeading = (reportId) => `بخصوص بلاغك #${reportId}:\n`;
 
 router.get('/:type', async (req, res) => {
   try {
@@ -35,15 +39,15 @@ router.post('/reply/:id', async (req, res) => {
       ? req.body.text.trim()
       : '';
 
-    if (!text || text.length > 2000) {
-      return res.status(400).json({
-        success: false,
-        message: 'نص الرد مطلوب وبحد أقصى 2000 حرف',
-      });
-    }
-
     const report = await Report.findOne({ reportId: req.params.id });
     if (!report) return res.json({ success: false, message: 'الإبلاغ غير موجود' });
+    const message = replyHeading(report.reportId) + text;
+    if (!text || message.length > 2000) {
+      return res.status(400).json({
+        success: false,
+        message: `نص الرد مطلوب وبحد أقصى ${2000 - replyHeading(report.reportId).length} حرف`,
+      });
+    }
     report.replies.push({
       sender: 'admin',
       text,
@@ -51,15 +55,14 @@ router.post('/reply/:id', async (req, res) => {
     });
     await report.save();
 
-    const io = req.app.get('io');
-    await createUserNotification({
-      io,
+    // Into the reporter's support chat (the owner, 2026-12-18), where they
+    // can answer; the report keeps its copy above.
+    await sendSupportMessage({
+      io: req.app.get('io'),
       userId: report.reporterId,
-      type: 'report_reply',
-      title: 'رد جديد على بلاغك',
-      body: text,
-      expireAt: notificationExpiry(),
-    }).catch(() => {});
+      text: message,
+      adminUser: req.adminUser,
+    });
 
     res.json({ success: true, report });
   } catch (err) {
