@@ -323,6 +323,9 @@ async function submitInsuranceForgive(form) {
 async function submitInsuranceCompensate(form) {
   if (form.dataset.busy) return;
   const values = Object.fromEntries(new FormData(form).entries());
+  // Staff ask the owner first (the owner, 2026-12-18).
+  if (await askOwnerFirst('insuranceCompensate', { targetId: form.dataset.account, amount: Number(values.amount) || 0, note: values.reason || '' },
+    `تعويض ${Number(values.amount) || 0} ₪ من المنصة، بينخصم من اللي عليه للمنصة.`)) return;
   if (!await adminConfirm(`تعويض ${Number(values.amount) || 0} ₪ من المنصة؟ بينخصم من اللي عليه للمنصة.`)) return;
   form.dataset.busy = '1';
   insuranceNote(form, 'جاري الحفظ...');
@@ -355,13 +358,18 @@ async function submitInsuranceCredit(form) {
 }
 
 async function refundInsuranceCredit(button) {
+  if (button.dataset.busy) return;
+  if (await askOwnerFirst('insuranceRefund', { targetId: button.dataset.insRefund }, 'إرجاع كامل رصيد التأمين للزبون.')) return;
   if (!await adminConfirm('تسجيل إرجاع كامل رصيد التأمين للزبون؟ سلّمه المبلغ بعدها (يُستعمل عند حذف حسابه).')) return;
   try {
+    button.dataset.busy = '1';
     const data = await insurancePost(`/admin/insurance/customers/${encodeURIComponent(button.dataset.insRefund)}/refund`);
     adminConfirm(data.message);
     insuranceRefresh(button);
   } catch (error) {
     adminConfirm(error.message);
+  } finally {
+    delete button.dataset.busy;
   }
 }
 

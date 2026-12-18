@@ -137,6 +137,17 @@ const priceChangeLimiter = createActionLimiter({
   limit: OFFER_CREATE_LIMIT,
 });
 
+// A driver typing a code (the store's hand-over code, the customer's
+// delivery code): the tries are counted on the order too; this keeps a
+// burst of guesses from reaching it at all (2026-12-18 audit).
+const CODE_ENTRY_WINDOW_MS = 60 * 1000;
+const CODE_ENTRY_LIMIT = 10;
+const codeEntryLimiter = createActionLimiter({
+  prefix: 'code-entry',
+  windowMs: CODE_ENTRY_WINDOW_MS,
+  limit: CODE_ENTRY_LIMIT,
+});
+
 const offerCreateIpLimiter = createIpActionLimiter({
   prefix: 'offer-create',
   windowMs: OFFER_CREATE_WINDOW_MS,
@@ -262,6 +273,8 @@ module.exports = {
   offerCreateLimiter,
   offerCreateIpLimiter,
   priceChangeLimiter,
+  CODE_ENTRY_LIMIT,
+  codeEntryLimiter,
   chatSendLimiter,
   chatSendIpLimiter,
   orderChatSendLimiter,

@@ -2291,6 +2291,7 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .report-chips { margin: 4px 0 12px; }
 .commissions-table tr.report-row-sos > td { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .commissions-table tr.report-row-sos > td:first-child { box-shadow: inset -4px 0 0 var(--danger); }
+.commissions-table tr[data-report-hidden] > td { opacity: 0.55; }
 .commissions-table tr[hidden] { display: none; }
 
 /* الفلوس ← مين عليه (2026-12-18): one row per driver or store that owes. */

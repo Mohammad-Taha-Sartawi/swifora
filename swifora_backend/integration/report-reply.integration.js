@@ -24,6 +24,8 @@ const ChatMessage = require('../src/models/ChatMessage');
 let replSet;
 let app;
 let n = 0;
+// Who asks (requireAdminSession puts it there): the owner unless a test says.
+let asAdmin = { isOwner: true };
 
 before(async () => {
   replSet = await MongoMemoryReplSet.create({
@@ -34,6 +36,7 @@ before(async () => {
   app = express();
   app.set('io', { to: () => ({ emit: () => {} }) });
   app.use(express.json());
+  app.use((req, _res, next) => { req.adminUser = asAdmin; next(); });
   app.use('/admin/reports', require('../src/routes/adminReports'));
 });
 
@@ -179,4 +182,70 @@ test('the incident file: people with contacts, the order, what happened when', a
     ['sos', '🚨 ضغط محمود سائق (سائق) زر «طوارئ»'],
     ['reply', 'ردّ فريق سويفورا لـ محمود سائق (سائق): «منتابع»'],
   ]);
+});
+
+// 2026-12-18 audit, the owner's choices.
+test('staff without accounts permission see names and times, not phones or places', async () => {
+  const { driver, order, report } = await deliveryProblem();
+  await User.updateOne({ _id: driver._id }, { vehiclePlate: '7654321-H', lastLatitude: 31.9, lastLongitude: 35.2 });
+  await Order.updateOne({ _id: order._id }, { location: 'قرب الدوار', dropoff: { lat: 31.91, lng: 35.21 } });
+  try {
+    asAdmin = { id: new mongoose.Types.ObjectId().toString(), isOwner: false, permissions: ['reports.view'] };
+    const { incident } = (await request(app).get(`/admin/reports/detail/${report.reportId}`).expect(200)).body;
+    assert.equal(incident.contactsHidden, true);
+    const file = incident.people.find((p) => p.id === String(driver._id));
+    assert.equal(file.name, 'محمود سائق');
+    assert.deepEqual(file.phones, []);
+    assert.equal(file.email, '');
+    assert.equal(file.vehiclePlate, '');
+    assert.equal(file.lastPlace, null);
+    assert.equal(incident.order.phone, '');
+    assert.equal(incident.order.location, '');
+    assert.equal(incident.order.dropoff, null);
+    assert.ok(incident.timeline.length > 0);
+
+    asAdmin = { ...asAdmin, permissions: ['reports.view', 'drivers.view'] };
+    const seen = (await request(app).get(`/admin/reports/detail/${report.reportId}`).expect(200)).body.incident;
+    assert.equal(seen.contactsHidden, false);
+    assert.equal(seen.people.find((p) => p.id === String(driver._id)).vehiclePlate, '7654321-H');
+  } finally {
+    asAdmin = { isOwner: true };
+  }
+});
+
+test('«حذف» on an emergency report hides it from the team; the owner sees it and brings it back', async () => {
+  const { customer, driver, order } = await deliveryProblem();
+  const sos = await Report.create({
+    reportId: `RPT-sos-hide-${n}`, reportType: 'user', reporterId: driver._id, reporter: String(driver._id),
+    reportedPublicId: customer.publicId, reportedUserId: customer._id, orderId: order._id, category: 'طوارئ',
+    content: 'ضغط السائق زر «طوارئ».',
+  });
+  const staff = { id: new mongoose.Types.ObjectId().toString(), isOwner: false, permissions: ['reports.view', 'reports.delete'] };
+  try {
+    asAdmin = staff;
+    const hidden = await request(app).delete(`/admin/reports/${sos.reportId}`).expect(200);
+    assert.equal(hidden.body.hidden, true);
+    assert.ok(await Report.exists({ _id: sos._id }), 'kept');
+    const list = (await request(app).get('/admin/reports/user').expect(200)).body.reports;
+    assert.ok(!list.some((r) => r.reportId === sos.reportId), 'the team no longer sees it');
+    assert.equal((await request(app).get(`/admin/reports/detail/${sos.reportId}`).expect(200)).body.error, 'الإبلاغ غير موجود');
+
+    asAdmin = { isOwner: true };
+    const mine = (await request(app).get('/admin/reports/user').expect(200)).body.reports;
+    assert.ok(mine.find((r) => r.reportId === sos.reportId).hiddenAt, 'the owner sees it, marked');
+    await request(app).put(`/admin/reports/${sos.reportId}/restore`).expect(200);
+    await request(app).put(`/admin/reports/${sos.reportId}/restore`).expect(404);
+
+    asAdmin = staff;
+    const back = (await request(app).get('/admin/reports/user').expect(200)).body.reports;
+    assert.ok(back.some((r) => r.reportId === sos.reportId));
+
+    // Any other report is still deleted for good.
+    const { report } = await deliveryProblem();
+    const gone = await request(app).delete(`/admin/reports/${report.reportId}`).expect(200);
+    assert.equal(gone.body.hidden, undefined);
+    assert.equal(await Report.exists({ _id: report._id }), null);
+  } finally {
+    asAdmin = { isOwner: true };
+  }
 });

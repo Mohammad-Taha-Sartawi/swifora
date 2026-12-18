@@ -277,8 +277,8 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/insurance/customers/:id/credit', 'insurance.credit', 'تعويض زبون من سائق أو متجر', { target: ['account', 'id'] }),
   R('GET', '/admin/insurance/wallets', 'insurance.view', 'عرض كل محافظ التأمين'),
   R('POST', '/admin/insurance/cases/:id/forgive', 'insurance.decide', 'شطب باقي دين تأمين عن زبون'),
-  R('POST', '/admin/insurance/accounts/:id/compensate', 'insurance.credit', 'تعويض سائق أو متجر من المنصة', { target: ['account', 'id'] }),
-  R('POST', '/admin/insurance/customers/:id/refund', 'insurance.credit', 'إرجاع رصيد التأمين لزبون', { target: ['account', 'id'] }),
+  R('POST', '/admin/insurance/accounts/:id/compensate', 'insurance.credit', 'تعويض سائق أو متجر من المنصة', { target: ['account', 'id'], approval: 'insuranceCompensate' }),
+  R('POST', '/admin/insurance/customers/:id/refund', 'insurance.credit', 'إرجاع رصيد التأمين لزبون', { target: ['account', 'id'], approval: 'insuranceRefund' }),
 
   // Platform settings.
   // settings.view or commissions.settings: checked in the route.
@@ -347,9 +347,9 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/stores/billing', 'storeBilling.view', 'عرض حسابات المتاجر مع المنصة'),
   R('GET', '/admin/stores/:id/billing', 'storeBilling.view', 'فتح حساب متجر مع المنصة', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/billing', 'storeBilling.plan', 'تغيير اشتراك متجر أو عمولته أو تحصيله', { target: ['store', 'id'] }),
-  R('POST', '/admin/stores/:id/billing/payments', 'storeBilling.pay', 'تسجيل دفعة من متجر', { target: ['store', 'id'] }),
+  R('POST', '/admin/stores/:id/billing/payments', 'storeBilling.pay', 'تسجيل دفعة من متجر', { target: ['store', 'id'], approval: 'storePay' }),
   R('POST', '/admin/stores/:id/billing/adjustments', 'storeBilling.view', 'تعديل ما على متجر', { target: ['store', 'id'], approval: 'storeAdjust' }),
-  R('POST', '/admin/stores/:id/billing/code', 'storeBilling.code', 'توليد رمز تأكيد دفع لمتجر', { target: ['store', 'id'] }),
+  R('POST', '/admin/stores/:id/billing/code', 'storeBilling.code', 'توليد رمز تأكيد دفع لمتجر', { target: ['store', 'id'], approval: 'storeCode' }),
   R('GET', '/admin/stores/:id/billing/invoices/:invoiceId', 'storeBilling.view', 'فتح فاتورة متجر', { target: ['store', 'id'] }),
   R('GET', '/admin/stores/:id/billing/invoices/:invoiceId/print', 'storeBilling.view', 'طباعة فاتورة متجر', { log: true, target: ['store', 'id'] }),
   R('POST', '/admin/stores/orders/:id/cancel', 'stores.cancelOrder', 'إلغاء طلب زبون من متجر', { target: ['storeOrder', 'id'] }),
@@ -417,7 +417,7 @@ const ROUTE_RULES = Object.freeze([
   // Payment confirmation codes.
   R('GET', '/admin/payment-confirmation/driver', 'paymentCodes.generate', 'البحث عن سائق لتأكيد الدفع'),
   R('GET', '/admin/payment-confirmation/:id', 'paymentCodes.generate', 'فتح نافذة تأكيد الدفع لسائق', { target: ['driver', 'id'] }),
-  R('POST', '/admin/payment-confirmation/:id/code', 'paymentCodes.generate', 'توليد رمز تأكيد دفع', { target: ['driver', 'id'] }),
+  R('POST', '/admin/payment-confirmation/:id/code', 'paymentCodes.generate', 'توليد رمز تأكيد دفع', { target: ['driver', 'id'], approval: 'driverCode' }),
 
   // Account deletion requests.
   R('GET', '/admin/deletion-requests', 'deletionRequests.view', 'عرض طلبات حذف الحسابات'),
@@ -483,6 +483,7 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/reports/reply/:id', 'reports.reply', 'رد على بلاغ', { target: ['report', 'id'] }),
   R('PUT', '/admin/reports/:id/status', 'reports.status', 'تغيير حالة بلاغ', { target: ['report', 'id'] }),
   R('DELETE', '/admin/reports/:id', 'reports.delete', 'حذف بلاغ', { target: ['report', 'id'] }),
+  R('PUT', '/admin/reports/:id/restore', 'owner', 'إرجاع بلاغ طوارئ مخفي', { target: ['report', 'id'] }),
 
   // Users (customers).
   R('GET', '/admin/users', 'users.view', 'عرض المستخدمين'),

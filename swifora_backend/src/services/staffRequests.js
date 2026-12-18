@@ -35,7 +35,32 @@ const KINDS = Object.freeze({
   commissionUndo: { label: 'التراجع عن دفع أو تصفير لسائق', permission: 'commissions.view' },
   driverDueAdjust: { label: 'تعديل المبلغ المستحق على سائق يدوياً', permission: 'commissions.view' },
   storeAdjust: { label: 'تعديل ما على متجر يدوياً', permission: 'storeBilling.view' },
+  // The owner's choice, 2026-12-18: every money action of the team.
+  insuranceCompensate: { label: 'تعويض سائق أو متجر من المنصة (التأمين)', permission: 'insurance.credit' },
+  insuranceRefund: { label: 'إرجاع رصيد التأمين لزبون', permission: 'insurance.credit' },
+  storePay: { label: 'تسجيل دفعة من متجر', permission: 'storeBilling.pay' },
+  storeCode: { label: 'توليد رمز تأكيد دفع لمتجر', permission: 'storeBilling.code' },
+  driverCode: { label: 'توليد رمز تأكيد دفع لسائق', permission: 'paymentCodes.generate' },
 });
+
+async function findStore(id) {
+  if (!validId(String(id || ''))) throw new StaffRequestError(404, 'المتجر غير موجود');
+  const store = await Store.findById(id).select('name').lean();
+  if (!store) throw new StaffRequestError(404, 'المتجر غير موجود');
+  return store;
+}
+
+/** A store payment or code: all that is owed now ('full'), or [amount]. */
+async function storeAmount(store, input) {
+  if (input.payKind === 'partial') {
+    const amount = Number(input.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new StaffRequestError(400, 'اكتب المبلغ.');
+    return round2(amount);
+  }
+  const owed = await require('./storeBilling').balanceOf(store._id);
+  if (!(owed > 0)) throw new StaffRequestError(400, 'لا توجد مستحقات على هذا المتجر الآن.');
+  return round2(owed);
+}
 
 // Any other permission the account lacks (services/permissionRequests.js).
 const GENERIC_KINDS = Object.freeze({
@@ -153,6 +178,57 @@ async function describe(kind, input = {}) {
       target: { kind: 'store', id: store._id, label },
       details: { amount: round2(amount), note },
       summary: `${amount > 0 ? 'زيادة' : 'خصم'} ${money(Math.abs(amount))} على ما على المتجر ${label}${note ? ` (ملاحظة التعديل: ${note})` : ''}.`,
+    };
+  }
+  if (kind === 'insuranceCompensate') {
+    if (!validId(String(input.targetId || ''))) throw new StaffRequestError(404, 'الحساب غير موجود');
+    const user = await User.findOne({ _id: input.targetId, role: { $in: ['provider', 'store'] } }).select('fullName publicId role').lean();
+    if (!user) throw new StaffRequestError(404, 'التعويض لسائق أو متجر بس.');
+    const amount = Number(input.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new StaffRequestError(400, 'اكتب المبلغ.');
+    const note = cleanText(input.note, 300);
+    const label = driverLabel(user);
+    return {
+      target: { kind: user.role === 'store' ? 'store' : 'driver', id: user._id, label },
+      details: { amount: round2(amount), note },
+      summary: `تعويض ${label} بـ${money(amount)} من المنصة (ينزل عن اللي عليه للمنصة)${note ? ` — السبب: ${note}` : ''}.`,
+    };
+  }
+  if (kind === 'insuranceRefund') {
+    if (!validId(String(input.targetId || ''))) throw new StaffRequestError(404, 'الزبون غير موجود');
+    const user = await User.findOne({ _id: input.targetId, role: 'customer' }).select('fullName publicId').lean();
+    if (!user) throw new StaffRequestError(404, 'الزبون غير موجود');
+    const amount = await require('./insurance').settledBalance(user._id);
+    if (!(amount > 0)) throw new StaffRequestError(400, 'لا يوجد رصيد لإرجاعه.');
+    const label = driverLabel(user);
+    return {
+      target: { kind: 'customer', id: user._id, label },
+      details: { amount: round2(amount) },
+      summary: `إرجاع رصيد التأمين للزبون ${label}: ${money(amount)}.`,
+    };
+  }
+  if (kind === 'storePay' || kind === 'storeCode') {
+    const store = await findStore(input.targetId);
+    const amount = await storeAmount(store, input);
+    const label = store.name || 'متجر';
+    const what = input.payKind === 'partial' ? `دفعة ${money(amount)}` : `كل المستحق (${money(amount)})`;
+    return {
+      target: { kind: 'store', id: store._id, label },
+      details: { amount },
+      summary: kind === 'storePay'
+        ? `تسجيل أن المتجر ${label} دفع ${what}، وإصدار فاتورة.`
+        : `توليد رمز تأكيد دفع للمتجر ${label} بـ${what}.`,
+    };
+  }
+  if (kind === 'driverCode') {
+    const driver = await findDriver(input.targetId);
+    const amount = Number(input.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new StaffRequestError(400, 'اكتب المبلغ.');
+    const label = driverLabel(driver);
+    return {
+      target: { kind: 'driver', id: driver._id, label },
+      details: { amount: round2(amount) },
+      summary: `توليد رمز تأكيد دفع للسائق ${label} بـ${money(amount)} (${input.payKind === 'partial' ? 'دفعة جزئية' : 'سداد كامل'}).`,
     };
   }
   throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
@@ -394,6 +470,23 @@ async function matchFor(kind, req, params = req.params) {
   if (kind === 'storeAdjust') {
     if (!validId(String(params.id || ''))) throw new StaffRequestError(404, 'المتجر غير موجود');
     return { targetId: new mongoose.Types.ObjectId(params.id), amount: Number(req.body?.amount) };
+  }
+  if (kind === 'insuranceCompensate' || kind === 'driverCode') {
+    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, 'الحساب غير موجود');
+    return { targetId: new mongoose.Types.ObjectId(params.id), amount: Number(req.body?.amount) };
+  }
+  if (kind === 'insuranceRefund') {
+    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, 'الزبون غير موجود');
+    const targetId = new mongoose.Types.ObjectId(params.id);
+    return { targetId, amount: await require('./insurance').settledBalance(targetId) };
+  }
+  if (kind === 'storePay' || kind === 'storeCode') {
+    const store = await findStore(params.id);
+    const body = req.body || {};
+    const amount = body.kind === 'partial'
+      ? round2(Number(body.amount))
+      : round2(await require('./storeBilling').balanceOf(store._id));
+    return { targetId: store._id, amount };
   }
   throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
 }

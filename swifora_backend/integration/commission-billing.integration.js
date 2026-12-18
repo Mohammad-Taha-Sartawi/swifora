@@ -747,3 +747,25 @@ test('a partial payment of a driver mid-cycle needs no days and leaves the cycle
   assert.equal(await CommissionPayment.countDocuments({ driverId: driver.id }), 0);
   assert.ok((await DriverInvoiceModel.findOne({ driverId: driver.id }).lean()).voidedAt);
 });
+
+// 2026-12-18 audit: the insurance he collects after the code was made is not
+// wiped by the code; it stays owed for next time.
+test('a code settles the insurance owed when it was made; what he collects after stays owed', async () => {
+  const InsuranceEntry = require('../src/models/InsuranceEntry');
+  const { customer, driver } = await frozenDriverWithDue(5);
+  await User.updateOne({ _id: driver.id }, { $set: { insuranceDue: 3 } });
+  await InsuranceEntry.create({ accountId: driver.id, role: 'provider', kind: 'collected', amount: 3, note: 'x', at: new Date(Date.now() - 60000) });
+  const generated = await (await fullCode(driver.id)).req.expect(200);
+
+  // After the code: one more order with 1 ₪ insurance and a 2 ₪ debt he took.
+  await commissionOrder(customer, driver, 2, new Date(Date.now() + 1000));
+  await User.updateOne({ _id: driver.id }, { $inc: { insuranceDue: 3 } });
+  await InsuranceEntry.create({ accountId: driver.id, role: 'provider', kind: 'collected', amount: 3, note: 'y', at: new Date(Date.now() + 1000) });
+
+  const ok = await driver.as(request(app).post('/api/provider/commission/confirm-code'))
+    .send({ code: generated.body.code }).expect(200);
+  assert.equal(ok.body.amount, 8, 'the commission and the insurance of the code\'s time');
+  const user = await fresh(driver.id);
+  assert.equal(user.insuranceDue, 3, 'the insurance collected after the code stays owed');
+  assert.equal(ok.body.remaining, 5, 'the later commission and insurance');
+});

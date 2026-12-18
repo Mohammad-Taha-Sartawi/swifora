@@ -54,4 +54,35 @@ function giveBackCodeTry({ Model, filter, path }) {
   return Model.updateOne({ ...filter, [failures]: { $gt: 0 } }, { $inc: { [failures]: -1 } });
 }
 
-module.exports = { takeCodeTry, lockCodeTries, giveBackCodeTry };
+/**
+ * The same for a code kept on the document itself, with its tries in
+ * [attemptsField] and its pause in [lockedField] (a customer's delivery
+ * code, a store's hand-over code). One try is taken in one write before the
+ * code is compared; the last try allowed pauses the code as it is taken.
+ * Returns `{ doc, used, lastTry, lockedUntil }` with [select] read from the
+ * document, or `{ locked: until }` when it is paused (by an earlier guess or
+ * one sent at the same moment), or `{ gone: true }` when [filter] no longer
+ * matches.
+ */
+async function takeFieldTry({ Model, filter, attemptsField, lockedField, max, lockMs, select, now = new Date() }) {
+  const open = { ...filter, $or: [{ [lockedField]: null }, { [lockedField]: { $lte: now } }] };
+  const lockedUntil = new Date(now.getTime() + lockMs);
+  const projection = `${select} ${attemptsField}`;
+  let doc = await Model.findOneAndUpdate(
+    { ...open, [attemptsField]: { $not: { $gte: max - 1 } } },
+    { $inc: { [attemptsField]: 1 } },
+    { returnDocument: 'after' },
+  ).select(projection).lean();
+  if (doc) return { doc, used: Number(doc[attemptsField]) || 1, lastTry: false, lockedUntil };
+  doc = await Model.findOneAndUpdate(
+    { ...open, [attemptsField]: { $gte: max - 1 } },
+    { $set: { [attemptsField]: 0, [lockedField]: lockedUntil } },
+    { returnDocument: 'after' },
+  ).select(projection).lean();
+  if (doc) return { doc, used: max, lastTry: true, lockedUntil };
+  const current = await Model.findOne(filter).select(lockedField).lean();
+  if (!current) return { gone: true };
+  return { locked: current[lockedField] && current[lockedField] > now ? current[lockedField] : lockedUntil };
+}
+
+module.exports = { takeCodeTry, lockCodeTries, giveBackCodeTry, takeFieldTry };

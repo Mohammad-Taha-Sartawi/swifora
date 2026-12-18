@@ -19,7 +19,7 @@ const deviceSchema = new mongoose.Schema({
   // install: the app's own id (outlives deleting the app on an iPhone);
   // android: ANDROID_ID (outlives deleting the app on Android).
   kind: { type: String, enum: ['install', 'android'], required: true },
-  platform: { type: String, enum: ['ios', 'android', ''], default: '' },
+  platform: { type: String, enum: ['ios', 'android', 'web', ''], default: '' },
   users: { type: [deviceUserSchema], default: [] },
   firstSeenAt: { type: Date, required: true },
   lastSeenAt: { type: Date, required: true },

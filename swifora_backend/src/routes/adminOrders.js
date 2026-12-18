@@ -2,6 +2,7 @@ const {
   sendInternalServerError,
   sendInternalServerFailure,
 } = require('../security/errorResponse');
+const { creditPaidCommission } = require('../services/commissionCredit');
 const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const mongoose = require('mongoose');
@@ -184,7 +185,7 @@ router.post('/:id/cancel', async (req, res) => {
     }
 
     const order = await Order.findById(req.params.id)
-      .select('status providerId customerId description price platformCommission')
+      .select('status providerId customerId description price platformCommission acceptedAt commissionBookedAt completedAt createdAt')
       .lean();
 
     if (!order) {
@@ -240,6 +241,7 @@ router.post('/:id/cancel', async (req, res) => {
           { session },
         );
         if (cancelled.modifiedCount !== 1) return null;
+        await creditPaidCommission(order, { session });
         const offers = await Offer.find({ orderId: order._id, status: 'pending' })
           .select('_id providerId price')
           .session(session)

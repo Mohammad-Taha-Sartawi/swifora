@@ -808,6 +808,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   deleteDriver: 'drivers.delete',
   deleteUser: 'users.delete',
   deleteReport: 'reports.delete',
+  restoreReport: 'owner',
   deleteAd: 'ads.delete',
   editAd: 'ads.edit',
   approveStoreRequest: 'stores.approve',
@@ -2573,6 +2574,7 @@ const adminActionHandlers = Object.freeze({
   closeUserOrders,
   deleteDriver,
   deleteReport,
+  restoreReport,
   deleteUser,
   deleteAd,
   editAd,
@@ -3781,7 +3783,7 @@ function accountDevicesHtml(kind, data) {
   parts.push(data.devices.length
     ? `<ul class="acct-devices-list">${data.devices.map((device) => `
       <li class="acct-device-item${device.blocked ? ' blocked' : ''}">
-        <div><i class="fab fa-${device.platform === 'ios' ? 'apple' : 'android'}" aria-hidden="true"></i> <strong>${device.platform === 'ios' ? 'iPhone' : 'Android'}</strong>${device.blocked ? ' <span class="acct-chip" data-tone="bad">محظور</span>' : ''}</div>
+        <div><i class="${device.platform === 'web' ? 'fas fa-globe' : `fab fa-${device.platform === 'ios' ? 'apple' : 'android'}`}" aria-hidden="true"></i> <strong>${device.platform === 'ios' ? 'iPhone' : device.platform === 'web' ? 'الرابط (ويب)' : 'Android'}</strong>${device.blocked ? ' <span class="acct-chip" data-tone="bad">محظور</span>' : ''}</div>
         <small>أول استخدام ${escapeHtml(device.firstSeenText)} · آخر استخدام ${escapeHtml(device.lastSeenText)}</small>
         ${device.otherAccounts.length ? `<p class="acct-device-others"><i class="fas fa-users" aria-hidden="true"></i> حسابات أخرى على هذا الجهاز: ${device.otherAccounts.map(deviceAccountLink).join('، ')}</p>` : ''}
       </li>`).join('')}</ul>`
@@ -4352,6 +4354,8 @@ function renderPaymentCodeWindow(driver) {
     const message = chosen === 'full'
       ? `سيتم توليد رمز تأكيد سداد كامل بقيمة ${value.toFixed(2)} شيكل للسائق ${driver.name}. متابعة؟`
       : `سيتم توليد رمز تأكيد دفعة جزئية بقيمة ${value.toFixed(2)} شيكل للسائق ${driver.name}، ويبقى عليه ${rest.toFixed(2)} شيكل${graceDays ? ` يدفعها خلال ${paymentDaysText(graceDays)}` : ''}. متابعة؟`;
+    if (await askOwnerFirst('driverCode', { targetId: driver._id, payKind: chosen, amount: value },
+      `توليد رمز تأكيد دفع للسائق ${driver.name} بـ${value.toFixed(2)} شيكل.`)) return;
     if (!await adminConfirm(message)) return;
     try {
       const res = await adminFetch(`/admin/payment-confirmation/${encodeURIComponent(driver._id)}/code`, {
@@ -4733,6 +4737,7 @@ async function loadDashboardStats() {
     const phoneUsers = data.phoneUsers || {};
     document.getElementById('androidUsers').textContent = Number(phoneUsers.android) || 0;
     document.getElementById('iosUsers').textContent = Number(phoneUsers.ios) || 0;
+    document.getElementById('webUsers').textContent = Number(phoneUsers.web) || 0;
     const orderCounts = data.orderTypeCounts || {};
     const productOrders = orderCounts.product || {};
     const peopleOrders = orderCounts.people || {};
@@ -5578,6 +5583,11 @@ const OWNER_APPROVAL_KINDS = Object.freeze({
   commissionUndo: 'التراجع عن دفع أو تصفير لسائق',
   driverDueAdjust: 'تعديل المبلغ المستحق على سائق يدوياً',
   storeAdjust: 'تعديل ما على متجر يدوياً',
+  insuranceCompensate: 'تعويض سائق أو متجر من المنصة (التأمين)',
+  insuranceRefund: 'إرجاع رصيد التأمين لزبون',
+  storePay: 'تسجيل دفعة من متجر',
+  storeCode: 'توليد رمز تأكيد دفع لمتجر',
+  driverCode: 'توليد رمز تأكيد دفع لسائق',
 });
 
 /** This staff member's latest request for this driver or store (or action). */
@@ -6003,8 +6013,8 @@ function sortReportsForAttention(reports) {
 }
 
 function reportRowOpen(report) {
-  const sos = report.category === SOS_CATEGORY && REPORT_OPEN_STATUSES.has(report.status);
-  return `<tr data-report-status="${escapeHtml(String(report.status || ''))}"${sos ? ' class="report-row-sos"' : ''}>`;
+  const sos = report.category === SOS_CATEGORY && REPORT_OPEN_STATUSES.has(report.status) && !report.hiddenAt;
+  return `<tr data-report-status="${escapeHtml(String(report.status || ''))}"${sos ? ' class="report-row-sos"' : ''}${report.hiddenAt ? ' data-report-hidden="1"' : ''}>`;
 }
 
 function addReportChips(container, reports) {
@@ -6124,6 +6134,12 @@ function reportCategoryHtml(category) {
     : escapeHtml(category);
 }
 
+/** A hidden «طوارئ» report, shown to the owner only: the mark and «إرجاع». */
+function hiddenReportHtml(report, type) {
+  if (!report.hiddenAt) return '';
+  return `<div class="sos-actions"><strong>هذا البلاغ مخفي عن الفريق</strong> (${escapeHtml(formatDisplayDateTime(report.hiddenAt))}). بلاغات الطوارئ ما بتنحذف، بتنخفى بس.<div>${accountActionButton('restoreReport', [type, report.reportId], 'إرجاع البلاغ للفريق', 'rotate-left', 'success')}</div></div>`;
+}
+
 /** A «طوارئ» report's buttons: the place, the order, a call. */
 /**
  * Where a report was sent from (the owner, 2026-12-18): the item of a
@@ -6229,11 +6245,11 @@ function incidentHtml(report, incident, type) {
     <div class="incident-no-print">${accountActionButton('openOrderDetails', [order._id], 'تفاصيل الطلب كاملة', 'receipt', 'info')}</div>
   </div>` : '';
   const timeline = (incident.timeline || []).map((event) => `<li class="incident-event ${escapeHtml(event.kind || '')}"><span class="incident-time">${escapeHtml(formatDisplayDateTime(event.at))}</span><span>${escapeHtml(event.text)}</span></li>`).join('');
-  return `${sosActionsHtml(report)}${reportContextHtml(report)}<div id="incidentFile" class="incident-file">
+  return `${hiddenReportHtml(report, type)}${sosActionsHtml(report)}${reportContextHtml(report)}<div id="incidentFile" class="incident-file">
     <div class="incident-print-head"><strong>ملف حادث — سويفورا</strong><span>طُبع: ${escapeHtml(formatDisplayDateTime(new Date()))}</span></div>
     <div class="incident-no-print incident-actions">${accountActionButton('printIncident', [], 'طباعة / حفظ PDF للسلطات', 'print', 'info')}</div>
     ${summary}
-    ${people.length ? `<div class="incident-section"><h4>الأشخاص</h4>${people.map(incidentPersonHtml).join('')}</div>` : ''}
+    ${people.length ? `<div class="incident-section"><h4>الأشخاص</h4>${incident.contactsHidden ? '<p class="incident-muted">الهواتف والعناوين والمواقع بتظهر بس لمن عنده صلاحية الحسابات.</p>' : ''}${people.map(incidentPersonHtml).join('')}</div>` : ''}
     ${orderHtml}
     ${timeline ? `<div class="incident-section"><h4>شو صار ووقتيش</h4><ol class="incident-timeline">${timeline}</ol></div>` : ''}
     <div data-presentation="p024"><span data-presentation="p025">نص البلاغ الكامل:</span><p data-presentation="p026" class="incident-content">${escapeHtml(report.content)}</p></div>
@@ -6333,12 +6349,25 @@ async function resolveReport(type, reportId) {
 }
 
 async function deleteReport(type, reportId) {
-  if (!await adminConfirm('هل أنت متأكد من حذف هذا الإبلاغ نهائياً؟')) return;
+  if (!await adminConfirm('هل أنت متأكد من حذف هذا الإبلاغ؟ (بلاغ الطوارئ بينخفى عن الفريق وبيضل محفوظ)')) return;
   try {
-    await adminFetch(`/admin/reports/${reportId}`, { method: 'DELETE' });
+    const res = await adminFetch(`/admin/reports/${reportId}`, { method: 'DELETE' });
+    const data = await res.json().catch(() => ({}));
     reloadReports(type);
     loadDashboardStats();
-    adminAlert('تم حذف الإبلاغ بنجاح.');
+    adminAlert(data.hidden ? 'انخفى بلاغ الطوارئ عن الفريق. صاحب المنصة بيقدر يرجّعه.' : 'تم حذف الإبلاغ بنجاح.');
+  } catch (err) { adminAlert('حدث خطأ'); }
+}
+
+async function restoreReport(type, reportId) {
+  try {
+    const res = await adminFetch(`/admin/reports/${encodeURIComponent(reportId)}/restore`, { method: 'PUT' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { adminAlert(data.error || 'حدث خطأ'); return; }
+    closeReportDetail?.();
+    reloadReports(type);
+    loadDashboardStats();
+    adminAlert('رجع البلاغ للفريق.');
   } catch (err) { adminAlert('حدث خطأ'); }
 }
 
@@ -7110,6 +7139,8 @@ async function sendAppUpdate() {
   const title = document.getElementById('appUpdateTitle').value.trim();
   const body = document.getElementById('appUpdateBody').value.trim();
   const mandatory = document.getElementById('appUpdateMandatory').checked;
+  const platform = document.getElementById('appUpdatePlatform')?.value === 'ios' ? 'ios' : 'android';
+  const storeName = platform === 'ios' ? 'App Store' : 'Google Play';
 
   if (!/^\d+$/.test(versionText) || Number(versionText) < 1) {
     resultDiv.className = 'broadcast-result error';
@@ -7122,8 +7153,8 @@ async function sendAppUpdate() {
     return;
   }
   const question = mandatory
-    ? `إرسال إشعار تحديث إجباري للنسخة ${versionText}؟\nمن عليه نسخة أقدم لن يستطيع استخدام التطبيق حتى يحدّثه. تأكد أن النسخة ظاهرة للمستخدمين في Google Play.`
-    : `إرسال إشعار تحديث للنسخة ${versionText} إلى كل من عليه نسخة أقدم؟`;
+    ? `إرسال إشعار تحديث إجباري (${storeName}) للنسخة ${versionText}؟\nمن عليه نسخة أقدم لن يستطيع استخدام التطبيق حتى يحدّثه. تأكد أن النسخة ظاهرة للمستخدمين في ${storeName}.`
+    : `إرسال إشعار تحديث (${storeName}) للنسخة ${versionText} إلى كل من عليه نسخة أقدم؟`;
   if (!(await adminConfirm(question))) return;
 
   appUpdateSending = true;
@@ -7133,7 +7164,7 @@ async function sendAppUpdate() {
     const res = await adminFetch('/admin/app-update', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ versionCode: Number(versionText), title, body, mandatory }),
+      body: JSON.stringify({ versionCode: Number(versionText), title, body, mandatory, platform }),
     });
     const data = await res.json();
     if (data.success) {
@@ -7178,9 +7209,11 @@ async function loadAppUpdates(page) {
     const notices = data && Array.isArray(data.notices) ? data.notices : [];
 
     if (newest) {
-      newest.textContent = data && data.newestDeviceBuild
-        ? `أحدث نسخة على أجهزة المستخدمين الآن: ${data.newestDeviceBuild}`
-        : '';
+      newest.textContent = [
+        data && data.newestDeviceBuild ? `أحدث نسخة على أجهزة أندرويد الآن: ${data.newestDeviceBuild}` : '',
+        data && data.newestIosBuild ? `على آيفون: ${data.newestIosBuild}` : '',
+        data && data.iosReady === false ? '(إشعارات آيفون موقوفة: رابط App Store غير مضبوط)' : '',
+      ].filter(Boolean).join(' · ');
     }
 
     if (listPagePastEnd(data, notices)) {
@@ -7204,7 +7237,7 @@ async function loadAppUpdates(page) {
           ? `<button type="button" class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="withdrawAppUpdate" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(notice._id)}">إلغاء</button>`
           : '';
         return `<div class="archive-item">
-          <div class="archive-title">النسخة ${escapeHtml(notice.versionCode)} ${state}</div>
+          <div class="archive-title">${notice.platform === 'ios' ? 'آيفون' : 'أندرويد'} · النسخة ${escapeHtml(notice.versionCode)} ${state}</div>
           <div class="archive-body"><strong>${escapeHtml(notice.title)}</strong><br>${escapeHtml(notice.body)}</div>
           <div class="archive-meta">
             <span>${escapeHtml(notice.recipientCount)} جهاز</span>
@@ -11389,13 +11422,17 @@ function storeBillingPayBody() {
 async function recordStoreBillingPayment(id) {
   const body = storeBillingPayBody();
   const what = body.kind === 'partial' ? `دفعة ${body.amount || '؟'} ₪` : 'كل المستحق';
+  if (await askOwnerFirst('storePay', { targetId: id, payKind: body.kind, amount: body.amount }, `تسجيل أن المتجر دفع ${what}، وإصدار فاتورة.`)) return;
   if (!await adminConfirm(`تسجيل أن المتجر دفع ${what}؟ تصدر فاتورة بها ويُبلَّغ المتجر.`)) return;
   storeBillingRequest(id, '/payments', body,
     (data) => `سُجّلت الدفعة (${data.amount} ₪). الباقي ${data.remaining} ₪. الفاتورة ${data.invoice?.code || ''}.`);
 }
 
 async function makeStoreBillingCode(id) {
-  const data = await storeBillingRequest(id, '/code', storeBillingPayBody());
+  const body = storeBillingPayBody();
+  const what = body.kind === 'partial' ? `دفعة ${body.amount || '؟'} ₪` : 'كل المستحق';
+  if (await askOwnerFirst('storeCode', { targetId: id, payKind: body.kind, amount: body.amount }, `توليد رمز تأكيد دفع للمتجر بـ${what}.`)) return;
+  const data = await storeBillingRequest(id, '/code', body);
   if (!data) return;
   // The list reloads the store's account; the code is shown after it.
   setTimeout(() => {

@@ -37,6 +37,10 @@ const reportSchema = new mongoose.Schema({
   // Closed ("تم الحل" or "مرفوض"): kept a year from closing, then removed
   // by MongoDB (services/dataRetention.js). Reopening clears both.
   closedAt: { type: Date, default: null },
+  // A «طوارئ» report is never deleted (the owner, 2026-12-18): «حذف» hides
+  // it from the team; the owner still sees it and can bring it back.
+  hiddenAt: { type: Date, default: null },
+  hiddenBy: { type: mongoose.Schema.Types.ObjectId, default: null },
   expiresAt: { type: Date, default: null },
 }, { timestamps: true });
 

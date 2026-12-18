@@ -28,7 +28,12 @@ const staffRequestSchema = new mongoose.Schema({
   adminEmail: { type: String, default: '' },
   kind: {
     type: String,
-    enum: ['commissionReset', 'commissionPay', 'commissionUndo', 'driverDueAdjust', 'storeAdjust', 'action', 'view'],
+    enum: [
+      'commissionReset', 'commissionPay', 'commissionUndo', 'driverDueAdjust', 'storeAdjust',
+      // Money the owner approves too (2026-12-18 audit).
+      'insuranceCompensate', 'insuranceRefund', 'storePay', 'storeCode', 'driverCode',
+      'action', 'view',
+    ],
     required: true,
   },
   // The permission the staff member does not have (action and view).

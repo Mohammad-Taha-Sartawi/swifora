@@ -18,6 +18,15 @@ const {
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const { deletionReasonFrom } = require('../services/deletionReasons');
 
+// Typing the current password to change it or the email: a few tries a
+// quarter of an hour, so a phone left open cannot be used to guess it
+// (2026-12-18 audit).
+const currentPasswordLimiter = createActionLimiter({
+  prefix: 'current-password',
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+});
+
 // Sending and withdrawing a deletion request: a few times an hour is plenty.
 const deletionRequestLimiter = createActionLimiter({
   prefix: 'account-deletion-request',
@@ -396,7 +405,7 @@ router.put('/area', async (req, res) => {
 // Self-service password change.
 // This requires both an authenticated mobile session and
 // knowledge of the account's current credential.
-router.put('/password', async (req, res) => {
+router.put('/password', currentPasswordLimiter, async (req, res) => {
   try {
     const currentPassword =
       typeof req.body.currentPassword === 'string'
@@ -527,7 +536,7 @@ router.put('/password', async (req, res) => {
 // Self-service recovery email change.
 // The email is a login identifier and future recovery destination,
 // so changing it requires knowledge of the current credential.
-router.put('/email', async (req, res) => {
+router.put('/email', currentPasswordLimiter, async (req, res) => {
   try {
     const currentPassword =
       typeof req.body.currentPassword === 'string'

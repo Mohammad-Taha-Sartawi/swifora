@@ -3,6 +3,9 @@
 //
 // The app sends the X-Device-Id header with every request:
 //   "p:ios,i:<install id>"   or   "p:android,i:<install id>,a:<android id>"
+//   or, from the web link (api.swifora.com/app/), "p:web,i:<install id>"
+//   (an id kept in the browser's storage, so a frozen account is blocked
+//   on the link too; the owner, 2026-12-18).
 // - i: a random id the app makes once and keeps in secure storage. On an
 //   iPhone it is kept in the Keychain, so it outlives deleting the app.
 // - a: Android's ANDROID_ID: fixed per phone and app signing key, it
@@ -18,7 +21,7 @@ const { loadSecurityConfig } = require('../config');
 
 const HEADER = 'x-device-id';
 const KINDS = Object.freeze({ i: 'install', a: 'android' });
-const PLATFORMS = Object.freeze(['ios', 'android']);
+const PLATFORMS = Object.freeze(['ios', 'android', 'web']);
 // A random UUID (the app makes a version 4 one; any version is accepted).
 const INSTALL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // ANDROID_ID: a 64-bit number in hex (leading zeros may be dropped).

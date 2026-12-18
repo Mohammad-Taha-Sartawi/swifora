@@ -9,7 +9,8 @@ const mongoose = require('mongoose');
 const appUpdateNoticeSchema = new mongoose.Schema({
   platform: {
     type: String,
-    enum: ['android'],
+    // iPhone since 2026-12-18 (sent apart: Apple approves a version later).
+    enum: ['android', 'ios'],
     default: 'android',
   },
   // The store's version code (Android versionCode = the app's build number).

@@ -41,3 +41,9 @@ test('a request without the header has no device', () => {
   assert.equal(device.platform, 'ios');
   assert.deepEqual(device.ids, [{ kind: 'install', hash: deviceHash('install', INSTALL, ENV) }]);
 });
+
+test('the web link sends its own install id: a ban covers it too', () => {
+  const parsed = parseDeviceHeader('p:web,i:0f8fad5b-d9cb-469f-a165-70867728950e');
+  assert.equal(parsed.platform, 'web');
+  assert.deepEqual(parsed.ids.map((id) => id.kind), ['install']);
+});

@@ -195,7 +195,7 @@ async function support() {
 const SOS_CATEGORY = 'طوارئ';
 
 async function sos() {
-  const filter = { category: SOS_CATEGORY, status: { $in: OPEN_REPORT_STATUSES } };
+  const filter = { category: SOS_CATEGORY, status: { $in: OPEN_REPORT_STATUSES }, hiddenAt: null };
   const [count, items] = await Promise.all([
     Report.countDocuments(filter),
     Report.find(filter).sort({ createdAt: -1 }).limit(ITEMS_PER_GROUP)

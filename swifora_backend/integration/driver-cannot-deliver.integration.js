@@ -365,3 +365,26 @@ test('«سبب آخر» carries the driver\'s words to the team, not to the cust
   assert.match(told.body, /سبب آخر/);
   assert.equal(told.body.includes('الشارع مسكّر'), false);
 });
+
+// 2026-12-18 audit (the owner's choice «أ»): the customer's word closes the
+// order but moves no insurance money: the driver is charged nothing for the
+// insurance or a debt he never took, and the customer's debt stays.
+test('it arrived, on the customer\'s word: no insurance or debt is charged to the driver', async () => {
+  const InsuranceEntry = require('../src/models/InsuranceEntry');
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const orderId = await acceptedOrder(customer, driver);
+  await Order.updateOne({ _id: orderId }, { $set: { insuranceFee: 1, debtCharge: 20 } });
+  await InsuranceEntry.create({ accountId: customer.id, role: 'customer', kind: 'debt', amount: -20, note: 'x' });
+  await cannotDeliver(driver, orderId).expect(200);
+  await Order.updateOne({ _id: orderId }, { $set: { insuranceFee: 1, debtCharge: 20 } });
+
+  const res = await answer(customer, orderId, true).expect(200);
+  assert.equal(res.body.completed, true);
+  const order = await Order.findById(orderId).lean();
+  assert.equal(order.status, 'completed');
+  assert.ok(order.insuranceSettledAt, 'never settled later either');
+  assert.equal((await User.findById(driver.id).lean()).insuranceDue || 0, 0);
+  assert.equal(await InsuranceEntry.countDocuments({ accountId: driver.id, kind: 'collected' }), 0);
+  assert.equal(await InsuranceEntry.countDocuments({ accountId: customer.id, kind: 'debt_payment' }), 0);
+});

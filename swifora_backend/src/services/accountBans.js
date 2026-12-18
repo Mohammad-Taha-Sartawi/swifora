@@ -334,7 +334,7 @@ async function accountDevicesView(userId, { timeFormat = '12h' } = {}) {
       kind: block.kind,
       // A blocked number is shown: the team can see the account's numbers
       // anyway. A device is shown by its platform only.
-      label: block.kind === 'phone' ? block.key : (block.platform === 'ios' ? 'iPhone' : block.platform === 'android' ? 'Android' : 'جهاز'),
+      label: block.kind === 'phone' ? block.key : (block.platform === 'ios' ? 'iPhone' : block.platform === 'android' ? 'Android' : block.platform === 'web' ? 'الرابط (ويب)' : 'جهاز'),
       fromThisAccount: String(block.sourceUserId) === String(userId),
       source: accountView(accounts.get(String(block.sourceUserId)) || (String(block.sourceUserId) === String(userId) ? { _id: userId, ...user } : null)),
       reason: block.reason || '',

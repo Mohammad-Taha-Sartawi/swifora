@@ -526,7 +526,11 @@ async function confirmCode({ driverId, code, io, now }) {
     paid = 0;
     payment = null;
     // What customers' debts still owe him stays his after the payment.
-    insuranceDue = insuranceCreditAfterPayment(orders, driver, claimed.cutoffAt);
+    // The code settles his insurance as of the time it was made: what he
+    // collected (or was charged or paid) after that stays for next time.
+    const insuranceLater = await require('./insurance').insuranceDueAddedSince(driver._id, claimed.cutoffAt);
+    const atCode = { ...(typeof driver.toObject === 'function' ? driver.toObject() : driver), insuranceDue: round2((Number(driver.insuranceDue) || 0) - insuranceLater) };
+    insuranceDue = round2(insuranceCreditAfterPayment(orders, atCode, claimed.cutoffAt) + insuranceLater);
     // A payment recorded from the dashboard after the code was generated
     // already covers it; then the code only lifts the freeze.
     if (commissionCutoff(driver) >= claimed.cutoffAt) break;

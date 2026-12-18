@@ -180,7 +180,7 @@ router.get('/stats', async (req, res) => {
     // registered for notifications or from the phone id it sends
     // (models/Device.js); a deleted account is left out.
     const phoneUsers = {};
-    await Promise.all(['android', 'ios'].map(async (platform) => {
+    await Promise.all(['android', 'ios', 'web'].map(async (platform) => {
       const [fromPush, fromDevice] = await Promise.all([
         PushToken.distinct('userId', { platform }),
         Device.distinct('users.userId', { platform }),
@@ -221,9 +221,9 @@ router.get('/stats', async (req, res) => {
     ]);
     const orderTypeCounts = normalizeOrderTypeCounts(orderTypeRows);
 
-    const driverReportsPending = await Report.countDocuments({ reportType: 'driver', status: { $in: ['in-review', 'in-progress'] } });
-    const userReportsPending = await Report.countDocuments({ reportType: 'user', status: { $in: ['in-review', 'in-progress'] } });
-    const storeReportsPending = await Report.countDocuments({ reportType: 'store', status: { $in: ['in-review', 'in-progress'] } });
+    const driverReportsPending = await Report.countDocuments({ reportType: 'driver', status: { $in: ['in-review', 'in-progress'] }, hiddenAt: null });
+    const userReportsPending = await Report.countDocuments({ reportType: 'user', status: { $in: ['in-review', 'in-progress'] }, hiddenAt: null });
+    const storeReportsPending = await Report.countDocuments({ reportType: 'store', status: { $in: ['in-review', 'in-progress'] }, hiddenAt: null });
     const deletionRequestsPending = await AccountDeletionRequest.countDocuments({ status: 'pending' });
     const feedbackNew = await Feedback.countDocuments({ status: 'new' });
     const overdueOrders = await Order.countDocuments(overdueOrdersFilter(new Date()));

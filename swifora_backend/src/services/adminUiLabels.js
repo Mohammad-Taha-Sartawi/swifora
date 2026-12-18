@@ -66,6 +66,7 @@ const ACTIONS = Object.freeze({
   deleteDriver: ['حذف سائق', 'drivers.delete'],
   deleteUser: ['حذف مستخدم', 'users.delete'],
   deleteReport: ['حذف بلاغ', 'reports.delete'],
+  restoreReport: ['إرجاع بلاغ طوارئ مخفي', 'owner'],
   deleteAd: ['حذف إعلان', 'ads.delete'],
   editAd: ['تعديل إعلان', 'ads.edit'],
   approveStoreRequest: ['قبول طلب تسجيل متجر', 'stores.approve'],

@@ -65,6 +65,8 @@ before(async () => {
   app.use('/admin/staff-requests', ...gate, require('../src/routes/adminStaffRequests'));
   app.use('/admin/staff', ...gate, require('../src/routes/adminStaff'));
   app.use('/admin/commissions', ...gate, require('../src/routes/adminCommissions'));
+  app.use('/admin/payment-confirmation', ...gate, require('../src/routes/adminPaymentConfirmation'));
+  app.use('/admin/insurance', ...gate, require('../src/routes/adminInsurance'));
   app.get('/admin', ...gate, (req, res) => {
     res.render('index', {
       page: 'dashboard',
@@ -343,4 +345,31 @@ test('only an account that sees the page may ask; the reset of everyone is the o
   const cancelled = await viewer.post(`/admin/staff-requests/${asked.body.request.id}/cancel`).expect(200);
   assert.equal(cancelled.body.request.status, 'cancelled');
   await owner.post(`/admin/staff-requests/${asked.body.request.id}/approve`).expect(409);
+});
+
+// 2026-12-18 audit (the owner's choice «ب»): every money action of a staff
+// member waits for the owner, for that exact amount, once.
+test('a payment code, an insurance compensation and a refund wait for the owner', async () => {
+  await seedOwner();
+  const driver = await driverOwing(5, 3);
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const staff = await staffWith(owner, ['paymentCodes.generate', 'insurance.view', 'insurance.credit']);
+
+  const refused = await staff.post(`/admin/payment-confirmation/${driver._id}/code`, { kind: 'full', amount: 8 }).expect(403);
+  assert.equal(refused.body.code, 'OWNER_APPROVAL_REQUIRED');
+  const comp = await staff.post(`/admin/insurance/accounts/${driver._id}/compensate`, { amount: 8, reason: 'تعويض عن طلب' }).expect(403);
+  assert.equal(comp.body.code, 'OWNER_APPROVAL_REQUIRED');
+  assert.equal((await User.findById(driver._id).lean()).insuranceDue || 0, 0, 'nothing changed');
+
+  const asked = await staff.post('/admin/staff-requests', { kind: 'driverCode', targetId: String(driver._id), payKind: 'full', amount: 8, reason: REASON }).expect(200);
+  assert.match(asked.body.request.summary, /توليد رمز تأكيد دفع للسائق .*بـ8 شيكل \(سداد كامل\)/);
+  await owner.post(`/admin/staff-requests/${asked.body.request.id}/approve`).expect(200);
+  // Another amount than the approved one: refused.
+  assert.equal((await staff.post(`/admin/payment-confirmation/${driver._id}/code`, { kind: 'partial', amount: 3, graceDays: 3 }).expect(403)).body.code, 'OWNER_APPROVAL_REQUIRED');
+  const made = await staff.post(`/admin/payment-confirmation/${driver._id}/code`, { kind: 'full', amount: 8 }).expect(200);
+  assert.match(made.body.code, /^\d+$/);
+  await staff.post(`/admin/payment-confirmation/${driver._id}/code`, { kind: 'full', amount: 8 }).expect(403);
+
+  // The owner needs none.
+  await owner.post(`/admin/insurance/accounts/${driver._id}/compensate`, { amount: 2, reason: 'تعويض من المنصة' }).expect(200);
 });

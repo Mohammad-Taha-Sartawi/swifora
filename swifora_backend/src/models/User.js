@@ -141,6 +141,9 @@ const userSchema = new mongoose.Schema({
   // Owed with the commission and paid with it; a reset waives the
   // commission only, and a payment keeps a credit (below zero) for later.
   insuranceDue: { type: Number, default: 0 },
+  // A customer's insurance credit refunded by the team: written with the
+  // refund, so two refunds at once cannot both pay (2026-12-18 audit).
+  insuranceRefundedAt: { type: Date, default: null },
   // The commission plan (services/commissionSettings.js): per order (with
   // VAT) or a monthly subscription. Picked at sign-up; changed from the
   // account only when nothing is owed. Leaving the subscription waits for

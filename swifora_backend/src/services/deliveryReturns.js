@@ -16,6 +16,7 @@
 //  2. A driver may use it RETURN_LIMIT times in RETURN_WINDOW_MS; after that
 //     the button is gone and the driver must contact support.
 //  3. Reaching the limit also sends the team a report about the driver.
+const { creditPaidCommission } = require('./commissionCredit');
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const Offer = require('../models/Offer');
@@ -32,8 +33,7 @@ const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 const { announceOrderToDrivers } = require('./orderAnnouncement');
 const { storeDeliveryEvent } = require('./storeHandover');
-const InsuranceEntry = require('../models/InsuranceEntry');
-const { openCaseFromReturn, settleCompletedOrder } = require('./insurance');
+const { openCaseFromReturn } = require('./insurance');
 const { waitUntilFor } = require('./storeReturns');
 
 const RETURN_LIMIT = 3;
@@ -153,6 +153,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, reasonNot
         throw new DeliveryReturnError('ORDER_NOT_AVAILABLE', 409, 'لم يعد هذا الطلب مسنداً إليك أو انتهى. حدّث الصفحة.');
       }
       await Offer.deleteMany({ orderId, $or: [{ status: 'accepted' }, { providerId }] }, { session });
+      await creditPaidCommission(order, { session });
       // This driver does not get the order again.
       await RejectedOrder.updateOne(
         { providerId, orderId },
@@ -391,6 +392,10 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
           commissionBookedAt: now,
           completedAt: now,
           deliveryConfirmedAt: now,
+          // No insurance money moves on the customer's word alone (the
+          // owner, 2026-12-18): nothing is charged to the driver and the
+          // customer's debt is not paid; the team has the report.
+          insuranceSettledAt: now,
           offerWindowExpiredAt: null,
           offerSuspendedUntil: null,
         },
@@ -403,14 +408,9 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
       { $set: { status: 'rejected', rejectionReason: 'order_cancelled', rejectedAt: now } },
       { session },
     );
-    // Delivered after all, under the acceptance it was returned from: its
-    // insurance is booked as on any delivery.
-    await InsuranceEntry.updateOne(
-      { orderId, kind: 'fee', source: 'delivery', acceptedAt: record.acceptedAt },
-      { $set: { state: 'pending', settledAt: null } },
-      { session },
-    );
-    await settleCompletedOrder(order, { session, now });
+    // Closed on the customer's word: its insurance fee stays dropped (as
+    // when it was returned), the driver is charged nothing for insurance or
+    // a debt, and the customer's debt stays (2026-12-18 audit).
     return order;
   });
 

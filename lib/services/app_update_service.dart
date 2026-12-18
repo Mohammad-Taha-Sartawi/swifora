@@ -89,7 +89,14 @@ class AppUpdateService {
 
   bool get _isSupported =>
       _supported ??
-      (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
+      (!kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS));
+
+  /// iPhone since 1.0.6: its own notices, and the App Store link the server
+  /// sends (none set there: no update is offered).
+  static bool get _onIos =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   /// The build number of this app (Android versionCode), or null.
   Future<int?> currentBuild() async {
@@ -130,15 +137,20 @@ class AppUpdateService {
   }
 
   /// Opens the app's page in the Google Play app, or in the browser when
-  /// the Play app cannot open it. False when neither could.
+  /// the Play app cannot open it (on an iPhone: the App Store link the
+  /// server sent). False when neither could.
   Future<bool> openStore(AppUpdateInfo info) async {
-    final targets = <Uri?>[
-      Uri.parse('market://details?id=$_androidPackage'),
-      if (info.storeUrl.isNotEmpty) Uri.tryParse(info.storeUrl),
-      Uri.parse(
-        'https://play.google.com/store/apps/details?id=$_androidPackage',
-      ),
-    ].whereType<Uri>();
+    final targets = _onIos
+        ? <Uri?>[
+            if (info.storeUrl.isNotEmpty) Uri.tryParse(info.storeUrl),
+          ].whereType<Uri>()
+        : <Uri?>[
+            Uri.parse('market://details?id=$_androidPackage'),
+            if (info.storeUrl.isNotEmpty) Uri.tryParse(info.storeUrl),
+            Uri.parse(
+              'https://play.google.com/store/apps/details?id=$_androidPackage',
+            ),
+          ].whereType<Uri>();
     for (final url in targets) {
       try {
         if (await _launch(url)) return true;
@@ -162,7 +174,10 @@ class AppUpdateService {
     );
     final response = await dio.get(
       '/app/update',
-      queryParameters: {'platform': 'android', 'build': '$build'},
+      queryParameters: {
+        'platform': _onIos ? 'ios' : 'android',
+        'build': '$build',
+      },
     );
     return response.data;
   }

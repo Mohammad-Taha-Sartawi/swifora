@@ -189,4 +189,24 @@ async function incidentFile(report) {
   };
 }
 
-module.exports = { incidentFile, replyPeople, reportOrderId, personLabel, STATUS_NAMES };
+/**
+ * The file as a staff member who may not see accounts sees it (the owner,
+ * 2026-12-18): names, roles, the order and the times stay; phones, emails,
+ * the plate, the driver's last place and the customer's address go.
+ * [canSeeContacts]: drivers.view or users.view (the owner always).
+ */
+function incidentForStaff(incident, canSeeContacts) {
+  if (canSeeContacts || !incident) return { ...incident, contactsHidden: false };
+  return {
+    ...incident,
+    contactsHidden: true,
+    people: (incident.people || []).map((person) => ({
+      ...person, phones: [], email: '', vehiclePlate: '', licenseType: '', lastPlace: null,
+    })),
+    order: incident.order
+      ? { ...incident.order, phone: '', location: '', dropoff: null }
+      : null,
+  };
+}
+
+module.exports = { incidentFile, incidentForStaff, replyPeople, reportOrderId, personLabel, STATUS_NAMES };

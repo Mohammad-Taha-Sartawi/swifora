@@ -75,6 +75,7 @@ const {
 const {
   createMobileLoginLimiter,
   createMobileLoginAccountLimiter,
+  createMobileLoginAccountWideLimiter,
   createMobileRegistrationLimiter,
   createEmailVerificationResendIpLimiter,
 } = require('../security/mobileAuthRateLimit');
@@ -87,6 +88,8 @@ const invalidCredentialsMessage = 'Invalid credentials';
 const mobileLoginLimiter = createMobileLoginLimiter();
 const mobileLoginAccountLimiter =
   createMobileLoginAccountLimiter();
+const mobileLoginAccountWideLimiter =
+  createMobileLoginAccountWideLimiter();
 const mobileRegistrationLimiter =
   createMobileRegistrationLimiter();
 
@@ -261,7 +264,7 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
   }
 });
 
-router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req, res) => {
+router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, mobileLoginAccountWideLimiter, async (req, res) => {
   try {
     const { email, password, role } = req.body;
     const normalizedEmail =

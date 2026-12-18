@@ -57,10 +57,14 @@ try {
     # universal APK's version code is the build number itself, which is
     # why pubspec's build number starts above 3000 (1.0.3+3004): a phone
     # with an earlier split APK must see the universal one as newer.
-    flutter build apk --release "--dart-define-from-file=$definesPath"
+    # Obfuscated (2026-12-18 audit): names in the code are scrambled; the
+    # map to read crash reports back is kept in build/debug-info (not in the
+    # app, not in git).
+    $obfuscate = @('--obfuscate', '--split-debug-info=build/debug-info')
+    flutter build apk --release "--dart-define-from-file=$definesPath" @obfuscate
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     # Google Play takes only an app bundle.
-    flutter build appbundle --release "--dart-define-from-file=$definesPath"
+    flutter build appbundle --release "--dart-define-from-file=$definesPath" @obfuscate
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     # Put back only what the build changed (they are not part of the
     # Android build).

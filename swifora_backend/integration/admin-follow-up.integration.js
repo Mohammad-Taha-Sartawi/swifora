@@ -359,7 +359,7 @@ test('orders a driver took long ago wait under "طلبات طوّلت", as the o
 });
 
 // Only to show (the owner, 2026-12-18): the accounts on each kind of phone.
-test('the figures count the accounts on Android and on iPhone, each once, without deleted ones', async () => {
+test('the figures count the accounts on Android, iPhone and the web link, each once, without deleted ones', async () => {
   const PushToken = require('../src/models/PushToken');
   await seedOwner();
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
@@ -387,5 +387,6 @@ test('the figures count the accounts on Android and on iPhone, each once, withou
     users: [{ userId: d._id, role: 'customer', firstSeenAt: now, lastSeenAt: now }, { userId: b._id, role: 'provider', firstSeenAt: now, lastSeenAt: now }],
   });
   const stats = (await owner.get('/admin/api/stats').expect(200)).body;
-  assert.deepEqual(stats.phoneUsers, { android: 2, ios: 3 });
+  // The web link too (2026-12-18): b also signed in there.
+  assert.deepEqual(stats.phoneUsers, { android: 2, ios: 3, web: 1 });
 });

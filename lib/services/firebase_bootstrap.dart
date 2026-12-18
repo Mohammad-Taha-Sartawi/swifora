@@ -41,7 +41,8 @@ class FirebaseBootstrap {
   }
 
   static Future<bool> _initialize() async {
-    if (!isConfigured) return false;
+    // The web link has no push: Platform (dart:io) would throw there.
+    if (kIsWeb || !isConfigured) return false;
 
     final appId = Platform.isIOS ? _iosAppId : _androidAppId;
     if (appId.isEmpty) return false;

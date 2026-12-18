@@ -154,7 +154,7 @@ test('the app at an older build is offered the update; the new build is not', as
   const current = await request(app).get('/api/app/update?platform=android&build=3013').expect(200);
   assert.deepEqual(current.body, { update: false });
   // No iPhone notices yet.
-  const iphone = await request(app).get('/api/app/update?platform=ios&build=1').expect(200);
+  const iphone = await request(app).get('/api/app/update?platform=ios&build=3012').expect(200);
   assert.deepEqual(iphone.body, { update: false });
 });
 
@@ -222,4 +222,40 @@ test('the dashboard list shows the newest version a device reported', async () =
   const res = await request(app).get('/admin/app-update').expect(200);
   assert.equal(res.body.newestDeviceBuild, 3012);
   assert.deepEqual(res.body.notices, []);
+});
+
+// iPhone (2026-12-18): its own notices, with the App Store link.
+test('iPhone notices: only for iPhones, with the App Store link; none when the link is switched off', async () => {
+  const customer = await account('customer');
+  await device(customer, 'old-android', 3000);
+  await device(customer, 'old-iphone', 3000, 'ios');
+  const saved = process.env.IOS_APP_STORE_URL;
+  try {
+    process.env.IOS_APP_STORE_URL = '';
+    const refused = await request(app).post('/admin/app-update')
+      .send({ platform: 'ios', versionCode: 3013, title: 'تحديث', body: 'حدّث' }).expect(400);
+    assert.match(refused.body.message, /App Store/);
+    await request(app).post('/admin/app-update')
+      .send({ platform: 'windows', versionCode: 3013, title: 'تحديث', body: 'حدّث' }).expect(400);
+
+    delete process.env.IOS_APP_STORE_URL;
+    const res = await request(app).post('/admin/app-update')
+      .send({ platform: 'ios', versionCode: 3013, title: 'تحديث آيفون', body: 'حدّث', mandatory: true }).expect(200);
+    await settle();
+    assert.equal(res.body.count, 1);
+    assert.deepEqual(sentTokens(), ['old-iphone']);
+
+    const iphone = await request(app).get('/api/app/update?platform=ios&build=3006').expect(200);
+    assert.equal(iphone.body.update, true);
+    assert.equal(iphone.body.mandatory, true);
+    assert.equal(iphone.body.storeUrl, 'https://apps.apple.com/app/id6843652933');
+    // Android is not touched by an iPhone notice.
+    const android = await request(app).get('/api/app/update?platform=android&build=3006').expect(200);
+    assert.deepEqual(android.body, { update: false });
+    const list = await request(app).get('/admin/app-update').expect(200);
+    assert.equal(list.body.notices[0].platform, 'ios');
+    assert.equal(list.body.iosReady, true);
+  } finally {
+    if (saved === undefined) delete process.env.IOS_APP_STORE_URL; else process.env.IOS_APP_STORE_URL = saved;
+  }
 });

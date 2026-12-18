@@ -177,6 +177,37 @@ async function payDebts(customerId, amount, { session = null, now = new Date(), 
   return pay / 100;
 }
 
+/**
+ * What a driver's insuranceDue rose by after [since]: the insurance he
+ * collected (+), what the team charged him for a customer (+), less what he
+ * was compensated (-). A payment code settles his insurance as of the time
+ * the code was made; this part stays owed (2026-12-18 audit).
+ */
+async function insuranceDueAddedSince(providerId, since, { session = null } = {}) {
+  if (!providerId || !since) return 0;
+  const [row] = await InsuranceEntry.aggregate([
+    { $match: { accountId: new mongoose.Types.ObjectId(String(providerId)), role: 'provider', at: { $gt: since } } },
+    {
+      $group: {
+        _id: null,
+        total: {
+          $sum: {
+            $switch: {
+              branches: [
+                { case: { $eq: ['$kind', 'collected'] }, then: '$amount' },
+                { case: { $eq: ['$kind', 'charged'] }, then: { $multiply: ['$amount', -1] } },
+                { case: { $eq: ['$kind', 'compensation'] }, then: { $multiply: ['$amount', -1] } },
+              ],
+              default: 0,
+            },
+          },
+        },
+      },
+    },
+  ]).session(session);
+  return round2(row?.total || 0);
+}
+
 /** One share to a driver or a store: off what they owe the platform. */
 async function compensate({ insuranceCase, beneficiary, amount, session, now, orderId, byPlatform = false }) {
   const note = byPlatform
@@ -681,18 +712,27 @@ async function creditCustomer({ customerId, fromAccountId, amount, reason, order
 
 /** A deleted account's credit is paid back to them by the team. */
 async function refundCustomer({ customerId, admin = {}, now = new Date() }) {
-  const balance = await settledBalance(customerId);
-  if (!(balance > 0)) throw new InsuranceError('NOTHING_TO_REFUND', 'لا يوجد رصيد لإرجاعه.', 409);
-  await InsuranceEntry.create({
-    accountId: customerId,
-    role: 'customer',
-    kind: 'refund',
-    amount: -balance,
-    note: 'إرجاع رصيد التأمين للزبون',
-    adminId: mongoose.isValidObjectId(admin.id) ? admin.id : null,
-    adminName: admin.name || '',
-    at: now,
-    settledAt: now,
+  // In one transaction that also writes the customer: two refunds at the
+  // same moment clash, and the second, retried, finds nothing left.
+  let balance = 0;
+  await executeTransaction({
+    startSession: () => mongoose.startSession(),
+    work: async (session) => {
+      balance = await settledBalance(customerId, { session });
+      if (!(balance > 0)) throw new InsuranceError('NOTHING_TO_REFUND', 'لا يوجد رصيد لإرجاعه.', 409);
+      await User.updateOne({ _id: customerId }, { $set: { insuranceRefundedAt: now } }, { session });
+      await InsuranceEntry.create([{
+        accountId: customerId,
+        role: 'customer',
+        kind: 'refund',
+        amount: -balance,
+        note: 'إرجاع رصيد التأمين للزبون',
+        adminId: mongoose.isValidObjectId(admin.id) ? admin.id : null,
+        adminName: admin.name || '',
+        at: now,
+        settledAt: now,
+      }], { session });
+    },
   });
   return { refunded: balance };
 }
@@ -996,6 +1036,7 @@ async function walletsOverview() {
 }
 
 module.exports = {
+  insuranceDueAddedSince,
   CUSTOMER_FAULT_REASONS,
   DEFAULT_FEE,
   InsuranceError,

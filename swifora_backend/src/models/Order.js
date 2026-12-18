@@ -189,5 +189,11 @@ orderSchema.index(
   { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } },
 );
 orderSchema.index({ targetProviderIds: 1, status: 1 }, { partialFilterExpression: { crossGovernorate: true } });
+// The 30-second sweeps (index.js, services/orderLifecycle.js) go straight to
+// the orders that wait for them instead of reading every order (2026-12-18
+// audit): deliveries left to confirm, offers paused or unanswered.
+orderSchema.index({ status: 1, completionRequestedAt: 1 });
+orderSchema.index({ status: 1, offerSuspendedUntil: 1 });
+orderSchema.index({ status: 1, sentToDriversAt: 1 });
 
 module.exports = mongoose.model('Order', orderSchema);

@@ -9,6 +9,7 @@
 // order is marked "delivered without the code" for the team.
 // Passenger orders have no code. The code is never sent to the driver
 // (Order.deliveryCode is not selected by default).
+const { takeFieldTry } = require('./codeTries');
 const crypto = require('crypto');
 const Order = require('../models/Order');
 
@@ -83,25 +84,37 @@ async function checkDeliveryCode({ orderId, providerId, code, withoutCode = fals
       'اكتب رمز الاستلام المكوّن من 4 أرقام، يعطيك إياه الزبون بعد ما يستلم الطلب.',
     );
   }
-  if (typed === order.deliveryCode) return 'code';
-
-  const attempts = (order.deliveryCodeAttempts || 0) + 1;
-  const locked = attempts >= MAX_DELIVERY_CODE_ATTEMPTS;
-  const lockedUntil = new Date(now.getTime() + DELIVERY_CODE_LOCK_MS);
-  await Order.updateOne(
-    { _id: order._id },
-    locked
-      ? { $set: { deliveryCodeAttempts: 0, deliveryCodeLockedUntil: lockedUntil } }
-      : { $set: { deliveryCodeAttempts: attempts } },
-  );
-  if (locked) {
+  // One try taken in one write before the compare (services/codeTries.js),
+  // so guesses sent together cannot get past the limit.
+  const taken = await takeFieldTry({
+    Model: Order,
+    filter: { _id: order._id, providerId, status: 'fulfilling' },
+    attemptsField: 'deliveryCodeAttempts',
+    lockedField: 'deliveryCodeLockedUntil',
+    max: MAX_DELIVERY_CODE_ATTEMPTS,
+    lockMs: DELIVERY_CODE_LOCK_MS,
+    select: '+deliveryCode',
+    now,
+  });
+  if (taken.gone) return 'none';
+  if (taken.locked) {
+    throw new DeliveryCodeError(
+      'DELIVERY_CODE_LOCKED',
+      429,
+      'أدخلت رمز الاستلام خطأ عدة مرات. تأكد منه مع الزبون وحاول بعد قليل، أو اختر «الزبون ما معه الرمز».',
+      { lockedUntil: taken.locked },
+    );
+  }
+  if (typed === taken.doc.deliveryCode) return 'code';
+  if (taken.lastTry) {
     throw new DeliveryCodeError(
       'DELIVERY_CODE_LOCKED',
       429,
       'أدخلت رمز الاستلام خطأ عدة مرات. حاول بعد 15 دقيقة، أو اختر «الزبون ما معه الرمز».',
-      { lockedUntil },
+      { lockedUntil: taken.lockedUntil },
     );
   }
+  const attempts = taken.used;
   const left = MAX_DELIVERY_CODE_ATTEMPTS - attempts;
   const leftText = { 1: 'بقيت محاولة واحدة', 2: 'بقيت محاولتان' }[left] || `بقيت ${left} محاولات`;
   throw new DeliveryCodeError(

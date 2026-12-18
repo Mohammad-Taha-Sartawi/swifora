@@ -64,6 +64,9 @@ const storeSchema = new mongoose.Schema({
     cycleStartedAt: { type: Date, default: null },
     cycleEndsAt: { type: Date, default: null },
     graceEndsAt: { type: Date, default: null },
+    // A payment being recorded (2026-12-18 audit): a second one at the same
+    // moment (a double click) is refused instead of counted twice.
+    paymentInFlightUntil: { type: Date, default: null },
     frozenAt: { type: Date, default: null },
     // Whether it was open when frozen: it opens again once it pays.
     openAtFreeze: { type: Boolean, default: null },

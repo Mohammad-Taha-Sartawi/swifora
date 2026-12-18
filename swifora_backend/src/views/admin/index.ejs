@@ -255,6 +255,7 @@
         <div class="stats-row" id="phoneUsersRow">
           <div class="stat-card green"><span class="icon"><i class="fab fa-android" aria-hidden="true"></i></span><div class="number" id="androidUsers">0</div><div class="label">مستخدمين أندرويد</div></div>
           <div class="stat-card blue"><span class="icon"><i class="fab fa-apple" aria-hidden="true"></i></span><div class="number" id="iosUsers">0</div><div class="label">مستخدمين آيفون</div></div>
+          <div class="stat-card"><span class="icon"><i class="fas fa-globe" aria-hidden="true"></i></span><div class="number" id="webUsers">0</div><div class="label">مستخدمين الرابط (ويب)</div></div>
         </div>
       </section>
 
@@ -632,6 +633,7 @@
       <div class="top-header"><h1>تحديث التطبيق <small>إشعار الزبائن والسائقين بنسخة جديدة على Google Play</small></h1></div>
       <div class="broadcast-form">
         <p class="app-update-hint">أرسل الإشعار بعد أن تظهر النسخة الجديدة للمستخدمين في Google Play، لا قبل ذلك. يصل فقط إلى الأجهزة التي عليها نسخة أقدم، وتظهر رسالة التحديث في التطبيق عند فتحه مع زر يفتح صفحة التطبيق في Google Play.</p>
+        <div class="form-group"><label for="appUpdatePlatform">المنصة</label><select id="appUpdatePlatform"><option value="android">أندرويد (Google Play)</option><option value="ios">آيفون (App Store)</option></select><small>كل منصة لحالها: أرسل لآيفون بس بعد ما توافق Apple وتظهر النسخة بالـApp Store.</small></div>
         <div class="form-group"><label for="appUpdateVersionCode">رقم النسخة (Version code)</label><input type="text" data-number dir="ltr" autocomplete="off" id="appUpdateVersionCode" min="1" step="1" inputmode="numeric" placeholder="مثال: 3013"><small id="appUpdateNewestDevice" class="app-update-newest"></small></div>
         <div class="form-group"><label for="appUpdateTitle">عنوان الإشعار</label><input type="text" id="appUpdateTitle" maxlength="150" value="تحديث جديد لتطبيق سويفورا"></div>
         <div class="form-group"><label for="appUpdateBody">نص الإشعار</label><textarea id="appUpdateBody" maxlength="1000">نسخة جديدة من التطبيق متوفرة الآن على Google Play. حدّث التطبيق لتحصل على أحدث الميزات والإصلاحات.</textarea></div>

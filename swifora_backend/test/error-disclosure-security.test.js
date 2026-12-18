@@ -332,7 +332,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
     ],
     [
       'src/routes/adminReports.js',
-      { error: 2, failure: 3 },
+      // + restoring a hidden emergency report (2026-12-18).
+      { error: 2, failure: 4 },
     ],
     [
       'src/routes/adminUsers.js',
@@ -392,11 +393,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +2 error: the owner's name in support chats (adminApi.js).
   // +4 error: ready replies in support chats (adminApi.js).
   // +1 error: an order by its number, from the top bar's search (adminApi.js).
+  // +1 failure: restoring a hidden emergency report (adminReports.js).
   assert.equal(errorTotal, 41);
-  assert.equal(failureTotal, 40);
+  assert.equal(failureTotal, 41);
   assert.equal(
     errorTotal + failureTotal,
-    81,
+    82,
   );
 });
 

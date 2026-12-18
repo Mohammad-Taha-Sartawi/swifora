@@ -10,6 +10,8 @@
 //   - a driver who cannot deliver after picking up brings the goods back,
 //     and the store confirms it got them back: the order is then closed.
 // The delivery order itself stays an ordinary order; this only follows it.
+const { creditPaidCommission } = require('./commissionCredit');
+const { takeFieldTry } = require('./codeTries');
 const crypto = require('crypto');
 const Order = require('../models/Order');
 const Offer = require('../models/Offer');
@@ -144,24 +146,36 @@ async function checkPickupCode({ orderId, providerId, code, now = new Date() }) 
   if (!/^\d{4}$/.test(typed)) {
     throw new HandoverError('HANDOVER_CODE_REQUIRED', 400, 'اكتب رمز التسليم المكوّن من 4 أرقام، يعطيك إياه المتجر.');
   }
-  if (typed === storeOrder.handoverCode) return;
-
-  const attempts = (storeOrder.handoverAttempts || 0) + 1;
-  const locked = attempts >= MAX_HANDOVER_ATTEMPTS;
-  await StoreOrder.updateOne(
-    { _id: storeOrder._id },
-    locked
-      ? { $set: { handoverAttempts: 0, handoverLockedUntil: new Date(now.getTime() + HANDOVER_LOCK_MS) } }
-      : { $set: { handoverAttempts: attempts } },
-  );
-  if (locked) {
+  // One try taken in one write before the compare (services/codeTries.js).
+  const taken = await takeFieldTry({
+    Model: StoreOrder,
+    filter: { _id: storeOrder._id, handoverCode: { $ne: null } },
+    attemptsField: 'handoverAttempts',
+    lockedField: 'handoverLockedUntil',
+    max: MAX_HANDOVER_ATTEMPTS,
+    lockMs: HANDOVER_LOCK_MS,
+    select: 'handoverCode',
+    now,
+  });
+  if (taken.gone) return;
+  if (taken.locked) {
+    throw new HandoverError(
+      'HANDOVER_LOCKED',
+      429,
+      'أدخلت رمز التسليم خطأ عدة مرات. اتصل بالمتجر وحاول بعد قليل.',
+      { lockedUntil: taken.locked },
+    );
+  }
+  if (typed === taken.doc.handoverCode) return;
+  if (taken.lastTry) {
     throw new HandoverError(
       'HANDOVER_LOCKED',
       429,
       'أدخلت رمز التسليم خطأ عدة مرات. اتصل بالمتجر وحاول بعد 15 دقيقة.',
-      { lockedUntil: new Date(now.getTime() + HANDOVER_LOCK_MS) },
+      { lockedUntil: taken.lockedUntil },
     );
   }
+  const attempts = taken.used;
   throw new HandoverError(
     'HANDOVER_CODE_INVALID',
     400,
@@ -351,6 +365,7 @@ async function confirmGoodsReturned({
           { returnDocument: 'after', session },
         ).lean();
         if (order) {
+          await creditPaidCommission({ ...order, status: 'fulfilling' }, { session });
           await Offer.updateMany(
             { orderId: order._id, status: 'pending' },
             { $set: { status: 'rejected', rejectionReason: 'order_cancelled', rejectedAt: now } },

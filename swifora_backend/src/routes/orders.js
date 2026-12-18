@@ -19,6 +19,7 @@ const {
   ownerOrderCreateLimiter,
   orderCreateIpLimiter,
   priceChangeLimiter,
+  codeEntryLimiter,
 } = require('../security/actionRateLimit');
 const { ORDER_OWNER_ROLES, storeRequesterFor } = require('../services/storeRequester');
 const {
@@ -901,7 +902,7 @@ for (const [path, accept] of [['accept', true], ['refuse', false]]) {
   });
 }
 
-router.put('/:id/fulfilling', auth, requireRole('provider'), async (req, res) => {
+router.put('/:id/fulfilling', auth, requireRole('provider'), codeEntryLimiter, async (req, res) => {
   try {
     // A new price is waiting for the customer: the delivery starts after
     // their answer (or its 30 minutes).
@@ -956,7 +957,7 @@ router.put('/:id/fulfilling', auth, requireRole('provider'), async (req, res) =>
 // the customer's code ({ code }): it completes at once. Without it
 // ({ withoutCode: true }), or for an order with no code, the customer is
 // asked to confirm (completed after 15 minutes with no answer).
-router.put('/:id/complete', auth, requireRole('provider'), async (req, res) => {
+router.put('/:id/complete', auth, requireRole('provider'), codeEntryLimiter, async (req, res) => {
   try {
     // A driver app from before delivery codes (the build on Google Play and
     // the App Store, 2026-12-16) sends neither a code nor «الزبون ما معه

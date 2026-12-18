@@ -63,8 +63,10 @@ function reportedActivityAt(req, now) {
   if (raw === undefined || raw === null || String(raw).trim() === '') {
     return isPageNavigation(req) ? now : 0;
   }
-  const seconds = Number(raw);
-  if (!Number.isFinite(seconds) || seconds < 0) return now;
+  // Only a plain count of seconds, as main.js sends: anything else says
+  // nothing about use, so it no longer keeps the session alive (2026-12-18).
+  if (!/^\d{1,9}$/.test(String(raw).trim())) return 0;
+  const seconds = Number(String(raw).trim());
   return now - Math.min(seconds, ADMIN_SESSION_MAX_AGE_MS / 1000) * 1000;
 }
 

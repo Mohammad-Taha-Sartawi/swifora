@@ -16,6 +16,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 ///   factory reset, even after the app is reinstalled.
 ///
 /// Neither is a hardware id (MAC, IMEI): phones no longer give those to apps.
+///
+/// On the web link (api.swifora.com/app/) it is `p:web,i:<id>`, the id kept
+/// in the browser's storage: a frozen account is blocked there too (the
+/// owner, 2026-12-18).
 class DeviceIdentity {
   DeviceIdentity._();
 
@@ -33,8 +37,8 @@ class DeviceIdentity {
     ),
   );
 
-  /// The header value, or null when it cannot be made (web, tests, a locked
-  /// Keychain). Requests go without it then.
+  /// The header value, or null when it cannot be made (tests, a locked
+  /// Keychain, a browser without storage). Requests go without it then.
   static Future<String?> header() {
     final known = _header;
     if (known != null) return Future.value(known);
@@ -48,8 +52,10 @@ class DeviceIdentity {
   }
 
   static Future<String?> _load() async {
-    if (kIsWeb) return null;
     try {
+      if (kIsWeb) {
+        return _header = 'p:web,i:${await _installId()}';
+      }
       final String platform;
       if (Platform.isIOS) {
         platform = 'ios';

@@ -897,3 +897,19 @@ test('a message to every store reaches the active stores only, and is in the sto
   assert.equal(archive.messages[0].recipientCount, 1);
   assert.equal((await owner.post('/admin/broadcast/everyone', { title: 'x', body: 'y' })).status, 400);
 });
+
+// 2026-12-18 audit: «full payment» clicked twice at the same moment.
+test('a store payment clicked twice at once is recorded once', async () => {
+  const { store, token } = await openStore();
+  const owner = await ownerBrowser();
+  await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'subscription', subscriptionAmount: 80, enabled: true, cycleDays: 10 }).expect(200);
+  const owed = await owedOf(token);
+  assert.ok(owed > 0);
+  const results = await Promise.all([1, 2, 3].map(() => owner.post(`/admin/stores/${store._id}/billing/payments`, { kind: 'full' })));
+  const statuses = results.map((r) => r.status).sort();
+  assert.equal(statuses.filter((s) => s === 200).length, 1, JSON.stringify(statuses));
+  assert.equal(await owedOf(token), 0, 'not a credit');
+  const payments = await StoreBillingEntry.countDocuments({ storeId: store._id, kind: 'payment' });
+  assert.equal(payments, 1);
+  assert.equal((await Store.findById(store._id).lean()).billing.paymentInFlightUntil, null);
+});

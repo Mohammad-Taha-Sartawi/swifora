@@ -25,6 +25,7 @@
 //   then frozen until it is paid; the months go on meanwhile, until the
 //   store pays or the team settles with it. A payment never moves the
 //   months. With nothing owed the store may change plan at once.
+const mongoose = require('mongoose');
 const crypto = require('crypto');
 const Store = require('../models/Store');
 const StoreBillingEntry = require('../models/StoreBillingEntry');
@@ -1000,7 +1001,32 @@ async function issueStoreInvoice({ store, payment, totalDue, remaining, partial,
  * in the dashboard or confirmed with a code. Returns
  * { amount, remaining, invoice, unfrozen, partial }.
  */
-async function recordStorePayment({ io = null, storeId, amount = null, method, adminId = null, graceDays = null, now = new Date() }) {
+const PAYMENT_IN_FLIGHT_MS = 30 * 1000;
+
+async function recordStorePayment(input) {
+  const now = input.now || new Date();
+  if (!mongoose.isValidObjectId(input.storeId)) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
+  // One payment at a time per store: what is owed is read after this, so
+  // a second click waits for nothing and counts nothing twice.
+  const claimed = await Store.updateOne(
+    {
+      _id: input.storeId,
+      $or: [{ 'billing.paymentInFlightUntil': null }, { 'billing.paymentInFlightUntil': { $lte: now } }],
+    },
+    { $set: { 'billing.paymentInFlightUntil': new Date(now.getTime() + PAYMENT_IN_FLIGHT_MS) } },
+  );
+  if (claimed.matchedCount === 0) {
+    if (!(await Store.exists({ _id: input.storeId }))) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
+    throw new StoreBillingError('PAYMENT_IN_PROGRESS', 409, 'في دفعة لهذا المتجر عم تنسجّل هلأ. حدّث الصفحة وتأكد قبل ما تعيد.');
+  }
+  try {
+    return await recordStorePaymentClaimed({ ...input, now });
+  } finally {
+    await Store.updateOne({ _id: input.storeId }, { $set: { 'billing.paymentInFlightUntil': null } });
+  }
+}
+
+async function recordStorePaymentClaimed({ io = null, storeId, amount = null, method, adminId = null, graceDays = null, now = new Date() }) {
   const store = await Store.findById(storeId).lean();
   if (!store) throw new StoreBillingError('STORE_NOT_FOUND', 404, 'المتجر غير موجود');
   const owed = await balanceOf(store._id);
