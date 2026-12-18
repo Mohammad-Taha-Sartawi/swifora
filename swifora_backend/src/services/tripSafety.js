@@ -15,6 +15,7 @@ const { alertAdmins } = require('./adminAlerts');
 const { formatDateTime } = require('./displayTime');
 
 const ACTIVE = ['accepted', 'fulfilling'];
+const SOS_CATEGORY = 'طوارئ';
 // Two presses close together are one alert.
 const SOS_REPEAT_MS = 2 * 60 * 1000;
 // The driver's place older than this is shown as old.
@@ -62,8 +63,8 @@ async function raiseSos({ orderId, userId, lat, lng, now = new Date() }) {
   const { order, side } = await activeOrderOf(orderId, userId);
   const recent = await Report.findOne({
     reporterId: userId,
-    category: 'طوارئ',
-    content: { $regex: String(order._id) },
+    category: SOS_CATEGORY,
+    orderId: order._id,
     createdAt: { $gte: new Date(now.getTime() - SOS_REPEAT_MS) },
   }).lean();
   if (recent) return { report: recent, repeated: true };
@@ -90,7 +91,8 @@ async function raiseSos({ orderId, userId, lat, lng, now = new Date() }) {
     reporter: String(userId),
     reportedPublicId: other?.publicId || '-',
     reportedUserId: side === 'customer' ? order.providerId : order.customerId,
-    category: 'طوارئ',
+    category: SOS_CATEGORY,
+    orderId: order._id,
     content: lines.join('\n').slice(0, 2000),
   });
   alertAdmins('sos');
@@ -129,6 +131,31 @@ async function tripView(token, { now = new Date() } = {}) {
     map: point ? mapLink(point) : '',
     at,
     fresh: Boolean(at && now - at <= FRESH_LOCATION_MS),
+  };
+}
+
+/**
+ * The order's safety for the team's order details: whether the trip was
+ * shared, and each «طوارئ» pressed on it (who, when, its report).
+ */
+async function safetyOfOrder(order) {
+  const [shared, reports] = await Promise.all([
+    Order.exists({ _id: order._id, shareToken: { $type: 'string' } }),
+    Report.find({ orderId: order._id, category: SOS_CATEGORY })
+      .sort({ createdAt: 1 })
+      .select('reportId reportType reporterId status createdAt')
+      .lean(),
+  ]);
+  const customerId = String(order.customerId?._id || order.customerId || '');
+  return {
+    shared: Boolean(shared),
+    sos: reports.map((report) => ({
+      reportId: report.reportId,
+      reportType: report.reportType,
+      by: String(report.reporterId) === customerId ? 'customer' : 'driver',
+      status: report.status,
+      at: report.createdAt,
+    })),
   };
 }
 
@@ -201,7 +228,9 @@ async function tripPage(req, res) {
 }
 
 module.exports = {
+  SOS_CATEGORY,
   SOS_REPEAT_MS,
+  safetyOfOrder,
   TripSafetyError,
   raiseSos,
   shareLink,

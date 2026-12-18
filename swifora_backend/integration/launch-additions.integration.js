@@ -470,3 +470,38 @@ test('share my trip: one link; the page shows the driver, the plate and the plac
   await request(app).get('/trip/not-a-real-link-at-all-xyz').expect(404);
   await request(app).get('/trip/<script>').expect(404);
 });
+
+test('dashboard: «طوارئ» is first in «يحتاج إلى متابعة», not again under the reports; the order shows its safety', async () => {
+  const { attentionSummary } = require('../src/services/adminAttention');
+  const { safetyOfOrder } = require('../src/services/tripSafety');
+  const { order, buyer, driverUser } = await deliveringOrder();
+  await User.updateOne({ _id: driverUser._id }, { publicId: '55509' });
+  await Report.create({
+    reportId: 'RPT-plain', reportType: 'driver', reporter: 'x', reportedPublicId: '55509',
+    category: 'الابلاغ عن سائق', content: 'تأخر',
+  });
+  const sos = await bearer(request(app).post('/api/safety/sos'), buyer.token)
+    .send({ orderId: String(order._id), lat: 31.9, lng: 35.2 }).expect(201);
+  await bearer(request(app).post('/api/safety/share'), buyer.token).send({ orderId: String(order._id) }).expect(200);
+
+  const summary = await attentionSummary({ isOwner: true });
+  assert.equal(summary.groups[0].key, 'sos');
+  assert.equal(summary.groups[0].count, 1);
+  const item = summary.groups[0].items[0];
+  assert.equal(item.id, sos.body.reportId);
+  assert.equal(item.reportType, 'driver');
+  assert.equal(item.orderId, String(order._id));
+  assert.equal(item.title, 'الزبون ضغط «طوارئ»');
+  const driverReports = summary.groups.find((group) => group.key === 'driver-reports');
+  assert.equal(driverReports.count, 1);
+  assert.deepEqual(driverReports.items.map((r) => r.id), ['RPT-plain']);
+
+  const safety = await safetyOfOrder(await Order.findById(order._id).lean());
+  assert.equal(safety.shared, true);
+  assert.equal(safety.sos.length, 1);
+  assert.equal(safety.sos[0].by, 'customer');
+  assert.equal(safety.sos[0].reportId, sos.body.reportId);
+
+  const quiet = await deliveringOrder();
+  assert.deepEqual(await safetyOfOrder(await Order.findById(quiet.order._id).lean()), { shared: false, sos: [] });
+});

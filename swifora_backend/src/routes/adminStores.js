@@ -6,6 +6,8 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const User = require('../models/User');
+const storeCart = require('../services/storeCart');
+const { reportPeriod } = require('../services/commissionReport');
 const PendingStore = require('../models/PendingStore');
 const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
@@ -619,6 +621,8 @@ router.get('/orders', async (req, res) => {
             ? CUSTOMER_CANCEL_REASONS[row.deliveryCancelReason] || row.deliveryCancelReason
             : '',
           noDriverAlertAt: row.noDriverAlertAt || null,
+          // «وقت التحضير» the store gave (minutes), when it did.
+          prepMinutes: row.prepMinutes ?? null,
           pickedUpAt: row.pickedUpAt || null,
           returnStartedAt: row.returnStartedAt || null,
           returnedAt: row.returnedAt || null,
@@ -979,13 +983,17 @@ router.get('/:id', async (req, res) => {
     const found = await storeWithOwner(req.params.id);
     if (!found) return fail(res, 404, STORE_NOT_FOUND);
     const { store, owner } = found;
-    const [names, counts, sections, lastOrder, ratings, changeRequest] = await Promise.all([
+    const [names, counts, sections, lastOrder, ratings, changeRequest, favoriteCount, salesMonth] = await Promise.all([
       sectionNames([store.sectionId]),
       storeOrderCounts([store._id]),
       StoreSection.find().sort({ sortOrder: 1, createdAt: 1 }).select('name').lean(),
       StoreOrder.findOne({ storeId: store._id }).sort({ createdAt: -1 }).select('createdAt').lean(),
       storeRatings(store._id, { limit: 20, forTeam: true }),
       changeRequests.pendingRequest(store._id),
+      // Customers who keep it in «متاجري المفضلة».
+      User.countDocuments({ favoriteStores: store._id }),
+      // What the store's «مبيعاتي» says for this month.
+      storeCart.salesFigures(owner._id, reportPeriod('month')),
     ]);
     const orders = counts.get(String(store._id)) || {};
     return res.json({
@@ -1029,6 +1037,13 @@ router.get('/:id', async (req, res) => {
         cover: catalog.imageOf(store.cover),
         // Its waiting «اطلب تغيير بيانات المتجر», or null.
         changeRequest: changeRequests.requestOut(changeRequest),
+        favoriteCount,
+        salesMonth: {
+          orders: salesMonth.orders || 0,
+          sales: salesMonth.sales || 0,
+          notCompleted: salesMonth.notCompleted || 0,
+          topItems: (salesMonth.topItems || []).slice(0, 3),
+        },
       },
       sections: sections.map((section) => ({ id: String(section._id), name: section.name })),
     });

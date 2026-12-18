@@ -19,6 +19,8 @@ const reportSchema = new mongoose.Schema({
   date: { type: String, default: () => new Date().toISOString().split('T')[0] },
   status: { type: String, enum: ['in-review', 'in-progress', 'resolved', 'rejected'], default: 'in-review' },
   content: { type: String, required: true, maxlength: 2000 },
+  // «طوارئ» on a trip (services/tripSafety.js): the order it was pressed on.
+  orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
   replies: [replySchema],
   // Cleared from the reported person's profile in the dashboard: the report
   // stays (reports pages, reporter's history) but no longer counts against
@@ -34,6 +36,7 @@ const reportSchema = new mongoose.Schema({
 reportSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 reportSchema.index({ reportType: 1, status: 1 });
+reportSchema.index({ orderId: 1, category: 1 }, { partialFilterExpression: { orderId: { $type: 'objectId' } } });
 reportSchema.index({ reportedUserId: 1, clearedFromProfileAt: 1 });
 
 module.exports = mongoose.model('Report', reportSchema);

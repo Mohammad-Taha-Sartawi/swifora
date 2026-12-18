@@ -28,7 +28,7 @@ const KINDS = Object.freeze({
   'store-report': { title: 'بلاغ جديد عن متجر', body: 'وصل بلاغ جديد عن متجر.', page: 'store-reports' },
   'deletion-request': { title: 'طلب حذف حساب جديد', body: 'وصل طلب جديد لحذف حساب.', page: 'deletion-requests' },
   // «طوارئ» on a trip (services/tripSafety.js): a report «طوارئ».
-  sos: { title: '🚨 طوارئ أثناء رحلة', body: 'ضغط زبون أو سائق زر «طوارئ». افتح البلاغات واتصل فيه فوراً.', page: 'driver-reports' },
+  sos: { title: '🚨 طوارئ أثناء رحلة', body: 'ضغط زبون أو سائق زر «طوارئ». افتح اللوحة واتصل فيه فوراً.', page: 'dashboard' },
   feedback: { title: 'اقتراح جديد من مستخدم', body: 'وصل اقتراح أو ملاحظة جديدة على التطبيق.', page: 'feedback' },
   // A customer signed up (routes/auth.js); the body names them.
   'new-customer': { title: 'زبون جديد سجّل', body: 'سجّل زبون جديد في التطبيق.', page: 'users' },

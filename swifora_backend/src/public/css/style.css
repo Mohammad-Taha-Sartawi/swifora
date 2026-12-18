@@ -2171,3 +2171,8 @@ textarea.admin-dialog-input { min-height: 110px; resize: vertical; font: inherit
 .quick-reply-actions .quick-reply-delete { color: var(--danger-text); }
 .quick-replies-manage { margin: 6px 12px 10px; align-self: flex-start; padding: 6px 12px; border-radius: 8px; border: 1px dashed var(--border); background: transparent; color: var(--primary-text); font: inherit; cursor: pointer; }
 .quick-replies-manager { width: min(560px, 100%); }
+
+/* «طوارئ» on a trip: the report's buttons (2026-12-18). */
+.sos-actions { margin-bottom: 14px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--danger) 10%, transparent); border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); color: var(--danger-text); line-height: 1.8; }
+.sos-actions div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.sos-actions a.action-btn { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
