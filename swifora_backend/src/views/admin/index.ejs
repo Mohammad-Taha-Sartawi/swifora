@@ -1035,7 +1035,7 @@
         </div>
       </div>
 
-      <div id="staffPasswordModal" class="modal-overlay staff-modal" role="dialog" aria-modal="true" aria-labelledby="staffPasswordTitle">
+      <div id="staffPasswordModal" class="modal-overlay staff-modal" data-quick-confirm="كلمة السر بتنعرض مرة وحدة بس. نسختها؟ بدك تسكّر؟" role="dialog" aria-modal="true" aria-labelledby="staffPasswordTitle">
         <div class="modal-box staff-password-box">
           <h2 id="staffPasswordTitle"><i class="fas fa-key" aria-hidden="true"></i> كلمة المرور المؤقتة</h2>
           <p class="sub" id="staffPasswordFor"></p>
@@ -1129,6 +1129,7 @@
   <%- include('partials/modals') %>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/popup-close.js?v=<%= assetVersion %>"></script>
   <script src="/js/main.js?v=<%= assetVersion %>"></script>
   <script src="/js/signup-message.js?v=<%= assetVersion %>"></script>
   <script src="/js/maintenance.js?v=<%= assetVersion %>"></script>
