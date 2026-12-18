@@ -29,6 +29,7 @@ import '../services/mobile_session_failure.dart';
 import '../services/notification_router.dart';
 import '../services/push_notification_service.dart';
 import '../widgets/email_verification_notice.dart';
+import '../widgets/location_disclosure.dart';
 import '../widgets/ui/ad_banner_carousel.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
@@ -311,7 +312,21 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     });
 
     LocationCatalog.warmUp();
-    LocationService.syncToBackend(widget.token);
+    // Why the location is needed, before the phone asks (the owner,
+    // 2026-12-18): once the screen is up.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        startDriverLocation(
+          needsAsking: LocationService.needsAsking,
+          disclose: () => mounted
+              ? showDriverLocationDisclosure(context)
+              : Future.value(false),
+          ask: () => LocationService.ensureAccess(),
+          sync: () => LocationService.syncToBackend(widget.token),
+        ),
+      );
+    });
 
     SocketService.instance.connect(
       token: widget.token,

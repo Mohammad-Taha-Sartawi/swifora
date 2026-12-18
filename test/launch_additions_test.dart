@@ -15,6 +15,7 @@ import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_catalog_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/widgets/location_disclosure.dart';
 import 'package:swifora/widgets/store_prep_time.dart';
 
 import 'ux03_screen_harness.dart';
@@ -443,6 +444,87 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('ما في نت'), findsOneWidget);
       expect(service.asked, 1);
+    });
+  });
+
+  group('the driver\'s location window', () {
+    setUp(() => DriverLocationDisclosure.declinedThisRun = false);
+
+    testWidgets('says why, during a delivery also with the app closed', (
+      tester,
+    ) async {
+      bool? answer;
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () async =>
+                    answer = await showDriverLocationDisclosure(context),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('سويفورا بتستخدم موقعك أثناء التوصيل'), findsOneWidget);
+      expect(find.textContaining('حتى لو التطبيق مسكّر'), findsOneWidget);
+      expect(find.textContaining('مش متاح'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('driverLocationDisclosureOk')));
+      await tester.pumpAndSettle();
+      expect(answer, isTrue);
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('driverLocationDisclosureLater')));
+      await tester.pumpAndSettle();
+      expect(answer, isFalse);
+    });
+
+    test('already decided: no window, the location goes as before', () async {
+      final steps = <String>[];
+      await startDriverLocation(
+        needsAsking: () async => false,
+        disclose: () async {
+          steps.add('window');
+          return true;
+        },
+        ask: () async => steps.add('ask'),
+        sync: () => steps.add('sync'),
+      );
+      expect(steps, ['sync']);
+    });
+
+    test('agreed: the phone asks, then the location goes', () async {
+      final steps = <String>[];
+      await startDriverLocation(
+        needsAsking: () async => true,
+        disclose: () async {
+          steps.add('window');
+          return true;
+        },
+        ask: () async => steps.add('ask'),
+        sync: () => steps.add('sync'),
+      );
+      expect(steps, ['window', 'ask', 'sync']);
+    });
+
+    test('«مش هلأ»: nothing asked, and no window again this run', () async {
+      final steps = <String>[];
+      Future<void> start() => startDriverLocation(
+        needsAsking: () async => true,
+        disclose: () async {
+          steps.add('window');
+          return false;
+        },
+        ask: () async => steps.add('ask'),
+        sync: () => steps.add('sync'),
+      );
+      await start();
+      await start();
+      expect(steps, ['window']);
     });
   });
 }

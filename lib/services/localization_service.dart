@@ -4695,6 +4695,32 @@ class AppLocalization {
       'en': 'Removed from your favourite stores',
     },
     'store_closed_short': {'ar': 'مسكّر', 'en': 'Closed'},
+    // Before the driver's app asks for the location (the owner, 2026-12-18).
+    'driver_location_disclosure_title': {
+      'ar': 'سويفورا بتستخدم موقعك أثناء التوصيل',
+      'en': 'Swifora uses your location while you deliver',
+    },
+    'driver_location_disclosure_1': {
+      'ar': 'بنعرف وين إنت عشان نبعتلك الطلبات القريبة منك.',
+      'en': 'We use where you are to send you orders near you.',
+    },
+    'driver_location_disclosure_2': {
+      'ar':
+          'أثناء التوصيل بنشارك موقعك مع الزبون، حتى لو التطبيق مسكّر أو مش مستخدم.',
+      'en':
+          'During a delivery your location is shared with the customer, even when the app is closed or not in use.',
+    },
+    'driver_location_disclosure_3': {
+      'ar':
+          'لما تكون مش متاح ما بنتابع موقعك، وبتقدر توقفه من إعدادات التلفون.',
+      'en':
+          'When you are not available we do not follow your location; you can turn it off in your phone settings.',
+    },
+    'driver_location_disclosure_ok': {
+      'ar': 'موافق، كمّل',
+      'en': 'OK, continue',
+    },
+    'driver_location_disclosure_later': {'ar': 'مش هلأ', 'en': 'Not now'},
     // «مبيعاتي» (the owner, 2026-12-18).
     'store_sales_title': {'ar': 'مبيعاتي', 'en': 'My sales'},
     'store_sales_row_body': {

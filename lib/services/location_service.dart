@@ -74,10 +74,14 @@ class LocationService {
     } catch (_) {}
   }
 
+  /// At the app's start: the area, when the GPS may already be used. It
+  /// never asks: a driver sees why first (the owner, 2026-12-18, Google
+  /// Play's prominent disclosure), a customer is asked on their home.
   static Future<void> initialize() async {
     if (_initialized) return;
     _initialized = true;
 
+    if (await needsAsking()) return;
     if (!await _requestLocationPermission()) return;
 
     final pos = await _safeGetCurrentPosition();
@@ -148,9 +152,22 @@ class LocationService {
   @visibleForTesting
   static Future<void> Function(String token)? debugSyncOverride;
 
-  static Future<void> syncToBackend(String token) async {
+  /// Whether the location permission was not given yet and may still be
+  /// asked for (false when it cannot be known).
+  static Future<bool> needsAsking() async {
+    try {
+      return await Geolocator.checkPermission() == LocationPermission.denied;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Sends the location now. With [ask], the permission is asked for first
+  /// when it was not decided yet (the customer's home).
+  static Future<void> syncToBackend(String token, {bool ask = false}) async {
     final override = debugSyncOverride;
     if (override != null) return override(token);
+    if (ask && await needsAsking()) await ensureAccess();
     final pos = await _safeGetCurrentPosition();
     if (pos == null) return;
     await sendPosition(token, pos);

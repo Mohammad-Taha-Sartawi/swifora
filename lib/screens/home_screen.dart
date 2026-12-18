@@ -190,7 +190,8 @@ class _HomeScreenState extends State<HomeScreen>
     });
 
     LocationCatalog.warmUp();
-    LocationService.syncToBackend(widget.token);
+    // Asked here, not when the app starts (the owner, 2026-12-18).
+    LocationService.syncToBackend(widget.token, ask: true);
 
     SocketService.instance.connect(token: widget.token);
     unawaited(PushNotificationService.instance.start(widget.token));
