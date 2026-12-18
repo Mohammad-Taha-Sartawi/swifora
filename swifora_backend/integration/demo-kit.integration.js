@@ -258,3 +258,46 @@ test('nobody can sign up with the demo domain', async () => {
   const problem = await newAccountEmailProblem('someone@demo.swifora.com');
   assert.ok(problem);
 });
+
+test('a wrong box is named; the long link and 31 days work', async () => {
+  const section = await StoreSection.create({ name: 'تجميل', active: true });
+  const good = {
+    name: 'ياسمين',
+    login: 'yasmeen',
+    password: DEMO_PASSWORD,
+    storeName: 'ياسمين كوزمتكس',
+    sectionId: String(section._id),
+    governorate: 'سلفيت',
+    area: 'Sarta',
+    location: 'https://www.google.com/maps/place/x/@32.1093632,35.07768425,17z/data=!4m2',
+    phone: '0569000000',
+    days: 31,
+  };
+  const fieldOf = async (body) => {
+    try {
+      await demoKits.createKit(body);
+      return 'created';
+    } catch (err) {
+      assert.ok(err instanceof demoKits.DemoKitError, err.message);
+      return err.field;
+    }
+  };
+  assert.equal(await fieldOf({ ...good, password: 'short' }), 'password');
+  assert.equal(await fieldOf({ ...good, login: 'yasmeen@demo.swifora.com' }), 'login');
+  assert.equal(await fieldOf({ ...good, name: 'ي' }), 'name');
+  assert.equal(await fieldOf({ ...good, governorate: '' }), 'governorate');
+  assert.equal(await fieldOf({ ...good, area: 'Nowhere' }), 'area');
+  assert.equal(await fieldOf({ ...good, phone: '12' }), 'phone');
+  assert.equal(await fieldOf({ ...good, days: 91 }), 'days');
+  // A short link from a phone carries no place: the location box.
+  assert.equal(await fieldOf({ ...good, location: 'https://maps.app.goo.gl/NZPM2RjRKeYB3fFj9?g_st=aw' }), 'location');
+  assert.equal(await fieldOf({ ...good, location: 'somewhere' }), 'location');
+
+  // The long link (32.109, 35.078: Sarta): made, for 31 days.
+  assert.equal(await fieldOf(good), 'created');
+  const kit = await DemoKit.findOne({ login: 'yasmeen' }).lean();
+  const days = Math.round((kit.expiresAt - kit.createdAt) / 86400000);
+  assert.equal(days, 31);
+  // Taken now: the username box.
+  assert.equal(await fieldOf(good), 'login');
+});

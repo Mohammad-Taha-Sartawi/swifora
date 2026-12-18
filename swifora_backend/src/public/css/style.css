@@ -2387,3 +2387,6 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
   .demo-kit-form .form-grid { grid-template-columns: 1fr; }
   .demo-kit-actions { flex-basis: 100%; }
 }
+.demo-field-hint { color: var(--text-muted); font-size: 12px; }
+.demo-field-error { margin: 2px 0 0; color: var(--danger-text); font-size: 13px; font-weight: 700; }
+.demo-kit-form [aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }

@@ -1172,8 +1172,8 @@
           <div class="form-group"><label for="demoKitLogin"><span class="required">*</span> اسم المستخدم</label>
             <div class="demo-kit-login" dir="ltr"><input type="text" id="demoKitLogin" name="login" maxlength="31" placeholder="ahmad" autocomplete="off" autocapitalize="off" spellcheck="false" required><span>@demo.swifora.com</span></div>
           </div>
-          <div class="form-group"><label for="demoKitPassword"><span class="required">*</span> كلمة السر</label><input type="text" id="demoKitPassword" name="password" minlength="12" maxlength="128" dir="ltr" autocomplete="off" placeholder="12 حرفاً على الأقل" required></div>
-          <div class="form-group"><label for="demoKitDays"><span class="required">*</span> المدة (أيام)</label><input type="text" id="demoKitDays" name="days" inputmode="numeric" dir="ltr" data-number maxlength="2" value="3" required></div>
+          <div class="form-group"><label for="demoKitPassword"><span class="required">*</span> كلمة السر</label><input type="text" id="demoKitPassword" name="password" minlength="12" maxlength="128" dir="ltr" autocomplete="off" placeholder="12 حرفاً على الأقل" required><small class="demo-field-hint">12 حرفاً على الأقل</small></div>
+          <div class="form-group"><label for="demoKitDays"><span class="required">*</span> المدة (أيام)</label><input type="text" id="demoKitDays" name="days" inputmode="numeric" dir="ltr" data-number maxlength="2" value="3" required><small class="demo-field-hint">من 1 إلى 90 يوم</small></div>
           <div class="form-group"><label for="demoKitStoreName"><span class="required">*</span> اسم متجر العرض</label><input type="text" id="demoKitStoreName" name="storeName" maxlength="60" placeholder="مثال: مطعم العرض" required></div>
           <div class="form-group"><label for="demoKitSection"><span class="required">*</span> قسم المتجر</label><select id="demoKitSection" name="sectionId" required><option value="">اختر القسم...</option></select></div>
           <div class="form-group"><label for="demoGovernorateSelect"><span class="required">*</span> المحافظة</label><select name="governorate" id="demoGovernorateSelect" required><option value="">اختر المحافظة...</option></select></div>
@@ -1182,7 +1182,7 @@
             <select name="area" id="demoAreaSelect" required disabled><option value="">اختر القرية أو المدينة...</option></select>
           </div>
           <div class="form-group"><label for="demoKitPhone"><span class="required">*</span> جوال الحسابات</label><input type="tel" id="demoKitPhone" name="phone" dir="ltr" placeholder="05XXXXXXXX" required></div>
-          <div class="form-group"><label for="demoKitLocation"><span class="required">*</span> موقع المتجر</label><input type="text" id="demoKitLocation" name="location" dir="ltr" placeholder="رابط من خرائط Google، أو: 31.90, 35.20" required></div>
+          <div class="form-group"><label for="demoKitLocation"><span class="required">*</span> موقع المتجر</label><input type="text" id="demoKitLocation" name="location" dir="ltr" placeholder="رابط من خرائط Google، أو: 31.90, 35.20" required><small class="demo-field-hint">الرابط الطويل من شريط العنوان بعد ما تفتح الخريطة (القصير من الجوال ما فيه الموقع)، أو الإحداثيات</small></div>
         </div>
         <p id="demoKitFormError" class="error-msg-form" role="alert"></p>
         <div class="demo-kit-form-actions">

@@ -31,12 +31,14 @@ const {
 const DEMO_DOMAIN = 'demo.swifora.com';
 const DEMO_ROLES = Object.freeze(['customer', 'provider', 'store']);
 const LOGIN_PATTERN = /^[a-z0-9][a-z0-9._-]{1,30}$/;
-const MAX_DAYS = 30;
+const MAX_DAYS = 90;
 
 class DemoKitError extends Error {
-  constructor(message, status = 400) {
+  /** [field]: the form's box that is wrong (the dashboard marks it). */
+  constructor(message, status = 400, field = null) {
     super(message);
     this.status = status;
+    this.field = field;
   }
 }
 
@@ -72,7 +74,7 @@ function sameKit(a, b) {
 function daysFrom(value) {
   const days = Math.round(Number(value));
   if (!Number.isFinite(days) || days < 1 || days > MAX_DAYS) {
-    throw new DemoKitError(`المدة من يوم إلى ${MAX_DAYS} يوماً.`);
+    throw new DemoKitError(`المدة من يوم إلى ${MAX_DAYS} يوماً.`, 400, 'days');
   }
   return days;
 }
@@ -87,34 +89,36 @@ function accountIds(kit) {
 
 async function createKit(body = {}, { admin = {}, now = new Date() } = {}) {
   const name = String(body.name || '').trim().slice(0, 61);
-  if (name.length < 2 || name.length > 60) throw new DemoKitError('اكتب اسم صاحب العرض (من حرفين إلى 60).');
+  if (name.length < 2 || name.length > 60) throw new DemoKitError('اكتب اسم صاحب العرض (من حرفين إلى 60).', 400, 'name');
   const login = String(body.login || '').trim().toLowerCase();
   if (!LOGIN_PATTERN.test(login)) {
-    throw new DemoKitError('اسم المستخدم: حروف إنجليزية صغيرة أو أرقام (من 2 إلى 31)، بدون مسافات.');
+    throw new DemoKitError('اسم المستخدم: حروف إنجليزية صغيرة أو أرقام (من 2 إلى 31)، بدون مسافات.', 400, 'login');
   }
   const password = typeof body.password === 'string' ? body.password : '';
   if (!isValidMobilePassword(password)) {
-    throw new DemoKitError(`كلمة السر ${MIN_MOBILE_PASSWORD_LENGTH} حرفاً على الأقل.`);
+    throw new DemoKitError(`كلمة السر ${MIN_MOBILE_PASSWORD_LENGTH} حرفاً على الأقل.`, 400, 'password');
   }
   const storeName = storeText(body.storeName, STORE_NAME_MAX);
-  if (!storeName || storeName.length < 2) throw new DemoKitError('اكتب اسم متجر العرض.');
+  if (!storeName || storeName.length < 2) throw new DemoKitError('اكتب اسم متجر العرض.', 400, 'storeName');
   const governorate = String(body.governorate || '').trim();
   const area = String(body.area || '').trim();
-  if (!isValidAreaForGovernorate(governorate, area)) throw new DemoKitError('اختر المحافظة والقرية أو المدينة.');
+  if (!isValidAreaForGovernorate(governorate, area)) throw new DemoKitError('اختر المحافظة والقرية أو المدينة.', 400, governorate ? 'area' : 'governorate');
   const location = storeLocationFromText(body.location);
   if (!location) {
-    throw new DemoKitError('موقع المتجر غير مفهوم. الصق رابط المكان من خرائط Google، أو الإحداثيات مثل: 31.90, 35.20.');
+    throw new DemoKitError(/^https?:\/\/\S+$/i.test(String(body.location || '').trim())
+      ? 'هالرابط ما فيه الموقع (الرابط القصير من الجوال ما بيحمله). افتحه بالمتصفح، استنّى الخريطة تفتح، وانسخ الرابط من شريط العنوان فوق، أو الصق الإحداثيات مثل: 31.90, 35.20.'
+      : 'موقع المتجر غير مفهوم. الصق رابط المكان من خرائط Google، أو الإحداثيات مثل: 31.90, 35.20.', 400, 'location');
   }
   const phone = normalizePhoneNumber(body.phone);
-  if (!isValidPhoneNumber(phone)) throw new DemoKitError('رقم الجوال غير صحيح.');
+  if (!isValidPhoneNumber(phone)) throw new DemoKitError('رقم الجوال غير صحيح. مثل: 0599123456', 400, 'phone');
   const days = daysFrom(body.days ?? 3);
   const section = mongoose.isValidObjectId(body.sectionId)
     ? await StoreSection.findOne({ _id: body.sectionId, active: true }).select('_id').lean()
     : await StoreSection.findOne({ active: true }).sort({ sortOrder: 1 }).select('_id').lean();
-  if (!section) throw new DemoKitError('ما في قسم متاجر شغّال.');
-  if (await DemoKit.exists({ login })) throw new DemoKitError('اسم المستخدم مستعمل بحساب عرض ثاني.', 409);
+  if (!section) throw new DemoKitError('ما في قسم متاجر شغّال.', 400, 'sectionId');
+  if (await DemoKit.exists({ login })) throw new DemoKitError('اسم المستخدم مستعمل بحساب عرض ثاني.', 409, 'login');
   const emails = DEMO_ROLES.map((role) => demoAccountEmail(`${login}@${DEMO_DOMAIN}`, role));
-  if (await User.exists({ email: { $in: emails } })) throw new DemoKitError('اسم المستخدم مستعمل.', 409);
+  if (await User.exists({ email: { $in: emails } })) throw new DemoKitError('اسم المستخدم مستعمل.', 409, 'login');
 
   const hashed = await bcrypt.hash(password, PASSWORD_HASH_ROUNDS);
   // Nothing to pay: a demo store is never billed, frozen or closed for it.
