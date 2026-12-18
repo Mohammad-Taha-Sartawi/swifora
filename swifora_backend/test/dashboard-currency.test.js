@@ -43,6 +43,7 @@ test('the commissions page shows its totals and each commission in shekels', asy
   }, {
     adminCan: () => true,
     adminAccountRestricted: () => false,
+    quickAccountLink: (_kind, _id, label) => String(label),
     commissionUndoButton: () => '',
     applyCommissionSearch: () => {},
     formatDisplayDateTime: (value) => String(value),

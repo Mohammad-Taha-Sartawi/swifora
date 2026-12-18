@@ -59,9 +59,10 @@ void main() {
   });
 
   test('customer tracking screen and provider location updates exist', () {
-    final tracking = File(
-      'lib/screens/order_tracking_screen.dart',
-    ).readAsStringSync();
+    // The map itself is the shared widget (2026-12-18: the blue way).
+    final tracking =
+        File('lib/screens/order_tracking_screen.dart').readAsStringSync() +
+        File('lib/widgets/order_route_map.dart').readAsStringSync();
     final myOrders = File(
       'lib/screens/my_orders_screen.dart',
     ).readAsStringSync();

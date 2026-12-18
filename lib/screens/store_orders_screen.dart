@@ -26,6 +26,7 @@ import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
+import 'store_driver_tracking_screen.dart';
 import 'store_order_screen.dart';
 
 /// The store's orders (docs/stores/requirements.md, "The store's screens"):
@@ -1022,6 +1023,28 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 name: order.driverName,
                 phone: order.driverPhone,
                 callLabel: t('store_contact_call_driver'),
+              ),
+            ],
+            // The driver on the way to pick it up: the map with the way and
+            // the time of arrival (2026-12-18).
+            if (order.deliveryStage == StoreDeliveryStage.driverOnWay &&
+                (order.orderId ?? '').isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.sm),
+              FilledButton.tonalIcon(
+                key: Key('storeOrderTrackDriver-${order.id}'),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => StoreDriverTrackingScreen(
+                      token: widget.token,
+                      orderId: order.orderId!,
+                      driverName: order.driverName,
+                      driverPhone: order.driverPhone,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.map_outlined),
+                label: Text(t('store_track_driver')),
               ),
             ],
             if (order.answerBy != null &&

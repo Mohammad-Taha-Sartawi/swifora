@@ -25,8 +25,8 @@ test('the short order number is the 8 characters the dashboard shows', () => {
   assert.equal(shortOrderNumber('1a2b3c4'), '');
   assert.equal(shortOrderNumber('1a2b3c4d5'), '');
   assert.equal(shortOrderNumber('zzzzzzzz'), '');
-  // The dashboard's label is the end of the id.
-  assert.match(read('src/public/js/main.js'), /<td>\$\{safeId\.slice\(-8\)\}<\/td>/);
+  // The dashboard's label is the end of the id, and it opens the order.
+  assert.match(read('src/public/js/main.js'), /<td>\$\{quickOrderLink\(id, id\.slice\(-8\)\)\}<\/td>/);
 });
 
 test('the account ID: digits, "ID 1234" or "id:1234"', () => {

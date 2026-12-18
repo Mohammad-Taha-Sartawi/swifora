@@ -989,6 +989,8 @@ class AppLocalization {
       'ar': 'لا توجد متاجر بهذا الاسم',
       'en': 'No stores with this name',
     },
+    'shop_search_items': {'ar': 'منتجات', 'en': 'Products'},
+    'shop_search_sold_out': {'ar': 'نفد', 'en': 'Sold out'},
     'directions_to_customer': {
       'ar': 'الطريق للزبون',
       'en': 'Way to the customer',
@@ -1334,9 +1336,9 @@ class AppLocalization {
     'shop_clear_search': {'ar': 'مسح البحث', 'en': 'Clear the search'},
     'shop_sections_search_intro': {
       'ar':
-          'ابحث هنا عن اهتماماتك أو عمّا تريد شراءه (مثل: دواء، حلويات، هدايا) ونُظهر لك القسم المناسب.',
+          'ابحث عن منتج أو متجر أو قسم (مثل: شاورما، دواء، حلويات) ونُظهر لك مين عنده.',
       'en':
-          'Search here for what interests you or what you want to buy (like medicine, sweets, gifts) and we show you the right section.',
+          'Search for a product, a store or a section (like shawarma, medicine, sweets) and we show you who has it.',
     },
     'shop_sections_search_hint': {
       'ar': 'ماذا تريد أن تشتري اليوم؟',
@@ -3507,6 +3509,37 @@ class AppLocalization {
       'en': 'Waiting for the driver to start delivery',
     },
     'track_driver': {'ar': 'تتبع السائق', 'en': 'Track driver'},
+    // The map's blue line and time of arrival (2026-12-18).
+    'route_minutes': {'ar': '%s دقايق', 'en': '%s min'},
+    'route_minute': {'ar': 'دقيقة', 'en': '1 min'},
+    'route_arrives_you': {'ar': 'بيوصلك الساعة %s', 'en': 'Arrives at %s'},
+    'route_arrives_store': {
+      'ar': 'بيوصل محلك الساعة %s',
+      'en': 'At your store at %s',
+    },
+    'route_km': {'ar': '%s كم', 'en': '%s km'},
+    'route_m': {'ar': '%s متر', 'en': '%s m'},
+    'route_via_store': {
+      'ar': 'السائق رايح يستلم طلبك من %s',
+      'en': 'The driver is picking up your order at %s',
+    },
+    'route_via_store_plain': {
+      'ar': 'السائق رايح يستلم طلبك من المتجر',
+      'en': 'The driver is picking up your order at the store',
+    },
+    'route_on_way': {'ar': 'السائق جايك', 'en': 'The driver is on the way'},
+    'route_to_store': {
+      'ar': 'جهّز الطلب، السائق جاي يستلم',
+      'en': 'Get the order ready, the driver is coming',
+    },
+    'route_approximate': {'ar': 'وقت تقريبي', 'en': 'Approximate time'},
+    'route_stale': {
+      'ar': 'آخر موقع للسائق من أكثر من 5 دقايق',
+      'en': "The driver's last position is over 5 minutes old",
+    },
+    'route_center': {'ar': 'رجّع الخريطة', 'en': 'Recenter the map'},
+    'route_chat': {'ar': 'محادثة', 'en': 'Chat'},
+    'store_track_driver': {'ar': 'تتبّع السائق', 'en': 'Track the driver'},
     'driver_location': {'ar': 'موقع السائق', 'en': 'Driver location'},
     // The accepted driver's photo and plate (widgets/ui/driver_photo_avatar.dart).
     'driver_photo': {'ar': 'صورة السائق', 'en': "Driver's photo"},

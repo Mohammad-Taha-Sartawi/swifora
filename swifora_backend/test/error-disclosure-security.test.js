@@ -25,7 +25,8 @@ const protectedFiles = new Map([
   ['src/routes/offers.js', 7],
   // +1 each: the driver cannot deliver (orders), its weekly status (provider).
   // +2: the driver's new price and the customer's answer to it.
-  ['src/routes/orders.js', 15],
+  // +1: the driver's way and time of arrival on the map (2026-12-18).
+  ['src/routes/orders.js', 16],
   // +1: the driver withdraws a price offer.
   // +1: the driver confirms a commission payment with a code.
   // +2: the driver's invoices (list, one invoice).
@@ -116,7 +117,7 @@ test('all STARS-009A HTTP 500 sites use the safe helper', () => {
     total += calls.length;
   }
 
-  assert.equal(total, 95);
+  assert.equal(total, 96);
 });
 
 test('controlled non-500 application errors remain intact', () => {
@@ -284,7 +285,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
       // +1: a month's commission report for the accountant (CSV).
       // +2: the owner's name in support chats (get/put).
       // +4: ready replies in support chats (list/add/change/remove), 2026-12-17.
-      { error: 20, failure: 0 },
+      // +1: an order by its number, from the top bar's search, 2026-12-18.
+      { error: 21, failure: 0 },
     ],
     [
       'src/routes/adminAreas.js',
@@ -389,11 +391,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +1 error: a month's commission report for the accountant (adminApi.js).
   // +2 error: the owner's name in support chats (adminApi.js).
   // +4 error: ready replies in support chats (adminApi.js).
-  assert.equal(errorTotal, 40);
+  // +1 error: an order by its number, from the top bar's search (adminApi.js).
+  assert.equal(errorTotal, 41);
   assert.equal(failureTotal, 40);
   assert.equal(
     errorTotal + failureTotal,
-    80,
+    81,
   );
 });
 

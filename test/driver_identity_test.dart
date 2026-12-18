@@ -16,6 +16,7 @@ import 'package:swifora/models/offer_model.dart';
 import 'package:swifora/screens/order_offers_screen.dart';
 import 'package:swifora/screens/order_tracking_screen.dart';
 import 'package:swifora/services/api_config.dart';
+import 'package:swifora/services/order_route.dart';
 import 'package:swifora/services/order_service.dart';
 import 'package:swifora/widgets/ui/driver_photo_avatar.dart';
 
@@ -52,6 +53,10 @@ class _FakeOrderService extends OrderService {
   @override
   Future<Map<String, dynamic>> getOrder(String token, String orderId) async =>
       order;
+
+  // The map's way (order_route_map_test.dart): none here.
+  @override
+  Future<OrderRoute?> getRoute(String token, String orderId) async => null;
 
   @override
   Future<Uint8List?> getDriverPhoto(String token, String orderId) async {

@@ -12,7 +12,7 @@
 
 // Dashboard pages (data-page names) to refresh when a collection changes.
 const COLLECTION_TOPICS = Object.freeze({
-  orders: ['dashboard', 'orders', 'commissions', 'drivers', 'users', 'deletion-requests'],
+  orders: ['dashboard', 'orders', 'commissions', 'money-due', 'drivers', 'users', 'deletion-requests'],
   offers: ['dashboard', 'orders'],
   rejectedorders: ['orders'],
   users: ['dashboard', 'drivers', 'users', 'areas'],
@@ -20,21 +20,21 @@ const COLLECTION_TOPICS = Object.freeze({
   pendingstores: ['dashboard', 'store-requests', 'store-sections'],
   // A store opening or closing changes the home page's stores row.
   // Its logo and cover wait for the team's review too.
-  stores: ['dashboard', 'stores', 'store-sections', 'store-billing', 'store-images'],
+  stores: ['dashboard', 'stores', 'store-sections', 'store-billing', 'money-due', 'store-images'],
   // An item picture sent, approved or refused.
   storeitems: ['store-images', 'store-deals'],
   // A store's own sections of its list (customers' store page, live).
   storecategories: [],
   storeorders: ['stores', 'store-orders', 'store-billing'],
   // A store's account with the platform (charges, payments, invoices).
-  storebillingentries: ['store-billing'],
+  storebillingentries: ['store-billing', 'money-due'],
   storeinvoices: ['store-billing'],
   storesections: ['store-sections'],
   // «اطلب تغيير بيانات المتجر»: the team's list and the store's file.
   storechangerequests: ['dashboard', 'store-changes', 'stores'],
   appfeatures: ['stores'],
   reports: ['dashboard', 'driver-reports', 'user-reports', 'store-reports'],
-  commissionpayments: ['dashboard', 'commissions', 'drivers', 'deletion-requests'],
+  commissionpayments: ['dashboard', 'commissions', 'money-due', 'drivers', 'deletion-requests'],
   commissionsettings: ['commissions'],
   ratings: ['drivers'],
   customerratings: ['users'],

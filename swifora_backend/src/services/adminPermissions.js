@@ -282,6 +282,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/api/commission-settings', 'self', 'عرض إعداد العمولة'),
   R('PUT', '/admin/api/commission-settings', 'commissions.settings', 'تغيير عمولة المنصة'),
   R('GET', '/admin/api/commission-plan-settings', 'self', 'عرض خطط العمولة'),
+  R('GET', '/admin/api/order-lookup', 'orders.view', 'البحث عن طلب برقمه'),
   R('PUT', '/admin/api/commission-plan-settings', 'commissions.settings', 'تغيير خطط العمولة والضريبة'),
   // The company's tax details on invoices, beside the VAT.
   R('GET', '/admin/api/company-details', 'self', 'عرض بيانات الشركة على الفواتير'),

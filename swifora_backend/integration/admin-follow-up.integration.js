@@ -40,7 +40,8 @@ const { ensureAdminOwner } = require('../src/services/adminOwner');
 const OWNER_EMAIL = 'owner@example.test';
 const OWNER_PASSWORD = 'Cedar!River2026#Owner';
 const STAFF_PASSWORD = 'Maple!Stone2026#Staff';
-const ALL_KINDS = ['registrations', 'support', 'driver-reports', 'user-reports', 'deletion-requests', 'staff-activity', 'staff-requests', 'feedback', 'overdue-orders', 'store-requests', 'store-changes', 'store-reports'];
+// «طوارئ» first (2026-12-18).
+const ALL_KINDS = ['sos', 'registrations', 'support', 'driver-reports', 'user-reports', 'deletion-requests', 'staff-activity', 'staff-requests', 'feedback', 'overdue-orders', 'store-requests', 'store-changes', 'store-reports'];
 
 let mongoServer;
 let app;
@@ -270,7 +271,7 @@ test('a staff account gets only the kinds it may see; nothing else is counted', 
 
   const reports = await staffWith(owner, ['reports.view']);
   const body = (await reports.get('/admin/api/attention').expect(200)).body;
-  assert.deepEqual(body.groups.map((group) => group.key), ['driver-reports', 'user-reports', 'store-reports']);
+  assert.deepEqual(body.groups.map((group) => group.key), ['sos', 'driver-reports', 'user-reports', 'store-reports']);
   assert.equal(body.total, 4);
   const text = JSON.stringify(body);
   for (const hidden of ['سائق جديد', 'زائر جديد', 'فكرة جديدة', 'موظف سابق', 'registrations', 'support', 'feedback', 'staff-activity', 'deletion-requests']) {
@@ -290,9 +291,9 @@ test('a staff account gets only the kinds it may see; nothing else is counted', 
 test('the page is the first tab of the home subject; signed out, nothing is told', async () => {
   await seedOwner();
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
-  assert.match(owner.html, /<section class="subject-head" data-subject="home"[^>]*>[\s\S]*?<button type="button" role="tab" class="subject-tab" data-page="follow-up" data-pages="follow-up" aria-selected="false" aria-controls="page-follow-up" data-about="[^"]+"><span class="subject-tab-name">بانتظارك<\/span>/);
+  assert.match(owner.html, /<section class="subject-head" data-subject="home"[^>]*>[\s\S]*?<button type="button" role="tab" class="subject-tab" data-page="follow-up" data-pages="follow-up" aria-selected="false" aria-controls="page-follow-up" data-about="[^"]+"><span class="subject-tab-name">بتستناك<\/span>/);
   assert.match(owner.html, /id="page-follow-up" class="page-section"/);
-  assert.match(owner.html, /<h1>تحتاج متابعة <small>/);
+  assert.match(owner.html, /<h1>بتستناك <small>/);
   // The old home cards are gone: the list is the one place.
   assert.doesNotMatch(owner.html, /attention-card|dashAttentionTitle/);
 

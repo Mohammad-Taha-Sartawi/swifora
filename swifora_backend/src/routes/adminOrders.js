@@ -51,6 +51,8 @@ function activeOfferFilter(orderId, now = new Date()) {
   };
 }
 
+const ORDER_STATUSES = Object.freeze(['pending', 'offered', 'accepted', 'fulfilling', 'completed', 'cancelled', 'expired']);
+
 router.get('/', async (req, res) => {
   try {
     // A repeated query key arrives as an array: use the first value only.
@@ -82,8 +84,20 @@ router.get('/', async (req, res) => {
     const search = await orderSearchFilter(q);
     if (search) Object.assign(filter, search);
 
+    // How many in each status for the same search, type and area: the chips
+    // above the list (the owner, 2026-12-18), «طوّلت» among them.
+    const base = {};
+    if (type && type !== 'all') base.type = type;
+    if (area) base.area = area;
+    if (search) Object.assign(base, search);
+    const now = new Date();
+    const countsPromise = Promise.all([
+      ...ORDER_STATUSES.map((value) => Order.countDocuments({ ...base, status: value })),
+      Order.countDocuments({ $and: [base, overdueOrdersFilter(now)] }),
+    ]).then((numbers) => Object.fromEntries([...ORDER_STATUSES, 'overdue'].map((key, index) => [key, numbers[index]])));
+
     const paging = pageRequest(req.query);
-    const [orders, total] = await Promise.all([
+    const [orders, total, counts] = await Promise.all([
       Order.find(filter)
         .populate('customerId', 'fullName publicId accountVerified')
         .populate('providerId', 'fullName publicId accountVerified')
@@ -92,9 +106,10 @@ router.get('/', async (req, res) => {
         .limit(paging.pageSize)
         .lean(),
       Order.countDocuments(filter),
+      countsPromise,
     ]);
 
-    res.json({ orders: orders.map((order) => orderForAdmin(req.adminUser, order)), ...pageInfo(total, paging) });
+    res.json({ orders: orders.map((order) => orderForAdmin(req.adminUser, order)), counts, ...pageInfo(total, paging) });
   } catch (err) {
     sendInternalServerError(res, err);
   }

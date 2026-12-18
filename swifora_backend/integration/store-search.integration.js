@@ -23,6 +23,8 @@ const User = require('../src/models/User');
 const Store = require('../src/models/Store');
 const StoreSection = require('../src/models/StoreSection');
 const AppFeature = require('../src/models/AppFeature');
+const StoreItem = require('../src/models/StoreItem');
+const StoreCategory = require('../src/models/StoreCategory');
 const emptyBody = require('../src/middleware/emptyBody');
 
 const PASSWORD = 'Fig!Garden2026#Search';
@@ -58,6 +60,8 @@ beforeEach(async () => {
     Store.collection.deleteMany({}),
     StoreSection.collection.deleteMany({}),
     AppFeature.collection.deleteMany({}),
+    StoreItem.collection.deleteMany({}),
+    StoreCategory.collection.deleteMany({}),
   ]);
 });
 
@@ -174,4 +178,51 @@ test('the results come in pages of 20', async () => {
   assert.deepEqual([page1.body.stores.length, page1.body.total, page1.body.pages], [20, 21, 2]);
   const page2 = await search(token, { q: 'فرع', page: 2, pageSize: 100 }).expect(200);
   assert.deepEqual(names(page2), ['فرع 20']);
+});
+
+// «بحث المنتج» (the owner, 2026-12-18): «شاورما» shows every store that
+// sells it, on the first page only, in stock and open first, then the
+// customer's governorate, then the cheapest.
+test('the first page also finds items by name, each with its store', async () => {
+  const food = await StoreSection.create({ name: 'مطاعم' });
+  const hidden = await StoreSection.create({ name: 'قسم مخفي', active: false });
+  const item = async (store, name, price, extra = {}) => {
+    const category = await StoreCategory.create({ storeId: store._id, name: 'الكل' });
+    return StoreItem.create({ storeId: store._id, categoryId: category._id, name, price, ...extra });
+  };
+  const nablus = await shop(food, 'مطعم نابلس', { governorate: 'نابلس', open: true });
+  const bireh = await shop(food, 'مطعم البيرة', { open: true });
+  const closed = await shop(food, 'مطعم مسكّر', { open: false });
+  const blocked = await shop(food, 'مطعم موقوف', { open: true, owner: await account('store', { status: 'blocked' }) });
+  const secret = await shop(hidden, 'مطعم مخفي', { open: true });
+  await item(nablus, 'شاورما دجاج', 10);
+  await item(bireh, 'سندويش شاورما', 12);
+  await item(bireh, 'شاورما لحمة', 9, { status: 'sold_out' });
+  await item(closed, 'شاورما عربي', 5);
+  await item(bireh, 'شاورما مخفية', 5, { status: 'hidden' });
+  await item(bireh, 'شاورما أخفتها الإدارة', 5, { adminHidden: true });
+  await item(blocked, 'شاورما الموقوف', 5);
+  await item(secret, 'شاورما القسم المخفي', 5);
+  await item(bireh, 'فلافل', 3);
+  const token = await signIn(await account('customer'), 'customer');
+
+  const found = await search(token, { q: 'شاورما', governorate: 'Ramallah' }).expect(200);
+  // Hidden, blocked and hidden-section items are not shown.
+  assert.deepEqual(found.body.items.map((row) => row.item.name), ['سندويش شاورما', 'شاورما دجاج', 'شاورما عربي', 'شاورما لحمة']);
+  assert.equal(found.body.itemsTotal, 4);
+  assert.deepEqual(found.body.items.map((row) => row.store.name), ['مطعم البيرة', 'مطعم نابلس', 'مطعم مسكّر', 'مطعم البيرة']);
+  assert.deepEqual(found.body.items.map((row) => row.item.available), [true, true, true, false]);
+  assert.equal(found.body.items[0].store.sectionName, 'مطاعم');
+  assert.equal(found.body.items[0].item.price, 12);
+  // No store is named شاورما: the stores list stays empty.
+  assert.equal(found.body.total, 0);
+
+  // Without the governorate the cheaper open one comes first.
+  const anywhere = await search(token, { q: 'شاورما' }).expect(200);
+  assert.deepEqual(anywhere.body.items.slice(0, 2).map((row) => row.item.name), ['شاورما دجاج', 'سندويش شاورما']);
+  // The next pages are stores only.
+  const page2 = await search(token, { q: 'شاورما', page: 2 }).expect(200);
+  assert.equal(page2.body.items, undefined);
+  // Typed text is never a pattern.
+  assert.equal((await search(token, { q: '.*' }).expect(200)).body.items.length, 0);
 });

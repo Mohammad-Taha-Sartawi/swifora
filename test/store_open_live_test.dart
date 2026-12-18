@@ -57,6 +57,7 @@ class _Stores extends StoreService {
     required String token,
     required String search,
     int page = 1,
+    String governorate = '',
   }) async {
     searchCalls++;
     return ShopStorePage(stores: [_roma(open: open)], total: 1);
