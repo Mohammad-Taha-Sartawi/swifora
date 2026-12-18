@@ -1,4 +1,6 @@
 // The additions before the public launch (the owner, 2026-12-18).
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -16,6 +18,7 @@ import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_catalog_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/widgets/delivery_photo.dart';
 import 'package:swifora/widgets/location_disclosure.dart';
 import 'package:swifora/widgets/new_order_ring_card.dart';
 import 'package:swifora/widgets/store_prep_time.dart';
@@ -122,6 +125,101 @@ class _Sales extends StoreOrderService {
     return report!;
   }
 }
+
+/// The delivery photo: what was sent, and the photo to show.
+class _Photos extends DeliveryPhotoService {
+  _Photos({this.stored, this.fail}) : super('t');
+
+  final Uint8List? stored;
+  final Exception? fail;
+  final List<String> sent = [];
+
+  @override
+  Future<void> upload(String orderId, Uint8List bytes, String name) async {
+    if (fail case final error?) throw error;
+    sent.add('$orderId $name ${bytes.length}');
+  }
+
+  @override
+  Future<Uint8List> photo(String orderId) async {
+    if (stored == null) throw Exception('none');
+    return stored!;
+  }
+}
+
+// A 1×1 PNG.
+final _png = Uint8List.fromList(const [
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0xF8,
+  0xCF,
+  0xC0,
+  0xF0,
+  0x1F,
+  0x00,
+  0x05,
+  0x00,
+  0x01,
+  0xFF,
+  0x89,
+  0x99,
+  0x3D,
+  0x1D,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
+]);
 
 void main() {
   setUpAll(() => ApiConfig.initForTesting('http://127.0.0.1:1'));
@@ -596,6 +694,124 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 36));
       expect(find.byKey(const Key('newOrderRingCard')), findsNothing);
+    });
+  });
+
+  group('«صوّر التسليم»', () {
+    test('kept 30 days', () {
+      final now = DateTime.utc(2026, 12, 18, 12);
+      expect(deliveryPhotoKept('2026-12-18T10:00:00.000Z', now: now), isTrue);
+      expect(deliveryPhotoKept('2026-11-10T10:00:00.000Z', now: now), isFalse);
+      expect(deliveryPhotoKept(null, now: now), isFalse);
+    });
+
+    testWidgets('the driver takes it (optional); then it says so', (
+      tester,
+    ) async {
+      final photos = _Photos();
+      var asked = 0;
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: DeliveryPhotoButton(
+              token: 't',
+              orderId: 'o1',
+              service: photos,
+              picker: () async {
+                asked += 1;
+                return (bytes: _png, name: 'door.jpg');
+              },
+            ),
+          ),
+        ),
+      );
+      expect(find.text('صوّر التسليم (اختياري)'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('deliveryPhotoButton')));
+      await tester.pumpAndSettle();
+      expect(asked, 1);
+      expect(photos.sent, ['o1 door.jpg ${_png.length}']);
+      expect(find.text('انضافت صورة التسليم · صوّر غيرها'), findsOneWidget);
+    });
+
+    testWidgets('cancelled camera: nothing sent; refused: says why', (
+      tester,
+    ) async {
+      final photos = _Photos(fail: Exception('الصورة كبيرة'));
+      var cancel = true;
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: DeliveryPhotoButton(
+              token: 't',
+              orderId: 'o1',
+              service: photos,
+              picker: () async =>
+                  cancel ? null : (bytes: _png, name: 'door.jpg'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('deliveryPhotoButton')));
+      await tester.pumpAndSettle();
+      expect(photos.sent, isEmpty);
+      cancel = false;
+      await tester.tap(find.byKey(const Key('deliveryPhotoButton')));
+      await tester.pumpAndSettle();
+      expect(find.text('الصورة كبيرة'), findsOneWidget);
+      expect(find.text('صوّر التسليم (اختياري)'), findsOneWidget);
+    });
+
+    testWidgets('the customer sees it; none or deleted: nothing', (
+      tester,
+    ) async {
+      final at = DateTime.now().toUtc().toIso8601String();
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: DeliveryPhotoView(
+              token: 't',
+              orderId: 'o1',
+              takenAt: at,
+              service: _Photos(stored: _png),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('صورة التسليم'), findsOneWidget);
+      expect(find.byKey(const Key('deliveryPhotoImage')), findsOneWidget);
+
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: DeliveryPhotoView(
+              key: const ValueKey('old'),
+              token: 't',
+              orderId: 'o1',
+              takenAt: '2026-01-01T10:00:00.000Z',
+              service: _Photos(stored: _png),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('deliveryPhotoView')), findsNothing);
+
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: DeliveryPhotoView(
+              key: const ValueKey('gone'),
+              token: 't',
+              orderId: 'o1',
+              takenAt: at,
+              service: _Photos(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('deliveryPhotoView')), findsNothing);
     });
   });
 }

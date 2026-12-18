@@ -59,6 +59,7 @@ const {
 } = require('./services/adImageStorage');
 const authRoutes = require('./routes/auth');
 const orderRoutes = require('./routes/orders');
+const deliveryPhotoRoutes = require('./routes/deliveryPhotos');
 const providerRoutes = require('./routes/provider');
 const offerRoutes = require('./routes/offers');
 const orderChatRoutes = require('./routes/orderChat');
@@ -743,6 +744,7 @@ app.use('/api', maintenanceGate);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/delivery-photos', deliveryPhotoRoutes);
 app.use('/api/order-chat', orderChatRoutes);
 app.use('/api/provider', providerRoutes);
 app.use('/api/offers', offerRoutes);

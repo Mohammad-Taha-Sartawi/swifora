@@ -4695,6 +4695,20 @@ class AppLocalization {
       'en': 'Removed from your favourite stores',
     },
     'store_closed_short': {'ar': 'مسكّر', 'en': 'Closed'},
+    // «صوّر التسليم» (the owner, 2026-12-18).
+    'delivery_photo_take': {
+      'ar': 'صوّر التسليم (اختياري)',
+      'en': 'Photo of the delivery (optional)',
+    },
+    'delivery_photo_done': {
+      'ar': 'انضافت صورة التسليم · صوّر غيرها',
+      'en': 'Delivery photo added · take another',
+    },
+    'delivery_photo_sent': {
+      'ar': 'انبعتت صورة التسليم للزبون',
+      'en': 'The delivery photo was sent to the customer',
+    },
+    'delivery_photo_title': {'ar': 'صورة التسليم', 'en': 'Delivery photo'},
     // A new order rings (the owner, 2026-12-18).
     'new_order_ring_driver': {
       'ar': 'طلب جديد قريب منك',

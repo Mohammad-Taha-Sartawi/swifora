@@ -23,6 +23,8 @@ const Store = require('../src/models/Store');
 const StoreSection = require('../src/models/StoreSection');
 const StoreOrder = require('../src/models/StoreOrder');
 const AppFeature = require('../src/models/AppFeature');
+const Order = require('../src/models/Order');
+const DeliveryPhoto = require('../src/models/DeliveryPhoto');
 const emptyBody = require('../src/middleware/emptyBody');
 
 const PASSWORD = 'Olive!Branch2026#Launch';
@@ -52,7 +54,7 @@ before(async () => {
   });
   await mongoose.connect(replSet.getUri('swifora_launch_additions'));
   await Promise.all([User.createIndexes(), Store.createIndexes(), StoreSection.createIndexes(),
-    StoreOrder.createIndexes(), AppFeature.createIndexes()]);
+    StoreOrder.createIndexes(), AppFeature.createIndexes(), Order.createIndexes(), DeliveryPhoto.createIndexes()]);
 
   app = express();
   app.set('trust proxy', 'loopback');
@@ -62,6 +64,7 @@ before(async () => {
   app.use('/api/auth', require('../src/routes/auth'));
   app.use('/api/stores', require('../src/routes/stores'));
   app.use('/api/store-orders', require('../src/routes/storeOrders'));
+  app.use('/api/delivery-photos', require('../src/routes/deliveryPhotos'));
 });
 
 after(async () => {
@@ -70,7 +73,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-  await Promise.all([User, Store, StoreSection, StoreOrder, AppFeature]
+  await Promise.all([User, Store, StoreSection, StoreOrder, AppFeature, Order, DeliveryPhoto]
     .map((model) => model.collection.deleteMany({})));
 });
 
@@ -315,4 +318,74 @@ test('sales report: today, this month, last month; what did not go through; top 
 
   // A customer cannot read it.
   await bearer(request(app).get('/api/store-orders/store/sales'), buyer.token).expect(403);
+});
+
+// ------------------------------------------------------------------
+// «صوّر التسليم»
+// ------------------------------------------------------------------
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]), Buffer.alloc(200, 7)]);
+
+async function deliveringOrder(extra = {}) {
+  const buyer = await customer();
+  const driverUser = await account('provider');
+  const driverToken = await signIn(driverUser);
+  const order = await Order.create({
+    customerId: buyer.user._id,
+    providerId: driverUser._id,
+    type: 'goods',
+    description: 'كرتونة',
+    phone: '0599111222',
+    status: 'fulfilling',
+    ...extra,
+  });
+  return { order, buyer, driverUser, driverToken };
+}
+
+const sendPhoto = (token, orderId, buffer = JPEG, name = 'p.jpg') =>
+  bearer(request(app).post(`/api/delivery-photos/${orderId}`), token).attach('photo', buffer, name);
+
+test('delivery photo: the driver adds it while delivering; the customer sees it, others do not', async () => {
+  const { order, buyer, driverToken } = await deliveringOrder();
+  const sent = await sendPhoto(driverToken, order._id);
+  assert.equal(sent.status, 201, sent.text);
+  const saved = await Order.findById(order._id).lean();
+  assert.ok(saved.deliveryPhotoAt);
+
+  const seen = await bearer(request(app).get(`/api/delivery-photos/${order._id}`), buyer.token).expect(200);
+  assert.equal(seen.headers['content-type'], 'image/jpeg');
+  assert.equal(seen.headers['cache-control'], 'private, max-age=86400');
+  assert.equal(Buffer.compare(seen.body, JPEG), 0);
+
+  const stranger = await customer();
+  await bearer(request(app).get(`/api/delivery-photos/${order._id}`), stranger.token).expect(404);
+
+  // Kept 30 days.
+  const photo = await DeliveryPhoto.findOne({ orderId: order._id }).lean();
+  const days = (new Date(photo.expiresAt) - new Date(photo.createdAt)) / (24 * 3600 * 1000);
+  assert.equal(Math.round(days), 30);
+
+  // A second one replaces it.
+  await sendPhoto(driverToken, order._id).expect(201);
+  assert.equal(await DeliveryPhoto.countDocuments({ orderId: order._id }), 1);
+});
+
+test('delivery photo: not a picture, another driver, or long after: refused', async () => {
+  const { order, driverToken } = await deliveringOrder();
+  const notImage = await sendPhoto(driverToken, order._id, Buffer.from('<html>hello</html>'), 'p.jpg');
+  assert.equal(notImage.status, 400);
+  assert.equal(notImage.body.code, 'INVALID_DELIVERY_PHOTO');
+
+  const other = await account('provider');
+  await sendPhoto(await signIn(other), order._id).expect(404);
+
+  const late = await deliveringOrder({ status: 'completed', completedAt: new Date(Date.now() - 2 * 3600 * 1000) });
+  const closed = await sendPhoto(late.driverToken, late.order._id);
+  assert.equal(closed.status, 409);
+  assert.equal(closed.body.code, 'DELIVERY_PHOTO_CLOSED');
+
+  const justDone = await deliveringOrder({ status: 'completed', completedAt: new Date(Date.now() - 10 * 60000) });
+  await sendPhoto(justDone.driverToken, justDone.order._id).expect(201);
+
+  // A customer cannot send one.
+  await sendPhoto(justDone.buyer.token, justDone.order._id).expect(403);
 });

@@ -13,6 +13,7 @@ require('../models/Admin'); // who cancelled an order, in its details
 const lifecycle = require('../services/orderLifecycle');
 const { returnsOfOrder } = require('../services/deliveryReturns');
 const orderChat = require('../services/orderChat');
+const deliveryPhoto = require('../services/deliveryPhoto');
 const { recordActivity } = require('../services/accountActivity');
 const { orderSearchFilter } = require('../services/orderSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
@@ -144,6 +145,16 @@ router.get('/:id/chat-images/:imageId', (req, res, next) => {
     .then((image) => {
       if (!image) return res.status(404).json({ error: 'الصورة غير موجودة' });
       return orderChat.sendImage(res, image);
+    })
+    .catch(next);
+});
+
+// «صورة التسليم» (the owner, 2026-12-18), shown in the order's details.
+router.get('/:id/delivery-photo', (req, res, next) => {
+  deliveryPhoto.adminPhoto(req.params.id)
+    .then((photo) => {
+      if (!photo) return res.status(404).json({ error: 'الصورة غير موجودة' });
+      return deliveryPhoto.sendImage(res, photo);
     })
     .catch(next);
 });

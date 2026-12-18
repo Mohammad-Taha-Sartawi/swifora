@@ -109,6 +109,9 @@ const orderSchema = new mongoose.Schema({
   offersWaitFrom: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
   completedAt: { type: Date, default: null },
+  // When the driver added «صورة التسليم» (models/DeliveryPhoto.js, kept 30
+  // days), or null.
+  deliveryPhotoAt: { type: Date, default: null },
   // Who completed an order the customer did not confirm: 'system' when the
   // customer left the delivery confirmation unanswered for 15 minutes,
   // 'admin' from the dashboard (which staff member and why are for the team

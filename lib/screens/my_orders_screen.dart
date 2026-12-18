@@ -15,6 +15,7 @@ import '../services/error_text.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/delivery_code_card.dart';
+import '../widgets/delivery_photo.dart';
 import '../widgets/order_card_parts.dart';
 import '../widgets/order_report_parts.dart';
 import '../widgets/ui/app_busy_actions.dart';
@@ -1450,6 +1451,25 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                     ),
                                     child: DeliveryCodeCard(
                                       code: o['deliveryCode'].toString(),
+                                    ),
+                                  ),
+                                // The driver's «صورة التسليم» (the owner,
+                                // 2026-12-18), kept 30 days.
+                                if (o['deliveryPhotoAt'] != null)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
+                                      12,
+                                    ),
+                                    child: DeliveryPhotoView(
+                                      key: ValueKey(
+                                        'deliveryPhoto-${o['_id']}-${o['deliveryPhotoAt']}',
+                                      ),
+                                      token: widget.token,
+                                      orderId: o['_id']?.toString() ?? '',
+                                      takenAt: o['deliveryPhotoAt'],
                                     ),
                                   ),
                                 if (awaitingConfirmation)

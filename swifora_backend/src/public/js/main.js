@@ -8106,6 +8106,16 @@ async function openOrderDetails(orderId) {
       html += '</div>';
     }
 
+    // «صورة التسليم» (the owner, 2026-12-18): the driver's photo, 30 days.
+    if (order.deliveryPhotoAt) {
+      const kept = Date.now() - new Date(order.deliveryPhotoAt).getTime() < 30 * 24 * 3600 * 1000;
+      const src = `/admin/orders/${encodeURIComponent(String(order._id))}/delivery-photo`;
+      html += '<div class="order-section-title">صورة التسليم</div>';
+      html += kept
+        ? `<a href="${src}" target="_blank" rel="noopener"><img class="order-chat-image" src="${src}" alt="صورة التسليم" loading="lazy"></a><time class="order-chat-time">${escapeHtml(adminOrderDate(order.deliveryPhotoAt))}</time>`
+        : '<p class="order-description">انحذفت الصورة بعد 30 يوم.</p>';
+    }
+
     // Drivers who turned it down, or whose offer time ran out.
     if (rejections.length > 0) {
       html += `<div class="order-section-title">سائقون رفضوا أو انتهت مهلتهم <span class="order-chip" data-tone="neutral">${rejections.length}</span></div>`;
