@@ -17,7 +17,7 @@
 
   /** The popup's own close button, the one its page uses (not "send"). */
   function closeButtonOf(overlay) {
-    const buttons = [...overlay.querySelectorAll('.modal-close-btn, [data-staff-action="close-editor"], [data-staff-action="close-password"]')]
+    const buttons = [...overlay.querySelectorAll('.modal-close-btn, [data-quick-close-btn], [data-staff-action="close-editor"], [data-staff-action="close-password"]')]
       // A button with no type is still a close button here; a declared
       // "submit" sends a form (the 2FA step).
       .filter((button) => button.getAttribute('type') !== 'submit' && !button.classList.contains('two-factor-copy'));
@@ -104,6 +104,11 @@
     const overlay = topmost();
     if (overlay) { event.preventDefault(); closeOverlay(overlay); }
   });
+
+  // A popup already open that shows something new comes to the top again;
+  // closing from code goes the same way as a click outside.
+  window.popupToTop = opened;
+  window.popupClose = closeOverlay;
 
   // Every popup in the page, and any added to it later.
   function start() {
