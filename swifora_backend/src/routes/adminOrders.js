@@ -13,6 +13,8 @@ require('../models/Admin'); // who cancelled an order, in its details
 const lifecycle = require('../services/orderLifecycle');
 const { returnsOfOrder } = require('../services/deliveryReturns');
 const orderChat = require('../services/orderChat');
+const deliveryPhoto = require('../services/deliveryPhoto');
+const { safetyOfOrder } = require('../services/tripSafety');
 const { recordActivity } = require('../services/accountActivity');
 const { orderSearchFilter } = require('../services/orderSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
@@ -146,7 +148,9 @@ router.get('/:id', async (req, res) => {
     const deliveryReturns = await returnsOfOrder(order._id);
     // The customer's chat with the order's drivers (kept a year).
     const chat = await orderChat.chatOfOrder(order._id);
-    res.json({ order: orderForAdmin(req.adminUser, order), offers, rejections, deliveryReturns, chat });
+    // «طوارئ» pressed on it and «شارك رحلتي» (the owner, 2026-12-18).
+    const safety = await safetyOfOrder(order);
+    res.json({ order: orderForAdmin(req.adminUser, order), offers, rejections, deliveryReturns, chat, safety });
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -159,6 +163,16 @@ router.get('/:id/chat-images/:imageId', (req, res, next) => {
     .then((image) => {
       if (!image) return res.status(404).json({ error: 'الصورة غير موجودة' });
       return orderChat.sendImage(res, image);
+    })
+    .catch(next);
+});
+
+// «صورة التسليم» (the owner, 2026-12-18), shown in the order's details.
+router.get('/:id/delivery-photo', (req, res, next) => {
+  deliveryPhoto.adminPhoto(req.params.id)
+    .then((photo) => {
+      if (!photo) return res.status(404).json({ error: 'الصورة غير موجودة' });
+      return deliveryPhoto.sendImage(res, photo);
     })
     .catch(next);
 });

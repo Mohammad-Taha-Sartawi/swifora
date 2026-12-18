@@ -753,6 +753,7 @@ const LIST_MODAL_PERMISSIONS = Object.freeze({
 
 // "تحتاج متابعة": opening the list of a kind needs what its page needs.
 const FOLLOW_UP_PERMISSIONS = Object.freeze({
+  sos: 'reports.view',
   registrations: 'registrations.view',
   support: 'chat.view',
   'driver-reports': 'reports.view',
@@ -4817,6 +4818,8 @@ async function loadDashboardStats() {
 // account may see, each with its count and newest items.
 // ================================================
 const FOLLOW_UP_GROUPS = Object.freeze({
+  // «طوارئ» on a trip (the owner, 2026-12-18): first, in red.
+  sos: { title: '🚨 طوارئ أثناء رحلة', hint: 'اتصل فيه فوراً، وافتح البلاغ لتشوف المكان والطلب', icon: 'fa-triangle-exclamation', tone: 'tone-danger', page: 'driver-reports' },
   registrations: { title: 'طلبات انضمام السائقين', hint: 'بانتظار المراجعة والقبول', icon: 'fa-user-clock', tone: 'tone-warning', page: 'pending-providers' },
   support: { title: 'محادثات الدعم', hint: 'رسائل لم تُقرأ بعد', icon: 'fa-comments', tone: 'tone-primary', page: 'support-chat' },
   'driver-reports': { title: 'بلاغات عن السائقين', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'tone-danger', page: 'driver-reports', reportType: 'driver' },
@@ -4849,7 +4852,10 @@ function followUpItemAction(key, item) {
   }
   let action = '';
   let args = [];
-  if (group.reportType) {
+  if (key === 'sos') {
+    action = 'viewReportDetail';
+    args = [item.reportType || 'driver', item.id];
+  } else if (group.reportType) {
     action = 'viewReportDetail';
     args = [group.reportType, item.id];
   } else if (key === 'support') {
@@ -4865,7 +4871,9 @@ function followUpItemAction(key, item) {
   if (!action) return '';
   const argAttributes = args.map((arg, index) => ` data-admin-arg-${index + 1}="${escapeHtml(String(arg))}"`).join('');
   const label = key === 'support' ? 'رد' : (key === 'store-changes' ? 'راجع' : 'فتح');
-  return `<button type="button" class="follow-up-open" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${escapeHtml(action)}" data-admin-arg-count="${args.length}"${argAttributes}>${label}</button>`;
+  // An emergency: its order one click away too.
+  const order = key === 'sos' && item.orderId ? `<button type="button" class="follow-up-quick no" data-open-order="${escapeHtml(item.orderId)}">الطلب</button>` : '';
+  return `${order}<button type="button" class="follow-up-open" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${escapeHtml(action)}" data-admin-arg-count="${args.length}"${argAttributes}>${label}</button>`;
 }
 
 // ---- «بتستناك»: four counters on top; each opens its lists in a popup ----
@@ -4875,11 +4883,17 @@ const HOME_COUNTERS = Object.freeze([
   { key: 'support', title: 'رسائل الدعم', icon: 'fa-headset', tone: 'tone-primary', groups: ['support'] },
   { key: 'reports', title: 'بلاغات وطلبات', icon: 'fa-flag', tone: 'tone-gold', groups: ['driver-reports', 'user-reports', 'store-reports', 'deletion-requests', 'feedback', 'staff-requests', 'staff-activity'] },
 ]);
+// «طوارئ»: a red bar above the numbers, only while one waits.
+const HOME_ALERT = Object.freeze({ key: 'sos', title: 'طوارئ أثناء رحلة', icon: 'fa-triangle-exclamation', tone: 'tone-danger', groups: ['sos'] });
 let followUpGroupsShown = [];
 
 function homeCountersHtml(groups) {
   const byKey = new Map(groups.map((group) => [group.key, group]));
-  return HOME_COUNTERS.map((counter) => {
+  const sos = Math.max(0, Number(byKey.get('sos')?.count) || 0);
+  const alert = sos > 0
+    ? `<button type="button" class="home-alert" data-home-counter="sos"><i class="fas ${HOME_ALERT.icon}" aria-hidden="true"></i><span><strong>${escapeHtml(String(sos))} ${escapeHtml(HOME_ALERT.title)}</strong><small>اتصل فيه فوراً، وافتح البلاغ لتشوف المكان والطلب</small></span><span class="home-alert-go">افتحها هلأ</span></button>`
+    : '';
+  return alert + HOME_COUNTERS.map((counter) => {
     const mine = counter.groups.filter((key) => byKey.has(key));
     if (mine.length === 0) return '';
     const total = mine.reduce((sum, key) => sum + Math.max(0, Number(byKey.get(key).count) || 0), 0);
@@ -4893,7 +4907,7 @@ function homeCountersHtml(groups) {
 
 /** One counter's lists in a popup, each item with its buttons. */
 function openHomeCounter(key) {
-  const counter = HOME_COUNTERS.find((item) => item.key === key);
+  const counter = [...HOME_COUNTERS, HOME_ALERT].find((item) => item.key === key);
   if (!counter) return;
   const groups = followUpGroupsShown.filter((group) => counter.groups.includes(group.key));
   let overlay = document.getElementById('homeCounterPopup');
@@ -5953,7 +5967,7 @@ async function loadStoreReports() {
     const rows = (data.reports || []).map((report) => {
       const replyCount = report.replies ? report.replies.length : 0;
       const content = String(report.content || '');
-      return `<tr><td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('store', report.reportedPublicId || '')}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(content.substring(0, 40))}${content.length > 40 ? '...' : ''}</td><td>${accountActionButton('viewReportDetail', ['store', report.reportId], 'عرض', 'eye', 'info')}${accountActionButton('openReplyModal', ['store', report.reportId], `رد (${replyCount})`, 'reply', 'reply')}${report.status !== 'resolved' ? accountActionButton('resolveReport', ['store', report.reportId], 'حل', 'check', 'success') : ''}${accountActionButton('deleteReport', ['store', report.reportId], 'حذف', 'trash', 'danger')}</td></tr>`;
+      return `<tr><td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('store', report.reportedPublicId || '')}</td><td>${reportCategoryHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(content.substring(0, 40))}${content.length > 40 ? '...' : ''}</td><td>${accountActionButton('viewReportDetail', ['store', report.reportId], 'عرض', 'eye', 'info')}${accountActionButton('openReplyModal', ['store', report.reportId], `رد (${replyCount})`, 'reply', 'reply')}${report.status !== 'resolved' ? accountActionButton('resolveReport', ['store', report.reportId], 'حل', 'check', 'success') : ''}${accountActionButton('deleteReport', ['store', report.reportId], 'حذف', 'trash', 'danger')}</td></tr>`;
     }).join('');
     document.getElementById(list.content).innerHTML = `<div class="commissions-table-container"><h3>${list.heading}</h3>${rows ? `<table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>${list.idLabel}</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>لا توجد بلاغات عن المتاجر.</p>'}</div>`;
   } catch (err) { console.error('Error loading store reports:', err); }
@@ -5968,7 +5982,7 @@ async function loadDriverReports() {
       const replyCount = report.replies ? report.replies.length : 0;
       const reporterName = reportReporterName(report);
       const targetId = report.reportedPublicId || '';
-      rows += `<tr><td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('driver', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${report.status !== 'resolved' ? `<button class="action-btn success" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resolveReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حل</button>` : ''}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
+      rows += `<tr><td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('driver', targetId)}</td><td>${reportCategoryHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${report.status !== 'resolved' ? `<button class="action-btn success" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resolveReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حل</button>` : ''}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="driver" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
     document.getElementById('driverReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن السائقين</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID السائق</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   } catch (err) { console.error('Error loading driver reports:', err); }
@@ -5983,7 +5997,7 @@ async function loadUserReports() {
       const replyCount = report.replies ? report.replies.length : 0;
       const reporterName = reportReporterName(report);
       const targetId = report.reportedPublicId || '';
-      rows += `<tr><td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('user', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${report.status !== 'resolved' ? `<button class="action-btn success" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resolveReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حل</button>` : ''}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
+      rows += `<tr><td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink('user', targetId)}</td><td>${reportCategoryHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}<td>${getReportStatusBadge(report.status)}</td><td>${escapeHtml(report.content.substring(0, 40))}${report.content.length > 40 ? '...' : ''}</td><td><button class="action-btn info" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="viewReportDetail" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">عرض</button><button class="action-btn reply" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openReplyModal" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">رد (${replyCount})</button>${report.status !== 'resolved' ? `<button class="action-btn success" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="resolveReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حل</button>` : ''}<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="deleteReport" data-admin-arg-count="2" data-admin-arg-1="user" data-admin-arg-2="${escapeHtml(String(report.reportId))}" data-presentation="p020">حذف</button></td></tr>`;
     });
     document.getElementById('userReportsContent').innerHTML = `<div class="commissions-table-container"><h3>البلاغات عن الزبائن</h3><table class="commissions-table"><thead><tr><th>رقم الإبلاغ</th><th>المبلغ</th><th>ID الزبون</th><th>النوع</th><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th>المحتوى</th><th>الإجراءات</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   } catch (err) { console.error('Error loading user reports:', err); }
@@ -6000,7 +6014,7 @@ async function openReplyModal(type, reportId) {
     const report = data.report;
 
     document.getElementById('reportDetailTitle').textContent = `إبلاغ رقم ${report.reportId} - ${report.category}`;
-    document.getElementById('reportDetailContent').innerHTML = `<div data-presentation="p023"><div class="row"><span class="label">المرسل:</span><span class="value">${escapeHtml(report.reporter)}</span></div><div class="row"><span class="label">النوع:</span><span class="value">${escapeHtml(report.category)}</span></div><div class="row"><span class="label">التاريخ:</span><span class="value">${escapeHtml(formatDisplayDate(report.date))}</span></div><div class="row"><span class="label">الحالة:</span><span class="value">${getReportStatusBadge(report.status)}</span></div><div data-presentation="p024"><span data-presentation="p025">المحتوى الكامل:</span><p data-presentation="p026">${escapeHtml(report.content)}</p></div></div>`;
+    document.getElementById('reportDetailContent').innerHTML = `${sosActionsHtml(report)}<div data-presentation="p023"><div class="row"><span class="label">المرسل:</span><span class="value">${escapeHtml(report.reporter)}</span></div><div class="row"><span class="label">النوع:</span><span class="value">${escapeHtml(report.category)}</span></div><div class="row"><span class="label">التاريخ:</span><span class="value">${escapeHtml(formatDisplayDate(report.date))}</span></div><div class="row"><span class="label">الحالة:</span><span class="value">${getReportStatusBadge(report.status)}</span></div><div data-presentation="p024"><span data-presentation="p025">المحتوى الكامل:</span><p data-presentation="p026">${escapeHtml(report.content)}</p></div></div>`;
     renderChatThread(report);
     document.getElementById('reportDetailModal').classList.add('show');
     document.getElementById('replyInput').value = '';
@@ -6008,6 +6022,30 @@ async function openReplyModal(type, reportId) {
 }
 
 function viewReportDetail(type, reportId) { openReplyModal(type, reportId); }
+
+// «طوارئ» on a trip (services/tripSafety.js).
+const SOS_CATEGORY = 'طوارئ';
+
+function reportCategoryHtml(category) {
+  return category === SOS_CATEGORY
+    ? '<span class="report-status-badge rejected">🚨 طوارئ</span>'
+    : escapeHtml(category);
+}
+
+/** A «طوارئ» report's buttons: the place, the order, a call. */
+function sosActionsHtml(report) {
+  if (report.category !== SOS_CATEGORY) return '';
+  const content = String(report.content || '');
+  const map = content.match(/https:\/\/maps\.google\.com\/\?q=-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?/);
+  const phone = content.match(/رقمه: (\+?[\d\s-]{6,20})/);
+  const orderId = report.orderId || (content.match(/الطلب ([a-f0-9]{24})/) || [])[1] || '';
+  const buttons = [
+    map ? `<a class="action-btn info" href="${escapeHtml(map[0])}" target="_blank" rel="noopener noreferrer"><i class="fas fa-location-dot"></i> المكان على الخريطة</a>` : '',
+    phone ? `<a class="action-btn success" href="tel:${escapeHtml(phone[1].replace(/[\s-]/g, ''))}"><i class="fas fa-phone"></i> اتصل فيه</a>` : '',
+    /^[a-f0-9]{24}$/.test(orderId) ? accountActionButton('openOrderDetails', [orderId], 'تفاصيل الطلب', 'receipt', 'info') : '',
+  ].filter(Boolean).join(' ');
+  return `<div class="sos-actions"><strong>🚨 طوارئ أثناء رحلة.</strong> اتصل فيه فوراً، وبعدها غيّر الحالة لـ«تم الحل».<div>${buttons}</div></div>`;
+}
 
 function renderChatThread(report) {
   const threadDiv = document.getElementById('chatThread');
@@ -8263,6 +8301,31 @@ async function openOrderDetails(orderId) {
       html += '</div>';
     }
 
+    // «صورة التسليم» (the owner, 2026-12-18): the driver's photo, 30 days.
+    if (order.deliveryPhotoAt) {
+      const kept = Date.now() - new Date(order.deliveryPhotoAt).getTime() < 30 * 24 * 3600 * 1000;
+      const src = `/admin/orders/${encodeURIComponent(String(order._id))}/delivery-photo`;
+      html += '<div class="order-section-title">صورة التسليم</div>';
+      html += kept
+        ? `<a href="${src}" target="_blank" rel="noopener"><img class="order-chat-image" src="${src}" alt="صورة التسليم" loading="lazy"></a><time class="order-chat-time">${escapeHtml(adminOrderDate(order.deliveryPhotoAt))}</time>`
+        : '<p class="order-description">انحذفت الصورة بعد 30 يوم.</p>';
+    }
+
+    // «طوارئ» and «شارك رحلتي» (the owner, 2026-12-18).
+    const safety = data.safety || {};
+    const sosList = Array.isArray(safety.sos) ? safety.sos : [];
+    if (sosList.length > 0 || safety.shared) {
+      html += `<div class="order-section-title">السلامة${sosList.length > 0 ? ` <span class="order-chip" data-tone="rejected">🚨 طوارئ ${sosList.length}</span>` : ''}</div>`;
+      html += '<ul class="order-plain-list">';
+      sosList.forEach((sos) => {
+        const who = sos.by === 'customer' ? 'الزبون' : 'السائق';
+        const open = accountActionButton('viewReportDetail', [sos.reportType, sos.reportId], 'فتح البلاغ', 'flag', 'danger');
+        html += `<li>${who} ضغط «طوارئ» ${escapeHtml(adminOrderDate(sos.at))} · ${getReportStatusBadge(sos.status)} ${open}</li>`;
+      });
+      if (safety.shared) html += '<li>شارك الرحلة برابط «شارك رحلتي» (الرابط بيوقف لما يخلص الطلب).</li>';
+      html += '</ul>';
+    }
+
     // Drivers who turned it down, or whose offer time ran out.
     if (rejections.length > 0) {
       html += `<div class="order-section-title">سائقون رفضوا أو انتهت مهلتهم <span class="order-chip" data-tone="neutral">${rejections.length}</span></div>`;
@@ -10007,6 +10070,8 @@ function renderStoreFile(store) {
         accountKpi('عند المتجر الآن', escapeHtml(orders.active || 0), orders.active > 0 ? 'warn' : ''),
         accountKpi('أُرسلت للسائقين', escapeHtml(orders.ready || 0)),
         accountKpi('التقييم', storeRatingText(store.ratings)),
+        accountKpi('بالمفضلة عند', `${escapeHtml(store.favoriteCount || 0)} زبون`),
+        accountKpi('مبيعات هالشهر', storeOrderPrice(store.salesMonth?.sales ?? 0)),
       ]),
       store.changeRequest && accountSection({
         key: 'change-request',
@@ -10029,6 +10094,14 @@ function renderStoreFile(store) {
           ['عند المتجر الآن', escapeHtml(orders.active || 0)],
           ['أُرسلت للسائقين', escapeHtml(orders.ready || 0)],
           ['آخر طلب', escapeHtml(lastOrder || 'لا توجد طلبات بعد')],
+          // What its «مبيعاتي» shows for this month (without delivery).
+          ['طلبات هالشهر', escapeHtml(store.salesMonth?.orders ?? 0)],
+          ['مبيعات هالشهر', `${storeOrderPrice(store.salesMonth?.sales ?? 0)} <small>بدون التوصيل</small>`],
+          ['ما تمّت هالشهر', escapeHtml(store.salesMonth?.notCompleted ?? 0)],
+          store.salesMonth?.topItems?.length
+            ? ['الأكثر طلباً', escapeHtml(store.salesMonth.topItems.map((item) => `${item.name} ×${item.quantity}`).join('، '))]
+            : null,
+          ['بالمفضلة عند', `${escapeHtml(store.favoriteCount || 0)} زبون`],
         ]),
         actions: [
           accountActionButton('viewStoreOrders', [id, store.name], 'طلبات المتجر', 'basket-shopping'),
@@ -10578,6 +10651,10 @@ async function loadStoreOrders(page) {
           + (order.deliveryCancelReason ? `<br><small>ألغاه الزبون بعد التجهيز: ${escapeHtml(order.deliveryCancelReason)}</small>` : '')
           + (order.noDriverAlertAt ? '<br><small>لم يتقدم سائق خلال 10 دقائق: أُرسل للمحافظة كلها</small>' : '')
         : '';
+      // «وقت التحضير» the store gave, and when it was ready.
+      const prep = order.prepMinutes
+        ? `<br><small>وقت التحضير: ${escapeHtml(order.prepMinutes)} د${order.agreedAt && order.readyAt ? ` · جهز فعلياً بـ${escapeHtml(Math.max(1, Math.round((new Date(order.readyAt) - new Date(order.agreedAt)) / 60000)))} د` : ''}</small>`
+        : '';
       const cancelled = order.status === 'cancelled'
         ? `<br><small>${escapeHtml(STORE_ORDER_CANCELLED_BY[order.cancelledBy] || STORE_ORDER_CANCELLED_BY.customer)}${order.cancelReason ? `: ${escapeHtml(order.cancelReason)}` : ''}</small>`
         : '';
@@ -10594,7 +10671,7 @@ async function loadStoreOrders(page) {
         <td>${order.customerPublicId ? quickAccountLink('user', order.customerPublicId, order.customerName || '—') : escapeHtml(order.customerName || '—')}${order.customerPublicId ? `<br><small dir="ltr">${escapeHtml(order.customerPublicId)}</small>` : ''}<br><small dir="ltr">${escapeHtml(order.phone)}</small></td>
         <td>${escapeHtml(order.description)}<br><small>العنوان: ${escapeHtml(order.location)}</small></td>
         <td>${storeOrderPrice(order.goodsPrice)}</td>
-        <td>${storeOrderStatusBadge(order.status)}${refused}${delivery}${cancelButton}</td>
+        <td>${storeOrderStatusBadge(order.status)}${prep}${refused}${delivery}${cancelButton}</td>
         ${timeCell(order.createdAt)}
         <td>${order.chatMessages > 0 ? accountActionButton('viewStoreOrderChat', [order.id], `${order.chatMessages} رسالة`, 'comments') : '<small>لا توجد رسائل</small>'}</td>
       </tr>`;

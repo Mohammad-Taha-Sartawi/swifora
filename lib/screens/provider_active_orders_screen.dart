@@ -15,6 +15,8 @@ import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
 import '../widgets/delivery_code_dialog.dart';
+import '../widgets/trip_safety.dart';
+import '../widgets/delivery_photo.dart';
 import '../widgets/handover_code_dialog.dart';
 import '../widgets/order_card_parts.dart';
 import '../widgets/price_change.dart';
@@ -409,7 +411,10 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
         if (mounted) AppFeedback.info(context, message);
       } catch (e) {
         if (mounted) {
-          AppFeedback.error(context, e.toString().replaceFirst('Exception: ', ''));
+          AppFeedback.error(
+            context,
+            e.toString().replaceFirst('Exception: ', ''),
+          );
         }
       }
       await _loadOrders();
@@ -422,13 +427,22 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
     if (code == null || !mounted) return;
     await runBusyAction('return:$orderId', () async {
       try {
-        final message = await _service.confirmReturn(widget.token, orderId, code);
+        final message = await _service.confirmReturn(
+          widget.token,
+          orderId,
+          code,
+        );
         if (!mounted) return;
-        context.read<ProviderBloc>().add(LoadProviderStats(token: widget.token));
+        context.read<ProviderBloc>().add(
+          LoadProviderStats(token: widget.token),
+        );
         AppFeedback.success(context, message);
       } catch (e) {
         if (mounted) {
-          AppFeedback.error(context, e.toString().replaceFirst('Exception: ', ''));
+          AppFeedback.error(
+            context,
+            e.toString().replaceFirst('Exception: ', ''),
+          );
         }
       }
       await _loadOrders();
@@ -678,6 +692,17 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                   ],
                                   if (o['status'] == 'fulfilling') ...[
                                     const SizedBox(height: 12),
+                                    // Optional, before «تم التوصيل» (the
+                                    // owner, 2026-12-18).
+                                    DeliveryPhotoButton(
+                                      key: ValueKey(
+                                        'deliveryPhoto-${o['_id']}',
+                                      ),
+                                      token: widget.token,
+                                      orderId: o['_id']?.toString() ?? '',
+                                      sentAt: o['deliveryPhotoAt'],
+                                    ),
+                                    const SizedBox(height: 8),
                                     if (completionRequested)
                                       Container(
                                         width: double.infinity,
@@ -756,6 +781,18 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                       ),
                                   ],
                                   _buildChatButton(context, o),
+                                  // «طوارئ» and «شارك رحلتي» (the owner,
+                                  // 2026-12-18).
+                                  if (o['status'] == 'accepted' ||
+                                      o['status'] == 'fulfilling') ...[
+                                    const SizedBox(height: 8),
+                                    TripSafetyBar(
+                                      key: ValueKey('tripSafety-${o['_id']}'),
+                                      token: widget.token,
+                                      orderId: o['_id']?.toString() ?? '',
+                                      role: 'driver',
+                                    ),
+                                  ],
                                   // A problem reported after the start: the
                                   // wait, then the return or the team.
                                   if (o['deliveryIssue'] is Map) ...[
@@ -776,8 +813,8 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                     // customer answered, then refused (the
                                     // owner, 2026-12-17; it counts toward
                                     // the 3 a week).
-                                    if ((o['deliveryIssue'] as Map)[
-                                                'returnStarted'] !=
+                                    if ((o['deliveryIssue']
+                                                as Map)['returnStarted'] !=
                                             true &&
                                         !completionRequested)
                                       _buildCannotDeliver(context, o),

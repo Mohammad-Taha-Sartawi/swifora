@@ -19,6 +19,7 @@ import '../services/theme_service.dart';
 import '../widgets/price_change.dart';
 import '../widgets/store_cart_parts.dart';
 import '../widgets/store_contact_card.dart';
+import '../widgets/store_prep_time.dart';
 import '../widgets/store_report.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
@@ -104,6 +105,9 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     super.initState();
     _loadAll();
     unawaited(_loadOpen());
+    unawaited(
+      StorePrepPreference.load().then((minutes) => _prepMinutes = minutes),
+    );
     startChatUnread();
     _changedSub = SocketService.instance.onStoreOrdersChanged.listen(
       (_) => _loadAll(),
@@ -202,13 +206,24 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     }
   }
 
+  /// «وقت التحضير» offered first: the store's last choice.
+  int _prepMinutes = StorePrepPreference.fallback;
+
   Future<void> _price(StoreOrderItem order) async {
+    final prep = ValueNotifier(_prepMinutes);
     final price = await showDialog<double>(
       context: context,
-      builder: (_) => const _GoodsPriceDialog(),
+      builder: (_) => _GoodsPriceDialog(prep: prep),
     );
+    final minutes = prep.value;
+    prep.dispose();
     if (price == null || !mounted) return;
-    await _run(order, () => _service.price(widget.token, order.id, price));
+    _prepMinutes = minutes;
+    unawaited(StorePrepPreference.save(minutes));
+    await _run(
+      order,
+      () => _service.price(widget.token, order.id, price, prepMinutes: minutes),
+    );
   }
 
   /// An order from the store's list: «تأكيد الطلب» asks «هل تود خصم
@@ -216,17 +231,31 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
   Future<void> _confirm(StoreOrderItem order) async {
     final total = order.listTotal;
     if (total == null) return;
+    final prep = ValueNotifier(_prepMinutes);
     final price = await showModalBottomSheet<double>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) =>
-          StoreDiscountSheet(total: total, options: order.discountOptions),
+      builder: (_) => StoreDiscountSheet(
+        total: total,
+        options: order.discountOptions,
+        prep: prep,
+      ),
     );
+    final minutes = prep.value;
+    prep.dispose();
     if (price == null || !mounted) return;
+    _prepMinutes = minutes;
+    unawaited(StorePrepPreference.save(minutes));
     await _run(
       order,
-      () => _service.confirm(widget.token, order.id, price, seenTotal: total),
+      () => _service.confirm(
+        widget.token,
+        order.id,
+        price,
+        seenTotal: total,
+        prepMinutes: minutes,
+      ),
       done: AppLocalization.get(context, 'store_cart_confirmed'),
     );
   }
@@ -1307,7 +1336,10 @@ class StoreHandoverCodeBox extends StatelessWidget {
 
 /// The goods price the store writes when it accepts an order.
 class _GoodsPriceDialog extends StatefulWidget {
-  const _GoodsPriceDialog();
+  /// «وقت التحضير» (the owner, 2026-12-18): the choice stays in it.
+  final ValueNotifier<int> prep;
+
+  const _GoodsPriceDialog({required this.prep});
 
   @override
   State<_GoodsPriceDialog> createState() => _GoodsPriceDialogState();
@@ -1382,6 +1414,8 @@ class _GoodsPriceDialogState extends State<_GoodsPriceDialog> {
               t('store_order_price_note'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
+            const SizedBox(height: AppSpacing.md),
+            StorePrepPicker(notifier: widget.prep),
           ],
         ),
       ),

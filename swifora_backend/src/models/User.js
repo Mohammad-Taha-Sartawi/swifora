@@ -216,6 +216,9 @@ const userSchema = new mongoose.Schema({
   currentGovernorate: { type: String, default: '' },
   currentGovernorateAt: { type: Date, default: null },
   frequentItems: [{ type: String }],
+  // The customer's favourite stores (the owner, 2026-12-18): newest first,
+  // at most MAX_FAVORITE_STORES (routes/stores.js).
+  favoriteStores: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Store' }],
   lastLatitude: { type: Number },
   lastLongitude: { type: Number },
   lastLocationUpdate: { type: Date },

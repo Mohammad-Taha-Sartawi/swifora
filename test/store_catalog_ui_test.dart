@@ -231,6 +231,9 @@ StoreOrderItem _cartOrder({
 );
 
 class _FakeOrders extends StoreOrderService {
+  /// The preparation time sent with the last confirm.
+  int? lastPrep;
+
   _FakeOrders(this.order);
 
   StoreOrderItem order;
@@ -257,8 +260,10 @@ class _FakeOrders extends StoreOrderService {
     String id,
     double goodsPrice, {
     double? seenTotal,
+    int? prepMinutes,
   }) async {
     calls.add('confirm $id $goodsPrice $seenTotal');
+    lastPrep = prepMinutes;
     return order = _cartOrder(
       status: StoreOrderStatus.preparing,
       goodsPrice: goodsPrice,
@@ -1085,9 +1090,15 @@ void main() {
       await tester.tap(find.byKey(const Key('storeDiscountOption-15')));
       await tester.pumpAndSettle();
       expect(find.text('تأكيد بـ 15 ₪'), findsOneWidget);
+      // «وقت التحضير» (the owner, 2026-12-18): 15 د.
+      await tester.ensureVisible(find.byKey(const Key('storePrep-15')));
+      await tester.tap(find.byKey(const Key('storePrep-15')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('storeDiscountConfirm')));
       await tester.tap(find.byKey(const Key('storeDiscountConfirm')));
       await tester.pumpAndSettle();
       expect(orders.calls, ['confirm o1 15.0 18.0']);
+      expect(orders.lastPrep, 15);
       expect(find.text('أُكّد الطلب. ابدأ بالتحضير.'), findsOneWidget);
     });
 

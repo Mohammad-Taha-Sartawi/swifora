@@ -64,6 +64,7 @@ function draw(kind, data, { owner = true, can = () => true } = {}) {
     fn('renderUserResultFromDB'),
     fn('storeMapLink'),
     fn('storeStatusButton'),
+    fn('storeOrderPrice'),
     block('const STORE_WEEKDAYS', 'function freezeStore'),
     fn('renderStoreFile'),
     accountPageJs,

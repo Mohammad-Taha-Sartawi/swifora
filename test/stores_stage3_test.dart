@@ -215,13 +215,18 @@ class _FakeOrders extends StoreOrderService {
     );
   }
 
+  /// The preparation time sent with the last price.
+  int? lastPrep;
+
   @override
   Future<StoreOrderItem> price(
     String token,
     String id,
-    double goodsPrice,
-  ) async {
+    double goodsPrice, {
+    int? prepMinutes,
+  }) async {
     calls.add('price $id $goodsPrice');
+    lastPrep = prepMinutes;
     _maybeFail();
     return _set(id, StoreOrderStatus.priced, price: goodsPrice);
   }
@@ -726,9 +731,19 @@ void main() {
         find.byKey(const Key('storeOrderPriceField')),
         '٢٥٫٥',
       );
+      // «وقت التحضير»: 20 د at first; the store picks 30.
+      expect(
+        tester
+            .widget<ChoiceChip>(find.byKey(const Key('storePrep-20')))
+            .selected,
+        isTrue,
+      );
+      await tester.tap(find.byKey(const Key('storePrep-30')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('storeOrderPriceSend')));
       await tester.pumpAndSettle();
       expect(service.calls, ['price a 25.5']);
+      expect(service.lastPrep, 30);
       // Now waiting for the customer: no more price or refuse.
       expect(find.byKey(const Key('storeOrderPrice-a')), findsNothing);
       expect(find.byKey(const Key('storeOrderRefuse-a')), findsNothing);
@@ -797,6 +812,7 @@ void main() {
         final oldPlayer = NewOrderSound.player;
         NewOrderSound.player = () async => played++;
         addTearDown(() => NewOrderSound.player = oldPlayer);
+        addTearDown(NewOrderSound.stopRepeating);
 
         final service = _FakeOrders(const []);
         await tester.pumpWidget(
@@ -817,8 +833,19 @@ void main() {
 
         service._orders['a'] = _order('a', StoreOrderStatus.pending);
         SocketService.instance.debugReceiveLiveEvent('store_order_new');
-        await tester.pumpAndSettle();
+        // It rings again (the owner, 2026-12-18), with the gold card.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
         expect(played, 1);
+        expect(find.byKey(const Key('newOrderRingCard')), findsOneWidget);
+        expect(find.text('طلب جديد لمتجرك'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
+        expect(played, 2);
+        await tester.tap(find.byKey(const Key('newOrderRingSilence')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('newOrderRingCard')), findsNothing);
+        await tester.pump(const Duration(seconds: 10));
+        expect(played, 2);
         expect(find.text('طلبات جديدة بانتظارك: 1'), findsOneWidget);
         expect(
           find.descendant(

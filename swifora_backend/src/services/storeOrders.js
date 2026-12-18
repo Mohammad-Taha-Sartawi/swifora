@@ -49,6 +49,46 @@ function goodsPriceOf(value) {
   return rounded > 0 && rounded <= MAX_GOODS_PRICE ? rounded : null;
 }
 
+// «وقت التحضير» (the owner, 2026-12-18): the store's choice when it
+// confirms or prices an order.
+const PREP_MINUTES = Object.freeze([10, 15, 20, 30, 45, 60]);
+
+/** null when not sent, undefined when not one of PREP_MINUTES. */
+function prepMinutesOf(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const minutes = Number(value);
+  return PREP_MINUTES.includes(minutes) ? minutes : undefined;
+}
+
+/** When the order should be ready (while it is being prepared), or null. */
+function readyBy(storeOrder) {
+  if (storeOrder.status !== 'preparing' || !storeOrder.agreedAt || !storeOrder.prepMinutes) return null;
+  return new Date(new Date(storeOrder.agreedAt).getTime() + storeOrder.prepMinutes * 60000);
+}
+
+/**
+ * How long the store usually takes, from its last orders (agreed to ready,
+ * last 60 days, at least 3): the middle half, in 5 minutes, «التحضير عادة
+ * 15–25 د» on its page. Null when there are too few.
+ */
+async function typicalPrep(storeId, { now = new Date() } = {}) {
+  const rows = await StoreOrder.find({
+    storeId,
+    agreedAt: { $ne: null, $gte: new Date(now.getTime() - 60 * 24 * 3600 * 1000) },
+    readyAt: { $ne: null },
+  }).sort({ readyAt: -1 }).limit(20).select('agreedAt readyAt').lean();
+  const minutes = rows
+    .map((row) => (new Date(row.readyAt) - new Date(row.agreedAt)) / 60000)
+    .filter((value) => value >= 1 && value <= 180)
+    .sort((a, b) => a - b);
+  if (minutes.length < 3) return null;
+  const at = (share) => minutes[Math.min(minutes.length - 1, Math.floor(share * minutes.length))];
+  const round5 = (value) => Math.max(5, Math.round(value / 5) * 5);
+  const from = round5(at(0.25));
+  const to = Math.max(from + 5, round5(at(0.75)));
+  return { from, to };
+}
+
 function priceText(price) {
   return Number.isInteger(price) ? String(price) : price.toFixed(2);
 }
@@ -208,14 +248,14 @@ async function expireStoreOrders({ io = null, now = new Date(), match = {} } = {
 }
 
 /** The store presses "accept" and writes the goods price. */
-async function priceStoreOrder({ io, storeUserId, storeOrderId, goodsPrice }) {
+async function priceStoreOrder({ io, storeUserId, storeOrderId, goodsPrice, prepMinutes = null }) {
   // Too late (the sweep has not run yet): it ends now, and the price is not taken.
   await expireStoreOrders({ io, match: { _id: storeOrderId } });
   // The insurance on top of it (services/insurance.js), fixed now.
   const insuranceFee = await currentFee();
   const updated = await StoreOrder.findOneAndUpdate(
     { _id: storeOrderId, storeUserId, status: 'pending' },
-    { $set: { status: 'priced', goodsPrice, insuranceFee, pricedAt: new Date() } },
+    { $set: { status: 'priced', goodsPrice, insuranceFee, pricedAt: new Date(), prepMinutes } },
     { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
@@ -693,6 +733,10 @@ module.exports = {
   emitChanged,
   goodsPriceOf,
   markStoreOrderReady,
+  PREP_MINUTES,
+  prepMinutesOf,
+  readyBy,
+  typicalPrep,
   notify,
   openStoreOrderOf,
   pendingPriceChange,

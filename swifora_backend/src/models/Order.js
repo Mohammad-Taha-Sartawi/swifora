@@ -109,6 +109,12 @@ const orderSchema = new mongoose.Schema({
   offersWaitFrom: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
   completedAt: { type: Date, default: null },
+  // When the driver added «صورة التسليم» (models/DeliveryPhoto.js, kept 30
+  // days), or null.
+  deliveryPhotoAt: { type: Date, default: null },
+  // «شارك رحلتي» (services/tripSafety.js): the public link's secret, made
+  // when first shared. Never sent with the order.
+  shareToken: { type: String, default: null, select: false },
   // Who completed an order the customer did not confirm: 'system' when the
   // customer left the delivery confirmation unanswered for 15 minutes,
   // 'admin' from the dashboard (which staff member and why are for the team
@@ -150,6 +156,8 @@ const orderSchema = new mongoose.Schema({
 });
 
 orderSchema.index({ providerId: 1, status: 1, createdAt: -1 });
+// «شارك رحلتي»: the public page finds the order by its link.
+orderSchema.index({ shareToken: 1 }, { unique: true, partialFilterExpression: { shareToken: { $type: 'string' } } });
 orderSchema.index({ area: 1, status: 1 });
 orderSchema.index({ governorate: 1, status: 1, governorateLevel: 1 });
 orderSchema.index({ customerId: 1, createdAt: -1 });

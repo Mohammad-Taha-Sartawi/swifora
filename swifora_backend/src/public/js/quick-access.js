@@ -327,6 +327,7 @@ function quickOrderLink(id, label) {
       ${row('الطلب', escapeHtml(order.description || ''))}
       ${row('العنوان', escapeHtml(order.location || ''))}
       ${row('ثمن البضاعة', money(order.goodsPrice))}
+      ${row('وقت التحضير', order.prepMinutes ? `${escapeHtml(order.prepMinutes)} دقيقة${order.agreedAt && order.readyAt ? ` · جهز فعلياً بـ${escapeHtml(Math.max(1, Math.round((new Date(order.readyAt) - new Date(order.agreedAt)) / 60000)))} دقيقة` : ''}` : '')}
       ${row('سبب الرفض', order.status === 'refused' ? escapeHtml(order.refuseReason || '') : '')}
       ${row('الإلغاء', cancelled)}
       ${row('طلب التوصيل', order.orderId ? `${quickOrderLink(order.orderId)} · ${escapeHtml(label(typeof DELIVERY_ORDER_STATUS_LABELS === 'object' ? DELIVERY_ORDER_STATUS_LABELS : null, order.orderStatus))}` : '')}

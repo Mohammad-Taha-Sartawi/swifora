@@ -254,6 +254,13 @@ class ShopStore {
   final String logoUrl;
   final String coverUrl;
 
+  /// Whether the customer put it in «متاجري المفضلة» (its page only).
+  final bool favorite;
+
+  /// How long it usually takes to prepare an order, in minutes («التحضير
+  /// عادة 15–25 د», its page only); null with too few orders.
+  final (int, int)? prepTypical;
+
   const ShopStore({
     required this.id,
     required this.name,
@@ -273,7 +280,32 @@ class ShopStore {
     this.hasCatalog = false,
     this.logoUrl = '',
     this.coverUrl = '',
+    this.favorite = false,
+    this.prepTypical,
   });
+
+  ShopStore withFavorite(bool value) => ShopStore(
+    id: id,
+    name: name,
+    sectionName: sectionName,
+    description: description,
+    governorate: governorate,
+    area: area,
+    lat: lat,
+    lng: lng,
+    open: open,
+    rating: rating,
+    publicId: publicId,
+    verified: verified,
+    openOrderId: openOrderId,
+    hours: hours,
+    nextOpening: nextOpening,
+    hasCatalog: hasCatalog,
+    logoUrl: logoUrl,
+    coverUrl: coverUrl,
+    favorite: value,
+    prepTypical: prepTypical,
+  );
 
   factory ShopStore.fromJson(Map<String, dynamic> json) {
     final location = json['location'];
@@ -300,8 +332,19 @@ class ShopStore {
       hasCatalog: json['hasCatalog'] == true,
       logoUrl: ApiConfig.resolveMediaUrl(json['logoUrl']?.toString() ?? ''),
       coverUrl: ApiConfig.resolveMediaUrl(json['coverUrl']?.toString() ?? ''),
+      favorite: json['favorite'] == true,
+      prepTypical: _prepTypicalOf(json['prepTypical']),
     );
   }
+}
+
+(int, int)? _prepTypicalOf(Object? value) {
+  if (value is! Map) return null;
+  final from = (value['from'] as num?)?.toInt();
+  final to = (value['to'] as num?)?.toInt();
+  return from != null && to != null && from > 0 && to >= from
+      ? (from, to)
+      : null;
 }
 
 /// One page of a section's stores.
@@ -642,6 +685,40 @@ class StoreService {
         throw const StoreRequestException('Store not found');
       }
       return ShopStore.fromJson(Map<String, dynamic>.from(store));
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// «متاجري المفضلة» (the owner, 2026-12-18): newest first.
+  Future<List<ShopStore>> favorites(String token) async {
+    try {
+      final res = await _dio.get('/stores/favorites', options: _bearer(token));
+      final data = res.data is Map ? res.data as Map : const {};
+      final list = data['stores'];
+      return list is List
+          ? list
+                .whereType<Map>()
+                .map(
+                  (item) => ShopStore.fromJson(Map<String, dynamic>.from(item)),
+                )
+                .toList()
+          : const [];
+    } on DioException catch (e) {
+      throw _refusal(e);
+    }
+  }
+
+  /// ♡ on a store's page: adds it to the favourites or takes it out; whether
+  /// it is a favourite now.
+  Future<bool> setFavorite(String token, String id, bool favorite) async {
+    try {
+      final path = '/stores/${Uri.encodeComponent(id)}/favorite';
+      final res = favorite
+          ? await _dio.put(path, options: _bearer(token))
+          : await _dio.delete(path, options: _bearer(token));
+      final data = res.data is Map ? res.data as Map : const {};
+      return data['favorite'] == true;
     } on DioException catch (e) {
       throw _refusal(e);
     }

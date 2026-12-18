@@ -192,6 +192,11 @@ class StoreOrderItem {
   /// order, the customer the price); then it ends as [StoreOrderStatus.expired].
   final DateTime? answerBy;
 
+  /// «وقت التحضير» (the owner, 2026-12-18): the minutes the store said, and
+  /// when it should be ready while it is being prepared (null otherwise).
+  final int? prepMinutes;
+  final DateTime? readyBy;
+
   /// For an expired order, who did not answer: 'store' or 'customer'.
   final String expiredWaitingFor;
 
@@ -264,6 +269,8 @@ class StoreOrderItem {
     this.driverPhone = '',
     this.driverPublicId = '',
     this.answerBy,
+    this.prepMinutes,
+    this.readyBy,
     this.expiredWaitingFor = '',
     this.cancelledBy = '',
     this.cancelReason = '',
@@ -336,6 +343,8 @@ class StoreOrderItem {
       driverPhone: field(driver, 'phone'),
       driverPublicId: field(driver, 'publicId'),
       answerBy: _dateOf(json['answerBy']),
+      prepMinutes: (json['prepMinutes'] as num?)?.toInt(),
+      readyBy: _dateOf(json['readyBy']),
       expiredWaitingFor: json['expiredWaitingFor']?.toString() ?? '',
       cancelledBy: json['cancelledBy']?.toString() ?? '',
       cancelReason: json['cancelReason']?.toString() ?? '',
@@ -407,6 +416,65 @@ class StoreOrderList {
 enum StoreOrderTab { newOrders, preparing, withDriver, past }
 
 /// "1" for 1.0, "25.50" for 25.5.
+/// «مبيعاتي» (the owner, 2026-12-18): one period of the store's sales.
+class StoreSalesPeriod {
+  /// The orders customers agreed to, and their goods prices (without
+  /// delivery or insurance).
+  final int orders;
+  final double sales;
+
+  /// Refused, cancelled, expired or brought back.
+  final int notCompleted;
+  final List<({String name, int quantity})> topItems;
+
+  const StoreSalesPeriod({
+    this.orders = 0,
+    this.sales = 0,
+    this.notCompleted = 0,
+    this.topItems = const [],
+  });
+
+  factory StoreSalesPeriod.fromJson(Object? json) {
+    if (json is! Map) return const StoreSalesPeriod();
+    final top = json['topItems'];
+    return StoreSalesPeriod(
+      orders: (json['orders'] as num?)?.toInt() ?? 0,
+      sales: (json['sales'] as num?)?.toDouble() ?? 0,
+      notCompleted: (json['notCompleted'] as num?)?.toInt() ?? 0,
+      topItems: [
+        for (final row in (top is List ? top : const []).whereType<Map>())
+          if ((row['name']?.toString() ?? '').isNotEmpty)
+            (
+              name: row['name'].toString(),
+              quantity: (row['quantity'] as num?)?.toInt() ?? 0,
+            ),
+      ],
+    );
+  }
+}
+
+/// Today, this month and last month, in Palestine time.
+class StoreSalesReport {
+  final StoreSalesPeriod today;
+  final StoreSalesPeriod month;
+  final StoreSalesPeriod lastMonth;
+
+  const StoreSalesReport({
+    this.today = const StoreSalesPeriod(),
+    this.month = const StoreSalesPeriod(),
+    this.lastMonth = const StoreSalesPeriod(),
+  });
+
+  factory StoreSalesReport.fromJson(Object? json) {
+    final data = json is Map ? json : const {};
+    return StoreSalesReport(
+      today: StoreSalesPeriod.fromJson(data['today']),
+      month: StoreSalesPeriod.fromJson(data['month']),
+      lastMonth: StoreSalesPeriod.fromJson(data['lastMonth']),
+    );
+  }
+}
+
 String storeOrderPrice(double price) => price == price.roundToDouble()
     ? price.toInt().toString()
     : price.toStringAsFixed(2);
@@ -675,6 +743,15 @@ class StoreOrderService {
         );
       });
 
+  /// «مبيعاتي»: today, this month and last month.
+  Future<StoreSalesReport> sales(String token) => _call(() async {
+    final res = await _dio.get(
+      '/store-orders/store/sales',
+      options: _bearer(token),
+    );
+    return StoreSalesReport.fromJson(res.data);
+  });
+
   /// The store confirms an order from its list at [goodsPrice]: its total,
   /// or less (the discount it chose). [seenTotal]: the total it saw.
   Future<StoreOrderItem> confirm(
@@ -682,10 +759,15 @@ class StoreOrderService {
     String id,
     double goodsPrice, {
     double? seenTotal,
+    int? prepMinutes,
   }) => _call(() async {
     final res = await _dio.put(
       '/store-orders/store/${Uri.encodeComponent(id)}/confirm',
-      data: {'goodsPrice': goodsPrice, 'seenTotal': ?seenTotal},
+      data: {
+        'goodsPrice': goodsPrice,
+        'seenTotal': ?seenTotal,
+        'prepMinutes': ?prepMinutes,
+      },
       options: _bearer(token),
     );
     return _one(res);
@@ -719,16 +801,21 @@ class StoreOrderService {
     return _one(res);
   });
 
-  /// The store accepts the order and writes the goods price.
-  Future<StoreOrderItem> price(String token, String id, double goodsPrice) =>
-      _call(() async {
-        final res = await _dio.put(
-          '/store-orders/store/${Uri.encodeComponent(id)}/price',
-          data: {'goodsPrice': goodsPrice},
-          options: _bearer(token),
-        );
-        return _one(res);
-      });
+  /// The store accepts the order and writes the goods price, and how long
+  /// it needs to prepare it.
+  Future<StoreOrderItem> price(
+    String token,
+    String id,
+    double goodsPrice, {
+    int? prepMinutes,
+  }) => _call(() async {
+    final res = await _dio.put(
+      '/store-orders/store/${Uri.encodeComponent(id)}/price',
+      data: {'goodsPrice': goodsPrice, 'prepMinutes': ?prepMinutes},
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
 
   /// The store changes its price before "جاهز للتسليم": priced, it replaces
   /// the old one; preparing, it waits for the customer's yes.

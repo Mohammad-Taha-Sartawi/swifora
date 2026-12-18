@@ -15,6 +15,7 @@ import '../widgets/brand/swifora_brand.dart';
 import '../widgets/store_hours_view.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/store_menu_parts.dart';
+import '../widgets/store_prep_time.dart';
 import '../widgets/store_section_visual.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
@@ -408,7 +409,16 @@ class ShopStoreHeader extends StatelessWidget {
   /// Opens the store's place in a maps app; null without a location.
   final VoidCallback? onOpenMap;
 
-  const ShopStoreHeader({super.key, required this.store, this.onOpenMap});
+  /// ♡ over the cover's top corner (the owner, 2026-12-18): adds the store
+  /// to «متاجري المفضلة» or takes it out; null hides it.
+  final VoidCallback? onFavorite;
+
+  const ShopStoreHeader({
+    super.key,
+    required this.store,
+    this.onOpenMap,
+    this.onFavorite,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -421,7 +431,49 @@ class ShopStoreHeader extends StatelessWidget {
       verified: store.verified,
       details: store.sectionName,
       publicId: store.publicId,
-      rows: [_hoursRow(context), _placeRow(context), _ratingRow(context)],
+      coverBadge: onFavorite == null ? null : _favoriteButton(context),
+      rows: [
+        _hoursRow(context),
+        _placeRow(context),
+        _ratingRow(context),
+        if (store.prepTypical case final range?)
+          StoreInfoRow(
+            key: const Key('shopStorePrepRow'),
+            icon: Icons.timer_outlined,
+            tone: AppTone.primary,
+            title: Text(
+              storePrepTypicalText(context, range),
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            subtitle: Text(
+              AppLocalization.get(context, 'store_prep_typical_hint'),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _favoriteButton(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final on = store.favorite;
+    return Material(
+      color: scheme.surface,
+      shape: CircleBorder(side: BorderSide(color: scheme.outlineVariant)),
+      clipBehavior: Clip.antiAlias,
+      child: IconButton(
+        key: const Key('shopStoreFavorite'),
+        tooltip: AppLocalization.get(
+          context,
+          on ? 'store_favorite_remove' : 'store_favorite_add',
+        ),
+        onPressed: onFavorite,
+        icon: Icon(
+          on ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          color: on ? scheme.error : scheme.onSurfaceVariant,
+        ),
+      ),
     );
   }
 
@@ -990,6 +1042,36 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
     }
   }
 
+  /// ♡: shown at once, put back if the server refused.
+  bool _favoriteSaving = false;
+
+  Future<void> _toggleFavorite() async {
+    if (_favoriteSaving) return;
+    final want = !_store.favorite;
+    setState(() {
+      _favoriteSaving = true;
+      _store = _store.withFavorite(want);
+    });
+    try {
+      final now = await _service.setFavorite(widget.token, _store.id, want);
+      if (!mounted) return;
+      setState(() => _store = _store.withFavorite(now));
+      AppFeedback.success(
+        context,
+        AppLocalization.get(
+          context,
+          now ? 'store_favorite_added' : 'store_favorite_removed',
+        ),
+      );
+    } on StoreRequestException catch (e) {
+      if (!mounted) return;
+      setState(() => _store = _store.withFavorite(!want));
+      AppFeedback.error(context, e.message);
+    } finally {
+      if (mounted) setState(() => _favoriteSaving = false);
+    }
+  }
+
   Future<void> _order() async {
     await Navigator.push(
       context,
@@ -1287,7 +1369,11 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
         // The store's profile, like a Facebook page (the owner chose «٣ب»,
         // 2026-12-16): its cover, and over its edge one card with its photo,
         // name, hours, place and rating.
-        ShopStoreHeader(store: store, onOpenMap: hasLocation ? _openMap : null),
+        ShopStoreHeader(
+          store: store,
+          onOpenMap: hasLocation ? _openMap : null,
+          onFavorite: _toggleFavorite,
+        ),
         if (store.hasCatalog) ...[
           const SizedBox(height: AppSpacing.md),
           if (store.openOrderId != null) ...[

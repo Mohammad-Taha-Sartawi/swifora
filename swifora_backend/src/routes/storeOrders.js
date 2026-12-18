@@ -25,7 +25,7 @@ const { driversOfOrders } = require('../services/storeContacts');
 const storeHandover = require('../services/storeHandover');
 const storeReturns = require('../services/storeReturns');
 const deliveryCodes = require('../services/deliveryCode');
-const { reportPeriod } = require('../services/commissionReport');
+const { lastMonthPeriod, reportPeriod } = require('../services/commissionReport');
 
 const { dropoffPoint } = require('../services/storeFields');
 const { InsuranceError, debtForNewOrder } = require('../services/insurance');
@@ -45,6 +45,13 @@ function clientRequestIdOf(value) {
 }
 
 /** A store order as the app shows it, to the customer or to the store. */
+function badPrepMinutes(res) {
+  return res.status(400).json({
+    error: `اختار وقت التحضير: ${storeOrders.PREP_MINUTES.join('، ')} دقيقة.`,
+    code: 'INVALID_PREP_MINUTES',
+  });
+}
+
 function storeOrderView(storeOrder, { store = null, customer = null, order = null, rating, driver, forStore = false } = {}) {
   const stage = storeHandover.deliveryStage(storeOrder, order);
   return {
@@ -76,6 +83,11 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
     } : {}),
     location: storeOrder.location,
     goodsPrice: storeOrder.goodsPrice ?? null,
+    // «وقت التحضير» (the owner, 2026-12-18): what the store said, and when
+    // it should be ready while it is being prepared.
+    prepMinutes: storeOrder.prepMinutes ?? null,
+    agreedAt: storeOrder.agreedAt || null,
+    readyBy: storeOrders.readyBy(storeOrder),
     // On top of the goods price, and a part of an earlier debt paid with
     // this order (services/insurance.js).
     insuranceFee: Number(storeOrder.insuranceFee) || 0,
@@ -268,6 +280,24 @@ router.get('/store', requireRole('store'), async (req, res) => {
   }
 });
 
+// «مبيعاتي» (the owner, 2026-12-18): today, this month and last month in
+// Palestine time: orders, sales (the agreed goods prices, without delivery),
+// the ones that did not go through, and the items ordered most.
+router.get('/store/sales', requireRole('store'), async (req, res) => {
+  try {
+    const storeUserId = new mongoose.Types.ObjectId(req.userId);
+    const now = new Date();
+    const [today, month, lastMonth] = await Promise.all([
+      storeCart.salesFigures(storeUserId, reportPeriod('today', now)),
+      storeCart.salesFigures(storeUserId, reportPeriod('month', now)),
+      storeCart.salesFigures(storeUserId, lastMonthPeriod(now)),
+    ]);
+    return res.json({ today, month, lastMonth });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
 router.put('/store/:id/price', requireRole('store'), async (req, res) => {
   try {
     const goodsPrice = storeOrders.goodsPriceOf(req.body?.goodsPrice);
@@ -277,11 +307,14 @@ router.put('/store/:id/price', requireRole('store'), async (req, res) => {
         code: 'INVALID_GOODS_PRICE',
       });
     }
+    const prepMinutes = storeOrders.prepMinutesOf(req.body?.prepMinutes);
+    if (prepMinutes === undefined) return badPrepMinutes(res);
     const updated = await storeOrders.priceStoreOrder({
       io: req.app.get('io'),
       storeUserId: req.userId,
       storeOrderId: req.params.id,
       goodsPrice,
+      prepMinutes,
     });
     if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
     return res.json({ order: (await withCustomers([updated]))[0] });
@@ -346,12 +379,15 @@ router.put('/store/:id/confirm', requireRole('store'), async (req, res) => {
       return res.status(400).json({ error: 'اكتب المبلغ بالشيكل.', code: 'INVALID_GOODS_PRICE' });
     }
     const seenTotal = req.body?.seenTotal == null ? null : storeOrders.goodsPriceOf(req.body.seenTotal);
+    const prepMinutes = storeOrders.prepMinutesOf(req.body?.prepMinutes);
+    if (prepMinutes === undefined) return badPrepMinutes(res);
     const updated = await storeCart.confirmCartOrder({
       io: req.app.get('io'),
       storeUserId: req.userId,
       storeOrderId: req.params.id,
       goodsPrice,
       seenTotal,
+      prepMinutes,
     });
     if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
     return res.json({ order: (await withCustomers([updated]))[0] });

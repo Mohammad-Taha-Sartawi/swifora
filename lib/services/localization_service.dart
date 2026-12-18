@@ -4676,6 +4676,155 @@ class AppLocalization {
       'en': 'Send the order to the store',
     },
     'store_cart_remove': {'ar': 'شيل من السلة', 'en': 'Remove from cart'},
+    // Favourite stores (the owner, 2026-12-18).
+    'store_favorites_title': {
+      'ar': 'متاجري المفضلة',
+      'en': 'My favourite stores',
+    },
+    'store_favorite_add': {'ar': 'أضف للمفضلة', 'en': 'Add to favourites'},
+    'store_favorite_remove': {
+      'ar': 'شيل من المفضلة',
+      'en': 'Remove from favourites',
+    },
+    'store_favorite_added': {
+      'ar': 'انضاف لمتاجرك المفضلة',
+      'en': 'Added to your favourite stores',
+    },
+    'store_favorite_removed': {
+      'ar': 'انشال من متاجرك المفضلة',
+      'en': 'Removed from your favourite stores',
+    },
+    'store_closed_short': {'ar': 'مسكّر', 'en': 'Closed'},
+    // «طوارئ» and «شارك رحلتي» (the owner, 2026-12-18).
+    'trip_sos': {'ar': 'طوارئ', 'en': 'Emergency'},
+    'trip_sos_title': {'ar': 'طوارئ', 'en': 'Emergency'},
+    'trip_sos_body': {
+      'ar': 'منبعت لفريق سويفورا مكانك ورقم الطلب فوراً.',
+      'en': 'The Swifora team gets your location and the order number at once.',
+    },
+    'trip_sos_call': {'ar': 'اتصل بالشرطة 100', 'en': 'Call the police (100)'},
+    'trip_sos_team_only': {
+      'ar': 'بلّغ فريق سويفورا بس',
+      'en': 'Only tell the Swifora team',
+    },
+    'trip_sos_sent': {
+      'ar': 'وصل البلاغ لفريق سويفورا، رح نتواصل معك فوراً.',
+      'en': 'The Swifora team got your alert and will contact you at once.',
+    },
+    'trip_sos_failed': {
+      'ar': 'ما وصل البلاغ للفريق. اتصل بالشرطة 100 إذا في خطر.',
+      'en':
+          'The alert did not reach the team. Call the police (100) if you are in danger.',
+    },
+    'trip_share': {'ar': 'شارك رحلتي', 'en': 'Share my trip'},
+    'trip_share_text': {
+      'ar':
+          'أنا براكب مع سويفورا. تابع رحلتي (السائق ورقم السيارة ومكانه) لحد ما أوصل: {url}',
+      'en':
+          'I am on a Swifora ride. Follow my trip (driver, plate and location) until I arrive: {url}',
+    },
+    'trip_share_text_driver': {
+      'ar': 'أنا بوصّل طلب مع سويفورا. تابع وين أنا لحد ما أخلص: {url}',
+      'en':
+          'I am delivering a Swifora order. Follow where I am until I finish: {url}',
+    },
+    'trip_share_no_whatsapp': {
+      'ar': 'ما قدرنا نفتح واتساب.',
+      'en': 'WhatsApp could not be opened.',
+    },
+    // «صوّر التسليم» (the owner, 2026-12-18).
+    'delivery_photo_take': {
+      'ar': 'صوّر التسليم (اختياري)',
+      'en': 'Photo of the delivery (optional)',
+    },
+    'delivery_photo_done': {
+      'ar': 'انضافت صورة التسليم · صوّر غيرها',
+      'en': 'Delivery photo added · take another',
+    },
+    'delivery_photo_sent': {
+      'ar': 'انبعتت صورة التسليم للزبون',
+      'en': 'The delivery photo was sent to the customer',
+    },
+    'delivery_photo_title': {'ar': 'صورة التسليم', 'en': 'Delivery photo'},
+    // A new order rings (the owner, 2026-12-18).
+    'new_order_ring_driver': {
+      'ar': 'طلب جديد قريب منك',
+      'en': 'A new order near you',
+    },
+    'new_order_ring_store': {
+      'ar': 'طلب جديد لمتجرك',
+      'en': 'A new order for your store',
+    },
+    'new_order_ring_open': {'ar': 'افتح الطلب', 'en': 'Open the order'},
+    'new_order_ring_silence': {'ar': 'سكّت', 'en': 'Silence'},
+    // Before the driver's app asks for the location (the owner, 2026-12-18).
+    'driver_location_disclosure_title': {
+      'ar': 'سويفورا بتستخدم موقعك أثناء التوصيل',
+      'en': 'Swifora uses your location while you deliver',
+    },
+    'driver_location_disclosure_1': {
+      'ar': 'بنعرف وين إنت عشان نبعتلك الطلبات القريبة منك.',
+      'en': 'We use where you are to send you orders near you.',
+    },
+    'driver_location_disclosure_2': {
+      'ar':
+          'أثناء التوصيل بنشارك موقعك مع الزبون، حتى لو التطبيق مسكّر أو مش مستخدم.',
+      'en':
+          'During a delivery your location is shared with the customer, even when the app is closed or not in use.',
+    },
+    'driver_location_disclosure_3': {
+      'ar':
+          'لما تكون مش متاح ما بنتابع موقعك، وبتقدر توقفه من إعدادات التلفون.',
+      'en':
+          'When you are not available we do not follow your location; you can turn it off in your phone settings.',
+    },
+    'driver_location_disclosure_ok': {
+      'ar': 'موافق، كمّل',
+      'en': 'OK, continue',
+    },
+    'driver_location_disclosure_later': {'ar': 'مش هلأ', 'en': 'Not now'},
+    // «مبيعاتي» (the owner, 2026-12-18).
+    'store_sales_title': {'ar': 'مبيعاتي', 'en': 'My sales'},
+    'store_sales_row_body': {
+      'ar': 'اليوم، هالشهر والشهر الماضي',
+      'en': 'Today, this month and last month',
+    },
+    'store_sales_today': {'ar': 'اليوم', 'en': 'Today'},
+    'store_sales_month': {'ar': 'هالشهر', 'en': 'This month'},
+    'store_sales_last_month': {'ar': 'الشهر الماضي', 'en': 'Last month'},
+    'store_sales_orders': {'ar': 'طلبات', 'en': 'Orders'},
+    'store_sales_amount': {'ar': 'مبيعات', 'en': 'Sales'},
+    'store_sales_missed': {'ar': 'ما تمّت', 'en': 'Not completed'},
+    'store_sales_top': {'ar': 'الأكثر طلباً', 'en': 'Ordered most'},
+    'store_sales_top_none': {
+      'ar': 'ما في أصناف من قائمتك بهالفترة',
+      'en': 'No items from your list in this period',
+    },
+    'store_sales_note': {
+      'ar': 'المبالغ هي ثمن البضاعة المتّفق عليه مع الزبون، بدون التوصيل.',
+      'en':
+          'Amounts are the goods prices agreed with customers, without delivery.',
+    },
+    // «وقت التحضير» (the owner, 2026-12-18).
+    'store_prep_title': {'ar': 'وقت التحضير', 'en': 'Preparation time'},
+    'store_prep_minutes': {'ar': '{n} د', 'en': '{n} min'},
+    'store_prep_hour': {'ar': 'ساعة', 'en': '1 hour'},
+    'store_prep_ready_by': {
+      'ar': 'جاهز تقريباً الساعة {time} (خلال {n} د)',
+      'en': 'Ready at about {time} (in {n} min)',
+    },
+    'store_prep_ready_now': {
+      'ar': 'المفروض يكون جاهز هلأ',
+      'en': 'It should be ready now',
+    },
+    'store_prep_typical': {
+      'ar': 'التحضير عادة {from}–{to} د',
+      'en': 'Usually ready in {from}–{to} min',
+    },
+    'store_prep_typical_hint': {
+      'ar': 'من آخر طلبات المتجر',
+      'en': 'From the store\'s recent orders',
+    },
     // Taking an item out, emptying the cart (the owner, 2026-12-17).
     'store_cart_clear': {'ar': 'إفراغ السلة', 'en': 'Empty cart'},
     'store_cart_remove_title': {

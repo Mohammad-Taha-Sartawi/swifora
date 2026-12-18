@@ -120,8 +120,9 @@ test('«بتستناك»: four counters that open popups; a sign-up is decided o
   assert.match(main, /followUpQuickButton\('approveProvider', \[item\.id\], 'قبول', 'ok'\)/);
   assert.match(main, /followUpQuickButton\('rejectProvider', \[item\.id\], 'رفض', 'no'\)/);
   assert.match(main, /followUpQuickButton\('approveStoreRequest', \[item\.id\], 'قبول', 'ok'\)/);
-  // Every waiting kind is under one counter.
-  const counters = main.slice(main.indexOf('const HOME_COUNTERS'), main.indexOf(']);', main.indexOf('const HOME_COUNTERS')));
+  // Every waiting kind is under one counter; «طوارئ» is the red bar on top.
+  const counters = main.slice(main.indexOf('const HOME_COUNTERS'), main.indexOf('let followUpGroupsShown'));
+  assert.match(counters, /const HOME_ALERT = Object\.freeze\(\{ key: 'sos',[^\n]*groups: \['sos'\] \}\);/);
   const groups = main.slice(main.indexOf('const FOLLOW_UP_GROUPS'), main.indexOf('});', main.indexOf('const FOLLOW_UP_GROUPS')));
   for (const [, key] of groups.matchAll(/^ {2}'?([a-z-]+)'?: \{ title:/gm)) {
     assert.ok(counters.includes(`'${key}'`), `${key} has a counter`);
