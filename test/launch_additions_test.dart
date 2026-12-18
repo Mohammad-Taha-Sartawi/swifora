@@ -11,11 +11,13 @@ import 'package:swifora/screens/shop_store_screen.dart';
 import 'package:swifora/screens/store_sales_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/date_format.dart';
+import 'package:swifora/services/new_order_sound.dart';
 import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_catalog_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
 import 'package:swifora/widgets/location_disclosure.dart';
+import 'package:swifora/widgets/new_order_ring_card.dart';
 import 'package:swifora/widgets/store_prep_time.dart';
 
 import 'ux03_screen_harness.dart';
@@ -525,6 +527,75 @@ void main() {
       await start();
       await start();
       expect(steps, ['window']);
+    });
+  });
+
+  group('the new-order ring card', () {
+    final devicePlayer = NewOrderSound.player;
+    late int played;
+    setUp(() {
+      played = 0;
+      NewOrderSound.player = () async => played++;
+    });
+    tearDown(() {
+      NewOrderSound.stopRepeating();
+      NewOrderSound.player = devicePlayer;
+    });
+
+    Future<List<String>> pumpCard(WidgetTester tester) async {
+      final opened = <String>[];
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: NewOrderRingCard(
+              titleKey: 'new_order_ring_driver',
+              onOpen: () => opened.add('open'),
+            ),
+          ),
+        ),
+      );
+      return opened;
+    }
+
+    testWidgets('nothing while it does not ring', (tester) async {
+      await pumpCard(tester);
+      expect(find.byKey(const Key('newOrderRingCard')), findsNothing);
+    });
+
+    testWidgets('rings: the title and the seconds left; «افتح الطلب» opens '
+        'and stops it', (tester) async {
+      final opened = await pumpCard(tester);
+      NewOrderSound.playAndRepeat();
+      await tester.pump();
+      expect(find.text('طلب جديد قريب منك'), findsOneWidget);
+      expect(find.text('30 ث'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+      expect(find.text('20 ث'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('newOrderRingOpen')));
+      await tester.pump();
+      expect(opened, ['open']);
+      expect(NewOrderSound.isRepeating, isFalse);
+      expect(find.byKey(const Key('newOrderRingCard')), findsNothing);
+    });
+
+    testWidgets('«سكّت» stops it without opening', (tester) async {
+      final opened = await pumpCard(tester);
+      NewOrderSound.playAndRepeat();
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('newOrderRingSilence')));
+      await tester.pump();
+      expect(opened, isEmpty);
+      expect(NewOrderSound.isRepeating, isFalse);
+      await tester.pump(const Duration(seconds: 10));
+      expect(played, 1);
+    });
+
+    testWidgets('after 30 seconds it goes by itself', (tester) async {
+      await pumpCard(tester);
+      NewOrderSound.playAndRepeat();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 36));
+      expect(find.byKey(const Key('newOrderRingCard')), findsNothing);
     });
   });
 }

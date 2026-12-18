@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -10,17 +9,23 @@ import 'package:flutter/widgets.dart';
 /// notification channel (MainActivity.kt); while it is open no
 /// notification is shown, so the app asks for the sound itself.
 ///
-/// A driver's new order rings again every 20 seconds (owner decision
-/// 2026-12-12), for at most 2 minutes after the latest one, until the
-/// driver touches the screen, the app leaves the screen, or no new order is
-/// left ([stopRepeating]).
+/// A new order rings again every 5 seconds for 30 seconds after the latest
+/// one, for the available driver and for the store (the owner, 2026-12-18:
+/// «تتكرر حتى يفتحها»; it was every 20 seconds and any touch stopped it).
+/// It stops when they open it or press «سكّت» on the gold card
+/// (NewOrderRingCard), when the app leaves the screen, or when no new order
+/// is left ([stopRepeating]). [ringingSince] drives the card.
 class NewOrderSound {
   NewOrderSound._();
 
   static const _channel = MethodChannel('swifora/sound');
 
-  static const repeatEvery = Duration(seconds: 20);
-  static const repeatFor = Duration(minutes: 2);
+  static const repeatEvery = Duration(seconds: 5);
+  static const repeatFor = Duration(seconds: 30);
+
+  /// When the latest new order started ringing, while it rings; null once
+  /// it stopped.
+  static final ValueNotifier<DateTime?> ringingSince = ValueNotifier(null);
 
   /// Plays the sound; replaced in tests.
   @visibleForTesting
@@ -29,7 +34,6 @@ class NewOrderSound {
   static Timer? _repeat;
   static int _ringsLeft = 0;
   static AppLifecycleListener? _lifecycle;
-  static bool _watchingTouches = false;
 
   /// Whether the sound is still ringing again.
   static bool get isRepeating => _repeat != null;
@@ -48,6 +52,7 @@ class NewOrderSound {
   static void playAndRepeat() {
     unawaited(play());
     _ringsLeft = repeatFor.inSeconds ~/ repeatEvery.inSeconds;
+    ringingSince.value = DateTime.now();
     if (_repeat != null) return;
     _repeat = Timer.periodic(repeatEvery, (_) {
       if (_ringsLeft <= 0) {
@@ -57,9 +62,6 @@ class NewOrderSound {
       _ringsLeft -= 1;
       unawaited(play());
     });
-    // Any touch means the driver has seen it.
-    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
-    _watchingTouches = true;
     // Out of sight, the notification already rang: no sound from the app.
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) {
@@ -73,16 +75,9 @@ class NewOrderSound {
     _repeat?.cancel();
     _repeat = null;
     _ringsLeft = 0;
-    if (_watchingTouches) {
-      GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
-      _watchingTouches = false;
-    }
+    ringingSince.value = null;
     _lifecycle?.dispose();
     _lifecycle = null;
-  }
-
-  static void _onPointer(PointerEvent event) {
-    if (event is PointerDownEvent) stopRepeating();
   }
 
   static Future<void> _playOnDevice() async {

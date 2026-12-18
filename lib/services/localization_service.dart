@@ -4695,6 +4695,17 @@ class AppLocalization {
       'en': 'Removed from your favourite stores',
     },
     'store_closed_short': {'ar': 'مسكّر', 'en': 'Closed'},
+    // A new order rings (the owner, 2026-12-18).
+    'new_order_ring_driver': {
+      'ar': 'طلب جديد قريب منك',
+      'en': 'A new order near you',
+    },
+    'new_order_ring_store': {
+      'ar': 'طلب جديد لمتجرك',
+      'en': 'A new order for your store',
+    },
+    'new_order_ring_open': {'ar': 'افتح الطلب', 'en': 'Open the order'},
+    'new_order_ring_silence': {'ar': 'سكّت', 'en': 'Silence'},
     // Before the driver's app asks for the location (the owner, 2026-12-18).
     'driver_location_disclosure_title': {
       'ar': 'سويفورا بتستخدم موقعك أثناء التوصيل',

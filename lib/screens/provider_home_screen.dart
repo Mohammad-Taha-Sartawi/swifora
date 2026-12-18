@@ -29,6 +29,7 @@ import '../services/mobile_session_failure.dart';
 import '../services/notification_router.dart';
 import '../services/push_notification_service.dart';
 import '../widgets/email_verification_notice.dart';
+import '../widgets/new_order_ring_card.dart';
 import '../widgets/location_disclosure.dart';
 import '../widgets/ui/ad_banner_carousel.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
@@ -877,6 +878,16 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                 child: EmailVerificationNotice(
                   user: widget.user,
                   token: widget.token,
+                ),
+              ),
+              // A new order rings (the owner, 2026-12-18).
+              Padding(
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: Responsive.paddingHorizontal(context),
+                ),
+                child: NewOrderRingCard(
+                  titleKey: 'new_order_ring_driver',
+                  onOpen: _openPendingOrders,
                 ),
               ),
               Expanded(

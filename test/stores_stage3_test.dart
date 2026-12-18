@@ -812,6 +812,7 @@ void main() {
         final oldPlayer = NewOrderSound.player;
         NewOrderSound.player = () async => played++;
         addTearDown(() => NewOrderSound.player = oldPlayer);
+        addTearDown(NewOrderSound.stopRepeating);
 
         final service = _FakeOrders(const []);
         await tester.pumpWidget(
@@ -832,8 +833,19 @@ void main() {
 
         service._orders['a'] = _order('a', StoreOrderStatus.pending);
         SocketService.instance.debugReceiveLiveEvent('store_order_new');
-        await tester.pumpAndSettle();
+        // It rings again (the owner, 2026-12-18), with the gold card.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
         expect(played, 1);
+        expect(find.byKey(const Key('newOrderRingCard')), findsOneWidget);
+        expect(find.text('طلب جديد لمتجرك'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
+        expect(played, 2);
+        await tester.tap(find.byKey(const Key('newOrderRingSilence')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('newOrderRingCard')), findsNothing);
+        await tester.pump(const Duration(seconds: 10));
+        expect(played, 2);
         expect(find.text('طلبات جديدة بانتظارك: 1'), findsOneWidget);
         expect(
           find.descendant(

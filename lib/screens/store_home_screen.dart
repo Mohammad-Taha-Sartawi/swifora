@@ -26,6 +26,7 @@ import '../services/support_chat_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../widgets/email_verification_notice.dart';
+import '../widgets/new_order_ring_card.dart';
 import '../widgets/store_hours_view.dart';
 import '../widgets/store_report.dart';
 import '../widgets/brand/swifora_home_chrome.dart';
@@ -239,7 +240,8 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
   }
 
   Future<void> _newOrderArrived() async {
-    unawaited(NewOrderSound.play());
+    // Again and again until it is opened (the owner, 2026-12-18).
+    NewOrderSound.playAndRepeat();
     if (mounted) {
       AppFeedback.info(
         context,
@@ -256,6 +258,8 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
         StoreOrderTab.newOrders,
       );
       if (mounted) setState(() => _counts = counts);
+      // No new order left (answered elsewhere): no more ringing.
+      if (counts.pending == 0) NewOrderSound.stopRepeating();
     } on StoreRequestException catch (_) {
       // The card still opens the orders, which show their own error.
     }
@@ -623,6 +627,12 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
           _header(context),
           // Until the sign-up email's link is opened.
           EmailVerificationNotice(user: widget.user, token: widget.token),
+          const SizedBox(height: AppSpacing.md),
+          // A new order rings (the owner, 2026-12-18): above the store.
+          NewOrderRingCard(
+            titleKey: 'new_order_ring_store',
+            onOpen: () => _openOrders(StoreOrderTab.newOrders),
+          ),
           const SizedBox(height: AppSpacing.md),
           _storeCard(context, store),
           const SizedBox(height: AppSpacing.md),
