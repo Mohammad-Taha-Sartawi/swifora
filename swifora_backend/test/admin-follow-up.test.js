@@ -37,6 +37,7 @@ const KIND_PAGES = {
   'store-requests': 'store-requests',
   'store-changes': 'store-changes',
   'store-reports': 'store-reports',
+  'insurance-cases': 'insurance-cases',
 };
 
 test('the page shows the server\'s kinds, in their order, each behind its page permission', () => {

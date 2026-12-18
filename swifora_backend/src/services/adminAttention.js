@@ -22,6 +22,8 @@
 //   store-requests    stores' sign-ups not approved or rejected yet
 //   store-changes     stores' «اطلب تغيير بيانات المتجر» not answered yet
 //   store-reports     reports about stores still in review or in progress
+//   insurance-cases   orders a customer did not take, waiting for the team's
+//                     decision (services/insurance.js; «التأمين ← القضايا»)
 //
 // A kind is counted only for an account allowed to see it, so the answer
 // never tells anyone how many items wait in a section they may not open.
@@ -106,6 +108,29 @@ async function storeChanges() {
       title: request.storeName,
       detail: request.message.length > 80 ? `${request.message.slice(0, 80)}…` : request.message,
       at: request.createdAt,
+    })),
+  };
+}
+
+async function insuranceCases() {
+  const InsuranceCase = require('../models/InsuranceCase');
+  const User = require('../models/User');
+  const filter = { status: 'open' };
+  const [count, cases] = await Promise.all([
+    InsuranceCase.countDocuments(filter),
+    InsuranceCase.find(filter).sort({ reportedAt: -1 }).limit(ITEMS_PER_GROUP).select('orderId customerId reason reportedAt').lean(),
+  ]);
+  const customers = await User.find({ _id: { $in: cases.map((c) => c.customerId) } }).select('fullName').lean();
+  const names = new Map(customers.map((u) => [String(u._id), u.fullName || '']));
+  const reasons = { customer_refused: 'الزبون رفض الاستلام', customer_unreachable: 'الزبون لا يرد' };
+  return {
+    count,
+    items: cases.map((c) => ({
+      id: String(c._id),
+      orderId: String(c.orderId),
+      title: `${names.get(String(c.customerId)) || 'زبون'} · طلب #${String(c.orderId).slice(-8)}`,
+      detail: reasons[c.reason] || c.reason || '',
+      at: c.reportedAt,
     })),
   };
 }
@@ -331,6 +356,7 @@ const ATTENTION_GROUPS = Object.freeze([
   { key: 'store-requests', permission: 'stores.view', load: storeRequests },
   { key: 'store-changes', permission: 'stores.view', load: storeChanges },
   { key: 'store-reports', permission: 'reports.view', load: reports('store') },
+  { key: 'insurance-cases', permission: 'insurance.view', load: insuranceCases },
 ].map((group) => Object.freeze(group)));
 
 /**

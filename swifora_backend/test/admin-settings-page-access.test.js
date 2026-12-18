@@ -30,7 +30,7 @@ test('every settings row opens the settings page for the account that may read i
   const page = settingsPagePermissions(read('src/public/js/main.js'));
   const ejs = read('src/views/admin/index.ejs');
 
-  for (const id of ['maintenanceRow', 'emailConfirmRow', 'insuranceRow']) {
+  for (const id of ['maintenanceRow', 'emailConfirmRow']) {
     const row = rowPermissions(ejs, id);
     assert.ok(row.some((p) => page.includes(p)), `${id}: ${row} vs page ${page}`);
   }
@@ -45,7 +45,9 @@ test('a settings row shows only for an account its data loads for', () => {
   const ejs = read('src/views/admin/index.ejs');
 
   assert.deepEqual(rowPermissions(ejs, 'emailConfirmRow'), [readPermission('GET', '/admin/email-confirmation')]);
-  assert.deepEqual(rowPermissions(ejs, 'insuranceRow'), [readPermission('GET', '/admin/insurance/settings')]);
+  // The insurance has its own section (2026-12-18): no settings row.
+  assert.equal(ejs.includes('id="insuranceRow"'), false);
+  assert.equal(readPermission('GET', '/admin/insurance/settings'), 'insurance.view');
   assert.equal(readPermission('GET', '/admin/insurance/cases'), 'insurance.view');
   // Maintenance is read by every account (the banner).
   assert.equal(readPermission('GET', '/admin/maintenance'), 'self');

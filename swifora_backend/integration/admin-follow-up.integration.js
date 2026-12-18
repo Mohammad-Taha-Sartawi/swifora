@@ -41,7 +41,7 @@ const OWNER_EMAIL = 'owner@example.test';
 const OWNER_PASSWORD = 'Cedar!River2026#Owner';
 const STAFF_PASSWORD = 'Maple!Stone2026#Staff';
 // «طوارئ» first (2026-12-18).
-const ALL_KINDS = ['sos', 'registrations', 'support', 'driver-reports', 'user-reports', 'deletion-requests', 'staff-activity', 'staff-requests', 'feedback', 'overdue-orders', 'store-requests', 'store-changes', 'store-reports'];
+const ALL_KINDS = ['sos', 'registrations', 'support', 'driver-reports', 'user-reports', 'deletion-requests', 'staff-activity', 'staff-requests', 'feedback', 'overdue-orders', 'store-requests', 'store-changes', 'store-reports', 'insurance-cases'];
 
 let mongoServer;
 let app;

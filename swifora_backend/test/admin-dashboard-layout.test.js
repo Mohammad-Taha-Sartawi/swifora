@@ -31,11 +31,13 @@ test('the menu is by job; every page is one tab, or one kind of a tab', () => {
     }));
   const byId = Object.fromEntries(subjects.map((subject) => [subject.id, subject.tabs.map((tab) => tab.pages)]));
 
-  assert.deepEqual(Object.keys(byId), ['home', 'orders', 'accounts', 'money', 'support', 'messages', 'settings', 'staff']);
+  assert.deepEqual(Object.keys(byId), ['home', 'orders', 'accounts', 'money', 'support', 'insurance', 'messages', 'settings', 'staff']);
   assert.deepEqual(byId.home, [['follow-up'], ['dashboard'], ['areas']]);
   assert.deepEqual(byId.orders, [['orders'], ['store-orders']]);
   assert.deepEqual(byId.accounts, [['drivers', 'users', 'stores'], ['pending-providers', 'store-requests', 'store-changes'], ['store-images'], ['store-deals'], ['deletion-requests'], ['deleted-accounts']]);
   assert.deepEqual(byId.money, [['money-due'], ['commissions'], ['store-billing'], ['payment-confirmation'], ['commission-report']]);
+  // «التأمين» on its own (the owner, 2026-12-18).
+  assert.deepEqual(byId.insurance, [['insurance-cases'], ['insurance-wallets'], ['insurance-settings']]);
   assert.deepEqual(byId.support, [['support-chat'], ['driver-reports', 'user-reports', 'store-reports'], ['feedback']]);
   assert.deepEqual(byId.messages, [['broadcast-drivers', 'broadcast-users', 'broadcast-stores']]);
   assert.deepEqual(byId.settings, [['settings'], ['app-update'], ['ads'], ['legal'], ['store-sections']]);
@@ -151,11 +153,13 @@ test('settings: one row per setting; the forms keep their ids; the report is a p
   const html = renderDashboard();
   const settings = html.slice(html.indexOf('id="page-settings"'), html.indexOf('id="page-legal"'));
   const rows = [...settings.matchAll(/<details class="settings-row"[^>]*>\s*<summary>[\s\S]*?<strong>([^<]+)<\/strong>/g)].map((m) => m[1]);
-  assert.deepEqual(rows, ['وضع الصيانة', 'تأكيد بريد الحسابات القديمة', 'تأمين الطلبات', 'عمولة المنصة على كل طلب', 'الاشتراك الشهري', 'بيانات الشركة على الفواتير']);
-  for (const id of ['maintenancePanel', 'maintenanceForm', 'emailConfirmPanel', 'emailConfirmForm', 'insurancePanel', 'insuranceForm', 'commissionSettingsForm', 'commissionPlanSettingsForm', 'companyDetailsForm']) {
+  assert.deepEqual(rows, ['وضع الصيانة', 'تأكيد بريد الحسابات القديمة', 'عمولة المنصة على كل طلب', 'الاشتراك الشهري', 'بيانات الشركة على الفواتير']);
+  for (const id of ['maintenancePanel', 'maintenanceForm', 'emailConfirmPanel', 'emailConfirmForm', 'commissionSettingsForm', 'commissionPlanSettingsForm', 'companyDetailsForm']) {
     assert.match(settings, new RegExp(`id="${id}"`), id);
   }
   // The maintenance banner opens its row.
+  // The insurance setup is its own page now (2026-12-18), same form ids.
+  assert.match(html, /id="page-insurance-settings" class="page-section">[\s\S]*?id="insurancePanel"[\s\S]*?id="insuranceForm"/);
   assert.match(html, /data-goto-page="settings" data-open-row="maintenanceRow"/);
   assert.match(settings, /<details class="settings-row" id="maintenanceRow"/);
 

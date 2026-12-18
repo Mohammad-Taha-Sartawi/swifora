@@ -19,7 +19,8 @@ const insuranceCaseSchema = new mongoose.Schema({
   // paid for goods he still has.
   goodsKeptByDriver: { type: Boolean, default: false },
   goodsKeptAt: { type: Date, default: null },
-  status: { type: String, enum: ['open', 'waived', 'debt', 'paid'], default: 'open' },
+  // 'forgiven': a debt whose rest the team struck off (forgiveDebt).
+  status: { type: String, enum: ['open', 'waived', 'debt', 'paid', 'forgiven'], default: 'open' },
   // The order as it was, for the review.
   order: {
     type: { type: String, default: '' },
@@ -54,6 +55,12 @@ const insuranceCaseSchema = new mongoose.Schema({
     name: { type: String, default: '' },
   },
   createdAt: { type: Date, default: Date.now },
+  // The rest of the debt struck off, and what the platform paid those harmed.
+  forgiven: { type: Number, default: 0 },
+  forgivenAt: { type: Date, default: null },
+  forgivenReason: { type: String, default: '', maxlength: 300 },
+  forgivenBy: { type: String, default: '' },
+  platformPaid: { type: Number, default: 0 },
 });
 
 insuranceCaseSchema.index({ customerId: 1, status: 1, createdAt: 1 });

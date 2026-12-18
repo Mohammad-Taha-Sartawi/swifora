@@ -275,6 +275,9 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/insurance/accounts/:id', 'insurance.view', 'عرض تأمين حساب', { target: ['account', 'id'] }),
   R('POST', '/admin/insurance/cases/:id/decide', 'insurance.decide', 'القرار في بلاغ عدم استلام'),
   R('POST', '/admin/insurance/customers/:id/credit', 'insurance.credit', 'تعويض زبون من سائق أو متجر', { target: ['account', 'id'] }),
+  R('GET', '/admin/insurance/wallets', 'insurance.view', 'عرض كل محافظ التأمين'),
+  R('POST', '/admin/insurance/cases/:id/forgive', 'insurance.decide', 'شطب باقي دين تأمين عن زبون'),
+  R('POST', '/admin/insurance/accounts/:id/compensate', 'insurance.credit', 'تعويض سائق أو متجر من المنصة', { target: ['account', 'id'] }),
   R('POST', '/admin/insurance/customers/:id/refund', 'insurance.credit', 'إرجاع رصيد التأمين لزبون', { target: ['account', 'id'] }),
 
   // Platform settings.

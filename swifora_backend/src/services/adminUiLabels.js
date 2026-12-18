@@ -8,7 +8,7 @@
 // Page id -> [name, permissions (any one opens it; [] = everyone)].
 const PAGES = Object.freeze({
   dashboard: ['الرئيسية · أرقام', []],
-  'follow-up': ['الرئيسية · بانتظارك', ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view', 'stores.view', 'orders.view']],
+  'follow-up': ['الرئيسية · بانتظارك', ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view', 'stores.view', 'orders.view', 'insurance.view']],
   orders: ['طلبات التوصيل', ['orders.view']],
   commissions: ['عمولة السائقين', ['commissions.view']],
   'payment-confirmation': ['استلام دفعة من سائق', ['paymentCodes.generate']],
@@ -39,7 +39,10 @@ const PAGES = Object.freeze({
   'money-due': ['مين عليه فلوس للمنصة', ['commissions.view', 'storeBilling.view']],
   'commission-report': ['تقرير العمولة', ['dashboard.money']],
   areas: ['المسجّلون حسب المنطقة', ['areas.view']],
-  settings: ['الإعدادات العامة', ['settings.view', 'commissions.settings', 'settings.maintenance', 'insurance.view']],
+  settings: ['الإعدادات العامة', ['settings.view', 'commissions.settings', 'settings.maintenance']],
+  'insurance-cases': ['قضايا التأمين', ['insurance.view']],
+  'insurance-wallets': ['محافظ التأمين', ['insurance.view']],
+  'insurance-settings': ['إعداد التأمين', ['insurance.view']],
   legal: ['الشروط والخصوصية', ['settings.view']],
   'app-update': ['تحديث التطبيق', ['appUpdate.send', 'appUpdate.view']],
   staff: ['حسابات الموظفين', ['owner']],

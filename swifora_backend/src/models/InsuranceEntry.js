@@ -14,14 +14,16 @@ const mongoose = require('mongoose');
 //                    that order was delivered;
 //   team_credit    + given by the team when a driver or a store let the
 //                    customer down (taken from that account);
-//   refund         - the credit paid back to the customer (a deleted account).
+//   refund         - the credit paid back to the customer (a deleted account);
+//   debt_waived    + what was left of a debt, struck off by the team.
 // A driver's or store's lines (amount + is theirs, - is owed by them):
 //   compensation   + their share of a customer's debt, paid to them by taking
-//                    it off what they owe the platform;
+//                    it off what they owe the platform ([byPlatform]: paid by
+//                    the platform itself, a debt struck off or by hand);
 //   charged        - what they were charged for letting a customer down;
 //   collected      + insurance or debt they took in cash for the platform
 //                    (added to what they owe it): shown, not counted.
-const KINDS = Object.freeze(['fee', 'debt', 'debt_payment', 'team_credit', 'refund', 'compensation', 'charged', 'collected']);
+const KINDS = Object.freeze(['fee', 'debt', 'debt_payment', 'team_credit', 'refund', 'debt_waived', 'compensation', 'charged', 'collected']);
 const STATES = Object.freeze(['pending', 'settled', 'voided']);
 
 const insuranceEntrySchema = new mongoose.Schema({
@@ -38,6 +40,7 @@ const insuranceEntrySchema = new mongoose.Schema({
   // gets a new one).
   acceptedAt: { type: Date, default: null },
   note: { type: String, default: '', maxlength: 300 },
+  byPlatform: { type: Boolean, default: false },
   adminId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
   adminName: { type: String, default: '' },
   at: { type: Date, default: Date.now },

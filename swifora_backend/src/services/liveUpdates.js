@@ -43,6 +43,9 @@ const COLLECTION_TOPICS = Object.freeze({
   broadcastmessages: ['broadcast-drivers', 'broadcast-users', 'broadcast-stores'],
   appupdatenotices: ['app-update'],
   ads: ['ads'],
+  // The insurance section (js/insurance.js).
+  insurancecases: ['dashboard', 'insurance-cases', 'insurance-wallets'],
+  insuranceentries: ['insurance-wallets'],
   accountdeletionrequests: ['dashboard', 'deletion-requests'],
   deletedaccounts: ['deleted-accounts'],
   feedbacks: ['dashboard', 'feedback'],

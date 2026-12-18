@@ -545,3 +545,70 @@ test('a store order whose goods stayed with the driver keeps the store\'s commis
   await voidStoreCommission(plain, 'delivery_cancelled');
   assert.deepEqual(await voided(plain), ['commission:void', 'insurance:void']);
 });
+
+// The «التأمين» section (the owner, 2026-12-18).
+test('strike off the rest of a debt: the customer owes nothing more; the platform pays the harmed driver, or not', async () => {
+  const customer = await account('customer');
+  const harmed = await account('provider');
+  const [paidCase, unpaidCase] = await InsuranceCase.create([
+    {
+      customerId: customer.id, orderId: new mongoose.Types.ObjectId(), providerId: harmed.id, reason: 'customer_refused',
+      status: 'debt', beneficiaries: [{ role: 'provider', accountId: harmed.id, amount: 10, paid: 4 }], total: 10, paid: 4,
+      decidedAt: new Date(), createdAt: new Date(),
+    },
+    {
+      customerId: customer.id, orderId: new mongoose.Types.ObjectId(), providerId: harmed.id, reason: 'customer_unreachable',
+      status: 'debt', beneficiaries: [{ role: 'provider', accountId: harmed.id, amount: 3, paid: 0 }], total: 3, paid: 0,
+      decidedAt: new Date(), createdAt: new Date(),
+    },
+  ]);
+  await InsuranceEntry.create({ accountId: customer.id, role: 'customer', kind: 'debt', amount: -9, note: 'x' });
+  const before = await owed(harmed);
+
+  await assert.rejects(insurance.forgiveDebt({ caseId: paidCase._id }), (e) => e.code === 'REASON_REQUIRED');
+  const first = await insurance.forgiveDebt({ caseId: paidCase._id, payHarmed: true, reason: 'طلع العنوان غلط', admin: { name: 'Team' } });
+  assert.equal(first.forgiven, 6);
+  assert.equal(first.platformPaid, 6);
+  assert.equal(first.case.status, 'forgiven');
+  assert.equal(await owed(harmed), before - 6, 'the platform paid the driver the rest, off what he owes');
+  assert.equal((await wallet(customer)).debt, 3, 'the other debt stays');
+
+  const second = await insurance.forgiveDebt({ caseId: unpaidCase._id, payHarmed: false, reason: 'مسامحة', admin: { name: 'Team' } });
+  assert.equal(second.platformPaid, 0);
+  assert.equal(await owed(harmed), before - 6, 'without the platform, the driver gets nothing more');
+  assert.equal((await wallet(customer)).debt, 0);
+  await assert.rejects(insurance.forgiveDebt({ caseId: unpaidCase._id, reason: 'x' }), (e) => e.code === 'NO_DEBT_LEFT');
+
+  const lines = await InsuranceEntry.find({ accountId: harmed.id, kind: 'compensation' }).lean();
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].byPlatform, true);
+});
+
+test('the platform pays a driver or a store by hand; the section lists every wallet with the totals', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const owner = await account('store');
+  const store = await Store.create({
+    userId: owner.id, name: 'Corner Shop', sectionId: new mongoose.Types.ObjectId(), phone: '0599123456',
+    area: AREA, governorate: GOVERNORATE, location: { lat: 31.9, lng: 35.2 },
+  });
+  const before = await owed(driver);
+  await assert.rejects(insurance.compensateAccount({ accountId: customer.id, amount: 3, reason: 'x' }), (e) => e.code === 'ACCOUNT_NOT_FOUND');
+  await assert.rejects(insurance.compensateAccount({ accountId: driver.id, amount: 3 }), (e) => e.code === 'REASON_REQUIRED');
+  const view = await insurance.compensateAccount({ accountId: driver.id, amount: 7, reason: 'تعطّل الطلب من عنا', admin: { name: 'Team' } });
+  assert.equal(view.summary.compensation, 7);
+  assert.equal(await owed(driver), before - 7);
+  await insurance.compensateAccount({ accountId: owner.id, amount: 2.5, reason: 'خطأ بالتطبيق', admin: { name: 'Team' } });
+  const billing = await StoreBillingEntry.find({ storeId: store._id }).lean();
+  assert.deepEqual(billing.map((b) => [b.kind, b.amount]), [['adjustment', -2.5]]);
+  await InsuranceEntry.create({ accountId: customer.id, role: 'customer', kind: 'debt', amount: -4, note: 'x' });
+
+  const { accounts, totals } = await insurance.walletsOverview();
+  const row = (id) => accounts.find((a) => a.id === String(id));
+  assert.equal(row(driver.id).compensation, 7);
+  assert.equal(row(owner.id).name, 'Corner Shop');
+  assert.equal(row(owner.id).storeId, String(store._id));
+  assert.equal(row(customer.id).debt, 4);
+  assert.ok(totals.platformPaid >= 9.5);
+  assert.ok(totals.debt >= 4);
+});

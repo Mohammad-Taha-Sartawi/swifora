@@ -91,7 +91,7 @@ test('an order by its number: a rule with its permission', () => {
   assert.match(read('src/routes/adminApi.js'), /adminCan\(req\.adminUser, 'stores\.view'\)\r?\n\s+\? StoreOrder\.find\(endsWith\)/);
 });
 
-test('the menu: five sections, then «المزيد»', () => {
+test('the menu: six sections («التأمين» on its own, 2026-12-18), then «المزيد»', () => {
   const html = renderDashboard({ isOwner: true });
   const nav = html.slice(html.indexOf('<ul class="subject-nav">'), html.indexOf('</ul>', html.indexOf('<ul class="subject-nav">')));
   const names = [...nav.matchAll(/<li( class="subject-more")?><button type="button" class="subject-item" data-subject="([a-z]+)"[\s\S]*?class="subject-name">([^<]+)</g)]
@@ -99,7 +99,7 @@ test('the menu: five sections, then «المزيد»', () => {
   assert.deepEqual(names, [
     ['home', 'الرئيسية', false], ['orders', 'الطلبات', false], ['accounts', 'الحسابات', false],
     ['money', 'الفلوس', false], ['support', 'الدعم', false],
-    ['messages', 'الرسائل', true], ['settings', 'الإعدادات', true], ['staff', 'الموظفون', true],
+    ['insurance', 'التأمين', false], ['messages', 'الرسائل', true], ['settings', 'الإعدادات', true], ['staff', 'الموظفون', true],
   ]);
   assert.equal(nav.split('class="subject-more-label"').length - 1, 1);
   assert.ok(nav.indexOf('subject-more-label') > nav.indexOf('data-subject="support"'));

@@ -10,6 +10,10 @@
 //   POST /customers/:id/credit     credit for a customer, taken from the
 //                                  driver or store that let them down (insurance.credit)
 //   POST /customers/:id/refund     a deleted account's credit paid back  (insurance.credit)
+//   GET  /wallets                  every wallet with something in it, totals (insurance.view)
+//   POST /cases/:id/forgive        strike off the rest of a debt, the platform
+//                                  paying those harmed or not        (insurance.decide)
+//   POST /accounts/:id/compensate  the platform pays a driver or store (insurance.credit)
 const express = require('express');
 const mongoose = require('mongoose');
 const User = require('../models/User');
@@ -21,7 +25,10 @@ const { createUserNotification } = require('../services/mobileNotifications');
 const {
   InsuranceError,
   accountInsurance,
+  compensateAccount,
   creditCustomer,
+  forgiveDebt,
+  walletsOverview,
   decideCase,
   insuranceSettings,
   listCases,
@@ -71,7 +78,7 @@ router.put('/settings', async (req, res) => {
 router.get('/cases', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
-    const status = ['open', 'waived', 'debt', 'paid', 'all'].includes(req.query.status) ? req.query.status : 'open';
+    const status = ['open', 'waived', 'debt', 'paid', 'forgiven', 'all'].includes(req.query.status) ? req.query.status : 'open';
     return res.json({ cases: await listCases({ status }) });
   } catch (err) {
     return sendError(res, err);
@@ -186,6 +193,60 @@ router.post('/customers/:id/refund', async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
     const { refunded } = await refundCustomer({ customerId: req.params.id, admin: adminOf(req) });
     return res.json({ success: true, refunded, message: `سُجّل إرجاع ${refunded} ₪ للزبون. سلّمه المبلغ.` });
+  } catch (err) {
+    return sendError(res, err);
+  }
+});
+
+router.get('/wallets', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    return res.json(await walletsOverview());
+  } catch (err) {
+    return sendError(res, err);
+  }
+});
+
+router.post('/cases/:id/forgive', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'البلاغ غير موجود.' });
+    const body = req.body || {};
+    const done = await forgiveDebt({
+      caseId: req.params.id,
+      payHarmed: body.payHarmed === true,
+      reason: body.reason,
+      admin: adminOf(req),
+    });
+    await createUserNotification({
+      io: req.app.get('io'),
+      userId: done.case.customerId,
+      orderId: done.case.orderId,
+      type: 'account_status',
+      title: 'شُطب دين التأمين',
+      body: `شطب فريق سويفورا الباقي من دين التأمين عليك (${done.forgiven} ₪). السبب: ${done.case.forgivenReason}.`,
+    }).catch(() => {});
+    return res.json({
+      success: true,
+      case: done.case,
+      message: `شُطب ${done.forgiven} ₪ عن الزبون${done.platformPaid > 0 ? `، ودفعت المنصة ${done.platformPaid} ₪ لمن تضرّر` : ''}.`,
+    });
+  } catch (err) {
+    return sendError(res, err);
+  }
+});
+
+router.post('/accounts/:id/compensate', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'الحساب غير موجود.' });
+    const body = req.body || {};
+    const view = await compensateAccount({
+      accountId: req.params.id,
+      amount: body.amount,
+      reason: body.reason,
+      orderId: mongoose.isValidObjectId(body.orderId) ? body.orderId : null,
+      admin: adminOf(req),
+    });
+    return res.json({ success: true, view, message: 'انخصم التعويض من اللي عليه للمنصة.' });
   } catch (err) {
     return sendError(res, err);
   }

@@ -545,6 +545,9 @@ const pages = {
   'store-orders': document.getElementById('page-store-orders'),
   'store-billing': document.getElementById('page-store-billing'),
   'money-due': document.getElementById('page-money-due'),
+  'insurance-cases': document.getElementById('page-insurance-cases'),
+  'insurance-wallets': document.getElementById('page-insurance-wallets'),
+  'insurance-settings': document.getElementById('page-insurance-settings'),
   areas: document.getElementById('page-areas'),
   'app-update': document.getElementById('page-app-update'),
   settings: document.getElementById('page-settings'),
@@ -700,7 +703,7 @@ function adminCanAny(list) {
 const PAGE_PERMISSIONS = Object.freeze({
   // Any section that has waiting items (as the home page "needs attention"
   // box); the server sends only the kinds the account may see.
-  'follow-up': ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view', 'stores.view', 'orders.view'],
+  'follow-up': ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view', 'stores.view', 'orders.view', 'insurance.view'],
   orders: ['orders.view'],
   commissions: ['commissions.view'],
   'commission-report': ['dashboard.money'],
@@ -732,8 +735,11 @@ const PAGE_PERMISSIONS = Object.freeze({
   'money-due': ['commissions.view', 'storeBilling.view'],
   areas: ['areas.view'],
   // Every row's reader: commissions, maintenance (read by everyone, switched
-  // with settings.maintenance), insurance.
-  settings: ['settings.view', 'commissions.settings', 'settings.maintenance', 'insurance.view'],
+  // with settings.maintenance). The insurance has its own section.
+  settings: ['settings.view', 'commissions.settings', 'settings.maintenance'],
+  'insurance-cases': ['insurance.view'],
+  'insurance-wallets': ['insurance.view'],
+  'insurance-settings': ['insurance.view'],
   legal: ['settings.view'],
   'app-update': ['appUpdate.send', 'appUpdate.view'],
   staff: ['owner'],
@@ -768,6 +774,7 @@ const FOLLOW_UP_PERMISSIONS = Object.freeze({
   'store-requests': 'stores.view',
   'store-changes': 'stores.view',
   'store-reports': 'reports.view',
+  'insurance-cases': 'insurance.view',
 });
 
 // The pager of each paged list needs what the list itself needs.
@@ -2310,6 +2317,8 @@ function loadPageData(page) {
       if (page === 'store-orders') loadStoreOrders();
       if (page === 'store-billing') loadStoreBilling();
       if (page === 'money-due') loadMoneyDue();
+      if (page === 'insurance-cases') loadInsuranceCasesPage();
+      if (page === 'insurance-wallets') loadInsuranceWallets();
       if (page === 'pending-providers') loadPendingProviders();
     const broadcastTarget = BROADCAST_PAGES[page];
     if (broadcastTarget) {
@@ -4837,6 +4846,7 @@ const FOLLOW_UP_GROUPS = Object.freeze({
   'store-requests': { title: 'طلبات انضمام المتاجر', hint: 'بانتظار المراجعة والقبول', icon: 'fa-store', tone: 'tone-warning', page: 'store-requests' },
   'store-changes': { title: 'تغيير بيانات المتاجر', hint: 'متاجر طلبت تغيير اسمها أو عنوانها أو غيرها', icon: 'fa-envelope-open-text', tone: 'tone-warning', page: 'store-changes' },
   'store-reports': { title: 'بلاغات عن المتاجر', hint: 'بانتظار المعالجة', icon: 'fa-flag', tone: 'tone-danger', page: 'store-reports', reportType: 'store' },
+  'insurance-cases': { title: 'قضايا تأمين بتستنى قرار', hint: 'زبون ما استلم طلبه: دين عليه أو شطب', icon: 'fa-shield-halved', tone: 'tone-warning', page: 'insurance-cases' },
 });
 
 /** A small action button on a waiting item (قبول، رفض…). */
@@ -4872,6 +4882,9 @@ function followUpItemAction(key, item) {
   } else if (key === 'store-changes') {
     action = 'approveStoreChange';
     args = [item.storeId];
+  } else if (key === 'insurance-cases') {
+    action = 'openOrderDetails';
+    args = [item.orderId];
   }
   if (!action) return '';
   const argAttributes = args.map((arg, index) => ` data-admin-arg-${index + 1}="${escapeHtml(String(arg))}"`).join('');
@@ -4886,7 +4899,7 @@ const HOME_COUNTERS = Object.freeze([
   { key: 'signups', title: 'تسجيلات جديدة', icon: 'fa-user-plus', tone: 'tone-warning', groups: ['registrations', 'store-requests', 'store-changes'] },
   { key: 'orders', title: 'طلبات طوّلت', icon: 'fa-hourglass-half', tone: 'tone-danger', groups: ['overdue-orders'] },
   { key: 'support', title: 'رسائل الدعم', icon: 'fa-headset', tone: 'tone-primary', groups: ['support'] },
-  { key: 'reports', title: 'بلاغات وطلبات', icon: 'fa-flag', tone: 'tone-gold', groups: ['driver-reports', 'user-reports', 'store-reports', 'deletion-requests', 'feedback', 'staff-requests', 'staff-activity'] },
+  { key: 'reports', title: 'بلاغات وطلبات', icon: 'fa-flag', tone: 'tone-gold', groups: ['driver-reports', 'user-reports', 'store-reports', 'insurance-cases', 'deletion-requests', 'feedback', 'staff-requests', 'staff-activity'] },
 ]);
 // «طوارئ»: a red bar above the numbers, only while one waits.
 const HOME_ALERT = Object.freeze({ key: 'sos', title: 'طوارئ أثناء رحلة', icon: 'fa-triangle-exclamation', tone: 'tone-danger', groups: ['sos'] });
@@ -12024,6 +12037,8 @@ const LIVE_PAGE_LOADERS = {
   users: () => loadUsersList(),
   commissions: () => loadCommissions(),
   'money-due': () => loadMoneyDue(),
+  'insurance-cases': () => loadInsuranceCasesPage(),
+  'insurance-wallets': () => loadInsuranceWallets(),
   'pending-providers': () => loadPendingProviders(),
   'driver-reports': () => loadDriverReports(),
   'user-reports': () => loadUserReports(),

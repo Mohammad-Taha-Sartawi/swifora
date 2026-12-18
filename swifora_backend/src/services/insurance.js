@@ -178,8 +178,10 @@ async function payDebts(customerId, amount, { session = null, now = new Date(), 
 }
 
 /** One share to a driver or a store: off what they owe the platform. */
-async function compensate({ insuranceCase, beneficiary, amount, session, now, orderId }) {
-  const note = `تعويض عن طلب #${shortId(insuranceCase.orderId)} لم يستلمه الزبون`;
+async function compensate({ insuranceCase, beneficiary, amount, session, now, orderId, byPlatform = false }) {
+  const note = byPlatform
+    ? `تعويض من المنصة عن طلب #${shortId(insuranceCase.orderId)} (شُطب دين الزبون)`
+    : `تعويض عن طلب #${shortId(insuranceCase.orderId)} لم يستلمه الزبون`;
   if (beneficiary.role === 'provider') {
     await User.updateOne({ _id: beneficiary.accountId }, { $inc: { insuranceDue: -amount } }, { session });
   } else {
@@ -198,6 +200,7 @@ async function compensate({ insuranceCase, beneficiary, amount, session, now, or
     amount,
     caseId: insuranceCase._id,
     orderId: insuranceCase.orderId,
+    byPlatform,
     note: orderId ? `${note} (دُفع مع الطلب #${shortId(orderId)})` : note,
     at: now,
     settledAt: now,
@@ -702,6 +705,7 @@ const ENTRY_LABELS = Object.freeze({
   debt_payment: 'دفعة من الدين',
   team_credit: 'تعويض لك من الإدارة',
   refund: 'إرجاع الرصيد',
+  debt_waived: 'شطب من الدين',
   compensation: 'تعويض لك',
   charged: 'تعويض لزبون',
   collected: 'قبضته للمنصة',
@@ -711,7 +715,7 @@ function entryView(entry) {
   return {
     id: entry._id,
     kind: entry.kind,
-    label: ENTRY_LABELS[entry.kind] || entry.kind,
+    label: entry.kind === 'compensation' && entry.byPlatform ? 'تعويض من المنصة' : ENTRY_LABELS[entry.kind] || entry.kind,
     amount: round2(entry.amount),
     state: entry.state,
     source: entry.source || null,
@@ -774,6 +778,11 @@ function caseView(c) {
     decisionReason: c.decisionReason || '',
     decidedAt: c.decidedAt,
     decidedBy: c.decidedBy?.name || '',
+    forgiven: round2(c.forgiven),
+    forgivenAt: c.forgivenAt || null,
+    forgivenReason: c.forgivenReason || '',
+    forgivenBy: c.forgivenBy || '',
+    platformPaid: round2(c.platformPaid),
   };
 }
 
@@ -828,6 +837,164 @@ async function listCases({ status = 'open', limit = 100 } = {}) {
   return withNames(cases);
 }
 
+// ---- The team's insurance section (the owner, 2026-12-18) -------------------
+
+/**
+ * The rest of a customer's debt struck off: the customer owes nothing more
+ * for it. With [payHarmed], the platform pays those it harmed what they were
+ * still owed (off what they owe it); without, they keep what they got.
+ */
+async function forgiveDebt({ caseId, payHarmed = false, reason = '', admin = {}, now = new Date() }) {
+  const note = String(reason || '').trim().slice(0, 300);
+  if (!note) throw new InsuranceError('REASON_REQUIRED', 'اكتب السبب: يظهر للزبون.');
+  const adminId = mongoose.isValidObjectId(admin.id) ? admin.id : null;
+  return executeTransaction({
+    startSession: () => mongoose.startSession(),
+    work: async (session) => {
+      const insuranceCase = await InsuranceCase.findById(caseId).session(session);
+      if (!insuranceCase) throw new InsuranceError('CASE_NOT_FOUND', 'البلاغ غير موجود.', 404);
+      const left = round2(insuranceCase.total - insuranceCase.paid);
+      if (insuranceCase.status !== 'debt' || !(left > 0)) {
+        throw new InsuranceError('NO_DEBT_LEFT', 'ما في دين باقي على هذا البلاغ.', 409);
+      }
+      await InsuranceEntry.create([{
+        accountId: insuranceCase.customerId,
+        role: 'customer',
+        kind: 'debt_waived',
+        amount: left,
+        caseId: insuranceCase._id,
+        orderId: insuranceCase.orderId,
+        note,
+        adminId,
+        adminName: admin.name || '',
+        at: now,
+        settledAt: now,
+      }], { session });
+      let platformPaid = 0;
+      if (payHarmed) {
+        for (let i = 0; i < insuranceCase.beneficiaries.length; i += 1) {
+          const beneficiary = insuranceCase.beneficiaries[i];
+          const owed = round2(beneficiary.amount - beneficiary.paid);
+          if (!(owed > 0)) continue;
+          await compensate({ insuranceCase, beneficiary, amount: owed, session, now, byPlatform: true });
+          insuranceCase.beneficiaries[i].paid = round2(beneficiary.paid + owed);
+          platformPaid = round2(platformPaid + owed);
+        }
+      }
+      insuranceCase.status = 'forgiven';
+      insuranceCase.forgiven = left;
+      insuranceCase.forgivenAt = now;
+      insuranceCase.forgivenReason = note;
+      insuranceCase.forgivenBy = admin.name || '';
+      insuranceCase.platformPaid = platformPaid;
+      await insuranceCase.save({ session });
+      return { case: insuranceCase.toObject(), forgiven: left, platformPaid };
+    },
+  });
+}
+
+/**
+ * The platform pays a driver or a store for a loss by hand (no customer to
+ * charge): off what they owe it, below zero when they owe nothing.
+ */
+async function compensateAccount({ accountId, amount, reason, orderId = null, admin = {}, now = new Date() }) {
+  const value = amountInput(amount, 'المبلغ');
+  if (!(value > 0)) throw new InsuranceError('INVALID_AMOUNT', 'اكتب المبلغ.');
+  const note = String(reason || '').trim().slice(0, 300);
+  if (!note) throw new InsuranceError('REASON_REQUIRED', 'اكتب السبب.');
+  const user = await User.findOne({ _id: accountId, role: { $in: ['provider', 'store'] } }).select('_id role').lean();
+  if (!user) throw new InsuranceError('ACCOUNT_NOT_FOUND', 'التعويض لسائق أو متجر بس.', 404);
+  const store = user.role === 'store' ? await Store.findOne({ userId: user._id }).select('_id').lean() : null;
+  if (user.role === 'store' && !store) throw new InsuranceError('ACCOUNT_NOT_FOUND', 'المتجر غير موجود.', 404);
+  const adminId = mongoose.isValidObjectId(admin.id) ? admin.id : null;
+  await executeTransaction({
+    startSession: () => mongoose.startSession(),
+    work: async (session) => {
+      if (user.role === 'provider') {
+        await User.updateOne({ _id: user._id }, { $inc: { insuranceDue: -value } }, { session });
+      } else {
+        await StoreBillingEntry.create([{
+          storeId: store._id, kind: 'adjustment', amount: -value, at: now, adminId, note: `تعويض من المنصة: ${note}`.slice(0, 300),
+        }], { session });
+      }
+      await InsuranceEntry.create([{
+        accountId: user._id, role: user.role, kind: 'compensation', amount: value, byPlatform: true, orderId, note, adminId, adminName: admin.name || '', at: now, settledAt: now,
+      }], { session });
+    },
+  });
+  return accountInsurance(user._id);
+}
+
+/** Every wallet with something in it, and the totals (the section's list). */
+async function walletsOverview() {
+  const settled = (kind) => ({ $cond: [{ $and: [{ $eq: ['$state', 'settled'] }, { $eq: ['$kind', kind] }] }, '$amount', 0] });
+  const [rows, platformRow, openCases, debtCases] = await Promise.all([
+    InsuranceEntry.aggregate([
+      { $match: { state: { $in: ['settled', 'pending'] } } },
+      {
+        $group: {
+          _id: { accountId: '$accountId', role: '$role' },
+          balance: { $sum: { $cond: [{ $and: [{ $eq: ['$state', 'settled'] }, { $ne: ['$kind', 'collected'] }] }, '$amount', 0] } },
+          pending: { $sum: { $cond: [{ $and: [{ $eq: ['$state', 'pending'] }, { $eq: ['$kind', 'fee'] }] }, '$amount', 0] } },
+          compensation: { $sum: settled('compensation') },
+          charged: { $sum: settled('charged') },
+          collected: { $sum: settled('collected') },
+          last: { $max: '$at' },
+        },
+      },
+    ]),
+    InsuranceEntry.aggregate([
+      { $match: { kind: 'compensation', byPlatform: true, state: 'settled' } },
+      { $group: { _id: null, total: { $sum: '$amount' } } },
+    ]),
+    InsuranceCase.countDocuments({ status: 'open' }),
+    InsuranceCase.countDocuments({ status: 'debt' }),
+  ]);
+  const ids = rows.map((r) => r._id.accountId);
+  const [users, stores] = await Promise.all([
+    User.find({ _id: { $in: ids } }).select('fullName publicId role').lean(),
+    Store.find({ userId: { $in: ids } }).select('userId name').lean(),
+  ]);
+  const userById = new Map(users.map((u) => [String(u._id), u]));
+  const storeByUser = new Map(stores.map((s) => [String(s.userId), s]));
+  const accounts = rows.map((r) => {
+    const id = String(r._id.accountId);
+    const user = userById.get(id);
+    const store = storeByUser.get(id);
+    const balance = round2(r.balance);
+    return {
+      id,
+      role: r._id.role,
+      name: (r._id.role === 'store' ? store?.name : '') || user?.fullName || '',
+      publicId: user?.publicId || '',
+      storeId: store ? String(store._id) : '',
+      credit: r._id.role === 'customer' ? round2(Math.max(0, balance)) : 0,
+      debt: r._id.role === 'customer' ? round2(Math.max(0, -balance)) : 0,
+      pending: round2(r.pending),
+      compensation: round2(r.compensation),
+      charged: round2(-r.charged),
+      collected: round2(r.collected),
+      last: r.last,
+    };
+  }).filter((a) => a.credit || a.debt || a.pending || a.compensation || a.charged || a.collected);
+  accounts.sort((a, b) => b.debt - a.debt || b.credit - a.credit || b.compensation - a.compensation || new Date(b.last) - new Date(a.last));
+  const total = (key) => round2(accounts.reduce((sum, a) => sum + a[key], 0));
+  return {
+    accounts,
+    totals: {
+      credit: total('credit'),
+      debt: total('debt'),
+      pending: total('pending'),
+      compensation: total('compensation'),
+      charged: total('charged'),
+      collected: total('collected'),
+      platformPaid: round2(platformRow[0]?.total || 0),
+      openCases,
+      debtCases,
+    },
+  };
+}
+
 module.exports = {
   CUSTOMER_FAULT_REASONS,
   DEFAULT_FEE,
@@ -836,6 +1003,9 @@ module.exports = {
   MIN_INSTALLMENT,
   accountInsurance,
   bookStoreInsurance,
+  compensateAccount,
+  forgiveDebt,
+  walletsOverview,
   creditCustomer,
   currentFee,
   customerDebt,

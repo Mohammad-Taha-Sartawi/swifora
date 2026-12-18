@@ -80,6 +80,13 @@
       ] },
       { page: 'feedback', name: 'الاقتراحات', badge: 'feedbackBadge', about: 'أفكار وملاحظات أرسلها المستخدمون لتحسين التطبيق: علّمها كمقروءة أو منفّذة.' },
     ] },
+    // «التأمين» on its own (the owner, 2026-12-18): every insurance action in
+    // one place; each account page keeps its own insurance section too.
+    { id: 'insurance', icon: 'fa-shield-halved', name: 'التأمين', desc: 'محافظ التأمين وقضايا عدم الاستلام', tabs: [
+      { page: 'insurance-cases', name: 'القضايا', about: 'الطلبات اللي ما استلمها الزبون: قرّر (دين على الزبون أو شطب)، وشوف الديون اللي عليها وشطب الباقي منها، والمنصة بتعوّض المتضرر إذا بدك.' },
+      { page: 'insurance-wallets', name: 'المحافظ', about: 'كل محفظة فيها إشي: الزبائن (رصيد ودين) والسائقين والمتاجر (تعويض ومبالغ عليهم). من كل سطر: تعويض من المنصة، تعويض زبون من سائق أو متجر، أو إرجاع رصيده.' },
+      { page: 'insurance-settings', name: 'الإعداد', about: 'التأمين شغّال أو موقّف، ومبلغه على كل سعر جديد.' },
+    ] },
     { id: 'messages', more: true, icon: 'fa-bullhorn', name: 'الرسائل', desc: 'إشعار لكل السائقين أو الزبائن أو المتاجر', tabs: [
       { name: 'رسالة جماعية', kinds: [
         { page: 'broadcast-drivers', name: 'لكل السائقين', about: 'إشعار يوصل لكل السائقين على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
@@ -798,6 +805,41 @@
       <div id="moneyDueList" class="money-due-list"><p>جاري التحميل...</p></div>
     </div>
 
+    <!-- التأمين (the owner, 2026-12-18): js/insurance.js -->
+    <div id="page-insurance-cases" class="page-section">
+      <div class="top-header"><h1>قضايا التأمين <small>الطلبات اللي ما استلمها الزبون، والديون اللي عليها</small></h1></div>
+      <div class="status-chips" id="insuranceCaseChips" aria-label="تصفية"></div>
+      <div id="insuranceCaseList" class="ins-page-list"><p>جاري التحميل...</p></div>
+    </div>
+    <div id="page-insurance-wallets" class="page-section">
+      <div class="top-header"><h1>محافظ التأمين <small>مين إله ومين عليه، والتعويضات</small></h1></div>
+      <div class="home-counters" id="insuranceTotals" aria-label="ملخص التأمين"></div>
+      <div class="status-chips" id="insuranceWalletChips" aria-label="تصفية"></div>
+      <div id="insuranceWalletList" class="money-due-list"><p>جاري التحميل...</p></div>
+    </div>
+    <div id="page-insurance-settings" class="page-section">
+      <div class="top-header"><h1>إعداد التأمين <small>شيكل على كل سعر يقبله الزبون، يحفظ حق السائق والمتجر إذا لم يستلم الزبون طلبه</small></h1></div>
+      <div class="settings-card">
+      <section id="insurancePanel" class="email-confirm-panel" aria-label="تأمين الطلبات">
+        <p id="insuranceState" class="email-confirm-state" data-state="off" role="status">جاري التحميل...</p>
+        <ul class="email-confirm-how">
+          <li>سعر السائق 20 يظهر للزبون 21، والسائق يقبض الشيكل للمنصة. العمولة على 20.</li>
+          <li>طلب المتجر: شيكل على سعر البضاعة (يدفعه السائق للمتجر، والمتجر يدفعه للمنصة مع عمولته) وشيكل على التوصيل.</li>
+          <li>بعد التسليم يصير رصيداً للزبون. إذا لم يستلم الزبون طلبه، تقرر أنت من ملفه: شطب، أو دين يعوّض السائق والمتجر.</li>
+          <li>يطبَّق على الأسعار الجديدة فقط.</li>
+        </ul>
+        <p class="email-confirm-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> فعّله بعد نزول نسخة التطبيق الجديدة على المتاجر: النسخة القديمة تعرض السعر بدون التأمين.</p>
+        <form id="insuranceForm" class="email-confirm-form">
+          <label class="ins-check"><input type="checkbox" id="insuranceEnabled" data-perm-disable="insurance.settings"> التأمين مفعّل</label>
+          <label for="insuranceFee">المبلغ (₪)</label>
+          <input type="text" id="insuranceFee" inputmode="decimal" dir="ltr" data-number maxlength="5" data-perm-disable="insurance.settings">
+          <button type="submit" class="maintenance-save" data-perm-disable="insurance.settings"><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
+        </form>
+        <p id="insuranceMessage" class="settings-message" role="status"></p>
+      </section>
+      </div>
+    </div>
+
     <div id="page-store-billing" class="page-section">
       <div class="top-header"><h1>حسابات المتاجر <small>اشتراك المتجر أو عمولته، وما عليه للمنصة، والدفعات والفواتير</small></h1></div>
       <p class="payment-code-hint">لكل متجر: بلا رسوم، أو اشتراك ثابت يُحسب عليه أول كل دورة، أو عمولة على كل طلب يجهّزه (نسبة من ثمن البضاعة أو مبلغ ثابت، وتُلغى إن أُلغي التوصيل). عند تشغيل التحصيل: في نهاية الدورة يُبلَّغ المتجر بما عليه وله 3 أيام، ثم يُجمَّد ويُغلق حتى يدفع. الدفع يُسجَّل هنا، أو برمز تأكيد من 8 أرقام يكتبه المتجر في تطبيقه، ومع كل دفعة فاتورة.</p>
@@ -878,31 +920,6 @@
                 <button type="button" id="emailConfirmClear" class="email-confirm-clear" data-perm-disable="settings.emailConfirmation" hidden><i class="fas fa-xmark" aria-hidden="true"></i> إلغاء الموعد</button>
               </form>
               <p id="emailConfirmMessage" class="settings-message" role="status"></p>
-            </section>
-          </div>
-        </details>
-        <details class="settings-row" id="insuranceRow" data-perm-any="insurance.view">
-          <summary><span class="settings-row-icon" aria-hidden="true"><i class="fas fa-shield-halved"></i></span><span class="settings-row-text"><strong>تأمين الطلبات</strong><small>شيكل على كل سعر يقبله الزبون، يحفظ حق السائق والمتجر إذا لم يستلم الزبون طلبه</small></span><i class="fas fa-chevron-down settings-row-chevron" aria-hidden="true"></i></summary>
-          <div class="settings-row-body">
-            <!-- js/insurance.js, services/insurance.js -->
-            <section id="insurancePanel" class="email-confirm-panel" aria-label="تأمين الطلبات">
-              <p id="insuranceState" class="email-confirm-state" data-state="off" role="status">جاري التحميل...</p>
-              <ul class="email-confirm-how">
-                <li>سعر السائق 20 يظهر للزبون 21، والسائق يقبض الشيكل للمنصة. العمولة على 20.</li>
-                <li>طلب المتجر: شيكل على سعر البضاعة (يدفعه السائق للمتجر، والمتجر يدفعه للمنصة مع عمولته) وشيكل على التوصيل.</li>
-                <li>بعد التسليم يصير رصيداً للزبون. إذا لم يستلم الزبون طلبه، تقرر أنت من ملفه: شطب، أو دين يعوّض السائق والمتجر.</li>
-                <li>يطبَّق على الأسعار الجديدة فقط.</li>
-              </ul>
-              <p class="email-confirm-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> فعّله بعد نزول نسخة التطبيق الجديدة على المتاجر: النسخة القديمة تعرض السعر بدون التأمين.</p>
-              <form id="insuranceForm" class="email-confirm-form">
-                <label class="ins-check"><input type="checkbox" id="insuranceEnabled" data-perm-disable="insurance.settings"> التأمين مفعّل</label>
-                <label for="insuranceFee">المبلغ (₪)</label>
-                <input type="text" id="insuranceFee" inputmode="decimal" dir="ltr" data-number maxlength="5" data-perm-disable="insurance.settings">
-                <button type="submit" class="maintenance-save" data-perm-disable="insurance.settings"><i class="fas fa-save" aria-hidden="true"></i> حفظ</button>
-              </form>
-              <p id="insuranceMessage" class="settings-message" role="status"></p>
-              <h4 class="ins-sub">بلاغات عدم الاستلام بانتظار القرار</h4>
-              <ul id="insuranceCases" class="ins-cases-list"><li class="ins-empty">جاري التحميل...</li></ul>
             </section>
           </div>
         </details>
