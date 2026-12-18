@@ -50,6 +50,7 @@ import 'store_catalog_screen.dart';
 import 'store_orders_screen.dart';
 import 'store_ratings_screen.dart';
 import 'support_chat_screen.dart';
+import '../widgets/insurance_wallet_row.dart';
 
 /// A store's home once its sign-up was approved: the store as customers
 /// see it, the open/closed switch, its orders by stage (new ones arrive
@@ -651,6 +652,9 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
             const SizedBox(height: AppSpacing.md),
           ],
           _pages(context, store),
+          // Last on the home (the owner, 2026-12-18).
+          const SizedBox(height: AppSpacing.md),
+          InsuranceWalletRow(token: widget.token, customer: false),
         ],
       ),
     );

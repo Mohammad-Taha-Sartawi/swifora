@@ -65,6 +65,7 @@ import '../widgets/ui/verified_badge.dart';
 import 'account_deletion_screen.dart';
 import 'feedback_screen.dart';
 import '../services/error_text.dart';
+import '../widgets/insurance_wallet_row.dart';
 
 class ProviderHomeScreen extends StatefulWidget {
   final UserModel user;
@@ -1632,6 +1633,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                       ),
                     ],
                   ),
+                  // Last on the home (the owner, 2026-12-18).
+                  const SizedBox(height: AppSpacing.md),
+                  InsuranceWalletRow(token: widget.token, customer: false),
                   const SizedBox(height: AppSpacing.xl),
                 ],
               ),

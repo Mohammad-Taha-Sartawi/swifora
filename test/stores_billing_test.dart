@@ -17,6 +17,7 @@ import 'package:swifora/services/notification_router.dart';
 import 'package:swifora/services/store_order_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/widgets/insurance_wallet_row.dart';
 
 final _graceEnds = DateTime(2026, 12, 10, 18, 30);
 
@@ -263,6 +264,24 @@ void main() {
       expect(find.byKey(const Key('storeBillingNotice')), findsNothing);
     },
   );
+
+  // «محفظة التأمين» last on the store's home (the owner, 2026-12-18).
+  testWidgets('the insurance wallet is the last row of the home', (
+    tester,
+  ) async {
+    _tall(tester);
+    await tester.pumpWidget(_home(_FakeStoreService(account: _due())));
+    await tester.pumpAndSettle();
+    final row = find.byKey(const Key('homeInsuranceWallet'));
+    await tester.scrollUntilVisible(row, 200);
+    expect(row, findsOneWidget);
+    expect(find.text('اللي جمعته للمنصة واللي رجعلك'), findsOneWidget);
+    final list = tester.widget<ListView>(find.byType(ListView).first);
+    final children =
+        (list.childrenDelegate as SliverChildListDelegate).children;
+    expect(children.last, isA<InsuranceWalletRow>());
+    expect((children.last as InsuranceWalletRow).customer, isFalse);
+  });
 
   testWidgets('a frozen store sees why it is closed and cannot open', (
     tester,
