@@ -33,6 +33,7 @@ const StoreInvoice = require('../models/StoreInvoice');
 const Counter = require('../models/Counter');
 const User = require('../models/User');
 const StoreOrder = require('../models/StoreOrder');
+const Order = require('../models/Order');
 const { createUserNotification } = require('./mobileNotifications');
 const { PLAN_CYCLE_DAYS, getPlanSettings, normalizePlan, vatOf } = require('./commissionSettings');
 const { companyView, getCompanyDetails } = require('./companyDetails');
@@ -812,6 +813,119 @@ function entryDescription(row) {
   return 'دفعة';
 }
 
+// The period's activity on the store's invoice, as on the driver's
+// (the owner, 2026-12-18).
+const STORE_INVOICE_SUMMARY = Object.freeze([
+  ['received', 'طلبات وصلت للمتجر'],
+  ['priced', 'طلبات حط المتجر سعرها'],
+  ['agreed', 'طلبات وافق عليها الزبون'],
+  ['delivered', 'طلبات توصّلت للزبون'],
+  ['refused', 'طلبات رفضها المتجر'],
+  ['cancelled', 'طلبات انلغت'],
+  ['expired', 'طلبات انتهت مهلتها'],
+  ['returned', 'طلبات رجعت للمتجر'],
+]);
+
+const STORE_INVOICE_STATUS = Object.freeze({
+  delivered: 'توصّل',
+  returned: 'رجع للمتجر',
+  pending: 'بانتظار السعر',
+  priced: 'بانتظار الزبون',
+  preparing: 'قيد التحضير',
+  ready: 'مع السائق',
+  refused: 'رفضه المتجر',
+  cancelled: 'انلغى',
+  expired: 'انتهت مهلته',
+});
+
+const orderNumberOf = (id) => `#${String(id || '').slice(-8)}`;
+
+/**
+ * Where the invoice's period starts: where the store's previous invoice
+ * ended; the first one from when the store was approved (or its oldest
+ * line, if older).
+ */
+async function invoicePeriodStart(store, lines) {
+  const previous = await StoreInvoice.findOne({ storeId: store._id }).sort({ issuedAt: -1 }).select('periodTo issuedAt').lean();
+  if (previous) return previous.periodTo || previous.issuedAt;
+  const starts = [store.approvedAt, lines[0]?.at].filter(Boolean).map((at) => new Date(at));
+  return starts.length ? new Date(Math.min(...starts.map((at) => at.getTime()))) : null;
+}
+
+/**
+ * The period's activity for the invoice: the counts (received, priced,
+ * agreed, delivered, refused, cancelled, expired, returned: orders made in
+ * the period) and its sales: each order agreed in the period, or settled
+ * by one of [lines] (left open by an earlier partial payment), with its
+ * goods price and what the platform took on it.
+ */
+async function invoiceActivity(store, from, to, lines) {
+  const made = { storeId: store._id, createdAt: { $lt: to, ...(from ? { $gte: from } : {}) } };
+  const lineOrders = [...new Set(lines.filter((line) => line.storeOrderId).map((line) => String(line.storeOrderId)))];
+  const [rows, sold] = await Promise.all([
+    StoreOrder.find(made).select('status pricedAt agreedAt returnedAt orderId').lean(),
+    StoreOrder.find({
+      storeId: store._id,
+      $or: [
+        { agreedAt: { $ne: null, $lt: to, ...(from ? { $gte: from } : {}) } },
+        { _id: { $in: lineOrders } },
+      ],
+    })
+      .sort({ agreedAt: 1 }).limit(1000)
+      .select('customerId status agreedAt goodsPrice returnedAt orderId').lean(),
+  ]);
+  const deliveryIds = [...rows, ...sold].map((row) => row.orderId).filter(Boolean);
+  const delivered = new Set((await Order.find({ _id: { $in: deliveryIds }, status: 'completed' }).select('_id').lean())
+    .map((order) => String(order._id)));
+  const isDelivered = (row) => Boolean(row.orderId && delivered.has(String(row.orderId)) && !row.returnedAt);
+  const summary = {
+    received: rows.length,
+    priced: rows.filter((row) => row.pricedAt || row.agreedAt).length,
+    agreed: rows.filter((row) => row.agreedAt).length,
+    delivered: rows.filter(isDelivered).length,
+    refused: rows.filter((row) => row.status === 'refused').length,
+    cancelled: rows.filter((row) => row.status === 'cancelled').length,
+    expired: rows.filter((row) => row.status === 'expired').length,
+    returned: rows.filter((row) => row.returnedAt).length,
+  };
+  const customers = await User.find({ _id: { $in: [...new Set(sold.map((row) => String(row.customerId)))] } })
+    .select('fullName publicId').lean();
+  const customerOf = new Map(customers.map((user) => [String(user._id), user]));
+  const byOrder = new Map();
+  for (const line of lines) {
+    if (!line.storeOrderId) continue;
+    const key = String(line.storeOrderId);
+    const sums = byOrder.get(key) || { commission: 0, vat: 0, insurance: 0 };
+    if (line.kind === 'commission') {
+      sums.commission += Number(line.amount) || 0;
+      sums.vat += Number(line.vat) || 0;
+    } else if (line.kind === 'insurance') {
+      sums.insurance += Number(line.amount) || 0;
+    }
+    byOrder.set(key, sums);
+  }
+  const orders = sold.map((row) => {
+    const customer = customerOf.get(String(row.customerId));
+    const sums = byOrder.get(String(row._id)) || { commission: 0, vat: 0, insurance: 0 };
+    let statusKey = row.status;
+    if (row.returnedAt) statusKey = 'returned';
+    else if (isDelivered(row)) statusKey = 'delivered';
+    return {
+      storeOrderId: row._id,
+      orderNumber: orderNumberOf(row._id),
+      agreedAt: row.agreedAt,
+      customerName: customer?.fullName || '',
+      customerPublicId: customer?.publicId || '',
+      statusKey,
+      goodsPrice: round2(row.goodsPrice),
+      commission: round2(sums.commission),
+      vat: round2(sums.vat),
+      insurance: round2(sums.insurance),
+    };
+  });
+  return { summary, orders, goodsTotal: round2(orders.reduce((sum, order) => sum + order.goodsPrice, 0)) };
+}
+
 /**
  * Issues the invoice of a payment: the lines not invoiced yet,
  * what was due, paid and left. The lines are marked with it.
@@ -827,6 +941,8 @@ async function issueStoreInvoice({ store, payment, totalDue, remaining, partial,
   // Frozen into the invoice: a later change of the details does not
   // rewrite it (services/companyDetails.js).
   const company = await getCompanyDetails();
+  const periodFrom = await invoicePeriodStart(store, lines);
+  const activity = await invoiceActivity(store, periodFrom, now, lines);
   const number = await nextInvoiceNumber();
   const invoice = await StoreInvoice.create({
     number,
@@ -841,8 +957,11 @@ async function issueStoreInvoice({ store, payment, totalDue, remaining, partial,
     },
     company,
     issuedAt: now,
-    periodFrom: lines[0]?.at || store.billing?.cycleStartedAt || null,
+    periodFrom,
     periodTo: now,
+    summary: activity.summary,
+    orders: activity.orders,
+    goodsTotal: activity.goodsTotal,
     method,
     paymentId: payment._id,
     lines: lines.map((row) => ({
@@ -1070,8 +1189,40 @@ async function confirmStorePaymentCode({ io = null, storeUserId, code, now = new
  * companyDetails.withInvoiceCompany first for the fallback to the current
  * details on invoices issued before them.
  */
-function invoiceView(invoice) {
+/**
+ * The orders of an invoice: those kept with it, or, on an invoice issued
+ * before they were (2026-12-18), its commission lines as orders.
+ */
+function invoiceOrders(invoice, { names = false } = {}) {
+  const kept = Array.isArray(invoice.orders) && invoice.orders.length
+    ? invoice.orders
+    : (invoice.lines || []).filter((line) => line.kind === 'commission' && line.storeOrderId).map((line) => ({
+      storeOrderId: line.storeOrderId,
+      orderNumber: orderNumberOf(line.storeOrderId),
+      agreedAt: line.at,
+      statusKey: '',
+      goodsPrice: line.goodsPrice ?? 0,
+      commission: line.amount,
+      vat: line.vat,
+      insurance: 0,
+    }));
+  return kept.map((order) => ({
+    orderNumber: order.orderNumber || orderNumberOf(order.storeOrderId),
+    agreedAt: order.agreedAt || null,
+    ...(names ? { customerName: order.customerName || '' } : {}),
+    customerPublicId: order.customerPublicId || '',
+    statusKey: order.statusKey || '',
+    status: STORE_INVOICE_STATUS[order.statusKey] || '',
+    goodsPrice: round2(order.goodsPrice),
+    commission: round2(order.commission),
+    vat: round2(order.vat),
+    insurance: round2(order.insurance),
+  }));
+}
+
+function invoiceView(invoice, { names = false } = {}) {
   const company = companyView(invoice.company);
+  const orders = invoiceOrders(invoice, { names });
   return {
     id: String(invoice._id),
     code: invoice.code,
@@ -1081,6 +1232,13 @@ function invoiceView(invoice) {
     method: invoice.method,
     ...(company ? { company } : {}),
     store: invoice.store,
+    // The period's activity (null on invoices from before it was kept) and
+    // its orders, as on the driver's invoice.
+    summaryRows: invoice.summary
+      ? STORE_INVOICE_SUMMARY.map(([key, label]) => ({ key, label, value: Number(invoice.summary[key]) || 0 }))
+      : null,
+    orders,
+    goodsTotal: round2(invoice.goodsTotal || orders.reduce((sum, order) => sum + order.goodsPrice, 0)),
     lines: (invoice.lines || []).map((line) => ({
       kind: line.kind,
       at: line.at,

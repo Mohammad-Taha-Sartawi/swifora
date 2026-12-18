@@ -10863,13 +10863,34 @@ async function viewStoreInvoice(id, invoiceId) {
     const companyBlock = company
       ? `<div class="store-invoice-company">${company.name ? `<p><strong>${escapeHtml(company.name)}</strong></p>` : ''}${company.dealerNumber ? `<p>رقم المشتغل المرخص: <span dir="ltr">${escapeHtml(company.dealerNumber)}</span></p>` : ''}${company.address ? `<p>${escapeHtml(company.address)}</p>` : ''}</div>`
       : '';
+    // The period's activity and its orders, as on the driver's invoice.
+    const summary = Array.isArray(invoice.summaryRows) && invoice.summaryRows.length
+      ? `<h4>نشاط المتجر في الفترة</h4><table class="commissions-table"><tbody>${invoice.summaryRows.map((row) => `<tr><td>${escapeHtml(row.label)}</td><td><strong>${escapeHtml(row.value)}</strong></td></tr>`).join('')}</tbody></table>`
+      : '';
+    const orderRows = (invoice.orders || []).map((order, index) => `<tr>
+        <td>${index + 1}</td>
+        <td dir="ltr">${escapeHtml(order.orderNumber)}</td>${timeCell(order.agreedAt)}
+        <td>${escapeHtml(order.customerName || '—')}${order.customerPublicId ? `<br><small>ID <span dir="ltr">${escapeHtml(order.customerPublicId)}</span></small>` : ''}</td>
+        <td>${escapeHtml(order.status || '—')}</td>
+        <td>${storeMoney(order.goodsPrice)}</td>
+        <td>${storeMoney(order.commission)}${Number(order.vat) > 0 ? ` <small>(منها ضريبة ${storeMoney(order.vat)})</small>` : ''}</td>
+      </tr>`).join('');
+    const orders = `<h4>الطلبات (${(invoice.orders || []).length})</h4>${orderRows
+      ? `<table class="commissions-table"><thead><tr><th>#</th><th>رقم الطلب</th><th>الموافقة</th><th>الزبون</th><th>الحالة</th><th>ثمن البضاعة</th><th>عمولة المنصة</th></tr></thead><tbody>${orderRows}</tbody></table>`
+      : '<p>لا توجد طلبات في هذه الفترة.</p>'}`;
+    const printUrl = `/admin/stores/${encodeURIComponent(id)}/billing/invoices/${encodeURIComponent(invoiceId)}/print`;
     content.innerHTML = `<div class="store-invoice">
+      <p><a class="order-action-btn details" href="${printUrl}" target="_blank" rel="noopener">عرض / طباعة PDF</a></p>
       ${companyBlock}
       <p><strong dir="ltr">${escapeHtml(invoice.code)}</strong> · ${escapeHtml(formatDisplayDate(invoice.issuedAt))}</p>
       <p>${escapeHtml(store.name || '')}${store.publicId ? ` · ID ${escapeHtml(store.publicId)}` : ''}${store.phone ? ` · <span dir="ltr">${escapeHtml(store.phone)}</span>` : ''}</p>
       <p>طريقة الدفع: ${escapeHtml(STORE_BILLING_METHOD_LABELS[invoice.method] || (invoice.method ? OTHER_METHOD_LABEL : '—'))}</p>
+      ${summary}
+      ${orders}
+      <h4>بنود الحساب</h4>
       ${lines ? `<table class="commissions-table"><thead><tr><th>البند</th><th>المبلغ</th><th>الوقت</th></tr></thead><tbody>${lines}</tbody></table>` : '<p>لا بنود جديدة: دفعة من مستحقات سابقة.</p>'}
       ${vatLine}
+      ${Number(invoice.goodsTotal) > 0 ? `<p>إجمالي ثمن البضاعة المباعة: <strong>${storeMoney(invoice.goodsTotal)}</strong></p>` : ''}
       <p>المستحق: <strong>${storeMoney(invoice.totalDue)}</strong> · المدفوع: <strong>${storeMoney(invoice.paidAmount)}</strong> · الباقي: <strong>${storeMoney(invoice.remaining)}</strong>${invoice.partial ? ' (دفعة جزئية)' : ''}</p>
     </div>`;
   } catch (_) {

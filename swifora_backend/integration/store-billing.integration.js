@@ -355,6 +355,49 @@ test('a subscription store: its month owed at once; unpaid at the end, the notic
   assert.equal((await as(otherToken).get(`/api/stores/me/billing/invoices/${paid.body.invoice.id}`)).status, 404);
 });
 
+test('the store invoice is as detailed as the driver\'s: the activity, each order, a page to print', async () => {
+  const { store, token } = await openStore();
+  const owner = await ownerBrowser();
+  await owner.put(`/admin/stores/${store._id}/billing`, { plan: 'commission', commissionType: 'fixed', commissionValue: 5 }).expect(200);
+  const first = await readyOrder(store, token, 30);
+  await readyOrder(store, token, 40);
+  const made = await owner.post(`/admin/stores/${store._id}/billing/code`, { kind: 'full' }).expect(200);
+  const paid = await as(token).post('/api/stores/me/billing/confirm-code', { code: made.body.code }).expect(200);
+
+  // The store's copy: the activity, each order by the customer's ID only.
+  const invoice = (await as(token).get(`/api/stores/me/billing/invoices/${paid.body.invoice.id}`).expect(200)).body.invoice;
+  const count = (key) => invoice.summaryRows.find((row) => row.key === key).value;
+  assert.equal(count('received'), 2);
+  assert.equal(count('agreed'), 2);
+  assert.equal(count('refused'), 0);
+  assert.equal(invoice.orders.length, 2);
+  assert.deepEqual(invoice.orders.map((order) => [order.goodsPrice, order.commission]), [[30, 5], [40, 5]]);
+  assert.equal(invoice.goodsTotal, 70);
+  assert.match(invoice.orders[0].orderNumber, /^#[0-9a-f]{8}$/);
+  assert.ok(invoice.orders[0].customerPublicId);
+  assert.ok(invoice.orders[0].status);
+  assert.equal('customerName' in invoice.orders[0], false, 'the store sees the ID, not the name');
+  assert.ok(invoice.periodFrom);
+
+  // The dashboard's copy names the customer, and prints.
+  const admin = (await owner.get(`/admin/stores/${store._id}/billing/invoices/${paid.body.invoice.id}`).expect(200)).body.invoice;
+  assert.equal(typeof admin.orders[0].customerName, 'string');
+  const page = await owner.get(`/admin/stores/${store._id}/billing/invoices/${paid.body.invoice.id}/print`).expect(200);
+  assert.match(page.text, /فاتورة مبيعات متجر/);
+  assert.match(page.text, new RegExp(invoice.code));
+  assert.match(page.text, /نشاط المتجر في الفترة/);
+  assert.equal((await owner.get(`/admin/stores/${store._id}/billing/invoices/${new mongoose.Types.ObjectId()}/print`)).status, 404);
+
+  // The next invoice starts where this one ended: only the new order.
+  await readyOrder(store, token, 50);
+  const again = await owner.post(`/admin/stores/${store._id}/billing/code`, { kind: 'full' }).expect(200);
+  const next = await as(token).post('/api/stores/me/billing/confirm-code', { code: again.body.code }).expect(200);
+  const second = (await as(token).get(`/api/stores/me/billing/invoices/${next.body.invoice.id}`).expect(200)).body.invoice;
+  assert.deepEqual(second.orders.map((order) => order.goodsPrice), [50]);
+  assert.equal(new Date(second.periodFrom).getTime(), new Date(invoice.periodTo).getTime());
+  assert.ok(first.orderId);
+});
+
 test('partial payments: a frozen store gets days for the rest; the dashboard records and adjusts', async () => {
   const { store, user, token } = await openStore();
   const owner = await ownerBrowser();

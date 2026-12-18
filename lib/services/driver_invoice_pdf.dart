@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../models/driver_invoice.dart';
 import 'date_format.dart';
+import 'invoice_pdf_text.dart';
 
 /// The text of a label: the app's translation of [key], or [fallback] (the
 /// server's Arabic label) when the app has none; [key] itself when neither.
@@ -27,14 +28,6 @@ String _money(double value) => value == value.roundToDouble()
 String _date(DateTime? value) =>
     value == null ? '' : formatDisplayDateTime(value);
 
-/// Runs of Latin letters and digits (codes, dates, amounts, "ID"), with the
-/// punctuation inside them.
-final _latinRun = RegExp(r'[A-Za-z0-9#](?:[A-Za-z0-9#.,:/\- ]*[A-Za-z0-9])?');
-
-final _arabicLetter = RegExp(
-  r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]',
-);
-
 /// The driver's copy of [invoice] as a PDF, to print, save or share: the
 /// same content as the invoice screen. Customers appear by ID only.
 Future<Uint8List> buildDriverInvoicePdf(
@@ -45,72 +38,10 @@ Future<Uint8List> buildDriverInvoicePdf(
   final arabic = pw.Font.ttf(await rootBundle.load(_fontAsset));
   final latin = pw.Font.helvetica();
 
-  // The fonts have no long dash: draw a plain one.
-  String plain(String value) =>
-      value.replaceAll('\u2013', '-').replaceAll('\u2014', '-');
-  String t(String key, [String? fallback]) => plain(text(key, fallback));
+  String t(String key, [String? fallback]) =>
+      invoicePdfPlain(text(key, fallback));
 
-  /// [value] in [style]. The PDF library lays a line out in one direction
-  /// only: Latin runs inside Arabic come out reversed ("ID" as "DI"),
-  /// brackets unmirrored, and the Arabic font draws "." like ",". So text
-  /// without Arabic is drawn in the Latin font, and mixed text run by run:
-  /// Latin runs in the Latin font, Arabic runs right to left with their
-  /// brackets swapped, the runs placed in reading order.
-  pw.Widget say(String value, {pw.TextStyle style = const pw.TextStyle()}) {
-    value = plain(value);
-    final latinStyle = style.copyWith(font: latin, fontNormal: latin);
-    if (!_arabicLetter.hasMatch(value)) {
-      return pw.Text(
-        value,
-        textDirection: pw.TextDirection.ltr,
-        style: latinStyle,
-      );
-    }
-    final runs = <pw.Widget>[];
-    var at = 0;
-    void arabicRun(String part) {
-      final trimmed = part.trim();
-      if (trimmed.isEmpty) return;
-      final mirrored = trimmed
-          .replaceAll('(', '\u0000')
-          .replaceAll(')', '(')
-          .replaceAll('\u0000', ')');
-      runs.add(
-        pw.Text(mirrored, textDirection: pw.TextDirection.rtl, style: style),
-      );
-    }
-
-    for (final match in _latinRun.allMatches(value)) {
-      arabicRun(value.substring(at, match.start));
-      runs.add(
-        pw.Text(
-          match.group(0)!,
-          textDirection: pw.TextDirection.ltr,
-          style: latinStyle,
-        ),
-      );
-      at = match.end;
-    }
-    arabicRun(value.substring(at));
-    if (runs.length == 1) return runs.single;
-    // Placed left to right: in an Arabic document reading starts at the
-    // right, so the runs go in reverse, flush with the right edge.
-    return pw.Directionality(
-      textDirection: pw.TextDirection.ltr,
-      child: pw.Row(
-        mainAxisSize: pw.MainAxisSize.min,
-        mainAxisAlignment: rtl
-            ? pw.MainAxisAlignment.end
-            : pw.MainAxisAlignment.start,
-        children: [
-          for (final (i, run) in (rtl ? runs.reversed : runs).indexed) ...[
-            if (i > 0) pw.SizedBox(width: 3),
-            run,
-          ],
-        ],
-      ),
-    );
-  }
+  final say = invoicePdfSay(latin: latin, rtl: rtl);
 
   final shekel = t('shekel');
   String money(double value) => '${_money(value)} $shekel';
