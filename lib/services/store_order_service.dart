@@ -96,7 +96,10 @@ class StoreCartLine {
 
   /// The item's price with its chosen options, for one.
   final double unitPrice;
-  final int quantity;
+
+  /// Pieces, or kilos in quarters when [byWeight] (the owner, 2026-12-18).
+  final double quantity;
+  final bool byWeight;
 
   /// The chosen options' names ("كبيرة", "زعتر").
   final List<String> options;
@@ -109,6 +112,7 @@ class StoreCartLine {
     this.unit = '',
     required this.unitPrice,
     required this.quantity,
+    this.byWeight = false,
     this.options = const [],
     this.note = '',
     required this.lineTotal,
@@ -119,7 +123,8 @@ class StoreCartLine {
     name: json['name']?.toString() ?? '',
     unit: json['unit']?.toString() ?? '',
     unitPrice: (json['unitPrice'] as num?)?.toDouble() ?? 0,
-    quantity: (json['quantity'] as num?)?.toInt() ?? 1,
+    quantity: (json['quantity'] as num?)?.toDouble() ?? 1,
+    byWeight: json['sellBy'] == 'weight',
     options: (json['options'] is List ? json['options'] as List : const [])
         .whereType<Map>()
         .map((option) => option['name']?.toString() ?? '')
@@ -785,20 +790,23 @@ class StoreOrderService {
   Future<StoreOrderItem> editCart(
     String token,
     String id, {
-    required Map<int, int> keep,
-    Map<String, int> add = const {},
+    required Map<int, double> keep,
+    Map<String, double> add = const {},
     double? seenTotal,
   }) => _call(() async {
+    // Pieces go as whole numbers, kilos as 0.25, 1.5…
+    num wire(double quantity) =>
+        quantity == quantity.roundToDouble() ? quantity.toInt() : quantity;
     final res = await _dio.put(
       '/store-orders/store/${Uri.encodeComponent(id)}/items',
       data: {
         'keep': [
           for (final entry in keep.entries)
-            {'index': entry.key, 'quantity': entry.value},
+            {'index': entry.key, 'quantity': wire(entry.value)},
         ],
         'add': [
           for (final entry in add.entries)
-            {'itemId': entry.key, 'quantity': entry.value},
+            {'itemId': entry.key, 'quantity': wire(entry.value)},
         ],
         'seenTotal': ?seenTotal,
       },

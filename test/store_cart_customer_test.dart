@@ -252,13 +252,14 @@ Future<_Page> _openStore(
   WidgetTester tester, {
   ShopStore store = _official,
   ReportService? reports,
+  List<StoreCatalogCategory>? menu,
 }) async {
   // A phone's width (the cover keeps its 1640×624 shape across it, the
   // owner 2026-12-16), tall enough for the list under the store's profile.
   tester.view.physicalSize = const Size(400, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final catalog = _FakeCatalog(_menu());
+  final catalog = _FakeCatalog(menu ?? _menu());
   final orders = _FakeOrders();
   await tester.pumpWidget(
     _app(
@@ -407,7 +408,11 @@ void main() {
         find.descendant(of: bar, matching: find.text('10 ₪')),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('storeMenuInCart-i1')), findsOneWidget);
+      // A plain piece shows its count with − and + on the list.
+      expect(
+        tester.widget<Text>(find.byKey(const Key('storeMenuCount-i1'))).data,
+        '1',
+      );
 
       // The same again: one line, two of it.
       await _addPlain(tester, 'i1');
@@ -846,7 +851,156 @@ void main() {
     });
   });
 
+  group('one tap, and by the kilo (the owner, 2026-12-18)', () {
+    const butcher = ShopStore(
+      id: 's2',
+      name: 'ملحمة الخليل',
+      sectionName: 'لحوم ودواجن',
+      governorate: 'Ramallah',
+      area: 'Al-Bireh',
+      open: true,
+      hasCatalog: true,
+    );
+    List<StoreCatalogCategory> meat() => [
+      const StoreCatalogCategory(
+        id: 'c1',
+        name: 'لحوم',
+        items: [
+          StoreCatalogItem(
+            id: 'm1',
+            categoryId: 'c1',
+            name: 'لحم عجل',
+            price: 60,
+            unit: 'كيلو',
+            byWeight: true,
+          ),
+          StoreCatalogItem(id: 'm2', categoryId: 'c1', name: 'كولا', price: 3),
+        ],
+      ),
+    ];
+
+    testWidgets('«+» adds a plain piece at once; «−» takes it back', (
+      tester,
+    ) async {
+      await _openStore(tester);
+      // An item with choices has no «+»: its page opens.
+      expect(find.byKey(const Key('storeMenuAddOne-i2')), findsNothing);
+      await _reveal(tester, find.byKey(const Key('storeMenuAddOne-i1')));
+      await tester.tap(find.byKey(const Key('storeMenuAddOne-i1')));
+      await tester.pumpAndSettle();
+      // No page opened.
+      expect(find.byKey(const Key('storeItemAdd')), findsNothing);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('storeMenuCount-i1'))).data,
+        '1',
+      );
+      await tester.tap(find.byKey(const Key('storeMenuMore-i1')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('storeMenuCount-i1'))).data,
+        '2',
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('shopStoreCartBar')),
+          matching: find.text('20 ₪'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('storeMenuLess-i1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeMenuLess-i1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeMenuAddOne-i1')), findsOneWidget);
+      expect(find.byKey(const Key('shopStoreCartBar')), findsNothing);
+    });
+
+    testWidgets('meat by the kilo: ready weights, quarters, the price', (
+      tester,
+    ) async {
+      final page = await _openStore(tester, store: butcher, menu: meat());
+      expect(find.text('60 ₪ للكيلو'), findsOneWidget);
+      // Sold by weight: no «+», its page asks how much.
+      expect(find.byKey(const Key('storeMenuAddOne-m1')), findsNothing);
+      await tester.tap(find.byKey(const Key('storeMenuItem-m1')));
+      await tester.pumpAndSettle();
+      expect(find.text('كم بدك؟'), findsOneWidget);
+      // Half a kilo to start: 30 ₪.
+      expect(
+        tester.widget<Text>(find.byKey(const Key('storeItemQuantity'))).data,
+        '0.5 كغ',
+      );
+      expect(find.textContaining('30 ₪'), findsWidgets);
+      await tester.tap(find.byKey(const Key('storeItemWeight-1')));
+      await tester.pumpAndSettle();
+      await _reveal(tester, find.byKey(const Key('storeItemMore')));
+      await tester.tap(find.byKey(const Key('storeItemMore')));
+      await tester.tap(find.byKey(const Key('storeItemMore')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('storeItemQuantity'))).data,
+        '1.5 كغ',
+      );
+      expect(find.textContaining('90 ₪'), findsWidgets);
+      // The note's example fits a butcher.
+      expect(find.textContaining('قطّعها'), findsWidgets);
+      await tester.tap(find.byKey(const Key('storeItemAdd')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeMenuInCart-m1')), findsOneWidget);
+
+      // The cart: a quarter at a time, never under a quarter.
+      await tester.tap(find.byKey(const Key('shopStoreCartBar')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('storeCartAmount-0'))).data,
+        '1.5 كغ',
+      );
+      for (var i = 0; i < 5; i++) {
+        await tester.tap(find.byKey(const Key('storeCartLess-0')));
+        await tester.pumpAndSettle();
+      }
+      expect(
+        tester.widget<Text>(find.byKey(const Key('storeCartAmount-0'))).data,
+        '0.25 كغ',
+      );
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('storeCartLess-0')))
+            .onPressed,
+        isNull,
+      );
+      expect(page.orders.sent, isEmpty);
+    });
+  });
+
   group('the cart, alone', () {
+    test('a weight line: quarters only; it sends kilos', () {
+      final cart = StoreCart();
+      const lamb = StoreCatalogItem(
+        id: 'm1',
+        categoryId: 'c1',
+        name: 'لحم خروف',
+        price: 70,
+        byWeight: true,
+      );
+      cart.add(const StoreCartEntry(item: lamb, quantity: 0.6));
+      expect(cart.lines.single.quantity, 0.5);
+      expect(cart.total, 35);
+      // One line however much it weighs.
+      expect(cart.count, 1);
+      cart.step(0, more: true);
+      expect(cart.quantityOf('m1'), 0.75);
+      expect(cart.lines.single.toJson()['quantity'], 0.75);
+      final cola = _item('i4', 'بيبسي', 3);
+      cart.addOne(cola);
+      cart.addOne(cola);
+      expect(cart.lines.last.toJson()['quantity'], 2);
+      expect(cart.lines.last.toJson()['quantity'], isA<int>());
+      cart.removeOne(cola);
+      cart.removeOne(cola);
+      expect(cart.lines, hasLength(1));
+    });
+
     test('the same line adds up; another note is another line', () {
       final cart = StoreCart();
       final burger = _item('i2', 'برغر', 12, groups: const [_size]);

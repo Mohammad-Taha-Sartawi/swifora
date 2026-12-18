@@ -17,6 +17,8 @@ const CATEGORY_NAME_MAX = 40;
 const ITEM_NAME_MAX = 60;
 const ITEM_DESCRIPTION_MAX = 300;
 const UNIT_MAX = 20;
+const SELL_BY = Object.freeze(['piece', 'weight']);
+const WEIGHT_UNIT = 'كيلو';
 const OPTION_NAME_MAX = 40;
 const REJECT_REASON_MAX = 200;
 const MAX_CATEGORIES = 30;
@@ -120,6 +122,14 @@ function itemFieldsOf(body, { partial = false } = {}) {
     if (unit === null) throw invalid(`وحدة البيع ${UNIT_MAX} حرفاً على الأكثر.`);
     fields.unit = unit;
   }
+  if (!partial || source.sellBy !== undefined) {
+    const sellBy = source.sellBy === undefined || source.sellBy === null || source.sellBy === '' ? 'piece' : source.sellBy;
+    if (!SELL_BY.includes(sellBy)) throw invalid('طريقة البيع غير صحيحة (بالحبة أو بالوزن).');
+    fields.sellBy = sellBy;
+    // By the kilo: its price is for one kilo, and the unit says so (older
+    // apps show the unit beside the price).
+    if (sellBy === 'weight') fields.unit = WEIGHT_UNIT;
+  }
   if (!partial || source.optionGroups !== undefined) fields.optionGroups = optionGroupsOf(source.optionGroups);
   if (!partial || source.status !== undefined) {
     const status = source.status === undefined ? 'available' : source.status;
@@ -157,6 +167,7 @@ function storeItemOut(item) {
     description: item.description || '',
     price: item.price,
     unit: item.unit || '',
+    sellBy: item.sellBy === 'weight' ? 'weight' : 'piece',
     status: item.status,
     optionGroups: groupsOut(item.optionGroups),
     image: imageOf(item.image),
@@ -177,6 +188,8 @@ function customerItemOut(item) {
     // apps show it as the price; newer ones strike [deal.listPrice]).
     price: priceNow(item),
     unit: item.unit || '',
+    // 'weight': [price] is for one kilo, ordered in quarters of a kilo.
+    sellBy: item.sellBy === 'weight' ? 'weight' : 'piece',
     available: item.status === 'available',
     deal: dealOut(item),
     optionGroups: groupsOut(item.optionGroups),
@@ -196,7 +209,7 @@ async function refreshCatalogCount(storeId) {
 }
 
 async function storeOfUser(userId) {
-  const store = await Store.findOne({ userId }).select('_id name logo cover catalogCount').lean();
+  const store = await Store.findOne({ userId }).select('_id name sectionId logo cover catalogCount').lean();
   if (!store) throw new CatalogError(404, 'STORE_NOT_FOUND', 'المتجر غير موجود.');
   return store;
 }

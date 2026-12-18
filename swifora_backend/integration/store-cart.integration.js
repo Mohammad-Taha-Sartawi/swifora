@@ -387,3 +387,56 @@ test('the store\'s list shows this month and its items ordered most', async () =
   assert.equal(body.counts.monthSales, 88);
   assert.deepEqual(body.topItems.map((row) => [row.name, row.quantity]), [['كولا', 7], ['شاورما دجاج', 3]]);
 });
+
+test('an item sold by weight: a kilo price, kilos in quarters, the price worked out', async () => {
+  const { store, shop, drink } = await officialStore();
+  const categoryId = (await shop.get('/api/stores/me/catalog').expect(200)).body.categories[0].id;
+  // The unit follows: «كيلو», whatever was sent.
+  const lamb = (await shop.post('/api/stores/me/catalog/items', {
+    categoryId, name: 'لحم عجل', price: 60, unit: 'علبة', sellBy: 'weight',
+  }).expect(201)).body.item;
+  assert.equal(lamb.sellBy, 'weight');
+  assert.equal(lamb.unit, 'كيلو');
+  assert.equal(drink.sellBy, 'piece');
+  const wrongWay = await shop.post('/api/stores/me/catalog/items', { categoryId, name: 'لبن', price: 5, sellBy: 'litre' }).expect(400);
+  assert.match(wrongWay.body.error, /طريقة البيع/);
+
+  // Customers see how it is sold.
+  const { token } = await customer();
+  const listed = (await asUser(token).get(`/api/stores/${store._id}/catalog`).expect(200)).body;
+  const seen = listed.categories.flatMap((category) => category.items).find((item) => item.id === lamb.id);
+  assert.equal(seen.sellBy, 'weight');
+
+  // Not a quarter, nothing, too much; and pieces stay whole.
+  const fresh = async () => asUser((await customer()).token);
+  for (const quantity of [0.3, 0, 50.25, '1']) {
+    const res = await (await fresh()).post('/api/store-orders', order(store._id, [{ itemId: lamb.id, quantity }])).expect(400);
+    assert.equal(res.body.code, 'INVALID_QUANTITY');
+  }
+  const halfCola = await (await fresh()).post('/api/store-orders', order(store._id, [{ itemId: drink.id, quantity: 1.5 }])).expect(400);
+  assert.equal(halfCola.body.code, 'INVALID_QUANTITY');
+
+  // A kilo and a half (90) and a quarter (15), with 2 colas (8): 113.
+  const placed = (await asUser(token).post('/api/store-orders', order(store._id, [
+    { itemId: lamb.id, quantity: 1.5 },
+    { itemId: lamb.id, quantity: 0.25, note: 'مفروم' },
+    { itemId: drink.id, quantity: 2 },
+  ], { seenTotal: 113 })).expect(201)).body.order;
+  assert.equal(placed.listTotal, 113);
+  assert.deepEqual(placed.items.map((line) => [line.sellBy, line.quantity, line.lineTotal]),
+    [['weight', 1.5, 90], ['weight', 0.25, 15], ['piece', 2, 8]]);
+  assert.equal(placed.description, '1.5 كيلو لحم عجل\nربع كيلو لحم عجل — مفروم\n2 × كولا');
+
+  // The store changes a weight to half a kilo; not to 0.6.
+  const odd = await shop.put(`/api/store-orders/store/${placed.id}/items`, { keep: [{ index: 0, quantity: 0.6 }] }).expect(400);
+  assert.equal(odd.body.code, 'INVALID_QUANTITY');
+  const edited = (await shop.put(`/api/store-orders/store/${placed.id}/items`, {
+    keep: [{ index: 0, quantity: 0.5 }, { index: 2, quantity: 2 }],
+  }).expect(200)).body.order;
+  assert.equal(edited.listTotal, 38);
+  assert.equal(edited.description, 'نص كيلو لحم عجل\n2 × كولا');
+
+  // Back to pieces: the store's own unit again.
+  const back = (await shop.put(`/api/stores/me/catalog/items/${lamb.id}`, { sellBy: 'piece', unit: 'صحن' }).expect(200)).body.item;
+  assert.deepEqual([back.sellBy, back.unit], ['piece', 'صحن']);
+});

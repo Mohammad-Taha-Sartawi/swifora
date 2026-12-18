@@ -5,6 +5,7 @@ import '../services/localization_service.dart';
 import 'store_prep_time.dart';
 import '../services/store_catalog_service.dart';
 import '../services/store_order_service.dart';
+import '../services/store_weight.dart';
 import '../services/theme_service.dart';
 import 'ui/app_tone.dart';
 
@@ -46,8 +47,13 @@ class StoreCartLinesView extends StatelessWidget {
                     borderRadius: BorderRadius.circular(AppRadius.sm),
                   ),
                   alignment: Alignment.center,
+                  // «2×», or the weight: «نص كيلو», «1.5 كيلو».
                   child: Text(
-                    '${line.quantity}×',
+                    storeAmountText(
+                      line.quantity,
+                      line.byWeight,
+                      AppLocalization.isArabic(context),
+                    ),
                     style: theme.textTheme.titleMedium?.copyWith(
                       color: scheme.onPrimaryContainer,
                       fontWeight: FontWeight.w800,
@@ -363,7 +369,8 @@ class _AmountTile extends StatelessWidget {
 
 /// What the store sends when it edits the lines: the lines it keeps
 /// (index → quantity) and the items it adds (id → quantity).
-typedef StoreCartEdit = ({Map<int, int> keep, Map<String, int> add});
+/// Pieces, or kilos in quarters for a line sold by weight.
+typedef StoreCartEdit = ({Map<int, double> keep, Map<String, double> add});
 
 /// «تعديل الطلب» before confirming (owner 2026-12-15: an item missing,
 /// agreed with the customer in the chat): each line's quantity (0 takes it
@@ -386,12 +393,10 @@ class StoreCartEditSheet extends StatefulWidget {
 }
 
 class _StoreCartEditSheetState extends State<StoreCartEditSheet> {
-  late final List<int> _quantities = [
+  late final List<double> _quantities = [
     for (final line in widget.order.cartLines) line.quantity,
   ];
-  final Map<String, int> _added = {};
-
-  static const _maxQuantity = 50;
+  final Map<String, double> _added = {};
 
   String t(String key) => AppLocalization.get(context, key);
 
@@ -469,7 +474,7 @@ class _StoreCartEditSheetState extends State<StoreCartEditSheet> {
                       subtitle: line.options.join(' • '),
                       price: line.unitPrice,
                       quantity: _quantities[index],
-                      max: _maxQuantity,
+                      byWeight: line.byWeight,
                       onChanged: (quantity) =>
                           setState(() => _quantities[index] = quantity),
                     ),
@@ -487,7 +492,7 @@ class _StoreCartEditSheetState extends State<StoreCartEditSheet> {
                         subtitle: item.unit,
                         price: item.price,
                         quantity: _added[item.id] ?? 0,
-                        max: _maxQuantity,
+                        byWeight: item.byWeight,
                         onChanged: (quantity) =>
                             setState(() => _added[item.id] = quantity),
                       ),
@@ -558,9 +563,12 @@ class _QuantityRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final double price;
-  final int quantity;
-  final int max;
-  final ValueChanged<int> onChanged;
+
+  /// Pieces, or kilos when [byWeight] (a quarter at a time; 0 takes the
+  /// line out).
+  final double quantity;
+  final bool byWeight;
+  final ValueChanged<double> onChanged;
 
   const _QuantityRow({
     super.key,
@@ -568,9 +576,12 @@ class _QuantityRow extends StatelessWidget {
     required this.subtitle,
     required this.price,
     required this.quantity,
-    required this.max,
+    this.byWeight = false,
     required this.onChanged,
   });
+
+  double get _step => byWeight ? storeWeightStep : 1;
+  double get _max => byWeight ? storeMaxWeight : 50;
 
   @override
   Widget build(BuildContext context) {
@@ -596,14 +607,16 @@ class _QuantityRow extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: t('store_cart_less'),
-            onPressed: quantity > 0 ? () => onChanged(quantity - 1) : null,
+            tooltip: t(byWeight ? 'store_cart_less_weight' : 'store_cart_less'),
+            onPressed: quantity > 0 ? () => onChanged(quantity - _step) : null,
             icon: const Icon(Icons.remove_circle_outline),
           ),
-          SizedBox(
-            width: 32,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 32),
             child: Text(
-              '$quantity',
+              byWeight && quantity > 0
+                  ? '${storeQuantityNumber(quantity)} ${t('store_menu_kg')}'
+                  : storeQuantityNumber(quantity),
               textAlign: TextAlign.center,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w800,
@@ -611,8 +624,10 @@ class _QuantityRow extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: t('store_cart_more'),
-            onPressed: quantity < max ? () => onChanged(quantity + 1) : null,
+            tooltip: t(byWeight ? 'store_cart_more_weight' : 'store_cart_more'),
+            onPressed: quantity < _max
+                ? () => onChanged(quantity + _step)
+                : null,
             icon: const Icon(Icons.add_circle_outline),
           ),
         ],

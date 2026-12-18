@@ -68,6 +68,7 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
         unit: line.unit || '',
         unitPrice: line.unitPrice,
         quantity: line.quantity,
+        sellBy: line.sellBy === 'weight' ? 'weight' : 'piece',
         options: (line.options || []).map((option) => ({ group: option.group, name: option.name, price: option.price })),
         note: line.note || '',
         lineTotal: line.lineTotal,

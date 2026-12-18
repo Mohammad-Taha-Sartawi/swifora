@@ -9,6 +9,7 @@ import '../services/insurance_service.dart';
 import '../services/location_catalog.dart';
 import '../services/store_cart.dart';
 import '../services/store_catalog_service.dart';
+import '../services/store_option_examples.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
@@ -999,8 +1000,16 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) =>
-          StoreItemSheet(item: item, onReport: () => _reportItem(item)),
+      builder: (_) => StoreItemSheet(
+        item: item,
+        onReport: () => _reportItem(item),
+        // The note's example by what the store sells («اكتب نوع
+        // سيارتك»).
+        noteHint: storeExampleText(
+          storeOptionExamplesFor(_store.sectionName).customerNote,
+          AppLocalization.isArabic(context),
+        ),
+      ),
     );
     if (entry == null || !mounted) return;
     _cart.add(entry);
@@ -1349,6 +1358,16 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
                 onTap: _canOrder && item.status == StoreItemStatus.available
                     ? () => _openItem(item)
                     : null,
+                // A plain piece (no choices): «+» adds it at once, then
+                // «− 2 +» on the list (the owner, 2026-12-18).
+                plainInCart: () {
+                  final index = _cart.plainLineOf(item.id);
+                  return index < 0 ? 0 : _cart.lines[index].quantity.round();
+                }(),
+                onAddOne: _canOrder && item.status == StoreItemStatus.available
+                    ? () => _cart.addOne(item)
+                    : null,
+                onRemoveOne: () => _cart.removeOne(item),
               ),
               const SizedBox(height: AppSpacing.sm),
             ],

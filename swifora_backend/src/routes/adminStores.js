@@ -12,6 +12,7 @@ const { reportPeriod } = require('../services/commissionReport');
 const PendingStore = require('../models/PendingStore');
 const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
+const sectionKinds = require('../services/sectionKinds');
 const StoreOrder = require('../models/StoreOrder');
 const Order = require('../models/Order');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
@@ -90,13 +91,21 @@ function sectionFields(body) {
   const name = storeText(body?.name, SECTION_NAME_MAX);
   if (!name || name.length < 2) return { error: `اسم القسم من حرفين إلى ${SECTION_NAME_MAX} حرفاً` };
   const active = String(body?.active ?? 'true') !== 'false';
-  return { name, active };
+  // Its stores' add-item form (services/sectionKinds.js); '' = by its
+  // name. Not sent (an older page): left as it is.
+  if (body?.formKind === undefined) return { name, active };
+  const formKind = typeof body.formKind === 'string' ? body.formKind.trim() : '';
+  if (formKind && !sectionKinds.isKind(formKind)) return { error: 'نوع النموذج غير موجود' };
+  return { name, active, formKind };
 }
 
 async function sameNameExists(name, exceptId) {
   const sections = await StoreSection.find(exceptId ? { _id: { $ne: exceptId } } : {}).select('name').lean();
   return sections.some((section) => section.name.toLowerCase() === name.toLowerCase());
 }
+
+// The add-item forms a section can give its stores, for the section form.
+router.get('/section-kinds', (req, res) => res.json({ kinds: sectionKinds.kindChoices() }));
 
 router.get('/sections', async (req, res) => {
   try {
@@ -114,6 +123,9 @@ router.get('/sections', async (req, res) => {
       imageUrl: section.imageUrl || '',
       sortOrder: section.sortOrder,
       active: section.active === true,
+      // '' when staff left it to the name; [kind]: the form its stores get.
+      formKind: section.formKind || '',
+      kind: sectionKinds.kindOf(section),
       stores: storeCounts.get(String(section._id)) || 0,
       pending: pendingCounts.get(String(section._id)) || 0,
     })));

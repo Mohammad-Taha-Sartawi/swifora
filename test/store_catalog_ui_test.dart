@@ -275,8 +275,8 @@ class _FakeOrders extends StoreOrderService {
   Future<StoreOrderItem> editCart(
     String token,
     String id, {
-    required Map<int, int> keep,
-    Map<String, int> add = const {},
+    required Map<int, double> keep,
+    Map<String, double> add = const {},
     double? seenTotal,
   }) async {
     calls.add('edit $id $keep $add $seenTotal');
@@ -886,15 +886,19 @@ void main() {
       String kind(String section) => storeOptionExamplesFor(section).id;
       expect(kind('ملابس وأحذية'), 'clothes');
       expect(kind('مخابز ومعجنات'), 'bakery');
-      expect(kind('مطاعم'), 'grill');
+      expect(kind('مطاعم'), 'restaurant');
       expect(kind('حلويات'), 'sweets');
-      expect(kind('قهوة وكافيهات'), 'drinks');
-      expect(kind('عصائر ومشروبات'), 'drinks');
-      expect(kind('لحوم ودواجن'), 'byWeight');
+      expect(kind('قهوة وكافيهات'), 'coffee');
+      expect(kind('عصائر ومشروبات'), 'juice');
+      expect(kind('لحوم ودواجن'), 'meat');
       expect(kind('صيدليات'), 'pharmacy');
       expect(kind('سوبرماركت وبقالة'), 'grocery');
-      expect(kind('مياه وغاز'), 'grocery');
-      expect(kind('إلكترونيات وجوالات'), 'general');
+      expect(kind('مياه وغاز'), 'water_gas');
+      expect(kind('إلكترونيات وجوالات'), 'electronics');
+      expect(kind('عطور وتجميل'), 'perfume');
+      expect(kind('متفرقات'), 'general');
+      // The server's word wins: staff picked the form in the dashboard.
+      expect(storeOptionExamplesFor('متفرقات', kind: 'gifts').id, 'gifts');
       expect(kind(''), 'general');
     });
 
@@ -920,6 +924,30 @@ void main() {
       await tester.pumpAndSettle();
       return service;
     }
+
+    testWidgets('a butcher sells by the kilo; a perfume shop never does', (
+      tester,
+    ) async {
+      final service = await openNewItem(tester, 'لحوم ودواجن');
+      // «كيف بتبيعه؟»: by weight to start, the price per kilo, no unit.
+      expect(find.byKey(const Key('storeItemSellBy')), findsOneWidget);
+      expect(find.byKey(const Key('storeItemWeightNote')), findsOneWidget);
+      expect(find.byKey(const Key('storeItemUnit')), findsNothing);
+      expect(find.text('سعر الكيلو'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('storeItemName')), 'لحم عجل');
+      await tester.enterText(find.byKey(const Key('storeItemPrice')), '60');
+      await tester.ensureVisible(find.byKey(const Key('storeItemSave')));
+      await tester.tap(find.byKey(const Key('storeItemSave')));
+      await tester.pumpAndSettle();
+      expect(service.drafts.last.byWeight, isTrue);
+      expect(service.drafts.last.toJson()['sellBy'], 'weight');
+
+      await openNewItem(tester, 'عطور وتجميل');
+      expect(find.byKey(const Key('storeItemSellBy')), findsNothing);
+      expect(find.byKey(const Key('storeItemUnit')), findsOneWidget);
+      // Its own examples, nothing about meat.
+      expect(find.textContaining('كيلو'), findsNothing);
+    });
 
     testWidgets('a clothes shop: «+ مقاسات» comes ready, examples inside', (
       tester,
@@ -1253,7 +1281,7 @@ void main() {
       expect(find.byKey(const Key('storeCartEditAbove')), findsOneWidget);
       await tester.tap(find.byKey(const Key('storeCartEditSend')));
       await tester.pumpAndSettle();
-      expect(orders.calls, ['edit o1 {0: 2} {i9: 2} 18.0']);
+      expect(orders.calls, ['edit o1 {0: 2.0} {i9: 2.0} 18.0']);
     });
 
     testWidgets('confirmed with a discount: the store sees it', (tester) async {

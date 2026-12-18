@@ -18,6 +18,9 @@ const storeOrders = require('./storeOrders');
 
 const MAX_LINES = 50;
 const MAX_QUANTITY = 50;
+// By weight (the owner, 2026-12-18): kilos in quarters, a quarter to 50.
+const WEIGHT_STEP = 0.25;
+const MAX_WEIGHT = 50;
 const LINE_NOTE_MAX = 200;
 const CART_NOTE_MAX = 300;
 
@@ -32,6 +35,29 @@ class CartError extends Error {
 
 const bad = (message, code = 'INVALID_CART') => new CartError(400, code, message);
 const money = (value) => Math.round(value * 100) / 100;
+
+/** Whether [quantity] fits a line sold [sellBy]: pieces 1–50, kilos in quarters. */
+function quantityFits(quantity, sellBy) {
+  if (typeof quantity !== 'number' || !Number.isFinite(quantity)) return false;
+  if (sellBy === 'weight') {
+    return quantity >= WEIGHT_STEP && quantity <= MAX_WEIGHT && Number.isInteger(quantity / WEIGHT_STEP);
+  }
+  return Number.isInteger(quantity) && quantity >= 1 && quantity <= MAX_QUANTITY;
+}
+
+const quantityError = (sellBy) => bad(
+  sellBy === 'weight'
+    ? `الوزن من ربع كيلو إلى ${MAX_WEIGHT} كيلو، بالأرباع.`
+    : `الكمية من 1 إلى ${MAX_QUANTITY}.`,
+  'INVALID_QUANTITY',
+);
+
+/** «1.5 كيلو» or «نص كيلو» for a weight, «2 ×» for pieces: the order's text. */
+function amountText(quantity, sellBy) {
+  if (sellBy !== 'weight') return `${quantity} ×`;
+  const named = { 0.25: 'ربع كيلو', 0.5: 'نص كيلو', 0.75: 'ثلاث أرباع كيلو', 1: 'كيلو' };
+  return named[quantity] || `${quantity} كيلو`;
+}
 
 /**
  * The lines of a cart from what the app sent ([{ itemId, quantity,
@@ -53,10 +79,9 @@ async function linesFromCart(storeId, cart, { allowEmpty = false } = {}) {
     if (item.status !== 'available') {
       throw new CartError(409, 'ITEM_UNAVAILABLE', `«${item.name}» نفد من المتجر.`, { itemId: entry.itemId });
     }
+    const sellBy = item.sellBy === 'weight' ? 'weight' : 'piece';
     const quantity = entry.quantity;
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
-      throw bad(`الكمية من 1 إلى ${MAX_QUANTITY}.`, 'INVALID_QUANTITY');
-    }
+    if (!quantityFits(quantity, sellBy)) throw quantityError(sellBy);
     const chosen = Array.isArray(entry.optionIds) ? entry.optionIds.map(String) : [];
     if (new Set(chosen).size !== chosen.length) throw bad(`خيار مكرّر في «${item.name}».`, 'INVALID_OPTIONS');
     const options = [];
@@ -86,6 +111,7 @@ async function linesFromCart(storeId, cart, { allowEmpty = false } = {}) {
       unit: item.unit || '',
       unitPrice,
       quantity,
+      sellBy,
       options,
       note,
       lineTotal: money(unitPrice * quantity),
@@ -107,7 +133,7 @@ function describeCart(lines, note = '') {
   const rows = lines.map((line) => {
     const options = line.options.length ? ` (${line.options.map((option) => option.name).join('، ')})` : '';
     const lineNote = line.note ? ` — ${line.note}` : '';
-    return `${line.quantity} × ${line.name}${options}${lineNote}`;
+    return `${amountText(line.quantity, line.sellBy)} ${line.name}${options}${lineNote}`;
   });
   if (note) rows.push(`ملاحظة: ${note}`);
   const text = rows.join('\n');
@@ -208,9 +234,7 @@ async function editCartOrder({ io, storeUserId, storeOrderId, keep, add, seenTot
     if (!line || seen.has(entry.index)) throw bad('الأصناف غير صحيحة.');
     seen.add(entry.index);
     const quantity = entry.quantity;
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
-      throw bad(`الكمية من 1 إلى ${MAX_QUANTITY}.`, 'INVALID_QUANTITY');
-    }
+    if (!quantityFits(quantity, line.sellBy)) throw quantityError(line.sellBy);
     return { ...line, quantity, lineTotal: money(line.unitPrice * quantity) };
   });
   const added = add === undefined || add === null ? [] : await linesFromCart(current.storeId, add, { allowEmpty: true });
@@ -310,6 +334,9 @@ module.exports = {
   CartError,
   MAX_LINES,
   MAX_QUANTITY,
+  MAX_WEIGHT,
+  WEIGHT_STEP,
+  amountText,
   cartNoteOf,
   confirmCartOrder,
   describeCart,
@@ -318,6 +345,7 @@ module.exports = {
   editCartOrder,
   linesFromCart,
   monthFigures,
+  quantityFits,
   sendCartError,
   totalOf,
 };

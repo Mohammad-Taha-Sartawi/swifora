@@ -12,6 +12,7 @@ const PendingProvider = require('../models/PendingProvider');
 const PendingStore = require('../models/PendingStore');
 const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
+const sectionKinds = require('../services/sectionKinds');
 const { ratingSummary, storeRatings } = require('../services/storeRatings');
 const { imageOf, customerItemOut } = require('../services/storeCatalog');
 const StoreItem = require('../models/StoreItem');
@@ -544,13 +545,16 @@ router.get('/me', auth, requireRole('store'), async (req, res) => {
   try {
     const store = await Store.findOne({ userId: req.userId }).lean();
     if (!store) return res.status(404).json({ error: 'Store not found', code: 'STORE_NOT_FOUND' });
-    const section = await StoreSection.findById(store.sectionId).select('name').lean();
+    const section = await StoreSection.findById(store.sectionId).select('name formKind').lean();
     const owner = await User.findById(req.userId).select('fullName publicId accountVerified').lean();
     return res.json({
       store: {
         id: String(store._id),
         name: store.name,
         sectionName: section?.name || '',
+        // Its add-item form (the owner, 2026-12-18: each section its own):
+        // services/sectionKinds.js.
+        sectionKind: sectionKinds.kindOf(section),
         description: store.description || '',
         phone: store.phone,
         governorate: store.governorate,
