@@ -1,10 +1,10 @@
-# Swifora Delivery — سويفورا دليفري
+# Swifora — سويفورا
 
 <div dir="rtl">
 
 ## نبذة عن التطبيق
 
-**سويفورا دليفري** منصة توصيل تجمع الزبائن والسائقين في فلسطين. يطلب الزبون ما يحتاجه، فيصل الطلب إلى السائقين في منطقته، ويرسل كل سائق عرض سعر. يختار الزبون العرض المناسب ويتابع الطلب حتى يصل.
+**سويفورا** منصة توصيل تجمع الزبائن والسائقين في فلسطين. يطلب الزبون ما يحتاجه، فيصل الطلب إلى السائقين في منطقته، ويرسل كل سائق عرض سعر. يختار الزبون العرض المناسب ويتابع الطلب حتى يصل.
 
 المنصة من ثلاثة أجزاء:
 
@@ -76,17 +76,27 @@
 ## هيكل المشروع
 
 ```
-lib/                 كود التطبيق (الشاشات، BLoC، الخدمات، الواجهات)
-test/                اختبارات التطبيق
-assets/              الشعار والصور
-android/ ios/        إعدادات المنصات
-swifora_backend/     الخادم ولوحة التحكم
-  src/routes/        واجهات API وصفحات لوحة التحكم
-  src/models/        نماذج قاعدة البيانات
-  test/              اختبارات الوحدة
-  integration/       اختبارات التكامل
-deployment/          ملفات النشر على الخادم (systemd و Nginx)
-docs/                وثائق إضافية
+lib/                   كود التطبيق
+  screens/             الشاشات
+  widgets/             القطع المشتركة بين الشاشات
+  services/            الاتصال بالسيرفر، الإشعارات، الموقع، الترجمة
+  bloc/                حالة الحساب والطلبات والعروض
+  models/              شكل البيانات
+test/                  اختبارات التطبيق
+assets/                الشعار والصور
+android/ ios/          إعدادات المنصات (ورنة سويفورا new_order.wav)
+web/                   نسخة الرابط api.swifora.com/app/
+swifora_backend/       السيرفر ولوحة التحكم
+  src/routes/          واجهات API وصفحات لوحة التحكم
+  src/services/        منطق العمل (الطلبات، العمولات، التأمين، المتاجر)
+  src/models/          جداول قاعدة البيانات
+  src/security/        الحماية وحدود المحاولات
+  src/views/ public/   صفحات لوحة التحكم وملفاتها
+  test/                اختبارات الوحدة
+  integration/         اختبارات التكامل
+deployment/            الرفع على السيرفر (systemd و Nginx والنسخ الاحتياطي)
+tool/                  بناء الإصدار، رنة سويفورا، تجربة محلية
+docs/                  كل الوثائق، ودليلها docs/README.md
 ```
 
 ## طريقة التشغيل
@@ -152,6 +162,7 @@ powershell -ExecutionPolicy Bypass -File tool/build-release.ps1
 
 ## وثائق إضافية
 
+- [دليل كل الوثائق](docs/README.md)
 - [النشر على الخادم](deployment/README.md)
 - [إعداد تسجيل الدخول بحساب Google](docs/google-sign-in-setup.md)
 - النسخ الاحتياطي والاستعادة: القسم الأخير من هذا الملف
@@ -162,7 +173,7 @@ powershell -ExecutionPolicy Bypass -File tool/build-release.ps1
 
 ## About
 
-**Swifora Delivery** is a delivery platform that connects customers and drivers in Palestine. A customer places an order, it reaches the drivers in their area, and each driver sends a price offer. The customer picks an offer and follows the order until it arrives.
+**Swifora** is a delivery platform that connects customers and drivers in Palestine. A customer places an order, it reaches the drivers in their area, and each driver sends a price offer. The customer picks an offer and follows the order until it arrives.
 
 The platform has three parts:
 
