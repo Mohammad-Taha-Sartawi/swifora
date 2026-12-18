@@ -23,8 +23,9 @@ const newOrderPushType = 'new_order';
 
 /// Runs in a background isolate when a push arrives while the app is in the
 /// background or closed. The system tray shows the notification by itself
-/// (the server sends a `notification` block on the `swifora_default`
-/// channel, or `swifora_new_order` with its own sound for a new order); a
+/// (the server sends a `notification` block on the `swifora_notify`
+/// channel, or `swifora_new_order` for a new order; both ring with
+/// Swifora's own sound); a
 /// silent location request sends the location.
 @pragma('vm:entry-point')
 Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
@@ -127,7 +128,8 @@ class PushNotificationService {
     }
     // A new order sounds the same as when the app is closed, and again
     // until the driver has seen it.
-    if (push.data['type']?.toString() == newOrderPushType) {
+    final isNewOrder = push.data['type']?.toString() == newOrderPushType;
+    if (isNewOrder) {
       NewOrderSound.playAndRepeat();
     }
     // A message in the chat that is open on screen is already shown there.
@@ -136,6 +138,9 @@ class PushNotificationService {
         push.data['orderId']?.toString() == OrderChatPresence.openOrderId) {
       return;
     }
+    // Any other notice shown rings once with the same Swifora sound, as it
+    // would with the app closed (the owner, 2026-12-18).
+    if (!isNewOrder) unawaited(NewOrderSound.play());
     _foregroundController.add(push);
   }
 

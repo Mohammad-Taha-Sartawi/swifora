@@ -80,13 +80,25 @@ async function sendPushToTokens(tokens, payload) {
 // apart from other order updates. A channel's sound cannot change once a
 // phone has created it: a different sound needs a new channel id there and
 // here. A new order reaching a store has the same sound as the driver's
-// (owner decision). Other pushes use the default channel and sound.
+// (owner decision). Every other push has the same Swifora sound too (the
+// owner, 2026-12-18) on the `swifora_notify` channel (app 1.0.6). An older
+// app has no such channel: Android uses its default one, with the phone's
+// sound, until it is updated.
 const NEW_ORDER_ANDROID = { channelId: 'swifora_new_order', sound: 'new_order' };
-const DEFAULT_ANDROID = { channelId: 'swifora_default', sound: 'default' };
+const DEFAULT_ANDROID = { channelId: 'swifora_notify', sound: 'new_order' };
 const NEW_ORDER_TYPES = new Set(['new_order', 'store_new_order']);
 
 function androidNotificationFor(data = {}) {
   return NEW_ORDER_TYPES.has(data.type) ? NEW_ORDER_ANDROID : DEFAULT_ANDROID;
+}
+
+// On an iPhone the same sound for every push, Swifora's «طلب جديد» (the
+// owner, 2026-12-18), a file in the app (ios/Runner/new_order.wav, from
+// 1.0.6). An older app without the file plays the phone's default sound.
+const IOS_SOUND = 'new_order.wav';
+
+function iosSoundFor() {
+  return IOS_SOUND;
 }
 
 // What the tray shows is cut so the message stays under FCM's size limit
@@ -109,7 +121,7 @@ async function sendPushBatch(tokens, { title, body, data = {} }) {
     apns: {
       payload: {
         aps: {
-          sound: 'default',
+          sound: iosSoundFor(data),
           'content-available': 1,
         },
       },

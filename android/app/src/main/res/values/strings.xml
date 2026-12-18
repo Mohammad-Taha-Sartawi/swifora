@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="order_notifications_channel_name">Order updates</string>
-    <string name="order_notifications_channel_description">New orders, offers, acceptance and delivery updates</string>
+    <string name="order_notifications_channel_name">Swifora notifications</string>
+    <string name="order_notifications_channel_description">Offers, acceptance, delivery and messages, with the Swifora sound</string>
     <string name="new_order_notifications_channel_name">New orders</string>
     <string name="new_order_notifications_channel_description">A new order you can take, with its own sound</string>
 </resources>

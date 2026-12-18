@@ -129,12 +129,15 @@ void main() {
     });
   });
 
-  test('other pushes do not play the new-order sound', () async {
+  // One Swifora sound for every notification (the owner, 2026-12-18):
+  // another notice rings once, without ringing again.
+  test('other pushes ring once with the same sound, not again', () async {
     for (final type in ['new_offer', 'offer_accepted', 'order_chat', '']) {
       service.handleForeground(push(type));
     }
     await Future<void>.delayed(Duration.zero);
-    expect(played, 0);
+    expect(played, 4);
+    expect(NewOrderSound.isRepeating, isFalse);
   });
 
   test('a sound that fails to play changes nothing', () async {

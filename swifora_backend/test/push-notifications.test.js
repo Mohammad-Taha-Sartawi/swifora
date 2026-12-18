@@ -86,11 +86,14 @@ test('sends a visible, high-priority message and drops dead tokens', async (t) =
     channelId: 'swifora_new_order',
     sound: 'new_order',
   });
+  // And on an iPhone: the same sound, a file in the app (2026-12-18).
+  assert.equal(message.apns.payload.aps.sound, 'new_order.wav');
   // Only the unregistered token is removed, not transient failures.
   assert.deepEqual(deleted, [{ token: { $in: ['gone'] } }]);
 });
 
-test('other pushes use the default channel and sound', async (t) => {
+// One Swifora sound for every notification (the owner, 2026-12-18).
+test('other pushes ring with the Swifora sound on their own channel', async (t) => {
   const sent = [];
   push.setMessagingClientForTesting({
     sendEachForMulticast: async (message) => {
@@ -110,9 +113,9 @@ test('other pushes use the default channel and sound', async (t) => {
   assert.equal(sent.length, 4);
   for (const message of sent) {
     assert.deepEqual(message.android.notification, {
-      channelId: 'swifora_default',
-      sound: 'default',
+      channelId: 'swifora_notify',
+      sound: 'new_order',
     });
-    assert.equal(message.apns.payload.aps.sound, 'default');
+    assert.equal(message.apns.payload.aps.sound, 'new_order.wav');
   }
 });
