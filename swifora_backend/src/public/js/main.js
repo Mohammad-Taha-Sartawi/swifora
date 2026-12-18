@@ -4729,6 +4729,10 @@ async function loadDashboardStats() {
       const element = document.getElementById(key);
       if (element) element.textContent = Number(data[key]) || 0;
     });
+    // The accounts on each kind of phone (only to show).
+    const phoneUsers = data.phoneUsers || {};
+    document.getElementById('androidUsers').textContent = Number(phoneUsers.android) || 0;
+    document.getElementById('iosUsers').textContent = Number(phoneUsers.ios) || 0;
     const orderCounts = data.orderTypeCounts || {};
     const productOrders = orderCounts.product || {};
     const peopleOrders = orderCounts.people || {};

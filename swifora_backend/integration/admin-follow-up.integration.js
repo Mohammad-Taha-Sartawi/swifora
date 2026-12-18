@@ -357,3 +357,35 @@ test('orders a driver took long ago wait under "طلبات طوّلت", as the o
   assert.match(owner.html, /class="subject-tab" data-page="orders"[^\n]*id="overdueOrdersBadge"/);
   assert.match(owner.html, /<option value="overdue">طوّلت \(تحتاج متابعة\)<\/option>/);
 });
+
+// Only to show (the owner, 2026-12-18): the accounts on each kind of phone.
+test('the figures count the accounts on Android and on iPhone, each once, without deleted ones', async () => {
+  const PushToken = require('../src/models/PushToken');
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const [a, b, c, gone] = await User.insertMany([
+    { fullName: 'أندرويد بجوالين', email: 'pa@example.test', password: 'x', role: 'customer', status: 'active', publicId: '63001' },
+    { fullName: 'آيفون', email: 'pb@example.test', password: 'x', role: 'provider', status: 'active', publicId: '63002' },
+    { fullName: 'الاثنين', email: 'pc@example.test', password: 'x', role: 'customer', status: 'active', publicId: '63003' },
+    { fullName: 'محذوف', email: 'pd@example.test', password: 'x', role: 'customer', status: 'active', publicId: '63004', deleted: true },
+  ]);
+  await PushToken.insertMany([
+    { userId: a._id, token: 't1', platform: 'android' },
+    { userId: a._id, token: 't2', platform: 'android' },
+    { userId: b._id, token: 't3', platform: 'ios' },
+    { userId: c._id, token: 't4', platform: 'ios' },
+    { userId: c._id, token: 't5', platform: 'android' },
+    { userId: gone._id, token: 't6', platform: 'ios' },
+    { userId: new mongoose.Types.ObjectId(), token: 't7', platform: 'android' },
+    { userId: b._id, token: 't8', platform: 'web' },
+  ]);
+  // An account known only from the phone id its requests carry.
+  const d = await User.create({ fullName: 'بلا إشعارات', email: 'pe@example.test', password: 'x', role: 'customer', status: 'active', publicId: '63005' });
+  const now = new Date();
+  await require('../src/models/Device').create({
+    hash: 'h1', kind: 'install', platform: 'ios', firstSeenAt: now, lastSeenAt: now,
+    users: [{ userId: d._id, role: 'customer', firstSeenAt: now, lastSeenAt: now }, { userId: b._id, role: 'provider', firstSeenAt: now, lastSeenAt: now }],
+  });
+  const stats = (await owner.get('/admin/api/stats').expect(200)).body;
+  assert.deepEqual(stats.phoneUsers, { android: 2, ios: 3 });
+});

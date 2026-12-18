@@ -9,6 +9,8 @@ const { overdueOrdersFilter } = require('../services/overdueOrders');
 const Report = require('../models/Report');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const Feedback = require('../models/Feedback');
+const PushToken = require('../models/PushToken');
+const Device = require('../models/Device');
 const CommissionSetting = require('../models/CommissionSetting');
 const mongoose = require('mongoose');
 const LegalDocument = require('../models/LegalDocument');
@@ -173,6 +175,22 @@ router.get('/stats', async (req, res) => {
       ? await Promise.all([Store.countDocuments(), Store.countDocuments({ open: true })])
       : [0, 0];
 
+    // The phones the accounts use (only to show: the owner, 2026-12-18):
+    // an account counts once per kind of phone, known from where the app
+    // registered for notifications or from the phone id it sends
+    // (models/Device.js); a deleted account is left out.
+    const phoneUsers = {};
+    await Promise.all(['android', 'ios'].map(async (platform) => {
+      const [fromPush, fromDevice] = await Promise.all([
+        PushToken.distinct('userId', { platform }),
+        Device.distinct('users.userId', { platform }),
+      ]);
+      const ids = [...new Set([...fromPush, ...fromDevice].map(String))];
+      phoneUsers[platform] = ids.length
+        ? await User.countDocuments({ _id: { $in: ids }, deleted: { $ne: true } })
+        : 0;
+    }));
+
     const orderTypeRows = await Order.aggregate([
       { $match: { createdAt: { $gte: startOfMonth } } },
       {
@@ -216,7 +234,7 @@ router.get('/stats', async (req, res) => {
       ...(can('dashboard.view') ? {
         totalDrivers, activeDrivers, inactiveDrivers,
         totalUsers, activeUsers, inactiveUsers,
-        orderTypeCounts,
+        orderTypeCounts, phoneUsers,
       } : {}),
       ...(canSeeStores ? {
         totalStores, openStores, closedStores: totalStores - openStores,
