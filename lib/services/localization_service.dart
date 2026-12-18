@@ -4494,6 +4494,25 @@ class AppLocalization {
       'en':
           'The customer pays %s ₪: %s ₪ of it is insurance the driver pays you and you pay the platform with its commission.',
     },
+    'customer_pay_total': {
+      'ar': 'المجموع اللي بتدفعه للسائق: %s',
+      'en': 'In all, you pay the driver %s',
+    },
+    'customer_pay_delivery': {'ar': 'التوصيل', 'en': 'Delivery'},
+    'customer_pay_goods': {'ar': 'البضاعة', 'en': 'Goods'},
+    'customer_pay_debt': {
+      'ar': 'دين تأمين سابق وافقت تدفعه',
+      'en': 'Earlier insurance debt you agreed to pay',
+    },
+    'customer_pay_breakdown': {
+      'ar': '%s + %s تأمين',
+      'en': '%s + %s insurance',
+    },
+    'customer_pay_credit_note': {
+      'ar': 'التأمين (%s شيكل) بيرجع رصيد إلك بمحفظة التأمين بعد ما تستلم.',
+      'en':
+          'The insurance (%s ₪) becomes credit in your insurance wallet after delivery.',
+    },
     'insurance_collect_total': {
       'ar': 'اقبض من الزبون %s',
       'en': 'Collect %s from the customer',
