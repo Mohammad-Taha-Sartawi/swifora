@@ -29,6 +29,7 @@ class OrderService {
     String? requestId,
     Map<String, double>? dropoff,
     double? insuranceDebtPayment,
+    Map<String, Object?> form = const {},
   }) async {
     try {
       final response = await _dio.post(
@@ -49,6 +50,8 @@ class OrderService {
           'dropoff': ?dropoff,
           // A part of an insurance debt, paid with this order.
           'insuranceDebtPayment': ?insuranceDebtPayment,
+          // The new form's answers for this type (services/order_form.dart).
+          ...form,
         },
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );

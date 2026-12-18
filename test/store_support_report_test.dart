@@ -67,6 +67,7 @@ class _Reports extends ReportService {
     required String reportedPublicId,
     required String reportType,
     required String content,
+    Map<String, String> about = const {},
   }) async {
     sent.add({'id': reportedPublicId, 'type': reportType, 'content': content});
     return {'success': true};

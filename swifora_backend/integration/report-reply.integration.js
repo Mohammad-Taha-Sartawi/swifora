@@ -1,8 +1,8 @@
 // A team reply on a report (2026-12-18: the owner's reply on «مشكلة في
 // التوصيل» reached the reporting driver alone, as «رد جديد على بلاغك», and
 // the dashboard showed the reporter as a raw id). The detail gives the
-// people by name with the order; the reply reaches whom the team ticks,
-// with the order; nobody outside the report; without a choice, the
+// people by name with the order; the reply reaches the support chat of
+// whom the team ticks, saying what it is about; nobody outside the report; without a choice, the
 // reporter as before. Real routes, in-memory MongoDB.
 const { after, before, test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -19,7 +19,7 @@ const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
 const User = require('../src/models/User');
 const Order = require('../src/models/Order');
 const Report = require('../src/models/Report');
-const Notification = require('../src/models/Notification');
+const ChatMessage = require('../src/models/ChatMessage');
 
 let replSet;
 let app;
@@ -103,7 +103,7 @@ test('the detail: names, not ids; the order; the people a reply can reach', asyn
   );
 });
 
-test('a reply to both reaches the customer and the driver, with the order', async () => {
+test('a reply to both reaches the customer and the driver, in their support chat', async () => {
   const { customer, driver, stranger, order, report } = await deliveryProblem();
   const res = await request(app)
     .post(`/admin/reports/reply/${report.reportId}`)
@@ -112,15 +112,12 @@ test('a reply to both reaches the customer and the driver, with the order', asyn
   assert.deepEqual(res.body.sentTo, ['محمود سائق (سائق)', 'سلمى زبونة (زبون)']);
   assert.deepEqual(res.body.report.replies.at(-1).to, ['محمود سائق (سائق)', 'سلمى زبونة (زبون)']);
 
-  const toDriver = await Notification.findOne({ userId: driver._id, type: 'report_reply' }).lean();
-  assert.equal(toDriver.title, 'رد فريق سويفورا على بلاغك');
-  assert.equal(toDriver.body, 'الزبون رح يرد عليك هلأ');
-  assert.equal(String(toDriver.orderId), String(order._id));
-  const toCustomer = await Notification.findOne({ userId: customer._id, type: 'report_reply' }).lean();
-  assert.equal(toCustomer.title, 'رسالة من فريق سويفورا عن طلبك');
-  assert.equal(String(toCustomer.orderId), String(order._id));
+  const toDriver = await ChatMessage.findOne({ userId: driver._id, sender: 'admin' }).lean();
+  assert.equal(toDriver.text, `بخصوص بلاغك #${report.reportId}:\nالزبون رح يرد عليك هلأ`);
+  const toCustomer = await ChatMessage.findOne({ userId: customer._id, sender: 'admin' }).lean();
+  assert.equal(toCustomer.text, `بخصوص طلبك رقم ${String(order._id).slice(-8).toUpperCase()}:\nالزبون رح يرد عليك هلأ`);
   // Not part of the report: nothing.
-  assert.equal(await Notification.countDocuments({ userId: stranger._id }), 0);
+  assert.equal(await ChatMessage.countDocuments({ userId: stranger._id }), 0);
 });
 
 test('an older report: the order from its text; no choice → the reporter; none ticked → refused', async () => {
@@ -133,8 +130,8 @@ test('an older report: the order from its text; no choice → the reporter; none
     .send({ text: 'تمام' })
     .expect(200);
   assert.deepEqual(plain.body.sentTo, ['محمود سائق (سائق)']);
-  assert.equal(await Notification.countDocuments({ userId: driver._id }), 1);
-  assert.equal(await Notification.countDocuments({ userId: customer._id }), 0);
+  assert.equal(await ChatMessage.countDocuments({ userId: driver._id }), 1);
+  assert.equal(await ChatMessage.countDocuments({ userId: customer._id }), 0);
 
   const none = await request(app)
     .post(`/admin/reports/reply/${report.reportId}`)

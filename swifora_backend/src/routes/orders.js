@@ -76,6 +76,47 @@ function clientRequestIdOf(value) {
   return typeof value === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(value) ? value : null;
 }
 
+const GOODS_SIZES = ['small', 'medium', 'large'];
+
+/**
+ * The new order form's fields (the owner, 2026-12-18), checked for the
+ * order's type: { fields } to save, or { error, code }. Nothing when the app
+ * sent none of them (an older app).
+ */
+function orderFormFields(body) {
+  const type = body?.type;
+  if (body?.details === undefined) return { fields: {} };
+  const bad = (error, code = 'INVALID_ORDER_INPUT') => ({ error, code });
+  const details = optionalBoundedTrimmedString(body.details, MAX_ORDER_DESCRIPTION);
+  if (details === null) return bad(`الوصف أطول من ${MAX_ORDER_DESCRIPTION} حرف.`, 'DESCRIPTION_TOO_LONG');
+  const fields = { details };
+  if (type === 'people' || type === 'goods') {
+    const pickup = optionalBoundedTrimmedString(body.pickup, MAX_ORDER_LOCATION);
+    if (!pickup) return bad('اكتب من وين.', 'PICKUP_REQUIRED');
+    const pickupPoint = dropoffPoint(body.pickupPoint);
+    if (pickupPoint === null) return bad('المكان على الخريطة غير صالح. اختر المكان داخل فلسطين.', 'INVALID_PICKUP');
+    Object.assign(fields, { pickup, pickupPoint: pickupPoint || null });
+  }
+  if (type === 'people') {
+    const passengers = Number(body.passengers);
+    if (!Number.isInteger(passengers) || passengers < 1 || passengers > 4) return bad('اختار كم راكب.', 'PASSENGERS_REQUIRED');
+    fields.passengers = passengers;
+  }
+  if (type === 'goods') {
+    if (!details) return bad('اكتب شو البضاعة.', 'DESCRIPTION_REQUIRED');
+    if (!GOODS_SIZES.includes(body.goodsSize)) return bad('اختار حجم البضاعة.', 'GOODS_SIZE_REQUIRED');
+    fields.goodsSize = body.goodsSize;
+    fields.loadingHelp = body.loadingHelp === true;
+  }
+  if (type === 'product') {
+    if (!details) return bad('اكتب شو بدك نجيبلك.', 'DESCRIPTION_REQUIRED');
+    const shopName = optionalBoundedTrimmedString(body.shopName, 100);
+    if (shopName === null) return bad('اسم المحل طويل.', 'INVALID_ORDER_INPUT');
+    fields.shopName = shopName;
+  }
+  return { fields };
+}
+
 router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
   try {
     const type = boundedTrimmedString(req.body?.type, 20);
@@ -95,11 +136,15 @@ router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimite
     const requestedPickupGovernorate = optionalBoundedTrimmedString(req.body?.pickupGovernorate, 100);
     // The exact place on the map, when the customer set it.
     const dropoff = dropoffPoint(req.body?.dropoff);
+    // The new form's fields, per type (the owner, 2026-12-18): sent only by
+    // apps that have it; older apps send the description alone.
+    const form = orderFormFields(req.body);
 
     const invalid = (error, code) => res.status(400).json({ error, code });
     if (dropoff === null) {
       return invalid('موقع التسليم على الخريطة غير صالح. اختر المكان داخل فلسطين.', 'INVALID_DROPOFF');
     }
+    if (form.error) return invalid(form.error, form.code);
     if (
       !type
       || !['product', 'people', 'goods'].includes(type)
@@ -216,6 +261,7 @@ router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimite
         governorateLevel: orderGovernorateLevel,
         location: requestedLocation,
         dropoff: dropoff || null,
+        ...form.fields,
         crossGovernorate,
         customerGovernorate: orderGovernorate,
         clientRequestId,
@@ -425,7 +471,7 @@ router.get('/:id', auth, async (req, res) => {
     await lifecycle.finalizeExpiredOrders({ orderId: req.params.id });
 
     const order = await Order.findById(req.params.id)
-      .select('+dropoff')
+      .select('+dropoff +pickupPoint')
       .populate('customerId', 'fullName publicId accountVerified')
       .lean();
 
@@ -447,7 +493,10 @@ router.get('/:id', auth, async (req, res) => {
     }
     // The exact place: the customer's own, and the driver's once the order
     // is theirs; drivers still pricing it see the written address only.
-    if (!isCustomer && !isAssignedProvider) delete order.dropoff;
+    if (!isCustomer && !isAssignedProvider) {
+      delete order.dropoff;
+      delete order.pickupPoint;
+    }
 
     if (
       isCustomer

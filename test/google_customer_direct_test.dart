@@ -278,10 +278,11 @@ void main() {
     Future<void> fillOrder(WidgetTester tester) async {
       await tester.tap(find.text('Product Order'));
       await tester.pump();
-      final fields = find.byType(TextFormField);
-      await tester.enterText(fields.at(0), 'Bread');
-      await tester.enterText(fields.at(1), 'Main street');
-      await tester.enterText(fields.at(2), '0591234567');
+      Future<void> type(String key, String text) =>
+          tester.enterText(find.byKey(Key(key)), text);
+      await type('orderDescriptionField', 'Bread');
+      await type('orderLocationField', 'Main street');
+      await type('orderPhoneField', '0591234567');
     }
 
     Future<void> submit(WidgetTester tester) async {

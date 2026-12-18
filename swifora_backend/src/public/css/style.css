@@ -2347,3 +2347,15 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
   body.print-incident .incident-print-head { display: flex; justify-content: space-between; margin-bottom: 8px; }
   body.print-incident .incident-section { break-inside: avoid; }
 }
+
+/* Where a report was sent from: an item or an order (2026-12-18). */
+.report-context {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}

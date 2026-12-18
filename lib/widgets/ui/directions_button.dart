@@ -32,6 +32,12 @@ class DirectionsButton extends StatelessWidget {
       labelKey = 'directions_to_store',
       chooseKey = 'directions_choose_app_store';
 
+  /// The way to where a ride starts or goods are loaded (its driver).
+  const DirectionsButton.toPickup({super.key, required String this.destination})
+    : order = const {},
+      labelKey = 'directions_to_pickup',
+      chooseKey = 'directions_choose_app_pickup';
+
   /// "lat,lng" of a map location (`{lat, lng}`), or null.
   static String? coordinatesOf(Object? location) {
     if (location is! Map) return null;
@@ -198,9 +204,11 @@ class DirectionsButton extends StatelessWidget {
       child: SizedBox(
         width: double.infinity,
         child: OutlinedButton.icon(
-          key: this.destination != null
-              ? const Key('directionsToStore')
-              : Key('directions:${order['_id']}'),
+          key: this.destination == null
+              ? Key('directions:${order['_id']}')
+              : labelKey == 'directions_to_pickup'
+              ? const Key('directionsToPickup')
+              : const Key('directionsToStore'),
           onPressed: () => chooseMapsApp(
             context,
             destination: destination,

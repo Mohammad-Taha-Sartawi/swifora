@@ -6108,6 +6108,22 @@ function reportCategoryHtml(category) {
 }
 
 /** A «طوارئ» report's buttons: the place, the order, a call. */
+/**
+ * Where a report was sent from (the owner, 2026-12-18): the item of a
+ * store, or an order, with a button to open it.
+ */
+function reportContextHtml(report) {
+  if (report.category === SOS_CATEGORY) return '';
+  const parts = [];
+  if (report.itemName) parts.push(`<span>🏷️ عن صنف: <strong>${escapeHtml(report.itemName)}</strong></span>`);
+  const storeOrderId = String(report.storeOrderId || '');
+  if (/^[a-f0-9]{24}$/.test(storeOrderId)) parts.push(`<span>من طلب متجر <strong dir="ltr">#${escapeHtml(storeOrderId.slice(-8))}</strong></span>`);
+  const orderId = String(report.orderId || '');
+  if (/^[a-f0-9]{24}$/.test(orderId)) parts.push(accountActionButton('openOrderDetails', [orderId], 'تفاصيل الطلب', 'receipt', 'info'));
+  if (!parts.length) return '';
+  return `<div class="report-context"><strong>انبعت من:</strong> ${parts.join(' · ')}</div>`;
+}
+
 function sosActionsHtml(report) {
   if (report.category !== SOS_CATEGORY) return '';
   const content = String(report.content || '');
@@ -6196,7 +6212,7 @@ function incidentHtml(report, incident, type) {
     <div class="incident-no-print">${accountActionButton('openOrderDetails', [order._id], 'تفاصيل الطلب كاملة', 'receipt', 'info')}</div>
   </div>` : '';
   const timeline = (incident.timeline || []).map((event) => `<li class="incident-event ${escapeHtml(event.kind || '')}"><span class="incident-time">${escapeHtml(formatDisplayDateTime(event.at))}</span><span>${escapeHtml(event.text)}</span></li>`).join('');
-  return `${sosActionsHtml(report)}<div id="incidentFile" class="incident-file">
+  return `${sosActionsHtml(report)}${reportContextHtml(report)}<div id="incidentFile" class="incident-file">
     <div class="incident-print-head"><strong>ملف حادث — سويفورا</strong><span>طُبع: ${escapeHtml(formatDisplayDateTime(new Date()))}</span></div>
     <div class="incident-no-print incident-actions">${accountActionButton('printIncident', [], 'طباعة / حفظ PDF للسلطات', 'print', 'info')}</div>
     ${summary}
@@ -6225,7 +6241,7 @@ function renderReplyTo(people) {
   if (people.length === 0) return;
   const title = document.createElement('div');
   title.className = 'reply-to-title';
-  title.textContent = 'الرد بيوصل لـ (إشعار بتطبيقه):';
+  title.textContent = 'الرد بيوصل لمحادثة الدعم عند:';
   box.appendChild(title);
   people.forEach((person) => {
     const label = document.createElement('label');
@@ -6281,8 +6297,8 @@ async function sendReply() {
       input.value = '';
       loadDashboardStats();
       adminAlert(data.sentTo?.length
-        ? `وصل الرد لـ: ${data.sentTo.join('، ')}، كإشعار بتطبيقه.`
-        : 'تم إرسال الرد بنجاح.');
+        ? `وصل الرد لمحادثة الدعم عند: ${data.sentTo.join('، ')}.`
+        : 'وصل الرد لمحادثة الدعم عند صاحب البلاغ.');
     } else {
       adminAlert(data.message);
     }
@@ -8467,6 +8483,24 @@ function adminOrderEnding(order) {
   return '';
 }
 
+const GOODS_SIZE_LABELS = Object.freeze({ small: 'صغيرة', medium: 'وسط', large: 'كبيرة (بدها سيارة كبيرة)' });
+
+/**
+ * The new order form's answers (the owner, 2026-12-18): from where to
+ * where, how many ride, the goods' size and loading help, the shop.
+ */
+function adminOrderFormHtml(order) {
+  const rows = [];
+  if (order.pickup) rows.push(['من', order.pickup]);
+  if (order.pickup && order.location) rows.push(['إلى', order.location]);
+  if (order.passengers) rows.push(['عدد الركاب', order.passengers >= 4 ? '4 أو أكثر' : String(order.passengers)]);
+  if (order.goodsSize) rows.push(['حجم البضاعة', GOODS_SIZE_LABELS[order.goodsSize] || order.goodsSize]);
+  if (order.goodsSize) rows.push(['مساعدة بالتحميل', order.loadingHelp ? 'آه' : 'لا']);
+  if (order.shopName) rows.push(['من محل', order.shopName]);
+  if (!rows.length) return '';
+  return `<div class="order-summary">${rows.map(([label, value]) => `<div><small>${escapeHtml(label)}</small><span>${escapeHtml(value)}</span></div>`).join('')}</div>`;
+}
+
 async function openOrderDetails(orderId) {
   try {
     const res = await adminFetch(`/admin/orders/${encodeURIComponent(orderId)}`);
@@ -8489,6 +8523,7 @@ async function openOrderDetails(orderId) {
     let html = `
       <div class="order-summary">${summary.map(([label, value]) => `<div><small>${escapeHtml(label)}</small><span>${escapeHtml(value)}</span></div>`).join('')}</div>
       ${order.description ? `<p class="order-description"><span>الوصف:</span> ${escapeHtml(order.description)}</p>` : ''}
+      ${adminOrderFormHtml(order)}
       <div class="order-people">
         <div class="order-person"><span class="order-person-role">الزبون</span>${adminOrderPerson(customer)}</div>
         <div class="order-person${order.providerId ? '' : ' is-empty'}"><span class="order-person-role">${order.providerId ? 'السائق' : 'السائق: لم يُعيَّن بعد'}</span>${order.providerId ? adminOrderPerson(provider) : ''}</div>

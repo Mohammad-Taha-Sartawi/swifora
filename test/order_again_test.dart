@@ -12,7 +12,7 @@ import 'ux03_screen_harness.dart';
 
 Map<String, dynamic> _order(String id, String status) => {
   '_id': id,
-  'type': 'goods',
+  'type': 'product',
   'status': status,
   'description': 'Two boxes of books',
   'location': 'Al-Masyoun, next to the bakery',
@@ -133,7 +133,7 @@ void main() {
 
     expect(harness.api.createdOrders, hasLength(1));
     final sent = harness.api.createdOrders.single;
-    expect(sent['type'], 'goods');
+    expect(sent['type'], 'product');
     expect(sent['description'], 'Two boxes of books');
     expect(sent['location'], 'Al-Tireh, building 4');
     expect(sent['phone'], '0599123456');

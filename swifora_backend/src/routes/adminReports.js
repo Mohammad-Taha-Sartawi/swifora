@@ -8,6 +8,10 @@ const { CLOSED_REPORT_STATUSES, retentionEnd } = require('../services/dataRetent
 const {
   createUserNotification,
 } = require('../services/mobileNotifications');
+const { sendSupportMessage } = require('../services/supportMessage');
+
+// A reply opens with the report it answers (the support chat holds them all).
+const replyHeading = (reportId) => `بخصوص بلاغك #${reportId}:\n`;
 
 router.get('/:type', async (req, res) => {
   try {
@@ -40,15 +44,14 @@ router.post('/reply/:id', async (req, res) => {
       ? req.body.text.trim()
       : '';
 
-    if (!text || text.length > 2000) {
-      return res.status(400).json({
-        success: false,
-        message: 'نص الرد مطلوب وبحد أقصى 2000 حرف',
-      });
-    }
-
     const report = await Report.findOne({ reportId: req.params.id });
     if (!report) return res.json({ success: false, message: 'الإبلاغ غير موجود' });
+    if (!text || (replyHeading(report.reportId) + text).length > 2000) {
+      return res.status(400).json({
+        success: false,
+        message: `نص الرد مطلوب وبحد أقصى ${2000 - replyHeading(report.reportId).length} حرف`,
+      });
+    }
 
     // To whom: people of this report only; without a choice, the reporter
     // (as before).
@@ -72,19 +75,20 @@ router.post('/reply/:id', async (req, res) => {
     });
     await report.save();
 
+    // Into each one's support chat (the owner, 2026-12-18), where they can
+    // answer; the report keeps its copy above. Each line says what it is
+    // about: the reporter's report, or the order.
     const io = req.app.get('io');
     for (const person of recipients) {
-      await createUserNotification({
+      const heading = person.reporter
+        ? replyHeading(report.reportId)
+        : order ? `بخصوص طلبك رقم ${String(order._id).slice(-8).toUpperCase()}:\n` : '';
+      await sendSupportMessage({
         io,
         userId: person.id,
-        orderId: order?._id || null,
-        type: 'report_reply',
-        title: person.reporter
-          ? 'رد فريق سويفورا على بلاغك'
-          : order ? 'رسالة من فريق سويفورا عن طلبك' : 'رسالة من فريق سويفورا',
-        body: text,
-        expireAt: notificationExpiry(),
-      }).catch(() => {});
+        text: heading + text,
+        adminUser: req.adminUser,
+      });
     }
 
     res.json({ success: true, report, sentTo: recipients.map(personLabel) });

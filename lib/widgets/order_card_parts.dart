@@ -48,6 +48,10 @@ abstract final class OrderCardParts {
   static String itemsOf(Map<String, dynamic> order) {
     final items = (order['storeItems'] ?? '').toString().trim();
     if (items.isNotEmpty) return items;
+    // The new form (2026-12-18): the customer's own words; the rest of its
+    // answers are shown apart ([factsOf], the way).
+    final details = order['details'];
+    if (details is String && !isStoreOrder(order)) return details.trim();
     final description = (order['description'] ?? '').toString().trim();
     if (!isStoreOrder(order)) return description;
     // A store order from before 2026-12-08 keeps it all in the text: the
@@ -61,6 +65,35 @@ abstract final class OrderCardParts {
           line,
     ].join('\n').trim();
     return own.isNotEmpty ? own : description;
+  }
+
+  /// What the new form asked besides the words (2026-12-18): how many ride,
+  /// the goods' size, loading help, the shop.
+  static List<String> factsOf(
+    BuildContext context,
+    Map<String, dynamic> order,
+  ) {
+    String say(String key) => AppLocalization.get(context, key);
+    final passengers = order['passengers'];
+    final size = (order['goodsSize'] ?? '').toString();
+    final shop = (order['shopName'] ?? '').toString().trim();
+    return [
+      if (passengers is num)
+        say('order_fact_passengers').replaceAll(
+          '{n}',
+          passengers >= 4
+              ? say('order_fact_four_plus')
+              : '${passengers.toInt()}',
+        ),
+      if (const {'small', 'medium', 'large'}.contains(size))
+        say('order_fact_size').replaceAll('{size}', switch (size) {
+          'small' => say('goods_size_small'),
+          'medium' => say('goods_size_medium'),
+          _ => say('goods_size_large'),
+        }),
+      if (order['loadingHelp'] == true) say('order_fact_loading_help'),
+      if (shop.isNotEmpty) say('order_fact_shop').replaceAll('{shop}', shop),
+    ];
   }
 
   /// The goods price of a store order, or null.
@@ -289,7 +322,9 @@ class OrderRoute extends StatelessWidget {
       (order['area'] ?? '').toString(),
     );
     final place = showPlace ? (order['location'] ?? '').toString().trim() : '';
-    final pickup = OrderCardParts.isStoreOrder(order) ? _pickup(context) : null;
+    final pickup = OrderCardParts.isStoreOrder(order)
+        ? _pickup(context)
+        : _tripPickup(context);
 
     final delivery = _Stop(
       marker: _Marker.end,
@@ -319,6 +354,32 @@ class OrderRoute extends StatelessWidget {
         border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(children: [?pickup, delivery]),
+    );
+  }
+
+  /// Where a ride starts or goods are loaded (the new form, 2026-12-18),
+  /// with the way there for the driver once the point is theirs to see.
+  Widget? _tripPickup(BuildContext context) {
+    final place = (order['pickup'] ?? '').toString().trim();
+    if (place.isEmpty) return null;
+    final point = DirectionsButton.coordinatesOf(order['pickupPoint']);
+    return _Stop(
+      key: Key('orderPickup:${order['_id'] ?? ''}'),
+      marker: _Marker.start,
+      label: AppLocalization.get(context, 'route_pickup_from'),
+      children: [
+        Text(
+          place,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
+        ),
+        if (storeActions && point != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: DirectionsButton.toPickup(destination: point),
+          ),
+      ],
     );
   }
 
@@ -469,7 +530,8 @@ class OrderItemsBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = OrderCardParts.itemsOf(order);
-    if (text.isEmpty) return const SizedBox.shrink();
+    final facts = OrderCardParts.factsOf(context, order);
+    if (text.isEmpty && facts.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -495,13 +557,48 @@ class OrderItemsBox extends StatelessWidget {
             color: scheme.surfaceContainer,
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
-          child: Text(
-            text,
-            maxLines: maxLines,
-            overflow: maxLines == null ? null : TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyLarge?.copyWith(color: scheme.onSurface),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (facts.isNotEmpty)
+                Wrap(
+                  key: Key('orderFacts:${order['_id'] ?? ''}'),
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    for (final fact in facts)
+                      Container(
+                        padding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                        ),
+                        child: Text(
+                          fact,
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: scheme.onPrimaryContainer,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                      ),
+                  ],
+                ),
+              if (facts.isNotEmpty && text.isNotEmpty)
+                const SizedBox(height: AppSpacing.xs),
+              if (text.isNotEmpty)
+                Text(
+                  text,
+                  maxLines: maxLines,
+                  overflow: maxLines == null ? null : TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge?.copyWith(color: scheme.onSurface),
+                ),
+            ],
           ),
         ),
       ],

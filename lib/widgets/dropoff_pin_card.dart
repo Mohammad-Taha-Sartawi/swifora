@@ -15,11 +15,17 @@ class DropoffPinCard extends StatelessWidget {
   final LatLng? value;
   final ValueChanged<LatLng?> onChanged;
 
+  /// Where a ride starts or goods are loaded, not where they go.
+  final bool pickup;
+
   const DropoffPinCard({
     super.key,
     required this.value,
     required this.onChanged,
+    this.pickup = false,
   });
+
+  String get _name => pickup ? 'pickup' : 'dropoff';
 
   /// The point as the server takes it.
   static Map<String, double>? toJson(LatLng? point) =>
@@ -29,7 +35,9 @@ class DropoffPinCard extends StatelessWidget {
     final chosen = await Navigator.push<LatLng>(
       context,
       MaterialPageRoute(
-        builder: (_) => StoreLocationPickerScreen.forDelivery(initial: value),
+        builder: (_) => pickup
+            ? StoreLocationPickerScreen.forPickup(initial: value)
+            : StoreLocationPickerScreen.forDelivery(initial: value),
       ),
     );
     if (chosen != null) onChanged(chosen);
@@ -42,7 +50,7 @@ class DropoffPinCard extends StatelessWidget {
     final tone = set ? AppTone.success : AppTone.info;
     final colors = appToneStyle(context, tone);
     return Container(
-      key: const Key('dropoffPinCard'),
+      key: Key('${_name}PinCard'),
       margin: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.sm),
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
@@ -66,10 +74,12 @@ class DropoffPinCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      AppLocalization.get(
-                        context,
-                        set ? 'dropoff_set_title' : 'dropoff_ask_title',
-                      ),
+                      AppLocalization.get(context, switch ((pickup, set)) {
+                        (true, true) => 'pickup_set_title',
+                        (true, false) => 'pickup_ask_title',
+                        (false, true) => 'dropoff_set_title',
+                        (false, false) => 'dropoff_ask_title',
+                      }),
                       style: theme.textTheme.titleSmall?.copyWith(
                         color: colors.foreground,
                         fontWeight: FontWeight.w800,
@@ -77,10 +87,12 @@ class DropoffPinCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      AppLocalization.get(
-                        context,
-                        set ? 'dropoff_set_body' : 'dropoff_ask_body',
-                      ),
+                      AppLocalization.get(context, switch ((pickup, set)) {
+                        (true, true) => 'pickup_set_body',
+                        (true, false) => 'pickup_ask_body',
+                        (false, true) => 'dropoff_set_body',
+                        (false, false) => 'dropoff_ask_body',
+                      }),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.foreground,
                       ),
@@ -95,7 +107,7 @@ class DropoffPinCard extends StatelessWidget {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  key: const Key('dropoffPick'),
+                  key: Key('${_name}Pick'),
                   onPressed: () => _pick(context),
                   icon: Icon(
                     set ? Icons.edit_location_alt_outlined : Icons.map_outlined,
@@ -112,7 +124,7 @@ class DropoffPinCard extends StatelessWidget {
               if (set) ...[
                 const SizedBox(width: AppSpacing.sm),
                 TextButton(
-                  key: const Key('dropoffClear'),
+                  key: Key('${_name}Clear'),
                   onPressed: () => onChanged(null),
                   child: Text(AppLocalization.get(context, 'dropoff_clear')),
                 ),

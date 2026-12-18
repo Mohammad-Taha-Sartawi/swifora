@@ -14,6 +14,7 @@ import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/store_cart_parts.dart';
 import '../widgets/store_prep_time.dart';
+import '../widgets/store_report.dart';
 import '../widgets/delivery_code_card.dart';
 import '../widgets/price_change.dart';
 import '../widgets/store_identity.dart';
@@ -684,6 +685,36 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
     return Scaffold(
       appBar: AppBar(
         title: Text(AppLocalization.get(context, 'store_order_title')),
+        actions: [
+          // «بلّغ» about the store or the driver of this order (the owner,
+          // 2026-12-18).
+          if (order != null)
+            PopupMenuButton<String>(
+              key: const Key('storeOrderReportMenu'),
+              tooltip: AppLocalization.get(context, 'report_short'),
+              icon: const Icon(Icons.flag_outlined),
+              onSelected: (type) => openReportAbout(
+                context,
+                token: widget.token,
+                type: type,
+                about: {'storeOrderId': order.id},
+                label: AppLocalization.get(context, reportOrderLabelKey(type)),
+              ),
+              itemBuilder: (menuContext) => [
+                for (final type in [
+                  'store',
+                  if (order.driverName.isNotEmpty) 'driver',
+                ])
+                  PopupMenuItem(
+                    key: Key('storeOrderReport:$type'),
+                    value: type,
+                    child: Text(
+                      AppLocalization.get(menuContext, reportButtonKey(type)),
+                    ),
+                  ),
+              ],
+            ),
+        ],
       ),
       body: SafeArea(
         child: order == null

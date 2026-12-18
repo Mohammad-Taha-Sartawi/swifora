@@ -6,9 +6,8 @@ const rateLimit = require('express-rate-limit');
 const ChatMessage = require('../models/ChatMessage');
 const ContactRequest = require('../models/ContactRequest');
 const User = require('../models/User');
-const { sendPushToUser, supportReplyPush } = require('../services/pushNotifications');
 const { alertAdmins } = require('../services/adminAlerts');
-const { signatureFor } = require('../services/supportSignature');
+const { sendSupportMessage } = require('../services/supportMessage');
 const { retentionEnd } = require('../services/dataRetention');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
@@ -489,30 +488,12 @@ router.post('/admin/reply/:userId', async (req, res) => {
       });
     }
 
-    // The owner's lines carry their name (services/supportSignature.js).
-    const signature = await signatureFor(req.adminUser);
-    const msg = await ChatMessage.create({
+    const msg = await sendSupportMessage({
+      io: req.app.get('io'),
       userId: rawConversationId,
-      sender: 'admin',
       text,
-      read: false,
-      ...(signature ? { signature } : {}),
+      adminUser: req.adminUser,
     });
-
-    const io = req.app.get('io');
-
-    if (io) {
-      io.to(`user:${rawConversationId}`).emit('support_reply', {
-        _id: msg._id,
-        userId: rawConversationId,
-        sender: 'admin',
-        text: msg.text,
-        createdAt: msg.createdAt,
-        ...(signature ? { signature } : {}),
-      });
-    }
-
-    sendPushToUser(rawConversationId, supportReplyPush(text)).catch(() => {});
 
     res.status(201).json(msg.toObject());
   } catch (err) {

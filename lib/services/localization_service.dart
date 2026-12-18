@@ -2813,9 +2813,93 @@ class AppLocalization {
     'product': {'ar': 'طلب منتج', 'en': 'Product Order'},
     'people': {'ar': 'طلب توصيل أشخاص', 'en': 'People Transport'},
     'goods': {'ar': 'طلب نقل بضاعة', 'en': 'Goods Transport'},
-    'product_label': {'ar': 'المنتج المطلوب', 'en': 'Required Product'},
-    'people_label': {'ar': 'خدمة النقل المطلوبة', 'en': 'Transport Service'},
-    'goods_label': {'ar': 'الشحنة المطلوبة', 'en': 'Required Shipment'},
+    // The new order form, per type (the owner, 2026-12-18).
+    'order_what_to_bring': {
+      'ar': 'شو بدك نجيبلك؟',
+      'en': 'What should we bring you?',
+    },
+    'order_shop': {'ar': 'من أي محل؟', 'en': 'From which shop?'},
+    'order_shop_hint': {
+      'ar': 'اسم المحل أو مكانه',
+      'en': 'The shop\'s name or place',
+    },
+    'order_to_product': {'ar': 'لوين نوصّله؟', 'en': 'Deliver it where?'},
+    'order_from_people': {
+      'ar': 'من وين بدك تطلع؟',
+      'en': 'Where do you start from?',
+    },
+    'order_to_people': {'ar': 'لوين رايح؟', 'en': 'Where are you going?'},
+    'order_passengers': {'ar': 'كم راكب؟', 'en': 'How many riders?'},
+    'order_passengers_missing': {
+      'ar': 'اختار كم راكب.',
+      'en': 'Choose how many ride.',
+    },
+    'order_note': {'ar': 'ملاحظة', 'en': 'Note'},
+    'order_note_hint': {'ar': 'شنط، كرسي أطفال…', 'en': 'Bags, a child seat…'},
+    'order_from_goods': {'ar': 'من وين نحمّل؟', 'en': 'Load from where?'},
+    'order_to_goods': {'ar': 'لوين نوصّلها؟', 'en': 'Deliver them where?'},
+    'order_goods_what': {'ar': 'شو البضاعة؟', 'en': 'What are the goods?'},
+    'order_goods_hint': {
+      'ar': 'ثلاجة، كراتين، أثاث…',
+      'en': 'A fridge, boxes, furniture…',
+    },
+    'order_goods_size': {'ar': 'قدّيش حجمها؟', 'en': 'How big are they?'},
+    'order_goods_size_missing': {
+      'ar': 'اختار حجم البضاعة.',
+      'en': 'Choose the goods\' size.',
+    },
+    'goods_size_small': {'ar': 'صغيرة', 'en': 'Small'},
+    'goods_size_medium': {'ar': 'وسط', 'en': 'Medium'},
+    'goods_size_large': {'ar': 'كبيرة', 'en': 'Large'},
+    'goods_size_large_hint': {
+      'ar': 'كبيرة = بدها سيارة كبيرة',
+      'en': 'Large = needs a big vehicle',
+    },
+    'order_loading_help': {
+      'ar': 'بدك مساعدة بالتحميل؟',
+      'en': 'Need help loading?',
+    },
+    'optional': {'ar': 'اختياري', 'en': 'optional'},
+    // On the order cards: what the new form asked.
+    'order_fact_passengers': {'ar': 'الركاب: {n}', 'en': 'Riders: {n}'},
+    'order_fact_four_plus': {'ar': '4 أو أكثر', 'en': '4 or more'},
+    'order_fact_size': {'ar': 'الحجم: {size}', 'en': 'Size: {size}'},
+    'order_fact_loading_help': {
+      'ar': 'بدّه مساعدة بالتحميل',
+      'en': 'Wants loading help',
+    },
+    'order_fact_shop': {'ar': 'من محل: {shop}', 'en': 'From: {shop}'},
+    'pickup_title': {'ar': 'مكان الاستلام', 'en': 'Pick-up place'},
+    'pickup_picker_hint': {
+      'ar':
+          'اضغط على المكان اللي بيطلع منه السائق بالضبط، أو استخدم موقعك الحالي إذا كنت هناك.',
+      'en':
+          'Tap the exact place the driver starts from, or use your current place if you are there.',
+    },
+    'pickup_ask_title': {
+      'ar': 'حدّد مكان الاستلام على الخريطة',
+      'en': 'Set the pick-up place on the map',
+    },
+    'pickup_ask_body': {
+      'ar': 'عشان يوصل السائق بسرعة. بيشوفه بس بعد ما تقبل عرضه.',
+      'en': 'So the driver finds it fast. They see it only after you accept.',
+    },
+    'pickup_set_title': {
+      'ar': 'تم تحديد مكان الاستلام',
+      'en': 'The pick-up place is set',
+    },
+    'pickup_set_body': {
+      'ar': 'السائق بيجي لهالنقطة بالضبط بعد قبول عرضه.',
+      'en': 'The driver will come to this exact point once you accept.',
+    },
+    'directions_to_pickup': {
+      'ar': 'الطريق لمكان الاستلام',
+      'en': 'Way to the pick-up',
+    },
+    'directions_choose_app_pickup': {
+      'ar': 'افتح الطريق لمكان الاستلام في:',
+      'en': 'Open the way to the pick-up in:',
+    },
     'phone_hint': {
       'ar': 'هذا الرقم لن يظهر للسائق إلا عند قبولك لعرض السعر',
       'en': 'Phone hidden until you accept an offer',
@@ -3752,6 +3836,22 @@ class AppLocalization {
     'report_driver': {'ar': 'الابلاغ عن سائق', 'en': 'Report a Driver'},
     'report_customer': {'ar': 'الابلاغ عن زبون', 'en': 'Report a Customer'},
     'report_store': {'ar': 'الابلاغ عن متجر', 'en': 'Report a Store'},
+    // «بلّغ» from where it happened (the owner, 2026-12-18).
+    'report_the_store': {'ar': 'بلّغ عن المتجر', 'en': 'Report the store'},
+    'report_the_driver': {'ar': 'بلّغ عن السائق', 'en': 'Report the driver'},
+    'report_the_customer': {
+      'ar': 'بلّغ عن الزبون',
+      'en': 'Report the customer',
+    },
+    'report_this_item': {'ar': 'بلّغ عن هالصنف', 'en': 'Report this item'},
+    'report_short': {'ar': 'بلّغ', 'en': 'Report'},
+    'report_about': {'ar': 'البلاغ عن:', 'en': 'About:'},
+    'report_order_driver': {'ar': 'سائق هالطلب', 'en': "This order's driver"},
+    'report_order_customer': {
+      'ar': 'زبون هالطلب',
+      'en': "This order's customer",
+    },
+    'report_order_store': {'ar': 'متجر هالطلب', 'en': "This order's store"},
     'report_sent': {
       'ar': 'تم إرسال البلاغ بنجاح',
       'en': 'Report sent successfully',

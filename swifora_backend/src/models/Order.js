@@ -39,6 +39,29 @@ const orderSchema = new mongoose.Schema({
     default: null,
     select: false,
   },
+  // The new order form, one per type (the owner, 2026-12-18). [details] is
+  // the customer's own words (what to bring, the goods, a note); null on
+  // orders from older apps, which have [description] only. Every order still
+  // has [description]: the app writes all of it there for older drivers' apps.
+  details: { type: String, default: null, maxlength: 2000 },
+  // People and goods: where from (the written place) and its exact point,
+  // private like [dropoff].
+  pickup: { type: String, default: '', maxlength: 500 },
+  pickupPoint: {
+    type: new mongoose.Schema(
+      { lat: { type: Number, required: true }, lng: { type: Number, required: true } },
+      { _id: false },
+    ),
+    default: null,
+    select: false,
+  },
+  // People: how many ride (4 means four or more).
+  passengers: { type: Number, default: null, min: 1, max: 4 },
+  // Goods: how big, and whether loading help is wanted.
+  goodsSize: { type: String, enum: ['small', 'medium', 'large', null], default: null },
+  loadingHelp: { type: Boolean, default: null },
+  // A product: the shop to buy it from, when the customer named one.
+  shopName: { type: String, default: '', maxlength: 100 },
   // An order from another governorate than the customer's own: it goes only
   // to drivers registered in the customer's governorate who are in the
   // order's governorate right now ([targetProviderIds]).

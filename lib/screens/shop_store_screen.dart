@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../services/socket_service.dart';
 import '../services/list_screen_navigation.dart';
 import '../services/localization_service.dart';
+import '../services/report_service.dart';
 import '../services/insurance_service.dart';
 import '../services/location_catalog.dart';
 import '../services/store_cart.dart';
@@ -16,6 +17,7 @@ import '../widgets/store_hours_view.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/store_menu_parts.dart';
 import '../widgets/store_prep_time.dart';
+import '../widgets/store_report.dart';
 import '../widgets/store_section_visual.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
@@ -862,6 +864,9 @@ class ShopStoreScreen extends StatefulWidget {
   /// المتاجر» (2026-12-17) brings the customer here with it open.
   final String? openItemId;
 
+  /// Sends «بلّغ عن المتجر» and «بلّغ عن هالصنف»; a test passes its own.
+  final ReportService? reportService;
+
   const ShopStoreScreen({
     super.key,
     required this.token,
@@ -873,6 +878,7 @@ class ShopStoreScreen extends StatefulWidget {
     this.catalogService,
     this.insuranceService,
     this.openItemId,
+    this.reportService,
   });
 
   @override
@@ -993,7 +999,8 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => StoreItemSheet(item: item),
+      builder: (_) =>
+          StoreItemSheet(item: item, onReport: () => _reportItem(item)),
     );
     if (entry == null || !mounted) return;
     _cart.add(entry);
@@ -1005,6 +1012,26 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
       ).replaceAll('{name}', item.name),
     );
   }
+
+  /// «بلّغ عن المتجر» from its page (the owner, 2026-12-18).
+  Future<void> _reportStore() => openReportAbout(
+    context,
+    token: widget.token,
+    type: 'store',
+    about: {'storeId': _store.id},
+    label: _store.name,
+    service: widget.reportService,
+  );
+
+  /// «بلّغ عن هالصنف»: about the store, with the item.
+  Future<void> _reportItem(StoreCatalogItem item) => openReportAbout(
+    context,
+    token: widget.token,
+    type: 'store',
+    about: {'itemId': item.id},
+    label: '${item.name} · ${_store.name}',
+    service: widget.reportService,
+  );
 
   /// «عرض السلة»: the cart, the address and the number, then it is sent.
   Future<void> _openCart() async {
@@ -1183,7 +1210,17 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
   Widget build(BuildContext context) {
     trackListItems(null);
     return Scaffold(
-      appBar: AppBar(title: Text(_store.name)),
+      appBar: AppBar(
+        title: Text(_store.name),
+        actions: [
+          IconButton(
+            key: const Key('shopStoreReport'),
+            tooltip: AppLocalization.get(context, 'report_the_store'),
+            icon: const Icon(Icons.flag_outlined),
+            onPressed: _reportStore,
+          ),
+        ],
+      ),
       body: SafeArea(
         child: _gone != null
             ? AppEmptyState(title: _gone!, icon: Icons.storefront_outlined)

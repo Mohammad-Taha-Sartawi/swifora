@@ -37,6 +37,12 @@ class StoreLocationPickerScreen extends StatefulWidget {
       hintKey = 'dropoff_picker_hint',
       outsideKey = 'dropoff_outside';
 
+  /// Where a ride starts or goods are loaded (a new order).
+  const StoreLocationPickerScreen.forPickup({super.key, this.initial})
+    : titleKey = 'pickup_title',
+      hintKey = 'pickup_picker_hint',
+      outsideKey = 'dropoff_outside';
+
   @override
   State<StoreLocationPickerScreen> createState() =>
       _StoreLocationPickerScreenState();
