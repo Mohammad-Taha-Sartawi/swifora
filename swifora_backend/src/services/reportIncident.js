@@ -135,7 +135,7 @@ async function incidentFile(report) {
     for (const item of returns) {
       add(
         item.createdAt,
-        `أبلغ السائق${nameOf(item.providerId) ? ` ${nameOf(item.providerId)}` : ''} إنه ما بقدر ${item.stage === 'after_start' ? 'يكمّل التوصيل' : 'ياخد الطلب'} (السبب: ${RETURN_REASONS[item.reason] || item.reason})`,
+        `أبلغ السائق${nameOf(item.providerId) ? ` ${nameOf(item.providerId)}` : ''} إنه ما بقدر ${item.stage === 'after_start' ? 'يكمّل التوصيل' : 'ياخد الطلب'} (السبب: ${RETURN_REASONS[item.reason] || item.reason}${item.reasonNote ? ` — «${shortText(item.reasonNote)}»` : ''})`,
         'problem',
       );
     }
