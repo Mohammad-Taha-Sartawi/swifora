@@ -100,6 +100,7 @@ test('the menu: six sections («التأمين» on its own, 2026-12-18), then �
     ['home', 'الرئيسية', false], ['orders', 'الطلبات', false], ['accounts', 'الحسابات', false],
     ['money', 'الفلوس', false], ['support', 'الدعم', false],
     ['insurance', 'التأمين', false], ['messages', 'الرسائل', true], ['settings', 'الإعدادات', true], ['staff', 'الموظفون', true],
+    ['demo', 'حساب عرض', true],
   ]);
   assert.equal(nav.split('class="subject-more-label"').length - 1, 1);
   assert.ok(nav.indexOf('subject-more-label') > nav.indexOf('data-subject="support"'));

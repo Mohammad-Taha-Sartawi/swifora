@@ -108,6 +108,10 @@
       { page: 'staff', name: 'حسابات الموظفين', about: 'إنشاء حساب لموظف، وتحديد شو مسموح له يشوف ويعمل، وإيقاف حسابه.' },
       { page: 'staff-activity', name: 'سجل حركات الموظفين', badge: 'staffActivityBadge', badgeTitle: 'حركات جديدة للموظفين', about: 'كل ما عمله كل موظف في اللوحة، مع التصفية حسب الموظف والتاريخ والنوع.' },
     ] });
+    // «حساب عرض» (the owner, 2026-12-18): js/demo-kits.js.
+    subjects.push({ id: 'demo', more: true, icon: 'fa-masks-theater', name: 'حساب عرض', desc: 'حساب لشخص بيشرح التطبيق: زبون وسائق ومتجر مسكّرين على حالهم', tabs: [
+      { page: 'demo-kits', name: 'حساب عرض', about: 'اسم مستخدم وكلمة سر وحدة بتفتح زبون وسائق ومتجر، وفوق بالتطبيق شريط للتبديل بينهم. مسكّر على حاله: طلباته ما بتوصل لحدا غيره، ومتجره ما بيشوفه غيره. بتوقفه وبتشغّله من هون، وبيوقف لحاله لما تخلص مدته.' },
+    ] });
   }
   // A tab with kinds opens its first kind; every tab lists all its pages.
   subjects.forEach(function (subject) {
@@ -1151,6 +1155,44 @@
         <button type="button" class="staff-btn" data-staff-action="activity-older" id="activityOlder">الأقدم <i class="fas fa-chevron-left" aria-hidden="true"></i></button>
       </div>
     </div>
+
+    <!-- حساب عرض (المدير فقط): js/demo-kits.js -->
+    <div id="page-demo-kits" class="page-section">
+      <div class="top-header"><h1>حساب عرض <small>لشخص بيشرح التطبيق للناس: يوزر وكلمة سر وحدة للزبون والسائق والمتجر</small></h1></div>
+      <ul class="demo-kit-how">
+        <li>بيدخل من التطبيق بالبريد <b dir="ltr">اسم-المستخدم@demo.swifora.com</b> وكلمة السر، ويختار زبون أو سائق أو متجر.</li>
+        <li>فوق بالتطبيق شريط «حساب عرض» بينقله بين الثلاثة بضغطة.</li>
+        <li>مسكّر على حاله: طلبات زبون العرض بتوصل لسائق العرض بس، ومتجر العرض ما بيشوفه إلا زبون العرض. ما بيدخل بالأرقام ولا بالعمولة.</li>
+        <li>«أوقف» بيطلّعه من التطبيق فوراً. وبيوقف لحاله لما تخلص المدة.</li>
+      </ul>
+      <button type="button" class="staff-btn staff-btn-primary" id="demoKitNewToggle" aria-expanded="false" aria-controls="demoKitForm"><i class="fas fa-plus" aria-hidden="true"></i> حساب عرض جديد</button>
+      <form id="demoKitForm" class="add-driver-form demo-kit-form" novalidate hidden>
+        <div class="form-grid">
+          <div class="form-group"><label for="demoKitName"><span class="required">*</span> اسم الشخص</label><input type="text" id="demoKitName" name="name" maxlength="60" placeholder="مثال: أحمد" required></div>
+          <div class="form-group"><label for="demoKitLogin"><span class="required">*</span> اسم المستخدم</label>
+            <div class="demo-kit-login" dir="ltr"><input type="text" id="demoKitLogin" name="login" maxlength="31" placeholder="ahmad" autocomplete="off" autocapitalize="off" spellcheck="false" required><span>@demo.swifora.com</span></div>
+          </div>
+          <div class="form-group"><label for="demoKitPassword"><span class="required">*</span> كلمة السر</label><input type="text" id="demoKitPassword" name="password" minlength="12" maxlength="128" dir="ltr" autocomplete="off" placeholder="12 حرفاً على الأقل" required></div>
+          <div class="form-group"><label for="demoKitDays"><span class="required">*</span> المدة (أيام)</label><input type="text" id="demoKitDays" name="days" inputmode="numeric" dir="ltr" data-number maxlength="2" value="3" required></div>
+          <div class="form-group"><label for="demoKitStoreName"><span class="required">*</span> اسم متجر العرض</label><input type="text" id="demoKitStoreName" name="storeName" maxlength="60" placeholder="مثال: مطعم العرض" required></div>
+          <div class="form-group"><label for="demoKitSection"><span class="required">*</span> قسم المتجر</label><select id="demoKitSection" name="sectionId" required><option value="">اختر القسم...</option></select></div>
+          <div class="form-group"><label for="demoGovernorateSelect"><span class="required">*</span> المحافظة</label><select name="governorate" id="demoGovernorateSelect" required><option value="">اختر المحافظة...</option></select></div>
+          <div class="form-group"><label for="demoAreaSelect"><span class="required">*</span> القرية / المدينة</label>
+            <input type="search" id="demoAreaSelectSearch" class="area-search" placeholder="ابحث عن القرية أو المدينة..." aria-label="ابحث عن القرية أو المدينة" autocomplete="off" disabled>
+            <select name="area" id="demoAreaSelect" required disabled><option value="">اختر القرية أو المدينة...</option></select>
+          </div>
+          <div class="form-group"><label for="demoKitPhone"><span class="required">*</span> جوال الحسابات</label><input type="tel" id="demoKitPhone" name="phone" dir="ltr" placeholder="05XXXXXXXX" required></div>
+          <div class="form-group"><label for="demoKitLocation"><span class="required">*</span> موقع المتجر</label><input type="text" id="demoKitLocation" name="location" dir="ltr" placeholder="رابط من خرائط Google، أو: 31.90, 35.20" required></div>
+        </div>
+        <p id="demoKitFormError" class="error-msg-form" role="alert"></p>
+        <div class="demo-kit-form-actions">
+          <button type="submit" class="staff-btn staff-btn-primary"><i class="fas fa-check" aria-hidden="true"></i> أنشئ الحساب</button>
+          <button type="button" class="staff-btn" id="demoKitFormCancel">إلغاء</button>
+        </div>
+      </form>
+      <p id="demoKitStatus" class="staff-status" role="status" aria-live="polite"></p>
+      <div id="demoKitList" class="money-due-list"><p>جاري التحميل...</p></div>
+    </div>
     <% } %>
 
   </main>
@@ -1181,5 +1223,6 @@
   <script src="/js/quick-replies.js?v=<%= assetVersion %>"></script>
   <% if (isOwner) { %><script src="/js/staff.js?v=<%= assetVersion %>"></script><% } %>
   <% if (isOwner) { %><script src="/js/support-signature.js?v=<%= assetVersion %>"></script><% } %>
+  <% if (isOwner) { %><script src="/js/demo-kits.js?v=<%= assetVersion %>"></script><% } %>
 </body>
 </html>

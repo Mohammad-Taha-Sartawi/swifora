@@ -269,6 +269,13 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/email-confirmation', 'settings.emailConfirmation', 'تحديد موعد إلزام الحسابات القديمة بتأكيد البريد'),
   R('POST', '/admin/email-confirmation/send/:id', 'settings.emailConfirmation', 'إرسال رابط تأكيد البريد إلى حساب', { target: ['account', 'id'] }),
   R('POST', '/admin/email-confirmation/message-link/:id', 'settings.emailConfirmation', 'تجهيز رابط تأكيد البريد لإرساله برسالة (SMS أو واتساب)', { target: ['account', 'id'] }),
+  // «حساب عرض» (routes/adminDemoKits.js): the owner only.
+  R('GET', '/admin/demo-kits', 'owner', 'عرض حسابات العرض'),
+  R('POST', '/admin/demo-kits', 'owner', 'إنشاء حساب عرض'),
+  R('POST', '/admin/demo-kits/:id/stop', 'owner', 'إيقاف حساب عرض'),
+  R('POST', '/admin/demo-kits/:id/start', 'owner', 'تشغيل حساب عرض'),
+  R('POST', '/admin/demo-kits/:id/extend', 'owner', 'تمديد حساب عرض'),
+  R('POST', '/admin/demo-kits/:id/password', 'owner', 'تغيير كلمة سر حساب عرض'),
   R('GET', '/admin/insurance/settings', 'insurance.view', 'عرض إعداد التأمين'),
   R('PUT', '/admin/insurance/settings', 'insurance.settings', 'تشغيل أو إيقاف التأمين وتغيير مبلغه'),
   R('GET', '/admin/insurance/cases', 'insurance.view', 'عرض بلاغات عدم الاستلام'),

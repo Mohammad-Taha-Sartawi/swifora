@@ -48,6 +48,7 @@ const PAGES = Object.freeze({
   staff: ['حسابات الموظفين', ['owner']],
   'staff-activity': ['سجل حركات الموظفين', ['owner']],
   'staff-requests': ['طلبات الموظفين', ['owner']],
+  'demo-kits': ['حساب عرض', ['owner']],
 });
 
 const byRole = (driver, user) => (role) => (role === 'user' ? user : driver);

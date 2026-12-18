@@ -38,6 +38,8 @@ router.get('/', async (req, res) => {
     const providers = await User.find({
       role: 'provider',
       deleted: { $ne: true },
+      // Not a «حساب عرض» driver (services/demoKits.js).
+      demoKitId: null,
     }).lean();
     let totalUnpaid = 0, totalPaid = 0, unpaidDrivers = 0, paidDrivers = 0;
     const driverRows = [];

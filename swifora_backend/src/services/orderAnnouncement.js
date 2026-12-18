@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const Order = require('../models/Order');
 const { orderResponderFilter } = require('./orderVisibility');
 const { arabicAreaName } = require('./locationCatalog');
 const { sendPushToUsers } = require('./pushNotifications');
@@ -20,8 +21,15 @@ function maskedPhone(phone) {
  * the dashboard). The full customer phone is never included.
  */
 async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) {
-  const value = typeof order?.toObject === 'function' ? order.toObject() : order;
+  const value = { ...(typeof order?.toObject === 'function' ? order.toObject() : order) };
   if (!value?._id) return;
+  // «حساب عرض» (services/demoKits.js): never guess whose order it is.
+  if (value.demoKitId === undefined) {
+    const stored = await Order.findById(value._id).select('demoKitId').lean();
+    value.demoKitId = stored?.demoKitId || null;
+  }
+  // A kit's order: its own driver only, never the area's real drivers.
+  if (value.demoKitId) value.crossGovernorate = false;
 
   // An order from another governorate: its drivers are chosen first, from
   // fresh locations, then this runs again for them only.
@@ -54,7 +62,12 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
       byStore: value.byStore ? { name: value.byStore.name, sectionName: value.byStore.sectionName } : null,
     };
     const areaRoom = `area:${value.area || ''}`;
-    if (value.crossGovernorate === true) {
+    if (value.demoKitId) {
+      const drivers = await User.find({ demoKitId: value.demoKitId, role: 'provider' }).select('_id').lean();
+      for (const driver of drivers) {
+        io.to(`user:${driver._id}`).emit('new_order', payload);
+      }
+    } else if (value.crossGovernorate === true) {
       for (const driverId of value.targetProviderIds || []) {
         io.to(`user:${driverId}`).emit('new_order', payload);
       }

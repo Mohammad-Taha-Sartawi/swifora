@@ -31,7 +31,7 @@ test('the menu is by job; every page is one tab, or one kind of a tab', () => {
     }));
   const byId = Object.fromEntries(subjects.map((subject) => [subject.id, subject.tabs.map((tab) => tab.pages)]));
 
-  assert.deepEqual(Object.keys(byId), ['home', 'orders', 'accounts', 'money', 'support', 'insurance', 'messages', 'settings', 'staff']);
+  assert.deepEqual(Object.keys(byId), ['home', 'orders', 'accounts', 'money', 'support', 'insurance', 'messages', 'settings', 'staff', 'demo']);
   assert.deepEqual(byId.home, [['follow-up'], ['dashboard'], ['areas']]);
   assert.deepEqual(byId.orders, [['orders'], ['store-orders']]);
   assert.deepEqual(byId.accounts, [['drivers', 'users', 'stores'], ['pending-providers', 'store-requests', 'store-changes'], ['store-images'], ['store-deals'], ['deletion-requests'], ['deleted-accounts']]);
@@ -43,6 +43,7 @@ test('the menu is by job; every page is one tab, or one kind of a tab', () => {
   assert.deepEqual(byId.settings, [['settings'], ['app-update'], ['ads'], ['legal'], ['store-sections']]);
   // «طلبات الموظفين» first: what waits for the owner (2026-12-12).
   assert.deepEqual(byId.staff, [['staff-requests'], ['staff'], ['staff-activity']]);
+  assert.deepEqual(byId.demo, [['demo-kits']]);
 
   // The menu lists the same subjects, each with what it is for.
   const menu = [...html.matchAll(/class="subject-item" data-subject="([a-z-]+)"/g)].map((m) => m[1]);
@@ -78,6 +79,7 @@ test('the menu is by job; every page is one tab, or one kind of a tab', () => {
   // الموظفون is the owner's only.
   const staff = renderDashboard({ isOwner: false, permissions: ['drivers.view'] });
   assert.doesNotMatch(staff, /data-subject="staff"/);
+  assert.doesNotMatch(staff, /data-subject="demo"|page-demo-kits|demo-kits\.js/);
 
   const main = read('src/public/js/main.js');
   assert.match(main, /return document\.querySelector\(`\.subject-tab\[data-pages~="\$\{CSS\.escape\(pageId\)\}"\]`\);/);

@@ -49,6 +49,7 @@ const ADMIN_ROUTES = Object.freeze([
   ['/admin/maintenance', 'adminMaintenance'],
   ['/admin/email-confirmation', 'adminEmailConfirmation'],
   ['/admin/insurance', 'adminInsurance'],
+  ['/admin/demo-kits', 'adminDemoKits'],
 ]);
 // Routers that check the dashboard account themselves (routes/chat.js:
 // the support inbox under /api/chat/admin).

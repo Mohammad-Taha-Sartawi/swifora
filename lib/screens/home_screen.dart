@@ -11,6 +11,7 @@ import '../bloc/notification/notification_bloc.dart';
 import '../bloc/notification/notification_event.dart';
 import '../bloc/notification/notification_state.dart';
 import '../models/user_model.dart';
+import '../widgets/demo_switch_bar.dart';
 import '../services/auth_service.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
@@ -850,6 +851,7 @@ class _HomeScreenState extends State<HomeScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      DemoSwitchBar(user: widget.user, token: widget.token),
                       SwiforaHeader(
                         actions: [
                           SwiforaNotificationButton(token: widget.token),

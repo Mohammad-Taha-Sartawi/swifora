@@ -127,7 +127,8 @@ function notify(io, { userId, storeOrder, orderId, type, title, body }) {
 async function deliveryOrderFields(storeOrder, store, customer) {
   const customerGovernorate = governorateKey(customer);
   const storeGovernorate = canonicalGovernorate(store.governorate);
-  const crossGovernorate = Boolean(
+  // «حساب عرض» (services/demoKits.js): never sent to another governorate.
+  const crossGovernorate = !customer.demoKitId && Boolean(
     storeGovernorate
     && customerGovernorate
     && storeGovernorate !== customerGovernorate
@@ -149,6 +150,8 @@ async function deliveryOrderFields(storeOrder, store, customer) {
 
   return {
     customerId: storeOrder.customerId,
+    // «حساب عرض»: the kit's driver only.
+    demoKitId: customer.demoKitId || null,
     type: 'product',
     description,
     phone: storeOrder.phone,
@@ -651,7 +654,7 @@ async function markStoreOrderReady({ io, storeUserId, storeOrderId }) {
   if (pendingPriceChange(current)) return { priceChangePending: true };
   const [store, customer] = await Promise.all([
     Store.findById(current.storeId).lean(),
-    User.findById(current.customerId).select('area governorate').lean(),
+    User.findById(current.customerId).select('area governorate demoKitId').lean(),
   ]);
   if (!store || !customer) return null;
   const fields = await deliveryOrderFields(current, store, customer);

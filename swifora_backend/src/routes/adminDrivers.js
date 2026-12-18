@@ -1009,9 +1009,12 @@ router.put('/:id/profile', async (req, res) => {
           }
         }
 
-        socket.join(`area:${updated.area || ''}`);
-        if (updated.governorateLevel && updated.governorate) {
-          socket.join(`governorate:${updated.governorate}`);
+        // A «حساب عرض» driver stays out of the area rooms (demoKits.js).
+        if (!updated.demoKitId) {
+          socket.join(`area:${updated.area || ''}`);
+          if (updated.governorateLevel && updated.governorate) {
+            socket.join(`governorate:${updated.governorate}`);
+          }
         }
 
         socket.emit('provider_profile_updated', payload);

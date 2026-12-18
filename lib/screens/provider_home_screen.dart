@@ -14,6 +14,7 @@ import '../bloc/notification/notification_event.dart';
 import '../models/provider_stats.dart';
 import '../models/store_hours.dart';
 import '../models/user_model.dart';
+import '../widgets/demo_switch_bar.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
 import '../services/localization_service.dart';
@@ -842,6 +843,15 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
           bottom: false,
           child: Column(
             children: [
+              if (widget.user.demo)
+                Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    start: Responsive.paddingHorizontal(context),
+                    end: Responsive.paddingHorizontal(context),
+                    top: AppSpacing.sm,
+                  ),
+                  child: DemoSwitchBar(user: widget.user, token: widget.token),
+                ),
               Padding(
                 padding: EdgeInsetsDirectional.only(
                   start: Responsive.paddingHorizontal(context),

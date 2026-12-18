@@ -4392,6 +4392,10 @@ class AppLocalization {
       'ar': 'رصيدك ودينك من تأمين الطلبات',
       'en': 'Your order insurance credit and debt',
     },
+    'demo_bar_title': {'ar': 'حساب عرض', 'en': 'Demo account'},
+    'demo_bar_customer': {'ar': 'زبون', 'en': 'Customer'},
+    'demo_bar_driver': {'ar': 'سائق', 'en': 'Driver'},
+    'demo_bar_store': {'ar': 'متجر', 'en': 'Store'},
     'insurance_wallet_home_partner': {
       'ar': 'اللي جمعته للمنصة واللي رجعلك',
       'en': 'What you collected for the platform, and got back',

@@ -34,6 +34,9 @@ class UserModel {
   /// account). Taken as seen when the server does not say (an older server).
   final bool appTourSeen;
 
+  /// One of a «حساب عرض»'s three accounts (widgets/demo_switch_bar.dart).
+  final bool demo;
+
   UserModel({
     required this.id,
     required this.fullName,
@@ -51,6 +54,7 @@ class UserModel {
     this.emailConfirmationSuggested = false,
     this.emailConfirmationDeadline,
     this.appTourSeen = true,
+    this.demo = false,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -73,6 +77,7 @@ class UserModel {
         json['emailConfirmationDeadline']?.toString() ?? '',
       ),
       appTourSeen: json['appTourSeen'] != false,
+      demo: json['demo'] == true,
     );
   }
 
@@ -93,5 +98,6 @@ class UserModel {
     'emailConfirmationSuggested': emailConfirmationSuggested,
     'emailConfirmationDeadline': emailConfirmationDeadline?.toIso8601String(),
     'appTourSeen': appTourSeen,
+    'demo': demo,
   };
 }

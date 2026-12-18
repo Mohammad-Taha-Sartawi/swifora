@@ -556,6 +556,7 @@ const pages = {
   staff: document.getElementById('page-staff'),
   'staff-activity': document.getElementById('page-staff-activity'),
   'staff-requests': document.getElementById('page-staff-requests'),
+  'demo-kits': document.getElementById('page-demo-kits'),
 };
 
 function switchPage(pageId) {
@@ -745,6 +746,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   staff: ['owner'],
   'staff-activity': ['owner'],
   'staff-requests': ['owner'],
+  'demo-kits': ['owner'],
 });
 
 function adminCanOpenPage(page) {
@@ -13493,7 +13495,7 @@ async function loadAreasForDropdown() {
     }
 
     // The driver's form and the store's form.
-    for (const [governorateId, areaId] of [['driverGovernorateSelect', 'driverAreaSelect'], ['storeGovernorateSelect', 'storeAreaSelect']]) {
+    for (const [governorateId, areaId] of [['driverGovernorateSelect', 'driverAreaSelect'], ['storeGovernorateSelect', 'storeAreaSelect'], ['demoGovernorateSelect', 'demoAreaSelect']]) {
       fillGovernorateAndArea(document.getElementById(governorateId), document.getElementById(areaId));
     }
   } catch (_) {}

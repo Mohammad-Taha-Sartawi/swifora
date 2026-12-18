@@ -3,6 +3,16 @@ const {
   legacyAreasForGovernorate,
 } = require('./registrationLocation');
 
+// «حساب عرض» (services/demoKits.js): a kit's orders and drivers meet only
+// each other; every real order and driver has no kit (null).
+function kitOf(value = {}) {
+  return value?.demoKitId || null;
+}
+
+function sameKit(a = {}, b = {}) {
+  return String(kitOf(a) || '') === String(kitOf(b) || '');
+}
+
 function normalizeArea(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
@@ -40,11 +50,12 @@ function providerVisibilityConditions(provider = {}) {
 function providerVisibilityFilter(provider = {}) {
   const conditions = providerVisibilityConditions(provider);
   // Orders from another governorate go only to the drivers chosen for them.
-  const regular = { crossGovernorate: { $ne: true } };
+  const kit = kitOf(provider);
+  const regular = { crossGovernorate: { $ne: true }, demoKitId: kit };
   if (conditions.length > 0) regular.$or = conditions;
   const options = [regular];
   if (provider._id) {
-    options.push({ crossGovernorate: true, targetProviderIds: provider._id });
+    options.push({ crossGovernorate: true, targetProviderIds: provider._id, demoKitId: kit });
   }
   return { $or: options };
 }
@@ -57,6 +68,7 @@ function isCrossGovernorateTarget(provider = {}, order = {}) {
 }
 
 function canProviderSeeOrder(provider = {}, order = {}) {
+  if (!sameKit(provider, order)) return false;
   if (order.crossGovernorate === true) {
     return isCrossGovernorateTarget(provider, order);
   }
@@ -108,11 +120,13 @@ function orderResponderConditions(order = {}) {
 }
 
 function orderResponderFilter(order = {}) {
+  const kit = kitOf(order);
   if (order.crossGovernorate === true) {
-    return { $or: [{ _id: { $in: order.targetProviderIds || [] } }] };
+    return { $or: [{ _id: { $in: order.targetProviderIds || [] }, demoKitId: kit }] };
   }
-  const conditions = orderResponderConditions(order);
-  return conditions.length > 0 ? { $or: conditions } : null;
+  const conditions = orderResponderConditions(order).map((condition) => ({ ...condition, demoKitId: kit }));
+  // No area: every driver of the same kit (real drivers for a real order).
+  return { $or: conditions.length > 0 ? conditions : [{ demoKitId: kit }] };
 }
 
 /**
@@ -120,15 +134,17 @@ function orderResponderFilter(order = {}) {
  * customer's village, plus governorate-level drivers in the governorate.
  */
 function customerProviderVisibilityFilter(customer = {}) {
+  const kit = kitOf(customer);
   const area = normalizeArea(customer.area);
-  if (!area) return null;
+  if (!area) return { $or: [{ demoKitId: kit }] };
 
-  const conditions = [{ area }];
+  const conditions = [{ area, demoKitId: kit }];
   const governorate = governorateKey(customer);
 
   if (governorate) {
     conditions.push({
       governorateLevel: true,
+      demoKitId: kit,
       $or: [
         { governorate },
         { area: { $in: legacyAreasForGovernorate(governorate) } },
@@ -146,4 +162,5 @@ module.exports = {
   orderResponderConditions,
   orderResponderFilter,
   customerProviderVisibilityFilter,
+  sameKit,
 };

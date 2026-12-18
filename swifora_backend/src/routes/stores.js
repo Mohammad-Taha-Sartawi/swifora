@@ -248,14 +248,16 @@ function customerStore(store, sectionName = '') {
   };
 }
 
-// Only stores whose account is active and not deleted reach customers.
-const ACTIVE_OWNER = [
+// Only stores whose account is active and not deleted reach customers;
+// a «حساب عرض» store only its own kit's customer, and a real customer only
+// real stores (services/demoKits.js). [viewer] is the customer, or null.
+const activeOwner = (viewer) => [
   {
     $lookup: {
       from: User.collection.name,
       let: { owner: '$userId' },
       pipeline: [
-        { $match: { $expr: { $eq: ['$_id', '$$owner'] }, status: 'active', deleted: { $ne: true } } },
+        { $match: { $expr: { $eq: ['$_id', '$$owner'] }, status: 'active', deleted: { $ne: true }, demoKitId: viewer?.demoKitId || null } },
         { $project: { _id: 1, publicId: 1, accountVerified: 1 } },
       ],
       as: 'owner',
@@ -273,7 +275,7 @@ async function storeCountsBySection(sectionIds) {
   if (sectionIds.length === 0) return new Map();
   const rows = await Store.aggregate([
     { $match: { sectionId: { $in: sectionIds } } },
-    ...ACTIVE_OWNER,
+    ...activeOwner(null),
     { $group: { _id: '$sectionId', count: { $sum: 1 } } },
   ]);
   return new Map(rows.map((row) => [String(row._id), row.count]));
@@ -304,7 +306,7 @@ router.get('/list', auth, requireRole('customer'), async (req, res) => {
 
     const [result] = await Store.aggregate([
       { $match: match },
-      ...ACTIVE_OWNER,
+      ...activeOwner(req.authUser),
       { $sort: { open: -1, name: 1, _id: 1 } },
       {
         $facet: {
@@ -334,7 +336,7 @@ router.get('/deals', auth, requireRole('customer'), async (req, res) => {
     if (governorate) {
       match.governorate = { $in: governorateAliases(canonicalGovernorate(governorate) || governorate) };
     }
-    const stores = await Store.aggregate([{ $match: match }, ...ACTIVE_OWNER]);
+    const stores = await Store.aggregate([{ $match: match }, ...activeOwner(req.authUser)]);
     const sectionIds = [...new Set(stores.map((store) => String(store.sectionId)))];
     const sections = await StoreSection.find({ _id: { $in: sectionIds }, active: true })
       .select('name sortOrder').sort({ sortOrder: 1, name: 1 }).lean();
@@ -368,7 +370,7 @@ router.get('/deals', auth, requireRole('customer'), async (req, res) => {
 // then the price. At most [ITEM_SEARCH_LIMIT].
 const ITEM_SEARCH_LIMIT = 30;
 
-async function findItems(search, sectionIds, sectionNames, governorate) {
+async function findItems(search, sectionIds, sectionNames, governorate, viewer) {
   const items = await StoreItem.find({
     status: { $in: ['available', 'sold_out'] },
     adminHidden: { $ne: true },
@@ -377,7 +379,7 @@ async function findItems(search, sectionIds, sectionNames, governorate) {
   if (items.length === 0) return { rows: [], total: 0 };
   const stores = await Store.aggregate([
     { $match: { _id: { $in: [...new Set(items.map((item) => String(item.storeId)))].map((id) => new mongoose.Types.ObjectId(id)) }, sectionId: { $in: sectionIds } } },
-    ...ACTIVE_OWNER,
+    ...activeOwner(viewer),
   ]);
   const byId = new Map(stores.map((store) => [String(store._id), store]));
   const home = governorate ? governorateAliases(canonicalGovernorate(governorate) || governorate) : [];
@@ -426,7 +428,7 @@ router.get('/search', auth, requireRole('customer'), async (req, res) => {
           name: { $regex: storeNamePattern(search), $options: 'i' },
         },
       },
-      ...ACTIVE_OWNER,
+      ...activeOwner(req.authUser),
       { $sort: { open: -1, name: 1, _id: 1 } },
       {
         $facet: {
@@ -437,7 +439,7 @@ router.get('/search', auth, requireRole('customer'), async (req, res) => {
     ]);
     const governorate = typeof req.query.governorate === 'string' ? req.query.governorate.trim() : '';
     const items = paging.page === 1
-      ? await findItems(search, sections.map((section) => section._id), sectionNames, governorate)
+      ? await findItems(search, sections.map((section) => section._id), sectionNames, governorate, req.authUser)
       : null;
     return res.json({
       enabled: true,
@@ -689,7 +691,7 @@ router.get('/favorites', auth, requireRole('customer'), async (req, res) => {
     if (ids.length === 0) return res.json({ stores: [] });
     const rows = await Store.aggregate([
       { $match: { _id: { $in: ids.map((id) => new mongoose.Types.ObjectId(id)) } } },
-      ...ACTIVE_OWNER,
+      ...activeOwner(req.authUser),
     ]);
     const sections = await StoreSection.find({ _id: { $in: rows.map((store) => store.sectionId) }, active: true })
       .select('name')
@@ -745,7 +747,7 @@ router.get('/:id', auth, requireRole('customer'), async (req, res) => {
   try {
     const [store] = await Store.aggregate([
       { $match: { _id: new mongoose.Types.ObjectId(req.params.id) } },
-      ...ACTIVE_OWNER,
+      ...activeOwner(req.authUser),
     ]);
     if (!store) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
     const section = await StoreSection.findById(store.sectionId).select('name active').lean();
