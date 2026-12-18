@@ -377,6 +377,9 @@ const ALLOWED_ACTIONS = [
   ['DELETE', '/users', '/deletion-request'],
   ['POST', '/chat', '/send'],
   ['PUT', '/chat', '/read'],
+  // Safety on a trip (the owner, 2026-12-18): never held back.
+  ['POST', '/safety', '/sos'],
+  ['POST', '/safety', '/share'],
 ];
 
 function isAllowedWhileUnverified(req) {

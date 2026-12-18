@@ -15,6 +15,7 @@ import '../services/error_text.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/delivery_code_card.dart';
+import '../widgets/trip_safety.dart';
 import '../widgets/delivery_photo.dart';
 import '../widgets/order_card_parts.dart';
 import '../widgets/order_report_parts.dart';
@@ -1080,6 +1081,27 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                   _buildDeliveryIssue(context, o),
                                 if (!widget.readOnlyReport)
                                   _buildChatButton(context, o),
+                                // «طوارئ» and, on a ride, «شارك رحلتي» (the
+                                // owner, 2026-12-18).
+                                if ((o['status'] == 'accepted' ||
+                                        o['status'] == 'fulfilling') &&
+                                    o['providerId'] != null &&
+                                    !widget.readOnlyReport)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
+                                      10,
+                                    ),
+                                    child: TripSafetyBar(
+                                      key: ValueKey('tripSafety-${o['_id']}'),
+                                      token: widget.token,
+                                      orderId: o['_id']?.toString() ?? '',
+                                      role: 'customer',
+                                      canShare: o['type'] == 'people',
+                                    ),
+                                  ),
                                 if ((o['status'] == 'accepted' ||
                                         o['status'] == 'fulfilling') &&
                                     !widget.readOnlyReport)
