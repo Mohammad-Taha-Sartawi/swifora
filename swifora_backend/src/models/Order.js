@@ -157,6 +157,9 @@ const orderSchema = new mongoose.Schema({
   // "جاهز للتسليم" (StoreOrder). The driver pays the store [goodsPrice] on
   // pick-up and takes it from the customer with the delivery price.
   storeOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreOrder', default: null },
+  // An order of a «حساب عرض» kit (models/DemoKit.js): only its kit's driver
+  // sees it. Null for every real order.
+  demoKitId: { type: mongoose.Schema.Types.ObjectId, ref: 'DemoKit', default: null, index: true },
   storeName: { type: String, default: '' },
   goodsPrice: { type: Number, default: null },
   // What the customer asked the store for, on its own (the driver's card

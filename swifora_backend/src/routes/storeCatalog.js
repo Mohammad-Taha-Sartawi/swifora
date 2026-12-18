@@ -162,7 +162,10 @@ router.get('/:id/catalog', auth, requireRole('customer'), async (req, res) => {
     const store = await Store.findById(req.params.id).select('userId sectionId').lean();
     const [owner, section] = store
       ? await Promise.all([
-        User.findOne({ _id: store.userId, status: 'active', deleted: { $ne: true } }).select('_id').lean(),
+        // «حساب عرض»: a kit's store for its own customer only (demoKits.js).
+        User.findOne({
+          _id: store.userId, status: 'active', deleted: { $ne: true }, demoKitId: req.authUser?.demoKitId || null,
+        }).select('_id').lean(),
         StoreSection.findOne({ _id: store.sectionId, active: true }).select('_id').lean(),
       ])
       : [null, null];

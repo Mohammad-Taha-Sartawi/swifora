@@ -222,6 +222,9 @@ const userSchema = new mongoose.Schema({
   // The customer's favourite stores (the owner, 2026-12-18): newest first,
   // at most MAX_FAVORITE_STORES (routes/stores.js).
   favoriteStores: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Store' }],
+  // One of a «حساب عرض» kit's three accounts (models/DemoKit.js): it sees
+  // and reaches only its kit's accounts, and real accounts never see it.
+  demoKitId: { type: mongoose.Schema.Types.ObjectId, ref: 'DemoKit', default: null, index: true },
   lastLatitude: { type: Number },
   lastLongitude: { type: Number },
   lastLocationUpdate: { type: Date },

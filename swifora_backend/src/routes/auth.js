@@ -94,6 +94,7 @@ const mobileRegistrationLimiter =
   createMobileRegistrationLimiter();
 
 const { noteDriverSeen } = require('../services/driverPresence');
+const demoKits = require('../services/demoKits');
 
 const router = express.Router();
 
@@ -267,8 +268,10 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
 router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, mobileLoginAccountWideLimiter, async (req, res) => {
   try {
     const { email, password, role } = req.body;
+    // «حساب عرض»: its username opens the kit's account of the chosen role
+    // (services/demoKits.js).
     const normalizedEmail =
-      normalizeMobileEmail(email);
+      demoKits.demoAccountEmail(normalizeMobileEmail(email), role);
 
     if (!isMobileRole(role)) {
       return res.status(400).json({ error: 'Invalid login role' });
@@ -377,7 +380,7 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, mobileLogin
 
     res.json({
       token,
-      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, appTourSeen: Boolean(user.appTourSeenAt), ...emailStateFields(user) },
+      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, appTourSeen: Boolean(user.appTourSeenAt), demo: user.demoKitId ? true : false, ...emailStateFields(user) },
     });
   } catch (err) {
     sendInternalServerError(res, err);
@@ -914,6 +917,25 @@ router.post(
       });
     }
     return res.json({ token: session.token });
+  },
+);
+
+// «حساب عرض» (the owner, 2026-12-18): the app's bar opens another account
+// of the same kit, while the kit runs (services/demoKits.js).
+router.post(
+  '/demo-switch',
+  auth,
+  requireRole('customer', 'provider', 'store'),
+  async (req, res) => {
+    try {
+      const target = await demoKits.switchTarget(req.authUser, req.body?.role);
+      return res.json(issueMobileSession(target));
+    } catch (err) {
+      if (err instanceof demoKits.DemoKitError) {
+        return res.status(err.status).json({ error: err.message, code: 'DEMO_SWITCH_REFUSED' });
+      }
+      return sendInternalServerError(res, err);
+    }
   },
 );
 

@@ -142,6 +142,8 @@ function bookedInPeriodPipeline({ from, to }) {
       $match: {
         status: { $in: BOOKED_STATUSES },
         providerId: { $ne: null },
+        // Not a «حساب عرض» kit's order (services/demoKits.js).
+        demoKitId: null,
       },
     },
     { $addFields: { bookedAt: { $ifNull: ['$commissionBookedAt', { $ifNull: ['$acceptedAt', '$createdAt'] }] } } },

@@ -8,7 +8,6 @@ import '../bloc/auth/auth_event.dart';
 import '../bloc/auth/auth_state.dart';
 import '../bloc/app/app_bloc.dart';
 import '../bloc/app/app_event.dart';
-import '../bloc/provider/provider_bloc.dart';
 import '../services/responsive.dart';
 import '../services/guest_support_service.dart';
 import '../services/auth_service.dart';
@@ -33,9 +32,7 @@ import '../widgets/ui/important_alert.dart';
 import '../widgets/ui/startup_cover.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
 import '../widgets/brand/swifora_brand.dart';
-import 'home_screen.dart';
-import 'provider_home_screen.dart';
-import 'store_home_screen.dart';
+import 'role_home.dart';
 import 'store_register_screen.dart';
 import '../widgets/commission_plan_picker.dart';
 import '../widgets/missing_fields.dart';
@@ -523,18 +520,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _openHome(AuthSuccess state) {
-    final home = state.user.role == 'store'
-        ? StoreHomeScreen(user: state.user, token: state.token)
-        : state.user.role == 'provider'
-        ? BlocProvider(
-            create: (_) => ProviderBloc(),
-            child: ProviderHomeScreen(user: state.user, token: state.token),
-          )
-        : HomeScreen(
-            user: state.user,
-            role: state.user.role,
-            token: state.token,
-          );
+    final home = roleHomeFor(state.user, state.token);
     Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => home));
   }
 

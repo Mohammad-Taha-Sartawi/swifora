@@ -44,6 +44,8 @@ function publicMobileUser(user) {
     crossGovernorateOptIn: user.crossGovernorateOptIn === true,
     // The app's tour was finished or skipped (shown once per account).
     appTourSeen: Boolean(user.appTourSeenAt),
+    // One of a «حساب عرض» kit's accounts: the app shows the switch bar.
+    demo: Boolean(user.demoKitId),
     // Signed up but has not opened the email's link yet: may only browse
     // (services/emailVerification.js); an old account is asked kindly, then
     // the same from the owner's day (services/oldAccountsEmail.js).

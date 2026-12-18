@@ -196,6 +196,7 @@ router.get('/available-providers', requireRole('customer'), async (req, res) => 
       area,
       governorate: req.authUser.governorate,
       governorateLevel: req.authUser.governorateLevel === true,
+      demoKitId: req.authUser.demoKitId || null,
     });
     if (visibility) {
       filter.$or = visibility.$or;

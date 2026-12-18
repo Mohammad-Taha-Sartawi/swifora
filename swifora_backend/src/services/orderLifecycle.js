@@ -200,6 +200,8 @@ async function suspendIfUnanswered(order, now = new Date()) {
     ],
   };
 
+  // Drivers of the same kit only («حساب عرض»: services/demoKits.js).
+  responderFilter.demoKitId = order.demoKitId || null;
   if (order.area) {
     const responderVisibility = orderResponderFilter(order);
     if (responderVisibility) {

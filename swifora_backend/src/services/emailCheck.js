@@ -145,6 +145,10 @@ async function newAccountEmailProblem(value) {
   if (!isCompleteEmail(email)) {
     return { code: 'EMAIL_INVALID', error: EMAIL_INCOMPLETE_MESSAGE };
   }
+  // Kept for «حساب عرض» (services/demoKits.js).
+  if (require('./demoKits').isDemoEmail(email)) {
+    return { code: 'EMAIL_INVALID', error: EMAIL_INCOMPLETE_MESSAGE };
+  }
   const suggestion = suggestedEmailDomain(email);
   if (suggestion) {
     return {

@@ -231,7 +231,9 @@ router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimite
         return invalid('المحافظة المختارة غير صالحة.', 'INVALID_PICKUP_GOVERNORATE');
       }
     }
-    const crossGovernorate = Boolean(
+    // «حساب عرض» (services/demoKits.js): its orders stay with its driver,
+    // never sent to another governorate's drivers.
+    const crossGovernorate = !user.demoKitId && Boolean(
       pickupGovernorate && orderGovernorate && pickupGovernorate !== orderGovernorate,
     );
 
@@ -252,6 +254,7 @@ router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimite
     try {
       order = await Order.create({
         customerId: req.userId,
+        demoKitId: user.demoKitId || null,
         byStore: requester ? requester.byStore : null,
         debtCharge,
         type,

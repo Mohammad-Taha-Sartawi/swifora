@@ -112,6 +112,7 @@ const adminActivityRoutes = require('./routes/adminActivity');
 const adminMaintenanceRoutes = require('./routes/adminMaintenance');
 const adminEmailConfirmationRoutes = require('./routes/adminEmailConfirmation');
 const adminInsuranceRoutes = require('./routes/adminInsurance');
+const adminDemoKitRoutes = require('./routes/adminDemoKits');
 const insuranceRoutes = require('./routes/insurance');
 const { maintenanceGate, maintenanceStatus } = require('./services/maintenance');
 const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
@@ -388,6 +389,8 @@ function startOfferCleanup() {
     ['store returns with no answer', () => alertUnansweredReturns({ io })],
     // Store billing: cycles, notices, freezing (services/storeBilling.js).
     ['store billing', () => runStoreBillingSweep({ io })],
+    // «حساب عرض» whose time is up stops by itself (services/demoKits.js).
+    ['stop demo accounts', () => require('./services/demoKits').expireKits(io)],
   ]);
 
   offerCleanupTimer = setInterval(async () => {
@@ -657,10 +660,12 @@ io.on('connection', async (socket) => {
     try {
       const u = await User.findById(
         socket.userId,
-        'area governorate governorateLevel',
+        'area governorate governorateLevel demoKitId',
       );
-      area = typeof u?.area === 'string' ? u.area : '';
-      governorate = governorateKey(u || {});
+      // «حساب عرض» (services/demoKits.js): its driver hears only its kit's
+      // orders, sent to the driver's own room; never the area's.
+      area = u?.demoKitId ? '' : typeof u?.area === 'string' ? u.area : '';
+      governorate = u?.demoKitId ? '' : governorateKey(u || {});
       governorateLevel = u?.governorateLevel === true;
     } catch {
       area = '';
@@ -809,6 +814,7 @@ app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireA
 // Old accounts' email confirmation: the day, the counts, a link to one account.
 app.use('/admin/email-confirmation', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminEmailConfirmationRoutes);
 app.use('/admin/insurance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminInsuranceRoutes);
+app.use('/admin/demo-kits', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDemoKitRoutes);
 
 app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, (req, res) => {
   res.render('index', {

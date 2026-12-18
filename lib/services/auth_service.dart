@@ -155,6 +155,20 @@ class AuthService implements AuthGateway {
     }
   }
 
+  /// «حساب عرض»: the same kit's account in [role], as a new session.
+  Future<Map<String, dynamic>> demoSwitch(String token, String role) async {
+    try {
+      final response = await _dio.post(
+        '/auth/demo-switch',
+        data: {'role': role},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      return _asMap(response.data);
+    } on DioException catch (e) {
+      throw AuthRequestException(ErrorText.forDio(e), code: _serverCode(e));
+    }
+  }
+
   @override
   Future<Map<String, dynamic>> validateSession(String token) async {
     try {

@@ -10,6 +10,7 @@ import '../bloc/auth/auth_event.dart';
 import '../bloc/notification/notification_bloc.dart';
 import '../bloc/notification/notification_event.dart';
 import '../models/user_model.dart';
+import '../widgets/demo_switch_bar.dart';
 import '../services/auth_service.dart';
 import '../services/localization_service.dart';
 import '../services/list_screen_navigation.dart';
@@ -625,6 +626,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
       child: ListView(
         padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
         children: [
+          DemoSwitchBar(user: widget.user, token: widget.token),
           _header(context),
           // Until the sign-up email's link is opened.
           EmailVerificationNotice(user: widget.user, token: widget.token),

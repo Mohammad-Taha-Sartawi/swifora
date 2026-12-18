@@ -586,8 +586,12 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
     }
 
     const store = await Store.findById(storeId).lean();
+    // «حساب عرض» (services/demoKits.js): a kit's customer orders only from
+    // its kit's store, and a real customer never from a kit's store.
     const owner = store
-      ? await User.findOne({ _id: store.userId, status: 'active', deleted: { $ne: true } }).select('_id').lean()
+      ? await User.findOne({
+        _id: store.userId, status: 'active', deleted: { $ne: true }, demoKitId: req.authUser?.demoKitId || null,
+      }).select('_id').lean()
       : null;
     if (!store || !owner) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
     if (store.open !== true || store.billing?.frozenAt) {

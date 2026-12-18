@@ -341,18 +341,20 @@ class _DimPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final screen = Path()..addRect(Offset.zero & size);
     final h = hole;
     if (h == null) {
-      canvas.drawPath(screen, Paint()..color = dim);
+      canvas.drawRect(Offset.zero & size, Paint()..color = dim);
       return;
     }
     final lit = RRect.fromRectAndRadius(h, const Radius.circular(AppRadius.md));
-    final path = Path.combine(
-      PathOperation.difference,
-      screen,
-      Path()..addRRect(lit),
-    );
+    // The screen with the button's shape cut out by even-odd filling: drawn
+    // the same on every phone and on the web. Path.combine was not: on some
+    // the cut was lost and the button stayed dimmed (the owner, 2026-12-18),
+    // on the web the dimming was lost.
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addRRect(lit);
     canvas.drawPath(path, Paint()..color = dim);
     canvas.drawRRect(
       lit,

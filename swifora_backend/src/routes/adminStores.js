@@ -536,7 +536,9 @@ function billingFailure(res, err) {
 // owe the most first.
 router.get('/billing', async (req, res) => {
   try {
-    const stores = await Store.find({}).select('name userId billing open').lean();
+    // Not a «حساب عرض» store (services/demoKits.js): it pays nothing.
+    const demoOwners = await User.distinct('_id', { role: 'store', demoKitId: { $ne: null } });
+    const stores = await Store.find({ userId: { $nin: demoOwners } }).select('name userId billing open').lean();
     const owners = await User.find({ _id: { $in: stores.map((store) => store.userId) } }).select('publicId').lean();
     const publicIdOf = new Map(owners.map((owner) => [String(owner._id), owner.publicId || '']));
     const rows = await Promise.all(stores.map(async (store) => ({

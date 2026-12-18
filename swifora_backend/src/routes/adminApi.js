@@ -49,26 +49,26 @@ const { sendCsv } = require('../services/csvExport');
 router.get('/stats', async (req, res) => {
   try {
     const [totalDrivers, activeDrivers, inactiveDrivers, totalUsers, activeUsers] = await Promise.all([
-      User.countDocuments({ role: 'provider', deleted: { $ne: true } }),
+      User.countDocuments({ role: 'provider', deleted: { $ne: true }, demoKitId: null }),
       // Drivers who kept receiving orders enabled.
       User.countDocuments({
         role: 'provider',
         status: 'active',
-        deleted: { $ne: true },
+        deleted: { $ne: true }, demoKitId: null,
         isAvailable: { $ne: false },
       }),
       // Drivers who switched themselves unavailable for new orders.
       User.countDocuments({
         role: 'provider',
         status: 'active',
-        deleted: { $ne: true },
+        deleted: { $ne: true }, demoKitId: null,
         isAvailable: false,
       }),
-      User.countDocuments({ role: 'customer', deleted: { $ne: true } }),
+      User.countDocuments({ role: 'customer', deleted: { $ne: true }, demoKitId: null }),
       User.countDocuments({
         role: 'customer',
         status: 'active',
-        deleted: { $ne: true },
+        deleted: { $ne: true }, demoKitId: null,
       }),
     ]);
 
@@ -169,10 +169,15 @@ router.get('/stats', async (req, res) => {
     const inactiveUsers = totalUsers - activeUsers;
 
     // The approved stores, and how many have opened themselves for orders.
+    const demoStoreOwners = await User.distinct('_id', { role: 'store', demoKitId: { $ne: null } });
     const canSeeStores = adminCan(req.adminUser, 'dashboard.view')
       && adminCan(req.adminUser, 'stores.view');
     const [totalStores, openStores] = canSeeStores
-      ? await Promise.all([Store.countDocuments(), Store.countDocuments({ open: true })])
+      // Not a «حساب عرض» kit's store (services/demoKits.js).
+      ? await Promise.all([
+        Store.countDocuments({ userId: { $nin: demoStoreOwners } }),
+        Store.countDocuments({ open: true, userId: { $nin: demoStoreOwners } }),
+      ])
       : [0, 0];
 
     // The phones the accounts use (only to show: the owner, 2026-12-18):
@@ -187,12 +192,12 @@ router.get('/stats', async (req, res) => {
       ]);
       const ids = [...new Set([...fromPush, ...fromDevice].map(String))];
       phoneUsers[platform] = ids.length
-        ? await User.countDocuments({ _id: { $in: ids }, deleted: { $ne: true } })
+        ? await User.countDocuments({ _id: { $in: ids }, deleted: { $ne: true }, demoKitId: null })
         : 0;
     }));
 
     const orderTypeRows = await Order.aggregate([
-      { $match: { createdAt: { $gte: startOfMonth } } },
+      { $match: { createdAt: { $gte: startOfMonth }, demoKitId: null } },
       {
         $group: {
           _id: '$type',
