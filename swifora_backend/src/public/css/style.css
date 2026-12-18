@@ -2180,12 +2180,6 @@ textarea.admin-dialog-input { min-height: 110px; resize: vertical; font: inherit
 .qa-order { font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
 button.account-chip { font: inherit; cursor: pointer; }
 button.account-chip:hover { border-color: var(--primary); color: var(--primary-text); }
-/* Every popup: the × stays at its top, whatever is scrolled. */
-.modal-box { position: relative; }
-.modal-x { position: sticky; top: 0; float: left; z-index: 3; width: 40px; height: 40px; margin: -14px -14px 0 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-strong); font-size: 18px; cursor: pointer; }
-.modal-x:hover { border-color: var(--primary); color: var(--primary-text); }
-.modal-x:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.modal-x[hidden] { display: none; }
 /* An account's file, a store order. */
 .quick-popup .quick-box { max-width: min(1120px, 96vw); width: 96vw; padding: 24px; }
 .quick-popup .quick-host > .show, .quick-popup .quick-host > * { display: block; margin: 0; }
@@ -2194,7 +2188,6 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .quick-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 @media (max-width: 760px) {
   .quick-popup .quick-box { width: 100%; max-width: 100%; padding: 16px 14px; }
-  .modal-x { margin: -6px -6px 0 0; }
 }
 
 /* ---- «بتستناك» (the owner, 2026-12-18): four counters, each opens its
@@ -2287,3 +2280,12 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .home-alert:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @keyframes homeAlertPulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--danger) 22%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .home-alert { animation: none; } }
+
+/* Every popup: the × stays at its top, whatever is scrolled; a click
+   outside closes it too (the owner, 2026-12-18; js/popup-close.js). */
+.modal-box { position: relative; }
+.modal-x { position: sticky; top: 0; float: left; z-index: 3; width: 40px; height: 40px; margin: -14px -14px 0 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-strong); font-size: 18px; cursor: pointer; }
+.modal-x:hover { border-color: var(--primary); color: var(--primary-text); }
+.modal-x:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.modal-x[hidden] { display: none; }
+@media (max-width: 760px) { .modal-x { margin: -6px -6px 0 0; } }

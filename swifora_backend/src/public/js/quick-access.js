@@ -1,9 +1,6 @@
 // Quick access (the owner, 2026-12-18): «اكبر سهولة وصول من اي مكان».
-//  - Every popup closes by a click outside it, by Esc, or by the × fixed at
-//    its top; nobody has to scroll down to a close button. One with unsaved
-//    changes asks first. A popup without a close button (a step that must be
-//    finished) stays.
-//  - Popups opened on top of each other stack: the newest is on top.
+//  - Every popup closes by a click outside it, Esc or the × on top, and
+//    popups stack: js/popup-close.js (loaded first).
 //  - A name, a number or an order anywhere opens its file in a popup where it
 //    is (data-open-account="driver|user|store:<id or public ID>",
 //    data-open-order="<id>"); the files are the same ones the accounts pages
@@ -39,113 +36,8 @@ function quickOrderLink(id, label) {
 }
 
 (function quickAccess() {
-  // ---- Popups: stacking, closing from outside, the × on top ----
-  let topLayer = 1100;
-  const overlays = () => [...document.querySelectorAll('.modal-overlay.show')];
-  const topmost = () => overlays().sort((a, b) => (Number(b.style.zIndex) || 0) - (Number(a.style.zIndex) || 0))[0] || null;
-
-  const visible = (element) => Boolean(element && element.offsetParent !== null && !element.hidden);
-
-  /** The popup's own close button, the one its page uses (not "send"). */
-  function closeButtonOf(overlay) {
-    const buttons = [...overlay.querySelectorAll('.modal-close-btn, [data-quick-close-btn], [data-staff-action="close-editor"], [data-staff-action="close-password"]')]
-      // A button with no type is still a close button here; a declared
-      // "submit" sends a form (the 2FA step).
-      .filter((button) => button.getAttribute('type') !== 'submit' && !button.classList.contains('two-factor-copy'));
-    return buttons.find(visible) || null;
-  }
-
-  function closable(overlay) {
-    return overlay.dataset.quickClose === '1' || Boolean(closeButtonOf(overlay));
-  }
-
-  async function closeOverlay(overlay) {
-    if (!overlay || !overlay.classList.contains('show') || !closable(overlay)) return;
-    // Something typed and not saved, or shown once only (a new password).
-    const question = overlay.dataset.dirty === '1'
-      ? 'في تعديلات ما انحفظت. بدك تسكّر بدون حفظ؟'
-      : (overlay.dataset.quickConfirm || '');
-    if (question) {
-      const ok = typeof adminConfirm === 'function' ? await adminConfirm(question) : true;
-      if (!ok) return;
-    }
-    overlay.dataset.dirty = '';
-    const button = closeButtonOf(overlay);
-    if (button) button.click();
-    else overlay.classList.remove('show');
-    if (overlay.classList.contains('show') && overlay.dataset.quickClose === '1') overlay.classList.remove('show');
-  }
-  window.quickCloseOverlay = closeOverlay;
-
-  function addTopClose(overlay) {
-    const box = overlay.querySelector(':scope > .modal-box');
-    if (!box || box.querySelector(':scope > .modal-x')) return;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'modal-x';
-    button.setAttribute('aria-label', 'إغلاق');
-    button.title = 'إغلاق (أو اضغط برّا الشاشة)';
-    button.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
-    button.addEventListener('click', () => closeOverlay(overlay));
-    box.prepend(button);
-  }
-
-  function opened(overlay) {
-    // Under the sign-in and idle warnings (2000) however many are opened:
-    // the open ones are numbered again from the bottom, in their order.
-    if (topLayer > 1900) {
-      topLayer = 1100;
-      overlays().filter((item) => item !== overlay)
-        .sort((a, b) => (Number(a.style.zIndex) || 0) - (Number(b.style.zIndex) || 0))
-        .forEach((item) => { topLayer += 1; item.style.zIndex = String(topLayer); });
-    }
-    topLayer += 1;
-    overlay.style.zIndex = String(topLayer);
-    overlay.dataset.dirty = '';
-    addTopClose(overlay);
-    const x = overlay.querySelector(':scope > .modal-box > .modal-x');
-    // Shown only when the popup may be closed (a forced step keeps it).
-    if (x) requestAnimationFrame(() => { x.hidden = !closable(overlay); });
-  }
-
-  function watch(overlay) {
-    if (overlay.dataset.quickWatched) return;
-    overlay.dataset.quickWatched = '1';
-    addTopClose(overlay);
-    let was = overlay.classList.contains('show');
-    if (was) opened(overlay);
-    new MutationObserver(() => {
-      const now = overlay.classList.contains('show');
-      if (now && !was) opened(overlay);
-      was = now;
-    }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
-    // A change typed in a form inside: closing asks first.
-    overlay.addEventListener('input', (event) => {
-      if (event.target.closest('form, .driver-edit-modal, [data-quick-dirty]')) overlay.dataset.dirty = '1';
-    });
-    overlay.addEventListener('submit', () => { overlay.dataset.dirty = ''; }, true);
-  }
-
-  function watchAll(root = document) {
-    root.querySelectorAll('.modal-overlay').forEach(watch);
-  }
-
-  // A click that starts and ends on the dark area around the popup closes it
-  // (selecting text inside and letting go outside does not).
-  let pressedOn = null;
-  document.addEventListener('pointerdown', (event) => { pressedOn = event.target; }, true);
-  document.addEventListener('click', (event) => {
-    const overlay = event.target;
-    if (!(overlay instanceof Element) || !overlay.classList.contains('modal-overlay')) return;
-    if (!overlay.classList.contains('show') || pressedOn !== overlay) return;
-    closeOverlay(overlay);
-  });
-  document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || event.defaultPrevented) return;
-    if (document.querySelector('.admin-dialog-overlay')) return; // its own Esc
-    const overlay = topmost();
-    if (overlay) { event.preventDefault(); closeOverlay(overlay); }
-  });
+  // Closing (outside click, Esc, ×) and stacking: js/popup-close.js.
+  const toTop = (overlay) => { if (typeof window.popupToTop === 'function') window.popupToTop(overlay); };
 
   // ---- An account's file in a popup ----
   const KINDS = {
@@ -177,14 +69,12 @@ function quickOrderLink(id, label) {
     overlay = document.createElement('div');
     overlay.id = id;
     overlay.className = 'modal-overlay quick-popup';
-    overlay.dataset.quickClose = '1';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', KINDS[kind].title);
     overlay.innerHTML = `<div class="modal-box quick-box"><div class="quick-host"></div><button type="button" class="modal-close-btn" data-quick-close-btn><i class="fas fa-times" aria-hidden="true"></i> إغلاق</button></div>`;
     overlay.querySelector('[data-quick-close-btn]').addEventListener('click', () => giveBack(kind));
     document.body.appendChild(overlay);
-    watch(overlay);
     return overlay;
   }
 
@@ -223,7 +113,7 @@ function quickOrderLink(id, label) {
     const element = borrowed[kind].element;
     element.innerHTML = '<p class="quick-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> جاري فتح الملف…</p>';
     element.classList.add('show');
-    if (overlay.classList.contains('show')) opened(overlay); // to the top again
+    if (overlay.classList.contains('show')) toTop(overlay); // to the top again
     else overlay.classList.add('show');
     host.scrollTop = 0;
     overlay.querySelector('.modal-box').scrollTop = 0;
@@ -271,14 +161,12 @@ function quickOrderLink(id, label) {
     overlay = document.createElement('div');
     overlay.id = 'quickStoreOrder';
     overlay.className = 'modal-overlay quick-popup';
-    overlay.dataset.quickClose = '1';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', 'طلب من متجر');
     overlay.innerHTML = '<div class="modal-box quick-order-box"><div class="quick-store-order"></div><button type="button" class="modal-close-btn" data-quick-close-btn><i class="fas fa-times" aria-hidden="true"></i> إغلاق</button></div>';
     overlay.querySelector('[data-quick-close-btn]').addEventListener('click', () => overlay.classList.remove('show'));
     document.body.appendChild(overlay);
-    watch(overlay);
     return overlay;
   }
 
@@ -287,7 +175,7 @@ function quickOrderLink(id, label) {
     const overlay = storeOrderPopup();
     const body = overlay.querySelector('.quick-store-order');
     body.innerHTML = '<p class="quick-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> جاري فتح الطلب…</p>';
-    if (overlay.classList.contains('show')) opened(overlay);
+    if (overlay.classList.contains('show')) toTop(overlay);
     else overlay.classList.add('show');
     try {
       const res = await adminFetch(`/admin/stores/orders?id=${encodeURIComponent(id)}`);
@@ -347,17 +235,4 @@ function quickOrderLink(id, label) {
     }
   });
 
-  // Every popup is in the page from the start (partials/modals.ejs and
-  // index.ejs); the ones made later are watched when added to the page.
-  // A popup main.js makes later (a list's popup) is watched when it is added.
-  function start() {
-    watchAll();
-    new MutationObserver((changes) => {
-      changes.forEach((change) => change.addedNodes.forEach((node) => {
-        if (node instanceof Element && node.classList.contains('modal-overlay')) watch(node);
-      }));
-    }).observe(document.body, { childList: true });
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
-  else start();
 }());

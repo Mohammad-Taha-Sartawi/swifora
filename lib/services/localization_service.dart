@@ -4565,15 +4565,15 @@ class AppLocalization {
     },
     'store_item_options_other': {'ar': 'سؤال آخر', 'en': 'Another question'},
     'store_item_group_optional_note': {
-      'ar': 'اختياري للزبون: بيقدر يطلب بدون ما يختار منه',
-      'en': 'Optional for the customer: they can order without choosing',
+      'ar': 'الزبون مش مجبور يختار منه',
+      'en': 'The customer does not have to choose',
     },
     'store_item_group_max_title': {
-      'ar': 'كم جواب يقدر ياخذ؟',
-      'en': 'How many answers can they take?',
+      'ar': 'الزبون بيختار:',
+      'en': 'The customer picks:',
     },
-    'store_item_group_max_one': {'ar': 'واحد بس', 'en': 'Only one'},
-    'store_item_group_max_many': {'ar': 'لحد {n}', 'en': 'Up to {n}'},
+    'store_item_group_max_one': {'ar': 'واحد', 'en': 'One'},
+    'store_item_group_max_many': {'ar': 'أكثر من واحد', 'en': 'More than one'},
     'store_item_preview_title': {
       'ar': 'هيك يشوفها الزبون',
       'en': 'How the customer sees it',
@@ -4665,10 +4665,13 @@ class AppLocalization {
       'ar': 'اختار المطلوب أولاً',
       'en': 'Make the required choices first',
     },
-    'store_menu_optional': {'ar': 'اختياري', 'en': 'Optional'},
+    // Above each question for the customer (the owner, 2026-12-18:
+    // plain words).
+    'store_menu_optional': {'ar': 'اختار واحد', 'en': 'Pick one'},
+    'store_menu_optional_many': {'ar': 'اختار اللي بدك', 'en': 'Pick any'},
     'store_menu_optional_up_to': {
-      'ar': 'اختياري • لحد {n}',
-      'en': 'Optional • up to {n}',
+      'ar': 'اختار لحد {n}',
+      'en': 'Pick up to {n}',
     },
     'store_cart_title': {'ar': 'سلتك', 'en': 'Your cart'},
     'store_cart_send': {

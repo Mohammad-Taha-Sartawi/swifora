@@ -49,21 +49,16 @@ test('the links escape what they show and carry what they open', () => {
   assert.match(context.quickStoreOrderLink('abcdef0123456789abcdef01'), /data-open-store-order="abcdef0123456789abcdef01"[^>]*>طلب abcdef01</);
 });
 
-test('every popup: outside click, Esc and the × close it; a forced step stays', () => {
+test('closing and stacking are popup-close.js\'s alone (test/admin-popup-close.test.js)', () => {
   const quick = read('src/public/js/quick-access.js');
-  // The click must start and end on the dark area (not a text selection).
-  assert.match(quick, /if \(!overlay\.classList\.contains\('show'\) \|\| pressedOn !== overlay\) return;/);
-  assert.match(quick, /if \(event\.key !== 'Escape' \|\| event\.defaultPrevented\) return;/);
-  assert.match(quick, /button\.className = 'modal-x';/);
-  // Without a visible close button (the forced 2FA step) nothing closes it.
-  assert.match(quick, /if \(!overlay \|\| !overlay\.classList\.contains\('show'\) \|\| !closable\(overlay\)\) return;/);
-  // Unsaved changes ask first; a once-only password too.
-  assert.match(quick, /في تعديلات ما انحفظت\. بدك تسكّر بدون حفظ؟/);
-  assert.match(renderDashboard({ isOwner: true }), /id="staffPasswordModal" class="modal-overlay staff-modal" data-quick-confirm="[^"]+"/);
-  // Popups made later are watched too.
-  assert.match(quick, /\}\)\.observe\(document\.body, \{ childList: true \}\);/);
-  // The × stays at the top of a long popup.
-  assert.match(read('src/public/css/style.css'), /\.modal-x \{ position: sticky; top: 0;/);
+  const html = renderDashboard();
+  assert.ok(html.indexOf('/js/popup-close.js?v=abc123') < html.indexOf('/js/quick-access.js?v=abc123'));
+  // No second outside-click, Esc or × here.
+  assert.doesNotMatch(quick, /addEventListener\('pointerdown'|key === 'Escape'|'modal-x'/);
+  // A popup already open that shows something new comes to the top again.
+  assert.match(quick, /window\.popupToTop\(overlay\)/);
+  // Its popups close through their own close button.
+  assert.equal((quick.match(/data-quick-close-btn>/g) || []).length, 2);
 });
 
 test('names and order numbers open their popups across the dashboard', () => {

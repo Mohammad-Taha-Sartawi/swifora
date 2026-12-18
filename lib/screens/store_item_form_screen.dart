@@ -62,10 +62,20 @@ class _OptionEdit {
   }
 }
 
+/// A question named like extras («إضافات», «زيادات», «صوصات»): it starts
+/// on «أكثر من واحد».
+final _extrasName = RegExp(r'[إاأ]ضاف|زياد|صوص|اضافة');
+
 /// A group of options being written.
 class _GroupEdit {
   final TextEditingController name;
-  int max;
+
+  /// «أكثر من واحد»: the customer may take any of its answers; else one
+  /// (the owner, 2026-12-18: two plain choices, no counting).
+  bool many;
+
+  /// The store pressed one of the two: its name no longer decides.
+  bool manyChosen;
   final List<_OptionEdit> options;
 
   /// The ready question it came from: its examples stand in its boxes.
@@ -73,7 +83,8 @@ class _GroupEdit {
 
   _GroupEdit({
     String name = '',
-    this.max = 1,
+    this.many = false,
+    this.manyChosen = false,
     this.preset,
     List<_OptionEdit>? options,
   }) : name = TextEditingController(text: name),
@@ -119,7 +130,8 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
     for (final group in _item?.optionGroups ?? const <StoreOptionGroup>[])
       _GroupEdit(
         name: group.name,
-        max: group.max,
+        many: group.max > 1,
+        manyChosen: true,
         options: [
           for (final option in group.options)
             _OptionEdit(name: option.name, price: option.price),
@@ -221,7 +233,8 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
         );
         return null;
       }
-      final max = group.max.clamp(1, options.length);
+      // «أكثر من واحد»: any of its answers.
+      final max = group.many ? options.length : 1;
       groups.add(
         StoreOptionGroup(
           name: name,
@@ -594,7 +607,7 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
     _groups.add(
       _GroupEdit(
         name: _ex(preset.question),
-        max: preset.max,
+        many: preset.max > 1,
         preset: preset,
         options: [for (var i = 0; i < rows; i++) _OptionEdit()],
       ),
@@ -605,8 +618,12 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
     final theme = Theme.of(context);
     final example = group.preset ?? _examples.presets.first;
     final count = group.options.length;
-    final max = group.max.clamp(1, count < 1 ? 1 : count);
+    // How the customer's preview shows it: one, or any of them.
+    final max = group.many ? (count < 1 ? 1 : count) : 1;
     void changed(String _) => setState(() {});
+    void named(String value) => setState(() {
+      if (!group.manyChosen && _extrasName.hasMatch(value)) group.many = true;
+    });
     return SwiforaCard(
       key: Key('storeItemGroup-$index'),
       padding: const EdgeInsetsDirectional.all(AppSpacing.md),
@@ -620,7 +637,7 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
                   key: Key('storeItemGroupName-$index'),
                   controller: group.name,
                   maxLength: StoreCatalogService.maxOptionNameLength,
-                  onChanged: changed,
+                  onChanged: named,
                   decoration: InputDecoration(
                     labelText: t('store_item_group_name'),
                     floatingLabelBehavior: FloatingLabelBehavior.always,
@@ -649,7 +666,7 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
             child: Row(
               children: [
                 Icon(
-                  Icons.check_box_outline_blank,
+                  Icons.info_outline,
                   size: 20,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -665,53 +682,52 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
               ],
             ),
           ),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      t('store_item_group_max_title'),
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    Text(
-                      max == 1
-                          ? t('store_item_group_max_one')
-                          : t(
-                              'store_item_group_max_many',
-                            ).replaceAll('{n}', '$max'),
-                      key: Key('storeItemGroupMaxText-$index'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+          // One answer or several: two plain choices (the owner,
+          // 2026-12-18).
+          Text(
+            t('store_item_group_max_title'),
+            style: theme.textTheme.titleSmall,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<bool>(
+              key: Key('storeItemGroupHowMany-$index'),
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                  value: false,
+                  icon: Icon(
+                    group.many
+                        ? Icons.radio_button_unchecked
+                        : Icons.radio_button_checked,
+                    size: 18,
+                  ),
+                  label: Text(
+                    t('store_item_group_max_one'),
+                    key: Key('storeItemGroupOne-$index'),
+                  ),
                 ),
-              ),
-              IconButton(
-                key: Key('storeItemGroupMaxDown-$index'),
-                tooltip: t('store_item_group_max_less'),
-                onPressed: max > 1
-                    ? () => setState(() => group.max = max - 1)
-                    : null,
-                icon: const Icon(Icons.remove_circle_outline),
-              ),
-              Text(
-                '$max',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
+                ButtonSegment(
+                  value: true,
+                  icon: Icon(
+                    group.many
+                        ? Icons.check_box_outlined
+                        : Icons.check_box_outline_blank,
+                    size: 18,
+                  ),
+                  label: Text(
+                    t('store_item_group_max_many'),
+                    key: Key('storeItemGroupMany-$index'),
+                  ),
                 ),
-              ),
-              IconButton(
-                key: Key('storeItemGroupMaxUp-$index'),
-                tooltip: t('store_item_group_max_more'),
-                onPressed: max < count
-                    ? () => setState(() => group.max = max + 1)
-                    : null,
-                icon: const Icon(Icons.add_circle_outline),
-              ),
-            ],
+              ],
+              selected: {group.many},
+              onSelectionChanged: (value) => setState(() {
+                group.many = value.first;
+                group.manyChosen = true;
+              }),
+            ),
           ),
           for (final (row, option) in group.options.indexed)
             Padding(
@@ -816,12 +832,10 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
     final typed = group.name.text.trim();
     final name = typed.isEmpty ? _ex(example.question) : typed;
     final tone = appToneStyle(context, AppTone.neutral);
-    final rule = [
-      t('store_item_preview_optional'),
-      max == 1
-          ? t('store_item_preview_one')
-          : t('store_item_preview_up_to').replaceAll('{n}', '$max'),
-    ].join(' · ');
+    // The same words the customer sees above the question.
+    final rule = max == 1
+        ? t('store_menu_optional')
+        : t('store_menu_optional_many');
     return Container(
       key: Key('storeItemGroupPreview-$index'),
       margin: const EdgeInsetsDirectional.only(top: AppSpacing.sm),

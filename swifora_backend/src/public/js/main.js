@@ -4915,7 +4915,6 @@ function openHomeCounter(key) {
     overlay = document.createElement('div');
     overlay.id = 'homeCounterPopup';
     overlay.className = 'modal-overlay quick-popup';
-    overlay.dataset.quickClose = '1';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.innerHTML = '<div class="modal-box quick-list-box"><h2 class="quick-list-title"></h2><div class="quick-list-body follow-up-grid"></div><button type="button" class="modal-close-btn" data-quick-close-btn><i class="fas fa-times" aria-hidden="true"></i> إغلاق</button></div>';
