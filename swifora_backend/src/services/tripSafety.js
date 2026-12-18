@@ -169,10 +169,10 @@ ${refresh}
     background: #f4f6fb; font-family: Tahoma, Arial, sans-serif; color: #1f2937; }
   .card { background: #fff; width: 100%; max-width: 420px; margin: 24px; padding: 28px 24px; border-radius: 18px;
     box-shadow: 0 8px 30px rgba(0,0,0,.08); text-align: center; }
-  h1 { font-size: 22px; margin: 0 0 16px; color: #0f2a4a; }
+  h1 { font-size: 22px; margin: 0 0 16px; color: #0B1C29; }
   .row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eef0f4; font-size: 16px; }
   .row span { color: #6b7280; }
-  .button { display: block; margin-top: 20px; padding: 14px; border-radius: 12px; background: #0e9aa7; color: #fff;
+  .button { display: block; margin-top: 20px; padding: 14px; border-radius: 12px; background: #00707A; color: #fff;
     font-weight: bold; text-decoration: none; font-size: 17px; }
   p { font-size: 15px; line-height: 1.8; color: #4b5563; }
   .small { font-size: 13px; color: #9ca3af; }
