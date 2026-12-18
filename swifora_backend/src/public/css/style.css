@@ -2289,3 +2289,8 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .modal-x:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .modal-x[hidden] { display: none; }
 @media (max-width: 760px) { .modal-x { margin: -6px -6px 0 0; } }
+/* The reports lists: «طوارئ» still open stands out; chips above. */
+.report-chips { margin: 4px 0 12px; }
+.commissions-table tr.report-row-sos > td { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.commissions-table tr.report-row-sos > td:first-child { box-shadow: inset -4px 0 0 var(--danger); }
+.commissions-table tr[hidden] { display: none; }

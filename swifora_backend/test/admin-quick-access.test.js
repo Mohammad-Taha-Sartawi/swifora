@@ -123,3 +123,23 @@ test('«بتستناك»: four counters that open popups; a sign-up is decided o
     assert.ok(counters.includes(`'${key}'`), `${key} has a counter`);
   }
 });
+
+test('the reports lists: «طوارئ» first, then what is open; chips with counts', () => {
+  const main = read('src/public/js/main.js');
+  const start = main.indexOf('const REPORT_OPEN_STATUSES');
+  const code = main.slice(start, main.indexOf('async function loadStoreReports()', start));
+  const context = vm.createContext({ SOS_CATEGORY: 'طوارئ', escapeHtml: (value) => String(value).replace(/[&<>"']/g, ''), document: { addEventListener: () => {} } });
+  vm.runInContext(`${code}\nthis.sortReportsForAttention = sortReportsForAttention; this.reportRowOpen = reportRowOpen;`, context);
+  const reports = [
+    { reportId: 1, status: 'resolved', category: 'x' },
+    { reportId: 2, status: 'in-review', category: 'x' },
+    { reportId: 3, status: 'in-progress', category: 'طوارئ' },
+    { reportId: 4, status: 'rejected', category: 'طوارئ' },
+  ];
+  assert.deepEqual([...context.sortReportsForAttention(reports)].map((report) => report.reportId), [3, 2, 1, 4]);
+  assert.equal(context.reportRowOpen(reports[2]), '<tr data-report-status="in-progress" class="report-row-sos">');
+  assert.equal(context.reportRowOpen(reports[3]), '<tr data-report-status="rejected">');
+  // Every list (drivers, customers, stores) is ordered and gets its chips.
+  assert.equal((main.match(/sortReportsForAttention\(data\.reports\)/g) || []).length, 3);
+  assert.equal((main.match(/addReportChips\(document\.getElementById\(/g) || []).length, 3);
+});
