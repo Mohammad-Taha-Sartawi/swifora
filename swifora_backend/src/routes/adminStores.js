@@ -542,6 +542,8 @@ router.get('/billing', async (req, res) => {
       id: String(store._id),
       name: store.name,
       publicId: publicIdOf.get(String(store.userId)) || '',
+      // The owner's account: «تذكير» on «مين عليه» messages it.
+      userId: String(store.userId),
       open: store.open === true,
       ...storeBilling.billingState(store),
       owed: await storeBilling.balanceOf(store._id),

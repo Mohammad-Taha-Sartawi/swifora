@@ -65,6 +65,7 @@
       { page: 'deleted-accounts', name: 'الحسابات المحذوفة', about: 'كل حساب محذوف يبقى هون 3 أشهر ثم يُمسح نهائياً. تقدر تسترجعه أو تحذفه فوراً.' },
     ] },
     { id: 'money', icon: 'fa-wallet', name: 'الفلوس', desc: 'العمولات والدفعات وتقرير الشهر', tabs: [
+      { page: 'money-due', name: 'مين عليه', about: 'كل سائق ومتجر عليه فلوس للمنصة بقائمة وحدة: «استلام» بتفتح الدفعة بشاشة منبثقة، و«تذكير» بتبعتله رسالة بالمبلغ.' },
       { page: 'commissions', name: 'عمولة السائقين', about: 'كم على كل سائق من عمولة للمنصة، وأرباح المنصة من العمولات.' },
       { page: 'store-billing', name: 'حسابات المتاجر', about: 'لكل متجر: بلا رسوم، أو اشتراك، أو عمولة على كل طلب. وكم عليه للمنصة، وتسجيل دفعاته وفواتيره.' },
       { page: 'payment-confirmation', name: 'استلام دفعة من سائق', about: 'بعد ما تستلم المبلغ من السائق: ابحث عنه، واعمل «رمز تأكيد الدفع» وأرسله له. الرمز له وحده، لمرة واحدة، ويشتغل 24 ساعة.' },
@@ -788,6 +789,15 @@
     </div>
 
     <!-- حسابات المتاجر مع المنصة (services/storeBilling.js) -->
+    <!-- الفلوس ← مين عليه (the owner, 2026-12-18): drivers and stores who
+         owe, in one list; receive or remind from the row. -->
+    <div id="page-money-due" class="page-section">
+      <div class="top-header"><h1>مين عليه <small>السائقين والمتاجر اللي عليهم فلوس للمنصة</small></h1></div>
+      <div class="home-counters" id="moneyDueTotals" aria-label="ملخص الفلوس"></div>
+      <div class="status-chips" id="moneyDueChips" aria-label="تصفية"></div>
+      <div id="moneyDueList" class="money-due-list"><p>جاري التحميل...</p></div>
+    </div>
+
     <div id="page-store-billing" class="page-section">
       <div class="top-header"><h1>حسابات المتاجر <small>اشتراك المتجر أو عمولته، وما عليه للمنصة، والدفعات والفواتير</small></h1></div>
       <p class="payment-code-hint">لكل متجر: بلا رسوم، أو اشتراك ثابت يُحسب عليه أول كل دورة، أو عمولة على كل طلب يجهّزه (نسبة من ثمن البضاعة أو مبلغ ثابت، وتُلغى إن أُلغي التوصيل). عند تشغيل التحصيل: في نهاية الدورة يُبلَّغ المتجر بما عليه وله 3 أيام، ثم يُجمَّد ويُغلق حتى يدفع. الدفع يُسجَّل هنا، أو برمز تأكيد من 8 أرقام يكتبه المتجر في تطبيقه، ومع كل دفعة فاتورة.</p>

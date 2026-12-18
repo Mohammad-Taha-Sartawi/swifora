@@ -544,6 +544,7 @@ const pages = {
   'store-sections': document.getElementById('page-store-sections'),
   'store-orders': document.getElementById('page-store-orders'),
   'store-billing': document.getElementById('page-store-billing'),
+  'money-due': document.getElementById('page-money-due'),
   areas: document.getElementById('page-areas'),
   'app-update': document.getElementById('page-app-update'),
   settings: document.getElementById('page-settings'),
@@ -728,6 +729,7 @@ const PAGE_PERMISSIONS = Object.freeze({
   'store-sections': ['stores.view'],
   'store-orders': ['stores.view'],
   'store-billing': ['storeBilling.view'],
+  'money-due': ['commissions.view', 'storeBilling.view'],
   areas: ['areas.view'],
   // Every row's reader: commissions, maintenance (read by everyone, switched
   // with settings.maintenance), insurance.
@@ -2306,6 +2308,7 @@ function loadPageData(page) {
       if (page === 'store-sections') loadStoreSections();
       if (page === 'store-orders') loadStoreOrders();
       if (page === 'store-billing') loadStoreBilling();
+      if (page === 'money-due') loadMoneyDue();
       if (page === 'pending-providers') loadPendingProviders();
     const broadcastTarget = BROADCAST_PAGES[page];
     if (broadcastTarget) {
@@ -8112,6 +8115,51 @@ function renderOrderStatusChips(counts, status) {
   box.innerHTML = chip('all', 'الكل', all)
     + ORDER_CHIPS.filter(([key]) => key !== 'overdue' || Number(counts.overdue) > 0 || status === 'overdue')
       .map(([key, label]) => chip(key, label, Number(counts[key]) || 0)).join('');
+  addStoreOrdersChip(box);
+}
+
+// The orders customers made from stores, beside the delivery orders
+// (2026-12-18): the chip opens the ones still with a store in a popup.
+async function addStoreOrdersChip(box) {
+  if (!adminCan('stores.view')) return;
+  try {
+    const res = await adminFetch('/admin/stores/orders?status=active&pageSize=50');
+    const data = await res.json();
+    if (!res.ok || !Array.isArray(data.orders)) return;
+    box.querySelector('[data-store-orders-chip]')?.remove();
+    const count = Number(data.total) || data.orders.length;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'status-chip store-orders-chip';
+    button.dataset.storeOrdersChip = '';
+    button.innerHTML = `<i class="fas fa-bag-shopping" aria-hidden="true"></i> عند المتاجر هلأ <span class="status-chip-count">${escapeHtml(String(count))}</span>`;
+    button.addEventListener('click', () => openStoreOrdersPopup(data.orders));
+    box.append(button);
+  } catch (_) { /* the chip is only extra */ }
+}
+
+function openStoreOrdersPopup(orders) {
+  let overlay = document.getElementById('storeOrdersPopup');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'storeOrdersPopup';
+    overlay.className = 'modal-overlay quick-popup';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'طلبات عند المتاجر');
+    overlay.innerHTML = '<div class="modal-box quick-list-box"><h2 class="quick-list-title"><i class="fas fa-bag-shopping" aria-hidden="true"></i> طلبات عند المتاجر هلأ</h2><div class="quick-list-body money-due-list"></div><button type="button" class="modal-close-btn" data-quick-close-btn><i class="fas fa-times" aria-hidden="true"></i> إغلاق</button></div>';
+    overlay.querySelector('[data-quick-close-btn]').addEventListener('click', () => overlay.classList.remove('show'));
+    document.body.append(overlay);
+  }
+  overlay.querySelector('.quick-list-body').innerHTML = orders.length
+    ? orders.map((order) => `<div class="money-due-row">
+        <span class="money-due-avatar store" aria-hidden="true"><i class="fas fa-store"></i></span>
+        <span class="money-due-who"><strong>${quickStoreOrderLink(order.id, `طلب ${String(order.id).slice(-8)}`)} · ${quickAccountLink('store', order.storeId, order.storeName || 'متجر')}</strong><small>${escapeHtml([STORE_ORDER_STATUS_LABELS[order.status] || order.status, order.customerName, order.createdAt ? formatDisplayDateTime(order.createdAt) : ''].filter(Boolean).join(' · '))}</small></span>
+        <span class="money-due-amount">${order.goodsPrice != null ? escapeHtml(`${order.goodsPrice} ₪`) : ''}</span>
+      </div>`).join('')
+    : '<p class="follow-up-empty">ما في طلبات عند المتاجر هلأ.</p>';
+  if (overlay.classList.contains('show')) window.popupToTop?.(overlay);
+  else overlay.classList.add('show');
 }
 
 document.getElementById('orderStatusChips')?.addEventListener('click', (event) => {
@@ -10849,6 +10897,133 @@ async function loadStoreBilling() {
 }
 
 /** Opens one store's account (from the list or from the store's file). */
+// ---- «مين عليه» (the owner, 2026-12-18): one list of the drivers and
+// stores who owe; «استلام» opens the payment in a popup (a driver's payment
+// code, a store's account), «تذكير» sends the account a message. ----
+let moneyDueRows = [];
+let moneyDueChip = 'all';
+const MONEY_DUE_CHIPS = Object.freeze([
+  ['all', 'الكل', () => true],
+  ['driver', 'سائقين', (row) => row.kind === 'driver'],
+  ['store', 'متاجر', (row) => row.kind === 'store'],
+  ['grace', 'مهلتهم بتخلص قريب', (row) => row.stage === 'grace'],
+  ['frozen', 'مجمّدين', (row) => row.stage === 'frozen'],
+]);
+
+function moneyAmount(value) {
+  return `${escapeHtml(Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }))} ₪`;
+}
+
+async function loadMoneyDue() {
+  const list = document.getElementById('moneyDueList');
+  if (!list) return;
+  const [drivers, stores] = await Promise.all([
+    adminCan('commissions.view')
+      ? adminFetch('/admin/commissions').then((res) => res.json()).catch(() => null)
+      : null,
+    adminCan('storeBilling.view')
+      ? adminFetch('/admin/stores/billing').then((res) => res.json()).catch(() => null)
+      : null,
+  ]);
+  const rows = [];
+  for (const driver of drivers?.driverRows || []) {
+    if (!(Number(driver.commission) > 0)) continue;
+    rows.push({ kind: 'driver', id: String(driver._id), userId: String(driver._id), name: driver.name || '', publicId: driver.driverId || '', phone: driver.phone || '', owed: Number(driver.commission) || 0, stage: '', note: 'سائق' });
+  }
+  for (const store of stores?.stores || []) {
+    if (!(Number(store.owed) > 0) && !['grace', 'frozen'].includes(store.stage)) continue;
+    const deadline = typeof storeBillingDeadline === 'function' ? storeBillingDeadline(store) : '';
+    rows.push({ kind: 'store', id: String(store.id), userId: String(store.userId || ''), name: store.name || '', publicId: store.publicId || '', owed: Number(store.owed) || 0, stage: store.stage, note: ['متجر', deadline].filter(Boolean).join(' · ') });
+  }
+  // The frozen first, then whose time runs out, then the biggest.
+  const rank = (row) => (row.stage === 'frozen' ? 0 : row.stage === 'grace' ? 1 : 2);
+  rows.sort((a, b) => rank(a) - rank(b) || b.owed - a.owed);
+  moneyDueRows = rows;
+
+  const totals = document.getElementById('moneyDueTotals');
+  if (totals) {
+    const tile = (tone, icon, number, title, chip) => `<button type="button" class="home-counter ${tone}${number && Number(String(number).replace(/[^\d.]/g, '')) > 0 ? ' has-items' : ''}" data-money-chip="${chip}"><span class="home-counter-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><span class="home-counter-number">${number}</span><span class="home-counter-title">${escapeHtml(title)}</span></button>`;
+    totals.innerHTML = [
+      drivers ? tile('tone-primary', 'fa-car-side', moneyAmount(drivers.totalUnpaid), 'على السائقين', 'driver') : '',
+      stores ? tile('tone-gold', 'fa-store', moneyAmount(stores.totalOwed), 'على المتاجر', 'store') : '',
+      stores ? tile('tone-warning', 'fa-hourglass-half', escapeHtml(String(rows.filter((row) => row.stage === 'grace').length)), 'مهلتهم بتخلص قريب', 'grace') : '',
+      stores ? tile('tone-danger', 'fa-snowflake', escapeHtml(String(rows.filter((row) => row.stage === 'frozen').length)), 'مجمّدين لعدم الدفع', 'frozen') : '',
+    ].join('');
+  }
+  renderMoneyDue();
+}
+
+function renderMoneyDue() {
+  const list = document.getElementById('moneyDueList');
+  const chips = document.getElementById('moneyDueChips');
+  if (!list) return;
+  const chip = MONEY_DUE_CHIPS.find(([key]) => key === moneyDueChip) || MONEY_DUE_CHIPS[0];
+  if (chips) {
+    chips.innerHTML = MONEY_DUE_CHIPS.map(([key, label, test]) => {
+      const count = moneyDueRows.filter(test).length;
+      return `<button type="button" class="status-chip${key === 'frozen' && count > 0 ? ' is-alert' : ''}${key === chip[0] ? ' active' : ''}" data-money-chip="${key}" aria-pressed="${key === chip[0]}">${escapeHtml(label)} <span class="status-chip-count">${escapeHtml(String(count))}</span></button>`;
+    }).join('');
+  }
+  const shown = moneyDueRows.filter(chip[2]);
+  if (shown.length === 0) {
+    list.innerHTML = `<p class="follow-up-empty">${moneyDueRows.length ? 'ما في حدا هون.' : 'ما في حدا عليه فلوس للمنصة هلأ.'}</p>`;
+    return;
+  }
+  list.innerHTML = shown.map((row) => {
+    const initial = escapeHtml((String(row.name).trim()[0]) || '•');
+    const state = row.stage === 'frozen'
+      ? '<span class="money-due-state frozen">مجمّد</span>'
+      : row.stage === 'grace' ? '<span class="money-due-state grace">بالمهلة</span>' : '';
+    const receive = row.kind === 'driver'
+      ? (adminCan('paymentCodes.generate') ? followUpQuickButton('openPaymentCodeWindow', [row.id], 'استلام', 'ok') : '')
+      : `<button type="button" class="follow-up-quick ok" data-open-account="billing:${escapeHtml(row.id)}">استلام</button>`;
+    const remind = row.userId && row.owed > 0 && adminCan(row.kind === 'driver' ? 'broadcast.drivers' : 'broadcast.stores')
+      ? `<button type="button" class="follow-up-quick no" data-money-remind="${escapeHtml(`${row.kind}:${row.id}`)}">تذكير</button>`
+      : '';
+    return `<div class="money-due-row${row.stage === 'frozen' ? ' is-frozen' : ''}">
+      <span class="money-due-avatar ${row.kind}" aria-hidden="true">${initial}</span>
+      <span class="money-due-who"><strong>${quickAccountLink(row.kind === 'driver' ? 'driver' : 'store', row.kind === 'driver' ? (row.publicId || row.id) : row.id, row.name)}</strong><small>${escapeHtml(row.note)}${row.publicId ? ` · ID ${escapeHtml(row.publicId)}` : ''}</small></span>
+      <span class="money-due-amount">${moneyAmount(row.owed)}${state}</span>
+      <span class="follow-up-quick-row">${receive}${remind}</span>
+    </div>`;
+  }).join('');
+}
+
+/** «تذكير»: the amount in a message to the account's app, after a yes. */
+async function remindMoneyDue(key) {
+  const row = moneyDueRows.find((item) => `${item.kind}:${item.id}` === key);
+  if (!row) return;
+  const title = 'تذكير بمستحقات سويفورا';
+  const body = row.stage === 'frozen'
+    ? `حسابك مجمّد لأن عليك ${Number(row.owed).toLocaleString('en-US')} ₪ للمنصة. ادفعها ليرجع يشتغل حسابك.`
+    : `عليك ${Number(row.owed).toLocaleString('en-US')} ₪ للمنصة. يا ريت تدفعها بأقرب وقت. شكراً إلك.`;
+  if (!await adminConfirm(`رح توصل لـ${row.name} هالرسالة:\n\n${title}\n${body}\n\nأبعتها؟`)) return;
+  try {
+    const target = row.kind === 'driver' ? 'drivers' : 'stores';
+    const res = await adminFetch(`/admin/broadcast/${target}/to/${encodeURIComponent(row.userId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, body }),
+    });
+    const data = await res.json().catch(() => ({}));
+    await adminAlert(res.ok && data.success ? (data.message || 'انبعت التذكير.') : (data.message || 'ما قدرنا نبعت التذكير.'));
+  } catch (_) {
+    await adminAlert('ما قدرنا نبعت التذكير. جرّب كمان مرة.');
+  }
+}
+
+document.addEventListener('click', (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const chip = target?.closest('[data-money-chip]');
+  if (chip) {
+    moneyDueChip = chip.dataset.moneyChip;
+    renderMoneyDue();
+    return;
+  }
+  const remind = target?.closest('[data-money-remind]');
+  if (remind) remindMoneyDue(remind.dataset.moneyRemind);
+});
+
 function openStoreBilling(id) {
   storeBillingOpenId = String(id || '');
   if (!pages['store-billing']?.classList.contains('active-page')) {
@@ -11657,6 +11832,7 @@ const LIVE_PAGE_LOADERS = {
   drivers: () => loadDriversList(),
   users: () => loadUsersList(),
   commissions: () => loadCommissions(),
+  'money-due': () => loadMoneyDue(),
   'pending-providers': () => loadPendingProviders(),
   'driver-reports': () => loadDriverReports(),
   'user-reports': () => loadUserReports(),

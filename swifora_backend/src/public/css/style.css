@@ -2294,3 +2294,21 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .commissions-table tr.report-row-sos > td { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .commissions-table tr.report-row-sos > td:first-child { box-shadow: inset -4px 0 0 var(--danger); }
 .commissions-table tr[hidden] { display: none; }
+
+/* الفلوس ← مين عليه (2026-12-18): one row per driver or store that owes. */
+#moneyDueTotals .home-counter-number { font-size: 1.35rem; }
+.money-due-list { display: flex; flex-direction: column; gap: 8px; }
+.money-due-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.money-due-row.is-frozen { border-inline-start: 4px solid var(--danger); }
+.money-due-avatar { width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0; background: var(--primary); color: var(--on-primary); }
+.money-due-avatar.store { background: var(--gold); color: var(--on-gold); }
+.money-due-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.money-due-who small { color: var(--text-muted); }
+.money-due-amount { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-weight: 700; font-size: 1.05rem; white-space: nowrap; }
+.money-due-state { font-size: .75rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; }
+.money-due-state.frozen { background: var(--danger); color: var(--on-danger); }
+.money-due-state.grace { background: var(--warning); color: var(--on-warning); }
+@media (max-width: 768px) {
+  .money-due-row { flex-wrap: wrap; }
+  .money-due-who { flex-basis: calc(100% - 140px); }
+}
