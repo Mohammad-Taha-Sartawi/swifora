@@ -989,6 +989,8 @@ class AppLocalization {
       'ar': 'لا توجد متاجر بهذا الاسم',
       'en': 'No stores with this name',
     },
+    'shop_search_items': {'ar': 'منتجات', 'en': 'Products'},
+    'shop_search_sold_out': {'ar': 'نفد', 'en': 'Sold out'},
     'directions_to_customer': {
       'ar': 'الطريق للزبون',
       'en': 'Way to the customer',
@@ -1334,9 +1336,9 @@ class AppLocalization {
     'shop_clear_search': {'ar': 'مسح البحث', 'en': 'Clear the search'},
     'shop_sections_search_intro': {
       'ar':
-          'ابحث هنا عن اهتماماتك أو عمّا تريد شراءه (مثل: دواء، حلويات، هدايا) ونُظهر لك القسم المناسب.',
+          'ابحث عن منتج أو متجر أو قسم (مثل: شاورما، دواء، حلويات) ونُظهر لك مين عنده.',
       'en':
-          'Search here for what interests you or what you want to buy (like medicine, sweets, gifts) and we show you the right section.',
+          'Search for a product, a store or a section (like shawarma, medicine, sweets) and we show you who has it.',
     },
     'shop_sections_search_hint': {
       'ar': 'ماذا تريد أن تشتري اليوم؟',

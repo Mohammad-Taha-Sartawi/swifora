@@ -14,6 +14,8 @@ const Store = require('../models/Store');
 const StoreSection = require('../models/StoreSection');
 const { ratingSummary, storeRatings } = require('../services/storeRatings');
 const { imageOf, customerItemOut } = require('../services/storeCatalog');
+const StoreItem = require('../models/StoreItem');
+const { priceNow } = require('../services/storeDealPrice');
 const { runningDeals } = require('../services/storeDeals');
 const changeRequests = require('../services/storeChangeRequests');
 const { storeImageUpload } = require('../services/storeImages');
@@ -359,9 +361,53 @@ router.get('/deals', auth, requireRole('customer'), async (req, res) => {
   }
 });
 
+// The items a search finds (the owner, 2026-12-18: «شاورما» shows every
+// store that sells it): items customers can see, by name, in the stores
+// customers can open (shown sections, active owners), every governorate.
+// In stock first, then an open store, then the customer's [governorate],
+// then the price. At most [ITEM_SEARCH_LIMIT].
+const ITEM_SEARCH_LIMIT = 30;
+
+async function findItems(search, sectionIds, sectionNames, governorate) {
+  const items = await StoreItem.find({
+    status: { $in: ['available', 'sold_out'] },
+    adminHidden: { $ne: true },
+    name: { $regex: storeNamePattern(search), $options: 'i' },
+  }).limit(ITEM_SEARCH_LIMIT * 10).lean();
+  if (items.length === 0) return { rows: [], total: 0 };
+  const stores = await Store.aggregate([
+    { $match: { _id: { $in: [...new Set(items.map((item) => String(item.storeId)))].map((id) => new mongoose.Types.ObjectId(id)) }, sectionId: { $in: sectionIds } } },
+    ...ACTIVE_OWNER,
+  ]);
+  const byId = new Map(stores.map((store) => [String(store._id), store]));
+  const home = governorate ? governorateAliases(canonicalGovernorate(governorate) || governorate) : [];
+  const rows = items
+    .filter((item) => byId.has(String(item.storeId)))
+    .map((item) => ({ item, store: byId.get(String(item.storeId)) }));
+  const rank = ({ item, store }) => [
+    item.status === 'available' ? 0 : 1,
+    store.open === true ? 0 : 1,
+    home.includes(store.governorate) ? 0 : 1,
+  ];
+  rows.sort((a, b) => {
+    const ra = rank(a);
+    const rb = rank(b);
+    for (let i = 0; i < ra.length; i += 1) if (ra[i] !== rb[i]) return ra[i] - rb[i];
+    return priceNow(a.item) - priceNow(b.item) || a.item.name.localeCompare(b.item.name, 'ar');
+  });
+  return {
+    rows: rows.slice(0, ITEM_SEARCH_LIMIT).map(({ item, store }) => ({
+      item: customerItemOut(item),
+      store: customerStore(store, sectionNames.get(String(store.sectionId)) || ''),
+    })),
+    total: rows.length,
+  };
+}
+
 // The search at the top of تسوّق: stores by name in every shown section
 // and every governorate (two letters at least; أ/إ/آ/ا, ة/ه and ى/ي match
-// each other). Open stores first; each says its section.
+// each other). Open stores first; each says its section. The first page
+// also has the items named like it ([items], findItems above).
 router.get('/search', auth, requireRole('customer'), async (req, res) => {
   try {
     const paging = pageRequest({ page: req.query.page }, { defaultSize: STORE_PAGE_SIZE });
@@ -389,9 +435,14 @@ router.get('/search', auth, requireRole('customer'), async (req, res) => {
         },
       },
     ]);
+    const governorate = typeof req.query.governorate === 'string' ? req.query.governorate.trim() : '';
+    const items = paging.page === 1
+      ? await findItems(search, sections.map((section) => section._id), sectionNames, governorate)
+      : null;
     return res.json({
       enabled: true,
       stores: result.rows.map((store) => customerStore(store, sectionNames.get(String(store.sectionId)) || '')),
+      ...(items ? { items: items.rows, itemsTotal: items.total } : {}),
       ...pageInfo(result.count[0]?.total || 0, paging),
     });
   } catch (err) {

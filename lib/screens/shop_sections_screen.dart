@@ -7,10 +7,14 @@ import '../services/list_screen_navigation.dart';
 import '../services/api_config.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
+import '../services/store_catalog_service.dart'
+    show StoreDealRow, StoreItemStatus;
+import '../services/store_order_service.dart' show storeOrderPrice;
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../widgets/store_identity.dart';
+import '../widgets/store_menu_parts.dart' show StoreMenuPicture;
 import '../widgets/store_section_visual.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
@@ -62,6 +66,9 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
   // The stores found by name (from two letters), a page at a time.
   Timer? _debounce;
   List<ShopStore> _found = const [];
+
+  /// The items named like the search (its first page only).
+  List<StoreDealRow> _foundItems = const [];
   bool _finding = false;
   bool _findingMore = false;
   String? _findError;
@@ -126,6 +133,7 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
     _findRequest++;
     setState(() {
       _found = const [];
+      _foundItems = const [];
       _finding = false;
       _findingMore = false;
       _findError = null;
@@ -143,10 +151,15 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
       _findError = null;
     });
     try {
-      final page = await _service.search(token: widget.token, search: _query);
+      final page = await _service.search(
+        token: widget.token,
+        search: _query,
+        governorate: widget.governorate,
+      );
       if (!mounted || request != _findRequest) return;
       setState(() {
         _found = page.stores;
+        _foundItems = page.items;
         _foundPage = page.page;
         _foundMore = page.hasMore;
         _finding = false;
@@ -167,6 +180,7 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
     final pages = _foundPage < 1 ? 1 : _foundPage;
     try {
       final stores = <ShopStore>[];
+      var items = _foundItems;
       var last = 1;
       var more = false;
       for (var page = 1; page <= pages; page++) {
@@ -174,8 +188,10 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
           token: widget.token,
           search: _query,
           page: page,
+          governorate: widget.governorate,
         );
         stores.addAll(result.stores);
+        if (page == 1) items = result.items;
         last = result.page;
         more = result.hasMore;
         if (!more) break;
@@ -183,6 +199,7 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
       if (!mounted || request != _findRequest) return;
       setState(() {
         _found = stores;
+        _foundItems = items;
         _foundPage = last;
         _foundMore = more;
       });
@@ -220,7 +237,7 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
     await Future.wait([_load(), if (_searchingStores) _findStores()]);
   }
 
-  void _openStore(ShopStore store) {
+  void _openStore(ShopStore store, {String? itemId}) {
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -229,6 +246,7 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
           store: store,
           service: _service,
           customerPhone: widget.customerPhone,
+          openItemId: itemId,
         ),
       ),
     );
@@ -331,6 +349,8 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
       horizontal: AppSpacing.lg,
     );
     final storesFound = !_finding && _findError == null && _found.isNotEmpty;
+    final itemsFound =
+        !_finding && _findError == null && _foundItems.isNotEmpty;
     return CustomScrollView(
       key: const Key('shopSearchResults'),
       physics: const AlwaysScrollableScrollPhysics(),
@@ -348,9 +368,27 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
               ),
             ),
           ),
-        ] else if (!storesFound)
+        ] else if (!storesFound && !itemsFound)
           SliverToBoxAdapter(child: _noMatchLine(context)),
-        _heading(context, 'shop_search_stores', 'shopSearchStoresTitle'),
+        if (itemsFound) ...[
+          _heading(context, 'shop_search_items', 'shopSearchItemsTitle'),
+          SliverPadding(
+            padding: sidePadding,
+            sliver: SliverList.separated(
+              itemCount: _foundItems.length,
+              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+              itemBuilder: (context, index) {
+                final row = _foundItems[index];
+                return _FoundItemTile(
+                  row: row,
+                  onTap: () => _openStore(row.store, itemId: row.item.id),
+                );
+              },
+            ),
+          ),
+        ],
+        if (!itemsFound || storesFound || _found.isNotEmpty)
+          _heading(context, 'shop_search_stores', 'shopSearchStoresTitle'),
         if (_finding)
           const SliverToBoxAdapter(
             child: AppLoadingState(key: Key('shopSearchLoading')),
@@ -364,6 +402,8 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
               onRetry: _findStores,
             ),
           )
+        else if (_found.isEmpty && itemsFound)
+          const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl))
         else if (_found.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
@@ -530,6 +570,113 @@ class _ShopSectionsScreenState extends State<ShopSectionsScreen>
 
 /// A store found by the search: as in its section's list, with the
 /// section's name, since the results come from every section.
+/// An item the search found: its picture, name, its store (and «مغلق
+/// الآن» when closed), the price (the old one struck while on offer) and
+/// «نفد» when sold out. Opens its store with the item open.
+class _FoundItemTile extends StatelessWidget {
+  final StoreDealRow row;
+  final VoidCallback onTap;
+
+  const _FoundItemTile({required this.row, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    String t(String key) => AppLocalization.get(context, key);
+    final item = row.item;
+    final store = row.store;
+    final soldOut = item.status != StoreItemStatus.available;
+    final dimmed = soldOut || !store.open;
+    final deal = item.deal;
+    return Opacity(
+      opacity: dimmed ? 0.6 : 1,
+      child: SwiforaCard(
+        key: Key('shopSearchItem:${item.id}'),
+        onTap: onTap,
+        padding: const EdgeInsetsDirectional.all(AppSpacing.md),
+        child: Row(
+          children: [
+            StoreMenuPicture(url: item.image.url),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.storefront_outlined,
+                        size: 14,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: AppSpacing.xxs),
+                      Flexible(
+                        child: Text(
+                          [
+                            store.name,
+                            if (store.area.trim().isNotEmpty) store.area,
+                            if (!store.open) t('deals_store_closed'),
+                          ].join(' · '),
+                          key: Key('shopSearchItemStore:${item.id}'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '${storeOrderPrice(item.price)} ₪',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: scheme.primary,
+                  ),
+                ),
+                if (deal != null)
+                  Text(
+                    '${storeOrderPrice(deal.listPrice)} ₪',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      decoration: TextDecoration.lineThrough,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                if (soldOut)
+                  Text(
+                    t('shop_search_sold_out'),
+                    key: Key('shopSearchItemSoldOut:${item.id}'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.error,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _FoundStoreTile extends StatelessWidget {
   final ShopStore store;
   final VoidCallback onTap;

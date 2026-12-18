@@ -6,7 +6,8 @@ import 'api_config.dart';
 import 'error_text.dart';
 import 'mobile_api_client.dart';
 import 'signup_push.dart';
-import 'store_catalog_service.dart' show StoreReviewedImage;
+import 'store_catalog_service.dart'
+    show StoreCatalogItem, StoreDealRow, StoreReviewedImage;
 
 export '../models/store_billing.dart';
 export '../models/store_hours.dart';
@@ -354,11 +355,16 @@ class ShopStorePage {
   final int pages;
   final int total;
 
+  /// The search's first page: the items named like it, each with its
+  /// store (the owner, 2026-12-18: «شاورما» shows every store selling it).
+  final List<StoreDealRow> items;
+
   const ShopStorePage({
     required this.stores,
     this.page = 1,
     this.pages = 1,
     this.total = 0,
+    this.items = const [],
   });
 
   bool get hasMore => page < pages;
@@ -635,22 +641,48 @@ class StoreService {
   /// The search at the top of تسوّق: the stores named like [search]
   /// ([minSearchLength] letters at least) in every section and governorate,
   /// open ones first, each with its section's name.
+  ///
+  /// The first page also has the items named like it, in stock and open
+  /// first, then the customer's [governorate] (sent when known).
   Future<ShopStorePage> search({
     required String token,
     required String search,
     int page = 1,
+    String governorate = '',
   }) async {
     try {
       final res = await _dio.get(
         '/stores/search',
-        queryParameters: {'q': search.trim(), 'page': page},
+        queryParameters: {
+          'q': search.trim(),
+          'page': page,
+          if (governorate.trim().isNotEmpty) 'governorate': governorate.trim(),
+        },
         options: _bearer(token),
       );
       final data = res.data is Map
           ? Map<String, dynamic>.from(res.data as Map)
           : const <String, dynamic>{};
       final list = data['stores'];
+      final items = <StoreDealRow>[];
+      final rawItems = data['items'];
+      if (rawItems is List) {
+        for (final row in rawItems.whereType<Map>()) {
+          final item = row['item'];
+          final store = row['store'];
+          if (item is! Map || store is! Map) continue;
+          items.add(
+            StoreDealRow(
+              item: StoreCatalogItem.fromCustomerJson(
+                Map<String, dynamic>.from(item),
+              ),
+              store: ShopStore.fromJson(Map<String, dynamic>.from(store)),
+            ),
+          );
+        }
+      }
       return ShopStorePage(
+        items: items,
         stores: list is List
             ? list
                   .whereType<Map>()

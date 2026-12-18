@@ -43,6 +43,7 @@ class _SearchStores extends StoreService {
     required String token,
     required String search,
     int page = 1,
+    String governorate = '',
   }) async {
     searched.add((search: search.trim(), page: page));
     if (fails) throw const StoreRequestException('تعذر الاتصال بالخادم');
