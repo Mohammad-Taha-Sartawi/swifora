@@ -1152,6 +1152,8 @@ router.post('/:id/cannot-deliver', auth, requireRole('provider'), async (req, re
       orderId: req.params.id,
       providerId: req.userId,
       reason: req.body?.reason,
+      // «سبب آخر»: what the driver wrote.
+      reasonNote: req.body?.reasonNote,
       // Sent by the app that knows the wait and the return code.
       returnFlow: req.body?.returnFlow === 2,
     });

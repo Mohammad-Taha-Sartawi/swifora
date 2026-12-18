@@ -284,14 +284,15 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
   }
 
   Future<void> _cannotDeliver(String orderId, {required bool started}) async {
-    final reason = await showCannotDeliverDialog(context, started: started);
-    if (reason == null || !mounted) return;
+    final answer = await showCannotDeliverDialog(context, started: started);
+    if (answer == null || !mounted) return;
     await runBusyAction('trip:$orderId', () async {
       try {
         final message = await _service.cannotDeliver(
           widget.token,
           orderId,
-          reason,
+          answer.reason,
+          note: answer.note,
         );
         if (!mounted) return;
         context.read<ProviderBloc>().add(

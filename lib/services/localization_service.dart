@@ -395,6 +395,10 @@ class AppLocalization {
       'en': 'Vehicle breakdown',
     },
     'return_reason_other': {'ar': 'سبب آخر', 'en': 'Another reason'},
+    'return_reason_other_hint': {
+      'ar': 'اكتب شو السبب',
+      'en': 'Write the reason',
+    },
     'cannot_deliver_limit_note': {
       'ar':
           'استخدمت خيار «لا أستطيع التوصيل» 3 مرات هذا الأسبوع. لأي مشكلة في هذا الطلب تواصل مع الدعم.',
@@ -4384,6 +4388,14 @@ class AppLocalization {
     'provider_outside_area_confirm': {'ar': 'قبول العرض', 'en': 'Accept offer'},
     // The order insurance (services/insurance_service.dart).
     'insurance_wallet_title': {'ar': 'محفظة التأمين', 'en': 'Insurance wallet'},
+    'insurance_wallet_home_customer': {
+      'ar': 'رصيدك ودينك من تأمين الطلبات',
+      'en': 'Your order insurance credit and debt',
+    },
+    'insurance_wallet_home_partner': {
+      'ar': 'اللي جمعته للمنصة واللي رجعلك',
+      'en': 'What you collected for the platform, and got back',
+    },
     'insurance_load_failed': {
       'ar': 'تعذّر تحميل المحفظة. اسحب للتحديث.',
       'en': 'Couldn’t load the wallet. Pull to refresh.',

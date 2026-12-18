@@ -8375,9 +8375,11 @@ async function loadOrders(page) {
         actions += ` <button class="order-action-btn suspend" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="adminEndSuspension" data-admin-arg-count="1" data-admin-arg-1="${safeId}"><i class="fas fa-hourglass-end"></i> إنهاء التعليق</button>`;
       }
       const suspended = order.offerSuspendedUntil && new Date(order.offerSuspendedUntil) > new Date();
+      // A delivery photo to see in the details (the owner, 2026-12-18).
+      const photo = order.deliveryPhotoAt ? ' <span class="order-chip" data-tone="info" title="فيه صورة تسليم بالتفاصيل">📷</span>' : '';
       return `<tr>
         <td>${quickOrderLink(id, id.slice(-8))}</td>
-        <td>${escapeHtml(adminOrderTypeLabel(order.type))}</td>
+        <td>${escapeHtml(adminOrderTypeLabel(order.type))}${photo}</td>
         <td>${quickAccountLink('user', customer.publicId || customer.id, customer.name)}${verifiedBadge(customer)}${customer.publicId ? `<br><small>ID ${escapeHtml(customer.publicId)}</small>` : ''}</td>
         <td>${quickAccountLink('driver', provider.publicId || provider.id, provider.name)}${verifiedBadge(provider)}${provider.publicId ? `<br><small>ID ${escapeHtml(provider.publicId)}</small>` : ''}</td>
         <td>${escapeHtml(order.area || '')}</td>
@@ -8489,6 +8491,19 @@ const GOODS_SIZE_LABELS = Object.freeze({ small: 'صغيرة', medium: 'وسط',
  * The new order form's answers (the owner, 2026-12-18): from where to
  * where, how many ride, the goods' size and loading help, the shop.
  */
+/**
+ * «صورة التسليم» (the owner, 2026-12-18): the driver's photo, kept 30 days,
+ * near the top of the order (it was easy to miss under the chat).
+ */
+function adminDeliveryPhotoHtml(order) {
+  if (!order.deliveryPhotoAt) return '';
+  const kept = Date.now() - new Date(order.deliveryPhotoAt).getTime() < 30 * 24 * 3600 * 1000;
+  const src = `/admin/orders/${encodeURIComponent(String(order._id))}/delivery-photo`;
+  return `<div class="order-section-title">📷 صورة التسليم</div>${kept
+    ? `<a href="${src}" target="_blank" rel="noopener"><img class="order-chat-image" src="${src}" alt="صورة التسليم" loading="lazy"></a><time class="order-chat-time">${escapeHtml(adminOrderDate(order.deliveryPhotoAt))}</time>`
+    : '<p class="order-description">انحذفت الصورة بعد 30 يوم.</p>'}`;
+}
+
 function adminOrderFormHtml(order) {
   const rows = [];
   if (order.pickup) rows.push(['من', order.pickup]);
@@ -8529,6 +8544,7 @@ async function openOrderDetails(orderId) {
         <div class="order-person${order.providerId ? '' : ' is-empty'}"><span class="order-person-role">${order.providerId ? 'السائق' : 'السائق: لم يُعيَّن بعد'}</span>${order.providerId ? adminOrderPerson(provider) : ''}</div>
       </div>
       ${adminOrderEnding(order)}
+      ${adminDeliveryPhotoHtml(order)}
       <div class="order-section-title">عروض السائقين <span class="order-chip" data-tone="info">${offers.length}</span></div>
       ${adminOrderOffersTable(order, offers)}
     `;
@@ -8550,7 +8566,7 @@ async function openOrderDetails(orderId) {
         const answer = item.stage === 'after_start' ? '' : (answers[item.customerAnswer] || 'الزبون لم يجب بعد');
         html += `<div class="order-offer-row">
           <div class="line"><strong>${quickAccountLink('driver', who.publicId || who._id, who.fullName || 'غير محدد')}${who.publicId ? ` (ID ${escapeHtml(who.publicId)})` : ''}</strong><span class="muted">${escapeHtml(adminOrderDate(item.createdAt))}</span></div>
-          <div class="line"><span>${escapeHtml(returnReasons[item.reason] || item.reason || '')}</span><span class="muted">${escapeHtml(stage)}</span></div>
+          <div class="line"><span>${escapeHtml(returnReasons[item.reason] || item.reason || '')}${item.reasonNote ? `: «${escapeHtml(item.reasonNote)}»` : ''}</span><span class="muted">${escapeHtml(stage)}</span></div>
           ${answer ? `<div class="line"><span class="muted">${escapeHtml(answer)}</span></div>` : ''}
         </div>`;
       });
@@ -8580,16 +8596,6 @@ async function openOrderDetails(orderId) {
         </div>`;
       });
       html += '</div>';
-    }
-
-    // «صورة التسليم» (the owner, 2026-12-18): the driver's photo, 30 days.
-    if (order.deliveryPhotoAt) {
-      const kept = Date.now() - new Date(order.deliveryPhotoAt).getTime() < 30 * 24 * 3600 * 1000;
-      const src = `/admin/orders/${encodeURIComponent(String(order._id))}/delivery-photo`;
-      html += '<div class="order-section-title">صورة التسليم</div>';
-      html += kept
-        ? `<a href="${src}" target="_blank" rel="noopener"><img class="order-chat-image" src="${src}" alt="صورة التسليم" loading="lazy"></a><time class="order-chat-time">${escapeHtml(adminOrderDate(order.deliveryPhotoAt))}</time>`
-        : '<p class="order-description">انحذفت الصورة بعد 30 يوم.</p>';
     }
 
     // «طوارئ» and «شارك رحلتي» (the owner, 2026-12-18).

@@ -57,6 +57,7 @@ import 'account_deletion_screen.dart';
 import 'shop_sections_screen.dart';
 import 'store_order_screen.dart';
 import 'feedback_screen.dart';
+import '../widgets/insurance_wallet_row.dart';
 
 class HomeScreen extends StatefulWidget {
   final UserModel user;
@@ -1076,6 +1077,9 @@ class _HomeScreenState extends State<HomeScreen>
                           onTap: _openOnTheWay,
                         ),
                       ],
+                      // Last on the home (the owner, 2026-12-18).
+                      const SizedBox(height: AppSpacing.md),
+                      InsuranceWalletRow(token: widget.token, customer: true),
                       const SizedBox(height: AppSpacing.xl),
                     ],
                   ),

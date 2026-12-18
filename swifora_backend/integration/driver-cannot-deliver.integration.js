@@ -340,3 +340,28 @@ test('after the start, unreachable: the customer is asked to answer the phone; a
   await Order.updateOne({ _id: orderId }, { $set: { status: 'completed' } });
   assert.equal((await myOrder(customer, orderId)).deliveryIssue, null);
 });
+
+// «سبب آخر» (the owner, 2026-12-18): the driver writes the reason; the
+// team reads it in the report and the order's details, the customer is
+// told «سبب آخر» only.
+test('«سبب آخر» carries the driver\'s words to the team, not to the customer', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const orderId = await acceptedOrder(customer, driver);
+  await lifecycle.transitionOrder({ orderId, providerId: driver.id, from: 'accepted', to: 'fulfilling' });
+
+  const tooLong = await driver.as(request(app).post(`/api/orders/${orderId}/cannot-deliver`))
+    .send({ reason: 'other', reasonNote: 'x'.repeat(201), returnFlow: 2 });
+  assert.equal(tooLong.status, 400);
+  assert.equal(tooLong.body.code, 'RETURN_REASON_NOTE_TOO_LONG');
+
+  await driver.as(request(app).post(`/api/orders/${orderId}/cannot-deliver`))
+    .send({ reason: 'other', reasonNote: '  الشارع مسكّر بسبب حادث  ', returnFlow: 2 }).expect(200);
+  const saved = await DeliveryReturn.findOne({ orderId }).lean();
+  assert.equal(saved.reasonNote, 'الشارع مسكّر بسبب حادث');
+  const report = await Report.findOne({ reportType: 'user' }).lean();
+  assert.match(report.content, /السبب: سبب آخر: «الشارع مسكّر بسبب حادث»/);
+  const told = await Notification.findOne({ userId: customer.id, type: 'delivery_issue' }).lean();
+  assert.match(told.body, /سبب آخر/);
+  assert.equal(told.body.includes('الشارع مسكّر'), false);
+});
