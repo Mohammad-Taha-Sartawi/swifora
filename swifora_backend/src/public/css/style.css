@@ -2292,6 +2292,11 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .commissions-table tr.report-row-sos > td { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .commissions-table tr.report-row-sos > td:first-child { box-shadow: inset -4px 0 0 var(--danger); }
 .commissions-table tr[data-report-hidden] > td { opacity: 0.55; }
+/* «بلّش · صرله» and the free month (lists of drivers and stores). */
+.free-month-filter { display: flex; gap: 8px; margin: 6px 0 10px; }
+.free-month-cell { white-space: nowrap; }
+.free-month-cell .action-btn { margin-top: 4px; padding: 2px 8px; font-size: 12px; }
+.free-month-ended { color: var(--text-muted); }
 .commissions-table tr[hidden] { display: none; }
 
 /* الفلوس ← مين عليه (2026-12-18): one row per driver or store that owes. */

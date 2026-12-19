@@ -172,11 +172,14 @@ async function answerOrderPriceChange({ io, customerId, orderId, accept, seenPri
     const driver = await User.findById(current.providerId).select('commissionPaidAt commissionPaid commissionBilling').lean();
     if (isCommissionDue(current, driver)) {
       // The plan and VAT the order was booked with.
-      const { platformCommission, commissionVat, commissionVatPercent } = bookedCommission(change.price, {
-        plan: current.commissionPlan || 'per_order',
-        config: driverCommissionConfig(driver, await getCommissionConfig()),
-        vatPercent: current.commissionVatPercent || 0,
-      });
+      // Taken in the driver's free month: still nothing (services/freeMonth.js).
+      const { platformCommission, commissionVat, commissionVatPercent } = current.commissionFree === true
+        ? { platformCommission: 0, commissionVat: 0, commissionVatPercent: 0 }
+        : bookedCommission(change.price, {
+          plan: current.commissionPlan || 'per_order',
+          config: driverCommissionConfig(driver, await getCommissionConfig()),
+          vatPercent: current.commissionVatPercent || 0,
+        });
       set = {
         price: change.price,
         platformCommission,

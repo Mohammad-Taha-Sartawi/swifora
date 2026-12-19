@@ -75,6 +75,7 @@ const { storeRatings } = require('../services/storeRatings');
 const { publicHours } = require('../services/storeHours');
 const storeOrderChat = require('../services/storeOrderChat');
 const { sendImage } = require('../services/orderChat');
+const freeMonth = require('../services/freeMonth');
 
 const router = express.Router();
 // Team notes on this kind of file (services/accountNotes.js).
@@ -285,6 +286,8 @@ router.post('/requests/:id/approve', async (req, res) => {
           billing: pending.commissionPlan === planOfRequest
             ? billing
             : await storeBilling.approvedStoreBilling(pending.commissionPlan),
+          // The free month from today (services/freeMonth.js).
+          ...freeMonth.newAccountFreeFields(),
         }], { session });
         const deletion = await PendingStore.deleteOne({ _id: pending._id }, { session });
         if (deletion.deletedCount !== 1) throw new Error('Pending store approval conflict');
@@ -419,6 +422,8 @@ router.post('/', async (req, res) => {
           area,
           location,
           billing,
+          // The free month from today (services/freeMonth.js).
+          ...freeMonth.newAccountFreeFields(),
         }], { session });
         return store;
       },
@@ -463,6 +468,8 @@ router.get('/', async (req, res) => {
   try {
     const paging = pageRequest(req.query);
     const filter = (await storeSearchFilter(req.query.q)) || {};
+    // «بالشهر المجاني»: stores whose free month is still on.
+    if (String(req.query.free || '') === 'on') filter.freeUntil = { $gt: new Date() };
     const [stores, total] = await Promise.all([
       Store.find(filter).sort({ approvedAt: -1 }).skip(paging.skip).limit(paging.pageSize).lean(),
       Store.countDocuments(filter),
@@ -493,6 +500,8 @@ router.get('/', async (req, res) => {
           status: owner.status || '',
           open: store.open === true,
           approvedAt: store.approvedAt,
+          // «بلّش · صرله» and the free month (services/freeMonth.js).
+          freeMonth: freeMonth.freeMonthView(store.approvedAt || store.createdAt, store.freeUntil),
           // Its orders: all of them, those still with the store, and those
           // it handed to the drivers.
           orders: {
@@ -690,6 +699,26 @@ router.get('/:id/billing', async (req, res) => {
     const store = await Store.findById(req.params.id).lean();
     if (!store) return fail(res, 404, 'المتجر غير موجود');
     return res.json({ success: true, name: store.name, billing: await storeBilling.billingSummary(store) });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// Extends the store's free month by { days } (the owner only,
+// services/freeMonth.js): from its end, or from today if it is over.
+router.put('/:id/free-month', async (req, res) => {
+  try {
+    const days = freeMonth.extendDaysOf(req.body?.days);
+    if (!days) return fail(res, 400, freeMonth.EXTEND_DAYS_ERROR);
+    if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'المتجر غير موجود');
+    const store = await Store.findById(req.params.id).select('userId freeUntil approvedAt createdAt').lean();
+    if (!store) return fail(res, 404, 'المتجر غير موجود');
+    const { freeUntil, set } = freeMonth.extendFields(store, days);
+    await Store.updateOne({ _id: store._id }, { $set: set });
+    const io = req.app.get('io');
+    await freeMonth.notifyExtended(io, store.userId, freeUntil);
+    if (io && store.userId) io.to(`user:${store.userId}`).emit('store_billing_changed', {});
+    return res.json({ success: true, freeMonth: freeMonth.freeMonthView(store.approvedAt || store.createdAt, freeUntil) });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

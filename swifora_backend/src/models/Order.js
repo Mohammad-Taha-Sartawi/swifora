@@ -82,6 +82,9 @@ const orderSchema = new mongoose.Schema({
   commissionPlan: { type: String, default: '' },
   commissionVat: { type: Number, default: 0 },
   commissionVatPercent: { type: Number, default: 0 },
+  // Taken in the driver's free month (services/freeMonth.js): no
+  // commission, also after a new price.
+  commissionFree: { type: Boolean, default: false },
   // A new price the driver asks for after the customer accepted the offer
   // (until "بدء التوصيل"), waiting for the customer's yes for 30 minutes
   // (services/orderPriceChange.js); then the price it replaced and why.

@@ -811,6 +811,8 @@ const ACTION_PERMISSIONS = Object.freeze({
   deleteUser: 'users.delete',
   deleteReport: 'reports.delete',
   restoreReport: 'owner',
+  extendFreeMonth: 'owner',
+  toggleFreeMonthFilter: (list) => (list === 'stores' ? 'stores.view' : 'drivers.view'),
   deleteAd: 'ads.delete',
   editAd: 'ads.edit',
   approveStoreRequest: 'stores.approve',
@@ -2577,6 +2579,8 @@ const adminActionHandlers = Object.freeze({
   deleteDriver,
   deleteReport,
   restoreReport,
+  extendFreeMonth,
+  toggleFreeMonthFilter,
   deleteUser,
   deleteAd,
   editAd,
@@ -8897,12 +8901,77 @@ function adminAccountStatusBadge(status) {
   return `<span class="order-status-badge ${normalized}">${escapeHtml(adminAccountStatusLabel(status))}</span>`;
 }
 
+// ---- «بلّش · صرله» and the free month (services/freeMonth.js) ----
+// Each driver and store accepted since 2026-12-19 starts with 30 free days;
+// the list shows when it started, its days since and the free days left,
+// and the owner may extend them.
+const freeMonthFilter = { drivers: false, stores: false };
+
+function arabicDays(count) {
+  const n = Math.max(0, Number(count) || 0);
+  if (n === 0) return 'اليوم';
+  if (n === 1) return 'يوم';
+  if (n === 2) return 'يومين';
+  if (n <= 10) return `${n} أيام`;
+  return `${n} يوم`;
+}
+
+function freeMonthCell(kind, id, view) {
+  const info = view || {};
+  const started = info.startedAt ? formatDisplayDate(info.startedAt) : 'غير محدد';
+  const since = info.days == null ? '' : `<br><small>صرله ${escapeHtml(arabicDays(info.days))}</small>`;
+  let free = '';
+  if (info.free === 'on') {
+    free = `<br><span class="order-status-badge completed" title="لحد ${escapeHtml(formatDisplayDate(info.freeUntil))}">مجاني · باقي ${escapeHtml(arabicDays(info.freeDaysLeft))}</span>`;
+  } else if (info.free === 'ended') {
+    free = `<br><small class="free-month-ended">خلص المجاني ${escapeHtml(formatDisplayDate(info.freeUntil))}</small>`;
+  }
+  const extend = adminAccount.isOwner
+    ? `<br>${accountActionButton('extendFreeMonth', [kind, id], 'تمديد المجاني', 'gift')}`
+    : '';
+  return `<td class="free-month-cell">${escapeHtml(started)}${since}${free}${extend}</td>`;
+}
+
+function freeMonthFilterButton(list) {
+  const on = freeMonthFilter[list] === true;
+  return `<button type="button" class="order-action-btn${on ? ' details' : ''}" aria-pressed="${on}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="toggleFreeMonthFilter" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(list)}"><i class="fas fa-gift" aria-hidden="true"></i> ${on ? 'عرض الكل' : 'بالشهر المجاني بس'}</button>`;
+}
+
+function toggleFreeMonthFilter(list) {
+  if (!(list in freeMonthFilter)) return;
+  freeMonthFilter[list] = !freeMonthFilter[list];
+  if (list === 'drivers') loadDriversList(1);
+  else loadStoresList(1);
+}
+
+async function extendFreeMonth(kind, id) {
+  const label = kind === 'store' ? 'المتجر' : 'السائق';
+  const answer = await adminPrompt(`كم يوم بدك تمدّد الشهر المجاني لهذا ${label}؟ (من 1 لـ 365)\nبينضافوا على آخر يوم مجاني، وإذا كان خالص بيبلّشوا من اليوم.`);
+  if (answer == null) return;
+  const days = Number(String(answer).trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  if (!Number.isInteger(days) || days < 1 || days > 365) { adminAlert('اكتب عدد أيام من 1 لـ 365.'); return; }
+  try {
+    const base = kind === 'store' ? '/admin/stores' : '/admin/drivers';
+    const res = await adminFetch(`${base}/${encodeURIComponent(id)}/free-month`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ days }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) { adminAlert(data.message || data.error || 'تعذر تمديد الشهر المجاني.'); return; }
+    if (kind === 'store') loadStoresList(); else loadDriversList();
+    adminAlert(`تمدّد الشهر المجاني لحد ${formatDisplayDate(data.freeMonth?.freeUntil)}، ووصله إشعار.`);
+  } catch (_) {
+    adminAlert('تعذر تمديد الشهر المجاني.');
+  }
+}
+
 async function loadDriversList(page) {
   const container = document.getElementById('driversList');
   if (!container) return;
 
   try {
-    const res = await adminFetch(`/admin/drivers?page=${listPageToLoad('drivers', page)}`);
+    const res = await adminFetch(`/admin/drivers?page=${listPageToLoad('drivers', page)}${freeMonthFilter.drivers ? '&free=on' : ''}`);
     const data = await res.json();
     const drivers = data && Array.isArray(data.drivers) ? data.drivers : null;
 
@@ -8918,7 +8987,9 @@ async function loadDriversList(page) {
     }
 
     if (drivers.length === 0) {
-      container.innerHTML = '<p data-presentation="p030">لا يوجد سائقون مسجلون.</p>';
+      container.innerHTML = freeMonthFilter.drivers
+        ? `<div class="free-month-filter">${freeMonthFilterButton('drivers')}</div><p data-presentation="p030">ما في سائقين بالشهر المجاني هلأ.</p>`
+        : '<p data-presentation="p030">لا يوجد سائقون مسجلون.</p>';
       container.classList.add('show');
       return;
     }
@@ -8936,12 +9007,14 @@ async function loadDriversList(page) {
         <td>${escapeHtml(driver.city || driver.area || 'غير محدد')}</td>
         <td>${adminAccountStatusBadge(driver.status)}</td>
         <td>${availability}${busy ? ' <span class="order-status-badge pending">مشغول</span>' : ''}</td>
+        ${freeMonthCell('driver', String(driver._id), driver.freeMonth)}
         <td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectDriverFromList" data-admin-arg-count="1" data-admin-arg-1="${id}"><i class="fas fa-eye"></i> عرض</button></td>
       </tr>`;
     }).join('');
 
     container.innerHTML = `<h4 data-presentation="p017">قائمة السائقين</h4>
-      <table class="orders-table"><thead><tr><th>السائق</th><th>الجوال</th><th>المحافظة</th><th>المدينة / القرية</th><th>الحالة</th><th>التوفر</th><th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('drivers', data)}`;
+      <div class="free-month-filter">${freeMonthFilterButton('drivers')}</div>
+      <table class="orders-table"><thead><tr><th>السائق</th><th>الجوال</th><th>المحافظة</th><th>المدينة / القرية</th><th>الحالة</th><th>التوفر</th><th>بلّش · صرله</th><th>إجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('drivers', data)}`;
     container.classList.add('show');
   } catch (err) {
     container.innerHTML = '<p data-presentation="p030">حدث خطأ في تحميل السائقين.</p>';
@@ -10309,7 +10382,7 @@ async function loadStoresList(page) {
   const container = document.getElementById('storesList');
   if (!container) return;
   try {
-    const res = await adminFetch(`/admin/stores?page=${listPageToLoad('stores', page)}`);
+    const res = await adminFetch(`/admin/stores?page=${listPageToLoad('stores', page)}${freeMonthFilter.stores ? '&free=on' : ''}`);
     const data = await res.json();
     const stores = Array.isArray(data.stores) ? data.stores : [];
     if (listPagePastEnd(data, stores)) {
@@ -10317,7 +10390,9 @@ async function loadStoresList(page) {
       return;
     }
     if (stores.length === 0) {
-      container.innerHTML = '<p data-presentation="p006">لا توجد متاجر مقبولة بعد. تظهر هنا بعد قبول طلبات التسجيل.</p>';
+      container.innerHTML = freeMonthFilter.stores
+        ? `<h3>المتاجر المقبولة</h3><div class="free-month-filter">${freeMonthFilterButton('stores')}</div><p data-presentation="p006">ما في متاجر بالشهر المجاني هلأ.</p>`
+        : '<p data-presentation="p006">لا توجد متاجر مقبولة بعد. تظهر هنا بعد قبول طلبات التسجيل.</p>';
       return;
     }
     const rows = stores.map((store) => `<tr>
@@ -10329,12 +10404,13 @@ async function loadStoresList(page) {
         <td>${storeMapLink(store.location)}</td>
         <td>${adminAccountStatusBadge(store.status)}<br>${store.open ? '<span class="paid-badge">مفتوح</span>' : '<span class="unpaid-badge">مغلق</span>'}</td>
         <td>${storeOrderCountsHtml(store.orders)}</td>
-        ${timeCell(store.approvedAt)}
+        ${freeMonthCell('store', store.id, store.freeMonth)}
         <td><button class="order-action-btn details" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="selectStoreFromList" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(store.id)}"><i class="fas fa-eye"></i> عرض</button></td>
       </tr>`).join('');
     container.innerHTML = `<h3>المتاجر المقبولة</h3>
+      <div class="free-month-filter">${freeMonthFilterButton('stores')}</div>
       <table class="commissions-table">
-        <thead><tr><th>المتجر</th><th>القسم</th><th>صاحب المتجر</th><th>هاتف المتجر</th><th>المحافظة والمنطقة</th><th>الموقع</th><th>الحالة</th><th>الطلبات</th><th>تاريخ القبول</th><th>إجراء</th></tr></thead>
+        <thead><tr><th>المتجر</th><th>القسم</th><th>صاحب المتجر</th><th>هاتف المتجر</th><th>المحافظة والمنطقة</th><th>الموقع</th><th>الحالة</th><th>الطلبات</th><th>بلّش · صرله</th><th>إجراء</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       ${listPagerHtml('stores', data, { onlyWhenSeveral: true })}`;

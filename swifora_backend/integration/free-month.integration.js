@@ -1,0 +1,306 @@
+// The free month (the owner, 2026-12-19; services/freeMonth.js): every
+// driver and store accepted from now on has 30 days without commission or
+// subscription from its acceptance, then the system counts by itself; it is
+// told 3 days before and on the day; the lists show when it started and
+// its days since, and the owner may extend it. Real HTTP, real routes,
+// in-memory MongoDB replica set.
+const { after, afterEach, before, test } = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+
+process.env.NODE_ENV = 'test';
+process.env.EMAIL_DOMAIN_CHECK = 'off';
+process.env.JWT_SECRET = 'swifora-integration-jwt-secret-2026-12-free-month';
+process.env.SESSION_SECRET = 'swifora-integration-session-secret-2026-12-free-month';
+process.env.PASSWORD_RECOVERY_SECRET = 'swifora-integration-recovery-secret-2026-12-free-month';
+
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
+const request = require('supertest');
+const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
+
+const User = require('../src/models/User');
+const Order = require('../src/models/Order');
+const Offer = require('../src/models/Offer');
+const Store = require('../src/models/Store');
+const StoreSection = require('../src/models/StoreSection');
+const StoreBillingEntry = require('../src/models/StoreBillingEntry');
+const Notification = require('../src/models/Notification');
+const CommissionSetting = require('../src/models/CommissionSetting');
+const DriverSubscriptionCharge = require('../src/models/DriverSubscriptionCharge');
+const PendingProvider = require('../src/models/PendingProvider');
+const PendingStore = require('../src/models/PendingStore');
+const freeMonth = require('../src/services/freeMonth');
+const { bookStoreCommission, chargeStoreSubscription } = require('../src/services/storeBilling');
+
+const PASSWORD = 'Cedar!River2026#Strong';
+const AREA = 'Al-Bireh';
+const GOVERNORATE = 'رام الله والبيرة';
+const DAY = 24 * 60 * 60 * 1000;
+
+let replSet;
+let app;
+let ip = 0;
+const from = () => { ip += 1; return `198.51.102.${ip % 250}`; };
+const adminId = new mongoose.Types.ObjectId().toString();
+
+before(async () => {
+  replSet = await MongoMemoryReplSet.create({
+    replSet: { count: 1, storageEngine: 'wiredTiger' },
+    binary: { version: '8.2.6', downloadDir: path.join(os.tmpdir(), 'swifora-mongodb-binaries') },
+  });
+  await mongoose.connect(replSet.getUri('swifora_free_month'));
+  await Promise.all([User, Order, Offer, Store, StoreBillingEntry, DriverSubscriptionCharge, PendingProvider, PendingStore]
+    .map((model) => model.createIndexes()));
+
+  app = express();
+  app.set('trust proxy', 'loopback');
+  app.set('io', {
+    to: () => ({ emit: () => {} }),
+    in: () => ({ disconnectSockets: () => {} }),
+    sockets: { adapter: { rooms: new Map() } },
+  });
+  app.use(express.json());
+  app.use('/api/auth', require('../src/routes/auth'));
+  app.use('/api/offers', require('../src/routes/offers'));
+  const admin = express.Router();
+  admin.use((req, res, next) => {
+    req.session = { admin: { id: adminId, role: 'admin' } };
+    req.adminUser = { id: String(adminId), isOwner: true, permissions: [] };
+    next();
+  });
+  admin.use('/drivers', require('../src/routes/adminDrivers'));
+  admin.use('/stores', require('../src/routes/adminStores'));
+  app.use('/admin', admin);
+});
+
+afterEach(async () => {
+  await Promise.all([
+    User, Order, Offer, Store, StoreSection, StoreBillingEntry, Notification, CommissionSetting,
+    DriverSubscriptionCharge, PendingProvider, PendingStore,
+  ].map((model) => model.deleteMany({})));
+});
+
+after(async () => {
+  if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+  if (replSet) await replSet.stop();
+});
+
+let n = 0;
+async function account(role, extra = {}) {
+  n += 1;
+  const email = `${role}${n}@example.test`;
+  const user = await User.create({
+    fullName: `${role} ${n}`,
+    email,
+    password: await bcrypt.hash(PASSWORD, 4),
+    role,
+    status: 'active',
+    area: AREA,
+    governorate: GOVERNORATE,
+    publicId: String(82000 + n),
+    phoneNumbers: [{ number: `05997000${String(n).padStart(2, '0')}`, primary: true }],
+    ...(role === 'provider' ? { serviceTypes: ['product'], isAvailable: true } : {}),
+    ...extra,
+  });
+  const login = await request(app).post('/api/auth/login').set('X-Forwarded-For', from())
+    .send({ email, password: PASSWORD, role });
+  assert.equal(login.status, 200, JSON.stringify(login.body));
+  const as = (req) => req.set('Authorization', `Bearer ${login.body.token}`).set('X-Forwarded-For', from());
+  return { id: user._id, as };
+}
+
+async function acceptedOrder(customer, driver, price = 20) {
+  const order = await Order.create({
+    customerId: customer.id, type: 'product', description: 'Bread', phone: '0590000011',
+    location: 'Main street', area: AREA, governorate: GOVERNORATE, status: 'pending',
+    sentToDriversAt: new Date(),
+  });
+  const offered = await driver.as(request(app).post('/api/offers'))
+    .send({ orderId: order._id.toString(), price, estimatedTime: 15 });
+  assert.equal(offered.status, 201, JSON.stringify(offered.body));
+  const offer = await Offer.findOne({ orderId: order._id, providerId: driver.id }).lean();
+  await customer.as(request(app).post(`/api/offers/${offer._id}/accept`)).expect(200);
+  await User.updateOne({ _id: driver.id }, { $set: { blockedUntil: null } });
+  return Order.findById(order._id).lean();
+}
+
+const fresh = (id) => User.findById(id).lean();
+const near = (date, expected, label) => assert.ok(
+  Math.abs(new Date(date).getTime() - expected) < 60 * 1000,
+  `${label}: ${new Date(date).toISOString()}`,
+);
+
+async function storeOf(extra = {}) {
+  const section = await StoreSection.create({ name: `قسم ${n += 1}` });
+  const owner = await account('store');
+  return Store.create({
+    userId: owner.id,
+    name: `متجر ${n}`,
+    sectionId: section._id,
+    phone: '0599123456',
+    governorate: GOVERNORATE,
+    area: AREA,
+    location: { lat: 31.9038, lng: 35.2034 },
+    billing: { plan: 'commission', commissionType: 'percent', commissionValue: 10, enabled: true },
+    ...extra,
+  });
+}
+
+test('an approved driver starts a free month: no commission per order, no subscription month', async () => {
+  // Per order, approved from a sign-up.
+  await request(app).post('/api/auth/register').set('X-Forwarded-For', from()).send({
+    fullName: 'سائق جديد', email: 'new.driver@example.test', password: PASSWORD, role: 'provider',
+    phone: '0599700091', area: AREA, governorate: GOVERNORATE, serviceTypes: ['product'], privacyPolicy: true,
+  }).expect(201);
+  const pending = await PendingProvider.findOne({ email: 'new.driver@example.test' }).lean();
+  await request(app).post(`/admin/drivers/pending/${pending._id}/approve`).expect(200);
+  const approved = await User.findOne({ email: 'new.driver@example.test' }).lean();
+  near(approved.freeUntil, Date.now() + 30 * DAY, 'free for 30 days from the approval');
+
+  // Its orders book nothing, marked as free.
+  const customer = await account('customer');
+  const login = await request(app).post('/api/auth/login').set('X-Forwarded-For', from())
+    .send({ email: 'new.driver@example.test', password: PASSWORD, role: 'provider' }).expect(200);
+  // Its email confirmed, so it may make offers.
+  await User.updateOne({ _id: approved._id }, { $set: { isAvailable: true, serviceTypes: ['product'], verified: true, emailVerificationRequired: false } });
+  const driver = { id: approved._id, as: (req) => req.set('Authorization', `Bearer ${login.body.token}`).set('X-Forwarded-For', from()) };
+  const order = await acceptedOrder(customer, driver, 20);
+  assert.equal(order.platformCommission, 0);
+  assert.equal(order.commissionFree, true);
+  assert.equal(order.providerEarning, 20);
+
+  // The day after it ends, the same driver pays per order again.
+  await User.updateOne({ _id: approved._id }, { $set: { freeUntil: new Date(Date.now() - 1000) } });
+  const later = await acceptedOrder(customer, driver, 20);
+  assert.equal(later.platformCommission, 1.16);
+  assert.equal(later.commissionFree, false);
+
+  // A driver from before (no free month) pays from the first order.
+  const old = await account('provider');
+  assert.equal((await acceptedOrder(customer, old, 20)).platformCommission, 1.16);
+});
+
+test('a subscription driver approved now owes nothing in the free month', async () => {
+  await request(app).post('/api/auth/register').set('X-Forwarded-For', from()).send({
+    fullName: 'سائق اشتراك', email: 'sub.driver@example.test', password: PASSWORD, role: 'provider',
+    phone: '0599700092', area: AREA, governorate: GOVERNORATE, serviceTypes: ['product'],
+    commissionPlan: 'subscription', privacyPolicy: true,
+  }).expect(201);
+  const pending = await PendingProvider.findOne({ email: 'sub.driver@example.test' }).lean();
+  await request(app).post(`/admin/drivers/pending/${pending._id}/approve`).expect(200);
+  const driver = await User.findOne({ email: 'sub.driver@example.test' }).lean();
+  assert.equal(driver.commissionPlan, 'subscription');
+  assert.equal(driver.commissionBilling.enabled, true);
+  assert.equal(driver.commissionAdjustment || 0, 0);
+  assert.equal(await DriverSubscriptionCharge.countDocuments({ driverId: driver._id }), 0);
+});
+
+test('a driver added by hand starts a free month too', async () => {
+  const added = await request(app).post('/admin/drivers').send({
+    driverName: 'سائق باليد', driverEmail: 'hand.driver@example.test', driverPhone: '0599700093',
+    driverGovernorate: GOVERNORATE, driverArea: AREA, driverPassword: PASSWORD, driverPasswordConfirm: PASSWORD,
+  }).expect(200);
+  assert.equal(added.body.success, true, JSON.stringify(added.body));
+  near((await User.findOne({ email: 'hand.driver@example.test' }).lean()).freeUntil, Date.now() + 30 * DAY, 'added by hand');
+});
+
+test('the drivers list shows when it started and its free days, and filters those still free', async () => {
+  const started = new Date(Date.now() - 7 * DAY);
+  const free = await account('provider', { createdAt: started, freeUntil: new Date(started.getTime() + 30 * DAY) });
+  await account('provider', { createdAt: new Date(Date.now() - 60 * DAY), freeUntil: new Date(Date.now() - 30 * DAY) });
+  await account('provider', { createdAt: new Date(Date.now() - 90 * DAY) });
+
+  const all = await request(app).get('/admin/drivers').expect(200);
+  assert.equal(all.body.drivers.length, 3);
+  const row = all.body.drivers.find((driver) => driver._id === String(free.id));
+  assert.equal(row.freeMonth.days, 7);
+  assert.equal(row.freeMonth.free, 'on');
+  assert.equal(row.freeMonth.freeDaysLeft, 23);
+  assert.deepEqual(all.body.drivers.map((driver) => driver.freeMonth.free).sort(), ['ended', 'none', 'on']);
+
+  const onlyFree = await request(app).get('/admin/drivers?free=on').expect(200);
+  assert.deepEqual(onlyFree.body.drivers.map((driver) => driver._id), [String(free.id)]);
+});
+
+test('the owner extends a driver\'s free month; the driver is told; bad days are refused', async () => {
+  const end = new Date(Date.now() + 5 * DAY);
+  const running = await account('provider', { freeUntil: end, freeSoonNoticeAt: new Date() });
+  const extended = await request(app).put(`/admin/drivers/${running.id}/free-month`).send({ days: 10 }).expect(200);
+  assert.equal(extended.body.success, true);
+  near(extended.body.freeMonth.freeUntil, end.getTime() + 10 * DAY, 'from the end it had');
+  const saved = await fresh(running.id);
+  near(saved.freeUntil, end.getTime() + 10 * DAY, 'saved');
+  assert.equal(saved.freeSoonNoticeAt, null, 'told again before the new end');
+  const told = await Notification.findOne({ userId: running.id }).lean();
+  assert.match(told.title, /تمدّد شهرك المجاني/);
+
+  // Over, or never had one: from today.
+  const old = await account('provider');
+  await request(app).put(`/admin/drivers/${old.id}/free-month`).send({ days: 30 }).expect(200);
+  near((await fresh(old.id)).freeUntil, Date.now() + 30 * DAY, 'from today');
+
+  for (const days of [0, 400, 'abc', 2.5]) {
+    const refused = await request(app).put(`/admin/drivers/${old.id}/free-month`).send({ days });
+    assert.equal(refused.status, 400, String(days));
+  }
+  await request(app).put(`/admin/drivers/${new mongoose.Types.ObjectId()}/free-month`).send({ days: 5 }).expect(404);
+  // A customer is not a driver.
+  const customer = await account('customer');
+  await request(app).put(`/admin/drivers/${customer.id}/free-month`).send({ days: 5 }).expect(404);
+});
+
+test('a store in its free month books no commission and no subscription; the list and the extension', async () => {
+  const freeStore = await storeOf({ freeUntil: new Date(Date.now() + 10 * DAY) });
+  const paying = await storeOf();
+  const storeOrder = (store) => ({ _id: new mongoose.Types.ObjectId(), storeId: store._id, goodsPrice: 100, agreedAt: new Date() });
+
+  assert.equal(await bookStoreCommission(storeOrder(freeStore)), null);
+  assert.equal(await StoreBillingEntry.countDocuments({ storeId: freeStore._id }), 0);
+  const booked = await bookStoreCommission(storeOrder(paying));
+  assert.equal(booked.amount, 11.6, '10% with 16% VAT');
+
+  // A subscription month: only the days after the free month (20 of 30).
+  const start = new Date(Date.now() - 1000);
+  const subStore = await storeOf({
+    freeUntil: new Date(start.getTime() + 10 * DAY),
+    billing: { plan: 'subscription', subscriptionAmount: 150, enabled: true, cycleDays: 30, cycleStartedAt: start, cycleEndsAt: new Date(start.getTime() + 30 * DAY) },
+  });
+  const charged = await chargeStoreSubscription(subStore._id);
+  assert.ok(Math.abs(charged - 100) < 0.01, String(charged));
+
+  const list = await request(app).get('/admin/stores').expect(200);
+  const row = list.body.stores.find((store) => store.id === String(freeStore._id));
+  assert.equal(row.freeMonth.free, 'on');
+  assert.equal(row.freeMonth.freeDaysLeft, 10);
+  const onlyFree = await request(app).get('/admin/stores?free=on').expect(200);
+  assert.deepEqual(onlyFree.body.stores.map((store) => store.id).sort(), [String(freeStore._id), String(subStore._id)].sort());
+
+  await request(app).put(`/admin/stores/${paying._id}/free-month`).send({ days: 15 }).expect(200);
+  near((await Store.findById(paying._id).lean()).freeUntil, Date.now() + 15 * DAY, 'store from today');
+  assert.ok(await Notification.exists({ userId: paying.userId, type: 'account_status' }));
+  await request(app).put(`/admin/stores/${paying._id}/free-month`).send({ days: 0 }).expect(400);
+});
+
+test('the free month ending: told 3 days before and on the day, once each', async () => {
+  const soon = await account('provider', { freeUntil: new Date(Date.now() + 2 * DAY) });
+  const ended = await account('provider', { freeUntil: new Date(Date.now() - 60 * 1000) });
+  const far = await account('provider', { freeUntil: new Date(Date.now() + 20 * DAY) });
+  const old = await account('provider');
+  const store = await storeOf({ freeUntil: new Date(Date.now() + DAY) });
+
+  assert.equal(await freeMonth.runFreeMonthNotices(), 3);
+  assert.equal(await freeMonth.runFreeMonthNotices(), 0, 'once each');
+  assert.match((await Notification.findOne({ userId: soon.id }).lean()).title, /قرّب يخلص/);
+  assert.match((await Notification.findOne({ userId: ended.id }).lean()).title, /خلص شهرك المجاني/);
+  assert.equal(await Notification.countDocuments({ userId: far.id }), 0);
+  assert.equal(await Notification.countDocuments({ userId: old.id }), 0);
+  assert.match((await Notification.findOne({ userId: store.userId }).lean()).body, /خطة متجرك/);
+
+  // The month runs out: told it ended, once.
+  await User.updateOne({ _id: soon.id }, { $set: { freeUntil: new Date(Date.now() - 1000) } });
+  assert.equal(await freeMonth.runFreeMonthNotices(), 1);
+  assert.equal(await Notification.countDocuments({ userId: soon.id }), 2);
+});

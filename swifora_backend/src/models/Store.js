@@ -78,6 +78,11 @@ const storeSchema = new mongoose.Schema({
     pendingPlan: { type: String, enum: ['commission', null], default: null },
   },
   approvedAt: { type: Date, default: Date.now },
+  // The free month (services/freeMonth.js): no commission or subscription
+  // before it. Null: none (stores from before 2026-12-19).
+  freeUntil: { type: Date, default: null },
+  freeSoonNoticeAt: { type: Date, default: null },
+  freeEndedNoticeAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
 });
 
@@ -85,5 +90,7 @@ storeSchema.index({ sectionId: 1, governorate: 1 });
 // The billing sweep.
 storeSchema.index({ 'billing.enabled': 1, 'billing.cycleEndsAt': 1 });
 storeSchema.index({ 'billing.frozenAt': 1 });
+// The free month notices.
+storeSchema.index({ freeUntil: 1 }, { partialFilterExpression: { freeUntil: { $type: 'date' } } });
 
 module.exports = mongoose.model('Store', storeSchema);

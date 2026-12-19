@@ -111,6 +111,7 @@ const { accountVerifiedRoute } = require('../services/accountVerification');
 const { emailStateOf } = require('../services/oldAccountsEmail');
 const { driverAnswerForAdmin, canSeeMoney } = require('../services/moneyVisibility');
 const { normalizeVehiclePlate, MAX_VEHICLE_PLATE_LENGTH } = require('../services/driverIdentity');
+const freeMonth = require('../services/freeMonth');
 
 router.put('/:id/availability', async (req, res) => {
   try {
@@ -161,6 +162,25 @@ router.put('/:id/commission-billing', async (req, res) => {
     });
     if (!result.ok) return res.status(result.status).json({ error: result.error });
     res.json({ success: true, billing: result.billing });
+  } catch (err) {
+    sendInternalServerFailure(res, err);
+  }
+});
+
+// Extends the driver's free month by { days } (the owner only,
+// services/freeMonth.js): from its end, or from today if it is over.
+router.put('/:id/free-month', async (req, res) => {
+  try {
+    const days = freeMonth.extendDaysOf(req.body?.days);
+    if (!days) return res.status(400).json({ success: false, message: freeMonth.EXTEND_DAYS_ERROR });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'السائق غير موجود' });
+    const driver = await User.findOne({ _id: req.params.id, role: 'provider', deleted: { $ne: true } })
+      .select('freeUntil createdAt').lean();
+    if (!driver) return res.status(404).json({ success: false, message: 'السائق غير موجود' });
+    const { freeUntil, set } = freeMonth.extendFields(driver, days);
+    await User.updateOne({ _id: driver._id }, { $set: set });
+    await freeMonth.notifyExtended(req.app.get('io'), driver._id, freeUntil);
+    res.json({ success: true, freeMonth: freeMonth.freeMonthView(driver.createdAt, freeUntil) });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }
@@ -297,10 +317,12 @@ router.get('/', async (req, res) => {
       filter.status = 'active';
       filter.isAvailable = false;
     }
+    // «بالشهر المجاني»: drivers whose free month is still on.
+    if (String(req.query.free || '') === 'on') filter.freeUntil = { $gt: new Date() };
     const paging = pageRequest(req.query);
     const [drivers, total] = await Promise.all([
       User.find(filter)
-        .select('fullName publicId email phoneNumbers phone area governorate status isAvailable licenseNotAvailable blockedUntil offerCooldownUntil createdAt deleted accountVerified')
+        .select('fullName publicId email phoneNumbers phone area governorate status isAvailable licenseNotAvailable blockedUntil offerCooldownUntil createdAt deleted accountVerified freeUntil')
         .sort({ createdAt: -1, _id: -1 })
         .skip(paging.skip)
         .limit(paging.pageSize)
@@ -327,6 +349,8 @@ router.get('/', async (req, res) => {
         createdAt: driver.createdAt,
         deleted: driver.deleted === true,
         accountVerified: driver.accountVerified === true,
+        // «بلّش · صرله» and the free month (services/freeMonth.js).
+        freeMonth: freeMonth.freeMonthView(driver.createdAt, driver.freeUntil),
       };
     }) });
   } catch (err) {
@@ -673,6 +697,8 @@ router.post('/', async (req, res) => {
         licenseNotAvailable,
         status: 'active',
         publicId,
+        // The free month from today (services/freeMonth.js).
+        ...freeMonth.newAccountFreeFields(),
       });
 
     await user.save();
@@ -1822,6 +1848,8 @@ router.post('/pending/:id/approve', async (req, res) => {
                 publicId,
                 // The plan picked at sign-up, collection on.
                 ...approvedPlanFields(pending.commissionPlan),
+                // The free month from today (services/freeMonth.js).
+                ...freeMonth.newAccountFreeFields(),
                 primaryPhone:
                   pending.phone,
                 status:

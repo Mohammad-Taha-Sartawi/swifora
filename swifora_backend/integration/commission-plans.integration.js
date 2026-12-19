@@ -149,9 +149,11 @@ test('the plans\' values are public; a driver\'s sign-up keeps the plan and appr
   assert.equal(driver.commissionBilling.enabled, true);
   assert.equal(driver.commissionBilling.cycleDays, 30);
   assert.ok(driver.commissionBilling.cycleEndsAt > new Date(Date.now() + 29 * DAY));
-  // Its first month is owed at once, due by the cycle's end.
-  assert.equal(driver.commissionAdjustment, 149);
-  assert.equal(await DriverSubscriptionCharge.countDocuments({ driverId: driver._id }), 1);
+  // Its first month is its free month (the owner, 2026-12-19): nothing owed;
+  // the months after it are owed when they start (free-month.integration.js).
+  assert.ok(driver.freeUntil > new Date(Date.now() + 29 * DAY));
+  assert.equal(driver.commissionAdjustment || 0, 0);
+  assert.equal(await DriverSubscriptionCharge.countDocuments({ driverId: driver._id }), 0);
 
   // A sign-up that picks nothing (an older app) is per order.
   await request(app).post('/api/auth/register').set('X-Forwarded-For', from()).send({

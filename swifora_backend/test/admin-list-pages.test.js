@@ -82,7 +82,8 @@ test('the dashboard shows a pager under every paged list', () => {
 
   // Each list asks the server for a page.
   assert.match(main, /params\.set\('page', String\(listPageToLoad\('orders', page\)\)\);/);
-  assert.match(main, /adminFetch\(`\/admin\/drivers\?page=\$\{listPageToLoad\('drivers', page\)\}`\)/);
+  // With «بالشهر المجاني بس» on: &free=on (2026-12-19).
+  assert.match(main, /adminFetch\(`\/admin\/drivers\?page=\$\{listPageToLoad\('drivers', page\)\}\$\{freeMonthFilter\.drivers \? '&free=on' : ''\}`\)/);
   assert.match(main, /adminFetch\(`\/admin\/users\?page=\$\{listPageToLoad\('users', page\)\}`\)/);
   // A new search or filter starts from page 1.
   assert.match(main, /addEventListener\('click', \(\) => loadOrders\(1\)\)/);

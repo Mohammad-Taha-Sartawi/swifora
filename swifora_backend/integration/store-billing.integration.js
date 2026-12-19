@@ -528,7 +528,10 @@ test('plans: the sign-up plan is applied on approval; per order adds VAT; the su
     location: { lat: 31.9, lng: 35.2 }, commissionPlan: 'per_order',
   });
   await owner.post(`/admin/stores/requests/${request1._id}/approve`).expect(200);
-  await Store.updateOne({ name: 'مطعم الخطة' }, { $set: { open: true } });
+  // Approved: 30 free days (free-month.integration.js); here they are over.
+  const approved = await Store.findOne({ name: 'مطعم الخطة' }).lean();
+  assert.ok(approved.freeUntil > new Date(Date.now() + 29 * DAY));
+  await Store.updateOne({ name: 'مطعم الخطة' }, { $set: { open: true, freeUntil: new Date(Date.now() - 1000) } });
   let store = await Store.findOne({ name: 'مطعم الخطة' }).lean();
   assert.equal(store.billing.plan, 'commission');
   assert.equal(store.billing.commissionType, 'fixed');
@@ -604,8 +607,9 @@ test('plans: the sign-up plan is applied on approval; per order adds VAT; the su
   assert.equal(subscribed.billing.plan, 'subscription');
   assert.equal(subscribed.billing.subscriptionAmount, 149);
   assert.equal(subscribed.billing.enabled, true);
-  // Its first month is owed at once.
-  assert.equal(await StoreBillingEntry.countDocuments({ storeId: subscribed._id, kind: 'subscription' }), 1);
+  // Its first month is its free month (the owner, 2026-12-19): nothing owed.
+  assert.ok(subscribed.freeUntil > new Date(Date.now() + 29 * DAY));
+  assert.equal(await StoreBillingEntry.countDocuments({ storeId: subscribed._id, kind: 'subscription' }), 0);
   await assert.rejects(changeStorePlan(subscribed._id, 'gold'), /اختر خطة العمولة/);
 });
 

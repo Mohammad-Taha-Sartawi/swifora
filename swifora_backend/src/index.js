@@ -389,6 +389,8 @@ function startOfferCleanup() {
     ['store returns with no answer', () => alertUnansweredReturns({ io })],
     // Store billing: cycles, notices, freezing (services/storeBilling.js).
     ['store billing', () => runStoreBillingSweep({ io })],
+    // The free month: told 3 days before it ends and on the day (services/freeMonth.js).
+    ['free month notices', () => require('./services/freeMonth').runFreeMonthNotices({ io })],
     // «حساب عرض» whose time is up stops by itself (services/demoKits.js).
     ['stop demo accounts', () => require('./services/demoKits').expireKits(io)],
   ]);

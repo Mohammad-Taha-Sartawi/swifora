@@ -68,6 +68,8 @@ const ACTIONS = Object.freeze({
   deleteUser: ['حذف مستخدم', 'users.delete'],
   deleteReport: ['حذف بلاغ', 'reports.delete'],
   restoreReport: ['إرجاع بلاغ طوارئ مخفي', 'owner'],
+  extendFreeMonth: ['تمديد الشهر المجاني لسائق أو متجر', 'owner'],
+  toggleFreeMonthFilter: ['عرض اللي بالشهر المجاني بس', (list) => (list === 'stores' ? 'stores.view' : 'drivers.view')],
   deleteAd: ['حذف إعلان', 'ads.delete'],
   editAd: ['تعديل إعلان', 'ads.edit'],
   approveStoreRequest: ['قبول طلب تسجيل متجر', 'stores.approve'],

@@ -353,6 +353,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/stores/orders', 'stores.view', 'عرض طلبات المتاجر'),
   R('GET', '/admin/stores/billing', 'storeBilling.view', 'عرض حسابات المتاجر مع المنصة'),
   R('GET', '/admin/stores/:id/billing', 'storeBilling.view', 'فتح حساب متجر مع المنصة', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/free-month', 'owner', 'تمديد الشهر المجاني لمتجر', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/billing', 'storeBilling.plan', 'تغيير اشتراك متجر أو عمولته أو تحصيله', { target: ['store', 'id'] }),
   R('POST', '/admin/stores/:id/billing/payments', 'storeBilling.pay', 'تسجيل دفعة من متجر', { target: ['store', 'id'], approval: 'storePay' }),
   R('POST', '/admin/stores/:id/billing/adjustments', 'storeBilling.view', 'تعديل ما على متجر', { target: ['store', 'id'], approval: 'storeAdjust' }),
@@ -443,6 +444,7 @@ const ROUTE_RULES = Object.freeze([
 
   // Drivers (same order as routes/adminDrivers.js).
   R('PUT', '/admin/drivers/:id/availability', 'drivers.availability', 'تغيير توفر سائق', { target: ['driver', 'id'] }),
+  R('PUT', '/admin/drivers/:id/free-month', 'owner', 'تمديد الشهر المجاني لسائق', { target: ['driver', 'id'] }),
   R('PUT', '/admin/drivers/:id/commission-billing', 'commissions.billing', 'تغيير التحصيل الدوري لسائق', { target: ['driver', 'id'] }),
   R('PUT', '/admin/drivers/:id/account-verified', 'drivers.verify', 'تغيير شارة توثيق سائق', { target: ['driver', 'id'] }),
   R('GET', '/admin/drivers/:id/reports', 'reports.view', 'عرض إبلاغات سائق'),

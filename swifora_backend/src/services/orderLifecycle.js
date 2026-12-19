@@ -8,6 +8,7 @@ const { executeTransaction } = require('./transaction');
 const { ACCEPTABLE_OFFER_ORDER_STATES, canAcceptOfferRecord, nextProviderStatus } = require('./orderState');
 const { bookedCommission, driverCommissionConfig, planOf } = require('./commissionSettings');
 const { recordActivity } = require('./accountActivity');
+const { isFreeAt } = require('./freeMonth');
 const { primaryPhoneOf, maskPhone } = require('./phoneNumbers');
 const { CLEARED: priceChangeCleared, noPendingOrderPriceChange } = require('./orderPriceChange');
 const { recordAcceptedFee, settleCompletedOrder } = require('./insurance');
@@ -591,10 +592,14 @@ async function acceptOffer({
 
       // Under the driver's plan: per order with VAT, or nothing on a
       // subscription (charged when its cycle ends).
-      const { platformCommission, commissionVat, commissionVatPercent } = bookedCommission(
-        offer.price,
-        { plan: planOf(provider), config: driverCommissionConfig(provider, commissionConfig), vatPercent },
-      );
+      // In the driver's free month: nothing (services/freeMonth.js).
+      const commissionFree = isFreeAt(provider, new Date());
+      const { platformCommission, commissionVat, commissionVatPercent } = commissionFree
+        ? { platformCommission: 0, commissionVat: 0, commissionVatPercent: 0 }
+        : bookedCommission(
+          offer.price,
+          { plan: planOf(provider), config: driverCommissionConfig(provider, commissionConfig), vatPercent },
+        );
       const providerEarning =
         Math.round(
           Math.max(0, Number(offer.price) - platformCommission) * 100,
@@ -615,6 +620,7 @@ async function acceptOffer({
           commissionPlan: planOf(provider),
           commissionVat,
           commissionVatPercent,
+          commissionFree,
           insuranceFee: Number(insuranceFee) > 0 ? Number(insuranceFee) : 0,
           estimatedTime: offer.estimatedTime || 0,
           acceptedAt,

@@ -40,6 +40,7 @@ const { PLAN_CYCLE_DAYS, getPlanSettings, normalizePlan, vatOf } = require('./co
 const { companyView, getCompanyDetails } = require('./companyDetails');
 const { voidStoreInsurance, goodsKeptByDriver } = require('./insurance');
 const { takeCodeTry, lockCodeTries, giveBackCodeTry } = require('./codeTries');
+const { isFreeAt, paidPart } = require('./freeMonth');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = 3;
@@ -216,7 +217,11 @@ async function overdueOf(store) {
  * Books one subscription month [from, to) for the store, once. Codes not
  * used yet are cancelled: they were for less. Returns the amount, or 0.
  */
-async function bookStoreMonth(storeId, from, to, amount, now = new Date()) {
+async function bookStoreMonth(storeId, from, to, fullAmount, now = new Date()) {
+  if (!(fullAmount > 0)) return 0;
+  // The days in the store's free month are not charged (services/freeMonth.js).
+  const freeOf = await Store.findById(storeId).select('freeUntil').lean();
+  const amount = paidPart(fullAmount, from, to, freeOf?.freeUntil);
   if (!(amount > 0)) return 0;
   try {
     await StoreBillingEntry.create({
@@ -384,6 +389,8 @@ function frozenNotice(amount) {
 async function bookStoreCommission(storeOrder, { now = new Date() } = {}) {
   try {
     const store = await Store.findById(storeOrder.storeId).lean();
+    // Agreed in the store's free month: nothing (services/freeMonth.js).
+    if (isFreeAt(store, storeOrder.agreedAt || now)) return null;
     const share = commissionFor(store, storeOrder.goodsPrice);
     if (!(share > 0)) return null;
     const plan = planView(store);

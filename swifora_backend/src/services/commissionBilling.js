@@ -38,6 +38,7 @@ const { createUserNotification } = require('./mobileNotifications');
 const { recordActivity } = require('./accountActivity');
 const { issueDriverInvoice } = require('./driverInvoices');
 const { takeCodeTry, lockCodeTries, giveBackCodeTry } = require('./codeTries');
+const { paidPart } = require('./freeMonth');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_DAYS = 3;
@@ -993,7 +994,11 @@ async function runBillingSweep({ io = null, now = new Date() } = {}) {
  * Books one subscription month [from, to) for the driver, once. Codes not
  * used yet are cancelled: they were for less. Returns the amount, or 0.
  */
-async function bookSubscriptionMonth(driverId, from, to, amount, now = new Date()) {
+async function bookSubscriptionMonth(driverId, from, to, fullAmount, now = new Date()) {
+  if (!(fullAmount > 0)) return 0;
+  // The days in the driver's free month are not charged (services/freeMonth.js).
+  const freeOf = await User.findById(driverId).select('freeUntil').lean();
+  const amount = paidPart(fullAmount, from, to, freeOf?.freeUntil);
   if (!(amount > 0)) return 0;
   try {
     const booked = await executeTransaction({

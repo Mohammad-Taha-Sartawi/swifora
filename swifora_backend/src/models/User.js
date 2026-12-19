@@ -229,6 +229,11 @@ const userSchema = new mongoose.Schema({
   lastLongitude: { type: Number },
   lastLocationUpdate: { type: Date },
   lastLocationMocked: { type: Boolean, default: false },
+  // The free month of a driver (services/freeMonth.js): no commission or
+  // subscription before it. Null: none (accounts from before 2026-12-19).
+  freeUntil: { type: Date, default: null },
+  freeSoonNoticeAt: { type: Date, default: null },
+  freeEndedNoticeAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
   // Set when an admin deletes the account. The email and publicId are then
   // released for reuse (see services/accountRelease.js) and kept here.
@@ -241,6 +246,8 @@ const userSchema = new mongoose.Schema({
   messages: [messageSchema]
 });
 
+// The free month notices (services/freeMonth.js).
+userSchema.index({ freeUntil: 1 }, { partialFilterExpression: { freeUntil: { $type: 'date' } } });
 // One account per Google account (only accounts that have one).
 userSchema.index(
   { googleId: 1 },
