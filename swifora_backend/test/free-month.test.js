@@ -86,3 +86,54 @@ test('the notices name the end day and what is counted after it', () => {
   assert.match(soon.body, /عمولة المنصة/);
   assert.match(freeMonth.freeEndedNotice('store').body, /خطة متجرك/);
 });
+
+test('the free month is extended, shortened or ended; only a running one can be cut', () => {
+  const now = at('2027-01-10T10:00:00Z');
+  const running = { freeUntil: at('2027-01-20T10:00:00Z') };
+  const extended = freeMonth.changeFreeMonth(running, 'extend', 5, now);
+  assert.equal(extended.told, 'extended');
+  assert.deepEqual(extended.freeUntil, at('2027-01-25T10:00:00Z'));
+
+  const shortened = freeMonth.changeFreeMonth(running, 'shorten', 4, now);
+  assert.equal(shortened.told, 'changed');
+  assert.deepEqual(shortened.freeUntil, at('2027-01-16T10:00:00Z'));
+  assert.equal(shortened.set.freeSoonNoticeAt, null, 'told again before the new end');
+
+  // Cut to today or before: it ends now, and is told once, here.
+  for (const change of [freeMonth.changeFreeMonth(running, 'shorten', 10, now), freeMonth.changeFreeMonth(running, 'end', 0, now)]) {
+    assert.equal(change.told, 'ended');
+    assert.deepEqual(change.freeUntil, now);
+    assert.deepEqual(change.set.freeEndedNoticeAt, now);
+    assert.equal(freeMonth.isFreeAt({ freeUntil: change.freeUntil }, now), false);
+  }
+  for (const over of [{ freeUntil: at('2027-01-01T00:00:00Z') }, { freeUntil: null }]) {
+    assert.ok(freeMonth.changeFreeMonth(over, 'shorten', 1, now).error);
+    assert.ok(freeMonth.changeFreeMonth(over, 'end', 0, now).error);
+    assert.equal(freeMonth.changeFreeMonth(over, 'extend', 3, now).told, 'extended');
+  }
+
+  assert.deepEqual(freeMonth.changeInput({ days: 7 }), { mode: 'extend', days: 7 }, 'no mode: extend, as before');
+  assert.deepEqual(freeMonth.changeInput({ mode: 'end' }), { mode: 'end', days: 0 });
+  assert.deepEqual(freeMonth.changeInput({ mode: 'shorten', days: '3' }), { mode: 'shorten', days: 3 });
+  assert.ok(freeMonth.changeInput({ mode: 'shorten', days: 0 }).error);
+  assert.ok(freeMonth.changeInput({ mode: 'drop', days: 3 }).error);
+});
+
+test('a staff member asks the owner every time, like the money actions', () => {
+  const { ruleFor, PERMISSION_LABELS } = require('../src/services/adminPermissions');
+  const { KINDS } = require('../src/services/staffRequests');
+  const id = '64b000000000000000000001';
+  for (const [path, permission, approval] of [
+    [`/admin/drivers/${id}/free-month`, 'drivers.view', 'driverFreeMonth'],
+    ['/admin/drivers/free-month', 'drivers.view', 'driversFreeMonthAll'],
+    [`/admin/stores/${id}/free-month`, 'stores.view', 'storeFreeMonth'],
+    ['/admin/stores/free-month', 'stores.view', 'storesFreeMonthAll'],
+  ]) {
+    const rule = ruleFor('PUT', path)?.rule;
+    assert.equal(rule?.permission, permission, path);
+    assert.equal(rule.approval, approval, 'approved by the owner each time');
+    assert.equal(KINDS[approval].permission, permission);
+  }
+  // No permission lets a staff member do it alone.
+  assert.equal([...PERMISSION_LABELS.keys()].some((key) => /freeMonth/i.test(key)), false);
+});

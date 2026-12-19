@@ -183,7 +183,7 @@ test('delegated browser actions replace legacy inline handlers', () => {
     // +1: «عروض المتاجر»: remove a store's offer (2026-12-17).
     // +1: «بتستناك»: قبول / رفض right on a waiting item (2026-12-18).
     // +1: «بالشهر المجاني بس» on the drivers and stores lists (2026-12-19).
-    96,
+    97,
   );
 
   assert.equal(
@@ -257,12 +257,12 @@ test('delegated admin actions require the admin session capability', () => {
   // +1: «بالشهر المجاني بس» (one helper, 2026-12-19).
   assert.equal(
     generatedActions.length,
-    57,
+    58,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    57, // +1: «بتستناك» قبول / رفض (2026-12-18), +1: «بالشهر المجاني بس» (2026-12-19)
+    58, // +1: «بتستناك» قبول / رفض (2026-12-18), +1: «بالشهر المجاني بس» (2026-12-19), +1: «تمديد المجاني للكل» (2026-12-19)
   );
 
   const generatedActionLines = browserSource

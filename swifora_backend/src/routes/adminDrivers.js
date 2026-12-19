@@ -169,18 +169,32 @@ router.put('/:id/commission-billing', async (req, res) => {
 
 // Extends the driver's free month by { days } (the owner only,
 // services/freeMonth.js): from its end, or from today if it is over.
-router.put('/:id/free-month', async (req, res) => {
+// Every driver at once (the owner): each from its own end, or from today.
+router.put('/free-month', async (req, res) => {
   try {
     const days = freeMonth.extendDaysOf(req.body?.days);
     if (!days) return res.status(400).json({ success: false, message: freeMonth.EXTEND_DAYS_ERROR });
+    const count = await freeMonth.extendAllFreeMonths('drivers', days, { io: req.app.get('io') });
+    return res.json({ success: true, count, days });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+router.put('/:id/free-month', async (req, res) => {
+  try {
+    // { mode: 'extend' | 'shorten' | 'end', days } (no mode: extend).
+    const input = freeMonth.changeInput(req.body || {});
+    if (input.error) return res.status(400).json({ success: false, message: input.error });
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'السائق غير موجود' });
     const driver = await User.findOne({ _id: req.params.id, role: 'provider', deleted: { $ne: true } })
       .select('freeUntil createdAt').lean();
     if (!driver) return res.status(404).json({ success: false, message: 'السائق غير موجود' });
-    const { freeUntil, set } = freeMonth.extendFields(driver, days);
-    await User.updateOne({ _id: driver._id }, { $set: set });
-    await freeMonth.notifyExtended(req.app.get('io'), driver._id, freeUntil);
-    res.json({ success: true, freeMonth: freeMonth.freeMonthView(driver.createdAt, freeUntil) });
+    const change = freeMonth.changeFreeMonth(driver, input.mode, input.days);
+    if (change.error) return res.status(400).json({ success: false, message: change.error });
+    await User.updateOne({ _id: driver._id }, { $set: change.set });
+    await freeMonth.notifyChanged(req.app.get('io'), driver._id, change.told, change.freeUntil, 'provider');
+    res.json({ success: true, told: change.told, freeMonth: freeMonth.freeMonthView(driver.createdAt, change.freeUntil) });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }

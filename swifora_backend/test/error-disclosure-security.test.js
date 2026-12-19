@@ -313,7 +313,7 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
       // +1 error, +2 failure: a driver's documents (open a file, upload,
       // delete).
       // +1 failure: extending a driver's free month (2026-12-19).
-      { error: 9, failure: 13 },
+      { error: 9, failure: 14 },
     ],
     [
       'src/routes/adminPaymentConfirmation.js',
@@ -396,11 +396,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +1 error: an order by its number, from the top bar's search (adminApi.js).
   // +1 failure: restoring a hidden emergency report (adminReports.js).
   // +1 failure: extending a driver's free month (adminDrivers.js).
+  // +1 failure: extending every driver's free month at once (adminDrivers.js).
   assert.equal(errorTotal, 41);
-  assert.equal(failureTotal, 42);
+  assert.equal(failureTotal, 43);
   assert.equal(
     errorTotal + failureTotal,
-    83,
+    84,
   );
 });
 

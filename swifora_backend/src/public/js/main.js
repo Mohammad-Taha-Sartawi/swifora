@@ -811,7 +811,8 @@ const ACTION_PERMISSIONS = Object.freeze({
   deleteUser: 'users.delete',
   deleteReport: 'reports.delete',
   restoreReport: 'owner',
-  extendFreeMonth: 'owner',
+  editFreeMonth: (kind) => (kind === 'store' ? 'stores.view' : 'drivers.view'),
+  extendAllFreeMonths: (list) => (list === 'stores' ? 'stores.view' : 'drivers.view'),
   toggleFreeMonthFilter: (list) => (list === 'stores' ? 'stores.view' : 'drivers.view'),
   deleteAd: 'ads.delete',
   editAd: 'ads.edit',
@@ -2579,7 +2580,8 @@ const adminActionHandlers = Object.freeze({
   deleteDriver,
   deleteReport,
   restoreReport,
-  extendFreeMonth,
+  editFreeMonth,
+  extendAllFreeMonths,
   toggleFreeMonthFilter,
   deleteUser,
   deleteAd,
@@ -5594,6 +5596,10 @@ const OWNER_APPROVAL_KINDS = Object.freeze({
   storePay: 'تسجيل دفعة من متجر',
   storeCode: 'توليد رمز تأكيد دفع لمتجر',
   driverCode: 'توليد رمز تأكيد دفع لسائق',
+  driverFreeMonth: 'تعديل الشهر المجاني لسائق',
+  storeFreeMonth: 'تعديل الشهر المجاني لمتجر',
+  driversFreeMonthAll: 'تمديد الشهر المجاني لكل السائقين',
+  storesFreeMonthAll: 'تمديد الشهر المجاني لكل المتاجر',
 });
 
 /** This staff member's latest request for this driver or store (or action). */
@@ -8926,15 +8932,45 @@ function freeMonthCell(kind, id, view) {
   } else if (info.free === 'ended') {
     free = `<br><small class="free-month-ended">خلص المجاني ${escapeHtml(formatDisplayDate(info.freeUntil))}</small>`;
   }
-  const extend = adminAccount.isOwner
-    ? `<br>${accountActionButton('extendFreeMonth', [kind, id], 'تمديد المجاني', 'gift')}`
-    : '';
+  // A staff member asks the owner first, every time (editFreeMonth).
+  const extend = `<br>${accountActionButton('editFreeMonth', [kind, id, info.free || ''], 'تعديل المجاني', 'gift')}`;
   return `<td class="free-month-cell">${escapeHtml(started)}${since}${free}${extend}</td>`;
 }
 
 function freeMonthFilterButton(list) {
   const on = freeMonthFilter[list] === true;
-  return `<button type="button" class="order-action-btn${on ? ' details' : ''}" aria-pressed="${on}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="toggleFreeMonthFilter" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(list)}"><i class="fas fa-gift" aria-hidden="true"></i> ${on ? 'عرض الكل' : 'بالشهر المجاني بس'}</button>`;
+  return `<button type="button" class="order-action-btn${on ? ' details' : ''}" aria-pressed="${on}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="toggleFreeMonthFilter" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(list)}"><i class="fas fa-gift" aria-hidden="true"></i> ${on ? 'عرض الكل' : 'بالشهر المجاني بس'}</button>${extendAllButton(list)}`;
+}
+
+/** «تمديد للكل»: every driver, or every store, at once (staff: the owner approves each time). */
+function extendAllButton(list) {
+  const who = list === 'stores' ? 'المتاجر' : 'السائقين';
+  return `<button type="button" class="order-action-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="extendAllFreeMonths" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(list)}"><i class="fas fa-calendar-plus" aria-hidden="true"></i> تمديد المجاني لكل ${who}</button>`;
+}
+
+async function extendAllFreeMonths(list) {
+  if (!(list in freeMonthFilter)) return;
+  const who = list === 'stores' ? 'المتاجر' : 'السائقين';
+  const answer = await adminPrompt(`كم يوم بدك تمدّد الشهر المجاني لكل ${who}؟ (من 1 لـ 365)\nكل حساب بتنضافله الأيام على آخر يوم مجاني إله، واللي ما إله أو خلص بيبلّش من اليوم.`);
+  if (answer == null) return;
+  const days = Number(String(answer).trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  if (!Number.isInteger(days) || days < 1 || days > 365) { adminAlert('اكتب عدد أيام من 1 لـ 365.'); return; }
+  if (!await adminConfirm(`أكيد بدك تمدّد ${days} يوم لكل ${who}؟ كل واحد فيهم بيوصله إشعار.`)) return;
+  // Like the money actions: a staff member asks the owner every time.
+  if (await askOwnerFirst(list === 'stores' ? 'storesFreeMonthAll' : 'driversFreeMonthAll', { targetId: '', mode: 'extend', days }, `تمديد الشهر المجاني ${days} يوم لكل ${who}.`)) return;
+  try {
+    const res = await adminFetch(`/admin/${list}/free-month`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'extend', days }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) { adminAlert(data.message || data.error || 'تعذر تمديد الشهر المجاني.'); return; }
+    if (list === 'stores') loadStoresList(); else loadDriversList();
+    adminAlert(`تمدّد الشهر المجاني ${days} يوم لـ ${data.count} من ${who}، ووصلهم إشعار.`);
+  } catch (_) {
+    adminAlert('تعذر تمديد الشهر المجاني.');
+  }
 }
 
 function toggleFreeMonthFilter(list) {
@@ -8944,25 +8980,50 @@ function toggleFreeMonthFilter(list) {
   else loadStoresList(1);
 }
 
-async function extendFreeMonth(kind, id) {
+async function editFreeMonth(kind, id, state = '') {
   const label = kind === 'store' ? 'المتجر' : 'السائق';
-  const answer = await adminPrompt(`كم يوم بدك تمدّد الشهر المجاني لهذا ${label}؟ (من 1 لـ 365)\nبينضافوا على آخر يوم مجاني، وإذا كان خالص بيبلّشوا من اليوم.`);
-  if (answer == null) return;
-  const days = Number(String(answer).trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
-  if (!Number.isInteger(days) || days < 1 || days > 365) { adminAlert('اكتب عدد أيام من 1 لـ 365.'); return; }
+  const free = state === 'on';
+  const options = [{ value: 'extend', label: 'تمديد: زيادة أيام' }];
+  if (free) {
+    options.push({ value: 'shorten', label: 'تقصير: إنقاص أيام' });
+    options.push({ value: 'end', label: 'إنهاء المجاني اليوم' });
+  }
+  const mode = await adminSelect(free
+    ? `شو بدك تعمل بالشهر المجاني لهذا ${label}؟`
+    : `هذا ${label} مش بالشهر المجاني هلأ. بتقدر تمدّدله (الأيام بتبلّش من اليوم):`, options, 'extend');
+  if (!mode) return;
+  let days = 0;
+  if (mode === 'end') {
+    if (!await adminConfirm(`أكيد بدك تنهي الشهر المجاني لهذا ${label} اليوم؟ من هلأ بتنحسب عليه العمولة أو الاشتراك، وبيوصله إشعار.`)) return;
+  } else {
+    const answer = await adminPrompt(mode === 'shorten'
+      ? `كم يوم بدك تقصّر الشهر المجاني لهذا ${label}؟ (من 1 لـ 365)\nبتنقص من آخر يوم مجاني، وإذا وصلت لليوم أو قبله بيخلص المجاني اليوم.`
+      : `كم يوم بدك تمدّد الشهر المجاني لهذا ${label}؟ (من 1 لـ 365)\nبينضافوا على آخر يوم مجاني، وإذا كان خالص بيبلّشوا من اليوم.`);
+    if (answer == null) return;
+    days = Number(String(answer).trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+    if (!Number.isInteger(days) || days < 1 || days > 365) { adminAlert('اكتب عدد أيام من 1 لـ 365.'); return; }
+  }
+  // Like the money actions: a staff member asks the owner every time.
+  const what = mode === 'end'
+    ? `إنهاء الشهر المجاني اليوم لهذا ${label}.`
+    : `${mode === 'shorten' ? 'تقصير' : 'تمديد'} الشهر المجاني ${days} يوم لهذا ${label}.`;
+  if (await askOwnerFirst(kind === 'store' ? 'storeFreeMonth' : 'driverFreeMonth', mode === 'end' ? { targetId: id, mode, days: 0 } : { targetId: id, mode, days }, what)) return;
   try {
     const base = kind === 'store' ? '/admin/stores' : '/admin/drivers';
     const res = await adminFetch(`${base}/${encodeURIComponent(id)}/free-month`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ days }),
+      body: JSON.stringify(mode === 'end' ? { mode } : { mode, days }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.success) { adminAlert(data.message || data.error || 'تعذر تمديد الشهر المجاني.'); return; }
+    if (!res.ok || !data.success) { adminAlert(data.message || data.error || 'تعذر تعديل الشهر المجاني.'); return; }
     if (kind === 'store') loadStoresList(); else loadDriversList();
-    adminAlert(`تمدّد الشهر المجاني لحد ${formatDisplayDate(data.freeMonth?.freeUntil)}، ووصله إشعار.`);
+    const until = formatDisplayDate(data.freeMonth?.freeUntil);
+    adminAlert(data.told === 'ended'
+      ? 'خلص الشهر المجاني اليوم، ووصله إشعار.'
+      : `صار الشهر المجاني لحد ${until}، ووصله إشعار.`);
   } catch (_) {
-    adminAlert('تعذر تمديد الشهر المجاني.');
+    adminAlert('تعذر تعديل الشهر المجاني.');
   }
 }
 
@@ -12415,8 +12476,11 @@ function staffRequestFacts(request) {
   const rows = [
     ['التاريخ والساعة', formatDisplayDateTime(request.createdAt)],
     ['يطلب', request.kindLabel],
-    [request.target?.kind === 'store' ? 'المتجر' : 'السائق', request.target?.label || ''],
+    [{ store: 'المتجر', stores: 'لمين', drivers: 'لمين' }[request.target?.kind] || 'السائق', request.target?.label || ''],
   ];
+  if (details.mode) {
+    rows.push(['التعديل', details.mode === 'end' ? 'إنهاء الشهر المجاني اليوم' : `${details.mode === 'shorten' ? 'تقصير' : 'تمديد'} ${details.days} يوم`]);
+  }
   if (details.from !== undefined) rows.push(['المستحق عليه الآن', `${details.from} شيكل`]);
   if (details.to !== undefined) rows.push(['يريد أن يصبح', `${details.to} شيكل`]);
   if (details.amount !== undefined) rows.push(['المبلغ', `${details.amount} شيكل`]);

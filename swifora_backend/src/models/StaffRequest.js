@@ -32,6 +32,8 @@ const staffRequestSchema = new mongoose.Schema({
       'commissionReset', 'commissionPay', 'commissionUndo', 'driverDueAdjust', 'storeAdjust',
       // Money the owner approves too (2026-12-18 audit).
       'insuranceCompensate', 'insuranceRefund', 'storePay', 'storeCode', 'driverCode',
+      // The free month waives the platform's money (2026-12-19).
+      'driverFreeMonth', 'storeFreeMonth', 'driversFreeMonthAll', 'storesFreeMonthAll',
       'action', 'view',
     ],
     required: true,

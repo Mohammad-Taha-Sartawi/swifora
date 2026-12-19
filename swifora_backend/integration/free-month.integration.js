@@ -304,3 +304,66 @@ test('the free month ending: told 3 days before and on the day, once each', asyn
   assert.equal(await freeMonth.runFreeMonthNotices(), 1);
   assert.equal(await Notification.countDocuments({ userId: soon.id }), 2);
 });
+
+test('the owner extends every driver at once, and every store at once; each is told', async () => {
+  const end = new Date(Date.now() + 5 * DAY);
+  const running = await account('provider', { freeUntil: end });
+  const old = await account('provider');
+  const gone = await account('provider');
+  await User.updateOne({ _id: gone.id }, { $set: { deleted: true } });
+  const customer = await account('customer');
+
+  for (const days of [0, 400, 'abc']) {
+    await request(app).put('/admin/drivers/free-month').send({ days }).expect(400);
+  }
+  const drivers = await request(app).put('/admin/drivers/free-month').send({ days: 15 }).expect(200);
+  assert.equal(drivers.body.success, true);
+  assert.equal(drivers.body.count, 2, 'only the drivers still here');
+  near((await fresh(running.id)).freeUntil, end.getTime() + 15 * DAY, 'running: from its own end');
+  near((await fresh(old.id)).freeUntil, Date.now() + 15 * DAY, 'old: from today');
+  assert.equal((await fresh(gone.id)).freeUntil ?? null, null, 'a deleted driver is left alone');
+  assert.equal((await fresh(customer.id)).freeUntil ?? null, null, 'a customer is not a driver');
+  for (const driver of [running, old]) {
+    const told = await Notification.findOne({ userId: driver.id }).lean();
+    assert.match(told.title, /تمدّد شهرك المجاني/);
+  }
+
+  const freeStore = await storeOf({ freeUntil: end });
+  const oldStore = await storeOf();
+  const stores = await request(app).put('/admin/stores/free-month').send({ days: 30 }).expect(200);
+  assert.equal(stores.body.count, 2);
+  near((await Store.findById(freeStore._id).lean()).freeUntil, end.getTime() + 30 * DAY, 'store: from its own end');
+  near((await Store.findById(oldStore._id).lean()).freeUntil, Date.now() + 30 * DAY, 'old store: from today');
+  const storeTold = await Notification.findOne({ userId: oldStore.userId }).lean();
+  assert.match(storeTold.title, /تمدّد شهرك المجاني/);
+  await request(app).put('/admin/stores/free-month').send({ days: 'x' }).expect(400);
+});
+
+test('a mistaken extension is undone: shortened, or the free month ended today; each is told', async () => {
+  const end = new Date(Date.now() + 40 * DAY);
+  const driver = await account('provider', { freeUntil: end });
+  const cut = await request(app).put(`/admin/drivers/${driver.id}/free-month`).send({ mode: 'shorten', days: 30 }).expect(200);
+  assert.equal(cut.body.told, 'changed');
+  near((await fresh(driver.id)).freeUntil, end.getTime() - 30 * DAY, 'shortened');
+  assert.match((await Notification.findOne({ userId: driver.id }).lean()).title, /تعدّل شهرك المجاني/);
+
+  const ended = await request(app).put(`/admin/drivers/${driver.id}/free-month`).send({ mode: 'end' }).expect(200);
+  assert.equal(ended.body.told, 'ended');
+  const saved = await fresh(driver.id);
+  near(saved.freeUntil, Date.now(), 'ended now');
+  assert.equal(freeMonth.isFreeAt(saved, new Date()), false);
+  assert.ok(saved.freeEndedNoticeAt, 'the sweep does not tell it again');
+  assert.equal(await Notification.countDocuments({ userId: driver.id, title: /خلص شهرك المجاني/ }), 1);
+  assert.equal(await freeMonth.runFreeMonthNotices({}), 0);
+
+  // Nothing left to cut.
+  const again = await request(app).put(`/admin/drivers/${driver.id}/free-month`).send({ mode: 'end' });
+  assert.equal(again.status, 400);
+  await request(app).put(`/admin/drivers/${driver.id}/free-month`).send({ mode: 'shorten' }).expect(400);
+
+  const store = await storeOf({ freeUntil: new Date(Date.now() + 10 * DAY) });
+  const storeEnded = await request(app).put(`/admin/stores/${store._id}/free-month`).send({ mode: 'shorten', days: 12 }).expect(200);
+  assert.equal(storeEnded.body.told, 'ended', 'cut past today: ends today');
+  assert.equal(freeMonth.isFreeAt(await Store.findById(store._id).lean(), new Date()), false);
+  assert.match((await Notification.findOne({ userId: store.userId }).lean()).body, /خطة متجرك/);
+});

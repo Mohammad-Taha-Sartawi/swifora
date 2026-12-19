@@ -373,3 +373,57 @@ test('a payment code, an insurance compensation and a refund wait for the owner'
   // The owner needs none.
   await owner.post(`/admin/insurance/accounts/${driver._id}/compensate`, { amount: 2, reason: 'تعويض من المنصة' }).expect(200);
 });
+
+test('a free month change waits for the owner every time, as asked: one driver, and all at once', async () => {
+  await seedOwner();
+  const driver = await driverOwing();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const staff = await staffWith(owner, ['drivers.view']);
+  const DAY = 24 * 60 * 60 * 1000;
+  const freeUntil = async () => (await User.findById(driver._id).lean()).freeUntil;
+
+  const refused = await staff.put(`/admin/drivers/${driver._id}/free-month`, { mode: 'extend', days: 30 }).expect(403);
+  assert.equal(refused.body.code, 'OWNER_APPROVAL_REQUIRED');
+  assert.equal(await freeUntil() ?? null, null);
+  await staff.put(`/admin/drivers/${driver._id}/free-month`, { mode: 'extend', days: 0 }).expect(400);
+
+  const asked = await staff.post('/admin/staff-requests', {
+    kind: 'driverFreeMonth', targetId: String(driver._id), mode: 'extend', days: 30, reason: REASON,
+  }).expect(200);
+  assert.match(asked.body.request.summary, /^تمديد الشهر المجاني 30 يوم للسائق سائق \d+/);
+  await owner.post(`/admin/staff-requests/${asked.body.request.id}/approve`).expect(200);
+
+  // Another number than the one approved: refused, and told why.
+  const other = await staff.put(`/admin/drivers/${driver._id}/free-month`, { mode: 'extend', days: 60 }).expect(403);
+  assert.match(other.body.message, /موافقة المدير كانت على/);
+  await staff.put(`/admin/drivers/${driver._id}/free-month`, { mode: 'extend', days: 30 }).expect(200);
+  assert.ok(Math.abs(new Date(await freeUntil()).getTime() - (Date.now() + 30 * DAY)) < 60000);
+  assert.equal((await settled(asked.body.request.id, 'used')).status, 'used');
+  // Once.
+  await staff.put(`/admin/drivers/${driver._id}/free-month`, { mode: 'extend', days: 30 }).expect(403);
+
+  // Ending it is asked for too.
+  await staff.put(`/admin/drivers/${driver._id}/free-month`, { mode: 'end' }).expect(403);
+  const end = await staff.post('/admin/staff-requests', {
+    kind: 'driverFreeMonth', targetId: String(driver._id), mode: 'end', reason: REASON,
+  }).expect(200);
+  assert.match(end.body.request.summary, /^إنهاء الشهر المجاني اليوم/);
+  await owner.post(`/admin/staff-requests/${end.body.request.id}/approve`).expect(200);
+  await staff.put(`/admin/drivers/${driver._id}/free-month`, { mode: 'end' }).expect(200);
+  assert.ok(new Date(await freeUntil()).getTime() <= Date.now());
+
+  // All drivers at once: asked, approved, done once.
+  await staff.put('/admin/drivers/free-month', { mode: 'extend', days: 10 }).expect(403);
+  const all = await staff.post('/admin/staff-requests', {
+    kind: 'driversFreeMonthAll', targetId: '', mode: 'extend', days: 10, reason: REASON,
+  }).expect(200);
+  assert.match(all.body.request.summary, /لـكل السائقين/);
+  await staff.post('/admin/staff-requests', { kind: 'driversFreeMonthAll', mode: 'end', reason: REASON }).expect(400);
+  await owner.post(`/admin/staff-requests/${all.body.request.id}/approve`).expect(200);
+  const done = await staff.put('/admin/drivers/free-month', { mode: 'extend', days: 10 }).expect(200);
+  assert.equal(done.body.count, 1);
+  await staff.put('/admin/drivers/free-month', { mode: 'extend', days: 10 }).expect(403);
+
+  // The owner needs none.
+  await owner.put(`/admin/drivers/${driver._id}/free-month`, { mode: 'shorten', days: 3 }).expect(200);
+});

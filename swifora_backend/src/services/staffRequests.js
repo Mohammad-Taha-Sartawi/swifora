@@ -41,7 +41,25 @@ const KINDS = Object.freeze({
   storePay: { label: 'تسجيل دفعة من متجر', permission: 'storeBilling.pay' },
   storeCode: { label: 'توليد رمز تأكيد دفع لمتجر', permission: 'storeBilling.code' },
   driverCode: { label: 'توليد رمز تأكيد دفع لسائق', permission: 'paymentCodes.generate' },
+  // The free month waives the platform's money (the owner, 2026-12-19).
+  driverFreeMonth: { label: 'تعديل الشهر المجاني لسائق', permission: 'drivers.view' },
+  storeFreeMonth: { label: 'تعديل الشهر المجاني لمتجر', permission: 'stores.view' },
+  driversFreeMonthAll: { label: 'تمديد الشهر المجاني لكل السائقين', permission: 'drivers.view' },
+  storesFreeMonthAll: { label: 'تمديد الشهر المجاني لكل المتاجر', permission: 'stores.view' },
 });
+
+/** { mode, days } of a free-month change, as the route reads it. */
+function freeMonthChange(input, { all = false } = {}) {
+  const change = require('./freeMonth').changeInput(input || {});
+  if (change.error) throw new StaffRequestError(400, change.error);
+  if (all && change.mode !== 'extend') throw new StaffRequestError(400, 'للكل في تمديد بس.');
+  return change;
+}
+
+function freeMonthWhat({ mode, days }) {
+  if (mode === 'end') return 'إنهاء الشهر المجاني اليوم';
+  return `${mode === 'shorten' ? 'تقصير' : 'تمديد'} الشهر المجاني ${days} يوم`;
+}
 
 async function findStore(id) {
   if (!validId(String(id || ''))) throw new StaffRequestError(404, 'المتجر غير موجود');
@@ -231,6 +249,27 @@ async function describe(kind, input = {}) {
       summary: `توليد رمز تأكيد دفع للسائق ${label} بـ${money(amount)} (${input.payKind === 'partial' ? 'دفعة جزئية' : 'سداد كامل'}).`,
     };
   }
+  if (kind === 'driverFreeMonth' || kind === 'storeFreeMonth') {
+    const change = freeMonthChange(input);
+    const store = kind === 'storeFreeMonth';
+    const account = store ? await findStore(input.targetId) : await findDriver(input.targetId);
+    const label = store ? (account.name || 'متجر') : driverLabel(account);
+    return {
+      target: { kind: store ? 'store' : 'driver', id: account._id, label },
+      details: change,
+      summary: `${freeMonthWhat(change)} ${store ? 'للمتجر' : 'للسائق'} ${label}.`,
+    };
+  }
+  if (kind === 'driversFreeMonthAll' || kind === 'storesFreeMonthAll') {
+    const change = freeMonthChange(input, { all: true });
+    const stores = kind === 'storesFreeMonthAll';
+    const label = stores ? 'كل المتاجر' : 'كل السائقين';
+    return {
+      target: { kind: stores ? 'stores' : 'drivers', id: null, label },
+      details: change,
+      summary: `${freeMonthWhat(change)} لـ${label} مرة وحدة (كل حساب من آخر يوم مجاني إله، أو من اليوم).`,
+    };
+  }
   throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
 }
 
@@ -388,6 +427,8 @@ async function claimApproval(admin, kind, match, now = new Date()) {
   if (match.actionId) filter['details.actionId'] = String(match.actionId);
   if (match.amount !== undefined) filter['details.amount'] = round2(match.amount);
   if (match.to !== undefined) filter['details.to'] = round2(match.to);
+  if (match.mode !== undefined) filter['details.mode'] = match.mode;
+  if (match.days !== undefined) filter['details.days'] = match.days;
   const grant = await StaffRequest.findOneAndUpdate(
     filter,
     { $set: { status: 'using' } },
@@ -487,6 +528,15 @@ async function matchFor(kind, req, params = req.params) {
       ? round2(Number(body.amount))
       : round2(await require('./storeBilling').balanceOf(store._id));
     return { targetId: store._id, amount };
+  }
+  if (kind === 'driverFreeMonth' || kind === 'storeFreeMonth') {
+    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, kind === 'storeFreeMonth' ? 'المتجر غير موجود' : 'السائق غير موجود');
+    const { mode, days } = freeMonthChange(req.body);
+    return { targetId: new mongoose.Types.ObjectId(params.id), mode, days };
+  }
+  if (kind === 'driversFreeMonthAll' || kind === 'storesFreeMonthAll') {
+    const { mode, days } = freeMonthChange(req.body, { all: true });
+    return { mode, days };
   }
   throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
 }
