@@ -3692,6 +3692,9 @@ class AppLocalization {
     },
     'your_price': {'ar': 'سعر التوصيل', 'en': 'Delivery Price'},
     'offers_list': {'ar': 'عروض الأسعار', 'en': 'Price Offers'},
+    // What the customer asked for, at the top of the offers (the owner,
+    // 2026-12-19: to check what they wrote while drivers price it).
+    'offers_your_order': {'ar': 'طلبك', 'en': 'Your order'},
     'no_offers_in_time': {
       'ar':
           'لم تصل عروض على طلبك في الوقت المحدد. أعد إرساله للسائقين أو ألغِه.',

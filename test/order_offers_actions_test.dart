@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/bloc/offer/offer_bloc.dart';
 import 'package:swifora/bloc/offer/offer_event.dart';
 import 'package:swifora/screens/order_offers_screen.dart';
+import 'package:swifora/widgets/order_card_parts.dart';
 
 import 'ux03_screen_harness.dart';
 
@@ -263,6 +264,65 @@ void main() {
     await settle(tester);
     expect(harness.api.acceptedOffers, ['of-1']);
     expect(find.text('Accepted'), findsOneWidget);
+    await leave(tester);
+  });
+
+  // The owner, 2026-12-19: the customer checks what they wrote while
+  // drivers price it, before any offer and once offers came.
+  testWidgets('the order is shown in full while waiting for offers', (
+    tester,
+  ) async {
+    harness.api.customerOrders = [
+      {
+        ..._order('pending'),
+        'description':
+            'A large pomegranate juice from Flamingo, to the grill shop',
+        'area': 'Salfit',
+      },
+    ];
+    harness.api.offersByOrder = {'order-1': []};
+    await openOffers(tester);
+
+    expect(find.byKey(const Key('offersOrderSummary')), findsOneWidget);
+    expect(find.text('Your order'), findsOneWidget);
+    expect(
+      find.text('A large pomegranate juice from Flamingo, to the grill shop'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('offersCancelOrder')), findsOneWidget);
+    await leave(tester);
+  });
+
+  testWidgets('the order stays at the top once offers arrive', (tester) async {
+    harness.api.customerOrders = [_order('offered')];
+    harness.api.offersByOrder = {
+      'order-1': [_offer('of-1')],
+    };
+    await openOffers(tester);
+
+    final summary = find.byKey(const Key('offersOrderSummary'));
+    expect(summary, findsOneWidget);
+    expect(
+      find.descendant(of: summary, matching: find.text('Bread')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(summary).dy,
+      lessThan(tester.getTopLeft(find.text('Driver of-1')).dy),
+    );
+    expect(
+      find.descendant(of: summary, matching: find.byType(OrderRoute)),
+      findsNothing,
+      reason: 'above offers it is short, the offers stay in sight',
+    );
+
+    await tester.tap(find.byKey(const Key('offersOrderSummaryToggle')));
+    await settle(tester);
+    expect(
+      find.descendant(of: summary, matching: find.byType(OrderRoute)),
+      findsOneWidget,
+      reason: 'a tap opens it in full',
+    );
     await leave(tester);
   });
 }

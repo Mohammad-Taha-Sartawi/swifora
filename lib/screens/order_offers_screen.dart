@@ -20,6 +20,7 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/rating_summary_bar.dart';
 import '../services/list_screen_navigation.dart';
+import '../widgets/order_card_parts.dart';
 import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/driver_photo_avatar.dart';
 import '../widgets/ui/verified_badge.dart';
@@ -55,6 +56,13 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
   int _rejectedByDriversCount = 0;
   // The order's status, once loaded (null until then or if loading failed).
   String? _orderStatus;
+
+  /// The order itself, once loaded: shown at the top, so the customer sees
+  /// what they asked for while drivers price it (the owner, 2026-12-19).
+  Map<String, dynamic>? _order;
+
+  /// Above offers the order shows two lines; a tap opens it in full.
+  bool _summaryOpen = false;
 
   /// An order a store prepared: cancelling it tells the store.
   bool _fromStore = false;
@@ -186,6 +194,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
       }
 
       setState(() {
+        _order = order;
         _orderWindowExpired =
             order['status'] == 'pending' &&
             order['offerWindowExpiredAt'] != null;
@@ -334,7 +343,13 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                   }
                   if (state is OffersLoaded) {
                     if (state.offers.isEmpty) {
-                      return Center(
+                      final order = _order;
+                      return Align(
+                        // With the order shown it sits at the top, the
+                        // waiting line under it.
+                        alignment: order == null
+                            ? Alignment.center
+                            : Alignment.topCenter,
                         child: SingleChildScrollView(
                           padding: EdgeInsets.symmetric(
                             horizontal: Responsive.paddingHorizontal(context),
@@ -343,6 +358,10 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              if (order != null) ...[
+                                _orderSummary(context, order),
+                                const SizedBox(height: 24),
+                              ],
                               Text(
                                 _rejectedByDriversCount > 0
                                     ? AppLocalization.get(
@@ -500,8 +519,23 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                 ),
                                 vertical: Responsive.paddingVertical(context),
                               ),
-                              itemCount: state.offers.length,
-                              itemBuilder: (_, i) {
+                              // The order first, then its offers.
+                              itemCount:
+                                  state.offers.length +
+                                  (_order == null ? 0 : 1),
+                              itemBuilder: (_, index) {
+                                final order = _order;
+                                if (order != null && index == 0) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: _orderSummary(
+                                      context,
+                                      order,
+                                      compact: true,
+                                    ),
+                                  );
+                                }
+                                final i = order == null ? index : index - 1;
                                 final o = state.offers[i];
                                 final expiresAt = o.expiresAt;
                                 final remainingSeconds = expiresAt == null
@@ -746,7 +780,10 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                           ),
                                         ],
                                         const SizedBox(height: 8),
-                                        if (o.orderDescription.isNotEmpty)
+                                        // Once «طلبك» is at the top, the
+                                        // order is not repeated on each offer.
+                                        if (o.orderDescription.isNotEmpty &&
+                                            _order == null)
                                           Text(
                                             o.orderDescription,
                                             maxLines: 2,
@@ -903,6 +940,72 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
           ),
         ),
       ),
+    );
+  }
+
+  /// «طلبك»: what the customer asked for and where it goes, as every order
+  /// card reads it (widgets/order_card_parts.dart). In full while no offer
+  /// came; above offers ([compact]) two lines of it, a tap opens the rest.
+  Widget _orderSummary(
+    BuildContext context,
+    Map<String, dynamic> order, {
+    bool compact = false,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final full = !compact || _summaryOpen;
+    final body = Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                OrderCardParts.iconOf(order),
+                size: 20,
+                color: scheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  AppLocalization.get(context, 'offers_your_order'),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ),
+              if (compact)
+                Icon(
+                  _summaryOpen ? Icons.expand_less : Icons.expand_more,
+                  color: scheme.onSurfaceVariant,
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          OrderItemsBox(order: order, maxLines: full ? null : 2),
+          if (full) ...[
+            const SizedBox(height: 10),
+            OrderRoute(order: order),
+            if (OrderCardParts.goodsPriceOf(order) != null) ...[
+              const SizedBox(height: 10),
+              GoodsPriceStrip(order: order, forDriver: false),
+            ],
+          ],
+        ],
+      ),
+    );
+    return Card(
+      key: const Key('offersOrderSummary'),
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: compact
+          ? InkWell(
+              key: const Key('offersOrderSummaryToggle'),
+              onTap: () => setState(() => _summaryOpen = !_summaryOpen),
+              child: body,
+            )
+          : body,
     );
   }
 
