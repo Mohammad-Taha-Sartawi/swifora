@@ -73,3 +73,21 @@ test('the owner picks a real day, after today and within a year; or none', () =>
   assert.match(deadlineInput({ deadline: '2026-12-13' }, now).error, /بعد اليوم/);
   assert.match(deadlineInput({ deadline: '2028-01-10' }, now).error, /خلال سنة/);
 });
+
+test('paused (EMAIL_VERIFICATION=off): no account is asked or held', () => {
+  const saved = process.env.EMAIL_VERIFICATION;
+  try {
+    process.env.EMAIL_VERIFICATION = 'off';
+    const quiet = {
+      emailVerificationPending: false,
+      emailConfirmationSuggested: false,
+      emailConfirmationDeadline: null,
+    };
+    assert.deepEqual(emailStateFields(OLD), quiet, 'an old account is not asked kindly');
+    assert.deepEqual(emailStateFields({ ...OLD, emailVerificationRequired: true }), quiet, 'a new one is not held');
+    assert.equal(oldAccountMustConfirm(OLD, Date.now()), false);
+  } finally {
+    if (saved === undefined) delete process.env.EMAIL_VERIFICATION;
+    else process.env.EMAIL_VERIFICATION = saved;
+  }
+});

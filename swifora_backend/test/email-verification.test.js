@@ -66,3 +66,17 @@ test('the page says what happened, in Arabic, right to left', () => {
   assert.match(verificationPageHtml('expired'), /انتهت صلاحية الرابط/);
   assert.match(verificationPageHtml('nonsense'), /الرابط غير صالح/);
 });
+
+test('paused (EMAIL_VERIFICATION=off): an account waiting for its link is not held', () => {
+  const saved = process.env.EMAIL_VERIFICATION;
+  const waiting = { emailVerificationRequired: true, verified: false };
+  try {
+    process.env.EMAIL_VERIFICATION = 'off';
+    assert.equal(emailVerificationPending(waiting), false);
+    process.env.EMAIL_VERIFICATION = 'on';
+    assert.equal(emailVerificationPending(waiting), true, 'held again when switched back on');
+  } finally {
+    if (saved === undefined) delete process.env.EMAIL_VERIFICATION;
+    else process.env.EMAIL_VERIFICATION = saved;
+  }
+});

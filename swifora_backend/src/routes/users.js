@@ -48,7 +48,7 @@ const {
   mobileSessionRotationFilter,
   publicMobileUser,
 } = require('../services/mobileSession');
-const { sendVerificationEmail } = require('../services/emailVerification');
+const { isEmailVerificationOn, sendVerificationEmail } = require('../services/emailVerification');
 const {
   customerProviderVisibilityFilter,
 } = require('../services/orderVisibility');
@@ -703,7 +703,7 @@ router.put('/email', currentPasswordLimiter, async (req, res) => {
     // An account that must confirm its email confirms the new one
     // (services/emailVerification.js).
     const emailVerification =
-      user.emailVerificationRequired === true
+      user.emailVerificationRequired === true && isEmailVerificationOn()
         ? await sendVerificationEmail({
           email: newEmail,
           name: user.fullName,

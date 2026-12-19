@@ -12,8 +12,11 @@
 //  * Accounts made before this, and accounts made in the dashboard, are not
 //    asked (emailVerificationRequired stays false). Google and Apple accounts
 //    are confirmed already: Google or Apple proved the address.
-//  * EMAIL_VERIFICATION=off (server env) stops asking new accounts, should
-//    the mail server be down for long.
+//  * EMAIL_VERIFICATION=off (server env) pauses confirming while the mail
+//    server cannot send (the owner, 2026-12-19: paused until outbound mail
+//    works again). New accounts are not asked, and no account is held or
+//    asked meanwhile: the ones still waiting for their link act normally and
+//    are held again only if it is switched back on before they confirm.
 const crypto = require('crypto');
 const EmailVerification = require('../models/EmailVerification');
 const User = require('../models/User');
@@ -38,9 +41,10 @@ function isEmailVerificationOn() {
   return process.env.EMAIL_VERIFICATION !== 'off';
 }
 
-/** Whether [user] (a User) still has to open the link. */
+/** Whether [user] (a User) still has to open the link (never while paused). */
 function emailVerificationPending(user) {
-  return Boolean(user)
+  return isEmailVerificationOn()
+    && Boolean(user)
     && user.emailVerificationRequired === true
     && user.verified !== true;
 }

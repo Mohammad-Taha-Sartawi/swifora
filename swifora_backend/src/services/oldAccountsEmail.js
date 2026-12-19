@@ -20,6 +20,7 @@
 const mongoose = require('mongoose');
 const AppFeature = require('../models/AppFeature');
 const User = require('../models/User');
+const { isEmailVerificationOn } = require('./emailVerification');
 
 const KEY = 'oldAccountsEmail';
 const CACHE_MS = 5000;
@@ -93,9 +94,9 @@ function isOldUnconfirmed(user) {
     && !user.appleId;
 }
 
-/** Whether [user] is refused actions now because the owner's day has come. */
+/** Whether [user] is refused actions now because the owner's day has come (never while confirming is paused). */
 function oldAccountMustConfirm(user, now = Date.now()) {
-  return isOldUnconfirmed(user) && deadlinePassed(now);
+  return isEmailVerificationOn() && isOldUnconfirmed(user) && deadlinePassed(now);
 }
 
 /**
@@ -105,6 +106,14 @@ function oldAccountMustConfirm(user, now = Date.now()) {
  *   emailConfirmationDeadline    the owner's day for an old account, or null.
  */
 function emailStateFields(user, now = Date.now()) {
+  // Paused (EMAIL_VERIFICATION=off): nothing is asked, no link could arrive.
+  if (!isEmailVerificationOn()) {
+    return {
+      emailVerificationPending: false,
+      emailConfirmationSuggested: false,
+      emailConfirmationDeadline: null,
+    };
+  }
   refreshOldAccountsEmail();
   const pendingNew = user?.emailVerificationRequired === true && user?.verified !== true;
   const old = isOldUnconfirmed(user);

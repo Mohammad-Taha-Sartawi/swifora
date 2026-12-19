@@ -309,7 +309,9 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, mobileLogin
         pending
         && await bcrypt.compare(suppliedPassword, pending.password || DUMMY_PASSWORD_HASH)
       ) {
-        const confirmEmail = pending.emailVerificationRequired === true && pending.emailVerified !== true;
+        const confirmEmail = isEmailVerificationOn()
+          && pending.emailVerificationRequired === true
+          && pending.emailVerified !== true;
         return res.json({
           pending: true,
           code: 'ACCOUNT_PENDING_APPROVAL',
