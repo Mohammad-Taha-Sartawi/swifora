@@ -53,6 +53,7 @@ class StoreCartLinesView extends StatelessWidget {
                       line.quantity,
                       line.byWeight,
                       AppLocalization.isArabic(context),
+                      amount: line.amount,
                     ),
                     style: theme.textTheme.titleMedium?.copyWith(
                       color: scheme.onPrimaryContainer,
@@ -66,6 +67,18 @@ class StoreCartLinesView extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(line.name, style: theme.textTheme.titleMedium),
+                      // «بمبلغ»: about what to weigh.
+                      if (line.amount != null)
+                        Text(
+                          t('store_cart_about_weight').replaceAll(
+                            '{weight}',
+                            storeGramsText(
+                              line.quantity,
+                              AppLocalization.isArabic(context),
+                            ),
+                          ),
+                          style: theme.textTheme.bodyMedium,
+                        ),
                       if (line.options.isNotEmpty)
                         Text(
                           line.options.join(' • '),
@@ -403,7 +416,10 @@ class _StoreCartEditSheetState extends State<StoreCartEditSheet> {
   double get _total {
     var total = 0.0;
     for (final (index, line) in widget.order.cartLines.indexed) {
-      total += line.unitPrice * _quantities[index];
+      // A line ordered for an amount keeps it until its weight changes.
+      total += line.amount != null && _quantities[index] == line.quantity
+          ? line.lineTotal
+          : line.unitPrice * _quantities[index];
     }
     for (final item in widget.items) {
       total += item.price * (_added[item.id] ?? 0);
@@ -471,12 +487,25 @@ class _StoreCartEditSheetState extends State<StoreCartEditSheet> {
                     _QuantityRow(
                       key: Key('storeCartEditLine-$index'),
                       title: line.name,
-                      subtitle: line.options.join(' • '),
+                      subtitle: [
+                        if (line.amount != null)
+                          storeByAmountText(
+                            line.amount!,
+                            AppLocalization.isArabic(context),
+                          ),
+                        ...line.options,
+                      ].join(' • '),
                       price: line.unitPrice,
                       quantity: _quantities[index],
                       byWeight: line.byWeight,
-                      onChanged: (quantity) =>
-                          setState(() => _quantities[index] = quantity),
+                      // A weight ordered for an amount (to the gram) goes
+                      // back to quarters once the store changes it.
+                      onChanged: (quantity) => setState(
+                        () => _quantities[index] =
+                            line.amount != null && quantity > 0
+                            ? storeWeightFit(quantity)
+                            : quantity,
+                      ),
                     ),
                   if (addable.isNotEmpty) ...[
                     const Divider(height: AppSpacing.xl),

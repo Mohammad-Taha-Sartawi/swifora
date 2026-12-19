@@ -440,3 +440,46 @@ test('an item sold by weight: a kilo price, kilos in quarters, the price worked 
   const back = (await shop.put(`/api/stores/me/catalog/items/${lamb.id}`, { sellBy: 'piece', unit: 'صحن' }).expect(200)).body.item;
   assert.deepEqual([back.sellBy, back.unit], ['piece', 'صحن']);
 });
+
+// «بمبلغ» (the owner, 2026-12-19): «بدي بـ20» of an item sold by weight.
+test('a weight ordered for an amount: the amount is the total, the store weighs to the gram', async () => {
+  const { store, shop, drink } = await officialStore();
+  const categoryId = (await shop.get('/api/stores/me/catalog').expect(200)).body.categories[0].id;
+  const chicken = (await shop.post('/api/stores/me/catalog/items', {
+    categoryId, name: 'فخاد دجاج مسحب', price: 70, sellBy: 'weight',
+  }).expect(201)).body.item;
+
+  // Under 5 ₪, not money, too much, or pieces: refused.
+  const fresh = async () => asUser((await customer()).token);
+  for (const amount of [4, 20.555, '20', 3501]) {
+    const res = await (await fresh()).post('/api/store-orders', order(store._id, [{ itemId: chicken.id, amount }])).expect(400);
+    assert.equal(res.body.code, 'INVALID_AMOUNT', `amount ${amount}`);
+  }
+  const colaByAmount = await (await fresh()).post('/api/store-orders', order(store._id, [{ itemId: drink.id, amount: 10 }])).expect(400);
+  assert.equal(colaByAmount.body.code, 'INVALID_QUANTITY', 'pieces are never by amount');
+
+  // 20 ₪ of 70 a kilo (286 grams) and 2 colas (8): 28.
+  const { token } = await customer();
+  const placed = (await asUser(token).post('/api/store-orders', order(store._id, [
+    { itemId: chicken.id, amount: 20 },
+    { itemId: drink.id, quantity: 2 },
+  ], { seenTotal: 28 })).expect(201)).body.order;
+  assert.equal(placed.listTotal, 28);
+  assert.deepEqual(placed.items.map((line) => [line.quantity, line.amount, line.lineTotal]),
+    [[0.286, 20, 20], [2, null, 8]]);
+  assert.equal(placed.description, 'بـ20 ₪ (حوالي 286 غرام) فخاد دجاج مسحب\n2 × كولا');
+
+  // The store keeps the line as it is: still 20 ₪.
+  const kept = (await shop.put(`/api/store-orders/store/${placed.id}/items`, {
+    keep: [{ index: 0, quantity: 0.286 }, { index: 1, quantity: 1 }],
+  }).expect(200)).body.order;
+  assert.equal(kept.listTotal, 24);
+  assert.equal(kept.items[0].amount, 20);
+
+  // Or weighs it to a quarter: an ordinary weight again.
+  const weighed = (await shop.put(`/api/store-orders/store/${placed.id}/items`, {
+    keep: [{ index: 0, quantity: 0.25 }, { index: 1, quantity: 1 }],
+  }).expect(200)).body.order;
+  assert.deepEqual([weighed.items[0].amount, weighed.items[0].lineTotal, weighed.listTotal], [null, 17.5, 21.5]);
+  assert.equal(weighed.description, 'ربع كيلو فخاد دجاج مسحب\n1 × كولا');
+});

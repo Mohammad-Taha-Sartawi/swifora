@@ -4765,7 +4765,29 @@ class AppLocalization {
     'store_menu_per_kilo': {'ar': 'للكيلو', 'en': 'per kilo'},
     'store_menu_kg': {'ar': 'كغ', 'en': 'kg'},
     'store_menu_how_much': {'ar': 'كم بدك؟', 'en': 'How much?'},
-    'store_menu_other_weight': {'ar': 'وزن ثاني؟', 'en': 'Another weight?'},
+    // «بمبلغ» (the owner, 2026-12-19): «بدي بـ20» of an item sold by weight.
+    'store_menu_by_amount': {'ar': 'بمبلغ', 'en': 'By amount'},
+    'store_menu_amount_label': {
+      'ar': 'بكم شيكل بدك؟',
+      'en': 'How many shekels’ worth?',
+    },
+    'store_menu_amount_hint': {'ar': 'اكتب المبلغ', 'en': 'Type the amount'},
+    'store_menu_amount_min': {
+      'ar': 'المبلغ من {min} ₪ فما فوق.',
+      'en': 'From ₪{min} up.',
+    },
+    'store_menu_amount_max': {
+      'ar': 'أكثر مبلغ لهالصنف {max} ₪.',
+      'en': 'At most ₪{max} for this item.',
+    },
+    'store_menu_amount_fix': {'ar': 'صحّح المبلغ', 'en': 'Fix the amount'},
+    'store_menu_about_weight': {
+      'ar': 'حوالي {weight}، والمتجر بيوزن على المبلغ.',
+      'en': 'About {weight}; the store weighs it to the amount.',
+    },
+    'store_cart_less_amount': {'ar': '5 ₪ أقل', 'en': '₪5 less'},
+    'store_cart_more_amount': {'ar': '5 ₪ أكثر', 'en': '₪5 more'},
+    'store_cart_about_weight': {'ar': 'حوالي {weight}', 'en': 'About {weight}'},
     'store_cart_less_weight': {
       'ar': 'ربع كيلو أقل',
       'en': 'A quarter kilo less',

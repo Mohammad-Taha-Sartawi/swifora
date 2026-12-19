@@ -68,6 +68,8 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
         unit: line.unit || '',
         unitPrice: line.unitPrice,
         quantity: line.quantity,
+        // Ordered for an amount («بمبلغ», 2026-12-19), or null.
+        amount: line.amount > 0 ? line.amount : null,
         sellBy: line.sellBy === 'weight' ? 'weight' : 'piece',
         options: (line.options || []).map((option) => ({ group: option.group, name: option.name, price: option.price })),
         note: line.note || '',

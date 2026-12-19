@@ -268,14 +268,51 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
   double get _max =>
       _byWeight ? storeMaxWeight : StoreCart.maxQuantity.toDouble();
 
-  void _setQuantity(double value) =>
-      setState(() => _quantity = StoreCart.fit(widget.item, value));
+  void _setQuantity(double value) => setState(() {
+    _quantity = StoreCart.fit(widget.item, value);
+    _byAmount = false;
+  });
+
+  /// «بمبلغ» (the owner, 2026-12-19): «بدي بـ20» instead of a weight.
+  bool _byAmount = false;
+  double? _amount = 20;
+  final _amountText = TextEditingController(text: '20');
+
+  double get _unitPrice => _entryFor(quantity: 1).unitPrice;
+  double get _maxAmount => storeMaxAmount(_unitPrice);
+
+  /// Whether the amount typed can be ordered: 5 ₪ up to 50 kilos' worth.
+  bool get _amountOk {
+    final amount = _amount;
+    return amount != null &&
+        amount >= storeMinAmount &&
+        amount <= _maxAmount &&
+        (amount * 100).roundToDouble() / 100 == amount;
+  }
+
+  void _chooseAmount(double amount) => setState(() {
+    _byAmount = true;
+    _amount = StoreCart.fitAmount(amount, _unitPrice);
+    _amountText.text = storeQuantityNumber(_amount!);
+  });
+
+  /// What was typed, with Arabic digits («٢٠») read too.
+  void _typeAmount(String text) => setState(() {
+    _byAmount = true;
+    var plain = text.trim().replaceAll('٫', '.').replaceAll(',', '.');
+    const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+    for (var digit = 0; digit < 10; digit++) {
+      plain = plain.replaceAll(arabicDigits[digit], '$digit');
+    }
+    _amount = double.tryParse(plain);
+  });
 
   String t(String key) => AppLocalization.get(context, key);
 
   @override
   void dispose() {
     _note.dispose();
+    _amountText.dispose();
     super.dispose();
   }
 
@@ -289,12 +326,21 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
       _chosen[index].length >= group.min && _chosen[index].length <= group.max,
   ].every((ok) => ok);
 
-  StoreCartEntry get _entry => StoreCartEntry(
-    item: widget.item,
-    options: _options,
-    quantity: _quantity,
-    note: _note.text.trim(),
-  );
+  StoreCartEntry _entryFor({double? quantity, double? amount}) =>
+      StoreCartEntry(
+        item: widget.item,
+        options: _options,
+        quantity: quantity ?? _quantity,
+        note: _note.text.trim(),
+        amount: amount,
+      );
+
+  StoreCartEntry get _entry =>
+      _byAmount ? _entryFor(amount: _amount ?? 0) : _entryFor();
+
+  /// Ready to go in the cart: every choice made, and an amount that can be
+  /// ordered.
+  bool get _ready => _complete && (!_byAmount || _amountOk);
 
   void _toggle(int index, StoreOptionGroup group, StoreItemOption option) {
     setState(() {
@@ -361,8 +407,8 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  // «كم بدك؟»: ربع، نص، كيلو، 2 كيلو; any other weight
-                  // with − and + below.
+                  // «كم بدك؟»: ربع، نص، كيلو، 2 كيلو, or «بمبلغ» (the
+                  // owner, 2026-12-19); any other weight with − and +.
                   if (_byWeight) ...[
                     const SizedBox(height: AppSpacing.lg),
                     Text(
@@ -388,18 +434,97 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
                               ),
                               style: theme.textTheme.titleMedium,
                             ),
-                            selected: _quantity == kilos,
+                            selected: !_byAmount && _quantity == kilos,
                             onSelected: (_) => _setQuantity(kilos),
+                          ),
+                        if (_maxAmount >= storeMinAmount)
+                          ChoiceChip(
+                            key: const Key('storeItemByAmount'),
+                            avatar: _byAmount
+                                ? null
+                                : const Icon(Icons.payments_outlined, size: 18),
+                            label: Text(
+                              t('store_menu_by_amount'),
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            selected: _byAmount,
+                            onSelected: (_) => _chooseAmount(_amount ?? 20),
                           ),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      t('store_menu_other_weight'),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                    if (_byAmount) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        t('store_menu_amount_label'),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          for (final amount in storeAmountChoices)
+                            if (amount <= _maxAmount)
+                              ChoiceChip(
+                                key: Key(
+                                  'storeItemAmount-${storeQuantityNumber(amount)}',
+                                ),
+                                label: Text(
+                                  storeByAmountText(
+                                    amount,
+                                    AppLocalization.isArabic(context),
+                                  ),
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                                selected: _amount == amount,
+                                onSelected: (_) => _chooseAmount(amount),
+                              ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      TextField(
+                        key: const Key('storeItemAmountField'),
+                        controller: _amountText,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        onChanged: _typeAmount,
+                        decoration: InputDecoration(
+                          labelText: t('store_menu_amount_hint'),
+                          suffixText: '₪',
+                          errorText: _amountOk
+                              ? null
+                              : (_amount ?? 0) > _maxAmount
+                              ? t('store_menu_amount_max').replaceAll(
+                                  '{max}',
+                                  storeQuantityNumber(_maxAmount),
+                                )
+                              : t('store_menu_amount_min').replaceAll(
+                                  '{min}',
+                                  storeQuantityNumber(storeMinAmount),
+                                ),
+                        ),
+                      ),
+                      if (_amountOk)
+                        Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.xs),
+                          child: Text(
+                            t('store_menu_about_weight').replaceAll(
+                              '{weight}',
+                              storeGramsText(
+                                storeAmountKilos(_amount!, _unitPrice),
+                                AppLocalization.isArabic(context),
+                              ),
+                            ),
+                            key: const Key('storeItemAboutWeight'),
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                    ],
                   ],
                   for (final (index, group) in item.optionGroups.indexed) ...[
                     const SizedBox(height: AppSpacing.lg),
@@ -465,9 +590,19 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
                   IconButton.filledTonal(
                     key: const Key('storeItemLess'),
                     tooltip: t(
-                      _byWeight ? 'store_cart_less_weight' : 'store_cart_less',
+                      _byAmount
+                          ? 'store_cart_less_amount'
+                          : _byWeight
+                          ? 'store_cart_less_weight'
+                          : 'store_cart_less',
                     ),
-                    onPressed: _quantity > _min
+                    onPressed: _byAmount
+                        ? ((_amount ?? 0) > storeMinAmount
+                              ? () => _chooseAmount(
+                                  (_amount ?? 0) - storeAmountStep,
+                                )
+                              : null)
+                        : _quantity > _min
                         ? () => _setQuantity(_quantity - _step)
                         : null,
                     icon: const Icon(Icons.remove),
@@ -475,7 +610,9 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
                   ConstrainedBox(
                     constraints: const BoxConstraints(minWidth: 44),
                     child: Text(
-                      _byWeight
+                      _byAmount
+                          ? '${storeQuantityNumber(_amount ?? 0)} ₪'
+                          : _byWeight
                           ? '${storeQuantityNumber(_quantity)} ${t('store_menu_kg')}'
                           : storeQuantityNumber(_quantity),
                       key: const Key('storeItemQuantity'),
@@ -488,9 +625,19 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
                   IconButton.filledTonal(
                     key: const Key('storeItemMore'),
                     tooltip: t(
-                      _byWeight ? 'store_cart_more_weight' : 'store_cart_more',
+                      _byAmount
+                          ? 'store_cart_more_amount'
+                          : _byWeight
+                          ? 'store_cart_more_weight'
+                          : 'store_cart_more',
                     ),
-                    onPressed: _quantity < _max
+                    onPressed: _byAmount
+                        ? ((_amount ?? 0) + storeAmountStep <= _maxAmount
+                              ? () => _chooseAmount(
+                                  (_amount ?? 0) + storeAmountStep,
+                                )
+                              : null)
+                        : _quantity < _max
                         ? () => _setQuantity(_quantity + _step)
                         : null,
                     icon: const Icon(Icons.add),
@@ -501,18 +648,20 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
                       height: 58,
                       child: ElevatedButton(
                         key: const Key('storeItemAdd'),
-                        onPressed: _complete
+                        onPressed: _ready
                             ? () => Navigator.pop(context, _entry)
                             : null,
                         child: Text(
-                          _complete
+                          _ready
                               ? t('store_menu_add').replaceAll(
                                   '{amount}',
                                   _money(_entry.lineTotal),
                                 )
+                              : _complete
+                              ? t('store_menu_amount_fix')
                               : t('store_menu_choose_first'),
                           style: TextStyle(
-                            color: _complete ? null : scheme.onSurfaceVariant,
+                            color: _ready ? null : scheme.onSurfaceVariant,
                           ),
                         ),
                       ),

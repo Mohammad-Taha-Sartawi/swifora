@@ -480,6 +480,19 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
                       ),
                     if (line.note.isNotEmpty)
                       Text('«${line.note}»', style: theme.textTheme.bodySmall),
+                    // «بمبلغ»: about what it weighs.
+                    if (line.byAmount)
+                      Text(
+                        t('store_cart_about_weight').replaceAll(
+                          '{weight}',
+                          storeGramsText(
+                            line.kilos,
+                            AppLocalization.isArabic(context),
+                          ),
+                        ),
+                        key: Key('storeCartAboutWeight-$index'),
+                        style: theme.textTheme.bodySmall,
+                      ),
                     Text(
                       '${storeOrderPrice(line.lineTotal)} ₪',
                       style: theme.textTheme.titleSmall?.copyWith(
@@ -493,14 +506,19 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
               IconButton(
                 key: Key('storeCartLess-$index'),
                 tooltip: t(
-                  line.item.byWeight
+                  line.byAmount
+                      ? 'store_cart_less_amount'
+                      : line.item.byWeight
                       ? 'store_cart_less_weight'
                       : 'store_cart_less',
                 ),
-                // The least stays (a piece, a quarter kilo): taking it out
-                // is the bin's job.
+                // The least stays (a piece, a quarter kilo, 5 ₪): taking
+                // it out is the bin's job.
                 onPressed:
-                    _sending || line.quantity <= StoreCart.fit(line.item, 0)
+                    _sending ||
+                        (line.byAmount
+                            ? line.amount! <= storeMinAmount
+                            : line.quantity <= StoreCart.fit(line.item, 0))
                     ? null
                     : () => cart.step(index, more: false),
                 icon: const Icon(Icons.remove_circle_outline),
@@ -508,7 +526,9 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
               ConstrainedBox(
                 constraints: const BoxConstraints(minWidth: 28),
                 child: Text(
-                  line.item.byWeight
+                  line.byAmount
+                      ? '${storeQuantityNumber(line.amount!)} ₪'
+                      : line.item.byWeight
                       ? '${storeQuantityNumber(line.quantity)} ${t('store_menu_kg')}'
                       : storeQuantityNumber(line.quantity),
                   key: Key('storeCartAmount-$index'),
@@ -521,12 +541,18 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
               IconButton(
                 key: Key('storeCartMore-$index'),
                 tooltip: t(
-                  line.item.byWeight
+                  line.byAmount
+                      ? 'store_cart_more_amount'
+                      : line.item.byWeight
                       ? 'store_cart_more_weight'
                       : 'store_cart_more',
                 ),
                 onPressed:
-                    _sending || line.quantity >= StoreCart.fit(line.item, 1e9)
+                    _sending ||
+                        (line.byAmount
+                            ? line.amount! + storeAmountStep >
+                                  storeMaxAmount(line.unitPrice)
+                            : line.quantity >= StoreCart.fit(line.item, 1e9))
                     ? null
                     : () => cart.step(index, more: true),
                 icon: const Icon(Icons.add_circle_outline),

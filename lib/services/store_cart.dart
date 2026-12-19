@@ -12,24 +12,36 @@ class StoreCartEntry {
   final double quantity;
   final String note;
 
+  /// «بمبلغ» (the owner, 2026-12-19): the shekels a weight is ordered for
+  /// («بدي بـ20»), the line's total; null for a weight or pieces.
+  final double? amount;
+
   const StoreCartEntry({
     required this.item,
     this.options = const [],
     this.quantity = 1,
     this.note = '',
+    this.amount,
   });
+
+  bool get byAmount => amount != null;
 
   /// The item with its options, for one.
   double get unitPrice => _money(
     item.price + options.fold<double>(0, (sum, option) => sum + option.price),
   );
 
-  double get lineTotal => _money(unitPrice * quantity);
+  double get lineTotal => amount ?? _money(unitPrice * quantity);
+
+  /// Kilos: those ordered, or about what [amount] buys (to the gram).
+  double get kilos =>
+      byAmount ? storeAmountKilos(amount!, unitPrice) : quantity;
 
   /// The same item with the same options and note: one line.
   bool sameAs(StoreCartEntry other) =>
       item.id == other.item.id &&
       note == other.note &&
+      byAmount == other.byAmount &&
       listEquals(
         options.map((option) => option.id).toList()..sort(),
         other.options.map((option) => option.id).toList()..sort(),
@@ -42,18 +54,24 @@ class StoreCartEntry {
     StoreCatalogItem? item,
     List<StoreItemOption>? options,
     double? quantity,
+    double? amount,
   }) => StoreCartEntry(
     item: item ?? this.item,
     options: options ?? this.options,
     quantity: quantity ?? this.quantity,
     note: note,
+    amount: amount ?? this.amount,
   );
 
   /// As the server takes it (POST /api/store-orders, items).
   Map<String, dynamic> toJson() => {
     'itemId': item.id,
+    // For an amount: the shekels; the server works out the weight.
+    if (byAmount)
+      'amount': amount
     // Whole pieces go as whole numbers; kilos as 0.25, 1.5…
-    'quantity': item.byWeight ? quantity : quantity.round(),
+    else
+      'quantity': item.byWeight ? quantity : quantity.round(),
     'optionIds': [for (final option in options) option.id],
     if (note.isNotEmpty) 'note': note,
   };
@@ -90,7 +108,16 @@ class StoreCart extends ChangeNotifier {
   /// kilos for an item sold by weight.
   double quantityOf(String itemId) => _lines
       .where((line) => line.item.id == itemId)
-      .fold(0.0, (sum, line) => sum + line.quantity);
+      .fold(0.0, (sum, line) => sum + line.kilos);
+
+  /// [amount] made right for a kilo price of [unitPrice]: whole money,
+  /// from 5 ₪ to what 50 kilos cost.
+  static double fitAmount(double amount, double unitPrice) {
+    final most = storeMaxAmount(unitPrice);
+    final value = (amount * 100).roundToDouble() / 100;
+    if (most < storeMinAmount) return value;
+    return value.clamp(storeMinAmount, most);
+  }
 
   /// [quantity] made right for [item]: whole pieces 1–50, or kilos in
   /// quarters from a quarter to 50.
@@ -103,11 +130,21 @@ class StoreCart extends ChangeNotifier {
     final index = _lines.indexWhere((line) => line.sameAs(entry));
     if (index >= 0) {
       final line = _lines[index];
-      _lines[index] = line.copyWith(
-        quantity: fit(line.item, line.quantity + entry.quantity),
-      );
+      _lines[index] = line.byAmount
+          ? line.copyWith(
+              amount: fitAmount(line.amount! + entry.amount!, line.unitPrice),
+            )
+          : line.copyWith(
+              quantity: fit(line.item, line.quantity + entry.quantity),
+            );
     } else if (_lines.length < maxLines) {
-      _lines.add(entry.copyWith(quantity: fit(entry.item, entry.quantity)));
+      _lines.add(
+        entry.byAmount
+            ? entry.copyWith(
+                amount: fitAmount(entry.amount!, entry.unitPrice),
+              )
+            : entry.copyWith(quantity: fit(entry.item, entry.quantity)),
+      );
     }
     notifyListeners();
   }
@@ -125,10 +162,21 @@ class StoreCart extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// One step more or less of a line: a piece, or a quarter of a kilo.
+  /// One step more or less of a line: a piece, a quarter of a kilo, or
+  /// 5 ₪ of a line ordered for an amount.
   void step(int index, {required bool more}) {
     if (index < 0 || index >= _lines.length) return;
     final line = _lines[index];
+    if (line.byAmount) {
+      _lines[index] = line.copyWith(
+        amount: fitAmount(
+          line.amount! + (more ? storeAmountStep : -storeAmountStep),
+          line.unitPrice,
+        ),
+      );
+      notifyListeners();
+      return;
+    }
     final by = line.item.byWeight ? storeWeightStep : 1.0;
     setQuantity(index, line.quantity + (more ? by : -by));
   }

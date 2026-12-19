@@ -21,6 +21,11 @@ const MAX_QUANTITY = 50;
 // By weight (the owner, 2026-12-18): kilos in quarters, a quarter to 50.
 const WEIGHT_STEP = 0.25;
 const MAX_WEIGHT = 50;
+// «بمبلغ» (the owner, 2026-12-19): an item sold by weight may be ordered
+// for an amount («بدي بـ20»): the store weighs that much. From 5 ₪; its
+// weight (to the gram) is between 10 grams and [MAX_WEIGHT] kilos.
+const MIN_AMOUNT = 5;
+const MIN_AMOUNT_WEIGHT = 0.01;
 const LINE_NOTE_MAX = 200;
 const CART_NOTE_MAX = 300;
 
@@ -52,9 +57,18 @@ const quantityError = (sellBy) => bad(
   'INVALID_QUANTITY',
 );
 
-/** «1.5 كيلو» or «نص كيلو» for a weight, «2 ×» for pieces: the order's text. */
-function amountText(quantity, sellBy) {
+/** «286 غرام», «1.43 كيلو»: about how much an amount weighs. */
+function aboutWeightText(kilos) {
+  return kilos < 1 ? `${Math.round(kilos * 1000)} غرام` : `${Math.round(kilos * 100) / 100} كيلو`;
+}
+
+/**
+ * «1.5 كيلو» or «نص كيلو» for a weight, «بـ20 ₪ (حوالي 286 غرام)» for a
+ * weight ordered by [amount], «2 ×» for pieces: the order's text.
+ */
+function amountText(quantity, sellBy, amount = null) {
   if (sellBy !== 'weight') return `${quantity} ×`;
+  if (amount > 0) return `بـ${storeOrders.priceText(amount)} ₪ (حوالي ${aboutWeightText(quantity)})`;
   const named = { 0.25: 'ربع كيلو', 0.5: 'نص كيلو', 0.75: 'ثلاث أرباع كيلو', 1: 'كيلو' };
   return named[quantity] || `${quantity} كيلو`;
 }
@@ -80,8 +94,9 @@ async function linesFromCart(storeId, cart, { allowEmpty = false } = {}) {
       throw new CartError(409, 'ITEM_UNAVAILABLE', `«${item.name}» نفد من المتجر.`, { itemId: entry.itemId });
     }
     const sellBy = item.sellBy === 'weight' ? 'weight' : 'piece';
+    const byAmount = sellBy === 'weight' && entry.amount !== undefined && entry.amount !== null;
     const quantity = entry.quantity;
-    if (!quantityFits(quantity, sellBy)) throw quantityError(sellBy);
+    if (!byAmount && !quantityFits(quantity, sellBy)) throw quantityError(sellBy);
     const chosen = Array.isArray(entry.optionIds) ? entry.optionIds.map(String) : [];
     if (new Set(chosen).size !== chosen.length) throw bad(`خيار مكرّر في «${item.name}».`, 'INVALID_OPTIONS');
     const options = [];
@@ -105,6 +120,7 @@ async function linesFromCart(storeId, cart, { allowEmpty = false } = {}) {
     if (note === null) throw bad(`الملاحظة ${LINE_NOTE_MAX} حرفاً على الأكثر.`);
     // The offer price while the item is on offer (2026-12-17).
     const unitPrice = money(priceNow(item) + options.reduce((sum, option) => sum + option.price, 0));
+    if (byAmount) return amountLine({ item, entry, unitPrice, options, note });
     return {
       itemId: item._id,
       name: item.name,
@@ -117,6 +133,34 @@ async function linesFromCart(storeId, cart, { allowEmpty = false } = {}) {
       lineTotal: money(unitPrice * quantity),
     };
   });
+}
+
+/**
+ * A line ordered for an amount: the amount is its total, its weight the
+ * amount over the price of a kilo (to the gram), for the store to weigh.
+ */
+function amountLine({ item, entry, unitPrice, options, note }) {
+  const amount = entry.amount;
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || money(amount) !== amount || amount < MIN_AMOUNT) {
+    throw bad(`المبلغ من ${MIN_AMOUNT} ₪ فما فوق.`, 'INVALID_AMOUNT');
+  }
+  if (!(unitPrice > 0)) throw bad(`«${item.name}» لا يُطلب بمبلغ.`, 'INVALID_AMOUNT');
+  const quantity = Math.round((amount / unitPrice) * 1000) / 1000;
+  if (quantity < MIN_AMOUNT_WEIGHT || quantity > MAX_WEIGHT) {
+    throw bad(`المبلغ يجب أن يكون لوزن من 10 غرام إلى ${MAX_WEIGHT} كيلو.`, 'INVALID_AMOUNT');
+  }
+  return {
+    itemId: item._id,
+    name: item.name,
+    unit: item.unit || '',
+    unitPrice,
+    quantity,
+    amount,
+    sellBy: 'weight',
+    options,
+    note,
+    lineTotal: amount,
+  };
 }
 
 const totalOf = (lines) => money(lines.reduce((sum, line) => sum + line.lineTotal, 0));
@@ -133,7 +177,7 @@ function describeCart(lines, note = '') {
   const rows = lines.map((line) => {
     const options = line.options.length ? ` (${line.options.map((option) => option.name).join('، ')})` : '';
     const lineNote = line.note ? ` — ${line.note}` : '';
-    return `${amountText(line.quantity, line.sellBy)} ${line.name}${options}${lineNote}`;
+    return `${amountText(line.quantity, line.sellBy, line.amount)} ${line.name}${options}${lineNote}`;
   });
   if (note) rows.push(`ملاحظة: ${note}`);
   const text = rows.join('\n');
@@ -234,8 +278,10 @@ async function editCartOrder({ io, storeUserId, storeOrderId, keep, add, seenTot
     if (!line || seen.has(entry.index)) throw bad('الأصناف غير صحيحة.');
     seen.add(entry.index);
     const quantity = entry.quantity;
+    // A line ordered for an amount stays as it is unless its weight changed.
+    if (line.amount > 0 && quantity === line.quantity) return line;
     if (!quantityFits(quantity, line.sellBy)) throw quantityError(line.sellBy);
-    return { ...line, quantity, lineTotal: money(line.unitPrice * quantity) };
+    return { ...line, quantity, amount: null, lineTotal: money(line.unitPrice * quantity) };
   });
   const added = add === undefined || add === null ? [] : await linesFromCart(current.storeId, add, { allowEmpty: true });
   const lines = [...kept, ...added];
@@ -334,6 +380,7 @@ module.exports = {
   CartError,
   MAX_LINES,
   MAX_QUANTITY,
+  MIN_AMOUNT,
   MAX_WEIGHT,
   WEIGHT_STEP,
   amountText,

@@ -971,9 +971,119 @@ void main() {
       );
       expect(page.orders.sent, isEmpty);
     });
+
+    // «بمبلغ» (the owner, 2026-12-19): «بدي بـ20» instead of a weight.
+    testWidgets('meat for an amount: «بدي بـ20», about how much, 5 ₪ steps', (
+      tester,
+    ) async {
+      final page = await _openStore(tester, store: butcher, menu: meat());
+      await tester.tap(find.byKey(const Key('storeMenuItem-m1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('storeItemByAmount')));
+      await tester.pumpAndSettle();
+      expect(find.text('بكم شيكل بدك؟'), findsOneWidget);
+      // 20 ₪ of 60 a kilo: about 333 grams.
+      expect(
+        tester.widget<Text>(find.byKey(const Key('storeItemQuantity'))).data,
+        '20 ₪',
+      );
+      expect(find.textContaining('حوالي 333 غرام'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('storeItemAdd')),
+          matching: find.textContaining('20'),
+        ),
+        findsOneWidget,
+      );
+
+      // Under 5 ₪: nothing to add until it is fixed.
+      await tester.enterText(
+        find.byKey(const Key('storeItemAmountField')),
+        '3',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('المبلغ من 5 ₪ فما فوق.'), findsOneWidget);
+      expect(
+        tester
+            .widget<ElevatedButton>(find.byKey(const Key('storeItemAdd')))
+            .onPressed,
+        isNull,
+      );
+      // Arabic digits are read too.
+      await tester.enterText(
+        find.byKey(const Key('storeItemAmountField')),
+        '٢٥',
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('حوالي 417 غرام'), findsOneWidget);
+      await _reveal(tester, find.byKey(const Key('storeItemAdd')));
+      await tester.tap(find.byKey(const Key('storeItemAdd')));
+      await tester.pumpAndSettle();
+
+      // The cart: the amount, 5 ₪ at a time, never under 5.
+      await tester.tap(find.byKey(const Key('shopStoreCartBar')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('storeCartAmount-0'))).data,
+        '25 ₪',
+      );
+      expect(find.byKey(const Key('storeCartAboutWeight-0')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('storeCartMore-0')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('storeCartAmount-0'))).data,
+        '30 ₪',
+      );
+      for (var i = 0; i < 6; i++) {
+        await tester.tap(find.byKey(const Key('storeCartLess-0')));
+        await tester.pumpAndSettle();
+      }
+      expect(
+        tester.widget<Text>(find.byKey(const Key('storeCartAmount-0'))).data,
+        '5 ₪',
+      );
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('storeCartLess-0')))
+            .onPressed,
+        isNull,
+      );
+      expect(page.orders.sent, isEmpty);
+    });
   });
 
   group('the cart, alone', () {
+    test('an amount line: its total is the amount; it sends the amount', () {
+      final cart = StoreCart();
+      const chicken = StoreCatalogItem(
+        id: 'm2',
+        categoryId: 'c1',
+        name: 'فخاد دجاج مسحب',
+        price: 70,
+        byWeight: true,
+      );
+      cart.add(const StoreCartEntry(item: chicken, amount: 20));
+      expect(cart.total, 20);
+      expect(cart.lines.single.kilos, 0.286);
+      expect(cart.quantityOf('m2'), 0.286);
+      expect(cart.lines.single.toJson(), {
+        'itemId': 'm2',
+        'amount': 20.0,
+        'optionIds': <String>[],
+      });
+      // Another 10 ₪ adds to it; a weight of the same item is its own line.
+      cart.add(const StoreCartEntry(item: chicken, amount: 10));
+      expect(cart.lines.single.amount, 30);
+      cart.add(const StoreCartEntry(item: chicken, quantity: 0.5));
+      expect(cart.lines, hasLength(2));
+      expect(cart.total, 65);
+      // Under 5 ₪ and over 50 kilos' worth are brought back.
+      cart.step(0, more: false);
+      expect(cart.lines.first.amount, 25);
+      cart.add(const StoreCartEntry(item: chicken, amount: 9999));
+      expect(cart.lines.first.amount, 3500);
+    });
+
     test('a weight line: quarters only; it sends kilos', () {
       final cart = StoreCart();
       const lamb = StoreCatalogItem(

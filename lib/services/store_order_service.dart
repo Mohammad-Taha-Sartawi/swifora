@@ -101,6 +101,10 @@ class StoreCartLine {
   final double quantity;
   final bool byWeight;
 
+  /// «بمبلغ» (2026-12-19): the shekels a weight was ordered for, then
+  /// [quantity] is about what it weighs (to the gram); null otherwise.
+  final double? amount;
+
   /// The chosen options' names ("كبيرة", "زعتر").
   final List<String> options;
   final String note;
@@ -113,6 +117,7 @@ class StoreCartLine {
     required this.unitPrice,
     required this.quantity,
     this.byWeight = false,
+    this.amount,
     this.options = const [],
     this.note = '',
     required this.lineTotal,
@@ -125,6 +130,9 @@ class StoreCartLine {
     unitPrice: (json['unitPrice'] as num?)?.toDouble() ?? 0,
     quantity: (json['quantity'] as num?)?.toDouble() ?? 1,
     byWeight: json['sellBy'] == 'weight',
+    amount: json['amount'] is num && (json['amount'] as num) > 0
+        ? (json['amount'] as num).toDouble()
+        : null,
     options: (json['options'] is List ? json['options'] as List : const [])
         .whereType<Map>()
         .map((option) => option['name']?.toString() ?? '')
