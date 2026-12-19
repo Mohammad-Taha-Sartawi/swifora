@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { noteDriverSeen } = require('../services/driverPresence');
+const { requestDevice } = require('../services/deviceIdentity');
+const { noteDevicesNow } = require('../services/accountBans');
 const {
   loadSecurityConfig,
 } = require('../config');
@@ -12,6 +14,15 @@ const {
   isActiveMobileAccount,
   mobileSessionVersionMatches,
 } = require('../services/mobileSession');
+const {
+  NOT_VERIFIED,
+  emailVerificationPending,
+  isAllowedWhileUnverified,
+} = require('../services/emailVerification');
+const {
+  oldAccountMustConfirm,
+  refreshOldAccountsEmail,
+} = require('../services/oldAccountsEmail');
 
 const JWT_SECRET =
   loadSecurityConfig().jwtSecret;
@@ -76,7 +87,7 @@ function createAuthMiddleware({
     try {
       user = await UserModel.findById(
         decoded.id,
-        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil accountVerified serviceTypes crossGovernorateOptIn lastSeenAt',
+        'fullName email phoneNumbers role area governorate governorateLevel publicId status deleted sessionVersion mustChangePassword blockedUntil offerCooldownUntil accountVerified crossGovernorateOptIn lastSeenAt verified emailVerificationRequired googleId appleId demoKitId',
       );
     } catch (err) {
       return next(err);
@@ -130,6 +141,17 @@ function createAuthMiddleware({
       }
     }
 
+    // A new account whose email is not confirmed yet only browses
+    // (services/emailVerification.js), and so does an old one once the
+    // owner's day has come (services/oldAccountsEmail.js).
+    refreshOldAccountsEmail();
+    if (
+      (emailVerificationPending(user) || oldAccountMustConfirm(user))
+      && !isAllowedWhileUnverified(req)
+    ) {
+      return res.status(403).json(NOT_VERIFIED);
+    }
+
     req.userId =
       user._id.toString();
 
@@ -137,6 +159,9 @@ function createAuthMiddleware({
     req.authUser = user;
     // A driver using the app is around (counts as available for 24 hours).
     noteDriverSeen(user, { UserModel });
+    // The phone in use, for blocking it if the account is frozen
+    // (services/accountBans.js): every few hours at most, never waited on.
+    noteDevicesNow(user, requestDevice(req));
 
     return next();
   };

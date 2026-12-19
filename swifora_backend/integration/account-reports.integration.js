@@ -177,7 +177,7 @@ test('an order\'s whole life is logged for the customer and both drivers', async
   await offer(loser, orderId, 25);
   await customer.as(request(app).post(`/api/offers/${winningOffer}/accept`)).expect(200);
   await winner.as(request(app).put(`/api/orders/${orderId}/fulfilling`)).expect(200);
-  await winner.as(request(app).put(`/api/orders/${orderId}/complete`)).expect(200);
+  await winner.as(request(app).put(`/api/orders/${orderId}/complete`)).send({ withoutCode: true }).expect(200);
   await customer.as(request(app).put(`/api/orders/${orderId}/confirm-delivery`)).expect(200);
 
   assert.deepEqual(await types({ providerId: winner.id }), [
@@ -187,7 +187,8 @@ test('an order\'s whole life is logged for the customer and both drivers', async
 
   const accepted = await AccountActivity.findOne({ type: 'offer_accepted' }).lean();
   assert.equal(accepted.amount, 30);
-  assert.equal(accepted.commission, 1);
+  // 1 ₪ per order with 16% VAT on top (commission plans).
+  assert.equal(accepted.commission, 1.16);
   assert.equal(accepted.by, 'customer');
   assert.equal(String(accepted.customerId), String(customer.id));
   const notSelected = await AccountActivity.findOne({ type: 'offer_not_selected' }).lean();
@@ -303,7 +304,7 @@ test('a dashboard payment issues a numbered invoice; undoing the payment voids i
     await offer(other, orderId, price + 5);
     await customer.as(request(app).post(`/api/offers/${offerId}/accept`)).expect(200);
     await driver.as(request(app).put(`/api/orders/${orderId}/fulfilling`)).expect(200);
-    await driver.as(request(app).put(`/api/orders/${orderId}/complete`)).expect(200);
+    await driver.as(request(app).put(`/api/orders/${orderId}/complete`)).send({ withoutCode: true }).expect(200);
     await customer.as(request(app).put(`/api/orders/${orderId}/confirm-delivery`)).expect(200);
   }
   const ignored = await newOrder(customer, 'Not for me');
@@ -312,7 +313,7 @@ test('a dashboard payment issues a numbered invoice; undoing the payment voids i
 
   const paid = await request(app).put(`/admin/commissions/pay/${driver.id}`).expect(200);
   assert.equal(paid.body.success, true);
-  assert.equal(paid.body.amount, 2);
+  assert.equal(paid.body.amount, 2.32);
   assert.equal(paid.body.invoice.code, 'INV-000001');
 
   const invoice = await DriverInvoice.findById(paid.body.invoice.id).lean();
@@ -320,10 +321,12 @@ test('a dashboard payment issues a numbered invoice; undoing the payment voids i
   assert.equal(invoice.method, 'manual_admin');
   assert.equal(invoice.orders.length, 2);
   assert.equal(invoice.gross, 55);
-  assert.equal(invoice.commission, 2);
-  assert.equal(invoice.net, 53);
-  assert.equal(invoice.totalDue, 2);
-  assert.equal(invoice.paidAmount, 2);
+  assert.equal(invoice.commission, 2.32);
+  assert.equal(invoice.vat, 0.32);
+  assert.equal(invoice.vatPercent, 16);
+  assert.equal(invoice.net, 52.68);
+  assert.equal(invoice.totalDue, 2.32);
+  assert.equal(invoice.paidAmount, 2.32);
   assert.equal(invoice.remaining, 0);
   assert.equal(invoice.summary.received, 3);
   assert.equal(invoice.summary.offersSent, 2);
@@ -341,7 +344,7 @@ test('a dashboard payment issues a numbered invoice; undoing the payment voids i
 
   // The statement line, the printable invoice, the dashboard list.
   const paidLine = await AccountActivity.findOne({ type: 'commission_paid' }).lean();
-  assert.equal(paidLine.amount, 2);
+  assert.equal(paidLine.amount, 2.32);
   assert.equal(paidLine.meta.invoiceCode, 'INV-000001');
   const page = await request(app).get(`/admin/account-reports/invoices/${invoice._id}`).expect(200);
   assert.match(page.text, /INV-000001/);
@@ -365,7 +368,7 @@ test('a dashboard payment issues a numbered invoice; undoing the payment voids i
   assert.equal(again.body.invoice.code, 'INV-000002');
   const second = await DriverInvoice.findById(again.body.invoice.id).lean();
   assert.equal(second.orders.length, 2);
-  assert.equal(second.paidAmount, 2);
+  assert.equal(second.paidAmount, 2.32);
 });
 
 test('a code payment issues the invoice; the driver sees only their own invoices', async () => {
@@ -380,7 +383,7 @@ test('a code payment issues the invoice; the driver sees only their own invoices
   const generated = await (await fullCode(driver.id)).req.expect(200);
   const confirmed = await driver.as(request(app).post('/api/provider/commission/confirm-code'))
     .send({ code: generated.body.code }).expect(200);
-  assert.equal(confirmed.body.amount, 1);
+  assert.equal(confirmed.body.amount, 1.16);
   assert.equal(confirmed.body.invoice.code, 'INV-000001');
 
   const mine = await driver.as(request(app).get('/api/provider/invoices')).expect(200);
@@ -390,7 +393,9 @@ test('a code payment issues the invoice; the driver sees only their own invoices
   assert.equal(detail.body.invoice.code, 'INV-000001');
   assert.equal(detail.body.invoice.orders.length, 1);
   assert.equal(detail.body.invoice.orders[0].price, 40);
-  assert.equal(detail.body.invoice.paidAmount, 1);
+  assert.equal(detail.body.invoice.paidAmount, 1.16);
+  assert.equal(detail.body.invoice.vat, 0.16);
+  assert.equal(detail.body.invoice.commissionBeforeVat, 1);
   assert.ok(detail.body.invoice.summaryRows.some((row) => row.key === 'accepted' && row.value === 1));
   // Privacy: the driver's copy names the customer by ID, never by name.
   assert.equal(detail.body.invoice.orders[0].customerPublicId, customer.publicId);
@@ -513,4 +518,20 @@ test('orders from before the log are rebuilt from the stored records', async () 
   const cancelled = entries.find((entry) => entry.type === 'order_cancelled');
   assert.equal(cancelled.by, 'غير مسجل');
   assert.match(cancelled.details, /الجهة الملغية غير مسجلة/);
+});
+
+// Audit 2026-12-10: a part payment the driver made with an app code is the
+// driver's on the statement, like a full one; only a dashboard record is
+// the admin's.
+test('a part payment with an app code is the driver\'s on the statement', async () => {
+  const driver = await account('provider');
+  const paidAt = new Date(Date.now() - 60 * 60 * 1000);
+  await CommissionPayment.create([
+    { driverId: driver.id, amount: 3, method: 'driver_code_partial', paidAt },
+    { driverId: driver.id, amount: 4, method: 'driver_code', paidAt: new Date(paidAt.getTime() + 1000) },
+    { driverId: driver.id, amount: 5, method: 'manual_admin', paidAt: new Date(paidAt.getTime() + 2000) },
+  ]);
+  const statement = await buildStatement(await User.findById(driver.id).lean(), {});
+  const paid = statement.entries.filter((entry) => entry.type === 'commission_paid');
+  assert.deepEqual(paid.map((entry) => entry.by), ['السائق', 'السائق', 'الإدارة']);
 });

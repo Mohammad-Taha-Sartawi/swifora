@@ -124,7 +124,7 @@ class AppLocalization {
     // Home: availability, broadcast pop-up
     'broadcast_confirm': {'ar': 'تم', 'en': 'OK'},
     // A newer version of the app in Google Play or the App Store
-    // (widgets/ui/app_update_gate.dart); the `_ios` texts name the App Store.
+    // (widgets/ui/app_update_gate.dart).
     'app_update_now': {'ar': 'تحديث الآن', 'en': 'Update now'},
     'app_update_later': {'ar': 'لاحقاً', 'en': 'Later'},
     'app_update_default_title': {
@@ -133,29 +133,42 @@ class AppLocalization {
     },
     'app_update_default_body': {
       'ar':
-          'نسخة جديدة من سويفورا متوفرة على Google Play. حدّث التطبيق لتحصل على أحدث الميزات والإصلاحات.',
+          'نسخة جديدة من سويفورا متوفرة بالمتجر. حدّث التطبيق لتحصل على أحدث الميزات والإصلاحات.',
       'en':
-          'A new version of Swifora is available on Google Play. Update the app to get the latest features and fixes.',
+          'A new version of Swifora is available in the store. Update the app to get the latest features and fixes.',
     },
     'app_update_required_note': {
       'ar': 'هذا التحديث مطلوب لمتابعة استخدام التطبيق.',
       'en': 'This update is required to keep using the app.',
     },
-    'app_update_default_body_ios': {
-      'ar':
-          'نسخة جديدة من سويفورا متوفرة على App Store. حدّث التطبيق لتحصل على أحدث الميزات والإصلاحات.',
-      'en':
-          'A new version of Swifora is available on the App Store. Update the app to get the latest features and fixes.',
-    },
-    'app_update_store_failed_ios': {
-      'ar': 'تعذر فتح App Store. افتح متجر App Store وابحث عن Swifora.',
-      'en':
-          'Could not open the App Store. Open the App Store and search for Swifora.',
-    },
     'app_update_store_failed': {
-      'ar': 'تعذر فتح Google Play. افتح متجر Google Play وابحث عن Swifora.',
+      'ar': 'تعذر فتح المتجر. افتح متجر التطبيقات (Google Play أو App Store) وابحث عن Swifora.',
       'en':
-          'Could not open Google Play. Open the Google Play Store and search for Swifora.',
+          'Could not open the store. Open Google Play or the App Store and search for Swifora.',
+    },
+    // Maintenance mode, switched on in the dashboard
+    // (screens/maintenance_screen.dart).
+    'maintenance_title': {
+      'ar': 'التطبيق قيد الصيانة',
+      'en': 'Swifora is under maintenance',
+    },
+    'maintenance_default_message': {
+      'ar': 'نعمل على تحسين الخدمة، نعود خلال وقت قصير.',
+      'en': 'We are improving the service and will be back shortly.',
+    },
+    'maintenance_note': {
+      'ar': 'بياناتك محفوظة، وستعود إلى حيث كنت عند انتهاء الصيانة.',
+      'en':
+          'Your data is safe. You will return to where you were once maintenance ends.',
+    },
+    'maintenance_retry': {'ar': 'حاول مرة أخرى', 'en': 'Try again'},
+    'maintenance_still_on': {
+      'ar': 'ما زالت الصيانة جارية. يُرجى المحاولة مرة أخرى بعد قليل.',
+      'en': 'Maintenance is still in progress. Please try again shortly.',
+    },
+    'maintenance_no_connection': {
+      'ar': 'تعذّر الاتصال بالخادم. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.',
+      'en': 'Could not reach the server. Check your connection and try again.',
     },
     'broadcast_confirm_in': {'ar': '%s (%d)', 'en': '%s (%d)'},
     'availability_title': {'ar': 'استقبال الطلبات', 'en': 'Receiving orders'},
@@ -199,11 +212,89 @@ class AppLocalization {
       'en':
           'The customer will see that you\'re on your way, and you can\'t take another order until this one is done.',
     },
+    // Android's persistent notification while the driver's location is
+    // shared with the customer during a delivery (also in the background).
+    'delivery_location_notice_title': {
+      'ar': 'توصيل جارٍ',
+      'en': 'Delivery in progress',
+    },
+    'delivery_location_notice_text': {
+      'ar': 'سويفورا تشارك موقعك مع الزبون أثناء التوصيل',
+      'en':
+          'Swifora is sharing your location with the customer during the delivery',
+    },
+    'delivery_location_notice_channel': {
+      'ar': 'الموقع أثناء التوصيل',
+      'en': 'Location during delivery',
+    },
     'chat_with_customer': {
       'ar': 'محادثة الزبون',
       'en': 'Chat with the customer',
     },
     'chat_with_driver': {'ar': 'محادثة السائق', 'en': 'Chat with the driver'},
+    'chat_with_store': {'ar': 'محادثة المتجر', 'en': 'Chat with the store'},
+    'store_chat_button': {'ar': 'محادثة المتجر', 'en': 'Chat with the store'},
+    'store_chat_button_customer': {
+      'ar': 'محادثة الزبون',
+      'en': 'Chat with the customer',
+    },
+    'store_chat_unread': {'ar': 'رسائل جديدة', 'en': 'New messages'},
+    'store_contact_pickup': {
+      'ar': 'المتجر (الاستلام منه)',
+      'en': 'Store (pick up here)',
+    },
+    'store_contact_call_store': {'ar': 'اتصل بالمتجر', 'en': 'Call the store'},
+    'store_contact_driver': {
+      'ar': 'السائق الذي يوصل الطلب',
+      'en': 'The driver delivering it',
+    },
+    'store_contact_call_driver': {
+      'ar': 'اتصل بالسائق',
+      'en': 'Call the driver',
+    },
+    'store_chat_read_only': {'ar': 'قراءة المحادثة', 'en': 'Read the chat'},
+    'store_chat_price_note': {
+      'ar':
+          'ما تتفقان عليه في المحادثة لا يغيّر السعر الذي كتبه المتجر. تنتهي المحادثة عندما يصبح الطلب جاهزاً للتسليم.',
+      'en':
+          'What you agree on in the chat does not change the price the store wrote. The chat ends when the order is ready for pickup.',
+    },
+    'store_chat_closed': {
+      'ar':
+          'انتهت محادثة المتجر لهذا الطلب: يمكنك قراءتها فقط. بعد التجهيز تتم المحادثة مع السائق.',
+      'en':
+          'The store chat for this order has ended: you can only read it. After it is ready, you chat with the driver.',
+    },
+    'store_chat_empty_store': {
+      'ar': 'إذا احتجت توضيحاً أو لم يتوفر غرض، اسأل الزبون هنا.',
+      'en':
+          'If you need details or an item is not available, ask the customer here.',
+    },
+    'store_chat_empty_customer': {
+      'ar': 'يمكنك مراسلة المتجر هنا بخصوص طلبك حتى يصبح جاهزاً.',
+      'en':
+          'You can message the store about your order here until it is ready.',
+    },
+    'qr_store_item_unavailable': {
+      'ar': 'هذا الغرض غير متوفر، هل يناسبك بديل؟',
+      'en': 'This item is not available. Would a substitute work for you?',
+    },
+    'qr_store_confirm_details': {
+      'ar': 'ممكن توضّح لي الطلب أكثر؟',
+      'en': 'Could you tell me more about the order?',
+    },
+    'qr_store_preparing': {
+      'ar': 'نجهّز طلبك الآن',
+      'en': 'We are preparing your order now',
+    },
+    'qr_store_any_substitute': {
+      'ar': 'أي بديل مناسب لا مشكلة',
+      'en': 'Any suitable substitute is fine',
+    },
+    'qr_store_no_substitute': {
+      'ar': 'بدون بديل، شكراً',
+      'en': 'No substitute, thank you',
+    },
     'order_chat_price_note': {
       'ar': 'ما تتفقان عليه في المحادثة لا يغيّر سعر الطلب في التطبيق.',
       'en':
@@ -283,14 +374,18 @@ class AppLocalization {
     },
     'delivery_problem_message': {
       'ar':
-          'يصل بلاغك للإدارة لتتواصل معك ومع الزبون، ويبقى الطلب قيد التوصيل حتى تقرر. يُحسب ضمن 3 مرات في الأسبوع.',
+          'إن كان الزبون لا يرد تنتظره 10 دقائق. طلب المتجر تعيده بعدها للمتجر فيعطيك رمز الاسترجاع، وغيره يتابعه فريق سويفورا معك ومع الزبون. يُحسب ضمن 3 مرات في الأسبوع.',
       'en':
-          'Your report reaches the team, who contact you and the customer; the order stays in delivery until they decide. It counts toward 3 times a week.',
+          'If the customer does not answer you wait 10 minutes. A store order then goes back to the store, which gives you the return code; other orders are followed by the team. It counts toward 3 times a week.',
     },
     'return_reason_title': {'ar': 'السبب', 'en': 'Reason'},
     'return_reason_customer_unreachable': {
       'ar': 'الزبون لا يرد',
       'en': 'The customer does not answer',
+    },
+    'return_reason_customer_refused': {
+      'ar': 'الزبون رفض الاستلام',
+      'en': 'The customer refused the order',
     },
     'return_reason_item_unavailable': {
       'ar': 'الغرض غير متوفر',
@@ -301,11 +396,27 @@ class AppLocalization {
       'en': 'Vehicle breakdown',
     },
     'return_reason_other': {'ar': 'سبب آخر', 'en': 'Another reason'},
+    'return_reason_other_hint': {
+      'ar': 'اكتب شو السبب',
+      'en': 'Write the reason',
+    },
     'cannot_deliver_limit_note': {
       'ar':
           'استخدمت خيار «لا أستطيع التوصيل» 3 مرات هذا الأسبوع. لأي مشكلة في هذا الطلب تواصل مع الدعم.',
       'en':
           "You used \"I can't deliver\" 3 times this week. For a problem with this order, contact support.",
+    },
+    'delivery_issue_note': {
+      'ar':
+          'أبلغ السائق عن مشكلة في توصيل طلبك (%s). فريق سويفورا يتابع الموضوع ويتواصل معك.',
+      'en':
+          'The driver reported a problem delivering your order (%s). The Swifora team is following it up and will contact you.',
+    },
+    'delivery_issue_unreachable': {
+      'ar':
+          'حاول السائق الوصول إليك ولم يتمكن. ردّ على هاتفك أو راسله من محادثة الطلب الآن: بعد 10 دقائق قد تُعاد الطلبية ويُسجَّل ذلك على حسابك.',
+      'en':
+          'The driver tried to reach you and could not. Answer your phone or message them in the order chat now: after 10 minutes the order may be taken back and this is recorded on your account.',
     },
     'delivery_return_question': {
       'ar': 'أبلغ السائق أنه لا يستطيع توصيل طلبك (%s). هل وصلك الطلب؟',
@@ -535,7 +646,24 @@ class AppLocalization {
     'nav_earnings': {'ar': 'الأرباح', 'en': 'Earnings'},
     'nav_notifications': {'ar': 'الإشعارات', 'en': 'Notifications'},
     'nav_account': {'ar': 'حسابي', 'en': 'Account'},
+    'nav_store_orders': {'ar': 'الطلبات', 'en': 'Orders'},
+    'store_report_title': {'ar': 'الإبلاغ', 'en': 'Report'},
+    'store_order_report': {'ar': 'إبلاغ', 'en': 'Report'},
+    'store_order_report_customer': {
+      'ar': 'الإبلاغ عن الزبون',
+      'en': 'Report the customer',
+    },
+    'store_order_report_driver': {
+      'ar': 'الإبلاغ عن السائق',
+      'en': 'Report the driver',
+    },
     'delete_account': {'ar': 'حذف الحساب', 'en': 'Delete account'},
+    'delete_account_declined': {
+      'ar':
+          'لم تتم الموافقة على طلب حذف حسابك السابق. السبب: %s. حسابك ما زال فعّالاً، ويمكنك إرسال طلب جديد بعد معالجة السبب.',
+      'en':
+          'Your last request to delete the account was declined. Reason: %s. Your account is still active; you can send a new request once this is settled.',
+    },
     'delete_account_title': {
       'ar': 'طلب حذف الحساب',
       'en': 'Request account deletion',
@@ -552,6 +680,12 @@ class AppLocalization {
       'en':
           'Your request goes to the Swifora team for review. If you have orders not finished yet we wait for them; then your account is deleted. Your data is kept for 3 months after that, then deleted for good.',
     },
+    'delete_account_explain_store': {
+      'ar':
+          'يصل طلبك إلى فريق سويفورا للمراجعة. لا يُحذف المتجر ما دام عنده طلب لم يُسلَّم بعد أو رسوم مستحقة للمنصة لم تُدفع. بعد الحذف يختفي متجرك من التطبيق، وتُحفظ بياناته 3 أشهر ثم تُحذف نهائياً.',
+      'en':
+          'Your request goes to the Swifora team for review. The store is not deleted while it has an order not delivered yet or platform fees still unpaid. Once deleted, your store disappears from the app; its data is kept for 3 months, then deleted for good.',
+    },
     'delete_account_explain_withdraw': {
       'ar': 'يمكنك التراجع عن الطلب ما دام قيد المراجعة.',
       'en': 'You can withdraw the request while it is under review.',
@@ -559,6 +693,90 @@ class AppLocalization {
     'delete_account_send': {
       'ar': 'إرسال طلب الحذف',
       'en': 'Send deletion request',
+    },
+    // Why the account is being deleted (keys match
+    // swifora_backend/src/services/deletionReasons.js).
+    'delete_reason_title': {
+      'ar': 'لماذا تريد حذف حسابك؟',
+      'en': 'Why do you want to delete your account?',
+    },
+    'delete_reason_hint': {
+      'ar': 'اختيارك يساعدنا على تحسين سويفورا.',
+      'en': 'Your answer helps us improve Swifora.',
+    },
+    'delete_reason_not_using': {
+      'ar': 'لم أعد أستخدم التطبيق',
+      'en': 'I no longer use the app',
+    },
+    'delete_reason_not_using_driver': {
+      'ar': 'لم أعد أعمل في التوصيل',
+      'en': 'I no longer work in delivery',
+    },
+    'delete_reason_cost': {'ar': 'الأسعار مرتفعة', 'en': 'Prices are too high'},
+    'delete_reason_cost_driver': {
+      'ar': 'العمولة أو الاشتراك مرتفع',
+      'en': 'The commission or subscription is too high',
+    },
+    'delete_reason_service': {
+      'ar': 'التوصيل بطيء أو الخدمة غير جيدة',
+      'en': 'Delivery is slow or the service is poor',
+    },
+    'delete_reason_few_orders': {
+      'ar': 'الطلبات قليلة',
+      'en': 'There are too few orders',
+    },
+    'delete_reason_other_app': {
+      'ar': 'أستخدم تطبيقاً آخر',
+      'en': 'I use another app',
+    },
+    'delete_reason_other_app_driver': {
+      'ar': 'أعمل مع تطبيق آخر',
+      'en': 'I work with another app',
+    },
+    'delete_reason_bad_experience': {
+      'ar': 'تجربة سيئة مع الزبائن',
+      'en': 'A bad experience with customers',
+    },
+    'delete_reason_privacy': {
+      'ar': 'مخاوف على خصوصيتي وبياناتي',
+      'en': 'Concerns about my privacy and data',
+    },
+    'delete_reason_new_account': {
+      'ar': 'سأنشئ حساباً جديداً',
+      'en': 'I will create a new account',
+    },
+    'delete_reason_closing': {
+      'ar': 'أغلقت المتجر أو توقفت عن البيع',
+      'en': 'I closed the store or stopped selling',
+    },
+    'delete_reason_cost_store': {
+      'ar': 'الرسوم أو الاشتراك مرتفع',
+      'en': 'The fees or subscription are too high',
+    },
+    'delete_reason_other_app_store': {
+      'ar': 'أعمل مع تطبيق آخر',
+      'en': 'I work with another app',
+    },
+    'delete_reason_hard_to_use': {
+      'ar': 'التطبيق صعب الاستخدام',
+      'en': 'The app is hard to use',
+    },
+    'delete_reason_other': {'ar': 'سبب آخر', 'en': 'Another reason'},
+    'delete_reason_text_label': {
+      'ar': 'أخبرنا أكثر (اختياري)',
+      'en': 'Tell us more (optional)',
+    },
+    'delete_reason_text_label_required': {
+      'ar': 'اكتب السبب',
+      'en': 'Write the reason',
+    },
+    'delete_reason_pick_first': {
+      'ar': 'اختر سبب حذف الحساب أولاً',
+      'en': 'Choose a reason first',
+    },
+    'delete_reason_write_first': {
+      'ar': 'اكتب سبب حذف الحساب',
+      'en': 'Write the reason for deleting the account',
     },
     'delete_account_confirm_title': {
       'ar': 'حذف حسابك؟',
@@ -715,6 +933,86 @@ class AppLocalization {
       'ar': 'المدينة، الحي، وأقرب معلم واضح',
       'en': 'City, neighbourhood and the nearest clear landmark',
     },
+    // The exact delivery place on the map (the owner, 2026-12-10).
+    'dropoff_ask_title': {
+      'ar': 'حدّد موقعك الدقيق على الخريطة',
+      'en': 'Set your exact place on the map',
+    },
+    'dropoff_ask_body': {
+      'ar':
+          'لسرعة ودقة وصول السائق إليك، حدّد مكان التسليم بالضبط. يظهر للسائق فقط بعد أن تقبل عرضه.',
+      'en':
+          'So the driver reaches you quickly and exactly, set the delivery place. The driver sees it only after you accept their offer.',
+    },
+    'dropoff_set_title': {
+      'ar': 'تم تحديد موقعك على الخريطة',
+      'en': 'Your place is set on the map',
+    },
+    'dropoff_set_body': {
+      'ar': 'سيصل السائق إلى هذه النقطة بالضبط بعد قبول عرضه.',
+      'en': 'The driver will come to this exact point once you accept.',
+    },
+    'dropoff_pick': {
+      'ar': 'حدّد موقعي على الخريطة',
+      'en': 'Set my place on the map',
+    },
+    'dropoff_change': {'ar': 'تعديل الموقع', 'en': 'Change the place'},
+    'dropoff_clear': {'ar': 'إزالة', 'en': 'Remove'},
+    'dropoff_title': {'ar': 'مكان التسليم', 'en': 'Delivery place'},
+    'dropoff_picker_hint': {
+      'ar':
+          'اضغط على مكان التسليم بالضبط (بيتك أو مدخل العمارة)، أو استخدم موقعك الحالي إذا كنت هناك.',
+      'en':
+          'Tap the exact delivery place (your home or the building entrance), or use your current location if you are there.',
+    },
+    'dropoff_outside': {
+      'ar': 'الموقع خارج فلسطين. اختر مكان التسليم على الخريطة.',
+      'en':
+          'This place is outside Palestine. Choose the delivery place on the map.',
+    },
+    // The last delivery places, kept on the phone only, and the store
+    // search at the top of تسوّق (the owner, 2026-12-12).
+    'dropoff_saved_title': {'ar': 'أماكن سابقة', 'en': 'Earlier places'},
+    'dropoff_saved_on_map': {
+      'ar': 'مكان على الخريطة {date}',
+      'en': 'Place on the map {date}',
+    },
+    'dropoff_saved_choose': {
+      'ar': 'تحديد هذا المكان: {place}',
+      'en': 'Use this place: {place}',
+    },
+    'dropoff_saved_remove': {
+      'ar': 'إزالة من الأماكن السابقة',
+      'en': 'Remove from earlier places',
+    },
+    'shop_search_sections': {'ar': 'الأقسام', 'en': 'Sections'},
+    'shop_search_stores': {
+      'ar': 'المتاجر بهذا الاسم',
+      'en': 'Stores with this name',
+    },
+    'shop_search_no_stores': {
+      'ar': 'لا توجد متاجر بهذا الاسم',
+      'en': 'No stores with this name',
+    },
+    'shop_search_items': {'ar': 'منتجات', 'en': 'Products'},
+    'shop_search_sold_out': {'ar': 'نفد', 'en': 'Sold out'},
+    'directions_to_customer': {
+      'ar': 'الطريق للزبون',
+      'en': 'Way to the customer',
+    },
+    'directions_choose_app_customer': {
+      'ar': 'افتح الطريق إلى موقع الزبون في:',
+      'en': "Open the way to the customer's place in:",
+    },
+    'driver_distance_km': {
+      'ar': 'السائق على بعد %s كم منك',
+      'en': 'The driver is %s km away',
+    },
+    'driver_distance_m': {
+      'ar': 'السائق على بعد %s متر منك',
+      'en': 'The driver is %s m away',
+    },
+    'your_place': {'ar': 'موقعك', 'en': 'Your place'},
     'clearer_description_helper': {
       'ar': 'كلما كان الوصف أوضح، كانت عروض السائقين أدق.',
       'en': 'The clearer the description, the more accurate the offers.',
@@ -735,21 +1033,1656 @@ class AppLocalization {
     'customer_subtitle': {'ar': 'أحتاج توصيل', 'en': 'Need delivery'},
     'provider_subtitle': {'ar': 'أقدم خدمة التوصيل', 'en': 'Offer delivery'},
 
-    'service_types': {'ar': 'نوع الخدمة', 'en': 'Service Type'},
-    // The driver's own services, shown in the driver's profile.
-    'driver_service_product': {'ar': 'توصيل بضائع', 'en': 'Goods delivery'},
-    'driver_service_people': {'ar': 'توصيل ركاب', 'en': 'Passenger transport'},
-    'driver_service_goods': {'ar': 'شحن', 'en': 'Freight shipping'},
-    'driver_service_none': {
-      'ar': 'لم يُحدَّد نوع الخدمة بعد',
-      'en': 'No service type set yet',
+    // Stores (تسوّق): sign-in, sign-up and the store's home.
+    'store_role': {'ar': 'متجر', 'en': 'Store'},
+    'store_role_subtitle': {
+      'ar': 'أستقبل طلبات الزبائن',
+      'en': 'I receive customer orders',
     },
+    'store_no_account': {
+      'ar': 'ليس لديك متجر مسجل؟ ',
+      'en': 'No store account yet? ',
+    },
+    'store_register': {'ar': 'سجّل متجرك', 'en': 'Register your store'},
+    'store_register_title': {'ar': 'تسجيل متجر', 'en': 'Register a store'},
+    'store_register_intro': {
+      'ar':
+          'املأ بيانات متجرك. تراجع الإدارة الطلب، وبعد الموافقة تدخل بالبريد الإلكتروني وكلمة المرور.',
+      'en':
+          'Fill in your store\'s details. The team reviews the request; once approved, sign in with the email and password.',
+    },
+    'store_register_load_failed': {
+      'ar':
+          'تعذر تحميل أقسام المتاجر والمحافظات. تحقق من الاتصال وحاول مرة أخرى.',
+      'en':
+          'Could not load the store sections and governorates. Check the connection and try again.',
+    },
+    'store_details': {'ar': 'بيانات المتجر', 'en': 'Store details'},
+    'store_name': {'ar': 'اسم المتجر', 'en': 'Store name'},
+    'store_name_short': {
+      'ar': 'اسم المتجر حرفان على الأقل',
+      'en': 'The store name needs at least 2 letters',
+    },
+    'store_section': {'ar': 'قسم المتجر', 'en': 'Store section'},
+    'store_section_note': {
+      'ar': 'ماذا يبيع متجرك؟',
+      'en': 'What does your store sell?',
+    },
+    'store_section_note_hint': {
+      'ar':
+          'لم تجد قسمك في القائمة؟ اكتب ماذا تبيع، والإدارة تحدّد القسم عند قبول طلبك.',
+      'en':
+          'Your section is not in the list? Write what you sell; the team picks the section when it approves you.',
+    },
+    'store_section_note_hint_none': {
+      'ar':
+          'مثلاً: منقوشة وفطائر، خضار وفواكه. الإدارة تحدّد قسم متجرك عند قبول طلبك.',
+      'en':
+          'For example: pastries, or fruit and vegetables. The team picks your store\'s section when it approves you.',
+    },
+    'store_section_note_short': {
+      'ar': 'اكتب حرفين على الأقل',
+      'en': 'At least 2 letters',
+    },
+    'store_section_clear': {
+      'ar': 'قسمي غير موجود',
+      'en': 'My section is not listed',
+    },
+    'store_section_pick_title': {
+      'ar': 'اختر قسم متجرك',
+      'en': 'Choose your store\'s section',
+    },
+    'store_section_pick_hint': {
+      'ar': 'يظهر متجرك للزبائن داخل هذا القسم في صفحة تسوّق',
+      'en': 'Customers find your store in this section of the Shop page',
+    },
+    'store_section_search': {'ar': 'ابحث عن قسم', 'en': 'Search sections'},
+    'commission_plan_title': {'ar': 'خطة العمولة', 'en': 'Commission plan'},
+    'commission_plan_pick_hint': {
+      'ar':
+          'اختر كيف تدفع عمولة المنصة. يمكنك تغييرها لاحقاً من حسابك عندما لا تكون عليك مستحقات.',
+      'en':
+          'Choose how you pay the platform. You can change it later from your account when nothing is owed.',
+    },
+    'commission_plan_account_hint': {
+      'ar':
+          'تتغير الخطة فوراً عندما لا تكون عليك مستحقات. الاشتراك يُحسب عليك أول كل شهر ويُدفع خلال الشهر، وإذا دفعته يمكنك العودة إلى العمولة على كل طلب متى شئت.',
+      'en':
+          'The plan changes at once when nothing is owed. The subscription is charged at the start of each month and paid during it; once paid you can go back to per order any time.',
+    },
+    'commission_plan_required': {
+      'ar': 'اختر خطة العمولة',
+      'en': 'Choose a commission plan',
+    },
+    'commission_plan_per_order': {
+      'ar': 'عمولة على كل طلب ناجح',
+      'en': 'A fee per successful order',
+    },
+    'commission_plan_per_order_fixed': {
+      'ar': '{amount} ₪ على كل طلب ناجح + ضريبة القيمة المضافة {vat}%',
+      'en': '₪{amount} per successful order + {vat}% VAT',
+    },
+    'commission_plan_per_order_percent': {
+      'ar': '{amount}% من سعر كل طلب ناجح + ضريبة القيمة المضافة {vat}%',
+      'en': '{amount}% of each successful order + {vat}% VAT',
+    },
+    'commission_plan_subscription': {
+      'ar': 'اشتراك شهري ثابت',
+      'en': 'Fixed monthly subscription',
+    },
+    'commission_plan_subscription_details': {
+      'ar':
+          '{amount} ₪ كل {days} يوماً مهما كان عدد طلباتك، تُحسب أول كل شهر وتُدفع خلاله. ضريبة القيمة المضافة: 0 ₪',
+      'en':
+          '₪{amount} every {days} days, however many orders, charged at the start of each month and paid during it. VAT: ₪0',
+    },
+    'commission_plan_current': {'ar': 'خطتك الحالية', 'en': 'Your plan now'},
+    'commission_plan_pending': {
+      'ar': 'تبدأ في {date}',
+      'en': 'Starts on {date}',
+    },
+    'commission_plan_changed': {
+      'ar': 'تم تغيير خطة العمولة',
+      'en': 'Commission plan changed',
+    },
+    'commission_plan_scheduled': {
+      'ar': 'ستبدأ العمولة على كل طلب عند نهاية دورة اشتراكك الحالية.',
+      'en':
+          'The per-order fee starts when your current subscription cycle ends.',
+    },
+    'commission_plan_change_failed': {
+      'ar': 'تعذر تغيير الخطة. حاول مرة أخرى.',
+      'en': 'Could not change the plan. Try again.',
+    },
+    'commission_plan_load_failed': {
+      'ar': 'تعذر تحميل خطة العمولة',
+      'en': 'Could not load the commission plan',
+    },
+    'commission_plan_dues_title': {
+      'ar': 'لا يمكن تغيير الخطة الآن',
+      'en': 'The plan cannot change now',
+    },
+    'commission_plan_dues_body': {
+      'ar':
+          'لا يمكن تغيير عمولة المنصة إلا بعد دفع كامل المستحقات في محفظتك ({amount} ₪).',
+      'en':
+          'The platform commission can change only after all dues in your wallet are paid (₪{amount}).',
+    },
+    'commission_plan_pay_dues': {'ar': 'دفع المستحقات', 'en': 'Pay dues'},
+    'commission_plan_confirm_title': {
+      'ar': 'تغيير خطة العمولة؟',
+      'en': 'Change the commission plan?',
+    },
+    'commission_plan_confirm_subscription': {
+      'ar':
+          'يبدأ اشتراكك الشهري الآن، ويُضاف {amount} ₪ إلى مستحقاتك فوراً، وتدفعه خلال {days} يوماً. بعدها يُضاف اشتراك الشهر الجديد في أوله. لا عمولة على الطلبات خلال الاشتراك.',
+      'en':
+          'Your subscription starts now: ₪{amount} is added to your dues at once, to pay within {days} days. Each new month\'s fee is added when it starts. No fee per order meanwhile.',
+    },
+    'commission_plan_confirm_per_order': {
+      'ar':
+          'تبدأ العمولة على كل طلب من الآن، ولا يُحسب عليك اشتراك الشهر القادم.',
+      'en':
+          'The per-order fee starts now, and no next month\'s subscription is charged.',
+    },
+    'commission_plan_none': {'ar': 'لم تُحدد بعد', 'en': 'Not chosen yet'},
+    'invoice_vat_line': {
+      'ar': 'ضريبة القيمة المضافة {vat}%',
+      'en': 'VAT {vat}%',
+    },
+    'invoice_vat_zero': {'ar': 'ضريبة القيمة المضافة', 'en': 'VAT'},
+    'invoice_commission_before_vat': {
+      'ar': 'العمولة قبل الضريبة',
+      'en': 'Commission before VAT',
+    },
+    'invoice_subscription_line': {
+      'ar': 'الاشتراك الشهري',
+      'en': 'Monthly subscription',
+    },
+    'store_section_no_match': {
+      'ar': 'لا يوجد قسم بهذا الاسم',
+      'en': 'No section has this name',
+    },
+    'store_description': {'ar': 'وصف المتجر', 'en': 'Store description'},
+    'store_description_hint': {
+      'ar': 'اختياري: ماذا يبيع متجرك؟',
+      'en': 'Optional: what does your store sell?',
+    },
+    'store_phone': {'ar': 'هاتف المتجر', 'en': 'Store phone'},
+    'store_place': {'ar': 'موقع المتجر', 'en': 'Store location'},
+    'shop_title': {'ar': 'تسوّق', 'en': 'Shop'},
+    'shop_section_soon': {'ar': 'قريباً', 'en': 'Coming soon'},
+    'shop_section_count_one': {'ar': 'متجر واحد', 'en': '1 store'},
+    'shop_section_count_two': {'ar': 'متجران', 'en': '2 stores'},
+    'shop_section_count_few': {'ar': '{n} متاجر', 'en': '{n} stores'},
+    'shop_section_more_than_hundreds': {
+      'ar': 'أكثر من {n} متجر',
+      'en': 'More than {n} stores',
+    },
+    'shop_section_more_than_few': {
+      'ar': 'أكثر من {n} متاجر',
+      'en': 'More than {n} stores',
+    },
+    'shop_section_more_than_many': {
+      'ar': 'أكثر من {n} متجراً',
+      'en': 'More than {n} stores',
+    },
+    'shop_entry_title': {'ar': 'تسوّق من المتاجر', 'en': 'Shop from stores'},
+    // «خصومات وعروض المتاجر» (the owner, 2026-12-17).
+    'store_deal_action': {'ar': 'ضع في العروض', 'en': 'Put on offer'},
+    'store_deal_action_hint': {
+      'ar': 'سعر أقل لعدد أيام تختاره',
+      'en': 'A lower price for the days you choose',
+    },
+    'store_deal_edit': {'ar': 'تعديل العرض', 'en': 'Edit the offer'},
+    'store_deal_stop': {'ar': 'إيقاف العرض', 'en': 'Stop the offer'},
+    'store_deal_stop_hint': {
+      'ar': 'يرجع الصنف لسعره فوراً',
+      'en': 'The item goes back to its price now',
+    },
+    'store_deal_title': {
+      'ar': 'ضع الصنف في العروض',
+      'en': 'Put the item on offer',
+    },
+    'store_deal_now_price': {
+      'ar': 'سعره الآن: {price}',
+      'en': 'Its price now: {price}',
+    },
+    'store_deal_price_label': {'ar': 'سعر العرض', 'en': 'Offer price'},
+    'store_deal_price_help': {
+      'ar': 'الزبون بيشوف {old} مشطوب وجنبه {new}',
+      'en': 'Customers see {old} struck through and {new} next to it',
+    },
+    'store_deal_price_error': {
+      'ar': 'سعر العرض لازم يكون أقل من {price}',
+      'en': 'The offer price must be below {price}',
+    },
+    'store_deal_days_label': {'ar': 'مدة العرض', 'en': 'How long'},
+    'store_deal_day_1': {'ar': 'يوم', 'en': '1 day'},
+    'store_deal_day_3': {'ar': '3 أيام', 'en': '3 days'},
+    'store_deal_day_7': {'ar': 'أسبوع', 'en': 'A week'},
+    'store_deal_day_14': {'ar': 'أسبوعين', 'en': '2 weeks'},
+    'store_deal_day_30': {'ar': 'شهر', 'en': 'A month'},
+    'store_deal_days_custom': {'ar': 'عدد أيام…', 'en': 'Number of days…'},
+    'store_deal_days_field': {
+      'ar': 'كم يوم؟ (من 1 إلى 30)',
+      'en': 'How many days? (1 to 30)',
+    },
+    'store_deal_days_error': {
+      'ar': 'من يوم إلى 30 يوماً',
+      'en': 'From 1 to 30 days',
+    },
+    'store_deal_ends': {
+      'ar': 'ينتهي العرض {date}، ويرجع سعره لحاله',
+      'en': 'The offer ends {date}, then the price goes back by itself',
+    },
+    'store_deal_instant_note': {
+      'ar': 'بيظهر للزبائن فوراً في «خصومات وعروض المتاجر»',
+      'en': 'Customers see it at once in «Store deals»',
+    },
+    'store_deal_start': {'ar': 'ابدأ العرض', 'en': 'Start the offer'},
+    'store_deal_save': {'ar': 'احفظ العرض', 'en': 'Save the offer'},
+    'store_deal_started': {
+      'ar': 'بدأ العرض: الزبائن بيشوفوه الآن',
+      'en': 'The offer started: customers see it now',
+    },
+    'store_deal_stopped': {
+      'ar': 'وقّفنا العرض، ورجع «{name}» لسعره',
+      'en': 'The offer stopped; «{name}» is back to its price',
+    },
+    'store_deal_chip': {'ar': '{percent} · {left}', 'en': '{percent} · {left}'},
+    'store_deal_off': {'ar': 'خصم {percent}%', 'en': '{percent}% off'},
+    'store_deal_last_day': {'ar': 'آخر يوم', 'en': 'Last day'},
+    'store_deal_two_days': {'ar': 'باقي يومين', 'en': '2 days left'},
+    'store_deal_days_left': {'ar': 'باقي {n} أيام', 'en': '{n} days left'},
+    'store_deal_days_left_many': {
+      'ar': 'باقي {n} يوماً',
+      'en': '{n} days left',
+    },
+    'store_deal_instead': {
+      'ar': '{price} بدل {old}',
+      'en': '{price} instead of {old}',
+    },
+    'deals_title': {'ar': 'خصومات وعروض المتاجر', 'en': 'Store deals'},
+    'deals_home_one': {
+      'ar': 'عرض واحد · خصم {percent}%',
+      'en': '1 offer · {percent}% off',
+    },
+    'deals_home_two': {
+      'ar': 'عرضان · خصم لحد {percent}%',
+      'en': '2 offers · up to {percent}% off',
+    },
+    'deals_home_few': {
+      'ar': '{n} عروض · خصم لحد {percent}%',
+      'en': '{n} offers · up to {percent}% off',
+    },
+    'deals_home_many': {
+      'ar': '{n} عرضاً · خصم لحد {percent}%',
+      'en': '{n} offers · up to {percent}% off',
+    },
+    'deals_all': {'ar': 'الكل', 'en': 'All'},
+    'deals_empty_title': {'ar': 'ما في عروض الآن', 'en': 'No offers right now'},
+    'deals_empty_body': {
+      'ar': 'لما متجر في محافظتك يحط صنف بالعروض بيظهر هون.',
+      'en':
+          'When a store in your governorate puts an item on offer, it shows here.',
+    },
+    'deals_add': {'ar': 'أضف', 'en': 'Add'},
+    'deals_closed': {'ar': 'مغلق', 'en': 'Closed'},
+    'deals_store_closed': {'ar': 'مغلق الآن', 'en': 'Closed now'},
+    'shop_no_sections': {
+      'ar': 'لا توجد أقسام متاجر حالياً.',
+      'en': 'There are no store sections right now.',
+    },
+    'shop_search_hint': {
+      'ar': 'ابحث عن متجر بالاسم',
+      'en': 'Search for a store by name',
+    },
+    'shop_clear_search': {'ar': 'مسح البحث', 'en': 'Clear the search'},
+    'shop_sections_search_intro': {
+      'ar':
+          'ابحث عن منتج أو متجر أو قسم (مثل: شاورما، دواء، حلويات) ونُظهر لك مين عنده.',
+      'en':
+          'Search for a product, a store or a section (like shawarma, medicine, sweets) and we show you who has it.',
+    },
+    'shop_sections_search_hint': {
+      'ar': 'ماذا تريد أن تشتري اليوم؟',
+      'en': 'What do you want to buy today?',
+    },
+    'shop_sections_no_match': {
+      'ar': 'لا يوجد قسم يناسب «{q}». جرّب كلمة أخرى.',
+      'en': 'No section fits "{q}". Try another word.',
+    },
+    'shop_search_everywhere': {
+      'ar': 'البحث يشمل كل المحافظات.',
+      'en': 'The search covers every governorate.',
+    },
+    'shop_governorate': {'ar': 'المحافظة', 'en': 'Governorate'},
+    'shop_all_governorates': {'ar': 'كل المحافظات', 'en': 'All governorates'},
+    'shop_no_stores': {
+      'ar': 'لا توجد متاجر في هذا القسم هنا بعد.',
+      'en': 'There are no stores in this section here yet.',
+    },
+    'shop_no_stores_hint': {
+      'ar': 'جرّب محافظة أخرى أو ابحث باسم المتجر.',
+      'en': 'Try another governorate or search by the store\'s name.',
+    },
+    'shop_no_results': {
+      'ar': 'لا يوجد متجر بهذا الاسم.',
+      'en': 'No store has that name.',
+    },
+    'shop_more': {'ar': 'عرض المزيد', 'en': 'Show more'},
+    'shop_open': {'ar': 'مفتوح', 'en': 'Open'},
+    'shop_closed': {'ar': 'مغلق', 'en': 'Closed'},
+    'shop_store_location': {
+      'ar': 'عرض الموقع على الخريطة',
+      'en': 'Show on the map',
+    },
+    'shop_store_map_choose': {
+      'ar': 'افتح موقع المتجر في:',
+      'en': 'Open the store\'s place in:',
+    },
+    // Orders from stores (stage 3).
+    'shop_order_button': {
+      'ar': 'اطلب من المتجر',
+      'en': 'Order from this store',
+    },
+    'shop_order_how': {
+      'ar':
+          'اكتب ما تريد، فيكتب المتجر ثمن البضاعة. بعد موافقتك يحضّر طلبك، ثم يُرسل للسائقين وتختار عرض التوصيل المناسب.',
+      'en':
+          'Write what you want and the store writes the goods price. Once you agree it prepares your order, then it goes to the drivers and you choose a delivery offer.',
+    },
+    'store_order_form_title': {
+      'ar': 'طلب من المتجر',
+      'en': 'Order from the store',
+    },
+    'store_order_what': {
+      'ar': 'ماذا تريد من المتجر؟',
+      'en': 'What would you like from the store?',
+    },
+    'store_order_what_hint': {
+      'ar': 'مثال: 2 شاورما وبيبسي',
+      'en': 'For example: 2 shawarma and a Pepsi',
+    },
+    'store_order_send': {
+      'ar': 'أرسل الطلب للمتجر',
+      'en': 'Send the order to the store',
+    },
+    'store_order_sent': {
+      'ar': 'أُرسل طلبك للمتجر.',
+      'en': 'Your order was sent to the store.',
+    },
+    'store_order_title': {'ar': 'طلبك من المتجر', 'en': 'Your store order'},
+    'store_order_your_order': {'ar': 'طلبك', 'en': 'Your order'},
+    'store_order_address': {'ar': 'عنوان التوصيل', 'en': 'Delivery address'},
+    'store_order_goods_price': {'ar': 'ثمن البضاعة', 'en': 'Goods price'},
+    'store_order_status_pending': {
+      'ar': 'بانتظار المتجر',
+      'en': 'Waiting for the store',
+    },
+    'store_order_status_pending_body': {
+      'ar': 'وصل طلبك للمتجر، وسيكتب ثمن البضاعة.',
+      'en': 'The store has your order and will write the goods price.',
+    },
+    'store_order_status_priced': {
+      'ar': 'المتجر حدّد السعر',
+      'en': 'The store set the price',
+    },
+    'store_order_status_priced_body': {
+      'ar':
+          'وافق على السعر ليبدأ المتجر بالتحضير. بعد الموافقة لا يمكن إلغاء الطلب.',
+      'en':
+          'Agree to the price and the store starts preparing. After agreeing the order can\'t be cancelled.',
+    },
+    'store_order_status_preparing': {
+      'ar': 'المتجر يحضّر طلبيتك',
+      'en': 'The store is preparing your order',
+    },
+    'store_order_status_preparing_body': {
+      'ar': 'عندما تجهز تُرسل للسائقين وتصلك عروض التوصيل.',
+      'en':
+          'When it\'s ready it goes to the drivers and their delivery offers reach you.',
+    },
+    'store_order_status_ready': {
+      'ar': 'طلبيتك جاهزة للتسليم',
+      'en': 'Your order is ready for pick-up',
+    },
+    'store_order_status_ready_body': {
+      'ar':
+          'أرسلناها للسائقين. اختر عرض التوصيل المناسب، وادفع للسائق ثمن البضاعة مع أجرة التوصيل.',
+      'en':
+          'We sent it to the drivers. Choose a delivery offer and pay the driver the goods price with the delivery price.',
+    },
+    'store_order_status_refused': {
+      'ar': 'اعتذر المتجر عن طلبك',
+      'en': 'The store declined your order',
+    },
+    'store_order_status_refused_body': {
+      'ar': 'يمكنك الطلب من متجر آخر.',
+      'en': 'You can order from another store.',
+    },
+    'store_order_status_cancelled': {
+      'ar': 'ألغيت هذا الطلب',
+      'en': 'You cancelled this order',
+    },
+    'store_order_status_cancelled_body': {
+      'ar': 'أُبلغ المتجر بالإلغاء.',
+      'en': 'The store was told.',
+    },
+    'store_order_status_cancelled_store': {
+      'ar': 'اعتذر المتجر عن إكمال طلبك',
+      'en': 'The store could not finish your order',
+    },
+    'store_order_status_cancelled_store_body': {
+      'ar': 'يمكنك الطلب من متجر آخر.',
+      'en': 'You can order from another store.',
+    },
+    'store_order_status_cancelled_admin': {
+      'ar': 'ألغت إدارة سويفورا هذا الطلب',
+      'en': 'Swifora cancelled this order',
+    },
+    'store_order_status_cancelled_admin_body': {
+      'ar': 'تواصل مع الدعم إذا احتجت المساعدة.',
+      'en': 'Contact support if you need help.',
+    },
+    'store_order_status_expired': {
+      'ar': 'انتهت مهلة الطلب',
+      'en': 'The order timed out',
+    },
+    'store_order_status_expired_store_body': {
+      'ar':
+          'لم يرد المتجر خلال 10 دقائق فأُلغي الطلب. يمكنك الطلب من متجر آخر.',
+      'en':
+          'The store did not answer within 10 minutes, so the order was cancelled. You can order from another store.',
+    },
+    'store_order_status_expired_customer_body': {
+      'ar':
+          'لم توافق على السعر خلال 30 دقيقة فأُلغي الطلب. يمكنك الطلب من جديد.',
+      'en':
+          'You did not agree to the price within 30 minutes, so the order was cancelled. You can order again.',
+    },
+    'store_answer_left_store': {
+      'ar': 'باقي لرد المتجر',
+      'en': 'Time left for the store to answer',
+    },
+    'store_answer_left_you': {
+      'ar': 'باقي لك للموافقة على السعر',
+      'en': 'Time left for you to agree to the price',
+    },
+    'store_answer_left_you_store': {
+      'ar': 'باقي لك للرد على الطلب',
+      'en': 'Time left for you to answer',
+    },
+    'store_answer_left_customer': {
+      'ar': 'باقي لموافقة الزبون',
+      'en': 'Time left for the customer to agree',
+    },
+    'store_answer_time_up': {
+      'ar': 'انتهت المهلة، يتم إلغاء الطلب…',
+      'en': 'Time is up, the order is being cancelled…',
+    },
+    'store_price_change_time_up': {
+      'ar': 'انتهت المهلة، يبقى السعر المتفق عليه',
+      'en': 'Time is up, the agreed price stays',
+    },
+    'store_price_change_button': {'ar': 'تعديل السعر', 'en': 'Change price'},
+    'price_change_title': {'ar': 'تعديل السعر', 'en': 'Change the price'},
+    'store_price_change_current': {'ar': 'السعر الحالي', 'en': 'Price now'},
+    'store_price_change_new': {'ar': 'السعر الجديد', 'en': 'New price'},
+    'store_price_change_old': {'ar': 'السعر المتفق عليه', 'en': 'Agreed price'},
+    'store_price_change_note': {'ar': 'شو تغيّر؟', 'en': 'What changed?'},
+    'price_change_note_hint': {
+      'ar': 'مثلاً: زدت ٢ بيبسي، أو الطريق أبعد من المتوقع',
+      'en': 'E.g. added 2 Pepsi, or the way is longer than expected',
+    },
+    'driver_price_change_invalid': {
+      'ar': 'اكتب سعراً بين 9 و 100000 شيكل.',
+      'en': 'Write a price between 9 and 100000 shekels.',
+    },
+    'driver_price_change_info': {
+      'ar':
+          'الزبون قبل عرضك: السعر الجديد يصله، فيوافق عليه، أو يبقي السعر القديم، أو يختار سائقاً آخر، أو يلغي الطلب. إن لم يرد خلال 30 دقيقة يبقى السعر المقبول.',
+      'en':
+          'The customer accepted your offer: the new price goes to them to accept, keep the old price, choose another driver or cancel the order. With no answer within 30 minutes, the accepted price stays.',
+    },
+    'driver_price_change_waiting_body': {
+      'ar': 'لا يمكن «بدء التوصيل» حتى يرد الزبون أو تنتهي المهلة.',
+      'en': '"Start delivery" waits until the customer answers or time is up.',
+    },
+    'driver_price_change_sent': {
+      'ar': 'أُرسل السعر الجديد للزبون. انتظر موافقته قبل «بدء التوصيل».',
+      'en':
+          'The new price was sent to the customer. Wait for their answer before "Start delivery".',
+    },
+    'driver_offer_price_info': {
+      'ar':
+          'السعر الجديد يحل محل عرضك ويصل للزبون فوراً، ويبدأ وقت العرض من جديد.',
+      'en':
+          'The new price replaces your offer and reaches the customer at once; the offer time starts again.',
+    },
+    'driver_offer_price_changed': {
+      'ar': 'تم تعديل سعر عرضك وأُبلغ الزبون.',
+      'en': 'Your offer price was changed and the customer told.',
+    },
+    'order_price_change_title': {
+      'ar': 'غيّر السائق سعر التوصيل',
+      'en': 'The driver changed the delivery price',
+    },
+    'order_price_change_body': {
+      'ar':
+          'وافق على السعر الجديد، أو أبقِ السعر القديم بلا زيادة، أو ناقشه '
+          'مع السائق في المحادثة. إن لم ترد خلال المهلة يبقى السعر القديم.',
+      'en':
+          'Accept the new price, keep the old one with no increase, or talk '
+          'it over with the driver in the chat. With no answer in time, the '
+          'old price stays.',
+    },
+    'order_price_change_discuss': {
+      'ar': 'ناقش السعر مع السائق في المحادثة',
+      'en': 'Discuss it with the driver in the chat',
+    },
+    'order_price_change_other_driver': {
+      'ar': 'اختيار سائق آخر',
+      'en': 'Choose another driver',
+    },
+    'order_price_change_none': {
+      'ar': 'لا يوجد سعر جديد بانتظار ردك.',
+      'en': 'No new price is waiting for your answer.',
+    },
+    'order_price_change_open': {
+      'ar': 'السائق طلب تعديل السعر — رد الآن',
+      'en': 'The driver asked to change the price — answer now',
+    },
+    'store_price_change_same': {
+      'ar': 'هذا هو السعر الحالي. اكتب السعر الجديد.',
+      'en': 'That is the price now. Write the new one.',
+    },
+    'store_price_change_priced_info': {
+      'ar':
+          'الزبون لم يوافق بعد: السعر الجديد يحل محل القديم ويبدأ وقت موافقته من جديد.',
+      'en':
+          'The customer has not agreed yet: the new price replaces the old one and their time starts again.',
+    },
+    'store_price_change_agreed_info': {
+      'ar':
+          'الزبون وافق على السعر: السعر الجديد يصله، فيوافق عليه، أو يبقي السعر القديم، أو يلغي الطلب. إن لم يرد خلال 30 دقيقة يبقى السعر القديم.',
+      'en':
+          'The customer agreed already: the new price goes to them to accept, keep the old price or cancel the order. With no answer within 30 minutes, the old price stays.',
+    },
+    'store_price_change_send': {'ar': 'حفظ السعر', 'en': 'Save price'},
+    'store_price_change_send_ask': {
+      'ar': 'أرسل للزبون',
+      'en': 'Send to the customer',
+    },
+    'store_price_change_done': {
+      'ar': 'تم تعديل السعر وأُبلغ الزبون.',
+      'en': 'The price was changed and the customer told.',
+    },
+    'store_price_change_sent': {
+      'ar': 'أُرسل السعر الجديد للزبون. انتظر موافقته قبل «جاهز للتسليم».',
+      'en':
+          'The new price was sent to the customer. Wait for their answer before "Ready for pick-up".',
+    },
+    'store_price_change_waiting': {
+      'ar': 'بانتظار موافقة الزبون على',
+      'en': 'Waiting for the customer to accept',
+    },
+    'store_price_change_waiting_body': {
+      'ar': 'لا يمكن «جاهز للتسليم» حتى يرد الزبون أو تنتهي المهلة.',
+      'en':
+          '"Ready for pick-up" waits until the customer answers or time is up.',
+    },
+    'store_price_change_ask_body': {
+      'ar': 'إن رفضت يبقى السعر المتفق عليه ويكمل المتجر طلبك.',
+      'en': 'If you refuse, the agreed price stays and the store goes on.',
+    },
+    // A new price after the customer agreed (the owner, 2026-12-10).
+    'store_price_change_again_title': {
+      'ar': 'غيّر المتجر السعر مرة أخرى',
+      'en': 'The store changed the price again',
+    },
+    'store_price_change_again_body': {
+      'ar':
+          'وافق على السعر الجديد، أو أبقِ السعر القديم بلا زيادة، أو ناقشه '
+          'مع المتجر في المحادثة. إن لم ترد خلال المهلة يبقى السعر القديم.',
+      'en':
+          'Accept the new price, keep the old one with no increase, or talk '
+          'it over with the store in the chat. With no answer in time, the '
+          'old price stays.',
+    },
+    'store_price_change_accept_new': {
+      'ar': 'موافق على السعر الجديد',
+      'en': 'Accept the new price',
+    },
+    'store_order_place_needed': {
+      'ar': 'اختر منطقتك مرة واحدة ليصل طلبك إلى السائقين القريبين، ثم أرسله.',
+      'en':
+          'Choose your area once so nearby drivers get your order, then send it.',
+    },
+    'store_order_other_store': {
+      'ar': 'اطلب من متجر ثاني',
+      'en': 'Order from another store',
+    },
+    'store_price_change_keep_old': {
+      'ar': 'خلّيه على السعر القديم',
+      'en': 'Keep the old price',
+    },
+    'store_price_change_discuss': {
+      'ar': 'ناقش السعر في المحادثة',
+      'en': 'Discuss it in the chat',
+    },
+    'store_price_change_pinned_title': {
+      'ar': 'السعر الجديد بانتظار موافقتك',
+      'en': 'The new price waits for your answer',
+    },
+    'store_price_change_from_to': {
+      'ar': 'من {old} إلى {new}',
+      'en': 'From {old} to {new}',
+    },
+    'store_price_change_cancel_order': {
+      'ar': 'إلغاء الطلب',
+      'en': 'Cancel the order',
+    },
+    'store_price_change_cancel_title': {
+      'ar': 'إلغاء الطلب؟',
+      'en': 'Cancel the order?',
+    },
+    'store_price_change_cancel_body': {
+      'ar': 'سيتوقف المتجر عن تحضير طلبك ويُلغى. لا يمكن التراجع عن ذلك.',
+      'en':
+          'The store stops preparing your order and it is cancelled. '
+          'This cannot be undone.',
+    },
+    'store_price_change_cancelled': {
+      'ar': 'تم إلغاء الطلب.',
+      'en': 'The order is cancelled.',
+    },
+    'store_price_change_why': {'ar': 'السبب', 'en': 'Why'},
+    'store_price_change_accepted': {
+      'ar': 'تم. السعر الجديد هو المعتمد الآن.',
+      'en': 'Done. The new price is the price now.',
+    },
+    'store_price_change_kept': {
+      'ar': 'بقي السعر المتفق عليه.',
+      'en': 'The agreed price stays.',
+    },
+    'store_price_changed_from': {
+      'ar': 'تغيّر السعر من',
+      'en': 'Price changed from',
+    },
+    'shop_open_order_title': {
+      'ar': 'عندك طلب مفتوح من هذا المتجر',
+      'en': 'You have an open order from this store',
+    },
+    'shop_open_order_body': {
+      'ar':
+          'إن نسيت شيئاً اكتبه للمتجر في محادثة الطلب، وسيعدّل السعر إن لزم. تقدر تطلب من جديد بعد توصيل طلبك.',
+      'en':
+          'If you forgot something, write it to the store in the order chat; it will change the price if needed. You can order again once it is delivered.',
+    },
+    'shop_open_order_view': {'ar': 'عرض الطلب', 'en': 'View order'},
+    'shop_open_order_chat': {
+      'ar': 'محادثة المتجر',
+      'en': 'Chat with the store',
+    },
+    'store_order_past_expired_store': {
+      'ar': 'انتهت المهلة: لم ترد خلال 10 دقائق',
+      'en': 'Timed out: you did not answer within 10 minutes',
+    },
+    'store_order_past_expired_customer': {
+      'ar': 'انتهت المهلة: لم يوافق الزبون خلال 30 دقيقة',
+      'en': 'Timed out: the customer did not agree within 30 minutes',
+    },
+    'store_ratings_title': {'ar': 'تقييم متجري', 'en': 'My store\'s rating'},
+    'store_ratings_empty_title': {
+      'ar': 'لا تقييمات بعد',
+      'en': 'No ratings yet',
+    },
+    'store_ratings_empty_body': {
+      'ar': 'يقيّم الزبائن متجرك بعد أن تجهّز طلباتهم.',
+      'en': 'Customers rate your store after you get their orders ready.',
+    },
+    'store_rating_none': {'ar': 'لا تقييمات بعد', 'en': 'No ratings yet'},
+    'shop_open_now': {'ar': 'مفتوح الآن', 'en': 'Open now'},
+    'shop_closed_now': {'ar': 'مغلق الآن', 'en': 'Closed now'},
+    'shop_today_hours': {'ar': 'اليوم: {hours}', 'en': 'Today: {hours}'},
+    'shop_hours_link': {'ar': 'الدوام', 'en': 'Hours'},
+    'shop_map_link': {'ar': 'الخريطة', 'en': 'Map'},
+    'shop_rating_none_hint': {
+      'ar': 'يظهر بعد أول تقييم من زبون',
+      'en': 'Shows after the first customer rating',
+    },
+    'store_rating_count': {'ar': '{n} تقييم', 'en': '{n} ratings'},
+    'store_rate_button': {'ar': 'قيّم المتجر', 'en': 'Rate the store'},
+    'store_rate_title': {'ar': 'قيّم المتجر', 'en': 'Rate the store'},
+    'store_rate_body': {
+      'ar': 'كيف كانت تجربتك مع {store}؟ تقييمك يظهر للزبائن الآخرين.',
+      'en': 'How was {store}? Other customers see your rating.',
+    },
+    'store_rate_done': {
+      'ar': 'شكراً، وصل تقييمك للمتجر',
+      'en': 'Thank you, your rating was sent',
+    },
+    'store_rate_yours': {
+      'ar': 'تقييمك للمتجر',
+      'en': 'Your rating of the store',
+    },
+    'store_order_reason': {'ar': 'السبب', 'en': 'Reason'},
+    'store_order_agree': {
+      'ar': 'موافق، ابدأ التحضير',
+      'en': 'Agree, start preparing',
+    },
+    'store_order_cancel': {'ar': 'إلغاء الطلب', 'en': 'Cancel the order'},
+    'store_order_cancel_title': {
+      'ar': 'إلغاء الطلب؟',
+      'en': 'Cancel the order?',
+    },
+    'store_order_cancel_body': {
+      'ar': 'سيُلغى طلبك ويُبلَّغ المتجر.',
+      'en': 'Your order is cancelled and the store is told.',
+    },
+    'store_order_agree_title': {
+      'ar': 'الموافقة على السعر؟',
+      'en': 'Agree to the price?',
+    },
+    'store_order_agree_body': {
+      'ar':
+          'يبدأ المتجر بتجهيز طلبيتك خصيصاً لك فوراً، فلا يمكنك بعد الموافقة إلغاؤها أو إرجاعها. رفض استلامها عند الباب أو عدم الرد على السائق يُسجَّل مخالفة على حسابك، وتكرارها يجمّد الحساب.',
+      'en':
+          'The store starts making your order for you at once, so after you agree you can\'t cancel or return it. Refusing it at the door or not answering the driver is recorded against your account, and doing it again freezes the account.',
+    },
+    'store_order_agree_warning': {
+      'ar':
+          'انتبه: الطلبية تُجهَّز خصيصاً لك. بعد الموافقة على السعر لا يمكن إلغاؤها أو إرجاعها، ورفض استلامها يُسجَّل مخالفة على حسابك.',
+      'en':
+          'Note: the order is made for you. Once you agree to the price it can\'t be cancelled or returned, and refusing it is recorded against your account.',
+    },
+    'store_order_view_offers': {
+      'ar': 'عرض عروض التوصيل',
+      'en': 'See the delivery offers',
+    },
+    'store_order_delivery': {'ar': 'التوصيل', 'en': 'Delivery'},
+    'store_order_delivery_pending': {
+      'ar': 'بانتظار عروض السائقين',
+      'en': 'Waiting for drivers\' offers',
+    },
+    'store_order_delivery_offered': {
+      'ar': 'وصلت عروض من السائقين',
+      'en': 'Drivers sent offers',
+    },
+    'store_order_delivery_accepted': {
+      'ar': 'قبلت عرض سائق',
+      'en': 'You accepted a driver\'s offer',
+    },
+    'store_order_delivery_fulfilling': {
+      'ar': 'السائق في الطريق',
+      'en': 'The driver is on the way',
+    },
+    'store_order_delivery_completed': {'ar': 'تم التوصيل', 'en': 'Delivered'},
+    'store_order_delivery_cancelled': {
+      'ar': 'أُلغي التوصيل',
+      'en': 'Delivery cancelled',
+    },
+    'store_order_delivery_expired': {
+      'ar': 'انتهت مدة العروض',
+      'en': 'The offers period ended',
+    },
+    'customer_store_orders_title': {
+      'ar': 'طلباتي من المتاجر',
+      'en': 'My store orders',
+    },
+    'customer_store_orders_active': {
+      'ar': 'طلبات عند المتاجر: {n}',
+      'en': 'Orders with stores: {n}',
+    },
+    'customer_store_orders_empty': {
+      'ar': 'لا توجد طلبات من المتاجر بعد.',
+      'en': 'No store orders yet.',
+    },
+    'store_orders_title': {'ar': 'طلبات المتجر', 'en': 'Store orders'},
+    'store_orders_tab_new': {'ar': 'جديدة', 'en': 'New'},
+    'store_orders_tab_preparing': {'ar': 'قيد التحضير', 'en': 'Preparing'},
+    'store_orders_tab_past': {'ar': 'السابقة', 'en': 'Past'},
+    'store_billing_title': {
+      'ar': 'حسابي مع المنصة',
+      'en': 'My account with the platform',
+    },
+    'store_billing_owed': {'ar': 'عليك الآن', 'en': 'You owe now'},
+    'store_billing_owed_short': {
+      'ar': 'عليك {amount} ₪',
+      'en': 'You owe {amount} ₪',
+    },
+    'store_billing_plan_none': {
+      'ar': 'بلا رسوم على متجرك حالياً',
+      'en': 'No fees on your store for now',
+    },
+    'store_billing_plan_subscription': {
+      'ar': 'اشتراك {amount} ₪ كل {days} يوماً',
+      'en': 'Subscription of {amount} ₪ every {days} days',
+    },
+    'store_billing_plan_percent': {
+      'ar': 'عمولة {rate}% من ثمن البضاعة لكل طلب',
+      'en': 'Commission of {rate}% of the goods price per order',
+    },
+    'store_billing_plan_fixed': {
+      'ar': 'عمولة {amount} ₪ لكل طلب',
+      'en': 'Commission of {amount} ₪ per order',
+    },
+    'store_billing_cycle_ends': {
+      'ar': 'تنتهي الدورة الحالية: {date}',
+      'en': 'The current cycle ends: {date}',
+    },
+    'store_billing_grace_ends': {
+      'ar': 'آخر موعد للدفع: {date}',
+      'en': 'Pay by: {date}',
+    },
+    'store_billing_frozen_since': {
+      'ar': 'المتجر مغلق لعدم الدفع منذ {date}',
+      'en': 'Closed for not paying since {date}',
+    },
+    'store_billing_due_notice': {
+      'ar': 'عليك {amount} ₪ للمنصة. ادفعها قبل {date} حتى لا يُغلق متجرك.',
+      'en':
+          'You owe the platform {amount} ₪. Pay by {date} so your store is not closed.',
+    },
+    'store_billing_frozen_notice': {
+      'ar':
+          'متجرك مغلق مؤقتاً لعدم دفع {amount} ₪ للمنصة. ادفعها وأدخل رمز تأكيد الدفع فيُفتح من جديد.',
+      'en':
+          'Your store is closed for not paying {amount} ₪ to the platform. Pay and enter the payment code to reopen it.',
+    },
+    'store_billing_how_to_pay': {
+      'ar':
+          'لدفع مستحقات المنصة تواصل مع فريق المبيعات على واتساب، وبعد الدفع يرسل لك رمز تأكيد تُدخله هنا.',
+      'en':
+          'To pay the platform, contact the sales team on WhatsApp. After you pay they send you a code to enter here.',
+    },
+    'store_billing_code_instructions': {
+      'ar':
+          'أدخل رمز تأكيد الدفع (8 أرقام) كما وصلك من فريق المبيعات. يعمل مرة واحدة ولمدة 24 ساعة.',
+      'en':
+          'Enter the 8-digit payment code the sales team sent you. It works once, for 24 hours.',
+    },
+    'store_billing_code_format': {
+      'ar': 'رمز تأكيد الدفع 8 أرقام.',
+      'en': 'The payment code is 8 digits.',
+    },
+    'store_billing_attempts_left': {
+      'ar': 'المحاولات المتبقية: {n}',
+      'en': 'Attempts left: {n}',
+    },
+    'store_billing_paid': {
+      'ar': 'تم تأكيد دفع {amount} ₪. الفاتورة {invoice}.',
+      'en': 'Payment of {amount} ₪ confirmed. Invoice {invoice}.',
+    },
+    'store_billing_paid_partial': {
+      'ar':
+          'تم تأكيد دفعة {amount} ₪. الباقي {remaining} ₪. الفاتورة {invoice}.',
+      'en':
+          'Payment of {amount} ₪ confirmed. {remaining} ₪ left. Invoice {invoice}.',
+    },
+    'store_billing_paid_label': {'ar': 'المدفوع', 'en': 'Paid'},
+    'store_billing_remaining_label': {'ar': 'الباقي', 'en': 'Left'},
+    'store_billing_no_invoices': {
+      'ar': 'لا توجد فواتير بعد: تصدر فاتورة مع كل دفعة.',
+      'en': 'No invoices yet: one is issued with each payment.',
+    },
+    'store_billing_entries': {'ar': 'الحركات', 'en': 'Activity'},
+    'store_billing_no_entries': {
+      'ar': 'لا توجد حركات بعد.',
+      'en': 'Nothing yet.',
+    },
+    'store_billing_kind_commission': {
+      'ar': 'عمولة طلب',
+      'en': 'Order commission',
+    },
+    'store_billing_kind_subscription': {
+      'ar': 'اشتراك الدورة',
+      'en': 'Cycle subscription',
+    },
+    'store_billing_kind_adjustment': {
+      'ar': 'تعديل من الإدارة',
+      'en': 'Adjustment by the team',
+    },
+    'store_billing_kind_payment': {'ar': 'دفعة', 'en': 'Payment'},
+    'store_billing_rate_percent': {
+      'ar': '{rate}% من {price}',
+      'en': '{rate}% of {price}',
+    },
+    'store_billing_rate_fixed': {
+      'ar': '{amount} للطلب',
+      'en': '{amount} per order',
+    },
+    'store_billing_voided': {
+      'ar': 'أُلغيت: أُلغي التوصيل',
+      'en': 'Cancelled: the delivery was cancelled',
+    },
+    'store_invoice_title': {'ar': 'الفاتورة', 'en': 'Invoice'},
+    // The store's invoice, as detailed as the driver's (2026-12-18).
+    'invoice_store': {'ar': 'المتجر', 'en': 'Store'},
+    'invoice_store_id': {'ar': 'ID المتجر', 'en': 'Store ID'},
+    'invoice_method_store_code': {
+      'ar': 'رمز تأكيد في التطبيق',
+      'en': 'Confirmation code in the app',
+    },
+    'invoice_method_store_code_partial': {
+      'ar': 'دفعة جزئية برمز تأكيد في التطبيق',
+      'en': 'Part payment with a confirmation code in the app',
+    },
+    'store_invoice_orders': {'ar': 'الطلبات', 'en': 'Orders'},
+    'store_invoice_no_orders': {
+      'ar': 'ما في طلبات بهالفترة.',
+      'en': 'No orders in this period.',
+    },
+    'store_invoice_agreed_at': {'ar': 'تاريخ الموافقة', 'en': 'Agreed on'},
+    'store_invoice_goods': {'ar': 'ثمن البضاعة', 'en': 'Goods'},
+    'store_invoice_goods_total': {
+      'ar': 'مجموع ثمن البضاعة المباعة',
+      'en': 'Goods sold in total',
+    },
+    'store_invoice_lines': {'ar': 'بنود الحساب', 'en': 'Account lines'},
+    'store_invoice_line': {'ar': 'البند', 'en': 'Line'},
+    'store_invoice_summary_received': {
+      'ar': 'طلبات وصلتك',
+      'en': 'Orders received',
+    },
+    'store_invoice_summary_priced': {
+      'ar': 'طلبات حطيت سعرها',
+      'en': 'Orders you priced',
+    },
+    'store_invoice_summary_agreed': {
+      'ar': 'طلبات وافق عليها الزبون',
+      'en': 'Orders the customer agreed to',
+    },
+    'store_invoice_summary_delivered': {
+      'ar': 'طلبات توصّلت للزبون',
+      'en': 'Orders delivered',
+    },
+    'store_invoice_summary_refused': {
+      'ar': 'طلبات رفضتها',
+      'en': 'Orders you refused',
+    },
+    'store_invoice_summary_cancelled': {
+      'ar': 'طلبات انلغت',
+      'en': 'Orders cancelled',
+    },
+    'store_invoice_summary_expired': {
+      'ar': 'طلبات انتهت مهلتها',
+      'en': 'Orders that timed out',
+    },
+    'store_invoice_summary_returned': {
+      'ar': 'طلبات رجعت للمتجر',
+      'en': 'Orders returned to the store',
+    },
+    'store_invoice_status_delivered': {'ar': 'توصّل', 'en': 'Delivered'},
+    'store_invoice_status_returned': {
+      'ar': 'رجع للمتجر',
+      'en': 'Returned to the store',
+    },
+    'store_invoice_status_preparing': {
+      'ar': 'قيد التحضير',
+      'en': 'Being prepared',
+    },
+    'store_invoice_status_ready': {'ar': 'مع السائق', 'en': 'With the driver'},
+    'store_invoice_status_cancelled': {'ar': 'انلغى', 'en': 'Cancelled'},
+    'store_invoice_status_expired': {'ar': 'انتهت مهلته', 'en': 'Timed out'},
+    'store_invoice_no_lines': {
+      'ar': 'دفعة من مستحقات سابقة.',
+      'en': 'A payment of earlier dues.',
+    },
+    'store_invoice_partial': {
+      'ar': 'دفعة جزئية: الباقي يبقى عليك حتى تدفعه.',
+      'en': 'A partial payment: the rest stays owed until paid.',
+    },
+    'store_account_title': {'ar': 'حساب المتجر', 'en': 'Store account'},
+    'store_account_store_name': {'ar': 'اسم المتجر', 'en': 'Store name'},
+    'store_account_section': {'ar': 'القسم', 'en': 'Section'},
+    'store_account_id': {'ar': 'رقم الحساب', 'en': 'Account number'},
+    // «اطلب تغيير بيانات المتجر» (the owner, 2026-12-17).
+    'store_change_title': {
+      'ar': 'تغيير بيانات المتجر',
+      'en': 'Change store details',
+    },
+    'store_change_hint': {
+      'ar':
+          'اسم المتجر وقسمه وعنوانه ورقمه يغيّرها فريق سويفورا. اكتب ما تريد تغييره، ونعدّله لك.',
+      'en':
+          'The Swifora team changes the store name, section, address and phone. Write what you want changed and we will do it.',
+    },
+    'store_change_button': {
+      'ar': 'اطلب تغيير بيانات المتجر',
+      'en': 'Request a change',
+    },
+    'store_change_pending_title': {
+      'ar': 'طلبك عند الفريق',
+      'en': 'Your request is with the team',
+    },
+    'store_change_pending_hint': {
+      'ar': 'نردّ عليك بإشعار',
+      'en': 'We will reply with a notification',
+    },
+    'store_change_sent_at': {'ar': 'أُرسل {date}', 'en': 'Sent {date}'},
+    'store_change_rejected': {
+      'ar': 'لم يُقبل طلبك الأخير: {reason}',
+      'en': 'Your last request was not accepted: {reason}',
+    },
+    'store_change_done': {
+      'ar': 'تم تعديل بياناتك حسب طلبك الأخير.',
+      'en': 'Your details were changed as you asked.',
+    },
+    'store_change_sheet_hint': {
+      'ar':
+          'اكتب ما تريد تغييره بالتفصيل: الاسم الجديد، أو العنوان، أو الرقم، أو أي شيء آخر.',
+      'en':
+          'Write in detail what you want changed: the new name, address, phone or anything else.',
+    },
+    'store_change_field_label': {
+      'ar': 'ما الذي تريد تغييره؟',
+      'en': 'What do you want changed?',
+    },
+    'store_change_field_example': {
+      'ar': 'مثلاً: غيّروا اسم المتجر إلى «مخبز الياسمين»',
+      'en': 'For example: change the store name to “Jasmine Bakery”',
+    },
+    'store_change_too_short': {
+      'ar': 'اكتب {min} أحرف على الأقل.',
+      'en': 'Write at least {min} characters.',
+    },
+    'store_change_send': {'ar': 'إرسال الطلب', 'en': 'Send request'},
+    'store_change_sent': {
+      'ar': 'وصل طلبك للفريق، ونردّ عليك بإشعار.',
+      'en': 'The team got your request and will reply with a notification.',
+    },
+    'store_orders_tab_with_driver': {
+      'ar': 'مع السائق',
+      'en': 'With the driver',
+    },
+    'store_orders_with_driver_count': {
+      'ar': 'لم يستلمها السائق بعد: {n}',
+      'en': 'Not picked up yet: {n}',
+    },
+    'store_orders_empty_with_driver': {
+      'ar': 'لا توجد طلبات جاهزة بانتظار السائق.',
+      'en': 'No ready orders waiting for a driver.',
+    },
+    'store_delivery_waiting_driver': {
+      'ar': 'بانتظار سائق',
+      'en': 'Waiting for a driver',
+    },
+    'store_delivery_waiting_wider': {
+      'ar': 'بانتظار سائق (أُرسلت لسائقي المحافظة)',
+      'en': 'Waiting for a driver (sent to the whole governorate)',
+    },
+    'store_delivery_driver_on_way': {
+      'ar': 'السائق في الطريق إليك',
+      'en': 'The driver is on the way to you',
+    },
+    'store_delivery_picked_up': {
+      'ar': 'استلم السائق البضاعة',
+      'en': 'The driver picked the goods up',
+    },
+    'store_delivery_delivered': {'ar': 'تم التوصيل', 'en': 'Delivered'},
+    'store_delivery_returning': {
+      'ar': 'السائق يعيد البضاعة إليك',
+      'en': 'The driver is bringing the goods back',
+    },
+    'store_delivery_returned': {
+      'ar': 'استلمت البضاعة المرتجعة',
+      'en': 'The goods are back',
+    },
+    'store_delivery_cancelled': {
+      'ar': 'أُلغي التوصيل',
+      'en': 'Delivery cancelled',
+    },
+    'store_handover_code': {'ar': 'رمز التسليم', 'en': 'Hand-over code'},
+    'store_handover_code_note': {
+      'ar': 'أعطه للسائق عند استلام الطلبية فقط، بعد أن يدفع ثمن البضاعة.',
+      'en':
+          'Give it to the driver only when they pick up and pay for the goods.',
+    },
+    'store_goods_returned_title': {
+      'ar': 'استلمت البضاعة المرتجعة؟',
+      'en': 'Got the goods back?',
+    },
+    'store_goods_returned_body': {
+      'ar':
+          'أكّد فقط بعد أن تصلك البضاعة وتعيد للسائق ثمنها. يُغلق الطلب ويُبلَّغ السائق والزبون.',
+      'en':
+          'Confirm only once the goods are back and you paid the driver back. The order is closed and the driver and the customer are told.',
+    },
+    'store_goods_returned_button': {
+      'ar': 'استلمت البضاعة المرتجعة',
+      'en': 'I got the goods back',
+    },
+    'store_goods_returned_done': {
+      'ar': 'أُغلق الطلب.',
+      'en': 'The order is closed.',
+    },
+    'store_order_delivery_returning': {
+      'ar': 'تعذّر التوصيل، والسائق يعيد البضاعة للمتجر',
+      'en': 'Delivery failed; the driver is taking the goods back to the store',
+    },
+    'store_order_delivery_returned': {
+      'ar': 'أُعيدت البضاعة للمتجر وأُلغي الطلب',
+      'en': 'The goods went back to the store; the order is cancelled',
+    },
+    // Taking a store order's goods back (services/storeReturns.js).
+    'return_wait_title': {'ar': 'انتظر الزبون', 'en': 'Wait for the customer'},
+    'return_wait_body': {
+      'ar': 'حاول الاتصال بالزبون أو مراسلته. إن ردّ سلّمه الطلب كالمعتاد.',
+      'en':
+          'Try to call or message the customer. If they answer, deliver as usual.',
+    },
+    'return_team_title': {
+      'ar': 'فريق سويفورا يتابع الطلب',
+      'en': 'The Swifora team is on it',
+    },
+    'return_team_body': {
+      'ar': 'وصل بلاغك للفريق، وسيتواصل معك ومع الزبون.',
+      'en':
+          'Your report reached the team; they will contact you and the customer.',
+    },
+    'return_ready_title': {
+      'ar': 'أعد البضاعة للمتجر',
+      'en': 'Take the goods back to the store',
+    },
+    'return_ready_body': {
+      'ar':
+          'اضغط «استرجاع» وارجع للمتجر الذي استلمت منه. يعيد لك ثمن البضاعة ويعطيك رمز الاسترجاع.',
+      'en':
+          'Press Return and go back to the store you picked up from. It pays you back and gives you the return code.',
+    },
+    'return_start_button': {'ar': 'استرجاع', 'en': 'Return'},
+    'return_started_title': {
+      'ar': 'رمز الاسترجاع عند المتجر',
+      'en': 'The store has the return code',
+    },
+    'return_started_body': {
+      'ar':
+          'سلّم البضاعة للمتجر الذي استلمت منه، فيعيد لك ثمنها ويعطيك رمز الاسترجاع لتكتبه هنا.',
+      'en':
+          'Hand the goods to the store you picked up from; it pays you back and gives you the return code to type here.',
+    },
+    'return_code_button': {
+      'ar': 'أدخل رمز الاسترجاع',
+      'en': 'Enter the return code',
+    },
+    'return_code_title': {'ar': 'رمز الاسترجاع', 'en': 'Return code'},
+    'return_code_note': {
+      'ar':
+          'سلّم البضاعة لـ{store} وخذ ثمنها {price} ₪، ثم اكتب الرمز المكوّن من 4 أرقام الذي يعطيك إياه.',
+      'en':
+          'Hand the goods to {store}, take back their price ({price} ₪), then type the 4-digit code it gives you.',
+    },
+    'return_code_label': {'ar': 'رمز الاسترجاع', 'en': 'Return code'},
+    'return_code_send': {'ar': 'تأكيد الاسترجاع', 'en': 'Confirm the return'},
+    'store_return_confirm_button': {
+      'ar': 'تأكيد الاسترجاع',
+      'en': 'Confirm the return',
+    },
+    'store_return_refuse_button': {
+      'ar': 'رفض الاسترجاع',
+      'en': 'Refuse the return',
+    },
+    'store_return_code_title': {'ar': 'رمز الاسترجاع', 'en': 'Return code'},
+    'store_return_code_body': {
+      'ar':
+          'بعد أن تستلم البضاعة وتعيد للسائق ثمنها، أعطه هذا الرمز ليكتبه، فيُغلق الطلب.',
+      'en':
+          'Once you have the goods back and paid the driver back, give them this code to type, and the order closes.',
+    },
+    'store_return_refuse_title': {
+      'ar': 'رفض استرجاع البضاعة؟',
+      'en': 'Refuse the goods back?',
+    },
+    'store_return_refuse_body': {
+      'ar':
+          'تبقى البضاعة مع السائق الذي دفع لك ثمنها، ويُغلق الطلب، وتبقى عمولة الطلب عليك.',
+      'en':
+          'The goods stay with the driver, who paid you for them; the order closes and you still owe its commission.',
+    },
+    'store_return_refuse_done': {
+      'ar': 'رُفض الاسترجاع وأُغلق الطلب.',
+      'en': 'Return refused; the order is closed.',
+    },
+    'store_delivery_kept_by_driver': {
+      'ar': 'بقيت البضاعة مع السائق',
+      'en': 'The goods stayed with the driver',
+    },
+    'store_order_delivery_kept': {
+      'ar': 'تعذّر التوصيل، ورفض المتجر استرجاع البضاعة فبقيت مع السائق',
+      'en':
+          'Delivery failed; the store refused the goods back, so they stayed with the driver',
+    },
+    'delivery_code_title': {'ar': 'رمز الاستلام', 'en': 'Delivery code'},
+    'delivery_code_note_start': {
+      'ar': 'أعطِ هذا الرمز للسائق ',
+      'en': 'Give this code to the driver ',
+    },
+    'delivery_code_note_bold': {
+      'ar': 'فقط بعد ما تستلم طلبك وتتأكد منه',
+      'en': 'only once you have your order and checked it',
+    },
+    'delivery_code_note_end': {
+      'ar': '. الرمز هو تأكيدك على الاستلام، وبيحفظ حقك وحق السائق.',
+      'en':
+          '. The code is your confirmation that you received it, and it protects you and the driver.',
+    },
+    'delivery_code_someone_else': {
+      'ar': 'إذا حدا غيرك رح يستلم، ابعتله الرمز.',
+      'en': 'If someone else will receive it, send them the code.',
+    },
+    'delivery_code_copy': {'ar': 'نسخ الرمز', 'en': 'Copy code'},
+    'delivery_code_share': {'ar': 'إرسال الرمز', 'en': 'Send code'},
+    'delivery_code_copied': {'ar': 'تم نسخ الرمز', 'en': 'Code copied'},
+    'delivery_code_share_text': {
+      'ar':
+          'رمز استلام طلبي من سويفورا: {code}\nأعطِه للسائق فقط بعد ما تستلم الطلب وتتأكد منه.',
+      'en':
+          'My Swifora delivery code: {code}\nGive it to the driver only once you have the order and checked it.',
+    },
+    'delivery_code_share_copied': {
+      'ar': 'تم نسخ الرسالة مع الرمز، الصقها في المحادثة.',
+      'en': 'The message with the code is copied: paste it in a chat.',
+    },
+    'delivery_code_dialog_title': {
+      'ar': 'تسليم الطلب للزبون',
+      'en': 'Handing the order to the customer',
+    },
+    'delivery_code_dialog_note_start': {
+      'ar': 'بعد ما يستلم الزبون الطلب، اطلب منه ',
+      'en': 'Once the customer has the order, ask them for the ',
+    },
+    'delivery_code_dialog_note_end': {
+      'ar': ' (4 أرقام) واكتبه هنا لإنهاء التوصيل.',
+      'en': ' (4 digits) and type it here to finish the delivery.',
+    },
+    'delivery_code_send': {'ar': 'تم التسليم', 'en': 'Delivered'},
+    'delivery_without_code_link': {
+      'ar': 'الزبون ما معه الرمز',
+      'en': 'The customer has no code',
+    },
+    'delivery_without_code_title': {
+      'ar': 'التسليم بدون رمز',
+      'en': 'Delivering without the code',
+    },
+    'delivery_without_code_message': {
+      'ar':
+          'سنطلب من الزبون تأكيد الاستلام من التطبيق، وإذا ما ردّ خلال 15 دقيقة يكتمل الطلب تلقائياً. يُسجَّل عند الإدارة أن الطلب سُلّم بدون رمز.',
+      'en':
+          'The customer is asked to confirm in the app; with no answer in 15 minutes the order completes. The team sees it was delivered without the code.',
+    },
+    'delivery_without_code_send': {
+      'ar': 'اطلب التأكيد من الزبون',
+      'en': 'Ask the customer to confirm',
+    },
+    'delivery_code_completed': {
+      'ar': 'تم تسليم الطلب واكتمل بنجاح',
+      'en': 'Delivered: the order is complete',
+    },
+    'handover_code_title': {
+      'ar': 'استلام الطلبية من المتجر',
+      'en': 'Picking the order up from the store',
+    },
+    'handover_code_note': {
+      'ar':
+          'ادفع لـ{store} ثمن البضاعة {price} ₪، واطلب منه رمز التسليم (4 أرقام) واكتبه هنا لبدء التوصيل.',
+      'en':
+          'Pay {store} the goods price, {price} ₪, ask for the 4-digit hand-over code and type it here to start the delivery.',
+    },
+    'handover_the_store': {'ar': 'المتجر', 'en': 'the store'},
+    'handover_code_label': {'ar': 'رمز التسليم', 'en': 'Hand-over code'},
+    'handover_code_send': {
+      'ar': 'استلمت، ابدأ التوصيل',
+      'en': 'Picked up: start delivering',
+    },
+    'cancel_order_store': {
+      'ar':
+          'جهّز المتجر طلبيتك. سيُبلَّغ المتجر بالإلغاء وسببه، ويُسجَّل الإلغاء على حسابك.',
+      'en':
+          'The store already prepared your order. The store is told you cancelled and why, and it is kept on your account.',
+    },
+    'store_orders_new_count': {'ar': 'جديدة: {n}', 'en': 'New: {n}'},
+    'store_orders_waiting_count': {
+      'ar': 'بانتظار الزبون: {n}',
+      'en': 'Waiting for the customer: {n}',
+    },
+    'store_orders_preparing_count': {
+      'ar': 'قيد التحضير: {n}',
+      'en': 'Preparing: {n}',
+    },
+    'store_orders_empty_new': {
+      'ar': 'لا توجد طلبات جديدة. تصلك الطلبات وأنت مفتوح، مع صوت تنبيه.',
+      'en':
+          'No new orders. Orders reach you while you are open, with an alert sound.',
+    },
+    'store_orders_empty_new_open': {
+      'ar': 'لا طلبات جديدة الآن',
+      'en': 'No new orders right now',
+    },
+    'store_orders_empty_new_open_body': {
+      'ar': 'متجرك مفتوح. عند وصول طلب تسمع تنبيهاً ويظهر هنا.',
+      'en':
+          'Your store is open. When an order arrives you hear an alert and it shows here.',
+    },
+    'store_orders_empty_new_closed': {
+      'ar': 'متجرك مغلق، لا تصلك طلبات',
+      'en': 'Your store is closed, no orders reach you',
+    },
+    'store_open_now': {'ar': 'افتح المتجر', 'en': 'Open the store'},
+    'store_today_orders': {'ar': 'طلبات اليوم', 'en': 'Today\'s orders'},
+    'store_today_sales': {'ar': 'مبيعات اليوم', 'en': 'Today\'s sales'},
+    'store_orders_preparing_link': {
+      'ar': 'لديك {n} قيد التحضير',
+      'en': 'You have {n} being prepared',
+    },
+    'store_orders_empty_preparing': {
+      'ar': 'لا توجد طلبات قيد التحضير.',
+      'en': 'No orders being prepared.',
+    },
+    'store_orders_empty_past': {
+      'ar': 'لا توجد طلبات سابقة.',
+      'en': 'No past orders.',
+    },
+    'store_order_customer': {'ar': 'الزبون', 'en': 'Customer'},
+    'store_order_accept_price': {
+      'ar': 'قبول وكتابة السعر',
+      'en': 'Accept and write the price',
+    },
+    'store_order_refuse': {'ar': 'رفض', 'en': 'Decline'},
+    'store_order_price_title': {'ar': 'ثمن البضاعة', 'en': 'Goods price'},
+    'store_order_price_hint': {'ar': 'بالشيكل', 'en': 'In shekels'},
+    'store_order_price_note': {
+      'ar': 'يراه الزبون قبل أن يوافق، ويدفعه لك السائق عند الاستلام.',
+      'en':
+          'The customer sees it before agreeing; the driver pays it to you on pick-up.',
+    },
+    'store_order_price_invalid': {
+      'ar': 'اكتب سعراً أكبر من 0 وحتى 10000.',
+      'en': 'Write a price above 0 and up to 10000.',
+    },
+    'store_order_price_send': {
+      'ar': 'إرسال السعر للزبون',
+      'en': 'Send the price to the customer',
+    },
+    'store_order_waiting_customer': {
+      'ar': 'بانتظار موافقة الزبون على السعر',
+      'en': 'Waiting for the customer to agree to the price',
+    },
+    'store_order_refuse_title': {
+      'ar': 'رفض الطلب؟',
+      'en': 'Decline the order?',
+    },
+    'store_order_refuse_hint': {
+      'ar': 'السبب (اختياري، يراه الزبون)',
+      'en': 'Reason (optional, the customer sees it)',
+    },
+    'store_order_ready_button': {
+      'ar': 'جاهز للتسليم',
+      'en': 'Ready for pick-up',
+    },
+    'store_order_ready_title': {
+      'ar': 'الطلب جاهز للتسليم؟',
+      'en': 'Is the order ready for pick-up?',
+    },
+    'store_order_ready_body': {
+      'ar': 'يُرسل الطلب للسائقين، ويدفع لك السائق ثمن البضاعة عند الاستلام.',
+      'en':
+          'The order goes to the drivers; the driver pays you the goods price on pick-up.',
+    },
+    'store_order_ready_done': {
+      'ar': 'أُرسل الطلب للسائقين.',
+      'en': 'The order went to the drivers.',
+    },
+    'live_open_action': {'ar': 'عرض', 'en': 'View'},
+    'store_order_new_arrived': {
+      'ar': 'وصل طلب جديد',
+      'en': 'A new order arrived',
+    },
+    'store_order_past_ready': {
+      'ar': 'أُرسل للسائقين',
+      'en': 'Sent to the drivers',
+    },
+    'store_order_past_refused': {'ar': 'رفضته', 'en': 'You declined it'},
+    'store_order_past_cancelled': {
+      'ar': 'ألغاه الزبون',
+      'en': 'The customer cancelled it',
+    },
+    'store_order_past_cancelled_store': {
+      'ar': 'ألغيته أثناء التحضير',
+      'en': 'You cancelled it while preparing',
+    },
+    'store_order_past_cancelled_admin': {
+      'ar': 'ألغته الإدارة',
+      'en': 'Swifora cancelled it',
+    },
+    'store_order_cancel_preparing': {'ar': 'إلغاء الطلب', 'en': 'Cancel order'},
+    'store_order_cancel_preparing_title': {
+      'ar': 'لا تستطيع إكمال الطلب؟',
+      'en': 'Can\'t finish the order?',
+    },
+    'store_order_cancel_preparing_hint': {
+      'ar': 'السبب (يراه الزبون)، مثل: نفدت الكمية',
+      'en': 'Reason (the customer sees it), e.g. out of stock',
+    },
+    'store_order_cancel_preparing_required': {
+      'ar': 'اكتب السبب للزبون.',
+      'en': 'Write the reason for the customer.',
+    },
+    'shop_store_closed_note': {
+      'ar': 'المتجر مغلق الآن ولا يستقبل طلبات.',
+      'en': 'The store is closed and isn\'t taking orders now.',
+    },
+    // A store's working hours (ساعات الدوام, 2026-12-12): set by the store
+    // in «حسابي», shown to customers; display only.
+    'store_hours_title': {'ar': 'ساعات الدوام', 'en': 'Working hours'},
+    'store_hours_account_hint': {
+      'ar': 'حدّد أوقات عمل متجرك لكل يوم',
+      'en': 'Set your store\'s hours for each day',
+    },
+    'store_hours_not_set': {'ar': 'لم تُحدَّد بعد', 'en': 'Not set yet'},
+    'store_hours_auto_title': {
+      'ar': 'افتح وسكّر المتجر تلقائياً حسب ساعات الدوام',
+      'en': 'Open and close the store by these hours',
+    },
+    'store_hours_auto_body': {
+      'ar':
+          'بيفتح المتجر لما تبلّش أي فترة، وبيسكّر لما تخلص. وبتقدر تفتح أو تسكّر بإيدك بينهم.',
+      'en':
+          'The store opens when a period starts and closes when it ends. You can still open or close it yourself in between.',
+    },
+    'store_hours_auto_hint': {
+      'ar': 'المتجر بيفتح ويسكّر تلقائياً حسبها',
+      'en': 'The store opens and closes by them',
+    },
+    'work_hours_title': {'ar': 'مواعيد دوامي', 'en': 'My working hours'},
+    'work_hours_row_hint': {
+      'ar': 'حدّد أيام وساعات شغلك، وخلّي توفرك يشتغل ويطفى لحاله',
+      'en': 'Set your days and hours, and let your availability switch itself',
+    },
+    'work_hours_note': {
+      'ar':
+          'حدّد الأيام والساعات اللي بتشتغل فيها. هاي المواعيد إلك، وما بتظهر للزبائن.',
+      'en':
+          'Set the days and hours you work. They are for you; customers don\'t see them.',
+    },
+    'work_hours_all_closed': {
+      'ar': 'كل الأيام مسكّرة.',
+      'en': 'Every day is off.',
+    },
+    'work_hours_auto_title': {
+      'ar': 'شغّل توفري تلقائياً حسب مواعيدي',
+      'en': 'Switch my availability by these hours',
+    },
+    'work_hours_auto_body': {
+      'ar':
+          'بتصير متاح لاستقبال الطلبات لما تبلّش أي فترة، وبيطفى توفرك لما تخلص. وبتقدر تشغّل أو تطفي بإيدك بينهم.',
+      'en':
+          'You become available when a period starts and unavailable when it ends. You can still switch it yourself in between.',
+    },
+    'work_hours_auto_needs_day': {
+      'ar': 'افتح يوم واحد على الأقل حتى يشتغل التلقائي.',
+      'en': 'Turn on at least one day for the automatic switch.',
+    },
+    'store_hours_note': {
+      'ar':
+          'تظهر هذه الأوقات للزبائن في صفحة متجرك. وإذا شغّلت الفتح والإغلاق التلقائي، بيفتح المتجر ويسكّر حسبها.',
+      'en':
+          'Customers see these hours on your store page. With the automatic switch on, the store opens and closes by them.',
+    },
+    'store_hours_all_closed': {
+      'ar': 'كل الأيام مغلقة، فلن تظهر ساعات الدوام للزبائن.',
+      'en': 'Every day is closed, so customers won\'t see any hours.',
+    },
+    'store_hours_day_0': {'ar': 'السبت', 'en': 'Saturday'},
+    'store_hours_day_1': {'ar': 'الأحد', 'en': 'Sunday'},
+    'store_hours_day_2': {'ar': 'الاثنين', 'en': 'Monday'},
+    'store_hours_day_3': {'ar': 'الثلاثاء', 'en': 'Tuesday'},
+    'store_hours_day_4': {'ar': 'الأربعاء', 'en': 'Wednesday'},
+    'store_hours_day_5': {'ar': 'الخميس', 'en': 'Thursday'},
+    'store_hours_day_6': {'ar': 'الجمعة', 'en': 'Friday'},
+    'store_hours_open_day': {'ar': 'يعمل', 'en': 'Open'},
+    'store_hours_closed_day': {'ar': 'مغلق', 'en': 'Closed'},
+    'store_hours_from': {'ar': 'من', 'en': 'From'},
+    'store_hours_to': {'ar': 'إلى', 'en': 'To'},
+    'store_hours_next_day': {
+      'ar': 'ينتهي في اليوم التالي',
+      'en': 'Ends the next day',
+    },
+    'store_hours_add_period': {
+      'ar': 'إضافة فترة ثانية',
+      'en': 'Add a second period',
+    },
+    'store_hours_remove_period': {
+      'ar': 'حذف الفترة الثانية',
+      'en': 'Remove the second period',
+    },
+    'store_hours_copy_all': {'ar': 'نسخ لكل الأيام', 'en': 'Copy to all days'},
+    'store_hours_copied': {
+      'ar': 'نُسخت أوقات يوم {day} إلى كل الأيام.',
+      'en': '{day}\'s hours were copied to every day.',
+    },
+    'store_hours_save': {'ar': 'حفظ ساعات الدوام', 'en': 'Save hours'},
+    'store_hours_saved': {
+      'ar': 'تم حفظ ساعات الدوام.',
+      'en': 'Working hours saved.',
+    },
+    'store_hours_save_failed': {
+      'ar': 'تعذّر حفظ ساعات الدوام، حاول مرة أخرى.',
+      'en': 'Couldn\'t save the hours. Please try again.',
+    },
+    'store_hours_same_time': {
+      'ar': 'وقت البداية ووقت النهاية متساويان يوم {day}.',
+      'en': 'The start and end times are the same on {day}.',
+    },
+    'store_hours_overlap': {
+      'ar': 'فترتا الدوام متداخلتان يوم {day}.',
+      'en': 'The two periods overlap on {day}.',
+    },
+    'shop_opens_today': {'ar': 'يفتح اليوم {time}', 'en': 'Opens today {time}'},
+    'shop_opens_tomorrow': {
+      'ar': 'يفتح غداً {time}',
+      'en': 'Opens tomorrow {time}',
+    },
+    'shop_opens_on': {'ar': 'يفتح {day} {time}', 'en': 'Opens {day} {time}'},
+    'store_open_switch': {
+      'ar': 'المتجر مفتوح للطلبات',
+      'en': 'Open for orders',
+    },
+    'store_open_on': {
+      'ar': 'الزبائن يرون متجرك مفتوحاً.',
+      'en': 'Customers see your store as open.',
+    },
+    'store_open_off': {
+      'ar': 'متجرك مغلق ويظهر للزبائن مغلقاً.',
+      'en': 'Your store is closed and customers see it as closed.',
+    },
+    'store_open_failed': {
+      'ar': 'تعذّر تغيير حالة المتجر، حاول مرة أخرى.',
+      'en': 'Couldn\'t change the store\'s state. Try again.',
+    },
+    'store_location_choose': {
+      'ar': 'حدد موقع المتجر على الخريطة',
+      'en': 'Set the store\'s place on the map',
+    },
+    'store_location_set': {
+      'ar': 'تم تحديد الموقع على الخريطة (اضغط للتعديل)',
+      'en': 'Place set on the map (tap to change)',
+    },
+    'store_location_required': {
+      'ar': 'موقع المتجر على الخريطة مطلوب',
+      'en': 'The store\'s place on the map is required',
+    },
+    'store_location_title': {'ar': 'موقع المتجر', 'en': 'Store location'},
+    'store_location_hint': {
+      'ar':
+          'اضغط على مكان المتجر في الخريطة، أو استخدم موقعك الحالي إذا كنت في المتجر.',
+      'en':
+          'Tap the store\'s place on the map, or use your current location if you are at the store.',
+    },
+    'store_location_mine': {'ar': 'موقعي الحالي', 'en': 'My current location'},
+    'store_location_confirm': {'ar': 'تأكيد الموقع', 'en': 'Confirm location'},
+    'store_location_outside': {
+      'ar': 'الموقع خارج فلسطين. اختر مكان المتجر على الخريطة.',
+      'en':
+          'This place is outside Palestine. Choose the store\'s place on the map.',
+    },
+    'store_location_permission': {
+      'ar': 'اسمح للتطبيق باستخدام الموقع، أو اختر المكان على الخريطة.',
+      'en':
+          'Allow the app to use the location, or choose the place on the map.',
+    },
+    'store_location_failed': {
+      'ar': 'تعذر تحديد موقعك الحالي. اختر المكان على الخريطة.',
+      'en': 'Could not get your current location. Choose the place on the map.',
+    },
+    'store_owner_account': {
+      'ar': 'حساب صاحب المتجر',
+      'en': 'Store owner\'s account',
+    },
+    'store_owner_name': {'ar': 'اسم صاحب المتجر', 'en': 'Store owner\'s name'},
+    // A failed form check names each field (widgets/missing_fields.dart).
+    'missing_fields_title': {
+      'ar': 'راجع هذه الحقول:',
+      'en': 'Check these fields:',
+    },
+    'missing_order_type': {
+      'ar': 'نوع الطلب: اختر ماذا نوصل لك',
+      'en': 'Order type: choose what we deliver',
+    },
+    'store_register_submit': {
+      'ar': 'إرسال طلب التسجيل',
+      'en': 'Send the registration request',
+    },
+    'store_register_review_note': {
+      'ar':
+          'يصلك الرد بإشعار على جوالك بعد مراجعة الإدارة لطلبك، فخلّي الإشعارات مفعّلة.',
+      'en':
+          'You will get the answer as a notification once the team has reviewed your request, so keep notifications on.',
+    },
+    'store_request_sent': {
+      'ar': 'تم إرسال طلب تسجيل المتجر. حسابك قيد المراجعة من قبل الإدارة.',
+      'en':
+          'The store registration request was sent. Your account is under review.',
+    },
+    'store_home_new_alert': {
+      'ar': 'طلبات جديدة بانتظارك: {n}',
+      'en': 'New orders waiting for you: {n}',
+    },
+    'store_home_new_alert_body': {
+      'ar': 'ردّ بالسعر حتى لا ينتظر الزبون.',
+      'en': 'Reply with a price so the customer is not kept waiting.',
+    },
+    'store_home_past_orders': {'ar': 'الطلبات السابقة', 'en': 'Past orders'},
+    'store_home_info': {'ar': 'معلومات المتجر', 'en': 'Store details'},
+    'store_home_info_body': {
+      'ar': 'الهاتف والموقع وكلمة المرور',
+      'en': 'Phone, place and password',
+    },
+
     // The blue badge an admin grants to an account.
     'verified_account': {'ar': 'حساب موثّق', 'en': 'Verified account'},
-    'service_type_required': {
-      'ar': 'اختر نوع خدمة واحداً على الأقل',
-      'en': 'Select at least one service type',
-    },
 
     // Auth
     'sign_in': {'ar': 'تسجيل الدخول', 'en': 'Sign In'},
@@ -800,6 +2733,14 @@ class AppLocalization {
     'area_region': {'ar': 'المنطقة', 'en': 'Area / Region'},
     'governorate': {'ar': 'المحافظة', 'en': 'Governorate'},
     'city_village': {'ar': 'المدينة / القرية', 'en': 'City / Village'},
+    'area_search_hint': {
+      'ar': 'ابحث عن مدينتك أو قريتك',
+      'en': 'Search for your town or village',
+    },
+    'area_search_empty': {
+      'ar': 'لا يوجد مكان بهذا الاسم. جرّب جزءًا من الاسم.',
+      'en': 'No place by that name. Try part of the name.',
+    },
     'no_account': {'ar': 'ليس لديك حساب؟ ', 'en': "Don't have an account? "},
     'have_account': {
       'ar': 'لديك حساب بالفعل؟ ',
@@ -877,9 +2818,93 @@ class AppLocalization {
     'product': {'ar': 'طلب منتج', 'en': 'Product Order'},
     'people': {'ar': 'طلب توصيل أشخاص', 'en': 'People Transport'},
     'goods': {'ar': 'طلب نقل بضاعة', 'en': 'Goods Transport'},
-    'product_label': {'ar': 'المنتج المطلوب', 'en': 'Required Product'},
-    'people_label': {'ar': 'خدمة النقل المطلوبة', 'en': 'Transport Service'},
-    'goods_label': {'ar': 'الشحنة المطلوبة', 'en': 'Required Shipment'},
+    // The new order form, per type (the owner, 2026-12-18).
+    'order_what_to_bring': {
+      'ar': 'شو بدك نجيبلك؟',
+      'en': 'What should we bring you?',
+    },
+    'order_shop': {'ar': 'من أي محل؟', 'en': 'From which shop?'},
+    'order_shop_hint': {
+      'ar': 'اسم المحل أو مكانه',
+      'en': 'The shop\'s name or place',
+    },
+    'order_to_product': {'ar': 'لوين نوصّله؟', 'en': 'Deliver it where?'},
+    'order_from_people': {
+      'ar': 'من وين بدك تطلع؟',
+      'en': 'Where do you start from?',
+    },
+    'order_to_people': {'ar': 'لوين رايح؟', 'en': 'Where are you going?'},
+    'order_passengers': {'ar': 'كم راكب؟', 'en': 'How many riders?'},
+    'order_passengers_missing': {
+      'ar': 'اختار كم راكب.',
+      'en': 'Choose how many ride.',
+    },
+    'order_note': {'ar': 'ملاحظة', 'en': 'Note'},
+    'order_note_hint': {'ar': 'شنط، كرسي أطفال…', 'en': 'Bags, a child seat…'},
+    'order_from_goods': {'ar': 'من وين نحمّل؟', 'en': 'Load from where?'},
+    'order_to_goods': {'ar': 'لوين نوصّلها؟', 'en': 'Deliver them where?'},
+    'order_goods_what': {'ar': 'شو البضاعة؟', 'en': 'What are the goods?'},
+    'order_goods_hint': {
+      'ar': 'ثلاجة، كراتين، أثاث…',
+      'en': 'A fridge, boxes, furniture…',
+    },
+    'order_goods_size': {'ar': 'قدّيش حجمها؟', 'en': 'How big are they?'},
+    'order_goods_size_missing': {
+      'ar': 'اختار حجم البضاعة.',
+      'en': 'Choose the goods\' size.',
+    },
+    'goods_size_small': {'ar': 'صغيرة', 'en': 'Small'},
+    'goods_size_medium': {'ar': 'وسط', 'en': 'Medium'},
+    'goods_size_large': {'ar': 'كبيرة', 'en': 'Large'},
+    'goods_size_large_hint': {
+      'ar': 'كبيرة = بدها سيارة كبيرة',
+      'en': 'Large = needs a big vehicle',
+    },
+    'order_loading_help': {
+      'ar': 'بدك مساعدة بالتحميل؟',
+      'en': 'Need help loading?',
+    },
+    'optional': {'ar': 'اختياري', 'en': 'optional'},
+    // On the order cards: what the new form asked.
+    'order_fact_passengers': {'ar': 'الركاب: {n}', 'en': 'Riders: {n}'},
+    'order_fact_four_plus': {'ar': '4 أو أكثر', 'en': '4 or more'},
+    'order_fact_size': {'ar': 'الحجم: {size}', 'en': 'Size: {size}'},
+    'order_fact_loading_help': {
+      'ar': 'بدّه مساعدة بالتحميل',
+      'en': 'Wants loading help',
+    },
+    'order_fact_shop': {'ar': 'من محل: {shop}', 'en': 'From: {shop}'},
+    'pickup_title': {'ar': 'مكان الاستلام', 'en': 'Pick-up place'},
+    'pickup_picker_hint': {
+      'ar':
+          'اضغط على المكان اللي بيطلع منه السائق بالضبط، أو استخدم موقعك الحالي إذا كنت هناك.',
+      'en':
+          'Tap the exact place the driver starts from, or use your current place if you are there.',
+    },
+    'pickup_ask_title': {
+      'ar': 'حدّد مكان الاستلام على الخريطة',
+      'en': 'Set the pick-up place on the map',
+    },
+    'pickup_ask_body': {
+      'ar': 'عشان يوصل السائق بسرعة. بيشوفه بس بعد ما تقبل عرضه.',
+      'en': 'So the driver finds it fast. They see it only after you accept.',
+    },
+    'pickup_set_title': {
+      'ar': 'تم تحديد مكان الاستلام',
+      'en': 'The pick-up place is set',
+    },
+    'pickup_set_body': {
+      'ar': 'السائق بيجي لهالنقطة بالضبط بعد قبول عرضه.',
+      'en': 'The driver will come to this exact point once you accept.',
+    },
+    'directions_to_pickup': {
+      'ar': 'الطريق لمكان الاستلام',
+      'en': 'Way to the pick-up',
+    },
+    'directions_choose_app_pickup': {
+      'ar': 'افتح الطريق لمكان الاستلام في:',
+      'en': 'Open the way to the pick-up in:',
+    },
     'phone_hint': {
       'ar': 'هذا الرقم لن يظهر للسائق إلا عند قبولك لعرض السعر',
       'en': 'Phone hidden until you accept an offer',
@@ -911,17 +2936,6 @@ class AppLocalization {
       'ar': 'أعجب به %d زبون',
       'en': '%d customers liked the service',
     },
-    'driver_category_public': {'ar': 'سائق عمومي', 'en': 'Public driver'},
-    'driver_category_private': {'ar': 'سائق خاص', 'en': 'Private driver'},
-    'driver_category_truck': {'ar': 'سائق شاحنة', 'en': 'Truck driver'},
-    'driver_category_motorcycle': {
-      'ar': 'سائق دراجة',
-      'en': 'Motorcycle driver',
-    },
-    'driver_category_unknown': {
-      'ar': 'نوع السائق غير محدد',
-      'en': 'Driver type not specified',
-    },
     'ad_label': {'ar': 'إعلان', 'en': 'Ad'},
     'ad_ends_in': {'ar': 'ينتهي بعد', 'en': 'Ends in'},
     'ad_ended': {'ar': 'انتهى الإعلان', 'en': 'Ad ended'},
@@ -936,10 +2950,48 @@ class AppLocalization {
           'Choose the stars, add a comment if you like, then send the rating.',
     },
     'directions': {'ar': 'الاتجاهات', 'en': 'Directions'},
+    'directions_to_store': {'ar': 'الطريق للمتجر', 'en': 'Way to the store'},
+    // Order cards (the owner, 2026-12-08): from where to where, what, and
+    // the goods price to collect.
+    'order_from_store': {'ar': 'طلبية من متجر', 'en': 'Store order'},
+    // Home screens (the owner, 2026-12-08).
+    'nearby_drivers_tile': {'ar': '%d سائق قربك', 'en': '%d drivers nearby'},
+    'availability_on_title': {
+      'ar': 'متاح لاستقبال الطلبات',
+      'en': 'Available for orders',
+    },
+    'availability_off_title': {
+      'ar': 'متوقف عن استقبال الطلبات',
+      'en': 'Not taking orders',
+    },
+    'active_delivery_route': {
+      'ar': 'من %from إلى %to',
+      'en': 'From %from to %to',
+    },
+    'route_pickup_from': {'ar': 'الاستلام من', 'en': 'Pick up from'},
+    'route_deliver_to': {'ar': 'التوصيل إلى', 'en': 'Deliver to'},
+    'route_call_store': {'ar': 'اتصل', 'en': 'Call'},
+    'order_items': {'ar': 'الطلبية', 'en': 'The order'},
+    'goods_price_amount': {'ar': 'ثمن البضاعة %s ₪', 'en': 'Goods: %s ₪'},
+    'goods_price_driver_hint': {
+      'ar': 'تدفعه للمتجر، وتأخذه من الزبون مع أجرتك',
+      'en':
+          'You pay it to the store and take it from the customer with your fee',
+    },
+    'goods_price_customer_hint': {
+      'ar': 'تدفعه للسائق مع أجرة التوصيل',
+      'en': 'You pay it to the driver with the delivery price',
+    },
+    'directions_choose_app_store': {
+      'ar': 'افتح الطريق إلى المتجر في:',
+      'en': 'Open the way to the store in:',
+    },
     'directions_choose_app': {
       'ar': 'افتح الطريق إلى مكان التسليم في:',
       'en': 'Open the way to the delivery place in:',
     },
+    'directions_other_app': {'ar': 'تطبيق خرائط آخر', 'en': 'Another maps app'},
+    'directions_apple_maps': {'ar': 'خرائط Apple', 'en': 'Apple Maps'},
     'directions_failed': {
       'ar': 'تعذّر فتح تطبيق الخرائط.',
       'en': "Couldn't open the maps app.",
@@ -957,7 +3009,6 @@ class AppLocalization {
       'ar': 'تعليق اختياري عن الخدمة',
       'en': 'Optional comment about the service',
     },
-    'rate_customer': {'ar': 'قيّم الزبون', 'en': 'Rate the customer'},
     'guest_waiting_reply': {
       'ar':
           'وصلت رسالتك. سيظهر رد فريق الدعم هنا، وعلى بريدك الإلكتروني أيضاً.',
@@ -977,10 +3028,6 @@ class AppLocalization {
     'rate_customer_body': {
       'ar': 'تقييمك يساعد السائقين الآخرين. اختر عدد النجوم.',
       'en': 'Your rating helps other drivers. Choose the stars.',
-    },
-    'your_customer_rating': {
-      'ar': 'تقييمك للزبون: %d من 5',
-      'en': 'Your rating: %d of 5',
     },
     'rating_received_live': {
       'ar': 'وصلك تقييم جديد: %d من 5.',
@@ -1138,6 +3185,61 @@ class AppLocalization {
     },
     'payment_code_hint': {'ar': '8 أرقام', 'en': '8 digits'},
 
+    // Driver earnings history (last 12 months, and one month's days)
+    'earnings_history': {'ar': 'سجل الأرباح', 'en': 'Earnings history'},
+    'earnings_history_subtitle': {
+      'ar': 'طلباتك وأرباحك وعمولة المنصة لآخر 12 شهراً',
+      'en': 'Your orders, earnings and platform commission for 12 months',
+    },
+    'earnings_history_note': {
+      'ar': 'تُحسب الطلبات والأرباح بحسب وقت قبول الزبون للعرض، بتوقيت فلسطين.',
+      'en':
+          'Orders and earnings count from when the customer accepted the offer, in Palestine time.',
+    },
+    'earnings_history_load_error': {
+      'ar': 'تعذّر تحميل سجل الأرباح.',
+      'en': "Couldn't load your earnings history.",
+    },
+    'earnings_history_empty_title': {
+      'ar': 'لا توجد أرباح بعد',
+      'en': 'No earnings yet',
+    },
+    'earnings_history_empty_message': {
+      'ar': 'تظهر هنا أرباحك عن كل شهر بعد أن يقبل الزبائن عروضك.',
+      'en':
+          'Your earnings for each month appear here once customers accept your offers.',
+    },
+    'earnings_month_load_error': {
+      'ar': 'تعذّر تحميل أيام هذا الشهر.',
+      'en': "Couldn't load this month's days.",
+    },
+    'earnings_month_empty_title': {
+      'ar': 'لا توجد طلبات في هذا الشهر',
+      'en': 'No orders this month',
+    },
+    'earnings_month_empty_message': {
+      'ar': 'لم يُقبل أي عرض من عروضك خلال هذا الشهر.',
+      'en': 'None of your offers were accepted this month.',
+    },
+    'earnings_month_total': {'ar': 'مجموع الشهر', 'en': 'Month total'},
+    'earnings_current_month': {'ar': 'هذا الشهر', 'en': 'This month'},
+    'earnings_today': {'ar': 'اليوم', 'en': 'Today'},
+    'earnings_orders': {'ar': 'الطلبات', 'en': 'Orders'},
+    'earnings_driver': {'ar': 'أرباحك', 'en': 'Your earnings'},
+    'earnings_commission': {'ar': 'عمولة المنصة', 'en': 'Platform commission'},
+    'earnings_month_1': {'ar': 'كانون الثاني', 'en': 'January'},
+    'earnings_month_2': {'ar': 'شباط', 'en': 'February'},
+    'earnings_month_3': {'ar': 'آذار', 'en': 'March'},
+    'earnings_month_4': {'ar': 'نيسان', 'en': 'April'},
+    'earnings_month_5': {'ar': 'أيار', 'en': 'May'},
+    'earnings_month_6': {'ar': 'حزيران', 'en': 'June'},
+    'earnings_month_7': {'ar': 'تموز', 'en': 'July'},
+    'earnings_month_8': {'ar': 'آب', 'en': 'August'},
+    'earnings_month_9': {'ar': 'أيلول', 'en': 'September'},
+    'earnings_month_10': {'ar': 'تشرين الأول', 'en': 'October'},
+    'earnings_month_11': {'ar': 'تشرين الثاني', 'en': 'November'},
+    'earnings_month_12': {'ar': 'كانون الأول', 'en': 'December'},
+
     // Driver sales invoices (one per confirmed commission payment)
     'my_invoices': {'ar': 'فواتيري', 'en': 'My invoices'},
     'invoices_empty_title': {
@@ -1176,6 +3278,12 @@ class AppLocalization {
       'ar': 'رمز تأكيد في التطبيق',
       'en': 'Confirmation code in the app',
     },
+    'invoice_method_driver_code_partial': {
+      'ar': 'دفعة جزئية برمز تأكيد في التطبيق',
+      'en': 'Part payment with a confirmation code in the app',
+    },
+    // A method this app has no name for yet: never the raw code.
+    'invoice_method_other': {'ar': 'طريقة أخرى', 'en': 'Another method'},
     'invoice_activity': {'ar': 'ملخص النشاط', 'en': 'Activity summary'},
     'invoice_partial_note': {
       'ar':
@@ -1236,6 +3344,10 @@ class AppLocalization {
     'invoice_gross': {'ar': 'قيمة الطلبات', 'en': 'Orders value'},
     'invoice_commission': {'ar': 'عمولة المنصة', 'en': 'Platform commission'},
     'invoice_adjustment': {'ar': 'تعديل من الإدارة', 'en': 'Admin adjustment'},
+    'invoice_insurance': {
+      'ar': 'تأمين الطلبات (قبضته للمنصة، بعد التعويضات)',
+      'en': 'Order insurance (collected for the platform, after compensation)',
+    },
     'invoice_total_due': {'ar': 'إجمالي المستحق', 'en': 'Total due'},
     'invoice_paid': {'ar': 'المدفوع', 'en': 'Paid'},
     'invoice_remaining': {'ar': 'المتبقي', 'en': 'Remaining'},
@@ -1256,6 +3368,12 @@ class AppLocalization {
     'invoice_footer': {
       'ar': 'Swifora — فاتورة صادرة إلكترونياً',
       'en': 'Swifora — electronically issued invoice',
+    },
+    // The company's tax details at the top of every invoice (driver and
+    // store); the name and the address are shown as the dashboard saved them.
+    'invoice_company_dealer_number': {
+      'ar': 'رقم المشتغل المرخص',
+      'en': 'Licensed dealer no.',
     },
     'payment_code_submit': {'ar': 'تأكيد الدفع', 'en': 'Confirm payment'},
     'payment_code_format_error': {
@@ -1396,7 +3514,41 @@ class AppLocalization {
       'en': 'Waiting for the driver to start delivery',
     },
     'track_driver': {'ar': 'تتبع السائق', 'en': 'Track driver'},
+    // The map's blue line and time of arrival (2026-12-18).
+    'route_minutes': {'ar': '%s دقايق', 'en': '%s min'},
+    'route_minute': {'ar': 'دقيقة', 'en': '1 min'},
+    'route_arrives_you': {'ar': 'بيوصلك الساعة %s', 'en': 'Arrives at %s'},
+    'route_arrives_store': {
+      'ar': 'بيوصل محلك الساعة %s',
+      'en': 'At your store at %s',
+    },
+    'route_km': {'ar': '%s كم', 'en': '%s km'},
+    'route_m': {'ar': '%s متر', 'en': '%s m'},
+    'route_via_store': {
+      'ar': 'السائق رايح يستلم طلبك من %s',
+      'en': 'The driver is picking up your order at %s',
+    },
+    'route_via_store_plain': {
+      'ar': 'السائق رايح يستلم طلبك من المتجر',
+      'en': 'The driver is picking up your order at the store',
+    },
+    'route_on_way': {'ar': 'السائق جايك', 'en': 'The driver is on the way'},
+    'route_to_store': {
+      'ar': 'جهّز الطلب، السائق جاي يستلم',
+      'en': 'Get the order ready, the driver is coming',
+    },
+    'route_approximate': {'ar': 'وقت تقريبي', 'en': 'Approximate time'},
+    'route_stale': {
+      'ar': 'آخر موقع للسائق من أكثر من 5 دقايق',
+      'en': "The driver's last position is over 5 minutes old",
+    },
+    'route_center': {'ar': 'رجّع الخريطة', 'en': 'Recenter the map'},
+    'route_chat': {'ar': 'محادثة', 'en': 'Chat'},
+    'store_track_driver': {'ar': 'تتبّع السائق', 'en': 'Track the driver'},
     'driver_location': {'ar': 'موقع السائق', 'en': 'Driver location'},
+    // The accepted driver's photo and plate (widgets/ui/driver_photo_avatar.dart).
+    'driver_photo': {'ar': 'صورة السائق', 'en': "Driver's photo"},
+    'vehicle_plate': {'ar': 'رقم المركبة', 'en': 'Plate number'},
     'driver_location_unavailable': {
       'ar': 'لم يرسل السائق موقعه بعد',
       'en': "The driver hasn't shared a location yet",
@@ -1513,6 +3665,14 @@ class AppLocalization {
       'en':
           'This driver took another order, so their offer was cancelled. You can resend the order to another available driver, or accept another driver offer.',
     },
+    'offer_rejected_by_team_body': {
+      'ar': 'رفض فريق Swifora عرضك على هذا الطلب.',
+      'en': 'The Swifora team declined your offer on this order.',
+    },
+    'offer_removed_by_team': {
+      'ar': 'أزال فريق Swifora أحد العروض على طلبك.',
+      'en': 'The Swifora team removed an offer on your order.',
+    },
     'another_driver_selected_body': {
       'ar': 'تم قبول عرض سائق آخر لهذا الطلب بقيمة %d شيكل.',
       'en': 'Another driver offer was accepted for this order at %d shekels.',
@@ -1616,6 +3776,28 @@ class AppLocalization {
     'no_orders': {'ar': 'لا توجد طلبات', 'en': 'No orders'},
     'order_details': {'ar': 'تفاصيل الطلب', 'en': 'Order Details'},
     'orders_report': {'ar': 'تقرير الطلبات', 'en': 'Orders Report'},
+    'report_filter_all': {'ar': 'الكل', 'en': 'All'},
+    'report_filter_active': {'ar': 'جارية', 'en': 'Under way'},
+    'report_filter_done': {'ar': 'مكتملة', 'en': 'Delivered'},
+    'report_filter_not_done': {'ar': 'لم تتم', 'en': 'Not done'},
+    'report_filter_empty': {
+      'ar': 'لا توجد طلبات هنا.',
+      'en': 'No orders here.',
+    },
+    'report_day_today': {'ar': 'اليوم', 'en': 'Today'},
+    'report_day_yesterday': {'ar': 'أمس', 'en': 'Yesterday'},
+    'report_store_order_from': {'ar': 'طلبية من %s', 'en': 'Order from %s'},
+    'report_items_to': {'ar': '%items ← %to', 'en': '%items → %to'},
+    'report_goods_price': {'ar': 'بضاعة %s ₪', 'en': 'Goods %s ₪'},
+    'report_delivery_price': {'ar': 'توصيل %s ₪', 'en': 'Delivery %s ₪'},
+    'report_order_again': {'ar': 'اطلب ثانية', 'en': 'Order again'},
+    'report_rate': {'ar': 'قيّم', 'en': 'Rate'},
+    'report_filter_delivered': {'ar': 'تم توصيلها', 'en': 'Delivered'},
+    'report_filter_not_selected': {
+      'ar': 'لم يُختر عرضي',
+      'en': 'Offer not chosen',
+    },
+    'report_filter_rejected': {'ar': 'مرفوضة', 'en': 'Refused'},
     'order_report': {'ar': 'تقرير الطلب', 'en': 'Order Report'},
     'offers_history': {'ar': 'سجل العروض', 'en': 'Offers History'},
     'order_rejected_by_drivers': {
@@ -1658,6 +3840,23 @@ class AppLocalization {
     // Reports
     'report_driver': {'ar': 'الابلاغ عن سائق', 'en': 'Report a Driver'},
     'report_customer': {'ar': 'الابلاغ عن زبون', 'en': 'Report a Customer'},
+    'report_store': {'ar': 'الابلاغ عن متجر', 'en': 'Report a Store'},
+    // «بلّغ» from where it happened (the owner, 2026-12-18).
+    'report_the_store': {'ar': 'بلّغ عن المتجر', 'en': 'Report the store'},
+    'report_the_driver': {'ar': 'بلّغ عن السائق', 'en': 'Report the driver'},
+    'report_the_customer': {
+      'ar': 'بلّغ عن الزبون',
+      'en': 'Report the customer',
+    },
+    'report_this_item': {'ar': 'بلّغ عن هالصنف', 'en': 'Report this item'},
+    'report_short': {'ar': 'بلّغ', 'en': 'Report'},
+    'report_about': {'ar': 'البلاغ عن:', 'en': 'About:'},
+    'report_order_driver': {'ar': 'سائق هالطلب', 'en': "This order's driver"},
+    'report_order_customer': {
+      'ar': 'زبون هالطلب',
+      'en': "This order's customer",
+    },
+    'report_order_store': {'ar': 'متجر هالطلب', 'en': "This order's store"},
     'report_sent': {
       'ar': 'تم إرسال البلاغ بنجاح',
       'en': 'Report sent successfully',
@@ -1753,6 +3952,14 @@ class AppLocalization {
           'Could not load the governorates. Check the connection to the server and try again.',
     },
     'profile': {'ar': 'الملف الشخصي', 'en': 'Profile'},
+    // The app's tour of its buttons (widgets/ui/app_tour.dart).
+    'app_tour_title': {'ar': 'دليل الاستخدام', 'en': 'How to use the app'},
+    'app_tour_menu': {'ar': 'دليل الاستخدام', 'en': 'How to use the app'},
+    'app_tour_count': {'ar': '%n من %t', 'en': '%n of %t'},
+    'app_tour_skip': {'ar': 'تخطي', 'en': 'Skip'},
+    'app_tour_back': {'ar': 'السابق', 'en': 'Back'},
+    'app_tour_next': {'ar': 'التالي', 'en': 'Next'},
+    'app_tour_done': {'ar': 'تمام', 'en': 'Got it'},
     'logout': {'ar': 'تسجيل الخروج', 'en': 'Log out'},
     'send': {'ar': 'إرسال', 'en': 'Send'},
     'my_orders_section': {'ar': 'طلباتي', 'en': 'My orders'},
@@ -1783,9 +3990,135 @@ class AppLocalization {
           'Agreeing to the Terms of Service and Privacy Policy is a required part of using this app. You cannot create an account without agreeing to them.',
     },
     'ok': {'ar': 'حسناً', 'en': 'OK'},
+    'email_verify_title': {
+      'ar': 'أكّد بريدك الإلكتروني',
+      'en': 'Confirm your email',
+    },
+    'email_verify_body': {
+      'ar':
+          'أرسلنا رابط تأكيد إلى {email}. افتح بريدك واضغط الرابط. حتى ذلك يمكنك تصفّح التطبيق فقط، دون طلبات أو إجراءات. إن لم تجد الرسالة فابحث في مجلد الرسائل غير المرغوب فيها.',
+      'en':
+          'We sent a confirmation link to {email}. Open your email and tap the link. Until then you can only browse the app, with no orders or actions. If you cannot find it, look in your spam folder.',
+    },
+    'email_verify_resend': {
+      'ar': 'أعد إرسال رسالة التأكيد',
+      'en': 'Resend the email',
+    },
+    'email_verify_resend_wait': {
+      'ar': 'أعد الإرسال بعد {seconds} ث',
+      'en': 'Resend in {seconds}s',
+    },
+    'email_verify_check': {'ar': 'أكّدت بريدي', 'en': 'I confirmed it'},
+    'email_verify_sent': {
+      'ar': 'أرسلنا رسالة تأكيد جديدة. الرابط السابق لم يعد يعمل.',
+      'en': 'We sent a new email. The earlier link no longer works.',
+    },
+    'email_verify_done': {
+      'ar': 'تم تأكيد بريدك. يمكنك الآن استخدام التطبيق كاملاً.',
+      'en': 'Your email is confirmed. You can now use the whole app.',
+    },
+    'email_verify_not_yet': {
+      'ar': 'لم يُؤكَّد بريدك بعد. افتح الرسالة واضغط الرابط الذي فيها.',
+      'en': 'Your email is not confirmed yet. Open the email and tap its link.',
+    },
+    'email_confirm_old_body': {
+      'ar':
+          'لحماية حسابك، أكّد أن {email} بريدك: اضغط «أرسل رابط التأكيد» ثم افتح الرابط من بريدك. يمكنك استخدام التطبيق كالمعتاد.',
+      'en':
+          'To protect your account, confirm that {email} is yours: tap "Send the link", then open it from your email. You can use the app as usual.',
+    },
+    'email_confirm_old_deadline': {
+      'ar': 'من {date} يصبح التطبيق للتصفّح فقط حتى تؤكّد بريدك.',
+      'en': 'From {date} the app is for browsing only until you confirm.',
+    },
+    'email_confirm_old_send': {
+      'ar': 'أرسل رابط التأكيد',
+      'en': 'Send the link',
+    },
+    'email_confirm_old_later': {'ar': 'لاحقاً', 'en': 'Later'},
+    'email_confirm_old_done': {
+      'ar': 'تم تأكيد بريدك. شكراً لك.',
+      'en': 'Your email is confirmed. Thank you.',
+    },
+    'email_verify_signup_title': {
+      'ar': 'افتح بريدك الإلكتروني',
+      'en': 'Open your email',
+    },
+    'email_verify_signup_body': {
+      'ar':
+          'أرسلنا رابط تأكيد إلى {email}. افتح بريدك واضغط الرابط ليتأكّد أن البريد لك. صلاحية الرابط 24 ساعة.',
+      'en':
+          'We sent a confirmation link to {email}. Open your email and tap the link to confirm it is yours. The link works for 24 hours.',
+    },
+    'email_verify_signup_browse': {
+      'ar': 'حتى تضغط الرابط يمكنك تصفّح التطبيق فقط، دون طلبات أو إجراءات.',
+      'en':
+          'Until you tap the link you can only browse the app, with no orders or actions.',
+    },
+    'support_signature': {
+      'ar': '{name} · {title} دعم',
+      'en': '{name} · Support ({title})',
+    },
+    'support_tick_sending': {'ar': 'جارٍ الإرسال', 'en': 'Sending'},
+    'support_tick_sent': {'ar': 'وصلت', 'en': 'Delivered'},
+    'support_tick_seen': {'ar': 'شافها الدعم', 'en': 'Seen by support'},
+    'support_signature_staff': {
+      'ar': '{name} · {title}',
+      'en': '{name} · Support team',
+    },
+    // The red window (widgets/ui/important_alert.dart) and the review of a
+    // new sign-up (the owner, 2026-12-16).
+    'important_alert_ok': {'ar': 'موافق', 'en': 'OK'},
+    'account_frozen_title': {
+      'ar': 'تم تجميد حسابك',
+      'en': 'Your account was frozen',
+    },
+    'account_frozen_default': {
+      'ar': 'تم تجميد حسابك. للاستفسار تواصل مع فريق الدعم.',
+      'en': 'Your account was frozen. For questions, contact support.',
+    },
+    'account_deleted_title': {
+      'ar': 'تم حذف حسابك',
+      'en': 'Your account was deleted',
+    },
+    'account_deleted_default': {
+      'ar': 'تم حذف هذا الحساب. يرجى إنشاء حساب جديد.',
+      'en': 'This account was deleted. Please create a new account.',
+    },
+    'signup_rejected_title': {
+      'ar': 'لم تتم الموافقة على طلبك',
+      'en': 'Your request was not approved',
+    },
+    'signup_review_title': {
+      'ar': 'تم استلام طلبك، وسيتم مراجعته',
+      'en': 'We received your request; it will be reviewed',
+    },
+    'signup_review_time': {
+      'ar': 'المراجعة تأخذ من ساعة إلى 24 ساعة.',
+      'en': 'The review takes from one hour up to 24 hours.',
+    },
+    'signup_review_contact_phone': {
+      'ar':
+          'سنخبرك بالنتيجة على رقمك {phone}، وعلى بريدك الإلكتروني إن أدخلته.',
+      'en':
+          'We will tell you the result on your number {phone}, and by email if you entered one.',
+    },
+    'signup_review_contact': {
+      'ar':
+          'سنخبرك بالنتيجة على الرقم الذي أدخلته، وعلى بريدك الإلكتروني إن أدخلته.',
+      'en':
+          'We will tell you the result on the number you entered, and by email if you entered one.',
+    },
+    'signup_review_ok': {'ar': 'فهمت', 'en': 'Got it'},
     'account_under_review': {
       'ar': 'حسابك قيد المراجعة',
       'en': 'Your account is under review',
+    },
+    'signup_answer_notification': {
+      'ar':
+          'رح يوصلك إشعار على جوالك أول ما نوافق على طلبك، فخلّي الإشعارات مفعّلة.',
+      'en':
+          'You will get a notification on your phone as soon as we accept your request, so keep notifications on.',
     },
     'invalid_credentials': {
       'ar': 'البريد الإلكتروني أو كلمة المرور أو نوع الحساب غير صحيح',
@@ -1889,9 +4222,9 @@ class AppLocalization {
     },
     'cross_gov_consent_message_ios': {
       'ar':
-          'سيجمع التطبيق معلومات موقعك من خلال خدمة GPS كل 10 دقائق، حتى عندما يكون التطبيق مغلقاً أو غير مستخدم، وذلك لاستخدامها في استقبال الطلبات من زبائن محافظتك (%s) خلال تواجدك في محافظات أخرى.\n\nتشغيل GPS يزيد استهلاك بطارية جهازك، وبالسماح للتطبيق بتشغيله فأنت توافق على ذلك.\n\nفي الخطوة التالية اختر «السماح أثناء استخدام التطبيق»، ثم «التغيير إلى السماح دائماً».',
+          'سيجمع التطبيق معلومات موقعك من خلال خدمة GPS كل 10 دقائق، حتى عندما يكون التطبيق مغلقاً أو غير مستخدم، وذلك لاستخدامها في استقبال الطلبات من زبائن محافظتك (%s) خلال تواجدك في محافظات أخرى.\n\nتشغيل GPS يزيد استهلاك بطارية جهازك، وبالسماح للتطبيق بتشغيله فأنت توافق على ذلك.\n\nعلى الآيفون يُختار «دائماً» من الإعدادات: افتح الإعدادات ثم «الموقع» واختر «دائماً»، ثم ارجع وفعّل الخيار.',
       'en':
-          'The app will collect your location with GPS every 10 minutes, even when the app is closed or not in use, to use it for receiving orders from customers of your governorate (%s) while you are in other governorates.\n\nUsing the GPS increases your device battery use. By allowing the app to use it, you agree to this.\n\nIn the next step, choose "Allow While Using App", then "Change to Always Allow".',
+          'The app will collect your location with GPS every 10 minutes, even when the app is closed or not in use, to use it for receiving orders from customers of your governorate (%s) while you are in other governorates.\n\nUsing the GPS increases your device battery use. By allowing the app to use it, you agree to this.\n\nOn iPhone "Always" is chosen in Settings: open Settings, then "Location", choose "Always", then come back and turn the option on.',
     },
     'cross_gov_consent_allow': {
       'ar': 'أوافق وأسمح بتشغيل GPS',
@@ -1916,9 +4249,9 @@ class AppLocalization {
     },
     'cross_gov_foreground_only_ios': {
       'ar':
-          'لتعمل هذه الميزة والتطبيق مغلق يجب أن يكون الوصول إلى الموقع «دائماً». اختر ذلك من الإعدادات ← الموقع، ثم فعّل الخيار.',
+          'لتعمل هذه الميزة والتطبيق مغلق اختر للموقع «دائماً»: افتح الإعدادات ثم «الموقع» واختر «دائماً»، ثم فعّل الخيار.',
       'en':
-          'For this to work while the app is closed, location access must be "Always". Choose it in Settings > Location, then turn the option on.',
+          'For this to work while the app is closed, choose "Always" for location: open Settings, then "Location", choose "Always", then turn the option on.',
     },
     'cross_gov_enabled': {
       'ar': 'ستصلك الطلبات أثناء تواجدك في محافظات أخرى.',
@@ -2054,5 +4387,796 @@ class AppLocalization {
           'This driver is from %s in %s governorate, while your order is in %s. Accept this offer?',
     },
     'provider_outside_area_confirm': {'ar': 'قبول العرض', 'en': 'Accept offer'},
+    // The order insurance (services/insurance_service.dart).
+    'insurance_wallet_title': {'ar': 'محفظة التأمين', 'en': 'Insurance wallet'},
+    'insurance_wallet_home_customer': {
+      'ar': 'رصيدك ودينك من تأمين الطلبات',
+      'en': 'Your order insurance credit and debt',
+    },
+    'demo_bar_title': {'ar': 'حساب عرض', 'en': 'Demo account'},
+    'demo_bar_customer': {'ar': 'زبون', 'en': 'Customer'},
+    'demo_bar_driver': {'ar': 'سائق', 'en': 'Driver'},
+    'demo_bar_store': {'ar': 'متجر', 'en': 'Store'},
+    'insurance_wallet_home_partner': {
+      'ar': 'اللي جمعته للمنصة واللي رجعلك',
+      'en': 'What you collected for the platform, and got back',
+    },
+    'insurance_load_failed': {
+      'ar': 'تعذّر تحميل المحفظة. اسحب للتحديث.',
+      'en': 'Couldn’t load the wallet. Pull to refresh.',
+    },
+    'insurance_off_note': {
+      'ar': 'التأمين غير مفعّل حالياً: لا يُضاف شيء على الأسعار.',
+      'en': 'The insurance is off for now: nothing is added to prices.',
+    },
+    'insurance_about_customer': {
+      'ar':
+          'يُضاف %s ₪ تأمين على كل سعر تقبله. بعد استلام طلبك يصير رصيداً لك. إذا طلبت ولم تستلم بلا سبب، يقرّر فريق سويفورا تعويض السائق أو المتجر منه، والباقي يُدفع مع طلباتك القادمة. الرصيد يبقى ما دام حسابك فعّالاً، ويُعاد لك عند حذف الحساب.',
+      'en':
+          '%s ₪ of insurance is added to every price you accept. Once your order is delivered it becomes your credit. If you order and don’t take it without a reason, the Swifora team may pay the driver or store from it, and the rest is paid with your next orders. The credit stays while your account is active and is paid back when it is deleted.',
+    },
+    'insurance_about_partner': {
+      'ar':
+          'على كل سعر يقبله الزبون يُضاف %s ₪ تأمين تقبضه للمنصة. إذا لم يستلم الزبون طلبه، يقرّر الفريق تعويضك، ويُخصم التعويض مما عليك للمنصة.',
+      'en':
+          '%s ₪ of insurance is added to every price the customer accepts; you collect it for the platform. If a customer doesn’t take their order, the team decides your compensation, taken off what you owe the platform.',
+    },
+    'insurance_credit': {'ar': 'رصيد لك', 'en': 'Your credit'},
+    'insurance_debt': {'ar': 'دين عليك', 'en': 'You owe'},
+    'insurance_pending': {'ar': 'بانتظار التسليم', 'en': 'Awaiting delivery'},
+    'insurance_collected': {
+      'ar': 'قبضته للمنصة',
+      'en': 'Collected for the platform',
+    },
+    'insurance_compensation': {'ar': 'وصلك تعويضاً', 'en': 'Paid back to you'},
+    'insurance_charged': {
+      'ar': 'سُجّل عليك لزبائن',
+      'en': 'Charged for customers',
+    },
+    'insurance_line_pending': {
+      'ar': 'بانتظار التسليم',
+      'en': 'awaiting delivery',
+    },
+    'insurance_line_voided': {'ar': 'أُلغي', 'en': 'cancelled'},
+    'insurance_debts_title': {
+      'ar': 'طلبات لم تستلمها',
+      'en': 'Orders you didn’t take',
+    },
+    'insurance_debt_left': {'ar': 'باقي %s ₪', 'en': '%s ₪ left'},
+    'insurance_lines_title': {'ar': 'الحركات', 'en': 'History'},
+    'insurance_no_lines': {'ar': 'لا توجد حركات بعد.', 'en': 'Nothing yet.'},
+    'insurance_offer_breakdown': {
+      'ar': '%s سعر السائق + %s تأمين',
+      'en': 'Driver %s + insurance %s',
+    },
+    'insurance_accept_price': {
+      'ar': '%s ₪ (%s ₪ للسائق + %s ₪ تأمين يصير رصيداً لك بعد الاستلام)',
+      'en':
+          '%s ₪ (%s ₪ for the driver + %s ₪ insurance, your credit after delivery)',
+    },
+    'insurance_debt_title': {
+      'ar': 'عليك مبلغ تأمين',
+      'en': 'You owe an insurance amount',
+    },
+    'insurance_debt_message': {
+      'ar': 'عليك %s ₪ بسبب طلبات لم تستلمها:',
+      'en': 'You owe %s ₪ for orders you didn’t take:',
+    },
+    'insurance_debt_how': {
+      'ar':
+          'لتقديم طلب، وافق على دفع جزء منه مع هذا الطلب (2 ₪ على الأقل). تدفعه للسائق مع سعر الطلب، ويصل لمن تضرّر.',
+      'en':
+          'To order, agree to pay a part of it with this order (at least 2 ₪). You pay it to the driver with the order price, and it goes to whoever was harmed.',
+    },
+    'insurance_debt_amount': {
+      'ar': 'المبلغ الذي تدفعه مع هذا الطلب (%s على الأقل)',
+      'en': 'Amount you pay with this order (at least %s)',
+    },
+    'insurance_debt_amount_error': {
+      'ar': 'اكتب مبلغاً من %s إلى %s.',
+      'en': 'Enter an amount from %s to %s.',
+    },
+    'insurance_debt_agree': {
+      'ar': 'أوافق، أكمل الطلب',
+      'en': 'I agree, continue',
+    },
+    'insurance_order_debt_title': {
+      'ar': 'دين تأمين سابق عليك',
+      'en': 'Your earlier insurance debt',
+    },
+    'insurance_order_debt_note': {
+      'ar': 'وافقت تدفعه لما طلبت. بتدفعه للسائق مع التوصيل.',
+      'en':
+          'You agreed to pay it when ordering. Pay it to the driver on delivery.',
+    },
+    'insurance_goods_breakdown': {
+      'ar': '%s ₪ ثمن البضاعة + %s ₪ تأمين',
+      'en': '%s ₪ goods + %s ₪ insurance',
+    },
+    'insurance_store_note': {
+      'ar':
+          'يدفع الزبون %s ₪: منها %s ₪ تأمين يدفعه لك السائق وتدفعه للمنصة مع عمولتها.',
+      'en':
+          'The customer pays %s ₪: %s ₪ of it is insurance the driver pays you and you pay the platform with its commission.',
+    },
+    'customer_pay_total': {
+      'ar': 'المجموع اللي بتدفعه للسائق: %s',
+      'en': 'In all, you pay the driver %s',
+    },
+    'customer_pay_delivery': {'ar': 'التوصيل', 'en': 'Delivery'},
+    'customer_pay_goods': {'ar': 'البضاعة', 'en': 'Goods'},
+    'customer_pay_debt': {
+      'ar': 'دين تأمين سابق وافقت تدفعه',
+      'en': 'Earlier insurance debt you agreed to pay',
+    },
+    'customer_pay_breakdown': {
+      'ar': '%s + %s تأمين',
+      'en': '%s + %s insurance',
+    },
+    'customer_pay_credit_note': {
+      'ar': 'التأمين (%s شيكل) بيرجع رصيد إلك بمحفظة التأمين بعد ما تستلم.',
+      'en':
+          'The insurance (%s ₪) becomes credit in your insurance wallet after delivery.',
+    },
+    'insurance_collect_total': {
+      'ar': 'اقبض من الزبون %s',
+      'en': 'Collect %s from the customer',
+    },
+    'insurance_collect_yours': {'ar': 'لك', 'en': 'Yours'},
+    'insurance_collect_store': {'ar': 'للمتجر', 'en': 'For the store'},
+    'insurance_collect_platform': {'ar': 'للمنصة', 'en': 'For the platform'},
+    'insurance_collect_platform_detail': {
+      'ar': '%s (تأمين %s + دين سابق على الزبون %s)',
+      'en': '%s (insurance %s + the customer’s earlier debt %s)',
+    },
+    // The official store (owner 2026-12-15): «قائمتي», «صنف جديد», an
+    // order from the list (confirm with a discount, edit), this month.
+    'store_catalog_title': {'ar': 'قائمتي', 'en': 'My menu'},
+    // A store ordering a driver for itself (the owner, 2026-12-17).
+    'store_direct_order_row': {'ar': 'اطلب سائق', 'en': 'Request a driver'},
+    'store_direct_order_title': {'ar': 'اطلب سائق', 'en': 'Request a driver'},
+    'store_direct_order_row_body': {
+      'ar': 'جيب أغراض لمتجرك أو ابعث إشي مع سائق',
+      'en': 'Get things for your store, or send something with a driver',
+    },
+    'store_direct_order_note': {
+      'ar':
+          'موقع التوصيل معبّى بموقع متجرك «{name}». غيّره إذا بدّك السائق يوصّل لمكان ثاني.',
+      'en':
+          'The delivery place is your store "{name}". Change it to have the driver deliver somewhere else.',
+    },
+    'store_direct_order_address': {
+      'ar': 'متجر {name} - {area}',
+      'en': '{name} store - {area}',
+    },
+    'store_orders_section_customers': {
+      'ar': 'طلبات الزبائن',
+      'en': 'Customers\' orders',
+    },
+    'store_orders_section_drivers': {
+      'ar': 'طلباتي من السائقين',
+      'en': 'My driver orders',
+    },
+    'store_direct_orders_empty': {
+      'ar': 'لما تطلب سائق، بيطلع طلبك هون ومعه عروض السائقين.',
+      'en':
+          'When you request a driver, your order and the drivers\' offers show here.',
+    },
+    'order_from_store_badge': {'ar': 'متجر', 'en': 'Store'},
+    // «قائمتي», layout «أ» (the owner, 2026-12-17).
+    'store_catalog_hint': {
+      'ar':
+          'المس شارة الحالة لتغييرها، والنقاط الثلاث للتعديل أو النقل أو الحذف.',
+      'en':
+          'Tap the status to change it, and the three dots to edit, move or delete.',
+    },
+    'store_catalog_close': {'ar': 'إغلاق', 'en': 'Close'},
+    'store_catalog_pictures': {'ar': 'صور صفحتك', 'en': 'Your page pictures'},
+    'store_catalog_pictures_body': {
+      'ar': 'الخلفية والصورة الشخصية',
+      'en': 'Cover and profile photo',
+    },
+    'store_catalog_pictures_change': {'ar': 'تغيير', 'en': 'Change'},
+    'store_catalog_items_label': {'ar': 'أصناف', 'en': 'Items'},
+    'store_catalog_sections_label': {'ar': 'أقسام', 'en': 'Sections'},
+    'store_catalog_add_item_short': {'ar': 'صنف', 'en': 'Item'},
+    'store_catalog_item_actions': {'ar': 'خيارات الصنف', 'en': 'Item options'},
+    'store_catalog_edit_hint': {
+      'ar': 'الاسم والسعر والصورة والإضافات',
+      'en': 'Name, price, picture and options',
+    },
+    'store_catalog_move_item': {
+      'ar': 'نقل لقسم آخر',
+      'en': 'Move to another section',
+    },
+    'store_catalog_move_to': {'ar': 'انقله إلى', 'en': 'Move it to'},
+    'store_catalog_delete_hint': {
+      'ar': 'يُحذف من قائمتك نهائيًا',
+      'en': 'Removed from your menu for good',
+    },
+    'store_catalog_delete_tip': {
+      'ar': 'إذا بدك توقفه مؤقتًا، اختر «نفد» أو «مخفي» بدل الحذف.',
+      'en': 'To stop it for a while, choose "Sold out" or "Hidden" instead.',
+    },
+    'store_catalog_status_title': {'ar': 'حالة الصنف', 'en': 'Item status'},
+    'store_item_available_hint': {
+      'ar': 'يظهر للزبائن ويقدرون يطلبونه',
+      'en': 'Customers see it and can order it',
+    },
+    'store_item_sold_out_hint': {
+      'ar': 'يظهر للزبائن بدون طلب، لحد ما ترجّعه',
+      'en': 'Customers see it but cannot order it, until you bring it back',
+    },
+    'store_item_hidden_hint': {
+      'ar': 'لا يظهر للزبائن أبدًا',
+      'en': 'Customers do not see it',
+    },
+    'store_catalog_home_body': {
+      'ar': 'الأصناف والأسعار والصور',
+      'en': 'Items, prices and pictures',
+    },
+    'store_catalog_count': {'ar': '{n} صنف', 'en': '{n} items'},
+    'store_catalog_new_item': {'ar': 'صنف جديد', 'en': 'New item'},
+    'store_catalog_empty_title': {
+      'ar': 'قائمتك فاضية',
+      'en': 'Your menu is empty',
+    },
+    'store_catalog_empty_body': {
+      'ar':
+          'ابدأ بقسم (مثل «معجنات» أو «مشروبات»)، ثم أضف أصنافه بأسعارها. الزبون يطلب منها مباشرة، ويبقى الطلب بالكتابة متاحاً.',
+      'en':
+          'Start with a section (like "Pastries" or "Drinks"), then add its items with their prices. Customers order from it directly; ordering by writing stays available.',
+    },
+    'store_catalog_category_new': {'ar': 'قسم جديد', 'en': 'New section'},
+    'store_catalog_category_add': {'ar': 'قسم', 'en': 'Section'},
+    'store_catalog_category_name': {'ar': 'اسم القسم', 'en': 'Section name'},
+    'store_catalog_category_rename': {
+      'ar': 'تغيير اسم القسم',
+      'en': 'Rename section',
+    },
+    'store_catalog_category_delete': {
+      'ar': 'حذف القسم',
+      'en': 'Delete section',
+    },
+    'store_catalog_category_delete_body': {
+      'ar': 'سيُحذف قسم «{name}».',
+      'en': 'The section "{name}" will be deleted.',
+    },
+    'store_catalog_category_not_empty': {
+      'ar': 'انقل أصناف القسم أو احذفها أولاً.',
+      'en': 'Move or delete the section\'s items first.',
+    },
+    'store_catalog_category_menu': {
+      'ar': 'خيارات القسم',
+      'en': 'Section options',
+    },
+    'store_catalog_category_empty': {
+      'ar': 'لا أصناف في هذا القسم بعد.',
+      'en': 'No items in this section yet.',
+    },
+    'store_catalog_unavailable': {
+      'ar': 'نفد أو مخفي',
+      'en': 'Sold out or hidden',
+    },
+    'store_catalog_unavailable_body': {
+      'ar': 'ابحث عنها وأرجعها متوفرة',
+      'en': 'Find them and make them available again',
+    },
+    'store_catalog_unavailable_none': {
+      'ar': 'كل أصنافك متوفرة',
+      'en': 'All your items are available',
+    },
+    'store_catalog_search_hint': {
+      'ar': 'ابحث باسم الصنف',
+      'en': 'Search by item name',
+    },
+    'store_catalog_search_none': {
+      'ar': 'لا صنف بهذا الاسم',
+      'en': 'No item with this name',
+    },
+    'store_catalog_back_available': {
+      'ar': 'رجع «{name}» متوفراً',
+      'en': '"{name}" is available again',
+    },
+    // The store's page like a Facebook page (the owner, 2026-12-16).
+    'store_catalog_logo': {'ar': 'الصورة الشخصية', 'en': 'Profile photo'},
+    'store_catalog_cover': {'ar': 'الخلفية', 'en': 'Cover photo'},
+    'store_home_pictures_change': {
+      'ar': 'تغيير الصورة الشخصية والخلفية',
+      'en': 'Change the profile photo and cover',
+    },
+    'store_home_pictures_button': {
+      'ar': 'تغيير الصور',
+      'en': 'Change pictures',
+    },
+    'store_home_edit': {'ar': 'تعديل', 'en': 'Edit'},
+    'store_home_ratings_link': {'ar': 'التقييمات', 'en': 'Ratings'},
+    'store_home_pictures_pending': {
+      'ar': 'صورك الجديدة بانتظار موافقة الإدارة، وبعدها يراها الزبائن.',
+      'en':
+          'Your new pictures wait for the team; customers see them once approved.',
+    },
+    'store_catalog_brand_title': {
+      'ar': 'صفحتك كما يراها الزبون',
+      'en': 'Your page as customers see it',
+    },
+    'store_catalog_brand_hint': {
+      'ar':
+          'الصورة الشخصية مربعة وتظهر دائرية، وتظهر وحدها في قائمة المتاجر. الخلفية عريضة وتظهر أعلى صفحتك. الصورة بمقاس آخر تُقصّ من الوسط. تظهر للزبائن بعد موافقة الإدارة.',
+      'en':
+          'The profile photo is square and shown round; it alone shows in the stores list. The cover is wide and tops your page. Another size is cut from the middle. Customers see them once the team approves them.',
+    },
+    'store_catalog_picture_add': {'ar': 'أضف صورة', 'en': 'Add a picture'},
+    'store_catalog_picture_change': {
+      'ar': 'تغيير الصورة',
+      'en': 'Change picture',
+    },
+    'store_catalog_picture_camera': {'ar': 'الكاميرا', 'en': 'Camera'},
+    'store_catalog_picture_gallery': {'ar': 'من الصور', 'en': 'From photos'},
+    'store_catalog_picture_remove': {
+      'ar': 'إزالة الصورة',
+      'en': 'Remove picture',
+    },
+    'store_catalog_picture_pending': {
+      'ar': 'الصورة بانتظار المراجعة',
+      'en': 'Picture waiting for review',
+    },
+    'store_catalog_picture_rejected': {
+      'ar': 'لم تُقبل الصورة: {reason}',
+      'en': 'Picture not accepted: {reason}',
+    },
+    'store_catalog_picture_sent': {
+      'ar': 'أُرسلت الصورة للمراجعة. تظهر للزبائن بعد قبولها.',
+      'en': 'Picture sent for review. Customers see it once accepted.',
+    },
+    'store_catalog_admin_hidden': {
+      'ar': 'أخفاه فريق سويفورا: {reason}',
+      'en': 'Hidden by the Swifora team: {reason}',
+    },
+    'store_item_available': {'ar': 'متوفر', 'en': 'Available'},
+    'store_item_sold_out': {'ar': 'نفد', 'en': 'Sold out'},
+    'store_item_hidden': {'ar': 'مخفي', 'en': 'Hidden'},
+    'store_item_edit': {'ar': 'تعديل الصنف', 'en': 'Edit item'},
+    'store_item_name': {'ar': 'اسم الصنف', 'en': 'Item name'},
+    'store_item_name_required': {
+      'ar': 'اكتب اسم الصنف',
+      'en': 'Write the item\'s name',
+    },
+    'store_item_price': {'ar': 'السعر', 'en': 'Price'},
+    'store_item_price_invalid': {
+      'ar': 'اكتب سعراً أكبر من 0 وحتى 10000',
+      'en': 'Write a price above 0, up to 10000',
+    },
+    'store_item_unit': {'ar': 'الوحدة', 'en': 'Unit'},
+    'store_item_unit_hint': {'ar': 'حبة، كيلو، علبة', 'en': 'piece, kilo, can'},
+    // How it is sold (the owner, 2026-12-18): by the piece or by the kilo.
+    'store_item_sell_by': {'ar': 'كيف بتبيعه؟', 'en': 'How do you sell it?'},
+    'store_item_by_piece': {'ar': 'بالحبة', 'en': 'By the piece'},
+    'store_item_by_weight': {'ar': 'بالوزن (كيلو)', 'en': 'By weight (kilo)'},
+    'store_item_price_kilo': {'ar': 'سعر الكيلو', 'en': 'Price per kilo'},
+    'store_item_weight_note': {
+      'ar': 'الزبون بيختار ربع، نص، كيلو أو أي وزن، والسعر بينحسب لحاله.',
+      'en':
+          'The customer picks a quarter, half, a kilo or any weight; the price is worked out.',
+    },
+    'store_menu_per_kilo': {'ar': 'للكيلو', 'en': 'per kilo'},
+    'store_menu_kg': {'ar': 'كغ', 'en': 'kg'},
+    'store_menu_how_much': {'ar': 'كم بدك؟', 'en': 'How much?'},
+    'store_menu_other_weight': {'ar': 'وزن ثاني؟', 'en': 'Another weight?'},
+    'store_cart_less_weight': {
+      'ar': 'ربع كيلو أقل',
+      'en': 'A quarter kilo less',
+    },
+    'store_cart_more_weight': {
+      'ar': 'ربع كيلو أكثر',
+      'en': 'A quarter kilo more',
+    },
+    'store_menu_add_one': {'ar': 'أضف {name}', 'en': 'Add {name}'},
+    'store_menu_remove_one': {
+      'ar': 'شيل وحدة من {name}',
+      'en': 'One less {name}',
+    },
+    'store_catalog_category_ideas': {
+      'ar': 'أفكار لأقسام متجرك:',
+      'en': 'Ideas for your sections:',
+    },
+    'store_item_category': {'ar': 'القسم', 'en': 'Section'},
+    'store_item_description': {
+      'ar': 'وصف قصير (اختياري)',
+      'en': 'Short description (optional)',
+    },
+    'store_item_save': {'ar': 'حفظ الصنف', 'en': 'Save item'},
+    'store_item_saved': {'ar': 'حُفظ الصنف', 'en': 'Item saved'},
+    'store_item_saved_picture': {
+      'ar': 'حُفظ الصنف، والصورة بانتظار المراجعة',
+      'en': 'Item saved; the picture waits for review',
+    },
+    'store_item_picture_on_save': {
+      'ar': 'تُرسل للمراجعة عند الحفظ',
+      'en': 'Sent for review when you save',
+    },
+    'store_item_delete': {'ar': 'حذف الصنف', 'en': 'Delete item'},
+    'store_item_delete_body': {
+      'ar': 'سيُحذف «{name}» من قائمتك. الطلبات السابقة تبقى كما هي.',
+      'en':
+          '"{name}" will be deleted from your menu. Past orders stay as they are.',
+    },
+    'store_item_group_name': {
+      'ar': 'السؤال اللي يشوفه الزبون',
+      'en': 'The question the customer sees',
+    },
+    'store_item_group_name_required': {
+      'ar': 'اكتب السؤال في كل مجموعة',
+      'en': 'Write the question in every group',
+    },
+    'store_item_group_remove': {'ar': 'حذف السؤال', 'en': 'Remove question'},
+    'store_item_group_required': {'ar': 'إجباري', 'en': 'Required'},
+    'store_item_group_max_less': {'ar': 'أقل', 'en': 'Fewer'},
+    'store_item_group_max_more': {'ar': 'أكثر', 'en': 'More'},
+    'store_item_group_needs_option': {
+      'ar': 'أضف جوابًا واحدًا على الأقل في «{name}»',
+      'en': 'Add at least one answer in "{name}"',
+    },
+    'store_item_option_name': {'ar': 'الجواب', 'en': 'Answer'},
+    'store_item_option_price': {'ar': 'يزيد السعر', 'en': 'Adds'},
+    'store_item_option_remove': {'ar': 'حذف الجواب', 'en': 'Remove answer'},
+    'store_item_option_duplicate': {
+      'ar': 'في «{name}» جوابان بنفس الاسم',
+      'en': '"{name}" has two answers with the same name',
+    },
+    'store_item_option_price_invalid': {
+      'ar': 'سعر «{name}» من 0 إلى 1000',
+      'en': 'The price of "{name}" is 0 to 1000',
+    },
+    // The choices, in plain words with examples by what the store sells
+    // (the owner, 2026-12-17).
+    'store_item_example': {'ar': 'مثال: {x}', 'en': 'e.g. {x}'},
+    'store_item_options_help_title': {
+      'ar': 'شو هي الخيارات؟',
+      'en': 'What are choices?',
+    },
+    'store_item_options_ready': {
+      'ar': 'أضف سؤالًا جاهزًا:',
+      'en': 'Add a ready question:',
+    },
+    'store_item_options_other': {'ar': 'سؤال آخر', 'en': 'Another question'},
+    'store_item_group_optional_note': {
+      'ar': 'الزبون مش مجبور يختار منه',
+      'en': 'The customer does not have to choose',
+    },
+    'store_item_group_max_title': {
+      'ar': 'الزبون بيختار:',
+      'en': 'The customer picks:',
+    },
+    'store_item_group_max_one': {'ar': 'واحد', 'en': 'One'},
+    'store_item_group_max_many': {'ar': 'أكثر من واحد', 'en': 'More than one'},
+    'store_item_preview_title': {
+      'ar': 'هيك يشوفها الزبون',
+      'en': 'How the customer sees it',
+    },
+    'store_item_preview_example': {
+      'ar': 'مثال: هيك يشوفها الزبون',
+      'en': 'Example: how the customer sees it',
+    },
+    'store_item_preview_optional': {'ar': 'اختياري', 'en': 'Optional'},
+    'store_item_preview_one': {'ar': 'اختر 1', 'en': 'Choose 1'},
+    'store_item_preview_up_to': {'ar': 'حتى {n}', 'en': 'Up to {n}'},
+    'store_item_preview_free': {'ar': 'بدون زيادة', 'en': 'No extra'},
+    'store_item_add_option': {
+      'ar': 'أضف جوابًا آخر',
+      'en': 'Add another answer',
+    },
+    'store_cart_total': {'ar': 'المجموع', 'en': 'Total'},
+    'store_cart_confirm': {'ar': 'تأكيد الطلب', 'en': 'Confirm order'},
+    'store_cart_confirmed': {
+      'ar': 'أُكّد الطلب. ابدأ بالتحضير.',
+      'en': 'Order confirmed. Start preparing.',
+    },
+    'store_cart_edit': {'ar': 'تعديل الطلب', 'en': 'Edit order'},
+    'store_cart_edited': {
+      'ar': 'عُدّل الطلب ووصل الزبونَ إشعار.',
+      'en': 'Order edited; the customer was told.',
+    },
+    'store_cart_discount_given': {
+      'ar': 'خصمك للزبون: {amount} ₪',
+      'en': 'Your discount: {amount} ₪',
+    },
+    'store_cart_edit_title': {'ar': 'تعديل الطلب', 'en': 'Edit the order'},
+    'store_cart_edit_body': {
+      'ar':
+          'بعد ما تتفق مع الزبون بالمحادثة: غيّر الكمية، أو اجعلها 0 لإزالة الصنف، أو أضف من قائمتك.',
+      'en':
+          'After agreeing with the customer in the chat: change a quantity, set it to 0 to remove the item, or add from your menu.',
+    },
+    'store_cart_edit_add': {'ar': 'أضف من قائمتك', 'en': 'Add from your menu'},
+    'store_cart_edit_above': {
+      'ar':
+          'المجموع صار أكثر مما أرسله الزبون: بعد التأكيد يوافق الزبون من جديد.',
+      'en':
+          'The total is now more than the customer sent: after you confirm, the customer agrees again.',
+    },
+    'store_cart_edit_send': {'ar': 'إرسال التعديل', 'en': 'Send the change'},
+    'store_cart_edit_empty': {
+      'ar': 'لا يبقى الطلب فارغاً',
+      'en': 'The order cannot be empty',
+    },
+    'store_cart_less': {'ar': 'أقل', 'en': 'Fewer'},
+    'store_cart_more': {'ar': 'أكثر', 'en': 'More'},
+    'store_cart_status_pending_body': {
+      'ar': 'وصل طلبك للمتجر، وسيؤكده بنفس الأسعار أو بخصم لك.',
+      'en':
+          'The store has your order and will confirm it at these prices or with a discount for you.',
+    },
+    'store_cart_discount_from_store': {
+      'ar': 'المتجر عطاك خصم {amount} ₪',
+      'en': 'The store gave you {amount} ₪ off',
+    },
+    'store_cart_items_gone': {
+      'ar': 'بعض الأصناف ما عادت متوفرة، شلناها من سلتك.',
+      'en':
+          'Some items are no longer available; they were taken out of your cart.',
+    },
+    'store_menu_added': {
+      'ar': 'انضاف «{name}» للسلة',
+      'en': '«{name}» added to the cart',
+    },
+    'store_menu_view_cart': {'ar': 'عرض السلة', 'en': 'View cart'},
+    'store_menu_not_listed': {
+      'ar': 'بدك إشي مش بالقائمة؟',
+      'en': 'Want something not on the list?',
+    },
+    'store_menu_write_order': {'ar': 'اكتب طلبك', 'en': 'Write your order'},
+    'store_menu_from': {'ar': 'من {amount}', 'en': 'From {amount}'},
+    'store_menu_in_cart': {'ar': '{n} بالسلة', 'en': '{n} in the cart'},
+    'store_menu_note': {'ar': 'ملاحظة للمتجر', 'en': 'Note for the store'},
+    'store_menu_note_hint': {
+      'ar': 'مثلاً: بدون بصل',
+      'en': 'For example: no onions',
+    },
+    'store_menu_add': {
+      'ar': 'أضف للسلة • {amount}',
+      'en': 'Add to cart • {amount}',
+    },
+    'store_menu_choose_first': {
+      'ar': 'اختار المطلوب أولاً',
+      'en': 'Make the required choices first',
+    },
+    // Above each question for the customer (the owner, 2026-12-18:
+    // plain words).
+    'store_menu_optional': {'ar': 'اختار واحد', 'en': 'Pick one'},
+    'store_menu_optional_many': {'ar': 'اختار اللي بدك', 'en': 'Pick any'},
+    'store_menu_optional_up_to': {
+      'ar': 'اختار لحد {n}',
+      'en': 'Pick up to {n}',
+    },
+    'store_cart_title': {'ar': 'سلتك', 'en': 'Your cart'},
+    'store_cart_send': {
+      'ar': 'أرسل الطلب للمتجر',
+      'en': 'Send the order to the store',
+    },
+    'store_cart_remove': {'ar': 'شيل من السلة', 'en': 'Remove from cart'},
+    // Favourite stores (the owner, 2026-12-18).
+    'store_favorites_title': {
+      'ar': 'متاجري المفضلة',
+      'en': 'My favourite stores',
+    },
+    'store_favorite_add': {'ar': 'أضف للمفضلة', 'en': 'Add to favourites'},
+    'store_favorite_remove': {
+      'ar': 'شيل من المفضلة',
+      'en': 'Remove from favourites',
+    },
+    'store_favorite_added': {
+      'ar': 'انضاف لمتاجرك المفضلة',
+      'en': 'Added to your favourite stores',
+    },
+    'store_favorite_removed': {
+      'ar': 'انشال من متاجرك المفضلة',
+      'en': 'Removed from your favourite stores',
+    },
+    'store_closed_short': {'ar': 'مسكّر', 'en': 'Closed'},
+    // «طوارئ» and «شارك رحلتي» (the owner, 2026-12-18).
+    'trip_sos': {'ar': 'طوارئ', 'en': 'Emergency'},
+    'trip_sos_title': {'ar': 'طوارئ', 'en': 'Emergency'},
+    'trip_sos_body': {
+      'ar': 'منبعت لفريق سويفورا مكانك ورقم الطلب فوراً.',
+      'en': 'The Swifora team gets your location and the order number at once.',
+    },
+    'trip_sos_call': {'ar': 'اتصل بالشرطة 100', 'en': 'Call the police (100)'},
+    'trip_sos_team_only': {
+      'ar': 'بلّغ فريق سويفورا بس',
+      'en': 'Only tell the Swifora team',
+    },
+    'trip_sos_sent': {
+      'ar': 'وصل البلاغ لفريق سويفورا، رح نتواصل معك فوراً.',
+      'en': 'The Swifora team got your alert and will contact you at once.',
+    },
+    'trip_sos_failed': {
+      'ar': 'ما وصل البلاغ للفريق. اتصل بالشرطة 100 إذا في خطر.',
+      'en':
+          'The alert did not reach the team. Call the police (100) if you are in danger.',
+    },
+    'trip_share': {'ar': 'شارك رحلتي', 'en': 'Share my trip'},
+    'trip_share_text': {
+      'ar':
+          'أنا براكب مع سويفورا. تابع رحلتي (السائق ورقم السيارة ومكانه) لحد ما أوصل: {url}',
+      'en':
+          'I am on a Swifora ride. Follow my trip (driver, plate and location) until I arrive: {url}',
+    },
+    'trip_share_text_driver': {
+      'ar': 'أنا بوصّل طلب مع سويفورا. تابع وين أنا لحد ما أخلص: {url}',
+      'en':
+          'I am delivering a Swifora order. Follow where I am until I finish: {url}',
+    },
+    'trip_share_no_whatsapp': {
+      'ar': 'ما قدرنا نفتح واتساب.',
+      'en': 'WhatsApp could not be opened.',
+    },
+    // «صوّر التسليم» (the owner, 2026-12-18).
+    'delivery_photo_take': {
+      'ar': 'صوّر التسليم (اختياري)',
+      'en': 'Photo of the delivery (optional)',
+    },
+    'delivery_photo_done': {
+      'ar': 'انضافت صورة التسليم · صوّر غيرها',
+      'en': 'Delivery photo added · take another',
+    },
+    'delivery_photo_sent': {
+      'ar': 'انبعتت صورة التسليم للزبون',
+      'en': 'The delivery photo was sent to the customer',
+    },
+    'delivery_photo_title': {'ar': 'صورة التسليم', 'en': 'Delivery photo'},
+    // A new order rings (the owner, 2026-12-18).
+    'new_order_ring_driver': {
+      'ar': 'طلب جديد قريب منك',
+      'en': 'A new order near you',
+    },
+    'new_order_ring_store': {
+      'ar': 'طلب جديد لمتجرك',
+      'en': 'A new order for your store',
+    },
+    'new_order_ring_open': {'ar': 'افتح الطلب', 'en': 'Open the order'},
+    'new_order_ring_silence': {'ar': 'سكّت', 'en': 'Silence'},
+    // Before the driver's app asks for the location (the owner, 2026-12-18).
+    'driver_location_disclosure_title': {
+      'ar': 'سويفورا بتستخدم موقعك أثناء التوصيل',
+      'en': 'Swifora uses your location while you deliver',
+    },
+    'driver_location_disclosure_1': {
+      'ar': 'بنعرف وين إنت عشان نبعتلك الطلبات القريبة منك.',
+      'en': 'We use where you are to send you orders near you.',
+    },
+    'driver_location_disclosure_2': {
+      'ar':
+          'أثناء التوصيل بنشارك موقعك مع الزبون، حتى لو التطبيق مسكّر أو مش مستخدم.',
+      'en':
+          'During a delivery your location is shared with the customer, even when the app is closed or not in use.',
+    },
+    'driver_location_disclosure_3': {
+      'ar':
+          'لما تكون مش متاح ما بنتابع موقعك، وبتقدر توقفه من إعدادات التلفون.',
+      'en':
+          'When you are not available we do not follow your location; you can turn it off in your phone settings.',
+    },
+    'driver_location_disclosure_ok': {
+      'ar': 'موافق، كمّل',
+      'en': 'OK, continue',
+    },
+    'driver_location_disclosure_later': {'ar': 'مش هلأ', 'en': 'Not now'},
+    // «مبيعاتي» (the owner, 2026-12-18).
+    'store_sales_title': {'ar': 'مبيعاتي', 'en': 'My sales'},
+    'store_sales_row_body': {
+      'ar': 'اليوم، هالشهر والشهر الماضي',
+      'en': 'Today, this month and last month',
+    },
+    'store_sales_today': {'ar': 'اليوم', 'en': 'Today'},
+    'store_sales_month': {'ar': 'هالشهر', 'en': 'This month'},
+    'store_sales_last_month': {'ar': 'الشهر الماضي', 'en': 'Last month'},
+    'store_sales_orders': {'ar': 'طلبات', 'en': 'Orders'},
+    'store_sales_amount': {'ar': 'مبيعات', 'en': 'Sales'},
+    'store_sales_missed': {'ar': 'ما تمّت', 'en': 'Not completed'},
+    'store_sales_top': {'ar': 'الأكثر طلباً', 'en': 'Ordered most'},
+    'store_sales_top_none': {
+      'ar': 'ما في أصناف من قائمتك بهالفترة',
+      'en': 'No items from your list in this period',
+    },
+    'store_sales_note': {
+      'ar': 'المبالغ هي ثمن البضاعة المتّفق عليه مع الزبون، بدون التوصيل.',
+      'en':
+          'Amounts are the goods prices agreed with customers, without delivery.',
+    },
+    // «وقت التحضير» (the owner, 2026-12-18).
+    'store_prep_title': {'ar': 'وقت التحضير', 'en': 'Preparation time'},
+    'store_prep_minutes': {'ar': '{n} د', 'en': '{n} min'},
+    'store_prep_hour': {'ar': 'ساعة', 'en': '1 hour'},
+    'store_prep_ready_by': {
+      'ar': 'جاهز تقريباً الساعة {time} (خلال {n} د)',
+      'en': 'Ready at about {time} (in {n} min)',
+    },
+    'store_prep_ready_now': {
+      'ar': 'المفروض يكون جاهز هلأ',
+      'en': 'It should be ready now',
+    },
+    'store_prep_typical': {
+      'ar': 'التحضير عادة {from}–{to} د',
+      'en': 'Usually ready in {from}–{to} min',
+    },
+    'store_prep_typical_hint': {
+      'ar': 'من آخر طلبات المتجر',
+      'en': 'From the store\'s recent orders',
+    },
+    // Taking an item out, emptying the cart (the owner, 2026-12-17).
+    'store_cart_clear': {'ar': 'إفراغ السلة', 'en': 'Empty cart'},
+    'store_cart_remove_title': {
+      'ar': 'تشيل «{item}» من السلة؟',
+      'en': 'Remove “{item}” from the cart?',
+    },
+    'store_cart_remove_body': {
+      'ar': 'بينشال الصنف بكل كميته.',
+      'en': 'The item is removed with all its quantity.',
+    },
+    'store_cart_clear_title': {
+      'ar': 'تفرّغ السلة كلها؟',
+      'en': 'Empty the whole cart?',
+    },
+    'store_cart_clear_body': {
+      'ar': 'بتنشال كل الأصناف، وبترجع لصفحة المتجر. ما بيوصل المتجر إشي.',
+      'en':
+          'Every item is removed and you go back to the store. Nothing is sent to the store.',
+    },
+    'store_cart_remove_no_ask': {
+      'ar': 'لا تسألني مرة ثانية',
+      'en': 'Don’t ask me again',
+    },
+    'store_cart_remove_ok': {'ar': 'شيل', 'en': 'Remove'},
+    'store_cart_clear_ok': {'ar': 'إفراغ', 'en': 'Empty'},
+    'store_cart_note': {
+      'ar': 'ملاحظة للمتجر (اختياري)',
+      'en': 'Note for the store (optional)',
+    },
+    'store_cart_note_hint': {
+      'ar': 'أي إشي بدك المتجر يعرفه',
+      'en': 'Anything the store should know',
+    },
+    'store_cart_items': {'ar': 'الأصناف', 'en': 'Items'},
+    'store_cart_insurance': {'ar': 'التأمين', 'en': 'Insurance'},
+    'store_cart_delivery_note': {
+      'ar': 'سعر التوصيل منفصل: بتختاره من عروض السائقين لما يجهز الطلب.',
+      'en':
+          'Delivery is separate: you choose it from the drivers\' offers when the order is ready.',
+    },
+    'store_discount_title': {
+      'ar': 'هل تود خصم للزبون؟',
+      'en': 'Give the customer a discount?',
+    },
+    'store_discount_total': {'ar': 'مجموع الطلب', 'en': 'Order total'},
+    'store_discount_off': {'ar': 'خصم {amount}', 'en': '{amount} off'},
+    'store_discount_manual': {
+      'ar': 'أو اكتب المبلغ',
+      'en': 'Or write the amount',
+    },
+    'store_discount_manual_hint': {'ar': 'مثلاً 230', 'en': 'e.g. 230'},
+    'store_discount_manual_invalid': {
+      'ar': 'مبلغ أقل من المجموع وأكبر من 0',
+      'en': 'An amount below the total and above 0',
+    },
+    'store_discount_choose': {'ar': 'اختر مبلغاً', 'en': 'Choose an amount'},
+    'store_discount_confirm_at': {
+      'ar': 'تأكيد بـ {amount}',
+      'en': 'Confirm at {amount}',
+    },
+    'store_discount_none': {
+      'ar': 'تأكيد بدون خصم • {amount}',
+      'en': 'Confirm without discount • {amount}',
+    },
+    'store_discount_note': {
+      'ar': 'العمولة على المبلغ بعد الخصم.',
+      'en': 'The commission is on the amount after the discount.',
+    },
+    'store_month_title': {'ar': 'هذا الشهر', 'en': 'This month'},
+    'store_month_figures': {
+      'ar': '{n} طلب • {amount} ₪',
+      'en': '{n} orders • {amount} ₪',
+    },
+    'store_month_top': {'ar': 'الأكثر طلباً', 'en': 'Ordered most'},
   };
 }

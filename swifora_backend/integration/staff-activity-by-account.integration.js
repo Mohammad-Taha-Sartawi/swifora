@@ -25,6 +25,7 @@ const Admin = require('../src/models/Admin');
 const User = require('../src/models/User');
 const Order = require('../src/models/Order');
 const StaffActivity = require('../src/models/StaffActivity');
+const StaffRequest = require('../src/models/StaffRequest');
 const requireAdminSession = require('../src/middleware/requireAdminSession');
 const requireAdminPermission = require('../src/middleware/requireAdminPermission');
 const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
@@ -151,7 +152,7 @@ test('what several staff did on one driver is found in one place, in exact words
       acceptedAt: new Date(),
     });
   }
-  const rana = await createStaff(owner, 'رنا خليل', 'rana@example.test', ['drivers.view', 'drivers.status', 'commissions.view', 'commissions.pay']);
+  const rana = await createStaff(owner, 'رنا خليل', 'rana@example.test', ['drivers.view', 'drivers.status', 'commissions.view']);
   const sami = await createStaff(owner, 'سامي عودة', 'sami@example.test', ['drivers.view']);
   const d = String(driver._id);
 
@@ -159,6 +160,15 @@ test('what several staff did on one driver is found in one place, in exact words
   assert.equal((await rana.put(`/admin/drivers/${d}/status`, { status: 'blocked', reason: 'شكوى من زبون' })).body.success, true);
   forgetRecentForTesting();
   assert.equal((await rana.put(`/admin/drivers/${d}/status`, { status: 'active' })).body.success, true);
+  // Recording a payment without a code needs the owner's approval
+  // (integration/staff-requests.integration.js): already given here.
+  const ranaAccount = await Admin.findOne({ email: 'rana@example.test' }).lean();
+  await StaffRequest.create({
+    adminId: ranaAccount._id, adminName: 'رنا خليل', kind: 'commissionPay',
+    target: { kind: 'driver', id: driver._id, label: 'أحمد علي' }, details: { amount: 38 },
+    summary: 'تسجيل دفع 38 شيكل', reason: 'السائق دفع نقداً في المكتب', status: 'approved',
+    decidedByName: 'المالك', decidedAt: new Date(), approvedUntil: new Date(Date.now() + 60 * 60 * 1000),
+  });
   const paid = await rana.put(`/admin/commissions/pay/${d}`, {});
   assert.equal(paid.body.success, true, paid.text);
   assert.equal(paid.body.amount, 38);
@@ -173,7 +183,7 @@ test('what several staff did on one driver is found in one place, in exact words
   const lines = (await owner.get('/admin/staff/activity')).body.entries;
   assert.deepEqual(lines.map((entry) => [entry.headline, entry.tone]), [
     ['حاول: حذف السائق أحمد علي (62014)', 'denied'],
-    ['حاول: فتح صفحة الطلبات', 'denied'],
+    ['حاول: فتح صفحة طلبات التوصيل', 'denied'],
     ['حاول: تجميد حساب السائق أحمد علي (62014)', 'denied'],
     ['تسجيل دفع مستحقات السائق أحمد علي (62014)', 'ok'],
     ['تفعيل حساب السائق أحمد علي (62014)', 'ok'],
@@ -191,7 +201,7 @@ test('what several staff did on one driver is found in one place, in exact words
   // Asked for, the sign-ins and opened pages are there too.
   const everything = (await owner.get('/admin/staff/activity?all=1')).body.entries.map((entry) => entry.action);
   assert.ok(everything.includes('تسجيل دخول من جهاز جديد'));
-  assert.ok(everything.includes('فتح صفحة إدارة السائقين'));
+  assert.ok(everything.includes('فتح صفحة كل السائقين'));
 
   // "حسب الحساب": the driver once, with both staff and the refusal.
   const { subjects, total } = (await owner.get('/admin/staff/activity/subjects')).body;
@@ -205,7 +215,7 @@ test('what several staff did on one driver is found in one place, in exact words
   assert.deepEqual([...ahmad.actors].sort(), ['رنا خليل', 'سامي عودة'].sort());
   assert.deepEqual(ahmad.latest, { headline: 'حاول: حذف السائق أحمد علي (62014)', tone: 'denied', actorName: 'سامي عودة' });
   // What was about no record is grouped by what was done.
-  const topic = subjects.find((subject) => subject.key === 'topic:فتح صفحة الطلبات');
+  const topic = subjects.find((subject) => subject.key === 'topic:فتح صفحة طلبات التوصيل');
   assert.equal(topic.type, 'topic');
   assert.equal(topic.denied, 1);
 
@@ -213,8 +223,8 @@ test('what several staff did on one driver is found in one place, in exact words
   const onAhmad = (await owner.get(`/admin/staff/activity?subject=${d}`)).body;
   assert.equal(onAhmad.total, 5);
   assert.ok(onAhmad.entries.every((entry) => entry.subject.key === d));
-  const onTopic = (await owner.get(`/admin/staff/activity?subject=${encodeURIComponent('topic:فتح صفحة الطلبات')}`)).body;
-  assert.deepEqual(onTopic.entries.map((entry) => entry.headline), ['حاول: فتح صفحة الطلبات']);
+  const onTopic = (await owner.get(`/admin/staff/activity?subject=${encodeURIComponent('topic:فتح صفحة طلبات التوصيل')}`)).body;
+  assert.deepEqual(onTopic.entries.map((entry) => entry.headline), ['حاول: فتح صفحة طلبات التوصيل']);
 
   // The type filter.
   assert.equal((await owner.get('/admin/staff/activity?type=accounts')).body.total, 5);

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>السائق: الطلبات والتوصيل • النهاري</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.ph{width:390px;height:844px;border-radius:44px;overflow:hidden;position:relative;box-sizing:border-box;background:#FDFDFD;color:#0B1C29;border:1px solid #D4DCE1}
+.ph svg{flex-shrink:0}
+.in{padding:28px 22px 0;display:flex;flex-direction:column;gap:14px}
+.nav{position:absolute;left:0;right:0;bottom:0;height:84px;background:#FCFCFC;border-top:1px solid #D4DCE1;display:flex;justify-content:space-around;align-items:center}
+.nav a{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:13px;font-weight:700;color:#4A5B67;text-decoration:none;min-width:70px;padding:6px 0;border-radius:14px}
+.nav a.on{color:#00606A;background:#E3F2F3}
+.row{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid #E4EAED}
+.row:last-child{border-bottom:none}
+.ic{width:48px;height:48px;border-radius:14px;background:#EFF4F6;display:flex;align-items:center;justify-content:center;color:#00606A;font-weight:800;font-size:20px}
+.cd{background:#FEFEFE;border:1px solid #D4DCE1;border-radius:20px}
+.p16{padding:16px}
+.col{display:flex;flex-direction:column;gap:10px}
+.sp{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.h1{font-size:24px;font-weight:800}
+.h2{font-size:20px;font-weight:800}
+.t18{font-size:18px;font-weight:700}
+.t17{font-size:17px}
+.mut{font-size:15px;color:#4A5B67}
+.gold{color:#8A5410;font-weight:800}
+.ok{color:#1B6E46;font-weight:700}
+.teal{color:#00606A}
+.btn{height:58px;border-radius:16px;border:none;background:#00707A;color:#FFFFFF;font-size:18px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
+.btn2{height:58px;border-radius:16px;border:2px solid #00707A;background:#FEFEFE;color:#00606A;font-size:17px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
+.btn3{height:58px;border-radius:16px;border:2px solid #A9B6BE;background:#FEFEFE;color:#0B1C29;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.sm{height:48px;font-size:16px;width:auto;padding:0 16px;border-radius:14px}
+.chip{display:inline-block;font-size:13px;font-weight:800;border-radius:999px;padding:4px 11px;background:#F2C478;color:#3A2604}
+.chipok{display:inline-block;font-size:13px;font-weight:800;border-radius:999px;padding:4px 11px;background:#E6F3EC;color:#1B6E46}
+.chipt{display:inline-block;font-size:13px;font-weight:800;border-radius:999px;padding:4px 11px;background:#E3F2F3;color:#00606A}
+.fl{display:flex;flex-direction:column;gap:6px}
+.fl label{font-size:15px;font-weight:700}
+.fi{height:56px;border-radius:16px;border:1px solid #A9B6BE;background:#FEFEFE;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:17px;color:#4A5B67;box-sizing:border-box}
+.fi.on{border:2px solid #00707A;color:#0B1C29}
+.seg{display:flex;background:#EFF4F6;border-radius:16px;padding:4px}
+.seg span{flex:1;height:46px;border-radius:12px;color:#4A5B67;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.seg span.on{background:#00707A;color:#FFFFFF;font-weight:800}
+.top{display:flex;align-items:center;gap:12px}
+.back{width:48px;height:48px;border-radius:14px;border:1px solid #D4DCE1;background:#FEFEFE;font-size:22px;color:#0B1C29;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+.logo{width:42px;height:42px;border-radius:13px;background:#00707A;color:#FFFFFF;font-weight:800;font-size:21px;display:flex;align-items:center;justify-content:center}
+.hero{background:#E3F2F3;border-radius:22px;padding:18px}
+.goldbox{background:#FBF0DC;border-radius:20px;padding:16px}
+.okbox{background:#E6F3EC;border-radius:20px;padding:16px}
+.bub{max-width:76%;padding:12px 14px;border-radius:18px;font-size:17px;line-height:1.5}
+.me{align-self:flex-start;background:#00707A;color:#FFFFFF;border-bottom-left-radius:6px}
+.them{align-self:flex-end;background:#EFF4F6;color:#0B1C29;border-bottom-right-radius:6px}
+.sw{width:58px;height:34px;border-radius:999px;background:#1B6E46;position:relative;flex-shrink:0}
+.sw::after{content:"";position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:#FFFFFF}
+.sw.off{background:#A9B6BE}.sw.off::after{left:auto;right:4px}
+.lbl{font-size:15px;font-weight:700;color:#4A5B67;margin:0 0 12px}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width:1800px;height:1130px;box-sizing:border-box;padding:48px;background:#EEF2F4;font-family:'Almarai',sans-serif;direction:rtl;display:flex;flex-direction:column;gap:28px">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:32px">
+<div style="display:flex;flex-direction:column;gap:8px">
+<h1 style="margin:0;font-size:40px;color:#0B1C29;font-weight:800">السائق: الطلبات والتوصيل • النهاري</h1>
+<p style="margin:0;font-size:17px;color:#4A5B67;max-width:1100px;line-height:1.6">الطلبات الجديدة، تقديم عرض سعر، التوصيل النشط، وتأكيد التسليم برمز الاستلام. أزرار عريضة لأن السائق غالباً ماشي أو بالسيارة.</p>
+</div>
+<div style="display:flex;gap:10px;align-items:center">
+<span style="padding:8px 14px;border-radius:999px;background:#E6F3EC;color:#1B6E46;font-size:14px;font-weight:700">معتمد • 15 كانون الأول 2026</span>
+</div>
+</div>
+<div style="display:flex;gap:48px">
+
+<div>
+<p class="lbl">طلبات جديدة</p>
+<div class="ph">
+<div class="in">
+<div class="sp"><div class="h1">طلبات جديدة</div><span class="chipt">2</span></div>
+<div class="seg"><span class="on">جديدة</span><span>عروضي</span><span>توصيل نشط</span></div>
+<div class="cd p16 col" style="border:2px solid #00707A">
+<div class="sp"><span class="t18">طلب منتج</span><span class="chip">جديد</span></div>
+<div class="t17">2 كيلو بندورة وربطة خبز من أقرب سوبرماركت</div>
+<div class="mut"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A5B67" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> البيرة، حي الجنان • 2.4 كم</div>
+<div class="mut">الزبون: أعجب به 12 سائق</div>
+<span class="btn">قدّم عرض سعر</span>
+</div>
+<div class="cd p16 col">
+<div class="sp"><span class="t18">نقل بضاعة</span><span class="mut">قبل 3 دقائق</span></div>
+<div class="t17">غسالة من رام الله للبيرة، الطابق الثاني</div>
+<div class="mut"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A5B67" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> رام الله، الماصيون • 3.1 كم • زبون جديد</div>
+<span class="btn2">قدّم عرض سعر</span>
+</div>
+</div>
+<nav class="nav"><a href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>الرئيسية</a><a class="on" href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6"/></svg>الطلبات</a><a href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M16 12h2"/></svg>الأرباح</a><a href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>حسابي</a></nav>
+</div>
+</div>
+
+<div>
+<p class="lbl">تقديم عرض سعر</p>
+<div class="ph">
+<div class="in">
+<div class="top"><span class="back" aria-label="رجوع">→</span><div><div class="h2">تقديم عرض سعر</div></div></div>
+<div class="cd p16 col" style="gap:6px"><div class="mut">الطلب الذي تسعّره</div><div class="t18">طلب منتج • 2 كيلو بندورة وربطة خبز</div><div class="mut">البيرة، حي الجنان • 2.4 كم</div></div>
+<div class="t18">سعر التوصيل (شيكل)</div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px"><span style="height:52px;border-radius:14px;border:1px solid #A9B6BE;color:#0B1C29;display:flex;align-items:center;justify-content:center;font-size:18px;box-sizing:border-box">9 ₪</span><span style="height:52px;border-radius:14px;border:1px solid #A9B6BE;color:#0B1C29;display:flex;align-items:center;justify-content:center;font-size:18px;box-sizing:border-box">12 ₪</span><span style="height:52px;border-radius:14px;background:#00707A;color:#FFFFFF;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:18px;box-sizing:border-box">15 ₪</span><span style="height:52px;border-radius:14px;border:1px solid #A9B6BE;color:#0B1C29;display:flex;align-items:center;justify-content:center;font-size:18px;box-sizing:border-box">20 ₪</span></div>
+<div class="fi on" style="font-size:22px;font-weight:800;color:#0B1C29">15</div>
+<div class="mut" style="margin-top:-6px">أقل سعر مسموح: 9 ₪</div>
+<div class="t18">الوقت المطلوب</div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px"><span style="height:52px;border-radius:14px;border:1px solid #A9B6BE;color:#0B1C29;display:flex;align-items:center;justify-content:center;font-size:17px;box-sizing:border-box">5 د</span><span style="height:52px;border-radius:14px;border:1px solid #A9B6BE;color:#0B1C29;display:flex;align-items:center;justify-content:center;font-size:17px;box-sizing:border-box">10 د</span><span style="height:52px;border-radius:14px;background:#00707A;color:#FFFFFF;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:17px;box-sizing:border-box">15 د</span><span style="height:52px;border-radius:14px;border:1px solid #A9B6BE;color:#0B1C29;display:flex;align-items:center;justify-content:center;font-size:17px;box-sizing:border-box">20 د</span></div>
+<div class="teal" style="font-size:16px;font-weight:700">وقت مخصص (دقائق)</div>
+<span class="btn" style="height:64px;font-size:20px">إرسال العرض</span>
+</div>
+
+</div>
+</div>
+
+<div>
+<p class="lbl">التوصيل النشط</p>
+<div class="ph">
+<div class="in">
+<div class="h1">طلباتي النشطة</div>
+<div class="cd p16 col">
+<div class="sp"><span class="t18">طلبية من متجر #5118</span><span class="chipt">جاري التوصيل</span></div>
+<div class="row" style="padding:8px 0"><div class="ic" style="width:40px;height:40px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00606A" stroke-width="2" aria-hidden="true"><path d="M3 9l1-5h16l1 5"/><path d="M4 9v11h16V9"/></svg></div><div><div class="mut">من</div><div class="t17" style="font-weight:700">مخبز الياسمين، البيرة</div></div></div>
+<div class="row" style="padding:8px 0"><div class="ic" style="width:40px;height:40px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00606A" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></div><div><div class="mut">إلى</div><div class="t17" style="font-weight:700">خالد • حي الجنان، البيرة</div></div></div>
+<div class="goldbox"><div class="sp"><span style="font-size:16px;font-weight:800">اقبض من الزبون</span><span class="gold" style="font-size:26px">66 ₪</span></div><div class="mut" style="margin-top:4px">لك 20 ₪ • للمتجر 45 ₪ • تأمين 1 ₪</div></div>
+<span class="btn" style="height:64px;font-size:20px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>تأكيد التسليم</span>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><span class="btn2 sm" style="width:auto">محادثة الزبون</span><span class="btn3 sm">مشكلة في التوصيل</span></div>
+</div>
+</div>
+<nav class="nav"><a href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>الرئيسية</a><a class="on" href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6"/></svg>الطلبات</a><a href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M16 12h2"/></svg>الأرباح</a><a href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>حسابي</a></nav>
+</div>
+</div>
+
+<div>
+<p class="lbl">تأكيد التسليم برمز</p>
+<div class="ph">
+<div class="in" style="opacity:.6"><div class="h1">طلباتي النشطة</div></div>
+<div style="position:absolute;inset:0;background:rgba(3,12,20,.55)"></div><div style="position:absolute;left:0;right:0;bottom:0;top:300px;background:#FDFDFD;border-radius:28px 28px 0 0;padding:12px 22px 0;display:flex;flex-direction:column;gap:14px"><div style="width:44px;height:5px;border-radius:3px;background:#D4DCE1;align-self:center"></div><div class="h2" style="text-align:center">تأكيد التسليم</div>
+<div class="mut" style="text-align:center;font-size:17px">اطلب من الزبون رمز الاستلام (4 أرقام)</div>
+<div style="display:flex;gap:10px;justify-content:center;direction:ltr"><span style="width:62px;height:70px;border-radius:16px;border:2px solid #00707A;background:#FEFEFE;font-size:30px;font-weight:800;display:flex;align-items:center;justify-content:center;box-sizing:border-box">4</span><span style="width:62px;height:70px;border-radius:16px;border:2px solid #00707A;background:#FEFEFE;font-size:30px;font-weight:800;display:flex;align-items:center;justify-content:center;box-sizing:border-box">7</span><span style="width:62px;height:70px;border-radius:16px;border:1px solid #A9B6BE;background:#FEFEFE;font-size:30px;font-weight:800;display:flex;align-items:center;justify-content:center;box-sizing:border-box"></span><span style="width:62px;height:70px;border-radius:16px;border:1px solid #A9B6BE;background:#FEFEFE;font-size:30px;font-weight:800;display:flex;align-items:center;justify-content:center;box-sizing:border-box"></span></div>
+<span class="btn" style="height:64px;font-size:20px">تم التسليم</span>
+<div class="cd p16 col" style="gap:6px"><div class="t17" style="font-weight:700">الزبون ما معه الرمز؟</div><div class="teal" style="font-size:16px;font-weight:800">اطلب التأكيد من الزبون</div></div>
+<span class="btn3">رجوع</span></div>
+
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1800,"height":1130}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

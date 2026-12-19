@@ -25,6 +25,30 @@ test('push service uses the firebase-admin v14 modular API', () => {
   assert.equal(typeof messaging.getMessaging, 'function');
 });
 
+test('a refused message keeps the tokens; a long text is cut for the tray', async (t) => {
+  const sent = [];
+  const deleted = [];
+  t.mock.method(PushToken, 'deleteMany', async (filter) => {
+    deleted.push(filter);
+  });
+  push.setMessagingClientForTesting({
+    sendEachForMulticast: async (message) => {
+      sent.push(message);
+      return {
+        responses: message.tokens.map(() => ({ success: false, error: { code: 'messaging/invalid-argument' } })),
+      };
+    },
+  });
+  t.after(() => push.setMessagingClientForTesting(null));
+
+  await push.sendPushToTokens(['a', 'b'], { title: 'إعلان', body: 'نص طويل '.repeat(300), data: { type: 'broadcast' } });
+  assert.equal(deleted.length, 0);
+  const body = Array.from(sent[0].notification.body);
+  assert.equal(body.length, 300);
+  assert.equal(body.at(-1), '…');
+  assert.equal(sent[0].notification.title, 'إعلان');
+});
+
 test('sends a visible, high-priority message and drops dead tokens', async (t) => {
   const sent = [];
   const deleted = [];
@@ -62,13 +86,14 @@ test('sends a visible, high-priority message and drops dead tokens', async (t) =
     channelId: 'swifora_new_order',
     sound: 'new_order',
   });
-  // And on iPhone, from the sound file in the iOS app.
+  // And on an iPhone: the same sound, a file in the app (2026-12-18).
   assert.equal(message.apns.payload.aps.sound, 'new_order.wav');
   // Only the unregistered token is removed, not transient failures.
   assert.deepEqual(deleted, [{ token: { $in: ['gone'] } }]);
 });
 
-test('other pushes use the default channel and sound', async (t) => {
+// One Swifora sound for every notification (the owner, 2026-12-18).
+test('other pushes ring with the Swifora sound on their own channel', async (t) => {
   const sent = [];
   push.setMessagingClientForTesting({
     sendEachForMulticast: async (message) => {
@@ -88,9 +113,9 @@ test('other pushes use the default channel and sound', async (t) => {
   assert.equal(sent.length, 4);
   for (const message of sent) {
     assert.deepEqual(message.android.notification, {
-      channelId: 'swifora_default',
-      sound: 'default',
+      channelId: 'swifora_notify',
+      sound: 'new_order',
     });
-    assert.equal(message.apns.payload.aps.sound, 'default');
+    assert.equal(message.apns.payload.aps.sound, 'new_order.wav');
   }
 });

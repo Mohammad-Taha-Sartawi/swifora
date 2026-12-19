@@ -200,11 +200,14 @@ test('"حل المشكلة" moves a user conversation to the archive for a year 
     assertAboutAYearFrom(message.expiresAt, resolvedAt);
   }
 
-  // Gone from the open list, the open conversation and the user's app.
+  // Gone from the open list and the open conversation at once.
   const open = await dashboard.get('/api/chat/admin/conversations');
   assert.equal(open.status, 200);
   assert.ok(!open.body.some((c) => String(c.userId) === userId));
   assert.deepEqual((await dashboard.get(`/api/chat/admin/messages/${userId}`)).body, []);
+  // The user's app keeps it for 24 hours (the owner, 2026-12-17), then not.
+  assert.deepEqual((await request(app).get('/api/chat/history').set(customer.auth)).body.map((m) => m.text), ['الطلب تأخر', 'نتابع الأمر']);
+  await ChatMessage.updateMany({ userId }, { $set: { resolvedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
   assert.deepEqual((await request(app).get('/api/chat/history').set(customer.auth)).body, []);
 
   // In the archive, read only.

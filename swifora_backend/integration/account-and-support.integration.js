@@ -48,6 +48,9 @@ before(async () => {
     },
   });
   await mongoose.connect(mongoServer.getUri('swifora_account_support'));
+  // The one-rating-per-order index must exist before the tests: built in the
+  // background, a busy machine could let a second rating in first.
+  await CustomerRating.createIndexes();
   app = express();
   app.use(express.json());
   app.use('/api/auth', require('../src/routes/auth'));
@@ -258,7 +261,7 @@ test('the driver rates the customer once, after the order is completed', async (
   const summary = (await customerRatingSummaries([customer.user._id])).get(customer.user._id.toString());
   // A 4-star rating counts as positive ("liked by" on the driver's screens).
   assert.deepEqual(summary, { average: 4, count: 1, positiveCount: 1 });
-  assert.equal(await Notification.countDocuments({ userId: customer.user._id, type: 'new_rating' }), 1);
+  assert.equal(await Notification.countDocuments({ userId: customer.user._id, type: 'customer_rated' }), 1);
 });
 
 test('a guest can read support replies and answer, with their key only', async () => {
@@ -333,4 +336,26 @@ test('commission report: today and this month, by driver, in Palestine time', as
     [a.user._id.toString(), 5],
     [b.user._id.toString(), 5],
   ]);
+});
+
+// The app's tour of its buttons (the owner, 2026-12-17): shown once per
+// account, new or old; kept on the account so a new phone does not show it.
+test('the app tour is kept as seen on the account', async () => {
+  const customer = await account('customer');
+  const login = () => request(app)
+    .post('/api/auth/login')
+    .send({ email: customer.email, password: PASSWORD, role: 'customer' });
+
+  assert.equal((await login()).body.user.appTourSeen, false);
+
+  const seen = await request(app).put('/api/users/app-tour').set(bearer(customer.token)).send({ seen: true });
+  assert.equal(seen.status, 200);
+  assert.equal(seen.body.seen, true);
+  assert.ok((await User.findById(customer.user._id)).appTourSeenAt instanceof Date);
+  assert.equal((await login()).body.user.appTourSeen, true);
+
+  await request(app).put('/api/users/app-tour').set(bearer(customer.token)).send({ seen: false }).expect(200);
+  assert.equal((await login()).body.user.appTourSeen, false);
+
+  await request(app).put('/api/users/app-tour').send({ seen: true }).expect(401);
 });

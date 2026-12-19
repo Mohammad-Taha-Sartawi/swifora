@@ -104,6 +104,8 @@ class ErrorText {
   /// Server codes whose text is English or too technical.
   static const Map<String, String> _codeKeys = {
     'ORDER_NOT_AVAILABLE': 'order_not_available',
+    'EMAIL_NOT_VERIFIED': 'email_not_verified',
+    'EMAIL_VERIFICATION_RATE_LIMITED': 'rate_limited',
     'OFFER_NOT_AVAILABLE': 'offer_not_available',
     'PROVIDER_BUSY': 'provider_busy',
     'PROVIDER_TAKEN': 'provider_taken',
@@ -112,6 +114,8 @@ class ErrorText {
     'OFFER_COOLDOWN': 'offer_cooldown',
     'INVALID_TRANSITION': 'invalid_transition',
     'DELIVERY_STARTED': 'delivery_started',
+    'STORE_ORDER_NOT_CANCELLABLE': 'store_order_not_cancellable',
+    'OFFER_PRICE_CHANGED': 'offer_price_changed',
     'RATE_LIMITED': 'rate_limited',
     'AUTH_RATE_LIMITED': 'rate_limited',
     'CONTACT_RATE_LIMITED': 'rate_limited',
@@ -190,6 +194,12 @@ class ErrorText {
   };
 
   static const Map<String, Map<String, String>> _strings = {
+    'email_not_verified': {
+      'ar':
+          'أكّد بريدك الإلكتروني أولاً: افتح الرسالة التي أرسلناها إلى بريدك واضغط رابط التأكيد. حتى ذلك يمكنك تصفّح التطبيق فقط.',
+      'en':
+          'Confirm your email first: open the message we sent you and tap the link. Until then you can only browse the app.',
+    },
     'generic': {
       'ar': 'تعذّر إتمام العملية. حاول مرة أخرى.',
       'en': 'Something went wrong. Please try again.',
@@ -239,6 +249,11 @@ class ErrorText {
       'ar': 'العرض لم يعد متاحاً.',
       'en': 'This offer is no longer available.',
     },
+    'offer_price_changed': {
+      'ar': 'غيّر السائق سعر عرضه. راجع السعر الجديد قبل القبول.',
+      'en':
+          'The driver changed the offer price. Check the new price before accepting.',
+    },
     'provider_busy': {
       'ar': 'السائق مشغول حالياً بطلب آخر.',
       'en': 'The driver is busy with another order.',
@@ -265,6 +280,12 @@ class ErrorText {
     'invalid_transition': {
       'ar': 'لا يمكن تنفيذ هذه الخطوة على الطلب في حالته الحالية.',
       'en': "This step can't be done on the order in its current state.",
+    },
+    'store_order_not_cancellable': {
+      'ar':
+          'لا يمكن إلغاء طلبية المتجر بعد موافقتك على سعرها، لأن المتجر جهّزها خصيصاً لك. للمساعدة تواصل مع الدعم.',
+      'en':
+          'A store order can\'t be cancelled once you agreed to its price: the store made it for you. Contact support for help.',
     },
     'delivery_started': {
       'ar': 'بدأ السائق التوصيل بالفعل.',

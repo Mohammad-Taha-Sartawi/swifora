@@ -21,6 +21,8 @@ plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
     id("com.android.application") version "9.0.1" apply false
     id("org.jetbrains.kotlin.android") version "2.3.20" apply false
+    // Crashlytics: adds the build id the Crashlytics SDK requires at start-up.
+    id("com.google.firebase.crashlytics") version "3.0.8" apply false
 }
 
 include(":app")

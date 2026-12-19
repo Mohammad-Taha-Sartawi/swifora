@@ -4,7 +4,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'api_config.dart';
+import 'device_identity.dart';
 import 'error_text.dart';
+import 'maintenance_service.dart';
 import 'mobile_session_failure.dart';
 import 'session_token.dart';
 
@@ -62,9 +64,12 @@ class MobileApiClient {
       ),
     );
 
+    dio.interceptors.add(DeviceIdentityInterceptor());
     dio.interceptors.add(
       MobileSessionInterceptor(sessionFailure: sessionFailure),
     );
+    // Maintenance mode: the maintenance screen covers the app.
+    dio.interceptors.add(MaintenanceInterceptor());
 
     // Last: the failure the user sees, in the app's language.
     dio.interceptors.add(FriendlyErrorInterceptor());

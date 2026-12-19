@@ -100,8 +100,11 @@ test('the public page renders paragraphs and escapes the text', async () => {
 
 test('until a text is saved, the shipped text is used everywhere', () => {
   const { DEFAULT_LEGAL_TEXT } = require('../src/services/legalDefaults');
-  assert.match(DEFAULT_LEGAL_TEXT.terms, /^الوثيقة الأولى: شروط الخدمة/);
-  assert.match(DEFAULT_LEGAL_TEXT.privacy, /^الوثيقة الثانية: سياسة الخصوصية/);
+  assert.match(DEFAULT_LEGAL_TEXT.terms, /^شروط وأحكام الاستخدام/);
+  assert.match(DEFAULT_LEGAL_TEXT.privacy, /^سياسة الخصوصية/);
+  // The same text as docs/legal (what the owner pastes in the dashboard).
+  assert.equal(DEFAULT_LEGAL_TEXT.terms, read('../docs/legal/terms.txt').replace(/\r\n/g, '\n'));
+  assert.equal(DEFAULT_LEGAL_TEXT.privacy, read('../docs/legal/privacy.txt').replace(/\r\n/g, '\n'));
 
   // Dashboard editor: opens with the shipped text, marked as such.
   const api = read('src/routes/adminApi.js');
@@ -116,9 +119,28 @@ test('the shipped texts keep a deleted account 3 months, as the archive does', (
   const { DEFAULT_LEGAL_TEXT } = require('../src/services/legalDefaults');
   // Deleted accounts stay 3 months in the dashboard archive, then are
   // removed (owner decision 2026-12-04); the texts said 30 days.
-  assert.ok(DEFAULT_LEGAL_TEXT.privacy.includes('بعد حذف الحساب، نحتفظ ببياناته لمدة 3 أشهر (90 يوماً) يمكن خلالها استعادة الحساب، ثم نحذفها نهائياً'));
-  assert.ok(DEFAULT_LEGAL_TEXT.terms.includes('تُحفظ بيانات الحساب 3 أشهر (90 يوماً) ثم تُحذف نهائياً'));
+  assert.ok(DEFAULT_LEGAL_TEXT.privacy.includes('عند حذف الحساب، تُحفظ بياناته لمدة 3 أشهر (90 يوماً) يمكن خلالها استعادة الحساب، ثم تُحذف نهائياً'));
+  assert.ok(DEFAULT_LEGAL_TEXT.terms.includes('وعند حذف الحساب تُحفظ بياناته 3 أشهر (90 يوماً) يمكن خلالها استعادته، ثم تُحذف نهائياً'));
   for (const text of [DEFAULT_LEGAL_TEXT.privacy, DEFAULT_LEGAL_TEXT.terms]) {
     assert.ok(!text.includes('30 يوماً'));
   }
+});
+
+test('the shipped texts cover the stores as the app works (2026-12-12)', () => {
+  const { DEFAULT_LEGAL_TEXT } = require('../src/services/legalDefaults');
+  const { terms, privacy } = DEFAULT_LEGAL_TEXT;
+  for (const title of ['التزامات المتجر', 'طلبيات المتاجر', 'رفض استلام طلبيات المتاجر', 'رسوم Swifora على المتاجر']) {
+    assert.match(terms, new RegExp(`^المادة \\d+: ${title}$`, 'm'), title);
+  }
+  // No cancelling after agreeing; a warning, then the account is frozen
+  // (services/customerRefusals.js, FREEZE_AT = 2).
+  assert.ok(terms.includes('فلا يحق للعميل بعدها إلغاؤها أو إرجاعها'));
+  assert.ok(terms.includes('في المرة الأولى يصل العميل تحذير. وفي المرة الثانية'));
+  assert.equal(require('../src/services/customerRefusals').FREEZE_AT, 2);
+  // The articles are numbered in order, and the reference to the refusals is right.
+  const numbers = [...terms.matchAll(/^المادة (\d+):/gm)].map((m) => Number(m[1]));
+  assert.deepEqual(numbers, numbers.map((_, i) => i + 1));
+  assert.match(terms, /^المادة 10: رفض استلام طلبيات المتاجر$/m);
+  assert.ok(privacy.includes('ز. بيانات المتجر'));
+  assert.ok(privacy.includes('ولا يرى رقم هاتفه'));
 });

@@ -13,11 +13,7 @@ import 'package:swifora/widgets/ui/verified_badge.dart';
 
 import 'ux03_screen_harness.dart';
 
-UserModel _user({
-  required String role,
-  bool verified = false,
-  List<String> serviceTypes = const [],
-}) => UserModel(
+UserModel _user({required String role, bool verified = false}) => UserModel(
   id: '9',
   fullName: role == 'provider' ? 'Driver Nine' : 'Customer Nine',
   email: 'nine@example.test',
@@ -27,7 +23,6 @@ UserModel _user({
   governorate: 'القدس',
   publicId: '90009',
   accountVerified: verified,
-  serviceTypes: serviceTypes,
 );
 
 void main() {
@@ -47,7 +42,7 @@ void main() {
       );
 
   group('models', () {
-    test('the user reads the badge and the service types', () {
+    test('the user reads the badge', () {
       final user = UserModel.fromJson({
         'id': '1',
         'fullName': 'A',
@@ -56,12 +51,10 @@ void main() {
         'serviceTypes': ['people', 'goods'],
       });
       expect(user.accountVerified, isTrue);
-      expect(user.serviceTypes, ['people', 'goods']);
       expect(user.toJson()['accountVerified'], isTrue);
 
       final old = UserModel.fromJson({'id': '2', 'fullName': 'B'});
       expect(old.accountVerified, isFalse, reason: 'older servers omit it');
-      expect(old.serviceTypes, isEmpty);
     });
 
     test('an offer reads its driver\'s badge', () {
@@ -128,48 +121,37 @@ void main() {
   });
 
   group('profile', () {
-    testWidgets('a verified driver sees the badge by the ID and the services', (
-      tester,
-    ) async {
-      final harness = Ux03Harness()..api.reset();
-      addTearDown(harness.dispose);
-      await tester.pumpWidget(
-        harness.app(
-          ProfileScreen(
-            user: _user(
-              role: 'provider',
-              verified: true,
-              serviceTypes: ['people', 'goods'],
+    testWidgets(
+      'a verified driver sees the badge by the ID, and no service types',
+      (tester) async {
+        final harness = Ux03Harness()..api.reset();
+        addTearDown(harness.dispose);
+        await tester.pumpWidget(
+          harness.app(
+            ProfileScreen(
+              user: _user(role: 'provider', verified: true),
+              token: 'test-token',
             ),
-            token: 'test-token',
+            themeMode: ThemeMode.light,
+            locale: const Locale('en'),
           ),
-          themeMode: ThemeMode.light,
-          locale: const Locale('en'),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
+        );
+        await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.text('ID 90009'), findsOneWidget);
-      expect(find.byKey(const Key('profileVerifiedBadge')), findsOneWidget);
-      expect(find.byKey(const Key('profileServiceTypes')), findsOneWidget);
-      expect(find.text('Passenger transport'), findsOneWidget);
-      expect(find.text('Freight shipping'), findsOneWidget);
-      expect(
-        find.text('Goods delivery'),
-        findsNothing,
-        reason: 'only the services the driver offers',
-      );
-    });
+        expect(find.text('ID 90009'), findsOneWidget);
+        expect(find.byKey(const Key('profileVerifiedBadge')), findsOneWidget);
+        // A driver takes every kind of order (the owner, 2026-12-10).
+        expect(find.byKey(const Key('profileServiceTypes')), findsNothing);
+      },
+    );
 
-    testWidgets('an unverified driver: no badge, services in Arabic', (
-      tester,
-    ) async {
+    testWidgets('an unverified driver: no badge', (tester) async {
       final harness = Ux03Harness()..api.reset();
       addTearDown(harness.dispose);
       await tester.pumpWidget(
         harness.app(
           ProfileScreen(
-            user: _user(role: 'provider', serviceTypes: ['product']),
+            user: _user(role: 'provider'),
             token: 'test-token',
           ),
           themeMode: ThemeMode.dark,
@@ -179,7 +161,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
 
       expect(find.byKey(const Key('profileVerifiedBadge')), findsNothing);
-      expect(find.text('توصيل بضائع'), findsOneWidget);
     });
 
     testWidgets('a verified customer sees the badge, and no service types', (

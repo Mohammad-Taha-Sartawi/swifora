@@ -47,18 +47,47 @@ const pendingProviderSchema = new mongoose.Schema({
   password: { type: String, required: true, select: false },
   // Google account id (the token's "sub") for "Sign in with Google".
   googleId: { type: String },
-  // Apple account id (the token's "sub") for "Sign in with Apple".
+  // Apple account id for "Sign in with Apple".
   appleId: { type: String },
   area: { type: String, default: '' },
   governorate: { type: String, default: '' },
   licenseNotAvailable: { type: Boolean, default: false },
   serviceTypes: [{ type: String, enum: ['product', 'people', 'goods'] }],
   licenseType: { type: String, default: '' },
+  // The commission plan picked at sign-up, applied on approval.
+  commissionPlan: { type: String, enum: ['per_order', 'subscription'], default: 'per_order' },
+  // The device that sent the sign-up (services/signupPush.js): told when
+  // the team answers, and the new account's on approval. Never shown.
+  signupPush: {
+    type: new mongoose.Schema({
+      token: { type: String, required: true },
+      platform: { type: String, default: 'unknown' },
+      appBuild: { type: Number, default: null },
+    }, { _id: false }),
+    default: null,
+    select: false,
+  },
+  // The sign-up came from a blocked phone or with a blocked number
+  // (services/accountBans.js): shown to the team reviewing it. Null if not.
+  banMatch: {
+    type: new mongoose.Schema({
+      at: { type: Date, required: true },
+      device: { type: Boolean, default: false },
+      phone: { type: Boolean, default: false },
+      sourceUserIds: { type: [mongoose.Schema.Types.ObjectId], default: [] },
+    }, { _id: false }),
+    default: null,
+  },
   providerDocuments: {
     type: [providerDocumentSchema],
     default: [],
     select: false,
   },
+  // Email confirmation (services/emailVerification.js), carried to the
+  // account on approval.
+  emailVerificationRequired: { type: Boolean, default: false },
+  emailVerified: { type: Boolean, default: false },
+  emailVerifiedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
 });
 

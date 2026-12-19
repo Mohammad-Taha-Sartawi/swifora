@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const messageSchema = new mongoose.Schema({
   sender: { type: String, enum: ['admin', 'other'], required: true },
   text: { type: String, required: true },
-  time: { type: String, default: () => new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) }
+  time: { type: String, default: () => new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) }
 }, { _id: false });
 
 const providerDocumentSchema = new mongoose.Schema({
@@ -87,7 +87,7 @@ const userSchema = new mongoose.Schema({
     default: [],
     select: false,
   },
-  role: { type: String, enum: ['customer', 'provider', 'admin'], required: true },
+  role: { type: String, enum: ['customer', 'provider', 'store', 'admin'], required: true },
   area: { type: String, default: '' },
   governorate: { type: String, default: '' },
   governorateLevel: { type: Boolean, default: false },
@@ -98,16 +98,59 @@ const userSchema = new mongoose.Schema({
   // and when. Cleared on activation (services/accountFreeze.js).
   freezeReason: { type: String, default: '', maxlength: 300 },
   frozenByStaffAt: { type: Date, default: null },
+  // A customer who signed up from a blocked phone or with a blocked number
+  // (services/accountBans.js): the account waits as 'pending' until the team
+  // approves it. Which blocks matched, and the frozen accounts they came from.
+  reviewHold: {
+    type: new mongoose.Schema({
+      at: { type: Date, required: true },
+      device: { type: Boolean, default: false },
+      phone: { type: Boolean, default: false },
+      sourceUserIds: { type: [mongoose.Schema.Types.ObjectId], default: [] },
+    }, { _id: false }),
+    default: null,
+  },
   serviceTypes: [{ type: String, enum: ['product', 'people', 'goods'] }],
   licenseType: { type: String, default: '' },
+  // The driver's vehicle plate, entered by the team in the dashboard; the
+  // customer sees it with the driver's photo (services/driverIdentity.js).
+  vehiclePlate: { type: String, default: '', trim: true, maxlength: 20 },
   isAvailable: { type: Boolean, default: true },
+  // A driver's working hours (مواعيد دوامي), the shape of a store's
+  // (services/storeHours.js). With auto on, services/workHours.js turns
+  // isAvailable on when a range starts and off when it ends; the driver's
+  // own switch still works in between. lastAuto: what the hours last said
+  // (null: not applied yet), so each start or end acts once.
+  workHours: {
+    hours: { type: mongoose.Schema.Types.Mixed, default: null },
+    auto: { type: Boolean, default: false },
+    lastAuto: { type: Boolean, default: null },
+  },
   // When the driver last used the app (services/driverPresence.js): with
   // isAvailable, a driver counts as available only if seen in 24 hours.
   lastSeenAt: { type: Date, default: null },
+  // When the driver was warned that the 24 hours are running out; cleared
+  // when they are seen again, so each absence warns once.
+  seenReminderAt: { type: Date, default: null },
   commissionPaid: { type: Boolean, default: false },
   commissionPaidAt: { type: Date, default: null },
   commissionResetAt: { type: Date, default: null },
   commissionAdjustment: { type: Number, default: 0 },
+  // The order insurance (services/insurance.js): what the driver collected
+  // for the platform (+) less what customers' debts paid back to him (-).
+  // Owed with the commission and paid with it; a reset waives the
+  // commission only, and a payment keeps a credit (below zero) for later.
+  insuranceDue: { type: Number, default: 0 },
+  // A customer's insurance credit refunded by the team: written with the
+  // refund, so two refunds at once cannot both pay (2026-12-18 audit).
+  insuranceRefundedAt: { type: Date, default: null },
+  // The commission plan (services/commissionSettings.js): per order (with
+  // VAT) or a monthly subscription. Picked at sign-up; changed from the
+  // account only when nothing is owed. Leaving the subscription waits for
+  // the end of the paid cycle (pendingCommissionPlan).
+  commissionPlan: { type: String, enum: ['per_order', 'subscription'], default: 'per_order' },
+  pendingCommissionPlan: { type: String, enum: ['per_order', 'subscription', null], default: null },
+  commissionPlanChangedAt: { type: Date, default: null },
   // Periodic commission collection, set per driver from the dashboard
   // (services/commissionBilling.js). When a cycle ends with commission due,
   // the driver has a grace period to pay; after it the service is frozen
@@ -126,14 +169,40 @@ const userSchema = new mongoose.Schema({
     // Wrong payment codes in a row; the code box locks after too many.
     codeFailures: { type: Number, default: 0 },
     codeLockedUntil: { type: Date, default: null },
+    // The general per-order amount changed during the driver's month: the
+    // old one until that month ends (the owner, 2026-12-18).
+    lockedRateType: { type: String, default: null },
+    lockedRateValue: { type: Number, default: null },
+    lockedRateUntil: { type: Date, default: null },
   },
   blockedUntil: { type: Date, default: null },
+  // Store orders this customer left at the door (services/customerRefusals.js):
+  // the first is a warning, the second freezes the account.
+  storeRefusals: {
+    type: [{
+      _id: false,
+      at: { type: Date, required: true },
+      orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true },
+      storeOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreOrder', default: null },
+      reason: { type: String, default: '' },
+    }],
+    default: [],
+  },
   offerCooldownUntil: { type: Date, default: null },
   offerSequence: { type: Number, default: 0 },
   deleted: { type: Boolean, default: false },
   privacyPolicy: { type: Boolean, default: false },
   // Email ownership (password recovery, email change). Not the blue badge.
   verified: { type: Boolean, default: false },
+  emailVerifiedAt: { type: Date, default: null },
+  // How the confirmation link reached the account: 'email', or 'message'
+  // (SMS or WhatsApp from the team, services/emailVerification.js). A
+  // message proves the phone, not the inbox. Null for earlier confirmations.
+  emailVerifiedVia: { type: String, enum: ['email', 'message', null], default: null },
+  // Signed up after email confirmation began (services/emailVerification.js):
+  // until `verified`, the account may only browse. Older accounts and
+  // accounts made in the dashboard keep false and are never asked.
+  emailVerificationRequired: { type: Boolean, default: false },
   // The blue "verified account" badge, granted and removed by an admin and
   // shown next to the user's name in the app and the dashboard.
   accountVerified: { type: Boolean, default: false },
@@ -142,10 +211,20 @@ const userSchema = new mongoose.Schema({
   // (sharing GPS every 10 minutes while the app runs, which uses battery).
   crossGovernorateOptIn: { type: Boolean, default: false },
   crossGovernorateConsentAt: { type: Date, default: null },
+  // The app's tour of its buttons (the owner, 2026-12-17): when this account
+  // finished or skipped it. Kept on the account so a new phone does not show
+  // it again; «دليل الاستخدام» in the account menu replays it at any time.
+  appTourSeenAt: { type: Date, default: null },
   // Where the driver's last GPS fix is (canonical governorate key) and when.
   currentGovernorate: { type: String, default: '' },
   currentGovernorateAt: { type: Date, default: null },
   frequentItems: [{ type: String }],
+  // The customer's favourite stores (the owner, 2026-12-18): newest first,
+  // at most MAX_FAVORITE_STORES (routes/stores.js).
+  favoriteStores: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Store' }],
+  // One of a «حساب عرض» kit's three accounts (models/DemoKit.js): it sees
+  // and reaches only its kit's accounts, and real accounts never see it.
+  demoKitId: { type: mongoose.Schema.Types.ObjectId, ref: 'DemoKit', default: null, index: true },
   lastLatitude: { type: Number },
   lastLongitude: { type: Number },
   lastLocationUpdate: { type: Date },
@@ -167,7 +246,7 @@ userSchema.index(
   { googleId: 1 },
   { unique: true, partialFilterExpression: { googleId: { $type: 'string' } } },
 );
-// One account per Apple account (only accounts that have one).
+// And per Apple account.
 userSchema.index(
   { appleId: 1 },
   { unique: true, partialFilterExpression: { appleId: { $type: 'string' } } },

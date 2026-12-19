@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../services/new_order_sound.dart';
 import '../services/poll_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -11,13 +12,16 @@ import '../bloc/provider/provider_state.dart';
 import '../bloc/notification/notification_bloc.dart';
 import '../bloc/notification/notification_event.dart';
 import '../models/provider_stats.dart';
+import '../models/store_hours.dart';
 import '../models/user_model.dart';
+import '../widgets/demo_switch_bar.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
 import '../services/localization_service.dart';
 import '../services/api_config.dart';
 import '../services/location_catalog.dart';
 import '../services/location_service.dart';
+import '../services/delivery_location_sharing.dart';
 import '../services/provider_service.dart';
 import '../services/auth_service.dart';
 import '../services/support_chat_service.dart';
@@ -25,6 +29,9 @@ import '../services/socket_service.dart';
 import '../services/mobile_session_failure.dart';
 import '../services/notification_router.dart';
 import '../services/push_notification_service.dart';
+import '../widgets/email_verification_notice.dart';
+import '../widgets/new_order_ring_card.dart';
+import '../widgets/location_disclosure.dart';
 import '../widgets/ui/ad_banner_carousel.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
@@ -32,14 +39,19 @@ import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/brand/swifora_brand.dart';
 import '../widgets/ui/broadcast_popup.dart';
+import '../widgets/ui/important_alert.dart';
 import '../widgets/ui/star_rating_dialog.dart';
 import '../widgets/brand/swifora_home_chrome.dart';
+import '../widgets/ui/app_tour.dart';
+import '../widgets/ui/app_tour_steps.dart';
 import '../widgets/commission_billing_notice.dart';
 import '../services/ad_repository.dart';
 import '../widgets/cross_governorate_card.dart';
 import '../widgets/governorate_scope_card.dart';
 import 'commission_payment_screen.dart';
 import 'driver_invoices_screen.dart';
+import 'driver_work_hours_screen.dart';
+import 'earnings_history_screen.dart';
 import 'login_screen.dart';
 import 'pending_orders_screen.dart';
 import 'provider_active_orders_screen.dart';
@@ -47,13 +59,14 @@ import 'offered_orders_screen.dart';
 import 'rejected_orders_screen.dart';
 import 'order_detail_screen.dart';
 import 'profile_screen.dart';
-import 'report_screen.dart';
+import '../widgets/store_report.dart';
 import 'support_chat_screen.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/verified_badge.dart';
 import 'account_deletion_screen.dart';
 import 'feedback_screen.dart';
 import '../services/error_text.dart';
+import '../widgets/insurance_wallet_row.dart';
 
 class ProviderHomeScreen extends StatefulWidget {
   final UserModel user;
@@ -68,8 +81,12 @@ class ProviderHomeScreen extends StatefulWidget {
 }
 
 class _ProviderHomeScreenState extends State<ProviderHomeScreen>
-    with WidgetsBindingObserver, BroadcastPopupHost {
+    with WidgetsBindingObserver, BroadcastPopupHost, ImportantAlertHost {
   final ProviderService _providerService = ProviderService();
+  // The delivery under way, for its route on the dashboard card (loaded
+  // again when the count of active orders changes).
+  Map<String, dynamic>? _activeOrder;
+  int? _activeOrderFor;
   Timer? _notifTimer;
   Timer? _dashboardRefreshTimer;
   final PollGate _notifPoll = PollGate();
@@ -179,6 +196,47 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     }
   }
 
+  /// The live types [_openForPriceAnswer] handles.
+  static const _priceAnswerTypes = {
+    'order_price_accepted',
+    'order_price_refused',
+  };
+
+  void _openForPriceAnswer(Map<String, dynamic> notice) {
+    if (!mounted || !_priceAnswerTypes.contains(notice['type'])) return;
+    final orderId = notice['orderId']?.toString() ?? '';
+    if (orderId.isEmpty) return;
+    final text = [
+      notice['title']?.toString() ?? '',
+      notice['body']?.toString() ?? '',
+    ].where((part) => part.trim().isNotEmpty).join(' — ');
+    final route = ModalRoute.of(context);
+    final onHome = route == null || route.isCurrent;
+    final visible = VisibleListScreen.tag;
+    // On the active orders the card shows the answer itself.
+    if (visible == 'driver:active') {
+      if (text.isNotEmpty) AppFeedback.info(context, text);
+      return;
+    }
+    if (onHome || visible != null) {
+      unawaited(_openAcceptedOrder(orderId));
+      return;
+    }
+    if (text.isEmpty) return;
+    AppFeedback.info(
+      context,
+      text,
+      actionLabel: AppLocalization.get(context, 'live_open_action'),
+      onAction: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              OrderDetailScreen(token: widget.token, orderId: orderId),
+        ),
+      ),
+    );
+  }
+
   Future<void> _setAvailability(bool value) async {
     if (_updatingAvailability) {
       return;
@@ -216,6 +274,19 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   @override
   void initState() {
     super.initState();
+    // The tour of this screen's buttons, once per account (the owner,
+    // 2026-12-17).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        AppTour.startIfNew(
+          context,
+          user: widget.user,
+          token: widget.token,
+          steps: AppTourSteps.driver,
+        ),
+      );
+    });
     // Messages sent from the dashboard while the app was closed.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(showPendingBroadcasts(widget.token));
@@ -244,7 +315,21 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     });
 
     LocationCatalog.warmUp();
-    LocationService.syncToBackend(widget.token);
+    // Why the location is needed, before the phone asks (the owner,
+    // 2026-12-18): once the screen is up.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        startDriverLocation(
+          needsAsking: LocationService.needsAsking,
+          disclose: () => mounted
+              ? showDriverLocationDisclosure(context)
+              : Future.value(false),
+          ask: () => LocationService.ensureAccess(),
+          sync: () => LocationService.syncToBackend(widget.token),
+        ),
+      );
+    });
 
     SocketService.instance.connect(
       token: widget.token,
@@ -379,10 +464,12 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalization.get(
-                context,
-                'another_driver_selected_body',
-              ).replaceAll('%d', '$price'),
+              data['byAdmin'] == true
+                  ? AppLocalization.get(context, 'offer_rejected_by_team_body')
+                  : AppLocalization.get(
+                      context,
+                      'another_driver_selected_body',
+                    ).replaceAll('%d', '$price'),
             ),
             action: SnackBarAction(
               label: AppLocalization.get(context, 'view_reports'),
@@ -496,7 +583,13 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
           LoadProviderStats(token: widget.token),
         );
       }),
+      // The customer answered the driver's new price: the order opens (as an
+      // accepted offer does); over a form it is a message with "عرض".
+      SocketService.instance.onNotificationNew.listen(_openForPriceAnswer),
     ]);
+    // Frozen for an unpaid commission, or a refused request to delete the
+    // account: the red window.
+    listenForImportantNotices(SocketService.instance.onNotificationNew);
 
     _broadcastSub = SocketService.instance.onBroadcast.listen((_) {
       if (!mounted) return;
@@ -601,6 +694,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
 
     _sessionExitStarted = true;
 
+    DeliveryLocationSharing.instance.stop();
     SocketService.instance.disconnect();
     context.read<AuthBloc>().add(LogoutEvent());
 
@@ -652,6 +746,12 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     _pushOpenedSub = push.onOpened.listen(_openFromPush);
     _pushForegroundSub = push.onForeground.listen((message) {
       if (!mounted) return;
+      // The live event opens it (or says it) already.
+      if (SocketService.instance.isConnected &&
+          (_priceAnswerTypes.contains(message.data['type']) ||
+              importantNoticeIcons.containsKey(message.data['type']))) {
+        return;
+      }
       final text = [
         message.title,
         message.body,
@@ -673,6 +773,8 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
 
   @override
   void dispose() {
+    // Signed out (or the driver's session ended): no more sharing.
+    DeliveryLocationSharing.instance.stop();
     _adEvents.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _pushOpenedSub?.cancel();
@@ -741,6 +843,15 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
           bottom: false,
           child: Column(
             children: [
+              if (widget.user.demo)
+                Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    start: Responsive.paddingHorizontal(context),
+                    end: Responsive.paddingHorizontal(context),
+                    top: AppSpacing.sm,
+                  ),
+                  child: DemoSwitchBar(user: widget.user, token: widget.token),
+                ),
               Padding(
                 padding: EdgeInsetsDirectional.only(
                   start: Responsive.paddingHorizontal(context),
@@ -761,10 +872,33 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                     SwiforaHeaderAction(
                       key: const Key('headerReportButton'),
                       icon: Icons.report_outlined,
-                      tooltip: AppLocalization.get(context, 'report_customer'),
+                      tooltip: AppLocalization.get(
+                        context,
+                        'store_report_title',
+                      ),
                       onPressed: _openReportCustomer,
                     ),
                   ],
+                ),
+              ),
+              // Until the sign-up email's link is opened.
+              Padding(
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: Responsive.paddingHorizontal(context),
+                ),
+                child: EmailVerificationNotice(
+                  user: widget.user,
+                  token: widget.token,
+                ),
+              ),
+              // A new order rings (the owner, 2026-12-18).
+              Padding(
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: Responsive.paddingHorizontal(context),
+                ),
+                child: NewOrderRingCard(
+                  titleKey: 'new_order_ring_driver',
+                  onOpen: _openPendingOrders,
                 ),
               ),
               Expanded(
@@ -772,8 +906,21 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                   listenWhen: (_, current) => current is ProviderStatsLoaded,
                   listener: (context, state) {
                     if (state is ProviderStatsLoaded) {
+                      // No new order left (taken by others, or the driver
+                      // stopped receiving): the sound stops ringing again.
+                      if (state.pendingOrders?.isEmpty == true ||
+                          !state.stats.isAvailable) {
+                        NewOrderSound.stopRepeating();
+                      }
                       _scheduleUnblockRefresh(state.stats.blockedUntil);
                       _maybeShowBillingNotice(state.stats);
+                      // On a delivery the location also goes out in the
+                      // background (directions in another app).
+                      DeliveryLocationSharing.instance.update(
+                        token: widget.token,
+                        onDelivery: state.stats.activeOrdersCount > 0,
+                        languageCode: AppLocalization.of(context),
+                      );
                     }
                   },
                   child: BlocListener<ProviderBloc, ProviderState>(
@@ -913,11 +1060,21 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         state.pendingOrders!.isEmpty) {
       return;
     }
+    _pushPendingOrders(state.pendingOrders!);
+  }
+
+  /// Whether the new orders screen is open (opened by a tap or on its own
+  /// when orders arrive): never twice.
+  bool _pendingOrdersOpen = false;
+
+  void _pushPendingOrders(List<Map<String, dynamic>> orders) {
+    if (_pendingOrdersOpen || !mounted) return;
+    _pendingOrdersOpen = true;
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => PendingOrdersScreen(
-          orders: state.pendingOrders!,
+          orders: orders,
           token: widget.token,
           user: _user,
           onRefresh: () {
@@ -931,9 +1088,37 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         ),
       ),
     ).then((_) {
+      _pendingOrdersOpen = false;
       if (!mounted) return;
       context.read<ProviderBloc>().add(LoadProviderStats(token: widget.token));
     });
+  }
+
+  /// Loads one of the lists again ([event]) and returns the fresh copy
+  /// ([pick] takes it from the state), or null when it does not arrive in
+  /// time. Lets a tap open its screen at once instead of on a second tap.
+  Future<List<Map<String, dynamic>>?> _loadFresh(
+    ProviderEvent event,
+    List<Map<String, dynamic>>? Function(ProviderStatsLoaded state) pick,
+  ) async {
+    final bloc = context.read<ProviderBloc>();
+    final current = bloc.state;
+    final before = current is ProviderStatsLoaded ? pick(current) : null;
+    final fresh = bloc.stream
+        .where(
+          (state) =>
+              state is ProviderStatsLoaded &&
+              pick(state) != null &&
+              !identical(pick(state), before),
+        )
+        .first
+        .timeout(const Duration(seconds: 10));
+    bloc.add(event);
+    try {
+      return pick(await fresh as ProviderStatsLoaded);
+    } catch (_) {
+      return null;
+    }
   }
 
   void _openDeferredPendingOrders() {
@@ -984,6 +1169,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       fullName: _user.fullName,
       accountVerified: _user.accountVerified,
       onProfile: _openProfile,
+      onAppTour: () => AppTour.show(context, steps: AppTourSteps.driver),
       onFeedback: () => Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => FeedbackScreen(token: widget.token)),
@@ -1000,6 +1186,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   }
 
   Future<void> _logout() async {
+    NewOrderSound.stopRepeating();
     final confirmed = await showLogoutConfirmation(context);
     if (!confirmed || !mounted) {
       return;
@@ -1013,6 +1200,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     );
     if (!mounted) return;
     unawaited(AuthService().revokeSession(widget.token));
+    DeliveryLocationSharing.instance.stop();
     SocketService.instance.disconnect();
     context.read<AuthBloc>().add(LogoutEvent());
     Navigator.pushAndRemoveUntil(
@@ -1034,63 +1222,86 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     }
   }
 
-  void _openPendingOrders() {
-    final state = context.read<ProviderBloc>().state;
-    if (state is ProviderStatsLoaded &&
-        state.pendingOrders != null &&
-        state.pendingOrders!.isNotEmpty) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => PendingOrdersScreen(
-            orders: state.pendingOrders!,
-            token: widget.token,
-            user: _user,
-            onRefresh: () {
-              context.read<ProviderBloc>().add(
-                LoadPendingOrders(token: widget.token),
-              );
-              context.read<ProviderBloc>().add(
-                LoadProviderStats(token: widget.token),
-              );
-            },
-          ),
-        ),
-      ).then((_) {
-        if (!mounted) return;
-        context.read<ProviderBloc>().add(
-          LoadProviderStats(token: widget.token),
-        );
-      });
-    } else {
-      context.read<ProviderBloc>().add(LoadPendingOrders(token: widget.token));
-    }
+  /// "سجل الأرباح": the last 12 months, each opening its days.
+  void _openEarningsHistory() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EarningsHistoryScreen(token: widget.token),
+      ),
+    );
   }
 
-  void _openOfferedOrders() {
+  /// The new orders. Not loaded yet (or empty while the count says there
+  /// are some): load them and open them on this same tap.
+  Future<void> _openPendingOrders() async {
     final state = context.read<ProviderBloc>().state;
-    if (state is ProviderStatsLoaded &&
-        state.offeredOrders != null &&
-        state.offeredOrders!.isNotEmpty) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => OfferedOrdersScreen(
-            orders: state.offeredOrders!,
-            token: widget.token,
-            onRefresh: () {
-              context.read<ProviderBloc>().add(
-                LoadOfferedOrders(token: widget.token),
-              );
-              context.read<ProviderBloc>().add(
-                LoadProviderStats(token: widget.token),
-              );
-            },
-          ),
-        ),
+    var orders = state is ProviderStatsLoaded ? state.pendingOrders : null;
+    if (orders == null || orders.isEmpty) {
+      orders = await _loadFresh(
+        LoadPendingOrders(token: widget.token),
+        (state) => state.pendingOrders,
       );
+      if (!mounted) return;
+      if (orders == null || orders.isEmpty) {
+        AppFeedback.info(
+          context,
+          AppLocalization.get(context, 'no_new_orders'),
+        );
+        return;
+      }
+    }
+    _pushPendingOrders(orders);
+  }
+
+  /// The orders this driver offered on, opened on the first tap (loaded
+  /// first when they are not yet).
+  Future<void> _openOfferedOrders() async {
+    final state = context.read<ProviderBloc>().state;
+    var orders = state is ProviderStatsLoaded ? state.offeredOrders : null;
+    if (orders == null || orders.isEmpty) {
+      orders = await _loadFresh(
+        LoadOfferedOrders(token: widget.token),
+        (state) => state.offeredOrders,
+      );
+      if (!mounted) return;
+      if (orders == null || orders.isEmpty) {
+        AppFeedback.info(
+          context,
+          AppLocalization.get(context, 'no_offered_orders'),
+        );
+        return;
+      }
+    }
+    final offered = orders;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OfferedOrdersScreen(
+          orders: offered,
+          token: widget.token,
+          onRefresh: () {
+            context.read<ProviderBloc>().add(
+              LoadOfferedOrders(token: widget.token),
+            );
+            context.read<ProviderBloc>().add(
+              LoadProviderStats(token: widget.token),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// The banner's "عرض الطلبات": the screen of what is waiting, in this
+  /// order: new orders, then this driver's offers, then their delivery.
+  void _openPendingWork(ProviderStats s) {
+    if (s.pendingOrdersCount > 0) {
+      _openPendingOrders();
+    } else if (s.offeredOrdersCount > 0) {
+      _openOfferedOrders();
     } else {
-      context.read<ProviderBloc>().add(LoadOfferedOrders(token: widget.token));
+      _openActiveOrders();
     }
   }
 
@@ -1136,12 +1347,22 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   }
 
   /// [cards] side by side with equal widths and a small gap between them.
-  static List<Widget> _withGaps(List<Widget> cards) => [
-    for (var i = 0; i < cards.length; i++) ...[
-      if (i > 0) const SizedBox(width: AppSpacing.sm),
-      Expanded(child: cards[i]),
-    ],
-  ];
+  /// The three counts in one strip, split by thin lines (approved
+  /// «واضح وكبير», 2026-12-15).
+  static Widget _buildStatsStrip(List<Widget> cells) => SwiforaCard(
+    padding: EdgeInsets.zero,
+    child: IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < cells.length; i++) ...[
+            if (i > 0) const VerticalDivider(width: 1, thickness: 1),
+            Expanded(child: cells[i]),
+          ],
+        ],
+      ),
+    ),
+  );
 
   int _pendingWorkCount(ProviderStats s) =>
       s.pendingOrdersCount + s.offeredOrdersCount + s.activeOrdersCount;
@@ -1174,16 +1395,12 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text.rich(
-                    TextSpan(
-                      text: AppLocalization.get(context, 'driver_greeting'),
-                      children: const [TextSpan(text: ' 👋')],
-                    ),
-                    style: theme.textTheme.displaySmall?.copyWith(
-                      fontWeight: FontWeight.w900,
-                    ),
+                  // A short greeting (approved «واضح وكبير», 2026-12-15).
+                  Text(
+                    AppLocalization.get(context, 'driver_greeting'),
+                    style: theme.textTheme.headlineMedium,
                   ),
-                  const SizedBox(height: AppSpacing.xs),
+                  const SizedBox(height: AppSpacing.xxs),
                   NameWithBadge(
                     key: const Key('driverHomeFullName'),
                     name: _user.fullName,
@@ -1196,12 +1413,23 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                   ),
                   Text(
                     AppLocalization.get(context, 'driver_greeting_subtitle'),
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                    style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   _buildAvailabilityCard(context, s),
+                  const SizedBox(height: AppSpacing.sm),
+                  // «مواعيد دوامي»: the availability on and off by itself.
+                  SwiforaActionRow(
+                    tapKey: const Key('providerWorkHours'),
+                    icon: Icons.schedule_outlined,
+                    tone: AppTone.primary,
+                    title: AppLocalization.get(context, 'work_hours_title'),
+                    subtitle: AppLocalization.get(
+                      context,
+                      'work_hours_row_hint',
+                    ),
+                    onTap: _openWorkHours,
+                  ),
                   if (!s.isAvailable) ...[
                     const SizedBox(height: AppSpacing.md),
                     _buildOrdersPausedCard(context, s),
@@ -1238,6 +1466,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                           key: const Key('pausedPendingWorkBanner'),
                           child: _buildPendingWorkBanner(
                             context,
+                            s,
                             pendingWorkCount,
                           ),
                         ),
@@ -1261,73 +1490,67 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                             ),
                           ),
                         ),
-                      // Only what is under way: each card only while it
-                      // has something in it, none when all are empty.
-                      if (pendingWorkCount > 0)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: _withGaps([
-                            if (s.pendingOrdersCount > 0)
-                              _pausedWhenUnavailable(
-                                s,
-                                key: const Key('pausedPendingOrders'),
-                                child: _buildStatCard(
-                                  context,
-                                  key: const Key('statPendingOrders'),
-                                  count: s.pendingOrdersCount,
-                                  label: AppLocalization.get(
-                                    context,
-                                    'stat_new_requests',
-                                  ),
-                                  semanticTitle: AppLocalization.get(
-                                    context,
-                                    'pending_orders_btn',
-                                  ),
-                                  tone: AppTone.primary,
-                                  onTap: _openPendingOrders,
-                                ),
-                              ),
-                            if (s.offeredOrdersCount > 0)
-                              _pausedWhenUnavailable(
-                                s,
-                                key: const Key('pausedOfferedOrders'),
-                                child: _buildStatCard(
-                                  context,
-                                  key: const Key('statOfferedOrders'),
-                                  count: s.offeredOrdersCount,
-                                  label: AppLocalization.get(
-                                    context,
-                                    'stat_my_offers',
-                                  ),
-                                  semanticTitle: AppLocalization.get(
-                                    context,
-                                    'offered_orders_btn',
-                                  ),
-                                  tone: AppTone.warning,
-                                  onTap: _openOfferedOrders,
-                                ),
-                              ),
-                            if (s.activeOrdersCount > 0)
-                              _buildStatCard(
-                                context,
-                                key: const Key('statActiveOrders'),
-                                count: s.activeOrdersCount,
-                                label: AppLocalization.get(
-                                  context,
-                                  'stat_active_delivery',
-                                ),
-                                semanticTitle: AppLocalization.get(
-                                  context,
-                                  'active_orders_btn',
-                                ),
-                                tone: AppTone.success,
-                                onTap: _openActiveOrders,
-                              ),
-                          ]),
+                      // The three counts always, 0 included (the owner,
+                      // 2026-12-08): the driver sees at once what waits for
+                      // them, and each opens its list.
+                      _buildStatsStrip([
+                        _pausedWhenUnavailable(
+                          s,
+                          key: const Key('pausedPendingOrders'),
+                          child: _buildStatCard(
+                            context,
+                            key: const Key('statPendingOrders'),
+                            count: s.pendingOrdersCount,
+                            label: AppLocalization.get(
+                              context,
+                              'stat_new_requests',
+                            ),
+                            semanticTitle: AppLocalization.get(
+                              context,
+                              'pending_orders_btn',
+                            ),
+                            tone: AppTone.primary,
+                            onTap: _openPendingOrders,
+                          ),
                         ),
+                        _pausedWhenUnavailable(
+                          s,
+                          key: const Key('pausedOfferedOrders'),
+                          child: _buildStatCard(
+                            context,
+                            key: const Key('statOfferedOrders'),
+                            count: s.offeredOrdersCount,
+                            label: AppLocalization.get(
+                              context,
+                              'stat_my_offers',
+                            ),
+                            semanticTitle: AppLocalization.get(
+                              context,
+                              'offered_orders_btn',
+                            ),
+                            tone: AppTone.warning,
+                            onTap: _openOfferedOrders,
+                          ),
+                        ),
+                        _buildStatCard(
+                          context,
+                          key: const Key('statActiveOrders'),
+                          count: s.activeOrdersCount,
+                          label: AppLocalization.get(
+                            context,
+                            'stat_active_delivery',
+                          ),
+                          semanticTitle: AppLocalization.get(
+                            context,
+                            'active_orders_btn',
+                          ),
+                          tone: AppTone.success,
+                          onTap: _openActiveOrders,
+                        ),
+                      ]),
                       if (s.activeOrdersCount > 0) ...[
                         const SizedBox(height: AppSpacing.md),
-                        _buildActiveDeliveryCard(context),
+                        _buildActiveDeliveryCard(context, s.activeOrdersCount),
                       ],
                       const SizedBox(height: AppSpacing.md),
                       SwiforaActionRow(
@@ -1353,11 +1576,20 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                       ),
                       _buildEarnings(context, s),
                       const SizedBox(height: AppSpacing.md),
-                      // Shown or hidden from the dashboard (Settings).
-                      if (s.showCommissionCard) ...[
-                        _buildCommissionCard(context, s),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
+                      SwiforaActionRow(
+                        tapKey: const Key('earningsHistoryRow'),
+                        icon: Icons.calendar_month_outlined,
+                        tone: AppTone.success,
+                        title: AppLocalization.get(context, 'earnings_history'),
+                        subtitle: AppLocalization.get(
+                          context,
+                          'earnings_history_subtitle',
+                        ),
+                        onTap: _openEarningsHistory,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      _buildCommissionCard(context, s),
+                      const SizedBox(height: AppSpacing.md),
                       const SizedBox(height: AppSpacing.sm),
                       SwiforaSectionTitle(
                         title: AppLocalization.get(
@@ -1411,6 +1643,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                       ),
                     ],
                   ),
+                  // Last on the home (the owner, 2026-12-18).
+                  const SizedBox(height: AppSpacing.md),
+                  InsuranceWalletRow(token: widget.token, customer: false),
                   const SizedBox(height: AppSpacing.xl),
                 ],
               ),
@@ -1456,31 +1691,33 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       label: '$semanticTitle: $count',
       excludeSemantics: true,
       onTap: onTap,
-      child: SwiforaCard(
+      child: InkWell(
         key: key,
         onTap: onTap,
-        padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.lg,
-        ),
-        child: Column(
-          children: [
-            Text(
-              '$count',
-              style: theme.textTheme.displaySmall?.copyWith(
-                color: style.solid,
-                fontWeight: FontWeight.w900,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: AppSpacing.xs,
+            vertical: AppSpacing.md,
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                '$count',
+                style: theme.textTheme.headlineLarge?.copyWith(
+                  color: style.solid,
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelLarge,
-            ),
-          ],
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1488,8 +1725,13 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
 
   /// Shortcut to the delivery in progress (details live in the active
   /// orders screen; the dashboard only knows the count).
-  Widget _buildActiveDeliveryCard(BuildContext context) {
+  Widget _buildActiveDeliveryCard(BuildContext context, int activeCount) {
     final theme = Theme.of(context);
+    if (_activeOrderFor != activeCount) {
+      _activeOrderFor = activeCount;
+      unawaited(_loadActiveOrder());
+    }
+    final route = _activeRouteText(context);
     return SwiforaCard(
       borderColor: appToneStyle(context, AppTone.success).border,
       child: Column(
@@ -1514,8 +1756,16 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                       ),
                     ),
                     Text(
-                      AppLocalization.get(context, 'active_delivery_body'),
-                      style: theme.textTheme.bodySmall,
+                      route ??
+                          AppLocalization.get(context, 'active_delivery_body'),
+                      key: const Key('activeDeliveryRoute'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: route == null
+                          ? theme.textTheme.bodySmall
+                          : theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                     ),
                   ],
                 ),
@@ -1534,6 +1784,48 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     );
   }
 
+  /// The first delivery under way (started first, else accepted).
+  Future<void> _loadActiveOrder() async {
+    try {
+      final orders = await _providerService.getMyOrders(widget.token);
+      Map<String, dynamic>? pick(String status) {
+        for (final order in orders) {
+          if (order['status'] == status) return order;
+        }
+        return null;
+      }
+
+      final order = pick('fulfilling') ?? pick('accepted');
+      if (mounted) setState(() => _activeOrder = order);
+    } catch (_) {
+      // The card keeps its general line.
+    }
+  }
+
+  /// "من nimer إلى بيت لحم" (a store order), or "التوصيل إلى: بيت لحم".
+  String? _activeRouteText(BuildContext context) {
+    final order = _activeOrder;
+    if (order == null) return null;
+    final to = [
+      LocationCatalog.localize(context, (order['area'] ?? '').toString()),
+      (order['location'] ?? '').toString().trim(),
+    ].where((part) => part.trim().isNotEmpty).join(' · ');
+    if (to.isEmpty) return null;
+    final store = order['store'];
+    final from =
+        (store is Map ? store['name'] : order['storeName'])
+            ?.toString()
+            .trim() ??
+        '';
+    if (from.isEmpty) {
+      return '${AppLocalization.get(context, 'route_deliver_to')}: $to';
+    }
+    return AppLocalization.get(
+      context,
+      'active_delivery_route',
+    ).replaceAll('%from', from).replaceAll('%to', to);
+  }
+
   Widget _buildOrdersPausedCard(BuildContext context, ProviderStats s) {
     final theme = Theme.of(context);
     final tone = appToneStyle(context, AppTone.warning);
@@ -1548,7 +1840,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     return Material(
       color: tone.background,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadiusDirectional.circular(AppRadius.lg),
+        borderRadius: BorderRadiusDirectional.circular(AppRadius.xl),
         side: BorderSide(color: tone.border),
       ),
       child: Padding(
@@ -1618,16 +1910,12 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     );
   }
 
+  /// "الإبلاغ": about a customer or a store (audit 2026-12-10).
   void _openReportCustomer() {
-    Navigator.push(
+    showReportChooser(
       context,
-      MaterialPageRoute(
-        builder: (_) => ReportScreen(
-          token: widget.token,
-          reportType: 'user',
-          title: AppLocalization.get(context, 'report_customer'),
-        ),
-      ),
+      token: widget.token,
+      types: const ['user', 'store'],
     );
   }
 
@@ -1642,13 +1930,30 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     }
   }
 
+  /// «مواعيد دوامي»; saved with auto on, the availability may have moved.
+  Future<void> _openWorkHours() async {
+    final saved = await Navigator.of(context).push<StoreHoursSaved>(
+      MaterialPageRoute(
+        builder: (_) => DriverWorkHoursScreen(token: widget.token),
+      ),
+    );
+    if (saved == null || !mounted) return;
+    context.read<ProviderBloc>().add(LoadProviderStats(token: widget.token));
+  }
+
   Widget _buildAvailabilityCard(BuildContext context, ProviderStats s) {
     final theme = Theme.of(context);
     final tone = appToneStyle(
       context,
       s.isAvailable ? AppTone.success : AppTone.danger,
     );
-    final title = AppLocalization.get(context, 'availability_title');
+    // Says the state itself (the owner, 2026-12-08): "متاح لاستقبال
+    // الطلبات" or "متوقف عن استقبال الطلبات", then what it means.
+    final title = AppLocalization.get(
+      context,
+      s.isAvailable ? 'availability_on_title' : 'availability_off_title',
+    );
+    final section = AppLocalization.get(context, 'availability_title');
     final status = AppLocalization.get(
       context,
       s.isAvailable ? 'availability_on_short' : 'availability_off_short',
@@ -1658,13 +1963,13 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       button: true,
       toggled: s.isAvailable,
       enabled: !_updatingAvailability,
-      label: '$title. $status',
+      label: '$section. $title. $status',
       excludeSemantics: true,
       child: Material(
         color: tone.background,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadiusDirectional.circular(AppRadius.xl),
-          side: BorderSide(color: tone.border),
+          side: BorderSide(color: tone.solid, width: 2),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -1674,10 +1979,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
               : () => _setAvailability(!s.isAvailable),
           child: Padding(
             padding: const EdgeInsetsDirectional.only(
-              start: AppSpacing.md,
-              end: AppSpacing.sm,
-              top: AppSpacing.sm,
-              bottom: AppSpacing.sm,
+              start: AppSpacing.lg,
+              end: AppSpacing.md,
+              top: AppSpacing.md,
+              bottom: AppSpacing.md,
             ),
             child: Row(
               children: [
@@ -1696,14 +2001,15 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                     children: [
                       Text(
                         title,
-                        style: theme.textTheme.titleSmall?.copyWith(
+                        style: theme.textTheme.titleMedium?.copyWith(
                           color: tone.foreground,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
+                      const SizedBox(height: AppSpacing.xxs),
                       Text(
                         status,
-                        style: theme.textTheme.bodySmall?.copyWith(
+                        style: theme.textTheme.bodyMedium?.copyWith(
                           color: tone.foreground,
                         ),
                       ),
@@ -1729,61 +2035,71 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     );
   }
 
-  Widget _buildPendingWorkBanner(BuildContext context, int total) {
+  Widget _buildPendingWorkBanner(
+    BuildContext context,
+    ProviderStats s,
+    int total,
+  ) {
     final theme = Theme.of(context);
     final tone = appToneStyle(context, AppTone.warning);
 
+    // The button under the text, full width: beside it the text wrapped
+    // onto three lines.
     return SwiforaCard(
       color: tone.background,
       borderColor: tone.border,
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: tone.solid.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-            ),
-            child: Icon(Icons.notifications_active_outlined, color: tone.solid),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  AppLocalization.get(
-                    context,
-                    'pending_items_alert',
-                  ).replaceAll('%d', '$total'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: tone.foreground,
-                    fontWeight: FontWeight.w800,
-                  ),
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: tone.solid.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
                 ),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  AppLocalization.get(context, 'awaiting_your_price'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: tone.foreground.withValues(alpha: 0.86),
-                  ),
+                child: Icon(
+                  Icons.notifications_active_outlined,
+                  color: tone.solid,
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppLocalization.get(
+                        context,
+                        'pending_items_alert',
+                      ).replaceAll('%d', '$total'),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: tone.foreground,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      AppLocalization.get(context, 'awaiting_your_price'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: tone.foreground,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.md),
           FilledButton(
             key: const Key('viewRequestsButton'),
             style: FilledButton.styleFrom(
               backgroundColor: tone.solid,
               foregroundColor: tone.onSolid,
-              minimumSize: const Size(0, AppSizes.minTouchTarget),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
             ),
-            onPressed: _openPendingOrders,
+            onPressed: () => _openPendingWork(s),
             child: Text(AppLocalization.get(context, 'view_requests')),
           ),
         ],
@@ -1895,7 +2211,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     return Material(
       color: toneStyle.background,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadiusDirectional.circular(AppRadius.lg),
+        borderRadius: BorderRadiusDirectional.circular(AppRadius.xl),
         side: BorderSide(color: toneStyle.border),
       ),
       child: Padding(
@@ -1905,7 +2221,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
           children: [
             Text(
               label,
-              style: theme.textTheme.bodySmall?.copyWith(
+              style: theme.textTheme.bodyMedium?.copyWith(
                 color: toneStyle.foreground,
               ),
             ),
@@ -1935,7 +2251,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       key: const Key('driverCommissionCard'),
       color: tone.background,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadiusDirectional.circular(AppRadius.lg),
+        borderRadius: BorderRadiusDirectional.circular(AppRadius.xl),
         side: BorderSide(color: tone.border),
       ),
       child: Padding(
@@ -1945,7 +2261,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
           children: [
             Text(
               AppLocalization.get(context, 'platform_commission'),
-              style: theme.textTheme.bodySmall?.copyWith(
+              style: theme.textTheme.bodyMedium?.copyWith(
                 color: tone.foreground,
               ),
             ),

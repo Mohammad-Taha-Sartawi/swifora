@@ -101,14 +101,14 @@ test('every permission the owner can give is used by at least one route', () => 
   const used = new Set();
   for (const rule of ROUTE_RULES) {
     if (typeof rule.permission === 'function') {
-      ['drivers', 'users'].forEach((target) => used.add(rule.permission({ target })));
+      ['drivers', 'users', 'stores'].forEach((target) => used.add(rule.permission({ target })));
     } else {
       used.add(rule.permission);
     }
   }
   // Checked inside a route, not by a rule: the driver profile form
   // (adminDrivers) and the home page counters (adminApi /stats).
-  ['drivers.status', 'drivers.availability', 'commissions.adjustDue', 'dashboard.view'].forEach((key) => used.add(key));
+  ['drivers.status', 'drivers.availability', 'dashboard.view'].forEach((key) => used.add(key));
   const unused = ALL_PERMISSIONS.filter((key) => !used.has(key));
   assert.deepEqual(unused, []);
 });
@@ -158,7 +158,7 @@ test('the page hides what the account may not use, and every permission it names
     'closeChat', 'closeDocuments', 'closeDriverReport', 'closeListModal', 'closeOrderDetails', 'closeReport',
     'closeReportDetail', 'closeResetPassword', 'closeUserOrders', 'closeUserEdit', 'closeFeedbackDetail',
     'showAdTab', 'handleResetPassword', 'manageTwoFactor', 'openResetPassword',
-    'closeDeletedAccount', 'showDeletedAccountsTab',
+    'closeDeletedAccount', 'showDeletedAccountsTab', 'closeStoreEdit',
   ]);
   const actionMap = main.match(/const ACTION_PERMISSIONS = Object\.freeze\(\{([\s\S]*?)\n\}\);/)[1];
   for (const handler of handlers) {
@@ -169,7 +169,8 @@ test('the page hides what the account may not use, and every permission it names
   // A refused click says so and is logged; an address of a page it may
   // not open falls back to the home page (test/admin-activity-log.test.js
   // runs these).
-  assert.match(main, /if \(!adminActionAllowed\(action, args\)\) \{\s+refuseAdminAttempt\('action', action, args\[0\]\);/);
+  assert.match(main, /if \(!adminActionAllowed\(action, args\)\) \{\s+const permission = adminActionPermission\(action, args\);/);
+  assert.match(main, /if \(!adminCanAskOwner\(permission\)\) \{\s+refuseAdminAttempt\('action', action, args\[0\]\);/);
   assert.match(main, /const page = pages\[pageId\] && adminCanOpenPage\(pageId\) \? pageId : 'dashboard';/);
   assert.match(main, /supportSocket\.on\('admin_permissions_changed'/);
   assert.match(read('src/public/css/style.css'), /\.perm-hidden \{ display: none !important; \}/);

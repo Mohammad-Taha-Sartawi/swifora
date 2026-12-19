@@ -13,13 +13,29 @@ class UserModel {
   /// The blue "verified account" badge, granted by an admin.
   final bool accountVerified;
 
-  /// What a driver delivers: 'product', 'people', 'goods' (empty for
-  /// customers).
-  final List<String> serviceTypes;
-
   /// The driver receives orders while in other governorates (GPS every 10
   /// minutes while the app runs).
   final bool crossGovernorateOptIn;
+
+  /// Signed up but has not opened the link in the confirmation email yet:
+  /// the account may only browse until then.
+  final bool emailVerificationPending;
+
+  /// An account from before emails were confirmed that never confirmed its
+  /// own: asked kindly, and may do everything (the server's
+  /// services/oldAccountsEmail.js).
+  final bool emailConfirmationSuggested;
+
+  /// The owner's day from which such an account only browses until it
+  /// confirms; null while there is none.
+  final DateTime? emailConfirmationDeadline;
+
+  /// The app's tour of its buttons was finished or skipped (shown once per
+  /// account). Taken as seen when the server does not say (an older server).
+  final bool appTourSeen;
+
+  /// One of a «حساب عرض»'s three accounts (widgets/demo_switch_bar.dart).
+  final bool demo;
 
   UserModel({
     required this.id,
@@ -33,8 +49,12 @@ class UserModel {
     required this.publicId,
     this.mustChangePassword = false,
     this.accountVerified = false,
-    this.serviceTypes = const [],
     this.crossGovernorateOptIn = false,
+    this.emailVerificationPending = false,
+    this.emailConfirmationSuggested = false,
+    this.emailConfirmationDeadline,
+    this.appTourSeen = true,
+    this.demo = false,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -50,10 +70,14 @@ class UserModel {
       publicId: json['publicId'] ?? '',
       mustChangePassword: json['mustChangePassword'] == true,
       accountVerified: json['accountVerified'] == true,
-      serviceTypes: json['serviceTypes'] is List
-          ? (json['serviceTypes'] as List).map((e) => e.toString()).toList()
-          : const [],
       crossGovernorateOptIn: json['crossGovernorateOptIn'] == true,
+      emailVerificationPending: json['emailVerificationPending'] == true,
+      emailConfirmationSuggested: json['emailConfirmationSuggested'] == true,
+      emailConfirmationDeadline: DateTime.tryParse(
+        json['emailConfirmationDeadline']?.toString() ?? '',
+      ),
+      appTourSeen: json['appTourSeen'] != false,
+      demo: json['demo'] == true,
     );
   }
 
@@ -69,7 +93,11 @@ class UserModel {
     'publicId': publicId,
     'mustChangePassword': mustChangePassword,
     'accountVerified': accountVerified,
-    'serviceTypes': serviceTypes,
     'crossGovernorateOptIn': crossGovernorateOptIn,
+    'emailVerificationPending': emailVerificationPending,
+    'emailConfirmationSuggested': emailConfirmationSuggested,
+    'emailConfirmationDeadline': emailConfirmationDeadline?.toIso8601String(),
+    'appTourSeen': appTourSeen,
+    'demo': demo,
   };
 }

@@ -209,7 +209,7 @@ test('rate limits, request length caps, and admin audit infrastructure are wired
   assert.equal(CHAT_SEND_LIMIT, 30);
   assert.equal(REPORT_CREATE_LIMIT, 5);
 
-  assert.match(source('src/routes/orders.js'), /orderCreateLimiter/);
+  assert.match(source('src/routes/orders.js'), /ownerOrderCreateLimiter/);
   assert.match(source('src/routes/chat.js'), /chatSendLimiter/);
   assert.match(source('src/routes/reports.js'), /reportCreateLimiter/);
   assert.match(source('src/routes/users.js'), /locationUpdateLimiter/);

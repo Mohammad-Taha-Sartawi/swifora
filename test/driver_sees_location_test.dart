@@ -83,13 +83,14 @@ void main() {
       find.textContaining('Two loaves of bread', findRichText: true),
       findsWidgets,
     );
+    // The summary reads as the order's card: the place in its way.
     final location = tester.widget<Text>(
-      find.byKey(const Key('offerSummaryLocation')),
+      find.descendant(
+        of: find.byKey(const Key('offerOrderSummary')),
+        matching: find.byKey(const Key('pendingLocation:o-1')),
+      ),
     );
-    expect(
-      location.textSpan!.toPlainText(),
-      contains('Al-Bireh, near the municipality'),
-    );
+    expect(location.data, 'Al-Bireh, near the municipality');
   });
 
   testWidgets('the customer is told drivers see the location', (tester) async {

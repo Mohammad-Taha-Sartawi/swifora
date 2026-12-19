@@ -127,7 +127,8 @@ test('staff activity the owner has not seen is counted; opening the log clears i
 
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
   assert.match(owner.html, /id="staffActivityBadge"/);
-  assert.match(owner.html, /data-attention-source="staffActivityBadge"/);
+  // Its count sits on the log's tab (and in بانتظارك).
+  assert.match(owner.html, /class="subject-tab" data-page="staff-activity"[^\n]*id="staffActivityBadge"/);
   // The owner's own sign-in is not "staff activity".
   assert.equal(await unseen(owner, 0), 0);
 

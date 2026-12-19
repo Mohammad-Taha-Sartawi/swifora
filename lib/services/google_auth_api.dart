@@ -2,9 +2,12 @@ import 'package:dio/dio.dart';
 
 import 'api_config.dart';
 import 'auth_service.dart';
+import 'error_text.dart';
 import 'mobile_api_client.dart';
+import 'signup_push.dart';
 
-/// What the server answered to "Sign in with Google".
+/// What the server answered to "Sign in with Google" (or with Apple: the
+/// same answer).
 class GoogleAuthResult {
   /// Signed in, or a driver whose sign-up waits for review: the same shape
   /// as the normal login reply (`token`/`user` or `pending`/`message`).
@@ -41,9 +44,11 @@ class GoogleAuthResult {
 
 /// Server calls for "Sign in with Google" and "Sign in with Apple" (see
 /// swifora_backend src/routes/auth.js: POST /auth/google, /auth/apple and
-/// their /complete). [provider] picks which one: 'google' or 'apple'.
+/// their /complete).
 class GoogleAuthApi {
   late final Dio _dio;
+
+  /// 'google', or 'apple' for the same calls under /auth/apple.
   final String provider;
 
   GoogleAuthApi({this.provider = 'google'}) {
@@ -65,8 +70,8 @@ class GoogleAuthApi {
     return GoogleAuthResult.fromJson(data);
   }
 
-  /// Apple: the identity token, the nonce whose hash Apple put in it, and
-  /// the name Apple gave (only the first time; empty otherwise).
+  /// Apple's token, the nonce it was made with, and the name Apple gave
+  /// the app (first sign-in only).
   Future<GoogleAuthResult> signInWithApple({
     required String identityToken,
     required String rawNonce,
@@ -75,8 +80,8 @@ class GoogleAuthApi {
   }) async {
     final data = await _post('/auth/apple', {
       'identityToken': identityToken,
-      'nonce': rawNonce,
-      'fullName': fullName,
+      'rawNonce': rawNonce,
+      if (fullName.isNotEmpty) 'fullName': fullName,
       'role': role,
     });
     return GoogleAuthResult.fromJson(data);
@@ -91,17 +96,23 @@ class GoogleAuthApi {
     String phone = '',
     String governorate = '',
     String area = '',
-    List<String> serviceTypes = const [],
-  }) {
+    String commissionPlan = '',
+  }) async {
+    // A driver's request waits for the team: its phone is told the answer
+    // (a driver picks a plan; a customer is signed in at once).
+    final push = commissionPlan.isNotEmpty
+        ? await SignupPush.read()
+        : const <String, Object>{};
     return _post('/auth/$provider/complete', {
       'registrationToken': registrationToken,
       'fullName': fullName,
       'phone': phone,
       'governorate': governorate,
       'area': area,
-      'serviceTypes': serviceTypes,
+      if (commissionPlan.isNotEmpty) 'commissionPlan': commissionPlan,
       // Asked just before this call (terms, then privacy policy).
       'privacyPolicy': true,
+      ...push,
     });
   }
 
@@ -113,20 +124,13 @@ class GoogleAuthApi {
       final response = await _dio.post(path, data: body);
       final data = response.data;
       if (data is Map) return Map<String, dynamic>.from(data);
-      throw const AuthRequestException(
-        'Something went wrong. Please try again.',
-      );
+      throw AuthRequestException(ErrorText.text('generic'));
     } on DioException catch (e) {
-      final data = e.response?.data;
-      final message = data is Map ? data['error'] ?? data['message'] : null;
-      final code = data is Map ? data['code'] : null;
+      // In the app's language: the server's Arabic text as it is, its
+      // English ones and the network's state translated.
       throw AuthRequestException(
-        message is String && message.trim().isNotEmpty
-            ? message
-            : e.type == DioExceptionType.connectionError
-            ? 'Cannot connect to server. Check your network.'
-            : 'Something went wrong. Please try again.',
-        code: code is String && code.isNotEmpty ? code : null,
+        ErrorText.forDio(e),
+        code: authErrorCode(e.response?.data),
       );
     }
   }

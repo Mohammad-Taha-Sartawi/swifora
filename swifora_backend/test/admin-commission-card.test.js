@@ -124,7 +124,7 @@ test('paying dues is available from the dashboard card and driver details', () =
 
   // The same action is present in the driver details panel.
   assert.match(main, /isPaid[\s\S]*تم دفع المستحقات/);
-  assert.match(main, /action="markPaid"/);
+  assert.match(main, /accountActionButton\('markPaid'/);
 
   // Driver search reports the real payment status.
   assert.match(
@@ -143,8 +143,8 @@ test('commission counters can be reset for all drivers or one driver', () => {
   const userModel = source('src/models/User.js');
   const orderModel = source('src/models/Order.js');
 
-  // Dashboard: one button resets all drivers.
-  assert.match(index, /data-admin-action="resetAllCommissions"/);
+  // The "reset all" button was taken off the dashboard (owner, 2026-12-12).
+  assert.doesNotMatch(index, /data-admin-action="resetAllCommissions"/);
   assert.match(main, /adminFetch\('\/admin\/commissions\/reset-all'/);
   assert.match(main, /adminFetch\(`\/admin\/commissions\/reset\/\$\{driverId\}`/);
   assert.match(main, /resetDriverCommission/);
@@ -183,18 +183,18 @@ test('commissions table keeps pay and reset actions side by side', () => {
 
   assert.match(main, /const payAction = hasDue/);
   assert.match(main, /const resetAction = `<button class="action-btn reset-commissions"/);
-  assert.match(main, /data-admin-action="markPaid"/);
+  // "Paid" opens the payment-code window (owner, 2026-12-12).
+  assert.match(main, /class="action-btn pay-now"[^>]*data-admin-action="openPaymentCodeWindow"[^>]*>تحديد كمدفوع</);
   assert.match(main, /data-admin-action="resetDriverCommission"/);
   assert.match(main, /class="table-actions"/);
 });
 
-test('commission rows use the registered phone and service specialties', () => {
+test('commission rows use the registered phone, with no service type', () => {
   const commissions = source('src/routes/adminCommissions.js');
 
   assert.match(commissions, /phone: primaryPhoneOf\(driver\)/);
-  assert.match(commissions, /serviceTypesLabel/);
+  assert.doesNotMatch(commissions, /serviceType/);
   assert.match(commissions, /driver\.publicId \|\|/);
-  assert.doesNotMatch(commissions, /serviceType: 'توصيل'/);
   assert.doesNotMatch(commissions, /phone: driver\.phone/);
 });
 

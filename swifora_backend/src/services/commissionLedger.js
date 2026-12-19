@@ -48,10 +48,20 @@ function splitCommission(
   user,
   { includeAdjustment = true } = {},
 ) {
+  const { unpaid, paid } = rawSplit(orders, user, { includeAdjustment });
+  return { unpaid: Math.max(0, unpaid), paid };
+}
+
+/**
+ * What the driver owes before it is shown: below zero when what customers'
+ * debts paid back to him (insuranceDue) is more than the rest. A full
+ * payment keeps that much as a credit (insuranceCreditAfterPayment).
+ */
+function rawSplit(orders, user, { includeAdjustment = true } = {}) {
   const cutoff = commissionCutoff(user);
   let unpaid =
     includeAdjustment
-      ? Number(user?.commissionAdjustment) || 0
+      ? (Number(user?.commissionAdjustment) || 0) + (Number(user?.insuranceDue) || 0)
       : 0;
   let paid = 0;
 
@@ -67,15 +77,33 @@ function splitCommission(
   }
 
   return {
-    unpaid: Math.max(0, Math.round(unpaid * 100) / 100),
+    unpaid: Math.round(unpaid * 100) / 100,
     paid: Math.round(paid * 100) / 100,
   };
+}
+
+/**
+ * The driver's insurance after a full payment of everything due up to
+ * [cutoff] (now by default): 0 when he owed something (he paid it), or what
+ * he is still owed (below zero), so a credit is never lost.
+ */
+function insuranceCreditAfterPayment(orders, user, cutoff = null) {
+  const before = rawSplit(orders, user).unpaid;
+  if (!cutoff) return Math.min(0, before);
+  // Only the commission up to [cutoff] is settled; later orders stay due.
+  const later = rawSplit(orders, {
+    commissionPaid: true,
+    commissionPaidAt: cutoff,
+    commissionResetAt: null,
+  }, { includeAdjustment: false }).unpaid;
+  return Math.min(0, Math.round((before - later) * 100) / 100);
 }
 
 module.exports = {
   LEGACY_SETTLED_CUTOFF,
   commissionCutoff,
   commissionDueAt,
+  insuranceCreditAfterPayment,
   isCommissionDue,
   splitCommission,
 };

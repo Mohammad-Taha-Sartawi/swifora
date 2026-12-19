@@ -2,6 +2,7 @@ const {
   sendInternalServerError,
   sendInternalServerFailure,
 } = require('../security/errorResponse');
+const { creditPaidCommission } = require('../services/commissionCredit');
 const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const mongoose = require('mongoose');
@@ -13,16 +14,20 @@ require('../models/Admin'); // who cancelled an order, in its details
 const lifecycle = require('../services/orderLifecycle');
 const { returnsOfOrder } = require('../services/deliveryReturns');
 const orderChat = require('../services/orderChat');
+const deliveryPhoto = require('../services/deliveryPhoto');
+const { safetyOfOrder } = require('../services/tripSafety');
 const { recordActivity } = require('../services/accountActivity');
 const { orderSearchFilter } = require('../services/orderSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const { createUserNotification } = require('../services/mobileNotifications');
+const { notificationExpiry } = require('../services/notificationWindow');
 const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
 const { notifyOrderCompleted } = require('../services/deliveryCompletion');
 const { executeTransaction } = require('../services/transaction');
 const { orderForAdmin } = require('../services/moneyVisibility');
 const { overdueOrdersFilter } = require('../services/overdueOrders');
+const { storeDeliveryEvent } = require('../services/storeHandover');
 
 const router = express.Router();
 
@@ -46,6 +51,8 @@ function activeOfferFilter(orderId, now = new Date()) {
     ],
   };
 }
+
+const ORDER_STATUSES = Object.freeze(['pending', 'offered', 'accepted', 'fulfilling', 'completed', 'cancelled', 'expired']);
 
 router.get('/', async (req, res) => {
   try {
@@ -78,8 +85,20 @@ router.get('/', async (req, res) => {
     const search = await orderSearchFilter(q);
     if (search) Object.assign(filter, search);
 
+    // How many in each status for the same search, type and area: the chips
+    // above the list (the owner, 2026-12-18), «طوّلت» among them.
+    const base = {};
+    if (type && type !== 'all') base.type = type;
+    if (area) base.area = area;
+    if (search) Object.assign(base, search);
+    const now = new Date();
+    const countsPromise = Promise.all([
+      ...ORDER_STATUSES.map((value) => Order.countDocuments({ ...base, status: value })),
+      Order.countDocuments({ $and: [base, overdueOrdersFilter(now)] }),
+    ]).then((numbers) => Object.fromEntries([...ORDER_STATUSES, 'overdue'].map((key, index) => [key, numbers[index]])));
+
     const paging = pageRequest(req.query);
-    const [orders, total] = await Promise.all([
+    const [orders, total, counts] = await Promise.all([
       Order.find(filter)
         .populate('customerId', 'fullName publicId accountVerified')
         .populate('providerId', 'fullName publicId accountVerified')
@@ -88,9 +107,10 @@ router.get('/', async (req, res) => {
         .limit(paging.pageSize)
         .lean(),
       Order.countDocuments(filter),
+      countsPromise,
     ]);
 
-    res.json({ orders: orders.map((order) => orderForAdmin(req.adminUser, order)), ...pageInfo(total, paging) });
+    res.json({ orders: orders.map((order) => orderForAdmin(req.adminUser, order)), counts, ...pageInfo(total, paging) });
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -129,7 +149,9 @@ router.get('/:id', async (req, res) => {
     const deliveryReturns = await returnsOfOrder(order._id);
     // The customer's chat with the order's drivers (kept a year).
     const chat = await orderChat.chatOfOrder(order._id);
-    res.json({ order: orderForAdmin(req.adminUser, order), offers, rejections, deliveryReturns, chat });
+    // «طوارئ» pressed on it and «شارك رحلتي» (the owner, 2026-12-18).
+    const safety = await safetyOfOrder(order);
+    res.json({ order: orderForAdmin(req.adminUser, order), offers, rejections, deliveryReturns, chat, safety });
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -146,6 +168,16 @@ router.get('/:id/chat-images/:imageId', (req, res, next) => {
     .catch(next);
 });
 
+// «صورة التسليم» (the owner, 2026-12-18), shown in the order's details.
+router.get('/:id/delivery-photo', (req, res, next) => {
+  deliveryPhoto.adminPhoto(req.params.id)
+    .then((photo) => {
+      if (!photo) return res.status(404).json({ error: 'الصورة غير موجودة' });
+      return deliveryPhoto.sendImage(res, photo);
+    })
+    .catch(next);
+});
+
 router.post('/:id/cancel', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -153,7 +185,7 @@ router.post('/:id/cancel', async (req, res) => {
     }
 
     const order = await Order.findById(req.params.id)
-      .select('status providerId customerId description price platformCommission')
+      .select('status providerId customerId description price platformCommission acceptedAt commissionBookedAt completedAt createdAt')
       .lean();
 
     if (!order) {
@@ -177,6 +209,9 @@ router.post('/:id/cancel', async (req, res) => {
         message: `اكتب سبب الإلغاء (من ${CANCEL_REASON_MIN} إلى ${CANCEL_REASON_MAX} حرفاً).`,
       });
     }
+    // The team may show the reason to the customer and the driver
+    // (the owner, 2026-12-10); otherwise it stays with the team.
+    const showReason = req.body?.showReason === true;
 
     // Cancel only the order as it was just read: if a driver finished it,
     // or the customer accepted an offer meanwhile, nothing is changed and
@@ -206,6 +241,7 @@ router.post('/:id/cancel', async (req, res) => {
           { session },
         );
         if (cancelled.modifiedCount !== 1) return null;
+        await creditPaidCommission(order, { session });
         const offers = await Offer.find({ orderId: order._id, status: 'pending' })
           .select('_id providerId price')
           .session(session)
@@ -237,7 +273,7 @@ router.post('/:id/cancel', async (req, res) => {
         providerId: order.providerId,
         amount: order.providerId ? order.price : null,
         commission: order.providerId ? order.platformCommission : null,
-        meta: { cancelReason: reason },
+        meta: { cancelReason: reason, reasonShown: showReason },
       },
       ...openOffers.map((offer) => ({
         type: 'offer_cancelled',
@@ -253,17 +289,29 @@ router.post('/:id/cancel', async (req, res) => {
       })),
     ]);
 
+    // The driver is free again unless another order of theirs still holds
+    // them (audit 2026-12-10: this used to free them outright).
     if (order.providerId) {
       await User.updateOne(
         { _id: order.providerId },
-        { $set: { blockedUntil: null } },
+        { $set: { blockedUntil: await lifecycle.providerHoldUntil(order.providerId) } },
       );
     }
 
-    // Tell the customer and the assigned driver (in the app and by push).
+    // Tell the customer, the assigned driver and the drivers whose offers
+    // were open (in the app and by push); open screens update at once.
     const io = req.app.get('io');
+    if (io) {
+      io.to(`user:${order.customerId}`).emit('order_status_changed', { orderId: order._id, status: 'cancelled' });
+      if (order.providerId) {
+        io.to(`user:${order.providerId}`).emit('order_status_changed', { orderId: order._id, status: 'cancelled' });
+        io.to(`user:${order.providerId}`).emit('earnings_changed', {});
+      }
+    }
+    await storeDeliveryEvent(io, order._id, 'admin_cancelled');
     // " «description»", or nothing for an order without one.
     const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
+    const why = showReason ? ` السبب: ${reason}.` : '';
     const notices = [
       createUserNotification({
         io,
@@ -271,7 +319,7 @@ router.post('/:id/cancel', async (req, res) => {
         orderId: order._id,
         type: 'order_cancelled',
         title: 'تم إلغاء طلبك',
-        body: `ألغت إدارة سويفورا طلبك${what}. للاستفسار تواصل مع الدعم.`,
+        body: `ألغت إدارة سويفورا طلبك${what}.${why} للاستفسار تواصل مع الدعم.`,
       }),
     ];
     if (order.providerId) {
@@ -281,7 +329,20 @@ router.post('/:id/cancel', async (req, res) => {
         orderId: order._id,
         type: 'order_cancelled',
         title: 'تم إلغاء طلب',
-        body: `ألغت إدارة سويفورا الطلب${what}. لا حاجة لتوصيله.`,
+        body: `ألغت إدارة سويفورا الطلب${what}.${why} لا حاجة لتوصيله.`,
+      }));
+    }
+    const offered = new Set(openOffers.map((offer) => String(offer.providerId)));
+    if (order.providerId) offered.delete(String(order.providerId));
+    for (const providerId of offered) {
+      if (io) io.to(`user:${providerId}`).emit('earnings_changed', {});
+      notices.push(createUserNotification({
+        io,
+        userId: providerId,
+        orderId: order._id,
+        type: 'order_cancelled',
+        title: 'أُغلق عرضك',
+        body: `ألغت إدارة سويفورا طلباً قدّمت عليه عرضاً${what}، فأُغلق عرض سعرك عليه.`,
       }));
     }
     await Promise.allSettled(notices);
@@ -461,7 +522,33 @@ router.post('/:id/offers/:offerId/reject', async (req, res) => {
       );
     }
 
-    res.json({ success: true, message: 'تم رفض عرض السعر' });
+    // Audit 2026-12-10: the refusal was silent. The driver is told (the
+    // offer leaves their lists) and the customer's offers list updates;
+    // byAdmin lets the apps say it was the team, not another driver.
+    const io = req.app.get('io');
+    const orderId = String(offer.orderId);
+    if (io) {
+      io.to(`user:${offer.providerId}`).emit('offer_not_selected', { orderId, price: offer.price, byAdmin: true });
+      if (offerOrder?.customerId) {
+        io.to(`user:${offerOrder.customerId}`).emit('offer_withdrawn', {
+          orderId,
+          offerId: String(offer._id),
+          orderStatus: remainingOffer ? 'offered' : 'pending',
+          byAdmin: true,
+        });
+      }
+    }
+    await createUserNotification({
+      io,
+      userId: offer.providerId,
+      orderId: offer.orderId,
+      type: 'offer_not_selected',
+      title: 'رفض فريق Swifora عرض السعر',
+      body: `رفض فريق الدعم عرضك على هذا الطلب (${offer.price} شيكل). تقدر تتابع الطلبات الثانية، أو تتواصل مع الدعم إذا عندك سؤال.`,
+      expireAt: notificationExpiry(),
+    }).catch(() => {});
+
+    res.json({ success: true, message: 'تم رفض عرض السعر، ووصل إشعار للسائق.' });
   } catch (err) {
     sendInternalServerFailure(res, err);
   }

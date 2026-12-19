@@ -1,6 +1,6 @@
-// The "تحتاج متابعة" page: the same kinds as the home page "needs
-// attention" cards, each behind the permission of its page, in the menu
-// and linked from the home page box.
+// The "بانتظارك" page (الرئيسية, layout B): every kind that waits for a
+// decision, each behind the permission of its page; the dashboard opens
+// on it.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -22,31 +22,37 @@ function renderDashboard(adminAccount) {
   }, { filename: path.join(root, 'src/views/admin/index.ejs') });
 }
 
-// The home page cards: kind -> [page, sidebar badge].
-const HOME_CARDS = {
+// The kinds: kind -> the page that handles it.
+const KIND_PAGES = {
+  sos: 'driver-reports',
   registrations: 'pending-providers',
   support: 'support-chat',
   'driver-reports': 'driver-reports',
   'user-reports': 'user-reports',
   'deletion-requests': 'deletion-requests',
   'staff-activity': 'staff-activity',
+  'staff-requests': 'staff-requests',
   feedback: 'feedback',
   'overdue-orders': 'orders',
+  'store-requests': 'store-requests',
+  'store-changes': 'store-changes',
+  'store-reports': 'store-reports',
+  'insurance-cases': 'insurance-cases',
 };
 
-test('the kinds are the home page cards, in their order, each behind its page permission', () => {
-  const html = renderDashboard({ isOwner: true, permissions: [] });
-  const cards = [...html.matchAll(/class="attention-card[^"]*" data-goto-page="([a-z-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ATTENTION_GROUPS.map((group) => HOME_CARDS[group.key]), cards);
-
+test('the page shows the server\'s kinds, in their order, each behind its page permission', () => {
   const main = read('src/public/js/main.js');
+  const groups = main.match(/const FOLLOW_UP_GROUPS = Object\.freeze\(\{([\s\S]*?)\n\}\);/)[1];
+  const shown = [...groups.matchAll(/^\s+'?([a-z-]+)'?: \{ title: '[^']+',[^\n]*page: '([a-z-]+)'/gm)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(shown, ATTENTION_GROUPS.map((group) => [group.key, KIND_PAGES[group.key]]));
+
   const pagePermissions = (page) => {
     const match = main.match(new RegExp(`\\n  '?${page}'?: \\[([^\\]]*)\\]`));
     return match ? [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : null;
   };
   for (const group of ATTENTION_GROUPS) {
     assert.ok(group.permission === 'owner' || ALL_PERMISSIONS.includes(group.permission), group.key);
-    assert.deepEqual(pagePermissions(HOME_CARDS[group.key]), [group.permission], `${group.key} matches its page`);
+    assert.deepEqual(pagePermissions(KIND_PAGES[group.key]), [group.permission], `${group.key} matches its page`);
   }
   assert.equal(ITEMS_PER_GROUP, 5);
 });
@@ -75,18 +81,19 @@ test('the API is open to every signed-in account and filters inside', () => {
   assert.match(service, /ATTENTION_GROUPS\.filter\(\(group\) => adminCan\(adminUser, group\.permission\)\)/);
 });
 
-test('the page: in the menu and the shortcuts, linked from the home box, gated like the box', () => {
+test('the page: the first tab of the home subject, open to whoever may see a kind', () => {
   const html = renderDashboard({ isOwner: true, permissions: [] });
-  assert.match(html, /<li data-page="follow-up">/);
+  const home = html.match(/<section class="subject-head" data-subject="home"[\s\S]*?<\/section>/)[0];
+  assert.match(home, /^[\s\S]*?class="subject-tab" data-page="([a-z-]+)"/);
+  assert.equal(home.match(/class="subject-tab" data-page="([a-z-]+)"/)[1], 'follow-up');
   assert.match(html, /id="page-follow-up" class="page-section"/);
   assert.match(html, /id="followUpContent"/);
-  assert.match(html, /class="dash-section-link" data-goto-page="follow-up"/);
-  assert.match(html, /class="quick-link" data-goto-page="follow-up"/);
 
   const main = read('src/public/js/main.js');
-  const box = html.match(/aria-labelledby="dashAttentionTitle" data-perm-any="([^"]+)"/)[1].split(' ');
+  // Any one kind's permission opens the page.
   const page = main.match(/'follow-up': \[([^\]]*)\]/)[1];
-  assert.deepEqual([...page.matchAll(/'([^']+)'/g)].map((m) => m[1]), box);
+  const kindPermissions = [...new Set(ATTENTION_GROUPS.map((group) => group.permission).filter((p) => p !== 'owner'))].sort();
+  assert.deepEqual([...page.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(), kindPermissions);
 
   assert.match(main, /'follow-up': document\.getElementById\('page-follow-up'\)/);
   assert.match(main, /if \(page === 'follow-up'\) loadFollowUp\(\);/);
@@ -105,6 +112,6 @@ test('the page: in the menu and the shortcuts, linked from the home box, gated l
   // A staff account: the page is in the menu like every page; opening one
   // it may not open says so (test/admin-activity-log.test.js).
   const staff = renderDashboard({ isOwner: false, permissions: ['drivers.view'] });
-  assert.match(staff, /<li data-page="follow-up">/);
-  assert.match(main, /each\('li\[data-page\]', \(element\) => \{ if \(pageHidden\(element\.dataset\.page\)\) hide\(element\); \}\);/);
+  assert.match(staff, /class="subject-tab" data-page="follow-up"/);
+  assert.match(main, /each\('\.subject-tab\[data-page\]', \(element\) => \{\r?\n[^\n]*\r?\n\s+if \(pagesOfTab\.every\(\(page\) => pageHidden\(page\)\)\) hide\(element\);/);
 });

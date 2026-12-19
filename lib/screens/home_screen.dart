@@ -11,6 +11,7 @@ import '../bloc/notification/notification_bloc.dart';
 import '../bloc/notification/notification_event.dart';
 import '../bloc/notification/notification_state.dart';
 import '../models/user_model.dart';
+import '../widgets/demo_switch_bar.dart';
 import '../services/auth_service.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
@@ -20,6 +21,7 @@ import '../services/location_service.dart';
 import '../services/order_service.dart';
 import '../services/user_service.dart';
 import '../widgets/away_drivers_card.dart';
+import '../widgets/email_verification_notice.dart';
 import '../services/notification_router.dart';
 import '../services/push_notification_service.dart';
 import '../services/support_chat_service.dart';
@@ -28,39 +30,63 @@ import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/brand/swifora_brand.dart';
+import '../widgets/favorite_stores_row.dart';
+import 'shop_store_screen.dart';
 import '../widgets/ui/broadcast_popup.dart';
+import '../widgets/ui/important_alert.dart';
 import '../widgets/brand/swifora_home_chrome.dart';
+import '../widgets/ui/app_tour.dart';
+import '../widgets/ui/app_tour_steps.dart';
 import '../services/ad_repository.dart';
 import 'create_order_screen.dart';
 import 'my_orders_screen.dart';
 import 'order_offers_screen.dart';
 import 'login_screen.dart';
-import 'report_screen.dart';
+import '../widgets/store_report.dart';
 import 'profile_screen.dart';
 import 'support_chat_screen.dart';
 import '../services/socket_service.dart';
 import '../services/mobile_session_failure.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/verified_badge.dart';
+import '../services/store_order_service.dart';
+import '../services/store_service.dart';
+import '../services/store_catalog_service.dart';
+import '../widgets/store_deal_parts.dart';
+import 'store_deals_screen.dart';
 import 'account_deletion_screen.dart';
+import 'shop_sections_screen.dart';
+import 'store_order_screen.dart';
 import 'feedback_screen.dart';
+import '../widgets/insurance_wallet_row.dart';
 
 class HomeScreen extends StatefulWidget {
   final UserModel user;
   final String role;
   final String token;
+
+  /// The stores (تسوّق) and orders from them; replaced in tests.
+  final StoreService? storeService;
+  final StoreOrderService? storeOrderService;
+
+  /// «خصومات وعروض المتاجر» (2026-12-17); replaced in tests.
+  final StoreCatalogService? catalogService;
+
   const HomeScreen({
     super.key,
     required this.user,
     required this.role,
     required this.token,
+    this.storeService,
+    this.storeOrderService,
+    this.catalogService,
   });
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen>
-    with WidgetsBindingObserver, BroadcastPopupHost {
+    with WidgetsBindingObserver, BroadcastPopupHost, ImportantAlertHost {
   final OrderService _orderService = OrderService();
   Timer? _notifTimer;
   final PollGate _poll = PollGate();
@@ -73,6 +99,29 @@ class _HomeScreenState extends State<HomeScreen>
   int _inProgressOrdersCount = 0;
   int _onTheWayCount = 0;
   int? _availableDriversCount;
+
+  /// The store sections while the stores are on; the تسوّق card shows only
+  /// when there is at least one.
+  late final StoreService _storeService = widget.storeService ?? StoreService();
+  List<StoreSection> _shopSections = const [];
+
+  /// The offers in the customer's governorate: the row under تسوّق shows
+  /// while there is one (the owner, 2026-12-17).
+  late final StoreCatalogService _catalogService =
+      widget.catalogService ?? StoreCatalogService();
+  StoreDeals _deals = const StoreDeals();
+  StreamSubscription<void>? _dealsSub;
+
+  /// «متاجري المفضلة» (the owner, 2026-12-18): shown while there is one.
+  List<ShopStore> _favoriteStores = const [];
+
+  /// The customer's orders from stores: "طلباتي من المتاجر" shows while
+  /// there is one; [_activeStoreOrders] are still with a store.
+  late final StoreOrderService _storeOrderService =
+      widget.storeOrderService ?? StoreOrderService();
+  int _storeOrdersCount = 0;
+  int _activeStoreOrders = 0;
+  StreamSubscription<void>? _storeOrdersSub;
   // Drivers of the customer's governorate who are in other governorates.
   AwayDriversSummary? _awayDrivers;
   final UserService _userService = UserService();
@@ -101,6 +150,19 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void initState() {
     super.initState();
+    // The tour of this screen's buttons, once per account (the owner,
+    // 2026-12-17).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        AppTour.startIfNew(
+          context,
+          user: widget.user,
+          token: widget.token,
+          steps: AppTourSteps.customer,
+        ),
+      );
+    });
     // Messages sent from the dashboard while the app was closed.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(showPendingBroadcasts(widget.token));
@@ -130,7 +192,8 @@ class _HomeScreenState extends State<HomeScreen>
     });
 
     LocationCatalog.warmUp();
-    LocationService.syncToBackend(widget.token);
+    // Asked here, not when the app starts (the owner, 2026-12-18).
+    LocationService.syncToBackend(widget.token, ask: true);
 
     SocketService.instance.connect(token: widget.token);
     unawaited(PushNotificationService.instance.start(widget.token));
@@ -150,6 +213,17 @@ class _HomeScreenState extends State<HomeScreen>
 
     _loadOrderCounts();
     _loadAvailableDriversCount();
+    _loadShopSections();
+    _loadDeals();
+    _loadFavoriteStores();
+    // An offer started or ended, a store opened or closed: seen at once.
+    _dealsSub = SocketService.instance.onStoreMenuChanged.listen(
+      (_) => _loadDeals(),
+    );
+    _loadStoreOrders();
+    _storeOrdersSub = SocketService.instance.onStoreOrdersChanged.listen(
+      (_) => _loadStoreOrders(),
+    );
     _supportChatService = ChatService(widget.token);
     _loadSupportUnreadCount();
     _supportReplySub = SocketService.instance.onSupportReply.listen((_) {
@@ -239,7 +313,12 @@ class _HomeScreenState extends State<HomeScreen>
       SocketService.instance.onAccountChanged.listen((_) {
         if (mounted) unawaited(_refreshCurrentUser());
       }),
+      // A store priced the order, changed its price, refused it, or it is
+      // ready: its screen opens by itself, as a new offer does.
+      SocketService.instance.onNotificationNew.listen(_openForNotification),
     ]);
+    // A refused request to delete the account: the red window.
+    listenForImportantNotices(SocketService.instance.onNotificationNew);
 
     _broadcastSub = SocketService.instance.onBroadcast.listen((_) {
       if (!mounted) return;
@@ -305,6 +384,55 @@ class _HomeScreenState extends State<HomeScreen>
         _loadOrderCounts();
       }
     }
+  }
+
+  /// The screens a live notification is opening now (not twice at once).
+  final Set<String> _openingLiveTags = {};
+
+  /// A live notification about a store order: its screen opens on the home
+  /// screen or over a list; over a form or a chat it is a short message
+  /// with "عرض", so typing is never interrupted. Already on that screen,
+  /// the screen reloads itself.
+  void _openForNotification(Map<String, dynamic> notice) {
+    if (!mounted) return;
+    final type = notice['type']?.toString() ?? '';
+    final orderId = notice['orderId']?.toString() ?? '';
+    if (orderId.isEmpty ||
+        !NotificationRouter.customerLiveTypes.contains(type)) {
+      return;
+    }
+    final tag = NotificationRouter.liveTagFor(type, orderId);
+    if (VisibleListScreen.tag == tag || _openingLiveTags.contains(tag)) return;
+    Future<void> open() async {
+      final page = NotificationRouter.pageFor(
+        type: type,
+        orderId: orderId,
+        token: widget.token,
+      );
+      if (page == null || !mounted) return;
+      _openingLiveTags.add(tag);
+      try {
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+      } finally {
+        _openingLiveTags.remove(tag);
+      }
+    }
+
+    if (_canOpenForLiveEvent({tag})) {
+      unawaited(open());
+      return;
+    }
+    final text = [
+      notice['title']?.toString() ?? '',
+      notice['body']?.toString() ?? '',
+    ].where((part) => part.trim().isNotEmpty).join(' — ');
+    if (text.isEmpty) return;
+    AppFeedback.info(
+      context,
+      text,
+      actionLabel: AppLocalization.get(context, 'live_open_action'),
+      onAction: () => unawaited(open()),
+    );
   }
 
   /// Delivery started, or the driver asks the customer to confirm delivery:
@@ -385,6 +513,116 @@ class _HomeScreenState extends State<HomeScreen>
 
       setState(() => _supportUnreadCount = count);
     } catch (_) {}
+  }
+
+  Future<void> _loadShopSections() async {
+    List<StoreSection> sections;
+    try {
+      sections = await _storeService.sections();
+    } catch (_) {
+      // Offline or an older server: no تسوّق card.
+      sections = const [];
+    }
+    if (mounted) setState(() => _shopSections = sections);
+  }
+
+  Future<void> _loadDeals() async {
+    try {
+      final deals = await _catalogService.deals(
+        widget.token,
+        governorate: widget.user.governorate,
+      );
+      if (mounted) setState(() => _deals = deals);
+    } catch (_) {
+      // Offline or an older server: the row keeps what it showed.
+    }
+  }
+
+  Future<void> _loadFavoriteStores() async {
+    try {
+      final stores = await _storeService.favorites(widget.token);
+      if (mounted) setState(() => _favoriteStores = stores);
+    } catch (_) {
+      // Offline or an older server: the row keeps what it showed.
+    }
+  }
+
+  Future<void> _openFavoriteStore(ShopStore store) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ShopStoreScreen(
+          token: widget.token,
+          store: store,
+          service: _storeService,
+          orderService: _storeOrderService,
+          customerPhone: widget.user.phone,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    unawaited(_loadFavoriteStores());
+    unawaited(_loadStoreOrders());
+  }
+
+  Future<void> _openDeals() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoreDealsScreen(
+          token: widget.token,
+          governorate: widget.user.governorate,
+          customerPhone: widget.user.phone,
+          catalogService: _catalogService,
+          storeService: _storeService,
+          orderService: _storeOrderService,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    unawaited(_loadDeals());
+    unawaited(_loadStoreOrders());
+  }
+
+  void _openShop() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ShopSectionsScreen(
+          token: widget.token,
+          governorate: widget.user.governorate,
+          service: _storeService,
+          customerPhone: widget.user.phone,
+        ),
+      ),
+    ).then((_) => _loadStoreOrders());
+  }
+
+  Future<void> _loadStoreOrders() async {
+    try {
+      final orders = await _storeOrderService.mine(widget.token);
+      if (mounted) {
+        setState(() {
+          _storeOrdersCount = orders.length;
+          _activeStoreOrders = orders.where((order) => order.isActive).length;
+        });
+      }
+    } catch (_) {
+      // Offline or an older server: the row keeps what it showed.
+    }
+  }
+
+  Future<void> _openStoreOrders() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CustomerStoreOrdersScreen(
+          token: widget.token,
+          service: _storeOrderService,
+        ),
+      ),
+    );
+    await _loadStoreOrders();
   }
 
   Future<void> _loadAvailableDriversCount() async {
@@ -490,6 +728,14 @@ class _HomeScreenState extends State<HomeScreen>
     _pushOpenedSub = push.onOpened.listen(_openFromPush);
     _pushForegroundSub = push.onForeground.listen((message) {
       if (!mounted) return;
+      // The live event opens it (or says it) already.
+      if (SocketService.instance.isConnected &&
+          (NotificationRouter.customerLiveTypes.contains(
+                message.data['type'],
+              ) ||
+              importantNoticeIcons.containsKey(message.data['type']))) {
+        return;
+      }
       final text = [
         message.title,
         message.body,
@@ -531,6 +777,8 @@ class _HomeScreenState extends State<HomeScreen>
     _sessionRevokedSub?.cancel();
     _httpSessionRejectedSub?.cancel();
     _supportReplySub?.cancel();
+    _storeOrdersSub?.cancel();
+    _dealsSub?.cancel();
     super.dispose();
   }
 
@@ -592,6 +840,9 @@ class _HomeScreenState extends State<HomeScreen>
                   );
                   await _loadOrderCounts();
                   await _loadAvailableDriversCount();
+                  await _loadShopSections();
+                  await _loadFavoriteStores();
+                  await _loadStoreOrders();
                   await _loadSupportUnreadCount();
                 },
                 child: SingleChildScrollView(
@@ -600,6 +851,7 @@ class _HomeScreenState extends State<HomeScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      DemoSwitchBar(user: widget.user, token: widget.token),
                       SwiforaHeader(
                         actions: [
                           SwiforaNotificationButton(token: widget.token),
@@ -618,23 +870,24 @@ class _HomeScreenState extends State<HomeScreen>
                             icon: Icons.report_outlined,
                             tooltip: AppLocalization.get(
                               context,
-                              'report_driver',
+                              'store_report_title',
                             ),
                             onPressed: _openReportDriver,
                           ),
                         ],
                       ),
-                      const SizedBox(height: AppSpacing.xl),
-                      Text.rich(
-                        TextSpan(
-                          text: AppLocalization.get(context, 'home_greeting'),
-                          children: const [TextSpan(text: ' 👋')],
-                        ),
-                        style: theme.textTheme.displaySmall?.copyWith(
-                          fontWeight: FontWeight.w900,
-                        ),
+                      // Until the sign-up email's link is opened.
+                      EmailVerificationNotice(
+                        user: widget.user,
+                        token: widget.token,
                       ),
-                      const SizedBox(height: AppSpacing.xs),
+                      const SizedBox(height: AppSpacing.lg),
+                      // A short greeting (approved «واضح وكبير», 2026-12-15).
+                      Text(
+                        AppLocalization.get(context, 'home_greeting'),
+                        style: theme.textTheme.headlineMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
                       // The full name, as on the driver's home.
                       NameWithBadge(
                         key: const Key('homeFullName'),
@@ -648,13 +901,73 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       Text(
                         AppLocalization.get(context, 'home_subtitle'),
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                        style: theme.textTheme.bodyMedium,
                       ),
-                      const SizedBox(height: AppSpacing.xl),
+                      const SizedBox(height: AppSpacing.lg),
                       _buildPrimaryOrderCard(context),
-                      if (_availableDriversCount != null) ...[
+                      // تسوّق and the drivers nearby under the main card (the
+                      // owner, 2026-12-08), as rows of one list (approved
+                      // «واضح وكبير», 2026-12-15). With no driver nearby the
+                      // full card below says why and what to do.
+                      if (_shopSections.isNotEmpty ||
+                          (_availableDriversCount ?? 0) > 0) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        SwiforaCard(
+                          padding: const EdgeInsetsDirectional.symmetric(
+                            horizontal: AppSpacing.lg,
+                          ),
+                          child: Column(
+                            children: [
+                              if (_shopSections.isNotEmpty)
+                                _buildHomeTile(
+                                  context,
+                                  key: const Key('shopEntryRow'),
+                                  icon: Icons.storefront_outlined,
+                                  tone: AppTone.primary,
+                                  title: AppLocalization.get(
+                                    context,
+                                    'shop_entry_title',
+                                  ),
+                                  subtitle: _shopSections
+                                      .take(3)
+                                      .map((section) => section.name)
+                                      .join('، '),
+                                  onTap: _openShop,
+                                ),
+                              if (_shopSections.isNotEmpty &&
+                                  _deals.count > 0) ...[
+                                const Divider(),
+                                _buildHomeTile(
+                                  context,
+                                  key: const Key('dealsEntryRow'),
+                                  icon: Icons.local_offer_outlined,
+                                  tone: AppTone.danger,
+                                  title: AppLocalization.get(
+                                    context,
+                                    'deals_title',
+                                  ),
+                                  subtitle: storeDealsHomeText(context, _deals),
+                                  onTap: _openDeals,
+                                ),
+                              ],
+                              if (_shopSections.isNotEmpty &&
+                                  (_availableDriversCount ?? 0) > 0)
+                                const Divider(),
+                              if ((_availableDriversCount ?? 0) > 0)
+                                _buildNearbyDriversTile(context),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (_shopSections.isNotEmpty &&
+                          _favoriteStores.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        FavoriteStoresRow(
+                          stores: _favoriteStores,
+                          onOpen: _openFavoriteStore,
+                        ),
+                      ],
+                      if (_availableDriversCount == 0) ...[
                         const SizedBox(height: AppSpacing.md),
                         _buildAvailableDriversBanner(context),
                       ],
@@ -672,7 +985,10 @@ class _HomeScreenState extends State<HomeScreen>
                       // Only what is under way: the section while the
                       // customer has orders not finished yet, each row only
                       // while it has something in it.
-                      if (_openOrdersCount + _inProgressOrdersCount > 0) ...[
+                      // The store orders are part of it (the owner,
+                      // 2026-12-08): one place for all the customer's orders.
+                      if (_openOrdersCount + _inProgressOrdersCount > 0 ||
+                          _storeOrdersCount > 0) ...[
                         const SizedBox(height: AppSpacing.lg),
                         SwiforaSectionTitle(
                           title: AppLocalization.get(
@@ -719,6 +1035,32 @@ class _HomeScreenState extends State<HomeScreen>
                           count: _inProgressOrdersCount,
                           onTap: _openInProgressOrders,
                         ),
+                      if (_storeOrdersCount > 0) ...[
+                        if (_ordersWithOffersCount > 0 ||
+                            _inProgressOrdersCount > 0)
+                          const SizedBox(height: AppSpacing.md),
+                        SwiforaActionRow(
+                          tapKey: const Key('customerStoreOrdersRow'),
+                          icon: Icons.shopping_bag_outlined,
+                          tone: _activeStoreOrders > 0
+                              ? AppTone.primary
+                              : AppTone.neutral,
+                          title: AppLocalization.get(
+                            context,
+                            'customer_store_orders_title',
+                          ),
+                          subtitle: _activeStoreOrders > 0
+                              ? AppLocalization.get(
+                                  context,
+                                  'customer_store_orders_active',
+                                ).replaceAll('{n}', '$_activeStoreOrders')
+                              : null,
+                          count: _activeStoreOrders > 0
+                              ? _activeStoreOrders
+                              : null,
+                          onTap: _openStoreOrders,
+                        ),
+                      ],
                       if (_onTheWayCount > 0) ...[
                         const SizedBox(height: AppSpacing.md),
                         SwiforaActionRow(
@@ -737,6 +1079,9 @@ class _HomeScreenState extends State<HomeScreen>
                           onTap: _openOnTheWay,
                         ),
                       ],
+                      // Last on the home (the owner, 2026-12-18).
+                      const SizedBox(height: AppSpacing.md),
+                      InsuranceWalletRow(token: widget.token, customer: true),
                       const SizedBox(height: AppSpacing.xl),
                     ],
                   ),
@@ -764,16 +1109,12 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  /// "الإبلاغ": about a driver or a store (audit 2026-12-10).
   void _openReportDriver() {
-    Navigator.push(
+    showReportChooser(
       context,
-      MaterialPageRoute(
-        builder: (_) => ReportScreen(
-          token: widget.token,
-          reportType: 'driver',
-          title: AppLocalization.get(context, 'report_driver'),
-        ),
-      ),
+      token: widget.token,
+      types: const ['driver', 'store'],
     );
   }
 
@@ -866,6 +1207,7 @@ class _HomeScreenState extends State<HomeScreen>
       fullName: _user.fullName,
       accountVerified: _user.accountVerified,
       onProfile: _openProfile,
+      onAppTour: () => AppTour.show(context, steps: AppTourSteps.customer),
       onFeedback: () => Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => FeedbackScreen(token: widget.token)),
@@ -904,98 +1246,49 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// The single main action: create a new order (approved hero card).
+  /// The single main action: create a new order. Approved «واضح وكبير»
+  /// (2026-12-15): a tinted card, a gold tag, a large title and one
+  /// full-width button.
   Widget _buildPrimaryOrderCard(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
 
     return SwiforaCard(
       // The whole card opens the order form (a larger target than the button).
       onTap: _openCreateOrder,
-      padding: EdgeInsets.zero,
-      borderColor: scheme.primary.withValues(alpha: 0.35),
-      gradient: LinearGradient(
-        begin: AlignmentDirectional.topStart,
-        end: AlignmentDirectional.bottomEnd,
-        colors: dark
-            ? [scheme.surfaceContainerHigh, scheme.surfaceContainerLow]
-            : [scheme.surfaceContainerLowest, scheme.primaryContainer],
-      ),
-      child: Stack(
+      color: scheme.primaryContainer,
+      borderColor: scheme.primaryContainer,
+      padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PositionedDirectional(
-            end: 0,
-            top: 0,
-            bottom: 0,
-            width: 170,
-            child: ExcludeSemantics(
-              child: CustomPaint(
-                painter: SwiforaRoutePainter(
-                  routeColor: scheme.primary,
-                  accentColor: dark ? scheme.secondary : AppColors.accent,
-                  ringColor: scheme.primary.withValues(alpha: 0.18),
-                ),
-              ),
+          Text(
+            AppLocalization.get(context, 'hero_tag'),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: scheme.secondary,
             ),
           ),
-          PositionedDirectional(
-            end: 40,
-            top: 92,
-            child: ExcludeSemantics(
-              child: Icon(
-                Icons.inventory_2_outlined,
-                size: 52,
-                color: dark ? scheme.secondary : AppColors.accent,
-              ),
-            ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            AppLocalization.get(context, 'hero_title'),
+            style: theme.textTheme.headlineMedium,
           ),
-          Padding(
-            padding: const EdgeInsetsDirectional.all(AppSpacing.xl),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  AppLocalization.get(context, 'hero_tag'),
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: scheme.secondary,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                FractionallySizedBox(
-                  widthFactor: 0.62,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    AppLocalization.get(context, 'hero_title'),
-                    style: theme.textTheme.headlineLarge?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      height: 1.25,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                FractionallySizedBox(
-                  widthFactor: 0.66,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    AppLocalization.get(context, 'hero_body'),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Semantics(
-                  button: true,
-                  label: AppLocalization.get(context, 'new_order'),
-                  excludeSemantics: true,
-                  onTap: _openCreateOrder,
-                  child: ElevatedButton.icon(
-                    key: const Key('createOrderCta'),
-                    onPressed: _openCreateOrder,
-                    icon: const Icon(Icons.add_rounded),
-                    label: Text(AppLocalization.get(context, 'new_order')),
-                  ),
-                ),
-              ],
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            AppLocalization.get(context, 'hero_body'),
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Semantics(
+            button: true,
+            label: AppLocalization.get(context, 'new_order'),
+            excludeSemantics: true,
+            onTap: _openCreateOrder,
+            child: ElevatedButton.icon(
+              key: const Key('createOrderCta'),
+              onPressed: _openCreateOrder,
+              icon: const Icon(Icons.add_rounded),
+              label: Text(AppLocalization.get(context, 'new_order')),
             ),
           ),
         ],
@@ -1003,7 +1296,86 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// Nearby drivers: the count, or why there is none (with a next step).
+  /// One row of the list under the main card: icon, title, a quiet line,
+  /// and a chevron when it opens something.
+  Widget _buildHomeTile(
+    BuildContext context, {
+    required Key key,
+    required IconData icon,
+    required AppTone tone,
+    required String title,
+    required String subtitle,
+    VoidCallback? onTap,
+  }) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: onTap != null,
+      label: '$title. $subtitle',
+      excludeSemantics: true,
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+            vertical: AppSpacing.md,
+          ),
+          child: Row(
+            children: [
+              SwiforaIconTile(icon: icon, tone: tone, size: 48),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
+              ),
+              if (onTap != null) ...[
+                const SizedBox(width: AppSpacing.sm),
+                Icon(
+                  Icons.chevron_right,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// How many drivers are free nearby, beside "تسوّق".
+  Widget _buildNearbyDriversTile(BuildContext context) {
+    final count = _availableDriversCount ?? 0;
+    final area = LocationCatalog.localize(
+      context,
+      _user.governorate.trim().isNotEmpty ? _user.governorate : _user.area,
+    );
+    return _buildHomeTile(
+      context,
+      key: const Key('nearbyDriversTile'),
+      icon: Icons.location_on_outlined,
+      tone: AppTone.success,
+      title: AppLocalization.get(
+        context,
+        'nearby_drivers_tile',
+      ).replaceAll('%d', '$count'),
+      subtitle: [
+        if (area.trim().isNotEmpty) area,
+        AppLocalization.get(context, 'drivers_available_now'),
+      ].join(' • '),
+    );
+  }
+
   Widget _buildAvailableDriversBanner(BuildContext context) {
     final theme = Theme.of(context);
     final noDrivers = _availableDriversCount == 0;

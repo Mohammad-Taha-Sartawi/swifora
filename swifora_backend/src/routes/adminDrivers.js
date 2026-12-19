@@ -18,7 +18,6 @@ const {
   providerDocumentDownloadName,
 } = require('../services/providerDocumentStorage');
 const { executeTransaction } = require('../services/transaction');
-const { serviceTypesFromAdminLabel, normalizeServiceTypes, serviceTypesLabel } = require('../services/providerServiceTypes');
 const { splitCommission } = require('../services/commissionLedger');
 const { notAcceptedOrderIds } = require('../services/driverOrderStats');
 const {
@@ -29,8 +28,20 @@ const {
 const { sendInternalServerError, sendInternalServerFailure } = require('../security/errorResponse');
 const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
+const { requireApproval } = require('../services/staffRequests');
+const { denyOrAsk } = require('../services/permissionRequests');
+
 const router = express.Router();
+// Team notes on this kind of file (services/accountNotes.js).
+router.use(require('../services/accountNotes').accountNotesRoutes('driver'));
+// The file's phones and blocks (services/accountBans.js).
+router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('driver'));
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
+const { applyAccountBlocks, phoneInUse } = require('../services/accountBans');
+const { rejectionReasonFrom, recordRejection, tellApproved } = require('../services/signupRejections');
+const { signupContact } = require('../services/signupContact');
+const { tellApprovedByPush, tellRejectedByPush } = require('../services/signupPush');
+const { approvedAccountVerificationFields, messageLinkForAccount } = require('../services/emailVerification');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { adminCan } = require('../services/adminPermissions');
 rejectInvalidObjectIdParams(router, ['id']);
@@ -61,7 +72,12 @@ const {
   primaryPhoneOf,
   replacePrimaryPhone,
   INVALID_PHONE_MESSAGE,
+  otherPhonesFrom,
+  otherPhonesOf,
+  phoneListOf,
 } = require('../services/phoneNumbers');
+const { normalizeHours, publicHours } = require('../services/storeHours');
+const { applyDriverHours } = require('../services/workHours');
 const { generatePublicId, isValidAdminPublicId } = require('../utils/publicId');
 const { profileReportStatus, clearProfileReports } = require('../services/profileReports');
 const { latestUndoableAction, actionSummary } = require('../services/commissionActions');
@@ -82,10 +98,19 @@ const {
   isValidMobileEmail,
 } = require('../security/mobileEmail');
 const { findAccounts, accountSummary } = require('../services/accountSearch');
-const { billingState, configureBilling } = require('../services/commissionBilling');
+const {
+  approvedPlanFields,
+  billingState,
+  chargeSubscription,
+  configureBilling,
+  setDriverPlanByAdmin,
+} = require('../services/commissionBilling');
+const { planOf } = require('../services/commissionSettings');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
+const { emailStateOf } = require('../services/oldAccountsEmail');
 const { driverAnswerForAdmin, canSeeMoney } = require('../services/moneyVisibility');
+const { normalizeVehiclePlate, MAX_VEHICLE_PLATE_LENGTH } = require('../services/driverIdentity');
 
 router.put('/:id/availability', async (req, res) => {
   try {
@@ -125,6 +150,11 @@ router.put('/:id/availability', async (req, res) => {
 // Periodic commission collection: { enabled, cycleDays }.
 router.put('/:id/commission-billing', async (req, res) => {
   try {
+    // The team may set the plan too (now, whatever is owed).
+    if (req.body?.plan !== undefined) {
+      const planResult = await setDriverPlanByAdmin(req.params.id, req.body.plan);
+      if (!planResult.ok) return res.status(planResult.status).json({ error: planResult.error });
+    }
     const result = await configureBilling(req.params.id, {
       enabled: req.body?.enabled === true,
       cycleDays: req.body?.cycleDays,
@@ -270,7 +300,7 @@ router.get('/', async (req, res) => {
     const paging = pageRequest(req.query);
     const [drivers, total] = await Promise.all([
       User.find(filter)
-        .select('fullName publicId email phoneNumbers phone area governorate status isAvailable serviceTypes licenseType licenseNotAvailable blockedUntil offerCooldownUntil createdAt deleted accountVerified')
+        .select('fullName publicId email phoneNumbers phone area governorate status isAvailable licenseNotAvailable blockedUntil offerCooldownUntil createdAt deleted accountVerified')
         .sort({ createdAt: -1, _id: -1 })
         .skip(paging.skip)
         .limit(paging.pageSize)
@@ -291,8 +321,6 @@ router.get('/', async (req, res) => {
         city: location.city,
         status: driver.status || '',
         isAvailable: driver.isAvailable !== false,
-        serviceTypes: driver.serviceTypes || [],
-        licenseType: driver.licenseType || '',
         licenseNotAvailable: driver.licenseNotAvailable === true,
         blockedUntil: driver.blockedUntil || null,
         offerCooldownUntil: driver.offerCooldownUntil || null,
@@ -386,10 +414,14 @@ router.get('/search', async (req, res) => {
       name: match.fullName || match.name,
       email: match.email,
       phone: primaryPhoneOf(match),
-      serviceType: serviceTypesLabel(match.serviceTypes),
-      serviceTypes: match.serviceTypes || [],
-      licenseType: match.licenseType || 'غير محدد',
+      // Its other numbers, and its «مواعيد دوامي» (the team may change both).
+      otherPhones: otherPhonesOf(match),
+      workHours: {
+        hours: publicHours(match.workHours?.hours),
+        auto: match.workHours?.auto === true && publicHours(match.workHours?.hours) !== null,
+      },
       licenseNotAvailable: match.licenseNotAvailable === true,
+      vehiclePlate: match.vehiclePlate || '',
       isAvailable: match.isAvailable !== false,
       blockedUntil: match.blockedUntil || null,
       offerCooldownUntil: match.offerCooldownUntil || null,
@@ -400,6 +432,8 @@ router.get('/search', async (req, res) => {
       publicId: match.publicId || '',
       joinDate: match.createdAt || null,
       accountVerified: match.accountVerified === true,
+      // 'confirmed', 'waiting' or 'old' (services/oldAccountsEmail.js).
+      emailState: emailStateOf(match),
       commissionDue: unpaidCommission,
       commissionAdjustment: match.commissionAdjustment || 0,
       status: match.status || '',
@@ -409,7 +443,12 @@ router.get('/search', async (req, res) => {
       // The latest "paid"/"reset" that can be undone.
       lastCommissionAction: actionSummary(await latestUndoableAction(match._id)),
       // Periodic commission collection (cycle, grace, freeze).
-      commissionBilling: billingState(match),
+      commissionBilling: {
+        ...billingState(match),
+        // The plan picked by the driver (per order with VAT, or monthly).
+        plan: planOf(match),
+        pendingPlan: match.pendingCommissionPlan || null,
+      },
       financial: {
         paymentStatus,
         payments: commissionPayments.map((payment) => ({
@@ -481,8 +520,6 @@ router.post('/', async (req, res) => {
       driverName,
       driverEmail,
       driverPhone,
-      driverServiceType,
-      driverLicenseType,
       driverGovernorate,
       driverArea,
       driverCustomId,
@@ -500,16 +537,20 @@ router.post('/', async (req, res) => {
         ? driverPasswordConfirm
         : '';
 
-    if (
-      !driverName
-      || !driverEmail
-      || !driverPhone
-      || !password
-      || !passwordConfirm
-    ) {
+    // Names each field left empty (the owner, 2026-12-13).
+    const missing = [
+      [driverName, 'الاسم الكامل'],
+      [driverEmail, 'البريد الإلكتروني'],
+      [driverPhone, 'رقم الجوال'],
+      [password, 'كلمة المرور الأولية'],
+      [passwordConfirm, 'تأكيد كلمة المرور'],
+    ].filter(([value]) => !value).map(([, label]) => `«${label}»`);
+    if (missing.length) {
       return res.json({
         success: false,
-        message: 'الرجاء ملء جميع الحقول المطلوبة',
+        message: missing.length === 1
+          ? `أكمل حقل ${missing[0]}.`
+          : `أكمل هذه الحقول: ${missing.join('، ')}.`,
       });
     }
 
@@ -559,8 +600,12 @@ router.post('/', async (req, res) => {
       });
     }
 
+    // "No driving licence" is the one thing left of the driver's type
+    // (the owner, 2026-12-10: a driver is a driver, whatever he carries).
     const licenseNotAvailable =
-      String(driverLicenseType || '').trim() === 'بدون رخصة';
+      req.body.driverNoLicense === true
+      || req.body.driverNoLicense === 'true'
+      || req.body.driverNoLicense === 'on';
 
     const exists =
       await findActiveAccountByEmail(
@@ -626,8 +671,6 @@ router.post('/', async (req, res) => {
         governorate,
         governorateLevel: false,
         licenseNotAvailable,
-        serviceTypes: serviceTypesFromAdminLabel(driverServiceType),
-        licenseType: driverLicenseType || '',
         status: 'active',
         publicId,
       });
@@ -717,14 +760,6 @@ router.put('/:id/profile', async (req, res) => {
       });
     }
 
-    const serviceTypes = body.serviceTypes === undefined
-      ? (driver.serviceTypes || [])
-      : normalizeServiceTypes(body.serviceTypes);
-
-    const licenseType = String(
-      body.licenseType ?? driver.licenseType ?? '',
-    ).trim().slice(0, 120);
-
     const licenseNotAvailable =
       body.licenseNotAvailable === true
       || body.licenseNotAvailable === 'true';
@@ -751,6 +786,20 @@ router.put('/:id/profile', async (req, res) => {
         : body.governorateLevel === true
           || body.governorateLevel === 'true';
 
+    // The vehicle plate the customer sees (services/driverIdentity.js);
+    // kept as it is when the form does not send it.
+    const vehiclePlate =
+      body.vehiclePlate === undefined
+        ? (driver.vehiclePlate || '')
+        : normalizeVehiclePlate(body.vehiclePlate);
+
+    if (vehiclePlate === null) {
+      return res.json({
+        success: false,
+        message: `رقم المركبة يجب ألا يزيد عن ${MAX_VEHICLE_PLATE_LENGTH} حرفاً.`,
+      });
+    }
+
     const publicId =
       body.publicId === undefined
         ? driver.publicId
@@ -768,6 +817,26 @@ router.put('/:id/profile', async (req, res) => {
         success: false,
         message: 'ID السائق يجب أن يتكون من أرقام فقط.',
       });
+    }
+
+    // Its other numbers (kept as they are when not sent).
+    const { others, error: othersError } = otherPhonesFrom(body.otherPhones, phone);
+    if (othersError) return res.json({ success: false, message: othersError });
+    for (const number of others || []) {
+      const had = (driver.phoneNumbers || []).some((entry) => entry.number === number);
+      if (!had && await phoneInUse(number, 'provider', { exceptUserId: driver._id })) {
+        return res.json({ success: false, message: `الرقم ${number} مستخدم في حساب سائق آخر.` });
+      }
+    }
+
+    // Its «مواعيد دوامي»: { hours (7 days, Saturday first; null clears
+    // them), auto }; kept as they are when not sent.
+    let workHours;
+    if (body.workHours !== undefined) {
+      const checked = normalizeHours(body.workHours?.hours ?? null);
+      if (checked.error) return res.json({ success: false, message: checked.error });
+      const auto = body.workHours?.auto === true && checked.hours !== null;
+      workHours = { hours: checked.hours, auto };
     }
 
     let commissionAdjustment =
@@ -807,7 +876,6 @@ router.put('/:id/profile', async (req, res) => {
     const needed = [
       status !== driver.status && 'drivers.status',
       availabilityChanged && 'drivers.availability',
-      dueChange && 'commissions.adjustDue',
     ].filter(Boolean);
     const missing = req.adminPermission
       ? needed.find((permission) => !adminCan(req.adminUser, permission))
@@ -816,26 +884,34 @@ router.put('/:id/profile', async (req, res) => {
       const what = {
         'drivers.status': 'تجميد السائق أو تفعيله',
         'drivers.availability': 'تغيير توفر السائق',
-        'commissions.adjustDue': 'تعديل المبلغ المستحق',
       }[missing];
-      return res.status(403).json({
-        success: false,
+      // The staff member may send it to the owner instead
+      // (services/permissionRequests.js).
+      return denyOrAsk(req, res, {
+        matched: req.adminPermission.matched,
+        permission: missing,
         message: `ليس لديك صلاحية ${what}.`,
-        code: 'ADMIN_PERMISSION_DENIED',
       });
+    }
+    // Changing what the driver owes by hand: the owner, or a staff member
+    // with the owner's approval of this exact new amount.
+    if (dueChange && req.adminPermission
+      && !await requireApproval(req, res, 'driverDueAdjust', { targetId: driver._id, to: dueChange.to })) {
+      return undefined;
     }
 
     const updates = {
       fullName,
       name: fullName,
       email,
-      phoneNumbers: replacePrimaryPhone(driver.phoneNumbers, phone),
+      phoneNumbers: others
+        ? phoneListOf(phone, others)
+        : replacePrimaryPhone(driver.phoneNumbers, phone),
       area: requestedArea,
       governorate,
       governorateLevel,
-      serviceTypes,
-      licenseType,
       licenseNotAvailable,
+      vehiclePlate,
       isAvailable: status === 'active' ? isAvailableRequested : false,
       status,
       commissionAdjustment,
@@ -843,6 +919,12 @@ router.put('/:id/profile', async (req, res) => {
 
     if (publicId) {
       updates.publicId = publicId;
+    }
+
+    if (workHours) {
+      updates['workHours.hours'] = workHours.hours;
+      updates['workHours.auto'] = workHours.auto;
+      updates['workHours.lastAuto'] = null;
     }
 
     // Frozen or activated from the profile form: no reason given here.
@@ -897,13 +979,17 @@ router.put('/:id/profile', async (req, res) => {
       await settleFreezeNotices(driver._id);
     }
 
+    // Hours saved with auto on apply at once (as from the driver's app).
+    if (workHours?.auto && status === 'active') {
+      await applyDriverHours(updated);
+      Object.assign(updated, await User.findById(driver._id).select('isAvailable workHours').lean());
+    }
+
     const io = req.app.get('io');
 
     if (io && status === 'active') {
       const payload = {
         user: publicMobileUser(updated),
-        serviceTypes: updated.serviceTypes || [],
-        licenseType: updated.licenseType || '',
         licenseNotAvailable: updated.licenseNotAvailable === true,
         isAvailable: updated.isAvailable !== false,
         status: updated.status,
@@ -923,9 +1009,12 @@ router.put('/:id/profile', async (req, res) => {
           }
         }
 
-        socket.join(`area:${updated.area || ''}`);
-        if (updated.governorateLevel && updated.governorate) {
-          socket.join(`governorate:${updated.governorate}`);
+        // A «حساب عرض» driver stays out of the area rooms (demoKits.js).
+        if (!updated.demoKitId) {
+          socket.join(`area:${updated.area || ''}`);
+          if (updated.governorateLevel && updated.governorate) {
+            socket.join(`governorate:${updated.governorate}`);
+          }
         }
 
         socket.emit('provider_profile_updated', payload);
@@ -944,13 +1033,12 @@ router.put('/:id/profile', async (req, res) => {
         phone,
         area: updated.area,
         governorate: updated.governorate,
-        serviceTypes: updated.serviceTypes || [],
-        licenseType: updated.licenseType || '',
         licenseNotAvailable: updated.licenseNotAvailable === true,
         isAvailable: updated.isAvailable !== false,
         governorateLevel: updated.governorateLevel === true,
         status: updated.status,
         publicId: updated.publicId || '',
+        vehiclePlate: updated.vehiclePlate || '',
       },
     });
   } catch (err) {
@@ -1029,6 +1117,8 @@ router.put('/:id/status', async (req, res) => {
       });
     }
 
+    const blocks = await applyAccountBlocks(driver, newStatus, req.body, freeze.reason, req.adminUser);
+
     const io = req.app.get('io');
     const shouldDisconnect =
       Boolean(io)
@@ -1056,6 +1146,7 @@ router.put('/:id/status', async (req, res) => {
       success: true,
       status: newStatus,
       freezeReason: statusChanged ? freeze.reason : (driver.freezeReason || ''),
+      blocks,
     });
   } catch (err) {
     sendInternalServerFailure(res, err);
@@ -1689,7 +1780,7 @@ router.post('/pending/:id/approve', async (req, res) => {
               await PendingProvider
                 .findById(req.params.id)
                 .select(
-                  '+password +providerDocuments',
+                  '+password +providerDocuments +signupPush',
                 )
                 .session(session);
 
@@ -1700,7 +1791,7 @@ router.post('/pending/:id/approve', async (req, res) => {
               };
             }
 
-            await User.create(
+            const [approved] = await User.create(
               [{
                 fullName:
                   pending.fullName,
@@ -1716,6 +1807,8 @@ router.post('/pending/:id/approve', async (req, res) => {
                   pending.password,
                 ...(pending.googleId ? { googleId: pending.googleId } : {}),
                 ...(pending.appleId ? { appleId: pending.appleId } : {}),
+                // Whether the email was confirmed (services/emailVerification.js).
+                ...approvedAccountVerificationFields(pending),
                 role:
                   'provider',
                 area:
@@ -1726,11 +1819,9 @@ router.post('/pending/:id/approve', async (req, res) => {
                   false,
                 licenseNotAvailable:
                   pending.licenseNotAvailable === true,
-                serviceTypes:
-                  pending.serviceTypes || [],
-                licenseType:
-                  pending.licenseType || '',
                 publicId,
+                // The plan picked at sign-up, collection on.
+                ...approvedPlanFields(pending.commissionPlan),
                 primaryPhone:
                   pending.phone,
                 status:
@@ -1775,6 +1866,14 @@ router.post('/pending/:id/approve', async (req, res) => {
                 'approved',
               fullName:
                 pending.fullName,
+              email:
+                pending.email,
+              phone:
+                pending.phone,
+              signupPush:
+                pending.signupPush,
+              driverId:
+                approved._id,
             };
           },
       });
@@ -1790,10 +1889,24 @@ router.post('/pending/:id/approve', async (req, res) => {
       });
     }
 
+    // A driver who picked the subscription: its first month is charged now.
+    await chargeSubscription(approvalResult.driverId);
+    // They learn they can sign in (not awaited: mail must not slow this).
+    tellApproved({ email: approvalResult.email, name: approvalResult.fullName, role: 'provider' });
+    // And in the app, when it sent its device with the sign-up (services/signupPush.js).
+    tellApprovedByPush({ userId: approvalResult.driverId, signupPush: approvalResult.signupPush, role: 'provider' });
+
+    // Its email not confirmed yet: a link to send in the message too.
+    const confirmLink = await messageLinkForAccount(approvalResult.driverId, { req }).catch(() => '');
     return res.json({
       success: true,
       message:
         `تم قبول السائق (${approvalResult.fullName}) بنجاح`,
+      // For the message the owner sends from their phone (services/signupContact.js).
+      contact: {
+        ...signupContact({ name: approvalResult.fullName, phone: approvalResult.phone, role: 'provider', outcome: 'approved' }),
+        ...(confirmLink ? { confirmLink } : {}),
+      },
     });
   } catch (_) {
     return sendInternalServerFailure(res, _);
@@ -1802,13 +1915,18 @@ router.post('/pending/:id/approve', async (req, res) => {
 
 router.delete('/pending/:id/reject', async (req, res) => {
     try {
+      // The reason reaches the driver (signing in and email).
+      const { reason, error } = rejectionReasonFrom(req.body);
+      if (error) {
+        return res.status(400).json({ success: false, message: error, code: 'REJECTION_REASON_REQUIRED' });
+      }
       const pending =
         await PendingProvider
           .findOneAndDelete({
             _id: req.params.id,
           })
           .select(
-            '+providerDocuments',
+            '+providerDocuments +password +signupPush',
           );
 
       if (!pending) {
@@ -1829,10 +1947,14 @@ router.delete('/pending/:id/reject', async (req, res) => {
         );
       }
 
+      const { emailed } = await recordRejection({ pending, role: 'provider', reason });
+      tellRejectedByPush({ signupPush: pending.signupPush, role: 'provider' });
       return res.json({
         success: true,
+        emailed,
         message:
-          `تم رفض طلب السائق (${pending.fullName})`,
+          `تم رفض طلب السائق (${pending.fullName})${emailed ? '، وأُرسل السبب إلى بريده' : ''}. يرى السبب عند تسجيل الدخول.`,
+        contact: signupContact({ name: pending.fullName, phone: pending.phone, role: 'provider', outcome: 'rejected', reason }),
       });
     } catch (_) {
       return sendInternalServerFailure(res, _);

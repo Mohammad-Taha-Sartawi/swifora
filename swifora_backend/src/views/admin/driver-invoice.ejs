@@ -26,7 +26,14 @@
 
   <header class="doc-head invoice-head">
     <div>
-      <p class="brand">سويفورا دليفري <span dir="ltr">Swifora Delivery</span></p>
+      <p class="brand">سويفورا <span dir="ltr">Swifora</span></p>
+      <% if (invoice.company) { %>
+        <div class="company-details">
+          <% if (invoice.company.name) { %><p class="company-name"><%= invoice.company.name %></p><% } %>
+          <% if (invoice.company.dealerNumber) { %><p>رقم المشتغل المرخص: <span dir="ltr"><%= invoice.company.dealerNumber %></span></p><% } %>
+          <% if (invoice.company.address) { %><p><%= invoice.company.address %></p><% } %>
+        </div>
+      <% } %>
       <h1>فاتورة مبيعات سائق<% if (invoice.partial) { %> — دفعة جزئية<% } %></h1>
       <p class="muted">كشف أعمال السائق ومبيعاته وعمولة المنصة عن الفترة المدفوعة</p>
     </div>
@@ -96,9 +103,23 @@
     <table>
       <tbody>
         <tr><td>إجمالي قيمة الطلبات (ما حصّله السائق)</td><td class="num"><%= money(invoice.gross) %> شيكل</td></tr>
-        <tr><td>عمولة المنصة على الطلبات</td><td class="num"><%= money(invoice.commission) %> شيكل</td></tr>
+        <% if (invoice.vat > 0) { %>
+          <tr><td>عمولة المنصة على الطلبات (قبل الضريبة)</td><td class="num"><%= money(invoice.commissionBeforeVat) %> شيكل</td></tr>
+          <tr><td>ضريبة القيمة المضافة <%= money(invoice.vatPercent) %>%</td><td class="num"><%= money(invoice.vat) %> شيكل</td></tr>
+        <% } else { %>
+          <tr><td>عمولة المنصة على الطلبات</td><td class="num"><%= money(invoice.commission) %> شيكل</td></tr>
+        <% } %>
+        <% if (invoice.subscription > 0) { %>
+          <tr><td>الاشتراك الشهري</td><td class="num"><%= money(invoice.subscription) %> شيكل</td></tr>
+        <% } %>
+        <% if (invoice.plan === 'subscription' || invoice.subscription > 0) { %>
+          <tr><td>ضريبة القيمة المضافة على الاشتراك</td><td class="num">0 شيكل</td></tr>
+        <% } %>
         <% if (invoice.adjustment) { %>
           <tr><td>تعديل يدوي على المستحقات</td><td class="num"><%= money(invoice.adjustment) %> شيكل</td></tr>
+        <% } %>
+        <% if (invoice.insurance) { %>
+          <tr><td>تأمين الطلبات (قبضه للمنصة، بعد التعويضات)</td><td class="num"><%= money(invoice.insurance) %> شيكل</td></tr>
         <% } %>
         <% if (invoice.partialPaid) { %>
           <tr><td>دفعات جزئية سابقة في الفترة</td><td class="num">-<%= money(invoice.partialPaid) %> شيكل</td></tr>
@@ -112,7 +133,7 @@
   </section>
 
   <footer class="doc-foot muted">
-    فاتورة صادرة إلكترونياً من نظام سويفورا دليفري عند تأكيد الدفع. الأوقات بتوقيت فلسطين.
+    فاتورة صادرة إلكترونياً من نظام سويفورا عند تأكيد الدفع. الأوقات بتوقيت فلسطين.
     تُحسب الطلبات والعمولة عند قبول الزبون لعرض السعر.
   </footer>
 </main>

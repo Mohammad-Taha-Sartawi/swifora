@@ -50,7 +50,7 @@ class _TestAuthGateway implements AuthGateway {
     String area, {
     String governorate = '',
     bool privacyPolicy = true,
-    List<String> serviceTypes = const [],
+    String commissionPlan = '',
   }) {
     throw UnimplementedError();
   }
@@ -360,7 +360,7 @@ void main() {
         );
 
         if (scenario.$3.width >= 900) {
-          final card = tester.getSize(find.byType(Card).first);
+          final card = tester.getSize(find.byType(Form).first);
           expect(card.width, lessThanOrEqualTo(Responsive.maxAuthWidth));
         }
       }
@@ -468,7 +468,7 @@ void main() {
         'lib/widgets/ui/app_action_tile.dart',
       ).readAsStringSync();
 
-      expect(home, contains('PositionedDirectional'));
+      expect(home, contains('EdgeInsetsDirectional'));
       expect(provider, contains('EdgeInsetsDirectional'));
       expect(components, contains('BorderRadiusDirectional'));
     },

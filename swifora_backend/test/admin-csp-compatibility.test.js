@@ -90,9 +90,19 @@ test('presentation tokens preserve all migrated inline styles externally', () =>
   // (new layout, 2026-12-04) are styled by their own classes (-7). A
   // driver's report says when only its newest records are shown (+1).
   // The orders menu item has a badge for orders that took too long (+1).
+  // Stores (+9): the store sign-ups badge, the empty and error lines of
+  // the three store pages, and their two button helpers. The store orders
+  // page (+2): its empty and error lines. Layout A (2026-12-09): the nine
+  // menu badges are now written once, by the loop over the subjects' tabs
+  // in index.ejs (-8). Layout B (2026-12-12): the badges on the kind
+  // switch (drivers / customers / stores) have their own loop (+1).
+  // The official store (2026-12-15): «مراجعة الصور» has an empty and an
+  // error line (+2). The order details (2026-12-16): «لا توجد عروض» and
+  // «لا يوجد سجل رفض» are styled by their own classes, or left out (-2).
+  // «عروض المتاجر» (2026-12-17): its empty and error lines (+2).
   assert.equal(
     tokenMatches.length,
-    80,
+    86,
   );
 
   const tokens = new Set(
@@ -157,10 +167,21 @@ test('delegated browser actions replace legacy inline handlers', () => {
   // +2: a driver's documents window uploads a document and deletes one.
   // +6: deleted accounts: two tabs, the details window's close button, each
   // row's buttons, "عرض المزيد" under the list and under its orders.
+  // +2: stores: the buttons of a store sign-up and of a section.
+  // +2: the store file: "عرض" in the stores list and the close button of
+  // its edit window (its other buttons use accountActionButton).
+  // +1: "رفض الطلب" on an account deletion request.
   // +2: app update notices: send one, withdraw one from the list.
+  // +1: "إرسال إلى جميع المتاجر" on the stores' broadcast page.
+  // +1: deleted accounts: the stores tab.
+  // +1: «تنزيل Excel» of a month's commission report (drivers and stores).
   assert.equal(
     clickActions.length,
-    85,
+    // -1: the card's «تصفير عدادات العمولات للجميع» button was removed (2026-12-12).
+    // +1: «مراجعة الصور»: approve or refuse a store's picture (one helper).
+    // +1: «عروض المتاجر»: remove a store's offer (2026-12-17).
+    // +1: «بتستناك»: قبول / رفض right on a waiting item (2026-12-18).
+    95,
   );
 
   assert.equal(
@@ -223,15 +244,22 @@ test('delegated admin actions require the admin session capability', () => {
   // +1: delete a document in a driver's documents window.
   // +3: deleted accounts: each row's buttons, "عرض المزيد" under the list
   // and under the orders in the details window.
+  // +2: stores: the buttons of a store sign-up and of a section.
+  // +1: "عرض" in the stores list opens the store's file.
+  // +1: "رفض الطلب" on an account deletion request.
   // +1: withdraw an app update notice.
+  // +1: «تنزيل Excel» of a month's commission report.
+  // +1: «مراجعة الصور»: approve or refuse a store's picture (one helper).
+  // +1: «عروض المتاجر»: remove a store's offer (2026-12-17).
+  // +1: «بتستناك»: قبول / رفض right on a waiting item (one helper, 2026-12-18).
   assert.equal(
     generatedActions.length,
-    48,
+    56,
   );
 
   assert.equal(
     generatedCapabilities.length,
-    48,
+    56, // +1: «بتستناك» قبول / رفض (2026-12-18)
   );
 
   const generatedActionLines = browserSource

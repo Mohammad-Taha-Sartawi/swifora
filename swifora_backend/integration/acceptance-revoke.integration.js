@@ -341,3 +341,27 @@ test('no cancelling once the delivery started; reasons are checked; older apps s
   assert.equal(cancelled.status, 'cancelled');
   assert.equal(cancelled.cancelReason, '');
 });
+
+// 2026-12-18 audit (the owner's choice): commission the driver already paid
+// on an order that is then cancelled or taken back comes back as a credit.
+test('a commission already paid comes back as a credit when the order is cancelled or taken back', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const first = await acceptedOrder(customer, driver);
+  // He pays everything due now (this order's 2 ₪ included).
+  await User.updateOne({ _id: driver.id }, { $set: { commissionPaid: true, commissionPaidAt: new Date(Date.now() + 1000) } });
+  await customer.as(request(app).post(`/api/offers/${first}/cancel`)).send({ reason: 'found_alternative' }).expect(200);
+  let user = await User.findById(driver.id).lean();
+  assert.equal(user.commissionAdjustment, -2, 'the 2 ₪ he paid come back');
+  assert.equal(splitCommission(await driverOrders(driver.id), user).unpaid, 0, 'nothing due; the credit waits for his next orders');
+  const third = await acceptedOrder(customer, driver);
+  assert.equal(splitCommission(await driverOrders(driver.id), await User.findById(driver.id).lean()).unpaid, 0, 'the next 2 ₪ are covered by it');
+  await customer.as(request(app).post(`/api/offers/${third}/revoke-acceptance`)).expect(200);
+
+  // Not paid yet: it simply stops counting, no credit.
+  await User.updateOne({ _id: driver.id }, { $set: { commissionAdjustment: 0, commissionPaidAt: new Date(Date.now() - 60000) } });
+  const second = await acceptedOrder(customer, driver);
+  await customer.as(request(app).post(`/api/offers/${second}/revoke-acceptance`)).expect(200);
+  user = await User.findById(driver.id).lean();
+  assert.equal(user.commissionAdjustment || 0, 0);
+});

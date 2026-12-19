@@ -3,7 +3,12 @@ const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const mongoose = require('mongoose');
 const router = express.Router();
+// Team notes on this kind of file (services/accountNotes.js).
+router.use(require('../services/accountNotes').accountNotesRoutes('user'));
+// The file's phones and blocks (services/accountBans.js).
+router.use(require('../services/accountDeviceRoutes').accountDeviceRoutes('user'));
 const { recordActivity, accountStatusLabel } = require('../services/accountActivity');
+const { applyAccountBlocks, phoneInUse } = require('../services/accountBans');
 rejectInvalidObjectIdParams(router, ['id']);
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
@@ -41,6 +46,7 @@ const { findAccounts, accountSummary } = require('../services/accountSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { accountVerifiedRoute } = require('../services/accountVerification');
+const { emailStateOf } = require('../services/oldAccountsEmail');
 const {
   findActiveAccountByEmail,
   findActiveAccountByPublicId,
@@ -54,6 +60,9 @@ const {
   primaryPhoneOf,
   INVALID_PHONE_MESSAGE,
   replacePrimaryPhone,
+  otherPhonesFrom,
+  otherPhonesOf,
+  phoneListOf,
 } = require('../services/phoneNumbers');
 
 router.get('/', async (req, res) => {
@@ -127,6 +136,8 @@ router.get('/search', async (req, res) => {
       name: user.fullName || user.name,
       email: user.email,
       phone: primaryPhoneOf(user),
+      // Its other numbers (the team may change them: «أرقام إضافية»).
+      otherPhones: otherPhonesOf(user),
       joinDate: user.createdAt ? user.createdAt.toISOString().split('T')[0] : 'غير محدد',
       area: user.area || 'غير محدد',
       governorate: location.governorate,
@@ -135,6 +146,8 @@ router.get('/search', async (req, res) => {
       freezeReason: user.status === 'active' ? '' : (user.freezeReason || ''),
       publicId: user.publicId || '',
       accountVerified: user.accountVerified === true,
+      // 'confirmed', 'waiting' or 'old' (services/oldAccountsEmail.js).
+      emailState: emailStateOf(user),
       rating: ratingSummary,
       // Reports filed against the customer (profile status).
       profileStatus: await profileReportStatus(user),
@@ -248,6 +261,14 @@ router.put('/:id/profile', async (req, res) => {
         return res.json({ success: false, message: 'هذا الـ ID مستخدم في حساب آخر.' });
       }
     }
+    const { others, error: othersError } = otherPhonesFrom(body.otherPhones, phone);
+    if (othersError) return res.json({ success: false, message: othersError });
+    for (const number of others || []) {
+      const had = (customer.phoneNumbers || []).some((entry) => entry.number === number);
+      if (!had && await phoneInUse(number, 'customer', { exceptUserId: customer._id })) {
+        return res.json({ success: false, message: `الرقم ${number} مستخدم في حساب زبون آخر.` });
+      }
+    }
 
     const updated = await User.findByIdAndUpdate(
       customer._id,
@@ -256,7 +277,9 @@ router.put('/:id/profile', async (req, res) => {
           fullName,
           name: fullName,
           email,
-          phoneNumbers: replacePrimaryPhone(customer.phoneNumbers, phone),
+          phoneNumbers: others
+            ? phoneListOf(phone, others)
+            : replacePrimaryPhone(customer.phoneNumbers, phone),
           area: requestedArea,
           governorate,
           publicId,
@@ -358,6 +381,8 @@ router.put('/:id/status', async (req, res) => {
       });
     }
 
+    const blocks = await applyAccountBlocks(user, newStatus, req.body, freeze.reason, req.adminUser);
+
     const io = req.app.get('io');
     const shouldDisconnect =
       Boolean(io)
@@ -385,6 +410,7 @@ router.put('/:id/status', async (req, res) => {
       success: true,
       status: newStatus,
       freezeReason: statusChanged ? freeze.reason : (user.freezeReason || ''),
+      blocks,
     });
   } catch (err) {
     sendInternalServerFailure(res, err);

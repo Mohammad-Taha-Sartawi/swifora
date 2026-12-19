@@ -35,11 +35,10 @@ async function applyRetentionPolicies({
   ContactModel = ContactRequest,
   ReportModel = Report,
 } = {}) {
-  // These updates are pipelines (they read other fields of the same
-  // record); Mongoose 9 runs those only with updatePipeline.
   const broadcasts = await BroadcastModel.updateMany(
     { $expr: { $lt: ['$expireAt', { $add: ['$sentAt', RETENTION_MS] }] } },
     [{ $set: { expireAt: { $add: ['$sentAt', RETENTION_MS] } } }],
+    // An update pipeline, here and below (Mongoose 9 asks for it by name).
     { updatePipeline: true },
   );
   const contacts = await ContactModel.updateMany(

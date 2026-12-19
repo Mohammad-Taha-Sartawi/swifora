@@ -1,0 +1,173 @@
+const mongoose = require('mongoose');
+
+// A customer's order from a store, while it is between the customer and the
+// store (docs/stores/requirements.md, "Flow of a store order"):
+//   pending   sent to the store, waiting for it to accept and price it;
+//   priced    the store wrote the goods price, waiting for the customer;
+//   preparing the customer agreed: the store prepares it, no cancelling;
+//   ready     the store pressed "جاهز للتسليم": a delivery order was made
+//             ([orderId]) and sent to the drivers as any other order;
+//   refused   the store refused it (before pricing);
+//   cancelled the customer cancelled it (before agreeing to the price),
+//             the store could not finish it while preparing, or the team
+//             cancelled it from the dashboard ([cancelledBy], [cancelReason]);
+//   expired   nobody answered in time: the store did not price a new order
+//             within 10 minutes, or the customer did not agree to the price
+//             within 30 (services/storeOrders.js, expireStoreOrders).
+// From "ready" on the order follows the usual delivery flow (Order).
+const STORE_ORDER_STATUSES = Object.freeze([
+  'pending', 'priced', 'preparing', 'ready', 'refused', 'cancelled', 'expired',
+]);
+
+// One line of an order from an official store's list (owner 2026-12-15),
+// as it was when ordered: later changes to the item do not change it.
+const cartLineSchema = new mongoose.Schema({
+  itemId: { type: mongoose.Schema.Types.ObjectId, ref: 'StoreItem', required: true },
+  name: { type: String, required: true, maxlength: 60 },
+  unit: { type: String, default: '', maxlength: 20 },
+  // The item's price with its chosen options, for one.
+  unitPrice: { type: Number, required: true, min: 0 },
+  // Pieces, or kilos (in quarters) for an item sold by weight.
+  quantity: { type: Number, required: true, min: 0.25 },
+  sellBy: { type: String, enum: ['piece', 'weight'], default: 'piece' },
+  options: {
+    type: [new mongoose.Schema({
+      group: { type: String, required: true, maxlength: 40 },
+      name: { type: String, required: true, maxlength: 40 },
+      price: { type: Number, default: 0, min: 0 },
+    }, { _id: false })],
+    default: [],
+  },
+  note: { type: String, default: '', maxlength: 200 },
+  lineTotal: { type: Number, required: true, min: 0 },
+}, { _id: false });
+
+const storeOrderSchema = new mongoose.Schema({
+  storeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', required: true },
+  // The store's account, so the store's lists need no join.
+  storeUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  // What the customer wants, written freely ("2 شاورما وبيبسي").
+  description: { type: String, required: true, maxlength: 1000 },
+  // The number the driver will call, and where to deliver (as on an order).
+  phone: { type: String, required: true, maxlength: 30 },
+  location: { type: String, required: true, maxlength: 500 },
+  // The exact delivery place on the map ({ lat, lng }), or null: goes on
+  // the delivery order, for the driver who takes it.
+  dropoff: {
+    type: new mongoose.Schema(
+      { lat: { type: Number, required: true }, lng: { type: Number, required: true } },
+      { _id: false },
+    ),
+    default: null,
+  },
+  status: { type: String, enum: STORE_ORDER_STATUSES, default: 'pending' },
+  // The goods price the store wrote, in shekels. The driver pays it to the
+  // store on pick-up; the platform never holds it.
+  goodsPrice: { type: Number, default: null },
+  // The insurance on top of the goods price (services/insurance.js), set when
+  // the store prices the order; and a part of the customer's earlier debt
+  // they agreed to pay with it (moved to the delivery order when it is made).
+  insuranceFee: { type: Number, default: 0 },
+  debtCharge: { type: Number, default: 0 },
+  // The store may change its price until it presses "جاهز للتسليم" (the
+  // owner, 2026-12-08), for what the customer added in the chat, say.
+  // Before the customer agreed the new price simply replaces the old one;
+  // after, it waits here for the customer's yes, 30 minutes at most, and
+  // meanwhile the store cannot press ready. Refused or unanswered, the
+  // agreed price stays (services/storeOrders.js, changeStoreOrderPrice).
+  pendingGoodsPrice: { type: Number, default: null },
+  pendingPriceNote: { type: String, default: '', maxlength: 200 },
+  pendingPriceAt: { type: Date, default: null },
+  // The last change the price took: the price before it and what the store
+  // wrote it was for, shown to both sides.
+  previousGoodsPrice: { type: Number, default: null },
+  priceNote: { type: String, default: '', maxlength: 200 },
+  refuseReason: { type: String, default: '', maxlength: 200 },
+  // Who cancelled it, and why (the store and the team must say).
+  cancelledBy: { type: String, enum: ['customer', 'store', 'admin', null], default: null },
+  cancelReason: { type: String, default: '', maxlength: 200 },
+  // The delivery order made when the store pressed "جاهز للتسليم".
+  orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
+  createdAt: { type: Date, default: Date.now },
+  pricedAt: { type: Date, default: null },
+  agreedAt: { type: Date, default: null },
+  readyAt: { type: Date, default: null },
+  refusedAt: { type: Date, default: null },
+  cancelledAt: { type: Date, default: null },
+  expiredAt: { type: Date, default: null },
+  // The hand-over (services/storeHandover.js): the 4-digit code the store
+  // gives the driver at pick-up, wrong codes typed in a row and the pause
+  // after too many.
+  handoverCode: { type: String, default: null },
+  handoverAttempts: { type: Number, default: 0 },
+  handoverLockedUntil: { type: Date, default: null },
+  // The delivery: picked up, delivered, cancelled by the customer (their
+  // reason, one of the order cancel reasons) and when nothing more is left
+  // for the store to do.
+  pickedUpAt: { type: Date, default: null },
+  deliveredAt: { type: Date, default: null },
+  deliveryCancelledAt: { type: Date, default: null },
+  deliveryCancelReason: { type: String, default: '', maxlength: 50 },
+  deliveryClosedAt: { type: Date, default: null },
+  // No offer 10 minutes after ready: when everyone was told.
+  noDriverAlertAt: { type: Date, default: null },
+  // A driver who could not deliver after pick-up brings the goods back;
+  // the store confirms it got them.
+  returnStartedAt: { type: Date, default: null },
+  returnedAt: { type: Date, default: null },
+  // The return code (services/storeReturns.js): the store gives it to the
+  // driver once it took the goods back; or it refuses them, and they stay
+  // with the driver. returnAlertAt: when the team was told it did neither.
+  returnCode: { type: String, default: null },
+  returnCodeAttempts: { type: Number, default: 0 },
+  returnCodeLockedUntil: { type: Date, default: null },
+  returnRefusedAt: { type: Date, default: null },
+  returnAlertAt: { type: Date, default: null },
+  // Who did not answer in time: the store (a new order) or the customer
+  // (the price).
+  expiredWaitingFor: { type: String, enum: ['store', 'customer', null], default: null },
+  // From an official store's list ('cart', owner 2026-12-15) or written
+  // freely ('text'). A cart order keeps its lines; [description] is then
+  // made from them, for the driver and for older apps.
+  kind: { type: String, enum: ['text', 'cart'], default: 'text' },
+  items: { type: [cartLineSchema], default: undefined },
+  // The cart's note for the store.
+  cartNote: { type: String, default: '', maxlength: 300 },
+  // The lines' total now (the store may edit the lines before it confirms),
+  // and the total the customer sent: the store confirms at most this much
+  // without asking the customer again.
+  listTotal: { type: Number, default: null },
+  customerTotal: { type: Number, default: null },
+  // The store's discount when it confirmed (listTotal - goodsPrice).
+  discount: { type: Number, default: 0 },
+  confirmedAt: { type: Date, default: null },
+  editedAt: { type: Date, default: null },
+  // How long the store said it needs to prepare it, in minutes (the owner,
+  // 2026-12-18): chosen when it confirms or prices it; counted from when
+  // the customer agreed (agreedAt). Null: not said.
+  prepMinutes: { type: Number, default: null },
+  // Sent by the app with each new order: the same order sent again (a retry
+  // after a lost answer) is not a second one.
+  clientRequestId: { type: String, default: null, select: false },
+});
+
+storeOrderSchema.index({ storeUserId: 1, status: 1, createdAt: -1 });
+storeOrderSchema.index({ customerId: 1, createdAt: -1 });
+// A customer's open order at a store: one at a time (openStoreOrderOf).
+storeOrderSchema.index({ customerId: 1, storeId: 1, status: 1 });
+// The sweep that ends orders nobody answered in time.
+storeOrderSchema.index({ status: 1, createdAt: 1 });
+storeOrderSchema.index({ status: 1, pricedAt: 1 });
+// The sweep that tells everyone when no driver offered in time.
+storeOrderSchema.index({ status: 1, noDriverAlertAt: 1, readyAt: 1 });
+storeOrderSchema.index({ orderId: 1 });
+storeOrderSchema.index(
+  { customerId: 1, clientRequestId: 1 },
+  { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } },
+);
+
+const StoreOrder = mongoose.model('StoreOrder', storeOrderSchema);
+StoreOrder.STATUSES = STORE_ORDER_STATUSES;
+
+module.exports = StoreOrder;

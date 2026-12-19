@@ -24,6 +24,7 @@ import 'package:swifora/services/location_catalog.dart';
 import 'package:swifora/services/mobile_api_client.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/theme_service.dart';
+import 'package:swifora/widgets/ui/area_picker_field.dart';
 
 class _Vault implements TokenVault {
   @override
@@ -245,7 +246,6 @@ void main() {
         'phone': '',
         'governorate': '',
         'area': '',
-        'serviceTypes': <dynamic>[],
         'privacyPolicy': true,
       });
       expect(find.byType(GoogleCompleteProfileScreen), findsNothing);
@@ -278,15 +278,19 @@ void main() {
     Future<void> fillOrder(WidgetTester tester) async {
       await tester.tap(find.text('Product Order'));
       await tester.pump();
-      final fields = find.byType(TextFormField);
-      await tester.enterText(fields.at(0), 'Bread');
-      await tester.enterText(fields.at(1), 'Main street');
-      await tester.enterText(fields.at(2), '0591234567');
+      Future<void> type(String key, String text) =>
+          tester.enterText(find.byKey(Key(key)), text);
+      await type('orderDescriptionField', 'Bread');
+      await type('orderLocationField', 'Main street');
+      await type('orderPhoneField', '0591234567');
     }
 
     Future<void> submit(WidgetTester tester) async {
       final button = find.byKey(const Key('submitOrderButton'));
       await tester.ensureVisible(button);
+      // The missing-fields message from a try before may still cover it.
+      ScaffoldMessenger.of(tester.element(button)).clearSnackBars();
+      await tester.pumpAndSettle();
       await tester.tap(button);
       await tester.pumpAndSettle();
     }
@@ -310,11 +314,7 @@ void main() {
           )
           .didChange(firstGovernorate);
       await tester.pumpAndSettle();
-      final cityField = find.byWidgetPredicate(
-        (w) =>
-            w is DropdownButtonFormField<String> &&
-            w.key != const Key('orderGovernorateField'),
-      );
+      final cityField = find.byType(AreaPickerField);
       tester.state<FormFieldState<String>>(cityField).didChange(firstCity);
       await tester.pumpAndSettle();
       // The messages go away once both are chosen.

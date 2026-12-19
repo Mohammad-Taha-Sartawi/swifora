@@ -26,7 +26,8 @@ const Order = require('../src/models/Order');
 const PushToken = require('../src/models/PushToken');
 const push = require('../src/services/pushNotifications');
 const { announceOrderToDrivers } = require('../src/services/orderAnnouncement');
-const { backfillDriverLastSeen } = require('../src/services/driverPresence');
+const Notification = require('../src/models/Notification');
+const { backfillDriverLastSeen, sendSeenReminders } = require('../src/services/driverPresence');
 
 const PASSWORD = 'Cedar!River2026#Strong';
 const AREA = 'Al-Bireh';
@@ -63,7 +64,9 @@ before(async () => {
 
 afterEach(async () => {
   pushes.length = 0;
-  await Promise.all([User.deleteMany({}), Order.deleteMany({}), PushToken.deleteMany({})]);
+  await Promise.all([
+    User.deleteMany({}), Order.deleteMany({}), PushToken.deleteMany({}), Notification.deleteMany({}),
+  ]);
 });
 
 after(async () => {
@@ -111,6 +114,19 @@ async function phonesTold(customer) {
     area: AREA, status: 'pending',
   });
   await announceOrderToDrivers(null, order);
+  return pushes.flatMap((message) => message.tokens);
+}
+
+/**
+ * The phones told so far, once [count] pushes arrived (or after [ms]): a
+ * notification's push is sent without waiting (mobileNotifications.js),
+ * so on a busy machine it lands a moment after the call returns.
+ */
+async function pushedPhones(count, ms = 3000) {
+  const started = Date.now();
+  while (pushes.length < count && Date.now() - started < ms) {
+    await new Promise((r) => setTimeout(r, 25));
+  }
   return pushes.flatMap((message) => message.tokens);
 }
 
@@ -204,4 +220,36 @@ test('drivers from before this rule get a "last seen" on start, so nobody drops 
   assert.equal((await lastSeen(away._id)).getTime(), lastWeek.getTime(), 'a real "last seen" is kept');
   assert.equal(await lastSeen(customer._id), null, 'customers are left alone');
   assert.equal(await backfillDriverLastSeen({ now }), 0, 'running it again changes nothing');
+});
+
+test('a driver is warned once, 2 hours before dropping out; seen again, a later absence warns again', async () => {
+  const due = await account('provider');
+  const fresh = await account('provider');
+  const gone = await account('provider');
+  const off = await account('provider');
+  const now = new Date();
+  await setLastSeen(due.id, new Date(now.getTime() - 22.5 * HOUR));
+  await setLastSeen(fresh.id, new Date(now.getTime() - 20 * HOUR));
+  await setLastSeen(gone.id, new Date(now.getTime() - 25 * HOUR));
+  await setLastSeen(off.id, new Date(now.getTime() - 23 * HOUR));
+  await User.updateOne({ _id: off.id }, { $set: { isAvailable: false } });
+  pushes.length = 0;
+
+  assert.equal(await sendSeenReminders({ now }), 1, 'only the driver 22 to 24 hours away who still receives orders');
+  const notes = await Notification.find({ type: 'availability_expiring' }).lean();
+  assert.equal(notes.length, 1);
+  assert.equal(String(notes[0].userId), String(due.id));
+  assert.match(notes[0].body, /خلال ساعتين/);
+  assert.deepEqual(await pushedPhones(1), [due.phone], 'a push reaches the phone too');
+
+  // The next round does not warn again.
+  assert.equal(await sendSeenReminders({ now: new Date(now.getTime() + 10 * 60 * 1000) }), 0);
+
+  // Opening the app clears the warning; a new absence is warned again.
+  const moment = new Date();
+  await due.as(request(app).get('/api/auth/me')).expect(200);
+  await seenAfter(due.id, moment);
+  assert.equal((await User.findById(due.id).lean()).seenReminderAt, null);
+  const later = new Date(Date.now() + 22.5 * HOUR);
+  assert.equal(await sendSeenReminders({ now: later }), 1);
 });

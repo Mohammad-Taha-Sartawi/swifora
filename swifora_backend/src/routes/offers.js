@@ -13,9 +13,11 @@ const {
   acceptanceRevokeIpLimiter,
   offerCreateLimiter,
   offerCreateIpLimiter,
-  orderCreateLimiter,
+  priceChangeLimiter,
+  ownerOrderCreateLimiter,
   orderCreateIpLimiter,
 } = require('../security/actionRateLimit');
+const { ORDER_OWNER_ROLES } = require('../services/storeRequester');
 const {
   boundedTrimmedString,
   boundedFiniteNumber,
@@ -28,19 +30,26 @@ const {
 } = require('../services/mobileNotifications');
 const {
   getCommissionConfig,
+  getPlanSettings,
 } = require('../services/commissionSettings');
-const {
-  driverCategoryForProvider,
-} = require('../services/providerServiceTypes');
 const {
   MIN_OFFER_PRICE,
   MAX_OFFER_PRICE,
 } = require('../services/offerPricing');
 
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
+const { primaryPhoneOf, maskPhone } = require('../services/phoneNumbers');
+const User = require('../models/User');
+const {
+  customerSeesDriverIdentity,
+  driverIdentityFor,
+} = require('../services/driverIdentity');
 
 const { notificationExpiry } = require('../services/notificationWindow');
 const { notifyOffersClosedByResend } = require('../services/resentOrderNotice');
+const { storeDeliveryEvent } = require('../services/storeHandover');
+const { changeOfferPrice } = require('../services/orderPriceChange');
+const { currentFee } = require('../services/insurance');
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id', 'orderId']);
 
@@ -142,6 +151,8 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
         orderId,
         offerId: result.offer._id,
         price,
+        // On top of the driver's price for the customer (services/insurance.js).
+        insuranceFee: await currentFee(),
         estimatedTime: Math.round(estimatedTime),
         providerName: result.providerName,
         providerPhone: result.providerPhone,
@@ -167,8 +178,42 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
   }
 });
 
+// The driver writes a new price on their offer still waiting for the
+// customer (the owner, 2026-12-08): it replaces the old one, the offer gets
+// its full time again and the customer's offers reload.
+router.put('/:id/price', auth, requireRole('provider'), priceChangeLimiter, async (req, res) => {
+  try {
+    const price = boundedFiniteNumber(req.body?.price, { min: MIN_OFFER_PRICE, max: MAX_OFFER_PRICE });
+    if (price === null) {
+      return res.status(400).json({
+        error: `أدخل سعراً صحيحاً بالأرقام بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} شيكل.`,
+        code: 'INVALID_OFFER_INPUT',
+        minPrice: MIN_OFFER_PRICE,
+      });
+    }
+    const result = await changeOfferPrice({
+      io: req.app.get('io'),
+      providerId: req.userId,
+      offerId: req.params.id,
+      price: Math.round(price * 100) / 100,
+    });
+    if (result?.samePrice) {
+      return res.status(400).json({ error: 'هذا هو سعر عرضك الحالي. اكتب السعر الجديد.', code: 'SAME_PRICE' });
+    }
+    if (!result) {
+      return res.status(409).json({
+        error: 'لم يعد العرض بانتظار الزبون (قُبل أو انتهى أو سُحب).',
+        code: 'OFFER_NOT_AVAILABLE',
+      });
+    }
+    return res.json(result);
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
 // Resend rejected order to other providers
-router.post('/:orderId/resend', auth, requireRole('customer'), orderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
+router.post('/:orderId/resend', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
   try {
     const { order, closedOffers } = await lifecycle.resetOrderWithOffers({
       orderId: req.params.orderId,
@@ -192,7 +237,7 @@ router.post('/:orderId/resend', auth, requireRole('customer'), orderCreateLimite
 // The customer takes back an accepted offer before the driver started the
 // delivery: the order is open for offers again, the commission and the
 // driver's earning for it are dropped, and the driver is told at once.
-router.post('/:orderId/revoke-acceptance', auth, requireRole('customer'), acceptanceRevokeIpLimiter, acceptanceRevokeLimiter, async (req, res) => {
+router.post('/:orderId/revoke-acceptance', auth, requireRole(...ORDER_OWNER_ROLES), acceptanceRevokeIpLimiter, acceptanceRevokeLimiter, async (req, res) => {
   try {
     const result = await lifecycle.revokeAcceptance({ orderId: req.params.orderId, customerId: req.userId });
     const io = req.app.get('io');
@@ -202,6 +247,7 @@ router.post('/:orderId/revoke-acceptance', auth, requireRole('customer'), accept
       io.to(`user:${driverId}`).emit('order_status_changed', { orderId: result.orderId, status: 'pending' });
       io.to(`user:${driverId}`).emit('earnings_changed', {});
     }
+    storeDeliveryEvent(io, result.orderId, 'driver_changed');
     if (driverId) {
       await createUserNotification({
         io,
@@ -233,11 +279,21 @@ router.post('/:orderId/revoke-acceptance', auth, requireRole('customer'), accept
 // while offers come in, or after accepting one. The reason is one of
 // CUSTOMER_CANCEL_REASONS (older apps send none). Drivers it concerns are
 // told; nobody is sent the order again.
-router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) => {
+router.post('/:orderId/cancel', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
     if (reason && !Object.hasOwn(lifecycle.CUSTOMER_CANCEL_REASONS, reason)) {
       return res.status(400).json({ error: 'Invalid cancellation reason', code: 'CANCEL_REASON_INVALID' });
+    }
+    // An order from a store: the store made it for this customer once they
+    // agreed to its price, so the customer cannot cancel it (the owner,
+    // 2026-12-12); only the team can.
+    const fromStore = await Order.exists({ _id: req.params.orderId, customerId: req.userId, storeOrderId: { $ne: null } });
+    if (fromStore) {
+      return res.status(409).json({
+        error: lifecycle.STORE_ORDER_NOT_CANCELLABLE_MESSAGE,
+        code: 'STORE_ORDER_NOT_CANCELLABLE',
+      });
     }
     const { order, assignedProviderId, closedOffers } = await lifecycle.cancelOrder({
       orderId: req.params.orderId,
@@ -286,6 +342,10 @@ router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) 
       if (err.code === 'DELIVERY_STARTED') {
         body.message = 'لا يمكن إلغاء الطلب: بدأ السائق التوصيل. تواصل مع الدعم إذا احتجت المساعدة.';
       }
+      if (err.code === 'STORE_ORDER_NOT_CANCELLABLE') {
+        body.message = lifecycle.STORE_ORDER_NOT_CANCELLABLE_MESSAGE;
+        body.error = body.message;
+      }
       return res.status(409).json(body);
     }
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
@@ -293,19 +353,19 @@ router.post('/:orderId/cancel', auth, requireRole('customer'), async (req, res) 
   }
 });
 
-router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) => {
+router.get('/order/:orderId', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     const order = await Order.findOne({
       _id: req.params.orderId,
       customerId: req.userId,
-    }).select('_id area governorate').lean();
+    }).select('_id area governorate customerId providerId status completedAt').lean();
     if (!order) return res.status(404).json({ error: 'Order not found' });
 
     await lifecycle.expireStaleOffers({ orderId: order._id });
     await lifecycle.finalizeExpiredOrders({ orderId: order._id });
 
     const allOffers = await Offer.find({ orderId: req.params.orderId })
-      .populate('providerId', 'fullName phone area governorate publicId serviceTypes licenseType accountVerified status deleted isAvailable commissionBilling.frozenAt')
+      .populate('providerId', 'fullName phone phoneNumbers area governorate publicId accountVerified status deleted isAvailable commissionBilling.frozenAt')
       .populate('orderId', 'description area type')
       .sort({ createdAt: -1 })
       .lean();
@@ -316,10 +376,32 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
       .map((offer) => {
         if (!offer.providerId) return offer;
         const {
-          status: _status, deleted: _deleted, isAvailable: _isAvailable, commissionBilling: _billing, ...provider
+          status: _status, deleted: _deleted, isAvailable: _isAvailable, commissionBilling: _billing,
+          phoneNumbers: _phoneNumbers, ...provider
         } = offer.providerId;
+        // The driver's main number: in full once the customer accepted this
+        // offer, otherwise with its last digits hidden.
+        const phone = primaryPhoneOf(offer.providerId);
+        provider.phone = offer.status === 'accepted' ? phone : maskPhone(phone);
         return { ...offer, providerId: provider };
       });
+
+    // The accepted driver's plate and whether a photo can be shown
+    // (services/driverIdentity.js): to this customer, once accepted.
+    const acceptedOffer = offers.find((offer) => offer.status === 'accepted'
+      && offer.providerId?._id
+      && String(offer.providerId._id) === String(order.providerId));
+    if (acceptedOffer && customerSeesDriverIdentity(order, req.userId)) {
+      const driver = await User.findOne({ _id: order.providerId, role: 'provider' })
+        .select('vehiclePlate +providerDocuments')
+        .lean();
+      const identity = driverIdentityFor(order, req.userId, driver);
+      acceptedOffer.providerId = {
+        ...acceptedOffer.providerId,
+        vehiclePlate: identity.vehiclePlate || '',
+        hasPhoto: identity.hasPhoto === true,
+      };
+    }
 
     const providerIds = offers
       .map((offer) => offer.providerId?._id)
@@ -359,6 +441,8 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
     );
 
     const orderArea = (order.area || '').trim();
+    // The insurance the customer pays on top of each price, if accepted now.
+    const insuranceFee = await currentFee();
     res.json(offers.map((offer) => {
       const provider = offer.providerId || {};
       const providerArea = (provider.area || '').trim();
@@ -371,6 +455,7 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
 
       return {
         ...offer,
+        insuranceFee,
         outsideArea: Boolean(
           orderArea
           && providerArea
@@ -379,7 +464,6 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
         providerArea,
         providerCity: providerLocation.city,
         providerGovernorate: providerLocation.governorate,
-        providerCategory: driverCategoryForProvider(provider),
         providerRating: {
           average: ratingCount > 0
             ? Math.round((ratingStars / ratingCount) * 10) / 10
@@ -395,13 +479,30 @@ router.get('/order/:orderId', auth, requireRole('customer'), async (req, res) =>
   }
 });
 
-router.post('/:id/accept', auth, requireRole('customer'), async (req, res) => {
+router.post('/:id/accept', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
+    // The price the app showed (newer apps send it).
+    let seenPrice = null;
+    if (req.body?.price !== undefined && req.body?.price !== null) {
+      seenPrice = Number(req.body.price);
+      if (!Number.isFinite(seenPrice)) return res.status(400).json({ error: 'Invalid price' });
+    }
+    // The insurance the app showed with it (newer apps send it).
+    let seenInsuranceFee = null;
+    if (req.body?.insuranceFee !== undefined && req.body?.insuranceFee !== null) {
+      seenInsuranceFee = Number(req.body.insuranceFee);
+      if (!Number.isFinite(seenInsuranceFee)) return res.status(400).json({ error: 'Invalid insurance' });
+    }
     const commissionConfig = await getCommissionConfig();
+    const { vatPercent } = await getPlanSettings();
     const result = await lifecycle.acceptOffer({
       offerId: req.params.id,
       customerId: req.userId,
       commissionConfig,
+      vatPercent,
+      seenPrice,
+      insuranceFee: await currentFee(),
+      seenInsuranceFee,
     });
 
     const io = req.app.get('io');
@@ -411,6 +512,8 @@ router.post('/:id/accept', auth, requireRole('customer'), async (req, res) => {
         price: result.price,
       });
     }
+    // A store order: the store sees its driver at once, and is told.
+    storeDeliveryEvent(io, result.orderId, 'driver_accepted');
 
     await createUserNotification({
       io,

@@ -18,7 +18,8 @@
     "test:integration": "node --test --test-concurrency=2 \"integration/*.integration.js\"",
     "ops:backup": "node src/scripts/backupRestore.js backup",
     "ops:restore": "node src/scripts/backupRestore.js restore",
-    "locations:seed": "node src/scripts/seedLocations.js"
+    "locations:seed": "node src/scripts/seedLocations.js",
+    "stores:add-sections": "node src/scripts/addStoreSections.js"
   },
   "keywords": [],
   "author": "",

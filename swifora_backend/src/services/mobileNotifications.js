@@ -35,6 +35,17 @@ async function createUserNotification({
   });
 
   await emitUnreadNotificationCount(io, userId).catch(() => {});
+  // The open app hears it at once and may open its screen (as a new offer
+  // opens the offers): a store's new price, a new store order...
+  if (io) {
+    io.to(`user:${userId}`).emit('notification_new', {
+      id: String(notification._id),
+      type,
+      orderId: orderId ? orderId.toString() : null,
+      title,
+      body,
+    });
+  }
   if (push) {
     sendPushToUser(userId, {
       title,

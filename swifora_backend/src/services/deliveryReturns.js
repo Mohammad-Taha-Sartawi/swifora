@@ -5,7 +5,9 @@
 //    acceptance back): the driver is freed, the order's price and commission
 //    are dropped, and the driver will not see this order again.
 //  * After the start nothing changes on the order: the team gets a report
-//    about the delivery and decides (cancel, or complete it).
+//    about the delivery and decides (cancel, or complete it), and the
+//    customer is told there is a problem the team is following (audit
+//    2026-12-10: they were left waiting with no word).
 //
 // Kept honest without anyone watching the dashboard (owner decision):
 //  1. The customer is asked whether the order arrived after all. "It did"
@@ -14,6 +16,7 @@
 //  2. A driver may use it RETURN_LIMIT times in RETURN_WINDOW_MS; after that
 //     the button is gone and the driver must contact support.
 //  3. Reaching the limit also sends the team a report about the driver.
+const { creditPaidCommission } = require('./commissionCredit');
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const Offer = require('../models/Offer');
@@ -21,6 +24,7 @@ const RejectedOrder = require('../models/RejectedOrder');
 const User = require('../models/User');
 const Report = require('../models/Report');
 const DeliveryReturn = require('../models/DeliveryReturn');
+const StoreOrder = require('../models/StoreOrder');
 const lifecycle = require('./orderLifecycle');
 const { executeTransaction } = require('./transaction');
 const { recordActivity } = require('./accountActivity');
@@ -28,6 +32,9 @@ const { alertAdmins } = require('./adminAlerts');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
 const { announceOrderToDrivers } = require('./orderAnnouncement');
+const { storeDeliveryEvent } = require('./storeHandover');
+const { openCaseFromReturn } = require('./insurance');
+const { waitUntilFor } = require('./storeReturns');
 
 const RETURN_LIMIT = 3;
 const RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -36,6 +43,8 @@ const ANSWER_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 const RETURN_REASONS = Object.freeze({
   customer_unreachable: 'الزبون لا يرد',
+  // At the door, after the start (the app offers it only then).
+  customer_refused: 'الزبون رفض الاستلام',
   item_unavailable: 'الغرض غير متوفر',
   vehicle_breakdown: 'عطل في المركبة',
   other: 'سبب آخر',
@@ -87,9 +96,15 @@ async function systemReportAboutDriver(driverId, category, content) {
  * The driver [providerId] cannot deliver [orderId]. Returns
  * `{ stage, order, returnsUsed, limitReached }`.
  */
-async function cannotDeliver({ io = null, orderId, providerId, reason, now = new Date() }) {
+async function cannotDeliver({ io = null, orderId, providerId, reason, reasonNote = '', returnFlow = false, now = new Date() }) {
   if (!Object.hasOwn(RETURN_REASONS, reason)) {
     throw new DeliveryReturnError('RETURN_REASON_INVALID', 400, 'اختر سبباً من القائمة.');
+  }
+  // «سبب آخر» with the driver's words (the owner, 2026-12-18): the new app
+  // asks for them; older apps send none.
+  const note = reason === 'other' && typeof reasonNote === 'string' ? reasonNote.trim() : '';
+  if (note.length > 200) {
+    throw new DeliveryReturnError('RETURN_REASON_NOTE_TOO_LONG', 400, 'اكتب السبب بأقل من 200 حرف.');
   }
   if (!mongoose.isValidObjectId(orderId)) {
     throw new DeliveryReturnError('ORDER_NOT_AVAILABLE', 404, 'الطلب غير موجود.');
@@ -138,6 +153,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
         throw new DeliveryReturnError('ORDER_NOT_AVAILABLE', 409, 'لم يعد هذا الطلب مسنداً إليك أو انتهى. حدّث الصفحة.');
       }
       await Offer.deleteMany({ orderId, $or: [{ status: 'accepted' }, { providerId }] }, { session });
+      await creditPaidCommission(order, { session });
       // This driver does not get the order again.
       await RejectedOrder.updateOne(
         { providerId, orderId },
@@ -152,12 +168,23 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
       order.reopened = reopened;
     }
 
-    await DeliveryReturn.create([{
+    // The new app (services/storeReturns.js): a wait for a customer who
+    // does not answer, then a store order's goods go back with a code.
+    // Not over a return an older app already started: the store confirms
+    // that one without a code.
+    const returning = stage === 'after_start' && order.storeOrderId
+      ? await StoreOrder.exists({ _id: order.storeOrderId, returnStartedAt: { $ne: null } }).session(session)
+      : null;
+    const newFlow = stage === 'after_start' && returnFlow === true && !returning;
+    const [returnDoc] = await DeliveryReturn.create([{
       orderId,
       providerId,
       customerId: order.customerId,
       stage,
       reason,
+      reasonNote: note,
+      waitUntil: newFlow ? waitUntilFor(reason, now) : null,
+      withReturnCode: newFlow && Boolean(order.storeOrderId),
       price: order.price,
       providerEarning: order.providerEarning,
       platformCommission: order.platformCommission,
@@ -166,11 +193,14 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
       createdAt: now,
     }], { session });
 
-    return { stage, order, returnsUsed: used + 1 };
+    return { stage, order, returnsUsed: used + 1, returnDoc };
   });
 
-  const { stage, order, returnsUsed } = result;
+  const { stage, order, returnsUsed, returnDoc } = result;
   const reasonText = RETURN_REASONS[reason];
+  // For the team: the reason with the driver's own words. The customer is
+  // told the reason only.
+  const teamReasonText = note ? `${reasonText}: «${note}»` : reasonText;
   const what = orderLabel(order);
   await recordActivity({
     type: stage === 'before_start' ? 'delivery_returned' : 'delivery_issue_reported',
@@ -190,6 +220,7 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
       io.to(`user:${customerId}`).emit('order_status_changed', { orderId: order._id.toString(), status: 'pending' });
       io.to(`user:${providerId}`).emit('earnings_changed', {});
     }
+    if (order.storeOrderId) await storeDeliveryEvent(io, order, 'driver_released');
     await createUserNotification({
       io,
       userId: customerId,
@@ -201,6 +232,34 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
     }).catch(() => {});
     announceOrderToDrivers(io, order.reopened).catch(() => {});
   } else {
+    // From a store: the driver brings the goods back, the store confirms.
+    // An older app: the goods go back at once, the store confirms without a
+    // code; the new one waits for «استرجاع» (services/storeReturns.js).
+    if (order.storeOrderId && !returnDoc.withReturnCode) await storeDeliveryEvent(io, order, 'returning');
+    // The customer's doing: a case for the team's insurance review.
+    await openCaseFromReturn({ order, deliveryReturn: returnDoc, now });
+    // The customer is told, and their order shows the note.
+    const customerId = order.customerId.toString();
+    if (io) {
+      io.to(`user:${customerId}`).emit('order_status_changed', { orderId: order._id.toString(), status: order.status });
+    }
+    await createUserNotification({
+      io,
+      userId: customerId,
+      orderId: order._id,
+      type: 'delivery_issue',
+      title: 'مشكلة في توصيل طلبك',
+      body: reason === 'customer_refused'
+        ? `أبلغ السائق أنك رفضت استلام طلبك${what}. إن كان ذلك خطأ تواصل مع الدعم فوراً. رفض استلام طلبية جهّزها متجر لك يُسجَّل مخالفة على حسابك، وتكرارها يجمّد الحساب.`
+        : reason === 'customer_unreachable' && returnDoc.waitUntil
+        ? (order.storeOrderId
+          ? `السائق وصل لتوصيل طلبك${what} ولم يتمكن من الوصول إليك. ردّ على هاتفك أو راسله من محادثة الطلب خلال 10 دقائق، وإلا سيعيد الطلبية للمتجر ويُسجَّل ذلك على حسابك.`
+          : `السائق وصل لتوصيل طلبك${what} ولم يتمكن من الوصول إليك. ردّ على هاتفك أو راسله من محادثة الطلب خلال 10 دقائق، وإلا يتابع فريق سويفورا الطلب.`)
+        : reason === 'customer_unreachable'
+        ? `حاول السائق الوصول إليك لتوصيل طلبك${what} ولم يتمكن. ردّ على هاتفك أو راسله من محادثة الطلب، وفريق سويفورا يتابع الموضوع.`
+        : `أبلغ السائق أنه لا يستطيع إكمال توصيل طلبك${what} (${reasonText}). فريق سويفورا يتابع الموضوع ويتواصل معك.`,
+      expireAt: notificationExpiry(),
+    }).catch(() => {});
     // A report about the delivery, from the driver: the team can reply to
     // the driver and cancel or complete the order.
     const customer = await User.findById(order.customerId).select('publicId').lean();
@@ -212,8 +271,13 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
         reporter: String(providerId),
         reportedPublicId: customer.publicId,
         reportedUserId: order.customerId,
+        // The order, so the dashboard opens it and the team can write to
+        // its customer and driver (routes/adminReports.js).
+        orderId: order._id,
         category: 'مشكلة في التوصيل',
-        content: `بعد بدء التوصيل أبلغ السائق أنه لا يستطيع إكمال توصيل الطلب${what} (رقم ${order._id}). السبب: ${reasonText}. الطلب ما زال قيد التوصيل: ألغِه أو أكمله من صفحة الطلبات بعد التواصل مع الطرفين.`,
+        content: `بعد بدء التوصيل أبلغ السائق أنه لا يستطيع إكمال توصيل الطلب${what} (رقم ${order._id}). السبب: ${teamReasonText}. ${returnDoc.withReturnCode
+          ? `${returnDoc.waitUntil ? 'ينتظر السائق الزبون 10 دقائق، ثم ' : ''}يعيد السائق البضاعة إلى المتجر، فيُغلق الطلب برمز الاسترجاع من المتجر أو برفض المتجر استرجاعها. إن سلّمها للزبون اكتمل الطلب كالمعتاد. لا تُلغِ الطلب ولا تُكمله إلا إذا تعثّر ذلك.`
+          : 'الطلب ما زال قيد التوصيل: ألغِه أو أكمله من صفحة الطلبات بعد التواصل مع الطرفين.'}`,
       });
       alertAdmins('user-report');
     }
@@ -224,11 +288,15 @@ async function cannotDeliver({ io = null, orderId, providerId, reason, now = new
     await systemReportAboutDriver(
       providerId,
       'تكرار عدم التوصيل',
-      `استخدم السائق خيار «لا أستطيع التوصيل» ${RETURN_LIMIT} مرات خلال 7 أيام (آخرها للطلب رقم ${order._id}، السبب: ${reasonText}). لن يظهر له الخيار حتى تمرّ 7 أيام على أقدمها؛ راجع طلباته في تفاصيل الطلبات.`,
+      `استخدم السائق خيار «لا أستطيع التوصيل» ${RETURN_LIMIT} مرات خلال 7 أيام (آخرها للطلب رقم ${order._id}، السبب: ${teamReasonText}). لن يظهر له الخيار حتى تمرّ 7 أيام على أقدمها؛ راجع طلباته في تفاصيل الطلبات.`,
     ).catch(() => {});
   }
 
-  return { stage, order, returnsUsed, limitReached };
+  return {
+    stage, order, returnsUsed, limitReached,
+    waitUntil: returnDoc.waitUntil || null,
+    withReturnCode: returnDoc.withReturnCode === true,
+  };
 }
 
 /** The customer's open "did the order arrive?" question for [orderId], if any. */
@@ -240,6 +308,28 @@ function openQuestionFilter(orderId, customerId, now) {
     customerAnswer: null,
     createdAt: { $gt: new Date(now.getTime() - ANSWER_WINDOW_MS) },
   };
+}
+
+/**
+ * Problems the driver reported after starting the delivery, for the
+ * customer's orders still with that driver in delivery, keyed by order id.
+ */
+async function deliveryIssuesFor(customerId, orders) {
+  const inDelivery = orders.filter((order) => order.status === 'fulfilling' && order.providerId);
+  if (!inDelivery.length) return new Map();
+  const issues = await DeliveryReturn.find({
+    customerId,
+    orderId: { $in: inDelivery.map((order) => order._id) },
+    stage: 'after_start',
+  }).sort({ createdAt: -1 }).select('orderId providerId reason createdAt').lean();
+  const byOrder = new Map();
+  for (const order of inDelivery) {
+    const key = order._id.toString();
+    const issue = issues.find((item) => item.orderId.toString() === key
+      && item.providerId.toString() === order.providerId.toString());
+    if (issue) byOrder.set(key, { reason: issue.reason, reasonText: RETURN_REASONS[issue.reason], at: issue.createdAt });
+  }
+  return byOrder;
 }
 
 /** Open questions for the customer's orders, keyed by order id. */
@@ -302,6 +392,10 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
           commissionBookedAt: now,
           completedAt: now,
           deliveryConfirmedAt: now,
+          // No insurance money moves on the customer's word alone (the
+          // owner, 2026-12-18): nothing is charged to the driver and the
+          // customer's debt is not paid; the team has the report.
+          insuranceSettledAt: now,
           offerWindowExpiredAt: null,
           offerSuspendedUntil: null,
         },
@@ -314,6 +408,9 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
       { $set: { status: 'rejected', rejectionReason: 'order_cancelled', rejectedAt: now } },
       { session },
     );
+    // Closed on the customer's word: its insurance fee stays dropped (as
+    // when it was returned), the driver is charged nothing for insurance or
+    // a debt, and the customer's debt stays (2026-12-18 audit).
     return order;
   });
 
@@ -334,6 +431,7 @@ async function answerReturn({ io = null, orderId, customerId, received, now = ne
       io.to(`user:${customerId}`).emit('order_status_changed', { orderId: String(orderId), status: 'completed' });
       io.to(`user:${driverId}`).emit('earnings_changed', {});
     }
+    await storeDeliveryEvent(io, orderId, 'delivered');
     await createUserNotification({
       io,
       userId: driverId,
@@ -370,6 +468,7 @@ module.exports = {
   DeliveryReturnError,
   returnsInWindow,
   cannotDeliver,
+  deliveryIssuesFor,
   openQuestionsFor,
   answerReturn,
   returnsOfOrder,

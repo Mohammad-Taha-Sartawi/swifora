@@ -1,6 +1,3 @@
-const {
-  normalizeServiceTypes,
-} = require('../services/providerServiceTypes');
 const { sendInternalServerError } = require('../security/errorResponse');
 const express = require('express');
 const { personName, PERSON_NAME_MESSAGE } = require('../security/requestInput');
@@ -9,6 +6,8 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const User = require('../models/User');
 const PendingProvider = require('../models/PendingProvider');
+const { DEFAULT_PLAN, getPlanSettings, normalizePlan } = require('../services/commissionSettings');
+const PendingStore = require('../models/PendingStore');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const passwordRecoveryRouter = require('./passwordRecovery');
@@ -35,14 +34,34 @@ const {
 } = require('../services/mobileSession');
 const { governorateKey, isValidAreaForGovernorate } = require('../services/registrationLocation');
 const { findActiveAccountByEmail } = require('../services/accountRelease');
-const { inactiveAccountMessage } = require('../services/accountFreeze');
-const { alertAdmins } = require('../services/adminAlerts');
+const { inactiveAccountMessage, inactiveAccountState } = require('../services/accountFreeze');
+const { requestDevice } = require('../services/deviceIdentity');
+const { rejectionFor, rejectionMessage, clearRejection } = require('../services/signupRejections');
+const {
+  isEmailVerificationOn,
+  emailVerificationPending,
+  newAccountVerificationFields,
+  sendVerificationEmail,
+} = require('../services/emailVerification');
+const { emailStateFields, isOldUnconfirmed, warmOldAccountsEmail } = require('../services/oldAccountsEmail');
+const {
+  PHONE_IN_USE,
+  UNDER_REVIEW,
+  alertIfBlockedDevice,
+  findBlocks,
+  holdRecord,
+  noteDevices,
+  phoneInUse,
+} = require('../services/accountBans');
+const { alertAdmins, alertNewCustomer } = require('../services/adminAlerts');
+const { signupPushFrom } = require('../services/signupPush');
 const {
   isGoogleSignInConfigured,
   verifyGoogleIdToken,
   GoogleTokenError,
 } = require('../services/googleSignIn');
 const {
+  isAppleSignInConfigured,
   verifyAppleIdentityToken,
   AppleTokenError,
 } = require('../services/appleSignIn');
@@ -56,7 +75,9 @@ const {
 const {
   createMobileLoginLimiter,
   createMobileLoginAccountLimiter,
+  createMobileLoginAccountWideLimiter,
   createMobileRegistrationLimiter,
+  createEmailVerificationResendIpLimiter,
 } = require('../security/mobileAuthRateLimit');
 
 const JWT_SECRET = loadSecurityConfig().jwtSecret;
@@ -67,12 +88,25 @@ const invalidCredentialsMessage = 'Invalid credentials';
 const mobileLoginLimiter = createMobileLoginLimiter();
 const mobileLoginAccountLimiter =
   createMobileLoginAccountLimiter();
+const mobileLoginAccountWideLimiter =
+  createMobileLoginAccountWideLimiter();
 const mobileRegistrationLimiter =
   createMobileRegistrationLimiter();
 
 const { noteDriverSeen } = require('../services/driverPresence');
+const demoKits = require('../services/demoKits');
 
 const router = express.Router();
+
+// The two commission plans a driver or a store picks at sign-up, with the
+// values set in the dashboard (per-order fee, VAT, monthly subscription).
+router.get('/commission-plans', async (req, res) => {
+  try {
+    return res.json(await getPlanSettings());
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
 
 router.post('/register', mobileRegistrationLimiter, async (req, res) => {
   try {
@@ -93,7 +127,8 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
     const normalizedEmail =
       normalizeMobileEmail(email);
 
-    if (!isMobileRole(role)) {
+    // A store signs up at /api/stores/register (with its store's details).
+    if (!isMobileRole(role) || role === 'store') {
       return res.status(400).json({ error: 'Invalid registration role' });
     }
 
@@ -127,16 +162,19 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       });
     }
 
-    const serviceTypes =
-      role === 'provider'
-        ? normalizeServiceTypes(req.body.serviceTypes)
-        : [];
-
     // A deleted account's email is released here, so it can be reused.
     const existingUser = await findActiveAccountByEmail(normalizedEmail);
     if (existingUser) return res.status(400).json({ error: 'Email already registered' });
-    const existingPending = await PendingProvider.findOne({ email: normalizedEmail });
+    const existingPending = await PendingProvider.exists({ email: normalizedEmail })
+      || await PendingStore.exists({ email: normalizedEmail });
     if (existingPending) return res.status(400).json({ error: 'Email already pending review' });
+
+    // One number, one live account of each kind (services/accountBans.js).
+    if (await phoneInUse(phone, role)) return res.status(409).json(PHONE_IN_USE);
+    // From a phone, or with a number, blocked when another account was
+    // frozen: the sign-up waits for the team's review.
+    const device = requestDevice(req);
+    const blocks = await findBlocks({ device, phone });
 
     const hashed = await bcrypt.hash(password, PASSWORD_HASH_ROUNDS);
 
@@ -149,14 +187,22 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
         password: hashed,
         area: registrationArea,
         governorate: registrationGovernorate,
-        serviceTypes,
+        commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
+        banMatch: holdRecord(blocks),
+        signupPush: signupPushFrom(req.body),
+        ...(isEmailVerificationOn() ? { emailVerificationRequired: true } : {}),
       });
       alertAdmins('pending-driver');
+      await clearRejection(normalizedEmail);
+      const emailVerification = isEmailVerificationOn()
+        ? await sendVerificationEmail({ email: normalizedEmail, name, req })
+        : null;
 
       return res.status(201).json({
         pending: true,
         message:
           'تم تقديم طلب التسجيل بنجاح. حسابك قيد المراجعة من قبل الإدارة.',
+        emailVerification,
       });
     }
 
@@ -173,7 +219,20 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
       publicId,
       phoneNumbers: [{ number: phone, primary: true }],
       privacyPolicy: privacyPolicy || false,
+      ...newAccountVerificationFields(),
+      ...(blocks ? { status: 'pending', reviewHold: holdRecord(blocks) } : {}),
     });
+    await noteDevices(user, device).catch(() => {});
+    // The link that confirms the email; the account browses until it is opened.
+    const emailVerification = user.emailVerificationRequired === true
+      ? await sendVerificationEmail({ email: normalizedEmail, name, req })
+      : null;
+
+    if (blocks) {
+      alertAdmins('account-review');
+      return res.status(201).json({ ...UNDER_REVIEW, emailVerification });
+    }
+    alertNewCustomer(user);
 
     const sessionVersion =
       mobileSessionVersion(user);
@@ -198,18 +257,21 @@ router.post('/register', mobileRegistrationLimiter, async (req, res) => {
 
     res.status(201).json({
       token,
-      user: { id: user._id, fullName: user.fullName, email: user.email, phone, role: user.role, area: user.area, governorate: user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId, mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, serviceTypes: user.role === 'provider' ? [...(user.serviceTypes || [])] : [], crossGovernorateOptIn: user.crossGovernorateOptIn === true },
+      user: { id: user._id, fullName: user.fullName, email: user.email, phone, role: user.role, area: user.area, governorate: user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId, mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, appTourSeen: Boolean(user.appTourSeenAt), ...emailStateFields(user) },
+      emailVerification,
     });
   } catch (err) {
     sendInternalServerError(res, err);
   }
 });
 
-router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req, res) => {
+router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, mobileLoginAccountWideLimiter, async (req, res) => {
   try {
     const { email, password, role } = req.body;
+    // «حساب عرض»: its username opens the kit's account of the chosen role
+    // (services/demoKits.js).
     const normalizedEmail =
-      normalizeMobileEmail(email);
+      demoKits.demoAccountEmail(normalizeMobileEmail(email), role);
 
     if (!isMobileRole(role)) {
       return res.status(400).json({ error: 'Invalid login role' });
@@ -236,22 +298,34 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
         user?.password || DUMMY_PASSWORD_HASH,
       );
 
-    if (!user && role === 'provider') {
-      // A driver whose sign-up still waits for admin approval. Answer with a
-      // clear status instead of "invalid credentials", and as a 200 so these
-      // retries do not count towards the failed-login lockout.
-      const pending = await PendingProvider.findOne({
+    if (!user && (role === 'provider' || role === 'store')) {
+      // A driver (or store) whose sign-up still waits for admin approval.
+      // Answer with a clear status instead of "invalid credentials", and as
+      // a 200 so these retries do not count towards the failed-login lockout.
+      const pending = await (role === 'store' ? PendingStore : PendingProvider).findOne({
         email: normalizedEmail,
       }).select('+password');
       if (
         pending
         && await bcrypt.compare(suppliedPassword, pending.password || DUMMY_PASSWORD_HASH)
       ) {
+        const confirmEmail = pending.emailVerificationRequired === true && pending.emailVerified !== true;
         return res.json({
           pending: true,
           code: 'ACCOUNT_PENDING_APPROVAL',
-          message:
-            'حسابك قيد المراجعة من قبل الإدارة. ستتمكن من تسجيل الدخول بعد الموافقة عليه.',
+          message: confirmEmail
+            ? 'حسابك قيد المراجعة من قبل الإدارة. أكّد بريدك الإلكتروني من الرابط الذي أرسلناه إليه، وستتمكن من تسجيل الدخول بعد الموافقة.'
+            : 'حسابك قيد المراجعة من قبل الإدارة. ستتمكن من تسجيل الدخول بعد الموافقة عليه.',
+          emailVerificationPending: confirmEmail,
+        });
+      }
+      // Refused by the team: say so, with the reason (not "wrong password").
+      const rejection = !pending && await rejectionFor({ email: normalizedEmail, role, password: suppliedPassword });
+      if (rejection) {
+        return res.status(403).json({
+          error: rejectionMessage(rejection.reason),
+          code: 'SIGNUP_REJECTED',
+          reason: rejection.reason,
         });
       }
     }
@@ -268,6 +342,8 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
       return res.status(403).json({
         error: inactiveAccountMessage(user),
         code: 'ACCOUNT_INACTIVE',
+        // The app shows a frozen or deleted account in its red window.
+        state: inactiveAccountState(user),
       });
     }
 
@@ -292,54 +368,66 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, async (req,
       },
     );
 
+    // The owner's day for old accounts' email confirmation (services/oldAccountsEmail.js).
+    await warmOldAccountsEmail();
     const primaryPhone = primaryPhoneOf(user);
     // Signing in is using the app: the driver counts as around.
     await noteDriverSeen(user);
+    // The phone it signed in on; from a blocked phone the team is told.
+    const device = requestDevice(req);
+    await noteDevices(user, device).catch(() => {});
+    alertIfBlockedDevice(user, device).catch(() => {});
 
     res.json({
       token,
-      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, serviceTypes: user.role === 'provider' ? [...(user.serviceTypes || [])] : [], crossGovernorateOptIn: user.crossGovernorateOptIn === true },
+      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, appTourSeen: Boolean(user.appTourSeenAt), demo: user.demoKitId ? true : false, ...emailStateFields(user) },
     });
   } catch (err) {
     sendInternalServerError(res, err);
   }
 });
 
-// ---- Sign in with Google / Apple --------------------------------------
+// ---- Sign in with Google or Apple --------------------------------------
 //
 // POST /google { idToken, role }
-// POST /apple { identityToken, nonce, fullName, role }  (iPhone; fullName
-//   only the first time, Apple does not give it again)
+// POST /apple { identityToken, rawNonce, fullName, role }  (the app of the
+//   parallel release 1b296a6 sends the raw nonce as `nonce`: both work)
 //   existing account (same Google/Apple account, or same verified email):
-//   signs in, linking the provider to it; a driver still under review gets
+//   signs in, linking it to the account; a driver still under review gets
 //   "pending"; a new person gets { needsProfile, registrationToken } so the
 //   app can ask for the details every account needs (phone, governorate,
-//   city and, for drivers, the service types).
+//   city).
 // POST /google/complete, /apple/complete { registrationToken, fullName,
-//   phone, governorate, area, serviceTypes, privacyPolicy }: creates the
-//   customer account (and signs in) or the driver's sign-up request (admin
-//   review, as usual).
-const SOCIAL_PENDING_MESSAGE =
+//   phone, governorate, area, privacyPolicy }: creates the customer account
+//   (and signs in) or the driver's sign-up request (admin review, as usual).
+//
+// Both go the same way; only how the person is proved differs.
+const GOOGLE_PENDING_MESSAGE =
   'حسابك قيد المراجعة من قبل الإدارة. ستتمكن من تسجيل الدخول بعد الموافقة عليه.';
 
 const SOCIAL_PROVIDERS = {
   google: {
     label: 'Google',
-    code: 'GOOGLE',
     idField: 'googleId',
+    codePrefix: 'GOOGLE',
     purpose: 'google-registration',
-    isConfigured: isGoogleSignInConfigured,
-    verify: (body) => verifyGoogleIdToken(body?.idToken),
+    isConfigured: () => isGoogleSignInConfigured(),
     TokenError: GoogleTokenError,
+    verify: (body) => verifyGoogleIdToken(body?.idToken),
   },
   apple: {
     label: 'Apple',
-    code: 'APPLE',
     idField: 'appleId',
+    codePrefix: 'APPLE',
     purpose: 'apple-registration',
-    isConfigured: () => true,
-    verify: (body) => verifyAppleIdentityToken(body?.identityToken, body?.nonce, body?.fullName),
+    isConfigured: () => isAppleSignInConfigured(),
     TokenError: AppleTokenError,
+    async verify(body) {
+      const profile = await verifyAppleIdentityToken(body?.identityToken, body?.rawNonce ?? body?.nonce);
+      // Apple gives the name to the app, on the first sign-in only.
+      const name = typeof body?.fullName === 'string' ? body.fullName.trim().slice(0, 80) : '';
+      return { ...profile, name };
+    },
   },
 };
 
@@ -362,26 +450,26 @@ function issueMobileSession(user) {
   };
 }
 
-/** A password nobody knows: Google/Apple accounts sign in with them (or
- *  set a password later through "forgot password"). */
+/** A password nobody knows: Google and Apple accounts sign in with them
+ *  (or set a password later through "forgot password"). */
 async function unusablePasswordHash() {
   return bcrypt.hash(crypto.randomBytes(32).toString('hex'), PASSWORD_HASH_ROUNDS);
 }
 
 /**
- * Links Google or Apple ([idField]) to an account found by its email. The
- * provider has just proved this person owns the address; the account's
- * email was never proved (registering asks for none), so its password may
- * be someone else's who registered with this address first, waiting for
- * its owner to arrive. Then the password stops working and every other
- * session of the account ends: the account is the mailbox owner's alone.
- * A proved email (a recovery code reached it, or a provider already did) is
- * linked as it is.
- * Returns the account as it now is, or null if it changed meanwhile.
+ * Links Google or Apple ([idField] = [id]) to an account found by its
+ * email. Google or Apple has just proved this person owns the address; the
+ * account's email was never proved (registering asks for none), so its
+ * password may be someone else's who registered with this address first,
+ * waiting for its owner to arrive. Then the password stops working and
+ * every other session of the account ends: the account is the mailbox
+ * owner's alone. A proved email (a recovery code reached it) is linked as
+ * it is. Returns the account as it now is, or null if it changed meanwhile.
  */
-async function linkSocialAccount(req, user, idField, providerId) {
+async function linkSocialAccount(req, user, idField, id) {
   if (user.verified === true) {
-    await User.updateOne({ _id: user._id }, { $set: { [idField]: providerId } });
+    await User.updateOne({ _id: user._id }, { $set: { [idField]: id } });
+    user[idField] = id;
     return user;
   }
   const rotationFilter = mobileSessionRotationFilter(user);
@@ -389,7 +477,7 @@ async function linkSocialAccount(req, user, idField, providerId) {
   const linked = await User.findOneAndUpdate(
     { _id: user._id, role: user.role, [idField]: { $in: [null, ''] }, ...rotationFilter },
     {
-      $set: { [idField]: providerId, verified: true, password: await unusablePasswordHash() },
+      $set: { [idField]: id, verified: true, password: await unusablePasswordHash() },
       $inc: { sessionVersion: 1 },
     },
     { returnDocument: 'after' },
@@ -400,23 +488,28 @@ async function linkSocialAccount(req, user, idField, providerId) {
 }
 
 function roleMismatchMessage(accountRole) {
+  // A store signs in with its email and password only.
+  if (accountRole === 'store') {
+    return 'هذا الحساب مسجّل كمتجر. اختر «متجر» وسجّل الدخول بالبريد الإلكتروني وكلمة المرور.';
+  }
   return accountRole === 'provider'
     ? 'هذا الحساب مسجّل كسائق. اختر «سائق» ثم سجّل الدخول.'
     : 'هذا الحساب مسجّل كزبون. اختر «زبون» ثم سجّل الدخول.';
 }
 
-function socialSignInHandler(provider) {
-  const { label, code, idField, purpose } = provider;
+function socialSignIn(provider) {
+  const { label, idField, codePrefix, purpose } = provider;
   return async (req, res) => {
     try {
       if (!provider.isConfigured()) {
         return res.status(503).json({
           error: `تسجيل الدخول عبر ${label} غير متاح حالياً.`,
-          code: `${code}_NOT_CONFIGURED`,
+          code: `${codePrefix}_NOT_CONFIGURED`,
         });
       }
       const { role } = req.body || {};
-      if (!isMobileRole(role)) {
+      // Stores sign in with their email and password.
+      if (!isMobileRole(role) || role === 'store') {
         return res.status(400).json({ error: 'Invalid login role' });
       }
 
@@ -427,23 +520,31 @@ function socialSignInHandler(provider) {
         if (!(error instanceof provider.TokenError)) throw error;
         return res.status(401).json({
           error: `تعذّر التحقق من حساب ${label}. حاول مرة أخرى.`,
-          code: `${code}_TOKEN_INVALID`,
+          code: `${codePrefix}_TOKEN_INVALID`,
         });
       }
 
-      const email = normalizeMobileEmail(profile.email);
-      if (!isValidMobileEmail(email) || isReservedGuestEmail(email)) {
-        return res.status(400).json({ error: 'Invalid email address' });
-      }
-
-      // Same provider account, or an account with the same verified email.
+      // The same Google/Apple account first.
       let user = await User.findOne({ [idField]: profile.sub, deleted: { $ne: true } });
+      const email = profile.email ? normalizeMobileEmail(profile.email) : '';
       if (!user) {
+        // Apple sends no email when the person did not share it: nothing
+        // to find an account or make one with.
+        if (!email) {
+          return res.status(400).json({
+            error: `لم يرسل ${label} بريدك الإلكتروني. من إعدادات حسابك أزل سويفورا من التطبيقات التي تستخدم ${label} للدخول، ثم حاول مرة أخرى واختر مشاركة البريد.`,
+            code: `${codePrefix}_EMAIL_MISSING`,
+          });
+        }
+        if (!isValidMobileEmail(email) || isReservedGuestEmail(email)) {
+          return res.status(400).json({ error: 'Invalid email address' });
+        }
+        // Or an account with the same verified email.
         user = await findActiveAccountByEmail(email);
         if (user && user[idField] && user[idField] !== profile.sub) {
           return res.status(409).json({
             error: `هذا البريد مرتبط بحساب ${label} آخر.`,
-            code: `${code}_ACCOUNT_MISMATCH`,
+            code: `${codePrefix}_ACCOUNT_MISMATCH`,
           });
         }
       }
@@ -459,15 +560,19 @@ function socialSignInHandler(provider) {
           return res.status(403).json({
             error: inactiveAccountMessage(user),
             code: 'ACCOUNT_INACTIVE',
+            state: inactiveAccountState(user),
           });
         }
         if (!user[idField]) {
           user = await linkSocialAccount(req, user, idField, profile.sub);
           if (!user) {
-            return res.status(409).json({ error: 'حاول مرة أخرى.', code: `${code}_LINK_CONFLICT` });
+            return res.status(409).json({ error: 'حاول مرة أخرى.', code: `${codePrefix}_LINK_CONFLICT` });
           }
         }
         await noteDriverSeen(user);
+        const device = requestDevice(req);
+        await noteDevices(user, device).catch(() => {});
+        alertIfBlockedDevice(user, device).catch(() => {});
         return res.json(issueMobileSession(user));
       }
 
@@ -484,7 +589,7 @@ function socialSignInHandler(provider) {
         return res.json({
           pending: true,
           code: 'ACCOUNT_PENDING_APPROVAL',
-          message: SOCIAL_PENDING_MESSAGE,
+          message: GOOGLE_PENDING_MESSAGE,
         });
       }
 
@@ -505,8 +610,12 @@ function socialSignInHandler(provider) {
   };
 }
 
-function socialCompleteHandler(provider) {
-  const { label, code, idField, purpose } = provider;
+function socialComplete(provider) {
+  const { label, idField, codePrefix, purpose } = provider;
+  const accountExists = {
+    error: `يوجد حساب بهذا البريد. سجّل الدخول عبر ${label}.`,
+    code: 'ACCOUNT_EXISTS',
+  };
   return async (req, res) => {
     try {
       let claims;
@@ -515,17 +624,17 @@ function socialCompleteHandler(provider) {
       } catch (_) {
         claims = null;
       }
-      if (!claims || claims.purpose !== purpose || !isMobileRole(claims.role)) {
+      if (!claims || claims.purpose !== purpose || !isMobileRole(claims.role) || claims.role === 'store') {
         return res.status(401).json({
           error: `انتهت صلاحية التسجيل عبر ${label}. ابدأ من جديد.`,
-          code: `${code}_REGISTRATION_EXPIRED`,
+          code: `${codePrefix}_REGISTRATION_EXPIRED`,
         });
       }
 
       const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
       const isDriver = claims.role === 'provider';
-      // The name the provider gave (or the corrected one); the email's first
-      // part when there is no usable name.
+      // The name Google or Apple gave (or the corrected one); the email's
+      // first part when there is no usable name.
       const fullName = personName(req.body.fullName)
         || personName(claims.name)
         || personName(String(claims.email || '').split('@')[0])
@@ -533,14 +642,11 @@ function socialCompleteHandler(provider) {
       const phone = normalizePhoneNumber(text(req.body.phone, 30));
       const governorate = text(req.body.governorate, 100);
       const area = text(req.body.area, 100);
-      const serviceTypes = isDriver
-        ? normalizeServiceTypes(req.body.serviceTypes)
-        : [];
 
-      // A driver's request goes to admin review with every detail. A customer
-      // goes straight in: phone and place are asked with the first order
-      // (orders.js) and saved then. When a customer does send them, they
-      // must be right.
+      // A driver's request goes to admin review with every detail. A
+      // customer goes straight in: phone and place are asked with the first
+      // order (orders.js) and saved then. When a customer does send them,
+      // they must be right.
       const missing = [];
       if (fullName.length < 2) missing.push('fullName');
       if (isDriver || phone) {
@@ -551,7 +657,6 @@ function socialCompleteHandler(provider) {
         if (!area) missing.push('area');
         if (governorate && area && !isValidAreaForGovernorate(governorate, area)) missing.push('area');
       }
-      if (isDriver && serviceTypes.length === 0) missing.push('serviceTypes');
       if (missing.length > 0) {
         return res.status(400).json({
           error: missing.length === 1 && missing[0] === 'phone'
@@ -568,10 +673,6 @@ function socialCompleteHandler(provider) {
         });
       }
 
-      const accountExists = {
-        error: `يوجد حساب بهذا البريد. سجّل الدخول عبر ${label}.`,
-        code: 'ACCOUNT_EXISTS',
-      };
       const email = claims.email;
       if (
         await User.exists({ [idField]: claims.sub, deleted: { $ne: true } })
@@ -586,6 +687,14 @@ function socialCompleteHandler(provider) {
       const password = await unusablePasswordHash();
       const cleanPhone = phone.replace(/[\s-]/g, '');
 
+      // As in /register: one number per live account of each kind, and a
+      // sign-up from a blocked phone or number waits for review.
+      if (cleanPhone && await phoneInUse(cleanPhone, claims.role)) {
+        return res.status(409).json(PHONE_IN_USE);
+      }
+      const device = requestDevice(req);
+      const blocks = await findBlocks({ device, phone: cleanPhone });
+
       if (claims.role === 'provider') {
         await PendingProvider.create({
           fullName,
@@ -595,9 +704,15 @@ function socialCompleteHandler(provider) {
           [idField]: claims.sub,
           area,
           governorate,
-          serviceTypes,
+          commissionPlan: normalizePlan(req.body.commissionPlan) || DEFAULT_PLAN,
+          banMatch: holdRecord(blocks),
+          signupPush: signupPushFrom(req.body),
+          // Google or Apple proved the email.
+          emailVerified: true,
+          emailVerifiedAt: new Date(),
         });
         alertAdmins('pending-driver');
+        await clearRejection(email);
         return res.status(201).json({
           pending: true,
           message: 'تم تقديم طلب التسجيل بنجاح. حسابك قيد المراجعة من قبل الإدارة.',
@@ -616,35 +731,110 @@ function socialCompleteHandler(provider) {
         publicId: await generatePublicId(),
         phoneNumbers: cleanPhone ? [{ number: cleanPhone, primary: true }] : [],
         privacyPolicy: true,
+        // Google or Apple proved the email.
+        ...newAccountVerificationFields({ proved: true }),
+        ...(blocks ? { status: 'pending', reviewHold: holdRecord(blocks) } : {}),
       });
+      await noteDevices(user, device).catch(() => {});
+      if (blocks) {
+        alertAdmins('account-review');
+        return res.status(201).json(UNDER_REVIEW);
+      }
+      alertNewCustomer(user);
       await noteDriverSeen(user);
       return res.status(201).json(issueMobileSession(user));
     } catch (err) {
       if (err?.code === 11000) {
-        return res.status(409).json({
-          error: `يوجد حساب بهذا البريد. سجّل الدخول عبر ${label}.`,
-          code: 'ACCOUNT_EXISTS',
-        });
+        return res.status(409).json(accountExists);
       }
       return sendInternalServerError(res, err);
     }
   };
 }
 
-router.post('/google', mobileLoginLimiter, socialSignInHandler(SOCIAL_PROVIDERS.google));
-router.post('/google/complete', mobileRegistrationLimiter, socialCompleteHandler(SOCIAL_PROVIDERS.google));
-router.post('/apple', mobileLoginLimiter, socialSignInHandler(SOCIAL_PROVIDERS.apple));
-router.post('/apple/complete', mobileRegistrationLimiter, socialCompleteHandler(SOCIAL_PROVIDERS.apple));
+router.post('/google', mobileLoginLimiter, socialSignIn(SOCIAL_PROVIDERS.google));
+router.post('/google/complete', mobileRegistrationLimiter, socialComplete(SOCIAL_PROVIDERS.google));
+router.post('/apple', mobileLoginLimiter, socialSignIn(SOCIAL_PROVIDERS.apple));
+router.post('/apple/complete', mobileRegistrationLimiter, socialComplete(SOCIAL_PROVIDERS.apple));
 
 router.use(
   '/password-recovery',
   passwordRecoveryRouter,
 );
 
+// ---- Email confirmation (services/emailVerification.js) ------------------
+//
+// POST /email-verification/resend (signed in): a new link to the account's
+//   email.
+// POST /email-verification/resend-pending { email, password, role }: the
+//   same for a driver's or store's sign-up waiting for review (it cannot
+//   sign in yet).
+// Answers { sent: true, email }, { alreadyVerified: true }, 429 with
+// retryAfterSeconds over a limit, or 503 when the mail server failed.
+const emailVerificationResendIpLimiter = createEmailVerificationResendIpLimiter();
+
+function sendResendResult(res, result) {
+  if (result.sent) return res.json({ sent: true, email: result.email });
+  if (result.code === 'EMAIL_VERIFICATION_SEND_FAILED') return res.status(503).json(result);
+  return res.status(429).json(result);
+}
+
+router.post(
+  '/email-verification/resend',
+  emailVerificationResendIpLimiter,
+  auth,
+  requireRole('customer', 'provider', 'store'),
+  async (req, res) => {
+    try {
+      const user = req.authUser;
+      // A new account that has not opened its link, or an old one never asked
+      // (services/oldAccountsEmail.js).
+      if (!emailVerificationPending(user) && !isOldUnconfirmed(user)) return res.json({ alreadyVerified: true });
+      const result = await sendVerificationEmail({ email: user.email, name: user.fullName, req });
+      return sendResendResult(res, result);
+    } catch (err) {
+      return sendInternalServerError(res, err);
+    }
+  },
+);
+
+router.post(
+  '/email-verification/resend-pending',
+  emailVerificationResendIpLimiter,
+  async (req, res) => {
+    try {
+      const { password, role } = req.body || {};
+      const email = normalizeMobileEmail(req.body?.email);
+      const Model = role === 'store' ? PendingStore : role === 'provider' ? PendingProvider : null;
+      const pending = Model && isValidMobileEmail(email)
+        ? await Model.findOne({ email }).select('+password')
+        : null;
+      const match = await bcrypt.compare(
+        typeof password === 'string' ? password : '',
+        pending?.password || DUMMY_PASSWORD_HASH,
+      );
+      if (!pending || !match) {
+        return res.status(400).json({ error: invalidCredentialsMessage, code: 'INVALID_CREDENTIALS' });
+      }
+      if (pending.emailVerificationRequired !== true || pending.emailVerified === true) {
+        return res.json({ alreadyVerified: true });
+      }
+      const result = await sendVerificationEmail({
+        email,
+        name: pending.fullName || pending.ownerName || '',
+        req,
+      });
+      return sendResendResult(res, result);
+    } catch (err) {
+      return sendInternalServerError(res, err);
+    }
+  },
+);
+
 router.post(
   '/logout',
   auth,
-  requireRole('customer', 'provider'),
+  requireRole('customer', 'provider', 'store'),
   async (req, res) => {
     try {
       const rotationFilter =
@@ -715,7 +905,7 @@ router.post(
 router.post(
   '/renew',
   auth,
-  requireRole('customer', 'provider'),
+  requireRole('customer', 'provider', 'store'),
   (req, res) => {
     let session;
     try {
@@ -730,10 +920,29 @@ router.post(
   },
 );
 
+// «حساب عرض» (the owner, 2026-12-18): the app's bar opens another account
+// of the same kit, while the kit runs (services/demoKits.js).
+router.post(
+  '/demo-switch',
+  auth,
+  requireRole('customer', 'provider', 'store'),
+  async (req, res) => {
+    try {
+      const target = await demoKits.switchTarget(req.authUser, req.body?.role);
+      return res.json(issueMobileSession(target));
+    } catch (err) {
+      if (err instanceof demoKits.DemoKitError) {
+        return res.status(err.status).json({ error: err.message, code: 'DEMO_SWITCH_REFUSED' });
+      }
+      return sendInternalServerError(res, err);
+    }
+  },
+);
+
 router.get(
   '/me',
   auth,
-  requireRole('customer', 'provider'),
+  requireRole('customer', 'provider', 'store'),
   (req, res) => {
     return res.json({
       user: {

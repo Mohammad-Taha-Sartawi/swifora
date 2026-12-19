@@ -7,8 +7,7 @@ import '../../services/localization_service.dart';
 import '../../services/theme_service.dart';
 import 'app_tone.dart';
 
-/// Offers a newer version of the app from Google Play (the App Store on
-/// iPhone), above every screen
+/// Offers a newer version of the app from Google Play, above every screen
 /// (sign-in and homes alike). Asks the server when the app starts, when it
 /// comes back to the foreground (at most every [recheckAfter]) and when an
 /// update notice arrives by push.
@@ -162,23 +161,12 @@ class _AppUpdateGateState extends State<AppUpdateGate>
   }
 }
 
-/// Texts that name the store: the App Store on iPhone.
-String _storeText(BuildContext context, String key, String iosKey) =>
-    AppLocalization.get(
-      context,
-      AppUpdateService.platformName == 'ios' ? iosKey : key,
-    );
-
 String _titleOf(BuildContext context, AppUpdateInfo info) => info.title.isEmpty
     ? AppLocalization.get(context, 'app_update_default_title')
     : info.title;
 
 String _bodyOf(BuildContext context, AppUpdateInfo info) => info.body.isEmpty
-    ? _storeText(
-        context,
-        'app_update_default_body',
-        'app_update_default_body_ios',
-      )
+    ? AppLocalization.get(context, 'app_update_default_body')
     : info.body;
 
 class _UpdateIcon extends StatelessWidget {
@@ -228,11 +216,7 @@ class _StoreFailed extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.sm),
       child: Text(
-        _storeText(
-          context,
-          'app_update_store_failed',
-          'app_update_store_failed_ios',
-        ),
+        AppLocalization.get(context, 'app_update_store_failed'),
         key: const Key('appUpdateStoreFailed'),
         textAlign: TextAlign.center,
         style: Theme.of(

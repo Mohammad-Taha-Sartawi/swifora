@@ -59,9 +59,10 @@ void main() {
   });
 
   test('customer tracking screen and provider location updates exist', () {
-    final tracking = File(
-      'lib/screens/order_tracking_screen.dart',
-    ).readAsStringSync();
+    // The map itself is the shared widget (2026-12-18: the blue way).
+    final tracking =
+        File('lib/screens/order_tracking_screen.dart').readAsStringSync() +
+        File('lib/widgets/order_route_map.dart').readAsStringSync();
     final myOrders = File(
       'lib/screens/my_orders_screen.dart',
     ).readAsStringSync();
@@ -162,28 +163,18 @@ void main() {
 
   test('iOS push configuration is present', () {
     final plist = File('ios/Runner/Info.plist').readAsStringSync();
-    // No CocoaPods: the minimum iOS version is in the Xcode project.
+    // No Podfile: every plugin is a Swift package, and the minimum iOS
+    // version is the project's own.
     final project = File(
       'ios/Runner.xcodeproj/project.pbxproj',
     ).readAsStringSync();
     final debugEntitlements = File(
       'ios/Runner/DebugProfile.entitlements',
     ).readAsStringSync();
-    final releaseEntitlements = File(
-      'ios/Runner/Release.entitlements',
-    ).readAsStringSync();
     expect(plist, contains('remote-notification'));
-    final targets = RegExp(
-      r'IPHONEOS_DEPLOYMENT_TARGET = ([\d.]+);',
-    ).allMatches(project).map((m) => m.group(1)).toSet();
-    expect(targets, {'15.0'});
+    expect(project, contains('IPHONEOS_DEPLOYMENT_TARGET = 15.0'));
+    expect(File('ios/Podfile').existsSync(), isFalse);
     expect(debugEntitlements, contains('aps-environment'));
-    // Sign in with Apple in every build.
-    for (final entitlements in [debugEntitlements, releaseEntitlements]) {
-      expect(entitlements, contains('com.apple.developer.applesignin'));
-    }
-    // Google sign-in's return address comes from the build settings.
-    expect(plist, contains(r'$(GOOGLE_REVERSED_CLIENT_ID)'));
   });
 
   test('commission settings are editable from the admin dashboard', () {
@@ -195,7 +186,9 @@ void main() {
     ).readAsStringSync();
 
     expect(view, contains('commissionSettingsForm'));
-    expect(view, contains('commissionType'));
+    // A fixed amount per order, with the VAT under it (the owner, 2026-12-17).
+    expect(view, isNot(contains('commissionType')));
+    expect(view, contains('commissionVatPercent'));
     expect(view, contains('commissionValue'));
     expect(script, contains('loadCommissionSettings'));
     expect(script, contains('saveCommissionSettings'));

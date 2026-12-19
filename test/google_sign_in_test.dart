@@ -21,6 +21,7 @@ import 'package:swifora/services/mobile_api_client.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/theme_service.dart';
 import 'package:swifora/widgets/ui/google_sign_in_button.dart';
+import 'package:swifora/widgets/ui/area_picker_field.dart';
 
 class _Vault implements TokenVault {
   @override
@@ -173,6 +174,10 @@ void main() {
     expect(path, endsWith('/auth/google'));
     expect(body, {'idToken': 'google-id-token', 'role': 'provider'});
     expect(find.text('Your account is being reviewed.'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('signup-answer-notification')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('closing the Google picker does nothing', (tester) async {
@@ -230,25 +235,24 @@ void main() {
     final firstCity =
         ((governorates.first['cities'] as List).first as Map)['name'] as String;
     tester
-        .state<FormFieldState<String>>(
-          find.byType(DropdownButtonFormField<String>).last,
-        )
+        .state<FormFieldState<String>>(find.byType(AreaPickerField))
         .didChange(firstCity);
     await tester.pumpAndSettle();
 
-    // A driver must choose at least one service.
+    // A driver must choose a commission plan (no service type: every
+    // driver gets every kind of order).
     await tester.ensureVisible(submit);
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(find.text('Agree'), findsNothing);
-    await tester.ensureVisible(
-      find.byKey(const Key('googleServiceType_goods')),
-    );
-    await tester.tap(find.byKey(const Key('googleServiceType_goods')));
+    expect(find.byKey(const Key('googleServiceType_goods')), findsNothing);
+    final plan = find.byKey(const Key('commissionPlanOption:subscription'));
+    await tester.ensureVisible(plan);
+    await tester.tap(plan);
     await tester.pump();
 
     // Terms, then privacy policy, then the request (after the earlier
-    // "choose a service" message has gone).
+    // "choose a plan" message has gone).
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
     await tester.ensureVisible(submit);
@@ -267,7 +271,8 @@ void main() {
     expect(sent['phone'], '0591234567');
     expect(sent['governorate'], governorates.first['name']);
     expect(sent['area'], firstCity);
-    expect(sent['serviceTypes'], ['goods']);
+    expect(sent.containsKey('serviceTypes'), isFalse);
+    expect(sent['commissionPlan'], 'subscription');
     expect(sent['privacyPolicy'], true);
 
     // Back on the sign-in screen with the "under review" message.

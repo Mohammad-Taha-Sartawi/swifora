@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const Order = require('../models/Order');
 const { orderResponderFilter } = require('./orderVisibility');
 const { arabicAreaName } = require('./locationCatalog');
 const { sendPushToUsers } = require('./pushNotifications');
@@ -20,8 +21,15 @@ function maskedPhone(phone) {
  * the dashboard). The full customer phone is never included.
  */
 async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) {
-  const value = typeof order?.toObject === 'function' ? order.toObject() : order;
+  const value = { ...(typeof order?.toObject === 'function' ? order.toObject() : order) };
   if (!value?._id) return;
+  // «حساب عرض» (services/demoKits.js): never guess whose order it is.
+  if (value.demoKitId === undefined) {
+    const stored = await Order.findById(value._id).select('demoKitId').lean();
+    value.demoKitId = stored?.demoKitId || null;
+  }
+  // A kit's order: its own driver only, never the area's real drivers.
+  if (value.demoKitId) value.crossGovernorate = false;
 
   // An order from another governorate: its drivers are chosen first, from
   // fresh locations, then this runs again for them only.
@@ -40,12 +48,26 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
       governorate: value.governorate,
       governorateLevel: value.governorateLevel,
       location: value.location,
+      // The new form's answers (2026-12-18); never the exact points.
+      details: value.details ?? null,
+      pickup: value.pickup || '',
+      passengers: value.passengers ?? null,
+      goodsSize: value.goodsSize ?? null,
+      loadingHelp: value.loadingHelp ?? null,
+      shopName: value.shopName || '',
       status: value.status,
       createdAt: value.createdAt,
       phoneMasked: maskedPhone(value.phone),
+      // A store ordering for itself: who it is from (2026-12-17).
+      byStore: value.byStore ? { name: value.byStore.name, sectionName: value.byStore.sectionName } : null,
     };
     const areaRoom = `area:${value.area || ''}`;
-    if (value.crossGovernorate === true) {
+    if (value.demoKitId) {
+      const drivers = await User.find({ demoKitId: value.demoKitId, role: 'provider' }).select('_id').lean();
+      for (const driver of drivers) {
+        io.to(`user:${driver._id}`).emit('new_order', payload);
+      }
+    } else if (value.crossGovernorate === true) {
       for (const driverId of value.targetProviderIds || []) {
         io.to(`user:${driverId}`).emit('new_order', payload);
       }
@@ -66,13 +88,6 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
         { blockedUntil: null },
         { blockedUntil: { $exists: false } },
         { blockedUntil: { $lte: new Date() } },
-      ],
-    },
-    {
-      $or: [
-        { serviceTypes: { $exists: false } },
-        { serviceTypes: { $size: 0 } },
-        { serviceTypes: value.type },
       ],
     },
   ];
@@ -107,7 +122,7 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
   await sendPushToUsers(
     eligibleDrivers.map((driver) => driver._id),
     {
-      title: 'طلب جديد',
+      title: value.byStore?.name ? `طلب جديد من متجر ${value.byStore.name}` : 'طلب جديد',
       body: `${value.description || 'طلب جديد'} — ${await arabicAreaName(value.area)}`.trim(),
       data: {
         type: 'new_order',

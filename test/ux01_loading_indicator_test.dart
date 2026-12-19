@@ -63,7 +63,7 @@ class _HangingAuthGateway implements AuthGateway {
     String area, {
     String governorate = '',
     bool privacyPolicy = true,
-    List<String> serviceTypes = const [],
+    String commissionPlan = '',
   }) {
     throw UnimplementedError();
   }

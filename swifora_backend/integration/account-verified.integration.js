@@ -1,8 +1,8 @@
 // The blue "verified account" badge: an admin grants or removes it for a
 // customer or a driver, and the apps get it with the user's own account
 // (sign-in, /auth/me) and next to the other person's name (the driver's
-// open orders, the customer's offers). The driver's own account also carries
-// the services they deliver. Real HTTP, in-memory MongoDB replica set.
+// open orders, the customer's offers). No service types any more: every
+// driver takes every kind of order. Real HTTP, in-memory MongoDB replica set.
 const { after, afterEach, before, test } = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');
@@ -94,10 +94,10 @@ async function me(who) {
   return (await who.as(request(app).get('/api/auth/me')).expect(200)).body.user;
 }
 
-test('an admin verifies a driver; the driver\'s app gets the badge and the services', async () => {
+test('an admin verifies a driver; the driver\'s app gets the badge', async () => {
   const driver = await account('provider');
   assert.equal(driver.login.user.accountVerified, false);
-  assert.deepEqual(driver.login.user.serviceTypes, ['product', 'people']);
+  assert.equal('serviceTypes' in driver.login.user, false);
   assert.equal((await me(driver)).accountVerified, false);
 
   const granted = await setVerified('drivers', driver.id, true).expect(200);
@@ -107,7 +107,7 @@ test('an admin verifies a driver; the driver\'s app gets the badge and the servi
 
   const account1 = await me(driver);
   assert.equal(account1.accountVerified, true);
-  assert.deepEqual(account1.serviceTypes, ['product', 'people']);
+  assert.equal('serviceTypes' in account1, false);
   // The dashboard list and search show it too.
   const list = (await request(app).get('/admin/drivers').expect(200)).body.drivers;
   assert.equal(list.find((d) => d._id === String(driver.id)).accountVerified, true);
@@ -127,7 +127,7 @@ test('a verified customer: the badge reaches the customer and the driver', async
 
   const own = await me(customer);
   assert.equal(own.accountVerified, true);
-  assert.deepEqual(own.serviceTypes, [], 'customers have no service types');
+  assert.equal('serviceTypes' in own, false);
   assert.equal(
     (await request(app).get('/admin/users').expect(200)).body.users
       .find((u) => u._id === String(customer.id)).accountVerified,

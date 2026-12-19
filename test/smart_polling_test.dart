@@ -157,7 +157,7 @@ void main() {
   group('a driver on a delivery', () {
     setUp(GpsSyncThrottle.reset);
 
-    test('one routine GPS update per ~30 seconds, whichever screen asks', () {
+    test('one routine GPS update per ~10 seconds, whichever screen asks', () {
       final start = DateTime(2026, 12, 3, 9);
       expect(GpsSyncThrottle.take(start), isTrue); // the dashboard
       expect(
@@ -166,7 +166,7 @@ void main() {
         reason: 'the active orders screen, two seconds later',
       );
       expect(
-        GpsSyncThrottle.take(start.add(const Duration(seconds: 30))),
+        GpsSyncThrottle.take(start.add(const Duration(seconds: 10))),
         isTrue,
       );
     });

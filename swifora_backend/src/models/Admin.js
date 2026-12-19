@@ -52,6 +52,15 @@ const adminSchema = new mongoose.Schema(
     // How this admin reads times in the dashboard: 12-hour with AM/PM, or
     // 24-hour. Always in Palestine time.
     timeFormat: { type: String, enum: ['12h', '24h'], default: '12h' },
+    // The owner's name in support chats: «موظف» or «موظفة» and a name
+    // (services/supportSignature.js). Null: none.
+    supportSignature: {
+      type: new mongoose.Schema({
+        title: { type: String, enum: ['موظف', 'موظفة'], required: true },
+        name: { type: String, required: true, maxlength: 30 },
+      }, { _id: false }),
+      default: null,
+    },
     // The owner can do everything, and is the only one who manages staff
     // accounts and reads their activity log. Every other account can do
     // what [permissions] lists (services/adminPermissions.js).
@@ -59,6 +68,16 @@ const adminSchema = new mongoose.Schema(
     permissions: { type: [String], default: [] },
     // A staff account starts with a temporary password it must replace.
     mustChangePassword: { type: Boolean, default: false },
+    // When the owner gave the current temporary password. It signs in for
+    // TEMPORARY_PASSWORD_TTL_MS only (routes/adminAuth.js); null once the
+    // member chose their own (and for accounts from before this field).
+    temporaryPasswordSetAt: { type: Date, default: null },
+    // «نسيت كلمة المرور؟» for the owner (services/adminPasswordReset.js): a
+    // hash of the emailed link, when it stops working, and when the last
+    // one was sent.
+    passwordResetTokenHash: { type: String, default: null, select: false },
+    passwordResetExpiresAt: { type: Date, default: null },
+    passwordResetRequestedAt: { type: Date, default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
     // Frozen by the owner (status "inactive"): sign-in is refused with a
     // message saying so.

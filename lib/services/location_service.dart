@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'api_config.dart';
 import 'mobile_api_client.dart';
 import 'session_storage.dart';
+import 'session_token.dart';
 import 'poll_gate.dart';
 
 /// What the app may do with the GPS right now. [foregroundOnly]: allowed
@@ -54,7 +55,9 @@ class LocationService {
   static Future<void> reportFromBackground() async {
     try {
       await ApiConfig.init();
-      final token = await SessionStorage().readToken();
+      // On iPhone this runs in the app itself, which may hold the session
+      // already (and a locked phone's Keychain may not be readable).
+      final token = SessionToken.current ?? await SessionStorage().readToken();
       if (token == null || token.trim().isEmpty) return;
       await syncToBackend(token);
     } catch (_) {}
@@ -71,10 +74,14 @@ class LocationService {
     } catch (_) {}
   }
 
+  /// At the app's start: the area, when the GPS may already be used. It
+  /// never asks: a driver sees why first (the owner, 2026-12-18, Google
+  /// Play's prominent disclosure), a customer is asked on their home.
   static Future<void> initialize() async {
     if (_initialized) return;
     _initialized = true;
 
+    if (await needsAsking()) return;
     if (!await _requestLocationPermission()) return;
 
     final pos = await _safeGetCurrentPosition();
@@ -145,12 +152,31 @@ class LocationService {
   @visibleForTesting
   static Future<void> Function(String token)? debugSyncOverride;
 
-  static Future<void> syncToBackend(String token) async {
+  /// Whether the location permission was not given yet and may still be
+  /// asked for (false when it cannot be known).
+  static Future<bool> needsAsking() async {
+    try {
+      return await Geolocator.checkPermission() == LocationPermission.denied;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Sends the location now. With [ask], the permission is asked for first
+  /// when it was not decided yet (the customer's home).
+  static Future<void> syncToBackend(String token, {bool ask = false}) async {
     final override = debugSyncOverride;
     if (override != null) return override(token);
+    if (ask && await needsAsking()) await ensureAccess();
     final pos = await _safeGetCurrentPosition();
     if (pos == null) return;
+    await sendPosition(token, pos);
+  }
 
+  /// Sends [pos] as the user's location (`PUT /users/location`), with the
+  /// area it lies in. Used for a fresh GPS fix and for the positions of a
+  /// delivery's location stream (see DeliveryLocationSharing).
+  static Future<void> sendPosition(String token, Position pos) async {
     final area = await _findNearestArea(pos.latitude, pos.longitude);
     if (area != null) {
       ApiConfig.detectedArea = area;

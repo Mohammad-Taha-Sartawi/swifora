@@ -6,7 +6,16 @@ class OfferModel {
   final String providerPhone;
   final String providerPublicId;
   final bool providerAccountVerified;
+
+  /// The accepted driver's plate and whether their photo can be loaded
+  /// (OrderService.getDriverPhoto): sent only once this offer is accepted.
+  final String providerVehiclePlate;
+  final bool providerHasPhoto;
   final double price;
+
+  /// The order insurance on top of [price] for the customer (the owner,
+  /// 2026-12-13): 0 while it is off. The driver collects it for the platform.
+  final double insuranceFee;
   final int estimatedTime;
   final String status;
   final String rejectionReason;
@@ -19,7 +28,6 @@ class OfferModel {
   final String providerArea;
   final String providerCity;
   final String providerGovernorate;
-  final String providerCategory;
   final double providerRatingAverage;
   final int providerRatingCount;
   final int providerPositiveRatingCount;
@@ -32,7 +40,10 @@ class OfferModel {
     required this.providerPhone,
     required this.providerPublicId,
     this.providerAccountVerified = false,
+    this.providerVehiclePlate = '',
+    this.providerHasPhoto = false,
     required this.price,
+    this.insuranceFee = 0,
     required this.estimatedTime,
     required this.status,
     this.rejectionReason = '',
@@ -45,7 +56,6 @@ class OfferModel {
     this.providerArea = '',
     this.providerCity = '',
     this.providerGovernorate = '',
-    this.providerCategory = 'unknown',
     this.providerRatingAverage = 0,
     this.providerRatingCount = 0,
     this.providerPositiveRatingCount = 0,
@@ -65,7 +75,10 @@ class OfferModel {
       providerPhone: p is Map ? (p['phone'] ?? '') : '',
       providerPublicId: p is Map ? (p['publicId'] ?? '') : '',
       providerAccountVerified: p is Map && p['accountVerified'] == true,
+      providerVehiclePlate: (provider['vehiclePlate'] ?? '').toString().trim(),
+      providerHasPhoto: provider['hasPhoto'] == true,
       price: (json['price'] ?? 0).toDouble(),
+      insuranceFee: (json['insuranceFee'] as num?)?.toDouble() ?? 0,
       estimatedTime: (json['estimatedTime'] ?? 0).toInt(),
       status: json['status'] ?? 'pending',
       rejectionReason: json['rejectionReason']?.toString() ?? '',
@@ -80,7 +93,6 @@ class OfferModel {
       providerGovernorate:
           (json['providerGovernorate'] ?? provider['governorate'] ?? '')
               .toString(),
-      providerCategory: (json['providerCategory'] ?? 'unknown').toString(),
       providerRatingAverage:
           (providerRating['average'] as num?)?.toDouble() ?? 0,
       providerRatingCount: (providerRating['count'] as num?)?.toInt() ?? 0,
@@ -88,4 +100,7 @@ class OfferModel {
           (providerRating['positiveCount'] as num?)?.toInt() ?? 0,
     );
   }
+
+  /// What the customer pays the driver: his price and the insurance.
+  double get customerPrice => price + insuranceFee;
 }

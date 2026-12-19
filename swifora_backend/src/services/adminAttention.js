@@ -2,6 +2,7 @@
 // (GET /admin/api/attention) and the "يحتاج إلى متابعة" box on the home
 // page. Each kind counts exactly what its sidebar badge counts:
 //
+//   sos               «طوارئ» pressed on a trip, not handled yet (first)
 //   registrations     drivers' sign-ups not approved or rejected yet
 //                     (the "طلبات التسجيل" list, /admin/drivers/pending)
 //   support           support messages not read yet: unread messages of
@@ -12,19 +13,30 @@
 //   deletion-requests account deletion requests waiting for a decision
 //   staff-activity    the owner only: staff activity not reviewed yet
 //                     (/admin/staff/activity/unseen)
+//   staff-requests    the owner only: staff requests (a sensitive action, or
+//                     anything their permissions do not allow) waiting for
+//                     a decision (/admin/staff-requests)
 //   feedback          suggestions not read yet
 //   overdue-orders    orders taken by a driver that have taken too long
 //                     (services/overdueOrders.js; the orders list, "طوّلت")
+//   store-requests    stores' sign-ups not approved or rejected yet
+//   store-changes     stores' «اطلب تغيير بيانات المتجر» not answered yet
+//   store-reports     reports about stores still in review or in progress
+//   insurance-cases   orders a customer did not take, waiting for the team's
+//                     decision (services/insurance.js; «التأمين ← القضايا»)
 //
 // A kind is counted only for an account allowed to see it, so the answer
 // never tells anyone how many items wait in a section they may not open.
 const PendingProvider = require('../models/PendingProvider');
+const PendingStore = require('../models/PendingStore');
+const { pendingRequests: storeChangeRequests } = require('./storeChangeRequests');
 const ChatMessage = require('../models/ChatMessage');
 const ContactRequest = require('../models/ContactRequest');
 const User = require('../models/User');
 const Report = require('../models/Report');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const Feedback = require('../models/Feedback');
+const StaffRequest = require('../models/StaffRequest');
 const StaffActivity = require('../models/StaffActivity');
 const Admin = require('../models/Admin');
 const Order = require('../models/Order');
@@ -49,7 +61,8 @@ function preview(text) {
   return value.length > PREVIEW_LENGTH ? `${value.slice(0, PREVIEW_LENGTH)}…` : value;
 }
 
-const roleLabel = (role) => (role === 'provider' ? 'سائق' : role === 'customer' ? 'زبون' : 'زائر');
+const ROLE_LABELS = Object.freeze({ provider: 'سائق', customer: 'زبون', store: 'متجر' });
+const roleLabel = (role) => ROLE_LABELS[role] || 'زائر';
 
 async function registrations() {
   const [count, items] = await Promise.all([
@@ -64,6 +77,60 @@ async function registrations() {
       title: item.fullName || '',
       detail: [item.governorate, item.area].filter(Boolean).join(' - '),
       at: item.createdAt || null,
+    })),
+  };
+}
+
+async function storeRequests() {
+  const [count, items] = await Promise.all([
+    PendingStore.countDocuments({}),
+    PendingStore.find({}).sort({ createdAt: -1 }).limit(ITEMS_PER_GROUP)
+      .select('storeName ownerName governorate area createdAt').lean(),
+  ]);
+  return {
+    count,
+    items: items.map((item) => ({
+      id: String(item._id),
+      title: item.storeName || item.ownerName || '',
+      detail: [item.ownerName, [item.governorate, item.area].filter(Boolean).join(' - ')].filter(Boolean).join(' · '),
+      at: item.createdAt || null,
+    })),
+  };
+}
+
+async function storeChanges() {
+  const requests = await storeChangeRequests();
+  return {
+    count: requests.length,
+    items: requests.slice(-ITEMS_PER_GROUP).reverse().map((request) => ({
+      id: request.id,
+      storeId: request.storeId,
+      title: request.storeName,
+      detail: request.message.length > 80 ? `${request.message.slice(0, 80)}…` : request.message,
+      at: request.createdAt,
+    })),
+  };
+}
+
+async function insuranceCases() {
+  const InsuranceCase = require('../models/InsuranceCase');
+  const User = require('../models/User');
+  const filter = { status: 'open' };
+  const [count, cases] = await Promise.all([
+    InsuranceCase.countDocuments(filter),
+    InsuranceCase.find(filter).sort({ reportedAt: -1 }).limit(ITEMS_PER_GROUP).select('orderId customerId reason reportedAt').lean(),
+  ]);
+  const customers = await User.find({ _id: { $in: cases.map((c) => c.customerId) } }).select('fullName').lean();
+  const names = new Map(customers.map((u) => [String(u._id), u.fullName || '']));
+  const reasons = { customer_refused: 'الزبون رفض الاستلام', customer_unreachable: 'الزبون لا يرد' };
+  return {
+    count,
+    items: cases.map((c) => ({
+      id: String(c._id),
+      orderId: String(c.orderId),
+      title: `${names.get(String(c.customerId)) || 'زبون'} · طلب #${String(c.orderId).slice(-8)}`,
+      detail: reasons[c.reason] || c.reason || '',
+      at: c.reportedAt,
     })),
   };
 }
@@ -123,9 +190,33 @@ async function support() {
   return { count: messages + guests, items };
 }
 
+// «طوارئ» on a trip (services/tripSafety.js): first, and not again under
+// the reports about drivers or customers.
+const SOS_CATEGORY = 'طوارئ';
+
+async function sos() {
+  const filter = { category: SOS_CATEGORY, status: { $in: OPEN_REPORT_STATUSES }, hiddenAt: null };
+  const [count, items] = await Promise.all([
+    Report.countDocuments(filter),
+    Report.find(filter).sort({ createdAt: -1 }).limit(ITEMS_PER_GROUP)
+      .select('reportId reportType orderId content createdAt').lean(),
+  ]);
+  return {
+    count,
+    items: items.map((report) => ({
+      id: String(report.reportId),
+      reportType: report.reportType,
+      orderId: report.orderId ? String(report.orderId) : '',
+      title: report.reportType === 'driver' ? 'الزبون ضغط «طوارئ»' : 'السائق ضغط «طوارئ»',
+      detail: preview(String(report.content || '').split('\n').slice(1).join(' ')),
+      at: report.createdAt || null,
+    })),
+  };
+}
+
 function reports(reportType) {
   return async () => {
-    const filter = { reportType, status: { $in: OPEN_REPORT_STATUSES } };
+    const filter = { reportType, category: { $ne: SOS_CATEGORY }, status: { $in: OPEN_REPORT_STATUSES } };
     const [count, items] = await Promise.all([
       Report.countDocuments(filter),
       Report.find(filter).sort({ createdAt: -1 }).limit(ITEMS_PER_GROUP)
@@ -176,6 +267,24 @@ async function staffActivity(adminUser) {
       title: entry.actorName || '',
       detail: [entry.action, entry.target?.label].filter(Boolean).join(': '),
       at: entry.at || null,
+    })),
+  };
+}
+
+async function staffRequests() {
+  const filter = { status: 'pending' };
+  const [count, items] = await Promise.all([
+    StaffRequest.countDocuments(filter),
+    StaffRequest.find(filter).sort({ createdAt: 1 }).limit(ITEMS_PER_GROUP)
+      .select('adminName summary createdAt').lean(),
+  ]);
+  return {
+    count,
+    items: items.map((request) => ({
+      id: String(request._id),
+      title: request.adminName || 'موظف',
+      detail: request.summary || '',
+      at: request.createdAt || null,
     })),
   };
 }
@@ -234,14 +343,20 @@ async function overdueOrders() {
 // The kinds in the order of the home page cards, with the permission that
 // opens each one's page.
 const ATTENTION_GROUPS = Object.freeze([
+  { key: 'sos', permission: 'reports.view', load: sos },
   { key: 'registrations', permission: 'registrations.view', load: registrations },
   { key: 'support', permission: 'chat.view', load: support },
   { key: 'driver-reports', permission: 'reports.view', load: reports('driver') },
   { key: 'user-reports', permission: 'reports.view', load: reports('user') },
   { key: 'deletion-requests', permission: 'deletionRequests.view', load: deletionRequests },
   { key: 'staff-activity', permission: 'owner', load: staffActivity },
+  { key: 'staff-requests', permission: 'owner', load: staffRequests },
   { key: 'feedback', permission: 'feedback.view', load: feedback },
   { key: 'overdue-orders', permission: 'orders.view', load: overdueOrders },
+  { key: 'store-requests', permission: 'stores.view', load: storeRequests },
+  { key: 'store-changes', permission: 'stores.view', load: storeChanges },
+  { key: 'store-reports', permission: 'reports.view', load: reports('store') },
+  { key: 'insurance-cases', permission: 'insurance.view', load: insuranceCases },
 ].map((group) => Object.freeze(group)));
 
 /**

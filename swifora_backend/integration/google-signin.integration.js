@@ -186,29 +186,25 @@ test('an older account with an area and no governorate orders as before', async 
   assert.equal(res.body.area, 'Al-Bireh');
 });
 
-test('a new driver gives phone, governorate, city and services, then waits for review', async () => {
+test('a new driver gives phone, governorate and city (no services), then waits for review', async () => {
   const idToken = googleToken({ sub: 'g-drv-1', email: 'driver@example.test', name: 'Driver One' });
   const first = await google({ idToken, role: 'provider' }).expect(200);
   assert.equal(first.body.needsProfile, true);
 
-  const noServices = await complete({
-    registrationToken: first.body.registrationToken, phone: '0591234567', governorate: 'Salfit', area: 'Salfit', privacyPolicy: true,
-  }).expect(400);
-  assert.deepEqual(noServices.body.fields, ['serviceTypes']);
-
+  // An older app may still send service types: they are ignored.
   const done = await complete({
     registrationToken: first.body.registrationToken,
     phone: '0591234567',
     governorate: 'Salfit',
     area: 'Salfit',
-    serviceTypes: ['product', 'goods', 'bogus'],
+    serviceTypes: ['product', 'goods'],
     privacyPolicy: true,
   }).expect(201);
   assert.equal(done.body.pending, true);
   assert.equal(done.body.token, undefined);
   const pending = await PendingProvider.findOne({ email: 'driver@example.test' }).lean();
   assert.equal(pending.googleId, 'g-drv-1');
-  assert.deepEqual(pending.serviceTypes, ['product', 'goods']);
+  assert.deepEqual(pending.serviceTypes || [], []);
   assert.equal(pending.governorate, 'Salfit');
   assert.equal(await User.countDocuments(), 0);
 
@@ -252,6 +248,23 @@ test('an existing email account signs in with Google and gets linked', async () 
 // Someone could register with another person's Gmail and a password of
 // their own, and wait: when the owner signed in with Google, the account
 // was linked and the stranger's password kept working.
+test('a store email through Google says it is a store, signed in with its password', async () => {
+  await User.create({
+    fullName: 'Store Owner',
+    email: 'shop@example.test',
+    password: await bcrypt.hash('Cedar!River2026#Strong', 4),
+    role: 'store',
+  });
+  const res = await google({
+    idToken: googleToken({ sub: 'g-shop', email: 'shop@example.test' }),
+    role: 'customer',
+  }).expect(400);
+  assert.equal(res.body.code, 'ROLE_MISMATCH');
+  // Not "registered as a customer, choose customer": the role it already chose.
+  assert.match(res.body.error, /مسجّل كمتجر/);
+  assert.match(res.body.error, /كلمة المرور/);
+});
+
 test('Google takes an account whose email was never proved away from whoever registered it', async () => {
   const login = (password) => request(app).post('/api/auth/login').set('X-Forwarded-For', from())
     .send({ email: 'owner@example.test', password, role: 'customer' });

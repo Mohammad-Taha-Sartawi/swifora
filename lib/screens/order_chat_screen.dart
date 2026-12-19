@@ -39,19 +39,54 @@ const _quickReplies = {
   'customer': ['qr_ok_thanks', 'qr_coming_now', 'qr_wait_minute'],
 };
 
-/// The chat between the customer and the driver of [orderId].
+/// The same, in a store order's chat (the customer and the store).
+const _storeQuickReplies = {
+  'store': [
+    'qr_store_item_unavailable',
+    'qr_store_confirm_details',
+    'qr_store_preparing',
+  ],
+  'customer': [
+    'qr_ok_thanks',
+    'qr_store_any_substitute',
+    'qr_store_no_substitute',
+  ],
+};
+
+/// The chat between the customer and the driver of [orderId]; with
+/// [store], the chat between the customer and the store about the store
+/// order [orderId].
 class OrderChatScreen extends StatefulWidget {
   final String token;
   final String orderId;
 
+  /// A store order's chat (`/api/store-order-chat`) instead of a delivery
+  /// order's.
+  final bool store;
+
   /// Replaced in tests; picks with the camera or gallery otherwise.
   final ChatImagePicker? pickImage;
+
+  /// Replaced in tests; talks to the server otherwise.
+  final OrderChatService? service;
+
+  /// The store's "تعديل السعر" in its chat with the customer, while it may
+  /// still change it (null otherwise).
+  final VoidCallback? onChangePrice;
+
+  /// Shown above the messages (the customer's side of a store order: the
+  /// store's new price, with "موافق" and "إلغاء الطلب").
+  final Widget? pinned;
 
   const OrderChatScreen({
     super.key,
     required this.token,
     required this.orderId,
+    this.store = false,
     this.pickImage,
+    this.service,
+    this.onChangePrice,
+    this.pinned,
   });
 
   @override
@@ -74,11 +109,18 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
   @override
   void initState() {
     super.initState();
-    _service = OrderChatService(widget.token);
+    _service =
+        widget.service ??
+        (widget.store
+            ? OrderChatService.store(widget.token)
+            : OrderChatService(widget.token));
     OrderChatPresence.openOrderId = widget.orderId;
     _load();
+    final live = widget.store
+        ? SocketService.instance.onStoreOrderChatMessage
+        : SocketService.instance.onOrderChatMessage;
     _subs.add(
-      SocketService.instance.onOrderChatMessage.listen((event) {
+      live.listen((event) {
         if (!mounted || event['orderId']?.toString() != widget.orderId) return;
         final message = event['message'];
         if (message is! Map) return;
@@ -286,15 +328,27 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          AppLocalization.get(
-            context,
-            _role == 'provider' ? 'chat_with_customer' : 'chat_with_driver',
-          ),
+          AppLocalization.get(context, switch (_role) {
+            'provider' || 'store' => 'chat_with_customer',
+            _ => widget.store ? 'chat_with_store' : 'chat_with_driver',
+          }),
         ),
         centerTitle: true,
+        actions: [
+          if (widget.onChangePrice != null)
+            TextButton.icon(
+              key: const Key('orderChatChangePrice'),
+              onPressed: widget.onChangePrice,
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: Text(
+                AppLocalization.get(context, 'store_price_change_button'),
+              ),
+            ),
+        ],
       ),
       body: Column(
         children: [
+          ?widget.pinned,
           Container(
             key: const Key('orderChatNote'),
             width: double.infinity,
@@ -307,8 +361,10 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
               AppLocalization.get(
                 context,
                 !_loading && !_open && !_loadFailed
-                    ? 'order_chat_closed'
-                    : 'order_chat_price_note',
+                    ? (widget.store ? 'store_chat_closed' : 'order_chat_closed')
+                    : (widget.store
+                          ? 'store_chat_price_note'
+                          : 'order_chat_price_note'),
               ),
               style: TextStyle(fontSize: 12, color: info.foreground),
             ),
@@ -332,12 +388,14 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
       return AppEmptyState(
         icon: Icons.chat_bubble_outline_rounded,
         title: AppLocalization.get(context, 'order_chat_empty_title'),
-        message: AppLocalization.get(
-          context,
-          _role == 'provider'
-              ? 'order_chat_empty_provider'
-              : 'order_chat_empty_customer',
-        ),
+        message: AppLocalization.get(context, switch (_role) {
+          'provider' => 'order_chat_empty_provider',
+          'store' => 'store_chat_empty_store',
+          _ =>
+            widget.store
+                ? 'store_chat_empty_customer'
+                : 'order_chat_empty_customer',
+        }),
       );
     }
     return ListView.builder(
@@ -357,7 +415,9 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
   }
 
   Widget _buildComposer(BuildContext context, ColorScheme scheme) {
-    final replies = _quickReplies[_role] ?? const <String>[];
+    final replies =
+        (widget.store ? _storeQuickReplies : _quickReplies)[_role] ??
+        const <String>[];
     return Container(
       decoration: BoxDecoration(
         color: scheme.surface,

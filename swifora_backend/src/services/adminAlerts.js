@@ -7,25 +7,47 @@
 // (generate once with `npx web-push generate-vapid-keys`); without them
 // nothing is sent and the dashboard offers only the in-page alerts.
 //
-// The messages carry no personal data: only what kind of item arrived.
+// The messages carry no personal data: only what kind of item arrived. The
+// one exception is a staff member's request to the owner, which names the
+// staff member and what they ask (the payload is encrypted for the owner's
+// browser; the push service cannot read it).
 const webPush = require('web-push');
 const Admin = require('../models/Admin');
 const AdminPushSubscription = require('../models/AdminPushSubscription');
-const { adminCan } = require('./adminPermissions');
+const { adminCan, PERMISSION_LABELS } = require('./adminPermissions');
 
 const KINDS = Object.freeze({
   support: { title: 'رسالة دعم جديدة', body: 'وصلت رسالة جديدة إلى محادثات الدعم.', page: 'support-chat' },
   'pending-driver': { title: 'سائق جديد ينتظر الموافقة', body: 'وصل طلب تسجيل سائق جديد.', page: 'pending-providers' },
+  'pending-store': { title: 'متجر جديد ينتظر الموافقة', body: 'وصل طلب تسجيل متجر جديد.', page: 'store-requests' },
+  // «اطلب تغيير بيانات المتجر» (services/storeChangeRequests.js).
+  'store-change': { title: 'طلب تغيير بيانات متجر', body: 'طلب متجر تغيير بياناته (الاسم أو العنوان أو غيرها).', page: 'store-changes' },
+  'store-no-driver': { title: 'طلبية متجر بلا سائق', body: 'طلبية جاهزة في متجر لم يتقدم لها سائق خلال 10 دقائق، فأُرسلت للمحافظة كلها.', page: 'store-orders' },
   'driver-report': { title: 'بلاغ جديد عن سائق', body: 'وصل بلاغ جديد عن سائق.', page: 'driver-reports' },
   'user-report': { title: 'بلاغ جديد عن زبون', body: 'وصل بلاغ جديد عن زبون.', page: 'user-reports' },
+  'store-report': { title: 'بلاغ جديد عن متجر', body: 'وصل بلاغ جديد عن متجر.', page: 'store-reports' },
   'deletion-request': { title: 'طلب حذف حساب جديد', body: 'وصل طلب جديد لحذف حساب.', page: 'deletion-requests' },
+  // «طوارئ» on a trip (services/tripSafety.js): a report «طوارئ».
+  sos: { title: '🚨 طوارئ أثناء رحلة', body: 'ضغط زبون أو سائق زر «طوارئ». افتح اللوحة واتصل فيه فوراً.', page: 'dashboard' },
   feedback: { title: 'اقتراح جديد من مستخدم', body: 'وصل اقتراح أو ملاحظة جديدة على التطبيق.', page: 'feedback' },
+  // A customer signed up (routes/auth.js); the body names them.
+  'new-customer': { title: 'زبون جديد سجّل', body: 'سجّل زبون جديد في التطبيق.', page: 'users' },
+  // Blocked phones and numbers (services/accountBans.js).
+  'account-review': { title: 'حساب جديد ينتظر المراجعة', body: 'سجّل زبون من جهاز أو برقم محظور، وحسابه ينتظر موافقتك.', page: 'users' },
+  'blocked-device-login': { title: 'دخول من جهاز محظور', body: 'دخل حساب فعّال من جهاز محظور بسبب حساب آخر مجمّد. راجع أجهزة الحساب.', page: 'users' },
   // Security: to the owner, and to the account concerned.
   'new-device': { title: 'دخول من جهاز جديد', body: 'سُجّل دخول إلى لوحة التحكم من جهاز أو متصفح جديد. راجع سجل النشاط.', page: 'staff-activity' },
   'new-device-self': { title: 'دخول إلى حسابك من جهاز جديد', body: 'سُجّل دخول إلى حسابك في لوحة التحكم من جهاز جديد. إن لم تكن أنت فأبلغ المسؤول فوراً.', page: 'dashboard' },
   'login-lockout': { title: 'محاولات دخول خاطئة متكررة', body: 'أُوقف الدخول مؤقتاً لأحد حسابات لوحة التحكم بعد محاولات خاطئة متكررة. راجع سجل النشاط.', page: 'staff-activity' },
   'login-lockout-self': { title: 'محاولات دخول خاطئة إلى حسابك', body: 'أُوقف الدخول إلى حسابك مؤقتاً بعد محاولات خاطئة متكررة. إن لم تكن أنت فأبلغ المسؤول.', page: 'dashboard' },
+  // The owner's password is being changed through an emailed link
+  // (services/adminPasswordReset.js); sent before the change signs out
+  // every device.
+  'password-reset': { title: 'تغيير كلمة مرور صاحب المنصة', body: 'يجري الآن تغيير كلمة مرورك في لوحة التحكم عبر رابط أُرسل إلى بريدك. إن لم تكن أنت فاطلب رابطاً جديداً فوراً وراجع بريدك.', page: 'dashboard' },
   'staff-activity': { title: 'حركات جديدة للموظفين', body: 'سجّل موظفو لوحة التحكم حركات جديدة. افتح سجل الحركات لمراجعتها.', page: 'staff-activity' },
+  // A staff member asks the owner (services/permissionRequests.js,
+  // services/staffRequests.js); the body says who and what (alertStaffRequest).
+  'staff-request': { title: 'طلب من موظف بانتظار قرارك', body: 'طلب موظف إجراءً لا يملك صلاحيته. افتح «طلبات الموظفين» لتوافق أو ترفض.', page: 'staff-requests' },
   // "Try the alert" in the dashboard: only to the admin who pressed it.
   test: { title: 'تجربة تنبيه سويفورا', body: 'التنبيهات تعمل على هذا الجهاز.', page: 'dashboard' },
 });
@@ -34,15 +56,24 @@ const KINDS = Object.freeze({
 const KIND_PERMISSIONS = Object.freeze({
   support: 'chat.view',
   'pending-driver': 'registrations.view',
+  'pending-store': 'stores.view',
+  'store-no-driver': 'stores.view',
   'driver-report': 'reports.view',
   'user-report': 'reports.view',
+  'store-report': 'reports.view',
   'deletion-request': 'deletionRequests.view',
   feedback: 'feedback.view',
+  sos: 'reports.view',
+  'new-customer': 'users.view',
+  'account-review': 'users.status',
+  'blocked-device-login': 'users.status',
   'new-device': 'owner',
   'new-device-self': 'self',
   'login-lockout': 'owner',
   'login-lockout-self': 'self',
   'staff-activity': 'owner',
+  'staff-request': 'owner',
+  'password-reset': 'owner',
   test: 'self',
 });
 
@@ -115,12 +146,14 @@ function defaultSender() {
  * Tells every active admin's subscribed devices (or only [adminId]'s) that
  * an item of [kind] arrived. Never throws; callers do not wait for it.
  */
-async function notifyAdmins(kind, { now = Date.now(), adminId = null } = {}) {
-  const message = KINDS[kind];
-  if (!message) return { sent: 0 };
+async function notifyAdmins(kind, { now = Date.now(), adminId = null, body = '', tag = '' } = {}) {
+  const base = KINDS[kind];
+  if (!base) return { sent: 0 };
+  const message = body ? { ...base, body } : base;
   const send = sender || defaultSender();
   if (!send) return { sent: 0 };
-  const cooldownKey = `${kind}:${adminId || 'all'}`;
+  // A request names itself (tag): two requests close together are two alerts.
+  const cooldownKey = `${kind}:${adminId || 'all'}:${tag}`;
   const cooldown = KIND_COOLDOWN_MS[kind] || COOLDOWN_MS;
   if (now - (lastSentAt.get(cooldownKey) || 0) < cooldown) return { sent: 0, throttled: true };
   lastSentAt.set(cooldownKey, now);
@@ -141,7 +174,7 @@ async function notifyAdmins(kind, { now = Date.now(), adminId = null } = {}) {
       (sub) => versions.get(String(sub.adminId)) === (Number(sub.sessionVersion) || 0),
     );
 
-    const payload = JSON.stringify({ kind, tag: `swifora-admin-${kind}`, ...message });
+    const payload = JSON.stringify({ kind, tag: `swifora-admin-${kind}${tag ? `-${tag}` : ''}`, ...message });
     const options = { TTL: TTL_SECONDS, urgency: 'high', topic: kind.replace(/[^A-Za-z0-9_-]/g, '') };
     const results = await Promise.all(current.map(async (sub) => {
       try {
@@ -180,6 +213,49 @@ function alertSecurityEvent(kind, admin) {
   }
 }
 
+/**
+ * A staff member asked the owner for something they may not do: the owner's
+ * devices say who, and what («فلان ما عنده صلاحية ... وبدو: ...»).
+ */
+function staffRequestAlertText(request) {
+  const who = String(request?.adminName || request?.adminEmail || 'موظف').trim();
+  const details = request?.details || {};
+  const target = request?.target?.label ? ` (${request.target.label})` : '';
+  let text;
+  if (request?.kind === 'view') {
+    text = `${who} ما عنده صلاحية ${details.page ? `عرض «${details.page}»` : 'العرض'}، وبدو يشوفها.`;
+  } else if (request?.kind === 'action') {
+    const permission = PERMISSION_LABELS.get(request.permission) || request.permission || '';
+    text = `${who} ما عنده صلاحية «${permission}»، وبدو: ${details.action || 'إجراء'}${target}.`;
+  } else {
+    text = `${who} بدو موافقتك على: ${request?.summary || 'إجراء حساس'}`;
+  }
+  const clipped = text.length > 220 ? `${text.slice(0, 219)}…` : text;
+  return `${clipped} افتح «طلبات الموظفين» لتوافق أو ترفض.`;
+}
+
+function alertStaffRequest(request) {
+  notifyAdmins('staff-request', {
+    body: staffRequestAlertText(request),
+    tag: String(request?._id || request?.id || ''),
+  }).catch(() => {});
+}
+
+/**
+ * A customer signed up: the team's devices say who (the owner, 2026-12-16).
+ * Several close together make one alert (the cooldown).
+ */
+function newCustomerAlertText(user) {
+  const name = String(user?.fullName || '').trim().slice(0, 60);
+  const where = String(user?.governorate || user?.area || '').trim().slice(0, 40);
+  if (!name) return KINDS['new-customer'].body;
+  return `سجّل زبون جديد: ${name}${where ? ` (${where})` : ''}.`;
+}
+
+function alertNewCustomer(user) {
+  notifyAdmins('new-customer', { body: newCustomerAlertText(user) }).catch(() => {});
+}
+
 /** Fire-and-forget form for route handlers. */
 function alertAdmins(kind) {
   notifyAdmins(kind).catch(() => {});
@@ -198,7 +274,11 @@ module.exports = {
   KINDS,
   COOLDOWN_MS,
   alertAdmins,
+  alertNewCustomer,
+  newCustomerAlertText,
   alertSecurityEvent,
+  alertStaffRequest,
+  staffRequestAlertText,
   isAllowedPushEndpoint,
   isConfigured,
   notifyAdmins,

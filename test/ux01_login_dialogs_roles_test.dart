@@ -33,6 +33,7 @@ import 'package:swifora/services/mobile_api_client.dart';
 import 'package:swifora/services/session_storage.dart';
 import 'package:swifora/services/theme_service.dart';
 import 'package:swifora/screens/login_screen.dart';
+import 'package:swifora/widgets/ui/area_picker_field.dart';
 
 class _TestVault implements TokenVault {
   @override
@@ -68,7 +69,7 @@ class _StubGateway implements AuthGateway {
     String area, {
     String governorate = '',
     bool privacyPolicy = true,
-    List<String> serviceTypes = const [],
+    String commissionPlan = '',
   }) {
     lastArea = area;
     lastGovernorate = governorate;
@@ -195,6 +196,13 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 150));
     await waitForGovernorateOptions(tester);
 
+    // The governorate and the city side by side, on one line.
+    expect(find.byKey(const Key('governorateCityRow')), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(const Key('governorateDropdown'))).dy,
+      tester.getTopLeft(find.byType(AreaPickerField)).dy,
+    );
+
     // Registration fields: name(0), phone(1), area dropdown, email(2),
     // password(3), confirm(4) in customer mode.
     await tester.enterText(find.byType(TextFormField).at(0), 'Test Person');
@@ -212,8 +220,8 @@ void main() {
     governorateDropdown.onChanged!(governorate);
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
 
-    final cityDropdown = tester.widget<DropdownButtonFormField<String>>(
-      find.byType(DropdownButtonFormField<String>).at(1),
+    final cityDropdown = tester.widget<AreaPickerField>(
+      find.byType(AreaPickerField),
     );
     cityDropdown.onChanged!(city);
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
@@ -224,9 +232,7 @@ void main() {
         )
         .didChange(governorate);
     tester
-        .state<FormFieldState<String>>(
-          find.byType(DropdownButtonFormField<String>).at(1),
-        )
+        .state<FormFieldState<String>>(find.byType(AreaPickerField))
         .didChange(city);
     await tester.pumpAndSettle(const Duration(milliseconds: 200));
 
@@ -253,7 +259,7 @@ void main() {
         // Dialog title is localized; body stays Arabic-only, explicitly RTL.
         expect(find.text('Terms of Service'), findsOneWidget);
         final legalBody = tester.widget<Text>(
-          find.textContaining('الباب الأول').first,
+          find.textContaining('المادة 1: المقدمة والموافقة').first,
         );
         expect(legalBody.textDirection, TextDirection.rtl);
 
@@ -285,7 +291,7 @@ void main() {
 
       expect(find.text('شروط الخدمة'), findsOneWidget);
       final legalBody = tester.widget<Text>(
-        find.textContaining('الباب الأول').first,
+        find.textContaining('المادة 1: المقدمة والموافقة').first,
       );
       expect(legalBody.textDirection, TextDirection.rtl);
 
@@ -382,19 +388,8 @@ void main() {
       await waitForGovernorateOptions(tester);
     }
 
-    DropdownButtonFormField<String> cityDropdown(WidgetTester tester) {
-      return tester.widget<DropdownButtonFormField<String>>(
-        find.byType(DropdownButtonFormField<String>).at(1),
-      );
-    }
-
-    DropdownButton<String> cityButton(WidgetTester tester) {
-      return tester.widget<DropdownButton<String>>(
-        find.descendant(
-          of: find.byType(DropdownButtonFormField<String>).at(1),
-          matching: find.byType(DropdownButton<String>),
-        ),
-      );
+    AreaPickerField cityDropdown(WidgetTester tester) {
+      return tester.widget<AreaPickerField>(find.byType(AreaPickerField));
     }
 
     DropdownButtonFormField<String> governorateDropdown(WidgetTester tester) {
@@ -447,24 +442,24 @@ void main() {
 
       // No governorate selected yet: the city list stays disabled and empty.
       expect(cityDropdown(tester).onChanged, isNull);
-      expect(cityButton(tester).items, isEmpty);
+      expect(cityDropdown(tester).choices, isEmpty);
 
       governorateDropdown(tester).onChanged!('Ramallah');
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
 
-      final values = cityButton(
+      final values = cityDropdown(
         tester,
-      ).items!.map((item) => item.value).toList();
+      ).choices.map((item) => item.value).toList();
 
-      // 15 Ramallah villages/cities + the "from Ramallah itself" option.
-      expect(values, hasLength(16));
+      // 97 Ramallah places (the full UN list) + the "from Ramallah itself" option.
+      expect(values, hasLength(98));
       expect(values.first, 'رام الله والبيرة');
       expect(values, containsAll(<String>['Al-Bireh', 'Bir Zeit', 'Beitunia']));
       expect(values, isNot(contains('ad-Dhahiriya'))); // Hebron
       expect(values, isNot(contains('Gaza City'))); // Gaza
 
-      final itselfItem = cityButton(tester).items!.first;
-      expect((itselfItem.child as Text).data, 'من رام الله نفسها');
+      final itselfItem = cityDropdown(tester).choices.first;
+      expect(itselfItem.label, 'من رام الله نفسها');
     });
 
     testWidgets('changing the governorate clears the previous city', (
@@ -475,16 +470,12 @@ void main() {
       governorateDropdown(tester).onChanged!('Ramallah');
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       tester
-          .state<FormFieldState<String>>(
-            find.byType(DropdownButtonFormField<String>).at(1),
-          )
+          .state<FormFieldState<String>>(find.byType(AreaPickerField))
           .didChange('Al-Bireh');
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       expect(
         tester
-            .state<FormFieldState<String>>(
-              find.byType(DropdownButtonFormField<String>).at(1),
-            )
+            .state<FormFieldState<String>>(find.byType(AreaPickerField))
             .value,
         'Al-Bireh',
       );
@@ -494,15 +485,13 @@ void main() {
 
       expect(
         tester
-            .state<FormFieldState<String>>(
-              find.byType(DropdownButtonFormField<String>).at(1),
-            )
+            .state<FormFieldState<String>>(find.byType(AreaPickerField))
             .value,
         isNull,
       );
-      final values = cityButton(
+      final values = cityDropdown(
         tester,
-      ).items!.map((item) => item.value).toList();
+      ).choices.map((item) => item.value).toList();
       expect(values, contains('ad-Dhahiriya'));
       expect(values, isNot(contains('Al-Bireh')));
     });
@@ -556,7 +545,8 @@ void main() {
         find.byKey(const Key('driverLicenseDocumentPicker')),
         findsNothing,
       );
-      expect(find.text('Service Type'), findsOneWidget);
+      // Every driver gets every kind of order: no service type to pick.
+      expect(find.text('Service Type'), findsNothing);
     });
   });
 }

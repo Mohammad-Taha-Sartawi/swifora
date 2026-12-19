@@ -26,10 +26,12 @@
       <h3 data-presentation="p010">تسجيل الدخول إلى لوحة التحكم</h3>
       <form method="POST" action="/admin/login">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <input type="email" name="identifier" placeholder="البريد الإلكتروني" autocomplete="username" required>
+        <input type="email" name="identifier" placeholder="البريد الإلكتروني" autocomplete="username" value="<%= typeof identifier !== 'undefined' && identifier ? identifier : '' %>" required>
         <input type="password" name="password" placeholder="كلمة المرور" autocomplete="current-password" required>
         <input type="text" name="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" maxlength="20" placeholder="رمز المصادقة الثنائية أو رمز استرداد">
+        <label class="login-remember"><input type="checkbox" name="rememberDevice" value="1"<%= typeof rememberChecked !== 'undefined' && rememberChecked ? ' checked' : '' %>><span><strong>احفظ هذا الجهاز</strong>: يضل الدخول مفتوح 7 أيام بدون خروج تلقائي. اختاره بس على جهازك أنت.</span></label>
         <button type="submit"><i class="fas fa-sign-in-alt"></i> تسجيل الدخول</button>
+        <p class="login-help"><a href="/admin/forgot-password">نسيت كلمة المرور؟ (لصاحب المنصة)</a></p>
         <% if (typeof notice !== 'undefined' && notice && !error) { %>
           <div class="login-notice" role="status"><i class="fas fa-clock"></i> <%= notice %></div>
         <% } %>

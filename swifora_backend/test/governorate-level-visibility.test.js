@@ -56,6 +56,15 @@ test('governorate scope is the driver\'s choice alone', () => {
     canProviderSeeOrder(provider, { ...crossAreaOrder, governorate: 'الخليل' }),
     false,
   );
+
+  // An order sent wider (a store order nobody offered on in time) reaches
+  // village-only drivers of its governorate too, never others.
+  const villageOnly = { ...provider, governorateLevel: false };
+  assert.equal(canProviderSeeOrder(villageOnly, { ...crossAreaOrder, sentWider: true }), true);
+  assert.equal(
+    canProviderSeeOrder(villageOnly, { ...crossAreaOrder, sentWider: true, governorate: 'الخليل' }),
+    false,
+  );
 });
 
 test('provider feed exposes the governorate clause only when the driver enabled it', () => {
@@ -71,13 +80,17 @@ test('provider feed exposes the governorate clause only when the driver enabled 
     ...provider,
     governorateLevel: false,
   });
-  assert.deepEqual(disabled.$or[0].$or, [{ area: 'Beit Jala' }]);
+  assert.deepEqual(disabled.$or[0].$or, [
+    { area: 'Beit Jala' },
+    // Only orders sent wider come from the rest of the governorate.
+    { sentWider: true, governorate: 'بيت لحم' },
+  ]);
 });
 
 test('an order from another governorate is seen only by its chosen drivers', () => {
   const driverId = 'driver-7';
   const filter = providerVisibilityFilter({ ...provider, _id: driverId });
-  assert.deepEqual(filter.$or[1], { crossGovernorate: true, targetProviderIds: driverId });
+  assert.deepEqual(filter.$or[1], { crossGovernorate: true, targetProviderIds: driverId, demoKitId: null });
   // Without an id (no driver to match) only the regular orders.
   assert.equal(providerVisibilityFilter(provider).$or.length, 1);
 
@@ -93,7 +106,7 @@ test('an order from another governorate is seen only by its chosen drivers', () 
     canProviderSeeOrder({ _id: 'driver-8', area: 'نابلس', governorate: 'نابلس', governorateLevel: true }, order),
     false,
   );
-  assert.deepEqual(orderResponderFilter(order), { $or: [{ _id: { $in: ['driver-7'] } }] });
+  assert.deepEqual(orderResponderFilter(order), { $or: [{ _id: { $in: ['driver-7'] }, demoKitId: null }] });
 });
 
 test('legacy provider area still matches orders across the governorate', () => {
@@ -122,7 +135,7 @@ test('every order reaches governorate-level drivers; customers have no setting',
     ...crossAreaOrder,
     governorateLevel: false,
   });
-  assert.deepEqual(responderFilter.$or[0], { area: 'Bethlehem' });
+  assert.deepEqual(responderFilter.$or[0], { area: 'Bethlehem', demoKitId: null });
   assert.equal(responderFilter.$or[1].governorateLevel, true);
   assert.deepEqual(responderFilter.$or[1].$or[0], {
     governorate: 'بيت لحم',
@@ -136,7 +149,7 @@ test('every order reaches governorate-level drivers; customers have no setting',
       governorate: 'بيت لحم',
       governorateLevel: flag,
     });
-    assert.deepEqual(customerFilter.$or[0], { area: 'Bethlehem' });
+    assert.deepEqual(customerFilter.$or[0], { area: 'Bethlehem', demoKitId: null });
     assert.equal(customerFilter.$or[1].governorateLevel, true);
   }
 });

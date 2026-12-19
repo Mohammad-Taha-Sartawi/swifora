@@ -12,9 +12,11 @@ const deliveryReturnSchema = new mongoose.Schema({
   stage: { type: String, enum: ['before_start', 'after_start'], required: true },
   reason: {
     type: String,
-    enum: ['customer_unreachable', 'item_unavailable', 'vehicle_breakdown', 'other'],
+    enum: ['customer_unreachable', 'customer_refused', 'item_unavailable', 'vehicle_breakdown', 'other'],
     required: true,
   },
+  // «سبب آخر»: what the driver wrote (2026-12-18); for the team only.
+  reasonNote: { type: String, default: '', maxlength: 200 },
   // The order as the driver had it, to complete it on them if the customer
   // says it arrived.
   price: { type: Number, default: 0 },
@@ -26,6 +28,11 @@ const deliveryReturnSchema = new mongoose.Schema({
   customerAnswer: { type: String, enum: ['received', 'not_received', null], default: null },
   answeredAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
+  // The new flow (services/storeReturns.js): until when the driver waits
+  // for a customer who does not answer, and whether a store order's goods
+  // go back with a return code. Both unset for an older app.
+  waitUntil: { type: Date, default: null },
+  withReturnCode: { type: Boolean, default: false },
 });
 
 deliveryReturnSchema.index({ providerId: 1, createdAt: -1 });

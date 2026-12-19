@@ -55,6 +55,7 @@ before(async () => {
   app.use(express.json());
   app.use('/api/auth', require('../src/routes/auth'));
   app.use('/api/offers', require('../src/routes/offers'));
+  app.use('/api/orders', require('../src/routes/orders'));
   app.use('/api/provider', require('../src/routes/provider'));
 });
 
@@ -163,4 +164,38 @@ test('the offer of a driver frozen for unpaid commission is hidden and cannot be
   await User.updateOne({ _id: driver.id }, { $set: { 'commissionBilling.frozenAt': null } });
   assert.equal((await listed(customer, order._id)).length, 1);
   assert.equal((await accept(customer, offer)).status, 200);
+});
+
+// Full-app review (2026-12-09): the driver's number never reached the
+// customer, because the offer read a "phone" field drivers do not have.
+test('the customer sees the driver\'s main number, hidden in part until they accept the offer', async () => {
+  const driver = await account('provider');
+  const customer = await account('customer');
+  const order = await openOrder(customer);
+  const offer = await offerOn(driver, order._id);
+  const number = (await User.findById(driver.id).lean()).phoneNumbers[0].number;
+
+  const before = (await listed(customer, order._id))[0].providerId;
+  assert.equal(before.phone, `${number.slice(0, -3)}***`);
+  assert.equal(before.phoneNumbers, undefined, 'the driver\'s other numbers are not sent');
+
+  const accepted = await accept(customer, offer);
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  assert.equal((await listed(customer, order._id))[0].providerId.phone, number);
+});
+
+// Full-app review (2026-12-09): cancelled orders were left out of the
+// customer's list, so «لم تتم» never showed them.
+test('the customer\'s orders list keeps their cancelled orders', async () => {
+  const customer = await account('customer');
+  const open = await openOrder(customer);
+  const cancelled = await Order.create({
+    customerId: customer.id, type: 'product', description: 'Milk', phone: '0590000011',
+    location: 'Main street', area: AREA, governorate: GOVERNORATE, status: 'cancelled',
+  });
+  const res = await customer.as(request(app).get('/api/orders'));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const byId = new Map(res.body.map((o) => [String(o._id), o.status]));
+  assert.equal(byId.get(String(open._id)), 'pending');
+  assert.equal(byId.get(String(cancelled._id)), 'cancelled');
 });

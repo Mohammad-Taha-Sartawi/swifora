@@ -56,7 +56,7 @@ test('the dashboard can be installed as an app', () => {
   assert.ok(fs.existsSync(path.join(root, 'src', 'public', 'icons', 'apple-touch-icon.png')));
 });
 
-test('one app bar, grouped menu, phone bottom bar and addressable pages', () => {
+test('one app bar, a menu of subjects, phone bottom bar and addressable pages', () => {
   const index = read('src/views/admin/index.ejs');
   const sidebar = read('src/views/admin/partials/sidebar.ejs');
   const main = read('src/public/js/main.js');
@@ -67,11 +67,13 @@ test('one app bar, grouped menu, phone bottom bar and addressable pages', () => 
   assert.equal((index.match(/class="live-clock"/g) || []).length, 1, 'a single clock');
   assert.doesNotMatch(index, /class="back-home"/);
 
-  // Every page is in the menu exactly once, grouped under headings.
+  // The menu lists the subjects (each with what it is for); every page is a
+  // tab of one subject (test/admin-dashboard-layout.test.js checks which).
   const pages = [...index.matchAll(/id="page-([a-z-]+)" class="page-section/g)].map((m) => m[1]);
-  const menu = [...sidebar.matchAll(/data-page="([a-z-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual([...menu].sort(), [...pages].sort());
-  assert.ok((sidebar.match(/class="nav-group-title"/g) || []).length >= 5);
+  const tabs = [...index.matchAll(/page: '([a-z-]+)', name: '/g)].map((m) => m[1]);
+  assert.deepEqual([...tabs].sort(), [...pages].sort());
+  assert.match(sidebar, /class="subject-item" data-subject="<%= subject\.id %>"/);
+  assert.match(sidebar, /class="subject-desc"><%= subject\.desc %>/);
 
   // Bottom bar destinations exist as pages.
   const bottom = [...index.matchAll(/data-nav-page="([a-z-]+)"/g)].map((m) => m[1]);

@@ -8,11 +8,10 @@ import '../bloc/auth/auth_event.dart';
 import '../bloc/auth/auth_state.dart';
 import '../bloc/app/app_bloc.dart';
 import '../bloc/app/app_event.dart';
-import '../bloc/provider/provider_bloc.dart';
 import '../services/responsive.dart';
 import '../services/guest_support_service.dart';
-import '../services/apple_sign_in_service.dart';
 import '../services/auth_service.dart';
+import '../services/apple_sign_in_service.dart';
 import '../services/google_auth_api.dart';
 import '../services/google_sign_in_service.dart';
 import '../services/legal_defaults.dart';
@@ -20,25 +19,35 @@ import '../services/legal_service.dart';
 import '../services/localization_service.dart';
 import '../services/location_catalog.dart';
 import '../services/push_notification_service.dart';
+import '../services/email_verification_service.dart';
+import '../services/important_notice.dart';
+import '../services/store_service.dart';
 import '../services/validators.dart';
 import '../services/theme_service.dart';
-import '../widgets/ui/apple_sign_in_button.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
+import '../widgets/ui/apple_sign_in_button.dart';
 import '../widgets/ui/google_sign_in_button.dart';
-import '../widgets/ui/legal_consent_dialog.dart';
+import '../widgets/ui/important_alert.dart';
 import '../widgets/ui/startup_cover.dart';
+import '../widgets/ui/legal_consent_dialog.dart';
 import '../widgets/brand/swifora_brand.dart';
-import 'home_screen.dart';
-import 'provider_home_screen.dart';
+import 'role_home.dart';
+import 'store_register_screen.dart';
+import '../widgets/commission_plan_picker.dart';
+import '../widgets/missing_fields.dart';
 import 'forgot_password_screen.dart';
 import 'google_complete_profile_screen.dart';
 import 'legal_document_screen.dart';
 import 'force_change_password_screen.dart';
 import 'guest_support_screen.dart';
+import '../widgets/ui/area_picker_field.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  /// Replaced in tests.
+  final StoreService? storeService;
+
+  const LoginScreen({super.key, this.storeService});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -51,16 +60,26 @@ class _LoginScreenState extends State<LoginScreen> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
-  final Set<String> _serviceTypes = {'product', 'people', 'goods'};
+
+  /// The commission plan a new driver picks (per_order or subscription).
+  String? _commissionPlan;
 
   final GuestSupportService _guestSupport = GuestSupportService();
   final GoogleSignInService _googleSignIn = GoogleSignInService();
   // Created on first use (the server address is ready by then).
   late final GoogleAuthApi _googleAuthApi = GoogleAuthApi();
+  bool _googleLoading = false;
+
+  /// The logo covers the form while the saved session is checked at start.
+  late bool _startupCover = context.read<AuthBloc>().state is AuthRestoring;
   final AppleSignInService _appleSignIn = AppleSignInService();
   late final GoogleAuthApi _appleAuthApi = GoogleAuthApi(provider: 'apple');
-  // 'google' or 'apple' while that sign-in runs (one at a time).
-  String? _socialLoading;
+  bool _appleLoading = false;
+  // The stores (تسوّق): a store signs in here with the role 'store' and
+  // signs up on its own screen. Nothing about stores shows while the
+  // feature is off in the dashboard.
+  late final StoreService _storeService = widget.storeService ?? StoreService();
+  bool _storesEnabled = false;
   bool _isLogin = true;
   bool _obscurePassword = true;
   String _selectedRole = 'customer';
@@ -93,14 +112,77 @@ class _LoginScreenState extends State<LoginScreen> {
 
   StreamSubscription<ForegroundPush>? _pushSub;
 
-  /// The logo covers the form while the saved session is checked at start.
-  late bool _startupCover = context.read<AuthBloc>().state is AuthRestoring;
-
   @override
   void initState() {
     super.initState();
     _loadAreas();
     _showPushesHere();
+    _loadStoresStatus();
+    _showWhySessionEnded();
+  }
+
+  /// The team froze or deleted the account while the app was open: the
+  /// home went back here, and the reason shows in the red window.
+  void _showWhySessionEnded() {
+    final notice = ImportantNotice.take();
+    if (notice == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final deleted = notice.kind == ImportantNoticeKind.deleted;
+      unawaited(
+        showImportantAlert(
+          context,
+          title: AppLocalization.get(
+            context,
+            deleted ? 'account_deleted_title' : 'account_frozen_title',
+          ),
+          message: notice.message.trim().isNotEmpty
+              ? notice.message
+              : AppLocalization.get(
+                  context,
+                  deleted
+                      ? 'account_deleted_default'
+                      : 'account_frozen_default',
+                ),
+          icon: deleted
+              ? Icons.person_off_outlined
+              : Icons.lock_outline_rounded,
+        ),
+      );
+    });
+  }
+
+  /// A refusal the user must not miss shows in the red window (frozen,
+  /// deleted, sign-up refused), and an account under review as such; true
+  /// when it was shown so.
+  bool _showRefusal(String? code, String message) {
+    final (titleKey, icon) = switch (code) {
+      'ACCOUNT_FROZEN' => ('account_frozen_title', Icons.lock_outline_rounded),
+      'ACCOUNT_DELETED' => ('account_deleted_title', Icons.person_off_outlined),
+      'SIGNUP_REJECTED' => ('signup_rejected_title', Icons.cancel_outlined),
+      _ => (null, null),
+    };
+    if (code == 'ACCOUNT_UNDER_REVIEW') {
+      _showPendingApproval(message);
+      return true;
+    }
+    if (titleKey == null || icon == null) return false;
+    unawaited(
+      showImportantAlert(
+        context,
+        title: AppLocalization.get(context, titleKey),
+        message: message,
+        icon: icon,
+      ),
+    );
+    return true;
+  }
+
+  Future<void> _loadStoresStatus() async {
+    final enabled = await _storeService.isEnabled();
+    if (mounted && enabled != _storesEnabled) {
+      setState(() => _storesEnabled = enabled);
+    }
   }
 
   /// A push that arrives while this screen is open (the account was frozen
@@ -208,53 +290,17 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isAr = context.watch<AppBloc>().state.locale.languageCode == 'ar';
-    final isMobile = Responsive.isMobile(context);
-
-    final dark = theme.brightness == Brightness.dark;
     final scheme = theme.colorScheme;
 
     final page = Scaffold(
       backgroundColor: scheme.surface,
+      // Plain and clear (approved «واضح وكبير», 2026-12-15): a small header
+      // row, then the roles and the form, from the top of the screen.
       body: Stack(
         children: [
-          // Decorative, painted once: a quiet skyline and delivery route
-          // behind the brand (approved Dark/Day login backdrop).
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 300,
-            child: ExcludeSemantics(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0.9, -0.9),
-                    radius: 1.2,
-                    colors: [
-                      (dark ? scheme.primary : scheme.secondary).withValues(
-                        alpha: dark ? 0.16 : 0.10,
-                      ),
-                      scheme.surface.withValues(alpha: 0),
-                    ],
-                  ),
-                ),
-                child: CustomPaint(
-                  painter: SwiforaSkylinePainter(
-                    buildingColor: dark
-                        ? scheme.surfaceContainerHigh.withValues(alpha: 0.7)
-                        : scheme.secondaryContainer.withValues(alpha: 0.55),
-                    windowColor: (dark ? scheme.secondary : scheme.surface)
-                        .withValues(alpha: dark ? 0.55 : 0.9),
-                    routeColor: (dark ? scheme.primary : scheme.secondary)
-                        .withValues(alpha: 0.7),
-                    pinColor: dark ? scheme.secondary : AppColors.accent,
-                  ),
-                ),
-              ),
-            ),
-          ),
           SafeArea(
-            child: Center(
+            child: Align(
+              alignment: Alignment.topCenter,
               child: SingleChildScrollView(
                 padding: Responsive.pageInsets(context),
                 child: ConstrainedBox(
@@ -264,14 +310,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _buildLanguageBar(context, isAr),
-                      SizedBox(
-                        height: isMobile ? AppSpacing.sm : AppSpacing.lg,
+                      Row(
+                        children: [
+                          Expanded(child: _buildBrandHeader(context)),
+                          const SizedBox(width: AppSpacing.sm),
+                          _buildLanguageBar(context, isAr),
+                        ],
                       ),
-                      _buildBrandHeader(context),
                       const SizedBox(height: AppSpacing.xl),
                       _buildRoleSelection(context),
-                      const SizedBox(height: AppSpacing.lg),
+                      const SizedBox(height: AppSpacing.md),
                       _buildFormCard(context),
                       const SizedBox(height: AppSpacing.xxl),
                     ],
@@ -371,36 +419,40 @@ class _LoginScreenState extends State<LoginScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
-    final dark = theme.brightness == Brightness.dark;
-
-    return Column(
+    // The logo, the name and one quiet line, in one row.
+    return Row(
       children: [
-        SwiforaMark(size: dark ? 88 : 72, tile: !dark),
-        const SizedBox(height: AppSpacing.md),
-        const SwiforaWordmark(),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          _isLogin
-              ? AppLocalization.get(context, 'app_tagline')
-              : AppLocalization.get(context, 'create_account_hint'),
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: scheme.onSurfaceVariant,
+        const SwiforaMark(size: 48, tile: true),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SwiforaWordmark(compact: true),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                _isLogin
+                    ? AppLocalization.get(context, 'app_tagline')
+                    : AppLocalization.get(context, 'create_account_hint'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
-          textAlign: TextAlign.center,
         ),
       ],
     );
   }
 
   Widget _buildRoleSelection(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.xs),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow.withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(AppRadius.xxl),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
+    // A third card while the stores are on: the three stack their icon
+    // above the name to fit side by side on a small phone.
+    final withStore = _storesEnabled || _selectedRole == 'store';
+    return Padding(
+      padding: EdgeInsets.zero,
       child: Row(
         children: [
           Expanded(
@@ -410,9 +462,10 @@ class _LoginScreenState extends State<LoginScreen> {
               subtitle: AppLocalization.get(context, 'customer_subtitle'),
               isSelected: _selectedRole == 'customer',
               onTap: () => _selectRole('customer'),
+              compact: withStore,
             ),
           ),
-          const SizedBox(width: AppSpacing.xs),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: _RoleCard(
               icon: Icons.delivery_dining_outlined,
@@ -420,20 +473,94 @@ class _LoginScreenState extends State<LoginScreen> {
               subtitle: AppLocalization.get(context, 'provider_subtitle'),
               isSelected: _selectedRole == 'provider',
               onTap: () => _selectRole('provider'),
+              compact: withStore,
             ),
+          ),
+          if (withStore) ...[
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: _RoleCard(
+                key: const Key('storeRoleCard'),
+                icon: Icons.storefront_outlined,
+                title: AppLocalization.get(context, 'store_role'),
+                subtitle: AppLocalization.get(context, 'store_role_subtitle'),
+                isSelected: _selectedRole == 'store',
+                onTap: () => _selectRole('store'),
+                compact: true,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// A store's sign-up has its own screen; once sent, sign-in waits here
+  /// with its email, and says that the request is under review.
+  Future<void> _openStoreRegister() async {
+    final result = await Navigator.of(context).push<StoreSignUpResult>(
+      MaterialPageRoute(
+        builder: (_) => StoreRegisterScreen(service: _storeService),
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      _isLogin = true;
+      _selectedRole = 'store';
+      _emailController.text = result.email;
+      _passwordController.clear();
+    });
+    _showPendingApproval(
+      result.message,
+      confirmEmail: result.confirmEmail,
+      password: result.password,
+      phone: result.phone,
+      justSignedUp: true,
+    );
+  }
+
+  void _openHome(AuthSuccess state) {
+    final home = roleHomeFor(state.user, state.token);
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => home));
+  }
+
+  /// After signing up: the confirmation email went to [state]'s address;
+  /// open it and tap the link. Then the account's home (browse only until
+  /// the link is opened; its card there can send the email again).
+  Future<void> _showCheckEmail(AuthSuccess state) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('checkEmailDialog'),
+        icon: const Icon(Icons.mark_email_unread_outlined),
+        title: Text(
+          AppLocalization.get(dialogContext, 'email_verify_signup_title'),
+        ),
+        content: Text(
+          '${AppLocalization.get(dialogContext, 'email_verify_signup_body').replaceAll('{email}', state.user.email)}'
+          '\n\n${AppLocalization.get(dialogContext, 'email_verify_signup_browse')}',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(AppLocalization.get(dialogContext, 'ok')),
           ),
         ],
       ),
     );
+    if (mounted) _openHome(state);
   }
 
   Widget _buildFormCard(BuildContext context) {
     final theme = Theme.of(context);
     final isAr = context.watch<AppBloc>().state.locale.languageCode == 'ar';
 
-    return Card(
+    // No card around the form (approved «واضح وكبير», 2026-12-15).
+    return Material(
+      type: MaterialType.transparency,
       child: Padding(
-        padding: const EdgeInsetsDirectional.all(AppSpacing.xl),
+        padding: const EdgeInsetsDirectional.symmetric(vertical: AppSpacing.sm),
         child: Form(
           key: _formKey,
           child: Column(
@@ -481,107 +608,89 @@ class _LoginScreenState extends State<LoginScreen> {
                   },
                 ),
                 const SizedBox(height: AppSpacing.md),
-                DropdownButtonFormField<String>(
-                  key: const Key('governorateDropdown'),
-                  initialValue: _selectedGovernorate,
-                  isExpanded: true,
-                  decoration: _inputDecoration(
-                    AppLocalization.get(context, 'governorate'),
-                    Icons.map_outlined,
-                  ),
-                  items: _governorates
-                      .map(
-                        (governorate) => DropdownMenuItem(
-                          value: governorate.name,
-                          child: Text(_governorateLabel(governorate, isAr)),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) {
-                    // The previous city belongs to another governorate and
-                    // must never remain selected after changing it.
-                    _cityFieldKey.currentState?.didChange(null);
-                    setState(() {
-                      _selectedGovernorate = value;
-                      _selectedArea = null;
-                    });
+                // Side by side (the owner, 2026-12-17); one under the other
+                // on a narrow phone, where the names would be cut.
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final governorateField = DropdownButtonFormField<String>(
+                      key: const Key('governorateDropdown'),
+                      initialValue: _selectedGovernorate,
+                      isExpanded: true,
+                      decoration: _inputDecoration(
+                        AppLocalization.get(context, 'governorate'),
+                        Icons.map_outlined,
+                      ),
+                      items: _governorates
+                          .map(
+                            (governorate) => DropdownMenuItem(
+                              value: governorate.name,
+                              child: Text(_governorateLabel(governorate, isAr)),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) {
+                        // The previous city belongs to another governorate and
+                        // must never remain selected after changing it.
+                        _cityFieldKey.currentState?.didChange(null);
+                        setState(() {
+                          _selectedGovernorate = value;
+                          _selectedArea = null;
+                        });
+                      },
+                      validator: (value) => value == null
+                          ? AppLocalization.get(context, 'required')
+                          : null,
+                    );
+                    final cityField = AreaPickerField(
+                      key: _cityFieldKey,
+                      initialValue: _selectedArea,
+                      decoration: _inputDecoration(
+                        AppLocalization.get(context, 'city_village'),
+                        Icons.location_city_outlined,
+                      ),
+                      choices: _currentGovernorate == null
+                          ? const <AreaChoice>[]
+                          : governorateAreaChoices(
+                              _currentGovernorate!,
+                              arabic: isAr,
+                              wholeLabel: isAr
+                                  ? 'من ${_currentGovernorate!.nativeName} نفسها'
+                                  : 'From ${_governorateLabel(_currentGovernorate!, false)} itself',
+                            ),
+                      onChanged: _currentGovernorate == null
+                          ? null
+                          : (value) => setState(() => _selectedArea = value),
+                      validator: (value) => value == null
+                          ? AppLocalization.get(context, 'required')
+                          : null,
+                    );
+                    if (constraints.maxWidth < 340) {
+                      return Column(
+                        children: [
+                          governorateField,
+                          const SizedBox(height: AppSpacing.md),
+                          cityField,
+                        ],
+                      );
+                    }
+                    return Row(
+                      key: const Key('governorateCityRow'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: governorateField),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: cityField),
+                      ],
+                    );
                   },
-                  validator: (value) => value == null
-                      ? AppLocalization.get(context, 'required')
-                      : null,
                 ),
                 if (_governorates.isEmpty && (_areasLoading || _areasFailed))
                   _areasStatus(context),
-                const SizedBox(height: AppSpacing.md),
-                DropdownButtonFormField<String>(
-                  key: _cityFieldKey,
-                  initialValue: _selectedArea,
-                  isExpanded: true,
-                  decoration: _inputDecoration(
-                    AppLocalization.get(context, 'city_village'),
-                    Icons.location_city_outlined,
-                  ),
-                  items: _currentGovernorate == null
-                      ? const <DropdownMenuItem<String>>[]
-                      : [
-                          DropdownMenuItem(
-                            value: _currentGovernorate!.areaValue,
-                            child: Text(
-                              isAr
-                                  ? 'من ${_currentGovernorate!.nativeName} نفسها'
-                                  : 'From '
-                                        '${_governorateLabel(_currentGovernorate!, false)}'
-                                        ' itself',
-                            ),
-                          ),
-                          ..._currentGovernorate!
-                              .citiesSortedFor(arabic: isAr)
-                              .map(
-                                (city) => DropdownMenuItem(
-                                  value: city,
-                                  child: Text(
-                                    _currentGovernorate!.cityLabel(
-                                      city,
-                                      arabic: isAr,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                        ],
-                  onChanged: _currentGovernorate == null
-                      ? null
-                      : (value) => setState(() => _selectedArea = value),
-                  validator: (value) => value == null
-                      ? AppLocalization.get(context, 'required')
-                      : null,
-                ),
                 const SizedBox(height: AppSpacing.lg),
                 if (_selectedRole == 'provider') ...[
-                  Text(
-                    AppLocalization.get(context, 'service_types'),
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.sm,
-                    children: ['product', 'people', 'goods']
-                        .map(
-                          (type) => FilterChip(
-                            label: Text(AppLocalization.get(context, type)),
-                            selected: _serviceTypes.contains(type),
-                            onSelected: (selected) {
-                              setState(() {
-                                if (selected) {
-                                  _serviceTypes.add(type);
-                                } else {
-                                  _serviceTypes.remove(type);
-                                }
-                              });
-                            },
-                          ),
-                        )
-                        .toList(),
+                  CommissionPlanPicker(
+                    value: _commissionPlan,
+                    onChanged: (plan) => setState(() => _commissionPlan = plan),
                   ),
                   const SizedBox(height: AppSpacing.lg),
                 ],
@@ -678,7 +787,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: TextButton(
                     key: const Key('forgotPasswordButton'),
                     style: TextButton.styleFrom(
-                      foregroundColor: theme.colorScheme.secondary,
+                      foregroundColor: theme.colorScheme.primary,
                     ),
                     onPressed: _openPasswordRecovery,
                     child: Text(
@@ -725,28 +834,24 @@ class _LoginScreenState extends State<LoginScreen> {
                       );
                       return;
                     }
-                    final home = state.user.role == 'provider'
-                        ? BlocProvider(
-                            create: (_) => ProviderBloc(),
-                            child: ProviderHomeScreen(
-                              user: state.user,
-                              token: state.token,
-                            ),
-                          )
-                        : HomeScreen(
-                            user: state.user,
-                            role: state.user.role,
-                            token: state.token,
-                          );
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(builder: (_) => home),
-                    );
+                    // Just signed up: first, open your email and tap the
+                    // link (until then the account only browses).
+                    if (!_isLogin && state.user.emailVerificationPending) {
+                      unawaited(_showCheckEmail(state));
+                      return;
+                    }
+                    _openHome(state);
                   }
                   if (state is AuthPendingApproval) {
-                    _showPendingApproval(state.message);
+                    _showPendingApproval(
+                      state.message,
+                      confirmEmail: state.emailVerificationPending,
+                      // From the sign-up form: the request was just sent.
+                      justSignedUp: !_isLogin,
+                    );
                   }
                   if (state is AuthError) {
+                    if (_showRefusal(state.code, state.message)) return;
                     AppFeedback.error(
                       context,
                       state.code == 'INVALID_CREDENTIALS'
@@ -790,46 +895,55 @@ class _LoginScreenState extends State<LoginScreen> {
                   );
                 },
               ),
-              // Sign in / sign up with Apple (iPhone) and Google (shown once
-              // it is configured).
-              if (AppleSignInService.isAvailable ||
-                  GoogleSignInService.isAvailable) ...[
+              // Sign in / sign up with Apple (iPhone) and Google, each
+              // shown once it is configured. Stores sign in with their email
+              // and password only.
+              if ((AppleSignInService.isAvailable ||
+                      GoogleSignInService.isAvailable) &&
+                  _selectedRole != 'store') ...[
                 const SizedBox(height: AppSpacing.md),
                 _buildOrDivider(context),
                 if (AppleSignInService.isAvailable) ...[
                   const SizedBox(height: AppSpacing.md),
                   AppleSignInButton(
-                    onPressed: _socialLoading == null
-                        ? _continueWithApple
-                        : null,
-                    loading: _socialLoading == 'apple',
+                    onPressed: _continueWithApple,
+                    loading: _appleLoading,
                   ),
                 ],
                 if (GoogleSignInService.isAvailable) ...[
-                  const SizedBox(height: AppSpacing.md),
+                  SizedBox(
+                    height: AppleSignInService.isAvailable
+                        ? AppSpacing.sm
+                        : AppSpacing.md,
+                  ),
                   GoogleSignInButton(
-                    onPressed: _socialLoading == null
-                        ? _continueWithGoogle
-                        : null,
-                    loading: _socialLoading == 'google',
+                    onPressed: _continueWithGoogle,
+                    loading: _googleLoading,
                   ),
                 ],
               ],
               const SizedBox(height: AppSpacing.sm),
               TextButton(
-                onPressed: _toggleAuthMode,
+                key: const Key('authModeToggle'),
+                onPressed: _selectedRole == 'store'
+                    ? _openStoreRegister
+                    : _toggleAuthMode,
                 child: RichText(
                   textAlign: TextAlign.center,
                   text: TextSpan(
                     style: theme.textTheme.bodyMedium,
                     children: [
                       TextSpan(
-                        text: _isLogin
+                        text: _selectedRole == 'store'
+                            ? AppLocalization.get(context, 'store_no_account')
+                            : _isLogin
                             ? AppLocalization.get(context, 'no_account')
                             : AppLocalization.get(context, 'have_account'),
                       ),
                       TextSpan(
-                        text: _isLogin
+                        text: _selectedRole == 'store'
+                            ? AppLocalization.get(context, 'store_register')
+                            : _isLogin
                             ? AppLocalization.get(context, 'sign_up')
                             : AppLocalization.get(context, 'sign_in'),
                         style: TextStyle(
@@ -949,84 +1063,98 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Future<void> _continueWithGoogle() => _continueWithProvider(
-    provider: 'google',
-    api: _googleAuthApi,
-    failedKey: 'google_sign_in_failed',
-    signIn: (role) async {
+  /// Google for the selected role (customer or driver). Existing accounts
+  /// sign in. A new customer only agrees to the terms and the privacy
+  /// policy and is in (phone and place come with the first order); a new
+  /// driver completes phone, governorate, city and services for review.
+  Future<void> _continueWithGoogle() async {
+    if (_googleLoading || _appleLoading) return;
+    setState(() => _googleLoading = true);
+    try {
       final idToken = await _googleSignIn.signInForIdToken();
-      if (idToken == null || !mounted) return null;
-      return _googleAuthApi.signIn(idToken: idToken, role: role);
-    },
-  );
+      if (idToken == null || !mounted) return;
+      final role = _selectedRole;
+      final result = await _googleAuthApi.signIn(idToken: idToken, role: role);
+      await _finishSocialSignIn(result, _googleAuthApi, role);
+    } on AuthRequestException catch (error) {
+      if (mounted && !_showRefusal(error.code, error.message)) {
+        AppFeedback.error(context, error.message);
+      }
+    } catch (_) {
+      if (mounted) {
+        AppFeedback.error(
+          context,
+          AppLocalization.get(context, 'google_sign_in_failed'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _googleLoading = false);
+    }
+  }
 
-  Future<void> _continueWithApple() => _continueWithProvider(
-    provider: 'apple',
-    api: _appleAuthApi,
-    failedKey: 'apple_sign_in_failed',
-    signIn: (role) async {
+  /// Apple (iPhone), the same way as Google.
+  Future<void> _continueWithApple() async {
+    if (_googleLoading || _appleLoading) return;
+    setState(() => _appleLoading = true);
+    try {
       final credential = await _appleSignIn.signIn();
-      if (credential == null || !mounted) return null;
-      return _appleAuthApi.signInWithApple(
+      if (credential == null || !mounted) return;
+      final role = _selectedRole;
+      final result = await _appleAuthApi.signInWithApple(
         identityToken: credential.identityToken,
         rawNonce: credential.rawNonce,
         fullName: credential.fullName,
         role: role,
       );
-    },
-  );
-
-  /// Google or Apple for the selected role (customer or driver). Existing
-  /// accounts sign in. A new customer only agrees to the terms and the
-  /// privacy policy and is in (phone and place come with the first order);
-  /// a new driver completes phone, governorate, city and services for
-  /// review. [signIn] returns null when the person closed the provider's
-  /// sheet.
-  Future<void> _continueWithProvider({
-    required String provider,
-    required GoogleAuthApi api,
-    required String failedKey,
-    required Future<GoogleAuthResult?> Function(String role) signIn,
-  }) async {
-    if (_socialLoading != null) return;
-    setState(() => _socialLoading = provider);
-    try {
-      final role = _selectedRole;
-      final result = await signIn(role);
-      if (result == null || !mounted) return;
-      var session = result.session;
-      if (result.needsProfile && role == 'customer') {
-        if (!await confirmSignUpAgreements(context) || !mounted) return;
-        session = await api.complete(
-          registrationToken: result.registrationToken!,
-          fullName: result.fullName,
-        );
-        if (!mounted) return;
-      } else if (result.needsProfile) {
-        session = await Navigator.of(context).push<Map<String, dynamic>>(
-          MaterialPageRoute(
-            builder: (_) => GoogleCompleteProfileScreen(
-              role: role,
-              registrationToken: result.registrationToken!,
-              fullName: result.fullName,
-              email: result.email,
-              api: api,
-            ),
-          ),
-        );
-        if (session == null || !mounted) return;
-      }
-      // The same path as the email sign-in: home, or "under review".
-      context.read<AuthBloc>().add(AuthResponseReceivedEvent(session!));
+      await _finishSocialSignIn(result, _appleAuthApi, role);
     } on AuthRequestException catch (error) {
-      if (mounted) AppFeedback.error(context, error.message);
+      if (mounted && !_showRefusal(error.code, error.message)) {
+        AppFeedback.error(context, error.message);
+      }
     } catch (_) {
       if (mounted) {
-        AppFeedback.error(context, AppLocalization.get(context, failedKey));
+        AppFeedback.error(
+          context,
+          AppLocalization.get(context, 'apple_sign_in_failed'),
+        );
       }
     } finally {
-      if (mounted) setState(() => _socialLoading = null);
+      if (mounted) setState(() => _appleLoading = false);
     }
+  }
+
+  /// After Google or Apple answered: signed in, or the new person's
+  /// agreements (customer) or details (driver) first.
+  Future<void> _finishSocialSignIn(
+    GoogleAuthResult result,
+    GoogleAuthApi api,
+    String role,
+  ) async {
+    if (!mounted) return;
+    var session = result.session;
+    if (result.needsProfile && role == 'customer') {
+      if (!await confirmSignUpAgreements(context) || !mounted) return;
+      session = await api.complete(
+        registrationToken: result.registrationToken!,
+        fullName: result.fullName,
+      );
+      if (!mounted) return;
+    } else if (result.needsProfile) {
+      session = await Navigator.of(context).push<Map<String, dynamic>>(
+        MaterialPageRoute(
+          builder: (_) => GoogleCompleteProfileScreen(
+            role: role,
+            registrationToken: result.registrationToken!,
+            fullName: result.fullName,
+            email: result.email,
+            api: api,
+          ),
+        ),
+      );
+      if (session == null || !mounted) return;
+    }
+    // The same path as the email sign-in: home, or "under review".
+    context.read<AuthBloc>().add(AuthResponseReceivedEvent(session!));
   }
 
   String get selectedRole => _selectedRole;
@@ -1266,29 +1394,123 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() {
       _selectedRole = role;
     });
+
+    // A store signs up on its own screen (logo, section, map...).
+    if (role == 'store' && !_isLogin) {
+      setState(() => _isLogin = true);
+      context.read<AuthBloc>().add(ToggleAuthModeEvent(isLogin: true));
+      _openStoreRegister();
+    }
   }
 
   /// A driver's sign-up waits for admin approval. Move to the sign-in form
   /// with the email and password kept, so signing in after approval is one
   /// tap, and say clearly that this is not an error.
-  void _showPendingApproval(String message) {
+  ///
+  /// It also says how long the review takes (from one hour to 24 hours) and
+  /// where the answer comes: the number entered, and the email if there is
+  /// one (the owner, 2026-12-16). Right after signing up ([justSignedUp])
+  /// it says the request was received; signing in, the server's words.
+  void _showPendingApproval(
+    String message, {
+    bool confirmEmail = false,
+    String? password,
+    String? phone,
+    bool justSignedUp = false,
+  }) {
+    // For a new confirmation email while the request waits for review.
+    final email = _emailController.text.trim();
+    final secret = password ?? _passwordController.text;
+    final number = (phone ?? _phoneController.text).trim();
+    // The role signed up with: a customer held for review (a blocked
+    // device or number) signs in as a customer, not as a driver.
+    final role = _selectedRole;
     if (!_isLogin) {
-      setState(() {
-        _isLogin = true;
-        _selectedRole = 'provider';
-      });
+      setState(() => _isLogin = true);
       _confirmPasswordController.clear();
     }
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        key: const Key('pendingApprovalDialog'),
         icon: const Icon(Icons.hourglass_top_rounded),
-        title: Text(AppLocalization.get(dialogContext, 'account_under_review')),
-        content: Text(message),
+        title: Text(
+          AppLocalization.get(
+            dialogContext,
+            justSignedUp ? 'signup_review_title' : 'account_under_review',
+          ),
+          textAlign: TextAlign.center,
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!justSignedUp) ...[
+                Text(message),
+                const SizedBox(height: AppSpacing.md),
+              ],
+              Text(
+                AppLocalization.get(dialogContext, 'signup_review_time'),
+                key: const ValueKey('signup-review-time'),
+                style: Theme.of(
+                  dialogContext,
+                ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                number.isEmpty
+                    ? AppLocalization.get(
+                        dialogContext,
+                        'signup_review_contact',
+                      )
+                    : AppLocalization.get(
+                        dialogContext,
+                        'signup_review_contact_phone',
+                        // The number reads left to right inside Arabic.
+                      ).replaceAll('{phone}', '\u2066$number\u2069'),
+                key: const ValueKey('signup-review-contact'),
+              ),
+              if (confirmEmail) ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  AppLocalization.get(
+                    dialogContext,
+                    'email_verify_signup_body',
+                  ).replaceAll('{email}', email),
+                ),
+              ],
+              // A driver's or a store's request: the answer comes as a
+              // notification (swifora_backend/src/services/signupPush.js).
+              if (role != 'customer') ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  AppLocalization.get(
+                    dialogContext,
+                    'signup_answer_notification',
+                  ),
+                  key: const ValueKey('signup-answer-notification'),
+                ),
+              ],
+            ],
+          ),
+        ),
         actions: [
+          // Only a driver's or a store's request can be sent again.
+          if (confirmEmail &&
+              role != 'customer' &&
+              email.isNotEmpty &&
+              secret.isNotEmpty)
+            _PendingResendButton(email: email, password: secret, role: role),
           TextButton(
+            key: const Key('pendingApprovalOk'),
             onPressed: () => Navigator.pop(dialogContext),
-            child: Text(AppLocalization.get(dialogContext, 'ok')),
+            child: Text(
+              AppLocalization.get(
+                dialogContext,
+                justSignedUp ? 'signup_review_ok' : 'ok',
+              ),
+            ),
           ),
         ],
       ),
@@ -1310,7 +1532,13 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _submit() {
-    if (!_formKey.currentState!.validate()) return;
+    final invalid = _formKey.currentState!.validateGranularly();
+    if (invalid.isNotEmpty) {
+      // Signing up is a long form: says which fields, some out of view
+      // (widgets/missing_fields.dart). Signing in has two, both in view.
+      if (!_isLogin) showMissingFields(context, invalid);
+      return;
+    }
 
     final email = _emailController.text.trim();
     final password = _passwordController.text;
@@ -1329,12 +1557,11 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
-      if (_selectedRole == 'provider' && _serviceTypes.isEmpty) {
+      if (_selectedRole == 'provider' && _commissionPlan == null) {
         AppFeedback.error(
           context,
-          AppLocalization.get(context, 'service_type_required'),
+          AppLocalization.get(context, 'commission_plan_required'),
         );
-
         return;
       }
 
@@ -1416,7 +1643,9 @@ class _LoginScreenState extends State<LoginScreen> {
         role: _selectedRole,
         area: _selectedArea ?? '',
         governorate: _currentGovernorate?.areaValue ?? '',
-        serviceTypes: _serviceTypes.toList(),
+        commissionPlan: _selectedRole == 'provider'
+            ? (_commissionPlan ?? '')
+            : '',
       ),
     );
   }
@@ -1429,27 +1658,31 @@ class _RoleCard extends StatelessWidget {
   final bool isSelected;
   final VoidCallback onTap;
 
+  /// Icon above the name, for three cards in one row.
+  final bool compact;
+
   const _RoleCard({
+    super.key,
     required this.icon,
     required this.title,
     required this.subtitle,
     required this.isSelected,
     required this.onTap,
+    this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    // Dark: teal selection; Day: soft gold selection (approved references).
+    // Teal selection, a 2px border (approved «واضح وكبير», 2026-12-15).
     final background = isSelected
-        ? (dark ? scheme.primaryContainer : scheme.secondaryContainer)
-        : Colors.transparent;
+        ? scheme.primaryContainer
+        : scheme.surfaceContainerLow;
     final foreground = isSelected
-        ? (dark ? scheme.onPrimaryContainer : scheme.onSecondaryContainer)
+        ? scheme.onPrimaryContainer
         : scheme.onSurface;
-    final accent = dark ? scheme.primary : scheme.secondary;
+    final accent = scheme.primary;
 
     return Semantics(
       selected: isSelected,
@@ -1463,18 +1696,9 @@ class _RoleCard extends StatelessWidget {
           color: background,
           borderRadius: BorderRadius.circular(AppRadius.xl),
           border: Border.all(
-            color: isSelected ? accent : Colors.transparent,
-            width: 1.5,
+            color: isSelected ? accent : scheme.outlineVariant,
+            width: isSelected ? 2 : 1,
           ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: accent.withValues(alpha: dark ? 0.25 : 0.18),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
-              : null,
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -1484,36 +1708,153 @@ class _RoleCard extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 64),
               child: Padding(
-                padding: const EdgeInsetsDirectional.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.md,
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: compact ? AppSpacing.xs : AppSpacing.md,
+                  vertical: compact ? AppSpacing.sm : AppSpacing.md,
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(icon, size: 26, color: foreground),
-                    const SizedBox(width: AppSpacing.sm),
-                    Flexible(
-                      child: Text(
-                        title,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: foreground,
-                          fontWeight: FontWeight.w800,
-                        ),
-                        overflow: TextOverflow.ellipsis,
+                child: compact
+                    ? _compactContent(theme, foreground, accent)
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(icon, size: 26, color: foreground),
+                          const SizedBox(width: AppSpacing.sm),
+                          Flexible(
+                            child: Text(
+                              title,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: foreground,
+                                fontWeight: FontWeight.w800,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          // Non-color selection cue (UX01-004).
+                          if (isSelected) ...[
+                            const SizedBox(width: AppSpacing.sm),
+                            Icon(Icons.check_circle, size: 20, color: accent),
+                          ],
+                        ],
                       ),
-                    ),
-                    // Non-color selection cue (UX01-004).
-                    if (isSelected) ...[
-                      const SizedBox(width: AppSpacing.sm),
-                      Icon(Icons.check_circle, size: 20, color: accent),
-                    ],
-                  ],
-                ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _compactContent(ThemeData theme, Color foreground, Color accent) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 26, color: foreground),
+        const SizedBox(height: AppSpacing.xs),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: foreground,
+                  fontWeight: FontWeight.w800,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            // Non-color selection cue (UX01-004).
+            if (isSelected) ...[
+              const SizedBox(width: AppSpacing.xs),
+              Icon(Icons.check_circle, size: 18, color: accent),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// «أعد إرسال رسالة التأكيد» in the "under review" dialog: a driver's or
+/// store's sign-up cannot sign in yet, so it asks with its email and
+/// password. Waits a minute between emails, as the server does.
+class _PendingResendButton extends StatefulWidget {
+  final String email;
+  final String password;
+  final String role;
+
+  const _PendingResendButton({
+    required this.email,
+    required this.password,
+    required this.role,
+  });
+
+  @override
+  State<_PendingResendButton> createState() => _PendingResendButtonState();
+}
+
+class _PendingResendButtonState extends State<_PendingResendButton> {
+  final EmailVerificationService _service = EmailVerificationService();
+  bool _sending = false;
+  int _wait = 0;
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _startWait(int seconds) {
+    _timer?.cancel();
+    setState(() => _wait = seconds);
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) return timer.cancel();
+      setState(() => _wait = _wait > 0 ? _wait - 1 : 0);
+      if (_wait == 0) timer.cancel();
+    });
+  }
+
+  Future<void> _resend() async {
+    setState(() => _sending = true);
+    final result = await _service.resendPending(
+      email: widget.email,
+      password: widget.password,
+      role: widget.role,
+    );
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (result.alreadyVerified) {
+      AppFeedback.success(
+        context,
+        AppLocalization.get(context, 'email_verify_done'),
+      );
+    } else if (result.sent) {
+      _startWait(60);
+      AppFeedback.success(
+        context,
+        AppLocalization.get(context, 'email_verify_sent'),
+      );
+    } else {
+      if (result.retryAfterSeconds > 0 && result.retryAfterSeconds <= 3600) {
+        _startWait(result.retryAfterSeconds);
+      }
+      AppFeedback.error(context, result.error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      key: const Key('pendingResendEmail'),
+      onPressed: _sending || _wait > 0 ? null : _resend,
+      child: Text(
+        _wait > 0
+            ? AppLocalization.get(
+                context,
+                'email_verify_resend_wait',
+              ).replaceAll('{seconds}', '$_wait')
+            : AppLocalization.get(context, 'email_verify_resend'),
       ),
     );
   }

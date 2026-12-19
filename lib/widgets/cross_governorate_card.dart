@@ -67,10 +67,9 @@ class _CrossGovernorateCardState extends State<CrossGovernorateCard> {
   String _text(String key) =>
       AppLocalization.get(context, key).replaceAll('%s', _governorate);
 
-  /// The permission steps differ: iPhone names "Always" where Android names
-  /// "Allow all the time", so those two messages have an iPhone wording.
-  String _platformText(String key, String iosKey) =>
-      _text(defaultTargetPlatform == TargetPlatform.iOS ? iosKey : key);
+  /// iPhone asks "all the time" only in its Settings, never in a prompt.
+  static bool get _onIos =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   Future<void> _setEnabled(bool value) async {
     if (_saving) return;
@@ -78,9 +77,10 @@ class _CrossGovernorateCardState extends State<CrossGovernorateCard> {
       final agreed = await showAppConfirmDialog(
         context,
         title: _text('cross_gov_consent_title'),
-        message: _platformText(
-          'cross_gov_consent_message',
-          'cross_gov_consent_message_ios',
+        message: _text(
+          _onIos
+              ? 'cross_gov_consent_message_ios'
+              : 'cross_gov_consent_message',
         ),
         confirmLabel: _text('cross_gov_consent_allow'),
         cancelLabel: _text('cancel'),
@@ -94,16 +94,13 @@ class _CrossGovernorateCardState extends State<CrossGovernorateCard> {
         setState(() => _saving = false);
         AppFeedback.error(
           context,
-          switch (access) {
-            LocationAccess.serviceDisabled => _text(
-              'cross_gov_service_disabled',
-            ),
-            LocationAccess.foregroundOnly => _platformText(
-              'cross_gov_foreground_only',
+          _text(switch (access) {
+            LocationAccess.serviceDisabled => 'cross_gov_service_disabled',
+            LocationAccess.foregroundOnly when _onIos =>
               'cross_gov_foreground_only_ios',
-            ),
-            _ => _text('cross_gov_permission_denied'),
-          },
+            LocationAccess.foregroundOnly => 'cross_gov_foreground_only',
+            _ => 'cross_gov_permission_denied',
+          }),
           actionLabel: _text('open_settings'),
           onAction: () => widget.openSettings(access),
         );

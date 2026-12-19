@@ -26,6 +26,10 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: system
 .btn-soft { background: var(--soft); }
 .doc-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding-bottom: 12px; margin-bottom: 16px; border-bottom: 2px solid var(--accent); }
 .brand { margin: 0; color: var(--accent); font-weight: 800; }
+/* The company's tax details at the top of an invoice. */
+.company-details { margin: 4px 0 6px; font-size: 13px; }
+.company-details p { margin: 0; }
+.company-details .company-name { font-weight: 700; }
 h1 { margin: 2px 0 4px; font-size: 24px; }
 h2 { margin: 20px 0 8px; font-size: 17px; }
 .muted { color: var(--muted); }

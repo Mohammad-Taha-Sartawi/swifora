@@ -18,6 +18,10 @@ const MODELS = {
   deletionRequest: 'AccountDeletionRequest',
   deletedAccount: 'DeletedAccount',
   pendingProvider: 'PendingProvider',
+  pendingStore: 'PendingStore',
+  storeSection: 'StoreSection',
+  store: 'Store',
+  storeOrder: 'StoreOrder',
   staff: 'Admin',
   invoice: 'DriverInvoice',
 };
@@ -57,6 +61,7 @@ const IGNORED_FIELDS = new Set([
 
 const FIELD_LABELS = {
   fullName: 'الاسم',
+  note: 'الملاحظة',
   name: 'الاسم',
   email: 'البريد الإلكتروني',
   phone: 'الهاتف',
@@ -64,11 +69,12 @@ const FIELD_LABELS = {
   area: 'المنطقة',
   governorate: 'المحافظة',
   governorateLevel: 'استقبال طلبات المحافظة كاملة',
-  publicId: 'ID',
+  publicId: 'رقم الحساب',
   status: 'الحالة',
   serviceTypes: 'أنواع الخدمة',
   licenseType: 'نوع الرخصة',
   licenseNotAvailable: 'لا توجد رخصة',
+  vehiclePlate: 'رقم المركبة',
   isAvailable: 'متاح لاستقبال الطلبات',
   password: 'كلمة المرور',
   commissionPaid: 'العمولة المدفوعة',
@@ -137,6 +143,10 @@ const FIELD_LABELS = {
   enabled: 'مفعّل',
   commissionType: 'نوع العمولة',
   commissionValue: 'قيمة العمولة',
+  // The company's tax details on invoices (services/companyDetails.js).
+  companyName: 'اسم الشركة',
+  companyDealerNumber: 'رقم المشتغل المرخص',
+  companyAddress: 'عنوان الشركة',
 };
 
 const VALUE_LABELS = {
@@ -152,6 +162,10 @@ const VALUE_LABELS = {
   expired: 'منتهي',
   provider: 'سائق',
   customer: 'زبون',
+  // Commission plans (driver and store billing).
+  per_order: 'لكل طلب',
+  subscription: 'اشتراك شهري',
+  percent: 'نسبة مئوية',
   // Driver document kinds (services/providerDocumentStorage.js).
   driver_license: 'رخصة القيادة',
   identity_document: 'الهوية الشخصية',
@@ -208,10 +222,21 @@ function emptyValue(value) {
   return value === false || value === 0 || comparable(value) === '' || (Array.isArray(value) && value.length === 0);
 }
 
+// A deleted record: what it was (who or what went), each field "حُذف".
+const DELETION_FIELDS = ['fullName', 'name', 'title', 'publicId', 'email', 'phone', 'phoneNumbers',
+  'role', 'status', 'governorate', 'area', 'price', 'content'];
+
+function deletionChanges(before) {
+  const changes = DELETION_FIELDS
+    .filter((field) => !emptyValue(before[field]))
+    .map((field) => ({ field, label: FIELD_LABELS[field] || field, from: display(before[field], field), to: 'حُذف' }));
+  return changes.length ? changes : [{ field: '', label: 'السجل', from: 'موجود', to: 'حُذف' }];
+}
+
 /** The fields that differ between two snapshots of a record. */
 function diffRecords(before, after) {
   if (!before && !after) return [];
-  if (before && !after) return [{ field: '', label: 'السجل', from: 'موجود', to: 'حُذف' }];
+  if (before && !after) return deletionChanges(before);
   const old = before || {};
   const keys = new Set([...Object.keys(old), ...Object.keys(after)]);
   const changes = [];
@@ -281,6 +306,7 @@ function targetLabel(kind, record, id) {
   }
   if (kind === 'feedback') return `اقتراح من ${record.fullName || ''}`.trim();
   if (kind === 'ad') return record.title ? `إعلان: ${record.title}` : `إعلان #${short}`;
+  if (kind === 'store') return `متجر: ${record.name || ''}`.trim();
   const name = record.fullName || record.name || record.email || '';
   const role = record.role === 'provider' ? 'سائق' : record.role === 'customer' ? 'زبون' : '';
   const publicId = record.publicId ? ` (${record.publicId})` : '';
@@ -372,12 +398,14 @@ function requestFields(req) {
  * Logs a dashboard request once its response is sent: [matched] is the
  * route rule (services/adminPermissions.js), [before] the record before.
  */
-function logOnFinish(req, res, { matched, permission, before, denied = false }) {
+function logOnFinish(req, res, {
+  matched, permission, before, denied = false, asked = false,
+}) {
   const reading = req.method === 'GET';
   // A page that reloads or polls the same record is one entry, not one a
   // minute; a refused attempt is kept once per few minutes for the same
   // reason (the screen may ask again on its own).
-  if ((reading || denied) && seenRecently([
+  if ((reading || denied) && !asked && seenRecently([
     req.adminUser?.id,
     matched?.rule?.action || req.path,
     denied ? 'denied' : 'read',
@@ -407,9 +435,23 @@ function logOnFinish(req, res, { matched, permission, before, denied = false }) 
       ? responseBody.message
       : typeof responseBody?.error === 'string' ? responseBody.error : '';
     const details = req.method === 'GET' ? [] : requestDetails(req.body);
+    // A team note that was removed: what it said (services/accountNotes.js).
+    if (ok && !denied && req.method === 'DELETE' && typeof responseBody?.note === 'string') {
+      details.push({ key: 'note', label: FIELD_LABELS.note, value: clip(responseBody.note) });
+    }
     // The money a payment or a reset moved, as the server counted it.
     if (ok && !denied && Number.isFinite(responseBody?.amount)) {
       details.push({ key: 'amount', label: 'المبلغ', value: `${Math.round(responseBody.amount * 100) / 100} شيكل` });
+    }
+    // Done with the owner's approval (services/staffRequests.js).
+    // (req.staffRun: a request the owner approved, services/permissionRequests.js.)
+    const grant = req.staffGrant || req.staffRun;
+    if (grant) {
+      details.push({
+        key: 'approval',
+        label: 'بموافقة المدير',
+        value: clip(`وافق ${grant.decidedByName || 'المدير'} على طلب الموظف: ${grant.summary}${grant.reason ? ` السبب: ${grant.reason}` : ''}`),
+      });
     }
     await recordStaffActivity({
       ...actorFields(req.adminUser),
@@ -521,12 +563,89 @@ function readableDetails(details = []) {
     .map((detail) => ({ label: detail.label, value: detail.value }));
 }
 
-/** Changes a person can read: ids left in older entries are hidden. */
+// The parts of a record's inner object (a driver's "التحصيل الدوري", a
+// store's billing, a place), by name. Parts not named here are bookkeeping.
+const NESTED_LABELS = {
+  plan: 'الخطة',
+  pendingPlan: 'الخطة القادمة',
+  subscriptionAmount: 'مبلغ الاشتراك',
+  commissionType: 'نوع العمولة',
+  commissionValue: 'قيمة العمولة',
+  enabled: 'التحصيل مفعّل',
+  cycleDays: 'أيام الشهر',
+  cycleStartedAt: 'بداية الشهر',
+  cycleEndsAt: 'نهاية الشهر',
+  graceEndsAt: 'نهاية مهلة الدفع',
+  frozenAt: 'وقت التجميد',
+  lastReminderAt: 'آخر تذكير',
+  codeFailures: 'محاولات رمز دفع خاطئة',
+  codeLockedUntil: 'رمز الدفع مقفل حتى',
+  address: 'العنوان',
+  lat: 'خط العرض',
+  lng: 'خط الطول',
+  latitude: 'خط العرض',
+  longitude: 'خط الطول',
+};
+
+// Order timers the server moves on its own: not something anyone changed.
+const HIDDEN_CHANGES = new Set(['offerWindowExpiredAt', 'offerSuspendedUntil']);
+
+function parsedObject(text) {
+  const value = String(text ?? '').trim();
+  if (!value.startsWith('{')) return null;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** An inner object's change as one row per named part that differs. */
+function expandedChange(change) {
+  const before = parsedObject(change.from);
+  const after = parsedObject(change.to);
+  if (!before && !after) return null;
+  const rows = [];
+  for (const key of new Set([...Object.keys(before || {}), ...Object.keys(after || {})])) {
+    const label = NESTED_LABELS[key];
+    if (!label) continue;
+    const from = before ? display(before[key], key) : '—';
+    const to = after ? display(after[key], key) : '—';
+    if (from !== to) rows.push({ label, from, to });
+  }
+  return rows;
+}
+
+/**
+ * Changes a person can read, each with its value before and after: ids
+ * left in older entries are hidden, an inner object is opened into its
+ * parts, and a value that did not really change is left out.
+ */
 function readableChanges(changes = []) {
-  const plain = (value) => (OBJECT_ID.test(String(value || '')) ? 'حساب آخر' : value);
-  return changes
-    .filter((change) => ARABIC.test(String(change.label || '')))
-    .map((change) => ({ label: change.label, from: plain(change.from), to: plain(change.to) }));
+  const plain = (value) => (OBJECT_ID.test(String(value || '')) ? 'حساب آخر' : String(value ?? ''));
+  const looksLikeCode = (value) => /^[[{]/.test(value.trim());
+  const rows = [];
+  for (const change of changes) {
+    if (HIDDEN_CHANGES.has(change.field)) continue;
+    // Older deletions: "السجل: موجود ← حُذف" (the headline already says it).
+    if (!change.field && change.label === 'السجل') continue;
+    if (!ARABIC.test(String(change.label || ''))) continue;
+    const expanded = expandedChange(change);
+    if (expanded) {
+      rows.push(...expanded);
+      continue;
+    }
+    const from = plain(change.from);
+    const to = plain(change.to);
+    if (looksLikeCode(from) || looksLikeCode(to)) {
+      rows.push({ label: change.label, from: '—', to: 'تغيّرت' });
+      continue;
+    }
+    if (from === to) continue;
+    rows.push({ label: change.label, from, to });
+  }
+  return rows;
 }
 
 /**
@@ -559,7 +678,46 @@ function presentActivity(entry) {
   };
 }
 
+/** How long a line stays in the log, in seconds (the model's TTL index). */
+function staffActivityKeepSeconds() {
+  const ttl = StaffActivity.schema.indexes().find(([keys]) => keys.at === -1);
+  return ttl[1].expireAfterSeconds;
+}
+
+/**
+ * Gives the log's existing TTL index the model's time (a database made when
+ * lines were kept two years). Without this, createIndexes would refuse the
+ * changed index. False when there is nothing to change (no log yet, or the
+ * time is already right). The app's database account may not run collMod
+ * (live, 2026-12-12): the old index is then dropped, and createIndexes makes
+ * it again with the new time.
+ */
+async function applyStaffActivityRetention() {
+  const seconds = staffActivityKeepSeconds();
+  let indexes;
+  try {
+    indexes = await StaffActivity.collection.indexes();
+  } catch (error) {
+    if (error?.codeName === 'NamespaceNotFound' || error?.code === 26) return false;
+    throw error;
+  }
+  const ttl = indexes.find((index) => index.key?.at === -1 && Object.keys(index.key).length === 1);
+  if (!ttl || ttl.expireAfterSeconds === seconds) return false;
+  try {
+    await StaffActivity.db.db.command({
+      collMod: StaffActivity.collection.collectionName,
+      index: { keyPattern: { at: -1 }, expireAfterSeconds: seconds },
+    });
+  } catch (error) {
+    if (error?.codeName !== 'Unauthorized' && error?.code !== 13) throw error;
+    await StaffActivity.collection.dropIndex(ttl.name);
+  }
+  return true;
+}
+
 module.exports = {
+  applyStaffActivityRetention,
+  staffActivityKeepSeconds,
   FIELD_LABELS,
   actorFields,
   deviceName,

@@ -4,6 +4,7 @@ import org.gradle.api.GradleException
 
 plugins {
     id("com.android.application")
+    id("com.google.firebase.crashlytics")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
@@ -77,13 +78,6 @@ fun requireReleaseSigning() {
     }
 }
 
-// The staging build (tool\build-release.ps1 -Staging, which passes
-// -P swiforaStaging=true) installs next to the real app, under its own id
-// and name, and talks to the staging server. Without the property nothing
-// changes.
-val swiforaStaging =
-    project.findProperty("swiforaStaging")?.toString() == "true"
-
 android {
     namespace = "com.swifora.app"
     compileSdk = flutter.compileSdkVersion
@@ -96,10 +90,8 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId =
-            if (swiforaStaging) "com.swifora.app.staging" else "com.swifora.app"
-        manifestPlaceholders["appLabel"] =
-            if (swiforaStaging) "سويفورا تجريبي" else "Swifora"
+        applicationId = "com.swifora.app"
+        manifestPlaceholders["appLabel"] = "Swifora"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // 24: required by Sign in with Google (google_sign_in_android).
@@ -133,6 +125,14 @@ android {
         release {
             signingConfig =
                 signingConfigs.getByName("release")
+
+            // Firebase is set up from Dart (dart-defines), with no
+            // google-services.json, so there is no Google App ID for the
+            // R8 mapping upload; it stays off. Dart stack traces are not
+            // affected; only Java/Kotlin frames stay obfuscated.
+            configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+                mappingFileUploadEnabled = false
+            }
         }
     }
 }

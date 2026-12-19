@@ -38,6 +38,7 @@ function snapshot(driver) {
     commissionPaidAt: driver.commissionPaidAt || null,
     commissionResetAt: driver.commissionResetAt || null,
     commissionAdjustment: Number(driver.commissionAdjustment) || 0,
+    insuranceDue: Number(driver.insuranceDue) || 0,
     billing: billingSnapshot(driver),
   };
 }
@@ -49,11 +50,13 @@ function snapshot(driver) {
  */
 function commissionStateFilter(state) {
   const adjustment = Number(state.commissionAdjustment) || 0;
+  const insurance = Number(state.insuranceDue) || 0;
   return {
     commissionPaid: state.commissionPaid === true ? true : { $ne: true },
     commissionPaidAt: state.commissionPaidAt || null,
     commissionResetAt: state.commissionResetAt || null,
     commissionAdjustment: adjustment === 0 ? { $in: [0, null] } : adjustment,
+    insuranceDue: insurance === 0 ? { $in: [0, null] } : insurance,
   };
 }
 
@@ -202,6 +205,7 @@ async function undoCommissionActionOnly(actionId, adminId) {
     commissionPaidAt: action.previous?.commissionPaidAt || null,
     commissionResetAt: action.previous?.commissionResetAt || null,
     commissionAdjustment: Number(action.previous?.commissionAdjustment) || 0,
+    insuranceDue: Number(action.previous?.insuranceDue) || 0,
   };
 
   // One transaction: the claim (two clicks cannot undo it twice), the

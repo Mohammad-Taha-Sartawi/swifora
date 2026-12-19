@@ -9,6 +9,7 @@ import '../services/localization_service.dart';
 import '../services/provider_service.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
+import '../widgets/invoice_company_header.dart';
 import '../widgets/ui/app_state_views.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
@@ -35,6 +36,11 @@ String _money(double value) => value == value.roundToDouble()
     ? value.toStringAsFixed(0)
     : value.toStringAsFixed(2);
 
+/// A percent as the invoice shows it: 16, 7.5.
+String _plainNumber(double value) => value == value.roundToDouble()
+    ? value.toStringAsFixed(0)
+    : value.toStringAsFixed(2);
+
 String _shekels(BuildContext context, double value) =>
     '${_money(value)} ${AppLocalization.get(context, 'shekel')}';
 
@@ -49,8 +55,13 @@ String _label(BuildContext context, String key, String fallback) {
   return text == key ? fallback : text;
 }
 
-String _methodLabel(BuildContext context, String method) =>
-    _label(context, 'invoice_method_$method', method);
+/// The payment method's name; one this app does not know yet reads
+/// "طريقة أخرى", never its raw code (audit 2026-12-10).
+String _methodLabel(BuildContext context, String method) => _label(
+  context,
+  'invoice_method_$method',
+  AppLocalization.get(context, 'invoice_method_other'),
+);
 
 /// "My invoices": one sales invoice per confirmed commission payment.
 class DriverInvoicesScreen extends StatefulWidget {
@@ -424,8 +435,11 @@ class _DriverInvoiceScreenState extends State<DriverInvoiceScreen> {
         ],
       ),
       const SizedBox(height: AppSpacing.md),
+      // The company's tax details, only when the server sent some.
+      if (invoice.company case final company?)
+        InvoiceCompanyHeader(company: company),
       if (invoice.voided) ...[
-        _Notice(
+        InvoiceNotice(
           key: const Key('invoiceVoidedBanner'),
           tone: dangerTone,
           icon: Icons.block,
@@ -433,43 +447,43 @@ class _DriverInvoiceScreenState extends State<DriverInvoiceScreen> {
         ),
         const SizedBox(height: AppSpacing.md),
       ],
-      _Section(
+      InvoiceSection(
         title: AppLocalization.get(context, 'invoice_details'),
         icon: Icons.receipt_long_outlined,
         children: [
-          _Row(
+          InvoiceRow(
             label: AppLocalization.get(context, 'invoice_driver'),
             value: invoice.driverName,
             verified: invoice.driverVerified,
           ),
-          _Row(
+          InvoiceRow(
             label: AppLocalization.get(context, 'invoice_driver_id'),
             value: invoice.driverPublicId,
             ltr: true,
           ),
-          _Row(
+          InvoiceRow(
             label: AppLocalization.get(context, 'invoice_number'),
             value: invoice.code,
             ltr: true,
           ),
-          _Row(
+          InvoiceRow(
             label: AppLocalization.get(context, 'invoice_issued_at'),
             value: _date(invoice.issuedAt),
             ltr: true,
           ),
-          _Row(
+          InvoiceRow(
             label: AppLocalization.get(context, 'invoice_period'),
             value: period,
             ltr: true,
           ),
-          _Row(
+          InvoiceRow(
             label: AppLocalization.get(context, 'invoice_method'),
             value: _methodLabel(context, invoice.method),
           ),
         ],
       ),
       const SizedBox(height: AppSpacing.md),
-      _Section(
+      InvoiceSection(
         key: const Key('invoiceActivitySection'),
         title: AppLocalization.get(context, 'invoice_activity'),
         icon: Icons.insights_outlined,
@@ -477,21 +491,21 @@ class _DriverInvoiceScreenState extends State<DriverInvoiceScreen> {
           if (invoice.partialBefore != null)
             Padding(
               padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.sm),
-              child: _Notice(
+              child: InvoiceNotice(
                 tone: infoTone,
                 icon: Icons.info_outline,
                 text: AppLocalization.get(context, 'invoice_partial_note'),
               ),
             ),
           for (final key in driverInvoiceSummaryKeys)
-            _Row(
+            InvoiceRow(
               label: AppLocalization.get(context, 'invoice_summary_$key'),
               value: '${invoice.summary[key] ?? 0}',
             ),
         ],
       ),
       const SizedBox(height: AppSpacing.md),
-      _Section(
+      InvoiceSection(
         title: AppLocalization.get(context, 'invoice_orders'),
         icon: Icons.local_shipping_outlined,
         children: [
@@ -506,40 +520,74 @@ class _DriverInvoiceScreenState extends State<DriverInvoiceScreen> {
         ],
       ),
       const SizedBox(height: AppSpacing.md),
-      _Section(
+      InvoiceSection(
         key: const Key('invoiceTotalsSection'),
         title: AppLocalization.get(context, 'invoice_totals'),
         icon: Icons.account_balance_wallet_outlined,
         children: [
-          _Row(
+          InvoiceRow(
             label: AppLocalization.get(context, 'invoice_gross'),
             value: _shekels(context, invoice.gross),
           ),
-          _Row(
-            label: AppLocalization.get(context, 'invoice_commission'),
-            value: _shekels(context, invoice.commission),
-          ),
+          if (invoice.vat > 0) ...[
+            InvoiceRow(
+              label: AppLocalization.get(
+                context,
+                'invoice_commission_before_vat',
+              ),
+              value: _shekels(context, invoice.commissionBeforeVat),
+            ),
+            InvoiceRow(
+              key: const Key('invoiceVatRow'),
+              label: AppLocalization.get(
+                context,
+                'invoice_vat_line',
+              ).replaceAll('{vat}', _plainNumber(invoice.vatPercent)),
+              value: _shekels(context, invoice.vat),
+            ),
+          ] else
+            InvoiceRow(
+              label: AppLocalization.get(context, 'invoice_commission'),
+              value: _shekels(context, invoice.commission),
+            ),
+          if (invoice.subscription > 0)
+            InvoiceRow(
+              label: AppLocalization.get(context, 'invoice_subscription_line'),
+              value: _shekels(context, invoice.subscription),
+            ),
+          if (invoice.plan == 'subscription' || invoice.subscription > 0)
+            InvoiceRow(
+              key: const Key('invoiceVatZeroRow'),
+              label: AppLocalization.get(context, 'invoice_vat_zero'),
+              value: _shekels(context, 0),
+            ),
           if (invoice.adjustment != 0)
-            _Row(
+            InvoiceRow(
               label: AppLocalization.get(context, 'invoice_adjustment'),
               value: _shekels(context, invoice.adjustment),
             ),
-          _Row(
+          if (invoice.insurance != 0)
+            InvoiceRow(
+              key: const Key('invoiceInsuranceRow'),
+              label: AppLocalization.get(context, 'invoice_insurance'),
+              value: _shekels(context, invoice.insurance),
+            ),
+          InvoiceRow(
             label: AppLocalization.get(context, 'invoice_total_due'),
             value: _shekels(context, invoice.totalDue),
           ),
-          _Row(
+          InvoiceRow(
             label: AppLocalization.get(context, 'invoice_paid'),
             value: _shekels(context, invoice.paidAmount),
             strong: true,
           ),
           if (invoice.remaining > 0)
-            _Row(
+            InvoiceRow(
               label: AppLocalization.get(context, 'invoice_remaining'),
               value: _shekels(context, invoice.remaining),
             ),
           const Divider(height: AppSpacing.lg),
-          _Row(
+          InvoiceRow(
             label: AppLocalization.get(context, 'invoice_net'),
             value: _shekels(context, invoice.net),
             strong: true,
@@ -558,12 +606,13 @@ class _DriverInvoiceScreenState extends State<DriverInvoiceScreen> {
   }
 }
 
-class _Section extends StatelessWidget {
+/// A titled box of an invoice screen (driver and store).
+class InvoiceSection extends StatelessWidget {
   final String title;
   final IconData icon;
   final List<Widget> children;
 
-  const _Section({
+  const InvoiceSection({
     super.key,
     required this.title,
     required this.icon,
@@ -606,7 +655,8 @@ class _Section extends StatelessWidget {
   }
 }
 
-class _Row extends StatelessWidget {
+/// A label and its value at the far end, like a receipt line.
+class InvoiceRow extends StatelessWidget {
   final String label;
   final String value;
   final bool ltr;
@@ -615,7 +665,8 @@ class _Row extends StatelessWidget {
   /// Follow the value with the "verified account" mark.
   final bool verified;
 
-  const _Row({
+  const InvoiceRow({
+    super.key,
     required this.label,
     required this.value,
     this.ltr = false,
@@ -758,12 +809,13 @@ class _OrderTile extends StatelessWidget {
   }
 }
 
-class _Notice extends StatelessWidget {
+/// A coloured note inside an invoice screen.
+class InvoiceNotice extends StatelessWidget {
   final AppToneStyle tone;
   final IconData icon;
   final String text;
 
-  const _Notice({
+  const InvoiceNotice({
     super.key,
     required this.tone,
     required this.icon,

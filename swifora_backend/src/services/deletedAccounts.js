@@ -1,4 +1,5 @@
-// Deleted customer and driver accounts (owner decision 2026-12-04).
+// Deleted customer, driver and store accounts (owner decision 2026-12-04;
+// stores too since 2026-12-12, as the terms of use promise).
 //
 // Deleting an account (services/accountDeletion.js) moves it here: the
 // users document, the driver's document files, the support chat and the
@@ -29,11 +30,16 @@ const AccountDeletionRequest = require('../models/AccountDeletionRequest');
 const StaffActivity = require('../models/StaffActivity');
 const { splitCommission } = require('./commissionLedger');
 const { deleteProviderDocuments } = require('./providerDocumentStorage');
+const Store = require('../models/Store');
+const PendingStore = require('../models/PendingStore');
+const StoreRating = require('../models/StoreRating');
+const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
+const StoreOrderChatImage = require('../models/StoreOrderChatImage');
 
 const DELETED_ACCOUNT_RETENTION_DAYS = 90;
 const DELETED_ACCOUNT_RETENTION_MS = DELETED_ACCOUNT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 const DELETED_LABEL = 'حساب محذوف';
-const SOURCES = new Set(['drivers_page', 'users_page', 'deletion_request']);
+const SOURCES = new Set(['drivers_page', 'users_page', 'stores_page', 'deletion_request']);
 
 class DeletedAccountRestoreConflict extends Error {
   constructor(code, message) {
@@ -62,7 +68,7 @@ function deletedByOf(admin) {
  * Returns the archive document. Reads the stored account itself (with the
  * fields the callers never load: password hash, documents...).
  */
-async function archiveAccount(userId, { deletedBy = null, source = 'other', now = new Date() } = {}) {
+async function archiveAccount(userId, { deletedBy = null, source = 'other', reason = null, now = new Date() } = {}) {
   const account = await User.collection.findOne({ _id: userId });
   if (!account) return null;
 
@@ -73,6 +79,12 @@ async function archiveAccount(userId, { deletedBy = null, source = 'other', now 
       ? PendingProvider.collection.find({ email: account.email }).toArray()
       : [],
   ]);
+
+  // A store's own document: its name, place, plan and ratings, put back on
+  // restore.
+  const store = account.role === 'store'
+    ? await Store.collection.findOne({ userId })
+    : null;
 
   let commissionDue = null;
   if (account.role === 'provider') {
@@ -91,6 +103,9 @@ async function archiveAccount(userId, { deletedBy = null, source = 'other', now 
     phones: phonesOf(account),
     publicId: account.publicId || '',
     account,
+    store,
+    storeId: store?._id || null,
+    storeName: store?.name || '',
     documents: [
       ...(account.providerDocuments || []),
       ...leftoverSignUps.flatMap((signUp) => signUp.providerDocuments || []),
@@ -100,6 +115,7 @@ async function archiveAccount(userId, { deletedBy = null, source = 'other', now 
     deletedAt: now,
     purgeAt: new Date(now.getTime() + DELETED_ACCOUNT_RETENTION_MS),
     source: SOURCES.has(source) ? source : 'other',
+    deletionReason: { label: String(reason?.label || ''), text: String(reason?.text || '') },
     deletedBy: deletedByOf(deletedBy),
   });
 }
@@ -170,6 +186,16 @@ async function purgeDeletedAccount(archive) {
       { $set: { 'target.label': DELETED_LABEL, message: '', changes: [], details: [] } },
     ),
   ];
+  if (archive.role === 'store') {
+    // The store's ratings and its chats with customers about orders go; its
+    // orders, bills and invoices stay under the store's name (a business,
+    // not a person).
+    steps.push(
+      StoreRating.deleteMany({ storeUserId: userId }),
+      StoreOrderChatMessage.deleteMany({ storeUserId: userId }),
+      StoreOrderChatImage.deleteMany({ storeUserId: userId }),
+    );
+  }
   if (publicId) {
     // The customer's name on drivers' invoices.
     steps.push(DriverInvoice.updateMany(
@@ -180,13 +206,28 @@ async function purgeDeletedAccount(archive) {
   }
   await Promise.all(steps);
 
+  if (archive.role === 'store') {
+    // A store approved before pictures were dropped may still have one.
+    const kept = await DeletedAccount.findById(archive._id).select('+store').lean();
+    if (kept?.store?.logoUrl) {
+      const { deleteStoreImage } = require('./storeImages');
+      await deleteStoreImage(kept.store.logoUrl).catch(() => {});
+    }
+    // Its list of items, their pictures, its logo and cover (the official
+    // store, 2026-12-15).
+    if (kept?.store?._id) {
+      const { deleteStoreCatalog } = require('./storeCatalog');
+      await deleteStoreCatalog(kept.store._id, { logo: kept.store.logo, cover: kept.store.cover }).catch(() => {});
+    }
+  }
+
   await DeletedAccount.deleteOne({ _id: archive._id });
 }
 
 /** Purges every archive past its date. Returns how many were purged. */
 async function purgeExpiredDeletedAccounts({ now = new Date() } = {}) {
   const due = await DeletedAccount.find({ purgeAt: { $lte: now } })
-    .select('userId publicId documents')
+    .select('userId role publicId documents')
     .lean();
   let purged = 0;
   for (const archive of due) {
@@ -226,13 +267,31 @@ function stopDeletedAccountsPurge() {
 }
 
 /**
+ * The archived store as it goes back: closed until its owner opens it, and
+ * with a new billing month from now when its last one ended while it was
+ * deleted (nothing was owed when it was deleted, and the months it was gone
+ * are not charged).
+ */
+function restoredStore(store, now = new Date()) {
+  const billing = { ...(store.billing || {}) };
+  if (billing.cycleEndsAt && new Date(billing.cycleEndsAt) <= now) {
+    const days = Number(billing.cycleDays) || 30;
+    billing.cycleStartedAt = now;
+    billing.cycleEndsAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+    billing.graceEndsAt = null;
+    billing.lastReminderAt = null;
+  }
+  return { ...store, open: false, billing };
+}
+
+/**
  * Puts the archived account back in `users` as it was, with its documents
- * and support chat. Refused when its email, a phone number, its ID or its
+ * and support chat (and a store's own document). Refused when its email, a phone number, its ID or its
  * Google sign-in is used by another account now. Earlier sign-ins on the
  * phone stop working (the session version moves on).
  */
 async function restoreDeletedAccount(archiveId) {
-  const archive = await DeletedAccount.findById(archiveId).select('+account').lean();
+  const archive = await DeletedAccount.findById(archiveId).select('+account +store').lean();
   if (!archive) {
     throw new DeletedAccountRestoreConflict('NOT_FOUND', 'الحساب المحذوف غير موجود.');
   }
@@ -242,9 +301,15 @@ async function restoreDeletedAccount(archiveId) {
   const [sameId, sameEmail, pendingEmail, samePhone, pendingPhone, samePublicId, sameGoogle, sameApple] = await Promise.all([
     User.exists({ _id: account._id }),
     account.email ? User.exists({ email: account.email }) : null,
-    account.email ? PendingProvider.exists({ email: account.email }) : null,
+    account.email
+      ? PendingProvider.exists({ email: account.email })
+        .then((found) => found || PendingStore.exists({ email: account.email }))
+      : null,
     phones.length ? User.findOne({ 'phoneNumbers.number': { $in: phones } }).select('phoneNumbers').lean() : null,
-    phones.length ? PendingProvider.findOne({ phone: { $in: phones } }).select('phone').lean() : null,
+    phones.length
+      ? PendingProvider.findOne({ phone: { $in: phones } }).select('phone').lean()
+        .then((found) => found || PendingStore.findOne({ phone: { $in: phones } }).select('phone').lean())
+      : null,
     account.publicId ? User.exists({ publicId: account.publicId }) : null,
     account.googleId ? User.exists({ googleId: account.googleId }) : null,
     account.appleId ? User.exists({ appleId: account.appleId }) : null,
@@ -284,6 +349,20 @@ async function restoreDeletedAccount(archiveId) {
     throw error;
   }
 
+  if (account.role === 'store' && archive.store) {
+    try {
+      await Store.collection.insertOne(restoredStore(archive.store));
+    } catch (error) {
+      // Without its store the account is no use: take it back out.
+      await User.collection.deleteOne({ _id: account._id }).catch(() => {});
+      throw error;
+    }
+    // A subscription month starting now is charged as any other.
+    const { chargeStoreSubscription } = require('./storeBilling');
+    await chargeStoreSubscription(archive.store._id)
+      .catch((error) => console.error('Restored store month not charged:', error.message));
+  }
+
   if (archive.supportMessages?.length) {
     try {
       await ChatMessage.collection.insertMany(archive.supportMessages, { ordered: false });
@@ -303,6 +382,7 @@ module.exports = {
   purgeDeletedAccount,
   purgeExpiredDeletedAccounts,
   restoreDeletedAccount,
+  restoredStore,
   startDeletedAccountsPurge,
   stopDeletedAccountsPurge,
 };

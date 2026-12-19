@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="order_notifications_channel_name">تحديثات الطلبات</string>
-    <string name="order_notifications_channel_description">الطلبات الجديدة وعروض الأسعار والقبول وتحديثات التوصيل</string>
+    <string name="order_notifications_channel_name">إشعارات سويفورا</string>
+    <string name="order_notifications_channel_description">عروض الأسعار والقبول والتوصيل والرسائل، برنة سويفورا</string>
     <string name="new_order_notifications_channel_name">طلبات جديدة</string>
     <string name="new_order_notifications_channel_description">طلب جديد يمكنك أخذه، بصوت خاص به</string>
 </resources>

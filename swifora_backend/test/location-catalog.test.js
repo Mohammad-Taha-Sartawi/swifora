@@ -17,10 +17,10 @@ const CANONICAL_AREA = {
   Jericho: 'أريحا',
 };
 
-test('location data contains Palestine only: 16 governorates, 132 cities', () => {
+test('location data contains Palestine only: 16 governorates, 893 localities', () => {
   assert.equal(data.governorates.length, 16);
   const cities = data.governorates.flatMap((g) => g.cities);
-  assert.equal(cities.length, 132);
+  assert.equal(cities.length, 893);
   for (const city of cities) {
     // Rough Palestine bounding box (West Bank + Gaza Strip).
     assert.ok(city.latitude > 31.1 && city.latitude < 32.7, city.name);
@@ -32,7 +32,7 @@ test('every city has an Arabic name', () => {
   for (const city of data.governorates.flatMap((g) => g.cities)) {
     assert.match(city.native, /^[\u0600-\u06FF\s]+$/, city.name);
   }
-  assert.equal(data.version, 2);
+  assert.equal(data.version, 3);
 });
 
 test('location data matches the server registration catalog city by city', () => {

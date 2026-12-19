@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import 'api_config.dart';
+import 'maintenance_service.dart';
 
 class PasswordRecoveryException implements Exception {
   final int? statusCode;
@@ -42,6 +43,7 @@ class PasswordRecoveryService implements PasswordRecoveryGateway {
             receiveTimeout: const Duration(seconds: 30),
           ),
         );
+    if (dio == null) _dio.interceptors.add(MaintenanceInterceptor());
   }
 
   String _normalizeEmail(String value) => value.trim().toLowerCase();

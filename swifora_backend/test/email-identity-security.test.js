@@ -129,7 +129,14 @@ test(
 
     assert.ok(
       authRoute.includes(
-        'PendingProvider.findOne({ email: normalizedEmail })',
+        'PendingProvider.exists({ email: normalizedEmail })',
+      ),
+    );
+
+    // A store's sign-up waiting for approval holds its email too.
+    assert.ok(
+      authRoute.includes(
+        'PendingStore.exists({ email: normalizedEmail })',
       ),
     );
   },

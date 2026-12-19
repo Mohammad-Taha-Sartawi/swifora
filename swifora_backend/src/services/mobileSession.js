@@ -3,6 +3,7 @@ const {
 } = require('../middleware/mobileRole');
 const { governorateKey } = require('./registrationLocation');
 const { primaryPhoneOf } = require('./phoneNumbers');
+const { emailStateFields } = require('./oldAccountsEmail');
 
 function isActiveMobileAccount(
   user,
@@ -39,14 +40,16 @@ function publicMobileUser(user) {
     publicId: user.publicId || '',
     // The blue "verified account" badge (granted by an admin).
     accountVerified: user.accountVerified === true,
-    // What a driver delivers ('product', 'people', 'goods'); empty for
-    // customers.
-    serviceTypes:
-      user.role === 'provider' && Array.isArray(user.serviceTypes)
-        ? [...user.serviceTypes]
-        : [],
     // The driver receives orders while in other governorates.
     crossGovernorateOptIn: user.crossGovernorateOptIn === true,
+    // The app's tour was finished or skipped (shown once per account).
+    appTourSeen: Boolean(user.appTourSeenAt),
+    // One of a «حساب عرض» kit's accounts: the app shows the switch bar.
+    demo: Boolean(user.demoKitId),
+    // Signed up but has not opened the email's link yet: may only browse
+    // (services/emailVerification.js); an old account is asked kindly, then
+    // the same from the owner's day (services/oldAccountsEmail.js).
+    ...emailStateFields(user),
   };
 }
 

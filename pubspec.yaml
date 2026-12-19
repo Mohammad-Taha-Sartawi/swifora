@@ -44,6 +44,11 @@ dependencies:
   latlong2: ^0.10.1
   firebase_core: ^5.1.0
   firebase_messaging: ^17.0.1
+  # Crash reports from release builds (lib/services/crash_reporting.dart).
+  # Pinned to the release that ships with firebase_core 5.1.0: both must use
+  # the same Firebase iOS SDK (13.1.1) or the iOS Swift packages conflict.
+  # Move it together with firebase_core.
+  firebase_crashlytics: 6.0.1
   url_launcher: ^6.3.1
   # The app's build number, sent with the update check and the push token.
   package_info_plus: ^10.2.0
@@ -53,6 +58,7 @@ dependencies:
   printing: ^5.15.1
   sign_in_with_apple: ^8.2.0
   crypto: ^3.0.8
+  timezone: ^0.11.2
 
 dev_dependencies:
   flutter_test:
@@ -90,6 +96,19 @@ flutter:
     # is shown in the app's licenses, see main.dart).
     - assets/fonts/NotoNaskhArabic-Regular.ttf
     - assets/fonts/NotoNaskhArabic-OFL.txt
+    # The app font's license (Almarai, SIL OFL 1.1), shown in the app's
+    # licenses (see main.dart).
+    - assets/fonts/Almarai-OFL.txt
+
+  # The app font: owner-approved redesign «واضح وكبير» (2026-12-15).
+  fonts:
+    - family: Almarai
+      fonts:
+        - asset: assets/fonts/Almarai-Regular.ttf
+        - asset: assets/fonts/Almarai-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Almarai-ExtraBold.ttf
+          weight: 800
 
   # To add assets to your application, add an assets section, like this:
   # assets:

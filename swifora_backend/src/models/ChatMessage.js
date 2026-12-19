@@ -4,7 +4,20 @@ const chatMessageSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   sender: { type: String, enum: ['user', 'admin'], required: true },
   text: { type: String, required: true, maxlength: 2000 },
+  // A reply from the owner: the name they set, shown in the app inside the
+  // bubble («سارة · موظفة دعم»), as it was when sent (services/supportSignature.js).
+  signature: {
+    type: new mongoose.Schema({
+      title: { type: String, required: true },
+      name: { type: String, required: true },
+    }, { _id: false }),
+    default: undefined,
+  },
+  // Seen by the other side (the user for a support line, the support team
+  // for a user's line): the ticks in the app and the dashboard, like
+  // WhatsApp (one tick sent, two blue ticks seen). readAt: when.
   read: { type: Boolean, default: false },
+  readAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
   // "حل المشكلة" in the dashboard: the conversation leaves the open list
   // and the user's app, and is kept in the archive until expiresAt (a year,

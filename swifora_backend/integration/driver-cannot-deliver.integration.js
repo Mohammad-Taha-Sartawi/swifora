@@ -192,8 +192,14 @@ test('after the start: the order stays in delivery and the team gets a report fr
   assert.equal(report.category, 'مشكلة في التوصيل');
   assert.ok(report.content.includes(String(orderId)));
 
-  // The customer is not asked: nothing changed for them.
-  assert.equal((await myOrder(customer, orderId)).deliveryReturnQuestion, null);
+  // The customer is not asked, but is told the team is following it.
+  const mine = await myOrder(customer, orderId);
+  assert.equal(mine.deliveryReturnQuestion, null);
+  assert.equal(mine.deliveryIssue.reason, 'item_unavailable');
+  const told = await Notification.findOne({ userId: customer.id, type: 'delivery_issue' }).lean();
+  assert.ok(told, 'the customer is told');
+  assert.match(told.body, /الغرض غير متوفر/);
+  assert.match(told.body, /فريق سويفورا يتابع/);
   assert.equal(await AccountActivity.countDocuments({ type: 'delivery_issue_reported', orderId }), 1);
   assert.equal((await status(driver)).used, 1, 'counts toward the weekly limit');
 });
@@ -317,4 +323,68 @@ test('only the order\'s driver, only while it is his, and only a listed reason',
   await cannotDeliver(driver, orderId).expect(200);
   assert.equal((await cannotDeliver(driver, orderId).expect(409)).body.code, 'ORDER_NOT_AVAILABLE');
   assert.equal(await DeliveryReturn.countDocuments({}), 1);
+});
+
+test('after the start, unreachable: the customer is asked to answer the phone; another driver later carries no note', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const orderId = await acceptedOrder(customer, driver);
+  await lifecycle.transitionOrder({ orderId, providerId: driver.id, from: 'accepted', to: 'fulfilling' });
+  await cannotDeliver(driver, orderId, 'customer_unreachable').expect(200);
+
+  const told = await Notification.findOne({ userId: customer.id, type: 'delivery_issue' }).lean();
+  assert.match(told.body, /ردّ على هاتفك/);
+  assert.equal((await myOrder(customer, orderId)).deliveryIssue.reason, 'customer_unreachable');
+
+  // Once the order is no longer in delivery with that driver, no note.
+  await Order.updateOne({ _id: orderId }, { $set: { status: 'completed' } });
+  assert.equal((await myOrder(customer, orderId)).deliveryIssue, null);
+});
+
+// «سبب آخر» (the owner, 2026-12-18): the driver writes the reason; the
+// team reads it in the report and the order's details, the customer is
+// told «سبب آخر» only.
+test('«سبب آخر» carries the driver\'s words to the team, not to the customer', async () => {
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const orderId = await acceptedOrder(customer, driver);
+  await lifecycle.transitionOrder({ orderId, providerId: driver.id, from: 'accepted', to: 'fulfilling' });
+
+  const tooLong = await driver.as(request(app).post(`/api/orders/${orderId}/cannot-deliver`))
+    .send({ reason: 'other', reasonNote: 'x'.repeat(201), returnFlow: 2 });
+  assert.equal(tooLong.status, 400);
+  assert.equal(tooLong.body.code, 'RETURN_REASON_NOTE_TOO_LONG');
+
+  await driver.as(request(app).post(`/api/orders/${orderId}/cannot-deliver`))
+    .send({ reason: 'other', reasonNote: '  الشارع مسكّر بسبب حادث  ', returnFlow: 2 }).expect(200);
+  const saved = await DeliveryReturn.findOne({ orderId }).lean();
+  assert.equal(saved.reasonNote, 'الشارع مسكّر بسبب حادث');
+  const report = await Report.findOne({ reportType: 'user' }).lean();
+  assert.match(report.content, /السبب: سبب آخر: «الشارع مسكّر بسبب حادث»/);
+  const told = await Notification.findOne({ userId: customer.id, type: 'delivery_issue' }).lean();
+  assert.match(told.body, /سبب آخر/);
+  assert.equal(told.body.includes('الشارع مسكّر'), false);
+});
+
+// 2026-12-18 audit (the owner's choice «أ»): the customer's word closes the
+// order but moves no insurance money: the driver is charged nothing for the
+// insurance or a debt he never took, and the customer's debt stays.
+test('it arrived, on the customer\'s word: no insurance or debt is charged to the driver', async () => {
+  const InsuranceEntry = require('../src/models/InsuranceEntry');
+  const customer = await account('customer');
+  const driver = await account('provider');
+  const orderId = await acceptedOrder(customer, driver);
+  await Order.updateOne({ _id: orderId }, { $set: { insuranceFee: 1, debtCharge: 20 } });
+  await InsuranceEntry.create({ accountId: customer.id, role: 'customer', kind: 'debt', amount: -20, note: 'x' });
+  await cannotDeliver(driver, orderId).expect(200);
+  await Order.updateOne({ _id: orderId }, { $set: { insuranceFee: 1, debtCharge: 20 } });
+
+  const res = await answer(customer, orderId, true).expect(200);
+  assert.equal(res.body.completed, true);
+  const order = await Order.findById(orderId).lean();
+  assert.equal(order.status, 'completed');
+  assert.ok(order.insuranceSettledAt, 'never settled later either');
+  assert.equal((await User.findById(driver.id).lean()).insuranceDue || 0, 0);
+  assert.equal(await InsuranceEntry.countDocuments({ accountId: driver.id, kind: 'collected' }), 0);
+  assert.equal(await InsuranceEntry.countDocuments({ accountId: customer.id, kind: 'debt_payment' }), 0);
 });

@@ -8,8 +8,11 @@ import '../services/location_catalog.dart';
 import '../services/responsive.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
+import '../widgets/commission_plan_picker.dart';
+import '../widgets/missing_fields.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/legal_consent_dialog.dart';
+import '../widgets/ui/area_picker_field.dart';
 
 /// After "Continue with Google" for a new driver: the details the admin
 /// review needs and Google does not give us (phone, governorate, city and
@@ -53,7 +56,9 @@ class _GoogleCompleteProfileScreenState
   bool _areasFailed = false;
   String? _governorate;
   String? _area;
-  final Set<String> _serviceTypes = {};
+
+  /// A driver's commission plan (per_order or subscription).
+  String? _commissionPlan;
   bool _submitting = false;
 
   bool get _isDriver => widget.role == 'provider';
@@ -100,11 +105,14 @@ class _GoogleCompleteProfileScreenState
   }
 
   Future<void> _submit() async {
-    if (_submitting || !_formKey.currentState!.validate()) return;
-    if (_isDriver && _serviceTypes.isEmpty) {
+    if (_submitting) return;
+    // Says which fields are missing, and goes to the first.
+    final invalid = _formKey.currentState!.validateGranularly();
+    if (showMissingFields(context, invalid)) return;
+    if (_isDriver && _commissionPlan == null) {
       AppFeedback.error(
         context,
-        AppLocalization.get(context, 'service_type_required'),
+        AppLocalization.get(context, 'commission_plan_required'),
       );
       return;
     }
@@ -120,7 +128,7 @@ class _GoogleCompleteProfileScreenState
         phone: Validators.normalizePhone(_phoneController.text),
         governorate: _governorate ?? '',
         area: _area ?? '',
-        serviceTypes: _serviceTypes.toList(),
+        commissionPlan: _isDriver ? (_commissionPlan ?? '') : '',
       );
       if (!mounted) return;
       Navigator.of(context).pop(result);
@@ -268,20 +276,19 @@ class _GoogleCompleteProfileScreenState
                             : const LinearProgressIndicator(),
                       ),
                     const SizedBox(height: AppSpacing.md),
-                    DropdownButtonFormField<String>(
+                    AreaPickerField(
                       key: _cityFieldKey,
                       initialValue: _area,
-                      isExpanded: true,
                       decoration: _decoration(
                         AppLocalization.get(context, 'city_village'),
                         Icons.location_city_outlined,
                       ),
-                      items: governorate == null
-                          ? const <DropdownMenuItem<String>>[]
-                          : [
-                              DropdownMenuItem(
-                                value: governorate.areaValue,
-                                child: Text(
+                      choices: governorate == null
+                          ? const <AreaChoice>[]
+                          : governorateAreaChoices(
+                              governorate,
+                              arabic: isAr,
+                              wholeLabel:
                                   AppLocalization.get(
                                     context,
                                     'profile_whole_governorate',
@@ -291,22 +298,7 @@ class _GoogleCompleteProfileScreenState
                                         ? governorate.nativeName
                                         : governorate.displayName,
                                   ),
-                                ),
-                              ),
-                              ...governorate
-                                  .citiesSortedFor(arabic: isAr)
-                                  .map(
-                                    (city) => DropdownMenuItem(
-                                      value: city,
-                                      child: Text(
-                                        governorate.cityLabel(
-                                          city,
-                                          arabic: isAr,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                            ],
+                            ),
                       onChanged: governorate == null
                           ? null
                           : (value) => setState(() => _area = value),
@@ -314,28 +306,10 @@ class _GoogleCompleteProfileScreenState
                     ),
                     if (_isDriver) ...[
                       const SizedBox(height: AppSpacing.lg),
-                      Text(
-                        AppLocalization.get(context, 'service_types'),
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.sm,
-                        children: ['product', 'people', 'goods']
-                            .map(
-                              (type) => FilterChip(
-                                key: Key('googleServiceType_$type'),
-                                label: Text(AppLocalization.get(context, type)),
-                                selected: _serviceTypes.contains(type),
-                                onSelected: (selected) => setState(() {
-                                  selected
-                                      ? _serviceTypes.add(type)
-                                      : _serviceTypes.remove(type);
-                                }),
-                              ),
-                            )
-                            .toList(),
+                      CommissionPlanPicker(
+                        value: _commissionPlan,
+                        onChanged: (plan) =>
+                            setState(() => _commissionPlan = plan),
                       ),
                     ],
                     const SizedBox(height: AppSpacing.xl),

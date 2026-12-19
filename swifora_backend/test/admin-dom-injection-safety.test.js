@@ -121,9 +121,12 @@ test('legacy chat, report detail, and report replies encode message text', () =>
   for (const marker of [
     '${escapeHtml(senderName)}',
     '${escapeHtml(msg.at ? formatDisplayDateTime(msg.at) : msg.time)}',
-    '${escapeHtml(report.reporter)}',
+    // The reporter by name, opening its file (quickAccountLink escapes).
+    '${reportReporterLink(report)}',
     '${escapeHtml(report.category)}',
-    '${escapeHtml(formatDisplayDate(report.date))}',
+    '${escapeHtml(report.createdAt ? formatDisplayDateTime(report.createdAt) : formatDisplayDate(report.date))}',
+    // Whom a team reply reached.
+    "${escapeHtml(msg.to.join('، '))}",
     '${escapeHtml(report.content)}',
   ]) {
     assert.ok(
@@ -138,7 +141,6 @@ test('commission and area HTML builders encode displayed database values', () =>
     '${escapeHtml(driver.name)}',
     '${escapeHtml(driver.driverId)}',
     '${escapeHtml(driver.phone || \'غير متوفر\')}',
-    '${escapeHtml(driver.serviceType)}',
     '${escapeHtml(driver.commission)}',
     'data-gov="${escapeHtml(String(gov))}"',
     '${escapeHtml(city.name)}',
@@ -154,15 +156,19 @@ test('commission and area HTML builders encode displayed database values', () =>
 });
 
 test('report table builders encode reporter, category, ids, dates, and preview content', () => {
+  // The category: escaped, except the fixed «طوارئ» badge.
+  assert.match(source, /function reportCategoryHtml\(category\) \{\r?\n  return category === SOS_CATEGORY\r?\n    \? '<span class="report-status-badge rejected">🚨 طوارئ<\/span>'\r?\n    : escapeHtml\(category\);/);
   const hardenedPrefix =
-    'rows += `<tr><td><strong>${escapeHtml(report.reportId)}</strong></td><td>${escapeHtml(reporterName)}</td><td>ID ${escapeHtml(targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}';
+    'rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink(\'driver\', targetId)}</td><td>${reportCategoryHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}';
 
+  // The driver and customer lists: names open their files (quickAccountLink
+  // escapes the name).
   assert.equal(
-    source.split(
-      hardenedPrefix,
-    ).length - 1,
+    source.split(hardenedPrefix).length - 1
+      + source.split(hardenedPrefix.replace("'driver'", "'user'")).length - 1,
     2,
   );
+  assert.match(source, /function reportReporterLink\(report\) \{[\s\S]*?escapeHtml\(reportReporterName\(report\)\)/);
 
   assert.equal(
     source.split(

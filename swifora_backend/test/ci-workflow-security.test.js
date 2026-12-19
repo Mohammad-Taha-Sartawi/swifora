@@ -237,17 +237,18 @@ test(
 );
 
 test(
-  'Flutter analyzer gate preserves exactly the approved non-error baseline',
+  'Flutter analyzer gate allows no issues at all',
   () => {
     assert.match(
       workflow,
-      /\[ "\$ANALYZE_RC" -ne 1 \]/,
+      /\[ "\$ANALYZE_RC" -ne 0 \]/,
     );
 
     assert.match(
       workflow,
-      /\[ "\$ANALYZE_COUNT" != "10" \]/,
+      /\[ -n "\$ANALYZE_COUNT" \]/,
     );
+    assert.doesNotMatch(workflow, /!= "10"/, 'the old 10-issue baseline is gone');
 
     assert.match(
       workflow,

@@ -4,6 +4,7 @@ const { personName, PERSON_NAME_MESSAGE, boundedTrimmedString } = require('../se
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const PendingProvider = require('../models/PendingProvider');
+const PendingStore = require('../models/PendingStore');
 const PushToken = require('../models/PushToken');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
@@ -15,6 +16,16 @@ const {
   pushTokenIpLimiter,
 } = require('../security/actionRateLimit');
 const AccountDeletionRequest = require('../models/AccountDeletionRequest');
+const { deletionReasonFrom } = require('../services/deletionReasons');
+
+// Typing the current password to change it or the email: a few tries a
+// quarter of an hour, so a phone left open cannot be used to guess it
+// (2026-12-18 audit).
+const currentPasswordLimiter = createActionLimiter({
+  prefix: 'current-password',
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+});
 
 // Sending and withdrawing a deletion request: a few times an hour is plenty.
 const deletionRequestLimiter = createActionLimiter({
@@ -37,6 +48,7 @@ const {
   mobileSessionRotationFilter,
   publicMobileUser,
 } = require('../services/mobileSession');
+const { sendVerificationEmail } = require('../services/emailVerification');
 const {
   customerProviderVisibilityFilter,
 } = require('../services/orderVisibility');
@@ -62,9 +74,31 @@ const {
   isValidPhoneNumber,
   INVALID_PHONE_MESSAGE,
 } = require('../services/phoneNumbers');
+const { PHONE_IN_USE, phoneInUse } = require('../services/accountBans');
 
 const router = express.Router();
-router.use(auth, requireRole('customer', 'provider'));
+
+// A store signs in to the app too, and needs a few of these: its phone's
+// notifications (new orders, chat messages), changing its password (also
+// the one the dashboard set, which it must change at sign-in) and asking
+// for its account to be deleted (Google Play requires it for every
+// account). The rest is for customers and drivers only.
+const STORE_ROUTES = new Set([
+  'POST /push-token',
+  'DELETE /push-token',
+  'PUT /password',
+  'GET /deletion-request',
+  'POST /deletion-request',
+  'DELETE /deletion-request',
+]);
+const customersAndDrivers = requireRole('customer', 'provider');
+const withStores = requireRole('customer', 'provider', 'store');
+
+router.use(auth, (req, res, next) => (
+  STORE_ROUTES.has(`${req.method} ${req.path}`)
+    ? withStores(req, res, next)
+    : customersAndDrivers(req, res, next)
+));
 
 router.post('/push-token', pushTokenLimiter, pushTokenIpLimiter, async (req, res) => {
   try {
@@ -162,6 +196,7 @@ router.get('/available-providers', requireRole('customer'), async (req, res) => 
       area,
       governorate: req.authUser.governorate,
       governorateLevel: req.authUser.governorateLevel === true,
+      demoKitId: req.authUser.demoKitId || null,
     });
     if (visibility) {
       filter.$or = visibility.$or;
@@ -270,6 +305,18 @@ router.put('/cross-governorate', async (req, res) => {
   }
 });
 
+// The app's tour of its buttons was finished or skipped (seen: true), or
+// asked again from «دليل الاستخدام» (seen: false). Any signed-in account.
+router.put('/app-tour', async (req, res) => {
+  try {
+    const seen = req.body?.seen !== false;
+    await User.updateOne({ _id: req.userId }, { $set: { appTourSeenAt: seen ? new Date() : null } });
+    res.json({ success: true, seen });
+  } catch (err) {
+    sendInternalServerError(res, err);
+  }
+});
+
 // The customer's home: drivers registered in the customer's governorate and
 // how many of them are in other governorates right now.
 router.get('/away-drivers', requireRole('customer'), async (req, res) => {
@@ -359,7 +406,7 @@ router.put('/area', async (req, res) => {
 // Self-service password change.
 // This requires both an authenticated mobile session and
 // knowledge of the account's current credential.
-router.put('/password', async (req, res) => {
+router.put('/password', currentPasswordLimiter, async (req, res) => {
   try {
     const currentPassword =
       typeof req.body.currentPassword === 'string'
@@ -490,7 +537,7 @@ router.put('/password', async (req, res) => {
 // Self-service recovery email change.
 // The email is a login identifier and future recovery destination,
 // so changing it requires knowledge of the current credential.
-router.put('/email', async (req, res) => {
+router.put('/email', currentPasswordLimiter, async (req, res) => {
   try {
     const currentPassword =
       typeof req.body.currentPassword === 'string'
@@ -581,6 +628,7 @@ router.put('/email', async (req, res) => {
     const [
       existingUser,
       existingPending,
+      existingPendingStore,
     ] =
       await Promise.all([
         User.exists({
@@ -592,11 +640,15 @@ router.put('/email', async (req, res) => {
         PendingProvider.exists({
           email: newEmail,
         }),
+        PendingStore.exists({
+          email: newEmail,
+        }),
       ]);
 
     if (
       existingUser
       || existingPending
+      || existingPendingStore
     ) {
       return res.status(409).json({
         error: 'Email is already in use',
@@ -648,11 +700,23 @@ router.put('/email', async (req, res) => {
       ).disconnectSockets(true);
     }
 
+    // An account that must confirm its email confirms the new one
+    // (services/emailVerification.js).
+    const emailVerification =
+      user.emailVerificationRequired === true
+        ? await sendVerificationEmail({
+          email: newEmail,
+          name: user.fullName,
+          req,
+        })
+        : null;
+
     return res.json({
       message:
         'Email updated. Sign in again with the new email.',
       email: newEmail,
       verified: false,
+      emailVerification,
     });
   } catch (err) {
     if (err?.code === 11000) {
@@ -808,6 +872,10 @@ router.post('/phones', async (req, res) => {
       return res.status(400).json({ error: INVALID_PHONE_MESSAGE, code: 'INVALID_PHONE' });
     }
     const user = await User.findById(req.userId);
+    // One number, one live account of each kind (services/accountBans.js).
+    if (await phoneInUse(number, user.role, { exceptUserId: user._id })) {
+      return res.status(409).json(PHONE_IN_USE);
+    }
     if (!user.phoneNumbers.some(p => p.number === number)) {
       user.phoneNumbers.push({ number, primary: false });
       await user.save();
@@ -836,6 +904,9 @@ router.put('/phones', async (req, res) => {
     }
     if (number !== newNumber && user.phoneNumbers.some(p => p.number === newNumber)) {
       return res.status(409).json({ error: 'هذا الرقم مضاف إلى حسابك بالفعل.', code: 'PHONE_EXISTS' });
+    }
+    if (number !== newNumber && await phoneInUse(newNumber, user.role, { exceptUserId: user._id })) {
+      return res.status(409).json(PHONE_IN_USE);
     }
     entry.number = newNumber;
     user.markModified('phoneNumbers');
@@ -882,11 +953,25 @@ const deletionRequestView = (request) => (request
   ? { id: request._id.toString(), status: request.status, requestedAt: request.requestedAt }
   : null);
 
-/** The open request of this account, or null. */
+// How long the app's deletion page still shows a declined request's reason.
+const DECLINE_SHOWN_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * The open request of this account, or null; with no open one, the last
+ * request the team declined in the past 30 days and why.
+ */
 router.get('/deletion-request', async (req, res) => {
   try {
     const request = await AccountDeletionRequest.findOne({ userId: req.userId, status: 'pending' }).lean();
-    res.json({ request: deletionRequestView(request) });
+    const declined = request ? null : await AccountDeletionRequest.findOne({
+      userId: req.userId,
+      status: 'declined',
+      declinedAt: { $gt: new Date(Date.now() - DECLINE_SHOWN_MS) },
+    }).sort({ declinedAt: -1 }).select('declinedAt declineReason').lean();
+    res.json({
+      request: deletionRequestView(request),
+      declined: declined ? { reason: declined.declineReason || '', at: declined.declinedAt } : null,
+    });
   } catch (err) {
     sendInternalServerError(res, err);
   }
@@ -899,6 +984,8 @@ router.post('/deletion-request', deletionRequestLimiter, async (req, res) => {
     if (!user) return res.status(404).json({ error: 'User not found' });
     const existing = await AccountDeletionRequest.findOne({ userId: user._id, status: 'pending' }).lean();
     if (existing) return res.json({ request: deletionRequestView(existing) });
+    const { reason, reasonText, error } = deletionReasonFrom(user.role, req.body);
+    if (error) return res.status(400).json({ error, code: 'INVALID_DELETION_REASON' });
 
     let request;
     try {
@@ -908,6 +995,8 @@ router.post('/deletion-request', deletionRequestLimiter, async (req, res) => {
         fullName: user.fullName || '',
         email: user.email || '',
         publicId: user.publicId || '',
+        reason,
+        reasonText,
       });
       alertAdmins('deletion-request');
     } catch (err) {

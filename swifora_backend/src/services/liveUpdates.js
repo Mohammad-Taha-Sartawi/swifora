@@ -12,21 +12,40 @@
 
 // Dashboard pages (data-page names) to refresh when a collection changes.
 const COLLECTION_TOPICS = Object.freeze({
-  orders: ['dashboard', 'orders', 'commissions', 'drivers', 'users', 'deletion-requests'],
+  orders: ['dashboard', 'orders', 'commissions', 'money-due', 'drivers', 'users', 'deletion-requests'],
   offers: ['dashboard', 'orders'],
   rejectedorders: ['orders'],
   users: ['dashboard', 'drivers', 'users', 'areas'],
   pendingproviders: ['dashboard', 'pending-providers'],
-  reports: ['dashboard', 'driver-reports', 'user-reports'],
-  commissionpayments: ['dashboard', 'commissions', 'drivers', 'deletion-requests'],
+  pendingstores: ['dashboard', 'store-requests', 'store-sections'],
+  // A store opening or closing changes the home page's stores row.
+  // Its logo and cover wait for the team's review too.
+  stores: ['dashboard', 'stores', 'store-sections', 'store-billing', 'money-due', 'store-images'],
+  // An item picture sent, approved or refused.
+  storeitems: ['store-images', 'store-deals'],
+  // A store's own sections of its list (customers' store page, live).
+  storecategories: [],
+  storeorders: ['stores', 'store-orders', 'store-billing'],
+  // A store's account with the platform (charges, payments, invoices).
+  storebillingentries: ['store-billing', 'money-due'],
+  storeinvoices: ['store-billing'],
+  storesections: ['store-sections'],
+  // «اطلب تغيير بيانات المتجر»: the team's list and the store's file.
+  storechangerequests: ['dashboard', 'store-changes', 'stores'],
+  appfeatures: ['stores'],
+  reports: ['dashboard', 'driver-reports', 'user-reports', 'store-reports'],
+  commissionpayments: ['dashboard', 'commissions', 'money-due', 'drivers', 'deletion-requests'],
   commissionsettings: ['commissions'],
   ratings: ['drivers'],
   customerratings: ['users'],
   chatmessages: ['support-chat'],
   contactrequests: ['support-chat'],
-  broadcastmessages: ['broadcast-drivers', 'broadcast-users'],
+  broadcastmessages: ['broadcast-drivers', 'broadcast-users', 'broadcast-stores'],
   appupdatenotices: ['app-update'],
   ads: ['ads'],
+  // The insurance section (js/insurance.js).
+  insurancecases: ['dashboard', 'insurance-cases', 'insurance-wallets'],
+  insuranceentries: ['insurance-wallets'],
   accountdeletionrequests: ['dashboard', 'deletion-requests'],
   deletedaccounts: ['deleted-accounts'],
   feedbacks: ['dashboard', 'feedback'],
@@ -37,7 +56,7 @@ const COLLECTION_TOPICS = Object.freeze({
 // available now" figure).
 const AVAILABILITY_FIELDS = Object.freeze([
   'isAvailable', 'blockedUntil', 'status', 'deleted',
-  'area', 'governorate', 'governorateLevel', 'serviceTypes',
+  'area', 'governorate', 'governorateLevel',
   // Drivers working in other governorates (the customers' card).
   'crossGovernorateOptIn', 'currentGovernorate',
 ]);
@@ -45,9 +64,20 @@ const AVAILABILITY_FIELDS = Object.freeze([
 // User fields shown in the app's own account (changed by an admin, say).
 const ACCOUNT_FIELDS = Object.freeze([
   'fullName', 'phoneNumbers', 'phone', 'email', 'area', 'governorate',
-  'governorateLevel', 'serviceTypes', 'licenseType', 'licenseNotAvailable',
+  'governorateLevel', 'licenseNotAvailable',
   'isAvailable', 'status', 'publicId', 'accountVerified',
   'crossGovernorateOptIn',
+  // The email was confirmed: the app drops its "confirm your email" notice.
+  'verified',
+]);
+
+// Store fields customers see in the stores lists and on a store's page
+// (the owner, 2026-12-17: a store that opens must show open at once, or
+// customers go to another).
+const STORE_PUBLIC_FIELDS = Object.freeze([
+  'open', 'name', 'sectionId', 'logo', 'cover', 'logoUrl', 'description',
+  'phone', 'governorate', 'area', 'location', 'hours', 'catalogCount',
+  'ratingSum', 'ratingCount',
 ]);
 
 const ADMIN_DELAY_MS = 1000;
@@ -56,6 +86,8 @@ const APP_DELAY_MS = Object.freeze({
   drivers_changed: 5000,
   account_changed: 1000,
   earnings_changed: 1000,
+  stores_changed: 1000,
+  store_menu_changed: 1500,
 });
 
 function changedFields(change) {
@@ -94,6 +126,17 @@ function planLiveEffects(change) {
       && touches(change, ACCOUNT_FIELDS)) {
       appEvents.push({ room: `user:${id}`, event: 'account_changed' });
     }
+  }
+
+  // A store opened or closed (by itself, by its hours, by the team), or
+  // what customers see of it changed: their lists and its page reload.
+  if (collection === 'stores' && touches(change, STORE_PUBLIC_FIELDS)) {
+    appEvents.push({ room: 'role:customer', event: 'stores_changed' });
+  }
+  // A store's list changed (an item, its price, it ran out): the page of
+  // that store, if open, reads it again.
+  if (collection === 'storeitems' || collection === 'storecategories') {
+    appEvents.push({ room: 'role:customer', event: 'store_menu_changed' });
   }
 
   if (collection === 'commissionsettings') {
@@ -237,6 +280,7 @@ module.exports = {
   ACCOUNT_FIELDS,
   AVAILABILITY_FIELDS,
   COLLECTION_TOPICS,
+  STORE_PUBLIC_FIELDS,
   createDebouncer,
   createLiveNotifier,
   planLiveEffects,

@@ -23,6 +23,7 @@ const { MongoMemoryServer } = require('mongodb-memory-server-core');
 const Admin = require('../src/models/Admin');
 const User = require('../src/models/User');
 const PendingProvider = require('../src/models/PendingProvider');
+const PendingStore = require('../src/models/PendingStore');
 const ChatMessage = require('../src/models/ChatMessage');
 const ContactRequest = require('../src/models/ContactRequest');
 const Report = require('../src/models/Report');
@@ -39,7 +40,8 @@ const { ensureAdminOwner } = require('../src/services/adminOwner');
 const OWNER_EMAIL = 'owner@example.test';
 const OWNER_PASSWORD = 'Cedar!River2026#Owner';
 const STAFF_PASSWORD = 'Maple!Stone2026#Staff';
-const ALL_KINDS = ['registrations', 'support', 'driver-reports', 'user-reports', 'deletion-requests', 'staff-activity', 'feedback', 'overdue-orders'];
+// «طوارئ» first (2026-12-18).
+const ALL_KINDS = ['sos', 'registrations', 'support', 'driver-reports', 'user-reports', 'deletion-requests', 'staff-activity', 'staff-requests', 'feedback', 'overdue-orders', 'store-requests', 'store-changes', 'store-reports', 'insurance-cases'];
 
 let mongoServer;
 let app;
@@ -93,7 +95,7 @@ beforeEach(async () => {
     Admin.collection.deleteMany({}), User.collection.deleteMany({}), PendingProvider.collection.deleteMany({}),
     ChatMessage.collection.deleteMany({}), ContactRequest.collection.deleteMany({}), Report.collection.deleteMany({}),
     AccountDeletionRequest.collection.deleteMany({}), Feedback.collection.deleteMany({}),
-    StaffActivity.collection.deleteMany({}), Order.collection.deleteMany({}),
+    StaffActivity.collection.deleteMany({}), Order.collection.deleteMany({}), PendingStore.collection.deleteMany({}),
   ]);
 });
 
@@ -175,7 +177,14 @@ async function seedWaitingItems() {
   await Report.insertMany([
     report(1, 'driver', 'in-review'), report(2, 'driver', 'in-progress'), report(3, 'driver', 'resolved'),
     report(4, 'user', 'in-review'), report(5, 'user', 'rejected'),
+    report(6, 'store', 'in-review'), report(7, 'store', 'resolved'),
   ]);
+
+  await PendingStore.collection.insertOne({
+    ownerName: 'صاحب متجر جديد', email: 's1@example.test', password: 'x', storeName: 'مخبز الحارة',
+    sectionId: new mongoose.Types.ObjectId(), phone: '0599000009', governorate: 'رام الله والبيرة', area: 'البيرة',
+    location: { lat: 31.9, lng: 35.2 }, createdAt: minutesAgo(3),
+  });
 
   await AccountDeletionRequest.insertMany([
     { userId: customer._id, role: 'customer', fullName: customer.fullName, publicId: '61001', status: 'pending' },
@@ -216,12 +225,19 @@ test('the owner sees every kind, counted as the home page cards count it', async
   assert.equal(groups['deletion-requests'].count, 1);
   assert.equal(groups['staff-activity'].count, 1, 'the staff, not the owner');
   assert.equal(groups.feedback.count, 2);
-  assert.equal(res.body.total, 12);
+  assert.equal(groups['store-requests'].count, 1);
+  assert.equal(groups['store-reports'].count, 1);
+  assert.equal(res.body.total, 14);
+  // A store's join request and the report about a store, with what opens them.
+  assert.equal(groups['store-requests'].items[0].title, 'مخبز الحارة');
+  assert.match(groups['store-requests'].items[0].detail, /صاحب متجر جديد/);
+  assert.deepEqual(groups['store-reports'].items.map((item) => item.id), ['R-6']);
 
   // The same numbers as the badges' own sources.
   const stats = (await owner.get('/admin/api/stats').expect(200)).body;
   assert.equal(groups['driver-reports'].count, stats.driverReportsPending);
   assert.equal(groups['user-reports'].count, stats.userReportsPending);
+  assert.equal(groups['store-reports'].count, stats.storeReportsPending);
   assert.equal(groups['deletion-requests'].count, stats.deletionRequestsPending);
   assert.equal(groups.feedback.count, stats.feedbackNew);
   const pending = (await owner.get('/admin/drivers/pending').expect(200)).body;
@@ -255,8 +271,8 @@ test('a staff account gets only the kinds it may see; nothing else is counted', 
 
   const reports = await staffWith(owner, ['reports.view']);
   const body = (await reports.get('/admin/api/attention').expect(200)).body;
-  assert.deepEqual(body.groups.map((group) => group.key), ['driver-reports', 'user-reports']);
-  assert.equal(body.total, 3);
+  assert.deepEqual(body.groups.map((group) => group.key), ['sos', 'driver-reports', 'user-reports', 'store-reports']);
+  assert.equal(body.total, 4);
   const text = JSON.stringify(body);
   for (const hidden of ['سائق جديد', 'زائر جديد', 'فكرة جديدة', 'موظف سابق', 'registrations', 'support', 'feedback', 'staff-activity', 'deletion-requests']) {
     assert.equal(text.includes(hidden), false, hidden);
@@ -272,14 +288,14 @@ test('a staff account gets only the kinds it may see; nothing else is counted', 
   assert.deepEqual((await drivers.get('/admin/api/attention').expect(200)).body, { groups: [], total: 0 });
 });
 
-test('the page is in the menu and the home box links to it; signed out, nothing is told', async () => {
+test('the page is the first tab of the home subject; signed out, nothing is told', async () => {
   await seedOwner();
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
-  assert.match(owner.html, /<li data-page="follow-up"><span><i class="fas fa-list-check"><\/i> تحتاج متابعة<\/span><\/li>/);
+  assert.match(owner.html, /<section class="subject-head" data-subject="home"[^>]*>[\s\S]*?<button type="button" role="tab" class="subject-tab" data-page="follow-up" data-pages="follow-up" aria-selected="false" aria-controls="page-follow-up" data-about="[^"]+"><span class="subject-tab-name">بتستناك<\/span>/);
   assert.match(owner.html, /id="page-follow-up" class="page-section"/);
-  assert.match(owner.html, /<h1>تحتاج متابعة <small>/);
-  assert.match(owner.html, /aria-labelledby="dashAttentionTitle"[\s\S]*?class="dash-section-link" data-goto-page="follow-up"/);
-  assert.match(owner.html, /class="quick-link" data-goto-page="follow-up"/);
+  assert.match(owner.html, /<h1>بتستناك <small>/);
+  // The old home cards are gone: the list is the one place.
+  assert.doesNotMatch(owner.html, /attention-card|dashAttentionTitle/);
 
   const res = await request(app).get('/admin/api/attention').set('Accept', 'application/json');
   assert.ok([401, 302, 403].includes(res.status), String(res.status));
@@ -337,8 +353,40 @@ test('orders a driver took long ago wait under "طلبات طوّلت", as the o
   const orders = await staffWith(owner, ['orders.view']);
   assert.equal(groupsOf((await orders.get('/admin/api/attention').expect(200)).body)['overdue-orders'].count, 3);
 
-  // The home page card and the orders filter.
-  assert.match(owner.html, /class="attention-card tone-danger" data-goto-page="orders" data-order-status="overdue" data-attention-source="overdueOrdersBadge"/);
-  assert.match(owner.html, /id="overdueOrdersBadge"/);
+  // Their count on the orders tab, and the orders filter.
+  assert.match(owner.html, /class="subject-tab" data-page="orders"[^\n]*id="overdueOrdersBadge"/);
   assert.match(owner.html, /<option value="overdue">طوّلت \(تحتاج متابعة\)<\/option>/);
+});
+
+// Only to show (the owner, 2026-12-18): the accounts on each kind of phone.
+test('the figures count the accounts on Android, iPhone and the web link, each once, without deleted ones', async () => {
+  const PushToken = require('../src/models/PushToken');
+  await seedOwner();
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const [a, b, c, gone] = await User.insertMany([
+    { fullName: 'أندرويد بجوالين', email: 'pa@example.test', password: 'x', role: 'customer', status: 'active', publicId: '63001' },
+    { fullName: 'آيفون', email: 'pb@example.test', password: 'x', role: 'provider', status: 'active', publicId: '63002' },
+    { fullName: 'الاثنين', email: 'pc@example.test', password: 'x', role: 'customer', status: 'active', publicId: '63003' },
+    { fullName: 'محذوف', email: 'pd@example.test', password: 'x', role: 'customer', status: 'active', publicId: '63004', deleted: true },
+  ]);
+  await PushToken.insertMany([
+    { userId: a._id, token: 't1', platform: 'android' },
+    { userId: a._id, token: 't2', platform: 'android' },
+    { userId: b._id, token: 't3', platform: 'ios' },
+    { userId: c._id, token: 't4', platform: 'ios' },
+    { userId: c._id, token: 't5', platform: 'android' },
+    { userId: gone._id, token: 't6', platform: 'ios' },
+    { userId: new mongoose.Types.ObjectId(), token: 't7', platform: 'android' },
+    { userId: b._id, token: 't8', platform: 'web' },
+  ]);
+  // An account known only from the phone id its requests carry.
+  const d = await User.create({ fullName: 'بلا إشعارات', email: 'pe@example.test', password: 'x', role: 'customer', status: 'active', publicId: '63005' });
+  const now = new Date();
+  await require('../src/models/Device').create({
+    hash: 'h1', kind: 'install', platform: 'ios', firstSeenAt: now, lastSeenAt: now,
+    users: [{ userId: d._id, role: 'customer', firstSeenAt: now, lastSeenAt: now }, { userId: b._id, role: 'provider', firstSeenAt: now, lastSeenAt: now }],
+  });
+  const stats = (await owner.get('/admin/api/stats').expect(200)).body;
+  // The web link too (2026-12-18): b also signed in there.
+  assert.deepEqual(stats.phoneUsers, { android: 2, ios: 3, web: 1 });
 });

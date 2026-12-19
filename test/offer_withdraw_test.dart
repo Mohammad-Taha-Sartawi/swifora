@@ -51,7 +51,9 @@ void main() {
     }
   }
 
-  testWidgets('the card shows customer, then description, area, phone, price', (
+  // The card reads as a new order does (the owner, 2026-12-08): the way,
+  // what was asked for, the customer (with their number), then the offer.
+  testWidgets('the card shows the way, the order, the customer, the offer', (
     tester,
   ) async {
     await pumpList(tester, [_offeredOrder('o-1')]);
@@ -65,9 +67,9 @@ void main() {
     final price = top(find.textContaining('9 '));
 
     expect(id, closeTo(customer, 6), reason: 'name and ID share one line');
-    expect(customer, lessThan(description));
-    expect(description, lessThan(area));
-    expect(area, lessThan(phone));
+    expect(area, lessThan(description));
+    expect(description, lessThan(customer));
+    expect(customer, lessThan(phone), reason: 'the number under the name');
     expect(phone, lessThan(price));
     expect(find.byKey(const Key('withdrawOffer:o-1')), findsOneWidget);
   });

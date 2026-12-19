@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 
+import 'important_notice.dart';
 import 'session_token.dart';
 
 class MobileSessionFailureEvent {
@@ -60,6 +61,18 @@ class MobileSessionFailure {
     final status = response!.statusCode!;
     final code = _responseCode(response.data)!;
     final bearerToken = _bearerToken(error.requestOptions)!;
+
+    // Frozen or deleted: the sign-in screen says so in the red window.
+    final data = response.data;
+    final kind = data is Map
+        ? ImportantNotice.kindOfState(data['state'])
+        : null;
+    if (kind != null) {
+      final message = data is Map ? data['error'] : null;
+      ImportantNotice.keep(
+        ImportantNotice(kind, message is String ? message : ''),
+      );
+    }
 
     _controller.add(
       MobileSessionFailureEvent._(

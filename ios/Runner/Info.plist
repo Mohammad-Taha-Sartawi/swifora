@@ -66,6 +66,8 @@
 		<string>LaunchScreen</string>
 		<key>UIMainStoryboardFile</key>
 		<string>Main</string>
+		<key>ITSAppUsesNonExemptEncryption</key>
+		<false/>
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>Swifora uses your photo library to attach identity and driver-license documents during provider registration, and to send pictures in an order's chat between the customer and the driver.</string>
 		<key>NSCameraUsageDescription</key>
@@ -73,7 +75,7 @@
 		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 		<string>Drivers who choose to receive orders while in other governorates share their location every 10 minutes, also when the app is closed. This increases battery use.</string>
 		<key>NSLocationWhenInUseUsageDescription</key>
-		<string>Swifora uses your location to match orders and show your position to the customer during delivery.</string>
+		<string>Swifora uses your location to match orders and show your position to the customer during delivery, also while you follow directions in another app.</string>
 		<key>UIBackgroundModes</key>
 		<array>
 			<string>location</string>

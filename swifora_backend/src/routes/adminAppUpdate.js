@@ -1,22 +1,15 @@
 // Dashboard: tell customers and drivers that a new version of the app is in
-// the store (models/AppUpdateNotice.js), for Android (Google Play) or iPhone
-// (App Store) separately: the two stores publish at different times and the
-// build numbers of the two apps are counted apart. Sent by hand once the
-// version is live in that store, never automatically: a notice for a
-// version the store does not offer yet would send users to an update that
-// is not there.
+// the store (models/AppUpdateNotice.js). Sent by hand once the version is
+// live in Google Play, never automatically: a notice for a version the
+// store does not offer yet would send users to an update that is not there.
 const express = require('express');
 const { sendInternalServerFailure } = require('../security/errorResponse');
 const AppUpdateNotice = require('../models/AppUpdateNotice');
 const PushToken = require('../models/PushToken');
 const User = require('../models/User');
 const { sendPushToTokens } = require('../services/pushNotifications');
-const {
-  MAX_APP_BUILD,
-  PLATFORMS,
-  parseAppBuild,
-  storeUrlFor,
-} = require('../services/appUpdates');
+const { MAX_APP_BUILD, PLATFORMS, parseAppBuild, storeUrlFor } = require('../services/appUpdates');
+
 const { pageRequest, pageInfo } = require('../services/listPage');
 
 const router = express.Router();
@@ -62,8 +55,7 @@ async function tokensBelow(platform, versionCode) {
 }
 
 // GET /admin/app-update -> the notices sent (newest first), and the newest
-// version a device has reported on each platform, to help pick the version
-// code; also whether the iPhone app's store page is set.
+// version a device has reported, to help pick the version code.
 router.get('/', async (req, res) => {
   try {
     const paging = pageRequest(req.query);
@@ -71,7 +63,7 @@ router.get('/', async (req, res) => {
       .sort({ appBuild: -1 })
       .select('appBuild')
       .lean();
-    const [notices, total, newestAndroid, newestIos] = await Promise.all([
+    const [notices, total, newestDevice, newestIos] = await Promise.all([
       AppUpdateNotice.find({})
         .sort({ sentAt: -1, _id: -1 })
         .skip(paging.skip)
@@ -83,12 +75,9 @@ router.get('/', async (req, res) => {
     ]);
     res.json({
       notices: notices.map(noticeJson),
-      newestDeviceBuild: newestAndroid?.appBuild || null,
-      newestDeviceBuilds: {
-        android: newestAndroid?.appBuild || null,
-        ios: newestIos?.appBuild || null,
-      },
-      iosStoreReady: storeUrlFor('ios') !== null,
+      newestDeviceBuild: newestDevice?.appBuild || null,
+      newestIosBuild: newestIos?.appBuild || null,
+      iosReady: Boolean(storeUrlFor('ios')),
       ...pageInfo(total, paging),
     });
   } catch (err) {
@@ -96,20 +85,9 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /admin/app-update { platform, versionCode, title, body, mandatory }
-// (platform: 'android', the default, or 'ios').
+// POST /admin/app-update { versionCode, title, body, mandatory }
 router.post('/', async (req, res) => {
   try {
-    const platform = req.body?.platform === undefined ? 'android' : req.body.platform;
-    if (!PLATFORMS.includes(platform)) {
-      return res.status(400).json({ success: false, message: 'المنصة يجب أن تكون Android أو iPhone' });
-    }
-    if (!storeUrlFor(platform)) {
-      return res.status(400).json({
-        success: false,
-        message: 'رابط التطبيق في App Store غير مضبوط على الخادم بعد (IOS_APP_STORE_ID)، فلا يمكن إرسال إشعار تحديث لـ iPhone',
-      });
-    }
     const versionCode = parseAppBuild(req.body?.versionCode);
     if (versionCode === null) {
       return res.status(400).json({
@@ -126,6 +104,13 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ success: false, message: 'عنوان الإشعار أو نصه أطول من الحد المسموح' });
     }
     const mandatory = req.body?.mandatory === true;
+    const platform = req.body?.platform === undefined ? 'android' : String(req.body.platform);
+    if (!PLATFORMS.includes(platform)) {
+      return res.status(400).json({ success: false, message: 'اختر المنصة: أندرويد أو آيفون' });
+    }
+    if (!storeUrlFor(platform)) {
+      return res.status(400).json({ success: false, message: 'رابط التطبيق على App Store موقوف على السيرفر (IOS_APP_STORE_URL).' });
+    }
 
     // A notice for an older version than one already announced would offer
     // a version the store has replaced.

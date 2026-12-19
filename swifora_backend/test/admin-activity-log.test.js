@@ -58,8 +58,10 @@ class FakeElement {
   }
 
   matches(selector) {
-    const [, tag, attribute] = selector.match(/^(\w+)?\[([\w-]+)\]$/);
-    return (!tag || tag.toUpperCase() === this.tagName) && Object.hasOwn(this.attributes, attribute);
+    const [, tag, className, attribute] = selector.match(/^(\w+)?(?:\.([\w-]+))?\[([\w-]+)\]$/);
+    return (!tag || tag.toUpperCase() === this.tagName)
+      && (!className || String(this.attributes.class || '').split(/\s+/).includes(className))
+      && Object.hasOwn(this.attributes, attribute);
   }
 
   querySelectorAll(selector) {
@@ -96,6 +98,10 @@ function dashboard({ owner = false, permissions = [] } = {}) {
     markActiveNavigation() {},
     updatePageTitle() {},
     loadPageData: (page) => calls.loaded.push(page),
+    openAddDriverPanel: () => calls.opened.push('add-driver panel'),
+    closeAddDriverPanel() {},
+    openAddStorePanel: () => calls.opened.push('add-store panel'),
+    closeAddStorePanel() {},
     adminAlert: (message) => calls.alerts.push(message),
     adminFetch: (url, init) => {
       calls.posts.push({ url, method: init.method, body: JSON.parse(init.body) });
@@ -103,7 +109,7 @@ function dashboard({ owner = false, permissions = [] } = {}) {
     },
   };
   const code = [
-    slice('const adminAccount = Object.freeze', '/** Menu groups and shortcut groups'),
+    slice('const adminAccount = Object.freeze', '/** A subject with none of its sections left disappears from the menu. */'),
     slice('function navigateTo(pageId', "window.addEventListener('popstate'"),
     `this.api = {
       ACTION_PERMISSIONS, PAGE_PERMISSIONS, PERMISSION_DENIED_MESSAGE,
@@ -132,12 +138,12 @@ test('every page and button stays for a staff account; only money is hidden', ()
     invoices: button('openDriverInvoices', 'd1'),
     commissionReport: button('openListModal', 'commissionReport'),
     usersList: button('openListModal', 'users'),
-    ordersPage: new FakeElement('li', { 'data-page': 'orders' }),
-    usersPage: new FakeElement('li', { 'data-page': 'users' }),
+    ordersPage: new FakeElement('button', { class: 'subject-tab', 'data-page': 'orders' }),
+    usersPage: new FakeElement('button', { class: 'subject-tab', 'data-page': 'users' }),
     adsShortcut: new FakeElement('a', { 'data-goto-page': 'ads' }),
     settingsNav: new FakeElement('button', { 'data-nav-page': 'settings' }),
-    commissionsPage: new FakeElement('li', { 'data-page': 'commissions' }),
-    paymentPage: new FakeElement('li', { 'data-page': 'payment-confirmation' }),
+    commissionsPage: new FakeElement('button', { class: 'subject-tab', 'data-page': 'commissions' }),
+    paymentPage: new FakeElement('button', { class: 'subject-tab', 'data-page': 'payment-confirmation' }),
     commissionsShortcut: new FakeElement('a', { 'data-goto-page': 'commissions' }),
     accountsBox: new FakeElement('section', { 'data-perm': 'dashboard.view' }),
     moneyBox: new FakeElement('section', { 'data-perm': 'dashboard.money' }),
@@ -152,9 +158,9 @@ test('every page and button stays for a staff account; only money is hidden', ()
 });
 
 test('a money page or button is shown to an account that holds its permission', () => {
-  const { api } = dashboard({ permissions: ['commissions.view', 'commissions.pay', 'dashboard.money'] });
+  const { api } = dashboard({ permissions: ['commissions.view', 'dashboard.money'] });
   const items = [
-    new FakeElement('li', { 'data-page': 'commissions' }),
+    new FakeElement('button', { class: 'subject-tab', 'data-page': 'commissions' }),
     button('markPaid', 'd1'),
     button('openListModal', 'commissionReport'),
     new FakeElement('section', { 'data-perm': 'dashboard.money' }),
@@ -205,7 +211,9 @@ test('the owner opens everything and nothing of the owner is reported', () => {
 });
 
 test('a refused button says "غير مخوّل" and reports the attempt with its first argument', () => {
-  assert.match(main, /if \(!adminActionAllowed\(action, args\)\) \{\s+refuseAdminAttempt\('action', action, args\[0\]\);\s+return;/);
+  // Unless the staff member may ask the owner for it
+  // (test/staff-permission-requests.test.js runs those).
+  assert.match(main, /if \(!adminCanAskOwner\(permission\)\) \{\s+refuseAdminAttempt\('action', action, args\[0\]\);\s+return;/);
   assert.match(main, /function refuseAdminAttempt\(kind, name, arg = ''\) \{\s+adminAlert\(PERMISSION_DENIED_MESSAGE\);\s+reportAdminActivity\('\/admin\/activity\/attempt', \{ kind, name, arg: String\(arg \?\? ''\) \}\);/);
 });
 
@@ -215,7 +223,10 @@ test('a refused button says "غير مخوّل" and reports the attempt with its
 test('every dashboard page has a name and the same permissions on the server', () => {
   const { api } = dashboard();
   const dashboardPages = [...slice('const pages = {', '\n};').matchAll(/^\s+'?([a-z-]+)'?: document\.getElementById/gm)].map((m) => m[1]);
-  assert.deepEqual([...dashboardPages].sort(), Object.keys(PAGES).sort());
+  // إضافة سائق and إضافة متجر are side panels over their lists, not pages.
+  assert.match(main, /if \(pageId === 'add-driver'\) \{/);
+  assert.match(main, /if \(pageId === 'add-store'\) \{/);
+  assert.deepEqual([...dashboardPages, 'add-driver', 'add-store'].sort(), Object.keys(PAGES).sort());
   for (const [page, [name, permissions]] of Object.entries(PAGES)) {
     assert.match(name, /[؀-ۿ]/, page);
     if (permissions.length === 0) assert.equal(api.PAGE_PERMISSIONS[page], undefined, page);

@@ -1,0 +1,530 @@
+// Sensitive actions need the owner's approval (owner, 2026-12-12).
+// (Any other permission a staff member lacks: services/permissionRequests.js;
+// its requests are listed, decided and withdrawn here too.)
+//
+// The owner does them directly. A staff member asks first: the dashboard
+// sends a request with the reason (POST /admin/staff-requests); the owner
+// approves or rejects it under «طلبات الموظفين»; once approved, that staff
+// member may do that exact action once (same kind, same driver or store,
+// same amount) within APPROVAL_HOURS. Everything is in the staff activity
+// log: the request, the owner's decision, and the action done with it.
+const mongoose = require('mongoose');
+const StaffRequest = require('../models/StaffRequest');
+const User = require('../models/User');
+const Order = require('../models/Order');
+const Store = require('../models/Store');
+const CommissionAction = require('../models/CommissionAction');
+const { splitCommission } = require('./commissionLedger');
+const { adminCan, PERMISSION_LABELS } = require('./adminPermissions');
+const {
+  VIEW_HOURS,
+  createViewRequest,
+  forgetViewGrants,
+  forgetRequestFiles,
+} = require('./permissionRequests');
+
+const APPROVAL_HOURS = 24;
+const REASON_MIN = 10;
+const REASON_MAX = 1000;
+const NOTE_MAX = 500;
+
+// Each kind: its name, and who may ask for it (the page it is done from).
+const KINDS = Object.freeze({
+  commissionReset: { label: 'تصفير عداد عمولة سائق', permission: 'commissions.view' },
+  commissionPay: { label: 'تسجيل دفع مستحقات سائق بدون رمز تأكيد', permission: 'commissions.view' },
+  commissionUndo: { label: 'التراجع عن دفع أو تصفير لسائق', permission: 'commissions.view' },
+  driverDueAdjust: { label: 'تعديل المبلغ المستحق على سائق يدوياً', permission: 'commissions.view' },
+  storeAdjust: { label: 'تعديل ما على متجر يدوياً', permission: 'storeBilling.view' },
+  // The owner's choice, 2026-12-18: every money action of the team.
+  insuranceCompensate: { label: 'تعويض سائق أو متجر من المنصة (التأمين)', permission: 'insurance.credit' },
+  insuranceRefund: { label: 'إرجاع رصيد التأمين لزبون', permission: 'insurance.credit' },
+  storePay: { label: 'تسجيل دفعة من متجر', permission: 'storeBilling.pay' },
+  storeCode: { label: 'توليد رمز تأكيد دفع لمتجر', permission: 'storeBilling.code' },
+  driverCode: { label: 'توليد رمز تأكيد دفع لسائق', permission: 'paymentCodes.generate' },
+});
+
+async function findStore(id) {
+  if (!validId(String(id || ''))) throw new StaffRequestError(404, 'المتجر غير موجود');
+  const store = await Store.findById(id).select('name').lean();
+  if (!store) throw new StaffRequestError(404, 'المتجر غير موجود');
+  return store;
+}
+
+/** A store payment or code: all that is owed now ('full'), or [amount]. */
+async function storeAmount(store, input) {
+  if (input.payKind === 'partial') {
+    const amount = Number(input.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new StaffRequestError(400, 'اكتب المبلغ.');
+    return round2(amount);
+  }
+  const owed = await require('./storeBilling').balanceOf(store._id);
+  if (!(owed > 0)) throw new StaffRequestError(400, 'لا توجد مستحقات على هذا المتجر الآن.');
+  return round2(owed);
+}
+
+// Any other permission the account lacks (services/permissionRequests.js).
+const GENERIC_KINDS = Object.freeze({
+  action: { label: 'إجراء ليس من صلاحياته' },
+  view: { label: 'عرض ما ليس من صلاحياته' },
+});
+
+const STATUS_LABELS = Object.freeze({
+  pending: 'بانتظار قرار المدير',
+  approved: 'موافَق عليه — لم يُنفَّذ بعد',
+  using: 'قيد التنفيذ',
+  used: 'موافَق عليه ونُفِّذ',
+  failed: 'موافَق عليه لكن تعذّر تنفيذه',
+  rejected: 'مرفوض',
+  cancelled: 'ألغاه الموظف',
+  expired: 'موافَق عليه وانتهت مدته دون تنفيذ',
+});
+
+// A view approval is not "done": it lets the staff member see, for a while.
+const VIEW_STATUS_LABELS = Object.freeze({
+  approved: 'موافَق عليه — يستطيع العرض',
+  expired: 'موافَق عليه وانتهت مدة العرض',
+});
+
+class StaffRequestError extends Error {
+  constructor(status, message, code = 'STAFF_REQUEST_INVALID') {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const round2 = (value) => Math.round(Number(value) * 100) / 100;
+const money = (value) => `${round2(value)} شيكل`;
+const validId = (value) => typeof value === 'string' && mongoose.isValidObjectId(value) && /^[a-f0-9]{24}$/i.test(value);
+const cleanText = (value, max) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+
+function driverLabel(driver) {
+  const name = driver.fullName || driver.name || 'سائق';
+  return driver.publicId ? `${name} (ID ${driver.publicId})` : name;
+}
+
+async function findDriver(id) {
+  if (!validId(String(id))) throw new StaffRequestError(404, 'السائق غير موجود');
+  const driver = await User.findOne({ _id: id, role: 'provider' });
+  if (!driver) throw new StaffRequestError(404, 'السائق غير موجود');
+  return driver;
+}
+
+/** What the driver owes now, as the commissions page counts it. */
+async function driverDue(driver) {
+  const orders = await Order.find({
+    providerId: driver._id,
+    status: { $in: ['accepted', 'fulfilling', 'completed'] },
+  }).select('platformCommission acceptedAt commissionBookedAt completedAt createdAt').lean();
+  return round2(splitCommission(orders, driver).unpaid);
+}
+
+/**
+ * { target, details, summary } of a request, counted by the server (never
+ * the amounts the page sent, except the new amount a person typed).
+ */
+async function describe(kind, input = {}) {
+  if (kind === 'commissionReset' || kind === 'commissionPay') {
+    const driver = await findDriver(input.targetId);
+    const amount = await driverDue(driver);
+    if (amount <= 0) throw new StaffRequestError(400, 'لا توجد مستحقات على هذا السائق الآن.');
+    const label = driverLabel(driver);
+    return {
+      target: { kind: 'driver', id: driver._id, label },
+      details: { amount },
+      summary: kind === 'commissionReset'
+        ? `تصفير عداد السائق ${label}: إعفاؤه من ${money(amount)} عمولة مستحقة للمنصة (تُرجع له ولا تُحسب دخلاً للمنصة).`
+        : `تسجيل أن السائق ${label} دفع ${money(amount)} (كل مستحقاته) بدون رمز تأكيد، وإصدار فاتورة بالمبلغ.`,
+    };
+  }
+  if (kind === 'commissionUndo') {
+    const actionId = String(input.actionId || '');
+    if (!validId(actionId)) throw new StaffRequestError(404, 'العملية غير موجودة');
+    const action = await CommissionAction.findById(actionId).lean();
+    if (!action || action.undoneAt) throw new StaffRequestError(404, 'العملية غير موجودة أو تم التراجع عنها.');
+    const driver = await findDriver(String(action.driverId));
+    const label = driverLabel(driver);
+    const what = action.type === 'payment' ? 'دفع' : 'تصفير';
+    return {
+      target: { kind: 'driver', id: driver._id, label },
+      details: { actionId, actionType: action.type, amount: round2(action.amount || 0), actionAt: action.at },
+      summary: `التراجع عن ${what} ${money(action.amount || 0)} للسائق ${label}، فيرجع المبلغ مستحقاً عليه كما كان.`,
+    };
+  }
+  if (kind === 'driverDueAdjust') {
+    const driver = await findDriver(input.targetId);
+    const to = Number(input.to);
+    if (!Number.isFinite(to) || to < 0) throw new StaffRequestError(400, 'اكتب المبلغ المستحق الجديد (رقم غير سالب).');
+    const from = await driverDue(driver);
+    if (round2(to) === from) throw new StaffRequestError(400, 'المبلغ الجديد هو نفس المبلغ المستحق الآن.');
+    const label = driverLabel(driver);
+    return {
+      target: { kind: 'driver', id: driver._id, label },
+      details: { from, to: round2(to) },
+      summary: `تعديل المبلغ المستحق على السائق ${label} يدوياً من ${money(from)} إلى ${money(to)} (${to > from ? 'زيادة' : 'خصم'} ${money(Math.abs(to - from))}).`,
+    };
+  }
+  if (kind === 'storeAdjust') {
+    if (!validId(String(input.targetId || ''))) throw new StaffRequestError(404, 'المتجر غير موجود');
+    const store = await Store.findById(input.targetId).select('name').lean();
+    if (!store) throw new StaffRequestError(404, 'المتجر غير موجود');
+    const amount = Number(input.amount);
+    if (!Number.isFinite(amount) || round2(amount) === 0) {
+      throw new StaffRequestError(400, 'اكتب المبلغ (موجب يزيد المستحق، سالب ينقصه).');
+    }
+    const note = cleanText(input.note, 300);
+    const label = store.name || 'متجر';
+    return {
+      target: { kind: 'store', id: store._id, label },
+      details: { amount: round2(amount), note },
+      summary: `${amount > 0 ? 'زيادة' : 'خصم'} ${money(Math.abs(amount))} على ما على المتجر ${label}${note ? ` (ملاحظة التعديل: ${note})` : ''}.`,
+    };
+  }
+  if (kind === 'insuranceCompensate') {
+    if (!validId(String(input.targetId || ''))) throw new StaffRequestError(404, 'الحساب غير موجود');
+    const user = await User.findOne({ _id: input.targetId, role: { $in: ['provider', 'store'] } }).select('fullName publicId role').lean();
+    if (!user) throw new StaffRequestError(404, 'التعويض لسائق أو متجر بس.');
+    const amount = Number(input.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new StaffRequestError(400, 'اكتب المبلغ.');
+    const note = cleanText(input.note, 300);
+    const label = driverLabel(user);
+    return {
+      target: { kind: user.role === 'store' ? 'store' : 'driver', id: user._id, label },
+      details: { amount: round2(amount), note },
+      summary: `تعويض ${label} بـ${money(amount)} من المنصة (ينزل عن اللي عليه للمنصة)${note ? ` — السبب: ${note}` : ''}.`,
+    };
+  }
+  if (kind === 'insuranceRefund') {
+    if (!validId(String(input.targetId || ''))) throw new StaffRequestError(404, 'الزبون غير موجود');
+    const user = await User.findOne({ _id: input.targetId, role: 'customer' }).select('fullName publicId').lean();
+    if (!user) throw new StaffRequestError(404, 'الزبون غير موجود');
+    const amount = await require('./insurance').settledBalance(user._id);
+    if (!(amount > 0)) throw new StaffRequestError(400, 'لا يوجد رصيد لإرجاعه.');
+    const label = driverLabel(user);
+    return {
+      target: { kind: 'customer', id: user._id, label },
+      details: { amount: round2(amount) },
+      summary: `إرجاع رصيد التأمين للزبون ${label}: ${money(amount)}.`,
+    };
+  }
+  if (kind === 'storePay' || kind === 'storeCode') {
+    const store = await findStore(input.targetId);
+    const amount = await storeAmount(store, input);
+    const label = store.name || 'متجر';
+    const what = input.payKind === 'partial' ? `دفعة ${money(amount)}` : `كل المستحق (${money(amount)})`;
+    return {
+      target: { kind: 'store', id: store._id, label },
+      details: { amount },
+      summary: kind === 'storePay'
+        ? `تسجيل أن المتجر ${label} دفع ${what}، وإصدار فاتورة.`
+        : `توليد رمز تأكيد دفع للمتجر ${label} بـ${what}.`,
+    };
+  }
+  if (kind === 'driverCode') {
+    const driver = await findDriver(input.targetId);
+    const amount = Number(input.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new StaffRequestError(400, 'اكتب المبلغ.');
+    const label = driverLabel(driver);
+    return {
+      target: { kind: 'driver', id: driver._id, label },
+      details: { amount: round2(amount) },
+      summary: `توليد رمز تأكيد دفع للسائق ${label} بـ${money(amount)} (${input.payKind === 'partial' ? 'دفعة جزئية' : 'سداد كامل'}).`,
+    };
+  }
+  throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
+}
+
+function present(request, now = new Date()) {
+  const expired = request.status === 'approved' && request.approvedUntil && request.approvedUntil <= now;
+  const status = expired ? 'expired' : request.status;
+  const labels = request.kind === 'view' ? { ...STATUS_LABELS, ...VIEW_STATUS_LABELS } : STATUS_LABELS;
+  return {
+    id: String(request._id),
+    kind: request.kind,
+    kindLabel: (KINDS[request.kind] || GENERIC_KINDS[request.kind])?.label || request.kind,
+    permission: request.permission || '',
+    permissionLabel: PERMISSION_LABELS.get(request.permission) || '',
+    result: request.result || null,
+    admin: { id: String(request.adminId), name: request.adminName, email: request.adminEmail },
+    target: { kind: request.target?.kind, id: String(request.target?.id || ''), label: request.target?.label || '' },
+    details: request.details || {},
+    summary: request.summary,
+    reason: request.reason,
+    status,
+    statusLabel: labels[status] || status,
+    createdAt: request.createdAt,
+    decidedByName: request.decidedByName,
+    decidedAt: request.decidedAt,
+    decisionNote: request.decisionNote,
+    approvedUntil: request.approvedUntil,
+    usedAt: request.usedAt,
+  };
+}
+
+/** A staff member asks the owner. The same open request is not sent twice. */
+async function createRequest(admin, input = {}) {
+  if (!admin || admin.isOwner) throw new StaffRequestError(400, 'المدير ينفّذ هذا الإجراء مباشرة بدون طلب.');
+  const kind = String(input.kind || '');
+  // Seeing a page or a list the account has no permission for.
+  if (kind === 'view') {
+    const { request, existing, error, status } = await createViewRequest(admin, input);
+    if (error) throw new StaffRequestError(status || 400, error);
+    return { request, existing };
+  }
+  if (!KINDS[kind]) throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
+  if (!adminCan(admin, KINDS[kind].permission)) {
+    throw new StaffRequestError(403, 'أنت غير مخوّل للقيام بهذا الإجراء.', 'ADMIN_PERMISSION_DENIED');
+  }
+  const reason = cleanText(input.reason, REASON_MAX + 1);
+  if (reason.length < REASON_MIN || reason.length > REASON_MAX) {
+    throw new StaffRequestError(400, `اكتب للمدير لماذا تحتاج هذا الإجراء بالتفصيل (من ${REASON_MIN} إلى ${REASON_MAX} حرف).`, 'REASON_REQUIRED');
+  }
+  const { target, details, summary } = await describe(kind, input);
+  const open = await StaffRequest.findOne({
+    adminId: admin.id, kind, 'target.id': target.id, status: 'pending',
+  }).sort({ createdAt: -1 });
+  if (open && JSON.stringify(open.details) === JSON.stringify(details)) {
+    return { request: open, existing: true };
+  }
+  const request = await StaffRequest.create({
+    adminId: admin.id,
+    adminName: admin.fullName || '',
+    adminEmail: admin.email || '',
+    kind,
+    target,
+    details,
+    summary,
+    reason,
+  });
+  return { request, existing: false };
+}
+
+/** The owner approves or rejects a pending request. */
+async function decideRequest(owner, id, { approve, note } = {}, now = new Date()) {
+  if (!owner?.isOwner) throw new StaffRequestError(403, 'قبول طلبات الموظفين أو رفضها للمدير فقط.', 'ADMIN_PERMISSION_DENIED');
+  if (!validId(String(id))) throw new StaffRequestError(404, 'الطلب غير موجود');
+  const pending = await StaffRequest.findOne({ _id: id, status: 'pending' }).select('kind').lean();
+  const hours = (count) => new Date(now.getTime() + count * 60 * 60 * 1000);
+  let decision = { status: 'rejected', 'call.body': '' };
+  if (approve === true) {
+    if (pending?.kind === 'view') decision = { status: 'approved', approvedUntil: hours(VIEW_HOURS) };
+    else if (pending?.kind === 'action') {
+      // Run now, by the route (services/staffRequestRunner.js), with the
+      // files kept with it.
+      decision = { status: 'using', approvedUntil: null };
+    } else decision = { status: 'approved', approvedUntil: hours(APPROVAL_HOURS) };
+  }
+  const updated = await StaffRequest.findOneAndUpdate(
+    { _id: id, status: 'pending', kind: pending?.kind },
+    {
+      $set: {
+        ...decision,
+        decidedBy: owner.id,
+        decidedByName: owner.fullName || 'المدير',
+        decidedAt: now,
+        decisionNote: cleanText(note, NOTE_MAX),
+      },
+    },
+    { returnDocument: 'after' },
+  );
+  if (!updated) {
+    const exists = await StaffRequest.exists({ _id: id });
+    throw new StaffRequestError(exists ? 409 : 404, exists ? 'تم البتّ في هذا الطلب من قبل.' : 'الطلب غير موجود');
+  }
+  if (updated.kind === 'view') forgetViewGrants(updated.adminId);
+  if (updated.status === 'rejected') await forgetRequestFiles(updated._id);
+  return updated;
+}
+
+/** An approved action after it ran: done, or what went wrong. */
+async function finishAction(request, result, now = new Date()) {
+  const ok = result?.ok === true;
+  const saved = await StaffRequest.findOneAndUpdate(
+    { _id: request._id, status: 'using' },
+    {
+      $set: {
+        status: ok ? 'used' : 'failed',
+        usedAt: ok ? now : null,
+        'call.body': '',
+        result: {
+          ok,
+          statusCode: Number(result?.statusCode) || 0,
+          message: cleanText(String(result?.message || ''), 500),
+        },
+      },
+    },
+    { returnDocument: 'after' },
+  );
+  await forgetRequestFiles(request._id);
+  return saved || request;
+}
+
+/** The staff member withdraws their own request before a decision. */
+async function cancelRequest(admin, id) {
+  if (!validId(String(id))) throw new StaffRequestError(404, 'الطلب غير موجود');
+  const updated = await StaffRequest.findOneAndUpdate(
+    { _id: id, adminId: admin.id, status: 'pending' },
+    { $set: { status: 'cancelled', 'call.body': '' } },
+    { returnDocument: 'after' },
+  );
+  if (!updated) throw new StaffRequestError(409, 'لا يمكن إلغاء هذا الطلب (تم البتّ فيه أو ليس لك).');
+  await forgetRequestFiles(updated._id);
+  return updated;
+}
+
+/**
+ * Takes this staff member's approval for exactly this action:
+ * { grant } or { message } (no approval, or one for something else).
+ * [match]: { targetId, actionId, amount, to } as the action is now.
+ */
+async function claimApproval(admin, kind, match, now = new Date()) {
+  const filter = {
+    adminId: admin.id,
+    kind,
+    status: 'approved',
+    approvedUntil: { $gt: now },
+  };
+  if (match.targetId) filter['target.id'] = match.targetId;
+  if (match.actionId) filter['details.actionId'] = String(match.actionId);
+  if (match.amount !== undefined) filter['details.amount'] = round2(match.amount);
+  if (match.to !== undefined) filter['details.to'] = round2(match.to);
+  const grant = await StaffRequest.findOneAndUpdate(
+    filter,
+    { $set: { status: 'using' } },
+    { sort: { decidedAt: 1 }, returnDocument: 'after' },
+  );
+  if (grant) return { grant };
+  // An approval for the same driver or store, but not this exact action.
+  const other = await StaffRequest.findOne({
+    adminId: admin.id,
+    kind,
+    status: 'approved',
+    approvedUntil: { $gt: now },
+    ...(match.targetId ? { 'target.id': match.targetId } : {}),
+  }).lean();
+  if (other) {
+    return {
+      message: `موافقة المدير كانت على: ${other.summary} وما تحاول تنفيذه الآن مختلف (تغيّر المبلغ أو العملية). اطلب موافقة جديدة.`,
+    };
+  }
+  return { message: '' };
+}
+
+/** After the action: used once it worked, otherwise it may be tried again. */
+async function finishApproval(grant, ok, now = new Date()) {
+  await StaffRequest.updateOne(
+    { _id: grant._id, status: 'using' },
+    ok ? { $set: { status: 'used', usedAt: now } } : { $set: { status: 'approved' } },
+  );
+}
+
+const APPROVAL_REQUIRED_MESSAGE = 'هذا الإجراء حساس ويحتاج موافقة المدير. أرسل له طلباً بالسبب، وبعد موافقته تستطيع تنفيذه مرة واحدة.';
+
+/**
+ * In a route: lets the owner through; a staff member goes on only with an
+ * approval for this exact action (answered 403 OWNER_APPROVAL_REQUIRED
+ * otherwise). The approval is used once the response says it worked.
+ * Returns false when it answered.
+ */
+async function requireApproval(req, res, kind, match) {
+  const admin = req.adminUser;
+  if (admin?.isOwner) return true;
+  const { grant, message } = await claimApproval(admin, kind, match);
+  if (!grant) {
+    res.status(403).json({
+      success: false,
+      code: 'OWNER_APPROVAL_REQUIRED',
+      kind,
+      message: message || APPROVAL_REQUIRED_MESSAGE,
+    });
+    return false;
+  }
+  req.staffGrant = grant;
+  let body = null;
+  const originalJson = res.json.bind(res);
+  res.json = (value) => {
+    body = value;
+    return originalJson(value);
+  };
+  res.on('finish', () => {
+    const ok = res.statusCode < 400 && body?.success !== false;
+    finishApproval(grant, ok).catch((error) => {
+      console.error('Staff approval update failed:', String(error?.message || error).split('\n')[0]);
+    });
+  });
+  return true;
+}
+
+/** The facts of an approval-gated route, as they are now ([params]: the rule's). */
+async function matchFor(kind, req, params = req.params) {
+  if (kind === 'commissionReset' || kind === 'commissionPay') {
+    const driver = await findDriver(params.id);
+    return { targetId: driver._id, amount: await driverDue(driver) };
+  }
+  if (kind === 'commissionUndo') {
+    const action = validId(String(params.actionId || ''))
+      ? await CommissionAction.findById(params.actionId).select('driverId').lean()
+      : null;
+    return { targetId: action?.driverId, actionId: String(params.actionId || '') };
+  }
+  if (kind === 'storeAdjust') {
+    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, 'المتجر غير موجود');
+    return { targetId: new mongoose.Types.ObjectId(params.id), amount: Number(req.body?.amount) };
+  }
+  if (kind === 'insuranceCompensate' || kind === 'driverCode') {
+    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, 'الحساب غير موجود');
+    return { targetId: new mongoose.Types.ObjectId(params.id), amount: Number(req.body?.amount) };
+  }
+  if (kind === 'insuranceRefund') {
+    if (!validId(String(params.id || ''))) throw new StaffRequestError(404, 'الزبون غير موجود');
+    const targetId = new mongoose.Types.ObjectId(params.id);
+    return { targetId, amount: await require('./insurance').settledBalance(targetId) };
+  }
+  if (kind === 'storePay' || kind === 'storeCode') {
+    const store = await findStore(params.id);
+    const body = req.body || {};
+    const amount = body.kind === 'partial'
+      ? round2(Number(body.amount))
+      : round2(await require('./storeBilling').balanceOf(store._id));
+    return { targetId: store._id, amount };
+  }
+  throw new StaffRequestError(400, 'نوع الطلب غير معروف.');
+}
+
+async function listRequests({ status = '' } = {}, now = new Date()) {
+  const filter = status === 'pending' ? { status: 'pending' } : {};
+  const rows = await StaffRequest.find(filter).sort({ createdAt: -1 }).limit(200).lean();
+  return rows.map((row) => present(row, now));
+}
+
+async function myRequests(admin, now = new Date()) {
+  const rows = await StaffRequest.find({ adminId: admin.id }).sort({ createdAt: -1 }).limit(50).lean();
+  return rows.map((row) => present(row, now));
+}
+
+function pendingCount() {
+  return StaffRequest.countDocuments({ status: 'pending' });
+}
+
+module.exports = {
+  APPROVAL_HOURS,
+  APPROVAL_REQUIRED_MESSAGE,
+  GENERIC_KINDS,
+  KINDS,
+  REASON_MIN,
+  STATUS_LABELS,
+  StaffRequestError,
+  cancelRequest,
+  claimApproval,
+  createRequest,
+  decideRequest,
+  describe,
+  finishAction,
+  finishApproval,
+  listRequests,
+  matchFor,
+  myRequests,
+  pendingCount,
+  present,
+  requireApproval,
+};

@@ -62,6 +62,8 @@ function workingOptedInDrivers(now, homeGovernorate) {
     isAvailable: { $ne: false },
     'commissionBilling.frozenAt': null,
     crossGovernorateOptIn: true,
+    // Never a «حساب عرض» driver (services/demoKits.js).
+    demoKitId: null,
     ...(homeGovernorate ? { governorate: { $in: governorateAliases(homeGovernorate) } } : {}),
     ...recentlySeenFilter(now),
     $and: [notBlocked(now)],
@@ -86,6 +88,7 @@ function awayDriversFilter(homeGovernorate, now = new Date()) {
     deleted: { $ne: true },
     isAvailable: { $ne: false },
     crossGovernorateOptIn: true,
+    demoKitId: null,
     governorate: { $in: governorateAliases(homeGovernorate) },
     currentGovernorate: { $nin: ['', null, homeGovernorate] },
     currentGovernorateAt: { $gte: new Date(now.getTime() - FRESH_LOCATION_MS) },
@@ -116,6 +119,7 @@ async function awayDriversSummary(homeGovernorate, now = new Date()) {
       role: 'provider',
       status: 'active',
       deleted: { $ne: true },
+      demoKitId: null,
       governorate: { $in: governorateAliases(homeGovernorate) },
     }),
     User.aggregate([
@@ -205,15 +209,6 @@ async function chooseTargets(order, now = new Date()) {
   const drivers = await User.find({
     ...awayDriversFilter(order.customerGovernorate, now),
     currentGovernorate: order.governorate,
-    $and: [
-      {
-        $or: [
-          { serviceTypes: { $exists: false } },
-          { serviceTypes: { $size: 0 } },
-          { serviceTypes: order.type },
-        ],
-      },
-    ],
   }).select('_id').lean();
   return drivers.map((d) => d._id);
 }

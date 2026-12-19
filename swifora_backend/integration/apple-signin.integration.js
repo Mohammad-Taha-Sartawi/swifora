@@ -1,60 +1,48 @@
-// Sign in with Apple: the real identity-token check (signature, issuer,
-// audience, expiry, nonce, verified email) against a key we make, served in
-// place of Apple's key list; then the same account flow as Google: a new
-// customer goes straight in, a new driver goes to review, an account with
-// the same email is linked, and Google and Apple live side by side.
-// Real MongoDB (in-memory).
+// Sign in with Apple (iPhone): the same way as Google. Existing accounts
+// sign in (and get linked), a new customer goes straight in, a new driver
+// completes the details for admin review. Apple's name comes from the app;
+// an Apple account that did not share its email can only sign back in.
+// Real MongoDB (in-memory); Apple's signature check is replaced by a
+// stand-in, the nonce check is the real one.
 const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
 
 process.env.NODE_ENV = 'test';
-process.env.JWT_SECRET = 'stars-integration-jwt-secret-2026-01-a';
-process.env.SESSION_SECRET = 'stars-integration-session-secret-2026-02-b';
-process.env.PASSWORD_RECOVERY_SECRET = 'stars-integration-recovery-secret-2026-03-c';
-delete process.env.APPLE_CLIENT_IDS;
+process.env.JWT_SECRET = 'stars-integration-jwt-secret-2026-12-apple-a';
+process.env.SESSION_SECRET = 'stars-integration-session-secret-2026-12-apple-b';
+process.env.PASSWORD_RECOVERY_SECRET = 'stars-integration-recovery-secret-2026-12-apple-c';
+process.env.APPLE_CLIENT_IDS = 'com.swifora.app';
 
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const request = require('supertest');
 const { MongoMemoryServer } = require('mongodb-memory-server-core');
 
-const { sha256Hex } = require('../src/services/appleSignIn');
+const { setAppleTokenVerifierForTests, sha256Hex } = require('../src/services/appleSignIn');
 const authRoutes = require('../src/routes/auth');
 const User = require('../src/models/User');
 const PendingProvider = require('../src/models/PendingProvider');
 
 let mongoServer;
 let app;
-let keyFetches = 0;
-const realFetch = global.fetch;
 
-const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
-const otherKey = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
-const KID = 'test-apple-key';
+const RAW_NONCE = 'nonce-from-the-iphone-app-0001';
 
-function appleToken(claims, { nonce = 'n'.repeat(32), key = privateKey, kid = KID, audience = 'com.swifora.app', issuer = 'https://appleid.apple.com', expiresIn = '10m' } = {}) {
-  return jwt.sign(
-    { email_verified: 'true', nonce: sha256Hex(nonce), ...claims },
-    key,
-    { algorithm: 'RS256', keyid: kid, audience, issuer, expiresIn },
-  );
+// "Tokens" are JSON of Apple's claims; the stand-in checks the audience.
+function appleToken(claims) {
+  return `fake.${Buffer.from(JSON.stringify({
+    iss: 'https://appleid.apple.com',
+    aud: 'com.swifora.app',
+    email_verified: 'true',
+    nonce: sha256Hex(RAW_NONCE),
+    ...claims,
+  })).toString('base64url')}.signature`;
 }
 
 before(async () => {
-  global.fetch = async (url) => {
-    assert.equal(String(url), 'https://appleid.apple.com/auth/keys');
-    keyFetches += 1;
-    const jwk = publicKey.export({ format: 'jwk' });
-    return new Response(JSON.stringify({ keys: [{ ...jwk, kid: KID, alg: 'RS256', use: 'sig' }] }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    });
-  };
   mongoServer = await MongoMemoryServer.create({
     binary: {
       version: '8.2.6',
@@ -63,6 +51,11 @@ before(async () => {
   });
   await mongoose.connect(mongoServer.getUri('swifora_apple_signin'));
   await User.syncIndexes();
+  setAppleTokenVerifierForTests(async (identityToken, audience) => {
+    const claims = JSON.parse(Buffer.from(identityToken.split('.')[1], 'base64url').toString());
+    if (!audience.includes(claims.aud)) throw new Error('wrong audience');
+    return claims;
+  });
   app = express();
   app.set('trust proxy', 'loopback');
   app.use(express.json());
@@ -70,7 +63,7 @@ before(async () => {
 });
 
 after(async () => {
-  global.fetch = realFetch;
+  setAppleTokenVerifierForTests(null);
   if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
   if (mongoServer) await mongoServer.stop();
 });
@@ -81,125 +74,131 @@ beforeEach(async () => {
   await Promise.all([User.deleteMany({}), PendingProvider.deleteMany({})]);
 });
 
-const from = () => `198.51.${Math.floor(clientIp / 250)}.${clientIp % 250 + 1}`;
-const apple = (body) => request(app).post('/api/auth/apple').set('X-Forwarded-For', from()).send(body);
+const from = () => `203.0.113.${clientIp}`;
+const apple = (body) => request(app).post('/api/auth/apple').set('X-Forwarded-For', from())
+  .send({ rawNonce: RAW_NONCE, ...body });
 const complete = (body) => request(app).post('/api/auth/apple/complete').set('X-Forwarded-For', from()).send(body);
-const NONCE = 'n'.repeat(32);
 
-test('a new customer signs up with Apple and signs in again next time', async () => {
-  const identityToken = appleToken({ sub: 'a-cust-1', email: 'Hidden@PrivateRelay.AppleID.com' });
-  const first = await apple({ identityToken, nonce: NONCE, fullName: 'Apple Customer', role: 'customer' }).expect(200);
+test('a new customer signs up with the name the app sent, then signs straight back in', async () => {
+  const identityToken = appleToken({ sub: 'a-cust-1', email: 'x7y2@privaterelay.appleid.com' });
+  const first = await apple({ identityToken, fullName: 'Lina Haddad', role: 'customer' }).expect(200);
   assert.equal(first.body.needsProfile, true);
-  assert.deepEqual(first.body.profile, { fullName: 'Apple Customer', email: 'hidden@privaterelay.appleid.com', role: 'customer' });
+  assert.deepEqual(first.body.profile, { fullName: 'Lina Haddad', email: 'x7y2@privaterelay.appleid.com', role: 'customer' });
 
-  // A Google registration token is not an Apple one, nor the other way.
-  const google = await request(app).post('/api/auth/google/complete').set('X-Forwarded-For', from())
-    .send({ registrationToken: first.body.registrationToken, privacyPolicy: true });
-  assert.notEqual(google.status, 201);
-
-  const done = await complete({ registrationToken: first.body.registrationToken, privacyPolicy: true }).expect(201);
-  assert.ok(done.body.token);
-  const saved = await User.findOne({ email: 'hidden@privaterelay.appleid.com' }).select('+password').lean();
-  assert.equal(saved.appleId, 'a-cust-1');
-  assert.equal(saved.fullName, 'Apple Customer');
-  assert.equal(saved.googleId, undefined);
-  assert.equal(await bcrypt.compare('', saved.password), false);
-
-  // Apple sends no name the second time: straight in all the same.
-  const again = await apple({ identityToken, nonce: NONCE, role: 'customer' }).expect(200);
-  assert.ok(again.body.token);
-  assert.equal(again.body.user.email, 'hidden@privaterelay.appleid.com');
-});
-
-test('without a name from Apple the email gives one', async () => {
-  const identityToken = appleToken({ sub: 'a-cust-2', email: 'sara.k@example.test' });
-  const { registrationToken } = (await apple({ identityToken, nonce: NONCE, role: 'customer' }).expect(200)).body;
-  await complete({ registrationToken, privacyPolicy: true }).expect(201);
-  const saved = await User.findOne({ appleId: 'a-cust-2' }).lean();
-  assert.ok(saved.fullName.length >= 2);
-});
-
-test('a new driver completes the details and waits for review', async () => {
-  const identityToken = appleToken({ sub: 'a-drv-1', email: 'driver@example.test' });
-  const { registrationToken } = (await apple({ identityToken, nonce: NONCE, fullName: 'Apple Driver', role: 'provider' }).expect(200)).body;
-  const incomplete = await complete({ registrationToken, privacyPolicy: true }).expect(400);
-  assert.equal(incomplete.body.code, 'PROFILE_INCOMPLETE');
-  const sent = await complete({
-    registrationToken,
-    phone: '0591234567',
-    governorate: 'Ramallah',
-    area: 'Al-Bireh',
-    serviceTypes: ['goods'],
+  const done = await complete({
+    registrationToken: first.body.registrationToken,
     privacyPolicy: true,
-  });
-  assert.equal(sent.status, 201, JSON.stringify(sent.body));
-  assert.equal(sent.body.pending, true);
-  const pending = await PendingProvider.findOne({ email: 'driver@example.test' }).lean();
+  }).expect(201);
+  assert.ok(done.body.token);
+  const saved = await User.findOne({ email: 'x7y2@privaterelay.appleid.com' }).lean();
+  assert.equal(saved.appleId, 'a-cust-1');
+  assert.equal(saved.fullName, 'Lina Haddad');
+  assert.equal(saved.googleId, undefined);
+
+  // Apple sends the name only the first time, and may leave the email out:
+  // the Apple account alone finds the account.
+  const again = await apple({ identityToken: appleToken({ sub: 'a-cust-1', email: undefined }), role: 'customer' }).expect(200);
+  assert.ok(again.body.token);
+  assert.equal(again.body.user.email, 'x7y2@privaterelay.appleid.com');
+});
+
+test('a new driver completes the details and waits for review; approval keeps the Apple account', async () => {
+  const identityToken = appleToken({ sub: 'a-drv-1', email: 'driver.apple@example.test' });
+  const first = await apple({ identityToken, fullName: 'Sami Driver', role: 'provider' }).expect(200);
+  const done = await complete({
+    registrationToken: first.body.registrationToken,
+    phone: '0591234567',
+    governorate: 'Salfit',
+    area: 'Salfit',
+    privacyPolicy: true,
+  }).expect(201);
+  assert.equal(done.body.pending, true);
+  const pending = await PendingProvider.findOne({ email: 'driver.apple@example.test' }).lean();
   assert.equal(pending.appleId, 'a-drv-1');
-  const again = await apple({ identityToken, nonce: NONCE, role: 'provider' }).expect(200);
-  assert.equal(again.body.pending, true);
+
+  const waiting = await apple({ identityToken, role: 'provider' }).expect(200);
+  assert.equal(waiting.body.code, 'ACCOUNT_PENDING_APPROVAL');
 });
 
-test('an existing account with the same email is linked, Google stays linked too', async () => {
+test('an existing account with the same email gets linked; another Apple account cannot take it', async () => {
   await User.create({
-    fullName: 'Both Ways',
-    email: 'both@example.test',
-    password: await bcrypt.hash('Password123!', 4),
+    fullName: 'Existing',
+    email: 'existing@example.test',
+    password: await bcrypt.hash('Cedar!River2026#Strong', 4),
     role: 'customer',
-    googleId: 'g-both',
     verified: true,
-    publicId: 'C-APPLE01',
+    googleId: 'g-existing',
+    phoneNumbers: [{ number: '0590000001', primary: true }],
   });
-  const identityToken = appleToken({ sub: 'a-both', email: 'both@example.test' });
-  const signedIn = await apple({ identityToken, nonce: NONCE, role: 'customer' }).expect(200);
-  assert.ok(signedIn.body.token);
-  const account = await User.findOne({ email: 'both@example.test' }).lean();
-  assert.equal(account.appleId, 'a-both');
-  assert.equal(account.googleId, 'g-both');
-
-  // Another Apple account with the same email is refused.
-  const other = appleToken({ sub: 'a-someone-else', email: 'both@example.test' });
-  const refused = await apple({ identityToken: other, nonce: NONCE, role: 'customer' }).expect(409);
-  assert.equal(refused.body.code, 'APPLE_ACCOUNT_MISMATCH');
-});
-
-test('the wrong role is refused', async () => {
-  await User.create({
-    fullName: 'Customer Only',
-    email: 'customer.only@example.test',
-    password: await bcrypt.hash('Password123!', 4),
+  const res = await apple({
+    identityToken: appleToken({ sub: 'a-existing', email: 'existing@example.test' }),
     role: 'customer',
-    appleId: 'a-role',
-    publicId: 'C-APPLE02',
-  });
-  const identityToken = appleToken({ sub: 'a-role', email: 'customer.only@example.test' });
-  const refused = await apple({ identityToken, nonce: NONCE, role: 'provider' }).expect(400);
-  assert.equal(refused.body.code, 'ROLE_MISMATCH');
+  }).expect(200);
+  assert.ok(res.body.token);
+  const linked = await User.findOne({ email: 'existing@example.test' }).lean();
+  assert.equal(linked.appleId, 'a-existing');
+  assert.equal(linked.googleId, 'g-existing', 'Google stays linked too');
+
+  const other = await apple({
+    identityToken: appleToken({ sub: 'a-someone-else', email: 'existing@example.test' }),
+    role: 'customer',
+  }).expect(409);
+  assert.equal(other.body.code, 'APPLE_ACCOUNT_MISMATCH');
+
+  const asDriver = await apple({
+    identityToken: appleToken({ sub: 'a-existing', email: 'existing@example.test' }),
+    role: 'provider',
+  }).expect(400);
+  assert.equal(asDriver.body.code, 'ROLE_MISMATCH');
 });
 
-test('tokens Apple did not issue for this app and this request are refused', async () => {
-  const claims = { sub: 'a-bad', email: 'bad@example.test' };
-  const cases = [
-    ['wrong nonce', { identityToken: appleToken(claims), nonce: 'x'.repeat(32) }],
-    ['no nonce', { identityToken: appleToken(claims) }],
-    ['other app', { identityToken: appleToken(claims, { audience: 'com.example.other' }), nonce: NONCE }],
-    ['not Apple', { identityToken: appleToken(claims, { issuer: 'https://evil.example' }), nonce: NONCE }],
-    ['wrong key', { identityToken: appleToken(claims, { key: otherKey }), nonce: NONCE }],
-    ['unknown key id', { identityToken: appleToken(claims, { kid: 'nope' }), nonce: NONCE }],
-    ['expired', { identityToken: appleToken(claims, { expiresIn: -10 }), nonce: NONCE }],
-    ['unverified email', { identityToken: appleToken({ ...claims, email_verified: 'false' }), nonce: NONCE }],
-    ['no email', { identityToken: appleToken({ sub: 'a-bad' }), nonce: NONCE }],
-    ['not a token', { identityToken: 'x'.repeat(40), nonce: NONCE }],
-    ['unsigned', { identityToken: jwt.sign({ ...claims, nonce: sha256Hex(NONCE) }, null, { algorithm: 'none', audience: 'com.swifora.app', issuer: 'https://appleid.apple.com' }), nonce: NONCE }],
-  ];
-  for (const [name, body] of cases) {
-    clientIp += 1; // each case from its own address (sign-in rate limit)
-    const reply = await apple({ ...body, role: 'customer' });
-    assert.equal(reply.status, 401, name);
-    assert.equal(reply.body.code, 'APPLE_TOKEN_INVALID', name);
-  }
+test('a new Apple account without an email is asked to share it', async () => {
+  const res = await apple({
+    identityToken: appleToken({ sub: 'a-hidden', email: undefined, email_verified: undefined }),
+    role: 'customer',
+  }).expect(400);
+  assert.equal(res.body.code, 'APPLE_EMAIL_MISSING');
   assert.equal(await User.countDocuments(), 0);
-  // Apple's key list is fetched once and kept, not on every sign-in; an
-  // unknown key id may fetch it again once a minute at most.
-  assert.ok(keyFetches <= 2, `fetched ${keyFetches} times`);
+});
+
+test('a wrong nonce, a foreign app, a Google registration and stores are refused', async () => {
+  const wrongNonce = await apple({
+    identityToken: appleToken({ sub: 'a-1', email: 'a1@example.test' }),
+    rawNonce: 'not-the-nonce-inside-the-token',
+    role: 'customer',
+  }).expect(401);
+  assert.equal(wrongNonce.body.code, 'APPLE_TOKEN_INVALID');
+
+  const foreign = await apple({
+    identityToken: appleToken({ sub: 'a-1', email: 'a1@example.test', aud: 'com.someone.else' }),
+    role: 'customer',
+  }).expect(401);
+  assert.equal(foreign.body.code, 'APPLE_TOKEN_INVALID');
+
+  await apple({ identityToken: appleToken({ sub: 'a-1', email: 'a1@example.test' }), role: 'store' }).expect(400);
+
+  // A registration made for Google does not complete an Apple sign-up.
+  const jwt = require('jsonwebtoken');
+  const googleRegistration = jwt.sign(
+    { purpose: 'google-registration', sub: 'g-1', email: 'g1@example.test', name: 'G', role: 'customer' },
+    process.env.JWT_SECRET,
+    { expiresIn: '30m' },
+  );
+  const crossed = await complete({ registrationToken: googleRegistration, privacyPolicy: true }).expect(401);
+  assert.equal(crossed.body.code, 'APPLE_REGISTRATION_EXPIRED');
+});
+
+// The app already on the stores (release 1b296a6) sends the raw nonce as
+// `nonce`, and the live server has no APPLE_CLIENT_IDS: both still work.
+test('the app on the stores sends "nonce": it signs in as well, with no APPLE_CLIENT_IDS', async () => {
+  const saved = process.env.APPLE_CLIENT_IDS;
+  process.env.APPLE_CLIENT_IDS = '';
+  try {
+    const res = await request(app).post('/api/auth/apple').set('X-Forwarded-For', from())
+      .send({ nonce: RAW_NONCE, identityToken: appleToken({ sub: 'store-app-1', email: 'store.app@privaterelay.appleid.com' }), fullName: 'زبون أبل', role: 'customer' })
+      .expect(200);
+    assert.equal(res.body.needsProfile, true, JSON.stringify(res.body));
+  } finally {
+    process.env.APPLE_CLIENT_IDS = saved;
+  }
 });

@@ -9,6 +9,7 @@ import '../../screens/settings_screen.dart';
 import '../../services/legal_service.dart';
 import '../../services/localization_service.dart';
 import '../../services/theme_service.dart';
+import '../ui/app_tone.dart';
 import '../ui/verified_badge.dart';
 import 'swifora_brand.dart';
 
@@ -101,6 +102,7 @@ Future<void> showSwiforaAccountSheet(
   required Future<void> Function() onLogout,
   VoidCallback? onDeleteAccount,
   VoidCallback? onFeedback,
+  VoidCallback? onAppTour,
   List<Widget> extraTiles = const [],
 }) {
   return showModalBottomSheet<void>(
@@ -111,132 +113,164 @@ Future<void> showSwiforaAccountSheet(
       final theme = Theme.of(sheetContext);
       final scheme = theme.colorScheme;
 
+      // Rows with a tinted icon tile and a chevron (approved «واضح وكبير»,
+      // 2026-12-15).
       Widget tile({
         required IconData icon,
         required String label,
         required VoidCallback onTap,
-        Color? color,
+        bool danger = false,
         Key? key,
         String? trailing,
       }) {
         return ListTile(
           key: key,
-          leading: Icon(icon, color: color ?? scheme.onSurfaceVariant),
+          leading: SwiforaIconTile(
+            icon: icon,
+            tone: danger ? AppTone.danger : AppTone.primary,
+            size: 44,
+          ),
           title: Text(
             label,
-            style: theme.textTheme.titleMedium?.copyWith(color: color),
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: danger ? scheme.error : null,
+            ),
           ),
           trailing: trailing == null
-              ? null
+              ? Icon(Icons.chevron_right, color: scheme.onSurfaceVariant)
               : Text(trailing, style: theme.textTheme.labelLarge),
           onTap: onTap,
         );
       }
 
+      // Scrolls on short phones: the rows (with «دليل الاستخدام», 2026-12-17)
+      // can be taller than the sheet.
       return SafeArea(
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            AppSpacing.sm,
-            0,
-            AppSpacing.sm,
-            AppSpacing.lg,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsetsDirectional.symmetric(
-                  horizontal: AppSpacing.lg,
-                  vertical: AppSpacing.sm,
-                ),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: NameWithBadge(
-                    name: fullName,
-                    verified: accountVerified,
-                    maxLines: 2,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              AppSpacing.sm,
+              0,
+              AppSpacing.sm,
+              AppSpacing.lg,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.sm,
+                  ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: NameWithBadge(
+                      name: fullName,
+                      verified: accountVerified,
+                      maxLines: 2,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              tile(
-                icon: Icons.person_outline,
-                label: AppLocalization.get(sheetContext, 'profile'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  onProfile();
-                },
-              ),
-              ...extraTiles,
-              if (onFeedback != null)
                 tile(
-                  key: const Key('accountFeedback'),
-                  icon: Icons.lightbulb_outline,
-                  label: AppLocalization.get(sheetContext, 'feedback_title'),
+                  icon: Icons.person_outline,
+                  label: AppLocalization.get(sheetContext, 'profile'),
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    onFeedback();
+                    onProfile();
                   },
                 ),
-              // Language and appearance are changed in Settings only.
-              tile(
-                key: const Key('accountSettings'),
-                icon: Icons.settings_outlined,
-                label: AppLocalization.get(sheetContext, 'settings'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                  );
-                },
-              ),
-              tile(
-                key: const Key('accountPrivacyPolicy'),
-                icon: Icons.privacy_tip_outlined,
-                label: AppLocalization.get(sheetContext, 'privacy_policy'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  LegalDocumentScreen.open(context, LegalService.privacy);
-                },
-              ),
-              tile(
-                key: const Key('accountTermsOfUse'),
-                icon: Icons.description_outlined,
-                label: AppLocalization.get(sheetContext, 'terms_of_use'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  LegalDocumentScreen.open(context, LegalService.terms);
-                },
-              ),
-              if (onDeleteAccount != null)
+                ...extraTiles,
+                // The tour of the home screen's buttons, again.
+                if (onAppTour != null)
+                  tile(
+                    key: const Key('accountAppTour'),
+                    icon: Icons.tips_and_updates_outlined,
+                    label: AppLocalization.get(sheetContext, 'app_tour_menu'),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      onAppTour();
+                    },
+                  ),
+                if (onFeedback != null)
+                  tile(
+                    key: const Key('accountFeedback'),
+                    icon: Icons.lightbulb_outline,
+                    label: AppLocalization.get(sheetContext, 'feedback_title'),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      onFeedback();
+                    },
+                  ),
+                // Language and appearance are changed in Settings only.
                 tile(
-                  key: const Key('accountDeleteAccount'),
-                  icon: Icons.person_remove_outlined,
-                  label: AppLocalization.get(sheetContext, 'delete_account'),
+                  key: const Key('accountSettings'),
+                  icon: Icons.settings_outlined,
+                  label: AppLocalization.get(sheetContext, 'settings'),
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    onDeleteAccount();
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                    );
                   },
                 ),
-              const Divider(),
-              Tooltip(
-                message: AppLocalization.get(sheetContext, 'logout'),
-                child: tile(
-                  key: const Key('accountLogout'),
-                  icon: Icons.logout,
-                  color: scheme.error,
-                  label: AppLocalization.get(sheetContext, 'logout'),
-                  onTap: () async {
+                tile(
+                  key: const Key('accountPrivacyPolicy'),
+                  icon: Icons.privacy_tip_outlined,
+                  label: AppLocalization.get(sheetContext, 'privacy_policy'),
+                  onTap: () {
                     Navigator.pop(sheetContext);
-                    await onLogout();
+                    LegalDocumentScreen.open(context, LegalService.privacy);
                   },
                 ),
-              ),
-            ],
+                tile(
+                  key: const Key('accountTermsOfUse'),
+                  icon: Icons.description_outlined,
+                  label: AppLocalization.get(sheetContext, 'terms_of_use'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    LegalDocumentScreen.open(context, LegalService.terms);
+                  },
+                ),
+                if (onDeleteAccount != null)
+                  tile(
+                    key: const Key('accountDeleteAccount'),
+                    danger: true,
+                    icon: Icons.person_remove_outlined,
+                    label: AppLocalization.get(sheetContext, 'delete_account'),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      onDeleteAccount();
+                    },
+                  ),
+                const SizedBox(height: AppSpacing.md),
+                Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
+                  child: Tooltip(
+                    message: AppLocalization.get(sheetContext, 'logout'),
+                    child: OutlinedButton.icon(
+                      key: const Key('accountLogout'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: scheme.error,
+                        side: BorderSide(color: scheme.error, width: 2),
+                      ),
+                      icon: const Icon(Icons.logout),
+                      label: Text(AppLocalization.get(sheetContext, 'logout')),
+                      onPressed: () async {
+                        Navigator.pop(sheetContext);
+                        await onLogout();
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -275,6 +309,8 @@ class SwiforaBottomNav extends StatelessWidget {
       destinations: [
         for (final item in items)
           NavigationDestination(
+            // The app's tour finds the destinations by these keys.
+            key: Key('nav_${item.labelKey}'),
             icon: Icon(item.icon),
             selectedIcon: Icon(item.selectedIcon),
             label: AppLocalization.get(context, item.labelKey),

@@ -46,6 +46,24 @@ Notes on what is approved: two tabs (customers, drivers) with counts and the usu
 Behavior changes requiring separate product/API approval: owner decided 2026-12-04 — every account deletion moves the account here for 3 months, then it is purged with nothing left on the server; staff may view, restore (if the email/phone are free) and delete now; the person may sign up again meanwhile; new permissions to view and to restore/delete; after the purge orders, commission payments and driver invoices stay without identity; the app's deletion text says data is kept 3 months.
 ```
 
+## Layout A, one page per subject — approved 2026-12-09
+
+```text
+Date: 2026-12-09
+Screen ID and source path: the dashboard shell and menu, swifora_backend/src/views/admin/index.ejs, partials/sidebar.ejs, src/public/css/style.css, src/public/js/main.js
+Dark reference: assets/approved/admin/dashboard-layout-a-2026-12-09.html (moon/sun switch)
+Day reference: the same file, day switch
+Owner decision: APPROVED (chose layout A of three, 2026-12-09)
+Notes on what is approved:
+- The menu has 8 subjects instead of 27 pages: الرئيسية، الطلبات والمال، السائقون، الزبائن، المتاجر، الدعم، الإعدادات، الموظفون. Each subject has its name and a one-line description.
+- Each subject is one page: a title and description, the subject's sections as tabs, and a line under the tabs saying what the open section is for. Names are plain and say what the section does; the owner asked that every name be clear.
+- Yellow counts show waiting work, on the tabs and summed on the subject. The home page has نظرة عامة، بانتظار قرارك (the old follow-up page) and المسجّلون حسب المنطقة (the old areas page). The "every service" grid is dropped, because the menu now does that job.
+- إضافة سائق is a button on السائقون that opens a side panel.
+- The personal settings move to the حسابي menu in the top bar: password, two-step sign-in, time format and sign-out. The alerts bell (alerts on this device) stays its own button next to حسابي, as before, because it shows a count. الإعدادات keeps العمولة والاشتراك، الإعلانات في التطبيق and الشروط والخصوصية.
+- On phones the menu is a drawer and the bottom bar stays. Every existing field, button and permission rule is kept.
+Behavior changes requiring separate product/API approval: none — no API, data or permission change.
+```
+
 The approval covers the shell, theme and home page above. Inner pages (tables, forms, dialogs) only took the new tokens; a further layout change to any of them is still a proposal and follows the rules below.
 
 ## Earlier status (kept for history)

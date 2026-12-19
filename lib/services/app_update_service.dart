@@ -49,8 +49,7 @@ class AppUpdateInfo {
 }
 
 /// Asks the server whether a newer version of the app is in the store, and
-/// opens the store page: Google Play on Android, the App Store on iPhone.
-/// Each platform has its own notices (its own build numbers).
+/// opens the store page. Android only for now (no iPhone release yet).
 class AppUpdateService {
   AppUpdateService({
     Future<int?> Function()? currentBuild,
@@ -94,12 +93,12 @@ class AppUpdateService {
           (defaultTargetPlatform == TargetPlatform.android ||
               defaultTargetPlatform == TargetPlatform.iOS));
 
-  /// The platform the server counts this app's builds under.
-  static String get platformName =>
-      defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
+  /// iPhone since 1.0.6: its own notices, and the App Store link the server
+  /// sends (none set there: no update is offered).
+  static bool get _onIos =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
-  /// The build number of this app (Android versionCode, iPhone
-  /// CFBundleVersion), or null.
+  /// The build number of this app (Android versionCode), or null.
   Future<int?> currentBuild() async {
     if (!_isSupported) return null;
     try {
@@ -109,7 +108,7 @@ class AppUpdateService {
     }
   }
 
-  /// The update to offer, or null (none, not a phone, or no answer).
+  /// The update to offer, or null (none, not Android, or no answer).
   Future<AppUpdateInfo?> check() async {
     final build = await currentBuild();
     if (build == null) return null;
@@ -138,20 +137,20 @@ class AppUpdateService {
   }
 
   /// Opens the app's page in the Google Play app, or in the browser when
-  /// the Play app cannot open it; on iPhone, the App Store page the server
-  /// gave (it opens in the App Store app). False when none could.
+  /// the Play app cannot open it (on an iPhone: the App Store link the
+  /// server sent). False when neither could.
   Future<bool> openStore(AppUpdateInfo info) async {
-    final targets = <Uri?>[
-      if (platformName == 'ios')
-        Uri.tryParse(info.storeUrl)
-      else ...[
-        Uri.parse('market://details?id=$_androidPackage'),
-        if (info.storeUrl.isNotEmpty) Uri.tryParse(info.storeUrl),
-        Uri.parse(
-          'https://play.google.com/store/apps/details?id=$_androidPackage',
-        ),
-      ],
-    ].whereType<Uri>().where((url) => url.hasScheme);
+    final targets = _onIos
+        ? <Uri?>[
+            if (info.storeUrl.isNotEmpty) Uri.tryParse(info.storeUrl),
+          ].whereType<Uri>()
+        : <Uri?>[
+            Uri.parse('market://details?id=$_androidPackage'),
+            if (info.storeUrl.isNotEmpty) Uri.tryParse(info.storeUrl),
+            Uri.parse(
+              'https://play.google.com/store/apps/details?id=$_androidPackage',
+            ),
+          ].whereType<Uri>();
     for (final url in targets) {
       try {
         if (await _launch(url)) return true;
@@ -175,7 +174,10 @@ class AppUpdateService {
     );
     final response = await dio.get(
       '/app/update',
-      queryParameters: {'platform': platformName, 'build': '$build'},
+      queryParameters: {
+        'platform': _onIos ? 'ios' : 'android',
+        'build': '$build',
+      },
     );
     return response.data;
   }

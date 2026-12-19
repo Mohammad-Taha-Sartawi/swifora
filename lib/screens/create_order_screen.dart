@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/order/order_bloc.dart';
@@ -6,17 +8,26 @@ import '../bloc/order/order_state.dart';
 import '../models/user_model.dart';
 import '../services/responsive.dart';
 import '../services/localization_service.dart';
+import '../services/saved_dropoff_places.dart';
 import '../services/location_catalog.dart';
+import '../services/order_form.dart';
 import '../services/order_request_id.dart';
 import '../services/api_config.dart';
 import '../services/theme_service.dart';
 import '../services/user_service.dart';
 import '../services/validators.dart';
+import 'package:latlong2/latlong.dart';
+
 import '../widgets/brand/swifora_brand.dart';
+import '../widgets/dropoff_pin_card.dart';
 import '../widgets/frequent_items_section.dart';
+import '../widgets/saved_dropoff_places_bar.dart';
 import '../widgets/ui/app_button_loading_indicator.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_tone.dart';
+import '../widgets/insurance_debt_dialog.dart';
+import '../widgets/missing_fields.dart';
+import '../widgets/ui/area_picker_field.dart';
 
 /// M-CREATE-ORDER (owner-approved layout). Submission is one step. The
 /// approved image also shows a review step and photo attachments; those
@@ -33,20 +44,62 @@ class OrderDraft {
   final String location;
   final String phone;
 
+  /// The new form's answers (services/order_form.dart), when the order had
+  /// them.
+  final String pickup;
+  final int? passengers;
+  final String? goodsSize;
+  final bool loadingHelp;
+  final String shopName;
+
   const OrderDraft({
     required this.type,
     required this.description,
     this.location = '',
     this.phone = '',
+    this.pickup = '',
+    this.passengers,
+    this.goodsSize,
+    this.loadingHelp = false,
+    this.shopName = '',
   });
 
-  /// From an order as the server lists it.
-  factory OrderDraft.fromOrder(Map<String, dynamic> order) => OrderDraft(
-    type: order['type']?.toString() ?? '',
-    description: order['description']?.toString() ?? '',
-    location: order['location']?.toString() ?? '',
-    phone: order['phone']?.toString() ?? '',
-  );
+  /// From an order as the server lists it: the customer's own words when
+  /// it was sent from the new form, else its whole description.
+  factory OrderDraft.fromOrder(Map<String, dynamic> order) {
+    final details = order['details'];
+    final passengers = order['passengers'];
+    final size = order['goodsSize']?.toString();
+    return OrderDraft(
+      type: order['type']?.toString() ?? '',
+      description: details is String
+          ? details
+          : order['description']?.toString() ?? '',
+      location: order['location']?.toString() ?? '',
+      phone: order['phone']?.toString() ?? '',
+      pickup: order['pickup']?.toString() ?? '',
+      passengers: passengers is num ? passengers.toInt() : null,
+      goodsSize: OrderForm.goodsSizes.contains(size) ? size : null,
+      loadingHelp: order['loadingHelp'] == true,
+      shopName: order['shopName']?.toString() ?? '',
+    );
+  }
+}
+
+/// A store ordering a driver for itself (the owner, 2026-12-17): its name,
+/// its address and pin fill the delivery place, its number the phone.
+class StoreOrderPlace {
+  final String name;
+  final String address;
+  final LatLng? point;
+  final String phone;
+
+  const StoreOrderPlace({
+    required this.name,
+    this.address = '',
+    this.point,
+    this.phone = '',
+  });
 }
 
 class CreateOrderScreen extends StatefulWidget {
@@ -61,12 +114,16 @@ class CreateOrderScreen extends StatefulWidget {
   /// now (from the home): the customer may order from one of them.
   final List<AwayGovernorate> awayGovernorates;
 
+  /// The store's place when a store orders (its place sends the order).
+  final StoreOrderPlace? storePlace;
+
   const CreateOrderScreen({
     super.key,
     required this.user,
     required this.token,
     this.awayGovernorates = const [],
     this.draft,
+    this.storePlace,
   });
 
   @override
@@ -79,7 +136,31 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   final _descController = TextEditingController();
   late final _phoneController = TextEditingController(text: widget.user.phone);
   final _locationController = TextEditingController();
+  // The exact delivery place on the map, when the customer sets it.
+  LatLng? _dropoff;
+  // The new form, per type (the owner, 2026-12-18): where a ride starts or
+  // goods are loaded, how many ride, the goods' size, loading help, and the
+  // shop a product comes from.
+  final _pickupController = TextEditingController();
+  LatLng? _pickupPoint;
+  int? _passengers;
+  String? _goodsSize;
+  bool _loadingHelp = false;
+  final _shopController = TextEditingController();
+  // The pin and address of the order being sent: kept among the earlier
+  // places (on this phone) once the order is sent.
+  ({LatLng point, String label})? _sentPlace;
   final _formKey = GlobalKey<FormState>();
+  // For what is missing (widgets/missing_fields.dart): where the order's
+  // type is chosen, and the fields whose label is a text above them.
+  final _typeTitleKey = GlobalKey();
+  static const _descriptionFieldKey = Key('orderDescriptionField');
+  static const _locationFieldKey = Key('orderLocationField');
+  static const _phoneFieldKey = Key('orderPhoneField');
+  static const _pickupFieldKey = Key('orderPickupField');
+  static const _shopFieldKey = Key('orderShopField');
+  // Where how many ride, or the goods' size, is chosen.
+  final _choiceTitleKey = GlobalKey();
   final _cityFieldKey = GlobalKey<FormFieldState<String>>();
 
   List<GovernorateOption> _governorates = [];
@@ -115,8 +196,20 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       _descController.text = draft.description;
       _locationController.text = draft.location;
       if (draft.phone.trim().isNotEmpty) _phoneController.text = draft.phone;
+      _pickupController.text = draft.pickup;
+      _passengers = draft.passengers;
+      _goodsSize = draft.goodsSize;
+      _loadingHelp = draft.loadingHelp;
+      _shopController.text = draft.shopName;
     }
-    if (widget.user.governorate.trim().isEmpty) _loadPlaces();
+    final store = widget.storePlace;
+    if (store != null && draft == null) {
+      _locationController.text = store.address;
+      _dropoff = store.point;
+      if (store.phone.trim().isNotEmpty) _phoneController.text = store.phone;
+    }
+    // A store's order goes out from the store's place: nothing to ask.
+    if (store == null && widget.user.governorate.trim().isEmpty) _loadPlaces();
   }
 
   /// "Order from another governorate": a switch, then the governorate.
@@ -225,6 +318,8 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     _descController.dispose();
     _phoneController.dispose();
     _locationController.dispose();
+    _pickupController.dispose();
+    _shopController.dispose();
     super.dispose();
   }
 
@@ -235,12 +330,232 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     });
   }
 
+  /// A ride or goods: from where to where.
+  bool get _isTrip => _selectedType == 'people' || _selectedType == 'goods';
+
   String get _descriptionLabel => switch (_selectedType) {
-    'product' => AppLocalization.get(context, 'product_label'),
-    'people' => AppLocalization.get(context, 'people_label'),
-    'goods' => AppLocalization.get(context, 'goods_label'),
+    'product' => AppLocalization.get(context, 'order_what_to_bring'),
+    'people' => AppLocalization.get(context, 'order_note'),
+    'goods' => AppLocalization.get(context, 'order_goods_what'),
     _ => AppLocalization.get(context, 'order_description_label'),
   };
+
+  String get _locationLabel => switch (_selectedType) {
+    'product' => AppLocalization.get(context, 'order_to_product'),
+    'people' => AppLocalization.get(context, 'order_to_people'),
+    'goods' => AppLocalization.get(context, 'order_to_goods'),
+    _ => AppLocalization.get(context, 'delivery_location_label'),
+  };
+
+  String get _pickupLabel => AppLocalization.get(
+    context,
+    _selectedType == 'people' ? 'order_from_people' : 'order_from_goods',
+  );
+
+  bool get _choiceMissing =>
+      (_selectedType == 'people' && _passengers == null) ||
+      (_selectedType == 'goods' && _goodsSize == null);
+
+  /// What to bring, the goods, or a ride's note (one field, its words per
+  /// type).
+  Widget _descriptionField(BuildContext context, {required bool required}) {
+    final multiLine = _selectedType != 'people';
+    return TextFormField(
+      key: _descriptionFieldKey,
+      controller: _descController,
+      minLines: multiLine ? 3 : 1,
+      maxLines: 5,
+      // Same limit as the server (orders.js).
+      maxLength: 2000,
+      decoration: InputDecoration(
+        alignLabelWithHint: true,
+        hintText: AppLocalization.get(context, switch (_selectedType) {
+          'people' => 'order_note_hint',
+          'goods' => 'order_goods_hint',
+          _ => 'order_description_hint',
+        }),
+        hintMaxLines: 3,
+        prefixIcon: multiLine
+            ? const Padding(
+                padding: EdgeInsetsDirectional.only(bottom: 48),
+                child: Icon(Icons.assignment_outlined),
+              )
+            : const Icon(Icons.edit_note_outlined),
+      ),
+      validator: required
+          ? (v) => v == null || v.trim().isEmpty
+                ? AppLocalization.get(context, 'required')
+                : null
+          : null,
+    );
+  }
+
+  /// The fields of the chosen type, in the approved order (2026-12-18):
+  /// a product asks what and from which shop, then where to; a ride asks
+  /// from where, to where and how many; goods from where, to where, what,
+  /// how big and whether loading help is wanted.
+  List<Widget> _typeFields(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final type = _selectedType;
+    Widget choiceError(String key) => Padding(
+      padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs),
+      child: Text(
+        AppLocalization.get(context, key),
+        style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+      ),
+    );
+    return [
+      if (_isTrip) ...[
+        _fieldLabel(context, _pickupLabel),
+        TextFormField(
+          key: _pickupFieldKey,
+          controller: _pickupController,
+          decoration: InputDecoration(
+            hintText: AppLocalization.get(context, 'delivery_location_hint'),
+            prefixIcon: const Icon(Icons.trip_origin),
+          ),
+          maxLines: 2,
+          minLines: 1,
+          maxLength: 500,
+          validator: (v) => v == null || v.trim().isEmpty
+              ? AppLocalization.get(context, 'required')
+              : null,
+        ),
+        DropoffPinCard(
+          pickup: true,
+          value: _pickupPoint,
+          onChanged: (point) => setState(() => _pickupPoint = point),
+        ),
+      ] else ...[
+        _fieldLabel(context, _descriptionLabel),
+        _descriptionField(context, required: true),
+        FrequentItemsSection(token: widget.token, description: _descController),
+        _fieldLabel(
+          context,
+          AppLocalization.get(context, 'order_shop'),
+          required: false,
+        ),
+        TextFormField(
+          key: _shopFieldKey,
+          controller: _shopController,
+          maxLength: 100,
+          decoration: InputDecoration(
+            hintText: AppLocalization.get(context, 'order_shop_hint'),
+            prefixIcon: const Icon(Icons.storefront_outlined),
+          ),
+        ),
+      ],
+      if (_needsPlace || _placeLoading) ..._placeFields(context),
+      if (_awayGovernorates.isNotEmpty) ..._otherGovernorateFields(context),
+      _fieldLabel(context, _locationLabel),
+      TextFormField(
+        key: _locationFieldKey,
+        controller: _locationController,
+        decoration: InputDecoration(
+          hintText: AppLocalization.get(context, 'delivery_location_hint'),
+          // Drivers see it before they price the order.
+          helperText: AppLocalization.get(
+            context,
+            'delivery_location_visibility_note',
+          ),
+          helperMaxLines: 3,
+          prefixIcon: Icon(
+            _isTrip ? Icons.flag_outlined : Icons.location_on_outlined,
+          ),
+        ),
+        maxLines: 2,
+        minLines: 1,
+        maxLength: 500,
+        validator: (v) => v == null || v.trim().isEmpty
+            ? AppLocalization.get(context, 'required')
+            : null,
+      ),
+      DropoffPinCard(
+        value: _dropoff,
+        onChanged: (point) => setState(() => _dropoff = point),
+      ),
+      SavedDropoffPlacesBar(
+        userId: widget.user.id,
+        value: _dropoff,
+        onChoose: (point) => setState(() => _dropoff = point),
+      ),
+      if (type == 'people') ...[
+        KeyedSubtree(
+          key: _choiceTitleKey,
+          child: _fieldLabel(
+            context,
+            AppLocalization.get(context, 'order_passengers'),
+          ),
+        ),
+        _ChoiceRow(
+          keyPrefix: 'orderPassengers',
+          options: const [
+            ('1', '1'),
+            ('2', '2'),
+            ('3', '3'),
+            ('4', '\u{2066}4+\u{2069}'),
+          ],
+          value: _passengers?.toString(),
+          onChanged: (value) => setState(() => _passengers = int.parse(value)),
+        ),
+        if (_triedToSend && _passengers == null)
+          choiceError('order_passengers_missing'),
+        _fieldLabel(context, _descriptionLabel, required: false),
+        _descriptionField(context, required: false),
+      ],
+      if (type == 'goods') ...[
+        _fieldLabel(context, _descriptionLabel),
+        _descriptionField(context, required: true),
+        KeyedSubtree(
+          key: _choiceTitleKey,
+          child: _fieldLabel(
+            context,
+            AppLocalization.get(context, 'order_goods_size'),
+          ),
+        ),
+        _ChoiceRow(
+          keyPrefix: 'orderGoodsSize',
+          options: [
+            ('small', AppLocalization.get(context, 'goods_size_small')),
+            ('medium', AppLocalization.get(context, 'goods_size_medium')),
+            ('large', AppLocalization.get(context, 'goods_size_large')),
+          ],
+          value: _goodsSize,
+          onChanged: (value) => setState(() => _goodsSize = value),
+        ),
+        if (_triedToSend && _goodsSize == null)
+          choiceError('order_goods_size_missing'),
+        Padding(
+          padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs),
+          child: Text(
+            AppLocalization.get(context, 'goods_size_large_hint'),
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        SwitchListTile(
+          key: const Key('orderLoadingHelp'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            AppLocalization.get(context, 'order_loading_help'),
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          value: _loadingHelp,
+          onChanged: (value) => setState(() => _loadingHelp = value),
+        ),
+      ],
+      if (type != 'people') ...[
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          AppLocalization.get(context, 'clearer_description_helper'),
+          style: theme.textTheme.bodySmall,
+        ),
+      ],
+    ];
+  }
 
   void _showInfo() {
     showModalBottomSheet<void>(
@@ -300,7 +615,11 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     );
   }
 
-  Widget _fieldLabel(BuildContext context, String text) {
+  Widget _fieldLabel(
+    BuildContext context,
+    String text, {
+    bool required = true,
+  }) {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsetsDirectional.only(
@@ -311,10 +630,16 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         TextSpan(
           text: text,
           children: [
-            TextSpan(
-              text: ' *',
-              style: TextStyle(color: theme.colorScheme.secondary),
-            ),
+            if (required)
+              TextSpan(
+                text: ' *',
+                style: TextStyle(color: theme.colorScheme.secondary),
+              )
+            else
+              TextSpan(
+                text: ' (${AppLocalization.get(context, 'optional')})',
+                style: theme.textTheme.bodySmall,
+              ),
           ],
         ),
         style: theme.textTheme.titleSmall?.copyWith(
@@ -367,7 +692,12 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                             child: Semantics(
                               header: true,
                               child: Text(
-                                AppLocalization.get(context, 'new_order'),
+                                AppLocalization.get(
+                                  context,
+                                  widget.storePlace == null
+                                      ? 'new_order'
+                                      : 'store_direct_order_title',
+                                ),
                                 textAlign: TextAlign.center,
                                 style: theme.textTheme.headlineSmall?.copyWith(
                                   fontWeight: FontWeight.w900,
@@ -397,9 +727,21 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                           ),
                         ),
                       ],
+                      if (widget.storePlace != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _DraftNote(
+                          noteKey: const Key('storeDirectOrderNote'),
+                          icon: Icons.storefront_outlined,
+                          text: AppLocalization.get(
+                            context,
+                            'store_direct_order_note',
+                          ).replaceAll('{name}', widget.storePlace!.name),
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.xl),
                       Text(
                         AppLocalization.get(context, 'what_to_deliver'),
+                        key: _typeTitleKey,
                         style: theme.textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w900,
                         ),
@@ -448,76 +790,13 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                             ),
                           ),
                         ),
-                      _fieldLabel(context, _descriptionLabel),
-                      TextFormField(
-                        controller: _descController,
-                        minLines: 3,
-                        maxLines: 5,
-                        // Same limit as the server (orders.js).
-                        maxLength: 2000,
-                        decoration: InputDecoration(
-                          alignLabelWithHint: true,
-                          hintText: AppLocalization.get(
-                            context,
-                            'order_description_hint',
-                          ),
-                          hintMaxLines: 3,
-                          prefixIcon: const Padding(
-                            padding: EdgeInsetsDirectional.only(bottom: 48),
-                            child: Icon(Icons.assignment_outlined),
-                          ),
-                        ),
-                        validator: (v) => v == null || v.trim().isEmpty
-                            ? AppLocalization.get(context, 'required')
-                            : null,
-                      ),
-                      FrequentItemsSection(
-                        token: widget.token,
-                        description: _descController,
-                      ),
-                      if (_needsPlace || _placeLoading)
-                        ..._placeFields(context),
-                      if (_awayGovernorates.isNotEmpty)
-                        ..._otherGovernorateFields(context),
-                      _fieldLabel(
-                        context,
-                        AppLocalization.get(context, 'delivery_location_label'),
-                      ),
-                      TextFormField(
-                        controller: _locationController,
-                        decoration: InputDecoration(
-                          hintText: AppLocalization.get(
-                            context,
-                            'delivery_location_hint',
-                          ),
-                          // Drivers see it before they price the order.
-                          helperText: AppLocalization.get(
-                            context,
-                            'delivery_location_visibility_note',
-                          ),
-                          helperMaxLines: 3,
-                          prefixIcon: const Icon(Icons.location_on_outlined),
-                        ),
-                        maxLines: 2,
-                        minLines: 1,
-                        maxLength: 500,
-                        validator: (v) => v == null || v.trim().isEmpty
-                            ? AppLocalization.get(context, 'required')
-                            : null,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        AppLocalization.get(
-                          context,
-                          'clearer_description_helper',
-                        ),
-                        style: theme.textTheme.bodySmall,
-                      ),
+                      ..._typeFields(context),
                       _fieldLabel(
                         context,
                         AppLocalization.get(context, 'contact_phone_label'),
                       ),
                       TextFormField(
+                        key: _phoneFieldKey,
                         controller: _phoneController,
                         decoration: InputDecoration(
                           hintText: '05x xxx xxxx',
@@ -550,6 +829,16 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                       BlocConsumer<OrderBloc, OrderState>(
                         listener: (context, state) {
                           if (state is OrderSuccess) {
+                            final sent = _sentPlace;
+                            if (sent != null) {
+                              unawaited(
+                                SavedDropoffPlaces.remember(
+                                  widget.user.id,
+                                  sent.point,
+                                  label: sent.label,
+                                ),
+                              );
+                            }
                             AppFeedback.success(
                               context,
                               AppLocalization.get(context, 'order_sent'),
@@ -558,6 +847,11 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                           }
                           if (state is OrderError) {
                             AppFeedback.error(context, state.message);
+                          }
+                          // An insurance debt: no order without agreeing
+                          // to pay a part of it with this one.
+                          if (state is OrderInsuranceDebt) {
+                            _payDebtAndSend(state);
                           }
                         },
                         builder: (context, state) {
@@ -659,20 +953,19 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
           validator: (value) => value == null ? required : null,
         ),
         const SizedBox(height: AppSpacing.md),
-        DropdownButtonFormField<String>(
+        AreaPickerField(
           key: _cityFieldKey,
           initialValue: _area,
-          isExpanded: true,
           decoration: InputDecoration(
             labelText: AppLocalization.get(context, 'city_village'),
             prefixIcon: const Icon(Icons.location_city_outlined),
           ),
-          items: governorate == null
-              ? const <DropdownMenuItem<String>>[]
-              : [
-                  DropdownMenuItem(
-                    value: governorate.areaValue,
-                    child: Text(
+          choices: governorate == null
+              ? const <AreaChoice>[]
+              : governorateAreaChoices(
+                  governorate,
+                  arabic: isAr,
+                  wholeLabel:
                       AppLocalization.get(
                         context,
                         'profile_whole_governorate',
@@ -680,19 +973,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                         '%s',
                         isAr ? governorate.nativeName : governorate.displayName,
                       ),
-                    ),
-                  ),
-                  ...governorate
-                      .citiesSortedFor(arabic: isAr)
-                      .map(
-                        (city) => DropdownMenuItem(
-                          value: city,
-                          child: Text(
-                            governorate.cityLabel(city, arabic: isAr),
-                          ),
-                        ),
-                      ),
-                ],
+                ),
           onChanged: governorate == null
               ? null
               : (value) => setState(() => _area = value),
@@ -700,6 +981,13 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         ),
       ],
     ];
+  }
+
+  Future<void> _payDebtAndSend(OrderInsuranceDebt state) async {
+    final bloc = context.read<OrderBloc>();
+    final payment = await showInsuranceDebtDialog(context, state.debt.wallet);
+    if (payment == null || !mounted) return;
+    bloc.add(state.event.withDebtPayment(payment));
   }
 
   Future<void> _submit() async {
@@ -713,22 +1001,67 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       return;
     }
     final typeChosen = _selectedType != null;
-    final formValid = _formKey.currentState!.validate();
-    if (!typeChosen || !formValid) {
+    final invalid = _formKey.currentState!.validateGranularly();
+    final choiceMissing = _choiceMissing;
+    if (!typeChosen || invalid.isNotEmpty || choiceMissing) {
       setState(() {
         _typeMissing = !typeChosen;
         _triedToSend = true;
       });
+      // Says which fields are missing or wrong.
+      showMissingFields(
+        context,
+        invalid,
+        items: [
+          if (!typeChosen)
+            MissingItem(
+              AppLocalization.get(context, 'missing_order_type'),
+              at: _typeTitleKey.currentContext,
+            ),
+          if (choiceMissing)
+            MissingItem(
+              AppLocalization.get(
+                context,
+                _selectedType == 'people'
+                    ? 'order_passengers'
+                    : 'order_goods_size',
+              ),
+              at: _choiceTitleKey.currentContext,
+            ),
+        ],
+        names: {
+          _descriptionFieldKey: _descriptionLabel,
+          _pickupFieldKey: _pickupLabel,
+          _locationFieldKey: _locationLabel,
+          _phoneFieldKey: AppLocalization.get(context, 'contact_phone_label'),
+        },
+      );
       return;
     }
 
     final type = _selectedType!;
-    final description = _descController.text.trim();
+    final trip = _isTrip;
+    final form = OrderForm(
+      type: type,
+      details: _descController.text.trim(),
+      location: _locationController.text.trim(),
+      pickup: trip ? _pickupController.text.trim() : '',
+      pickupPoint: trip ? DropoffPinCard.toJson(_pickupPoint) : null,
+      passengers: type == 'people' ? _passengers : null,
+      goodsSize: type == 'goods' ? _goodsSize : null,
+      loadingHelp: type == 'goods' && _loadingHelp,
+      shopName: type == 'product' ? _shopController.text.trim() : '',
+    );
+    // Written out too, for drivers on older apps.
+    final description = form.description;
     final phone = Validators.normalizePhone(_phoneController.text);
     final area = _needsPlace ? _area : ApiConfig.detectedArea;
     final governorate = _needsPlace ? _governorate : null;
     final location = _locationController.text.trim();
     final pickupGovernorate = _fromOtherGovernorate ? _pickupGovernorate : null;
+    final dropoff = DropoffPinCard.toJson(_dropoff);
+    final point = _dropoff;
+    _sentPlace = point == null ? null : (point: point, label: location);
     context.read<OrderBloc>().add(
       CreateOrderEvent(
         token: widget.token,
@@ -739,6 +1072,8 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         governorate: governorate,
         location: location,
         pickupGovernorate: pickupGovernorate,
+        dropoff: dropoff,
+        form: form.fields,
         requestId: _requestId.forContent(
           [
             type,
@@ -748,6 +1083,8 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
             governorate,
             location,
             pickupGovernorate,
+            dropoff == null ? null : '${dropoff['lat']},${dropoff['lng']}',
+            form.fields.toString(),
           ].map((value) => value ?? '').join('\u0001'),
         ),
       ),
@@ -758,14 +1095,20 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
 /// "Started from an earlier order: check the details, then send."
 class _DraftNote extends StatelessWidget {
   final String text;
+  final IconData icon;
+  final Key noteKey;
 
-  const _DraftNote({required this.text});
+  const _DraftNote({
+    required this.text,
+    this.icon = Icons.replay_rounded,
+    this.noteKey = const Key('orderAgainNote'),
+  });
 
   @override
   Widget build(BuildContext context) {
     final tone = appToneStyle(context, AppTone.info);
     return Container(
-      key: const Key('orderAgainNote'),
+      key: noteKey,
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: tone.background,
@@ -774,7 +1117,7 @@ class _DraftNote extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.replay_rounded, color: tone.foreground),
+          Icon(icon, color: tone.foreground),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(text, style: TextStyle(color: tone.foreground)),
@@ -786,6 +1129,58 @@ class _DraftNote extends StatelessWidget {
 }
 
 /// One order type: icon, text and a check when selected (not colour only).
+/// One answer of a few side by side (how many ride, the goods' size).
+class _ChoiceRow extends StatelessWidget {
+  final String keyPrefix;
+  final List<(String, String)> options;
+  final String? value;
+  final ValueChanged<String> onChanged;
+
+  const _ChoiceRow({
+    required this.keyPrefix,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        for (final (index, (key, label)) in options.indexed) ...[
+          if (index > 0) const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Semantics(
+              selected: key == value,
+              child: key == value
+                  ? FilledButton(
+                      key: Key('$keyPrefix:$key'),
+                      onPressed: () => onChanged(key),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        padding: EdgeInsets.zero,
+                      ),
+                      child: Text(label),
+                    )
+                  : OutlinedButton(
+                      key: Key('$keyPrefix:$key'),
+                      onPressed: () => onChanged(key),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        padding: EdgeInsets.zero,
+                        foregroundColor: scheme.onSurface,
+                      ),
+                      child: Text(label),
+                    ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 class _OptionCard extends StatelessWidget {
   final IconData icon;
   final String label;

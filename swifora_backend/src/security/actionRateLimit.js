@@ -10,6 +10,8 @@ const ACTION_RATE_LIMIT_RESPONSE = Object.freeze({
 
 const ORDER_CREATE_WINDOW_MS = 10 * 60 * 1000;
 const ORDER_CREATE_LIMIT = 5;
+// A store ordering drivers for itself sends more (the owner, 2026-12-17).
+const STORE_ORDER_CREATE_LIMIT = 10;
 const ORDER_CREATE_IP_LIMIT = 20;
 
 const OFFER_CREATE_WINDOW_MS = 10 * 60 * 1000;
@@ -103,6 +105,18 @@ const orderCreateLimiter = createActionLimiter({
   limit: ORDER_CREATE_LIMIT,
 });
 
+const storeOrderCreateLimiter = createActionLimiter({
+  prefix: 'store-order-create',
+  windowMs: ORDER_CREATE_WINDOW_MS,
+  limit: STORE_ORDER_CREATE_LIMIT,
+});
+
+/** New direct orders: 5 in 10 minutes for a customer, 10 for a store. */
+function ownerOrderCreateLimiter(req, res, next) {
+  const limiter = req.userRole === 'store' ? storeOrderCreateLimiter : orderCreateLimiter;
+  return limiter(req, res, next);
+}
+
 const orderCreateIpLimiter = createIpActionLimiter({
   prefix: 'order-create',
   windowMs: ORDER_CREATE_WINDOW_MS,
@@ -113,6 +127,25 @@ const offerCreateLimiter = createActionLimiter({
   prefix: 'offer-create',
   windowMs: OFFER_CREATE_WINDOW_MS,
   limit: OFFER_CREATE_LIMIT,
+});
+
+// A driver changing a price (an offer, or an accepted order's): each one
+// tells the customer, so not without end.
+const priceChangeLimiter = createActionLimiter({
+  prefix: 'price-change',
+  windowMs: OFFER_CREATE_WINDOW_MS,
+  limit: OFFER_CREATE_LIMIT,
+});
+
+// A driver typing a code (the store's hand-over code, the customer's
+// delivery code): the tries are counted on the order too; this keeps a
+// burst of guesses from reaching it at all (2026-12-18 audit).
+const CODE_ENTRY_WINDOW_MS = 60 * 1000;
+const CODE_ENTRY_LIMIT = 10;
+const codeEntryLimiter = createActionLimiter({
+  prefix: 'code-entry',
+  windowMs: CODE_ENTRY_WINDOW_MS,
+  limit: CODE_ENTRY_LIMIT,
 });
 
 const offerCreateIpLimiter = createIpActionLimiter({
@@ -215,6 +248,7 @@ module.exports = {
   paymentCodeIpLimiter,
   ORDER_CREATE_WINDOW_MS,
   ORDER_CREATE_LIMIT,
+  STORE_ORDER_CREATE_LIMIT,
   ORDER_CREATE_IP_LIMIT,
   OFFER_CREATE_WINDOW_MS,
   OFFER_CREATE_LIMIT,
@@ -234,9 +268,13 @@ module.exports = {
   createActionLimiter,
   createIpActionLimiter,
   orderCreateLimiter,
+  ownerOrderCreateLimiter,
   orderCreateIpLimiter,
   offerCreateLimiter,
   offerCreateIpLimiter,
+  priceChangeLimiter,
+  CODE_ENTRY_LIMIT,
+  codeEntryLimiter,
   chatSendLimiter,
   chatSendIpLimiter,
   orderChatSendLimiter,

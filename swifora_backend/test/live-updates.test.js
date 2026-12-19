@@ -96,3 +96,36 @@ test('the server starts live updates and puts sockets in their rooms', () => {
   assert.match(index, /socket\.join\('admins'\)/);
   assert.match(index, /socket\.join\(`role:\$\{socket\.userRole\}`\)/);
 });
+
+// The owner, 2026-12-17: a store that opens shows open to customers at
+// once (their lists and its page), and its list changes reach its page.
+test('a store opening or closing reaches customers at once', () => {
+  const opened = planLiveEffects(change('stores', 'update', {
+    updateDescription: { updatedFields: { open: true }, removedFields: [] },
+  }));
+  assert.deepEqual(opened.appEvents, [{ room: 'role:customer', event: 'stores_changed' }]);
+  const photo = planLiveEffects(change('stores', 'update', {
+    updateDescription: { updatedFields: { 'logo.url': 'x' }, removedFields: [] },
+  }));
+  assert.ok(photo.appEvents.some((e) => e.event === 'stores_changed'));
+  // Only the hours switch's own record: nothing customers see.
+  const quiet = planLiveEffects(change('stores', 'update', {
+    updateDescription: { updatedFields: { 'autoOpen.lastAuto': true }, removedFields: [] },
+  }));
+  assert.deepEqual(quiet.appEvents, []);
+  // A new store (approved) or one removed.
+  assert.ok(planLiveEffects(change('stores', 'insert')).appEvents.some((e) => e.event === 'stores_changed'));
+  assert.ok(planLiveEffects(change('stores', 'delete')).appEvents.some((e) => e.event === 'stores_changed'));
+});
+
+test('a store\'s list changing reaches the customers\' store page', () => {
+  for (const coll of ['storeitems', 'storecategories']) {
+    assert.deepEqual(
+      planLiveEffects(change(coll, 'update', {
+        updateDescription: { updatedFields: { available: false }, removedFields: [] },
+      })).appEvents,
+      [{ room: 'role:customer', event: 'store_menu_changed' }],
+    );
+  }
+  assert.deepEqual(COLLECTION_TOPICS.storecategories, []);
+});

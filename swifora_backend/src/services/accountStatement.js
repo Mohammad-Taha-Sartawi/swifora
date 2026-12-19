@@ -46,6 +46,7 @@ const ACTOR_LABELS = {
 const REASON_LABELS = {
   // Why a driver could not deliver (services/deliveryReturns.js).
   customer_unreachable: 'الزبون لا يرد',
+  customer_refused: 'الزبون رفض الاستلام',
   item_unavailable: 'الغرض غير متوفر',
   vehicle_breakdown: 'عطل في المركبة',
   other: 'سبب آخر',
@@ -96,6 +97,7 @@ const TYPE_LABELS = {
   billing_frozen: { driver: 'تجميد الخدمة لعدم دفع العمولة' },
   billing_unfrozen: { driver: 'رفع تجميد الخدمة' },
   account_status_changed: { customer: 'تغيير حالة الحساب', driver: 'تغيير حالة الحساب' },
+  store_order_refused: { customer: 'مخالفة: رفض استلام طلبية متجر', driver: 'رفض الزبون استلام طلبية متجر' },
 };
 
 // Movements of the driver's own money, shown apart from the orders.
@@ -275,7 +277,8 @@ async function driverMoneyRecords(driverId) {
     entries.push({
       type: 'commission_paid',
       at: payment.paidAt,
-      by: payment.method === 'driver_code' ? 'driver' : 'admin',
+      // Paid by the driver with an app code, in full or in part.
+      by: ['driver_code', 'driver_code_partial'].includes(payment.method) ? 'driver' : 'admin',
       providerId: driverId,
       amount: payment.amount,
       refId: payment._id,
@@ -476,6 +479,9 @@ function entryView(entry, perspective, names, payments) {
   if (entry.type === 'commission_reset' && entry.meta?.orders) details.push(`عدد الطلبات: ${entry.meta.orders}`);
   if (entry.type === 'commission_adjusted' && entry.meta) {
     details.push(`من ${round2(entry.meta.from)} إلى ${round2(entry.meta.to)} شيكل`);
+  }
+  if (entry.type === 'store_order_refused' && entry.meta?.count) {
+    details.push(`المخالفة رقم ${entry.meta.count}`);
   }
   if (entry.type === 'account_status_changed' && entry.meta) {
     details.push(`${entry.meta.from || '—'} ← ${entry.meta.to || '—'}`);

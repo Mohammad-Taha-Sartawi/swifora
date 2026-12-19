@@ -3,7 +3,10 @@
 // account's phone numbers (written any way: 0599 123 456, +970599123456,
 // Arabic digits…) or part of the name.
 //
-// An exact hit (same ID, same email, same full number) wins; otherwise
+// An account's ID gives that account only (the owner, 2026-12-16: no
+// suggestions from part of a number or a name when the ID is known; another
+// kind's list then finds nothing). An exact hit (same email, same full
+// number) wins; otherwise
 // every account matching part of the email, number or name is returned so
 // the admin can pick one. The dashboard's main.js (accountSearchText /
 // accountMatches) applies the same rules to lists already on screen.
@@ -14,6 +17,20 @@ const MAX_QUERY_LENGTH = 100;
 
 function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Arabic letters people write either way (أحمد / احمد, الزهرة / الزهره,
+// مستشفى / مستشفي): in a name search each matches the others. Only these.
+const LETTER_GROUPS = ['اأإآ', 'ةه', 'ىي'];
+
+/** The pattern (for $regex, case-insensitive) that finds [text] in a name. */
+function looseNamePattern(text) {
+  return [...escapeRegex(String(text))]
+    .map((letter) => {
+      const group = LETTER_GROUPS.find((letters) => letters.includes(letter));
+      return group ? `[${group}]` : letter;
+    })
+    .join('');
 }
 
 /**
@@ -48,8 +65,8 @@ function accountSearchConditions(raw) {
 
   const exact = [{ publicId: query }];
   const partial = [
-    { fullName: { $regex: escapeRegex(query), $options: 'i' } },
-    { name: { $regex: escapeRegex(query), $options: 'i' } },
+    { fullName: { $regex: looseNamePattern(query), $options: 'i' } },
+    { name: { $regex: looseNamePattern(query), $options: 'i' } },
     { email: { $regex: escapeRegex(query.toLowerCase()), $options: 'i' } },
   ];
 
@@ -82,12 +99,26 @@ function accountSearchConditions(raw) {
 }
 
 /**
+ * [accountSearchConditions], except that an existing account's ID (any
+ * kind of account) is searched for exactly: "any" is then "exact".
+ */
+async function searchConditions(raw) {
+  const conditions = accountSearchConditions(raw);
+  if (!conditions) return null;
+  const query = cleanQuery(raw);
+  if (!/^\d+$/.test(query)) return conditions;
+  const User = mongoose.model('User');
+  if (!(await User.exists({ publicId: query }))) return conditions;
+  return { exact: conditions.exact, any: conditions.exact, byId: true };
+}
+
+/**
  * Accounts of [Model] within [scope] (e.g. { role: 'provider' }) matching
  * [raw]: one exact hit, or up to [limit] partial matches (`more` when there
  * are others).
  */
 async function findAccounts(Model, scope, raw, { limit = 20 } = {}) {
-  const conditions = accountSearchConditions(raw);
+  const conditions = await searchConditions(raw);
   if (!conditions) return { accounts: [], more: false };
 
   const exact = await Model.find({ $and: [scope, conditions.exact] }).limit(2).lean();
@@ -117,8 +148,10 @@ function accountSummary(user) {
 
 module.exports = {
   escapeRegex,
+  looseNamePattern,
   phoneCore,
   accountSearchConditions,
+  searchConditions,
   findAccounts,
   accountSummary,
 };

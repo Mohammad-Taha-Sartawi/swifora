@@ -3,6 +3,7 @@
 // previous payment. See models/DriverInvoice.js.
 const DriverInvoice = require('../models/DriverInvoice');
 const CommissionPayment = require('../models/CommissionPayment');
+const DriverSubscriptionCharge = require('../models/DriverSubscriptionCharge');
 const Counter = require('../models/Counter');
 const User = require('../models/User');
 const Order = require('../models/Order');
@@ -18,6 +19,15 @@ const {
   shortOrderNumber,
 } = require('./accountStatement');
 const { primaryPhoneOf } = require('./phoneNumbers');
+const { planOf } = require('./commissionSettings');
+const { companyView, getCompanyDetails, invoiceCompany } = require('./companyDetails');
+
+/** The VAT inside the commission of [orders] (waived orders have none). */
+function vatOfOrders(orders) {
+  return round2(orders.reduce((sum, order) => (
+    Number(order.platformCommission) > 0 ? sum + (Number(order.commissionVat) || 0) : sum
+  ), 0));
+}
 
 async function nextInvoiceNumber() {
   const counter = await Counter.findOneAndUpdate(
@@ -72,7 +82,7 @@ async function issueDriverInvoice({
 }) {
   try {
     const driver = await User.findById(driverId)
-      .select('fullName name publicId phone phoneNumbers governorate area createdAt role')
+      .select('fullName name publicId phone phoneNumbers governorate area createdAt role commissionPlan')
       .lean();
     if (!driver) return null;
 
@@ -101,8 +111,26 @@ async function issueDriverInvoice({
       ...(paymentId ? { _id: { $ne: paymentId } } : {}),
     }).select('amount').lean();
     const partialPaid = round2(earlier.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0));
-    const adjustment = round2((Number(previous?.commissionAdjustment) || 0) + partialPaid);
+    // Subscriptions charged since the period started went into the
+    // adjustment; they are shown on their own line too.
+    const charges = await DriverSubscriptionCharge.find({
+      driverId: driver._id,
+      ...(from ? { bookedAt: { $gt: from } } : {}),
+    }).select('amount').lean();
+    const subscription = round2(charges.reduce((sum, charge) => sum + (Number(charge.amount) || 0), 0));
+    const adjustment = round2((Number(previous?.commissionAdjustment) || 0) + partialPaid - subscription);
+    // The order insurance he collected for the platform, less what
+    // customers' debts paid back to him (services/insurance.js).
+    const insurance = round2(Number(previous?.insuranceDue) || 0);
+    const vat = vatOfOrders(money.orders);
+    const vatPercent = vat > 0
+      ? (money.orders.find((order) => Number(order.commissionVatPercent) > 0)?.commissionVatPercent || 0)
+      : 0;
+    const plan = planOf(driver);
     const logStartedAt = await activityLogStartedAt();
+    // Frozen into the invoice: a later change of the details does not
+    // rewrite it (services/companyDetails.js).
+    const company = await getCompanyDetails();
 
     const number = await nextInvoiceNumber();
     const invoice = await DriverInvoice.create({
@@ -116,6 +144,7 @@ async function issueDriverInvoice({
         governorate: driver.governorate || '',
         area: driver.area || '',
       },
+      company,
       issuedAt: now,
       periodFrom: from,
       periodTo: to,
@@ -140,14 +169,20 @@ async function issueDriverInvoice({
           statusKey: order.status || '',
           price: round2(order.price),
           commission: round2(order.platformCommission),
+          vat: Number(order.platformCommission) > 0 ? round2(order.commissionVat) : 0,
         };
       }),
       gross: money.gross,
       commission: money.commission,
       adjustment,
+      insurance,
+      plan,
+      vat,
+      vatPercent: round2(vatPercent),
+      subscription,
       partial: partial === true,
       partialPaid,
-      totalDue: round2(money.commission + adjustment - partialPaid),
+      totalDue: round2(money.commission + subscription + adjustment + insurance - partialPaid),
       net: money.net,
       paidAmount: round2(paidAmount),
       remaining: round2(remaining),
@@ -191,13 +226,19 @@ function customerNameOf(user) {
  * - driverVerified: whether the driver's account is verified now (the
  *   "موثّق" mark beside the driver's name);
  * - the customer's ID of every order line: invoices issued before the ID
- *   was kept have only the name, so the ID is looked up through the order.
+ *   was kept have only the name, so the ID is looked up through the order;
+ * - the company's tax details: those frozen in it when issued, else the
+ *   current ones (invoices issued before them), else none.
  */
 async function invoiceDetails(invoice) {
   const driver = invoice?.driverId
     ? await User.findById(invoice.driverId).select('accountVerified').lean()
     : null;
-  const withDriver = { ...invoice, driverVerified: driver?.accountVerified === true };
+  const withDriver = {
+    ...invoice,
+    driverVerified: driver?.accountVerified === true,
+    company: await invoiceCompany(invoice),
+  };
   const lines = Array.isArray(invoice?.orders) ? invoice.orders : [];
   const missing = lines.filter((line) => !line.customerPublicId && line.orderId);
   if (!missing.length) return withDriver;
@@ -221,6 +262,8 @@ async function invoiceDetails(invoice) {
  * { names: true } to show the name with the ID.
  */
 function invoiceView(invoice, { names = false } = {}) {
+  // The company's tax details: absent while there are none.
+  const company = companyView(invoice.company);
   return {
     id: String(invoice._id),
     number: invoice.number,
@@ -229,6 +272,7 @@ function invoiceView(invoice, { names = false } = {}) {
     periodFrom: invoice.periodFrom,
     periodTo: invoice.periodTo,
     method: invoice.method,
+    ...(company ? { company } : {}),
     driver: invoice.driver,
     driverVerified: invoice.driverVerified === true,
     summary: invoice.summary,
@@ -251,11 +295,20 @@ function invoiceView(invoice, { names = false } = {}) {
       statusKey: order.statusKey || '',
       price: order.price,
       commission: order.commission,
+      vat: round2(order.vat),
       net: round2(order.price - order.commission),
     })),
     gross: invoice.gross,
     commission: invoice.commission,
+    // The plan, the VAT inside the commission (per order; 0 on the
+    // subscription) and the subscriptions charged in the period.
+    plan: invoice.plan || 'per_order',
+    commissionBeforeVat: round2((invoice.commission || 0) - (invoice.vat || 0)),
+    vat: round2(invoice.vat),
+    vatPercent: round2(invoice.vatPercent),
+    subscription: round2(invoice.subscription),
     adjustment: invoice.adjustment,
+    insurance: round2(invoice.insurance),
     totalDue: invoice.totalDue,
     net: invoice.net,
     paidAmount: invoice.paidAmount,

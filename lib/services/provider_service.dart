@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
+import '../models/driver_earnings.dart';
 import '../models/driver_invoice.dart';
 import '../models/provider_stats.dart';
+import '../models/store_hours.dart';
 import 'api_config.dart';
 import 'mobile_api_client.dart';
 
@@ -179,6 +181,57 @@ class ProviderService {
     }
   }
 
+  /// The driver's earnings history: the last 12 months, this month first.
+  Future<List<EarningsMonth>> getEarningsHistory(String token) async {
+    try {
+      final response = await _dio.get(
+        '/provider/earnings-history',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final data = response.data;
+      final months = data is Map ? data['months'] : null;
+      // A reply without the list is a failure, never an empty history.
+      if (months is! List) throw Exception('Failed to load earnings history');
+      return months
+          .whereType<Map>()
+          .map(
+            (item) => EarningsMonth.fromJson(Map<String, dynamic>.from(item)),
+          )
+          .toList();
+    } on DioException catch (e) {
+      throw Exception(
+        e.response?.data is Map
+            ? (e.response?.data['error'] ?? 'Failed to load earnings history')
+            : 'Failed to load earnings history',
+      );
+    }
+  }
+
+  /// One month's totals and its days ([monthKey] is `YYYY-MM`).
+  Future<EarningsMonthDays> getEarningsMonth(
+    String token,
+    String monthKey,
+  ) async {
+    try {
+      final response = await _dio.get(
+        '/provider/earnings-history',
+        queryParameters: {'month': monthKey},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final data = response.data;
+      if (data is! Map || data['days'] is! List) {
+        throw Exception('Failed to load the month');
+      }
+      return EarningsMonthDays.fromJson(Map<String, dynamic>.from(data));
+    } on DioException catch (e) {
+      throw Exception(
+        e.response?.data is Map
+            ? (e.response?.data['error'] ?? 'Failed to load the month')
+            : 'Failed to load the month',
+      );
+    }
+  }
+
   /// The driver's sales invoices (one per commission payment), newest first.
   Future<List<DriverInvoiceSummary>> getInvoices(String token) async {
     try {
@@ -224,6 +277,55 @@ class ProviderService {
     }
   }
 
+  /// The driver's working hours (مواعيد دوامي) and whether they switch
+  /// the availability by themselves (owner 2026-12-16).
+  Future<StoreHoursSaved> workHours(String token) async {
+    try {
+      final res = await _dio.get(
+        '/provider/work-hours',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      return _workHoursOf(res.data);
+    } on DioException catch (e) {
+      throw Exception(_errorOf(e, 'Failed to load working hours'));
+    }
+  }
+
+  /// Saves them; with auto on they apply at once (the availability now
+  /// comes back in [StoreHoursSaved.on]).
+  Future<StoreHoursSaved> saveWorkHours(
+    String token,
+    StoreHours? hours, {
+    required bool auto,
+  }) async {
+    try {
+      final res = await _dio.put(
+        '/provider/work-hours',
+        data: {'hours': hours?.toJson(), 'auto': auto},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      return _workHoursOf(res.data);
+    } on DioException catch (e) {
+      throw Exception(_errorOf(e, 'Failed to save working hours'));
+    }
+  }
+
+  static StoreHoursSaved _workHoursOf(Object? data) {
+    final json = data is Map ? data : const {};
+    return StoreHoursSaved(
+      StoreHours.fromJson(json['hours']),
+      auto: json['auto'] == true,
+      on: json['isAvailable'] == true,
+    );
+  }
+
+  static String _errorOf(DioException e, String fallback) {
+    final data = e.response?.data;
+    return data is Map && data['error'] is String
+        ? data['error'] as String
+        : fallback;
+  }
+
   Future<void> setAvailability(String token, bool available) async {
     try {
       await _dio.put(
@@ -238,10 +340,64 @@ class ProviderService {
     }
   }
 
-  Future<void> markFulfilling(String token, String orderId) async {
+  /// The driver writes a new price on their offer still waiting for the
+  /// customer ([offerId]): it replaces the old one.
+  Future<void> changeOfferPrice(
+    String token,
+    String offerId,
+    double price,
+  ) async {
+    try {
+      await _dio.put(
+        '/offers/$offerId/price',
+        data: {'price': price},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(
+        data is Map
+            ? (data['error'] ?? 'Failed to update')
+            : 'Failed to update',
+      );
+    }
+  }
+
+  /// After the customer accepted, until "بدء التوصيل": a new price that
+  /// waits for the customer's yes, with what changed ([note]).
+  Future<void> requestPriceChange(
+    String token,
+    String orderId,
+    double price, {
+    String note = '',
+  }) async {
+    try {
+      await _dio.put(
+        '/orders/$orderId/price-change',
+        data: {'price': price, if (note.trim().isNotEmpty) 'note': note.trim()},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(
+        data is Map
+            ? (data['error'] ?? 'Failed to update')
+            : 'Failed to update',
+      );
+    }
+  }
+
+  /// Starts the delivery. A store order needs the store's 4-digit
+  /// hand-over [code], typed at pick-up.
+  Future<void> markFulfilling(
+    String token,
+    String orderId, {
+    String? code,
+  }) async {
     try {
       await _dio.put(
         '/orders/$orderId/fulfilling',
+        data: code == null ? null : {'code': code},
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
     } on DioException catch (e) {
@@ -249,12 +405,25 @@ class ProviderService {
     }
   }
 
-  Future<void> markComplete(String token, String orderId) async {
+  /// Finishes the delivery. An order with a customer delivery code needs
+  /// the [code] the customer gave (completed at once), or [withoutCode]
+  /// (the customer is asked to confirm). Returns whether it is completed.
+  Future<bool> markComplete(
+    String token,
+    String orderId, {
+    String? code,
+    bool withoutCode = false,
+  }) async {
     try {
-      await _dio.put(
+      final response = await _dio.put(
         '/orders/$orderId/complete',
+        data: code != null
+            ? {'code': code}
+            : (withoutCode ? {'withoutCode': true} : null),
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
+      final data = response.data;
+      return data is Map && data['status'] == 'completed';
     } on DioException catch (e) {
       throw Exception(e.response?.data?['error'] ?? 'Failed to complete');
     }
@@ -265,12 +434,51 @@ class ProviderService {
   Future<String> cannotDeliver(
     String token,
     String orderId,
-    String reason,
-  ) async {
+    String reason, {
+    String note = '',
+  }) async {
     try {
       final response = await _dio.post(
         '/orders/$orderId/cannot-deliver',
-        data: {'reason': reason},
+        // 2: this app waits for a customer who does not answer and takes
+        // a store order's goods back with a return code.
+        data: {
+          'reason': reason,
+          'returnFlow': 2,
+          // «سبب آخر»: what the driver wrote.
+          if (note.isNotEmpty) 'reasonNote': note,
+        },
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final data = response.data;
+      return data is Map ? (data['message'] ?? '').toString() : '';
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(
+        (data is Map ? data['message'] ?? data['error'] : null)?.toString() ??
+            'Failed to send',
+      );
+    }
+  }
+
+  /// «استرجاع»: after the wait, a store order's goods go back; the store
+  /// gets the return code. Returns the server's message.
+  Future<String> startReturn(String token, String orderId) =>
+      _returnCall(token, '/orders/$orderId/start-return', const {});
+
+  /// The return code the store gave: the goods are back, the order closes.
+  Future<String> confirmReturn(String token, String orderId, String code) =>
+      _returnCall(token, '/orders/$orderId/confirm-return', {'code': code});
+
+  Future<String> _returnCall(
+    String token,
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    try {
+      final response = await _dio.post(
+        path,
+        data: body,
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
       final data = response.data;

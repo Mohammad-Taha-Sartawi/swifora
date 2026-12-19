@@ -9,9 +9,13 @@ const { createUserNotification } = require('./mobileNotifications');
  * the login refusal tells the user.
  *
  * Both notices are 'account_status' notifications: they wait in the
- * notifications list and reach the phone as a push, but never pop up (only
- * 'broadcast' messages pop up when the app opens). Activation settles the
+ * notifications list and reach the phone as a push. Activation settles the
  * freeze notice, so an old one does not show again either.
+ *
+ * An app that is open when the account is frozen gets 'account_frozen'
+ * ({ title, message }) just before the connection is closed, and shows it
+ * in its red window (the owner, 2026-12-16), as it does when a frozen
+ * account tries to sign in ('state' of the refusal).
  */
 
 const FREEZE_REASON_MAX = 300;
@@ -43,7 +47,19 @@ function frozenMessage(reason) {
 function inactiveAccountMessage(user) {
   if (user?.deleted) return 'تم حذف هذا الحساب. يرجى إنشاء حساب جديد.';
   if (['blocked', 'inactive'].includes(user?.status)) return frozenMessage(user.freezeReason);
+  // Signed up from a blocked phone or number (services/accountBans.js).
+  if (user?.status === 'pending' && user.reviewHold) {
+    return 'حسابك قيد المراجعة من قبل الإدارة. ستتمكن من تسجيل الدخول بعد الموافقة عليه.';
+  }
   return 'هذا الحساب غير نشط حالياً.';
+}
+
+/** Which refusal it is, for the app's window: deleted, frozen, review or inactive. */
+function inactiveAccountState(user) {
+  if (user?.deleted) return 'deleted';
+  if (['blocked', 'inactive'].includes(user?.status)) return 'frozen';
+  if (user?.status === 'pending' && user.reviewHold) return 'review';
+  return 'inactive';
 }
 
 /** The fields a status change sets. */
@@ -72,7 +88,7 @@ async function settleFreezeNotices(userId, now = new Date()) {
         acknowledgedAt: { $ifNull: ['$acknowledgedAt', now] },
       },
     }],
-    // A pipeline (keeps an existing acknowledgedAt); Mongoose 9 needs this.
+    // An update pipeline (Mongoose 9 asks for it by name).
     { updatePipeline: true },
   );
 }
@@ -88,6 +104,10 @@ async function notifyAccountStatus({ io, userId, status, reason = '' }) {
       title: ACTIVATED_TITLE,
       body: ACTIVATED_MESSAGE,
     });
+  }
+  // The open app: why, before the dashboard closes the connection.
+  if (io && userId) {
+    io.to(`user:${userId}`).emit('account_frozen', { title: FROZEN_TITLE, message: frozenMessage(reason) });
   }
   return createUserNotification({
     io,
@@ -106,6 +126,7 @@ module.exports = {
   freezeFields,
   frozenMessage,
   inactiveAccountMessage,
+  inactiveAccountState,
   normalizeFreezeReason,
   notifyAccountStatus,
   settleFreezeNotices,

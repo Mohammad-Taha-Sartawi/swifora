@@ -7,7 +7,13 @@ const { ipKeyGenerator } = rateLimit;
 const QRCode = require('qrcode');
 const Admin = require('../models/Admin');
 const { adminTwoFactorRequired } = require('../services/adminAccounts');
-const { alertSecurityEvent } = require('../services/adminAlerts');
+const { alertSecurityEvent, notifyAdmins } = require('../services/adminAlerts');
+const {
+  ownerForToken,
+  requestOwnerPasswordReset,
+  resetOwnerPassword,
+  validTokenShape,
+} = require('../services/adminPasswordReset');
 const requireAdminSession = require('../middleware/requireAdminSession');
 const { ADMIN_SESSION_COOKIE, adminCookieName } = require('../middleware/adminSession');
 const { adminCsrfProtection } = require('../security/adminCsrf');
@@ -47,7 +53,61 @@ function logAccountEvent(req, admin, action, { success = true, message = '' } = 
     message,
   }).catch(() => {});
 }
+// A temporary password from the owner signs in for three days. Whoever has
+// it is the account until it is replaced, so it does not stay usable for
+// ever in a chat or on a note.
+const TEMPORARY_PASSWORD_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+const expiredTemporaryPasswordMessage =
+  'انتهت صلاحية كلمة المرور المؤقتة (صالحة 3 أيام). اطلب من المدير كلمة مرور مؤقتة جديدة.';
+const CHANGE_TEMPORARY_PASSWORD_FIRST_MESSAGE =
+  'غيّر كلمة المرور المؤقتة أولاً، وبعدها فعّل المصادقة الثنائية.';
+
+/** True when [admin] still has an owner-given password older than its TTL. */
+function temporaryPasswordExpired(admin, now = Date.now()) {
+  if (admin?.mustChangePassword !== true) return false;
+  const setAt = admin.temporaryPasswordSetAt ? new Date(admin.temporaryPasswordSetAt).getTime() : NaN;
+  return Number.isFinite(setAt) && now - setAt > TEMPORARY_PASSWORD_TTL_MS;
+}
+
+/**
+ * Two-factor setup belongs to the member, so it waits until the temporary
+ * password (which the owner and the channel it was sent over know) has been
+ * replaced: otherwise whoever read it could tie the account to their phone.
+ */
+function refuseWhileTemporaryPassword(req, res) {
+  if (req.adminUser?.mustChangePassword !== true) return false;
+  res.status(403).json({
+    success: false,
+    code: 'MUST_CHANGE_PASSWORD',
+    message: CHANGE_TEMPORARY_PASSWORD_FIRST_MESSAGE,
+  });
+  return true;
+}
+
 const IDLE_SIGN_OUT_NOTICE = 'تم تسجيل خروجك تلقائياً بعد 30 دقيقة دون استخدام. سجّل الدخول من جديد.';
+const EXPIRED_SIGN_OUT_NOTICE = 'انتهت مدة الدخول، فسُجّل خروجك تلقائياً. سجّل الدخول من جديد.';
+
+// «احفظ هذا الجهاز» (the owner, 2026-12-16): the session is open 24 hours
+// from sign-in, idle or not (middleware/requireAdminSession.js). This
+// cookie only keeps the box ticked on this browser's next sign-in.
+const REMEMBER_COOKIE = adminCookieName('swifora_admin.remember');
+const REMEMBER_COOKIE_MAX_AGE_MS = 400 * 24 * 60 * 60 * 1000;
+
+function rememberWanted(req) {
+  const value = req.body?.rememberDevice;
+  return value === true || value === '1' || value === 'on' || value === 'true';
+}
+
+function keepRememberChoice(res, remember) {
+  const options = {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/admin',
+  };
+  if (remember) res.cookie(REMEMBER_COOKIE, '1', { ...options, maxAge: REMEMBER_COOKIE_MAX_AGE_MS });
+  else res.clearCookie(REMEMBER_COOKIE, options);
+}
 const TWO_FACTOR_REQUIRED_MESSAGE =
   'المصادقة الثنائية إجبارية على حسابات لوحة التحكم ولا يمكن تعطيلها.';
 
@@ -266,12 +326,123 @@ async function syncAdminSessionVersion(req, version) {
   }
 }
 
-router.get('/login', adminCsrfProtection, (req, res) => {
+// The sign-in page carries a token that changes whenever someone signs in
+// or out. A copy the browser kept (back button, restored tab) would send an
+// old token, so the page is never stored.
+function noStoreLoginPage(req, res, next) {
+  res.set('Cache-Control', 'no-store');
+  next();
+}
+
+const PASSWORD_RESET_DONE_NOTICE = 'تم تغيير كلمة المرور، وسُجّل الخروج من كل الأجهزة. سجّل الدخول بكلمة المرور الجديدة.';
+
+router.get('/login', noStoreLoginPage, adminCsrfProtection, (req, res) => {
   if (req.session.admin) return res.redirect('/admin');
-  res.render('login', { error: null, notice: req.query?.reason === 'idle' ? IDLE_SIGN_OUT_NOTICE : null });
+  let notice = null;
+  if (req.query?.reason === 'idle') notice = IDLE_SIGN_OUT_NOTICE;
+  if (req.query?.reason === 'expired') notice = EXPIRED_SIGN_OUT_NOTICE;
+  if (req.query?.reason === 'password-reset') notice = PASSWORD_RESET_DONE_NOTICE;
+  res.render('login', { error: null, notice, rememberChecked: req.cookies?.[REMEMBER_COOKIE] === '1' });
 });
 
-router.post('/login', adminCsrfProtection, adminLoginLimiter, adminLoginAccountLimiter, adminLoginEmailLimiter, async (req, res) => {
+// ------------------------------------------------------------------
+// «نسيت كلمة المرور؟»: the owner only (services/adminPasswordReset.js).
+// ------------------------------------------------------------------
+const tooManyResetRequestsMessage = 'طلبات كثيرة. انتظر 15 دقيقة ثم حاول مرة أخرى.';
+
+// The link pages are never stored, and never send their address (it
+// carries the token) to another site. same-origin, not no-referrer: with
+// no-referrer the browser sends the form's Origin as "null", and the origin
+// guard (security/originPolicy.js) refuses the form with a 403.
+function privateResetPage(req, res, next) {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'same-origin');
+  next();
+}
+
+const forgotPasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: (req, res) => res.status(429).render('password-reset', { mode: 'request', error: tooManyResetRequestsMessage }),
+});
+
+const passwordResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: (req, res) => res.status(429).render('password-reset', { mode: 'invalid' }),
+});
+
+function resetTokenOf(value) {
+  return typeof value === 'string' && validTokenShape(value) ? value : '';
+}
+
+router.get('/forgot-password', privateResetPage, adminCsrfProtection, (req, res) => {
+  if (req.session.admin) return res.redirect('/admin');
+  return res.render('password-reset', { mode: 'request' });
+});
+
+router.post('/forgot-password', privateResetPage, adminCsrfProtection, forgotPasswordLimiter, async (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email : '';
+  // The answer is the same, and as quick, whatever the email: it never says
+  // which emails have an account. The email goes out in the background.
+  requestOwnerPasswordReset(req, email)
+    .then(({ sent, owner }) => {
+      if (sent) logAccountEvent(req, owner, 'طلب رابط لإعادة تعيين كلمة المرور عبر البريد');
+    })
+    .catch((error) => {
+      console.error('Admin password reset email not sent:', String(error?.message || error).split('\n')[0]);
+    });
+  return res.render('password-reset', { mode: 'sent' });
+});
+
+router.get('/password-reset', privateResetPage, adminCsrfProtection, passwordResetLimiter, async (req, res) => {
+  try {
+    const token = resetTokenOf(req.query?.token);
+    const owner = token ? await ownerForToken(token) : null;
+    if (!owner) return res.status(410).render('password-reset', { mode: 'invalid' });
+    return res.render('password-reset', { mode: 'form', token, minLength: MIN_ADMIN_PASSWORD_LENGTH });
+  } catch {
+    return res.status(500).render('password-reset', { mode: 'invalid' });
+  }
+});
+
+router.post('/password-reset', privateResetPage, adminCsrfProtection, passwordResetLimiter, async (req, res) => {
+  const token = resetTokenOf(req.body?.token);
+  const again = (error, status = 400) => res.status(status).render('password-reset', {
+    mode: 'form', token, minLength: MIN_ADMIN_PASSWORD_LENGTH, error,
+  });
+  try {
+    const owner = token ? await ownerForToken(token) : null;
+    if (!owner) return res.status(410).render('password-reset', { mode: 'invalid' });
+    // Stored without surrounding spaces, the same as the dashboard form.
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
+    const confirmPassword = typeof req.body?.confirmPassword === 'string' ? req.body.confirmPassword.trim() : '';
+    if (!isValidAdminPassword(newPassword)) {
+      return again(`كلمة المرور الجديدة يجب أن تكون ${MIN_ADMIN_PASSWORD_LENGTH} حرفاً على الأقل`);
+    }
+    if (newPassword !== confirmPassword) return again('كلمة المرور وتأكيدها غير متطابقين');
+    // The owner's devices hear of it before the change signs them out.
+    await notifyAdmins('password-reset').catch(() => {});
+    const updated = await resetOwnerPassword(token, newPassword);
+    if (!updated) return res.status(410).render('password-reset', { mode: 'invalid' });
+    req.app?.get?.('io')?.in(`admin:${updated._id}`).disconnectSockets(true);
+    logAccountEvent(req, updated, 'تغيير كلمة المرور عبر رابط البريد');
+    const finish = () => res.redirect(303, '/admin/login?reason=password-reset');
+    if (typeof req.session?.regenerate === 'function') return req.session.regenerate(() => finish());
+    return finish();
+  } catch {
+    return again('حدث خطأ. يرجى المحاولة مرة أخرى.', 500);
+  }
+});
+
+router.post('/login', noStoreLoginPage, adminCsrfProtection, adminLoginLimiter, adminLoginAccountLimiter, adminLoginEmailLimiter, async (req, res) => {
+  // A refused sign-in shows the form again with the box as it was.
+  const remember = rememberWanted(req);
+  res.locals.rememberChecked = remember;
   try {
     const identifier = String(req.body.identifier || '').trim().toLowerCase();
     const password = typeof req.body.password === 'string' ? req.body.password : '';
@@ -292,6 +463,11 @@ router.post('/login', adminCsrfProtection, adminLoginLimiter, adminLoginAccountL
     if (admin.status !== 'active') {
       logAccountEvent(req, admin, 'محاولة دخول لحساب مجمّد', { success: false, message: frozenAccountMessage });
       return res.status(403).render('login', { error: frozenAccountMessage });
+    }
+
+    if (temporaryPasswordExpired(admin)) {
+      logAccountEvent(req, admin, 'محاولة دخول بكلمة مرور مؤقتة منتهية', { success: false, message: expiredTemporaryPasswordMessage });
+      return res.status(403).render('login', { error: expiredTemporaryPasswordMessage });
     }
 
     if (admin.adminTotpEnabled === true) {
@@ -334,7 +510,12 @@ router.post('/login', adminCsrfProtection, adminLoginLimiter, adminLoginAccountL
         // Start of the session's fixed lifetime (requireAdminSession).
         loginAt: Date.now(),
         lastActiveAt: Date.now(),
+        // «احفظ هذا الجهاز»: 7 days, no idle sign-out.
+        ...(remember ? { remembered: true } : {}),
       };
+      // The browser keeps the cookie only as long as the session can live.
+      req.session.cookie.maxAge = requireAdminSession.adminSessionLimits(req.session.admin).maxAgeMs;
+      keepRememberChoice(res, remember);
       req.session.save((saveErr) => {
         if (saveErr) return res.status(500).render('login', { error: 'حدث خطأ. يرجى المحاولة مرة أخرى.' });
         Admin.updateOne({ _id: admin._id }, { $set: { lastLoginAt: new Date() } }).catch(() => {});
@@ -381,6 +562,7 @@ router.post('/reset-password', requireAdminSession, adminCsrfProtection, async (
     admin.password = await bcrypt.hash(newPassword, 12);
     // A temporary password from the owner is replaced now.
     admin.mustChangePassword = false;
+    admin.temporaryPasswordSetAt = null;
     admin.sessionVersion =
       (Number.isSafeInteger(admin.sessionVersion)
         ? admin.sessionVersion
@@ -434,6 +616,7 @@ router.get('/2fa/status', requireAdminSession, adminCsrfProtection, async (req, 
 });
 
 router.post('/2fa/setup', requireAdminSession, adminCsrfProtection, async (req, res) => {
+  if (refuseWhileTemporaryPassword(req, res)) return undefined;
   try {
     const admin = await Admin.findOne({
       _id: req.session.admin.id,
@@ -483,6 +666,7 @@ router.post('/2fa/setup', requireAdminSession, adminCsrfProtection, async (req, 
 });
 
 router.post('/2fa/enable', requireAdminSession, adminCsrfProtection, async (req, res) => {
+  if (refuseWhileTemporaryPassword(req, res)) return undefined;
   try {
     const code = typeof req.body?.code === 'string'
       ? req.body.code.trim()

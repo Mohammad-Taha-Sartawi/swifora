@@ -4,6 +4,7 @@ import 'dart:async';
 import '../services/poll_gate.dart';
 import '../bloc/offer/offer_bloc.dart';
 import 'order_offers_screen.dart';
+import 'order_price_change_screen.dart';
 import 'order_report_screen.dart';
 import 'order_tracking_screen.dart';
 import '../services/order_service.dart';
@@ -13,6 +14,12 @@ import '../services/localization_service.dart';
 import '../services/error_text.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/delivery_code_card.dart';
+import '../widgets/trip_safety.dart';
+import '../widgets/store_report.dart';
+import '../widgets/delivery_photo.dart';
+import '../widgets/order_card_parts.dart';
+import '../widgets/order_report_parts.dart';
 import '../widgets/ui/app_busy_actions.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/cancel_order_reason_dialog.dart';
@@ -29,6 +36,9 @@ import 'order_chat_screen.dart';
 import 'create_order_screen.dart';
 import '../bloc/order/order_bloc.dart';
 import '../models/user_model.dart';
+import '../services/store_order_service.dart';
+import '../services/store_service.dart';
+import 'shop_store_screen.dart';
 
 class MyOrdersScreen extends StatefulWidget {
   final String token;
@@ -38,6 +48,16 @@ class MyOrdersScreen extends StatefulWidget {
 
   /// The signed-in customer: with it, finished orders offer "order again".
   final UserModel? user;
+
+  /// "Order again" on an order from a store opens that store; replaced in
+  /// tests.
+  final StoreOrderService? storeOrderService;
+  final StoreService? storeService;
+
+  /// Inside another page (a store's «طلباتي من السائقين», 2026-12-17): no
+  /// top bar of its own, and [emptyHintKey] under "no orders".
+  final bool embedded;
+  final String emptyHintKey;
   const MyOrdersScreen({
     super.key,
     required this.token,
@@ -45,6 +65,10 @@ class MyOrdersScreen extends StatefulWidget {
     this.titleKey = 'my_orders',
     this.readOnlyReport = false,
     this.user,
+    this.storeOrderService,
+    this.storeService,
+    this.embedded = false,
+    this.emptyHintKey = 'no_orders_customer_hint',
   });
   @override
   State<MyOrdersScreen> createState() => _MyOrdersScreenState();
@@ -161,6 +185,14 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
   Future<void> _orderAgain(Map<String, dynamic> order) async {
     final user = widget.user;
     if (user == null) return;
+    // The delivery of an order from a store: ordering again goes to the
+    // store, not to the drivers with the old goods price (full-app review,
+    // 2026-12-09).
+    final storeOrderId = order['storeOrderId']?.toString() ?? '';
+    if (storeOrderId.isNotEmpty) {
+      await _orderAgainFromStore(user, storeOrderId);
+      return;
+    }
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -171,6 +203,38 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
             token: widget.token,
             draft: OrderDraft.fromOrder(order),
           ),
+        ),
+      ),
+    );
+    if (mounted) _loadOrders();
+  }
+
+  /// Opens the store of [storeOrderId], where the customer writes the new
+  /// order and the store prices it again.
+  Future<void> _orderAgainFromStore(UserModel user, String storeOrderId) async {
+    final StoreService stores = widget.storeService ?? StoreService();
+    final ShopStore store;
+    try {
+      final storeOrder = await (widget.storeOrderService ?? StoreOrderService())
+          .one(widget.token, storeOrderId);
+      store = await stores.store(widget.token, storeOrder.storeId);
+    } catch (error) {
+      if (!mounted) return;
+      AppFeedback.error(
+        context,
+        error is StoreRequestException ? error.message : ErrorText.of(error),
+      );
+      return;
+    }
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ShopStoreScreen(
+          token: widget.token,
+          store: store,
+          service: stores,
+          customerPhone: user.phone,
         ),
       ),
     );
@@ -307,6 +371,42 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
     });
   }
 
+  /// The driver reported a problem after starting the delivery: the team
+  /// is following it (audit 2026-12-10: the customer was told nothing).
+  Widget _buildDeliveryIssue(BuildContext context, Map<String, dynamic> o) {
+    final issue = o['deliveryIssue'] as Map;
+    final id = o['_id']?.toString() ?? '';
+    final reasonCode = issue['reason']?.toString() ?? 'other';
+    final tone = appToneStyle(context, AppTone.warning);
+    final text = reasonCode == 'customer_unreachable'
+        ? AppLocalization.get(context, 'delivery_issue_unreachable')
+        : AppLocalization.get(context, 'delivery_issue_note').replaceFirst(
+            '%s',
+            AppLocalization.get(context, 'return_reason_$reasonCode'),
+          );
+    return Container(
+      key: Key('deliveryIssue:$id'),
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadiusDirectional.circular(AppRadius.sm),
+        border: Border.all(color: tone.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, color: tone.foreground, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text, style: TextStyle(color: tone.foreground)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildDeliveryReturnQuestion(
     BuildContext context,
     Map<String, dynamic> o,
@@ -439,10 +539,12 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
   Future<void> _cancelOrder(
     String orderId, {
     bool driverAssigned = false,
+    bool fromStore = false,
   }) async {
     final reason = await showCancelOrderReasonDialog(
       context,
       driverAssigned: driverAssigned,
+      fromStore: fromStore,
     );
 
     if (reason == null || !mounted) {
@@ -471,6 +573,19 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
 
       AppFeedback.error(context, ErrorText.of(error));
     }
+  }
+
+  /// The driver's new price, to accept or refuse.
+  Future<void> _openPriceChange(String orderId) async {
+    if (orderId.isEmpty) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            OrderPriceChangeScreen(token: widget.token, orderId: orderId),
+      ),
+    );
+    if (mounted) await _loadOrders();
   }
 
   Future<void> _revokeAcceptance(String orderId) async {
@@ -562,6 +677,195 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
     }
   }
 
+  // ---------------------------------------------------------------------
+  // The orders report (the owner, 2026-12-08, design "ب"): filters with
+  // their counts, the orders by day, one short card each.
+  // ---------------------------------------------------------------------
+
+  _ReportFilter _reportFilter = _ReportFilter.all;
+
+  bool _isSuspended(Map<String, dynamic> o) {
+    final until = DateTime.tryParse(o['offerSuspendedUntil']?.toString() ?? '');
+    return o['status'] == 'pending' &&
+        until != null &&
+        until.isAfter(DateTime.now());
+  }
+
+  bool _isOfferExpired(Map<String, dynamic> o) {
+    final status = o['status']?.toString() ?? '';
+    return status == 'expired' ||
+        (status == 'pending' &&
+            o['offerWindowExpiredAt'] != null &&
+            !_isSuspended(o));
+  }
+
+  _ReportFilter _groupOf(Map<String, dynamic> o) {
+    final status = o['status']?.toString() ?? '';
+    if (status == 'completed') return _ReportFilter.done;
+    if (status == 'cancelled' || _isOfferExpired(o)) {
+      return _ReportFilter.notDone;
+    }
+    return _ReportFilter.active;
+  }
+
+  ({String label, AppTone tone}) _reportStatus(Map<String, dynamic> o) {
+    final status = o['status']?.toString() ?? '';
+    final awaiting =
+        status == 'fulfilling' &&
+        (o['completionRequestedAt']?.toString() ?? '').isNotEmpty;
+    if (awaiting) {
+      return (
+        label: AppLocalization.get(context, 'awaiting_delivery_confirmation'),
+        tone: AppTone.warning,
+      );
+    }
+    if (_isSuspended(o)) {
+      return (
+        label: AppLocalization.get(context, 'order_suspended'),
+        tone: AppTone.warning,
+      );
+    }
+    if (_isOfferExpired(o)) {
+      return (
+        label: AppLocalization.get(context, 'offer_window_expired_short'),
+        tone: AppTone.danger,
+      );
+    }
+    return (label: _statusLabel(status), tone: _statusTone(status));
+  }
+
+  DateTime? _createdOf(Map<String, dynamic> o) =>
+      DateTime.tryParse(o['createdAt']?.toString() ?? '')?.toLocal();
+
+  /// A tap: a finished order opens its report; one under way opens where
+  /// the customer acts on it (its offers, or the orders in progress).
+  Future<void> _openFromReport(Map<String, dynamic> o) async {
+    final id = o['_id']?.toString() ?? '';
+    final status = o['status']?.toString() ?? '';
+    final Widget page;
+    if (_groupOf(o) != _ReportFilter.active) {
+      page = OrderReportScreen(token: widget.token, orderId: id);
+    } else if (status == 'accepted' || status == 'fulfilling') {
+      page = MyOrdersScreen(
+        token: widget.token,
+        statuses: const {'accepted', 'fulfilling'},
+        titleKey: 'in_progress_orders_btn',
+        user: widget.user,
+      );
+    } else {
+      page = BlocProvider(
+        create: (_) => OfferBloc(),
+        child: OrderOffersScreen(token: widget.token, orderId: id),
+      );
+    }
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    if (mounted) await _loadOrders();
+  }
+
+  Widget _buildReport(BuildContext context) {
+    final orders = [..._orders!]
+      ..sort((a, b) {
+        final da = _createdOf(a), db = _createdOf(b);
+        if (da == null || db == null) return 0;
+        return db.compareTo(da);
+      });
+    int count(_ReportFilter f) => f == _ReportFilter.all
+        ? orders.length
+        : orders.where((o) => _groupOf(o) == f).length;
+    final shown = _reportFilter == _ReportFilter.all
+        ? orders
+        : orders.where((o) => _groupOf(o) == _reportFilter).toList();
+
+    return RefreshIndicator(
+      onRefresh: _loadOrders,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.symmetric(
+          horizontal: Responsive.paddingHorizontal(context),
+          vertical: Responsive.paddingVertical(context),
+        ),
+        children: [
+          ReportFilterBar(
+            filters: [
+              for (final filter in _ReportFilter.values)
+                (
+                  key: filter.name,
+                  label: AppLocalization.get(context, filter.labelKey),
+                  count: count(filter),
+                ),
+            ],
+            selected: _reportFilter.name,
+            onSelected: (name) => setState(
+              () => _reportFilter = _ReportFilter.values.byName(name),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          ...reportDayGroups(
+            context,
+            orders: shown,
+            dateOf: _createdOf,
+            card: (o) => _reportCard(context, o),
+            emptyTitle: AppLocalization.get(context, 'report_filter_empty'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _reportCard(BuildContext context, Map<String, dynamic> o) {
+    final id = o['_id']?.toString() ?? '';
+    final status = _reportStatus(o);
+    final goods = OrderCardParts.goodsPriceOf(o);
+    final delivery = (o['price'] as num?)?.toDouble() ?? 0;
+    final details = [
+      reportTimeOf(_createdOf(o)),
+      if (goods != null)
+        AppLocalization.get(
+          context,
+          'report_goods_price',
+        ).replaceAll('%s', reportMoney(goods)),
+      if (delivery > 0)
+        AppLocalization.get(
+          context,
+          'report_delivery_price',
+        ).replaceAll('%s', reportMoney(delivery)),
+    ].where((part) => part.isNotEmpty).join(' · ');
+
+    final completed = o['status'] == 'completed';
+    final rating = o['myRating'];
+    final canOrderAgain =
+        widget.user != null && _finishedStatuses.contains(o['status']);
+    return ReportOrderCard(
+      id: id,
+      order: o,
+      statusLabel: status.label,
+      statusTone: status.tone,
+      details: details,
+      onTap: () => _openFromReport(o),
+      actions: [
+        if (completed && rating is Map)
+          ReportRatingMark(
+            id: id,
+            rating: (rating['rating'] as num?)?.toInt() ?? 0,
+          )
+        else if (completed)
+          TextButton.icon(
+            key: Key('rateOrder:$id'),
+            onPressed: () => _rateOrder(id),
+            icon: const Icon(Icons.star_border_rounded, size: 18),
+            label: Text(AppLocalization.get(context, 'report_rate')),
+          ),
+        if (canOrderAgain)
+          TextButton.icon(
+            key: Key('orderAgain:$id'),
+            onPressed: () => _orderAgain(o),
+            icon: const Icon(Icons.replay_rounded, size: 18),
+            label: Text(AppLocalization.get(context, 'report_order_again')),
+          ),
+      ],
+    );
+  }
+
   @override
   String get listScreenTag =>
       'orders:${widget.statuses == null ? 'all' : (widget.statuses!.toList()..sort()).join(',')}';
@@ -574,10 +878,12 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(AppLocalization.get(context, widget.titleKey)),
-          centerTitle: true,
-        ),
+        appBar: widget.embedded
+            ? null
+            : AppBar(
+                title: Text(AppLocalization.get(context, widget.titleKey)),
+                centerTitle: true,
+              ),
         body: SafeArea(
           top: false,
           child: Center(
@@ -600,9 +906,11 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                       title: AppLocalization.get(context, 'no_orders'),
                       message: AppLocalization.get(
                         context,
-                        'no_orders_customer_hint',
+                        widget.emptyHintKey,
                       ),
                     )
+                  : widget.readOnlyReport
+                  ? _buildReport(context)
                   : RefreshIndicator(
                       onRefresh: _loadOrders,
                       child: ListView.builder(
@@ -613,11 +921,6 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                         itemCount: _orders!.length,
                         itemBuilder: (_, i) {
                           final o = _orders![i];
-                          final typeLabels = {
-                            'product': AppLocalization.get(context, 'product'),
-                            'people': AppLocalization.get(context, 'people'),
-                            'goods': AppLocalization.get(context, 'goods'),
-                          };
                           final status = o['status']?.toString() ?? '';
                           final offerSuspendedUntil = DateTime.tryParse(
                             o['offerSuspendedUntil']?.toString() ?? '',
@@ -703,26 +1006,13 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                             ),
                             child: Column(
                               children: [
-                                ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 8,
-                                  ),
-                                  title: Text(
-                                    typeLabels[o['type']] ?? o['type'] ?? '',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    o['description'] ?? '',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  trailing: AppStatusChip(
-                                    label: statusLabel,
-                                    tone: statusTone,
-                                  ),
+                                // The order as every card reads it (the
+                                // owner, 2026-12-08): what it is, what was
+                                // asked for, from where to where, and the
+                                // goods price to pay with the delivery.
+                                InkWell(
+                                  key: Key('myOrder:${o['_id']}'),
+                                  borderRadius: BorderRadius.circular(12),
                                   onTap: () {
                                     if (widget.readOnlyReport) {
                                       Navigator.push(
@@ -750,12 +1040,99 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                       ),
                                     ).then((_) => _loadOrders());
                                   },
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      14,
+                                      16,
+                                      10,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        OrderCardHeader(
+                                          order: o,
+                                          trailing: AppStatusChip(
+                                            label: statusLabel,
+                                            tone: statusTone,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        OrderItemsBox(order: o, maxLines: 2),
+                                        const SizedBox(height: 10),
+                                        OrderRoute(order: o),
+                                        if (OrderCardParts.goodsPriceOf(o) !=
+                                            null) ...[
+                                          const SizedBox(height: 10),
+                                          GoodsPriceStrip(
+                                            order: o,
+                                            forDriver: false,
+                                          ),
+                                        ],
+                                        // All they pay the driver (the
+                                        // owner, 2026-12-18).
+                                        if (o['providerId'] != null) ...[
+                                          const SizedBox(height: 10),
+                                          CustomerPayStrip(order: o),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
                                 ),
                                 if (o['deliveryReturnQuestion'] is Map &&
                                     !widget.readOnlyReport)
                                   _buildDeliveryReturnQuestion(context, o),
+                                if (o['deliveryIssue'] is Map &&
+                                    !widget.readOnlyReport)
+                                  _buildDeliveryIssue(context, o),
                                 if (!widget.readOnlyReport)
                                   _buildChatButton(context, o),
+                                // «طوارئ» and, on a ride, «شارك رحلتي» (the
+                                // owner, 2026-12-18).
+                                if ((o['status'] == 'accepted' ||
+                                        o['status'] == 'fulfilling') &&
+                                    o['providerId'] != null &&
+                                    !widget.readOnlyReport)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
+                                      10,
+                                    ),
+                                    child: TripSafetyBar(
+                                      key: ValueKey('tripSafety-${o['_id']}'),
+                                      token: widget.token,
+                                      orderId: o['_id']?.toString() ?? '',
+                                      role: 'customer',
+                                      canShare: o['type'] == 'people',
+                                    ),
+                                  ),
+                                // «بلّغ عن السائق» on an order a driver took
+                                // (the owner, 2026-12-18).
+                                if (o['providerId'] != null &&
+                                    !widget.readOnlyReport &&
+                                    const [
+                                      'accepted',
+                                      'fulfilling',
+                                      'completed',
+                                    ].contains(o['status']))
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      12,
+                                      0,
+                                      12,
+                                      6,
+                                    ),
+                                    child: ReportOrderButtons(
+                                      token: widget.token,
+                                      about: {
+                                        'orderId': o['_id']?.toString() ?? '',
+                                      },
+                                      types: const ['driver'],
+                                    ),
+                                  ),
                                 if ((o['status'] == 'accepted' ||
                                         o['status'] == 'fulfilling') &&
                                     !widget.readOnlyReport)
@@ -787,7 +1164,10 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                   ),
                                 // Before the driver starts the delivery the
                                 // customer may take the acceptance back.
+                                // Never an order from a store (it was made
+                                // for this customer).
                                 if (o['status'] == 'accepted' &&
+                                    o['storeOrderId'] == null &&
                                     !widget.readOnlyReport)
                                   Padding(
                                     padding: const EdgeInsets.fromLTRB(
@@ -828,7 +1208,10 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                   ),
                                 // ...or cancel the order altogether: the
                                 // driver is told and nobody else gets it.
+                                // Never an order from a store (the server
+                                // refuses it).
                                 if (o['status'] == 'accepted' &&
+                                    o['storeOrderId'] == null &&
                                     !widget.readOnlyReport)
                                   Padding(
                                     padding: const EdgeInsets.fromLTRB(
@@ -847,6 +1230,8 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                             : () => _cancelOrder(
                                                 o['_id']?.toString() ?? '',
                                                 driverAssigned: true,
+                                                fromStore:
+                                                    o['storeOrderId'] != null,
                                               ),
                                         style: OutlinedButton.styleFrom(
                                           foregroundColor: scheme.error,
@@ -1064,6 +1449,80 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                           ),
                                         ),
                                       ],
+                                    ),
+                                  ),
+                                // The driver asks for a new price: answer it.
+                                if (showWaitingStart && o['priceChange'] is Map)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
+                                      12,
+                                    ),
+                                    child: SizedBox(
+                                      width: double.infinity,
+                                      child: ElevatedButton.icon(
+                                        key: Key(
+                                          'orderPriceChangeOpen:${o['_id']}',
+                                        ),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: appToneStyle(
+                                            context,
+                                            AppTone.warning,
+                                          ).solid,
+                                          foregroundColor: appToneStyle(
+                                            context,
+                                            AppTone.warning,
+                                          ).onSolid,
+                                        ),
+                                        onPressed: () => _openPriceChange(
+                                          o['_id']?.toString() ?? '',
+                                        ),
+                                        icon: const Icon(
+                                          Icons.price_change_outlined,
+                                        ),
+                                        label: Text(
+                                          AppLocalization.get(
+                                            context,
+                                            'order_price_change_open',
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (status == 'fulfilling' &&
+                                    (o['deliveryCode'] ?? '')
+                                        .toString()
+                                        .isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
+                                      12,
+                                    ),
+                                    child: DeliveryCodeCard(
+                                      code: o['deliveryCode'].toString(),
+                                    ),
+                                  ),
+                                // The driver's «صورة التسليم» (the owner,
+                                // 2026-12-18), kept 30 days.
+                                if (o['deliveryPhotoAt'] != null)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
+                                      12,
+                                    ),
+                                    child: DeliveryPhotoView(
+                                      key: ValueKey(
+                                        'deliveryPhoto-${o['_id']}-${o['deliveryPhotoAt']}',
+                                      ),
+                                      token: widget.token,
+                                      orderId: o['_id']?.toString() ?? '',
+                                      takenAt: o['deliveryPhotoAt'],
                                     ),
                                   ),
                                 if (awaitingConfirmation)
@@ -1318,58 +1777,49 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
                                                   'resend_order',
                                                 ),
                                               ),
-                                              style: ElevatedButton.styleFrom(
-                                                backgroundColor: appToneStyle(
-                                                  context,
-                                                  AppTone.accent,
-                                                ).solid,
-                                                foregroundColor: appToneStyle(
-                                                  context,
-                                                  AppTone.accent,
-                                                ).onSolid,
-                                                shape: RoundedRectangleBorder(
-                                                  borderRadius:
-                                                      BorderRadius.circular(8),
-                                                ),
-                                              ),
+                                              style: ElevatedButton.styleFrom(),
                                             ),
                                           ),
                                           const SizedBox(height: 8),
                                         ],
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: OutlinedButton.icon(
-                                            key: Key('cancelOrder:${o['_id']}'),
-                                            onPressed:
-                                                isActionBusy(
-                                                  'cancel:${o['_id']}',
-                                                )
-                                                ? null
-                                                : () => _cancelOrder(
-                                                    o['_id']?.toString() ?? '',
-                                                  ),
-                                            icon: const Icon(
-                                              Icons.cancel_outlined,
-                                              size: 18,
-                                            ),
-                                            label: Text(
-                                              AppLocalization.get(
-                                                context,
-                                                'cancel_order',
+                                        // Never an order from a store.
+                                        if (o['storeOrderId'] == null)
+                                          SizedBox(
+                                            width: double.infinity,
+                                            child: OutlinedButton.icon(
+                                              key: Key(
+                                                'cancelOrder:${o['_id']}',
                                               ),
-                                            ),
-                                            style: OutlinedButton.styleFrom(
-                                              foregroundColor: scheme.error,
-                                              side: BorderSide(
-                                                color: scheme.error,
+                                              onPressed:
+                                                  isActionBusy(
+                                                    'cancel:${o['_id']}',
+                                                  )
+                                                  ? null
+                                                  : () => _cancelOrder(
+                                                      o['_id']?.toString() ??
+                                                          '',
+                                                      fromStore:
+                                                          o['storeOrderId'] !=
+                                                          null,
+                                                    ),
+                                              icon: const Icon(
+                                                Icons.cancel_outlined,
+                                                size: 18,
                                               ),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
+                                              label: Text(
+                                                AppLocalization.get(
+                                                  context,
+                                                  'cancel_order',
+                                                ),
+                                              ),
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor: scheme.error,
+                                                side: BorderSide(
+                                                  color: scheme.error,
+                                                ),
                                               ),
                                             ),
                                           ),
-                                        ),
                                       ],
                                     ),
                                   ),
@@ -1385,4 +1835,15 @@ class _MyOrdersScreenState extends State<MyOrdersScreen>
       ),
     );
   }
+}
+
+/// The orders report filters: all, under way, delivered, not done.
+enum _ReportFilter {
+  all('report_filter_all'),
+  active('report_filter_active'),
+  done('report_filter_done'),
+  notDone('report_filter_not_done');
+
+  const _ReportFilter(this.labelKey);
+  final String labelKey;
 }

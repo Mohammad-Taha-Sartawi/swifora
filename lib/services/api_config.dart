@@ -83,7 +83,12 @@ class ApiConfig {
 
     final secure = uri.scheme == 'https';
 
-    final allowedDevelopmentHttp = allowHttp && uri.scheme == 'http';
+    // Plain HTTP to this same machine never crosses a network: it is how
+    // the web simulators reach the server through a local relay
+    // (localhost:8090), in any build mode.
+    final loopback = uri.host == 'localhost' || uri.host == '127.0.0.1';
+    final allowedDevelopmentHttp =
+        (allowHttp || loopback) && uri.scheme == 'http';
 
     if (!secure && !allowedDevelopmentHttp) {
       throw StateError('SWIFORA_SERVER_URL must use HTTPS.');
@@ -297,14 +302,16 @@ class ApiConfig {
       return;
     }
 
-    final androidDebug = kDebugMode && Platform.isAndroid;
+    // Platform throws in a browser (the web build used to try the app).
+    final android = !kIsWeb && Platform.isAndroid;
+    final androidDebug = !kIsWeb && kDebugMode && Platform.isAndroid;
 
     final configured = _configuredServerUrl.trim();
 
     final initial = resolveInitialServerUrl(
       configuredServerUrl: configured,
       debugMode: kDebugMode,
-      android: Platform.isAndroid,
+      android: android,
     );
 
     _applyServerUrl(initial);

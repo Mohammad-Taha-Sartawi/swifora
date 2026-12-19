@@ -28,7 +28,11 @@ import 'package:swifora/bloc/notification/notification_bloc.dart';
 import 'package:swifora/bloc/provider/provider_bloc.dart';
 import 'package:swifora/models/user_model.dart';
 import 'package:swifora/screens/commission_payment_screen.dart';
+import 'package:swifora/screens/earnings_history_screen.dart';
 import 'package:swifora/screens/provider_home_screen.dart';
+import 'package:swifora/screens/offered_orders_screen.dart';
+import 'package:swifora/screens/pending_orders_screen.dart';
+import 'package:swifora/screens/provider_active_orders_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/auth_service.dart';
 import 'package:swifora/services/mobile_api_client.dart';
@@ -163,8 +167,8 @@ void main() {
       expect(mockApi.statsRequests, 1);
       // The user greeting and dashboard header are localized English text.
       expect(find.text('Ann Provider'), findsOneWidget);
-      // Compact availability row: what it controls and its state.
-      expect(find.text('Receiving orders'), findsOneWidget);
+      // Compact availability row: it says the state itself (2026-12-08).
+      expect(find.text('Available for orders'), findsOneWidget);
       expect(find.text('On — new orders reach you'), findsOneWidget);
 
       // The loaded stats must survive the concurrent pending/offered loads.
@@ -180,47 +184,9 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(SwitchListTile), findsNothing);
-    });
-  });
-
-  group('commission card setting from the dashboard', () {
-    testWidgets('shown by default, hidden when the dashboard hides it', (
-      tester,
-    ) async {
-      mockApi.statsJson = <String, dynamic>{
-        'totalCommissionDue': 12.5,
-        'isAvailable': true,
-      };
-      await tester.pumpWidget(
-        screenHarness(themeMode: ThemeMode.light, locale: const Locale('en')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('driverCommissionCard')), findsOneWidget);
-
-      // The admin hides the card: the server says so and the app is told
-      // to reload its stats.
-      mockApi.statsJson = <String, dynamic>{
-        'totalCommissionDue': 12.5,
-        'isAvailable': true,
-        'showCommissionCard': false,
-      };
-      socket!.debugReceiveLiveEvent('earnings_changed');
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('driverCommissionCard')), findsNothing);
-      expect(find.byKey(const Key('payCommissionButton')), findsNothing);
-      // The rest of the finance section stays.
-      expect(find.text('Ann Provider'), findsOneWidget);
-
-      // Shown again.
-      mockApi.statsJson = <String, dynamic>{
-        'totalCommissionDue': 12.5,
-        'isAvailable': true,
-        'showCommissionCard': true,
-      };
-      socket!.debugReceiveLiveEvent('earnings_changed');
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('driverCommissionCard')), findsOneWidget);
-      expect(tester.takeException(), isNull);
+      // «مواعيد دوامي» under it (2026-12-16).
+      expect(find.byKey(const Key('providerWorkHours')), findsOneWidget);
+      expect(find.text('My working hours'), findsOneWidget);
     });
   });
 
@@ -358,7 +324,6 @@ void main() {
           'totalCommissionDue': 12.5,
           'activeOrdersCount': 1,
           'pendingOrdersCount': 2,
-          'showCommissionCard': true,
           'isAvailable': false,
           'commissionBilling': <String, dynamic>{
             'enabled': true,
@@ -534,6 +499,26 @@ void main() {
       expect(find.text('Pay now'), findsNothing);
     });
 
+    testWidgets('"Earnings history" under the earnings opens the history', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        screenHarness(themeMode: ThemeMode.light, locale: const Locale('en')),
+      );
+      await tester.pumpAndSettle();
+
+      final row = find.byKey(const Key('earningsHistoryRow'));
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EarningsHistoryScreen), findsOneWidget);
+      // The fixture server has no history: an error with retry, not zeros.
+      expect(find.text("Couldn't load your earnings history."), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+    });
+
     testWidgets('dispatches the service call, refreshes stats and snackbar', (
       tester,
     ) async {
@@ -700,11 +685,103 @@ void main() {
       );
       try {
         await tester.pumpAndSettle();
-        expect(find.text('Receiving orders'), findsOneWidget);
+        expect(find.text('Available for orders'), findsOneWidget);
         expect(tester.takeException(), isNull);
       } finally {
         tester.platformDispatcher.clearAllTestValues();
       }
+    });
+  });
+
+  group('the waiting-work banner opens what is waiting, on the first tap', () {
+    Map<String, dynamic> stats({
+      int pending = 0,
+      int offered = 0,
+      int active = 0,
+    }) => <String, dynamic>{
+      'dailyEarnings': 0,
+      'monthlyEarnings': 0,
+      'totalSuccessful': 0,
+      'dailyOrderCount': 0,
+      'pendingOrdersCount': pending,
+      'offeredOrdersCount': offered,
+      'ordersReportCount': 0,
+      'activeOrdersCount': active,
+      'isAvailable': true,
+    };
+
+    Future<void> tapViewRequests(WidgetTester tester) async {
+      await tester.ensureVisible(find.byKey(const Key('viewRequestsButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('viewRequestsButton')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('an offer made after the lists loaded: the offers screen', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        screenHarness(themeMode: ThemeMode.light, locale: const Locale('en')),
+      );
+      await tester.pumpAndSettle();
+
+      // The driver offered meanwhile: the count says 1, the list on hand
+      // is still the empty one loaded at start.
+      mockApi.offeredOrders = [
+        <String, dynamic>{
+          '_id': 'offered-1',
+          'type': 'product',
+          'status': 'offered',
+          'description': 'Falafel',
+          'offeredPrice': 9,
+          'offeredTime': 15,
+        },
+      ];
+      mockApi.statsJson = stats(offered: 1);
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pumpAndSettle();
+
+      await tapViewRequests(tester);
+      expect(find.byType(OfferedOrdersScreen), findsOneWidget);
+      expect(find.text('Falafel'), findsOneWidget);
+    });
+
+    testWidgets('only a delivery under way: the active orders screen', (
+      tester,
+    ) async {
+      mockApi.statsJson = stats(active: 1);
+      await tester.pumpWidget(
+        screenHarness(themeMode: ThemeMode.light, locale: const Locale('en')),
+      );
+      await tester.pumpAndSettle();
+
+      await tapViewRequests(tester);
+      expect(find.byType(ProviderActiveOrdersScreen), findsOneWidget);
+    });
+
+    testWidgets('new orders come first, and open once', (tester) async {
+      mockApi.statsJson = stats(pending: 1, active: 1);
+      await tester.pumpWidget(
+        screenHarness(themeMode: ThemeMode.light, locale: const Locale('en')),
+      );
+      await tester.pumpAndSettle();
+      // The screen opened by itself when the orders arrived; back home.
+      if (find.byType(PendingOrdersScreen).evaluate().isNotEmpty) {
+        Navigator.of(tester.element(find.byType(PendingOrdersScreen))).pop();
+        await tester.pumpAndSettle();
+      }
+      mockApi.pendingOrders = [
+        <String, dynamic>{
+          '_id': 'pending-1',
+          'type': 'product',
+          'status': 'pending',
+          'description': 'Shawarma',
+        },
+      ];
+
+      await tapViewRequests(tester);
+      expect(find.byType(PendingOrdersScreen), findsOneWidget);
+      expect(find.byType(ProviderActiveOrdersScreen), findsNothing);
     });
   });
 }
@@ -725,7 +802,7 @@ class _RecordingSessionGateway implements AuthGateway {
     String f, {
     String governorate = '',
     bool privacyPolicy = true,
-    List<String> serviceTypes = const [],
+    String commissionPlan = '',
   }) async => {'error': 'unused'};
 
   @override

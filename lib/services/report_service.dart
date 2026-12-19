@@ -26,13 +26,18 @@ class ReportService {
     required String reportedPublicId,
     required String reportType,
     required String content,
+    // Where it was sent from ({'orderId': …}, {'itemId': …}, …): the server
+    // finds who it is about; [reportedPublicId] is then empty.
+    Map<String, String> about = const {},
   }) async {
     try {
-      final res = await _dio.post('/reports',
+      final res = await _dio.post(
+        '/reports',
         data: {
           'reportedPublicId': reportedPublicId,
           'reportType': reportType,
           'content': content,
+          ...about,
         },
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
@@ -47,7 +52,8 @@ class ReportService {
   }
 
   Future<List<Map<String, dynamic>>> getMyReports(String token) async {
-    final res = await _dio.get('/reports/my',
+    final res = await _dio.get(
+      '/reports/my',
       options: Options(headers: {'Authorization': 'Bearer $token'}),
     );
     return List<Map<String, dynamic>>.from(res.data);

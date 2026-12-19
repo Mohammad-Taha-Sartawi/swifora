@@ -72,7 +72,7 @@ const PERMISSION_GROUPS = Object.freeze([
     label: 'طلبات حذف الحسابات',
     permissions: [
       ['deletionRequests.view', 'عرض طلبات حذف الحسابات'],
-      ['deletionRequests.approve', 'الموافقة على طلب حذف حساب'],
+      ['deletionRequests.approve', 'الموافقة على طلب حذف حساب أو رفضه'],
     ],
   },
   {
@@ -88,11 +88,6 @@ const PERMISSION_GROUPS = Object.freeze([
     label: 'العمولات والمدفوعات',
     permissions: [
       ['commissions.view', 'عرض صفحة العمولات ومستحقات السائقين'],
-      ['commissions.pay', 'تسجيل دفع المستحقات (تصدر الفاتورة)'],
-      ['commissions.reset', 'تصفير عمولة سائق'],
-      ['commissions.resetAll', 'تصفير عمولات كل السائقين'],
-      ['commissions.undo', 'التراجع عن دفع أو تصفير'],
-      ['commissions.adjustDue', 'تعديل المبلغ المستحق على سائق يدوياً'],
       ['commissions.billing', 'تشغيل التحصيل الدوري لسائق وتحديد دورته'],
       ['commissions.settings', 'تغيير نسبة أو مبلغ عمولة المنصة'],
       ['paymentCodes.generate', 'توليد رموز تأكيد الدفع للسائقين'],
@@ -111,7 +106,7 @@ const PERMISSION_GROUPS = Object.freeze([
     key: 'reports',
     label: 'الإبلاغات',
     permissions: [
-      ['reports.view', 'عرض الإبلاغات عن السائقين والمستخدمين'],
+      ['reports.view', 'عرض الإبلاغات عن السائقين والزبائن والمتاجر'],
       ['reports.reply', 'الرد على بلاغ'],
       ['reports.status', 'تغيير حالة بلاغ'],
       ['reports.delete', 'حذف بلاغ'],
@@ -127,6 +122,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['broadcast.view', 'عرض أرشيف الرسائل الجماعية'],
       ['broadcast.drivers', 'إرسال رسالة جماعية لكل السائقين'],
       ['broadcast.users', 'إرسال رسالة جماعية لكل المستخدمين'],
+      ['broadcast.stores', 'إرسال رسالة جماعية لكل المتاجر'],
       ['appUpdate.view', 'عرض إشعارات تحديث التطبيق المرسلة'],
       ['appUpdate.send', 'إرسال إشعار تحديث التطبيق لكل الزبائن والسائقين، وإلغاؤه'],
       ['feedback.view', 'قراءة الاقتراحات'],
@@ -145,6 +141,34 @@ const PERMISSION_GROUPS = Object.freeze([
     ],
   },
   {
+    key: 'stores',
+    label: 'المتاجر',
+    permissions: [
+      ['stores.view', 'عرض المتاجر وطلبات تسجيلها وأقسامها وطلبات الزبائن منها'],
+      ['stores.add', 'إضافة متجر من اللوحة'],
+      ['stores.approve', 'قبول طلب تسجيل متجر'],
+      ['stores.reject', 'رفض طلب تسجيل متجر'],
+      ['stores.sections', 'إضافة أقسام المتاجر وتعديلها وحذفها'],
+      ['stores.edit', 'تعديل بيانات متجر'],
+      ['stores.status', 'تجميد المتاجر وتفعيلها وإغلاق متجر مفتوح'],
+      ['stores.password', 'تغيير كلمة مرور متجر'],
+      ['stores.verify', 'منح أو إزالة شارة الحساب الموثّق للمتجر'],
+      ['stores.delete', 'حذف متجر'],
+      ['stores.catalog', 'مراجعة صور المتاجر (الأصناف والشعار والغلاف) وإخفاء صنف مخالف'],
+      ['stores.cancelOrder', 'إلغاء طلب زبون ما زال لدى المتجر'],
+    ],
+  },
+  {
+    key: 'storeBilling',
+    label: 'حسابات المتاجر مع المنصة',
+    permissions: [
+      ['storeBilling.view', 'عرض ما على المتاجر وفواتيرها'],
+      ['storeBilling.plan', 'اختيار اشتراك المتجر أو عمولته وتشغيل التحصيل'],
+      ['storeBilling.pay', 'تسجيل دفعة من متجر'],
+      ['storeBilling.code', 'توليد رمز تأكيد الدفع لمتجر'],
+    ],
+  },
+  {
     key: 'areas',
     label: 'المناطق',
     permissions: [
@@ -155,9 +179,20 @@ const PERMISSION_GROUPS = Object.freeze([
     key: 'settings',
     label: 'إعدادات المنصة',
     permissions: [
-      ['settings.view', 'عرض إعدادات المنصة (العمولة، مربع العمولة عند السائق، النصوص القانونية)'],
-      ['settings.driverDisplay', 'إظهار أو إخفاء مربع العمولة المستحقة في تطبيق السائق'],
+      ['settings.view', 'عرض إعدادات المنصة (العمولة والنصوص القانونية)'],
       ['settings.legal', 'تعديل سياسة الخصوصية وشروط الاستخدام'],
+      ['settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة (يتوقف التطبيق لكل المستخدمين) وتعديل رسالته'],
+      ['settings.emailConfirmation', 'تأكيد بريد الحسابات القديمة: تحديد موعد الإلزام، وإرسال رابط التأكيد لحساب'],
+    ],
+  },
+  {
+    key: 'insurance',
+    label: 'تأمين الطلبات',
+    permissions: [
+      ['insurance.view', 'عرض التأمين: محافظ الحسابات وبلاغات عدم الاستلام'],
+      ['insurance.decide', 'القرار في بلاغات عدم الاستلام: شطب، أو دين على الزبون، أو تعليق حسابه'],
+      ['insurance.credit', 'تعويض زبون من سائق أو متجر، وإرجاع رصيد الزبون'],
+      ['insurance.settings', 'تشغيل التأمين أو إيقافه وتغيير مبلغه'],
     ],
   },
 ].map((group) => Object.freeze({
@@ -183,6 +218,9 @@ function normalizePermissions(list) {
 //              temporary password
 //   'owner'  - the owner only
 //   a key    - that permission (or a function of the path params)
+// `approval`: a sensitive action (services/staffRequests.js): the owner
+//   does it directly; a staff member who holds `permission` asks the owner
+//   first, and may do it once the owner approved that exact action.
 // `target`: [kind, param] - the record the request acts on, for the log.
 // `log`: also log this GET (documents, statements, exports).
 // `quiet`: a change not worth a line in the log (marking a chat read).
@@ -192,6 +230,13 @@ const ROUTE_RULES = Object.freeze([
   // The dashboard page and the account's own settings.
   R('GET', '/admin', 'always', 'فتح لوحة التحكم'),
   R('PUT', '/admin/api/preferences', 'self', 'تغيير طريقة عرض الوقت'),
+  R('GET', '/admin/api/support-signature', 'owner', 'عرض اسمك بمحادثات الدعم'),
+  R('PUT', '/admin/api/support-signature', 'owner', 'تغيير اسمك بمحادثات الدعم'),
+  // Ready replies in support chats: used by whoever answers, managed by the owner.
+  R('GET', '/admin/api/quick-replies', 'chat.send', 'عرض الردود الجاهزة بالدعم', { quiet: true }),
+  R('POST', '/admin/api/quick-replies', 'owner', 'إضافة رد جاهز للدعم'),
+  R('PUT', '/admin/api/quick-replies/:id', 'owner', 'تعديل رد جاهز للدعم'),
+  R('DELETE', '/admin/api/quick-replies/:id', 'owner', 'حذف رد جاهز للدعم'),
   R('GET', '/admin/push/config', 'self', 'إعداد التنبيهات'),
   R('POST', '/admin/push/subscriptions', 'self', 'تفعيل التنبيهات على جهاز'),
   R('DELETE', '/admin/push/subscriptions', 'self', 'إيقاف التنبيهات على جهاز'),
@@ -209,14 +254,49 @@ const ROUTE_RULES = Object.freeze([
   // it (services/adminAttention.js).
   R('GET', '/admin/api/attention', 'self', 'عرض ما يحتاج متابعة'),
   R('GET', '/admin/api/commission-report', 'dashboard.money', 'عرض تقرير العمولة'),
+  // The month's report for the accountant: whoever sees the report (the
+  // platform's money), logged as the statements' downloads are.
+  R('GET', '/admin/api/commission-report/export.csv', 'dashboard.money', 'تنزيل تقرير العمولة الشهري Excel', { log: true }),
   R('GET', '/admin/api/top-driver', 'dashboard.money', 'عرض أفضل سائق'),
 
+  // Maintenance mode: every account reads it (the banner at the top of the
+  // dashboard); switching it and its message need settings.maintenance.
+  R('GET', '/admin/maintenance', 'self', 'عرض حالة وضع الصيانة'),
+  R('PUT', '/admin/maintenance', 'settings.maintenance', 'تشغيل أو إيقاف وضع الصيانة'),
+
+  // Old accounts' email confirmation (routes/adminEmailConfirmation.js).
+  R('GET', '/admin/email-confirmation', 'settings.view', 'عرض تأكيد بريد الحسابات القديمة'),
+  R('PUT', '/admin/email-confirmation', 'settings.emailConfirmation', 'تحديد موعد إلزام الحسابات القديمة بتأكيد البريد'),
+  R('POST', '/admin/email-confirmation/send/:id', 'settings.emailConfirmation', 'إرسال رابط تأكيد البريد إلى حساب', { target: ['account', 'id'] }),
+  R('POST', '/admin/email-confirmation/message-link/:id', 'settings.emailConfirmation', 'تجهيز رابط تأكيد البريد لإرساله برسالة (SMS أو واتساب)', { target: ['account', 'id'] }),
+  // «حساب عرض» (routes/adminDemoKits.js): the owner only.
+  R('GET', '/admin/demo-kits', 'owner', 'عرض حسابات العرض'),
+  R('POST', '/admin/demo-kits', 'owner', 'إنشاء حساب عرض'),
+  R('POST', '/admin/demo-kits/:id/stop', 'owner', 'إيقاف حساب عرض'),
+  R('POST', '/admin/demo-kits/:id/start', 'owner', 'تشغيل حساب عرض'),
+  R('POST', '/admin/demo-kits/:id/extend', 'owner', 'تمديد حساب عرض'),
+  R('POST', '/admin/demo-kits/:id/password', 'owner', 'تغيير كلمة سر حساب عرض'),
+  R('GET', '/admin/insurance/settings', 'insurance.view', 'عرض إعداد التأمين'),
+  R('PUT', '/admin/insurance/settings', 'insurance.settings', 'تشغيل أو إيقاف التأمين وتغيير مبلغه'),
+  R('GET', '/admin/insurance/cases', 'insurance.view', 'عرض بلاغات عدم الاستلام'),
+  R('GET', '/admin/insurance/accounts/:id', 'insurance.view', 'عرض تأمين حساب', { target: ['account', 'id'] }),
+  R('POST', '/admin/insurance/cases/:id/decide', 'insurance.decide', 'القرار في بلاغ عدم استلام'),
+  R('POST', '/admin/insurance/customers/:id/credit', 'insurance.credit', 'تعويض زبون من سائق أو متجر', { target: ['account', 'id'] }),
+  R('GET', '/admin/insurance/wallets', 'insurance.view', 'عرض كل محافظ التأمين'),
+  R('POST', '/admin/insurance/cases/:id/forgive', 'insurance.decide', 'شطب باقي دين تأمين عن زبون'),
+  R('POST', '/admin/insurance/accounts/:id/compensate', 'insurance.credit', 'تعويض سائق أو متجر من المنصة', { target: ['account', 'id'], approval: 'insuranceCompensate' }),
+  R('POST', '/admin/insurance/customers/:id/refund', 'insurance.credit', 'إرجاع رصيد التأمين لزبون', { target: ['account', 'id'], approval: 'insuranceRefund' }),
+
   // Platform settings.
-  R('GET', '/admin/api/driver-display-settings', 'settings.view', 'عرض إعداد مربع العمولة'),
-  R('PUT', '/admin/api/driver-display-settings', 'settings.driverDisplay', 'تغيير إظهار مربع العمولة عند السائق'),
   // settings.view or commissions.settings: checked in the route.
   R('GET', '/admin/api/commission-settings', 'self', 'عرض إعداد العمولة'),
   R('PUT', '/admin/api/commission-settings', 'commissions.settings', 'تغيير عمولة المنصة'),
+  R('GET', '/admin/api/commission-plan-settings', 'self', 'عرض خطط العمولة'),
+  R('GET', '/admin/api/order-lookup', 'orders.view', 'البحث عن طلب برقمه'),
+  R('PUT', '/admin/api/commission-plan-settings', 'commissions.settings', 'تغيير خطط العمولة والضريبة'),
+  // The company's tax details on invoices, beside the VAT.
+  R('GET', '/admin/api/company-details', 'self', 'عرض بيانات الشركة على الفواتير'),
+  R('PUT', '/admin/api/company-details', 'commissions.settings', 'تغيير بيانات الشركة على الفواتير'),
   R('GET', '/admin/api/legal/:key', 'settings.view', 'عرض نص قانوني'),
   R('PUT', '/admin/api/legal/:key', 'settings.legal', 'تعديل نص قانوني'),
 
@@ -227,6 +307,30 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/account-reports/:kind/:id/export.csv', 'statements.export', 'تنزيل كشف حساب Excel', { log: true, target: ['account', 'id'] }),
 
   // Ads.
+  // Team notes on a file: whoever may open the file reads and adds them; a
+  // note is removed by its writer or the owner (services/accountNotes.js).
+  R('GET', '/admin/drivers/:id/notes', 'drivers.view', 'عرض ملاحظات الفريق على سائق'),
+  R('GET', '/admin/drivers/:id/notes/archive', 'drivers.view', 'عرض أرشيف الملاحظات على سائق'),
+  R('POST', '/admin/drivers/:id/notes', 'drivers.view', 'كتابة ملاحظة على سائق', { target: ['driver', 'id'] }),
+  R('DELETE', '/admin/drivers/:id/notes/:noteId', 'drivers.view', 'حذف ملاحظة عن سائق', { target: ['driver', 'id'] }),
+  R('GET', '/admin/users/:id/notes', 'users.view', 'عرض ملاحظات الفريق على زبون'),
+  R('GET', '/admin/users/:id/notes/archive', 'users.view', 'عرض أرشيف الملاحظات على زبون'),
+  R('POST', '/admin/users/:id/notes', 'users.view', 'كتابة ملاحظة على زبون', { target: ['user', 'id'] }),
+  R('DELETE', '/admin/users/:id/notes/:noteId', 'users.view', 'حذف ملاحظة عن زبون', { target: ['user', 'id'] }),
+  R('GET', '/admin/stores/:id/notes', 'stores.view', 'عرض ملاحظات الفريق على متجر'),
+  R('GET', '/admin/stores/:id/notes/archive', 'stores.view', 'عرض أرشيف الملاحظات على متجر'),
+  R('POST', '/admin/stores/:id/notes', 'stores.view', 'كتابة ملاحظة على متجر', { target: ['store', 'id'] }),
+  R('DELETE', '/admin/stores/:id/notes/:noteId', 'stores.view', 'حذف ملاحظة عن متجر', { target: ['store', 'id'] }),
+  // A file's phones and blocks: whoever may open the file sees them; lifting
+  // a block or approving a held account is part of freezing and activating
+  // (services/accountBans.js).
+  R('GET', '/admin/drivers/:id/devices', 'drivers.view', 'عرض أجهزة سائق'),
+  R('DELETE', '/admin/drivers/:id/blocks/:blockId', 'drivers.status', 'رفع حظر جهاز أو رقم عن سائق', { target: ['driver', 'id'] }),
+  R('GET', '/admin/users/:id/devices', 'users.view', 'عرض أجهزة زبون'),
+  R('DELETE', '/admin/users/:id/blocks/:blockId', 'users.status', 'رفع حظر جهاز أو رقم عن زبون', { target: ['user', 'id'] }),
+  R('GET', '/admin/stores/:id/devices', 'stores.view', 'عرض أجهزة متجر'),
+  R('DELETE', '/admin/stores/:id/blocks/:blockId', 'stores.status', 'رفع حظر جهاز أو رقم عن متجر', { target: ['store', 'id'] }),
+
   R('GET', '/admin/ads/stats', 'ads.view', 'عرض إحصائيات الإعلانات'),
   R('GET', '/admin/ads/stats/:id', 'ads.view', 'عرض إحصائيات إعلان'),
   R('GET', '/admin/ads', 'ads.view', 'عرض الإعلانات'),
@@ -236,9 +340,52 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/ads/:id/status', 'ads.toggle', 'تشغيل أو إيقاف إعلان', { target: ['ad', 'id'] }),
   R('DELETE', '/admin/ads/:id', 'ads.delete', 'حذف إعلان', { target: ['ad', 'id'] }),
 
+  // Stores.
+  R('GET', '/admin/stores/sections', 'stores.view', 'عرض أقسام المتاجر'),
+  R('POST', '/admin/stores/sections', 'stores.sections', 'إضافة قسم متاجر'),
+  R('PUT', '/admin/stores/sections/:id', 'stores.sections', 'تعديل قسم متاجر', { target: ['storeSection', 'id'] }),
+  R('DELETE', '/admin/stores/sections/:id', 'stores.sections', 'حذف قسم متاجر', { target: ['storeSection', 'id'] }),
+  R('GET', '/admin/stores/requests', 'stores.view', 'عرض طلبات تسجيل المتاجر'),
+  R('POST', '/admin/stores/requests/:id/approve', 'stores.approve', 'قبول طلب تسجيل متجر', { target: ['pendingStore', 'id'] }),
+  R('DELETE', '/admin/stores/requests/:id/reject', 'stores.reject', 'رفض طلب تسجيل متجر', { target: ['pendingStore', 'id'] }),
+  R('GET', '/admin/stores', 'stores.view', 'عرض المتاجر'),
+  R('POST', '/admin/stores', 'stores.add', 'إضافة متجر', { target: ['store', 'created'] }),
+  R('GET', '/admin/stores/orders', 'stores.view', 'عرض طلبات المتاجر'),
+  R('GET', '/admin/stores/billing', 'storeBilling.view', 'عرض حسابات المتاجر مع المنصة'),
+  R('GET', '/admin/stores/:id/billing', 'storeBilling.view', 'فتح حساب متجر مع المنصة', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/billing', 'storeBilling.plan', 'تغيير اشتراك متجر أو عمولته أو تحصيله', { target: ['store', 'id'] }),
+  R('POST', '/admin/stores/:id/billing/payments', 'storeBilling.pay', 'تسجيل دفعة من متجر', { target: ['store', 'id'], approval: 'storePay' }),
+  R('POST', '/admin/stores/:id/billing/adjustments', 'storeBilling.view', 'تعديل ما على متجر', { target: ['store', 'id'], approval: 'storeAdjust' }),
+  R('POST', '/admin/stores/:id/billing/code', 'storeBilling.code', 'توليد رمز تأكيد دفع لمتجر', { target: ['store', 'id'], approval: 'storeCode' }),
+  R('GET', '/admin/stores/:id/billing/invoices/:invoiceId', 'storeBilling.view', 'فتح فاتورة متجر', { target: ['store', 'id'] }),
+  R('GET', '/admin/stores/:id/billing/invoices/:invoiceId/print', 'storeBilling.view', 'طباعة فاتورة متجر', { log: true, target: ['store', 'id'] }),
+  R('POST', '/admin/stores/orders/:id/cancel', 'stores.cancelOrder', 'إلغاء طلب زبون من متجر', { target: ['storeOrder', 'id'] }),
+  R('GET', '/admin/stores/orders/:id/chat', 'stores.view', 'قراءة محادثة طلب متجر', { log: true, view: true }),
+  R('GET', '/admin/stores/orders/:id/chat/images/:imageId', 'stores.view', 'فتح صورة من محادثة طلب متجر'),
+  R('GET', '/admin/stores/image-reviews', 'stores.view', 'عرض صور المتاجر بانتظار المراجعة'),
+  R('GET', '/admin/stores/:id/catalog', 'stores.view', 'عرض قائمة أصناف متجر', { target: ['store', 'id'] }),
+  R('POST', '/admin/stores/:id/images/review', 'stores.catalog', 'الموافقة على صورة متجر أو رفضها', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/catalog/items/:itemId/hidden', 'stores.catalog', 'إخفاء صنف من قائمة متجر أو إظهاره', { target: ['store', 'id'] }),
+  R('GET', '/admin/stores/deals', 'stores.view', 'عرض خصومات وعروض المتاجر'),
+  R('GET', '/admin/stores/change-requests', 'stores.view', 'عرض طلبات تغيير بيانات المتاجر'),
+  R('DELETE', '/admin/stores/:id/catalog/items/:itemId/deal', 'stores.catalog', 'إزالة عرض صنف من خصومات وعروض المتاجر', { target: ['store', 'id'] }),
+  R('GET', '/admin/stores/:id', 'stores.view', 'فتح ملف متجر', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/profile', 'stores.edit', 'تعديل بيانات متجر', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/images/:kind', 'stores.edit', 'تغيير صورة متجر أو غلافه', { target: ['store', 'id'] }),
+  R('DELETE', '/admin/stores/:id/images/:kind', 'stores.edit', 'حذف صورة متجر أو غلافه', { target: ['store', 'id'] }),
+  R('POST', '/admin/stores/:id/change-requests/:requestId/reject', 'stores.edit', 'رفض طلب تغيير بيانات متجر', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/status', 'stores.status', 'تجميد أو تفعيل متجر', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/close', 'stores.status', 'إغلاق متجر مفتوح', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/account-verified', 'stores.verify', 'تغيير شارة توثيق متجر', { target: ['store', 'id'] }),
+  R('PUT', '/admin/stores/:id/password', 'stores.password', 'تغيير كلمة مرور متجر', { target: ['store', 'id'] }),
+  R('DELETE', '/admin/stores/:id', 'stores.delete', 'حذف متجر', { target: ['store', 'id'] }),
+
   // Broadcast messages.
-  R('POST', '/admin/broadcast/:target', (params) => (params.target === 'drivers' ? 'broadcast.drivers' : 'broadcast.users'), 'إرسال رسالة جماعية'),
+  R('POST', '/admin/broadcast/:target', (params) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[params.target] || 'broadcast.users', 'إرسال رسالة جماعية'),
   R('GET', '/admin/broadcast/archive/:target', 'broadcast.view', 'عرض أرشيف الرسائل الجماعية'),
+  // The same message to one account, from its page (owner 2026-12-16).
+  R('POST', '/admin/broadcast/:target/to/:userId', (params) => ({ drivers: 'broadcast.drivers', stores: 'broadcast.stores' })[params.target] || 'broadcast.users', 'إرسال رسالة لحساب واحد', { target: ['account', 'userId'] }),
+  R('GET', '/admin/broadcast/to/:userId', 'broadcast.view', 'عرض الرسائل المرسلة لحساب'),
   R('GET', '/admin/app-update', 'appUpdate.view', 'عرض إشعارات تحديث التطبيق'),
   R('POST', '/admin/app-update', 'appUpdate.send', 'إرسال إشعار تحديث التطبيق'),
   R('POST', '/admin/app-update/:id/withdraw', 'appUpdate.send', 'إلغاء إشعار تحديث التطبيق'),
@@ -257,20 +404,32 @@ const ROUTE_RULES = Object.freeze([
 
   // Commissions.
   R('GET', '/admin/commissions', 'commissions.view', 'عرض العمولات'),
-  R('PUT', '/admin/commissions/reset-all', 'commissions.resetAll', 'تصفير عمولات كل السائقين'),
-  R('PUT', '/admin/commissions/reset/:id', 'commissions.reset', 'تصفير عمولة سائق', { target: ['driver', 'id'] }),
-  R('PUT', '/admin/commissions/pay/:id', 'commissions.pay', 'تسجيل دفع مستحقات سائق', { target: ['driver', 'id'] }),
-  R('POST', '/admin/commissions/undo/:actionId', 'commissions.undo', 'التراجع عن دفع أو تصفير'),
-  R('POST', '/admin/commissions/undo-batch/:batchId', 'commissions.undo', 'التراجع عن تصفير كل السائقين'),
+  R('PUT', '/admin/commissions/reset-all', 'owner', 'تصفير عمولات كل السائقين'),
+  R('PUT', '/admin/commissions/reset/:id', 'commissions.view', 'تصفير عمولة سائق', { target: ['driver', 'id'], approval: 'commissionReset' }),
+  R('PUT', '/admin/commissions/pay/:id', 'commissions.view', 'تسجيل دفع مستحقات سائق', { target: ['driver', 'id'], approval: 'commissionPay' }),
+  R('POST', '/admin/commissions/undo/:actionId', 'commissions.view', 'التراجع عن دفع أو تصفير', { approval: 'commissionUndo' }),
+  R('POST', '/admin/commissions/undo-batch/:batchId', 'owner', 'التراجع عن تصفير كل السائقين'),
+  // Requests to the owner for those, and for anything else an account has
+  // no permission for (services/staffRequests.js, permissionRequests.js).
+  R('GET', '/admin/staff-requests', 'owner', 'عرض طلبات الموظفين'),
+  R('GET', '/admin/staff-requests/count', 'owner', 'عدد طلبات الموظفين', { quiet: true }),
+  R('GET', '/admin/staff-requests/mine', 'self', 'عرض طلباتي للمدير'),
+  R('POST', '/admin/staff-requests', 'self', 'طلب موافقة المدير'),
+  R('GET', '/admin/staff-requests/:id/files', 'owner', 'عرض ملفات طلب موظف', { quiet: true }),
+  R('GET', '/admin/staff-requests/:id/files/:fileId', 'owner', 'فتح ملف مرفق بطلب موظف'),
+  R('POST', '/admin/staff-requests/:id/approve', 'owner', 'قبول طلب موظف'),
+  R('POST', '/admin/staff-requests/:id/reject', 'owner', 'رفض طلب موظف'),
+  R('POST', '/admin/staff-requests/:id/cancel', 'self', 'إلغاء طلب للمدير'),
 
   // Payment confirmation codes.
   R('GET', '/admin/payment-confirmation/driver', 'paymentCodes.generate', 'البحث عن سائق لتأكيد الدفع'),
   R('GET', '/admin/payment-confirmation/:id', 'paymentCodes.generate', 'فتح نافذة تأكيد الدفع لسائق', { target: ['driver', 'id'] }),
-  R('POST', '/admin/payment-confirmation/:id/code', 'paymentCodes.generate', 'توليد رمز تأكيد دفع', { target: ['driver', 'id'] }),
+  R('POST', '/admin/payment-confirmation/:id/code', 'paymentCodes.generate', 'توليد رمز تأكيد دفع', { target: ['driver', 'id'], approval: 'driverCode' }),
 
   // Account deletion requests.
   R('GET', '/admin/deletion-requests', 'deletionRequests.view', 'عرض طلبات حذف الحسابات'),
   R('POST', '/admin/deletion-requests/:id/approve', 'deletionRequests.approve', 'الموافقة على حذف حساب', { target: ['deletionRequest', 'id'] }),
+  R('POST', '/admin/deletion-requests/:id/decline', 'deletionRequests.approve', 'رفض طلب حذف حساب', { target: ['deletionRequest', 'id'] }),
 
   // Deleted accounts, kept three months (routes/adminDeletedAccounts.js).
   // Deleting for good names nobody in the log: it is written after the
@@ -318,6 +477,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/orders', 'orders.view', 'عرض الطلبات'),
   R('GET', '/admin/orders/:id', 'orders.view', 'عرض تفاصيل طلب', { log: true, view: true, target: ['order', 'id'] }),
   R('GET', '/admin/orders/:id/chat-images/:imageId', 'orders.view', 'عرض صورة من محادثة طلب'),
+  R('GET', '/admin/orders/:id/delivery-photo', 'orders.view', 'عرض صورة التسليم لطلب'),
   R('POST', '/admin/orders/:id/cancel', 'orders.cancel', 'إلغاء طلب', { target: ['order', 'id'] }),
   R('POST', '/admin/orders/:id/resend', 'orders.resend', 'إعادة إرسال طلب', { target: ['order', 'id'] }),
   R('POST', '/admin/orders/:id/complete', 'orders.complete', 'إكمال طلب', { target: ['order', 'id'] }),
@@ -330,6 +490,7 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/reports/reply/:id', 'reports.reply', 'رد على بلاغ', { target: ['report', 'id'] }),
   R('PUT', '/admin/reports/:id/status', 'reports.status', 'تغيير حالة بلاغ', { target: ['report', 'id'] }),
   R('DELETE', '/admin/reports/:id', 'reports.delete', 'حذف بلاغ', { target: ['report', 'id'] }),
+  R('PUT', '/admin/reports/:id/restore', 'owner', 'إرجاع بلاغ طوارئ مخفي', { target: ['report', 'id'] }),
 
   // Users (customers).
   R('GET', '/admin/users', 'users.view', 'عرض المستخدمين'),
@@ -399,7 +560,9 @@ const MONEY_PERMISSIONS = Object.freeze(ALL_PERMISSIONS.filter((key) => key === 
   || key.startsWith('commissions.')
   || key.startsWith('statements.')
   || key === 'invoices.view'
-  || key === 'paymentCodes.generate'));
+  || key === 'paymentCodes.generate'
+  || key.startsWith('storeBilling.')
+  || key.startsWith('insurance.')));
 
 /** Whether this admin (req.adminUser) holds [permission]. */
 function adminCan(adminUser, permission) {

@@ -23,8 +23,9 @@ const newOrderPushType = 'new_order';
 
 /// Runs in a background isolate when a push arrives while the app is in the
 /// background or closed. The system tray shows the notification by itself
-/// (the server sends a `notification` block on the `swifora_default`
-/// channel, or `swifora_new_order` with its own sound for a new order); a
+/// (the server sends a `notification` block on the `swifora_notify`
+/// channel, or `swifora_new_order` for a new order; both ring with
+/// Swifora's own sound); a
 /// silent location request sends the location.
 @pragma('vm:entry-point')
 Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
@@ -125,15 +126,21 @@ class PushNotificationService {
         SocketService.instance.isConnected) {
       return;
     }
-    // A new order sounds the same as when the app is closed.
-    if (push.data['type']?.toString() == newOrderPushType) {
-      unawaited(NewOrderSound.play());
+    // A new order sounds the same as when the app is closed, and again
+    // until the driver has seen it.
+    final isNewOrder = push.data['type']?.toString() == newOrderPushType;
+    if (isNewOrder) {
+      NewOrderSound.playAndRepeat();
     }
     // A message in the chat that is open on screen is already shown there.
-    if (push.data['type']?.toString() == 'order_chat' &&
+    const chatTypes = {'order_chat', 'store_order_chat'};
+    if (chatTypes.contains(push.data['type']?.toString()) &&
         push.data['orderId']?.toString() == OrderChatPresence.openOrderId) {
       return;
     }
+    // Any other notice shown rings once with the same Swifora sound, as it
+    // would with the app closed (the owner, 2026-12-18).
+    if (!isNewOrder) unawaited(NewOrderSound.play());
     _foregroundController.add(push);
   }
 
@@ -170,17 +177,19 @@ class PushNotificationService {
       return;
     }
 
+    final FirebaseMessaging messaging;
     try {
-      final messaging = FirebaseMessaging.instance;
+      messaging = FirebaseMessaging.instance;
       await messaging.requestPermission(alert: true, badge: true, sound: true);
       FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
+    } catch (error) {
+      debugPrint('Push notification setup skipped: $error');
+      return;
+    }
 
-      // ignore: deprecated_member_use
-      _deviceToken = await messaging.getToken();
-      if (_deviceToken != null && _deviceToken!.isNotEmpty) {
-        await _register(_deviceToken!);
-      }
-
+    // Live pushes and taps do not wait for the device's token: on iPhone it
+    // may not be in yet right after start (then it is asked again below).
+    try {
       _subs.add(
         // ignore: deprecated_member_use
         messaging.onTokenRefresh.listen((token) {
@@ -204,7 +213,31 @@ class PushNotificationService {
         handleOpened(initial.data);
       }
     } catch (error) {
-      debugPrint('Push notification setup skipped: $error');
+      debugPrint('Push notification listeners skipped: $error');
+    }
+
+    await _fetchToken(messaging);
+  }
+
+  /// The device's token, sent to the server. On iPhone it fails while the
+  /// system has not given the app its push address yet: asked again a few
+  /// times, a little later each time.
+  Future<void> _fetchToken(FirebaseMessaging messaging) async {
+    for (var attempt = 1; attempt <= 4; attempt++) {
+      if (!_started) return;
+      try {
+        // ignore: deprecated_member_use
+        final token = await messaging.getToken();
+        if (token != null && token.isNotEmpty) {
+          _deviceToken = token;
+          await _register(token);
+        }
+        return;
+      } catch (error) {
+        debugPrint('Push token not ready ($attempt): $error');
+        if (attempt == 4) return;
+        await Future<void>.delayed(Duration(seconds: 5 * attempt));
+      }
     }
   }
 

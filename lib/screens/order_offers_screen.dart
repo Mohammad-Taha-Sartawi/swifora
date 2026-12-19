@@ -8,6 +8,7 @@ import '../services/responsive.dart';
 import '../services/location_catalog.dart';
 import '../services/localization_service.dart';
 import '../services/order_service.dart';
+import '../services/insurance_service.dart';
 import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../models/offer_model.dart';
@@ -20,6 +21,7 @@ import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/rating_summary_bar.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/copyable_id.dart';
+import '../widgets/ui/driver_photo_avatar.dart';
 import '../widgets/ui/verified_badge.dart';
 
 class OrderOffersScreen extends StatefulWidget {
@@ -41,6 +43,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
   StreamSubscription? _newOfferSub;
   StreamSubscription? _offerCancelledSub;
   StreamSubscription? _offerWithdrawnSub;
+  StreamSubscription? _statusSub;
   bool _cancelRequested = false;
   bool _resendRequested = false;
   // Set while an accept request is on its way; blocks a second tap.
@@ -53,12 +56,18 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
   // The order's status, once loaded (null until then or if loading failed).
   String? _orderStatus;
 
+  /// An order a store prepared: cancelling it tells the store.
+  bool _fromStore = false;
+
   // The customer may cancel while offers are open and after accepting one
   // until the driver starts (the server's rule). Unknown: keep the button,
   // the server still decides.
+  /// Never an order from a store: the store made it for this customer once
+  /// they agreed to its price (the owner, 2026-12-12).
   bool get _canCancel =>
-      _orderStatus == null ||
-      const {'pending', 'offered', 'accepted'}.contains(_orderStatus);
+      !_fromStore &&
+      (_orderStatus == null ||
+          const {'pending', 'offered', 'accepted'}.contains(_orderStatus));
 
   @override
   void initState() {
@@ -89,7 +98,12 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
       _loadOrderWindowState();
       AppFeedback.info(
         context,
-        AppLocalization.get(context, 'offer_withdrawn_by_driver'),
+        AppLocalization.get(
+          context,
+          data['byAdmin'] == true
+              ? 'offer_removed_by_team'
+              : 'offer_withdrawn_by_driver',
+        ),
       );
     });
     _offerCancelledSub = SocketService.instance.onOfferCancelled.listen((data) {
@@ -104,6 +118,21 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
       );
       _loadOrderWindowState();
       _showDriverTakenDialog();
+    });
+    // The team cancelled the order (audit 2026-12-10): the screen says so
+    // and closes, instead of waiting on offers that are closed.
+    _statusSub = SocketService.instance.onOrderStatusChanged.listen((data) {
+      if (!mounted || data['orderId']?.toString() != widget.orderId) return;
+      if (data['status']?.toString() == 'cancelled') {
+        if (_cancelRequested) return;
+        AppFeedback.info(
+          context,
+          AppLocalization.get(context, 'order_cancelled'),
+        );
+        Navigator.maybePop(context);
+        return;
+      }
+      _loadOrderWindowState();
     });
     _offerTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) {
@@ -144,6 +173,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
     _newOfferSub?.cancel();
     _offerCancelledSub?.cancel();
     _offerWithdrawnSub?.cancel();
+    _statusSub?.cancel();
     super.dispose();
   }
 
@@ -161,6 +191,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
             order['offerWindowExpiredAt'] != null;
         _orderType = order['type']?.toString() ?? '';
         _orderStatus = order['status']?.toString();
+        _fromStore = order['storeOrderId'] != null;
         _rejectedByDriversCount =
             (order['rejectedByDriversCount'] as num?)?.toInt() ?? 0;
       });
@@ -356,22 +387,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                         'resend_order',
                                       ),
                                     ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: appToneStyle(
-                                        context,
-                                        AppTone.accent,
-                                      ).solid,
-                                      foregroundColor: appToneStyle(
-                                        context,
-                                        AppTone.accent,
-                                      ).onSolid,
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 14,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                    ),
+                                    style: ElevatedButton.styleFrom(),
                                   ),
                                 ),
                                 const SizedBox(height: 10),
@@ -510,11 +526,26 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                       children: [
                                         Row(
                                           children: [
-                                            Icon(
-                                              Icons.person,
-                                              color: Theme.of(
-                                                context,
-                                              ).colorScheme.primary,
+                                            // The driver's photo once the
+                                            // customer accepted this offer.
+                                            DriverPhotoAvatar(
+                                              key: ValueKey(
+                                                'offerDriverPhoto:${o.id}',
+                                              ),
+                                              hasPhoto:
+                                                  o.status == 'accepted' &&
+                                                  o.providerHasPhoto,
+                                              loadPhoto: () =>
+                                                  _orderService.getDriverPhoto(
+                                                    widget.token,
+                                                    widget.orderId,
+                                                  ),
+                                              placeholder: Icon(
+                                                Icons.person,
+                                                color: Theme.of(
+                                                  context,
+                                                ).colorScheme.primary,
+                                              ),
                                             ),
                                             const SizedBox(width: 8),
                                             Expanded(
@@ -619,16 +650,55 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                               ),
                                             ),
                                             const SizedBox(width: 8),
-                                            Text(
-                                              '${o.price} ${AppLocalization.get(context, 'shekel')}',
-                                              style: TextStyle(
-                                                color: appToneStyle(
-                                                  context,
-                                                  AppTone.success,
-                                                ).foreground,
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 18,
-                                              ),
+                                            Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.end,
+                                              children: [
+                                                Text(
+                                                  '${insuranceMoney(o.customerPrice)} ${AppLocalization.get(context, 'shekel')}',
+                                                  key: Key(
+                                                    'offerPrice_${o.id}',
+                                                  ),
+                                                  // Prices in gold, large.
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .headlineSmall
+                                                      ?.copyWith(
+                                                        color: appToneStyle(
+                                                          context,
+                                                          AppTone.warning,
+                                                        ).foreground,
+                                                      ),
+                                                ),
+                                                if (o.insuranceFee > 0)
+                                                  Text(
+                                                    AppLocalization.get(
+                                                          context,
+                                                          'insurance_offer_breakdown',
+                                                        )
+                                                        .replaceFirst(
+                                                          '%s',
+                                                          insuranceMoney(
+                                                            o.price,
+                                                          ),
+                                                        )
+                                                        .replaceFirst(
+                                                          '%s',
+                                                          insuranceMoney(
+                                                            o.insuranceFee,
+                                                          ),
+                                                        ),
+                                                    key: Key(
+                                                      'offerInsurance_${o.id}',
+                                                    ),
+                                                    style: TextStyle(
+                                                      color: Theme.of(context)
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
+                                                      fontSize: 12,
+                                                    ),
+                                                  ),
+                                              ],
                                             ),
                                           ],
                                         ),
@@ -664,6 +734,15 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                                 ),
                                               ),
                                             ],
+                                          ),
+                                        ],
+                                        if (o.status == 'accepted' &&
+                                            o
+                                                .providerVehiclePlate
+                                                .isNotEmpty) ...[
+                                          const SizedBox(height: 4),
+                                          VehiclePlateLine(
+                                            plate: o.providerVehiclePlate,
                                           ),
                                         ],
                                         const SizedBox(height: 8),
@@ -828,44 +907,12 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
   }
 
   Widget _buildProviderRating(BuildContext context, OfferModel offer) {
-    final scheme = Theme.of(context).colorScheme;
     // Same bar the driver sees for the customer on a new order.
     return RatingSummaryBar(
       average: offer.providerRatingAverage,
       count: offer.providerRatingCount,
       positiveCount: offer.providerPositiveRatingCount,
-      trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: scheme.primaryContainer.withValues(alpha: 0.65),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: scheme.primary.withValues(alpha: 0.35)),
-        ),
-        child: Text(
-          _driverCategoryLabel(context, offer.providerCategory),
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-            color: scheme.onPrimaryContainer,
-          ),
-        ),
-      ),
     );
-  }
-
-  String _driverCategoryLabel(BuildContext context, String category) {
-    switch (category) {
-      case 'public':
-        return AppLocalization.get(context, 'driver_category_public');
-      case 'private':
-        return AppLocalization.get(context, 'driver_category_private');
-      case 'truck':
-        return AppLocalization.get(context, 'driver_category_truck');
-      case 'motorcycle':
-        return AppLocalization.get(context, 'driver_category_motorcycle');
-      default:
-        return AppLocalization.get(context, 'driver_category_unknown');
-    }
   }
 
   String _maskPhone(String phone) {
@@ -890,10 +937,6 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
         style: OutlinedButton.styleFrom(
           foregroundColor: error,
           side: BorderSide(color: error),
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
         ),
       ),
     );
@@ -903,6 +946,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
     final reason = await showCancelOrderReasonDialog(
       context,
       driverAssigned: driverAssigned,
+      fromStore: _fromStore,
     );
 
     if (reason == null || !mounted || _cancelRequested) {
@@ -943,10 +987,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: appToneStyle(context, AppTone.accent).solid,
-              foregroundColor: appToneStyle(context, AppTone.accent).onSolid,
-            ),
+            style: ElevatedButton.styleFrom(),
             child: Text(AppLocalization.get(dialogContext, 'resend_order')),
           ),
         ],
@@ -1016,10 +1057,7 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                 ResendOrderEvent(token: widget.token, orderId: orderId),
               );
             },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: appToneStyle(context, AppTone.accent).solid,
-              foregroundColor: appToneStyle(context, AppTone.accent).onSolid,
-            ),
+            style: ElevatedButton.styleFrom(),
             child: Text(AppLocalization.get(dialogContext, 'conflict_resend')),
           ),
         ],
@@ -1125,7 +1163,12 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
             )
             .replaceFirst(
               '%s',
-              '${offer.price} ${AppLocalization.get(context, 'shekel')}',
+              offer.insuranceFee > 0
+                  ? AppLocalization.get(context, 'insurance_accept_price')
+                        .replaceFirst('%s', insuranceMoney(offer.customerPrice))
+                        .replaceFirst('%s', insuranceMoney(offer.price))
+                        .replaceFirst('%s', insuranceMoney(offer.insuranceFee))
+                  : '${offer.price} ${AppLocalization.get(context, 'shekel')}',
             ),
         confirmLabel: AppLocalization.get(context, 'accept_offer_confirm'),
         cancelLabel: AppLocalization.get(context, 'cancel'),
@@ -1141,6 +1184,8 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
         token: widget.token,
         offerId: offer.id,
         orderId: widget.orderId,
+        price: offer.price,
+        insuranceFee: offer.insuranceFee,
       ),
     );
   }
@@ -1211,26 +1256,12 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
     }
     return SizedBox(
       width: double.infinity,
+      // The main action, teal like every main button (approved «واضح
+      // وكبير», 2026-12-15).
       child: ElevatedButton.icon(
         onPressed: _acceptInFlight ? null : () => _confirmAcceptOffer(o),
-        icon: Icon(
-          Icons.check_circle,
-          size: 20,
-          color: appToneStyle(context, AppTone.success).onSolid,
-        ),
-        label: Text(
-          AppLocalization.get(context, 'accept'),
-          style: TextStyle(
-            color: appToneStyle(context, AppTone.success).onSolid,
-          ),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: appToneStyle(context, AppTone.success).solid,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
+        icon: const Icon(Icons.check_circle, size: 20),
+        label: Text(AppLocalization.get(context, 'accept')),
       ),
     );
   }

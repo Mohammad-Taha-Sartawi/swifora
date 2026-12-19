@@ -393,6 +393,29 @@ test('five wrong codes lock the box for an hour', async () => {
   assert.ok(stats.body.commissionBilling.codeLockedUntil);
 });
 
+test('wrong codes sent together do not get past five tries', async () => {
+  const { driver } = await frozenDriverWithDue(4);
+  const { code } = (await (await fullCode(driver.id)).req.expect(200)).body;
+  const wrong = (n) => String((Number(code) + 1 + n) % 100000000).padStart(8, '0');
+  const answers = await Promise.all(Array.from({ length: 12 }, (_, n) => driver
+    .as(request(app).post('/api/provider/commission/confirm-code')).send({ code: wrong(n) })));
+  const statuses = answers.map((answer) => answer.status);
+  assert.equal(statuses.filter((status) => status === 400).length, 4, statuses.join(','));
+  assert.equal(statuses.filter((status) => status === 429).length, 8, statuses.join(','));
+  await driver.as(request(app).post('/api/provider/commission/confirm-code')).send({ code }).expect(429);
+});
+
+test('a right code gives its try back: four wrong, then the right one pays', async () => {
+  const { driver } = await frozenDriverWithDue(4);
+  const { code } = (await (await fullCode(driver.id)).req.expect(200)).body;
+  const wrong = code === '00000000' ? '00000001' : '00000000';
+  for (let i = 0; i < 4; i += 1) {
+    await driver.as(request(app).post('/api/provider/commission/confirm-code')).send({ code: wrong }).expect(400);
+  }
+  await driver.as(request(app).post('/api/provider/commission/confirm-code')).send({ code }).expect(200);
+  assert.equal((await fresh(driver.id)).commissionBilling.codeFailures, 0);
+});
+
 test('"paid" from the dashboard also unfreezes, restarts the cycle and cancels codes', async () => {
   const { driver } = await frozenDriverWithDue(6);
   const { code } = (await (await fullCode(driver.id)).req.expect(200)).body;
@@ -723,4 +746,26 @@ test('a partial payment of a driver mid-cycle needs no days and leaves the cycle
   assert.equal((await request(app).get(`/admin/payment-confirmation/${driver.id}`)).body.driver.commissionDue, 9);
   assert.equal(await CommissionPayment.countDocuments({ driverId: driver.id }), 0);
   assert.ok((await DriverInvoiceModel.findOne({ driverId: driver.id }).lean()).voidedAt);
+});
+
+// 2026-12-18 audit: the insurance he collects after the code was made is not
+// wiped by the code; it stays owed for next time.
+test('a code settles the insurance owed when it was made; what he collects after stays owed', async () => {
+  const InsuranceEntry = require('../src/models/InsuranceEntry');
+  const { customer, driver } = await frozenDriverWithDue(5);
+  await User.updateOne({ _id: driver.id }, { $set: { insuranceDue: 3 } });
+  await InsuranceEntry.create({ accountId: driver.id, role: 'provider', kind: 'collected', amount: 3, note: 'x', at: new Date(Date.now() - 60000) });
+  const generated = await (await fullCode(driver.id)).req.expect(200);
+
+  // After the code: one more order with 1 ₪ insurance and a 2 ₪ debt he took.
+  await commissionOrder(customer, driver, 2, new Date(Date.now() + 1000));
+  await User.updateOne({ _id: driver.id }, { $inc: { insuranceDue: 3 } });
+  await InsuranceEntry.create({ accountId: driver.id, role: 'provider', kind: 'collected', amount: 3, note: 'y', at: new Date(Date.now() + 1000) });
+
+  const ok = await driver.as(request(app).post('/api/provider/commission/confirm-code'))
+    .send({ code: generated.body.code }).expect(200);
+  assert.equal(ok.body.amount, 8, 'the commission and the insurance of the code\'s time');
+  const user = await fresh(driver.id);
+  assert.equal(user.insuranceDue, 3, 'the insurance collected after the code stays owed');
+  assert.equal(ok.body.remaining, 5, 'the later commission and insurance');
 });

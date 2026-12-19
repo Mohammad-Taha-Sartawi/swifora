@@ -16,17 +16,20 @@ test('admin can update every driver profile field', () => {
   assert.match(route, /fullName/);
   assert.match(route, /normalizeMobileEmail/);
   // The edited number becomes the primary one; other numbers are kept.
-  assert.match(route, /phoneNumbers: replacePrimaryPhone\(driver\.phoneNumbers, phone\)/);
+  assert.match(route, /: replacePrimaryPhone\(driver\.phoneNumbers, phone\)/);
+  // The team may set its other numbers and its «مواعيد دوامي» too.
+  assert.match(route, /otherPhonesFrom\(body\.otherPhones, phone\)/);
+  assert.match(route, /normalizeHours\(body\.workHours\?\.hours \?\? null\)/);
   assert.match(route, /isValidPhoneNumber\(phone\)/);
   assert.match(route, /isValidAreaForGovernorate/);
-  assert.match(route, /normalizeServiceTypes/);
+  assert.doesNotMatch(route, /normalizeServiceTypes/);
   assert.match(route, /isValidAdminPublicId/);
   assert.match(route, /driverCustomId/);
   assert.match(route, /commissionDue/);
   assert.match(route, /commissionAdjustment/);
   assert.match(route, /licenseNotAvailable/);
   assert.match(route, /governorateLevel/);
-  assert.match(route, /serviceTypes/);
+  assert.doesNotMatch(route, /serviceTypes/);
   assert.match(route, /sessionVersion:\s*1/);
 });
 

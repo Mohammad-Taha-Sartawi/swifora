@@ -55,7 +55,7 @@ test('GET /api/locations/governorates returns the catalog in source order', asyn
   assert.equal(ramallah.native, 'رام الله');
   const bireh = ramallah.cities.find((c) => c.name === 'Al-Bireh');
   assert.equal(bireh.native, 'البيرة');
-  assert.equal(res.body.reduce((n, g) => n + g.cities.length, 0), 132);
+  assert.equal(res.body.reduce((n, g) => n + g.cities.length, 0), 893);
   assert.match(res.headers['cache-control'], /max-age=3600/);
 });
 

@@ -1,3 +1,5 @@
+const mongoose = require('mongoose');
+const Order = require('../models/Order');
 const lifecycle = require('./orderLifecycle');
 const { createUserNotification } = require('./mobileNotifications');
 const { notificationExpiry } = require('./notificationWindow');
@@ -29,11 +31,63 @@ async function endUnansweredOrdersAndNotify({ io = null, now = new Date() } = {}
       orderId: order._id,
       type: 'order_no_offers',
       title: 'لم تصل عروض على طلبك',
-      body: `لم يقدّم أي سائق عرضاً على طلبك${what} خلال ${UNANSWERED_MINUTES} دقيقة. أعد إرساله للسائقين خلال ${RESEND_MINUTES} دقائق أو ألغِه، وإلا يُغلق الطلب.`,
+      body: `لم يقدّم أي سائق عرضاً على طلبك${what} خلال ${UNANSWERED_MINUTES} دقيقة. أعد إرساله للسائقين خلال ${RESEND_MINUTES} دقيقة أو ألغِه، وإلا يُغلق الطلب.`,
       expireAt: notificationExpiry(),
     }).catch(() => {});
   }
   return ended.length;
 }
 
-module.exports = { endUnansweredOrdersAndNotify };
+/**
+ * Tells each customer whose order was suspended because no driver can take
+ * it (every driver there turned it down, or none is available): it waits
+ * RESEND_MINUTES for "إعادة الإرسال" or cancel, then closes (audit
+ * 2026-12-10: nobody was told, so a closed app missed it). Each suspension
+ * is told once. [orderId] limits it to one order (right after a driver
+ * turned it down). Run by the periodic sweep too.
+ */
+async function notifyOrdersWithoutDrivers({ io = null, now = new Date(), orderId = null } = {}) {
+  const filter = {
+    status: 'pending',
+    offerWindowExpiredAt: { $ne: null },
+    offerSuspendedUntil: { $gt: now },
+    $expr: { $ne: ['$noDriversNoticeFor', '$offerSuspendedUntil'] },
+  };
+  if (orderId) {
+    if (!mongoose.isValidObjectId(orderId)) return 0;
+    filter._id = orderId;
+  }
+  const due = await Order.find(filter).select('_id offerSuspendedUntil').lean();
+  let told = 0;
+  for (const candidate of due) {
+    // Conditional: two sweeps cannot both tell it.
+    const order = await Order.findOneAndUpdate(
+      { _id: candidate._id, status: 'pending', offerSuspendedUntil: candidate.offerSuspendedUntil, $expr: filter.$expr },
+      { $set: { noDriversNoticeFor: candidate.offerSuspendedUntil } },
+      { returnDocument: 'after' },
+    ).select('_id customerId description').lean();
+    if (!order?.customerId) continue;
+    told += 1;
+    const customerId = order.customerId.toString();
+    // Open screens show "إعادة الإرسال" at once.
+    if (io) {
+      io.to(`user:${customerId}`).emit('order_status_changed', {
+        orderId: order._id.toString(),
+        status: 'pending',
+      });
+    }
+    const what = order.description ? ` «${String(order.description).slice(0, 80)}»` : '';
+    await createUserNotification({
+      io,
+      userId: customerId,
+      orderId: order._id,
+      type: 'order_no_drivers',
+      title: 'لا يوجد سائقون متاحون لطلبك',
+      body: `لا يوجد الآن سائق متاح يمكنه توصيل طلبك${what}. أعد إرساله للسائقين خلال ${RESEND_MINUTES} دقيقة أو ألغِه، وإلا يُغلق الطلب.`,
+      expireAt: notificationExpiry(),
+    }).catch(() => {});
+  }
+  return told;
+}
+
+module.exports = { endUnansweredOrdersAndNotify, notifyOrdersWithoutDrivers };

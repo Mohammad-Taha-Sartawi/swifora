@@ -5,13 +5,14 @@ const Report = require('../models/Report');
 const User = require('../models/User');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
+const { ReportContextError, hasReportContext, resolveReportContext } = require('../services/reportContext');
 const {
   reportCreateLimiter,
   reportCreateIpLimiter,
 } = require('../security/actionRateLimit');
 
 const router = express.Router();
-router.use(auth, requireRole('customer', 'provider'));
+router.use(auth, requireRole('customer', 'provider', 'store'));
 
 router.post('/', reportCreateLimiter, reportCreateIpLimiter, async (req, res) => {
   try {
@@ -25,7 +26,10 @@ router.post('/', reportCreateLimiter, reportCreateIpLimiter, async (req, res) =>
         : '';
     const reportType = req.body?.reportType;
 
-    if (!reportedPublicId || !content) {
+    // From an order, a store's page or an item: the server finds who it
+    // is about (services/reportContext.js); else by the typed ID.
+    const fromContext = hasReportContext(req.body);
+    if ((!reportedPublicId && !fromContext) || !content) {
       return res.status(400).json({ error: 'ID ووصف المشكلة مطلوبان' });
     }
 
@@ -36,15 +40,24 @@ router.post('/', reportCreateLimiter, reportCreateIpLimiter, async (req, res) =>
       });
     }
 
+    // About a driver (the default), a customer ('user') or a store.
     const normalizedReportType =
-      reportType === 'user' ? 'user' : 'driver';
-    const targetRole =
-      normalizedReportType === 'driver' ? 'provider' : 'customer';
+      reportType === 'user' || reportType === 'store' ? reportType : 'driver';
+    const targetRole = { driver: 'provider', user: 'customer', store: 'store' }[normalizedReportType];
+    let context = {};
+    if (fromContext) {
+      try {
+        context = await resolveReportContext(req.userId, normalizedReportType, req.body);
+      } catch (err) {
+        if (err instanceof ReportContextError) return res.status(err.status).json({ error: err.message });
+        throw err;
+      }
+    }
     const target = await User.findOne({
-      publicId: reportedPublicId,
+      ...(fromContext ? { _id: context.targetUserId } : { publicId: reportedPublicId }),
       role: targetRole,
       deleted: { $ne: true },
-    }).select('_id').lean();
+    }).select('_id publicId').lean();
 
     if (!target) {
       return res.status(400).json({
@@ -59,12 +72,16 @@ router.post('/', reportCreateLimiter, reportCreateIpLimiter, async (req, res) =>
       reportType: normalizedReportType,
       reporterId: req.userId,
       reporter: req.userId,
-      reportedPublicId,
+      reportedPublicId: target.publicId || reportedPublicId,
       reportedUserId: target._id,
-      category: normalizedReportType === 'driver' ? 'الابلاغ عن سائق' : 'الابلاغ عن زبون',
+      orderId: context.orderId || null,
+      storeOrderId: context.storeOrderId || null,
+      itemId: context.itemId || null,
+      itemName: context.itemName || '',
+      category: { driver: 'الابلاغ عن سائق', user: 'الابلاغ عن زبون', store: 'الابلاغ عن متجر' }[normalizedReportType],
       content,
     });
-    alertAdmins(normalizedReportType === 'driver' ? 'driver-report' : 'user-report');
+    alertAdmins(`${normalizedReportType}-report`);
 
     res.status(201).json({ success: true, report });
   } catch (err) {

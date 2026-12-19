@@ -43,6 +43,7 @@ const requireAdminPermission = require('../src/middleware/requireAdminPermission
 const { createAdminSessionMiddleware } = require('../src/middleware/adminSession');
 const { adminCsrfProtection } = require('../src/security/adminCsrf');
 const { ensureAdminOwner } = require('../src/services/adminOwner');
+const { setEmailDomainLookupForTests } = require('../src/services/emailCheck');
 
 const OWNER_EMAIL = 'owner@example.test';
 const OWNER_PASSWORD = 'Cedar!River2026#Owner';
@@ -52,6 +53,8 @@ let mongoServer;
 let app;
 
 before(async () => {
+  // Test addresses: no DNS lookup (example.test has no mail server).
+  setEmailDomainLookupForTests(async () => 'ok');
   mongoServer = await MongoMemoryReplSet.create({
     replSet: { count: 1, storageEngine: 'wiredTiger' },
     binary: { version: '8.2.6', downloadDir: path.join(os.tmpdir(), 'swifora-mongodb-binaries') },
@@ -95,6 +98,7 @@ before(async () => {
 });
 
 after(async () => {
+  setEmailDomainLookupForTests(null);
   if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
   if (mongoServer) await mongoServer.stop();
 });
@@ -203,8 +207,23 @@ test('an account that may change the commission sees its card; the log keeps the
   const logged = await lastLog('تغيير عمولة المنصة');
   assert.equal(logged.message, 'عمولة المنصة: من 10% إلى 12 شيكل');
 
+  // A fixed amount only, with the VAT under it (the owner, 2026-12-18).
+  const percent = await changer.put('/admin/api/commission-settings', { type: 'percent', value: 10 });
+  assert.equal(percent.status, 400);
+  assert.equal((await changer.put('/admin/api/commission-settings', { value: 2, vatPercent: 120 })).status, 400);
+  const withVat = await changer.put('/admin/api/commission-settings', { value: 2, vatPercent: 17 }).expect(200);
+  assert.deepEqual(withVat.body.config, { type: 'fixed', value: 2, vatPercent: 17 });
+  assert.equal((await lastLog('تغيير عمولة المنصة')).message, 'عمولة المنصة: من 12 شيكل إلى 2 شيكل، الضريبة من 16% إلى 17%');
+  // The subscription card no longer sends the VAT: it stays.
+  await changer.put('/admin/api/commission-plan-settings', { subscriptionAmount: 99 }).expect(200);
+  const plans = await changer.get('/admin/api/commission-plan-settings').expect(200);
+  assert.equal(plans.body.subscriptionAmount, 99);
+  assert.equal(plans.body.vatPercent, 17);
+
   const viewer = await staffWith(owner, ['settings.view']);
-  assert.equal((await viewer.get('/admin/api/commission-settings').expect(200)).body.type, 'fixed');
+  const seen = (await viewer.get('/admin/api/commission-settings').expect(200)).body;
+  assert.equal(seen.type, 'fixed');
+  assert.equal(seen.vatPercent, 17);
   const other = await staffWith(owner, ['drivers.view']);
   await other.get('/admin/api/commission-settings').expect(403);
 });
@@ -267,6 +286,6 @@ test('support chat messages carry their time for the page to show in Palestine t
   const res = await owner.get(`/admin/chat/messages/user/${customer._id}`).expect(200);
   const [message] = res.body.messages;
   assert.equal(new Date(message.at).getTime(), at.getTime());
-  assert.equal(message.time, at.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Hebron' }));
-  assert.match(message.time, /١٢:٠٥|12:05/);
+  // Western digits (owner, 2026-12-12).
+  assert.match(message.time, /^12:05 /);
 });

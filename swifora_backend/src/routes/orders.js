@@ -8,18 +8,27 @@ const RejectedOrder = require('../models/RejectedOrder');
 const Rating = require('../models/Rating');
 const CustomerRating = require('../models/CustomerRating');
 const User = require('../models/User');
+const Store = require('../models/Store');
+const StoreOrder = require('../models/StoreOrder');
+const { routeThrough } = require('../services/orderRoute');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
 const { recordActivity } = require('../services/accountActivity');
 const {
-  orderCreateLimiter,
+  ownerOrderCreateLimiter,
   orderCreateIpLimiter,
+  priceChangeLimiter,
+  codeEntryLimiter,
 } = require('../security/actionRateLimit');
+const { ORDER_OWNER_ROLES, storeRequesterFor } = require('../services/storeRequester');
 const {
+  boundedFiniteNumber,
   boundedTrimmedString,
   optionalBoundedTrimmedString,
 } = require('../security/requestInput');
+const { MIN_OFFER_PRICE, MAX_OFFER_PRICE } = require('../services/offerPricing');
+const priceChange = require('../services/orderPriceChange');
 const {
   PRIMARY_GOVERNORATES,
   canonicalGovernorate,
@@ -31,22 +40,35 @@ const {
   canProviderSeeOrder,
 } = require('../services/orderVisibility');
 const { attachCustomerRatings } = require('../services/customerRatings');
+const { attachStoreContacts } = require('../services/storeContacts');
+const storeHandover = require('../services/storeHandover');
+const deliveryCodes = require('../services/deliveryCode');
 const {
   createUserNotification,
 } = require('../services/mobileNotifications');
 const { announceOrderToDrivers } = require('../services/orderAnnouncement');
 const deliveryReturns = require('../services/deliveryReturns');
+const storeReturns = require('../services/storeReturns');
+const {
+  customerSeesDriverIdentity,
+  driverIdentityFor,
+  driverPhotoFile,
+} = require('../services/driverIdentity');
 
 const {
   INVALID_PHONE_MESSAGE,
   isValidPhoneNumber,
   normalizePhoneNumber,
 } = require('../services/phoneNumbers');
+const { phoneInUse } = require('../services/accountBans');
 
 const MAX_ORDER_DESCRIPTION = 2000;
 const MAX_ORDER_LOCATION = 500;
 
 const { notificationExpiry } = require('../services/notificationWindow');
+const { dropoffPoint } = require('../services/storeFields');
+const { InsuranceError, debtForNewOrder } = require('../services/insurance');
+
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
 
@@ -55,7 +77,48 @@ function clientRequestIdOf(value) {
   return typeof value === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(value) ? value : null;
 }
 
-router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
+const GOODS_SIZES = ['small', 'medium', 'large'];
+
+/**
+ * The new order form's fields (the owner, 2026-12-18), checked for the
+ * order's type: { fields } to save, or { error, code }. Nothing when the app
+ * sent none of them (an older app).
+ */
+function orderFormFields(body) {
+  const type = body?.type;
+  if (body?.details === undefined) return { fields: {} };
+  const bad = (error, code = 'INVALID_ORDER_INPUT') => ({ error, code });
+  const details = optionalBoundedTrimmedString(body.details, MAX_ORDER_DESCRIPTION);
+  if (details === null) return bad(`الوصف أطول من ${MAX_ORDER_DESCRIPTION} حرف.`, 'DESCRIPTION_TOO_LONG');
+  const fields = { details };
+  if (type === 'people' || type === 'goods') {
+    const pickup = optionalBoundedTrimmedString(body.pickup, MAX_ORDER_LOCATION);
+    if (!pickup) return bad('اكتب من وين.', 'PICKUP_REQUIRED');
+    const pickupPoint = dropoffPoint(body.pickupPoint);
+    if (pickupPoint === null) return bad('المكان على الخريطة غير صالح. اختر المكان داخل فلسطين.', 'INVALID_PICKUP');
+    Object.assign(fields, { pickup, pickupPoint: pickupPoint || null });
+  }
+  if (type === 'people') {
+    const passengers = Number(body.passengers);
+    if (!Number.isInteger(passengers) || passengers < 1 || passengers > 4) return bad('اختار كم راكب.', 'PASSENGERS_REQUIRED');
+    fields.passengers = passengers;
+  }
+  if (type === 'goods') {
+    if (!details) return bad('اكتب شو البضاعة.', 'DESCRIPTION_REQUIRED');
+    if (!GOODS_SIZES.includes(body.goodsSize)) return bad('اختار حجم البضاعة.', 'GOODS_SIZE_REQUIRED');
+    fields.goodsSize = body.goodsSize;
+    fields.loadingHelp = body.loadingHelp === true;
+  }
+  if (type === 'product') {
+    if (!details) return bad('اكتب شو بدك نجيبلك.', 'DESCRIPTION_REQUIRED');
+    const shopName = optionalBoundedTrimmedString(body.shopName, 100);
+    if (shopName === null) return bad('اسم المحل طويل.', 'INVALID_ORDER_INPUT');
+    fields.shopName = shopName;
+  }
+  return { fields };
+}
+
+router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
   try {
     const type = boundedTrimmedString(req.body?.type, 20);
     const description = boundedTrimmedString(req.body?.description, MAX_ORDER_DESCRIPTION);
@@ -72,8 +135,17 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
     // An order from another governorate than the customer's own (sent only
     // to drivers of the customer's governorate who are there right now).
     const requestedPickupGovernorate = optionalBoundedTrimmedString(req.body?.pickupGovernorate, 100);
+    // The exact place on the map, when the customer set it.
+    const dropoff = dropoffPoint(req.body?.dropoff);
+    // The new form's fields, per type (the owner, 2026-12-18): sent only by
+    // apps that have it; older apps send the description alone.
+    const form = orderFormFields(req.body);
 
     const invalid = (error, code) => res.status(400).json({ error, code });
+    if (dropoff === null) {
+      return invalid('موقع التسليم على الخريطة غير صالح. اختر المكان داخل فلسطين.', 'INVALID_DROPOFF');
+    }
+    if (form.error) return invalid(form.error, form.code);
     if (
       !type
       || !['product', 'people', 'goods'].includes(type)
@@ -113,9 +185,31 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
       if (existing) return res.status(200).json(existing);
     }
 
+    // A debt from the insurance (services/insurance.js): no new order before
+    // agreeing to pay a part of it (at least 2 shekels) with this one.
+    let debtCharge = 0;
+    try {
+      ({ charge: debtCharge } = await debtForNewOrder(req.userId, req.body?.insuranceDebtPayment));
+    } catch (error) {
+      if (!(error instanceof InsuranceError)) throw error;
+      return res.status(error.status).json({
+        error: error.message, code: error.code, debt: error.debt, minPayment: error.minPayment, reasons: error.reasons,
+      });
+    }
+
+    // A store ordering a driver for itself (the owner, 2026-12-17): its
+    // store's place sends the order, and drivers see the store.
+    let requester = null;
+    if (user.role === 'store') {
+      requester = await storeRequesterFor(user._id);
+      if (!requester) {
+        return res.status(403).json({ error: 'لا يوجد متجر لهذا الحساب.', code: 'STORE_NOT_FOUND' });
+      }
+    }
+
     // The place this customer chose now, when the account has none yet.
     const hasChosenPlace = Boolean(String(user.governorate || '').trim());
-    if (!hasChosenPlace && chosenGovernorate) {
+    if (!requester && !hasChosenPlace && chosenGovernorate) {
       if (!isValidAreaForGovernorate(chosenGovernorate, area)) {
         return invalid('اختر المحافظة والمدينة أو القرية.', 'LOCATION_REQUIRED');
       }
@@ -124,12 +218,12 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
     }
 
     // Registered area is authoritative; GPS-detected area is a fallback only
-    const orderArea = user.area || area || '';
+    const orderArea = requester ? requester.store.area : (user.area || area || '');
     if (!orderArea) {
       // No driver room to send it to: the app asks for the place first.
       return invalid('اختر المحافظة والمدينة أو القرية.', 'LOCATION_REQUIRED');
     }
-    const orderGovernorate = governorateKey(user);
+    const orderGovernorate = governorateKey(requester ? requester.store : user);
     let pickupGovernorate = '';
     if (requestedPickupGovernorate) {
       pickupGovernorate = canonicalGovernorate(requestedPickupGovernorate);
@@ -137,14 +231,18 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
         return invalid('المحافظة المختارة غير صالحة.', 'INVALID_PICKUP_GOVERNORATE');
       }
     }
-    const crossGovernorate = Boolean(
+    // «حساب عرض» (services/demoKits.js): its orders stay with its driver,
+    // never sent to another governorate's drivers.
+    const crossGovernorate = !user.demoKitId && Boolean(
       pickupGovernorate && orderGovernorate && pickupGovernorate !== orderGovernorate,
     );
 
     // The first number a customer gives becomes the account's number.
+    // Not when another live account has it (one number, one account,
+    // services/accountBans.js): the order still goes, with the number.
     const hasPhone = Array.isArray(user.phoneNumbers)
       && user.phoneNumbers.some((entry) => entry?.number);
-    if (!hasPhone) {
+    if (!hasPhone && !await phoneInUse(phone, user.role, { exceptUserId: user._id })) {
       user.phoneNumbers = [{ number: phone, primary: true }];
     }
     if (user.isModified()) await user.save();
@@ -156,6 +254,9 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
     try {
       order = await Order.create({
         customerId: req.userId,
+        demoKitId: user.demoKitId || null,
+        byStore: requester ? requester.byStore : null,
+        debtCharge,
         type,
         description,
         phone,
@@ -163,6 +264,8 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
         governorate: crossGovernorate ? pickupGovernorate : orderGovernorate,
         governorateLevel: orderGovernorateLevel,
         location: requestedLocation,
+        dropoff: dropoff || null,
+        ...form.fields,
         crossGovernorate,
         customerGovernorate: orderGovernorate,
         clientRequestId,
@@ -181,7 +284,12 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
       by: 'customer',
       orderId: order._id,
       customerId: req.userId,
-      meta: { orderType: type, area: order.area, governorate: order.governorate },
+      meta: {
+        orderType: type,
+        area: order.area,
+        governorate: order.governorate,
+        ...(requester ? { byStore: requester.byStore.name } : {}),
+      },
     });
 
     // Live event for open apps and a push for closed ones.
@@ -195,12 +303,14 @@ router.post('/', auth, requireRole('customer'), orderCreateLimiter, orderCreateI
   }
 });
 
-router.get('/', auth, requireRole('customer'), async (req, res) => {
+router.get('/', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     await lifecycle.expireStaleOffers();
     await lifecycle.finalizeExpiredOrders();
 
-    const orders = await Order.find({ customerId: req.userId, status: { $ne: 'cancelled' } }).sort({ createdAt: -1 }).lean();
+    // Cancelled orders are listed too: the app shows them under «لم تتم»,
+    // where the customer can order them again.
+    const orders = await Order.find({ customerId: req.userId }).sort({ createdAt: -1 }).lean();
 
     for (const order of orders) {
       if (
@@ -248,10 +358,110 @@ router.get('/', auth, requireRole('customer'), async (req, res) => {
     for (const order of orders) {
       order.deliveryReturnQuestion = questions.get(order._id.toString()) || null;
     }
+    // The driver reported a problem after starting: the team is following.
+    const issues = await deliveryReturns.deliveryIssuesFor(req.userId, orders);
+    for (const order of orders) {
+      order.deliveryIssue = issues.get(order._id.toString()) || null;
+    }
+    // The customer's own delivery codes, while the driver is on the way.
+    await deliveryCodes.attachDeliveryCodes(orders, req.userId);
 
+    // A driver's new price waiting for the customer's answer.
+    priceChange.attachPriceChanges(orders);
     res.json(orders);
   } catch (err) {
     sendInternalServerError(res, err);
+  }
+});
+
+// The driver's way on the streets and the time of arrival (the owner,
+// 2026-12-18), for the map of an order a driver took (accepted or on its
+// way):
+// - the customer: the driver to them (through the store first while the
+//   goods are not picked up yet); a store that ordered a driver itself is
+//   the customer, and sees the driver to it until the pick-up;
+// - the store of a customer's store order: the driver to the store, until
+//   the pick-up only;
+// - the driver: the same way as the customer.
+// { route: null } when a place is not known (the driver's position, or
+// the delivery place the customer did not set).
+const DRIVER_POSITION_STALE_MS = 5 * 60 * 1000;
+
+router.get('/:id/route', auth, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+    const order = await Order.findById(req.params.id)
+      .select('+dropoff customerId providerId status byStore storeOrderId')
+      .lean();
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+
+    const isCustomer = ORDER_OWNER_ROLES.includes(req.userRole) && String(order.customerId) === req.userId;
+    const isDriver = req.userRole === 'provider' && String(order.providerId || '') === req.userId;
+    let storeId = order.byStore?.storeId || null;
+    if (!storeId && order.storeOrderId) {
+      storeId = (await StoreOrder.findById(order.storeOrderId).select('storeId').lean())?.storeId || null;
+    }
+    const store = storeId ? await Store.findById(storeId).select('userId location').lean() : null;
+    const isStore = req.userRole === 'store' && store && String(store.userId) === req.userId;
+    if (!isCustomer && !isDriver && !isStore) {
+      return res.status(403).json({ error: 'Order not available' });
+    }
+    if (!['accepted', 'fulfilling'].includes(order.status) || !order.providerId) {
+      return res.json({ route: null, reason: 'NO_DRIVER_ON_WAY' });
+    }
+
+    const driver = await User.findById(order.providerId)
+      .select('lastLatitude lastLongitude lastLocationUpdate').lean();
+    if (!driver || !Number.isFinite(driver.lastLatitude) || !Number.isFinite(driver.lastLongitude)) {
+      return res.json({ route: null, reason: 'NO_DRIVER_POSITION' });
+    }
+    const from = { lat: driver.lastLatitude, lng: driver.lastLongitude };
+    // A store's goods are picked up with the hand-over code, which starts
+    // the delivery: until then the driver goes to the store first.
+    const pickup = store?.location && Number.isFinite(store.location.lat) && order.status === 'accepted'
+      ? { lat: store.location.lat, lng: store.location.lng }
+      : null;
+    const dropoff = order.dropoff && Number.isFinite(order.dropoff.lat) ? order.dropoff : null;
+
+    let stops;
+    let target;
+    if (isStore && !isCustomer) {
+      // A customer's store order: the store sees the way to itself only.
+      if (!pickup) return res.json({ route: null, reason: 'PICKED_UP' });
+      stops = [pickup];
+      target = 'store';
+    } else if (order.byStore && pickup) {
+      // The store's own order: the driver comes to it first.
+      stops = [pickup];
+      target = 'store';
+    } else if (dropoff) {
+      stops = pickup ? [pickup, dropoff] : [dropoff];
+      target = 'dropoff';
+    } else if (pickup) {
+      stops = [pickup];
+      target = 'store';
+    } else {
+      return res.json({ route: null, reason: 'NO_DROPOFF' });
+    }
+
+    const route = await routeThrough([from, ...stops]);
+    const updatedAt = driver.lastLocationUpdate ? new Date(driver.lastLocationUpdate) : null;
+    return res.json({
+      route: {
+        ...route,
+        etaAt: new Date(Date.now() + route.durationSeconds * 1000).toISOString(),
+        target,
+        driver: { lat: from.lat, lng: from.lng, updatedAt },
+        stale: !updatedAt || Date.now() - updatedAt.getTime() > DRIVER_POSITION_STALE_MS,
+        store: pickup,
+        // The delivery place: the customer's own and the driver's only.
+        dropoff: (isCustomer || isDriver) && target === 'dropoff' ? dropoff : null,
+      },
+    });
+  } catch (err) {
+    return sendInternalServerError(res, err);
   }
 });
 
@@ -265,6 +475,7 @@ router.get('/:id', auth, async (req, res) => {
     await lifecycle.finalizeExpiredOrders({ orderId: req.params.id });
 
     const order = await Order.findById(req.params.id)
+      .select('+dropoff +pickupPoint')
       .populate('customerId', 'fullName publicId accountVerified')
       .lean();
 
@@ -274,7 +485,7 @@ router.get('/:id', auth, async (req, res) => {
 
     const customerId = order.customerId?._id?.toString()
       || order.customerId?.toString();
-    const isCustomer = req.userRole === 'customer' && customerId === req.userId;
+    const isCustomer = ORDER_OWNER_ROLES.includes(req.userRole) && customerId === req.userId;
     const isAssignedProvider = req.userRole === 'provider'
       && order.providerId?.toString() === req.userId;
     const isAvailableProvider = req.userRole === 'provider'
@@ -283,6 +494,12 @@ router.get('/:id', auth, async (req, res) => {
 
     if (!isCustomer && !isAssignedProvider && !isAvailableProvider) {
       return res.status(403).json({ error: 'Order not available' });
+    }
+    // The exact place: the customer's own, and the driver's once the order
+    // is theirs; drivers still pricing it see the written address only.
+    if (!isCustomer && !isAssignedProvider) {
+      delete order.dropoff;
+      delete order.pickupPoint;
     }
 
     if (
@@ -326,6 +543,9 @@ router.get('/:id', auth, async (req, res) => {
       order.rejected = Boolean(rejected);
       // How other drivers rated this customer (as on the new-orders list).
       await attachCustomerRatings([order]);
+      // A store order: the store's number, whether or not this driver
+      // has the order yet (the store has nothing to keep private).
+      await attachStoreContacts([order]);
       order.offerCooldownUntil =
         req.authUser.offerCooldownUntil
         && req.authUser.offerCooldownUntil > new Date()
@@ -349,6 +569,7 @@ router.get('/:id', auth, async (req, res) => {
         .select('rating comment createdAt')
         .lean();
       order.myRating = rating || null;
+      await deliveryCodes.attachDeliveryCodes([order], req.userId);
 
       if (
         ['accepted', 'fulfilling'].includes(order.status)
@@ -374,15 +595,73 @@ router.get('/:id', auth, async (req, res) => {
           order.providerLocation = null;
         }
       }
+
+      // The driver's plate and whether a photo can be shown, once the
+      // customer accepted the driver (services/driverIdentity.js).
+      if (customerSeesDriverIdentity(order, req.userId)) {
+        const driver = await User.findOne({ _id: order.providerId, role: 'provider' })
+          .select('vehiclePlate +providerDocuments')
+          .lean();
+        const identity = driverIdentityFor(order, req.userId, driver);
+        order.providerVehiclePlate = identity.vehiclePlate || '';
+        order.providerHasPhoto = identity.hasPhoto === true;
+      }
     }
 
+    order.priceChange = priceChange.pendingOrderPriceChange(order);
     res.json(order);
   } catch (err) {
     sendInternalServerError(res, err);
   }
 });
 
-router.post('/:id/rating', auth, requireRole('customer'), async (req, res) => {
+// The photo of the driver who took the order, for the order's customer
+// only and only under the rule of services/driverIdentity.js (accepted or
+// on the way, or delivered in the last 24 hours). Never cached; there is
+// no public link to it. Other customers, drivers and stores are refused.
+router.get('/:id/driver-photo', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
+  try {
+    const order = await Order.findById(req.params.id)
+      .select('customerId providerId status completedAt')
+      .lean();
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+    if (String(order.customerId) !== String(req.userId)) {
+      return res.status(403).json({ error: 'Order not available' });
+    }
+    if (!customerSeesDriverIdentity(order, req.userId)) {
+      return res.status(403).json({
+        error: 'Driver photo not available',
+        code: 'DRIVER_PHOTO_NOT_AVAILABLE',
+      });
+    }
+
+    const driver = await User.findOne({ _id: order.providerId, role: 'provider' })
+      .select('+providerDocuments')
+      .lean();
+    const file = await driverPhotoFile(driver);
+    if (!file) {
+      return res.status(404).json({
+        error: 'Driver photo not found',
+        code: 'DRIVER_PHOTO_NOT_FOUND',
+      });
+    }
+
+    res.set({
+      'Cache-Control': 'private, no-store, max-age=0',
+      Pragma: 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Content-Type': file.contentType,
+      'Content-Disposition': `inline; filename="driver-photo.${file.contentType === 'image/png' ? 'png' : 'jpg'}"`,
+    });
+    return res.sendFile(file.filePath);
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+router.post('/:id/rating', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(404).json({ error: 'Order not found' });
@@ -526,7 +805,8 @@ router.post('/:id/customer-rating', auth, requireRole('provider'), async (req, r
       io: req.app.get('io'),
       userId: order.customerId,
       orderId: order._id,
-      type: 'new_rating',
+      // The customer's own type: new_rating opens the driver's order screen.
+      type: 'customer_rated',
       title: 'تقييم جديد',
       body: `قيّمك السائق بـ ${rating} من 5 على طلبك.`,
       expireAt: notificationExpiry(),
@@ -542,61 +822,215 @@ router.post('/:id/customer-rating', auth, requireRole('provider'), async (req, r
   }
 });
 
-router.put('/:id/fulfilling', auth, requireRole('provider'), async (req, res) => {
+// The driver changes the delivery price after the customer accepted it,
+// until "بدء التوصيل" (the owner, 2026-12-08): it waits for the customer's
+// yes. [note] says why ("الطريق أبعد", "زاد الحمل").
+router.put('/:id/price-change', auth, requireRole('provider'), priceChangeLimiter, async (req, res) => {
   try {
+    const price = boundedFiniteNumber(req.body?.price, { min: MIN_OFFER_PRICE, max: MAX_OFFER_PRICE });
+    if (price === null) {
+      return res.status(400).json({
+        error: `أدخل سعراً صحيحاً بالأرقام بين ${MIN_OFFER_PRICE} و ${MAX_OFFER_PRICE} شيكل.`,
+        code: 'INVALID_OFFER_INPUT',
+      });
+    }
+    const note = optionalBoundedTrimmedString(req.body?.note, priceChange.MAX_PRICE_NOTE);
+    if (note === null) {
+      return res.status(400).json({
+        error: `السبب ${priceChange.MAX_PRICE_NOTE} حرفاً على الأكثر.`,
+        code: 'INVALID_PRICE_NOTE',
+      });
+    }
+    const result = await priceChange.requestOrderPriceChange({
+      io: req.app.get('io'),
+      providerId: req.userId,
+      orderId: req.params.id,
+      price: Math.round(price * 100) / 100,
+      note: note || '',
+    });
+    if (result?.samePrice) {
+      return res.status(400).json({ error: 'هذا هو السعر الحالي. اكتب السعر الجديد.', code: 'SAME_PRICE' });
+    }
+    if (result?.commissionSettled) {
+      return res.status(409).json({
+        error: 'دُفعت عمولة هذا الطلب، فلا يتغير سعره.',
+        code: 'ORDER_COMMISSION_SETTLED',
+      });
+    }
+    if (!result) {
+      return res.status(409).json({
+        error: 'لا يمكن تعديل السعر الآن: الطلب ليس بانتظار بدء التوصيل.',
+        code: 'ORDER_STATE_CHANGED',
+      });
+    }
+    return res.json(priceChange.attachPriceChanges([result])[0]);
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// The customer answers the driver's new price: accept takes it, refuse
+// keeps the accepted one.
+for (const [path, accept] of [['accept', true], ['refuse', false]]) {
+  router.put(`/:id/price-change/${path}`, auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
+    try {
+      let seenPrice = null;
+      if (accept && req.body?.price !== undefined && req.body?.price !== null) {
+        seenPrice = Number(req.body.price);
+        if (!Number.isFinite(seenPrice)) return res.status(400).json({ error: 'Invalid price' });
+      }
+      const updated = await priceChange.answerOrderPriceChange({
+        io: req.app.get('io'),
+        customerId: req.userId,
+        orderId: req.params.id,
+        accept,
+        seenPrice,
+      });
+      if (!updated) {
+        return res.status(409).json({
+          error: 'لم يعد هناك سعر جديد بانتظار ردك.',
+          code: 'ORDER_STATE_CHANGED',
+        });
+      }
+      if (updated.priceChanged) {
+        return res.status(409).json({
+          error: 'غيّر السائق السعر مرة أخرى. راجع السعر الجديد قبل الموافقة.',
+          code: 'PRICE_CHANGED',
+        });
+      }
+      return res.json(priceChange.attachPriceChanges([updated])[0]);
+    } catch (err) {
+      return sendInternalServerError(res, err);
+    }
+  });
+}
+
+router.put('/:id/fulfilling', auth, requireRole('provider'), codeEntryLimiter, async (req, res) => {
+  try {
+    // A new price is waiting for the customer: the delivery starts after
+    // their answer (or its 30 minutes).
+    const waiting = await Order.findOne({ _id: req.params.id, providerId: req.userId }).lean();
+    if (priceChange.pendingOrderPriceChange(waiting)) {
+      return res.status(409).json({
+        error: 'الزبون لم يرد بعد على السعر الجديد. انتظر موافقته أو رفضه (30 دقيقة على الأكثر).',
+        code: 'PRICE_CHANGE_PENDING',
+      });
+    }
+    // A store order starts only with the hand-over code the store gives
+    // the driver at pick-up. A driver app from before codes (the build on
+    // Google Play and the App Store, 2026-12-16) sends no code at all and has
+    // no box to type one: it starts as before codes, so it is not stuck. The
+    // new app always sends the code for a store order.
+    const oldApp = !req.body || typeof req.body !== 'object' || req.body.code === undefined;
+    if (!oldApp) {
+      await storeHandover.checkPickupCode({ orderId: req.params.id, providerId: req.userId, code: req.body.code });
+    }
     const order = await lifecycle.transitionOrder({ orderId: req.params.id, providerId: req.userId, from: 'accepted', to: 'fulfilling' });
+    // The customer's delivery code (not passengers): theirs only.
+    const deliveryCode = await deliveryCodes.issueDeliveryCode(order);
 
     const io = req.app.get('io');
     if (io) io.to(`user:${order.customerId}`).emit('order_status_changed', { orderId: order._id, status: 'fulfilling' });
+    if (order.storeOrderId) await storeHandover.storeDeliveryEvent(io, order, 'picked_up');
 
     await createUserNotification({
       io,
       userId: order.customerId,
       orderId: order._id,
       type: 'order_pending',
-      title: 'طلبك قيد التنفيذ',
-      body: 'بدأ السائق العمل على طلبك.',
+      title: deliveryCode ? 'السائق في الطريق إليك' : 'طلبك قيد التنفيذ',
+      body: deliveryCode
+        ? `رمز الاستلام: ${deliveryCode}. أعطِه للسائق فقط بعد ما تستلم طلبك وتتأكد منه.`
+        : 'بدأ السائق العمل على طلبك.',
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
-    res.json(order);
+    res.json({ ...order, deliveryCodeRequired: Boolean(deliveryCode) });
   } catch (err) {
+    if (err instanceof storeHandover.HandoverError) {
+      return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
+    }
     if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
     sendInternalServerError(res, err);
   }
 });
 
-router.put('/:id/complete', auth, requireRole('provider'), async (req, res) => {
+// The driver finishes the delivery. An order with a delivery code needs
+// the customer's code ({ code }): it completes at once. Without it
+// ({ withoutCode: true }), or for an order with no code, the customer is
+// asked to confirm (completed after 15 minutes with no answer).
+router.put('/:id/complete', auth, requireRole('provider'), codeEntryLimiter, async (req, res) => {
   try {
-    const order = await lifecycle.requestDeliveryConfirmation({ orderId: req.params.id, providerId: req.userId });
-
+    // A driver app from before delivery codes (the build on Google Play and
+    // the App Store, 2026-12-16) sends neither a code nor «الزبون ما معه
+    // الرمز» and has no box to type one: it is finished as before codes
+    // (the customer confirms, or it completes after 15 minutes), so those
+    // drivers are not stuck. The new app always sends one of the two.
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const oldApp = body.code === undefined && body.withoutCode === undefined;
+    const how = await deliveryCodes.checkDeliveryCode({
+      orderId: req.params.id,
+      providerId: req.userId,
+      code: body.code,
+      withoutCode: body.withoutCode === true || oldApp,
+    });
     const io = req.app.get('io');
+
+    if (how === 'code') {
+      const order = await lifecycle.completeWithDeliveryCode({ orderId: req.params.id, providerId: req.userId });
+      if (io) {
+        io.to(`user:${order.customerId}`).emit('order_status_changed', { orderId: order._id, status: 'completed' });
+        io.to(`user:${order.providerId}`).emit('order_status_changed', { orderId: order._id, status: 'completed' });
+        io.to(`user:${order.providerId}`).emit('earnings_changed', {});
+      }
+      if (order.storeOrderId) await storeHandover.storeDeliveryEvent(io, order, 'delivered');
+      await createUserNotification({
+        io,
+        userId: order.customerId,
+        orderId: order._id,
+        type: 'order_completed',
+        title: 'اكتمل طلبك',
+        body: 'سلّمك السائق الطلب وأكّده برمز الاستلام. شكراً لك!',
+        expireAt: notificationExpiry(),
+      }).catch(() => {});
+      return res.json(order);
+    }
+
+    const withoutCode = how === 'without_code';
+    const order = await lifecycle.requestDeliveryConfirmation({ orderId: req.params.id, providerId: req.userId, withoutCode });
+
     if (io) {
       io.to(`user:${order.customerId}`).emit('delivery_confirmation_requested', {
         orderId: order._id,
       });
     }
 
+    const minutes = Math.round(lifecycle.DELIVERY_AUTO_CONFIRM_MS / 60000);
     await createUserNotification({
       io,
       userId: order.customerId,
       orderId: order._id,
       type: 'delivery_confirmation',
       title: 'السائق يطلب تأكيد التسليم',
-      body: `يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال ${Math.round(lifecycle.DELIVERY_AUTO_CONFIRM_MS / 60000)} دقيقة يكتمل الطلب تلقائياً.`,
+      body: withoutCode
+        ? `قال السائق إنه سلّمك الطلب بدون رمز الاستلام. أكّد الاستلام أو اعترض عليه. إذا لم تردّ خلال ${minutes} دقيقة يكتمل الطلب تلقائياً.`
+        : `يرجى تأكيد استلام الطلب أو عدم الموافقة على التسليم. إذا لم تردّ خلال ${minutes} دقيقة يكتمل الطلب تلقائياً.`,
       expireAt: notificationExpiry(),
     }).catch(() => {});
 
     res.json(order);
   } catch (err) {
+    if (err instanceof deliveryCodes.DeliveryCodeError) {
+      return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
+    }
     if (err instanceof lifecycle.LifecycleConflict) return res.status(409).json(lifecycle.conflictResponse(err));
     if (lifecycle.isTransactionUnavailable(err)) return res.status(503).json({ error: 'Order service is temporarily unavailable' });
     sendInternalServerError(res, err);
   }
 });
 
-router.put('/:id/confirm-delivery', auth, requireRole('customer'), async (req, res) => {
+router.put('/:id/confirm-delivery', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     const order = await lifecycle.confirmDelivery({
       orderId: req.params.id,
@@ -614,6 +1048,7 @@ router.put('/:id/confirm-delivery', auth, requireRole('customer'), async (req, r
         status: 'completed',
       });
     }
+    if (order.storeOrderId) await storeHandover.storeDeliveryEvent(io, order, 'delivered');
 
     await createUserNotification({
       io,
@@ -633,7 +1068,7 @@ router.put('/:id/confirm-delivery', auth, requireRole('customer'), async (req, r
   }
 });
 
-router.put('/:id/reject-delivery', auth, requireRole('customer'), async (req, res) => {
+router.put('/:id/reject-delivery', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     const order = await lifecycle.rejectDelivery({
       orderId: req.params.id,
@@ -670,6 +1105,39 @@ router.put('/:id/reject-delivery', auth, requireRole('customer'), async (req, re
   }
 });
 
+// «استرجاع»: after the wait, the driver takes a store order's goods back;
+// the store gets the return code (services/storeReturns.js).
+router.post('/:id/start-return', auth, requireRole('provider'), async (req, res) => {
+  try {
+    await storeReturns.startReturn({ io: req.app.get('io'), orderId: req.params.id, providerId: req.userId });
+    res.json({ success: true, message: 'رمز الاسترجاع عند المتجر الذي استلمت منه. أعد له البضاعة، فيعيد لك ثمنها ويعطيك الرمز.' });
+  } catch (err) {
+    if (err instanceof storeHandover.HandoverError) {
+      return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
+    }
+    sendInternalServerError(res, err);
+  }
+});
+
+// The return code the store gave the driver: the goods are back and the
+// order is closed.
+router.post('/:id/confirm-return', auth, requireRole('provider'), async (req, res) => {
+  try {
+    await storeReturns.confirmReturnCode({
+      io: req.app.get('io'),
+      orderId: req.params.id,
+      providerId: req.userId,
+      code: req.body?.code,
+    });
+    res.json({ success: true, message: 'تم تأكيد الاسترجاع وأُغلق الطلب. يمكنك استقبال طلبات جديدة.' });
+  } catch (err) {
+    if (err instanceof storeHandover.HandoverError) {
+      return res.status(err.status).json({ error: err.message, code: err.code, ...err.extra });
+    }
+    sendInternalServerError(res, err);
+  }
+});
+
 function sendDeliveryReturnError(res, err) {
   if (err instanceof deliveryReturns.DeliveryReturnError) {
     return res.status(err.status).json({ conflict: err.status === 409, code: err.code, message: err.message });
@@ -688,6 +1156,10 @@ router.post('/:id/cannot-deliver', auth, requireRole('provider'), async (req, re
       orderId: req.params.id,
       providerId: req.userId,
       reason: req.body?.reason,
+      // «سبب آخر»: what the driver wrote.
+      reasonNote: req.body?.reasonNote,
+      // Sent by the app that knows the wait and the return code.
+      returnFlow: req.body?.returnFlow === 2,
     });
     res.json({
       success: true,
@@ -695,7 +1167,13 @@ router.post('/:id/cannot-deliver', auth, requireRole('provider'), async (req, re
       cannotDeliverAllowed: !result.limitReached,
       message: result.stage === 'before_start'
         ? 'أُعيد الطلب للزبون ليختار سائقاً آخر. لم يعد الطلب مسنداً إليك.'
-        : 'وصل بلاغك للإدارة وستتواصل معك ومع الزبون. الطلب ما زال قيد التوصيل حتى تقرر الإدارة.',
+        : result.waitUntil
+          ? 'انتظر 10 دقائق، وحاول الاتصال بالزبون أو مراسلته. إن ردّ سلّمه الطلب كالمعتاد.'
+          : result.withReturnCode
+            ? 'اضغط «استرجاع» وأعد البضاعة للمتجر، فيعيد لك ثمنها ويعطيك رمز الاسترجاع.'
+            : result.order.storeOrderId
+          ? 'أعد البضاعة إلى المتجر، فيعيد لك ثمنها ويؤكد استلامها، فيُغلق الطلب. أبلغنا الإدارة أيضاً.'
+          : 'وصل بلاغك للإدارة وستتواصل معك ومع الزبون. الطلب ما زال قيد التوصيل حتى تقرر الإدارة.',
     });
   } catch (err) {
     sendDeliveryReturnError(res, err);
@@ -703,7 +1181,7 @@ router.post('/:id/cannot-deliver', auth, requireRole('provider'), async (req, re
 });
 
 // The customer answers "did the order arrive?" after a driver returned it.
-router.put('/:id/delivery-return', auth, requireRole('customer'), async (req, res) => {
+router.put('/:id/delivery-return', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
   try {
     if (typeof req.body?.received !== 'boolean') {
       return res.status(400).json({ code: 'ANSWER_REQUIRED', message: 'اختر: وصلني الطلب أو لم يصلني.' });

@@ -32,7 +32,7 @@ const feedbackIpLimiter = createIpActionLimiter({
 });
 
 const router = express.Router();
-router.use(auth, requireRole('customer', 'provider'));
+router.use(auth, requireRole('customer', 'provider', 'store'));
 
 router.post('/', feedbackLimiter, feedbackIpLimiter, async (req, res) => {
   try {

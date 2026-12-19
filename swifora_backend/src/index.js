@@ -28,12 +28,17 @@ const {
   finalizeExpiredOrders,
   reopenOrdersWithoutLiveOffers,
 } = require('./services/orderLifecycle');
-const { endUnansweredOrdersAndNotify } = require('./services/unansweredOrders');
+const { endUnansweredOrdersAndNotify, notifyOrdersWithoutDrivers } = require('./services/unansweredOrders');
 const { createOrderSweep } = require('./services/orderSweep');
+const { expireStoreOrders } = require('./services/storeOrders');
+const { alertStoreOrdersWithoutDriver } = require('./services/storeHandover');
+const { alertUnansweredReturns } = require('./services/storeReturns');
+const { runStoreBillingSweep } = require('./services/storeBilling');
 const { createAdminSessionMiddleware } = require('./middleware/adminSession');
 const requireAdminSession = require('./middleware/requireAdminSession');
 const emptyBody = require('./middleware/emptyBody');
 const requireAdminPermission = require('./middleware/requireAdminPermission');
+const { VIEW_PERMISSIONS } = require('./services/permissionRequests');
 const authenticateSocket = require('./socket/authenticateSocket');
 const {
   watchSocketSessionExpiry,
@@ -54,6 +59,9 @@ const {
 } = require('./services/adImageStorage');
 const authRoutes = require('./routes/auth');
 const orderRoutes = require('./routes/orders');
+const deliveryPhotoRoutes = require('./routes/deliveryPhotos');
+const safetyRoutes = require('./routes/safety');
+const { tripPage } = require('./services/tripSafety');
 const providerRoutes = require('./routes/provider');
 const offerRoutes = require('./routes/offers');
 const orderChatRoutes = require('./routes/orderChat');
@@ -63,6 +71,10 @@ const chatRoutes = require('./routes/chat');
 const userRoutes = require('./routes/users');
 const adRoutes = require('./routes/ads');
 const locationRoutes = require('./routes/locations');
+const storeRoutes = require('./routes/stores');
+const storeCatalogRoutes = require('./routes/storeCatalog');
+const storeOrderRoutes = require('./routes/storeOrders');
+const storeOrderChatRoutes = require('./routes/storeOrderChat');
 const appUpdateRoutes = require('./routes/appUpdate');
 const { seedLocationCatalog } = require('./services/locationCatalog');
 const {
@@ -88,12 +100,23 @@ const feedbackRoutes = require('./routes/feedback');
 const adminPushRoutes = require('./routes/adminPush');
 const adminApiRoutes = require('./routes/adminApi');
 const legalRoutes = require('./routes/legal');
+const { verifyEmailPage } = require('./services/emailVerification');
+const { webDeletionRouter } = require('./services/webDeletion');
 const adminAdRoutes = require('./routes/adminAds');
+const adminStoreRoutes = require('./routes/adminStores');
 const adminPaymentConfirmationRoutes = require('./routes/adminPaymentConfirmation');
+const adminStaffRequestRoutes = require('./routes/adminStaffRequests');
 const adminAccountReportRoutes = require('./routes/adminAccountReports');
 const adminStaffRoutes = require('./routes/adminStaff');
 const adminActivityRoutes = require('./routes/adminActivity');
+const adminMaintenanceRoutes = require('./routes/adminMaintenance');
+const adminEmailConfirmationRoutes = require('./routes/adminEmailConfirmation');
+const adminInsuranceRoutes = require('./routes/adminInsurance');
+const adminDemoKitRoutes = require('./routes/adminDemoKits');
+const insuranceRoutes = require('./routes/insurance');
+const { maintenanceGate, maintenanceStatus } = require('./services/maintenance');
 const { startBillingSweep, stopBillingSweep } = require('./services/commissionBilling');
+const { startWorkHoursSweep, stopWorkHoursSweep } = require('./services/workHours');
 const {
   startDeletedAccountsPurge,
   stopDeletedAccountsPurge,
@@ -251,6 +274,7 @@ const CommissionPayment = require('./models/CommissionPayment');
 const Rating = require('./models/Rating');
 const CustomerRating = require('./models/CustomerRating');
 const CommissionSetting = require('./models/CommissionSetting');
+const DriverSubscriptionCharge = require('./models/DriverSubscriptionCharge');
 const PushToken = require('./models/PushToken');
 const AdminAuditLog = require('./models/AdminAuditLog');
 const Admin = require('./models/Admin');
@@ -266,7 +290,7 @@ const {
   canReadSupportChat,
   watchAdminSocket,
 } = require('./socket/adminSocketSession');
-const { onStaffActivity } = require('./services/staffActivity');
+const { onStaffActivity, applyStaffActivityRetention } = require('./services/staffActivity');
 const { alertAdmins } = require('./services/adminAlerts');
 const Ad = require('./models/Ad');
 const Feedback = require('./models/Feedback');
@@ -274,7 +298,11 @@ const DeletedAccount = require('./models/DeletedAccount');
 const User = require('./models/User');
 const Report = require('./models/Report');
 const { applyRetentionPolicies } = require('./services/dataRetention');
-const { backfillDriverLastSeen } = require('./services/driverPresence');
+const {
+  backfillDriverLastSeen,
+  startSeenReminders,
+  stopSeenReminders,
+} = require('./services/driverPresence');
 
 const MONGO_RETRY_DELAYS_MS = Object.freeze([
   5000,
@@ -289,6 +317,12 @@ let mongoRetryTimer = null;
 let offerCleanupTimer = null;
 
 async function ensureMongoIndexes() {
+  // The staff log keeps 60 days now: its index gets the new time first.
+  try {
+    if (await applyStaffActivityRetention()) console.log('Staff activity log: kept 60 days');
+  } catch (error) {
+    console.error('Staff activity retention not changed:', error.message);
+  }
   await Promise.all([
     Order.createIndexes(),
     Offer.createIndexes(),
@@ -302,6 +336,7 @@ async function ensureMongoIndexes() {
     Rating.createIndexes(),
     CustomerRating.createIndexes(),
     CommissionSetting.createIndexes(),
+    DriverSubscriptionCharge.createIndexes(),
     PushToken.createIndexes(),
     AdminAuditLog.createIndexes(),
     StaffActivity.createIndexes(),
@@ -344,7 +379,18 @@ function startOfferCleanup() {
     ['expire stale offers', () => expireStaleOffers()],
     ['reopen orders without a live offer', () => reopenOrdersWithoutLiveOffers()],
     ['end unanswered orders', () => endUnansweredOrdersAndNotify({ io })],
-    ['finalize expired orders', () => finalizeExpiredOrders()],
+    // Suspended because no driver can take it: the customer is told.
+    ['tell orders without drivers', () => notifyOrdersWithoutDrivers({ io })],
+    ['finalize expired orders', () => finalizeExpiredOrders({ io })],
+    // A store order nobody answered in time (10 min store, 30 min customer).
+    ['expire unanswered store orders', () => expireStoreOrders({ io })],
+    ['store orders with no driver', () => alertStoreOrdersWithoutDriver({ io })],
+    // Goods on their way back 30 minutes with no answer from the store.
+    ['store returns with no answer', () => alertUnansweredReturns({ io })],
+    // Store billing: cycles, notices, freezing (services/storeBilling.js).
+    ['store billing', () => runStoreBillingSweep({ io })],
+    // «حساب عرض» whose time is up stops by itself (services/demoKits.js).
+    ['stop demo accounts', () => require('./services/demoKits').expireKits(io)],
   ]);
 
   offerCleanupTimer = setInterval(async () => {
@@ -401,6 +447,17 @@ async function connectMongo() {
   });
   // Deleted accounts older than three months: removed for good.
   startDeletedAccountsPurge({ isConnected: () => mongoose.connection.readyState === 1 });
+  // Working hours that act: drivers' availability and stores' open switch
+  // at each start and end, for those who turned it on.
+  startWorkHoursSweep({
+    isConnected: () => mongoose.connection.readyState === 1,
+    getIo: () => app.get('io') || null,
+  });
+  // Drivers about to drop out after 24 hours without the app: warned.
+  startSeenReminders({
+    isConnected: () => mongoose.connection.readyState === 1,
+    getIo: () => app.get('io') || null,
+  });
 
   try {
     await ensureMongoIndexes();
@@ -603,10 +660,12 @@ io.on('connection', async (socket) => {
     try {
       const u = await User.findById(
         socket.userId,
-        'area governorate governorateLevel',
+        'area governorate governorateLevel demoKitId',
       );
-      area = typeof u?.area === 'string' ? u.area : '';
-      governorate = governorateKey(u || {});
+      // «حساب عرض» (services/demoKits.js): its driver hears only its kit's
+      // orders, sent to the driver's own room; never the area's.
+      area = u?.demoKitId ? '' : typeof u?.area === 'string' ? u.area : '';
+      governorate = u?.demoKitId ? '' : governorateKey(u || {});
       governorateLevel = u?.governorateLevel === true;
     } catch {
       area = '';
@@ -679,8 +738,21 @@ app.get('/api/health', (req, res) => {
     });
 });
 
+// Maintenance mode (services/maintenance.js, switched in the dashboard's
+// settings): the app's own check, then every other /api request is answered
+// 503 MAINTENANCE while it is on, except the health check, the app update
+// check, the legal texts and the dashboard's support inbox. The dashboard
+// (/admin) and the web pages (/verify-email, /delete-account, /privacy,
+// /terms) are not under /api and keep working. Live connections
+// (socket.io) are left as they are: they only carry news to the app, and
+// every action goes through the refused requests.
+app.get('/api/maintenance', maintenanceStatus);
+app.use('/api', maintenanceGate);
+
 app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/delivery-photos', deliveryPhotoRoutes);
+app.use('/api/safety', safetyRoutes);
 app.use('/api/order-chat', orderChatRoutes);
 app.use('/api/provider', providerRoutes);
 app.use('/api/offers', offerRoutes);
@@ -691,12 +763,27 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/ads', adRoutes);
 app.use('/api/locations', locationRoutes);
+// The stores (تسوّق): sign-up, sections, the store's own details.
+app.use('/api/stores', storeRoutes);
+// The official store's list of items (قائمتي) and what customers read of it.
+app.use('/api/stores', storeCatalogRoutes);
+// Orders from stores: the customer's and the store's sides.
+app.use('/api/store-orders', storeOrderRoutes);
+app.use('/api/insurance', insuranceRoutes);
+app.use('/api/store-order-chat', storeOrderChatRoutes);
 // Whether a newer version of the app is in the store (public).
 app.use('/api/app', appUpdateRoutes);
 // Privacy policy and terms of use (public, read-only).
 app.use('/api/legal', legalRoutes);
 app.get('/privacy', legalRoutes.legalPage('privacy'));
 app.get('/terms', legalRoutes.legalPage('terms'));
+// The link in the sign-up email: confirms the address (public, one use).
+app.get('/verify-email', verifyEmailPage);
+// «شارك رحلتي» (services/tripSafety.js): public, no sign-in.
+app.get('/trip/:token', tripPage);
+// Asking for an account deletion without the app (the address Google Play
+// asks for): an emailed link confirms it (public).
+app.use('/delete-account', webDeletionRouter());
 
 app.use('/admin', adminAuthRoutes);
 
@@ -712,25 +799,38 @@ app.use('/admin/app-update', requireAdminSession, adminCsrfProtection, requireAd
 app.use('/admin/chat', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminChatRoutes);
 app.use('/admin/orders', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminOrderRoutes);
 app.use('/admin/ads', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminAdRoutes);
+app.use('/admin/stores', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStoreRoutes);
 app.use('/admin/deletion-requests', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDeletionRequestRoutes);
 app.use('/admin/deleted-accounts', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDeletedAccountRoutes);
 app.use('/admin/feedback', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminFeedbackRoutes);
 app.use('/admin/push', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminPushRoutes);
 app.use('/admin/api', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminApiRoutes);
 // Staff accounts and their activity log (the owner only).
+app.use('/admin/staff-requests', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRequestRoutes);
 app.use('/admin/staff', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminStaffRoutes);
 app.use('/admin/activity', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminActivityRoutes);
+// Maintenance mode: the switch and the app's message (settings page).
+app.use('/admin/maintenance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminMaintenanceRoutes);
+// Old accounts' email confirmation: the day, the counts, a link to one account.
+app.use('/admin/email-confirmation', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminEmailConfirmationRoutes);
+app.use('/admin/insurance', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminInsuranceRoutes);
+app.use('/admin/demo-kits', requireAdminSession, adminCsrfProtection, requireAdminPermission, adminDemoKitRoutes);
 
 app.get('/admin', requireAdminSession, adminCsrfProtection, requireAdminPermission, (req, res) => {
   res.render('index', {
     page: 'dashboard',
     adminTimeFormat: req.adminUser?.timeFormat === '24h' ? '24h' : '12h',
+    // A saved device, and when this session ends: the page signs itself
+    // out then (main.js).
+    adminSession: requireAdminSession.adminSessionView(req.session.admin),
     // What this account may see and do: the page hides the rest (the
     // server refuses it anyway, middleware/requireAdminPermission.js).
     adminAccount: {
       fullName: req.adminUser?.fullName || '',
       isOwner: req.adminUser?.isOwner === true,
       permissions: req.adminUser?.permissions || [],
+      // What a staff member may ask the owner to see (permissionRequests.js).
+      viewPermissions: VIEW_PERMISSIONS,
       mustChangePassword: req.adminUser?.mustChangePassword === true,
       mustSetupTwoFactor: req.adminUser?.mustSetupTwoFactor === true,
     },
@@ -825,6 +925,8 @@ const shutdown = createGracefulShutdown({
     { name: 'location refresh', stop: stopLocationRefreshSchedule },
     { name: 'commission billing sweep', stop: stopBillingSweep },
     { name: 'deleted accounts purge', stop: stopDeletedAccountsPurge },
+    { name: 'driver reminders', stop: stopSeenReminders },
+    { name: 'work hours', stop: stopWorkHoursSweep },
     {
       name: 'live updates',
       stop: async () => {

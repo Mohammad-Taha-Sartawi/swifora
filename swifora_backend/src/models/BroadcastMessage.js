@@ -3,9 +3,13 @@ const mongoose = require('mongoose');
 const broadcastMessageSchema = new mongoose.Schema({
   target: {
     type: String,
-    enum: ['drivers', 'users'],
+    enum: ['drivers', 'users', 'stores'],
     required: true,
   },
+  // Sent to one account from its page in the dashboard (owner 2026-12-16):
+  // the same message as to everyone, reaching this account only. Null for a
+  // message to all of [target].
+  recipientId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   title: { type: String, required: true, maxlength: 150 },
   body: { type: String, required: true, maxlength: 2000 },
   recipientCount: { type: Number, default: 0 },
@@ -18,6 +22,7 @@ const broadcastMessageSchema = new mongoose.Schema({
 });
 
 broadcastMessageSchema.index({ target: 1, sentAt: -1 });
+broadcastMessageSchema.index({ recipientId: 1, sentAt: -1 }, { partialFilterExpression: { recipientId: { $type: 'objectId' } } });
 broadcastMessageSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 });
 
 module.exports = mongoose.model('BroadcastMessage', broadcastMessageSchema);

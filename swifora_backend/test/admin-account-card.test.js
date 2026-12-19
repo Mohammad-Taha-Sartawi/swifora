@@ -1,8 +1,10 @@
-// The driver and customer cards of the dashboard (layout approved by the
-// owner on 2026-12-04), drawn by the real code of main.js: the header with
-// the state and contact, the most used buttons first, the key figures, one
-// section per subject with its own buttons, deletion alone at the bottom,
-// and every button the old cards had.
+// The driver, customer and store pages of the dashboard, drawn by the real
+// code of main.js and account-page.js. Layout «الشكل 2» approved by the owner
+// on 2026-12-16 (it follows the cards of 2026-12-04): the header with the
+// state, contact and a few buttons, then one section per subject with its
+// own buttons, one under the other, a fixed index at the side; the support
+// conversation and «رسالة له وحده» inside the page; deletion alone at the
+// bottom; and every button the old cards had.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,6 +13,7 @@ const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const main = fs.readFileSync(path.join(root, 'src/public/js/main.js'), 'utf8');
+const accountPageJs = fs.readFileSync(path.join(root, 'src/public/js/account-page.js'), 'utf8');
 
 function fn(name) {
   const match = main.match(new RegExp(`(?:async )?function ${name}\\([\\s\\S]*?\\r?\\n\\}\\r?\\n`));
@@ -25,15 +28,21 @@ function block(from, to) {
   return main.slice(start, end);
 }
 
-/** Draws a card with main.js's code; returns its HTML. */
-function draw(kind, data, { owner = true } = {}) {
-  const container = { dataset: {}, innerHTML: '', classList: { add() {} } };
+/** Draws a page with main.js's code; returns its HTML. */
+function draw(kind, data, { owner = true, can = () => true } = {}) {
+  const container = { dataset: {}, innerHTML: '', classList: { add() {} }, querySelector: () => null };
   const context = {
     adminAccount: { isOwner: owner },
     adminActionCapability: 'cap',
-    document: { getElementById: () => container },
+    adminTimeFormat: '24h',
+    window: { matchMedia: () => ({ matches: false }) },
+    document: { getElementById: () => container, addEventListener() {} },
     formatDisplayDate: (value) => `[${value}]`,
     formatDisplayDateTime: (value) => `[${value}]`,
+    adminOrderDate: (value) => `[${value}]`,
+    adminCan: can,
+    loadAccountDevices() {},
+    loadAccountNotes() {},
     commissionActionLabel: () => 'تم الدفع',
     commissionUndoButton: () => '<button type="button" class="action-btn undo-commission" data-admin-action="undoCommissionAction">تراجع</button>',
   };
@@ -46,10 +55,20 @@ function draw(kind, data, { owner = true } = {}) {
     fn('accountVerifiedButton'),
     fn('billingCycleLabel'),
     fn('billingStatusHtml'),
+    fn('emailStateChip'),
+    fn('emailConfirmButton'),
     block('// ---- The driver and customer cards', 'async function clearProfileReports'),
+    fn('accountStatusChip'),
+    fn('accountVerifiedChip'),
     fn('renderDriverResultFromDB'),
     fn('renderUserResultFromDB'),
-    kind === 'driver' ? 'renderDriverResultFromDB(data);' : 'renderUserResultFromDB(data);',
+    fn('storeMapLink'),
+    fn('storeStatusButton'),
+    fn('storeOrderPrice'),
+    block('const STORE_WEEKDAYS', 'function freezeStore'),
+    fn('renderStoreFile'),
+    accountPageJs,
+    { driver: 'renderDriverResultFromDB(data);', user: 'renderUserResultFromDB(data);', store: 'renderStoreFile(data);' }[kind],
   ].join('\n'), { ...context, data });
   return container.innerHTML;
 }
@@ -57,6 +76,14 @@ function draw(kind, data, { owner = true } = {}) {
 const actions = (html) => [...html.matchAll(/data-admin-action="([^"]+)"/g)].map((m) => m[1]);
 const sections = (html) => [...html.matchAll(/data-section="([^"]+)"/g)].map((m) => m[1]);
 const between = (html, from, to) => html.slice(html.indexOf(from), html.indexOf(to, html.indexOf(from)));
+const jumps = (html) => [...html.matchAll(/data-acct-jump="([^"]+)"/g)].map((m) => m[1]);
+/** The buttons of one section (up to the next section). */
+const sectionActions = (html, key) => {
+  const start = html.indexOf(`data-section="${key}"`);
+  assert.ok(start >= 0, key);
+  const next = html.slice(start + 1).search(/data-section="/);
+  return actions(next < 0 ? html.slice(start) : html.slice(start, start + 1 + next));
+};
 
 function driverAnswer(overrides = {}) {
   return {
@@ -91,7 +118,7 @@ function driverAnswer(overrides = {}) {
   };
 }
 
-test('the driver card: header, quick buttons, figures, sections in order, deletion apart', () => {
+test('the driver page: header, its few buttons, sections in order with their buttons, deletion apart', () => {
   const html = draw('driver', driverAnswer());
 
   // Header: the name (escaped), id, state labels, contact with "نسخ".
@@ -101,33 +128,45 @@ test('the driver card: header, quick buttons, figures, sections in order, deleti
   assert.match(html, /data-copy-text="0599410001"/);
   assert.match(html, /data-copy-text="ahmad@example\.com"/);
 
-  // The most used buttons first, "مراسلة" leading.
-  assert.deepEqual(actions(between(html, 'class="acct-quick"', 'class="acct-kpis"')),
-    ['openChat', 'openInlineDriverEdit', 'viewDriverOrdersViaDB', 'viewDocuments', 'openAccountStatement', 'openAccountActivity']);
+  // The header: «مراسلة» and «رسالة له وحده» jump to their sections, then
+  // «تعديل البيانات».
+  const quick = between(html, 'class="acct-quick"', 'class="acct-layout"');
+  assert.deepEqual(jumps(quick), ['support', 'direct']);
+  assert.deepEqual(actions(quick), ['openInlineDriverEdit']);
 
-  // The figures, then the sections.
-  const kpis = between(html, 'class="acct-kpis"', 'class="acct-hint"');
-  for (const figure of ['طلبات مقبولة', 'طلبات غير مقبولة', 'بلاغات ضده', 'عمولة مستحقة']) assert.ok(kpis.includes(figure), figure);
-  assert.match(kpis, /<strong>132<\/strong>/);
-  assert.deepEqual(sections(html), ['personal', 'money', 'reports', 'manage']);
+  // The index at the side (account-page.js fills it), then the sections in
+  // the order of the picture the owner chose.
+  assert.match(html, /<nav class="acct-index" aria-label="أقسام الحساب"><\/nav>/);
+  assert.deepEqual(sections(html), ['summary', 'support', 'orders', 'reports', 'money', 'insurance', 'direct',
+    'personal', 'manage', 'notes', 'devices', 'danger']);
+  const summary = between(html, 'data-section="summary"', 'data-section="support"');
+  for (const figure of ['طلبات مقبولة', 'طلبات غير مقبولة', 'بلاغات ضده', 'عمولة مستحقة']) assert.ok(summary.includes(figure), figure);
+  assert.match(summary, /<strong>132<\/strong>/);
+  // Open reports are counted on the index.
+  assert.match(html, /data-section="reports" data-index-count="1"/);
 
   // Each section carries its own buttons.
-  assert.deepEqual(actions(between(html, 'data-section="money"', 'data-section="reports"')),
-    ['openPaymentCodeWindow', 'markPaid', 'resetDriverCommission', 'openDriverInvoices']);
-  assert.deepEqual(actions(between(html, 'data-section="reports"', 'data-section="manage"')),
-    ['openDriverReports', 'clearProfileReports']);
-  assert.deepEqual(actions(between(html, 'data-section="manage"', 'class="acct-danger"')),
-    ['toggleDriverAvailability', 'toggleAccountVerified', 'changeDriverPassword', 'freezeDriver']);
+  assert.deepEqual(sectionActions(html, 'orders'), ['viewDriverOrdersViaDB', 'openDriverReports', 'openAccountStatement']);
+  assert.deepEqual(sectionActions(html, 'reports'), ['clearProfileReports']);
+  assert.deepEqual(sectionActions(html, 'money'), ['openPaymentCodeWindow', 'markPaid', 'resetDriverCommission', 'openDriverInvoices']);
+  // «تعديل البيانات» is in the header on a computer, in the data on a phone.
+  assert.deepEqual(sectionActions(html, 'personal'), ['openInlineDriverEdit', 'viewDocuments']);
+  assert.match(between(html, 'data-section="personal"', 'data-section="manage"'), /class="action-btn edit acct-phone-only"/);
+  assert.deepEqual(sectionActions(html, 'manage'),
+    ['toggleDriverAvailability', 'toggleAccountVerified', 'changeDriverPassword', 'openAccountActivity', 'freezeDriver']);
 
   // Deletion is alone, at the bottom, and nowhere else.
   assert.deepEqual(actions(html.slice(html.indexOf('class="acct-danger"'))), ['deleteDriver']);
   assert.equal(actions(html).filter((action) => action === 'deleteDriver').length, 1);
 
-  // Every button the old card had is still there, plus "تأكيد الدفع".
-  const old = ['openInlineDriverEdit', 'openChat', 'viewDriverOrdersViaDB', 'openDriverReports', 'toggleAccountVerified',
+  // Every button the old card had is still there, plus "تأكيد الدفع"; the
+  // support window («مراسلة») is now the «الدعم» section of the page.
+  const old = ['openInlineDriverEdit', 'viewDriverOrdersViaDB', 'openDriverReports', 'toggleAccountVerified',
     'toggleDriverAvailability', 'changeDriverPassword', 'markPaid', 'resetDriverCommission', 'viewDocuments',
     'openAccountStatement', 'openDriverInvoices', 'freezeDriver', 'deleteDriver', 'clearProfileReports'];
   assert.deepEqual([...new Set(actions(html))].sort(), [...old, 'openPaymentCodeWindow', 'openAccountActivity'].sort());
+  assert.match(html, /data-section="support" data-support-user="d1"/);
+  assert.match(html, /data-section="direct" data-direct-target="drivers" data-direct-user="d1"/);
 
   // Every button says how many arguments it carries, and carries them.
   for (const [button] of html.matchAll(/<button[^>]*data-admin-action[^>]*>/g)) {
@@ -143,7 +182,8 @@ test('without "رؤية أرباح المنصة" the driver card has no money at
   for (const field of ['commission', 'netProfit', 'last30Profit']) delete answer[field];
   answer.driver.financial = { paymentStatus: '', payments: [], transactions: [] };
   const html = draw('driver', answer);
-  assert.deepEqual(sections(html), ['personal', 'reports', 'manage']);
+  assert.deepEqual(sections(html), ['summary', 'support', 'orders', 'reports', 'insurance', 'direct',
+    'personal', 'manage', 'notes', 'devices', 'danger']);
   assert.doesNotMatch(html, /عمولة|أرباح|حالة الدفع|المستحقات|undefined/);
   for (const action of ['markPaid', 'resetDriverCommission', 'openDriverInvoices', 'openPaymentCodeWindow']) {
     assert.equal(actions(html).includes(action), false, action);
@@ -189,7 +229,7 @@ test('a frozen account shows the reason it was frozen; the freeze button names t
   assert.match(activeHtml, /data-admin-action="freezeDriver" data-admin-arg-count="2" data-admin-arg-1="d1" data-admin-arg-2="أحمد &lt;b&gt;علي&lt;\/b&gt; · ID 81001"/);
 });
 
-test('the customer card follows the same layout, without money', () => {
+test('the customer page follows the same layout, without money', () => {
   const html = draw('user', {
     _id: 'u1',
     userId: '52017',
@@ -206,15 +246,19 @@ test('the customer card follows the same layout, without money', () => {
     profileStatus: { total: 1, open: 1, resolved: 0, rejected: 0, lastReportedAt: '2026-11-20' },
   });
   assert.match(html, /زبون · ID 52017 · منذ \[2026-06-02\]/);
-  assert.deepEqual(actions(between(html, 'class="acct-quick"', 'class="acct-kpis"')),
-    ['openChat', 'openEditUser', 'viewUserOrdersViaDB', 'openAccountStatement', 'openAccountActivity']);
+  const quick = between(html, 'class="acct-quick"', 'class="acct-layout"');
+  assert.deepEqual(jumps(quick), ['support', 'direct']);
+  assert.deepEqual(actions(quick), ['openEditUser']);
   assert.match(html, /<strong>3<\/strong>/);
   assert.match(html, /4\.6 <small>من 5 \(12 تقييم\)<\/small>/);
-  assert.deepEqual(sections(html), ['personal', 'reports', 'manage']);
-  assert.deepEqual(actions(between(html, 'data-section="manage"', 'class="acct-danger"')),
-    ['toggleAccountVerified', 'changeUserPassword', 'freezeUser']);
+  assert.deepEqual(sections(html), ['summary', 'support', 'orders', 'reports', 'insurance', 'direct',
+    'personal', 'manage', 'notes', 'devices', 'danger']);
+  assert.deepEqual(sectionActions(html, 'orders'), ['viewUserOrdersViaDB', 'openAccountStatement']);
+  assert.deepEqual(sectionActions(html, 'personal'), ['openEditUser']);
+  assert.deepEqual(sectionActions(html, 'manage'), ['toggleAccountVerified', 'changeUserPassword', 'openAccountActivity', 'freezeUser']);
   assert.deepEqual(actions(html.slice(html.indexOf('class="acct-danger"'))), ['deleteUser']);
-  const old = ['openChat', 'openEditUser', 'toggleAccountVerified', 'viewUserOrdersViaDB', 'openAccountStatement',
+  assert.match(html, /data-direct-target="users" data-direct-user="u1"/);
+  const old = ['openEditUser', 'toggleAccountVerified', 'viewUserOrdersViaDB', 'openAccountStatement',
     'changeUserPassword', 'freezeUser', 'deleteUser', 'clearProfileReports'];
   assert.deepEqual([...new Set(actions(html))].sort(), [...old, 'openAccountActivity'].sort());
   assert.doesNotMatch(html, /style=|\son[a-z]+=|undefined/);
@@ -234,10 +278,135 @@ test('"سجل الحركات" on the cards is for the owner only and names the a
 
 test('"نسخ" copies; a click on the details opens the editor only for whoever may edit', () => {
   assert.match(main, /closest\('\[data-copy-text\]'\)[\s\S]{0,200}navigator\.clipboard\.writeText\(button\.dataset\.copyText\)/);
-  assert.match(main, /if \(!event\.target\.closest\('\.acct-fields'\)\) return;/);
+  // Only the personal details open the editor (not the money or support ones).
+  assert.match(main, /if \(!event\.target\.closest\('\[data-section="personal"\] \.acct-fields'\)\) return;/);
   assert.match(main, /if \(driverId && adminActionAllowed\('openInlineDriverEdit', \[driverId\]\)\) openInlineDriverEdit\(driverId\);/);
   const css = fs.readFileSync(path.join(root, 'src/public/css/style.css'), 'utf8');
-  for (const rule of ['.acct-card {', '.acct-sections {', '.acct-danger {', '.acct-card .action-btn.chat {']) {
+  for (const rule of ['.acct-card {', '.acct-layout {', '.acct-index {', '.acct-danger {', '.acct-card .action-btn.chat {']) {
     assert.ok(css.includes(rule), rule);
   }
+});
+
+test('the store page follows the same layout; its hours say whether it opens by itself', () => {
+  const store = {
+    id: 's1',
+    userId: 'o1',
+    publicId: '61002',
+    name: 'مخبز <b>الأمل</b>',
+    sectionName: 'مخابز',
+    status: 'active',
+    open: true,
+    accountVerified: false,
+    phone: '0599000111',
+    email: 'store@example.com',
+    ownerName: 'خالد',
+    governorate: 'نابلس',
+    area: 'رفيديا',
+    location: { lat: 32.2, lng: 35.2 },
+    hours: [[{ from: '08:00', to: '22:00' }], [], [], [], [], [], []],
+    autoOpen: true,
+    orders: { total: 9, active: 1, ready: 2, last: '2026-12-01' },
+    ratings: { count: 0, ratings: [] },
+    approvedAt: '2026-10-01',
+  };
+  const html = draw('store', store);
+  const quick = between(html, 'class="acct-quick"', 'class="acct-layout"');
+  assert.deepEqual(jumps(quick), ['support', 'direct']);
+  assert.deepEqual(actions(quick), ['openEditStore']);
+  assert.deepEqual(sections(html), ['summary', 'support', 'orders', 'money', 'insurance', 'direct',
+    'store', 'hours', 'ratings', 'owner', 'manage', 'notes', 'devices', 'danger']);
+  assert.deepEqual(sectionActions(html, 'orders'), ['viewStoreOrders']);
+  assert.deepEqual(sectionActions(html, 'money'), ['openStoreBilling']);
+  assert.deepEqual(sectionActions(html, 'store'), ['openEditStore']);
+  assert.match(html, /<a class="action-btn call acct-phone-only" href="tel:0599000111">/);
+  assert.deepEqual(sectionActions(html, 'manage'),
+    ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'openAccountActivity', 'freezeStore']);
+  assert.deepEqual(actions(html.slice(html.indexOf('class="acct-danger"'))), ['deleteStore']);
+  // Support and the message reach the owner's account, not the store record.
+  assert.match(html, /data-support-user="o1"/);
+  assert.match(html, /data-direct-target="stores" data-direct-user="o1"/);
+  assert.match(html, /ويُفتح ويُغلق تلقائياً حسبها/);
+  assert.match(draw('store', { ...store, autoOpen: false }), /والفتح والإغلاق يدوي/);
+  assert.match(html, /<h4 class="acct-name">مخبز &lt;b&gt;الأمل&lt;\/b&gt;/);
+  assert.doesNotMatch(html, /style=|\son[a-z]+=|undefined/);
+});
+
+test('«الدعم» and «رسالة له وحده» only for whoever may use them', () => {
+  const only = (allowed) => (permission) => allowed.includes(permission);
+  const noChat = draw('driver', driverAnswer(), { can: only(['broadcast.drivers', 'broadcast.view']) });
+  assert.equal(sections(noChat).includes('support'), false);
+  assert.deepEqual(jumps(noChat), ['direct']);
+
+  const noMessage = draw('driver', driverAnswer(), { can: only(['chat.view']) });
+  assert.equal(sections(noMessage).includes('direct'), false);
+  assert.deepEqual(jumps(noMessage), ['support']);
+
+  // A customers' message permission does not open a driver's.
+  const otherKind = draw('driver', driverAnswer(), { can: only(['broadcast.users']) });
+  assert.equal(sections(otherKind).includes('direct'), false);
+
+  // Seeing past messages without sending: the list without the form.
+  const viewOnly = draw('user', { _id: 'u1', userId: '1', name: 'س', status: 'active', orders: [] }, { can: only(['broadcast.view']) });
+  assert.ok(viewOnly.includes('class="acct-direct-list"'));
+  assert.equal(viewOnly.includes('acct-direct-form'), false);
+  assert.deepEqual(jumps(viewOnly), []);
+});
+
+test('account-page.js talks to the right addresses and keeps the dashboard CSP', () => {
+  assert.match(accountPageJs, /\/admin\/broadcast\/\$\{encodeURIComponent\(section\.dataset\.directTarget\)\}\/to\/\$\{encodeURIComponent\(section\.dataset\.directUser\)\}/);
+  assert.match(accountPageJs, /\/admin\/broadcast\/to\/\$\{encodeURIComponent\(section\.dataset\.directUser\)\}/);
+  // The summary comes from the conversations list (not logged as reading);
+  // the messages load only when «افتح المحادثة» is pressed.
+  assert.match(accountPageJs, /adminFetch\('\/api\/chat\/admin\/conversations'\)/);
+  assert.match(accountPageJs, /async function openAccountSupport[\s\S]*?\/api\/chat\/admin\/messages\//);
+  assert.match(accountPageJs, /\/api\/chat\/admin\/reply\//);
+  // Everything shown is escaped; no inline styles or handlers.
+  assert.doesNotMatch(accountPageJs, /style=|\son[a-z]+=/);
+  const view = fs.readFileSync(path.join(root, 'src/views/admin/index.ejs'), 'utf8');
+  assert.match(view, /<script src="\/js\/account-page\.js\?v=<%= assetVersion %>"><\/script>/);
+});
+
+// The owner, 2026-12-16 («الشكل 2» للجوال): on a phone the header has three
+// large buttons (مراسلة، رسالة له، اتصال), the sections are a grid of large
+// tiles, and a tile opens its section alone with «كل الأقسام» to go back.
+test('on a phone: «اتصال», the tiles and one section at a time', () => {
+  const html = draw('driver', driverAnswer());
+  const quick = between(html, 'class="acct-quick"', 'class="acct-layout"');
+  // مراسلة، رسالة له، اتصال (a phone call; only digits and + reach the link).
+  assert.match(quick, /data-acct-jump="support"[\s\S]*data-acct-jump="direct"[\s\S]*<a class="action-btn call acct-phone-only" href="tel:0599410001">/);
+  const odd = driverAnswer();
+  odd.driver.phone = '+970 59-941"0001';
+  assert.match(draw('driver', odd), /href="tel:\+970599410001"/);
+  const none = driverAnswer();
+  none.driver.phone = '';
+  assert.equal(draw('driver', none).includes('tel:'), false);
+  // The way back, and the page knows whose it is.
+  assert.match(html, /<article class="acct-card acct-page" data-account="driver" data-account-id="d1">/);
+  assert.match(html, /<button type="button" class="acct-phone-back" data-acct-back>/);
+
+  const css = fs.readFileSync(path.join(root, 'src/public/css/style.css'), 'utf8').replace(/\r\n/g, '\n');
+  const phone = css.slice(css.indexOf('@media (max-width: 760px) {\n  .acct-card .acct-phone-only'));
+  assert.ok(phone.length > 0);
+  for (const rule of [
+    '.acct-index { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));',
+    '.acct-body { display: none; }',
+    '.acct-page[data-phone-open] .acct-index { display: none; }',
+    '.acct-page[data-phone-open] .acct-body > [data-section]:not(.acct-phone-current) { display: none; }',
+    '.acct-card .acct-quick .action-btn.edit:not(.acct-phone-only) { display: none; }',
+  ]) assert.ok(phone.includes(rule), rule);
+  assert.match(css, /\.acct-card \.acct-phone-only, \.acct-phone-back \{ display: none; \}/);
+
+  // A tile or a header button opens one section on a phone; the page drawn
+  // again after an action keeps it open.
+  assert.match(accountPageJs, /function jumpToAccountSection\(card, key\) \{\n?\r?\n?\s*if \(accountPhoneQuery\.matches\) \{\s*openAccountPhoneSection\(card, key\);/);
+  assert.match(accountPageJs, /if \(event\.target\.closest\('\[data-acct-back\]'\)\) \{\s*closeAccountPhoneSection\(card\);/);
+  assert.match(accountPageJs, /accountPhoneOpen\.account === card\.dataset\.accountId/);
+});
+
+test('the bottom bar opens a subject as the menu does', () => {
+  const view = fs.readFileSync(path.join(root, 'src/views/admin/index.ejs'), 'utf8');
+  for (const [page, subject] of [['dashboard', 'home'], ['orders', 'orders'], ['drivers', 'accounts'], ['support-chat', 'support']]) {
+    assert.ok(view.includes(`data-nav-page="${page}" data-nav-subject="${subject}"`), subject);
+  }
+  assert.match(main, /if \(button\.dataset\.navSubject\) openSubject\(button\.dataset\.navSubject\);/);
 });

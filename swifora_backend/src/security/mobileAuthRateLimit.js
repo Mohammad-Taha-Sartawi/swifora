@@ -1,11 +1,17 @@
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
+const { ipKeyGenerator } = require('express-rate-limit');
 
 const MOBILE_AUTH_WINDOW_MS =
   15 * 60 * 1000;
 
 const MOBILE_LOGIN_ATTEMPT_LIMIT = 10;
+// Wrong passwords for one account from one place (the owner, 2026-12-18:
+// someone typing a stranger's email ten times no longer locks the owner of
+// the account out everywhere, only that place). A much higher limit for the
+// account from everywhere still stops guessing spread over many places.
 const MOBILE_LOGIN_ACCOUNT_ATTEMPT_LIMIT = 10;
+const MOBILE_LOGIN_ACCOUNT_WIDE_ATTEMPT_LIMIT = 50;
 const MOBILE_REGISTRATION_ATTEMPT_LIMIT = 5;
 
 const PASSWORD_RECOVERY_WINDOW_MS =
@@ -74,6 +80,27 @@ function createMobileLoginAccountLimiter() {
   return rateLimit({
     windowMs: MOBILE_AUTH_WINDOW_MS,
     limit: MOBILE_LOGIN_ACCOUNT_ATTEMPT_LIMIT,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    keyGenerator: mobileLoginAccountPlaceKey,
+    handler: (_req, res) =>
+      res
+        .status(429)
+        .json(
+          MOBILE_LOGIN_RATE_LIMIT_RESPONSE,
+        ),
+  });
+}
+
+function mobileLoginAccountPlaceKey(req) {
+  return `${mobileLoginAccountKey(req)}:ip:${ipKeyGenerator(req.ip || '')}`;
+}
+
+function createMobileLoginAccountWideLimiter() {
+  return rateLimit({
+    windowMs: MOBILE_AUTH_WINDOW_MS,
+    limit: MOBILE_LOGIN_ACCOUNT_WIDE_ATTEMPT_LIMIT,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     skipSuccessfulRequests: true,
@@ -177,10 +204,31 @@ function createPasswordRecoveryResetIpLimiter() {
   });
 }
 
+// Resending the email-confirmation link, per network address (each address
+// also has its own limits: services/emailVerification.js).
+const EMAIL_VERIFICATION_RESEND_IP_LIMIT = 20;
+
+function createEmailVerificationResendIpLimiter() {
+  return rateLimit({
+    windowMs: MOBILE_AUTH_WINDOW_MS,
+    limit: EMAIL_VERIFICATION_RESEND_IP_LIMIT,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler: (_req, res) =>
+      res.status(429).json({
+        error: 'محاولات كثيرة. حاول بعد قليل.',
+        code: 'EMAIL_VERIFICATION_RATE_LIMITED',
+      }),
+  });
+}
+
 module.exports = {
+  EMAIL_VERIFICATION_RESEND_IP_LIMIT,
+  createEmailVerificationResendIpLimiter,
   MOBILE_AUTH_WINDOW_MS,
   MOBILE_LOGIN_ATTEMPT_LIMIT,
   MOBILE_LOGIN_ACCOUNT_ATTEMPT_LIMIT,
+  MOBILE_LOGIN_ACCOUNT_WIDE_ATTEMPT_LIMIT,
   MOBILE_REGISTRATION_ATTEMPT_LIMIT,
   PASSWORD_RECOVERY_WINDOW_MS,
   PASSWORD_RECOVERY_REQUEST_IP_LIMIT,
@@ -193,6 +241,8 @@ module.exports = {
   passwordRecoveryAccountKey,
   createMobileLoginLimiter,
   createMobileLoginAccountLimiter,
+  createMobileLoginAccountWideLimiter,
+  mobileLoginAccountPlaceKey,
   createMobileRegistrationLimiter,
   createPasswordRecoveryRequestIpLimiter,
   createPasswordRecoveryRequestAccountLimiter,

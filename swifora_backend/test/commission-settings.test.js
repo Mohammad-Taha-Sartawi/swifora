@@ -81,7 +81,8 @@ test('new accepted offers use the configured commission snapshot', () => {
   const offers = source('src/routes/offers.js');
   const adminApi = source('src/routes/adminApi.js');
 
-  assert.match(lifecycle, /calculateCommission\(/);
+  // Per order with VAT, or nothing on a subscription (commission plans).
+  assert.match(lifecycle, /bookedCommission\(/);
   assert.match(lifecycle, /platformCommission,/);
   assert.match(lifecycle, /providerEarning,/);
   assert.match(offers, /getCommissionConfig\(\)/);

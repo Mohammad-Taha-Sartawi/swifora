@@ -1,6 +1,10 @@
 import 'package:dio/dio.dart';
 
 import 'api_config.dart';
+import 'device_identity.dart';
+import 'error_text.dart';
+import 'maintenance_service.dart';
+import 'signup_push.dart';
 
 class SessionRejectedException implements Exception {
   final int? statusCode;
@@ -17,6 +21,26 @@ class SessionRejectedException implements Exception {
 
 /// A login or sign-up request the server refused, with its machine-readable
 /// code when the server sent one (for example `INVALID_CREDENTIALS`).
+/// The code of a refused sign-in, from the server's answer [data]. A refusal
+/// of an inactive account says which it is (swifora_backend
+/// services/accountFreeze.js inactiveAccountState): the sign-in screen shows
+/// a frozen or deleted account in the red window, and one under review as a
+/// request waiting for review.
+String? authErrorCode(Object? data) {
+  final code = data is Map ? data['code'] : null;
+  if (code == 'ACCOUNT_INACTIVE' && data is Map) {
+    switch (data['state']) {
+      case 'frozen':
+        return 'ACCOUNT_FROZEN';
+      case 'deleted':
+        return 'ACCOUNT_DELETED';
+      case 'review':
+        return 'ACCOUNT_UNDER_REVIEW';
+    }
+  }
+  return code is String && code.isNotEmpty ? code : null;
+}
+
 class AuthRequestException implements Exception {
   final String message;
   final String? code;
@@ -43,7 +67,7 @@ abstract interface class AuthGateway {
     String area, {
     String governorate = '',
     bool privacyPolicy = true,
-    List<String> serviceTypes = const [],
+    String commissionPlan = '',
   });
 
   Future<Map<String, dynamic>> validateSession(String token);
@@ -63,6 +87,10 @@ class AuthService implements AuthGateway {
             receiveTimeout: const Duration(seconds: 30),
           ),
         );
+    if (dio == null) {
+      _dio.interceptors.add(DeviceIdentityInterceptor());
+      _dio.interceptors.add(MaintenanceInterceptor());
+    }
   }
 
   @override
@@ -79,10 +107,7 @@ class AuthService implements AuthGateway {
 
       return _asMap(response.data);
     } on DioException catch (e) {
-      throw AuthRequestException(
-        _serverMessage(e) ?? _dioErrorMessage(e),
-        code: _serverCode(e),
-      );
+      throw AuthRequestException(ErrorText.forDio(e), code: _serverCode(e));
     }
   }
 
@@ -96,7 +121,7 @@ class AuthService implements AuthGateway {
     String area, {
     String governorate = '',
     bool privacyPolicy = true,
-    List<String> serviceTypes = const [],
+    String commissionPlan = '',
   }) async {
     try {
       final fields = <String, dynamic>{
@@ -110,17 +135,37 @@ class AuthService implements AuthGateway {
         'privacyPolicy': privacyPolicy,
       };
 
+      // A driver's request waits for the team: its phone is told the answer.
+      final push = role == 'provider'
+          ? await SignupPush.read()
+          : const <String, Object>{};
       final response = await _dio.post(
         '/auth/register',
-        data: {...fields, 'serviceTypes': serviceTypes},
+        data: {
+          ...fields,
+          // The commission plan a driver picks (per_order or subscription).
+          if (commissionPlan.isNotEmpty) 'commissionPlan': commissionPlan,
+          ...push,
+        },
       );
 
       return _asMap(response.data);
     } on DioException catch (e) {
-      throw AuthRequestException(
-        _serverMessage(e) ?? _dioErrorMessage(e),
-        code: _serverCode(e),
+      throw AuthRequestException(ErrorText.forDio(e), code: _serverCode(e));
+    }
+  }
+
+  /// «حساب عرض»: the same kit's account in [role], as a new session.
+  Future<Map<String, dynamic>> demoSwitch(String token, String role) async {
+    try {
+      final response = await _dio.post(
+        '/auth/demo-switch',
+        data: {'role': role},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
+      return _asMap(response.data);
+    } on DioException catch (e) {
+      throw AuthRequestException(ErrorText.forDio(e), code: _serverCode(e));
     }
   }
 
@@ -183,11 +228,7 @@ class AuthService implements AuthGateway {
     return null;
   }
 
-  String? _serverCode(DioException e) {
-    final data = e.response?.data;
-    final code = data is Map ? data['code'] : null;
-    return code is String && code.isNotEmpty ? code : null;
-  }
+  String? _serverCode(DioException e) => authErrorCode(e.response?.data);
 
   String _dioErrorMessage(DioException e) {
     switch (e.type) {

@@ -285,6 +285,43 @@ void main() {
       expect(find.byKey(const Key('invoiceVoidedBanner')), findsNothing);
     });
 
+    testWidgets(
+      'a part payment has its own name; an unknown method never shows its code',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 6000);
+        tester.view.devicePixelRatio = 2;
+        addTearDown(tester.view.reset);
+
+        for (final (method, label) in [
+          ('driver_code_partial', 'دفعة جزئية برمز تأكيد في التطبيق'),
+          ('some_new_method', 'طريقة أخرى'),
+        ]) {
+          await tester.pumpWidget(
+            KeyedSubtree(
+              key: UniqueKey(),
+              child: _app(
+                DriverInvoicesScreen(
+                  key: UniqueKey(),
+                  loadInvoices: () async => [
+                    DriverInvoiceSummary.fromJson(_listJson()),
+                  ],
+                  loadInvoice: (id) async => DriverInvoice.fromJson({
+                    ..._detailJson(),
+                    'method': method,
+                  }),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('invoiceTile_a1')));
+          await tester.pumpAndSettle();
+          expect(find.text(label), findsOneWidget, reason: method);
+          expect(find.text(method), findsNothing, reason: method);
+        }
+      },
+    );
+
     testWidgets('a voided invoice says so; English labels', (tester) async {
       tester.view.physicalSize = const Size(1080, 6000);
       tester.view.devicePixelRatio = 2;

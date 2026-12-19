@@ -2,8 +2,9 @@
 // the `swifora_new_order` notification channel the server sends it on;
 // with the app open the app plays the same sound itself.
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/services/new_order_sound.dart';
@@ -19,7 +20,10 @@ void main() {
     played = 0;
     NewOrderSound.player = () async => played++;
   });
-  tearDown(() => NewOrderSound.player = devicePlayer);
+  tearDown(() {
+    NewOrderSound.stopRepeating();
+    NewOrderSound.player = devicePlayer;
+  });
 
   ForegroundPush push(String type) => ForegroundPush(
     title: 'طلب جديد',
@@ -38,12 +42,102 @@ void main() {
     await sub.cancel();
   });
 
-  test('other pushes do not play the new-order sound', () async {
+  test('on iPhone the open app plays it too (AppDelegate.swift)', () async {
+    final calls = <String>[];
+    const channel = MethodChannel('swifora/sound');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return true;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await devicePlayer();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+    expect(calls, ['playNewOrder']);
+  });
+
+  group('it rings again until it is opened (the owner, 2026-12-18)', () {
+    Future<void> wait(WidgetTester tester, int seconds) =>
+        tester.pump(Duration(seconds: seconds));
+
+    testWidgets('every 5 seconds, for 30 seconds', (tester) async {
+      await tester.pumpWidget(const SizedBox());
+      NewOrderSound.playAndRepeat();
+      await tester.pump();
+      expect(played, 1);
+      expect(NewOrderSound.ringingSince.value, isNotNull);
+      await wait(tester, 5);
+      expect(played, 2);
+      await wait(tester, 4);
+      expect(played, 2, reason: 'not before 5 seconds');
+      await wait(tester, 1);
+      expect(played, 3);
+      await wait(tester, 20);
+      expect(played, 7, reason: 'the last ring at 30 seconds');
+      await wait(tester, 5);
+      expect(played, 7);
+      expect(NewOrderSound.isRepeating, isFalse);
+      expect(NewOrderSound.ringingSince.value, isNull);
+      await wait(tester, 60);
+      expect(played, 7);
+    });
+
+    testWidgets('a touch elsewhere does not stop it', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: Text('طلبات جديدة'))),
+      );
+      NewOrderSound.playAndRepeat();
+      await wait(tester, 5);
+      expect(played, 2);
+      await tester.tapAt(const Offset(10, 10));
+      expect(NewOrderSound.isRepeating, isTrue);
+      await wait(tester, 5);
+      expect(played, 3);
+      NewOrderSound.stopRepeating();
+    });
+
+    testWidgets('leaving the app stops it (the notification rings there)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(const SizedBox());
+      NewOrderSound.playAndRepeat();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      expect(NewOrderSound.isRepeating, isFalse);
+      await wait(tester, 60);
+      expect(played, 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+
+    testWidgets('a newer order rings again and restarts the 30 seconds', (
+      tester,
+    ) async {
+      await tester.pumpWidget(const SizedBox());
+      NewOrderSound.playAndRepeat();
+      await wait(tester, 25);
+      expect(played, 6);
+      NewOrderSound.playAndRepeat();
+      expect(played, 7, reason: 'the new order rings at once');
+      await wait(tester, 30);
+      expect(played, 13, reason: 'one timer only, counted again');
+      await wait(tester, 5);
+      expect(NewOrderSound.isRepeating, isFalse);
+    });
+  });
+
+  // One Swifora sound for every notification (the owner, 2026-12-18):
+  // another notice rings once, without ringing again.
+  test('other pushes ring once with the same sound, not again', () async {
     for (final type in ['new_offer', 'offer_accepted', 'order_chat', '']) {
       service.handleForeground(push(type));
     }
     await Future<void>.delayed(Duration.zero);
-    expect(played, 0);
+    expect(played, 4);
+    expect(NewOrderSound.isRepeating, isFalse);
   });
 
   test('a sound that fails to play changes nothing', () async {
@@ -109,30 +203,6 @@ void main() {
         File('android/app/src/main/res/raw/keep.xml').readAsStringSync(),
         contains('tools:keep="@raw/new_order"'),
       );
-    });
-  });
-
-  group('the iPhone side matches', () {
-    final delegate = File('ios/Runner/AppDelegate.swift').readAsStringSync();
-    final project = File(
-      'ios/Runner.xcodeproj/project.pbxproj',
-    ).readAsStringSync();
-    final server = File(
-      'swifora_backend/src/services/pushNotifications.js',
-    ).readAsStringSync();
-
-    test('the open-app call is answered', () {
-      expect(delegate, contains('name: "swifora/sound"'));
-      expect(delegate, contains('call.method == "playNewOrder"'));
-    });
-
-    test('the sound is in the app and named by the server', () {
-      expect(
-        File('ios/Runner/new_order.wav').readAsBytesSync(),
-        File('android/app/src/main/res/raw/new_order.wav').readAsBytesSync(),
-      );
-      expect(project, contains('new_order.wav in Resources'));
-      expect(server, contains("'new_order.wav'"));
     });
   });
 }

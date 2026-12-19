@@ -1,4 +1,4 @@
-// The dashboard page "حسابات محذوفة": deleted customers and drivers, kept
+// The dashboard page "حسابات محذوفة": deleted customers, drivers and stores, kept
 // three months (services/deletedAccounts.js). Staff can look at everything
 // that belonged to the account, open its documents, restore it or delete it
 // for good now.
@@ -13,12 +13,15 @@ const { sendInternalServerFailure, sendInternalServerError } = require('../secur
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const DeletedAccount = require('../models/DeletedAccount');
 const Order = require('../models/Order');
+const StoreOrder = require('../models/StoreOrder');
+const StoreRating = require('../models/StoreRating');
+const StoreSection = require('../models/StoreSection');
 const Rating = require('../models/Rating');
 const CustomerRating = require('../models/CustomerRating');
 const Report = require('../models/Report');
 const CommissionPayment = require('../models/CommissionPayment');
 const { pageRequest, pageInfo } = require('../services/listPage');
-const { escapeRegex, phoneCore } = require('../services/accountSearch');
+const { escapeRegex, looseNamePattern, phoneCore } = require('../services/accountSearch');
 const { normalizePhoneNumber } = require('../services/phoneNumbers');
 const { canSeeMoney } = require('../services/moneyVisibility');
 const {
@@ -39,7 +42,7 @@ rejectInvalidObjectIdParams(router, ['id']);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ORDERS_PAGE_SIZE = 10;
-const ROLES = new Set(['customer', 'provider']);
+const ROLES = new Set(['customer', 'provider', 'store']);
 
 function notFound(res) {
   return res.status(404).json({
@@ -56,7 +59,7 @@ function searchCondition(raw) {
   if (!text) return null;
   const any = [
     { publicId: text },
-    { fullName: { $regex: escapeRegex(text), $options: 'i' } },
+    { fullName: { $regex: looseNamePattern(text), $options: 'i' } },
     { email: { $regex: escapeRegex(text.toLowerCase()), $options: 'i' } },
   ];
   const normalized = normalizePhoneNumber(text);
@@ -78,6 +81,7 @@ function summary(archive) {
     id: String(archive._id),
     role: archive.role,
     fullName: archive.fullName || '',
+    storeName: archive.storeName || '',
     publicId: archive.publicId || '',
     phone: archive.phones?.[0] || '',
     email: archive.email || '',
@@ -85,6 +89,10 @@ function summary(archive) {
     purgeAt: archive.purgeAt,
     daysLeft: daysLeft(archive.purgeAt),
     source: archive.source || 'other',
+    deletionReason: {
+      label: archive.deletionReason?.label || '',
+      text: archive.deletionReason?.text || '',
+    },
     deletedBy: {
       name: archive.deletedBy?.name || '',
       isOwner: archive.deletedBy?.isOwner === true,
@@ -93,14 +101,41 @@ function summary(archive) {
 }
 
 function ordersFilter(archive) {
+  if (archive.role === 'store') return { storeUserId: archive.userId };
   return archive.role === 'provider'
     ? { providerId: archive.userId }
     : { customerId: archive.userId };
 }
 
+/** A store's orders are its customers' orders at it (StoreOrder). */
+function ordersModel(archive) {
+  return archive.role === 'store' ? StoreOrder : Order;
+}
+
 async function ordersPage(archive, page) {
   const filter = ordersFilter(archive);
   const paging = { page, pageSize: ORDERS_PAGE_SIZE, skip: (page - 1) * ORDERS_PAGE_SIZE };
+  if (archive.role === 'store') {
+    const [rows, total] = await Promise.all([
+      StoreOrder.find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(paging.skip)
+        .limit(paging.pageSize)
+        .select('createdAt status goodsPrice')
+        .lean(),
+      StoreOrder.countDocuments(filter),
+    ]);
+    return {
+      orders: rows.map((order) => ({
+        id: String(order._id),
+        createdAt: order.createdAt,
+        status: order.status,
+        type: 'store',
+        price: Number(order.goodsPrice) || 0,
+      })),
+      ...pageInfo(total, paging),
+    };
+  }
   const [rows, total] = await Promise.all([
     Order.find(filter)
       .sort({ createdAt: -1, _id: -1 })
@@ -128,7 +163,7 @@ router.get('/', async (req, res) => {
     const search = searchCondition(req.query.q);
     const filter = search ? { $and: [{ role }, search] } : { role };
     const paging = pageRequest(req.query, { defaultSize: 20 });
-    const [rows, total, customers, providers] = await Promise.all([
+    const [rows, total, customers, providers, stores] = await Promise.all([
       DeletedAccount.find(filter)
         .sort({ deletedAt: -1, _id: -1 })
         .skip(paging.skip)
@@ -138,12 +173,13 @@ router.get('/', async (req, res) => {
       DeletedAccount.countDocuments(filter),
       DeletedAccount.countDocuments({ role: 'customer' }),
       DeletedAccount.countDocuments({ role: 'provider' }),
+      DeletedAccount.countDocuments({ role: 'store' }),
     ]);
     res.json({
       success: true,
       role,
       accounts: rows.map(summary),
-      counts: { customer: customers, provider: providers },
+      counts: { customer: customers, provider: providers, store: stores },
       ...pageInfo(total, paging),
     });
   } catch (err) {
@@ -151,21 +187,46 @@ router.get('/', async (req, res) => {
   }
 });
 
+/** What the dashboard shows of a deleted store's own document. */
+async function storeDetails(store) {
+  if (!store) return null;
+  const section = store.sectionId
+    ? await StoreSection.findById(store.sectionId).select('name').lean()
+    : null;
+  return {
+    name: store.name || '',
+    section: section?.name || '',
+    phone: store.phone || '',
+    governorate: store.governorate || '',
+    area: store.area || '',
+    description: store.description || '',
+    plan: store.billing?.plan || 'none',
+    approvedAt: store.approvedAt || null,
+  };
+}
+
 router.get('/:id', async (req, res) => {
   try {
-    const archive = await DeletedAccount.findById(req.params.id).select('+account').lean();
+    const archive = await DeletedAccount.findById(req.params.id).select('+account +store').lean();
     if (!archive) return notFound(res);
     const account = archive.account || {};
     const isDriver = archive.role === 'provider';
+    const isStore = archive.role === 'store';
     const own = ordersFilter(archive);
+    const ratingsOf = isStore
+      ? StoreRating.aggregate([
+        { $match: { storeUserId: archive.userId } },
+        { $group: { _id: null, average: { $avg: '$rating' }, count: { $sum: 1 } } },
+      ])
+      : (isDriver ? Rating : CustomerRating).aggregate([
+        { $match: isDriver ? { providerId: archive.userId } : { customerId: archive.userId } },
+        { $group: { _id: null, average: { $avg: '$rating' }, count: { $sum: 1 } } },
+      ]);
 
     const [orders, statusCounts, ratings, reports, lastPayment] = await Promise.all([
       ordersPage(archive, 1),
-      Order.aggregate([{ $match: own }, { $group: { _id: '$status', count: { $sum: 1 } } }]),
-      (isDriver ? Rating : CustomerRating).aggregate([
-        { $match: isDriver ? { providerId: archive.userId } : { customerId: archive.userId } },
-        { $group: { _id: null, average: { $avg: '$rating' }, count: { $sum: 1 } } },
-      ]),
+      ordersModel(archive).aggregate([{ $match: own }, { $group: { _id: '$status', count: { $sum: 1 } } }]),
+      ratingsOf,
       Report.aggregate([
         { $match: { reportedUserId: archive.userId } },
         {
@@ -197,10 +258,7 @@ router.get('/:id', async (req, res) => {
         createdAt: account.createdAt || null,
         lastSeenAt: account.lastSeenAt || null,
         status: account.status || '',
-        ...(isDriver ? {
-          licenseType: account.licenseType || '',
-          serviceTypes: Array.isArray(account.serviceTypes) ? account.serviceTypes : [],
-        } : {}),
+        ...(isDriver ? { licenseNotAvailable: account.licenseNotAvailable === true } : {}),
       },
       documents: (archive.documents || [])
         .map(providerDocumentMetadata)
@@ -220,6 +278,7 @@ router.get('/:id', async (req, res) => {
       },
       reports: { count: reports[0]?.count || 0, open: reports[0]?.open || 0 },
     };
+    if (isStore) details.store = await storeDetails(archive.store);
     if (isDriver && canSeeMoney(req.adminUser)) {
       details.commission = {
         due: Number(archive.commissionDue) || 0,
@@ -291,7 +350,7 @@ router.get('/:id/documents/:documentId', async (req, res) => {
 router.post('/:id/restore', async (req, res) => {
   try {
     const restored = await restoreDeletedAccount(new mongoose.Types.ObjectId(req.params.id));
-    const who = restored.role === 'provider' ? 'السائق' : 'الزبون';
+    const who = { provider: 'السائق', store: 'المتجر' }[restored.role] || 'الزبون';
     res.json({
       success: true,
       message: `تم استرجاع حساب ${who} (${restored.fullName}). يحتاج تسجيل الدخول من جديد.`,
@@ -308,7 +367,7 @@ router.post('/:id/restore', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   try {
     const archive = await DeletedAccount.findById(req.params.id)
-      .select('userId publicId documents')
+      .select('userId role publicId documents')
       .lean();
     if (!archive) return notFound(res);
     await purgeDeletedAccount(archive);

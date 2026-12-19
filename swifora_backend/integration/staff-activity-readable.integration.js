@@ -195,9 +195,9 @@ test('what a staff account opened and tried is logged as sentences the owner rea
   const entries = await logOf(id, (entry) => entry.denied === true, 3);
   const lines = entries.filter((entry) => !/تسجيل دخول|كلمة المرور/.test(entry.action));
   assert.deepEqual(lines.map((entry) => [entry.action, entry.denied, entry.view, entry.permission]), [
-    ['فتح صفحة إدارة السائقين', false, true, ''],
+    ['فتح صفحة كل السائقين', false, true, ''],
     ['حذف سائق', true, false, 'drivers.delete'],
-    ['فتح صفحة الطلبات', true, false, 'orders.view'],
+    ['فتح صفحة طلبات التوصيل', true, false, 'orders.view'],
     ['عرض المستخدمين', true, false, 'users.view'],
   ]);
 
@@ -205,13 +205,13 @@ test('what a staff account opened and tried is logged as sentences the owner rea
   const log = await owner.get(`/admin/staff/activity?actor=${id}&all=1`);
   assert.equal(log.status, 200);
   const byAction = new Map(log.body.entries.map((entry) => [entry.action, entry]));
-  assert.equal(byAction.get('فتح صفحة إدارة السائقين').sentence, 'فتح صفحة إدارة السائقين');
-  assert.equal(byAction.get('فتح صفحة إدارة السائقين').view, true);
+  assert.equal(byAction.get('فتح صفحة كل السائقين').sentence, 'فتح صفحة كل السائقين');
+  assert.equal(byAction.get('فتح صفحة كل السائقين').view, true);
   const refused = byAction.get('حذف سائق');
   assert.equal(refused.sentence, 'حاول: حذف سائق — غير مخوّل');
   assert.equal(refused.needs, PERMISSION_LABELS.get('drivers.delete'));
   assert.equal(refused.device, 'متصفح سامسونج على هاتف أندرويد');
-  assert.equal(byAction.get('فتح صفحة الطلبات').sentence, 'حاول: فتح صفحة الطلبات — غير مخوّل');
+  assert.equal(byAction.get('فتح صفحة طلبات التوصيل').sentence, 'حاول: فتح صفحة طلبات التوصيل — غير مخوّل');
   assert.equal(byAction.get('عرض المستخدمين').sentence, 'حاول: عرض المستخدمين — غير مخوّل');
   assert.ok(log.body.entries.every((entry) => !('statusCode' in entry)), 'no HTTP codes');
 
@@ -231,7 +231,7 @@ test('what a staff account opened and tried is logged as sentences the owner rea
   await owner.post('/admin/activity/page', { page: 'orders' }).expect(200);
   await owner.post('/admin/activity/attempt', { kind: 'action', name: 'deleteDriver' }).expect(200);
   await new Promise((resolve) => { setTimeout(resolve, 100); });
-  const ownerLines = await StaffActivity.find({ actorId: ownerId, action: { $in: ['فتح صفحة الطلبات', 'حذف سائق'] } }).lean();
+  const ownerLines = await StaffActivity.find({ actorId: ownerId, action: { $in: ['فتح صفحة طلبات التوصيل', 'حذف سائق'] } }).lean();
   assert.deepEqual(ownerLines, []);
 });
 

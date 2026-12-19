@@ -6,8 +6,8 @@ const rateLimit = require('express-rate-limit');
 const ChatMessage = require('../models/ChatMessage');
 const ContactRequest = require('../models/ContactRequest');
 const User = require('../models/User');
-const { sendPushToUser, supportReplyPush } = require('../services/pushNotifications');
 const { alertAdmins } = require('../services/adminAlerts');
+const { sendSupportMessage } = require('../services/supportMessage');
 const { retentionEnd } = require('../services/dataRetention');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
@@ -88,9 +88,43 @@ const publicContactLimiter = rateLimit({
   },
 });
 
-router.get('/history', auth, requireRole('customer', 'provider'), async (req, res) => {
+// A conversation solved in the dashboard stays in the user's app for a day
+// (the owner, 2026-12-17), so they can read the last answer, then leaves it.
+const RESOLVED_VISIBLE_MS = 24 * 60 * 60 * 1000;
+
+/** The user's own lines and replies still shown in their app at [now]. */
+function visibleToUser(userId, now = new Date()) {
+  return {
+    userId,
+    $or: [
+      { resolvedAt: null },
+      { resolvedAt: { $gt: new Date(now.getTime() - RESOLVED_VISIBLE_MS) } },
+    ],
+  };
+}
+
+/**
+ * Marks [sender]'s unread lines in [userId]'s conversation as seen now and
+ * tells the side that wrote them, so its ticks turn blue at once
+ * (`support_read`: to the support team, or to the user's app).
+ */
+async function markSeen(req, userId, sender) {
+  const readAt = new Date();
+  const result = await ChatMessage.updateMany(
+    { userId, sender, read: false },
+    { $set: { read: true, readAt } },
+  );
+  if (!result.modifiedCount) return;
+  const io = req.app.get('io');
+  if (!io) return;
+  const payload = { userId: String(userId), sender, readAt };
+  if (sender === 'user') io.to(`user:${userId}`).emit('support_read', payload);
+  else io.to('support').emit('support_read', payload);
+}
+
+router.get('/history', auth, requireRole('customer', 'provider', 'store'), async (req, res) => {
   try {
-    const messages = await ChatMessage.find({ userId: req.userId, resolvedAt: null })
+    const messages = await ChatMessage.find(visibleToUser(req.userId))
       .sort({ createdAt: 1 })
       .limit(200)
       .lean();
@@ -101,7 +135,7 @@ router.get('/history', auth, requireRole('customer', 'provider'), async (req, re
   }
 });
 
-router.post('/send', auth, requireRole('customer', 'provider'), chatSendLimiter, chatSendIpLimiter, async (req, res) => {
+router.post('/send', auth, requireRole('customer', 'provider', 'store'), chatSendLimiter, chatSendIpLimiter, async (req, res) => {
   try {
     const text = typeof req.body?.text === 'string'
       ? req.body.text.trim()
@@ -125,14 +159,8 @@ router.post('/send', auth, requireRole('customer', 'provider'), chatSendLimiter,
     });
     alertAdmins('support');
 
-    await ChatMessage.updateMany(
-      {
-        userId: req.userId,
-        sender: 'admin',
-        read: false,
-      },
-      { read: true },
-    );
+    // Writing back means the support lines were seen.
+    await markSeen(req, req.userId, 'admin');
 
     const io = req.app.get('io');
 
@@ -159,13 +187,12 @@ router.post('/send', auth, requireRole('customer', 'provider'), chatSendLimiter,
   }
 });
 
-router.get('/unread-count', auth, requireRole('customer', 'provider'), async (req, res) => {
+router.get('/unread-count', auth, requireRole('customer', 'provider', 'store'), async (req, res) => {
   try {
     const count = await ChatMessage.countDocuments({
-      userId: req.userId,
+      ...visibleToUser(req.userId),
       sender: 'admin',
       read: false,
-      resolvedAt: null,
     });
 
     res.json({ count });
@@ -174,16 +201,9 @@ router.get('/unread-count', auth, requireRole('customer', 'provider'), async (re
   }
 });
 
-router.put('/read', auth, requireRole('customer', 'provider'), async (req, res) => {
+router.put('/read', auth, requireRole('customer', 'provider', 'store'), async (req, res) => {
   try {
-    await ChatMessage.updateMany(
-      {
-        userId: req.userId,
-        sender: 'admin',
-        read: false,
-      },
-      { read: true },
-    );
+    await markSeen(req, req.userId, 'admin');
 
     res.json({ success: true });
   } catch (err) {
@@ -391,16 +411,7 @@ router.post('/admin/messages/:userId/read', async (req, res) => {
         });
     }
 
-    await ChatMessage.updateMany(
-      {
-        userId: rawConversationId,
-        sender: 'user',
-        read: false,
-      },
-      {
-        read: true,
-      },
-    );
+    await markSeen(req, rawConversationId, 'user');
 
     return res.json({
       success: true,
@@ -477,26 +488,12 @@ router.post('/admin/reply/:userId', async (req, res) => {
       });
     }
 
-    const msg = await ChatMessage.create({
+    const msg = await sendSupportMessage({
+      io: req.app.get('io'),
       userId: rawConversationId,
-      sender: 'admin',
       text,
-      read: false,
+      adminUser: req.adminUser,
     });
-
-    const io = req.app.get('io');
-
-    if (io) {
-      io.to(`user:${rawConversationId}`).emit('support_reply', {
-        _id: msg._id,
-        userId: rawConversationId,
-        sender: 'admin',
-        text: msg.text,
-        createdAt: msg.createdAt,
-      });
-    }
-
-    sendPushToUser(rawConversationId, supportReplyPush(text)).catch(() => {});
 
     res.status(201).json(msg.toObject());
   } catch (err) {
@@ -652,15 +649,18 @@ router.delete('/admin/resolve/:userId', async (req, res) => {
 
     // Kept in the archive for a year, then removed by MongoDB
     // (services/dataRetention.js).
+    // The user's lines count as seen; a support reply they have not opened
+    // yet stays unread, so their app still shows it (for 24 hours).
     const resolvedAt = new Date();
     await ChatMessage.updateMany(
       { userId: rawConversationId, resolvedAt: null },
-      { $set: { resolvedAt, expiresAt: retentionEnd(resolvedAt), read: true } },
+      { $set: { resolvedAt, expiresAt: retentionEnd(resolvedAt) } },
     );
+    await markSeen(req, rawConversationId, 'user');
 
     res.json({
       success: true,
-      message: 'تم حل المشكلة، ونُقلت المحادثة إلى الأرشيف لمدة سنة.',
+      message: 'تم حل المشكلة، ونُقلت المحادثة إلى الأرشيف لمدة سنة. تبقى عند المستخدم 24 ساعة ثم تختفي من تطبيقه.',
     });
   } catch (err) {
     sendInternalServerError(res, err);

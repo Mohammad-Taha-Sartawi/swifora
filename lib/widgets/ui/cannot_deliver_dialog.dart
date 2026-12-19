@@ -10,22 +10,40 @@ const List<String> cannotDeliverReasons = [
   'other',
 ];
 
+/// After the start the customer can also refuse it at the door; counted
+/// against the customer once the store takes the goods back.
+const List<String> cannotDeliverReasonsStarted = [
+  'customer_refused',
+  ...cannotDeliverReasons,
+];
+
+/// The driver's answer: the reason code, and for «سبب آخر» what they wrote.
+typedef CannotDeliverAnswer = ({String reason, String note});
+
+/// The most the driver may write for «سبب آخر» (the server's limit).
+const cannotDeliverNoteMax = 200;
+
 /// Asks the driver why they cannot deliver, and to confirm it.
 ///
-/// Returns the chosen reason code, or `null` when the driver goes back.
-/// [started]: the delivery already started, so this reports a problem to
-/// the team instead of returning the order.
-Future<String?> showCannotDeliverDialog(
+/// Returns the chosen reason (with the driver's words for «سبب آخر», which
+/// must be written first: the owner, 2026-12-18), or `null` when the driver
+/// goes back. [started]: the delivery already started, so this reports a
+/// problem to the team instead of returning the order.
+Future<CannotDeliverAnswer?> showCannotDeliverDialog(
   BuildContext context, {
   required bool started,
 }) {
-  return showDialog<String>(
+  final note = TextEditingController();
+  return showDialog<CannotDeliverAnswer>(
     context: context,
     builder: (dialogContext) {
       String? chosen;
       return StatefulBuilder(
         builder: (dialogContext, setDialogState) {
           final scheme = Theme.of(dialogContext).colorScheme;
+          final ready =
+              chosen != null &&
+              (chosen != 'other' || note.text.trim().isNotEmpty);
           return AlertDialog(
             key: const Key('cannotDeliverDialog'),
             title: Text(
@@ -53,7 +71,10 @@ Future<String?> showCannotDeliverDialog(
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 4),
-                  for (final reason in cannotDeliverReasons)
+                  for (final reason
+                      in started
+                          ? cannotDeliverReasonsStarted
+                          : cannotDeliverReasons)
                     Semantics(
                       selected: chosen == reason,
                       inMutuallyExclusiveGroup: true,
@@ -74,6 +95,26 @@ Future<String?> showCannotDeliverDialog(
                           ),
                         ),
                         onTap: () => setDialogState(() => chosen = reason),
+                      ),
+                    ),
+                  if (chosen == 'other')
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: TextField(
+                        key: const Key('returnReasonNote'),
+                        controller: note,
+                        autofocus: true,
+                        minLines: 2,
+                        maxLines: 4,
+                        maxLength: cannotDeliverNoteMax,
+                        textInputAction: TextInputAction.newline,
+                        decoration: InputDecoration(
+                          hintText: AppLocalization.get(
+                            dialogContext,
+                            'return_reason_other_hint',
+                          ),
+                        ),
+                        onChanged: (_) => setDialogState(() {}),
                       ),
                     ),
                   if (chosen == 'customer_unreachable' ||
@@ -99,9 +140,12 @@ Future<String?> showCannotDeliverDialog(
               ),
               ElevatedButton(
                 key: const Key('confirmCannotDeliver'),
-                onPressed: chosen == null
+                onPressed: !ready
                     ? null
-                    : () => Navigator.pop(dialogContext, chosen),
+                    : () => Navigator.pop(dialogContext, (
+                        reason: chosen!,
+                        note: chosen == 'other' ? note.text.trim() : '',
+                      )),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: scheme.error,
                   foregroundColor: scheme.onError,

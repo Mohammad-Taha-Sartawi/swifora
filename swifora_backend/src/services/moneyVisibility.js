@@ -12,6 +12,7 @@ const ORDER_MONEY_FIELDS = Object.freeze(['platformCommission', 'providerEarning
 const DRIVER_MONEY_FIELDS = Object.freeze([
   'commissionDue',
   'commissionAdjustment',
+  'insuranceDue',
   'lastCommissionAction',
   'commissionBilling',
 ]);

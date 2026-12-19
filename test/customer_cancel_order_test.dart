@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/screens/my_orders_screen.dart';
 import 'package:swifora/screens/order_offers_screen.dart';
+import 'package:swifora/services/socket_service.dart';
 
 import 'ux03_screen_harness.dart';
 
@@ -132,6 +133,18 @@ void main() {
     expect(harness.api.revokedAcceptances, isEmpty);
   });
 
+  testWidgets('an accepted order from a store has no cancel button', (
+    tester,
+  ) async {
+    // The server always refuses it (STORE_ORDER_NOT_CANCELLABLE).
+    harness.api.customerOrders = [
+      {..._order('s-1', 'accepted'), 'storeOrderId': 'so-1'},
+    ];
+    await pumpOrders(tester);
+
+    expect(find.byKey(const Key('cancelOrder:s-1')), findsNothing);
+  });
+
   testWidgets('a delivery that has just started says so', (tester) async {
     harness.api.customerOrders = [_order('a-1', 'accepted')];
     harness.api.cancelConflict = true;
@@ -195,4 +208,56 @@ void main() {
     ]);
     expect(find.text('open offers'), findsOneWidget, reason: 'back to orders');
   });
+
+  testWidgets(
+    'the team cancels the order: the offers screen says so and closes',
+    (tester) async {
+      harness.api.customerOrders = [_order('order-1', 'offered')];
+      harness.api.offersByOrder = {
+        'order-1': [_offer('of-1', 'order-1')],
+      };
+      await tester.pumpWidget(
+        harness.app(
+          Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const OrderOffersScreen(
+                        token: 'test-token',
+                        orderId: 'order-1',
+                      ),
+                    ),
+                  ),
+                  child: const Text('open offers'),
+                ),
+              ),
+            ),
+          ),
+          themeMode: ThemeMode.light,
+          locale: const Locale('en'),
+        ),
+      );
+      await tester.tap(find.text('open offers'));
+      await settle(tester);
+      expect(find.byType(OrderOffersScreen), findsOneWidget);
+
+      // Another order's news changes nothing here.
+      SocketService.instance.debugReceiveOrderStatus({
+        'orderId': 'order-2',
+        'status': 'cancelled',
+      });
+      await settle(tester);
+      expect(find.byType(OrderOffersScreen), findsOneWidget);
+
+      SocketService.instance.debugReceiveOrderStatus({
+        'orderId': 'order-1',
+        'status': 'cancelled',
+      });
+      await settle(tester);
+      expect(find.byType(OrderOffersScreen), findsNothing);
+      expect(find.text('open offers'), findsOneWidget);
+    },
+  );
 }

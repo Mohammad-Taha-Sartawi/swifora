@@ -42,6 +42,30 @@ const _summaryJson = {
   ],
 };
 
+/// Scrolls [finder] to the middle of the form (building it first when it
+/// is further down), clear of the keyboard and of any message.
+Future<void> _reveal(
+  WidgetTester tester,
+  Finder finder, {
+  double step = 200,
+}) async {
+  // As a person would: the keyboard closed, the last message gone.
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pumpAndSettle();
+  if (finder.evaluate().isNotEmpty) {
+    ScaffoldMessenger.maybeOf(tester.element(finder))?.removeCurrentSnackBar();
+  }
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      finder,
+      step,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -237,33 +261,28 @@ void main() {
       expect(find.text('Open settings'), findsOneWidget);
     });
 
-    testWidgets('on iPhone the steps name "Always"', (tester) async {
+    testWidgets('on iPhone "Always" is chosen in Settings, and it says so', (
+      tester,
+    ) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       try {
         accessAnswers = [LocationAccess.foregroundOnly];
         await pumpCard(tester);
         await tester.tap(find.byKey(const Key('crossGovernorateSwitch')));
         await tester.pumpAndSettle();
-        expect(find.textContaining('"Change to Always Allow"'), findsOneWidget);
-        expect(find.textContaining('Allow all the time'), findsNothing);
-        await tester.tap(find.text('I agree, allow GPS'));
-        await tester.pumpAndSettle();
-        expect(find.textContaining('must be "Always"'), findsOneWidget);
-      } finally {
-        debugDefaultTargetPlatformOverride = null;
-      }
-    });
-
-    testWidgets('on iPhone the Arabic steps name «دائماً»', (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      try {
-        await pumpCard(tester, locale: const Locale('ar'));
-        await tester.tap(find.byKey(const Key('crossGovernorateSwitch')));
-        await tester.pumpAndSettle();
         expect(
-          find.textContaining('«التغيير إلى السماح دائماً»'),
+          find.textContaining('On iPhone "Always" is chosen in Settings'),
           findsOneWidget,
         );
+        await tester.tap(find.text('I agree, allow GPS'));
+        await tester.pumpAndSettle();
+
+        expect(switchOn(tester), isFalse);
+        expect(
+          find.textContaining('choose "Always" for location'),
+          findsOneWidget,
+        );
+        expect(find.text('Open settings'), findsOneWidget);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
@@ -403,18 +422,18 @@ void main() {
       final phone = find.widgetWithText(TextFormField, '0501234567');
       await tester.ensureVisible(phone);
       await tester.enterText(phone, '0599123456');
-      await tester.ensureVisible(find.byKey(const Key('submitOrderButton')));
+      await _reveal(tester, find.byKey(const Key('submitOrderButton')));
       await tester.tap(find.byKey(const Key('submitOrderButton')));
       await tester.pumpAndSettle();
+      await _reveal(tester, field, step: -200);
       expect(find.text('Choose the pickup governorate.'), findsOneWidget);
       expect(harness.api.createdOrders, isEmpty);
 
-      await tester.ensureVisible(field);
       await tester.tap(field);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Nablus (2 drivers)').last);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('submitOrderButton')));
+      await _reveal(tester, find.byKey(const Key('submitOrderButton')));
       await tester.tap(find.byKey(const Key('submitOrderButton')));
       await tester.pumpAndSettle();
 

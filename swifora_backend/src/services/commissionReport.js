@@ -98,6 +98,23 @@ function reportPeriod(period, now = new Date(), timeZone = reportTimeZone()) {
   };
 }
 
+/** Last month in Palestine time, for «مبيعاتي». */
+function lastMonthPeriod(now = new Date(), timeZone = reportTimeZone()) {
+  const today = zonedParts(now, timeZone);
+  const last = today.month === 1
+    ? { year: today.year - 1, month: 12 }
+    : { year: today.year, month: today.month - 1 };
+  return {
+    period: 'lastMonth',
+    timeZone,
+    from: zonedMidnight(last.year, last.month, 1, timeZone),
+    to: zonedMidnight(today.year, today.month, 1, timeZone),
+    year: last.year,
+    month: last.month,
+    day: null,
+  };
+}
+
 function roundMoney(value) {
   return Math.round((Number(value) || 0) * 100) / 100;
 }
@@ -125,6 +142,8 @@ function bookedInPeriodPipeline({ from, to }) {
       $match: {
         status: { $in: BOOKED_STATUSES },
         providerId: { $ne: null },
+        // Not a «حساب عرض» kit's order (services/demoKits.js).
+        demoKitId: null,
       },
     },
     { $addFields: { bookedAt: { $ifNull: ['$commissionBookedAt', { $ifNull: ['$acceptedAt', '$createdAt'] }] } } },
@@ -196,9 +215,11 @@ async function commissionReport(period, now = new Date()) {
 }
 
 module.exports = {
+  lastMonthPeriod,
   reportTimeZone,
   reportPeriod,
   bookedInPeriodFilter,
+  bookedInPeriodPipeline,
   zonedMidnight,
   commissionTotal,
   commissionReport,

@@ -39,6 +39,8 @@ const ACTIVITY_TYPES = [
   'billing_frozen',
   'billing_unfrozen',
   'account_status_changed',
+  // The customer left a store order at the door (services/customerRefusals.js).
+  'store_order_refused',
 ];
 
 const ACTORS = ['customer', 'driver', 'admin', 'system'];

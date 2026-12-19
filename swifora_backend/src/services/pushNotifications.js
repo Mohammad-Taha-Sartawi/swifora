@@ -79,24 +79,40 @@ async function sendPushToTokens(tokens, payload) {
 // (res/raw/new_order.wav, channel created in MainActivity.kt), so it is told
 // apart from other order updates. A channel's sound cannot change once a
 // phone has created it: a different sound needs a new channel id there and
-// here. Other pushes use the default channel and sound.
+// here. A new order reaching a store has the same sound as the driver's
+// (owner decision). Every other push has the same Swifora sound too (the
+// owner, 2026-12-18) on the `swifora_notify` channel (app 1.0.6). An older
+// app has no such channel: Android uses its default one, with the phone's
+// sound, until it is updated.
 const NEW_ORDER_ANDROID = { channelId: 'swifora_new_order', sound: 'new_order' };
-const DEFAULT_ANDROID = { channelId: 'swifora_default', sound: 'default' };
+const DEFAULT_ANDROID = { channelId: 'swifora_notify', sound: 'new_order' };
+const NEW_ORDER_TYPES = new Set(['new_order', 'store_new_order']);
 
 function androidNotificationFor(data = {}) {
-  return data.type === 'new_order' ? NEW_ORDER_ANDROID : DEFAULT_ANDROID;
+  return NEW_ORDER_TYPES.has(data.type) ? NEW_ORDER_ANDROID : DEFAULT_ANDROID;
 }
 
-// The same sound on iPhone: the file new_order.wav is in the iOS app's
-// bundle (ios/Runner/new_order.wav), named here with its extension.
-function apnsSoundFor(data = {}) {
-  return data.type === 'new_order' ? 'new_order.wav' : 'default';
+// On an iPhone the same sound for every push, Swifora's «طلب جديد» (the
+// owner, 2026-12-18), a file in the app (ios/Runner/new_order.wav, from
+// 1.0.6). An older app without the file plays the phone's default sound.
+const IOS_SOUND = 'new_order.wav';
+
+function iosSoundFor() {
+  return IOS_SOUND;
+}
+
+// What the tray shows is cut so the message stays under FCM's size limit
+// (a long broadcast or reply in Arabic would be refused); the whole text
+// stays in the app's notifications. Cut by characters, never inside one.
+function clip(text, max) {
+  const chars = Array.from(String(text ?? ''));
+  return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : chars.join('');
 }
 
 async function sendPushBatch(tokens, { title, body, data = {} }) {
   const message = {
     tokens,
-    notification: { title, body },
+    notification: { title: clip(title, 100), body: clip(body, 300) },
     data: stringData(data),
     android: {
       priority: 'high',
@@ -105,7 +121,7 @@ async function sendPushBatch(tokens, { title, body, data = {} }) {
     apns: {
       payload: {
         aps: {
-          sound: apnsSoundFor(data),
+          sound: iosSoundFor(data),
           'content-available': 1,
         },
       },
@@ -122,8 +138,9 @@ async function sendPushBatch(tokens, { title, body, data = {} }) {
       if (
         code === 'messaging/registration-token-not-registered'
         || code === 'messaging/invalid-registration-token'
-        || code === 'messaging/invalid-argument'
       ) {
+        // Only an answer about the token itself means it is dead; a
+        // refused message (invalid-argument) says nothing about the device.
         invalidTokens.push(tokens[index]);
       }
     });

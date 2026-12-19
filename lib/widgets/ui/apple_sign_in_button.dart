@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import '../../services/localization_service.dart';
 import '../../services/theme_service.dart';
 
-/// "Continue with Apple", per Apple's Human Interface Guidelines for Sign
-/// in with Apple: a black button with white logo and title on light
-/// screens, a white one with black logo and title on dark screens, the same
-/// size and shape as the Google button beside it.
+/// "Continue with Apple", styled per Apple's Human Interface Guidelines:
+/// the Apple logo and Apple's own wording, black on a light screen and
+/// white on a dark one, the same size and shape as the Google button
+/// beside it.
 class AppleSignInButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool loading;
@@ -62,7 +62,7 @@ class AppleSignInButton extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: foreground,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w600,
                     fontSize: 15,
                   ),
                 ),

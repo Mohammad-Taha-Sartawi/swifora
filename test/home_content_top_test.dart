@@ -51,7 +51,7 @@ void main() {
     tallPhone(tester);
 
     final withoutCard = await greetingTop(tester);
-    harness.api.availableProviders = {'count': 3};
+    harness.api.availableDrivers = 3;
     final withCard = await greetingTop(tester);
 
     expect(withCard, withoutCard);

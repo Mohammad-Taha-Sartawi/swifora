@@ -6,8 +6,7 @@ rejectInvalidObjectIdParams(router, ['id', 'actionId']);
 const User = require('../models/User');
 const Order = require('../models/Order');
 const CommissionPayment = require('../models/CommissionPayment');
-const { splitCommission, isCommissionDue } = require('../services/commissionLedger');
-const { serviceTypesLabel } = require('../services/providerServiceTypes');
+const { splitCommission, isCommissionDue, insuranceCreditAfterPayment } = require('../services/commissionLedger');
 const crypto = require('crypto');
 const CommissionAction = require('../models/CommissionAction');
 const mongoose = require('mongoose');
@@ -22,7 +21,7 @@ const {
   latestUndoableBatch,
   CommissionUndoError,
 } = require('../services/commissionActions');
-const { settleBilling } = require('../services/commissionBilling');
+const { chargeSubscription, settleBilling } = require('../services/commissionBilling');
 const { recordActivity } = require('../services/accountActivity');
 const { issueDriverInvoice } = require('../services/driverInvoices');
 const { primaryPhoneOf } = require('../services/phoneNumbers');
@@ -39,6 +38,8 @@ router.get('/', async (req, res) => {
     const providers = await User.find({
       role: 'provider',
       deleted: { $ne: true },
+      // Not a «حساب عرض» driver (services/demoKits.js).
+      demoKitId: null,
     }).lean();
     let totalUnpaid = 0, totalPaid = 0, unpaidDrivers = 0, paidDrivers = 0;
     const driverRows = [];
@@ -84,7 +85,6 @@ router.get('/', async (req, res) => {
         // Every number and the email, for the search box above the table.
         phones: (driver.phoneNumbers || []).map((entry) => entry && entry.number).filter(Boolean),
         email: driver.email || '',
-        serviceType: serviceTypesLabel(driver.serviceTypes),
         commission: unpaid,
         paidCommission: paid,
         earnings: totalEarnings,
@@ -208,6 +208,8 @@ async function resetDriverCommissionById(driverId, { batchId = null, adminId = n
         commissionPaidAt: previous.commissionPaidAt,
         commissionResetAt: now,
         commissionAdjustment: 0,
+        // The insurance is not commission: a reset leaves it as it was.
+        insuranceDue: previous.insuranceDue,
       },
       orders: dueOrders.map((order) => ({
         orderId: order._id,
@@ -226,6 +228,8 @@ async function resetDriverCommissionById(driverId, { batchId = null, adminId = n
       meta: { orders: dueOrders.length },
     });
   }
+  // A subscription month that starts now is charged.
+  await chargeSubscription(driver._id, now);
 
   return {
     success: true,
@@ -298,6 +302,8 @@ router.put('/pay/:id', async (req, res) => {
       status: { $in: ['accepted', 'fulfilling', 'completed'] },
     }).lean();
     const { unpaid } = splitCommission(orders, driver);
+    // Paid in full; what customers' debts still owe him stays his.
+    const insuranceDue = insuranceCreditAfterPayment(orders, driver);
     const previous = snapshot(driver);
 
     // Mark paid and record the payment together, and only if the driver's
@@ -314,6 +320,7 @@ router.put('/pay/:id', async (req, res) => {
               commissionPaidAt: now,
               commissionResetAt: null,
               commissionAdjustment: 0,
+              insuranceDue,
             },
           },
           { session },
@@ -341,6 +348,7 @@ router.put('/pay/:id', async (req, res) => {
     driver.commissionPaidAt = now;
     driver.commissionResetAt = null;
     driver.commissionAdjustment = 0;
+    driver.insuranceDue = insuranceDue;
     // Paid up to now: new collection cycle, freeze lifted, codes cancelled.
     await settleBilling(driver._id, now, { adminId: adminIdOf(req) });
 
@@ -357,6 +365,7 @@ router.put('/pay/:id', async (req, res) => {
           commissionPaidAt: now,
           commissionResetAt: null,
           commissionAdjustment: 0,
+          insuranceDue,
         },
         paymentId: payment._id,
         createdBy: adminIdOf(req),
@@ -391,6 +400,8 @@ router.put('/pay/:id', async (req, res) => {
         meta: { invoiceId: invoice?._id || null, invoiceCode: invoice?.code || null },
       });
     }
+    // Paid after the month ended: the next month starts, and is charged.
+    await chargeSubscription(driver._id, now);
 
     res.json({
       success: true,

@@ -33,6 +33,12 @@ class JwtToken {
     return DateTime.fromMillisecondsSinceEpoch(iat.toInt() * 1000, isUtc: true);
   }
 
+  /// The account [token] was issued to (its `id`), or ''.
+  static String userId(String token) {
+    final id = _payload(token)?['id'];
+    return id is String ? id.trim() : '';
+  }
+
   static bool isRestorable(
     String token, {
     DateTime? now,
@@ -47,7 +53,9 @@ class JwtToken {
     final expiry = expiresAt(token);
 
     if (id is! String || id.trim().isEmpty) return false;
-    if (role != 'customer' && role != 'provider') return false;
+    if (role != 'customer' && role != 'provider' && role != 'store') {
+      return false;
+    }
     if (expiry == null) return false;
 
     final current = (now ?? DateTime.now()).toUtc();
