@@ -873,3 +873,20 @@ test('each section gives its stores their own add-item form: guessed from its na
   assert.equal(wrong.status, 400);
   assert.equal((await StoreSection.findById(perfumeId).lean()).formKind, 'gifts');
 });
+
+// The owner, 2026-12-19: sections with stores first, then the empty ones
+// («قريباً»), each part in the team's order.
+test('the sections with stores come before the empty ones', async () => {
+  const restaurants = await StoreSection.create({ name: 'مطاعم', sortOrder: 0 });
+  const meat = await StoreSection.create({ name: 'لحوم ودواجن', sortOrder: 1 });
+  const pharmacies = await StoreSection.create({ name: 'صيدليات', sortOrder: 2 });
+  await StoreSection.create({ name: 'بقالة', sortOrder: 3 });
+  await shop(meat, 'مشاوي ولحوم يافا');
+  await shop(pharmacies, 'صيدلية الشفاء');
+  // A store whose account is not active does not count.
+  await shop(restaurants, 'مطعم موقوف', { owner: await account('store', { status: 'blocked' }) });
+
+  const shown = (await request(app).get('/api/stores/sections').expect(200)).body.sections;
+  assert.deepEqual(shown.map((section) => [section.name, section.storesCount]),
+    [['لحوم ودواجن', 1], ['صيدليات', 1], ['مطاعم', 0], ['بقالة', 0]]);
+});

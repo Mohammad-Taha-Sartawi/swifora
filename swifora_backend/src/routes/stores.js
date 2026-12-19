@@ -93,9 +93,14 @@ router.get('/sections', async (req, res) => {
   try {
     const sections = await StoreSection.find({ active: true }).sort({ sortOrder: 1, createdAt: 1 }).lean();
     const counts = await storeCountsBySection(sections.map((section) => section._id));
+    const countOf = (section) => counts.get(String(section._id)) || 0;
+    // Sections with stores first, the empty ones («قريباً») after them
+    // (the owner, 2026-12-19); each part keeps the team's order.
+    const ordered = [...sections.filter((section) => countOf(section) > 0),
+      ...sections.filter((section) => countOf(section) === 0)];
     return res.json({
       enabled: true,
-      sections: sections.map((section) => publicSection(section, counts.get(String(section._id)) || 0)),
+      sections: ordered.map((section) => publicSection(section, countOf(section))),
     });
   } catch (err) {
     return sendInternalServerError(res, err);
