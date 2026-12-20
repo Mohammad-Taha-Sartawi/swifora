@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/store_batch_parts.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'dart:async';
 import '../services/poll_gate.dart';
@@ -375,6 +376,12 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
     });
   }
 
+  /// How many store orders are on the list (a label on each bag when more
+  /// than one).
+  int get _storeOrderCount => (_orders ?? const <Map<String, dynamic>>[])
+      .where((order) => order['storeOrderId'] != null)
+      .length;
+
   Widget _buildChatButton(BuildContext context, Map<String, dynamic> o) {
     final id = o['_id']?.toString() ?? '';
     final chat = _chatSummary[id];
@@ -563,6 +570,30 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                       tone: _statusTone(o['status']),
                                     ),
                                   ),
+                                  // Orders of one store together (up to 3,
+                                  // the owner 2026-12-20): the store wrote
+                                  // this on the bag.
+                                  if (o['storeOrderId'] != null &&
+                                      _storeOrderCount > 1) ...[
+                                    const SizedBox(height: 10),
+                                    StoreBatchNote(
+                                      key: Key('driverBagLabel:${o['_id']}'),
+                                      icon: Icons.sell_outlined,
+                                      text:
+                                          AppLocalization.get(
+                                            context,
+                                            'store_batch_bag',
+                                          ).replaceFirst(
+                                            '%s',
+                                            storeBagLabel(
+                                              '${o['_id'] ?? ''}',
+                                              o['customerId'] is Map
+                                                  ? '${(o['customerId'] as Map)['fullName'] ?? ''}'
+                                                  : '',
+                                            ),
+                                          ),
+                                    ),
+                                  ],
                                   const SizedBox(height: 12),
                                   // The customer's number once the delivery
                                   // started; the way while it is theirs.

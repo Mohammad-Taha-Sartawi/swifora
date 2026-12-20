@@ -200,6 +200,10 @@ class StoreOrderItem {
   final String driverName;
   final String driverPhone;
 
+  /// How many of this store's orders that driver carries now, when more
+  /// than one (up to 3, the owner 2026-12-20): the store labels the bags.
+  final int driverOrdersHere;
+
   /// The driver's and the customer's IDs, for a report about them (the
   /// store's side only).
   final String driverPublicId;
@@ -289,6 +293,7 @@ class StoreOrderItem {
     this.customerPublicId = '',
     this.driverName = '',
     this.driverPhone = '',
+    this.driverOrdersHere = 0,
     this.driverPublicId = '',
     this.answerBy,
     this.customerEditedAt,
@@ -365,6 +370,9 @@ class StoreOrderItem {
       customerPublicId: field(customer, 'publicId'),
       driverName: field(driver, 'name'),
       driverPhone: field(driver, 'phone'),
+      driverOrdersHere: driver is Map
+          ? (driver['ordersHere'] as num?)?.toInt() ?? 0
+          : 0,
       driverPublicId: field(driver, 'publicId'),
       answerBy: _dateOf(json['answerBy']),
       customerEditedAt: _dateOf(json['customerEditedAt']),

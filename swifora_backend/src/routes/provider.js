@@ -15,6 +15,7 @@ const { attachStoreRequesters } = require('../services/storeRequester');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
+const storeBatch = require('../services/storeBatch');
 const { notifyOrdersWithoutDrivers } = require('../services/unansweredOrders');
 const deliveryReturns = require('../services/deliveryReturns');
 const { recordActivity } = require('../services/accountActivity');
@@ -337,10 +338,21 @@ router.get('/stats', async (req, res) => {
     ]);
     const excludedIds = [...offeredIds, ...rejectedIds];
     if (excludedIds.length > 0) areaFilter._id = { $nin: excludedIds };
-    const pendingOrdersCount =
-      blocked
-        ? 0
-        : await Order.countDocuments(areaFilter);
+    // Busy: none, unless their orders of one store leave room for more of
+    // its orders and the app knows it (?multiOrder=1, services/storeBatch.js).
+    let pendingOrdersCount = 0;
+    if (!blocked) {
+      pendingOrdersCount = await Order.countDocuments(areaFilter);
+    } else if (req.query.multiOrder === '1') {
+      const batch = await storeBatch.storeBatchOf(user._id);
+      const batchOrderIds = batch?.open ? await storeBatch.openOrdersOfStore(batch.storeId) : [];
+      if (batchOrderIds.length > 0) {
+        pendingOrdersCount = await Order.countDocuments({
+          ...areaFilter,
+          _id: { ...(areaFilter._id || {}), $in: batchOrderIds },
+        });
+      }
+    }
     const t3 = Date.now();
 
     const totalSuccessful = monthlyOrders.filter(o => o.status === 'completed').length;
@@ -398,6 +410,14 @@ router.get('/stats', async (req, res) => {
       ratingCount: ratingSummary[0]?.count || 0,
       ratingStars: ratingSummary[0]?.stars || 0,
       blockedUntil: blocked ? user.blockedUntil : null,
+      // Orders of one store under way, none picked up: { open, storeName,
+      // count, max } (services/storeBatch.js), or null.
+      storeBatch: activeOrdersCount > 0 ? await storeBatch.storeBatchOf(user._id).then((batch) => (batch ? {
+        open: batch.open,
+        storeName: batch.storeName,
+        count: batch.count,
+        max: batch.max,
+      } : null)) : null,
       offerCooldownUntil,
       isAvailable: user.isAvailable !== false,
       // Periodic collection: notice, grace deadline and freeze.
@@ -438,8 +458,15 @@ router.get('/pending-orders', async (req, res) => {
   try {
     const user = await User.findById(req.userId);
 
+    // Busy with orders: none, unless they are all of one store, none
+    // picked up and fewer than 3, and the app knows it (?multiOrder=1):
+    // then that store's open orders only (services/storeBatch.js).
+    let batchOrderIds = null;
     if (user.blockedUntil && user.blockedUntil > new Date()) {
-      return res.json([]);
+      const batch = req.query.multiOrder === '1' ? await storeBatch.storeBatchOf(user._id) : null;
+      if (!batch?.open) return res.json([]);
+      batchOrderIds = await storeBatch.openOrdersOfStore(batch.storeId);
+      if (batchOrderIds.length === 0) return res.json([]);
     }
 
     if (user.isAvailable === false || isCommissionFrozen(user)) {
@@ -465,6 +492,9 @@ router.get('/pending-orders', async (req, res) => {
     // Exclude orders where this provider already submitted an offer or rejected
     const excludedIds = await excludedOrderIds(req.userId);
     if (excludedIds.length > 0) areaFilter._id = { $nin: excludedIds };
+    if (batchOrderIds) {
+      areaFilter._id = { ...(areaFilter._id || {}), $in: batchOrderIds };
+    }
     const orders = await Order.find(areaFilter).sort({ createdAt: -1 })
       .populate('customerId', 'fullName publicId accountVerified')
       .lean();

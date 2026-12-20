@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/store_batch_parts.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'dart:async';
 import '../bloc/offer/offer_bloc.dart';
@@ -777,6 +778,29 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                                         if (o.outsideArea) ...[
                                           const SizedBox(height: 10),
                                           _buildOutsideAreaNotice(context, o),
+                                        ],
+                                        // Other orders of the same store
+                                        // with this driver (the owner,
+                                        // 2026-12-20).
+                                        if (o.status == 'pending' &&
+                                            o.sameStoreOrders > 0) ...[
+                                          const SizedBox(height: 10),
+                                          StoreBatchNote(
+                                            key: Key('offerSameStore:${o.id}'),
+                                            tone: AppTone.warning,
+                                            text: o.sameStoreOrders == 1
+                                                ? AppLocalization.get(
+                                                    context,
+                                                    'offer_same_store_one',
+                                                  )
+                                                : AppLocalization.get(
+                                                    context,
+                                                    'offer_same_store_many',
+                                                  ).replaceFirst(
+                                                    '%d',
+                                                    '${o.sameStoreOrders}',
+                                                  ),
+                                          ),
                                         ],
                                         const SizedBox(height: 12),
                                         if (o.providerPhone.isNotEmpty) ...[

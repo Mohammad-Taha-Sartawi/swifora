@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../models/provider_stats.dart';
+import '../widgets/store_batch_parts.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'dart:async';
 import '../services/poll_gate.dart';
@@ -51,6 +53,11 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
   final PollGate _poll = PollGate();
   bool _refreshing = false;
   DateTime? _cooldownUntil;
+
+  /// Orders of one store already with the driver, none picked up: the list
+  /// holds only that store's orders (up to 3, the owner 2026-12-20).
+  StoreBatch? _storeBatch;
+  bool get _batchActive => _storeBatch?.open == true;
 
   bool get _cooldownActive {
     final until = _cooldownUntil;
@@ -162,6 +169,7 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
 
       setState(() {
         _cooldownUntil = DateTime.tryParse(stats.offerCooldownUntil ?? '');
+        _storeBatch = stats.storeBatch;
       });
     } catch (_) {}
   }
@@ -171,6 +179,22 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
       context,
       '${AppLocalization.get(context, 'offer_cooldown_active')} - '
       '${AppLocalization.get(context, 'cooldown_remaining').replaceAll('%d', '$_cooldownSeconds')}',
+    );
+  }
+
+  /// «طلبات جديدة من …»: the driver already has orders of this store.
+  Widget _buildStoreBatchBanner(BuildContext context) {
+    final batch = _storeBatch!;
+    final store = batch.storeName.isEmpty ? '—' : batch.storeName;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: StoreBatchNote(
+        key: const Key('storeBatchListBanner'),
+        icon: Icons.storefront_outlined,
+        text:
+            '${AppLocalization.get(context, 'store_batch_list_title').replaceFirst('%s', store)}\n'
+            '${AppLocalization.get(context, 'store_batch_list_body').replaceFirst('%1', '${batch.count}').replaceFirst('%2', '${batch.max}')}',
+      ),
     );
   }
 
@@ -576,15 +600,21 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
                           horizontal: Responsive.paddingHorizontal(context),
                           vertical: Responsive.paddingVertical(context),
                         ),
-                        itemCount: _orders.length + (_cooldownActive ? 1 : 0),
+                        itemCount:
+                            _orders.length +
+                            (_cooldownActive ? 1 : 0) +
+                            (_batchActive ? 1 : 0),
                         itemBuilder: (context, index) {
-                          if (_cooldownActive && index == 0) {
-                            return _buildCooldownBanner(context);
+                          var at = index;
+                          if (_batchActive) {
+                            if (at == 0) return _buildStoreBatchBanner(context);
+                            at -= 1;
                           }
-
-                          final o =
-                              _orders[_cooldownActive ? index - 1 : index];
-                          return _buildOrderCard(context, o);
+                          if (_cooldownActive) {
+                            if (at == 0) return _buildCooldownBanner(context);
+                            at -= 1;
+                          }
+                          return _buildOrderCard(context, _orders[at]);
                         },
                       ),
               ),

@@ -13,14 +13,19 @@ import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
 
 class _Orders extends StoreOrderService {
-  _Orders({this.preparing = const []});
+  _Orders({this.preparing = const [], this.withDriver = const []});
 
   final List<StoreOrderItem> preparing;
+  final List<StoreOrderItem> withDriver;
 
   @override
   Future<StoreOrderList> storeOrders(String token, StoreOrderTab tab) async =>
       StoreOrderList(
-        orders: tab == StoreOrderTab.preparing ? preparing : const [],
+        orders: switch (tab) {
+          StoreOrderTab.preparing => preparing,
+          StoreOrderTab.withDriver => withDriver,
+          _ => const [],
+        },
         preparing: preparing.length,
         todayOrders: 3,
         todaySales: 45.5,
@@ -184,5 +189,51 @@ void main() {
     await tester.tap(link);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('storeOrder-p1')), findsOne);
+  });
+
+  // Up to 3 orders of one store with one driver (the owner, 2026-12-20):
+  // the store sees how many the driver carries and what to write on the bag.
+  testWidgets('a driver with 3 of the store\'s orders: the count and the bag '
+      'label; one order alone has none', (tester) async {
+    StoreOrderItem ready(String id, String orderId, int here) =>
+        StoreOrderItem.fromJson({
+          'id': id,
+          'status': 'ready',
+          'description': 'شاورما',
+          'location': 'البيرة',
+          'orderId': orderId,
+          'orderStatus': 'accepted',
+          'delivery': {'stage': 'driver_on_way', 'handoverCode': '4817'},
+          'driver': {'name': 'أحمد', 'phone': '0599111222', 'ordersHere': here},
+          'customer': {'name': 'محمود'},
+        });
+    await _pump(
+      tester,
+      orders: _Orders(
+        withDriver: [
+          ready('w1', '64f0c0ffee0000000000ab12', 3),
+          ready('w2', '64f0c0ffee0000000000cd34', 0),
+        ],
+      ),
+      stores: _Stores(open: true),
+    );
+    await tester.tap(find.byKey(const Key('storeOrdersTab-withDriver')));
+    await tester.pumpAndSettle();
+
+    final note = find.byKey(const Key('storeOrderBatch-w1'));
+    await tester.ensureVisible(note);
+    expect(note, findsOne);
+    expect(
+      find.descendant(
+        of: note,
+        matching: find.textContaining('هالسائق معه 3 طلبات منك'),
+      ),
+      findsOne,
+    );
+    expect(
+      find.descendant(of: note, matching: find.textContaining('#AB12 محمود')),
+      findsOne,
+    );
+    expect(find.byKey(const Key('storeOrderBatch-w2')), findsNothing);
   });
 }

@@ -141,4 +141,46 @@ void main() {
     await pump(tester);
     expect(find.byKey(const Key('directions:a-1')), findsNothing);
   });
+
+  // Up to 3 orders of one store with one driver (the owner, 2026-12-20):
+  // each order shows what the store wrote on its bag.
+  testWidgets('two orders of a store: each says what is on its bag; a lone '
+      'order has none', (tester) async {
+    Map<String, dynamic> storeOrder(String id, String name) => {
+      ..._order(id, 'accepted'),
+      'storeOrderId': 'so-$id',
+      'customerId': {'_id': 'c-$id', 'fullName': name},
+    };
+    harness.api.activeOrders = [
+      storeOrder('64f0c0ffee0000000000ab12', 'محمود علي'),
+      storeOrder('64f0c0ffee0000000000cd34', 'سارة'),
+    ];
+    await pump(tester);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('driverBagLabel:64f0c0ffee0000000000ab12')),
+        matching: find.textContaining('#AB12 محمود'),
+      ),
+      findsOneWidget,
+    );
+    final second = find.byKey(
+      const Key('driverBagLabel:64f0c0ffee0000000000cd34'),
+    );
+    await tester.scrollUntilVisible(
+      second,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(second, findsOneWidget);
+
+    harness.api.activeOrders = [
+      storeOrder('64f0c0ffee0000000000ab12', 'محمود'),
+    ];
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester);
+    expect(
+      find.byKey(const Key('driverBagLabel:64f0c0ffee0000000000ab12')),
+      findsNothing,
+    );
+  });
 }

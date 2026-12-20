@@ -10,6 +10,9 @@ const offerSchema = new mongoose.Schema({
   rejectedAt: { type: Date, default: null },
   competingPrice: { type: Number, default: 0 },
   expiresAt: { type: Date, default: null },
+  // Sent from an app that takes up to 3 orders of one store
+  // (services/storeBatch.js); older apps one order at a time.
+  multiOrder: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now },
 });
 

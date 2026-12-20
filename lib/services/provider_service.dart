@@ -18,14 +18,20 @@ class ProviderService {
     );
   }
 
+  /// The area when detected, and multiOrder: this app takes up to 3 orders
+  /// of one store (the owner, 2026-12-20), so a busy driver still sees that
+  /// store's new orders while none is picked up.
+  Map<String, dynamic> _withMultiOrder() => {
+    if (ApiConfig.detectedArea != null) 'area': ApiConfig.detectedArea,
+    'multiOrder': '1',
+  };
+
   Future<ProviderStats> getStats(String token) async {
     try {
       final response = await _dio.get(
         '/provider/stats',
         options: Options(headers: {'Authorization': 'Bearer $token'}),
-        queryParameters: ApiConfig.detectedArea != null
-            ? {'area': ApiConfig.detectedArea}
-            : null,
+        queryParameters: _withMultiOrder(),
       );
       return ProviderStats.fromJson(response.data);
     } on DioException catch (e) {
@@ -40,9 +46,7 @@ class ProviderService {
       final response = await _dio.get(
         '/provider/pending-orders',
         options: Options(headers: {'Authorization': 'Bearer $token'}),
-        queryParameters: ApiConfig.detectedArea != null
-            ? {'area': ApiConfig.detectedArea}
-            : null,
+        queryParameters: _withMultiOrder(),
       );
       return List<Map<String, dynamic>>.from(response.data);
     } on DioException catch (e) {

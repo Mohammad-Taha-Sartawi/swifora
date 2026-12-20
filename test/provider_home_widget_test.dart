@@ -784,6 +784,105 @@ void main() {
       expect(find.byType(ProviderActiveOrdersScreen), findsNothing);
     });
   });
+
+  // Up to 3 orders of one store with one driver (the owner, 2026-12-20).
+  group('orders of one store', () {
+    Map<String, dynamic> batchStats({
+      required bool open,
+      required int count,
+      int pending = 0,
+    }) => <String, dynamic>{
+      'dailyEarnings': 0,
+      'monthlyEarnings': 0,
+      'totalSuccessful': 0,
+      'dailyOrderCount': 0,
+      'pendingOrdersCount': pending,
+      'offeredOrdersCount': 0,
+      'ordersReportCount': 0,
+      'activeOrdersCount': count,
+      'isAvailable': true,
+      'storeBatch': {
+        'open': open,
+        'storeName': 'مطعم الباشا',
+        'count': count,
+        'max': 3,
+      },
+    };
+
+    testWidgets(
+      'room for more: the home says so and opens that store\'s orders '
+      'under a banner',
+      (tester) async {
+        mockApi.statsJson = batchStats(open: true, count: 1);
+        await tester.pumpWidget(
+          screenHarness(themeMode: ThemeMode.light, locale: const Locale('ar')),
+        );
+        await tester.pumpAndSettle();
+
+        final note = find.byKey(const Key('storeBatchOpenNote'));
+        expect(note, findsOneWidget);
+        expect(
+          find.descendant(
+            of: note,
+            matching: find.textContaining('معك 1 من 3 من «مطعم الباشا»'),
+          ),
+          findsOneWidget,
+        );
+
+        // Its orders: the new orders screen with the store's banner.
+        mockApi.pendingOrders = [
+          <String, dynamic>{
+            '_id': 'pending-2',
+            'type': 'product',
+            'status': 'pending',
+            'description': 'شاورما',
+          },
+        ];
+        await tester.ensureVisible(
+          find.byKey(const Key('storeBatchSeeOrders')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('storeBatchSeeOrders')));
+        await tester.pumpAndSettle();
+        expect(find.byType(PendingOrdersScreen), findsOneWidget);
+        final banner = find.byKey(const Key('storeBatchListBanner'));
+        expect(banner, findsOneWidget);
+        expect(
+          find.descendant(
+            of: banner,
+            matching: find.textContaining('طلبات جديدة من «مطعم الباشا»'),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('three of the store: the full note, no button', (tester) async {
+      mockApi.statsJson = batchStats(open: false, count: 3);
+      await tester.pumpWidget(
+        screenHarness(themeMode: ThemeMode.light, locale: const Locale('ar')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeBatchOpenNote')), findsNothing);
+      expect(find.byKey(const Key('storeBatchSeeOrders')), findsNothing);
+      expect(
+        find.textContaining('معك 3 طلبات من «مطعم الباشا»'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('one ordinary order: no store note', (tester) async {
+      final stats = batchStats(open: false, count: 1)..remove('storeBatch');
+      mockApi.statsJson = stats;
+      await tester.pumpWidget(
+        screenHarness(themeMode: ThemeMode.light, locale: const Locale('ar')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('storeBatchOpenNote')), findsNothing);
+      expect(find.byKey(const Key('storeBatchFullNote')), findsNothing);
+    });
+  });
 }
 
 class _RecordingSessionGateway implements AuthGateway {

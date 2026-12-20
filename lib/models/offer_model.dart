@@ -25,6 +25,10 @@ class OfferModel {
   final String orderArea;
   final String orderType;
   final bool outsideArea;
+
+  /// Other orders of the same store this driver carries now (up to 3 in
+  /// all, the owner 2026-12-20): the customer knows before accepting.
+  final int sameStoreOrders;
   final String providerArea;
   final String providerCity;
   final String providerGovernorate;
@@ -53,6 +57,7 @@ class OfferModel {
     required this.orderArea,
     this.orderType = '',
     this.outsideArea = false,
+    this.sameStoreOrders = 0,
     this.providerArea = '',
     this.providerCity = '',
     this.providerGovernorate = '',
@@ -88,6 +93,7 @@ class OfferModel {
       orderArea: o is Map ? (o['area'] ?? '') : '',
       orderType: o is Map ? (o['type'] ?? '') : '',
       outsideArea: json['outsideArea'] == true,
+      sameStoreOrders: (json['sameStoreOrders'] as num?)?.toInt() ?? 0,
       providerArea: (json['providerArea'] ?? provider['area'] ?? '').toString(),
       providerCity: (json['providerCity'] ?? '').toString(),
       providerGovernorate:

@@ -2,6 +2,7 @@ import 'dart:async';
 import '../services/new_order_sound.dart';
 import '../services/poll_gate.dart';
 import 'package:flutter/material.dart';
+import '../widgets/store_batch_parts.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/app/app_bloc.dart';
 import '../bloc/auth/auth_bloc.dart';
@@ -1550,7 +1551,11 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                       ]),
                       if (s.activeOrdersCount > 0) ...[
                         const SizedBox(height: AppSpacing.md),
-                        _buildActiveDeliveryCard(context, s.activeOrdersCount),
+                        _buildActiveDeliveryCard(
+                          context,
+                          s.activeOrdersCount,
+                          batch: s.storeBatch,
+                        ),
                       ],
                       const SizedBox(height: AppSpacing.md),
                       SwiforaActionRow(
@@ -1725,7 +1730,41 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
 
   /// Shortcut to the delivery in progress (details live in the active
   /// orders screen; the dashboard only knows the count).
-  Widget _buildActiveDeliveryCard(BuildContext context, int activeCount) {
+  /// The orders of one store with this driver (up to 3, the owner
+  /// 2026-12-20): room for more before pick-up, or the full count.
+  Widget? _storeBatchNote(BuildContext context, StoreBatch? batch) {
+    if (batch == null || (!batch.open && batch.count < 2)) return null;
+    final store = batch.storeName.isEmpty ? '—' : batch.storeName;
+    if (batch.open) {
+      return StoreBatchNote(
+        key: const Key('storeBatchOpenNote'),
+        text: AppLocalization.get(context, 'store_batch_open')
+            .replaceFirst('%1', '${batch.count}')
+            .replaceFirst('%2', '${batch.max}')
+            .replaceFirst('%3', store),
+        action: OutlinedButton.icon(
+          key: const Key('storeBatchSeeOrders'),
+          onPressed: _openPendingOrders,
+          icon: const Icon(Icons.storefront_outlined),
+          label: Text(AppLocalization.get(context, 'store_batch_see_orders')),
+        ),
+      );
+    }
+    return StoreBatchNote(
+      key: const Key('storeBatchFullNote'),
+      text: AppLocalization.get(
+        context,
+        'store_batch_full',
+      ).replaceFirst('%1', '${batch.count}').replaceFirst('%2', store),
+    );
+  }
+
+  Widget _buildActiveDeliveryCard(
+    BuildContext context,
+    int activeCount, {
+    StoreBatch? batch,
+  }) {
+    final batchNote = _storeBatchNote(context, batch);
     final theme = Theme.of(context);
     if (_activeOrderFor != activeCount) {
       _activeOrderFor = activeCount;
@@ -1772,6 +1811,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
               ),
             ],
           ),
+          if (batchNote != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            batchNote,
+          ],
           const SizedBox(height: AppSpacing.md),
           ElevatedButton.icon(
             key: const Key('followDeliveryButton'),

@@ -17,6 +17,10 @@ class ProviderStats {
   final String? offerCooldownUntil;
   final bool isAvailable;
 
+  /// Orders of one store under way, none picked up yet (up to 3, the owner
+  /// 2026-12-20), or null.
+  final StoreBatch? storeBatch;
+
   /// Periodic commission collection set for this driver from the dashboard.
   final CommissionBilling commissionBilling;
 
@@ -38,6 +42,7 @@ class ProviderStats {
     this.blockedUntil,
     this.offerCooldownUntil,
     this.isAvailable = true,
+    this.storeBatch,
     this.commissionBilling = const CommissionBilling(),
   });
 
@@ -60,7 +65,36 @@ class ProviderStats {
       blockedUntil: json['blockedUntil']?.toString(),
       offerCooldownUntil: json['offerCooldownUntil']?.toString(),
       isAvailable: json['isAvailable'] != false,
+      storeBatch: StoreBatch.fromJson(json['storeBatch']),
       commissionBilling: CommissionBilling.fromJson(json['commissionBilling']),
+    );
+  }
+}
+
+/// The driver's orders of one store, none picked up yet: while [open] they
+/// may take more of that store's orders, up to [max] in all.
+class StoreBatch {
+  final bool open;
+  final String storeName;
+  final int count;
+  final int max;
+
+  const StoreBatch({
+    required this.open,
+    required this.storeName,
+    required this.count,
+    required this.max,
+  });
+
+  static StoreBatch? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final count = (json['count'] as num?)?.toInt() ?? 0;
+    if (count <= 0) return null;
+    return StoreBatch(
+      open: json['open'] == true,
+      storeName: json['storeName']?.toString() ?? '',
+      count: count,
+      max: (json['max'] as num?)?.toInt() ?? 3,
     );
   }
 }

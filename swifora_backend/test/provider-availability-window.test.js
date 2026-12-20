@@ -41,7 +41,9 @@ test(
     // are waiting, but the order list itself remains closed.
     assert.match(
       provider,
-      /blocked\s*\?\s*0\s*:\s*await Order\.countDocuments\(areaFilter\)/,
+      // A busy driver: 0, unless their orders of one store leave room for
+      // more of its orders (services/storeBatch.js).
+      /let pendingOrdersCount = 0;\s*if \(!blocked\) \{\s*pendingOrdersCount = await Order\.countDocuments\(areaFilter\);/,
     );
 
     assert.match(provider, /user\.isAvailable === false/);

@@ -19,6 +19,7 @@ import '../services/theme_service.dart';
 import '../widgets/price_change.dart';
 import '../widgets/store_cart_parts.dart';
 import '../widgets/store_contact_card.dart';
+import '../widgets/store_batch_parts.dart';
 import '../widgets/store_prep_time.dart';
 import '../widgets/store_report.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
@@ -1046,6 +1047,21 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 phone: order.driverPhone,
                 callLabel: t('store_contact_call_driver'),
               ),
+              // More of this store's orders with the same driver (up to 3,
+              // the owner 2026-12-20): a label on each bag.
+              if (order.driverOrdersHere > 1 && order.orderId != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                StoreBatchNote(
+                  key: Key('storeOrderBatch-${order.id}'),
+                  icon: Icons.sell_outlined,
+                  text: t('store_driver_orders_here')
+                      .replaceFirst('%d', '${order.driverOrdersHere}')
+                      .replaceFirst(
+                        '%s',
+                        storeBagLabel(order.orderId!, order.customerName),
+                      ),
+                ),
+              ],
             ],
             // The driver on the way to pick it up: the map with the way and
             // the time of arrival (2026-12-18).

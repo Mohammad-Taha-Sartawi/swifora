@@ -8,6 +8,7 @@ const Rating = require('../models/Rating');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
+const storeBatch = require('../services/storeBatch');
 const {
   acceptanceRevokeLimiter,
   acceptanceRevokeIpLimiter,
@@ -143,6 +144,8 @@ router.post('/', auth, requireRole('provider'), offerCreateLimiter, offerCreateI
       providerId: req.userId,
       price,
       estimatedTime: Math.round(estimatedTime),
+      // An app that takes up to 3 orders of one store (services/storeBatch.js).
+      multiOrder: req.body?.multiOrder === true,
     });
 
     const io = req.app.get('io');
@@ -358,7 +361,7 @@ router.get('/order/:orderId', auth, requireRole(...ORDER_OWNER_ROLES), async (re
     const order = await Order.findOne({
       _id: req.params.orderId,
       customerId: req.userId,
-    }).select('_id area governorate customerId providerId status completedAt').lean();
+    }).select('_id area governorate customerId providerId status completedAt storeOrderId').lean();
     if (!order) return res.status(404).json({ error: 'Order not found' });
 
     await lifecycle.expireStaleOffers({ orderId: order._id });
@@ -440,6 +443,16 @@ router.get('/order/:orderId', auth, requireRole(...ORDER_OWNER_ROLES), async (re
       ]),
     );
 
+    // A store order: how many other orders of the same store each offering
+    // driver already carries (up to 3 in all, services/storeBatch.js), so
+    // the customer knows before accepting.
+    const sameStoreCounts = order.storeOrderId
+      ? await storeBatch.activeCountsAtStore(
+        offers.filter((offer) => offer.status === 'pending').map((offer) => offer.providerId?._id),
+        await storeBatch.storeIdOfStoreOrder(order.storeOrderId),
+      )
+      : new Map();
+
     const orderArea = (order.area || '').trim();
     // The insurance the customer pays on top of each price, if accepted now.
     const insuranceFee = await currentFee();
@@ -456,6 +469,7 @@ router.get('/order/:orderId', auth, requireRole(...ORDER_OWNER_ROLES), async (re
       return {
         ...offer,
         insuranceFee,
+        sameStoreOrders: offer.status === 'pending' ? sameStoreCounts.get(String(provider._id || '')) || 0 : 0,
         outsideArea: Boolean(
           orderArea
           && providerArea

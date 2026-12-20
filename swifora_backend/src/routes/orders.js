@@ -14,6 +14,7 @@ const { routeThrough } = require('../services/orderRoute');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const lifecycle = require('../services/orderLifecycle');
+const storeBatch = require('../services/storeBatch');
 const { recordActivity } = require('../services/accountActivity');
 const {
   ownerOrderCreateLimiter,
@@ -978,6 +979,10 @@ router.put('/:id/fulfilling', auth, requireRole('provider'), codeEntryLimiter, a
     const order = await lifecycle.transitionOrder({ orderId: req.params.id, providerId: req.userId, from: 'accepted', to: 'fulfilling' });
     // The customer's delivery code (not passengers): theirs only.
     const deliveryCode = await deliveryCodes.issueDeliveryCode(order);
+    // Picked up: no more orders of the store with them (services/storeBatch.js).
+    for (const openOrderId of await storeBatch.closeOffersAfterPickup(req.userId).catch(() => [])) {
+      await lifecycle.reopenIfNoLiveOffer(openOrderId).catch(() => {});
+    }
 
     const io = req.app.get('io');
     if (io) io.to(`user:${order.customerId}`).emit('order_status_changed', { orderId: order._id, status: 'fulfilling' });

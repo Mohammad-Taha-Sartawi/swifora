@@ -42,7 +42,10 @@ class OfferService {
 
   Future<void> submitOffer(String token, String orderId, double price, int estimatedTime) async {
     try {
-      await _dio.post('/offers', data: {'orderId': orderId, 'price': price, 'estimatedTime': estimatedTime},
+      // multiOrder: this app takes up to 3 orders of one store at a time
+      // (the owner, 2026-12-20); the server lets a busy driver offer on
+      // more of that store's orders only when asked so.
+      await _dio.post('/offers', data: {'orderId': orderId, 'price': price, 'estimatedTime': estimatedTime, 'multiOrder': true},
         options: Options(headers: {'Authorization': 'Bearer $token'}));
     } on DioException catch (e) {
       final data = e.response?.data;

@@ -857,6 +857,48 @@ class AppLocalization {
       'en': 'Open the order to continue and confirm delivery',
     },
     'follow_delivery': {'ar': 'متابعة التوصيل', 'en': 'Follow delivery'},
+    // Up to 3 orders of one store with one driver (the owner, 2026-12-20).
+    'store_batch_open': {
+      'ar':
+          'معك %1 من %2 من «%3». بتقدر تاخد طلبات كمان من نفس المتجر قبل ما تستلم.',
+      'en':
+          'You have %1 of %2 orders from «%3». You can take more from the same store before you pick up.',
+    },
+    'store_batch_full': {
+      'ar': 'معك %1 طلبات من «%2». استلم كل طلب بكوده من المتجر.',
+      'en':
+          'You have %1 orders from «%2». Pick up each one with its own code from the store.',
+    },
+    'store_batch_see_orders': {
+      'ar': 'شوف طلبات المتجر',
+      'en': 'See the store\'s orders',
+    },
+    'store_batch_list_title': {
+      'ar': 'طلبات جديدة من «%s»',
+      'en': 'New orders from «%s»',
+    },
+    'store_batch_list_body': {
+      'ar': 'معك %1 من %2. بعد ما تستلم وتطلع من المتجر، ما بتقدر تزيد.',
+      'en':
+          'You have %1 of %2. Once you pick up and leave the store, you can\'t add more.',
+    },
+    'store_batch_bag': {'ar': 'على الكيس: %s', 'en': 'On the bag: %s'},
+    'offer_same_store_one': {
+      'ar':
+          'معه طلب ثاني من نفس المتجر، يعني ممكن يوقّف عند زبون ثاني بالطريق.',
+      'en':
+          'Carries another order from the same store, so they may stop for another customer on the way.',
+    },
+    'offer_same_store_many': {
+      'ar':
+          'معه %d طلبات ثانية من نفس المتجر، يعني ممكن يوقّف عند زبائن ثانيين بالطريق.',
+      'en':
+          'Carries %d other orders from the same store, so they may stop for other customers on the way.',
+    },
+    'store_driver_orders_here': {
+      'ar': 'هالسائق معه %d طلبات منك. اكتب على الكيس: %s',
+      'en': 'This driver carries %d of your orders. Write on the bag: %s',
+    },
     'stale_figures_note': {
       'ar': 'آخر أرقام محفوظة — تعذّر التحديث',
       'en': 'Last saved figures — refresh failed',

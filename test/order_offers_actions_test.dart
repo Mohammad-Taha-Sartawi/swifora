@@ -325,4 +325,31 @@ void main() {
     );
     await leave(tester);
   });
+
+  // Up to 3 orders of one store with one driver (the owner, 2026-12-20):
+  // the customer knows before accepting.
+  testWidgets('a driver with other orders of the same store: a note on the '
+      'offer; none on another', (tester) async {
+    harness.api.customerOrders = [_order('offered')];
+    harness.api.offersByOrder = {
+      'order-1': [
+        {..._offer('of-1'), 'sameStoreOrders': 2},
+        _offer('of-2'),
+      ],
+    };
+    await openOffers(tester);
+
+    final note = find.byKey(const Key('offerSameStore:of-1'));
+    await tester.ensureVisible(note);
+    expect(note, findsOneWidget);
+    expect(
+      find.descendant(
+        of: note,
+        matching: find.textContaining('Carries 2 other orders'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('offerSameStore:of-2')), findsNothing);
+    await leave(tester);
+  });
 }

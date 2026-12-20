@@ -22,6 +22,7 @@ const storeOrders = require('../services/storeOrders');
 const storeCart = require('../services/storeCart');
 const storeRatings = require('../services/storeRatings');
 const { driversOfOrders } = require('../services/storeContacts');
+const storeBatch = require('../services/storeBatch');
 const storeHandover = require('../services/storeHandover');
 const storeReturns = require('../services/storeReturns');
 const deliveryCodes = require('../services/deliveryCode');
@@ -211,6 +212,20 @@ async function withCustomers(rows) {
     : [];
   const orderMap = new Map(orders.map((order) => [String(order._id), order]));
   const drivers = await driversOfOrders(orders);
+  // How many of the store's orders each driver carries now (up to 3,
+  // services/storeBatch.js): the store labels the bags.
+  const storeIds = [...new Set(rows.map((row) => String(row.storeId)))];
+  const countsByStore = new Map();
+  for (const storeId of storeIds) {
+    countsByStore.set(storeId, await storeBatch.activeCountsAtStore(orders.map((order) => order.providerId), storeId));
+  }
+  for (const order of orders) {
+    const driver = drivers.get(String(order._id));
+    const row = rows.find((item) => String(item.orderId) === String(order._id));
+    if (!driver || !row) continue;
+    const count = countsByStore.get(String(row.storeId))?.get(String(order.providerId)) || 0;
+    if (count > 1) drivers.set(String(order._id), { ...driver, ordersHere: count });
+  }
   return rows.map((row) => storeOrderView(row, {
     forStore: true,
     customer: customerMap.get(String(row.customerId)) || {},

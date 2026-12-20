@@ -89,6 +89,11 @@ function isTransactionUnavailable(error) {
     || /transaction|replica set|mongos/i.test(error?.message || '');
 }
 
+// Lazily: storeBatch needs the models only.
+function storeBatch() {
+  return require('./storeBatch');
+}
+
 async function inTransaction(work) {
   return executeTransaction({ startSession: () => mongoose.startSession(), work });
 }
@@ -558,17 +563,30 @@ async function acceptOffer({
 
       // Held until the delivery starts (then 15 more minutes) or is confirmed.
       const blockUntil = new Date(Date.now() + PROVIDER_ACCEPTED_HOLD_MS);
+      // A driver with orders of this same store, none picked up, fewer
+      // than 3, offering from an app that knows it: they may take this one
+      // too (services/storeBatch.js).
+      const batch = offer.multiOrder === true
+        ? await storeBatch().joinableBatch(offer.providerId, order, session)
+        : null;
       // Only a driver who still takes orders: active, switched on and not
       // frozen for unpaid commission.
-      const provider = await User.findOneAndUpdate({
+      const providerFilter = {
         _id: offer.providerId,
         role: 'provider',
         status: 'active',
         deleted: { $ne: true },
         isAvailable: { $ne: false },
         'commissionBilling.frozenAt': null,
-        $or: [{ blockedUntil: null }, { blockedUntil: { $exists: false } }, { blockedUntil: { $lte: new Date() } }],
-      }, { $set: { blockedUntil: blockUntil } }, { returnDocument: 'after', session }).lean();
+      };
+      if (!batch) {
+        providerFilter.$or = [{ blockedUntil: null }, { blockedUntil: { $exists: false } }, { blockedUntil: { $lte: new Date() } }];
+      }
+      const provider = await User.findOneAndUpdate(
+        providerFilter,
+        { $set: { blockedUntil: blockUntil } },
+        { returnDocument: 'after', session },
+      ).lean();
       if (!provider) throw new LifecycleConflict('PROVIDER_BUSY', order._id);
 
       const competingOffers = await Offer.find({
@@ -580,15 +598,24 @@ async function acceptOffer({
         .session(session)
         .lean();
 
-      const providerOtherOffers = await Offer.find({
+      const driverOpenOffers = await Offer.find({
         providerId: offer.providerId,
         _id: { $ne: offer._id },
         orderId: { $ne: order._id },
         status: 'pending',
       })
-        .populate('orderId', 'customerId status')
+        .populate('orderId', 'customerId status storeOrderId')
         .session(session)
         .lean();
+      // Their offers on more orders of this store stay open while they
+      // have fewer than 3 (services/storeBatch.js); the rest are closed.
+      const keptOfferIds = order.storeOrderId
+        ? await storeBatch().offersKeptAfterAcceptance(driverOpenOffers, {
+          storeId: await storeBatch().storeIdOfStoreOrder(order.storeOrderId, session),
+          countAfter: (batch ? batch.count : 0) + 1,
+        }, session)
+        : new Set();
+      const providerOtherOffers = driverOpenOffers.filter((other) => !keptOfferIds.has(String(other._id)));
 
       // Under the driver's plan: per order with VAT, or nothing on a
       // subscription (charged when its cycle ends).
@@ -661,7 +688,7 @@ async function acceptOffer({
         {
           providerId: offer.providerId,
           status: 'pending',
-          _id: { $ne: offer._id },
+          _id: { $nin: [offer._id, ...[...keptOfferIds]] },
           orderId: { $ne: order._id },
         },
         {
@@ -789,8 +816,8 @@ async function acceptOffer({
   }
 }
 
-async function submitOffer({ orderId, providerId, price, estimatedTime }) {
-  const result = await submitOfferTransaction({ orderId, providerId, price, estimatedTime });
+async function submitOffer({ orderId, providerId, price, estimatedTime, multiOrder = false }) {
+  const result = await submitOfferTransaction({ orderId, providerId, price, estimatedTime, multiOrder });
   await recordActivity({
     type: 'offer_sent',
     at: result.offer.createdAt,
@@ -805,10 +832,16 @@ async function submitOffer({ orderId, providerId, price, estimatedTime }) {
   return result;
 }
 
-async function submitOfferTransaction({ orderId, providerId, price, estimatedTime }) {
+async function submitOfferTransaction({ orderId, providerId, price, estimatedTime, multiOrder = false }) {
   return inTransaction(async (session) => {
     const now = new Date();
     const cooldownUntil = new Date(now.getTime() + OFFER_COOLDOWN_MS);
+    // Busy with orders of this same store, none picked up, fewer than 3:
+    // an app that knows it may offer on this one too (services/storeBatch.js).
+    const target = multiOrder
+      ? await Order.findById(orderId).select('storeOrderId').session(session).lean()
+      : null;
+    const batch = target ? await storeBatch().joinableBatch(providerId, target, session) : null;
 
     const provider = await User.findOneAndUpdate({
       _id: providerId,
@@ -818,7 +851,7 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
       isAvailable: { $ne: false },
       // Frozen for unpaid commission (services/commissionBilling.js).
       'commissionBilling.frozenAt': null,
-      $or: [{ blockedUntil: null }, { blockedUntil: { $exists: false } }, { blockedUntil: { $lte: now } }],
+      ...(batch ? {} : { $or: [{ blockedUntil: null }, { blockedUntil: { $exists: false } }, { blockedUntil: { $lte: now } }] }),
       $and: [{
         $or: [
           { offerCooldownUntil: null },
@@ -932,6 +965,7 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
         price,
         estimatedTime: estimatedTime || 0,
         expiresAt: new Date(now.getTime() + OFFER_VALIDITY_MS),
+        multiOrder: multiOrder === true,
       }], { session });
     } catch (error) {
       if (error?.code === 11000) throw new LifecycleConflict('OFFER_NOT_AVAILABLE', orderId);
