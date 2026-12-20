@@ -163,6 +163,19 @@ test('a driver without an area gets one from the first location and hears it at 
   assert.deepEqual(lookedUp, []);
 });
 
+test('a place outside Palestine is refused; the last good one stays', async () => {
+  const driver = await account('provider');
+  await driver.as(request(app).put('/api/users/location'))
+    .send({ latitude: 31.9126, longitude: 35.2011, accuracy: 20, isMocked: false }).expect(200);
+  for (const [latitude, longitude] of [[23.81, 90.41], [0, 0], [35.2011, 31.9126]]) {
+    const res = await driver.as(request(app).put('/api/users/location'))
+      .send({ latitude, longitude, accuracy: 20, isMocked: false }).expect(400);
+    assert.equal(res.body.code, 'OUTSIDE_SERVICE_AREA');
+  }
+  const kept = await User.findById(driver.id).select('lastLatitude lastLongitude').lean();
+  assert.deepEqual([kept.lastLatitude, kept.lastLongitude], [31.9126, 35.2011]);
+});
+
 test("a customer's area change touches no order rooms", async () => {
   const customer = await account('customer');
   await customer.as(request(app).put('/api/users/area')).send({ governorate: RAMALLAH, area: 'Beitunia' }).expect(200);

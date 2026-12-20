@@ -109,7 +109,7 @@ void main() {
       await settle(tester);
       expect(
         launched.single.queryParameters['destination'],
-        'Main street, near the mosque، Nablus',
+        'Main street, near the mosque، Nablus، فلسطين',
       );
     });
   });

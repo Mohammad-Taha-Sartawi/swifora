@@ -163,6 +163,15 @@ test('others are refused; no line without the driver or the place', async () => 
   assert.equal((await routeOf(customer, plain, 200)).body.reason, 'NO_DRIVER_ON_WAY');
 });
 
+test('a driver place outside Palestine (kept before it was refused) draws no line', async () => {
+  const { customer, driver, order } = await storeOrderSetup('fulfilling');
+  // Dhaka: a computer's browser guessing from the internet.
+  await User.updateOne({ _id: driver._id }, { lastLatitude: 23.81, lastLongitude: 90.41 });
+  const mine = await routeOf(customer, order, 200);
+  assert.equal(mine.body.route, null);
+  assert.equal(mine.body.reason, 'NO_DRIVER_POSITION');
+});
+
 test('a store that ordered a driver itself: the driver to the store, then to the customer', async () => {
   const owner = await person('store');
   const store = await Store.create({

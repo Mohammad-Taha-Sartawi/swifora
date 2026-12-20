@@ -62,7 +62,9 @@ void main() {
     // The map itself is the shared widget (2026-12-18: the blue way).
     final tracking =
         File('lib/screens/order_tracking_screen.dart').readAsStringSync() +
-        File('lib/widgets/order_route_map.dart').readAsStringSync();
+        File('lib/widgets/order_route_map.dart').readAsStringSync() +
+        // The one map of the app (2026-12-20).
+        File('lib/widgets/swifora_map.dart').readAsStringSync();
     final myOrders = File(
       'lib/screens/my_orders_screen.dart',
     ).readAsStringSync();

@@ -31,6 +31,7 @@ import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import '../services/list_screen_navigation.dart';
 import '../services/order_chat_service.dart';
+import 'driver_route_screen.dart';
 import 'order_chat_screen.dart';
 import '../widgets/ui/directions_button.dart';
 import '../widgets/delivery_return_panel.dart';
@@ -606,8 +607,45 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                           phone: o['phone'].toString(),
                                         ),
                                       if (o['status'] == 'accepted' ||
-                                          o['status'] == 'fulfilling')
+                                          o['status'] == 'fulfilling') ...[
+                                        // The blue line on the app's map
+                                        // (the owner, 2026-12-20).
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 8,
+                                          ),
+                                          child: SizedBox(
+                                            width: double.infinity,
+                                            child: FilledButton.tonalIcon(
+                                              key: Key(
+                                                'driverRouteOpen:${o['_id']}',
+                                              ),
+                                              onPressed: () =>
+                                                  Navigator.of(context).push(
+                                                    MaterialPageRoute<void>(
+                                                      builder: (_) =>
+                                                          DriverRouteScreen(
+                                                            token: widget.token,
+                                                            orderId: o['_id']
+                                                                .toString(),
+                                                          ),
+                                                    ),
+                                                  ),
+                                              icon: const Icon(
+                                                Icons.map_outlined,
+                                                size: 18,
+                                              ),
+                                              label: Text(
+                                                AppLocalization.get(
+                                                  context,
+                                                  'driver_route_open',
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                         DirectionsButton(order: o),
+                                      ],
                                     ],
                                   ),
                                   const SizedBox(height: 10),

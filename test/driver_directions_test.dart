@@ -70,7 +70,7 @@ void main() {
   test('the destination is the place, then the city and the governorate', () {
     expect(
       DirectionsButton.destinationOf(_order('a-1', 'accepted')),
-      'Main street, near the mosque، Nablus',
+      'Main street, near the mosque، Nablus، فلسطين',
       reason: 'the same name twice is written once',
     );
     expect(DirectionsButton.destinationOf({'location': '  '}), isEmpty);
@@ -89,7 +89,7 @@ void main() {
     expect(uri.path, '/maps/dir/');
     expect(uri.queryParameters, {
       'api': '1',
-      'destination': 'Main street, near the mosque، Nablus',
+      'destination': 'Main street, near the mosque، Nablus، فلسطين',
       'travelmode': 'driving',
     });
   });
@@ -104,7 +104,7 @@ void main() {
 
     final uri = launched.single;
     expect(uri.host, 'waze.com');
-    expect(uri.queryParameters['q'], 'Main street, near the mosque، Nablus');
+    expect(uri.queryParameters['q'], 'Main street, near the mosque، Nablus، فلسطين');
     expect(uri.queryParameters['navigate'], 'yes');
   });
 

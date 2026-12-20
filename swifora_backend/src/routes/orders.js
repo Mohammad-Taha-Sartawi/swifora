@@ -67,7 +67,7 @@ const MAX_ORDER_DESCRIPTION = 2000;
 const MAX_ORDER_LOCATION = 500;
 
 const { notificationExpiry } = require('../services/notificationWindow');
-const { dropoffPoint } = require('../services/storeFields');
+const { dropoffPoint, inPalestine } = require('../services/storeFields');
 const { InsuranceError, debtForNewOrder } = require('../services/insurance');
 
 const router = express.Router();
@@ -465,7 +465,8 @@ router.get('/:id/route', auth, async (req, res) => {
 
     const driver = await User.findById(order.providerId)
       .select('lastLatitude lastLongitude lastLocationUpdate').lean();
-    if (!driver || !Number.isFinite(driver.lastLatitude) || !Number.isFinite(driver.lastLongitude)) {
+    // A place kept before outside places were refused is no position.
+    if (!driver || !inPalestine(driver.lastLatitude, driver.lastLongitude)) {
       return res.json({ route: null, reason: 'NO_DRIVER_POSITION' });
     }
     const from = { lat: driver.lastLatitude, lng: driver.lastLongitude };

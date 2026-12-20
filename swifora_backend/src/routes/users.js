@@ -37,6 +37,7 @@ const {
   validateLocationUpdate,
 } = require('../security/locationValidation');
 const { isReservedGuestEmail } = require('../services/contactRequest');
+const { inPalestine } = require('../services/storeFields');
 const { newAccountEmailProblem } = require('../services/emailCheck');
 const { alertAdmins } = require('../services/adminAlerts');
 const { recentlySeenFilter } = require('../services/driverPresence');
@@ -213,6 +214,18 @@ router.put('/location', locationUpdateLimiter, locationUpdateIpLimiter, async (r
   try {
     const user = await User.findById(req.userId);
     if (!user) return res.status(404).json({ error: 'User not found' });
+
+    // A place outside Palestine is a wrong reading (a computer's browser
+    // guessing from the internet, a VPN): never kept, the last good one
+    // stays (the owner, 2026-12-20: the map showed a driver in Bangladesh).
+    const sent = [req.body?.latitude, req.body?.longitude]
+      .map((value) => (typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : NaN));
+    if (sent.every(Number.isFinite) && !inPalestine(req.body?.latitude, req.body?.longitude)) {
+      return res.status(400).json({
+        error: 'Location update rejected',
+        code: 'OUTSIDE_SERVICE_AREA',
+      });
+    }
 
     const validation = validateLocationUpdate({
       latitude: req.body?.latitude,

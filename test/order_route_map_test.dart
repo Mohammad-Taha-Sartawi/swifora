@@ -12,12 +12,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:swifora/bloc/app/app_bloc.dart';
 import 'package:swifora/bloc/app/app_event.dart';
+import 'package:swifora/screens/driver_route_screen.dart';
 import 'package:swifora/screens/order_tracking_screen.dart';
 import 'package:swifora/screens/store_driver_tracking_screen.dart';
 import 'package:swifora/services/api_config.dart';
 import 'package:swifora/services/order_route.dart';
 import 'package:swifora/services/order_service.dart';
 import 'package:swifora/widgets/order_route_map.dart';
+import 'package:swifora/widgets/swifora_map.dart';
 
 Widget _app(Widget child) => BlocProvider(
   create: (_) => AppBloc()..add(const SetLocale(Locale('ar'))),
@@ -221,5 +223,87 @@ void main() {
     expect(find.byKey(const Key('storeRouteNone')), findsOneWidget);
     expect(find.byKey(const Key('routeLine')), findsNothing);
     expect(service.routeCalls, 1);
+  });
+
+  // The one map of the app (the owner, 2026-12-20): held in Palestine, a
+  // wrong place (Bangladesh) never shown; the driver sees the blue line.
+  test('Palestine and nothing else', () {
+    expect(isInPalestine(const LatLng(31.9038, 35.2034)), isTrue);
+    expect(isInPalestine(const LatLng(31.5, 34.45)), isTrue, reason: 'Gaza');
+    expect(isInPalestine(const LatLng(23.81, 90.41)), isFalse);
+    expect(isInPalestine(const LatLng(0, 0)), isFalse);
+    expect(isInPalestine(const LatLng(35.2034, 31.9038)), isFalse);
+    expect(palestinePointOrNull(const LatLng(23.81, 90.41)), isNull);
+  });
+
+  testWidgets('a driver place outside Palestine is never shown', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        const Scaffold(
+          body: OrderRouteMap(
+            driver: LatLng(23.81, 90.41),
+            dropoff: LatLng(31.92, 35.22),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('trackingDriver')), findsNothing);
+    expect(find.byKey(const Key('trackingDropoff')), findsOneWidget);
+    final camera = tester.widget<FlutterMap>(find.byType(FlutterMap)).options;
+    expect(isInPalestine(camera.initialCenter), isTrue);
+    expect(camera.cameraConstraint, isA<ContainCameraCenter>());
+    expect(find.byKey(const Key('routeRecenter')), findsOneWidget);
+  });
+
+  testWidgets('the driver: the blue line to the store, then the spoken way', (
+    tester,
+  ) async {
+    final service = _Orders(
+      const {},
+      OrderRoute.fromJson(_routeJson(seconds: 300)),
+    );
+    await tester.pumpWidget(
+      _app(DriverRouteScreen(token: 't', orderId: 'o1', service: service)),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('routeLine')), findsOneWidget);
+    expect(_text(tester, 'routeMinutes'), '5 دقايق');
+    expect(_text(tester, 'routeArrives'), contains('بتوصل الساعة'));
+    expect(_text(tester, 'driverRouteDoing'), 'رايح عالمتجر تستلم الطلب');
+    expect(find.byKey(const Key('driverRouteSpoken')), findsOneWidget);
+  });
+
+  testWidgets('the driver after the pick-up: to the customer', (tester) async {
+    final service = _Orders(
+      const {},
+      OrderRoute.fromJson(_routeJson(withStore: false)),
+    );
+    await tester.pumpWidget(
+      _app(DriverRouteScreen(token: 't', orderId: 'o1', service: service)),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(_text(tester, 'driverRouteDoing'), 'رايح عالزبون');
+    expect(find.byKey(const Key('trackingDropoff')), findsOneWidget);
+  });
+
+  testWidgets('the driver, no route: says why', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        DriverRouteScreen(
+          token: 't',
+          orderId: 'o1',
+          service: _Orders(const {}, null),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('driverRouteNone')), findsOneWidget);
+    expect(find.byKey(const Key('driverRouteSpoken')), findsNothing);
   });
 }

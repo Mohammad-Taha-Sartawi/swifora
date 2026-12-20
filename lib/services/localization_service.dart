@@ -3561,6 +3561,31 @@ class AppLocalization {
     'route_minutes': {'ar': '%s دقايق', 'en': '%s min'},
     'route_minute': {'ar': 'دقيقة', 'en': '1 min'},
     'route_arrives_you': {'ar': 'بيوصلك الساعة %s', 'en': 'Arrives at %s'},
+    'route_arrives_driver': {'ar': 'بتوصل الساعة %s', 'en': 'You arrive at %s'},
+    // The driver's own way on the map (the owner, 2026-12-20).
+    'driver_route_title': {'ar': 'الطريق', 'en': 'The way'},
+    'driver_route_open': {
+      'ar': 'شوف الطريق عالخريطة',
+      'en': 'See the way on the map',
+    },
+    'driver_route_to_store': {
+      'ar': 'رايح عالمتجر تستلم الطلب',
+      'en': 'Heading to the store for the order',
+    },
+    'driver_route_to_customer': {
+      'ar': 'رايح عالزبون',
+      'en': 'Heading to the customer',
+    },
+    'driver_route_none': {
+      'ar':
+          'ما قدرنا نرسم الطريق: موقعك لسا ما وصل، أو الزبون ما حدّد مكانه عالخريطة.',
+      'en':
+          "We can't draw the way: your position hasn't arrived yet, or the customer didn't set their place on the map.",
+    },
+    'driver_route_spoken': {
+      'ar': 'افتح الطريق بالصوت (Google Maps / Waze)',
+      'en': 'Spoken directions (Google Maps / Waze)',
+    },
     'route_arrives_store': {
       'ar': 'بيوصل محلك الساعة %s',
       'en': 'At your store at %s',

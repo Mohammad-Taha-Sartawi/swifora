@@ -19,6 +19,15 @@ function storeText(value, max) {
 // mistake (0,0 from a failed GPS read, swapped latitude and longitude...).
 const BOUNDS = Object.freeze({ minLat: 31.0, maxLat: 32.8, minLng: 34.0, maxLng: 35.8 });
 
+/** Whether [lat], [lng] lie in Palestine (with the margin above). */
+function inPalestine(lat, lng) {
+  const latitude = Number(lat);
+  const longitude = Number(lng);
+  return Number.isFinite(latitude) && Number.isFinite(longitude)
+    && latitude >= BOUNDS.minLat && latitude <= BOUNDS.maxLat
+    && longitude >= BOUNDS.minLng && longitude <= BOUNDS.maxLng;
+}
+
 /** { lat, lng } rounded to about 1 m, or null when outside Palestine. */
 function storeLocation(lat, lng) {
   const latitude = Number(lat);
@@ -64,6 +73,7 @@ function storeLocationFromText(value) {
 }
 
 module.exports = {
+  inPalestine,
   storeLocationFromText,
   SECTION_NAME_MAX,
   dropoffPoint,

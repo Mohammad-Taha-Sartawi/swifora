@@ -6,14 +6,11 @@ import 'package:latlong2/latlong.dart';
 import '../services/localization_service.dart';
 import '../services/location_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/swifora_map.dart';
 import '../widgets/ui/app_feedback.dart';
 
 /// Palestine with a margin, as the server checks it (storeFields.js).
-bool isStoreLocationInPalestine(LatLng point) =>
-    point.latitude >= 31.0 &&
-    point.latitude <= 32.8 &&
-    point.longitude >= 34.0 &&
-    point.longitude <= 35.8;
+bool isStoreLocationInPalestine(LatLng point) => isInPalestine(point);
 
 /// The store's place on the map: a tap on the map, or the phone's current
 /// location. Returns the chosen point, or null when left without choosing.
@@ -49,9 +46,6 @@ class StoreLocationPickerScreen extends StatefulWidget {
 }
 
 class _StoreLocationPickerScreenState extends State<StoreLocationPickerScreen> {
-  // Ramallah, until the store chooses.
-  static const _defaultCenter = LatLng(31.9038, 35.2034);
-
   final _mapController = MapController();
   LatLng? _point;
   bool _locating = false;
@@ -59,7 +53,16 @@ class _StoreLocationPickerScreenState extends State<StoreLocationPickerScreen> {
   @override
   void initState() {
     super.initState();
-    _point = widget.initial;
+    _point = palestinePointOrNull(widget.initial);
+  }
+
+  /// «رجّعني»: back to the chosen place, or to Ramallah.
+  void _recenter() {
+    final point = _point;
+    _mapController.move(
+      point ?? palestineDefaultCenter,
+      point == null ? 13 : 17,
+    );
   }
 
   void _choose(LatLng point) {
@@ -125,20 +128,14 @@ class _StoreLocationPickerScreenState extends State<StoreLocationPickerScreen> {
             ),
           ),
           Expanded(
-            child: FlutterMap(
-              mapController: _mapController,
-              options: MapOptions(
-                initialCenter: point ?? _defaultCenter,
-                initialZoom: point == null ? 13 : 17,
-                minZoom: 8,
-                maxZoom: 19,
-                onTap: (_, tapped) => _choose(tapped),
-              ),
-              children: [
-                TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.swifora.app',
-                ),
+            child: SwiforaMap(
+              controller: _mapController,
+              initialCenter: point,
+              initialZoom: point == null ? 13 : 17,
+              maxZoom: 19,
+              onTap: _choose,
+              onRecenter: _recenter,
+              layers: [
                 if (point != null)
                   MarkerLayer(
                     markers: [

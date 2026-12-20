@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import '../services/date_format.dart';
 import '../services/localization_service.dart';
 import '../services/order_route.dart';
+import 'swifora_map.dart';
 
 /// The blue of a way on a map (the approved look, 2026-12-18): the colour
 /// people know from map apps, the same in both themes, with a white edge
@@ -31,7 +32,6 @@ class OrderRouteMap extends StatefulWidget {
 }
 
 class _OrderRouteMapState extends State<OrderRouteMap> {
-  static const _defaultCenter = LatLng(31.7054, 35.2024);
   final MapController _controller = MapController();
   bool _framed = false;
   bool _ready = false;
@@ -51,13 +51,20 @@ class _OrderRouteMapState extends State<OrderRouteMap> {
 
   void _frame() {
     final route = widget.route;
-    final points =
-        route?.points ??
-        [
-          if (widget.driver != null) widget.driver!,
-          if (widget.dropoff != null) widget.dropoff!,
-        ];
-    if (points.isEmpty) return;
+    // Never to a point outside Palestine (a wrong reading).
+    final points = [
+      for (final point
+          in route?.points ??
+              [
+                if (widget.driver != null) widget.driver!,
+                if (widget.dropoff != null) widget.dropoff!,
+              ])
+        if (isInPalestine(point)) point,
+    ];
+    if (points.isEmpty) {
+      _controller.move(palestineDefaultCenter, 13);
+      return;
+    }
     _framed = route != null;
     if (points.length == 1) {
       _controller.move(points.first, 15);
@@ -77,160 +84,113 @@ class _OrderRouteMapState extends State<OrderRouteMap> {
     final scheme = Theme.of(context).colorScheme;
     String t(String key) => AppLocalization.get(context, key);
     final route = widget.route;
-    final driver = route?.driver ?? widget.driver;
-    final dropoff = route?.dropoff ?? widget.dropoff;
-    final store = route?.store;
-    final center = driver ?? dropoff ?? _defaultCenter;
-    return Stack(
-      children: [
-        FlutterMap(
-          mapController: _controller,
-          options: MapOptions(
-            initialCenter: center,
-            initialZoom: 15,
-            minZoom: 8,
-            maxZoom: 18,
-            onMapReady: () {
-              _ready = true;
-              _frame();
-            },
+    final driver = palestinePointOrNull(route?.driver ?? widget.driver);
+    final dropoff = palestinePointOrNull(route?.dropoff ?? widget.dropoff);
+    final store = palestinePointOrNull(route?.store);
+    return SwiforaMap(
+      controller: _controller,
+      initialCenter: driver ?? dropoff ?? store,
+      initialZoom: (driver ?? dropoff ?? store) == null ? 13 : 15,
+      onMapReady: () {
+        _ready = true;
+        _frame();
+      },
+      onRecenter: _frame,
+      recenterKey: const Key('routeRecenter'),
+      layers: [
+        if (route != null)
+          PolylineLayer(
+            key: const Key('routeLine'),
+            polylines: [
+              Polyline(
+                points: route.points,
+                strokeWidth: 9,
+                color: Colors.white,
+                strokeCap: StrokeCap.round,
+                strokeJoin: StrokeJoin.round,
+              ),
+              Polyline(
+                points: route.points,
+                strokeWidth: 6,
+                color: routeBlue,
+                strokeCap: StrokeCap.round,
+                strokeJoin: StrokeJoin.round,
+                // A straight estimate is dashed: not the real way.
+                pattern: route.approximate
+                    ? StrokePattern.dashed(segments: const [14, 8])
+                    : const StrokePattern.solid(),
+              ),
+            ],
           ),
-          children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.swifora.app',
-            ),
+        MarkerLayer(
+          markers: [
             if (route != null)
-              PolylineLayer(
-                key: const Key('routeLine'),
-                polylines: [
-                  Polyline(
-                    points: route.points,
-                    strokeWidth: 9,
-                    color: Colors.white,
-                    strokeCap: StrokeCap.round,
-                    strokeJoin: StrokeJoin.round,
+              Marker(
+                key: const Key('routeEtaBubble'),
+                point: route.middle,
+                width: 96,
+                height: 32,
+                child: Center(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: routeBlue,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      child: Text(
+                        routeMinutesText(context, route),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
                   ),
-                  Polyline(
-                    points: route.points,
-                    strokeWidth: 6,
-                    color: routeBlue,
-                    strokeCap: StrokeCap.round,
-                    strokeJoin: StrokeJoin.round,
-                    // A straight estimate is dashed: not the real way.
-                    pattern: route.approximate
-                        ? StrokePattern.dashed(segments: const [14, 8])
-                        : const StrokePattern.solid(),
-                  ),
-                ],
+                ),
               ),
-            MarkerLayer(
-              markers: [
-                if (route != null)
-                  Marker(
-                    key: const Key('routeEtaBubble'),
-                    point: route.middle,
-                    width: 96,
-                    height: 32,
-                    child: Center(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: routeBlue,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          child: Text(
-                            routeMinutesText(context, route),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (store != null)
-                  Marker(
-                    key: const Key('trackingStore'),
-                    point: store,
-                    width: 40,
-                    height: 40,
-                    child: _Pin(
-                      color: scheme.tertiary,
-                      onColor: scheme.onTertiary,
-                      icon: Icons.storefront,
-                      square: true,
-                    ),
-                  ),
-                if (dropoff != null)
-                  Marker(
-                    key: const Key('trackingDropoff'),
-                    point: dropoff,
-                    width: 48,
-                    height: 48,
-                    alignment: Alignment.topCenter,
-                    child: Semantics(
-                      label: t('your_place'),
-                      child: Icon(
-                        Icons.location_on,
-                        size: 44,
-                        color: scheme.error,
-                      ),
-                    ),
-                  ),
-                if (driver != null)
-                  Marker(
-                    key: const Key('trackingDriver'),
-                    point: driver,
-                    width: 44,
-                    height: 44,
-                    child: _Pin(
-                      color: scheme.primary,
-                      onColor: scheme.onPrimary,
-                      icon: Icons.directions_car,
-                    ),
-                  ),
-              ],
-            ),
+            if (store != null)
+              Marker(
+                key: const Key('trackingStore'),
+                point: store,
+                width: 40,
+                height: 40,
+                child: _Pin(
+                  color: scheme.tertiary,
+                  onColor: scheme.onTertiary,
+                  icon: Icons.storefront,
+                  square: true,
+                ),
+              ),
+            if (dropoff != null)
+              Marker(
+                key: const Key('trackingDropoff'),
+                point: dropoff,
+                width: 48,
+                height: 48,
+                alignment: Alignment.topCenter,
+                child: Semantics(
+                  label: t('your_place'),
+                  child: Icon(Icons.location_on, size: 44, color: scheme.error),
+                ),
+              ),
+            if (driver != null)
+              Marker(
+                key: const Key('trackingDriver'),
+                point: driver,
+                width: 44,
+                height: 44,
+                child: _Pin(
+                  color: scheme.primary,
+                  onColor: scheme.onPrimary,
+                  icon: Icons.directions_car,
+                ),
+              ),
           ],
-        ),
-        PositionedDirectional(
-          top: 12,
-          end: 12,
-          child: Material(
-            color: scheme.surface,
-            shape: const CircleBorder(),
-            elevation: 2,
-            child: IconButton(
-              key: const Key('routeRecenter'),
-              tooltip: t('route_center'),
-              icon: Icon(Icons.my_location, color: scheme.primary),
-              onPressed: _frame,
-            ),
-          ),
-        ),
-        PositionedDirectional(
-          start: 8,
-          bottom: 8,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: scheme.surface.withValues(alpha: 0.85),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-              child: Text(
-                '© OpenStreetMap contributors',
-                style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
-              ),
-            ),
-          ),
         ),
       ],
     );
@@ -293,7 +253,15 @@ class OrderRouteEta extends StatelessWidget {
   final OrderRoute route;
   final bool forStore;
 
-  const OrderRouteEta({super.key, required this.route, this.forStore = false});
+  /// The driver's own way: «بتوصل الساعة …».
+  final bool forDriver;
+
+  const OrderRouteEta({
+    super.key,
+    required this.route,
+    this.forStore = false,
+    this.forDriver = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -304,7 +272,11 @@ class OrderRouteEta extends StatelessWidget {
     final when = eta == null
         ? ''
         : t(
-            forStore ? 'route_arrives_store' : 'route_arrives_you',
+            forDriver
+                ? 'route_arrives_driver'
+                : forStore
+                ? 'route_arrives_store'
+                : 'route_arrives_you',
           ).replaceAll('%s', formatDisplayTime(eta));
     final line = [
       when,

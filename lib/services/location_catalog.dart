@@ -115,6 +115,13 @@ abstract final class LocationCatalog {
     return _arabicNames[trimmed] ?? trimmed;
   }
 
+  /// The Arabic name of a stored city/area/governorate value, whatever the
+  /// app's language (a maps search); unchanged when unknown.
+  static String arabicName(String value) {
+    final trimmed = value.trim();
+    return _arabicNames[trimmed] ?? trimmed;
+  }
+
   static void _index(List<GovernorateOption> governorates) {
     final names = <String, String>{};
     for (final g in governorates) {

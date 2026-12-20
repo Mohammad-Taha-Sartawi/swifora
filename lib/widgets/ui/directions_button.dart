@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../services/localization_service.dart';
+import '../../services/location_catalog.dart';
 import 'app_feedback.dart';
 
 /// Opens the way to an order's delivery place in Google Maps, Waze or
@@ -55,13 +56,18 @@ class DirectionsButton extends StatelessWidget {
       launchUrl(uri, mode: LaunchMode.externalApplication);
 
   /// The text the maps app searches for: the place the customer wrote, then
-  /// the city/village and the governorate; empty when the order has none.
+  /// the city/village and the governorate in Arabic, and «فلسطين», so a
+  /// place of the same name in another country is never found (the owner,
+  /// 2026-12-20); empty when the order has no place.
   static String destinationOf(Map<String, dynamic> order) {
     final parts = <String>[];
     for (final key in const ['location', 'area', 'governorate']) {
-      final value = order[key]?.toString().trim() ?? '';
+      final raw = order[key]?.toString().trim() ?? '';
+      final value = key == 'location' ? raw : LocationCatalog.arabicName(raw);
       if (value.isNotEmpty && !parts.contains(value)) parts.add(value);
     }
+    if (parts.isEmpty) return '';
+    if (!parts.any((part) => part.contains('فلسطين'))) parts.add('فلسطين');
     return parts.join('، ');
   }
 
