@@ -820,6 +820,9 @@ const ACTION_PERMISSIONS = Object.freeze({
   approveStoreChange: 'stores.edit',
   rejectStoreChange: 'stores.edit',
   openStoreChangeStore: 'stores.view',
+  openStoreImages: 'stores.view',
+  closeStoreImages: 'stores.view',
+  approveAllStoreImages: 'stores.catalog',
   approveStoreImage: 'stores.catalog',
   rejectStoreImage: 'stores.catalog',
   removeStoreDeal: 'stores.catalog',
@@ -2317,7 +2320,7 @@ function loadPageData(page) {
       if (page === 'stores') loadStoresList();
       if (page === 'store-requests') loadStoreRequests();
       if (page === 'store-changes') loadStoreChanges();
-      if (page === 'store-images') loadStoreImages();
+      if (page === 'store-images') { storeImagesStoreId = null; loadStoreImages(); }
       if (page === 'store-deals') loadStoreDeals();
       if (page === 'store-sections') loadStoreSections();
       if (page === 'store-orders') loadStoreOrders();
@@ -2590,6 +2593,9 @@ const adminActionHandlers = Object.freeze({
   approveStoreChange,
   rejectStoreChange,
   openStoreChangeStore,
+  openStoreImages,
+  closeStoreImages,
+  approveAllStoreImages,
   approveStoreImage,
   rejectStoreImage,
   removeStoreDeal,
@@ -11925,7 +11931,7 @@ async function refreshStoreImagesBadge(count) {
     try {
       const res = await adminFetch('/admin/stores/image-reviews');
       const data = await res.json();
-      total = Array.isArray(data.images) ? data.images.length : 0;
+      total = Number(data.total) || 0;
     } catch (_) {
       return;
     }
@@ -11940,21 +11946,100 @@ function storeImageWhat(image) {
     : STORE_IMAGE_KINDS[image.kind] || 'صورة';
 }
 
+// Each store's pictures on their own (the owner, 2026-12-20): the page
+// lists the stores; opening one shows only its pictures, with «قبول الكل».
+let storeImagesStoreId = null;
+// The open store's pictures as shown: «قبول الكل» approves exactly these.
+let storeImagesShown = [];
+
+function storeImagesCountText(count) {
+  if (count === 1) return 'صورة وحدة';
+  if (count === 2) return 'صورتين';
+  return count <= 10 ? `${count} صور` : `${count} صورة`;
+}
+
 async function loadStoreImages() {
+  if (storeImagesStoreId) {
+    await loadStoreImagesOfStore(storeImagesStoreId);
+    return;
+  }
   const container = document.getElementById('storeImagesList');
   try {
     const res = await adminFetch('/admin/stores/image-reviews');
     const data = await res.json();
     if (!res.ok || data.success === false) throw new Error('image reviews');
-    const list = Array.isArray(data.images) ? data.images : [];
-    refreshStoreImagesBadge(list.length);
-    if (!container) return;
-    if (list.length === 0) {
+    const stores = Array.isArray(data.stores) ? data.stores : [];
+    refreshStoreImagesBadge(Number(data.total) || 0);
+    if (!container || storeImagesStoreId) return;
+    container.classList.remove('store-images-grid');
+    if (stores.length === 0) {
       container.innerHTML = '<p data-presentation="p006">لا توجد صور تنتظر المراجعة</p>';
       return;
     }
+    const cards = stores.map((store) => {
+      const previews = (Array.isArray(store.previews) ? store.previews : [])
+        .map((url) => `<img src="${escapeHtml(url)}" alt="" loading="lazy">`).join('');
+      return `<button type="button" class="store-images-store" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openStoreImages" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(store.storeId)}">
+        <span class="store-images-previews" aria-hidden="true">${previews}</span>
+        <span class="store-images-store-body">
+          <strong>${escapeHtml(store.storeName || '—')}</strong>
+          <span class="store-images-count">${escapeHtml(storeImagesCountText(store.count))} بتستنى</span>
+          <small>أقدمها: ${escapeHtml(formatDisplayDateTime(store.oldestAt))}</small>
+        </span>
+        <span class="store-images-open"><i class="fas fa-chevron-left" aria-hidden="true"></i> افتح صوره</span>
+      </button>`;
+    }).join('');
+    container.innerHTML = `<p class="store-images-hint">${escapeHtml(String(stores.length))} متجر عندهم صور بتستنى، الأقدم أولاً. افتح المتجر بتشوف صوره لحالها، وبتقدر تقبلهم كلهم مرة وحدة.</p>
+      <div class="store-images-stores">${cards}</div>`;
+  } catch (_) {
+    if (container) container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل الصور</p>';
+  }
+}
+
+function openStoreImages(storeId) {
+  storeImagesStoreId = String(storeId || '') || null;
+  storeImagesShown = [];
+  loadStoreImages();
+}
+
+function closeStoreImages() {
+  storeImagesStoreId = null;
+  storeImagesShown = [];
+  loadStoreImages();
+}
+
+async function loadStoreImagesOfStore(storeId) {
+  const container = document.getElementById('storeImagesList');
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(String(storeId))}/image-reviews`);
+    const data = await res.json().catch(() => ({}));
+    if (storeImagesStoreId !== storeId) return;
+    if (res.status === 404) {
+      closeStoreImages();
+      return;
+    }
+    if (!res.ok || data.success === false) throw new Error('store image reviews');
+    const list = Array.isArray(data.images) ? data.images : [];
+    refreshStoreImagesBadge();
+    // This store has nothing left: back to the stores.
+    if (list.length === 0) {
+      closeStoreImages();
+      return;
+    }
+    storeImagesShown = list.map((image) => ({ kind: image.kind, itemId: image.itemId || null, pendingUrl: image.pendingUrl }));
+    if (!container) return;
+    const storeName = data.store?.name || list[0].storeName || '—';
+    const approveAll = adminCan('stores.catalog')
+      ? `<button type="button" class="action-btn success store-images-approve-all" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="approveAllStoreImages" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(storeId)}"><i class="fas fa-check-double" aria-hidden="true"></i> قبول الكل (${escapeHtml(String(list.length))})</button>`
+      : '';
     const button = (action, image, tone, icon, label) => `<button type="button" class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="3" data-admin-arg-1="${escapeHtml(image.storeId)}" data-admin-arg-2="${escapeHtml(image.kind)}" data-admin-arg-3="${escapeHtml(image.itemId || '')}"><i class="fas ${icon}" aria-hidden="true"></i> ${label}</button>`;
-    container.innerHTML = list.map((image) => {
+    const header = `<div class="store-images-head">
+        <button type="button" class="action-btn store-images-back" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="closeStoreImages" data-admin-arg-count="0"><i class="fas fa-arrow-right" aria-hidden="true"></i> كل المتاجر</button>
+        <div class="store-images-title"><strong>${quickAccountLink('store', storeId, storeName)}</strong><span>${escapeHtml(storeImagesCountText(list.length))} بتستنى المراجعة</span></div>
+        ${approveAll}
+      </div>
+      <p class="store-images-hint">شيّك عليهم، وإذا في وحدة مخالفة ارفضها لحالها، وبعدين «قبول الكل» بيقبل الباقي. صورة بعتها المتجر بعد ما فتحت الصفحة بتضل تستنى لحالها.</p>`;
+    const cards = list.map((image) => {
       const what = escapeHtml(storeImageWhat(image));
       const current = image.currentUrl
         ? `<span class="store-image-current">تحلّ محل الصورة الحالية: <img class="ad-thumb" src="${escapeHtml(image.currentUrl)}" alt="الصورة الحالية" loading="lazy"></span>`
@@ -11962,17 +12047,44 @@ async function loadStoreImages() {
       return `<article class="store-image-card" data-kind="${escapeHtml(image.kind)}">
         <a class="store-image-new" href="${escapeHtml(image.pendingUrl)}" target="_blank" rel="noopener noreferrer" title="فتح الصورة بحجمها"><img src="${escapeHtml(image.pendingUrl)}" alt="${what}" loading="lazy"></a>
         <div class="store-image-body">
-          <strong>${quickAccountLink('store', image.storeId, image.storeName || '—')}</strong>
-          <span>${what}</span>
+          <strong>${what}</strong>
           <small>${escapeHtml(formatDisplayDateTime(image.at))}</small>
           ${current}
           <div class="store-image-actions">${button('approveStoreImage', image, 'success', 'fa-check', 'موافقة')}${button('rejectStoreImage', image, 'danger', 'fa-times', 'رفض')}</div>
         </div>
       </article>`;
     }).join('');
+    container.classList.remove('store-images-grid');
+    container.innerHTML = `${header}<div class="store-images-grid">${cards}</div>`;
   } catch (_) {
-    if (container) container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل الصور</p>';
+    if (container && storeImagesStoreId === storeId) {
+      container.innerHTML = '<p data-presentation="p006">حدث خطأ أثناء تحميل الصور</p>';
+    }
   }
+}
+
+// «قبول الكل»: the open store's pictures, exactly as shown.
+async function approveAllStoreImages(storeId) {
+  if (String(storeId) !== storeImagesStoreId || storeImagesShown.length === 0) return;
+  const seen = storeImagesShown.slice();
+  const ok = await adminConfirm(`بدك تقبل ${storeImagesCountText(seen.length)} لهالمتجر مرة وحدة؟ بيظهروا للزبائن فوراً.`);
+  if (!ok) return;
+  try {
+    const res = await adminFetch(`/admin/stores/${encodeURIComponent(String(storeId))}/images/approve-all`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ images: seen }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success === false) {
+      adminAlert(data.message || 'تعذّر قبول الصور');
+    } else if (data.left > 0) {
+      adminAlert(`انقبلت ${storeImagesCountText(data.approved)}. ${storeImagesCountText(data.left)} ما انقبلت لأنها تغيّرت أو حدا راجعها قبلك، شوفها من جديد.`);
+    }
+  } catch (_) {
+    adminAlert('حدث خطأ');
+  }
+  loadStoreImages();
 }
 
 async function reviewStoreImage(storeId, kind, itemId, approve, reason) {

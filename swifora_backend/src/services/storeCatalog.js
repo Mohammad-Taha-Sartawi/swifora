@@ -480,12 +480,19 @@ async function reviewImage(storeId, { kind, itemId, approve, reason }) {
   await deleteStoreImage(result.remove);
 }
 
-/** The pictures waiting for the team, oldest first. */
-async function pendingImages({ limit = 100 } = {}) {
+const WAITING = Object.freeze({ $type: 'date' });
+const BRAND_WAITING = Object.freeze({ $or: BRAND_KINDS.map((kind) => ({ [`${kind}.pendingAt`]: WAITING })) });
+
+/**
+ * The pictures waiting for the team, oldest first; [storeId]: one store's
+ * only (the team opens a store and checks its pictures together).
+ */
+async function pendingImages({ storeId = null, limit = MAX_ITEMS + BRAND_KINDS.length } = {}) {
+  const one = storeId ? { storeId } : {};
   const [items, stores] = await Promise.all([
-    StoreItem.find({ 'image.pendingAt': { $type: 'date' } })
+    StoreItem.find({ ...one, 'image.pendingAt': WAITING })
       .sort({ 'image.pendingAt': 1 }).limit(limit).select('storeId name image').lean(),
-    Store.find({ $or: [{ 'logo.pendingAt': { $type: 'date' } }, { 'cover.pendingAt': { $type: 'date' } }] })
+    Store.find(storeId ? { _id: storeId, ...BRAND_WAITING } : BRAND_WAITING)
       .limit(limit).select('name logo cover').lean(),
   ]);
   const storeIds = [...new Set(items.map((item) => String(item.storeId)))];
@@ -518,6 +525,102 @@ async function pendingImages({ limit = 100 } = {}) {
   }
   rows.sort((a, b) => new Date(a.at) - new Date(b.at));
   return rows.slice(0, limit);
+}
+
+const PREVIEWS = 4;
+
+/**
+ * The stores with pictures waiting, the one waiting longest first: how many
+ * each has and a few of them to glance at (the owner, 2026-12-20: each
+ * store's pictures on their own, never mixed).
+ */
+async function pendingImageStores() {
+  const [groups, brands] = await Promise.all([
+    StoreItem.aggregate([
+      { $match: { 'image.pendingAt': WAITING } },
+      { $sort: { 'image.pendingAt': 1 } },
+      { $group: { _id: '$storeId', count: { $sum: 1 }, oldestAt: { $first: '$image.pendingAt' }, urls: { $push: '$image.pendingUrl' } } },
+      { $project: { count: 1, oldestAt: 1, urls: { $slice: ['$urls', PREVIEWS] } } },
+    ]),
+    Store.find(BRAND_WAITING).select('logo cover').lean(),
+  ]);
+  const byStore = new Map(groups.map((group) => [String(group._id), {
+    count: group.count, oldestAt: group.oldestAt, previews: group.urls,
+  }]));
+  for (const store of brands) {
+    const key = String(store._id);
+    const row = byStore.get(key) || { count: 0, oldestAt: null, previews: [] };
+    for (const kind of BRAND_KINDS) {
+      const at = store[kind]?.pendingAt;
+      if (!at) continue;
+      row.count += 1;
+      if (!row.oldestAt || at < row.oldestAt) row.oldestAt = at;
+      if (row.previews.length < PREVIEWS) row.previews.unshift(store[kind].pendingUrl);
+    }
+    byStore.set(key, row);
+  }
+  const names = new Map((await Store.find({ _id: { $in: [...byStore.keys()] } }).select('name').lean())
+    .map((store) => [String(store._id), store.name]));
+  return [...byStore.entries()]
+    .map(([storeId, row]) => ({
+      storeId,
+      storeName: names.get(storeId) || '',
+      count: row.count,
+      oldestAt: row.oldestAt,
+      previews: row.previews.slice(0, PREVIEWS),
+    }))
+    .sort((a, b) => new Date(a.oldestAt) - new Date(b.oldestAt));
+}
+
+/**
+ * «قبول الكل»: approves the store's pictures the team looked at, [seen]
+ * ({ kind, itemId, pendingUrl }), and only while each is the picture they
+ * saw: one the store changed meanwhile keeps waiting. Returns how many were
+ * approved and how many were left.
+ */
+async function approveSeenImages(storeId, seen) {
+  if (!Array.isArray(seen) || seen.length === 0) throw invalid('لا توجد صور للموافقة.');
+  if (seen.length > MAX_ITEMS + BRAND_KINDS.length) throw invalid('عدد الصور أكبر من المسموح.');
+  const wanted = seen.filter((image) => image && typeof image.pendingUrl === 'string' && image.pendingUrl);
+  const itemIds = wanted.filter((image) => image.kind === 'item' && mongoose.isValidObjectId(image.itemId))
+    .map((image) => image.itemId);
+  const [items, store] = await Promise.all([
+    StoreItem.find({ _id: { $in: itemIds }, storeId, 'image.pendingAt': WAITING }).select('image').lean(),
+    Store.findById(storeId).select('logo cover').lean(),
+  ]);
+  if (!store) throw new CatalogError(404, 'STORE_NOT_FOUND', 'المتجر غير موجود.');
+  const itemsById = new Map(items.map((item) => [String(item._id), item]));
+  let approved = 0;
+  const removed = [];
+  for (const image of wanted) {
+    if (image.kind === 'item') {
+      const item = itemsById.get(String(image.itemId));
+      if (item?.image?.pendingUrl !== image.pendingUrl) continue;
+      const result = reviewed(item.image, true, '');
+      // Only if the store did not send another picture meanwhile.
+      const done = await StoreItem.updateOne(
+        { _id: item._id, storeId, 'image.pendingUrl': image.pendingUrl },
+        { $set: { image: result.next } },
+      );
+      if (done.modifiedCount !== 1) continue;
+      itemsById.delete(String(image.itemId));
+      approved += 1;
+      removed.push(result.remove);
+    } else if (BRAND_KINDS.includes(image.kind)) {
+      if (store[image.kind]?.pendingUrl !== image.pendingUrl) continue;
+      const result = reviewed(store[image.kind], true, '');
+      const done = await Store.updateOne(
+        { _id: storeId, [`${image.kind}.pendingUrl`]: image.pendingUrl },
+        { $set: { [image.kind]: result.next } },
+      );
+      if (done.modifiedCount !== 1) continue;
+      store[image.kind] = result.next;
+      approved += 1;
+      removed.push(result.remove);
+    }
+  }
+  await Promise.all(removed.filter(Boolean).map((url) => deleteStoreImage(url).catch(() => {})));
+  return { approved, left: seen.length - approved };
 }
 
 /** The team hides an item from customers (or shows it again). */
@@ -568,6 +671,8 @@ module.exports = {
   imageOf,
   itemFieldsOf,
   optionGroupsOf,
+  approveSeenImages,
+  pendingImageStores,
   pendingImages,
   priceOf,
   refreshCatalogCount,

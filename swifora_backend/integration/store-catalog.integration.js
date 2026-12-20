@@ -357,7 +357,10 @@ test('pictures wait for the team; approved ones reach customers, refused ones te
 
   // The team's list.
   const owner = await ownerBrowser();
-  const waiting = (await owner.get('/admin/stores/image-reviews').expect(200)).body.images;
+  const groups = (await owner.get('/admin/stores/image-reviews').expect(200)).body;
+  assert.equal(groups.total, 3);
+  assert.deepEqual(groups.stores.map((row) => [row.storeId, row.count]), [[String(storeDoc._id), 3]]);
+  const waiting = (await owner.get(`/admin/stores/${storeDoc._id}/image-reviews`).expect(200)).body.images;
   assert.deepEqual(waiting.map((row) => row.kind).sort(), ['cover', 'item', 'logo']);
   assert.equal(waiting.find((row) => row.kind === 'item').itemName, 'فطيرة جبنة');
 
@@ -369,7 +372,8 @@ test('pictures wait for the team; approved ones reach customers, refused ones te
   await owner.post(`/admin/stores/${storeDoc._id}/images/review`).send({ kind: 'cover', approve: false, reason: 'الصورة غير واضحة' }).expect(200);
   // Nothing left to review.
   await owner.post(`/admin/stores/${storeDoc._id}/images/review`).send({ kind: 'cover', approve: true }).expect(409);
-  assert.deepEqual((await owner.get('/admin/stores/image-reviews').expect(200)).body.images, []);
+  assert.deepEqual((await owner.get('/admin/stores/image-reviews').expect(200)).body, { success: true, stores: [], total: 0 });
+  assert.deepEqual((await owner.get(`/admin/stores/${storeDoc._id}/image-reviews`).expect(200)).body.images, []);
 
   seen = (await buyer.get(`/api/stores/${storeDoc._id}/catalog`).expect(200)).body;
   assert.equal(seen.categories[0].items[0].imageUrl, sent.image.pendingUrl);
@@ -400,6 +404,67 @@ test('pictures wait for the team; approved ones reach customers, refused ones te
   await deleteStoreCatalog(storeDoc._id, await Store.findById(storeDoc._id).select('logo cover').lean());
   assert.equal(imageFiles().length, 0);
   assert.equal(await StoreCategory.countDocuments({ storeId: storeDoc._id }), 0);
+});
+
+test('the team sees each store\'s pictures on their own and approves the ones it saw at once', async () => {
+  // Two stores with pictures waiting (the owner, 2026-12-20).
+  const first = await makeStore();
+  const { pie, zaatar, maamoul } = await buildList(first.token);
+  const one = as(first.token);
+  for (const item of [pie, zaatar, maamoul]) {
+    await one.put(`/api/stores/me/catalog/items/${item.id}/image`).attach('image', JPEG, 'item.jpg').expect(200);
+  }
+  await one.put('/api/stores/me/logo').attach('image', JPEG, 'logo.jpg').expect(200);
+  const second = await makeStore();
+  await Store.updateOne({ _id: second.store._id }, { $set: { name: 'سوبرماركت الربيع' } });
+  const other = await buildList(second.token);
+  await as(second.token).put(`/api/stores/me/catalog/items/${other.pie.id}/image`).attach('image', JPEG, 'other.jpg').expect(200);
+
+  // The list: one row per store, never mixed.
+  const owner = await ownerBrowser();
+  const groups = (await owner.get('/admin/stores/image-reviews').expect(200)).body;
+  assert.equal(groups.total, 5);
+  const byStore = new Map(groups.stores.map((row) => [row.storeId, row]));
+  assert.equal(byStore.get(String(first.store._id)).count, 4);
+  assert.equal(byStore.get(String(first.store._id)).previews.length, 4);
+  assert.equal(byStore.get(String(second.store._id)).count, 1);
+  assert.equal(byStore.get(String(second.store._id)).storeName, 'سوبرماركت الربيع');
+  // The one waiting longest comes first.
+  assert.equal(groups.stores[0].storeId, String(first.store._id));
+
+  // Opening a store shows only its own pictures.
+  const opened = (await owner.get(`/admin/stores/${first.store._id}/image-reviews`).expect(200)).body;
+  assert.equal(opened.store.name, 'مخبز الياسمين');
+  assert.equal(opened.images.length, 4);
+  assert.ok(opened.images.every((image) => image.storeId === String(first.store._id)));
+  await owner.get('/admin/stores/000000000000000000000000/image-reviews').expect(404);
+
+  // Meanwhile the store sends another picture for «مناقيش»: it keeps waiting.
+  await one.put(`/api/stores/me/catalog/items/${zaatar.id}/image`).attach('image', JPEG, 'again.jpg').expect(200);
+  const seen = opened.images.map(({ kind, itemId, pendingUrl }) => ({ kind, itemId, pendingUrl }));
+  // Another store's picture slipped into the list is never approved here.
+  const otherPicture = (await owner.get(`/admin/stores/${second.store._id}/image-reviews`).expect(200)).body.images[0];
+  seen.push({ kind: otherPicture.kind, itemId: otherPicture.itemId, pendingUrl: otherPicture.pendingUrl });
+
+  await owner.post(`/admin/stores/${first.store._id}/images/approve-all`).send({ images: [] }).expect(400);
+  const result = (await owner.post(`/admin/stores/${first.store._id}/images/approve-all`).send({ images: seen }).expect(200)).body;
+  assert.deepEqual([result.approved, result.left], [3, 2]);
+
+  const left = (await owner.get(`/admin/stores/${first.store._id}/image-reviews`).expect(200)).body.images;
+  assert.deepEqual(left.map((image) => image.itemName), ['مناقيش زعتر']);
+  const after = (await owner.get('/admin/stores/image-reviews').expect(200)).body;
+  assert.equal(after.total, 2);
+  assert.deepEqual(after.stores.map((row) => row.count).sort(), [1, 1]);
+  const buyer = as(await customer());
+  const catalogSeen = (await buyer.get(`/api/stores/${first.store._id}/catalog`).expect(200)).body;
+  const shown = catalogSeen.categories.flatMap((category) => category.items).filter((item) => item.imageUrl);
+  assert.deepEqual(shown.map((item) => item.name).sort(), ['صينية معمول', 'فطيرة جبنة']);
+  assert.match((await buyer.get(`/api/stores/${first.store._id}`).expect(200)).body.store.logoUrl, /^\/uploads\/stores\//);
+  // The other store's picture still waits.
+  assert.equal((await owner.get(`/admin/stores/${second.store._id}/image-reviews`).expect(200)).body.images.length, 1);
+  // Approving the same pictures again does nothing.
+  const again = (await owner.post(`/admin/stores/${first.store._id}/images/approve-all`).send({ images: seen }).expect(200)).body;
+  assert.equal(again.approved, 0);
 });
 
 test('the team hides a wrong item from customers and shows it again; the store is told', async () => {

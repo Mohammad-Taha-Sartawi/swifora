@@ -977,11 +977,42 @@ router.post('/:id/change-requests/:requestId/reject', async (req, res) => {
 });
 
 // The official store (owner 2026-12-15): pictures stores sent wait here
-// for the team (item pictures, logos, covers), oldest first.
+// for the team (item pictures, logos, covers). Grouped by store, the one
+// waiting longest first (the owner, 2026-12-20): the team opens a store and
+// checks its pictures together.
 router.get('/image-reviews', async (req, res) => {
   try {
-    return res.json({ success: true, images: await catalog.pendingImages() });
+    const stores = await catalog.pendingImageStores();
+    const total = stores.reduce((sum, store) => sum + store.count, 0);
+    return res.json({ success: true, stores, total });
   } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// One store's waiting pictures, oldest first.
+router.get('/:id/image-reviews', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, STORE_NOT_FOUND);
+    const store = await Store.findById(req.params.id).select('name').lean();
+    if (!store) return fail(res, 404, STORE_NOT_FOUND);
+    const images = await catalog.pendingImages({ storeId: store._id });
+    return res.json({ success: true, store: { _id: String(store._id), name: store.name || '' }, images });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// «قبول الكل»: { images: [{ kind, itemId, pendingUrl }] }, the store's
+// pictures as the team saw them. A picture the store changed meanwhile
+// keeps waiting.
+router.post('/:id/images/approve-all', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, STORE_NOT_FOUND);
+    const result = await catalog.approveSeenImages(req.params.id, req.body?.images);
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    if (catalog.sendCatalogError(res, err)) return undefined;
     return sendInternalServerFailure(res, err);
   }
 });
