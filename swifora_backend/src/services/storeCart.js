@@ -264,9 +264,13 @@ async function confirmCartOrder({ io, storeUserId, storeOrderId, goodsPrice, see
  * ([{ index, quantity }], a line left out is removed) and [add] items from
  * its list (as the customer's cart). The customer is told.
  */
-async function editCartOrder({ io, storeUserId, storeOrderId, keep, add, seenTotal = null }) {
+async function editCartOrder({ io, storeUserId = null, customerId = null, storeOrderId, keep, add, seenTotal = null, note }) {
+  // The store, or the customer before the store answered (the owner,
+  // 2026-12-20): then their total is the new one, and the store is told.
+  const byCustomer = Boolean(customerId);
+  const owner = byCustomer ? { customerId } : { storeUserId };
   await storeOrders.expireStoreOrders({ io, match: { _id: storeOrderId } });
-  const current = await StoreOrder.findOne({ _id: storeOrderId, storeUserId, status: 'pending', kind: 'cart' }).lean();
+  const current = await StoreOrder.findOne({ _id: storeOrderId, ...owner, status: 'pending', kind: 'cart' }).lean();
   if (!current) return null;
   if (seenTotal != null && seenTotal !== current.listTotal) {
     throw new CartError(409, 'CART_CHANGED', 'تغيّر الطلب، حدّث الصفحة.');
@@ -288,21 +292,33 @@ async function editCartOrder({ io, storeUserId, storeOrderId, keep, add, seenTot
   if (lines.length === 0) throw bad('لا يبقى الطلب فارغاً. إن لم يتوفر شيء منه فارفضه.', 'CART_EMPTY');
   if (lines.length > MAX_LINES) throw bad(`الطلب يقبل ${MAX_LINES} سطراً على الأكثر.`);
   const listTotal = totalOf(lines);
+  // The customer may change the order's note too ([note] given).
+  const cartNote = byCustomer && note !== undefined ? cartNoteOf(note) : current.cartNote;
   const updated = await StoreOrder.findOneAndUpdate(
-    { _id: current._id, storeUserId, status: 'pending', listTotal: current.listTotal },
+    { _id: current._id, ...owner, status: 'pending', listTotal: current.listTotal },
     {
       $set: {
         items: lines,
         listTotal,
-        description: describeCart(lines, current.cartNote),
-        editedAt: new Date(),
+        description: describeCart(lines, cartNote),
+        ...(byCustomer ? { cartNote, customerTotal: listTotal, customerEditedAt: new Date() } : { editedAt: new Date() }),
       },
     },
     { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
-  const store = await Store.findById(updated.storeId).select('name').lean();
   storeOrders.emitChanged(io, updated);
+  if (byCustomer) {
+    storeOrders.notify(io, {
+      userId: updated.storeUserId,
+      storeOrder: updated,
+      type: 'store_order_customer_edited',
+      title: `الزبون عدّل طلبه • ${storeOrders.priceText(listTotal)} ₪`,
+      body: updated.description.slice(0, 300),
+    });
+    return updated;
+  }
+  const store = await Store.findById(updated.storeId).select('name').lean();
   storeOrders.notify(io, {
     userId: updated.customerId,
     storeOrder: updated,

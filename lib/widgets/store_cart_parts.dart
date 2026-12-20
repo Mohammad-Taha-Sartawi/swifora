@@ -395,10 +395,15 @@ class StoreCartEditSheet extends StatefulWidget {
   /// The store's available items it may add.
   final List<StoreCatalogItem> items;
 
+  /// The customer changing their own order before the store answers (the
+  /// owner, 2026-12-20): their words, and no «above your total» warning.
+  final bool forCustomer;
+
   const StoreCartEditSheet({
     super.key,
     required this.order,
     required this.items,
+    this.forCustomer = false,
   });
 
   @override
@@ -457,7 +462,9 @@ class _StoreCartEditSheetState extends State<StoreCartEditSheet> {
     final gold = appToneStyle(context, AppTone.accent).solid;
     final total = _total;
     final customerTotal = widget.order.customerTotal;
-    final above = customerTotal != null && total > customerTotal;
+    final above =
+        !widget.forCustomer && customerTotal != null && total > customerTotal;
+    final forCustomer = widget.forCustomer;
     // Items the customer could order without a choice to make.
     final addable = widget.items
         .where((item) => !item.optionGroups.any((group) => group.required))
@@ -475,13 +482,21 @@ class _StoreCartEditSheetState extends State<StoreCartEditSheet> {
                 padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
                 children: [
                   Text(
-                    t('store_cart_edit_title'),
+                    t(
+                      forCustomer
+                          ? 'order_edit_title'
+                          : 'store_cart_edit_title',
+                    ),
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
-                  Text(t('store_cart_edit_body')),
+                  Text(
+                    forCustomer
+                        ? '${t('order_edit_store_cart_hint')} ${t('order_edit_until_store')}'
+                        : t('store_cart_edit_body'),
+                  ),
                   const SizedBox(height: AppSpacing.md),
                   for (final (index, line) in widget.order.cartLines.indexed)
                     _QuantityRow(
@@ -510,7 +525,11 @@ class _StoreCartEditSheetState extends State<StoreCartEditSheet> {
                   if (addable.isNotEmpty) ...[
                     const Divider(height: AppSpacing.xl),
                     Text(
-                      t('store_cart_edit_add'),
+                      t(
+                        forCustomer
+                            ? 'order_edit_add_items'
+                            : 'store_cart_edit_add',
+                      ),
                       style: theme.textTheme.titleMedium,
                     ),
                     const SizedBox(height: AppSpacing.sm),
@@ -573,6 +592,8 @@ class _StoreCartEditSheetState extends State<StoreCartEditSheet> {
                         t(
                           _empty
                               ? 'store_cart_edit_empty'
+                              : forCustomer
+                              ? 'order_edit_save'
                               : 'store_cart_edit_send',
                         ),
                       ),

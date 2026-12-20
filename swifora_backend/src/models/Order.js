@@ -44,6 +44,9 @@ const orderSchema = new mongoose.Schema({
   // orders from older apps, which have [description] only. Every order still
   // has [description]: the app writes all of it there for older drivers' apps.
   details: { type: String, default: null, maxlength: 2000 },
+  // «عدّل الطلب» (the owner, 2026-12-20): when the customer last changed
+  // what it asks for, before any offer.
+  contentEditedAt: { type: Date, default: null },
   // People and goods: where from (the written place) and its exact point,
   // private like [dropoff].
   pickup: { type: String, default: '', maxlength: 500 },

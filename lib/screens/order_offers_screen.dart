@@ -21,6 +21,7 @@ import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/rating_summary_bar.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/order_card_parts.dart';
+import 'order_edit_screen.dart';
 import '../widgets/ui/copyable_id.dart';
 import '../widgets/ui/driver_photo_avatar.dart';
 import '../widgets/ui/verified_badge.dart';
@@ -76,6 +77,24 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
       !_fromStore &&
       (_orderStatus == null ||
           const {'pending', 'offered', 'accepted'}.contains(_orderStatus));
+
+  /// «عدّل الطلب» (the owner, 2026-12-20): until the first price offer
+  /// (shown only while no offer is listed), never a store's order.
+  bool get _canEdit =>
+      _order != null && !_fromStore && _orderStatus == 'pending';
+
+  Future<void> _openEdit() async {
+    final order = _order;
+    if (order == null) return;
+    final saved = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(
+        builder: (_) => OrderEditScreen(token: widget.token, order: order),
+      ),
+    );
+    if (!mounted || saved == null) return;
+    setState(() => _order = {...order, ...saved});
+    _loadOrderWindowState();
+  }
 
   @override
   void initState() {
@@ -360,6 +379,23 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
                             children: [
                               if (order != null) ...[
                                 _orderSummary(context, order),
+                                if (_canEdit) ...[
+                                  const SizedBox(height: 10),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton.icon(
+                                      key: const Key('offersEditOrder'),
+                                      onPressed: _openEdit,
+                                      icon: const Icon(Icons.edit_outlined),
+                                      label: Text(
+                                        AppLocalization.get(
+                                          context,
+                                          'order_edit',
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                                 const SizedBox(height: 24),
                               ],
                               Text(
@@ -969,9 +1005,9 @@ class _OrderOffersScreenState extends State<OrderOffersScreen>
               Expanded(
                 child: Text(
                   AppLocalization.get(context, 'offers_your_order'),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
               if (compact)

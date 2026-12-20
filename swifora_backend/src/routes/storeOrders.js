@@ -85,6 +85,8 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
       ...(forStore && storeOrder.status === 'pending' ? { discountOptions: storeCart.discountOptions(storeOrder.listTotal) } : {}),
     } : {}),
     location: storeOrder.location,
+    // «عدّل الطلب» (2026-12-20): the customer changed it before an answer.
+    customerEditedAt: storeOrder.customerEditedAt || null,
     goodsPrice: storeOrder.goodsPrice ?? null,
     // «وقت التحضير» (the owner, 2026-12-18): what the store said, and when
     // it should be ready while it is being prepared.
@@ -804,6 +806,70 @@ router.put('/:id/cancel', requireRole('customer'), async (req, res) => {
     if (!updated) return answerMissing(res, { customerId: req.userId, id: req.params.id });
     return res.json({ order: (await withStores([updated]))[0] });
   } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// «عدّل الطلب» (the owner, 2026-12-20): until the store answers (still
+// «pending»), the customer changes the order: a written order's words, or
+// a list order's lines as the store edits them ([keep] { index, quantity },
+// [add] from its list). The store is told; its answer then goes by the new
+// order.
+router.put('/:id/content', requireRole('customer'), async (req, res) => {
+  const notEditable = () => res.status(409).json({
+    error: 'المتجر ردّ على طلبك، فما عاد بتقدر تعدّله. إذا في غلط ألغِه واطلب من جديد.',
+    code: 'ORDER_NOT_EDITABLE',
+  });
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return answerMissing(res, { customerId: req.userId, id: req.params.id });
+    const io = req.app.get('io');
+    await storeOrders.expireStoreOrders({ io, match: { _id: req.params.id } });
+    const current = await StoreOrder.findOne({ _id: req.params.id, customerId: req.userId }).lean();
+    if (!current) return answerMissing(res, { customerId: req.userId, id: req.params.id });
+    if (current.status !== 'pending') return notEditable();
+
+    let updated;
+    if (current.kind === 'cart') {
+      const seenTotal = req.body?.seenTotal == null ? null : storeOrders.goodsPriceOf(req.body.seenTotal);
+      updated = await storeCart.editCartOrder({
+        io,
+        customerId: req.userId,
+        storeOrderId: current._id,
+        keep: req.body?.keep,
+        add: req.body?.add,
+        seenTotal,
+        note: req.body?.note,
+      });
+    } else {
+      const description = boundedTrimmedString(req.body?.description, storeOrders.MAX_DESCRIPTION);
+      if (!description) {
+        return res.status(400).json({
+          error: typeof req.body?.description === 'string' && req.body.description.trim()
+            ? `الطلب أطول من ${storeOrders.MAX_DESCRIPTION} حرف.`
+            : 'اكتب شو بدك من المتجر.',
+          code: 'DESCRIPTION_REQUIRED',
+        });
+      }
+      updated = await StoreOrder.findOneAndUpdate(
+        { _id: current._id, customerId: req.userId, status: 'pending' },
+        { $set: { description, customerEditedAt: new Date() } },
+        { returnDocument: 'after' },
+      ).lean();
+      if (updated) {
+        storeOrders.emitChanged(io, updated);
+        storeOrders.notify(io, {
+          userId: updated.storeUserId,
+          storeOrder: updated,
+          type: 'store_order_customer_edited',
+          title: 'الزبون عدّل طلبه',
+          body: description.slice(0, 300),
+        });
+      }
+    }
+    if (!updated) return notEditable();
+    return res.json({ order: (await withStores([updated]))[0] });
+  } catch (err) {
+    if (storeCart.sendCartError(res, err)) return undefined;
     return sendInternalServerError(res, err);
   }
 });

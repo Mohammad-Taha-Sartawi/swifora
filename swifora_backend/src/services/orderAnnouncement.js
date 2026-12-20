@@ -39,8 +39,19 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
     return;
   }
 
+  await emitOrderToDrivers(io, value);
+  await pushOrderToDrivers(value);
+}
+
+/**
+ * The live `new_order` event for the drivers who can see [value] (their
+ * apps read their open orders again); [edited] when the customer changed
+ * what the order asks for (the owner, 2026-12-20): no push, no sound.
+ */
+async function emitOrderToDrivers(io, value, { edited = false } = {}) {
   if (io) {
     const payload = {
+      ...(edited ? { edited: true } : {}),
       _id: value._id,
       type: value.type,
       description: value.description,
@@ -81,6 +92,9 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
       io.to(areaRoom).emit('new_order', payload);
     }
   }
+}
+
+async function pushOrderToDrivers(value) {
 
   const pushAnd = [
     {
@@ -132,7 +146,24 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
   );
 }
 
+/**
+ * The customer changed what [order] asks for before any offer (the owner,
+ * 2026-12-20): the drivers who see it read it again, without a new push.
+ */
+async function announceOrderEdit(io, order) {
+  const value = { ...(typeof order?.toObject === 'function' ? order.toObject() : order) };
+  if (!value?._id) return;
+  if (value.demoKitId === undefined || (value.crossGovernorate && !value.targetProviderIds)) {
+    const stored = await Order.findById(value._id).select('demoKitId targetProviderIds').lean();
+    value.demoKitId = stored?.demoKitId || null;
+    value.targetProviderIds = stored?.targetProviderIds || [];
+  }
+  if (value.demoKitId) value.crossGovernorate = false;
+  await emitOrderToDrivers(io, value, { edited: true });
+}
+
 module.exports = {
+  announceOrderEdit,
   announceOrderToDrivers,
   maskedPhone,
 };

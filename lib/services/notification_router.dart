@@ -56,6 +56,8 @@ abstract final class NotificationRouter {
   /// A store's notifications about its orders, and the tab each opens.
   static const storeOrderTabs = {
     'store_new_order': StoreOrderTab.newOrders,
+    // The customer changed it before the store answered (2026-12-20).
+    'store_order_customer_edited': StoreOrderTab.newOrders,
     'store_order_agreed': StoreOrderTab.preparing,
     'store_order_price_accepted': StoreOrderTab.preparing,
     'store_order_price_refused': StoreOrderTab.preparing,

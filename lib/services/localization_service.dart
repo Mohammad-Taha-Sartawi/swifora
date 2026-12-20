@@ -142,7 +142,8 @@ class AppLocalization {
       'en': 'This update is required to keep using the app.',
     },
     'app_update_store_failed': {
-      'ar': 'تعذر فتح المتجر. افتح متجر التطبيقات (Google Play أو App Store) وابحث عن Swifora.',
+      'ar':
+          'تعذر فتح المتجر. افتح متجر التطبيقات (Google Play أو App Store) وابحث عن Swifora.',
       'en':
           'Could not open the store. Open Google Play or the App Store and search for Swifora.',
     },
@@ -3695,6 +3696,36 @@ class AppLocalization {
     // What the customer asked for, at the top of the offers (the owner,
     // 2026-12-19: to check what they wrote while drivers price it).
     'offers_your_order': {'ar': 'طلبك', 'en': 'Your order'},
+    // «عدّل الطلب» (the owner, 2026-12-20): until someone answers it.
+    'order_edit': {'ar': 'عدّل الطلب', 'en': 'Edit order'},
+    'order_edit_title': {'ar': 'عدّل طلبك', 'en': 'Edit your order'},
+    'order_edit_until_offer': {
+      'ar': 'بتقدر تعدّله لحد ما يوصلك أول عرض سعر.',
+      'en': 'You can edit it until the first price offer arrives.',
+    },
+    'order_edit_until_store': {
+      'ar': 'بتقدر تعدّله لحد ما يرد عليك المتجر.',
+      'en': 'You can edit it until the store answers.',
+    },
+    'order_edit_address_stays': {
+      'ar': 'العنوان ما بيتغيّر. إذا بدك عنوان ثاني ألغِ الطلب واطلب من جديد.',
+      'en': 'The address stays. For another address, cancel and order again.',
+    },
+    'order_edited_by_customer': {
+      'ar': 'الزبون عدّل الطلب، اقرأه من جديد.',
+      'en': 'The customer edited the order; read it again.',
+    },
+    'store_order_customer_edited': {
+      'ar': 'الزبون عدّل طلبه',
+      'en': 'The customer edited the order',
+    },
+    'order_edit_save': {'ar': 'احفظ التعديل', 'en': 'Save changes'},
+    'order_edit_saved': {'ar': 'تم تعديل طلبك', 'en': 'Your order was updated'},
+    'order_edit_store_cart_hint': {
+      'ar': 'غيّر الكميات أو شيل أصناف، أو زيد من قائمة المتجر.',
+      'en': 'Change quantities, remove items, or add from the store’s list.',
+    },
+    'order_edit_add_items': {'ar': 'زيد أصناف', 'en': 'Add items'},
     'no_offers_in_time': {
       'ar':
           'لم تصل عروض على طلبك في الوقت المحدد. أعد إرساله للسائقين أو ألغِه.',

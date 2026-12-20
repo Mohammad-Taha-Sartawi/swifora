@@ -209,6 +209,10 @@ class StoreOrderItem {
   /// order, the customer the price); then it ends as [StoreOrderStatus.expired].
   final DateTime? answerBy;
 
+  /// «عدّل الطلب» (the owner, 2026-12-20): the customer changed it before
+  /// the store answered (the store's card says so).
+  final DateTime? customerEditedAt;
+
   /// «وقت التحضير» (the owner, 2026-12-18): the minutes the store said, and
   /// when it should be ready while it is being prepared (null otherwise).
   final int? prepMinutes;
@@ -287,6 +291,7 @@ class StoreOrderItem {
     this.driverPhone = '',
     this.driverPublicId = '',
     this.answerBy,
+    this.customerEditedAt,
     this.prepMinutes,
     this.readyBy,
     this.expiredWaitingFor = '',
@@ -362,6 +367,7 @@ class StoreOrderItem {
       driverPhone: field(driver, 'phone'),
       driverPublicId: field(driver, 'publicId'),
       answerBy: _dateOf(json['answerBy']),
+      customerEditedAt: _dateOf(json['customerEditedAt']),
       prepMinutes: (json['prepMinutes'] as num?)?.toInt(),
       readyBy: _dateOf(json['readyBy']),
       expiredWaitingFor: json['expiredWaitingFor']?.toString() ?? '',
@@ -666,6 +672,41 @@ class StoreOrderService {
   Future<StoreOrderItem> cancel(String token, String id) => _call(() async {
     final res = await _dio.put(
       '/store-orders/${Uri.encodeComponent(id)}/cancel',
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
+
+  /// «عدّل الطلب» (the owner, 2026-12-20): the customer changes their order
+  /// until the store answers: a list order's lines ([keep] index →
+  /// quantity, [add] item id → quantity, as the store's edit), or a written
+  /// order's [description]. The store is told.
+  Future<StoreOrderItem> editMine(
+    String token,
+    String id, {
+    Map<int, double>? keep,
+    Map<String, double> add = const {},
+    double? seenTotal,
+    String? description,
+  }) => _call(() async {
+    num wire(double quantity) =>
+        quantity == quantity.roundToDouble() ? quantity.toInt() : quantity;
+    final res = await _dio.put(
+      '/store-orders/${Uri.encodeComponent(id)}/content',
+      data: {
+        if (keep != null) ...{
+          'keep': [
+            for (final entry in keep.entries)
+              {'index': entry.key, 'quantity': wire(entry.value)},
+          ],
+          'add': [
+            for (final entry in add.entries)
+              {'itemId': entry.key, 'quantity': wire(entry.value)},
+          ],
+          'seenTotal': ?seenTotal,
+        },
+        'description': ?description,
+      },
       options: _bearer(token),
     );
     return _one(res);

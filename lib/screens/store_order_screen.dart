@@ -9,6 +9,7 @@ import '../services/date_format.dart';
 import '../services/localization_service.dart';
 import '../services/order_chat_service.dart';
 import '../services/socket_service.dart';
+import '../services/store_catalog_service.dart';
 import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
@@ -370,6 +371,7 @@ class StoreOrderScreen extends StatefulWidget {
   final StoreOrderItem? initial;
   final StoreOrderService? service;
   final OrderChatService? chatService;
+  final StoreCatalogService? catalogService;
 
   const StoreOrderScreen({
     super.key,
@@ -378,6 +380,7 @@ class StoreOrderScreen extends StatefulWidget {
     this.initial,
     this.service,
     this.chatService,
+    this.catalogService,
   });
 
   @override
@@ -628,6 +631,73 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
       if (e.code == 'STORE_ORDER_STATE_CHANGED' || e.code == 'PRICE_CHANGED') {
         await _load();
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// «عدّل الطلب» (the owner, 2026-12-20), until the store answers: a
+  /// list order back to its lines (quantities, take out, add from the
+  /// store's list), a written one to its words. The store is told.
+  Future<void> _edit(StoreOrderItem order) async {
+    if (_busy) return;
+    if (order.isCart && order.cartLines.isNotEmpty) {
+      var items = const <StoreCatalogItem>[];
+      try {
+        final menu = await (widget.catalogService ?? StoreCatalogService())
+            .menu(widget.token, order.storeId);
+        items = [
+          for (final category in menu)
+            ...category.items.where(
+              (item) => item.status == StoreItemStatus.available,
+            ),
+        ];
+      } on StoreRequestException catch (_) {
+        // The lines can still be changed; nothing to add from.
+      }
+      if (!mounted) return;
+      final edit = await showModalBottomSheet<StoreCartEdit>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) =>
+            StoreCartEditSheet(order: order, items: items, forCustomer: true),
+      );
+      if (edit == null || !mounted) return;
+      await _saveEdit(
+        () => _service.editMine(
+          widget.token,
+          order.id,
+          keep: edit.keep,
+          add: edit.add,
+          seenTotal: order.listTotal,
+        ),
+      );
+      return;
+    }
+    final description = await showDialog<String>(
+      context: context,
+      builder: (_) => _EditTextDialog(text: order.description),
+    );
+    if (description == null || !mounted) return;
+    await _saveEdit(
+      () => _service.editMine(widget.token, order.id, description: description),
+    );
+  }
+
+  Future<void> _saveEdit(Future<StoreOrderItem> Function() save) async {
+    setState(() => _busy = true);
+    try {
+      final order = await save();
+      if (!mounted) return;
+      _show(order);
+      AppFeedback.success(
+        context,
+        AppLocalization.get(context, 'order_edit_saved'),
+      );
+    } on StoreRequestException catch (e) {
+      if (mounted) AppFeedback.error(context, e.message);
+      await _load();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1141,6 +1211,21 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
             ],
           ),
         ),
+        if (order.status == StoreOrderStatus.pending) ...[
+          const SizedBox(height: AppSpacing.md),
+          OutlinedButton.icon(
+            key: const Key('storeOrderEdit'),
+            onPressed: _busy ? null : () => _edit(order),
+            icon: const Icon(Icons.edit_outlined),
+            label: Text(t('order_edit')),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            t('order_edit_until_store'),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
         if (order.canCancel) ...[
           const SizedBox(height: AppSpacing.md),
           OutlinedButton.icon(
@@ -1162,6 +1247,65 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
             label: Text(t('store_order_cancel')),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// A written store order's words, to change before the store answers.
+class _EditTextDialog extends StatefulWidget {
+  final String text;
+
+  const _EditTextDialog({required this.text});
+
+  @override
+  State<_EditTextDialog> createState() => _EditTextDialogState();
+}
+
+class _EditTextDialogState extends State<_EditTextDialog> {
+  late final TextEditingController _text = TextEditingController(
+    text: widget.text,
+  );
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String t(String key) => AppLocalization.get(context, key);
+    return AlertDialog(
+      title: Text(t('order_edit_title')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(t('order_edit_until_store')),
+          const SizedBox(height: AppSpacing.sm),
+          TextField(
+            key: const Key('storeOrderEditText'),
+            controller: _text,
+            minLines: 3,
+            maxLines: 8,
+            maxLength: 1000,
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(t('cancel')),
+        ),
+        FilledButton(
+          key: const Key('storeOrderEditSave'),
+          onPressed: _text.text.trim().isEmpty
+              ? null
+              : () => Navigator.pop(context, _text.text.trim()),
+          child: Text(t('order_edit_save')),
+        ),
       ],
     );
   }

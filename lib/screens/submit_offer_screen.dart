@@ -5,6 +5,7 @@ import '../bloc/offer/offer_bloc.dart';
 import '../bloc/offer/offer_event.dart';
 import '../bloc/offer/offer_state.dart';
 import '../services/responsive.dart';
+import '../services/socket_service.dart';
 import '../services/localization_service.dart';
 import '../services/offer_service.dart';
 import '../services/theme_service.dart';
@@ -42,8 +43,29 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
   int _cooldownSeconds = 0;
   Timer? _cooldownTimer;
 
+  /// The order as shown: the customer may change what it asks for until
+  /// the first offer (the owner, 2026-12-20); the change shows at once.
+  Map<String, dynamic>? _order;
+  StreamSubscription? _editSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _order = widget.order;
+    _editSub = SocketService.instance.onNewOrder.listen((data) {
+      if (!mounted || data['edited'] != true) return;
+      if (data['_id']?.toString() != widget.orderId) return;
+      setState(() => _order = {...?_order, ...data});
+      AppFeedback.info(
+        context,
+        AppLocalization.get(context, 'order_edited_by_customer'),
+      );
+    });
+  }
+
   @override
   void dispose() {
+    _editSub?.cancel();
     _cooldownTimer?.cancel();
     _priceController.dispose();
     _timeController.dispose();
@@ -149,8 +171,8 @@ class _SubmitOfferScreenState extends State<SubmitOfferScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (widget.order != null) ...[
-                        _buildOrderSummary(context, widget.order!),
+                      if (_order != null) ...[
+                        _buildOrderSummary(context, _order!),
                         const SizedBox(height: 16),
                       ],
                       if (_cooldownSeconds > 0) ...[

@@ -157,6 +157,10 @@ class SocketService {
 
   /// Delivers an order status change as if the server had sent it (tests only).
   @visibleForTesting
+  void debugReceiveNewOrder(Map<String, dynamic> event) =>
+      _newOrderController.add(event);
+
+  @visibleForTesting
   void debugReceiveOrderStatus(Map<String, dynamic> event) =>
       _orderStatusController.add(event);
 

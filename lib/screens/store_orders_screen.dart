@@ -930,6 +930,28 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
+            if (order.customerEditedAt != null &&
+                order.status == StoreOrderStatus.pending) ...[
+              Row(
+                key: const Key('storeOrderCustomerEdited'),
+                children: [
+                  Icon(
+                    Icons.edit_note,
+                    size: 20,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    t('store_order_customer_edited'),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+            ],
             if (order.isCart && order.cartLines.isNotEmpty)
               StoreCartLinesView(order: order)
             else

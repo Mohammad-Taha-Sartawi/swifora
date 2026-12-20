@@ -92,6 +92,9 @@ class MockApi {
   /// `/api/offers/<id>/cancel` → `{orderId, ...body}`.
   final List<Map<String, dynamic>> cancelledOrders = [];
 
+  /// «عدّل الطلب»: what each edit sent (PUT /orders/:id/content).
+  final List<Map<String, dynamic>> editedOrders = [];
+
   /// When true, cancelling answers "the delivery already started" (409).
   bool cancelConflict = false;
 
@@ -203,6 +206,7 @@ class MockApi {
     revokedAcceptances.clear();
     revokeConflict = false;
     cancelledOrders.clear();
+    editedOrders.clear();
     cancelConflict = false;
     offersByOrder = {};
     offersLoadFailures = 0;
@@ -494,6 +498,18 @@ class _MockApiAdapter implements HttpClientAdapter {
           }
           data = {'message': 'Offer accepted'};
         }
+      case final p
+          when p.startsWith('/api/orders/') &&
+              p.endsWith('/content') &&
+              method == 'PUT':
+        final orderId = p.split('/')[3];
+        _api.editedOrders.add({'orderId': orderId, ...?decoded});
+        final order = _api.customerOrders.firstWhere(
+          (o) => o['_id'] == orderId,
+          orElse: () => {'_id': orderId, 'status': 'pending'},
+        );
+        order.addAll({...?decoded});
+        data = order;
       case final p
           when p.startsWith('/api/orders/') &&
               p.split('/').length == 4 &&

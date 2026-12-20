@@ -147,6 +147,9 @@ const storeOrderSchema = new mongoose.Schema({
   discount: { type: Number, default: 0 },
   confirmedAt: { type: Date, default: null },
   editedAt: { type: Date, default: null },
+  // «عدّل الطلب» (the owner, 2026-12-20): when the customer last changed
+  // it, before the store answered.
+  customerEditedAt: { type: Date, default: null },
   // How long the store said it needs to prepare it, in minutes (the owner,
   // 2026-12-18): chosen when it confirms or prices it; counted from when
   // the customer agreed (agreedAt). Null: not said.

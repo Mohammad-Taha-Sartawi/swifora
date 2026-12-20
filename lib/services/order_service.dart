@@ -125,6 +125,27 @@ class OrderService {
     }
   }
 
+  /// «عدّل الطلب» (the owner, 2026-12-20): what the order asks for, until
+  /// the first price offer. [form] is the new form's answers (none for an
+  /// older order, its description alone). Returns the order as it is now.
+  Future<Map<String, dynamic>> editOrderContent(
+    String token,
+    String orderId, {
+    required String description,
+    Map<String, Object?> form = const {},
+  }) async {
+    try {
+      final response = await _dio.put(
+        '/orders/$orderId/content',
+        data: {'description': description, ...form},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      return Map<String, dynamic>.from(response.data);
+    } on DioException catch (e) {
+      throw Exception(e.response?.data?['error'] ?? 'Failed to edit order');
+    }
+  }
+
   /// The customer answers the driver's new price: [accept] takes it,
   /// otherwise the accepted price stays. Returns the order as it is now.
   Future<Map<String, dynamic>> answerPriceChange(

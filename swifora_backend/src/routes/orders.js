@@ -46,7 +46,7 @@ const deliveryCodes = require('../services/deliveryCode');
 const {
   createUserNotification,
 } = require('../services/mobileNotifications');
-const { announceOrderToDrivers } = require('../services/orderAnnouncement');
+const { announceOrderEdit, announceOrderToDrivers } = require('../services/orderAnnouncement');
 const deliveryReturns = require('../services/deliveryReturns');
 const storeReturns = require('../services/storeReturns');
 const {
@@ -300,6 +300,56 @@ router.post('/', auth, requireRole(...ORDER_OWNER_ROLES), ownerOrderCreateLimite
   } catch (err) {
     console.error('Create order error:', err.message);
     sendInternalServerError(res, err);
+  }
+});
+
+// «عدّل الطلب» (the owner, 2026-12-20): until a driver answers (no live
+// offer, still «pending»), the customer changes what the order asks for:
+// its words, and per type the shop, how many ride, the goods' size and the
+// loading help. Never where it goes, nor an order a store prepared. The
+// drivers who see it read it again (no new push).
+const NOT_EDITABLE = {
+  error: 'وصل عرض سعر على طلبك، فما عاد بتقدر تعدّله. إذا في غلط ألغِه واطلب من جديد.',
+  code: 'ORDER_NOT_EDITABLE',
+};
+
+router.put('/:id/content', auth, requireRole(...ORDER_OWNER_ROLES), async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: 'Order not found' });
+    const current = await Order.findOne({ _id: req.params.id, customerId: req.userId }).lean();
+    if (!current) return res.status(404).json({ error: 'Order not found' });
+    if (current.status !== 'pending' || current.storeOrderId) return res.status(409).json(NOT_EDITABLE);
+    if (await Offer.exists({ orderId: current._id, status: { $in: ['pending', 'accepted'] } })) {
+      return res.status(409).json(NOT_EDITABLE);
+    }
+
+    const invalid = (error, code) => res.status(400).json({ error, code });
+    const description = boundedTrimmedString(req.body?.description, MAX_ORDER_DESCRIPTION);
+    if (!description) {
+      return typeof req.body?.description === 'string' && req.body.description.trim()
+        ? invalid(`وصف الطلب أطول من ${MAX_ORDER_DESCRIPTION} حرف.`, 'DESCRIPTION_TOO_LONG')
+        : invalid('اكتب وصف الطلب.', 'DESCRIPTION_REQUIRED');
+    }
+    // The new form's answers, checked as on ordering; the way stays.
+    let content = {};
+    if (req.body?.details !== undefined) {
+      const form = orderFormFields({ ...req.body, type: current.type, pickup: current.pickup, pickupPoint: undefined });
+      if (form.error) return invalid(form.error, form.code);
+      const { pickup: _pickup, pickupPoint: _pickupPoint, ...rest } = form.fields;
+      content = rest;
+    }
+
+    const updated = await Order.findOneAndUpdate(
+      { _id: current._id, customerId: req.userId, status: 'pending', storeOrderId: null },
+      { $set: { description, ...content, contentEditedAt: new Date() } },
+      { returnDocument: 'after' },
+    ).lean();
+    if (!updated) return res.status(409).json(NOT_EDITABLE);
+    announceOrderEdit(req.app.get('io'), updated).catch(() => {});
+    const { clientRequestId: _requestId, ...shown } = updated;
+    return res.json(shown);
+  } catch (err) {
+    return sendInternalServerError(res, err);
   }
 });
 
