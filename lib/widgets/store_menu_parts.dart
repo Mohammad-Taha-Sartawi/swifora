@@ -114,6 +114,8 @@ class StoreMenuItemTile extends StatelessWidget {
         price,
         if (!available) t('store_item_sold_out'),
         if (inCart > 0) t('store_menu_in_cart').replaceAll('{n}', inCartText),
+        if (!quick && available && onTap != null && inCart == 0)
+          t('store_menu_choose'),
       ].join('، '),
       // Its «+» and «−» stay reachable on their own.
       excludeSemantics: !quick,
@@ -200,17 +202,30 @@ class StoreMenuItemTile extends StatelessWidget {
                           ),
                         ),
                       )
-                    : Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: scheme.primaryContainer,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.add,
-                          color: scheme.onPrimaryContainer,
-                        ),
+                    // Same «+» as a plain piece (the owner, 2026-12-21),
+                    // with «اختار» under it: its page opens first.
+                    : Column(
+                        key: Key('storeMenuChoose-${item.id}'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: scheme.primary,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(Icons.add, color: scheme.onPrimary),
+                          ),
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            t('store_menu_choose'),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: scheme.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
                       ),
               ],
             ],

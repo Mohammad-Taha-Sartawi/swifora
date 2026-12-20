@@ -883,8 +883,28 @@ void main() {
       tester,
     ) async {
       await _openStore(tester);
-      // An item with choices has no «+»: its page opens.
+      // An item with choices has no quick «+»: its page opens. Its «+» has
+      // the same color as a plain piece's, with «اختار» under it.
       expect(find.byKey(const Key('storeMenuAddOne-i2')), findsNothing);
+      final choose = find.byKey(const Key('storeMenuChoose-i2'));
+      expect(choose, findsOneWidget);
+      expect(
+        find.descendant(of: choose, matching: find.text('اختار')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('storeMenuChoose-i1')), findsNothing);
+      final circle = tester.widget<Container>(
+        find.descendant(of: choose, matching: find.byType(Container)).first,
+      );
+      final primary = Theme.of(tester.element(choose)).colorScheme.primary;
+      expect((circle.decoration! as BoxDecoration).color, primary);
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('storeMenuAddOne-i1')))
+            .style,
+        isNull,
+        reason: 'IconButton.filled paints with colorScheme.primary',
+      );
       await _reveal(tester, find.byKey(const Key('storeMenuAddOne-i1')));
       await tester.tap(find.byKey(const Key('storeMenuAddOne-i1')));
       await tester.pumpAndSettle();
@@ -920,8 +940,9 @@ void main() {
     ) async {
       final page = await _openStore(tester, store: butcher, menu: meat());
       expect(find.text('60 ₪ للكيلو'), findsOneWidget);
-      // Sold by weight: no «+», its page asks how much.
+      // Sold by weight: no quick «+», «اختار» instead; its page asks how much.
       expect(find.byKey(const Key('storeMenuAddOne-m1')), findsNothing);
+      expect(find.byKey(const Key('storeMenuChoose-m1')), findsOneWidget);
       await tester.tap(find.byKey(const Key('storeMenuItem-m1')));
       await tester.pumpAndSettle();
       expect(find.text('كم بدك؟'), findsOneWidget);

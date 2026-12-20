@@ -4895,6 +4895,7 @@ class AppLocalization {
       'en': 'A quarter kilo more',
     },
     'store_menu_add_one': {'ar': 'أضف {name}', 'en': 'Add {name}'},
+    'store_menu_choose': {'ar': 'اختار', 'en': 'Choose'},
     'store_menu_remove_one': {
       'ar': 'شيل وحدة من {name}',
       'en': 'One less {name}',
