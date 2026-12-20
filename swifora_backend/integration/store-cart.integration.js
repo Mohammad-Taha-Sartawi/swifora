@@ -461,13 +461,14 @@ test('a weight ordered for an amount: the amount is the total, the store weighs 
   // 20 ₪ of 70 a kilo (286 grams) and 2 colas (8): 28.
   const { token } = await customer();
   const placed = (await asUser(token).post('/api/store-orders', order(store._id, [
-    { itemId: chicken.id, amount: 20 },
+    { itemId: chicken.id, amount: 20, note: 'بدون جلد' },
     { itemId: drink.id, quantity: 2 },
   ], { seenTotal: 28 })).expect(201)).body.order;
   assert.equal(placed.listTotal, 28);
-  assert.deepEqual(placed.items.map((line) => [line.quantity, line.amount, line.lineTotal]),
-    [[0.286, 20, 20], [2, null, 8]]);
-  assert.equal(placed.description, 'بـ20 ₪ (حوالي 286 غرام) فخاد دجاج مسحب\n2 × كولا');
+  assert.deepEqual(placed.items.map((line) => [line.quantity, line.amount, line.lineTotal, line.note]),
+    [[0.286, 20, 20, 'بدون جلد'], [2, null, 8, '']]);
+  // The store reads the note with the line.
+  assert.equal(placed.description, 'بـ20 ₪ (حوالي 286 غرام) فخاد دجاج مسحب — بدون جلد\n2 × كولا');
 
   // The store keeps the line as it is: still 20 ₪.
   const kept = (await shop.put(`/api/store-orders/store/${placed.id}/items`, {
@@ -481,5 +482,6 @@ test('a weight ordered for an amount: the amount is the total, the store weighs 
     keep: [{ index: 0, quantity: 0.25 }, { index: 1, quantity: 1 }],
   }).expect(200)).body.order;
   assert.deepEqual([weighed.items[0].amount, weighed.items[0].lineTotal, weighed.listTotal], [null, 17.5, 21.5]);
-  assert.equal(weighed.description, 'ربع كيلو فخاد دجاج مسحب\n1 × كولا');
+  // The note stays with the line.
+  assert.equal(weighed.description, 'ربع كيلو فخاد دجاج مسحب — بدون جلد\n1 × كولا');
 });

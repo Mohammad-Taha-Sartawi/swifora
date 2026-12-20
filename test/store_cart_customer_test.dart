@@ -1052,6 +1052,120 @@ void main() {
     });
   });
 
+  // The owner, 2026-12-20: «ملاحظة للمتجر» under the weights: it reaches the
+  // cart and the store, for a weight and for an amount.
+  group('the note under the weights', () {
+    const butcher = ShopStore(
+      id: 's2',
+      name: 'ملحمة الخليل',
+      sectionName: 'لحوم ودواجن',
+      governorate: 'Ramallah',
+      area: 'Al-Bireh',
+      open: true,
+      hasCatalog: true,
+    );
+    List<StoreCatalogCategory> meat() => [
+      const StoreCatalogCategory(
+        id: 'c1',
+        name: 'لحوم',
+        items: [
+          StoreCatalogItem(
+            id: 'm1',
+            categoryId: 'c1',
+            name: 'لحم عجل',
+            price: 60,
+            unit: 'كيلو',
+            byWeight: true,
+          ),
+        ],
+      ),
+    ];
+
+    testWidgets('a weight and an amount, each with its note, all the way', (
+      tester,
+    ) async {
+      final page = await _openStore(tester, store: butcher, menu: meat());
+      final scroll = find
+          .descendant(
+            of: find.byType(StoreItemSheet),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      Future<void> addWithNote(String note, {bool byAmount = false}) async {
+        await tester.tap(find.byKey(const Key('storeMenuItem-m1')));
+        await tester.pumpAndSettle();
+        if (byAmount) {
+          await tester.tap(find.byKey(const Key('storeItemByAmount')));
+        } else {
+          await tester.tap(find.byKey(const Key('storeItemWeight-0.25')));
+        }
+        await tester.pumpAndSettle();
+        final field = find.byKey(const Key('storeItemNote'));
+        await tester.scrollUntilVisible(field, 200, scrollable: scroll);
+        await tester.enterText(field, note);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('storeItemAdd')));
+        await tester.pumpAndSettle();
+      }
+
+      await addWithNote('قطّعها شقف');
+      await addWithNote('مفروم ناعم', byAmount: true);
+
+      await tester.tap(find.byKey(const Key('shopStoreCartBar')));
+      await tester.pumpAndSettle();
+      expect(find.text('«قطّعها شقف»'), findsOneWidget);
+      expect(find.text('«مفروم ناعم»'), findsOneWidget);
+
+      await _reveal(tester, find.byKey(const Key('storeOrderLocation')));
+      await tester.enterText(
+        find.byKey(const Key('storeOrderLocation')),
+        'البيرة، قرب الدوار',
+      );
+      await _reveal(tester, find.byKey(const Key('storeOrderSend')));
+      await tester.tap(find.byKey(const Key('storeOrderSend')));
+      await tester.pumpAndSettle();
+
+      expect(page.orders.sent.single['items'], [
+        {
+          'itemId': 'm1',
+          'quantity': 0.25,
+          'optionIds': <String>[],
+          'note': 'قطّعها شقف',
+        },
+        {
+          'itemId': 'm1',
+          'amount': 20.0,
+          'optionIds': <String>[],
+          'note': 'مفروم ناعم',
+        },
+      ]);
+    });
+
+    testWidgets('the note keeps 200 letters at most', (tester) async {
+      await _openStore(tester, store: butcher, menu: meat());
+      await tester.tap(find.byKey(const Key('storeMenuItem-m1')));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const Key('storeItemNote'));
+      await tester.scrollUntilVisible(
+        field,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(StoreItemSheet),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.enterText(field, 'ل' * 250);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(field).controller!.text.length,
+        StoreCart.maxLineNoteLength,
+      );
+      expect(find.text('200/200'), findsOneWidget);
+    });
+  });
+
   group('the cart, alone', () {
     test('an amount line: its total is the amount; it sends the amount', () {
       final cart = StoreCart();
