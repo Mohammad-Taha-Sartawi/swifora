@@ -185,7 +185,7 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
   /// «طلبات جديدة من …»: the driver already has orders of this store.
   Widget _buildStoreBatchBanner(BuildContext context) {
     final batch = _storeBatch!;
-    final store = batch.storeName.isEmpty ? '—' : batch.storeName;
+    final store = batch.displayName;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: StoreBatchNote(

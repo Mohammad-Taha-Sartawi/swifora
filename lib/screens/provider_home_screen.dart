@@ -1734,7 +1734,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   /// 2026-12-20): room for more before pick-up, or the full count.
   Widget? _storeBatchNote(BuildContext context, StoreBatch? batch) {
     if (batch == null || (!batch.open && batch.count < 2)) return null;
-    final store = batch.storeName.isEmpty ? '—' : batch.storeName;
+    final store = batch.displayName;
     if (batch.open) {
       return StoreBatchNote(
         key: const Key('storeBatchOpenNote'),

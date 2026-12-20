@@ -86,6 +86,9 @@ class StoreBatch {
     required this.max,
   });
 
+  /// The store's name as shown: «—» when the server sent none.
+  String get displayName => storeName.isEmpty ? '—' : storeName;
+
   static StoreBatch? fromJson(Object? json) {
     if (json is! Map) return null;
     final count = (json['count'] as num?)?.toInt() ?? 0;

@@ -94,6 +94,13 @@ function storeBatch() {
   return require('./storeBatch');
 }
 
+// A driver free to take an order: not held by one under way, unless they
+// join their open batch of one store's orders (services/storeBatch.js).
+function freeUnlessJoining(batch, now = new Date()) {
+  if (batch) return {};
+  return { $or: [{ blockedUntil: null }, { blockedUntil: { $exists: false } }, { blockedUntil: { $lte: now } }] };
+}
+
 async function inTransaction(work) {
   return executeTransaction({ startSession: () => mongoose.startSession(), work });
 }
@@ -578,10 +585,8 @@ async function acceptOffer({
         deleted: { $ne: true },
         isAvailable: { $ne: false },
         'commissionBilling.frozenAt': null,
+        ...freeUnlessJoining(batch),
       };
-      if (!batch) {
-        providerFilter.$or = [{ blockedUntil: null }, { blockedUntil: { $exists: false } }, { blockedUntil: { $lte: new Date() } }];
-      }
       const provider = await User.findOneAndUpdate(
         providerFilter,
         { $set: { blockedUntil: blockUntil } },
@@ -688,7 +693,7 @@ async function acceptOffer({
         {
           providerId: offer.providerId,
           status: 'pending',
-          _id: { $nin: [offer._id, ...[...keptOfferIds]] },
+          _id: { $nin: [offer._id, ...keptOfferIds] },
           orderId: { $ne: order._id },
         },
         {
@@ -851,7 +856,7 @@ async function submitOfferTransaction({ orderId, providerId, price, estimatedTim
       isAvailable: { $ne: false },
       // Frozen for unpaid commission (services/commissionBilling.js).
       'commissionBilling.frozenAt': null,
-      ...(batch ? {} : { $or: [{ blockedUntil: null }, { blockedUntil: { $exists: false } }, { blockedUntil: { $lte: now } }] }),
+      ...freeUnlessJoining(batch, now),
       $and: [{
         $or: [
           { offerCooldownUntil: null },

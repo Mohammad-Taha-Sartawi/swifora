@@ -82,6 +82,13 @@ void main() {
     expect(open.storeName, 'مطعم الباشا');
     expect(open.count, 1);
     expect(open.max, 3);
+    expect(open.displayName, 'مطعم الباشا');
+    expect(
+      ProviderStats.fromJson({
+        'storeBatch': {'open': true, 'count': 1},
+      }).storeBatch!.displayName,
+      '—',
+    );
     expect(
       ProviderStats.fromJson({
         'storeBatch': {'open': false, 'count': 3},

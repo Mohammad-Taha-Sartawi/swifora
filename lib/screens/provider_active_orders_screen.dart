@@ -587,9 +587,7 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                             '%s',
                                             storeBagLabel(
                                               '${o['_id'] ?? ''}',
-                                              o['customerId'] is Map
-                                                  ? '${(o['customerId'] as Map)['fullName'] ?? ''}'
-                                                  : '',
+                                              OrderPersonRow.customerNameOf(o),
                                             ),
                                           ),
                                     ),

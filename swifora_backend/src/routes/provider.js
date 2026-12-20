@@ -338,18 +338,19 @@ router.get('/stats', async (req, res) => {
     ]);
     const excludedIds = [...offeredIds, ...rejectedIds];
     if (excludedIds.length > 0) areaFilter._id = { $nin: excludedIds };
-    // Busy: none, unless their orders of one store leave room for more of
-    // its orders and the app knows it (?multiOrder=1, services/storeBatch.js).
+    // Busy: their orders of one store under way, if any (services/storeBatch.js).
+    const batch = blocked ? await storeBatch.storeBatchOf(user._id) : null;
+    // Busy: none, unless that batch leaves room for more of its store's
+    // orders and the app knows it (?multiOrder=1).
     let pendingOrdersCount = 0;
     if (!blocked) {
       pendingOrdersCount = await Order.countDocuments(areaFilter);
     } else if (req.query.multiOrder === '1') {
-      const batch = await storeBatch.storeBatchOf(user._id);
-      const batchOrderIds = batch?.open ? await storeBatch.openOrdersOfStore(batch.storeId) : [];
+      const batchOrderIds = await storeBatch.openOrdersFor(batch);
       if (batchOrderIds.length > 0) {
         pendingOrdersCount = await Order.countDocuments({
           ...areaFilter,
-          _id: { ...(areaFilter._id || {}), $in: batchOrderIds },
+          _id: storeBatch.narrowToOrders(areaFilter._id, batchOrderIds),
         });
       }
     }
@@ -410,14 +411,8 @@ router.get('/stats', async (req, res) => {
       ratingCount: ratingSummary[0]?.count || 0,
       ratingStars: ratingSummary[0]?.stars || 0,
       blockedUntil: blocked ? user.blockedUntil : null,
-      // Orders of one store under way, none picked up: { open, storeName,
-      // count, max } (services/storeBatch.js), or null.
-      storeBatch: activeOrdersCount > 0 ? await storeBatch.storeBatchOf(user._id).then((batch) => (batch ? {
-        open: batch.open,
-        storeName: batch.storeName,
-        count: batch.count,
-        max: batch.max,
-      } : null)) : null,
+      // Orders of one store under way: { open, storeName, count, max }, or null.
+      storeBatch: storeBatch.batchView(batch),
       offerCooldownUntil,
       isAvailable: user.isAvailable !== false,
       // Periodic collection: notice, grace deadline and freeze.
@@ -464,8 +459,7 @@ router.get('/pending-orders', async (req, res) => {
     let batchOrderIds = null;
     if (user.blockedUntil && user.blockedUntil > new Date()) {
       const batch = req.query.multiOrder === '1' ? await storeBatch.storeBatchOf(user._id) : null;
-      if (!batch?.open) return res.json([]);
-      batchOrderIds = await storeBatch.openOrdersOfStore(batch.storeId);
+      batchOrderIds = await storeBatch.openOrdersFor(batch);
       if (batchOrderIds.length === 0) return res.json([]);
     }
 
@@ -493,7 +487,7 @@ router.get('/pending-orders', async (req, res) => {
     const excludedIds = await excludedOrderIds(req.userId);
     if (excludedIds.length > 0) areaFilter._id = { $nin: excludedIds };
     if (batchOrderIds) {
-      areaFilter._id = { ...(areaFilter._id || {}), $in: batchOrderIds };
+      areaFilter._id = storeBatch.narrowToOrders(areaFilter._id, batchOrderIds);
     }
     const orders = await Order.find(areaFilter).sort({ createdAt: -1 })
       .populate('customerId', 'fullName publicId accountVerified')

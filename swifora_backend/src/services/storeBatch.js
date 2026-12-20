@@ -16,6 +16,13 @@ const StoreOrder = require('../models/StoreOrder');
 const MAX_STORE_BATCH = 3;
 const ACTIVE = ['accepted', 'fulfilling'];
 
+/** Of [storeOrderIds], the ones of [storeId], as a Set of id strings. */
+async function storeOrdersAtStore(storeOrderIds, storeId, session = null) {
+  const rows = await StoreOrder.find({ _id: { $in: storeOrderIds }, storeId })
+    .select('_id').session(session).lean();
+  return new Set(rows.map((row) => String(row._id)));
+}
+
 async function storeIdOfStoreOrder(storeOrderId, session = null) {
   if (!storeOrderId) return null;
   const row = await StoreOrder.findById(storeOrderId).select('storeId').session(session).lean();
@@ -69,6 +76,21 @@ async function openOrdersOfStore(storeId) {
   return rows.map((row) => row.orderId);
 }
 
+/** The open orders a driver with [batch] may still offer on: none unless open. */
+async function openOrdersFor(batch) {
+  return batch?.open ? openOrdersOfStore(batch.storeId) : [];
+}
+
+/** An order _id condition ([idCondition], e.g. its $nin) kept to [orderIds] too. */
+function narrowToOrders(idCondition, orderIds) {
+  return { ...(idCondition || {}), $in: orderIds };
+}
+
+/** What the driver's app is told: { open, storeName, count, max }, or null. */
+function batchView(batch) {
+  return batch ? { open: batch.open, storeName: batch.storeName, count: batch.count, max: batch.max } : null;
+}
+
 /**
  * Map<driver id, how many of their orders under way are from [storeId]>,
  * for [providerIds].
@@ -80,10 +102,7 @@ async function activeCountsAtStore(providerIds, storeId) {
   const active = await Order.find({ providerId: { $in: ids }, status: { $in: ACTIVE }, storeOrderId: { $ne: null } })
     .select('providerId storeOrderId').lean();
   if (active.length === 0) return counts;
-  const atStore = new Set((await StoreOrder.find({
-    _id: { $in: active.map((order) => order.storeOrderId) },
-    storeId,
-  }).select('_id').lean()).map((row) => String(row._id)));
+  const atStore = await storeOrdersAtStore(active.map((order) => order.storeOrderId), storeId);
   for (const order of active) {
     if (!atStore.has(String(order.storeOrderId))) continue;
     const key = String(order.providerId);
@@ -103,10 +122,11 @@ async function offersKeptAfterAcceptance(offers, { storeId, countAfter }, sessio
   if (!storeId || countAfter >= MAX_STORE_BATCH) return kept;
   const candidates = (offers || []).filter((offer) => offer.multiOrder === true && offer.orderId?.storeOrderId);
   if (candidates.length === 0) return kept;
-  const sameStore = new Set((await StoreOrder.find({
-    _id: { $in: candidates.map((offer) => offer.orderId.storeOrderId) },
+  const sameStore = await storeOrdersAtStore(
+    candidates.map((offer) => offer.orderId.storeOrderId),
     storeId,
-  }).select('_id').session(session).lean()).map((row) => String(row._id)));
+    session,
+  );
   for (const offer of candidates) {
     if (sameStore.has(String(offer.orderId.storeOrderId))) kept.add(String(offer._id));
   }
@@ -157,6 +177,9 @@ module.exports = {
   joinableBatch,
   storeIdOfStoreOrder,
   openOrdersOfStore,
+  openOrdersFor,
+  narrowToOrders,
+  batchView,
   activeCountsAtStore,
   offersKeptAfterAcceptance,
   closeOffersAfterPickup,

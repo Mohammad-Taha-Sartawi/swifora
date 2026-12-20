@@ -854,6 +854,15 @@ class OrderPersonRow extends StatelessWidget {
     this.trailing,
   });
 
+  /// The customer's name on [order] as the server sends it to drivers, or
+  /// '' when it has none.
+  static String customerNameOf(Map<String, dynamic> order) {
+    final customer = order['customerId'];
+    return customer is Map
+        ? (customer['fullName'] ?? '').toString().trim()
+        : '';
+  }
+
   /// The customer of [order] as the server sends it to drivers.
   factory OrderPersonRow.customerOf(
     BuildContext context,
@@ -864,9 +873,7 @@ class OrderPersonRow extends StatelessWidget {
     Widget? trailing,
   }) {
     final customer = order['customerId'];
-    final name = customer is Map
-        ? (customer['fullName'] ?? '').toString().trim()
-        : '';
+    final name = customerNameOf(order);
     return OrderPersonRow(
       key: key,
       name: name.isNotEmpty ? name : AppLocalization.get(context, 'unknown'),
