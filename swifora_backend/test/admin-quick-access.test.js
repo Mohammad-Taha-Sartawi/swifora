@@ -116,20 +116,20 @@ test('«بتستناك»: four counters that open popups; a sign-up is decided o
   assert.match(main, /followUpQuickButton\('approveProvider', \[item\.id\], 'قبول', 'ok'\)/);
   assert.match(main, /followUpQuickButton\('rejectProvider', \[item\.id\], 'رفض', 'no'\)/);
   assert.match(main, /followUpQuickButton\('approveStoreRequest', \[item\.id\], 'قبول', 'ok'\)/);
-  // Every waiting kind is under one counter; «طوارئ» is the red bar on top.
+  // Every waiting kind is under one counter (no «طوارئ» since 2026-12-20).
   const counters = main.slice(main.indexOf('const HOME_COUNTERS'), main.indexOf('let followUpGroupsShown'));
-  assert.match(counters, /const HOME_ALERT = Object\.freeze\(\{ key: 'sos',[^\n]*groups: \['sos'\] \}\);/);
+  assert.doesNotMatch(main, /HOME_ALERT|home-alert|'sos'/);
   const groups = main.slice(main.indexOf('const FOLLOW_UP_GROUPS'), main.indexOf('});', main.indexOf('const FOLLOW_UP_GROUPS')));
   for (const [, key] of groups.matchAll(/^ {2}'?([a-z-]+)'?: \{ title:/gm)) {
     assert.ok(counters.includes(`'${key}'`), `${key} has a counter`);
   }
 });
 
-test('the reports lists: «طوارئ» first, then what is open; chips with counts', () => {
+test('the reports lists: what is open first; chips with counts', () => {
   const main = read('src/public/js/main.js');
   const start = main.indexOf('const REPORT_OPEN_STATUSES');
   const code = main.slice(start, main.indexOf('async function loadStoreReports()', start));
-  const context = vm.createContext({ SOS_CATEGORY: 'طوارئ', escapeHtml: (value) => String(value).replace(/[&<>"']/g, ''), document: { addEventListener: () => {} } });
+  const context = vm.createContext({ escapeHtml: (value) => String(value).replace(/[&<>"']/g, ''), document: { addEventListener: () => {} } });
   vm.runInContext(`${code}\nthis.sortReportsForAttention = sortReportsForAttention; this.reportRowOpen = reportRowOpen;`, context);
   const reports = [
     { reportId: 1, status: 'resolved', category: 'x' },
@@ -137,8 +137,9 @@ test('the reports lists: «طوارئ» first, then what is open; chips with cou
     { reportId: 3, status: 'in-progress', category: 'طوارئ' },
     { reportId: 4, status: 'rejected', category: 'طوارئ' },
   ];
-  assert.deepEqual([...context.sortReportsForAttention(reports)].map((report) => report.reportId), [3, 2, 1, 4]);
-  assert.equal(context.reportRowOpen(reports[2]), '<tr data-report-status="in-progress" class="report-row-sos">');
+  // A report once called «طوارئ» is an ordinary report now.
+  assert.deepEqual([...context.sortReportsForAttention(reports)].map((report) => report.reportId), [2, 3, 1, 4]);
+  assert.equal(context.reportRowOpen(reports[2]), '<tr data-report-status="in-progress">');
   assert.equal(context.reportRowOpen(reports[3]), '<tr data-report-status="rejected">');
   // Every list (drivers, customers, stores) is ordered and gets its chips.
   assert.equal((main.match(/sortReportsForAttention\(data\.reports\)/g) || []).length, 3);

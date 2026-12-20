@@ -2,7 +2,6 @@
 // (GET /admin/api/attention) and the "يحتاج إلى متابعة" box on the home
 // page. Each kind counts exactly what its sidebar badge counts:
 //
-//   sos               «طوارئ» pressed on a trip, not handled yet (first)
 //   registrations     drivers' sign-ups not approved or rejected yet
 //                     (the "طلبات التسجيل" list, /admin/drivers/pending)
 //   support           support messages not read yet: unread messages of
@@ -190,33 +189,9 @@ async function support() {
   return { count: messages + guests, items };
 }
 
-// «طوارئ» on a trip (services/tripSafety.js): first, and not again under
-// the reports about drivers or customers.
-const SOS_CATEGORY = 'طوارئ';
-
-async function sos() {
-  const filter = { category: SOS_CATEGORY, status: { $in: OPEN_REPORT_STATUSES }, hiddenAt: null };
-  const [count, items] = await Promise.all([
-    Report.countDocuments(filter),
-    Report.find(filter).sort({ createdAt: -1 }).limit(ITEMS_PER_GROUP)
-      .select('reportId reportType orderId content createdAt').lean(),
-  ]);
-  return {
-    count,
-    items: items.map((report) => ({
-      id: String(report.reportId),
-      reportType: report.reportType,
-      orderId: report.orderId ? String(report.orderId) : '',
-      title: report.reportType === 'driver' ? 'الزبون ضغط «طوارئ»' : 'السائق ضغط «طوارئ»',
-      detail: preview(String(report.content || '').split('\n').slice(1).join(' ')),
-      at: report.createdAt || null,
-    })),
-  };
-}
-
 function reports(reportType) {
   return async () => {
-    const filter = { reportType, category: { $ne: SOS_CATEGORY }, status: { $in: OPEN_REPORT_STATUSES } };
+    const filter = { reportType, status: { $in: OPEN_REPORT_STATUSES } };
     const [count, items] = await Promise.all([
       Report.countDocuments(filter),
       Report.find(filter).sort({ createdAt: -1 }).limit(ITEMS_PER_GROUP)
@@ -343,7 +318,6 @@ async function overdueOrders() {
 // The kinds in the order of the home page cards, with the permission that
 // opens each one's page.
 const ATTENTION_GROUPS = Object.freeze([
-  { key: 'sos', permission: 'reports.view', load: sos },
   { key: 'registrations', permission: 'registrations.view', load: registrations },
   { key: 'support', permission: 'chat.view', load: support },
   { key: 'driver-reports', permission: 'reports.view', load: reports('driver') },

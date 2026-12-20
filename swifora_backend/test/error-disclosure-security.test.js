@@ -333,8 +333,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
     ],
     [
       'src/routes/adminReports.js',
-      // + restoring a hidden emergency report (2026-12-18).
-      { error: 2, failure: 4 },
+      // Restoring a hidden emergency report went with «طوارئ» (2026-12-20).
+      { error: 2, failure: 3 },
     ],
     [
       'src/routes/adminUsers.js',
@@ -395,13 +395,14 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +4 error: ready replies in support chats (adminApi.js).
   // +1 error: an order by its number, from the top bar's search (adminApi.js).
   // +1 failure: restoring a hidden emergency report (adminReports.js).
+  // -1 failure: that restore went with «طوارئ» (2026-12-20).
   // +1 failure: extending a driver's free month (adminDrivers.js).
   // +1 failure: extending every driver's free month at once (adminDrivers.js).
   assert.equal(errorTotal, 41);
-  assert.equal(failureTotal, 43);
+  assert.equal(failureTotal, 42);
   assert.equal(
     errorTotal + failureTotal,
-    84,
+    83,
   );
 });
 

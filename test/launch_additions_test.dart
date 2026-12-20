@@ -22,7 +22,6 @@ import 'package:swifora/widgets/delivery_photo.dart';
 import 'package:swifora/widgets/location_disclosure.dart';
 import 'package:swifora/widgets/new_order_ring_card.dart';
 import 'package:swifora/widgets/store_prep_time.dart';
-import 'package:swifora/widgets/trip_safety.dart';
 
 import 'ux03_screen_harness.dart';
 
@@ -223,26 +222,6 @@ final _png = Uint8List.fromList(const [
   0x60,
   0x82,
 ]);
-
-/// «طوارئ» and «شارك رحلتي»: what reached the server.
-class _Safety extends TripSafetyService {
-  _Safety({this.failSos = false}) : super('t');
-
-  final bool failSos;
-  final List<String> calls = [];
-
-  @override
-  Future<void> sos(String orderId, {double? lat, double? lng}) async {
-    calls.add('sos $orderId $lat $lng');
-    if (failSos) throw Exception('offline');
-  }
-
-  @override
-  Future<String> share(String orderId) async {
-    calls.add('share $orderId');
-    return 'https://api.swifora.com/trip/abc';
-  }
-}
 
 void main() {
   setUpAll(() => ApiConfig.initForTesting('http://127.0.0.1:1'));
@@ -880,109 +859,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('deliveryPhotoView')), findsNothing);
-    });
-  });
-
-  group('«طوارئ» and «شارك رحلتي»', () {
-    Future<({_Safety safety, List<Uri> opened})> pumpBar(
-      WidgetTester tester, {
-      String role = 'customer',
-      bool canShare = true,
-      bool failSos = false,
-      bool knownPlace = true,
-    }) async {
-      final safety = _Safety(failSos: failSos);
-      final opened = <Uri>[];
-      await tester.pumpWidget(
-        _app(
-          Scaffold(
-            body: TripSafetyBar(
-              token: 't',
-              orderId: 'o1',
-              role: role,
-              canShare: canShare,
-              service: safety,
-              position: () async => knownPlace ? (lat: 31.9, lng: 35.2) : null,
-              open: (uri) async {
-                opened.add(uri);
-                return true;
-              },
-            ),
-          ),
-        ),
-      );
-      return (safety: safety, opened: opened);
-    }
-
-    testWidgets('call 100: the team is told with the place, and the phone '
-        'calls 100', (tester) async {
-      final (:safety, :opened) = await pumpBar(tester);
-      expect(find.text('طوارئ'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('tripSosButton')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('tripSosSheet')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('tripSosCall')));
-      await tester.pumpAndSettle();
-      expect(safety.calls, ['sos o1 31.9 35.2']);
-      expect(opened.single.toString(), 'tel:100');
-      expect(find.textContaining('وصل البلاغ لفريق سويفورا'), findsOneWidget);
-    });
-
-    testWidgets('the team only: no call; cancel: nothing', (tester) async {
-      final (:safety, :opened) = await pumpBar(tester, knownPlace: false);
-      await tester.tap(find.byKey(const Key('tripSosButton')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('tripSosCancel')));
-      await tester.pumpAndSettle();
-      expect(safety.calls, isEmpty);
-
-      await tester.tap(find.byKey(const Key('tripSosButton')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('tripSosTeamOnly')));
-      await tester.pumpAndSettle();
-      expect(safety.calls, ['sos o1 null null']);
-      expect(opened, isEmpty);
-    });
-
-    testWidgets('the team not reached: the call still goes, and it says '
-        'to call 100', (tester) async {
-      final (:safety, :opened) = await pumpBar(tester, failSos: true);
-      await tester.tap(find.byKey(const Key('tripSosButton')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('tripSosCall')));
-      await tester.pumpAndSettle();
-      expect(opened.single.toString(), 'tel:100');
-      expect(find.textContaining('ما وصل البلاغ للفريق'), findsOneWidget);
-    });
-
-    testWidgets('«شارك رحلتي» opens WhatsApp with the link', (tester) async {
-      final (:safety, :opened) = await pumpBar(tester);
-      await tester.tap(find.byKey(const Key('tripShareButton')));
-      await tester.pumpAndSettle();
-      expect(safety.calls, ['share o1']);
-      final uri = opened.single;
-      expect(uri.host, 'wa.me');
-      expect(
-        uri.queryParameters['text'],
-        contains('https://api.swifora.com/trip/abc'),
-      );
-      expect(uri.queryParameters['text'], contains('براكب مع سويفورا'));
-    });
-
-    testWidgets('the driver\'s words; a delivery of goods: no share for '
-        'the customer', (tester) async {
-      final driver = await pumpBar(tester, role: 'driver');
-      await tester.tap(find.byKey(const Key('tripShareButton')));
-      await tester.pumpAndSettle();
-      expect(
-        driver.opened.single.queryParameters['text'],
-        contains('بوصّل طلب'),
-      );
-
-      await pumpBar(tester, canShare: false);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('tripShareButton')), findsNothing);
-      expect(find.byKey(const Key('tripSosButton')), findsOneWidget);
     });
   });
 }

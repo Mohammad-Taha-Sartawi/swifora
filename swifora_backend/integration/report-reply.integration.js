@@ -155,9 +155,9 @@ test('the incident file: people with contacts, the order, what happened when', a
   // createdAt is fixed for mongoose: straight to the collection.
   await Report.collection.updateOne({ _id: report._id }, { $set: { createdAt: at(35) } });
   await Report.create({
-    reportId: `RPT-sos-${n}`, reportType: 'user', reporterId: driver._id, reporter: String(driver._id),
-    reportedPublicId: customer.publicId, reportedUserId: customer._id, orderId: order._id, category: 'طوارئ',
-    content: `🚨 ضغط السائق زر «طوارئ» أثناء الطلب ${order._id}.\nالمكان: https://maps.google.com/?q=31.9,35.2`, createdAt: at(37),
+    reportId: `RPT-other-${n}`, reportType: 'user', reporterId: driver._id, reporter: String(driver._id),
+    reportedPublicId: customer.publicId, reportedUserId: customer._id, orderId: order._id, category: 'سلوك غير لائق',
+    content: `بلاغ ثاني على الطلب ${order._id}.`, createdAt: at(37),
   });
   await request(app).post(`/admin/reports/reply/${report.reportId}`).send({ text: 'منتابع' }).expect(200);
 
@@ -179,7 +179,7 @@ test('the incident file: people with contacts, the order, what happened when', a
     ['order', 'استلم السائق الطلب وبلّش التوصيل'],
     ['problem', 'أبلغ السائق محمود سائق (سائق) إنه ما بقدر يكمّل التوصيل (السبب: الزبون لا يرد)'],
     ['report', 'بلاغ «مشكلة في التوصيل» من محمود سائق (سائق) (هذا البلاغ)'],
-    ['sos', '🚨 ضغط محمود سائق (سائق) زر «طوارئ»'],
+    ['report', 'بلاغ «سلوك غير لائق» من محمود سائق (سائق)'],
     ['reply', 'ردّ فريق سويفورا لـ محمود سائق (سائق): «منتابع»'],
   ]);
 });
@@ -213,38 +213,23 @@ test('staff without accounts permission see names and times, not phones or place
   }
 });
 
-test('«حذف» on an emergency report hides it from the team; the owner sees it and brings it back', async () => {
+// «طوارئ» was removed (the owner, 2026-12-20): a report made by it before is
+// an ordinary report now, deleted like any other.
+test('«حذف» deletes an old «طوارئ» report like any other; nothing is hidden', async () => {
   const { customer, driver, order } = await deliveryProblem();
-  const sos = await Report.create({
-    reportId: `RPT-sos-hide-${n}`, reportType: 'user', reporterId: driver._id, reporter: String(driver._id),
+  const old = await Report.create({
+    reportId: `RPT-old-sos-${n}`, reportType: 'user', reporterId: driver._id, reporter: String(driver._id),
     reportedPublicId: customer.publicId, reportedUserId: customer._id, orderId: order._id, category: 'طوارئ',
     content: 'ضغط السائق زر «طوارئ».',
   });
-  const staff = { id: new mongoose.Types.ObjectId().toString(), isOwner: false, permissions: ['reports.view', 'reports.delete'] };
   try {
-    asAdmin = staff;
-    const hidden = await request(app).delete(`/admin/reports/${sos.reportId}`).expect(200);
-    assert.equal(hidden.body.hidden, true);
-    assert.ok(await Report.exists({ _id: sos._id }), 'kept');
+    asAdmin = { id: new mongoose.Types.ObjectId().toString(), isOwner: false, permissions: ['reports.view', 'reports.delete'] };
     const list = (await request(app).get('/admin/reports/user').expect(200)).body.reports;
-    assert.ok(!list.some((r) => r.reportId === sos.reportId), 'the team no longer sees it');
-    assert.equal((await request(app).get(`/admin/reports/detail/${sos.reportId}`).expect(200)).body.error, 'الإبلاغ غير موجود');
-
-    asAdmin = { isOwner: true };
-    const mine = (await request(app).get('/admin/reports/user').expect(200)).body.reports;
-    assert.ok(mine.find((r) => r.reportId === sos.reportId).hiddenAt, 'the owner sees it, marked');
-    await request(app).put(`/admin/reports/${sos.reportId}/restore`).expect(200);
-    await request(app).put(`/admin/reports/${sos.reportId}/restore`).expect(404);
-
-    asAdmin = staff;
-    const back = (await request(app).get('/admin/reports/user').expect(200)).body.reports;
-    assert.ok(back.some((r) => r.reportId === sos.reportId));
-
-    // Any other report is still deleted for good.
-    const { report } = await deliveryProblem();
-    const gone = await request(app).delete(`/admin/reports/${report.reportId}`).expect(200);
-    assert.equal(gone.body.hidden, undefined);
-    assert.equal(await Report.exists({ _id: report._id }), null);
+    assert.ok(list.some((r) => r.reportId === old.reportId), 'the team sees it');
+    const gone = await request(app).delete(`/admin/reports/${old.reportId}`).expect(200);
+    assert.deepEqual(gone.body, { success: true });
+    assert.equal(await Report.exists({ _id: old._id }), null);
+    await request(app).put(`/admin/reports/${old.reportId}/restore`).expect(404);
   } finally {
     asAdmin = { isOwner: true };
   }

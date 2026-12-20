@@ -1,7 +1,6 @@
 // The additions before the public launch (the owner, 2026-12-18): favourite
-// stores, a store's preparation time, its sales report, the delivery photo,
-// the emergency button and «شارك رحلتي». The real app routes on a real
-// MongoDB (in-memory replica set).
+// stores, a store's preparation time, its sales report and the delivery
+// photo. The real app routes on a real MongoDB (in-memory replica set).
 const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');
@@ -25,7 +24,6 @@ const StoreOrder = require('../src/models/StoreOrder');
 const AppFeature = require('../src/models/AppFeature');
 const Order = require('../src/models/Order');
 const DeliveryPhoto = require('../src/models/DeliveryPhoto');
-const Report = require('../src/models/Report');
 const emptyBody = require('../src/middleware/emptyBody');
 
 const PASSWORD = 'Olive!Branch2026#Launch';
@@ -66,8 +64,6 @@ before(async () => {
   app.use('/api/stores', require('../src/routes/stores'));
   app.use('/api/store-orders', require('../src/routes/storeOrders'));
   app.use('/api/delivery-photos', require('../src/routes/deliveryPhotos'));
-  app.use('/api/safety', require('../src/routes/safety'));
-  app.get('/trip/:token', require('../src/services/tripSafety').tripPage);
 });
 
 after(async () => {
@@ -76,7 +72,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-  await Promise.all([User, Store, StoreSection, StoreOrder, AppFeature, Order, DeliveryPhoto, Report]
+  await Promise.all([User, Store, StoreSection, StoreOrder, AppFeature, Order, DeliveryPhoto]
     .map((model) => model.collection.deleteMany({})));
 });
 
@@ -419,117 +415,4 @@ test('delivery photo: not a picture, another driver, or long after: refused', as
 
   // A customer cannot send one.
   await sendPhoto(justDone.buyer.token, justDone.order._id).expect(403);
-});
-
-// ------------------------------------------------------------------
-// «طوارئ» and «شارك رحلتي»
-// ------------------------------------------------------------------
-test('emergency: the customer presses it; the team gets a «طوارئ» report with the order and the place', async () => {
-  const { order, buyer, driverUser } = await deliveringOrder();
-  await User.updateOne({ _id: driverUser._id }, { publicId: '55501' });
-  const res = await bearer(request(app).post('/api/safety/sos'), buyer.token)
-    .send({ orderId: String(order._id), lat: 31.9038, lng: 35.2034 });
-  assert.equal(res.status, 201, res.text);
-
-  const report = await Report.findOne({ reportId: res.body.reportId }).lean();
-  assert.equal(report.category, 'طوارئ');
-  assert.equal(report.reportType, 'driver');
-  assert.equal(String(report.reportedUserId), String(driverUser._id));
-  assert.match(report.content, new RegExp(String(order._id)));
-  assert.match(report.content, /maps\.google\.com\/\?q=31\.903800,35\.203400/);
-  assert.match(report.content, /الزبون/);
-
-  // Pressed again at once: the same alert, not a second one.
-  const again = await bearer(request(app).post('/api/safety/sos'), buyer.token).send({ orderId: String(order._id) });
-  assert.equal(again.status, 200);
-  assert.equal(await Report.countDocuments({ category: 'طوارئ' }), 1);
-});
-
-test('emergency: the driver too (about the customer); no place known says so; not on another\'s order', async () => {
-  const { order, driverToken, buyer } = await deliveringOrder();
-  const res = await bearer(request(app).post('/api/safety/sos'), driverToken).send({ orderId: String(order._id) });
-  assert.equal(res.status, 201, res.text);
-  const report = await Report.findOne({ reportId: res.body.reportId }).lean();
-  assert.equal(report.reportType, 'user');
-  assert.equal(String(report.reportedUserId), String(buyer.user._id));
-  assert.match(report.content, /المكان: غير معروف/);
-
-  const stranger = await customer();
-  const refused = await bearer(request(app).post('/api/safety/sos'), stranger.token).send({ orderId: String(order._id) });
-  assert.equal(refused.status, 404);
-  assert.equal(refused.body.code, 'TRIP_NOT_ACTIVE');
-
-  const done = await deliveringOrder({ status: 'completed', completedAt: new Date() });
-  await bearer(request(app).post('/api/safety/sos'), done.buyer.token).send({ orderId: String(done.order._id) }).expect(404);
-});
-
-test('share my trip: one link; the page shows the driver, the plate and the place until the trip ends', async () => {
-  const { order, buyer, driverUser, driverToken } = await deliveringOrder();
-  await User.updateOne({ _id: driverUser._id }, {
-    fullName: 'خالد يوسف',
-    vehiclePlate: '1-2345-96',
-    lastLatitude: 31.9,
-    lastLongitude: 35.2,
-    lastLocationUpdate: new Date(),
-  });
-  const shared = await bearer(request(app).post('/api/safety/share'), buyer.token).send({ orderId: String(order._id) }).expect(200);
-  const url = new URL(shared.body.url);
-  assert.match(url.pathname, /^\/trip\/[A-Za-z0-9_-]{24}$/);
-  // The same link for the driver, and again.
-  const fromDriver = await bearer(request(app).post('/api/safety/share'), driverToken).send({ orderId: String(order._id) }).expect(200);
-  assert.equal(new URL(fromDriver.body.url).pathname, url.pathname);
-  // The order never carries the secret.
-  assert.equal((await Order.findById(order._id).lean()).shareToken, undefined);
-
-  const page = await request(app).get(url.pathname).expect(200);
-  assert.match(page.headers['content-security-policy'], /default-src 'none'/);
-  assert.equal(page.headers['cache-control'], 'no-store');
-  assert.match(page.text, /خالد/);
-  assert.doesNotMatch(page.text, /يوسف/);
-  assert.match(page.text, /1-2345-96/);
-  assert.match(page.text, /maps\.google\.com\/\?q=31\.900000,35\.200000/);
-  assert.match(page.text, /http-equiv="refresh"/);
-
-  await Order.updateOne({ _id: order._id }, { status: 'completed', completedAt: new Date() });
-  const ended = await request(app).get(url.pathname).expect(200);
-  assert.match(ended.text, /انتهت الرحلة/);
-  assert.doesNotMatch(ended.text, /maps\.google/);
-
-  await request(app).get('/trip/not-a-real-link-at-all-xyz').expect(404);
-  await request(app).get('/trip/<script>').expect(404);
-});
-
-test('dashboard: «طوارئ» is first in «يحتاج إلى متابعة», not again under the reports; the order shows its safety', async () => {
-  const { attentionSummary } = require('../src/services/adminAttention');
-  const { safetyOfOrder } = require('../src/services/tripSafety');
-  const { order, buyer, driverUser } = await deliveringOrder();
-  await User.updateOne({ _id: driverUser._id }, { publicId: '55509' });
-  await Report.create({
-    reportId: 'RPT-plain', reportType: 'driver', reporter: 'x', reportedPublicId: '55509',
-    category: 'الابلاغ عن سائق', content: 'تأخر',
-  });
-  const sos = await bearer(request(app).post('/api/safety/sos'), buyer.token)
-    .send({ orderId: String(order._id), lat: 31.9, lng: 35.2 }).expect(201);
-  await bearer(request(app).post('/api/safety/share'), buyer.token).send({ orderId: String(order._id) }).expect(200);
-
-  const summary = await attentionSummary({ isOwner: true });
-  assert.equal(summary.groups[0].key, 'sos');
-  assert.equal(summary.groups[0].count, 1);
-  const item = summary.groups[0].items[0];
-  assert.equal(item.id, sos.body.reportId);
-  assert.equal(item.reportType, 'driver');
-  assert.equal(item.orderId, String(order._id));
-  assert.equal(item.title, 'الزبون ضغط «طوارئ»');
-  const driverReports = summary.groups.find((group) => group.key === 'driver-reports');
-  assert.equal(driverReports.count, 1);
-  assert.deepEqual(driverReports.items.map((r) => r.id), ['RPT-plain']);
-
-  const safety = await safetyOfOrder(await Order.findById(order._id).lean());
-  assert.equal(safety.shared, true);
-  assert.equal(safety.sos.length, 1);
-  assert.equal(safety.sos[0].by, 'customer');
-  assert.equal(safety.sos[0].reportId, sos.body.reportId);
-
-  const quiet = await deliveringOrder();
-  assert.deepEqual(await safetyOfOrder(await Order.findById(quiet.order._id).lean()), { shared: false, sos: [] });
 });

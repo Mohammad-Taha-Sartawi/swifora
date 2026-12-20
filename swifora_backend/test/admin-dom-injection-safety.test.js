@@ -156,10 +156,10 @@ test('commission and area HTML builders encode displayed database values', () =>
 });
 
 test('report table builders encode reporter, category, ids, dates, and preview content', () => {
-  // The category: escaped, except the fixed «طوارئ» badge.
-  assert.match(source, /function reportCategoryHtml\(category\) \{\r?\n  return category === SOS_CATEGORY\r?\n    \? '<span class="report-status-badge rejected">🚨 طوارئ<\/span>'\r?\n    : escapeHtml\(category\);/);
+  // The category: always escaped (no «طوارئ» badge since 2026-12-20).
+  assert.doesNotMatch(source, /reportCategoryHtml/);
   const hardenedPrefix =
-    'rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink(\'driver\', targetId)}</td><td>${reportCategoryHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}';
+    'rows += `${reportRowOpen(report)}<td><strong>${escapeHtml(report.reportId)}</strong></td><td>${reportReporterLink(report)}</td><td>${reportTargetLink(\'driver\', targetId)}</td><td>${escapeHtml(report.category)}</td><td>${escapeHtml(formatDisplayDate(report.createdAt || report.date))}</td>${timeCell(report.createdAt)}';
 
   // The driver and customer lists: names open their files (quickAccountLink
   // escapes the name).

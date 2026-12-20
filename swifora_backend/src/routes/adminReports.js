@@ -1,4 +1,3 @@
-const mongoose = require('mongoose');
 const { sendInternalServerError, sendInternalServerFailure } = require('../security/errorResponse');
 const express = require('express');
 const { notificationExpiry } = require('../services/notificationWindow');
@@ -13,15 +12,11 @@ const {
 const { sendSupportMessage } = require('../services/supportMessage');
 
 // A reply opens with the report it answers (the support chat holds them all).
-const SOS_CATEGORY = 'طوارئ';
 const replyHeading = (reportId) => `بخصوص بلاغك #${reportId}:\n`;
 
 router.get('/:type', async (req, res) => {
   try {
-    const filter = { reportType: req.params.type };
-    // Hidden «طوارئ» reports: the owner's eyes only.
-    if (!req.adminUser?.isOwner) filter.hiddenAt = null;
-    const reports = await Report.find(filter)
+    const reports = await Report.find({ reportType: req.params.type })
       .populate('reporterId', 'fullName publicId role')
       .sort({ createdAt: -1 });
     res.json({ reports });
@@ -35,7 +30,7 @@ router.get('/detail/:id', async (req, res) => {
     const report = await Report.findOne({ reportId: req.params.id })
       .populate('reporterId', 'fullName publicId role')
       .populate('reportedUserId', 'fullName publicId role');
-    if (!report || (report.hiddenAt && !req.adminUser?.isOwner)) return res.json({ error: 'الإبلاغ غير موجود' });
+    if (!report) return res.json({ error: 'الإبلاغ غير موجود' });
     // The incident file: people, order, what happened when.
     const incident = incidentForStaff(
       await incidentFile(report.toObject()),
@@ -162,29 +157,7 @@ router.put('/:id/status', async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   try {
-    const report = await Report.findOne({ reportId: req.params.id }).select('category').lean();
-    if (report?.category === SOS_CATEGORY) {
-      await Report.updateOne(
-        { _id: report._id },
-        { $set: { hiddenAt: new Date(), hiddenBy: mongoose.isValidObjectId(req.adminUser?.id) ? req.adminUser.id : null } },
-      );
-      return res.json({ success: true, hidden: true });
-    }
     await Report.findOneAndDelete({ reportId: req.params.id });
-    res.json({ success: true });
-  } catch (err) {
-    sendInternalServerFailure(res, err);
-  }
-});
-
-// The owner brings a hidden «طوارئ» report back.
-router.put('/:id/restore', async (req, res) => {
-  try {
-    const result = await Report.updateOne(
-      { reportId: req.params.id, hiddenAt: { $ne: null } },
-      { $set: { hiddenAt: null, hiddenBy: null } },
-    );
-    if (result.matchedCount !== 1) return res.status(404).json({ error: 'البلاغ غير مخفي أو غير موجود' });
     res.json({ success: true });
   } catch (err) {
     sendInternalServerFailure(res, err);

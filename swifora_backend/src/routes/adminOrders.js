@@ -15,7 +15,6 @@ const lifecycle = require('../services/orderLifecycle');
 const { returnsOfOrder } = require('../services/deliveryReturns');
 const orderChat = require('../services/orderChat');
 const deliveryPhoto = require('../services/deliveryPhoto');
-const { safetyOfOrder } = require('../services/tripSafety');
 const { recordActivity } = require('../services/accountActivity');
 const { orderSearchFilter } = require('../services/orderSearch');
 const { pageRequest, pageInfo } = require('../services/listPage');
@@ -149,9 +148,7 @@ router.get('/:id', async (req, res) => {
     const deliveryReturns = await returnsOfOrder(order._id);
     // The customer's chat with the order's drivers (kept a year).
     const chat = await orderChat.chatOfOrder(order._id);
-    // «طوارئ» pressed on it and «شارك رحلتي» (the owner, 2026-12-18).
-    const safety = await safetyOfOrder(order);
-    res.json({ order: orderForAdmin(req.adminUser, order), offers, rejections, deliveryReturns, chat, safety });
+    res.json({ order: orderForAdmin(req.adminUser, order), offers, rejections, deliveryReturns, chat });
   } catch (err) {
     sendInternalServerError(res, err);
   }

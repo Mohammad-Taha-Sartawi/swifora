@@ -24,7 +24,6 @@ function renderDashboard(adminAccount) {
 
 // The kinds: kind -> the page that handles it.
 const KIND_PAGES = {
-  sos: 'driver-reports',
   registrations: 'pending-providers',
   support: 'support-chat',
   'driver-reports': 'driver-reports',

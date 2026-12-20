@@ -21,7 +21,7 @@ const reportSchema = new mongoose.Schema({
   date: { type: String, default: () => new Date().toISOString().split('T')[0] },
   status: { type: String, enum: ['in-review', 'in-progress', 'resolved', 'rejected'], default: 'in-review' },
   content: { type: String, required: true, maxlength: 2000 },
-  // «طوارئ» on a trip (services/tripSafety.js): the order it was pressed on.
+  // The order it is about (services/reportContext.js).
   orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
   // «بلّغ» from where it happened (services/reportContext.js): the store
   // order, or the item (its name then) it was sent from.
@@ -37,10 +37,6 @@ const reportSchema = new mongoose.Schema({
   // Closed ("تم الحل" or "مرفوض"): kept a year from closing, then removed
   // by MongoDB (services/dataRetention.js). Reopening clears both.
   closedAt: { type: Date, default: null },
-  // A «طوارئ» report is never deleted (the owner, 2026-12-18): «حذف» hides
-  // it from the team; the owner still sees it and can bring it back.
-  hiddenAt: { type: Date, default: null },
-  hiddenBy: { type: mongoose.Schema.Types.ObjectId, default: null },
   expiresAt: { type: Date, default: null },
 }, { timestamps: true });
 

@@ -16,7 +16,6 @@ import '../services/socket_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/ui/app_busy_actions.dart';
 import '../widgets/delivery_code_dialog.dart';
-import '../widgets/trip_safety.dart';
 import '../widgets/store_report.dart';
 import '../widgets/delivery_photo.dart';
 import '../widgets/handover_code_dialog.dart';
@@ -852,18 +851,6 @@ class _ProviderActiveOrdersScreenState extends State<ProviderActiveOrdersScreen>
                                       ),
                                   ],
                                   _buildChatButton(context, o),
-                                  // «طوارئ» and «شارك رحلتي» (the owner,
-                                  // 2026-12-18).
-                                  if (o['status'] == 'accepted' ||
-                                      o['status'] == 'fulfilling') ...[
-                                    const SizedBox(height: 8),
-                                    TripSafetyBar(
-                                      key: ValueKey('tripSafety-${o['_id']}'),
-                                      token: widget.token,
-                                      orderId: o['_id']?.toString() ?? '',
-                                      role: 'driver',
-                                    ),
-                                  ],
                                   // «بلّغ عن الزبون» and, on a store's
                                   // delivery, «بلّغ عن المتجر» (the owner,
                                   // 2026-12-18).

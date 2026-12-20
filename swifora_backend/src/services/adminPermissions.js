@@ -499,7 +499,6 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/reports/reply/:id', 'reports.reply', 'رد على بلاغ', { target: ['report', 'id'] }),
   R('PUT', '/admin/reports/:id/status', 'reports.status', 'تغيير حالة بلاغ', { target: ['report', 'id'] }),
   R('DELETE', '/admin/reports/:id', 'reports.delete', 'حذف بلاغ', { target: ['report', 'id'] }),
-  R('PUT', '/admin/reports/:id/restore', 'owner', 'إرجاع بلاغ طوارئ مخفي', { target: ['report', 'id'] }),
 
   // Users (customers).
   R('GET', '/admin/users', 'users.view', 'عرض المستخدمين'),

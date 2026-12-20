@@ -60,8 +60,6 @@ const {
 const authRoutes = require('./routes/auth');
 const orderRoutes = require('./routes/orders');
 const deliveryPhotoRoutes = require('./routes/deliveryPhotos');
-const safetyRoutes = require('./routes/safety');
-const { tripPage } = require('./services/tripSafety');
 const providerRoutes = require('./routes/provider');
 const offerRoutes = require('./routes/offers');
 const orderChatRoutes = require('./routes/orderChat');
@@ -754,7 +752,6 @@ app.use('/api', maintenanceGate);
 app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/delivery-photos', deliveryPhotoRoutes);
-app.use('/api/safety', safetyRoutes);
 app.use('/api/order-chat', orderChatRoutes);
 app.use('/api/provider', providerRoutes);
 app.use('/api/offers', offerRoutes);
@@ -781,8 +778,6 @@ app.get('/privacy', legalRoutes.legalPage('privacy'));
 app.get('/terms', legalRoutes.legalPage('terms'));
 // The link in the sign-up email: confirms the address (public, one use).
 app.get('/verify-email', verifyEmailPage);
-// «شارك رحلتي» (services/tripSafety.js): public, no sign-in.
-app.get('/trip/:token', tripPage);
 // Asking for an account deletion without the app (the address Google Play
 // asks for): an emailed link confirms it (public).
 app.use('/delete-account', webDeletionRouter());

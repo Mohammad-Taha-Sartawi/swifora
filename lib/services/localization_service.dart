@@ -5097,43 +5097,6 @@ class AppLocalization {
       'en': 'Removed from your favourite stores',
     },
     'store_closed_short': {'ar': 'مسكّر', 'en': 'Closed'},
-    // «طوارئ» and «شارك رحلتي» (the owner, 2026-12-18).
-    'trip_sos': {'ar': 'طوارئ', 'en': 'Emergency'},
-    'trip_sos_title': {'ar': 'طوارئ', 'en': 'Emergency'},
-    'trip_sos_body': {
-      'ar': 'منبعت لفريق سويفورا مكانك ورقم الطلب فوراً.',
-      'en': 'The Swifora team gets your location and the order number at once.',
-    },
-    'trip_sos_call': {'ar': 'اتصل بالشرطة 100', 'en': 'Call the police (100)'},
-    'trip_sos_team_only': {
-      'ar': 'بلّغ فريق سويفورا بس',
-      'en': 'Only tell the Swifora team',
-    },
-    'trip_sos_sent': {
-      'ar': 'وصل البلاغ لفريق سويفورا، رح نتواصل معك فوراً.',
-      'en': 'The Swifora team got your alert and will contact you at once.',
-    },
-    'trip_sos_failed': {
-      'ar': 'ما وصل البلاغ للفريق. اتصل بالشرطة 100 إذا في خطر.',
-      'en':
-          'The alert did not reach the team. Call the police (100) if you are in danger.',
-    },
-    'trip_share': {'ar': 'شارك رحلتي', 'en': 'Share my trip'},
-    'trip_share_text': {
-      'ar':
-          'أنا براكب مع سويفورا. تابع رحلتي (السائق ورقم السيارة ومكانه) لحد ما أوصل: {url}',
-      'en':
-          'I am on a Swifora ride. Follow my trip (driver, plate and location) until I arrive: {url}',
-    },
-    'trip_share_text_driver': {
-      'ar': 'أنا بوصّل طلب مع سويفورا. تابع وين أنا لحد ما أخلص: {url}',
-      'en':
-          'I am delivering a Swifora order. Follow where I am until I finish: {url}',
-    },
-    'trip_share_no_whatsapp': {
-      'ar': 'ما قدرنا نفتح واتساب.',
-      'en': 'WhatsApp could not be opened.',
-    },
     // «صوّر التسليم» (the owner, 2026-12-18).
     'delivery_photo_take': {
       'ar': 'صوّر التسليم (اختياري)',

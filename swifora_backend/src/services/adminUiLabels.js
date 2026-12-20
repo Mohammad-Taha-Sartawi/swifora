@@ -67,7 +67,6 @@ const ACTIONS = Object.freeze({
   deleteDriver: ['حذف سائق', 'drivers.delete'],
   deleteUser: ['حذف مستخدم', 'users.delete'],
   deleteReport: ['حذف بلاغ', 'reports.delete'],
-  restoreReport: ['إرجاع بلاغ طوارئ مخفي', 'owner'],
   editFreeMonth: ['تعديل الشهر المجاني لسائق أو متجر (تمديد، تقصير، إنهاء)', (kind) => (kind === 'store' ? 'stores.view' : 'drivers.view')],
   extendAllFreeMonths: ['تمديد الشهر المجاني لكل السائقين أو كل المتاجر', (list) => (list === 'stores' ? 'stores.view' : 'drivers.view')],
   toggleFreeMonthFilter: ['عرض اللي بالشهر المجاني بس', (list) => (list === 'stores' ? 'stores.view' : 'drivers.view')],

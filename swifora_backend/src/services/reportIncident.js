@@ -29,9 +29,7 @@ const RETURN_REASONS = Object.freeze({
   other: 'سبب آخر',
 });
 const CANCELLED_BY = Object.freeze({ customer: 'الزبون', admin: 'فريق سويفورا', store: 'المتجر' });
-const SOS_CATEGORY = 'طوارئ';
 const ORDER_ID_IN_TEXT = /(?:رقم|الطلب|التوصيل) ([a-f0-9]{24})/;
-const MAP_LINK = /https:\/\/maps\.google\.com\/\?q=-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?/;
 
 /** The order a report is about: its field, or "رقم …" in older texts. */
 function reportOrderId(report) {
@@ -140,21 +138,17 @@ async function incidentFile(report) {
       );
     }
 
-    // Every report on this order, this one too, «طوارئ» first among them.
+    // Every report on this order, this one too.
     const reports = await Report.find({
       $or: [{ orderId: order._id }, { content: { $regex: String(order._id) } }],
     }).select('reportId category reporterId reporter createdAt content').lean();
     for (const other of reports) {
       const by = nameOf(other.reporterId) || (other.reporterId ? '' : 'النظام');
       const self = other.reportId === report.reportId ? ' (هذا البلاغ)' : '';
-      if (other.category === SOS_CATEGORY) {
-        add(other.createdAt, `🚨 ضغط${by ? ` ${by}` : ''} زر «طوارئ»${self}`, 'sos');
-      } else {
-        add(other.createdAt, `بلاغ «${other.category}»${by ? ` من ${by}` : ''}${self}`, 'report');
-      }
+      add(other.createdAt, `بلاغ «${other.category}»${by ? ` من ${by}` : ''}${self}`, 'report');
     }
   } else {
-    add(report.createdAt, `بلاغ «${report.category}»${nameOf(report.reporterId) ? ` من ${nameOf(report.reporterId)}` : ''} (هذا البلاغ)`, report.category === SOS_CATEGORY ? 'sos' : 'report');
+    add(report.createdAt, `بلاغ «${report.category}»${nameOf(report.reporterId) ? ` من ${nameOf(report.reporterId)}` : ''} (هذا البلاغ)`, 'report');
   }
   for (const reply of report.replies || []) {
     if (reply.sender !== 'admin') continue;
@@ -162,10 +156,6 @@ async function incidentFile(report) {
     add(reply.at, `ردّ فريق سويفورا${to}: «${shortText(reply.text)}»`, 'reply');
   }
   timeline.sort((a, b) => new Date(a.at) - new Date(b.at));
-
-  const sosPlace = report.category === SOS_CATEGORY
-    ? (String(report.content || '').match(MAP_LINK) || [])[0] || ''
-    : '';
 
   return {
     people,
@@ -184,7 +174,6 @@ async function incidentFile(report) {
       createdAt: order.createdAt || null,
       acceptedAt: order.acceptedAt || null,
     } : null,
-    sosPlace,
     timeline,
   };
 }

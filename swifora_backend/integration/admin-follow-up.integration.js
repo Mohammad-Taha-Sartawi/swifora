@@ -40,8 +40,7 @@ const { ensureAdminOwner } = require('../src/services/adminOwner');
 const OWNER_EMAIL = 'owner@example.test';
 const OWNER_PASSWORD = 'Cedar!River2026#Owner';
 const STAFF_PASSWORD = 'Maple!Stone2026#Staff';
-// «طوارئ» first (2026-12-18).
-const ALL_KINDS = ['sos', 'registrations', 'support', 'driver-reports', 'user-reports', 'deletion-requests', 'staff-activity', 'staff-requests', 'feedback', 'overdue-orders', 'store-requests', 'store-changes', 'store-reports', 'insurance-cases'];
+const ALL_KINDS = ['registrations', 'support', 'driver-reports', 'user-reports', 'deletion-requests', 'staff-activity', 'staff-requests', 'feedback', 'overdue-orders', 'store-requests', 'store-changes', 'store-reports', 'insurance-cases'];
 
 let mongoServer;
 let app;
@@ -271,7 +270,7 @@ test('a staff account gets only the kinds it may see; nothing else is counted', 
 
   const reports = await staffWith(owner, ['reports.view']);
   const body = (await reports.get('/admin/api/attention').expect(200)).body;
-  assert.deepEqual(body.groups.map((group) => group.key), ['sos', 'driver-reports', 'user-reports', 'store-reports']);
+  assert.deepEqual(body.groups.map((group) => group.key), ['driver-reports', 'user-reports', 'store-reports']);
   assert.equal(body.total, 4);
   const text = JSON.stringify(body);
   for (const hidden of ['سائق جديد', 'زائر جديد', 'فكرة جديدة', 'موظف سابق', 'registrations', 'support', 'feedback', 'staff-activity', 'deletion-requests']) {
