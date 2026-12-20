@@ -116,3 +116,42 @@ test('the card\'s confirm-by-message box: the link in every ready text, never a 
   assert.equal(bad.length, 1);
   assert.equal(bad[0].text, '');
 });
+
+// The refusal: ready reasons like the acceptance's ready texts (the owner,
+// 2026-12-20: «ضيف مثلا انه الاسم مش مزبوط عدة خيارات»).
+test('a refusal offers ready reasons for its kind, a wrong name among them', () => {
+  const { signupRejectReasons } = page();
+  const driver = signupRejectReasons('provider');
+  const store = signupRejectReasons('store');
+  assert.ok(driver.length >= 6 && store.length >= 6);
+  assert.ok(driver.some((reason) => /الاسم/.test(reason.text) && /الهوية/.test(reason.text)));
+  assert.ok(driver.some((reason) => /رخصة/.test(reason.text)));
+  assert.ok(store.some((reason) => /اسم المتجر/.test(reason.text)));
+  assert.ok(store.some((reason) => /الخريطة/.test(reason.text)));
+  assert.ok(!store.some((reason) => /رخصة/.test(reason.text)));
+  for (const reason of [...driver, ...store]) {
+    assert.ok(reason.label && reason.text.length >= 3 && reason.text.length <= 120);
+  }
+});
+
+test('the picked reasons and the added line make one reason, no doubled stops', () => {
+  const { signupRejectionText } = page();
+  assert.equal(signupRejectionText(['الاسم مش مزبوط', 'صورة الهوية مش واضحة'], '  والرخصة   منتهية. '), 'الاسم مش مزبوط، وصورة الهوية مش واضحة، والرخصة منتهية');
+  assert.equal(signupRejectionText([], 'سبب'), 'سبب');
+  assert.equal(signupRejectionText([], '   '), '');
+});
+
+test('after a refusal: as many ready texts as after an acceptance, each with the reason', () => {
+  const { signupMessageChoices } = page();
+  const choices = signupMessageChoices({ name: 'سامي', role: 'provider', outcome: 'rejected', reason: 'الاسم مش مزبوط' });
+  assert.equal(choices.length, 6);
+  assert.equal(choices.at(-1).text, '');
+  for (const choice of choices.slice(0, -1)) assert.ok(choice.text.includes('الاسم مش مزبوط'), choice.label);
+  assert.ok(choices.some((choice) => choice.text.includes('https://play.google.com/store/apps/details?id=com.swifora.app')));
+});
+
+test('the dashboard asks the refusal with the ready reasons, the kind passed', () => {
+  assert.match(main, /askRejectionReason\('طلب هذا السائق', 'provider'\)/);
+  assert.match(main, /askRejectionReason\('طلب هذا المتجر', 'store'\)/);
+  assert.match(main, /askSignupRejection\(\{ role, what \}\)/);
+});

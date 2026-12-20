@@ -11885,20 +11885,16 @@ async function approveStoreRequest(id) {
 }
 
 // The reason a sign-up is refused: it reaches the person (signing in and
-// email), so they know why and can sign up again.
-async function askRejectionReason(what) {
-  const answer = await adminPrompt(`سبب رفض ${what} (يصل إلى صاحب الطلب عند تسجيل الدخول وإلى بريده):`);
+// email), so they know why and can sign up again. Ready reasons to pick, like
+// the acceptance's ready texts (signup-message.js, the owner 2026-12-20).
+async function askRejectionReason(what, role) {
+  const answer = await askSignupRejection({ role, what });
   if (answer === null || answer === undefined) return null;
-  const reason = String(answer).replace(/\s+/g, ' ').trim();
-  if (reason.length < 3) {
-    adminAlert('لم يُرفض الطلب: اكتب سبب الرفض (3 أحرف على الأقل).');
-    return null;
-  }
-  return reason;
+  return String(answer).replace(/\s+/g, ' ').trim();
 }
 
 async function rejectStoreRequest(id) {
-  const reason = await askRejectionReason('طلب هذا المتجر');
+  const reason = await askRejectionReason('طلب هذا المتجر', 'store');
   if (!reason) return;
   try {
     const res = await adminFetch(`/admin/stores/requests/${encodeURIComponent(String(id))}/reject`, {
@@ -13621,7 +13617,7 @@ async function approveProvider(id) {
 }
 
 async function rejectProvider(id) {
-  const reason = await askRejectionReason('طلب هذا السائق');
+  const reason = await askRejectionReason('طلب هذا السائق', 'provider');
   if (!reason) return;
   try {
     const res = await adminFetch(`/admin/drivers/pending/${id}/reject`, {

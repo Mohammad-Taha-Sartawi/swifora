@@ -45,6 +45,18 @@ function signupMessageChoices(contact) {
         label: 'طلب تعديل',
         text: `${hello} ${what} في سويفورا بحاجة لتعديل: ${reason}. عدّله وسجّل من جديد، وإذا عندك سؤال رد على هالرسالة.`,
       },
+      {
+        label: 'قصيرة',
+        text: `${hello} ما تمت الموافقة على ${what} في سويفورا. السبب: ${reason}.`,
+      },
+      {
+        label: 'سجّل من جديد من التطبيق',
+        text: `${hello} ${what} في سويفورا ما انقبل لأنه: ${reason}. صلّحها وسجّل من جديد من التطبيق، وإذا مش عندك أو بدّه تحديث نزّله من هون: ${SIGNUP_MESSAGE_PLAY_URL}`,
+      },
+      {
+        label: 'اتصل فينا',
+        text: `${hello} بخصوص ${what} في سويفورا: ${reason}. ردّ على هالرسالة أو احكينا لنساعدك تكمّل التسجيل صح.`,
+      },
       own,
     ];
   }
@@ -221,4 +233,174 @@ function showSignupMessage(done, contact) {
   document.body.append(overlay);
   refresh();
   (sms.hidden ? copy : sms).focus();
+}
+
+// ---- The refusal's reason: ready buttons (the owner, 2026-12-20) ----
+// Like the acceptance's ready texts: the reasons a sign-up is usually refused
+// are buttons, several can be picked (a wrong name and an unclear ID), a line
+// can be added, and what reaches the person is shown before refusing.
+
+/** The ready reasons for a driver ('provider') or a store: [{ label, text }]. */
+function signupRejectReasons(role) {
+  const shared = [
+    { label: 'رقم الجوال غلط', text: 'رقم الجوال غلط أو ما بيرد' },
+    { label: 'المنطقة مش مغطاة', text: 'منطقتك لسّا مش مغطاة عنّا' },
+    { label: 'معلومات ناقصة', text: 'في معلومات ناقصة أو غلط بالتسجيل' },
+  ];
+  if (role === 'store') {
+    return [
+      { label: 'اسم المتجر مش مزبوط', text: 'اسم المتجر مش مزبوط أو مش واضح' },
+      { label: 'اسم صاحب المتجر مش مزبوط', text: 'اسم صاحب المتجر مش مزبوط، لازم يكون زي ما هو بالهوية' },
+      { label: 'الموقع على الخريطة غلط', text: 'موقع المتجر على الخريطة غلط' },
+      { label: 'المحافظة أو المنطقة غلط', text: 'المحافظة أو المنطقة المكتوبة مش مزبوطة' },
+      { label: 'الشعار مش مناسب', text: 'الشعار أو الصورة مش واضحة أو مش مناسبة' },
+      { label: 'شو بيبيع مش واضح', text: 'نوع المتجر مش واضح، احكيلنا شو بتبيع بالزبط' },
+      ...shared,
+      { label: 'متجر مكرر', text: 'المتجر مسجّل عنّا من قبل' },
+    ];
+  }
+  return [
+    { label: 'الاسم مش مزبوط', text: 'الاسم المكتوب مش مزبوط أو مش كامل، لازم يكون زي ما هو بالهوية' },
+    { label: 'صورة الهوية مش واضحة', text: 'صورة الهوية مش واضحة أو ناقصة' },
+    { label: 'الرخصة ناقصة أو منتهية', text: 'رخصة القيادة مش واضحة أو ناقصة أو منتهية' },
+    { label: 'الرخصة ما بتناسب الخدمة', text: 'نوع رخصتك ما بيناسب الخدمة اللي اخترتها' },
+    ...shared,
+    { label: 'حساب مكرر', text: 'عندك حساب ثاني مسجّل عنّا' },
+  ];
+}
+
+/**
+ * The reason sent: the picked reasons, then the added line, joined «، و»
+ * («الاسم مش مزبوط، وصورة الهوية مش واضحة»); spaces collapsed.
+ */
+function signupRejectionText(picked, extra) {
+  const parts = [...(picked || []), String(extra || '')]
+    .map((part) => String(part).replace(/\s+/g, ' ').trim().replace(/[.،,]+$/, ''))
+    .filter(Boolean);
+  return parts.map((part, index) => (index === 0 || part.startsWith('و') ? part : `و${part}`)).join('، ');
+}
+
+/**
+ * Asks why a sign-up is refused. [role]: 'provider' or 'store'; [what]: the
+ * request («طلب هذا السائق»). Resolves to the reason (3–300 letters), or
+ * null when cancelled.
+ */
+function askSignupRejection({ role, what }) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'admin-dialog-overlay';
+    const box = document.createElement('div');
+    box.className = 'admin-dialog signup-message signup-reject';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', `سبب رفض ${what}`);
+
+    const head = document.createElement('p');
+    head.className = 'admin-dialog-message';
+    head.textContent = `ليش بدك ترفض ${what}؟\nاختار سبب أو أكثر، أو اكتب السبب تحت. السبب بيوصل لصاحب الطلب لما يفتح التطبيق وعلى بريده.`;
+
+    const choices = document.createElement('div');
+    choices.className = 'signup-message-choices';
+    choices.setAttribute('role', 'group');
+    choices.setAttribute('aria-label', 'أسباب جاهزة');
+
+    const extra = document.createElement('textarea');
+    extra.className = 'admin-dialog-input';
+    extra.rows = 2;
+    extra.maxLength = 300;
+    extra.placeholder = 'سبب آخر أو تفصيل (اختياري)';
+    extra.setAttribute('aria-label', 'سبب آخر أو تفصيل');
+
+    const preview = document.createElement('p');
+    preview.className = 'signup-reject-preview';
+    preview.setAttribute('aria-live', 'polite');
+
+    const note = document.createElement('p');
+    note.className = 'signup-message-note';
+    note.setAttribute('role', 'status');
+
+    const reasons = signupRejectReasons(role);
+    const picked = new Set();
+    const reasonText = () => signupRejectionText(reasons.filter((_, index) => picked.has(index)).map((reason) => reason.text), extra.value);
+
+    function refresh() {
+      const text = reasonText();
+      preview.textContent = text ? `رح يوصله: «${text}»` : '';
+      if (text.length > 300) note.textContent = `السبب طويل (${text.length} حرف)، الحد 300. شيل سبب أو قصّر الكتابة.`;
+      else note.textContent = '';
+    }
+
+    reasons.forEach((reason, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'signup-message-choice';
+      button.textContent = reason.label;
+      button.title = reason.text;
+      button.setAttribute('aria-pressed', 'false');
+      button.addEventListener('click', () => {
+        if (picked.has(index)) picked.delete(index);
+        else picked.add(index);
+        button.setAttribute('aria-pressed', picked.has(index) ? 'true' : 'false');
+        refresh();
+      });
+      choices.append(button);
+    });
+    const other = document.createElement('button');
+    other.type = 'button';
+    other.className = 'signup-message-choice';
+    other.textContent = 'سبب آخر';
+    other.addEventListener('click', () => extra.focus());
+    choices.append(other);
+
+    const actions = document.createElement('div');
+    actions.className = 'admin-dialog-actions';
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'admin-dialog-ok danger';
+    ok.textContent = 'رفض الطلب';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'admin-dialog-cancel';
+    cancel.textContent = 'إلغاء';
+    actions.append(ok, cancel);
+
+    const previousFocus = document.activeElement;
+    function close(value) {
+      document.removeEventListener('keydown', onKey, true);
+      overlay.remove();
+      if (previousFocus && typeof previousFocus.focus === 'function') previousFocus.focus();
+      resolve(value);
+    }
+    function onKey(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close(null);
+      }
+    }
+    ok.addEventListener('click', () => {
+      const text = reasonText();
+      if (text.length < 3) {
+        note.textContent = 'اختار سبب أو اكتب السبب (3 أحرف على الأقل).';
+        return;
+      }
+      if (text.length > 300) {
+        refresh();
+        return;
+      }
+      close(text);
+    });
+    cancel.addEventListener('click', () => close(null));
+    // A click outside the box closes it, like every popup (the owner, 2026-12-18).
+    overlay.addEventListener('click', (event) => {
+      if (event.target === overlay) close(null);
+    });
+    extra.addEventListener('input', refresh);
+    document.addEventListener('keydown', onKey, true);
+
+    box.append(head, choices, extra, preview, note, actions);
+    overlay.append(box);
+    document.body.append(overlay);
+    refresh();
+    choices.firstChild.focus();
+  });
 }
