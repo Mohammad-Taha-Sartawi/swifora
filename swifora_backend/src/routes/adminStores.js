@@ -930,7 +930,9 @@ router.get('/deals', async (req, res) => {
     const byId = new Map(stores.map((store) => [String(store._id), store]));
     return res.json({
       success: true,
-      deals: found.map(({ item }) => {
+      // A deleted store's offer never shows here (the owner, 2026-12-20):
+      // customers cannot see it and nothing could remove it.
+      deals: found.filter(({ item }) => byId.has(String(item.storeId))).map(({ item }) => {
         const store = byId.get(String(item.storeId));
         return {
           storeId: String(item.storeId),
@@ -1079,11 +1081,13 @@ router.put('/:id/catalog/items/:itemId/hidden', async (req, res) => {
 // is told why. The item stays at its own price.
 router.delete('/:id/catalog/items/:itemId/deal', async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, STORE_NOT_FOUND);
     const store = await Store.findById(req.params.id).select('userId').lean();
-    if (!store) return fail(res, 404, STORE_NOT_FOUND);
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
     if (reason.length < 3) return fail(res, 400, 'اكتب سبب إزالة العرض (3 أحرف على الأقل).');
-    const item = await deals.stopDeal(store._id, req.params.itemId);
+    // A deleted store's offer can still be removed; there is no one to tell.
+    const item = await deals.stopDeal(store?._id || req.params.id, req.params.itemId);
+    if (!store) return res.json({ success: true, item: catalog.storeItemOut(item) });
     await tellStore(req.app.get('io'), store.userId, {
       type: 'store_catalog',
       title: 'أزلنا عرضاً من قائمتك',

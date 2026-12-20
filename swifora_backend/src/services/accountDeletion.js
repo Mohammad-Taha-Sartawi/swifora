@@ -24,6 +24,7 @@ const ChatMessage = require('../models/ChatMessage');
 const PendingProvider = require('../models/PendingProvider');
 const PendingStore = require('../models/PendingStore');
 const Store = require('../models/Store');
+const StoreItem = require('../models/StoreItem');
 const PasswordRecoveryChallenge = require('../models/PasswordRecoveryChallenge');
 const RejectedOrder = require('../models/RejectedOrder');
 const DeletedAccount = require('../models/DeletedAccount');
@@ -162,7 +163,14 @@ async function removeAccount(user, { io }) {
     user.role === 'store' ? PendingStore.deleteMany({ email: user.email }) : null,
   ]);
   // The store leaves the customers' lists; its copy is in the archive.
-  if (user.role === 'store') await Store.deleteOne({ userId: user._id });
+  if (user.role === 'store') {
+    // Its items wait with the archive, but its offers end now: nothing
+    // could show or remove them once the store is gone (the owner,
+    // 2026-12-20).
+    const store = await Store.findOne({ userId: user._id }).select('_id').lean();
+    if (store) await StoreItem.updateMany({ storeId: store._id, deal: { $ne: null } }, { $set: { deal: null } });
+    await Store.deleteOne({ userId: user._id });
+  }
 
   // Last: until then a failed deletion can simply be tried again.
   await User.deleteOne({ _id: user._id });

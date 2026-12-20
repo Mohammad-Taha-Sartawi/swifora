@@ -25,6 +25,7 @@ const Store = require('../src/models/Store');
 const StoreSection = require('../src/models/StoreSection');
 const StoreOrder = require('../src/models/StoreOrder');
 const StoreRating = require('../src/models/StoreRating');
+const StoreItem = require('../src/models/StoreItem');
 const StoreBillingEntry = require('../src/models/StoreBillingEntry');
 const AccountDeletionRequest = require('../src/models/AccountDeletionRequest');
 const DeletedAccount = require('../src/models/DeletedAccount');
@@ -227,6 +228,35 @@ test('a store deleted from the stores page is kept too; restoring brings it back
   assert.equal(await DeletedAccount.countDocuments(), 0);
   assert.equal(await StoreRating.countDocuments({ storeId: store._id }), 0);
   assert.equal(await Store.exists({ _id: store._id }), null);
+});
+
+test('a deleted store\'s offers end; «عروض المتاجر» never keeps one it cannot remove', async () => {
+  const { store } = await openStore();
+  const offer = (storeId, name) => StoreItem.create({
+    storeId,
+    categoryId: new mongoose.Types.ObjectId(),
+    name,
+    price: 20,
+    deal: { price: 15, startsAt: new Date(), endsAt: new Date(Date.now() + 5 * DAY_MS) },
+  });
+  const item = await offer(store._id, 'شاورما');
+  // Left from before this fix: an offer whose store is already gone.
+  const goneStoreId = new mongoose.Types.ObjectId();
+  const leftover = await offer(goneStoreId, 'فلافل');
+  const listed = async () => (await request(app).get('/admin/stores/deals').expect(200)).body.deals.map((deal) => deal.itemName);
+  assert.deepEqual(await listed(), ['شاورما']);
+
+  // Deleting the store ends its offer; the item waits with the archive.
+  await request(app).delete(`/admin/stores/${store._id}`).expect(200);
+  const kept = await StoreItem.findById(item._id).lean();
+  assert.ok(kept, 'the item stays for a restore');
+  assert.equal(kept.deal, null);
+  assert.deepEqual(await listed(), []);
+
+  // The old leftover can still be removed, with nobody to tell.
+  await request(app).delete(`/admin/stores/${goneStoreId}/catalog/items/${leftover._id}/deal`).send({ reason: 'المتجر محذوف' }).expect(200);
+  assert.equal((await StoreItem.findById(leftover._id).lean()).deal, null);
+  await request(app).delete(`/admin/stores/not-an-id/catalog/items/${leftover._id}/deal`).send({ reason: 'المتجر محذوف' }).expect(404);
 });
 
 test('a restored store starts a new billing month when its last one ended while it was gone', () => {
