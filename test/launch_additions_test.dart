@@ -58,6 +58,7 @@ ShopStore _shop(
   String name, {
   bool open = true,
   bool favorite = false,
+  int? favoriteCount,
 }) => ShopStore.fromJson({
   'id': id,
   'name': name,
@@ -67,6 +68,7 @@ ShopStore _shop(
   'location': {'lat': 31.9, 'lng': 35.2},
   'open': open,
   'favorite': favorite,
+  'favoriteCount': ?favoriteCount,
 });
 
 /// The store's page and the home: what the customer's ♡ sent.
@@ -254,9 +256,33 @@ void main() {
       expect(_shop('s1', 'أ').withFavorite(true).name, 'أ');
     });
 
-    Future<_FavoriteStores> openPage(WidgetTester tester) async {
+    test('the followers by the heart: the count follows the customer', () {
+      final shop = _shop('s1', 'أ', favoriteCount: 127);
+      expect(shop.favoriteCount, 127);
+      expect(shop.withFavorite(true).favoriteCount, 128);
+      expect(shop.withFavorite(true).withFavorite(false).favoriteCount, 127);
+      // The same answer again changes nothing; the server's own count wins.
+      expect(shop.withFavorite(false).favoriteCount, 127);
+      expect(shop.withFavorite(true, count: 140).favoriteCount, 140);
+      // An older server sends none: no number.
+      expect(_shop('s1', 'أ').withFavorite(true).favoriteCount, isNull);
+      expect(storeFollowersText(0, true), '0');
+      expect(storeFollowersText(999, true), '999');
+      expect(storeFollowersText(1000, true), '1 ألف');
+      expect(storeFollowersText(1250, true), '1.2 ألف');
+      expect(storeFollowersText(1299, false), '1.2K');
+      expect(storeFollowersText(2000000, true), '2 مليون');
+      expect(storeFollowersText(1550000, false), '1.5M');
+    });
+
+    Future<_FavoriteStores> openPage(
+      WidgetTester tester, {
+      int? favoriteCount,
+    }) async {
       _tallView(tester);
-      final service = _FavoriteStores(_shop('s1', 'مطعم الزيتون'));
+      final service = _FavoriteStores(
+        _shop('s1', 'مطعم الزيتون', favoriteCount: favoriteCount),
+      );
       await tester.pumpWidget(
         _app(
           ShopStoreScreen(
@@ -289,6 +315,27 @@ void main() {
       await tester.tap(heart);
       await tester.pumpAndSettle();
       expect(service.calls, ['s1 true', 's1 false']);
+      expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
+    });
+
+    testWidgets('the followers beside the heart: empty, then filled red', (
+      tester,
+    ) async {
+      await openPage(tester, favoriteCount: 127);
+      final count = find.byKey(const Key('shopStoreFavoriteCount'));
+      expect(tester.widget<Text>(count).data, '127');
+      expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('shopStoreFavorite')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(count).data, '128');
+      expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+      final red = Theme.of(tester.element(count)).colorScheme.error;
+      expect(tester.widget<Text>(count).style?.color, red);
+
+      await tester.tap(find.byKey(const Key('shopStoreFavorite')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(count).data, '127');
       expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
     });
 

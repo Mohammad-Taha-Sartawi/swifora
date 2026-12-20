@@ -186,6 +186,34 @@ test('favourites: ♡ again takes it out; a gone or unknown store is never liste
   await bearer(request(app).put('/api/stores/not-an-id/favorite'), token).expect(404);
 });
 
+test('favourites: the page counts the customers who keep it, like followers', async () => {
+  const { store } = await makeStore();
+  const a = await customer();
+  const b = await customer();
+  const gone = await customer();
+  const page = (token) => bearer(request(app).get(`/api/stores/${store._id}`), token).expect(200);
+  assert.equal((await page(a.token)).body.store.favoriteCount, 0);
+
+  const first = await bearer(request(app).put(`/api/stores/${store._id}/favorite`), a.token).expect(200);
+  assert.equal(first.body.favoriteCount, 1);
+  // Again: still one.
+  assert.equal((await bearer(request(app).put(`/api/stores/${store._id}/favorite`), a.token).expect(200)).body.favoriteCount, 1);
+  assert.equal((await bearer(request(app).put(`/api/stores/${store._id}/favorite`), b.token).expect(200)).body.favoriteCount, 2);
+  await bearer(request(app).put(`/api/stores/${store._id}/favorite`), gone.token).expect(200);
+  // A deleted account is not counted.
+  await User.updateOne({ _id: gone.user._id }, { deleted: true });
+  const seen = (await page(b.token)).body.store;
+  assert.equal(seen.favoriteCount, 2);
+  assert.equal(seen.favorite, true);
+
+  const out = await bearer(request(app).delete(`/api/stores/${store._id}/favorite`), a.token).expect(200);
+  assert.equal(out.body.favorite, false);
+  assert.equal(out.body.favoriteCount, 1);
+  const theirs = (await page(a.token)).body.store;
+  assert.equal(theirs.favorite, false);
+  assert.equal(theirs.favoriteCount, 1);
+});
+
 test('favourites: only customers; another customer has their own list', async () => {
   const { store, user: owner } = await makeStore();
   const storeToken = await signIn(owner);

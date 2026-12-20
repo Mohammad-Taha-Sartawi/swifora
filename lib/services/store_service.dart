@@ -258,6 +258,11 @@ class ShopStore {
   /// Whether the customer put it in «متاجري المفضلة» (its page only).
   final bool favorite;
 
+  /// How many customers keep it in their favourites, by the ♡ like
+  /// followers (the owner, 2026-12-20; its page only); null from an older
+  /// server.
+  final int? favoriteCount;
+
   /// How long it usually takes to prepare an order, in minutes («التحضير
   /// عادة 15–25 د», its page only); null with too few orders.
   final (int, int)? prepTypical;
@@ -282,10 +287,13 @@ class ShopStore {
     this.logoUrl = '',
     this.coverUrl = '',
     this.favorite = false,
+    this.favoriteCount,
     this.prepTypical,
   });
 
-  ShopStore withFavorite(bool value) => ShopStore(
+  /// [value] as the customer's ♡; the count follows it (one more or one
+  /// less) unless [count], the server's own, is given.
+  ShopStore withFavorite(bool value, {int? count}) => ShopStore(
     id: id,
     name: name,
     sectionName: sectionName,
@@ -305,6 +313,13 @@ class ShopStore {
     logoUrl: logoUrl,
     coverUrl: coverUrl,
     favorite: value,
+    favoriteCount:
+        count ??
+        switch (favoriteCount) {
+          null => null,
+          final n when value == favorite => n,
+          final n => value ? n + 1 : (n > 0 ? n - 1 : 0),
+        },
     prepTypical: prepTypical,
   );
 
@@ -334,9 +349,29 @@ class ShopStore {
       logoUrl: ApiConfig.resolveMediaUrl(json['logoUrl']?.toString() ?? ''),
       coverUrl: ApiConfig.resolveMediaUrl(json['coverUrl']?.toString() ?? ''),
       favorite: json['favorite'] == true,
+      favoriteCount: (json['favoriteCount'] as num?)?.toInt(),
       prepTypical: _prepTypicalOf(json['prepTypical']),
     );
   }
+}
+
+/// The followers' count by a store's ♡: 128, «1.2 ألف» (1.2K), «2 مليون»
+/// (2M); cut down to one decimal, never rounded up past the real count.
+String storeFollowersText(int count, bool arabic) {
+  String short(int value, int unit) {
+    final tenths = value * 10 ~/ unit;
+    return tenths % 10 == 0
+        ? '${tenths ~/ 10}'
+        : '${tenths ~/ 10}.${tenths % 10}';
+  }
+
+  if (count < 1000) return '${count < 0 ? 0 : count}';
+  if (count < 1000000) {
+    final value = short(count, 1000);
+    return arabic ? '$value ألف' : '${value}K';
+  }
+  final value = short(count, 1000000);
+  return arabic ? '$value مليون' : '${value}M';
 }
 
 (int, int)? _prepTypicalOf(Object? value) {

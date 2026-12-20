@@ -693,6 +693,13 @@ router.get('/me/ratings', auth, requireRole('store'), async (req, res) => {
 // are listed; a gone one stays saved but hidden.
 const MAX_FAVORITE_STORES = 50;
 
+// How many customers keep this store in their favourites, shown by the ♡
+// on its page like followers (the owner, 2026-12-20). Deleted accounts
+// are not counted.
+function favoriteCountOf(storeId) {
+  return User.countDocuments({ favoriteStores: storeId, deleted: { $ne: true } });
+}
+
 router.get('/favorites', auth, requireRole('customer'), async (req, res) => {
   try {
     const user = await User.findById(req.userId).select('favoriteStores').lean();
@@ -732,7 +739,7 @@ router.put('/:id/favorite', auth, requireRole('customer'), async (req, res) => {
       { _id: req.userId },
       { $push: { favoriteStores: { $each: [storeId], $position: 0, $slice: MAX_FAVORITE_STORES } } },
     );
-    return res.json({ favorite: true });
+    return res.json({ favorite: true, favoriteCount: await favoriteCountOf(storeId) });
   } catch (err) {
     return sendInternalServerError(res, err);
   }
@@ -740,13 +747,10 @@ router.put('/:id/favorite', auth, requireRole('customer'), async (req, res) => {
 
 router.delete('/:id/favorite', auth, requireRole('customer'), async (req, res) => {
   try {
-    if (mongoose.isValidObjectId(req.params.id)) {
-      await User.updateOne(
-        { _id: req.userId },
-        { $pull: { favoriteStores: new mongoose.Types.ObjectId(req.params.id) } },
-      );
-    }
-    return res.json({ favorite: false });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.json({ favorite: false, favoriteCount: 0 });
+    const storeId = new mongoose.Types.ObjectId(req.params.id);
+    await User.updateOne({ _id: req.userId }, { $pull: { favoriteStores: storeId } });
+    return res.json({ favorite: false, favoriteCount: await favoriteCountOf(storeId) });
   } catch (err) {
     return sendInternalServerError(res, err);
   }
@@ -764,7 +768,10 @@ router.get('/:id', auth, requireRole('customer'), async (req, res) => {
     // The customer's open order there: one at a time per store, so the app
     // shows it instead of a new order form.
     const open = await openStoreOrderOf(req.userId, store._id, { io: req.app.get('io') });
-    const favorite = await User.exists({ _id: req.userId, favoriteStores: store._id });
+    const [favorite, favoriteCount] = await Promise.all([
+      User.exists({ _id: req.userId, favoriteStores: store._id }),
+      favoriteCountOf(store._id),
+    ]);
     const prepTypical = await typicalPrep(store._id);
     return res.json({
       store: {
@@ -773,6 +780,7 @@ router.get('/:id', auth, requireRole('customer'), async (req, res) => {
         hours: publicHours(store.hours),
         openOrderId: open ? String(open._id) : null,
         favorite: Boolean(favorite),
+        favoriteCount,
         // «التحضير عادة 15–25 د» (the owner, 2026-12-18), or null.
         prepTypical,
       },

@@ -458,23 +458,63 @@ class ShopStoreHeader extends StatelessWidget {
     );
   }
 
+  /// ♡ with how many keep the store in their favourites beside it, like
+  /// followers (the owner, 2026-12-20): empty until the customer adds it,
+  /// then filled red.
   Widget _favoriteButton(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final on = store.favorite;
+    final count = store.favoriteCount;
+    final label = AppLocalization.get(
+      context,
+      on ? 'store_favorite_remove' : 'store_favorite_add',
+    );
     return Material(
       color: scheme.surface,
-      shape: CircleBorder(side: BorderSide(color: scheme.outlineVariant)),
+      shape: StadiumBorder(side: BorderSide(color: scheme.outlineVariant)),
       clipBehavior: Clip.antiAlias,
-      child: IconButton(
-        key: const Key('shopStoreFavorite'),
-        tooltip: AppLocalization.get(
-          context,
-          on ? 'store_favorite_remove' : 'store_favorite_add',
-        ),
-        onPressed: onFavorite,
-        icon: Icon(
-          on ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-          color: on ? scheme.error : scheme.onSurfaceVariant,
+      child: Tooltip(
+        message: label,
+        child: InkWell(
+          key: const Key('shopStoreFavorite'),
+          onTap: onFavorite,
+          child: Semantics(
+            button: true,
+            selected: on,
+            label: label,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 44),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      on
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      color: on ? scheme.error : scheme.onSurfaceVariant,
+                    ),
+                    if (count != null) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        storeFollowersText(
+                          count,
+                          AppLocalization.isArabic(context),
+                        ),
+                        key: const Key('shopStoreFavoriteCount'),
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: on ? scheme.error : scheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -1091,7 +1131,9 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
     try {
       final now = await _service.setFavorite(widget.token, _store.id, want);
       if (!mounted) return;
-      setState(() => _store = _store.withFavorite(now));
+      if (now != _store.favorite) {
+        setState(() => _store = _store.withFavorite(now));
+      }
       AppFeedback.success(
         context,
         AppLocalization.get(
