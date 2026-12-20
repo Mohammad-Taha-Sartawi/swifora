@@ -4954,6 +4954,20 @@ class AppLocalization {
       'ar': 'حُفظ الصنف، والصورة بانتظار المراجعة',
       'en': 'Item saved; the picture waits for review',
     },
+    // Up to 3 pictures an item (the owner, 2026-12-20).
+    'store_item_pictures': {'ar': 'صور المنتج', 'en': 'Item pictures'},
+    'store_item_pictures_max': {'ar': '(لحد {n})', 'en': '(up to {n})'},
+    'store_item_pictures_main_hint': {
+      'ar': 'الأولى هي اللي بتطلع بالقائمة',
+      'en': 'The first one shows in the list',
+    },
+    'store_item_pictures_count': {
+      'ar': '{n} من {max} · اضغط على صورة لتخليها الرئيسية',
+      'en': '{n} of {max} · tap a picture to make it the main one',
+    },
+    'store_item_picture_main': {'ar': 'الرئيسية', 'en': 'Main'},
+    'store_item_picture_waiting': {'ar': 'بالمراجعة', 'en': 'In review'},
+    'store_item_picture_refused': {'ar': 'مرفوضة', 'en': 'Refused'},
     'store_item_picture_on_save': {
       'ar': 'تُرسل للمراجعة عند الحفظ',
       'en': 'Sent for review when you save',

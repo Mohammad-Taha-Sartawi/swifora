@@ -175,6 +175,16 @@ class StoreCatalogItem {
   final List<StoreOptionGroup> optionGroups;
   final StoreReviewedImage image;
 
+  /// Its 2nd and 3rd pictures (the owner, 2026-12-20: up to 3); [image]
+  /// is the main one.
+  final List<StoreReviewedImage> moreImages;
+
+  /// Its pictures in order, the main one first (none empty).
+  List<StoreReviewedImage> get pictures => [
+    if (!image.isEmpty) image,
+    ...moreImages.where((picture) => !picture.isEmpty),
+  ];
+
   /// The team hid it (against the rules), and why.
   final bool adminHidden;
   final String adminHiddenReason;
@@ -194,6 +204,7 @@ class StoreCatalogItem {
     this.status = StoreItemStatus.available,
     this.optionGroups = const [],
     this.image = const StoreReviewedImage(),
+    this.moreImages = const [],
     this.adminHidden = false,
     this.adminHiddenReason = '',
     this.deal,
@@ -202,7 +213,15 @@ class StoreCatalogItem {
   /// An item as a customer sees it: available or «نفد», the approved
   /// picture only.
   factory StoreCatalogItem.fromCustomerJson(Map json) {
-    final picture = json['imageUrl']?.toString() ?? '';
+    // Up to 3 approved pictures, the main one first; older servers send
+    // the one.
+    final single = json['imageUrl']?.toString() ?? '';
+    final urls = [
+      for (final url
+          in json['imageUrls'] is List ? json['imageUrls'] as List : [single])
+        if (url != null && url.toString().isNotEmpty)
+          ApiConfig.resolveMediaUrl(url.toString()),
+    ];
     return StoreCatalogItem(
       id: json['id']?.toString() ?? '',
       categoryId: '',
@@ -221,9 +240,10 @@ class StoreCatalogItem {
               .whereType<Map>()
               .map(StoreOptionGroup.fromJson)
               .toList(),
-      image: StoreReviewedImage(
-        url: picture.isEmpty ? '' : ApiConfig.resolveMediaUrl(picture),
-      ),
+      image: StoreReviewedImage(url: urls.isEmpty ? '' : urls.first),
+      moreImages: [
+        for (final url in urls.skip(1)) StoreReviewedImage(url: url),
+      ],
       deal: StoreItemDeal.fromJson(json['deal']),
     );
   }
@@ -261,6 +281,11 @@ class StoreCatalogItem {
             .map(StoreOptionGroup.fromJson)
             .toList(),
     image: StoreReviewedImage.fromJson(json['image']),
+    moreImages: [
+      for (final picture
+          in json['moreImages'] is List ? json['moreImages'] as List : const [])
+        StoreReviewedImage.fromJson(picture),
+    ],
     adminHidden: json['adminHidden'] == true,
     adminHiddenReason: json['adminHiddenReason']?.toString() ?? '',
     deal: StoreItemDeal.fromJson(json['deal']),
@@ -454,6 +479,9 @@ class StoreCatalogService {
   static const maxOptionNameLength = 40;
   static const maxPrice = 10000;
   static const maxOptionPrice = 1000;
+
+  /// Pictures an item can have (the owner, 2026-12-20).
+  static const maxItemPictures = 3;
   static const maxOptionGroups = 10;
   static const maxOptions = 20;
 
@@ -668,28 +696,50 @@ class StoreCatalogService {
     );
   });
 
-  /// A new picture for the item: it waits for the team's review.
+  /// A new picture for the item: it waits for the team's review. [slot]:
+  /// 0 the main one, 1 or 2 the others (a new one goes after them).
   Future<StoreCatalogItem> setItemImage(
     String token,
     String id,
-    StorePickedImage picture,
-  ) => _call(() async {
+    StorePickedImage picture, {
+    int slot = 0,
+  }) => _call(() async {
     final res = await _dio.put(
       '$_catalog/items/${Uri.encodeComponent(id)}/image',
+      queryParameters: {if (slot > 0) 'slot': slot},
       data: _picture(picture),
       options: _bearer(token, sendTimeout: const Duration(seconds: 30)),
     );
     return _item(res);
   });
 
-  Future<StoreCatalogItem> removeItemImage(String token, String id) =>
-      _call(() async {
-        final res = await _dio.delete(
-          '$_catalog/items/${Uri.encodeComponent(id)}/image',
-          options: _bearer(token),
-        );
-        return _item(res);
-      });
+  /// Removes a picture; when the main one goes, the next is the main.
+  Future<StoreCatalogItem> removeItemImage(
+    String token,
+    String id, {
+    int slot = 0,
+  }) => _call(() async {
+    final res = await _dio.delete(
+      '$_catalog/items/${Uri.encodeComponent(id)}/image',
+      queryParameters: {if (slot > 0) 'slot': slot},
+      options: _bearer(token),
+    );
+    return _item(res);
+  });
+
+  /// «خليها الرئيسية»: the picture at [slot] swaps with the main one.
+  Future<StoreCatalogItem> makeMainItemImage(
+    String token,
+    String id,
+    int slot,
+  ) => _call(() async {
+    final res = await _dio.put(
+      '$_catalog/items/${Uri.encodeComponent(id)}/image/main',
+      data: {'slot': slot},
+      options: _bearer(token),
+    );
+    return _item(res);
+  });
 
   /// The store's logo or cover ([kind]: 'logo' or 'cover'); it waits for
   /// the team's review.

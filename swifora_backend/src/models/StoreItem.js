@@ -57,6 +57,14 @@ const storeItemSchema = new mongoose.Schema({
   status: { type: String, enum: ['available', 'sold_out', 'hidden'], default: 'available' },
   optionGroups: { type: [optionGroupSchema], default: [] },
   image: { type: reviewedImageSchema, default: () => ({}) },
+  // Up to 2 more pictures (the owner, 2026-12-20: «3 صور كحد أقصى»), each
+  // checked by the team like [image]; [image] stays the main one (the
+  // list's picture, and the one older apps know).
+  moreImages: {
+    type: [reviewedImageSchema],
+    default: [],
+    validate: { validator: (list) => list.length <= 2, message: 'ثلاث صور على الأكثر للصنف.' },
+  },
   // Hidden by the team (a forbidden or wrong item): the store cannot show it.
   adminHidden: { type: Boolean, default: false },
   adminHiddenReason: { type: String, default: '' },
@@ -71,6 +79,7 @@ storeItemSchema.index({ storeId: 1, categoryId: 1, sortOrder: 1 });
 storeItemSchema.index({ 'deal.endsAt': 1 }, { partialFilterExpression: { 'deal.endsAt': { $type: 'date' } } });
 // The team's «مراجعة الصور».
 storeItemSchema.index({ 'image.pendingAt': 1 }, { partialFilterExpression: { 'image.pendingAt': { $type: 'date' } } });
+storeItemSchema.index({ 'moreImages.pendingAt': 1 }, { partialFilterExpression: { 'moreImages.pendingAt': { $type: 'date' } } });
 
 module.exports = mongoose.model('StoreItem', storeItemSchema);
 module.exports.reviewedImageSchema = reviewedImageSchema;

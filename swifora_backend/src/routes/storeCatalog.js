@@ -128,11 +128,14 @@ router.delete('/me/catalog/items/:itemId', ...onlyStore, forStore(async (req, re
 }));
 
 // An item's picture (multipart field "image"): it waits for the team.
+// ?slot=0 (the main one, also with no slot: older apps), 1 or 2: up to 3
+// pictures (the owner, 2026-12-20).
 router.put('/me/catalog/items/:itemId/image', ...onlyStore, storeImageUpload('image'), forStore(async (req, res, store) => {
+  const slot = catalog.imageSlot(req.query?.slot);
   const url = await savedPicture(req, res);
   if (!url) return;
   try {
-    const item = await catalog.setItemImage(store._id, req.params.itemId, url);
+    const item = await catalog.setItemImage(store._id, req.params.itemId, url, slot);
     res.json({ item: catalog.storeItemOut(item) });
   } catch (err) {
     await deleteStoreImage(url);
@@ -141,7 +144,13 @@ router.put('/me/catalog/items/:itemId/image', ...onlyStore, storeImageUpload('im
 }));
 
 router.delete('/me/catalog/items/:itemId/image', ...onlyStore, forStore(async (req, res, store) => {
-  const item = await catalog.removeItemImage(store._id, req.params.itemId);
+  const item = await catalog.removeItemImage(store._id, req.params.itemId, catalog.imageSlot(req.query?.slot));
+  res.json({ item: catalog.storeItemOut(item) });
+}));
+
+// «خليها الرئيسية»: { slot: 1|2 } becomes the main picture.
+router.put('/me/catalog/items/:itemId/image/main', ...onlyStore, forStore(async (req, res, store) => {
+  const item = await catalog.makeMainItemImage(store._id, req.params.itemId, catalog.imageSlot(req.body?.slot));
   res.json({ item: catalog.storeItemOut(item) });
 }));
 

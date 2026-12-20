@@ -92,6 +92,16 @@ String? storePictureNote(BuildContext context, StoreReviewedImage image) {
   return null;
 }
 
+/// Where an item's pictures (up to 3) stand with the team: the first one
+/// waiting or refused says so (null when all are simply shown).
+String? storeItemPicturesNote(BuildContext context, StoreCatalogItem item) {
+  for (final picture in [item.image, ...item.moreImages]) {
+    final note = storePictureNote(context, picture);
+    if (note != null) return note;
+  }
+  return null;
+}
+
 /// A picture of the store's list, or a soft placeholder with [icon].
 class StoreCatalogPicture extends StatelessWidget {
   final String url;
@@ -1210,7 +1220,7 @@ class StoreCatalogItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     String t(String key) => AppLocalization.get(context, key);
-    final note = storePictureNote(context, item.image);
+    final note = storeItemPicturesNote(context, item);
     final price = appToneStyle(context, AppTone.accent).solid;
     return SwiforaCard(
       key: Key('storeCatalogItem-${item.id}'),
@@ -1451,7 +1461,7 @@ class StoreCatalogItemRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     String t(String key) => AppLocalization.get(context, key);
-    final note = storePictureNote(context, item.image);
+    final note = storeItemPicturesNote(context, item);
     final price = appToneStyle(context, AppTone.accent).solid;
     final tone = appToneStyle(context, storeItemStatusTone(item.status));
     final off = item.status != StoreItemStatus.available;

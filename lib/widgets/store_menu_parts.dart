@@ -8,6 +8,7 @@ import '../services/store_weight.dart';
 import '../services/theme_service.dart';
 import 'brand/swifora_brand.dart';
 import 'store_deal_parts.dart';
+import 'store_item_gallery.dart';
 import 'ui/app_tone.dart';
 
 String _money(double amount) => '${storeOrderPrice(amount)} ₪';
@@ -393,11 +394,10 @@ class _StoreItemSheetState extends State<StoreItemSheet> {
                 controller: scroll,
                 padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
                 children: [
-                  if (item.image.url.isNotEmpty) ...[
-                    StoreMenuPicture(
-                      url: item.image.url,
-                      width: double.infinity,
-                      height: 200,
+                  // Up to 3 pictures (the owner, 2026-12-20).
+                  if (item.pictures.isNotEmpty) ...[
+                    StoreItemGallery(
+                      urls: [for (final picture in item.pictures) picture.url],
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ],

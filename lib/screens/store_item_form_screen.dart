@@ -144,9 +144,16 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
       ),
   ];
 
-  /// A picture chosen to send on save, or the item's picture to remove.
-  StorePickedImage? _picked;
-  bool _removePicture = false;
+  /// The pictures as the store arranges them (the main one first): saved
+  /// ones and ones picked to send on save. Sent to the server on save.
+  late final List<_Photo> _photos = [
+    for (final picture in _item?.pictures ?? const <StoreReviewedImage>[])
+      _Photo(saved: picture),
+  ];
+
+  /// Why the team refused the main picture, when the item has none now.
+  String get _mainRejectReason =>
+      (_item?.image.isEmpty ?? false) ? _item!.image.rejectReason : '';
   bool _saving = false;
 
   String t(String key) => AppLocalization.get(context, key);
@@ -182,26 +189,79 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
     super.dispose();
   }
 
-  Future<void> _choosePicture() async {
-    final hasPicture =
-        _picked != null || (!_removePicture && !(_item?.image.isEmpty ?? true));
-    final source = await askPictureSource(context, canRemove: hasPicture);
-    if (source == null || !mounted) return;
-    if (source == 'remove') {
-      setState(() {
-        _picked = null;
-        _removePicture = true;
-      });
-      return;
-    }
-    final picked = await (widget.pickImage ?? pickStoreImage)(
-      source as ImageSource,
-    );
+  Future<void> _addPhoto() async {
+    if (_photos.length >= StoreCatalogService.maxItemPictures) return;
+    final source = await askPictureSource(context);
+    if (source is! ImageSource || !mounted) return;
+    final picked = await (widget.pickImage ?? pickStoreImage)(source);
     if (picked == null || !mounted) return;
-    setState(() {
-      _picked = picked;
-      _removePicture = false;
-    });
+    setState(() => _photos.add(_Photo(picked: picked)));
+  }
+
+  void _removePhoto(int index) => setState(() => _photos.removeAt(index));
+
+  /// «خليها الرئيسية»: swaps places with the main one (as the server does).
+  void _makeMain(int index) => setState(() {
+    final main = _photos[0];
+    _photos[0] = _photos[index];
+    _photos[index] = main;
+  });
+
+  /// Brings the item's pictures on the server to [_photos]: removes the
+  /// ones taken off, sends the new ones, then puts them in order (each
+  /// move swaps with the main one). True when a new picture was sent.
+  Future<bool> _sendPhotos(String id) async {
+    final service = widget.service;
+    final token = widget.token;
+    // What the server holds, by what each shows.
+    final server = [for (final p in _item?.pictures ?? const []) p.shown];
+    final kept = {
+      for (final photo in _photos)
+        if (photo.saved != null) photo.saved!.shown,
+    };
+    for (var i = server.length - 1; i >= 0; i--) {
+      if (kept.contains(server[i])) continue;
+      await service.removeItemImage(token, id, slot: i);
+      server.removeAt(i);
+    }
+    final wanted = <String>[];
+    var sent = false;
+    for (final photo in _photos) {
+      final picked = photo.picked;
+      if (picked == null) {
+        wanted.add(photo.saved!.shown);
+        continue;
+      }
+      final item = await service.setItemImage(
+        token,
+        id,
+        picked,
+        slot: server.length,
+      );
+      final pictures = item.pictures;
+      if (pictures.length <= server.length) continue;
+      server.add(pictures[server.length].shown);
+      wanted.add(server.last);
+      sent = true;
+    }
+    void swap(int slot) {
+      final main = server[0];
+      server[0] = server[slot];
+      server[slot] = main;
+    }
+
+    for (var place = wanted.length - 1; place >= 1; place--) {
+      if (place >= server.length || server[place] == wanted[place]) continue;
+      final at = server.indexOf(wanted[place]);
+      if (at < 0) continue;
+      if (at != 0) {
+        await service.makeMainItemImage(token, id, at);
+        swap(at);
+      }
+      await service.makeMainItemImage(token, id, place);
+      swap(place);
+    }
+    return sent;
   }
 
   /// The choices as the server takes them, or null after telling the store
@@ -284,16 +344,11 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
       final saved = item == null
           ? await widget.service.addItem(widget.token, draft)
           : await widget.service.editItem(widget.token, item.id, draft);
-      final picked = _picked;
-      if (picked != null) {
-        await widget.service.setItemImage(widget.token, saved.id, picked);
-      } else if (_removePicture && !(item?.image.isEmpty ?? true)) {
-        await widget.service.removeItemImage(widget.token, saved.id);
-      }
+      final sent = await _sendPhotos(saved.id);
       if (!mounted) return;
       AppFeedback.success(
         context,
-        t(picked != null ? 'store_item_saved_picture' : 'store_item_saved'),
+        t(sent ? 'store_item_saved_picture' : 'store_item_saved'),
       );
       Navigator.pop(context, true);
     } on StoreRequestException catch (e) {
@@ -352,7 +407,7 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
           child: ListView(
             padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
             children: [
-              _picture(),
+              _pictures(),
               const SizedBox(height: AppSpacing.lg),
               TextFormField(
                 key: const Key('storeItemName'),
@@ -492,59 +547,215 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
   }
 
   /// The picture: the one chosen, or the item's (its review note), or
-  /// "أضف صورة".
-  Widget _picture() {
+  /// «صور المنتج (لحد 3)» (the owner, 2026-12-20): up to 3 boxes in the
+  /// app's own colours; the first is «الرئيسية» (the list's picture), a tap
+  /// on another makes it the main one, ✕ removes one, and the empty box
+  /// adds one. Each new picture waits for the team when the item is saved.
+  Widget _pictures() {
     final theme = Theme.of(context);
-    final item = _item;
-    final picked = _picked;
-    final current = _removePicture ? '' : item?.image.shown ?? '';
-    final note = picked != null
-        ? t('store_item_picture_on_save')
-        : _removePicture || item == null
-        ? null
-        : storePictureNote(context, item.image);
-    return Center(
-      child: InkWell(
-        key: const Key('storeItemPicture'),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        onTap: _saving ? null : _choosePicture,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.all(AppSpacing.xs),
-          child: Column(
-            children: [
-              picked != null
-                  ? ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadius.lg),
-                      child: Image.memory(
-                        picked.bytes,
-                        width: 120,
-                        height: 120,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) =>
-                            const StoreCatalogPicture(url: '', size: 120),
-                      ),
-                    )
-                  : StoreCatalogPicture(
-                      url: current,
-                      size: 120,
-                      icon: Icons.add_a_photo_outlined,
-                    ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                t(
-                  picked == null && current.isEmpty
-                      ? 'store_catalog_picture_add'
-                      : 'store_catalog_picture_change',
-                ),
-                style: theme.textTheme.titleSmall,
+    final scheme = theme.colorScheme;
+    final photos = _photos;
+    final notes = <String>[
+      if (photos.any((photo) => photo.picked != null))
+        t('store_item_picture_on_save'),
+      for (final photo in photos)
+        if (photo.saved != null &&
+            photo.saved!.pendingUrl.isEmpty &&
+            photo.saved!.rejectReason.isNotEmpty)
+          storePictureNote(context, photo.saved!)!,
+      if (photos.isEmpty && _mainRejectReason.isNotEmpty)
+        t(
+          'store_catalog_picture_rejected',
+        ).replaceAll('{reason}', _mainRejectReason),
+    ];
+    return Column(
+      key: const Key('storeItemPicture'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(t('store_item_pictures'), style: theme.textTheme.titleSmall),
+            const SizedBox(width: AppSpacing.xs),
+            Text(
+              t(
+                'store_item_pictures_max',
+              ).replaceAll('{n}', '${StoreCatalogService.maxItemPictures}'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
               ),
-              if (note != null)
-                Text(
-                  note,
-                  key: const Key('storeItemPictureNote'),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+        Text(
+          t('store_item_pictures_main_hint'),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            for (var i = 0; i < photos.length; i++) _photoBox(i),
+            if (photos.length < StoreCatalogService.maxItemPictures)
+              _addPhotoBox(),
+          ],
+        ),
+        if (photos.length > 1) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            t('store_item_pictures_count')
+                .replaceAll('{n}', '${photos.length}')
+                .replaceAll('{max}', '${StoreCatalogService.maxItemPictures}'),
+            key: const Key('storeItemPicturesCount'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        for (final note in notes)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: AppSpacing.xxs),
+            child: Text(
+              note,
+              key: const Key('storeItemPictureNote'),
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+      ],
+    );
+  }
+
+  static const double _photoSize = 92;
+
+  /// One picture: «الرئيسية» on the first, «بالمراجعة» while it waits, «مرفوضة»
+  /// when the team refused its replacement; a tap makes it the main one.
+  Widget _photoBox(int index) {
+    final scheme = Theme.of(context).colorScheme;
+    final photo = _photos[index];
+    final saved = photo.saved;
+    final picked = photo.picked;
+    final (String? label, AppTone tone) = index == 0
+        ? (t('store_item_picture_main'), AppTone.primary)
+        : picked != null || (saved?.pendingUrl.isNotEmpty ?? false)
+        ? (t('store_item_picture_waiting'), AppTone.warning)
+        : (saved?.rejectReason.isNotEmpty ?? false)
+        ? (t('store_item_picture_refused'), AppTone.danger)
+        : (null, AppTone.neutral);
+    final style = appToneStyle(context, tone);
+    final picture = picked != null
+        ? ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            child: Image.memory(
+              picked.bytes,
+              width: _photoSize,
+              height: _photoSize,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) =>
+                  const StoreCatalogPicture(url: '', size: _photoSize),
+            ),
+          )
+        : StoreCatalogPicture(url: saved?.shown ?? '', size: _photoSize);
+    return SizedBox(
+      width: _photoSize + 8,
+      height: _photoSize + 8,
+      child: Stack(
+        children: [
+          PositionedDirectional(
+            top: 8,
+            end: 8,
+            child: InkWell(
+              key: Key('storeItemPhoto:$index'),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              onTap: _saving || index == 0 ? null : () => _makeMain(index),
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  border: index == 0
+                      ? Border.all(color: scheme.primary, width: 2)
+                      : null,
                 ),
+                child: picture,
+              ),
+            ),
+          ),
+          if (label != null)
+            PositionedDirectional(
+              bottom: 4,
+              end: 12,
+              child: Container(
+                key: index == 0 ? const Key('storeItemPhotoMain') : null,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: style.solid,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: style.onSolid,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          PositionedDirectional(
+            top: 0,
+            start: 0,
+            child: Material(
+              color: scheme.surface,
+              shape: CircleBorder(
+                side: BorderSide(color: scheme.outlineVariant),
+              ),
+              child: InkWell(
+                key: Key('storeItemPhotoRemove:$index'),
+                customBorder: const CircleBorder(),
+                onTap: _saving ? null : () => _removePhoto(index),
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Icon(Icons.close, size: 16, color: scheme.onSurface),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The empty box: «أضف صورة».
+  Widget _addPhotoBox() {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(top: 8, end: 8),
+      child: InkWell(
+        key: const Key('storeItemPhotoAdd'),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        onTap: _saving ? null : _addPhoto,
+        child: Container(
+          width: _photoSize,
+          height: _photoSize,
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            border: Border.all(color: scheme.outline, width: 1.2),
+          ),
+          alignment: Alignment.center,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.add_a_photo_outlined, color: scheme.primary),
+              const SizedBox(height: 2),
+              Text(
+                t('store_catalog_picture_add'),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.primary,
+                ),
+              ),
             ],
           ),
         ),
@@ -994,4 +1205,13 @@ class _StoreItemFormScreenState extends State<StoreItemFormScreen> {
       ),
     );
   }
+}
+
+/// One of an item's pictures on the form: saved on the server, or picked
+/// to send on save.
+class _Photo {
+  final StoreReviewedImage? saved;
+  final StorePickedImage? picked;
+
+  const _Photo({this.saved, this.picked});
 }

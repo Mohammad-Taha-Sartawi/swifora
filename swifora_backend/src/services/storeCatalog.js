@@ -171,6 +171,8 @@ function storeItemOut(item) {
     status: item.status,
     optionGroups: groupsOut(item.optionGroups),
     image: imageOf(item.image),
+    // The 2nd and 3rd pictures, in order.
+    moreImages: (item.moreImages || []).map(imageOf),
     adminHidden: item.adminHidden === true,
     adminHiddenReason: item.adminHidden ? item.adminHiddenReason || '' : '',
     // Its running offer («خصومات وعروض المتاجر»), or null.
@@ -193,8 +195,25 @@ function customerItemOut(item) {
     available: item.status === 'available',
     deal: dealOut(item),
     optionGroups: groupsOut(item.optionGroups),
-    imageUrl: item.image?.url || '',
+    // The list's picture: the main one, or the first approved one.
+    imageUrl: shownImageUrls(item)[0] || '',
+    // Up to 3, the main one first; approved ones only.
+    imageUrls: shownImageUrls(item),
   };
+}
+
+/** The item's approved pictures, the main one first. */
+function shownImageUrls(item) {
+  return [item.image, ...(item.moreImages || [])]
+    .map((image) => image?.url || '')
+    .filter(Boolean);
+}
+
+/** Every stored picture of an item (to delete them with it). */
+function allImageUrls(item) {
+  const urls = [];
+  for (const image of [item.image, ...(item.moreImages || [])]) urls.push(image?.url, image?.pendingUrl);
+  return urls.filter(Boolean);
 }
 
 function shownMatch(storeId) {
@@ -370,8 +389,7 @@ async function setItemStatus(storeId, itemId, status) {
 async function deleteItem(storeId, itemId) {
   const item = await itemOf(storeId, itemId);
   await item.deleteOne();
-  await deleteStoreImage(item.image?.url);
-  await deleteStoreImage(item.image?.pendingUrl);
+  await Promise.all(allImageUrls(item).map((url) => deleteStoreImage(url)));
   await refreshCatalogCount(storeId);
 }
 
@@ -387,24 +405,86 @@ function submitImage(image, url) {
   };
 }
 
-async function setItemImage(storeId, itemId, url) {
+const MAX_ITEM_IMAGES = 3;
+
+/**
+ * Which of an item's pictures: 0 the main one, 1 and 2 the others. A
+ * missing or wrong value is the main one (older apps send none).
+ */
+function imageSlot(value) {
+  if (value === undefined || value === null || value === '') return 0;
+  const slot = Number(value);
+  if (!Number.isInteger(slot) || slot < 0 || slot >= MAX_ITEM_IMAGES) {
+    throw invalid('رقم الصورة غير صحيح.');
+  }
+  return slot;
+}
+
+function hasPicture(image) {
+  return Boolean(image?.url || image?.pendingUrl);
+}
+
+/**
+ * A picture for [slot]: the main one, an existing other one (replaced), or
+ * a new one after the others (never with a gap: a new picture of an item
+ * without a main one becomes its main one).
+ */
+async function setItemImage(storeId, itemId, url, slot = 0) {
   const item = await itemOf(storeId, itemId);
-  const { next, remove } = submitImage(item.image, url);
-  item.image = next;
+  const more = item.moreImages || [];
+  let index = slot - 1;
+  if (slot > 0 && !hasPicture(item.image)) index = -1;
+  if (index > more.length) index = more.length;
+  const current = index < 0 ? item.image : more[index];
+  const { next, remove } = submitImage(current, url);
+  if (index < 0) {
+    item.image = next;
+  } else if (index < more.length) {
+    more.set(index, next);
+  } else {
+    more.push(next);
+  }
   item.updatedAt = new Date();
   await item.save();
   await deleteStoreImage(remove);
   return item;
 }
 
-async function removeItemImage(storeId, itemId) {
+/** Removes a picture; when the main one goes, the next one is the main. */
+async function removeItemImage(storeId, itemId, slot = 0) {
   const item = await itemOf(storeId, itemId);
-  const { url, pendingUrl } = item.image || {};
-  item.image = {};
+  const more = item.moreImages || [];
+  let gone;
+  if (slot === 0) {
+    gone = item.image;
+    item.image = more.length > 0 ? more.shift() : {};
+  } else {
+    if (slot - 1 >= more.length) return item;
+    gone = more[slot - 1];
+    more.splice(slot - 1, 1);
+  }
   item.updatedAt = new Date();
   await item.save();
-  await deleteStoreImage(url);
-  await deleteStoreImage(pendingUrl);
+  await deleteStoreImage(gone?.url);
+  await deleteStoreImage(gone?.pendingUrl);
+  return item;
+}
+
+/** «خليها الرئيسية»: [slot] swaps places with the main picture. */
+async function makeMainItemImage(storeId, itemId, slot) {
+  const item = await itemOf(storeId, itemId);
+  const more = item.moreImages || [];
+  if (slot < 1 || slot - 1 >= more.length) throw invalid('رقم الصورة غير صحيح.');
+  const main = item.image?.toObject ? item.image.toObject() : { ...(item.image || {}) };
+  const other = more[slot - 1].toObject ? more[slot - 1].toObject() : { ...more[slot - 1] };
+  item.image = other;
+  if (hasPicture(main)) {
+    more.set(slot - 1, main);
+  } else {
+    more.splice(slot - 1, 1);
+  }
+  item.updatedAt = new Date();
+  await item.save();
   return item;
 }
 
@@ -458,15 +538,30 @@ function reviewed(image, approve, reason) {
  * The team approves or refuses a store's waiting picture: its logo, its
  * cover, or an item's ([itemId]). Refusing needs a reason the store sees.
  */
-async function reviewImage(storeId, { kind, itemId, approve, reason }) {
+async function reviewImage(storeId, { kind, itemId, approve, reason, pendingUrl }) {
   if (typeof approve !== 'boolean') throw invalid('اختر موافقة أو رفض.');
   const why = approve ? '' : storeText(reason, REJECT_REASON_MAX);
   if (!approve && !why) throw invalid(`اكتب سبب الرفض (${REJECT_REASON_MAX} حرفاً على الأكثر).`);
   if (kind === 'item') {
     const item = await itemOf(storeId, itemId);
-    const result = reviewed(item.image, approve, why);
+    // Which picture: the one the team saw ([pendingUrl]); the main one for
+    // a dashboard that does not say.
+    const more = item.moreImages || [];
+    const index = typeof pendingUrl === 'string' && pendingUrl
+      ? more.findIndex((image) => image?.pendingUrl === pendingUrl)
+      : -1;
+    if (pendingUrl && index < 0 && item.image?.pendingUrl !== pendingUrl) {
+      throw new CatalogError(409, 'NO_PENDING_IMAGE', 'لا توجد صورة بانتظار المراجعة.');
+    }
+    const result = reviewed(index < 0 ? item.image : more[index], approve, why);
     if (!result) throw new CatalogError(409, 'NO_PENDING_IMAGE', 'لا توجد صورة بانتظار المراجعة.');
-    item.image = result.next;
+    if (index < 0) item.image = result.next;
+    else more.set(index, result.next);
+    // No empty places between pictures: a refused new picture with none
+    // before it goes (the store is told why), and an empty main one takes
+    // the next picture.
+    if (index >= 0 && !hasPicture(result.next)) more.splice(index, 1);
+    if (!hasPicture(item.image) && more.length > 0) item.image = more.shift();
     await item.save();
     await deleteStoreImage(result.remove);
     return;
@@ -482,32 +577,44 @@ async function reviewImage(storeId, { kind, itemId, approve, reason }) {
 
 const WAITING = Object.freeze({ $type: 'date' });
 const BRAND_WAITING = Object.freeze({ $or: BRAND_KINDS.map((kind) => ({ [`${kind}.pendingAt`]: WAITING })) });
+// An item with any of its pictures waiting.
+const ITEM_WAITING = Object.freeze({ $or: [{ 'image.pendingAt': WAITING }, { 'moreImages.pendingAt': WAITING }] });
+const MAX_WAITING = MAX_ITEMS * MAX_ITEM_IMAGES + BRAND_KINDS.length;
+
+/** An item's waiting pictures: { slot, image } (0 the main one). */
+function waitingOf(item) {
+  return [item.image, ...(item.moreImages || [])]
+    .map((image, slot) => ({ slot, image }))
+    .filter(({ image }) => image?.pendingAt && image.pendingUrl);
+}
 
 /**
  * The pictures waiting for the team, oldest first; [storeId]: one store's
  * only (the team opens a store and checks its pictures together).
  */
-async function pendingImages({ storeId = null, limit = MAX_ITEMS + BRAND_KINDS.length } = {}) {
+async function pendingImages({ storeId = null, limit = MAX_WAITING } = {}) {
   const one = storeId ? { storeId } : {};
   const [items, stores] = await Promise.all([
-    StoreItem.find({ ...one, 'image.pendingAt': WAITING })
-      .sort({ 'image.pendingAt': 1 }).limit(limit).select('storeId name image').lean(),
+    StoreItem.find({ ...one, ...ITEM_WAITING })
+      .limit(limit).select('storeId name image moreImages').lean(),
     Store.find(storeId ? { _id: storeId, ...BRAND_WAITING } : BRAND_WAITING)
       .limit(limit).select('name logo cover').lean(),
   ]);
   const storeIds = [...new Set(items.map((item) => String(item.storeId)))];
   const names = new Map((await Store.find({ _id: { $in: storeIds } }).select('name').lean())
     .map((store) => [String(store._id), store.name]));
-  const rows = items.map((item) => ({
+  const rows = items.flatMap((item) => waitingOf(item).map(({ slot, image }) => ({
     kind: 'item',
     storeId: String(item.storeId),
     storeName: names.get(String(item.storeId)) || '',
     itemId: String(item._id),
     itemName: item.name,
-    pendingUrl: item.image.pendingUrl,
-    currentUrl: item.image.url || '',
-    at: item.image.pendingAt,
-  }));
+    // Which of its up to 3 pictures (0 the main one).
+    slot,
+    pendingUrl: image.pendingUrl,
+    currentUrl: image.url || '',
+    at: image.pendingAt,
+  })));
   for (const store of stores) {
     for (const kind of BRAND_KINDS) {
       if (!store[kind]?.pendingAt) continue;
@@ -517,6 +624,7 @@ async function pendingImages({ storeId = null, limit = MAX_ITEMS + BRAND_KINDS.l
         storeName: store.name,
         itemId: null,
         itemName: '',
+        slot: 0,
         pendingUrl: store[kind].pendingUrl,
         currentUrl: store[kind].url || '',
         at: store[kind].pendingAt,
@@ -537,9 +645,22 @@ const PREVIEWS = 4;
 async function pendingImageStores() {
   const [groups, brands] = await Promise.all([
     StoreItem.aggregate([
-      { $match: { 'image.pendingAt': WAITING } },
-      { $sort: { 'image.pendingAt': 1 } },
-      { $group: { _id: '$storeId', count: { $sum: 1 }, oldestAt: { $first: '$image.pendingAt' }, urls: { $push: '$image.pendingUrl' } } },
+      { $match: ITEM_WAITING },
+      {
+        $project: {
+          storeId: 1,
+          waiting: {
+            $filter: {
+              input: { $concatArrays: [['$image'], { $ifNull: ['$moreImages', []] }] },
+              as: 'picture',
+              cond: { $eq: [{ $type: '$$picture.pendingAt' }, 'date'] },
+            },
+          },
+        },
+      },
+      { $unwind: '$waiting' },
+      { $sort: { 'waiting.pendingAt': 1 } },
+      { $group: { _id: '$storeId', count: { $sum: 1 }, oldestAt: { $first: '$waiting.pendingAt' }, urls: { $push: '$waiting.pendingUrl' } } },
       { $project: { count: 1, oldestAt: 1, urls: { $slice: ['$urls', PREVIEWS] } } },
     ]),
     Store.find(BRAND_WAITING).select('logo cover').lean(),
@@ -580,12 +701,12 @@ async function pendingImageStores() {
  */
 async function approveSeenImages(storeId, seen) {
   if (!Array.isArray(seen) || seen.length === 0) throw invalid('لا توجد صور للموافقة.');
-  if (seen.length > MAX_ITEMS + BRAND_KINDS.length) throw invalid('عدد الصور أكبر من المسموح.');
+  if (seen.length > MAX_WAITING) throw invalid('عدد الصور أكبر من المسموح.');
   const wanted = seen.filter((image) => image && typeof image.pendingUrl === 'string' && image.pendingUrl);
   const itemIds = wanted.filter((image) => image.kind === 'item' && mongoose.isValidObjectId(image.itemId))
     .map((image) => image.itemId);
   const [items, store] = await Promise.all([
-    StoreItem.find({ _id: { $in: itemIds }, storeId, 'image.pendingAt': WAITING }).select('image').lean(),
+    StoreItem.find({ _id: { $in: itemIds }, storeId, ...ITEM_WAITING }).select('image moreImages').lean(),
     Store.findById(storeId).select('logo cover').lean(),
   ]);
   if (!store) throw new CatalogError(404, 'STORE_NOT_FOUND', 'المتجر غير موجود.');
@@ -595,15 +716,23 @@ async function approveSeenImages(storeId, seen) {
   for (const image of wanted) {
     if (image.kind === 'item') {
       const item = itemsById.get(String(image.itemId));
-      if (item?.image?.pendingUrl !== image.pendingUrl) continue;
-      const result = reviewed(item.image, true, '');
-      // Only if the store did not send another picture meanwhile.
-      const done = await StoreItem.updateOne(
-        { _id: item._id, storeId, 'image.pendingUrl': image.pendingUrl },
-        { $set: { image: result.next } },
-      );
+      if (!item) continue;
+      // The picture the team saw, wherever it is now (the main one or
+      // another), and only if the store did not change it meanwhile.
+      const main = item.image?.pendingUrl === image.pendingUrl;
+      const other = (item.moreImages || []).find((picture) => picture?.pendingUrl === image.pendingUrl);
+      if (!main && !other) continue;
+      const result = reviewed(main ? item.image : other, true, '');
+      const done = main
+        ? await StoreItem.updateOne(
+          { _id: item._id, storeId, 'image.pendingUrl': image.pendingUrl },
+          { $set: { image: result.next } },
+        )
+        : await StoreItem.updateOne(
+          { _id: item._id, storeId, 'moreImages.pendingUrl': image.pendingUrl },
+          { $set: { 'moreImages.$': result.next } },
+        );
       if (done.modifiedCount !== 1) continue;
-      itemsById.delete(String(image.itemId));
       approved += 1;
       removed.push(result.remove);
     } else if (BRAND_KINDS.includes(image.kind)) {
@@ -639,10 +768,10 @@ async function setAdminHidden(storeId, itemId, { hidden, reason }) {
 
 /** Removes a store's whole list and its pictures (the store is gone). */
 async function deleteStoreCatalog(storeId, { logo = null, cover = null } = {}) {
-  const items = await StoreItem.find({ storeId }).select('image').lean();
+  const items = await StoreItem.find({ storeId }).select('image moreImages').lean();
   await Promise.all([StoreItem.deleteMany({ storeId }), StoreCategory.deleteMany({ storeId })]);
   const urls = [];
-  for (const item of items) urls.push(item.image?.url, item.image?.pendingUrl);
+  for (const item of items) urls.push(...allImageUrls(item));
   for (const image of [logo, cover]) urls.push(image?.url, image?.pendingUrl);
   await Promise.all(urls.filter(Boolean).map((url) => deleteStoreImage(url).catch(() => {})));
 }
@@ -658,7 +787,10 @@ module.exports = {
   CatalogError,
   MAX_CATEGORIES,
   MAX_ITEMS,
+  MAX_ITEM_IMAGES,
   STATUSES,
+  imageSlot,
+  makeMainItemImage,
   addCategory,
   addItem,
   customerCatalog,

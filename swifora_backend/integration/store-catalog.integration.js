@@ -467,6 +467,81 @@ test('the team sees each store\'s pictures on their own and approves the ones it
   assert.equal(again.approved, 0);
 });
 
+test('up to 3 pictures an item: each waits for the team, the main one first (the owner, 2026-12-20)', async () => {
+  const { store: storeDoc, token } = await makeStore();
+  const store = as(token);
+  const { pie, zaatar } = await buildList(token);
+  const buyer = as(await customer());
+  const before = imageFiles().length;
+  const shot = (slot, name) => store.put(`/api/stores/me/catalog/items/${pie.id}/image?slot=${slot}`).attach('image', JPEG, name);
+  const pieSeen = async () => (await buyer.get(`/api/stores/${storeDoc._id}/catalog`).expect(200)).body
+    .categories.flatMap((category) => category.items).find((item) => item.id === pie.id);
+
+  // The first picture of an item without one is its main one, whatever slot.
+  let item = (await shot(2, 'a.jpg').expect(200)).body.item;
+  assert.match(item.image.pendingUrl, /^\/uploads\/stores\//);
+  assert.deepEqual(item.moreImages, []);
+  const first = item.image.pendingUrl;
+  item = (await shot(1, 'b.jpg').expect(200)).body.item;
+  item = (await shot(2, 'c.jpg').expect(200)).body.item;
+  assert.equal(item.moreImages.length, 2);
+  const [second, third] = item.moreImages.map((image) => image.pendingUrl);
+  // A wrong slot is refused; there is no 4th picture.
+  await shot(3, 'd.jpg').expect(400);
+  await shot('x', 'd.jpg').expect(400);
+  assert.equal(imageFiles().length - before, 3);
+  // Waiting pictures are not the customers'.
+  assert.deepEqual((await pieSeen()).imageUrls, []);
+
+  // The team sees the three, says which, and approves them one by one.
+  const owner = await ownerBrowser();
+  const groups = (await owner.get('/admin/stores/image-reviews').expect(200)).body;
+  assert.equal(groups.total, 3);
+  const waiting = (await owner.get(`/admin/stores/${storeDoc._id}/image-reviews`).expect(200)).body.images;
+  assert.deepEqual(waiting.map((image) => image.slot).sort(), [0, 1, 2]);
+  await owner.post(`/admin/stores/${storeDoc._id}/images/review`)
+    .send({ kind: 'item', itemId: pie.id, pendingUrl: third, approve: false, reason: 'صورة مش للصنف' }).expect(200);
+  await owner.post(`/admin/stores/${storeDoc._id}/images/review`)
+    .send({ kind: 'item', itemId: pie.id, pendingUrl: third, approve: true }).expect(409);
+  const seen = (await owner.get(`/admin/stores/${storeDoc._id}/image-reviews`).expect(200)).body.images
+    .map(({ kind, itemId, pendingUrl }) => ({ kind, itemId, pendingUrl }));
+  assert.equal(seen.length, 2);
+  assert.equal((await owner.post(`/admin/stores/${storeDoc._id}/images/approve-all`).send({ images: seen }).expect(200)).body.approved, 2);
+
+  // Customers see the approved ones, the main one first.
+  let shown = await pieSeen();
+  assert.equal(shown.imageUrl, first);
+  assert.deepEqual(shown.imageUrls, [first, second]);
+  item = (await store.get('/api/stores/me/catalog').expect(200)).body.categories[0].items.find((one) => one.id === pie.id);
+  // The refused new one is gone (no empty place); the store was told why.
+  assert.equal(item.moreImages.length, 1);
+  assert.equal(imageFiles().length - before, 2);
+
+  // «خليها الرئيسية»: the second swaps places with the main one.
+  await store.put(`/api/stores/me/catalog/items/${pie.id}/image/main`).send({ slot: 0 }).expect(400);
+  await store.put(`/api/stores/me/catalog/items/${pie.id}/image/main`).send({ slot: 1 }).expect(200);
+  shown = await pieSeen();
+  assert.deepEqual(shown.imageUrls, [second, first]);
+
+  // Removing the main one: the next one is the main.
+  item = (await store.delete(`/api/stores/me/catalog/items/${pie.id}/image?slot=0`).expect(200)).body.item;
+  assert.equal(item.image.url, first);
+  assert.equal(item.moreImages.length, 0);
+  shown = await pieSeen();
+  assert.deepEqual(shown.imageUrls, [first]);
+  assert.equal(imageFiles().length - before, 1);
+
+  // An older app (no slot) still changes the main picture only.
+  item = (await store.put(`/api/stores/me/catalog/items/${zaatar.id}/image`).attach('image', JPEG, 'z.jpg').expect(200)).body.item;
+  assert.match(item.image.pendingUrl, /^\/uploads\/stores\//);
+
+  // Deleting the item deletes all its pictures.
+  await shot(1, 'e.jpg').expect(200);
+  assert.equal(imageFiles().length - before, 3);
+  await store.delete(`/api/stores/me/catalog/items/${pie.id}`).expect(200);
+  assert.equal(imageFiles().length - before, 1);
+});
+
 test('the team hides a wrong item from customers and shows it again; the store is told', async () => {
   const { store: storeDoc, user, token } = await makeStore();
   const { pie } = await buildList(token);

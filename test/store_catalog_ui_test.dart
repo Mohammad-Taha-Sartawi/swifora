@@ -177,10 +177,16 @@ class _FakeCatalog extends StoreCatalogService {
   Future<StoreCatalogItem> setItemImage(
     String token,
     String id,
-    StorePickedImage picture,
-  ) async {
+    StorePickedImage picture, {
+    int slot = 0,
+  }) async {
     calls.add('image $id ${picture.name}');
-    return _item(id, 'x', 1);
+    return _item(
+      id,
+      'x',
+      1,
+      image: const StoreReviewedImage(pendingUrl: 'http://x/p.jpg'),
+    );
   }
 
   @override
@@ -791,7 +797,7 @@ void main() {
       expect(find.text('اكتب اسم الصنف'), findsOneWidget);
       expect(service.drafts, isEmpty);
 
-      await tester.tap(find.byKey(const Key('storeItemPicture')));
+      await tester.tap(find.byKey(const Key('storeItemPhotoAdd')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('storePictureCamera')));
       await tester.pumpAndSettle();

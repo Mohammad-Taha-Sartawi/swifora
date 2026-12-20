@@ -11903,10 +11903,13 @@ async function refreshStoreImagesBadge(count) {
   setInlineDisplay(badge, total > 0);
 }
 
+// Up to 3 pictures an item (the owner, 2026-12-20): which one it is.
+const STORE_ITEM_IMAGE_SLOTS = Object.freeze(['الرئيسية', 'صورة 2', 'صورة 3']);
+
 function storeImageWhat(image) {
-  return image.kind === 'item'
-    ? `${STORE_IMAGE_KINDS.item}: «${image.itemName || '—'}»`
-    : STORE_IMAGE_KINDS[image.kind] || 'صورة';
+  if (image.kind !== 'item') return STORE_IMAGE_KINDS[image.kind] || 'صورة';
+  const slot = STORE_ITEM_IMAGE_SLOTS[Number(image.slot) || 0] || STORE_ITEM_IMAGE_SLOTS[0];
+  return `${STORE_IMAGE_KINDS.item}: «${image.itemName || '—'}» · ${slot}`;
 }
 
 // Each store's pictures on their own (the owner, 2026-12-20): the page
@@ -11995,7 +11998,7 @@ async function loadStoreImagesOfStore(storeId) {
     const approveAll = adminCan('stores.catalog')
       ? `<button type="button" class="action-btn success store-images-approve-all" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="approveAllStoreImages" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(storeId)}"><i class="fas fa-check-double" aria-hidden="true"></i> قبول الكل (${escapeHtml(String(list.length))})</button>`
       : '';
-    const button = (action, image, tone, icon, label) => `<button type="button" class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="3" data-admin-arg-1="${escapeHtml(image.storeId)}" data-admin-arg-2="${escapeHtml(image.kind)}" data-admin-arg-3="${escapeHtml(image.itemId || '')}"><i class="fas ${icon}" aria-hidden="true"></i> ${label}</button>`;
+    const button = (action, image, tone, icon, label) => `<button type="button" class="action-btn ${tone}" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="${action}" data-admin-arg-count="4" data-admin-arg-1="${escapeHtml(image.storeId)}" data-admin-arg-2="${escapeHtml(image.kind)}" data-admin-arg-3="${escapeHtml(image.itemId || '')}" data-admin-arg-4="${escapeHtml(image.pendingUrl || '')}"><i class="fas ${icon}" aria-hidden="true"></i> ${label}</button>`;
     const header = `<div class="store-images-head">
         <button type="button" class="action-btn store-images-back" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="closeStoreImages" data-admin-arg-count="0"><i class="fas fa-arrow-right" aria-hidden="true"></i> كل المتاجر</button>
         <div class="store-images-title"><strong>${quickAccountLink('store', storeId, storeName)}</strong><span>${escapeHtml(storeImagesCountText(list.length))} بتستنى المراجعة</span></div>
@@ -12050,12 +12053,13 @@ async function approveAllStoreImages(storeId) {
   loadStoreImages();
 }
 
-async function reviewStoreImage(storeId, kind, itemId, approve, reason) {
+async function reviewStoreImage(storeId, kind, itemId, pendingUrl, approve, reason) {
   try {
     const res = await adminFetch(`/admin/stores/${encodeURIComponent(String(storeId))}/images/review`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, itemId: itemId || undefined, approve, reason }),
+      // [pendingUrl]: exactly the picture shown (an item has up to 3).
+      body: JSON.stringify({ kind, itemId: itemId || undefined, pendingUrl: pendingUrl || undefined, approve, reason }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.success === false) {
@@ -12068,11 +12072,11 @@ async function reviewStoreImage(storeId, kind, itemId, approve, reason) {
   loadStoreImages();
 }
 
-async function approveStoreImage(storeId, kind, itemId) {
-  await reviewStoreImage(storeId, kind, itemId, true);
+async function approveStoreImage(storeId, kind, itemId, pendingUrl) {
+  await reviewStoreImage(storeId, kind, itemId, pendingUrl, true);
 }
 
-async function rejectStoreImage(storeId, kind, itemId) {
+async function rejectStoreImage(storeId, kind, itemId, pendingUrl) {
   const answer = await adminPrompt('سبب رفض الصورة (يصل إلى المتجر ليرفع صورة أخرى):');
   if (answer === null || answer === undefined) return;
   const reason = String(answer).replace(/\s+/g, ' ').trim();
@@ -12080,7 +12084,7 @@ async function rejectStoreImage(storeId, kind, itemId) {
     adminAlert('لم تُرفض الصورة: اكتب السبب (3 أحرف على الأقل).');
     return;
   }
-  await reviewStoreImage(storeId, kind, itemId, false, reason);
+  await reviewStoreImage(storeId, kind, itemId, pendingUrl, false, reason);
 }
 
 // ---- «خصومات وعروض المتاجر» (the owner, 2026-12-17) ----

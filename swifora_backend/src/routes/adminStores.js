@@ -1044,8 +1044,8 @@ router.post('/:id/images/review', async (req, res) => {
   try {
     const store = await Store.findById(req.params.id).select('userId').lean();
     if (!store) return fail(res, 404, STORE_NOT_FOUND);
-    const { kind, itemId, approve, reason } = req.body || {};
-    await catalog.reviewImage(store._id, { kind, itemId, approve, reason });
+    const { kind, itemId, approve, reason, pendingUrl } = req.body || {};
+    await catalog.reviewImage(store._id, { kind, itemId, approve, reason, pendingUrl });
     if (approve === false) {
       await tellStore(req.app.get('io'), store.userId, {
         type: 'store_catalog',
