@@ -2230,6 +2230,12 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .home-counter.has-items .home-counter-icon { background: color-mix(in srgb, var(--tone) 18%, transparent); color: var(--tone-text); }
 .home-counter.has-items .home-counter-number { color: var(--tone-text); }
 .home-counter.has-items::after { content: ''; position: absolute; top: 12px; left: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 22%, transparent); }
+/* «مين عليه»: the boxes are the filter (2026-12-20) */
+.home-counter.is-selected { border-color: var(--tone); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 28%, transparent); background: color-mix(in srgb, var(--tone) 7%, var(--surface)); }
+.home-counter-people { color: var(--text-muted); font-weight: 700; }
+.money-due-filter-note { margin: 4px 0 14px; color: var(--text-muted); }
+.money-due-filter-note .link-btn { background: none; border: 0; padding: 4px 6px; font: inherit; font-weight: 700; color: var(--primary-text); text-decoration: underline; cursor: pointer; }
+.money-due-filter-note .link-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
 .follow-up-quick-row { display: inline-flex; gap: 6px; flex-shrink: 0; }
 .follow-up-quick { min-height: 34px; padding: 6px 14px; border-radius: 9px; border: 1px solid transparent; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
 .follow-up-quick.ok { background: var(--success); color: var(--on-success); }

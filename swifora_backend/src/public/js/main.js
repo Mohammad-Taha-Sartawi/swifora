@@ -11267,6 +11267,7 @@ async function loadStoreBilling() {
 // code, a store's account), «تذكير» sends the account a message. ----
 let moneyDueRows = [];
 let moneyDueChip = 'all';
+let moneyDueSums = { driver: null, store: null };
 const MONEY_DUE_CHIPS = Object.freeze([
   ['all', 'الكل', () => true],
   ['driver', 'سائقين', (row) => row.kind === 'driver'],
@@ -11304,31 +11305,46 @@ async function loadMoneyDue() {
   const rank = (row) => (row.stage === 'frozen' ? 0 : row.stage === 'grace' ? 1 : 2);
   rows.sort((a, b) => rank(a) - rank(b) || b.owed - a.owed);
   moneyDueRows = rows;
-
-  const totals = document.getElementById('moneyDueTotals');
-  if (totals) {
-    const tile = (tone, icon, number, title, chip) => `<button type="button" class="home-counter ${tone}${number && Number(String(number).replace(/[^\d.]/g, '')) > 0 ? ' has-items' : ''}" data-money-chip="${chip}"><span class="home-counter-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><span class="home-counter-number">${number}</span><span class="home-counter-title">${escapeHtml(title)}</span></button>`;
-    totals.innerHTML = [
-      drivers ? tile('tone-primary', 'fa-car-side', moneyAmount(drivers.totalUnpaid), 'على السائقين', 'driver') : '',
-      stores ? tile('tone-gold', 'fa-store', moneyAmount(stores.totalOwed), 'على المتاجر', 'store') : '',
-      stores ? tile('tone-warning', 'fa-hourglass-half', escapeHtml(String(rows.filter((row) => row.stage === 'grace').length)), 'مهلتهم بتخلص قريب', 'grace') : '',
-      stores ? tile('tone-danger', 'fa-snowflake', escapeHtml(String(rows.filter((row) => row.stage === 'frozen').length)), 'مجمّدين لعدم الدفع', 'frozen') : '',
-    ].join('');
-  }
+  moneyDueSums = {
+    driver: drivers ? Number(drivers.totalUnpaid) || 0 : null,
+    store: stores ? Number(stores.totalOwed) || 0 : null,
+  };
   renderMoneyDue();
+}
+
+// The four boxes on top are the filter too (the owner, 2026-12-20: no
+// second row of the same chips): a box shows its people only, the same box
+// again shows everyone.
+function renderMoneyDueTotals(chip) {
+  const totals = document.getElementById('moneyDueTotals');
+  if (!totals) return;
+  const count = (key) => moneyDueRows.filter((MONEY_DUE_CHIPS.find(([name]) => name === key) || MONEY_DUE_CHIPS[0])[2]).length;
+  const tile = (key, tone, icon, number, title, people) => {
+    const selected = chip[0] === key;
+    const many = people > 0 ? ` <span class="home-counter-people">· ${escapeHtml(String(people))}</span>` : '';
+    return `<button type="button" class="home-counter ${tone}${people > 0 ? ' has-items' : ''}${selected ? ' is-selected' : ''}" data-money-chip="${key}" aria-pressed="${selected}" title="${selected ? 'اكبس كمان مرة لترجع للكل' : 'اعرضهم بس'}"><span class="home-counter-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><span class="home-counter-number">${number}</span><span class="home-counter-title">${escapeHtml(title)}${many}</span></button>`;
+  };
+  const hasStores = moneyDueSums.store !== null;
+  totals.innerHTML = [
+    moneyDueSums.driver !== null ? tile('driver', 'tone-primary', 'fa-car-side', moneyAmount(moneyDueSums.driver), 'على السائقين', count('driver')) : '',
+    hasStores ? tile('store', 'tone-gold', 'fa-store', moneyAmount(moneyDueSums.store), 'على المتاجر', count('store')) : '',
+    hasStores ? tile('grace', 'tone-warning', 'fa-hourglass-half', escapeHtml(String(count('grace'))), 'مهلتهم بتخلص قريب', count('grace')) : '',
+    hasStores ? tile('frozen', 'tone-danger', 'fa-snowflake', escapeHtml(String(count('frozen'))), 'مجمّدين لعدم الدفع', count('frozen')) : '',
+  ].join('');
+  const note = document.getElementById('moneyDueFilterNote');
+  if (note) {
+    note.hidden = chip[0] === 'all';
+    note.innerHTML = chip[0] === 'all'
+      ? ''
+      : `معروض: <strong>${escapeHtml(chip[1])}</strong> بس. <button type="button" class="link-btn" data-money-chip="all">ارجع للكل (${escapeHtml(String(moneyDueRows.length))})</button>`;
+  }
 }
 
 function renderMoneyDue() {
   const list = document.getElementById('moneyDueList');
-  const chips = document.getElementById('moneyDueChips');
   if (!list) return;
   const chip = MONEY_DUE_CHIPS.find(([key]) => key === moneyDueChip) || MONEY_DUE_CHIPS[0];
-  if (chips) {
-    chips.innerHTML = MONEY_DUE_CHIPS.map(([key, label, test]) => {
-      const count = moneyDueRows.filter(test).length;
-      return `<button type="button" class="status-chip${key === 'frozen' && count > 0 ? ' is-alert' : ''}${key === chip[0] ? ' active' : ''}" data-money-chip="${key}" aria-pressed="${key === chip[0]}">${escapeHtml(label)} <span class="status-chip-count">${escapeHtml(String(count))}</span></button>`;
-    }).join('');
-  }
+  renderMoneyDueTotals(chip);
   const shown = moneyDueRows.filter(chip[2]);
   if (shown.length === 0) {
     list.innerHTML = `<p class="follow-up-empty">${moneyDueRows.length ? 'ما في حدا هون.' : 'ما في حدا عليه فلوس للمنصة هلأ.'}</p>`;
@@ -11381,7 +11397,8 @@ document.addEventListener('click', (event) => {
   const target = event.target instanceof Element ? event.target : null;
   const chip = target?.closest('[data-money-chip]');
   if (chip) {
-    moneyDueChip = chip.dataset.moneyChip;
+    const picked = chip.dataset.moneyChip;
+    moneyDueChip = picked === moneyDueChip ? 'all' : picked;
     renderMoneyDue();
     return;
   }
