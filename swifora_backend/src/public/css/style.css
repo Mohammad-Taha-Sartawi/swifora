@@ -2525,3 +2525,11 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 
 /* «باسم مين بترد» in a user's file, tab «الدعم» (the owner, 2026-12-21). */
 .acct-voice { margin: 10px 0 8px; border: 1px solid var(--border); border-radius: 10px; }
+
+/* The bell: what its number counts («الجديد عندك»), above the settings. */
+.alerts-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 14px; max-height: 260px; overflow-y: auto; }
+.alerts-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--surface); color: var(--text-strong); font: inherit; font-size: 14px; font-weight: 700; text-align: start; cursor: pointer; }
+.alerts-item:hover, .alerts-item:focus-visible { border-color: var(--primary); }
+.alerts-item b { min-width: 26px; padding: 2px 8px; border-radius: 999px; background: var(--danger); color: var(--on-danger); font-size: 12px; text-align: center; }
+.alerts-empty { margin: 0; padding: 10px 4px; font-size: 13px; color: var(--text-muted); }
+.alerts-settings-title { margin: 0 0 4px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 14px; font-weight: 800; color: var(--text-strong); }

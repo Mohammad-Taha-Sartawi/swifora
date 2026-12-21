@@ -1047,18 +1047,18 @@ if (!adminAccount.isOwner) {
 // server sends the notification (Web Push, /admin/push, admin-sw.js).
 // ================================================
 const ALERT_SOURCES = [
-  { badge: 'chatBadge', text: 'رسالة دعم جديدة', page: 'support-chat' },
-  { badge: 'pendingBadge', text: 'سائق جديد ينتظر الموافقة', page: 'pending-providers' },
-  { badge: 'storeRequestsBadge', text: 'متجر جديد ينتظر الموافقة', page: 'store-requests' },
-  { badge: 'storeChangesBadge', text: 'طلب تغيير بيانات متجر', page: 'store-changes' },
-  { badge: 'storeImagesBadge', text: 'صورة متجر جديدة تنتظر المراجعة', page: 'store-images' },
-  { badge: 'driverReportsBadge', text: 'بلاغ جديد عن سائق', page: 'driver-reports' },
-  { badge: 'userReportsBadge', text: 'بلاغ جديد عن زبون', page: 'user-reports' },
-  { badge: 'storeReportsBadge', text: 'بلاغ جديد عن متجر', page: 'store-reports' },
-  { badge: 'deletionRequestsBadge', text: 'طلب حذف حساب جديد', page: 'deletion-requests' },
-  { badge: 'feedbackBadge', text: 'اقتراح جديد من مستخدم', page: 'feedback' },
-  { badge: 'staffActivityBadge', text: 'حركة جديدة لموظف', page: 'staff-activity' },
-  { badge: 'staffRequestsBadge', text: 'طلب جديد من موظف ينتظر موافقتك', page: 'staff-requests' },
+  { badge: 'chatBadge', label: 'رسائل الدعم', text: 'رسالة دعم جديدة', page: 'support-chat' },
+  { badge: 'pendingBadge', label: 'سائقين بانتظار الموافقة', text: 'سائق جديد ينتظر الموافقة', page: 'pending-providers' },
+  { badge: 'storeRequestsBadge', label: 'متاجر بانتظار الموافقة', text: 'متجر جديد ينتظر الموافقة', page: 'store-requests' },
+  { badge: 'storeChangesBadge', label: 'طلبات تغيير بيانات متجر', text: 'طلب تغيير بيانات متجر', page: 'store-changes' },
+  { badge: 'storeImagesBadge', label: 'صور متاجر للمراجعة', text: 'صورة متجر جديدة تنتظر المراجعة', page: 'store-images' },
+  { badge: 'driverReportsBadge', label: 'بلاغات عن سائقين', text: 'بلاغ جديد عن سائق', page: 'driver-reports' },
+  { badge: 'userReportsBadge', label: 'بلاغات عن زبائن', text: 'بلاغ جديد عن زبون', page: 'user-reports' },
+  { badge: 'storeReportsBadge', label: 'بلاغات عن متاجر', text: 'بلاغ جديد عن متجر', page: 'store-reports' },
+  { badge: 'deletionRequestsBadge', label: 'طلبات حذف حساب', text: 'طلب حذف حساب جديد', page: 'deletion-requests' },
+  { badge: 'feedbackBadge', label: 'اقتراحات المستخدمين', text: 'اقتراح جديد من مستخدم', page: 'feedback' },
+  { badge: 'staffActivityBadge', label: 'حركات الموظفين', text: 'حركة جديدة لموظف', page: 'staff-activity' },
+  { badge: 'staffRequestsBadge', label: 'طلبات الموظفين', text: 'طلب جديد من موظف ينتظر موافقتك', page: 'staff-requests' },
 ];
 const ALERT_SETTINGS_KEY = 'swifora.admin.alerts';
 const ALERT_SOUND_GAP_MS = 3000;
@@ -1195,6 +1195,40 @@ function renderAlertBell() {
   if (!count) return;
   count.textContent = adminAlertState.total > 99 ? '99+' : String(adminAlertState.total);
   count.hidden = adminAlertState.total <= 0;
+  renderAlertList();
+}
+
+/**
+ * What the bell's number counts: one line per waiting kind, each opening its
+ * page. Without it the panel showed only the settings, so the number looked
+ * like it came from nowhere.
+ */
+function renderAlertList() {
+  const list = document.getElementById('alertsList');
+  if (!list) return;
+  const waiting = ALERT_SOURCES
+    .map((source) => ({ source, count: adminAlertState.counts.get(source.badge) || 0 }))
+    .filter((item) => item.count > 0);
+  list.replaceChildren();
+  if (!waiting.length) {
+    const empty = document.createElement('p');
+    empty.className = 'alerts-empty';
+    empty.textContent = 'ما في اشي جديد بيستنّاك ✓';
+    list.append(empty);
+    return;
+  }
+  waiting.forEach(({ source, count: n }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'alerts-item';
+    button.dataset.alertPage = source.page;
+    const label = document.createElement('span');
+    label.textContent = source.label;
+    const number = document.createElement('b');
+    number.textContent = n > 99 ? '99+' : String(n);
+    button.append(label, number);
+    list.append(button);
+  });
 }
 
 function alertAudioContext() {
@@ -1488,6 +1522,13 @@ function setUpAlertsPanel() {
     }
   }
   toggle.addEventListener('click', () => setOpen(panel.hidden));
+  // A line in «الجديد عندك» opens its page.
+  panel.addEventListener('click', (event) => {
+    const item = event.target.closest('[data-alert-page]');
+    if (!item) return;
+    setOpen(false);
+    navigateTo(item.dataset.alertPage);
+  });
   document.addEventListener('click', (event) => {
     if (!panel.hidden && !panel.contains(event.target) && !toggle.contains(event.target)) setOpen(false);
   });
