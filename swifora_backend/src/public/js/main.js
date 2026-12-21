@@ -1600,9 +1600,11 @@ function updatePageTitle(pageId) {
   const kind = subjectKindOf(pageId)?.querySelector('.subject-kind-name')?.textContent.trim() || '';
   const tabName = tab.querySelector('.subject-tab-name')?.textContent.trim() || '';
   const section = kind ? `${tabName}: ${kind}` : tabName;
+  // A subject of one page named like it (الرئيسية) says its name once.
+  const sameName = section === subject;
   titleEl.textContent = subject;
-  subtitleEl.textContent = section;
-  setBaseDocumentTitle(`${section} — ${subject} — سويفورا`);
+  subtitleEl.textContent = sameName ? '' : section;
+  setBaseDocumentTitle(sameName ? `${subject} — سويفورا` : `${section} — ${subject} — سويفورا`);
 }
 
 function markActiveNavigation(pageId) {

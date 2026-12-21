@@ -109,3 +109,11 @@ test('الرئيسية is the circle alone and the dashboard opens on it', () =>
   assert.match(main, /const data = await res\.json\(\);\r?\n\s+renderHomeCircle\(data\);/);
   assert.match(main, /navigateTo\('home', \{ push: false \}\);/);
 });
+
+test('the top bar names الرئيسية once (not «الرئيسية · الرئيسية»)', () => {
+  const main = read('src/public/js/main.js');
+  assert.match(main, /const sameName = section === subject;\r?\n\s+titleEl\.textContent = subject;\r?\n\s+subtitleEl\.textContent = sameName \? '' : section;/);
+  assert.match(main, /setBaseDocumentTitle\(sameName \? `\$\{subject\} — سويفورا` : `\$\{section\} — \$\{subject\} — سويفورا`\);/);
+  // An empty subtitle drops its «·» too.
+  assert.match(read('src/public/css/style.css'), /\.app-topbar p#pageSubtitle:empty::before \{ content: none; \}/);
+});
