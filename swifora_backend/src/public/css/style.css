@@ -2558,3 +2558,15 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .ad-photo-strip img { display: block; width: 110px; height: 50px; object-fit: cover; border-radius: 8px; }
 .ad-photo-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
 .ad-photo-open { color: var(--primary-text); font-weight: 700; text-decoration: none; }
+/* «يبدأ / ينتهي» in the ads list, said plainly (2026-12-21). */
+#adsList td:has(> .ad-period) { min-width: 190px; }
+#adsList .ad-period { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+#adsList .ad-period-item { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; line-height: 1.5; }
+#adsList .ad-period-item > b { font-size: 12px; color: var(--text-muted); font-weight: 700; }
+#adsList .ad-period-item > span { display: block; }
+#adsList .ad-period-item > .ad-period-hour { font-size: 12px; color: var(--text-muted); }
+#adsList .ad-period-left { display: inline-block; width: fit-content; margin-top: 3px; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--surface-3); color: var(--text-muted); }
+#adsList .ad-period-left.soon { background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary-text); }
+#adsList .ad-period-left.ending { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning-text); }
+#adsList .ad-period-left.ended { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger-text); }
+#adsList .ad-period ~ small, #adsList .ad-period ~ .ad-ends-warning { display: block; }

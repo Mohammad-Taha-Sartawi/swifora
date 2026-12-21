@@ -9995,13 +9995,80 @@ function adStatusBadge(isActive) {
     : '<span class="order-status-badge cancelled">متوقف</span>';
 }
 
-function formatAdDate(value) {
-  if (!value) return 'دائم';
+// «يبدأ / ينتهي» said plainly (the owner, 2026-12-21: «دائم» and a bare
+// date were not clear): the day's name, date and time in Palestine, and
+// how long until it starts or ends, or since it ended.
+const AD_WEEKDAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
+/** The day's name and date in Palestine: «الأربعاء 20/01/2027». */
+function adDay(value) {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return '—';
+  const { year, month, day } = palestineParts(date);
+  const weekday = AD_WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
+  return `${weekday} ${formatDisplayDate(date)}`;
+}
 
-  return formatDisplayDateTime(date);
+/** «الأربعاء 20/01/2027 · 11:59 PM», for one line. */
+function adDayAndTime(value) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '—';
+  return `${adDay(date)} · ${formatDisplayTime(date)}`;
+}
+
+/** An Arabic count: «يوم», «يومين», «3 أيام», «29 يوم». */
+function adCount(n, one, two, few, many) {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  return `${n} ${n <= 10 ? few : many}`;
+}
+
+/** A length of time in words: «29 يوم», «يومين و5 ساعات», «3 ساعات», «دقيقتين». */
+function adTimeSpan(ms) {
+  const minutes = Math.max(1, Math.round(Math.abs(ms) / 60000));
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const dayText = (n) => adCount(n, 'يوم', 'يومين', 'أيام', 'يوم');
+  const hourText = (n) => adCount(n, 'ساعة', 'ساعتين', 'ساعات', 'ساعة');
+  if (days >= 3) return dayText(days);
+  if (days >= 1) return hours ? `${dayText(days)} و${hourText(hours)}` : dayText(days);
+  if (hours >= 1) return hourText(hours);
+  return adCount(minutes, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة');
+}
+
+/** One «يبدأ / ينتهي» block: a label, the day, the hour, and a chip. */
+function adPeriodItem(label, value, chip = '', chipClass = '') {
+  const date = new Date(value);
+  return `<div class="ad-period-item"><b>${escapeHtml(label)}</b>`
+    + `<span>${escapeHtml(adDay(date))}</span>`
+    + `<span class="ad-period-hour">الساعة ${escapeHtml(formatDisplayTime(date))}</span>`
+    + (chip ? `<span class="ad-period-left${chipClass ? ` ${chipClass}` : ''}">${escapeHtml(chip)}</span>` : '')
+    + '</div>';
+}
+
+/** The «الفترة» cell: when the ad starts and ends, and how long is left. */
+function adPeriodHtml(ad, now = new Date()) {
+  const start = ad.startsAt ? new Date(ad.startsAt) : null;
+  const end = ad.endsAt ? new Date(ad.endsAt) : null;
+  const items = [];
+
+  if (!start) {
+    items.push('<div class="ad-period-item"><b>يبدأ</b><span>من أول ما انضاف</span>'
+      + (ad.createdAt ? `<span class="ad-period-hour">${escapeHtml(adDayAndTime(ad.createdAt))}</span>` : '')
+      + '</div>');
+  } else if (start > now) {
+    items.push(adPeriodItem('يبدأ', start, `بيبلّش بعد ${adTimeSpan(start - now)}`, 'soon'));
+  } else {
+    items.push(adPeriodItem('بدأ', start));
+  }
+
+  if (end && end > now) {
+    const closeToEnd = end - now < 3 * 24 * 3600 * 1000;
+    items.push(adPeriodItem('ينتهي', end, `باقي ${adTimeSpan(end - now)}`, closeToEnd ? 'ending' : ''));
+  } else if (end) {
+    items.push(adPeriodItem('انتهى', end, `خلص من ${adTimeSpan(now - end)} · ما عاد يطلع بالتطبيق`, 'ended'));
+  }
+  return `<div class="ad-period">${items.join('')}</div>`;
 }
 
 function toDateTimeLocal(value) {
@@ -10347,7 +10414,7 @@ async function loadAds() {
         <td>${adThumbButton(ad, firstImage)}<strong>${escapeHtml(ad.title || 'بدون عنوان')}</strong><br><small>${escapeHtml(ad.body || '')}</small></td>
         <td>${escapeHtml(adAudienceLabel(ad.audience))}</td>
         <td>${adStatusBadge(ad.isActive)}</td>
-        <td>${escapeHtml(formatAdDate(ad.startsAt))}<br><small>${escapeHtml(formatAdDate(ad.endsAt))}</small>${ad.endsAt ? '' : '<br><span class="ad-ends-warning">بدون تاريخ نهاية — عدّله وأضف تاريخاً</span>'}<br><small>عند الضغط: ${escapeHtml(adLinkLabel(ad.link, ad.storeName))}</small><br><small>العدّاد: ${ad.showCountdown ? 'ظاهر' : 'مخفي'}</small></td>
+        <td>${adPeriodHtml(ad)}${ad.endsAt ? '' : '<span class="ad-ends-warning">بدون تاريخ نهاية — عدّله وأضف تاريخاً</span>'}<small>عند الضغط: ${escapeHtml(adLinkLabel(ad.link, ad.storeName))}</small><br><small>العدّاد: ${ad.showCountdown ? 'ظاهر' : 'مخفي'}</small></td>
         <td>${adStatsCell(ad.stats)}</td>
         <td>${escapeHtml(String(ad.sortOrder))}</td>
         <td>
@@ -10639,7 +10706,7 @@ async function loadAdStats() {
 
     const rows = ads.map((ad) => `
       <tr>
-        <td>${ad.image ? `<img class="ad-thumb" src="${escapeHtml(ad.image)}" alt="">` : ''}<strong>${escapeHtml(ad.title || 'بدون عنوان')}</strong><br>${adStatusBadge(ad.isActive)} <small>ينتهي: ${escapeHtml(formatAdDate(ad.endsAt))}</small></td>
+        <td>${ad.image ? `<img class="ad-thumb" src="${escapeHtml(ad.image)}" alt="">` : ''}<strong>${escapeHtml(ad.title || 'بدون عنوان')}</strong><br>${adStatusBadge(ad.isActive)} <small>ينتهي: ${escapeHtml(ad.endsAt ? adDayAndTime(ad.endsAt) : 'بدون تاريخ')}</small></td>
         <td class="ad-stats-num">${escapeHtml(formatAdCount(ad.impressions))}<br><small>${escapeHtml(formatAdCount(ad.viewers))} مستخدم</small></td>
         <td class="ad-stats-num">${escapeHtml(formatAdCount(ad.taps))}<br><small>${escapeHtml(formatAdCount(ad.tappers))} مستخدم</small></td>
         <td class="ad-stats-num">${escapeHtml(Number(ad.ctr || 0).toLocaleString('en-US'))}%</td>
