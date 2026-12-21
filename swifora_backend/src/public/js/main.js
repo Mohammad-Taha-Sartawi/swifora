@@ -499,7 +499,8 @@ updateClocks();
 
 // Fallback while the live connection is down: keep the dashboard counters
 // current every 30 seconds. When connected, admin_update events refresh
-// pages as soon as data changes (see "Live updates" below).
+// pages as soon as data changes (see "Live updates" below), and the badges
+// are read again every minute anyway (refreshLiveBadges below).
 setInterval(() => {
   if (supportSocket && supportSocket.connected) return;
   const dashboard = document.getElementById('page-dashboard');
@@ -12824,6 +12825,9 @@ function applyLiveTopics(topics) {
     loadDashboardStats();
   }
   const page = activePageKey();
+  // A chat answered, solved or read by another employee: the support
+  // number goes down too, not only up (support_message adds one at once).
+  if (topics.has('support-chat') && page !== 'support-chat') loadConversations();
   if (page !== 'dashboard' && topics.has(page)) {
     LIVE_PAGE_LOADERS[page]?.();
   } else if (page === 'follow-up' && [...LIVE_BADGE_TOPICS, 'support-chat'].some((topic) => topics.has(topic))) {
@@ -12837,6 +12841,40 @@ function applyLiveTopics(topics) {
     loadFollowUp();
   }
 }
+
+/**
+ * The sidebar badges and the bell, read again from the server (the owner,
+ * 2026-12-22: «ما لازم اعمل تحديث عشان اشوف اشعارات»). Live notices move
+ * them at once; this also catches what no database change announces (an
+ * order turning «طوّلت» with time), a notice lost while the server
+ * restarted, and a support count lowered by another employee.
+ */
+function refreshLiveBadges() {
+  if (adminAccountRestricted()) return;
+  loadDashboardStats();
+  if (activePageKey() !== 'support-chat') loadConversations();
+}
+
+// Every minute, also while the tab is in the background: the bell, the
+// tab's title and the sound must notice new things without a refresh.
+const LIVE_BADGES_EVERY_MS = 60 * 1000;
+setInterval(refreshLiveBadges, LIVE_BADGES_EVERY_MS);
+
+// Back to the tab after a while away (another tab, the computer asleep):
+// the badges and the page in front are read again at once.
+const LIVE_AWAY_REFRESH_MS = 30 * 1000;
+let liveHiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    liveHiddenAt = Date.now();
+    return;
+  }
+  if (!liveHiddenAt || Date.now() - liveHiddenAt < LIVE_AWAY_REFRESH_MS) return;
+  liveHiddenAt = 0;
+  refreshLiveBadges();
+  const page = activePageKey();
+  if (page !== 'dashboard' && page !== 'home') LIVE_PAGE_LOADERS[page]?.();
+});
 
 function onAdminUpdate(data) {
   const topics = Array.isArray(data?.topics) ? data.topics : [];
