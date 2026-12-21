@@ -36,10 +36,11 @@
   // switch under the tabs. A `badge` is the waiting-work counter main.js
   // fills (the ids it already uses).
   const subjects = [
-    { id: 'home', icon: 'fa-house', name: 'الرئيسية', desc: 'ما ينتظر قرارك، وأرقام المنصة', tabs: [
-      { page: 'follow-up', name: 'بتستناك', about: 'كل ما ينتظر قرارك: اضغط أي رقم فوق لتفتح قائمته، أو قرّر من السطر نفسه (قبول، رفض، رد، فتح). أي اسم أو رقم طلب بيفتح ملفه فوراً.' },
-      { page: 'dashboard', name: 'أرقام', about: 'أرقام الحسابات، وطلبات هذا الشهر، وعمولة المنصة. اضغط أي رقم لفتح قائمته.' },
-      { page: 'areas', name: 'حسب المنطقة', about: 'كم سائق وكم زبون مسجّل في كل محافظة ومدينة، مرتّبة من الأكثر للأقل، مع أسمائهم.' },
+    // The owner, 2026-12-21: the home page is one big circle (stores blue,
+    // drivers yellow, customers green) and nothing else; `bare` hides its
+    // title and tabs. What it showed before moved to «المتابعة والأرقام».
+    { id: 'home', bare: true, icon: 'fa-house', name: 'الرئيسية', desc: 'المتاجر والسائقين والزبائن', tabs: [
+      { page: 'home', name: 'الرئيسية', about: 'دائرة الحسابات: المتاجر بالأزرق، والسائقين بالأصفر، والزبائن بالأخضر. اضغط أي رقم لقائمته.' },
     ] },
     { id: 'orders', icon: 'fa-receipt', name: 'الطلبات', desc: 'طلبات التوصيل وطلبات الشراء من المتاجر', tabs: [
       { page: 'orders', name: 'طلبات التوصيل', badge: 'overdueOrdersBadge', badgeTitle: 'طلبات طوّلت', about: 'كل طلبات الزبائن (منتجات، ركاب، بضائع) مع البحث والتصفية حسب الحالة والنوع. الرقم على الخانة: طلبات طوّلت وتحتاج متابعة.' },
@@ -86,6 +87,11 @@
       { page: 'insurance-cases', name: 'القضايا', about: 'الطلبات اللي ما استلمها الزبون: قرّر (دين على الزبون أو شطب)، وشوف الديون اللي عليها وشطب الباقي منها، والمنصة بتعوّض المتضرر إذا بدك.' },
       { page: 'insurance-wallets', name: 'المحافظ', about: 'كل محفظة فيها إشي: الزبائن (رصيد ودين) والسائقين والمتاجر (تعويض ومبالغ عليهم). من كل سطر: تعويض من المنصة، تعويض زبون من سائق أو متجر، أو إرجاع رصيده.' },
       { page: 'insurance-settings', name: 'الإعداد', about: 'التأمين شغّال أو موقّف، ومبلغه على كل سعر جديد.' },
+    ] },
+    { id: 'overview', more: true, icon: 'fa-list-check', name: 'المتابعة والأرقام', desc: 'ما ينتظر قرارك، وأرقام المنصة', tabs: [
+      { page: 'follow-up', name: 'بتستناك', about: 'كل ما ينتظر قرارك: اضغط أي رقم فوق لتفتح قائمته، أو قرّر من السطر نفسه (قبول، رفض، رد، فتح). أي اسم أو رقم طلب بيفتح ملفه فوراً.' },
+      { page: 'dashboard', name: 'أرقام', about: 'أرقام الحسابات، وطلبات هذا الشهر، وعمولة المنصة. اضغط أي رقم لفتح قائمته.' },
+      { page: 'areas', name: 'حسب المنطقة', about: 'كم سائق وكم زبون مسجّل في كل محافظة ومدينة، مرتّبة من الأكثر للأقل، مع أسمائهم.' },
     ] },
     { id: 'messages', more: true, icon: 'fa-bullhorn', name: 'الرسائل', desc: 'إشعار لكل السائقين أو الزبائن أو المتاجر', tabs: [
       { name: 'رسالة جماعية', kinds: [
@@ -201,7 +207,7 @@
          and a line saying what the open section is for. main.js shows the
          one the open page belongs to. -->
     <% subjects.forEach(function (subject) { %>
-    <section class="subject-head" data-subject="<%= subject.id %>" aria-labelledby="subjectTitle-<%= subject.id %>" hidden>
+    <section class="subject-head<%= subject.bare ? ' subject-head-bare' : '' %>" data-subject="<%= subject.id %>" aria-labelledby="subjectTitle-<%= subject.id %>" hidden>
       <div class="subject-head-top">
         <div class="subject-head-titles">
           <h2 id="subjectTitle-<%= subject.id %>"><%= subject.name %></h2>
@@ -228,6 +234,24 @@
       <p class="subject-about"><i class="fas fa-circle-info" aria-hidden="true"></i> <span><strong class="subject-about-name"></strong> <span class="subject-about-text"></span></span></p>
     </section>
     <% }); %>
+
+    <!-- الرئيسية: one big circle of the accounts (the owner, 2026-12-21):
+         stores blue, drivers yellow, customers green, the total inside.
+         main.js loadHomeCircle fills it from /admin/api/stats; a kind this
+         account may not see stays out. Each number opens its list. -->
+    <div id="page-home" class="page-section">
+      <div class="home-circle-wrap">
+        <div class="home-circle" id="homeCircle" role="img" aria-label="الحسابات">
+          <div class="home-circle-hole"><strong id="homeCircleTotal">0</strong><span>حساب</span></div>
+        </div>
+        <div class="home-circle-legend">
+          <button type="button" class="home-circle-item home-circle-stores" data-goto-page="stores" data-home-kind="stores"><span class="home-circle-dot" aria-hidden="true"></span><span class="home-circle-text"><strong id="homeCircleStores">0</strong><small>المتاجر</small></span></button>
+          <button type="button" class="home-circle-item home-circle-drivers" data-goto-page="drivers" data-home-kind="drivers"><span class="home-circle-dot" aria-hidden="true"></span><span class="home-circle-text"><strong id="homeCircleDrivers">0</strong><small>السائقين</small></span></button>
+          <button type="button" class="home-circle-item home-circle-users" data-goto-page="users" data-home-kind="users"><span class="home-circle-dot" aria-hidden="true"></span><span class="home-circle-text"><strong id="homeCircleUsers">0</strong><small>الزبائن</small></span></button>
+        </div>
+        <p class="home-circle-note" id="homeCircleNote" role="status" hidden></p>
+      </div>
+    </div>
 
     <!-- الرئيسية ← أرقام: the platform's figures (what waits for a decision
          is الرئيسية ← بانتظارك). -->

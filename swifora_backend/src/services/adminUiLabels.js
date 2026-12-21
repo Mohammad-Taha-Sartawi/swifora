@@ -7,8 +7,9 @@
 
 // Page id -> [name, permissions (any one opens it; [] = everyone)].
 const PAGES = Object.freeze({
-  dashboard: ['الرئيسية · أرقام', []],
-  'follow-up': ['الرئيسية · بانتظارك', ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view', 'stores.view', 'orders.view', 'insurance.view']],
+  home: ['الرئيسية', []],
+  dashboard: ['المتابعة والأرقام · أرقام', []],
+  'follow-up': ['المتابعة والأرقام · بتستناك', ['registrations.view', 'chat.view', 'reports.view', 'deletionRequests.view', 'feedback.view', 'stores.view', 'orders.view', 'insurance.view']],
   orders: ['طلبات التوصيل', ['orders.view']],
   commissions: ['عمولة السائقين', ['commissions.view']],
   'payment-confirmation': ['استلام دفعة من سائق', ['paymentCodes.generate']],

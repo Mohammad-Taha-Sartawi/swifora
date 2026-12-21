@@ -8,6 +8,10 @@
   color-scheme: dark;
   --font: 'Noto Sans Arabic', 'Cairo', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --bg: #061624;
+  /* الرئيسية's circle (the owner, 2026-12-21), the same in both themes. */
+  --home-stores-color: #2f80ed;
+  --home-drivers-color: #f2c94c;
+  --home-users-color: #27ae60;
   --bg-sunken: #081b2a;
   --surface: #102838;
   --surface-raised: #133041;
@@ -1822,6 +1826,8 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 /* The subject at the top of the page: title, what it is for, its tabs. */
 .subject-head[hidden] { display: none; }
 .subject-head { margin: 0 0 18px; }
+/* الرئيسية's head is kept for the navigation but not shown (the owner, 2026-12-21). */
+.subject-head.subject-head-bare { display: none; }
 .subject-head-top { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .subject-head-titles { flex: 1; min-width: 0; }
 .subject-head h2 { margin: 0; font-size: 24px; font-weight: 800; color: var(--text-strong); line-height: 1.35; }
@@ -2405,3 +2411,30 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .demo-field-hint { color: var(--text-muted); font-size: 12px; }
 .demo-field-error { margin: 2px 0 0; color: var(--danger-text); font-size: 13px; font-weight: 700; }
 .demo-kit-form [aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+
+/* الرئيسية: one big circle of the accounts (the owner, 2026-12-21):
+   stores blue, drivers yellow, customers green. main.js renderHomeCircle
+   sets where each colour ends. */
+.home-circle-wrap { display: flex; flex-direction: column; align-items: center; gap: 28px; padding: 40px 16px; }
+.home-circle {
+  --home-stores: var(--home-stores-color); --home-drivers: var(--home-drivers-color); --home-users: var(--home-users-color);
+  --home-stores-end: 0deg; --home-drivers-end: 0deg; --home-users-end: 360deg;
+  position: relative; width: min(380px, 80vw); aspect-ratio: 1; border-radius: 50%;
+  background: conic-gradient(var(--home-stores) 0deg var(--home-stores-end), var(--home-drivers) var(--home-stores-end) var(--home-drivers-end), var(--home-users) var(--home-drivers-end) var(--home-users-end));
+}
+.home-circle.home-circle-empty { background: var(--border); }
+.home-circle-hole { position: absolute; inset: 18%; border-radius: 50%; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.home-circle-hole strong { font-size: clamp(40px, 9vw, 64px); font-weight: 800; line-height: 1; color: var(--text); }
+.home-circle-hole span { margin-top: 6px; font-size: 18px; color: var(--text-muted); }
+.home-circle-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; }
+.home-circle-item { display: flex; align-items: center; gap: 12px; min-width: 170px; padding: 14px 22px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-2); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.home-circle-item:hover { border-color: var(--primary); }
+.home-circle-item[hidden] { display: none; }
+.home-circle-dot { width: 22px; height: 22px; flex-shrink: 0; border-radius: 50%; }
+.home-circle-stores .home-circle-dot { background: var(--home-stores-color); }
+.home-circle-drivers .home-circle-dot { background: var(--home-drivers-color); }
+.home-circle-users .home-circle-dot { background: var(--home-users-color); }
+.home-circle-text { display: flex; flex-direction: column; }
+.home-circle-text strong { font-size: 30px; font-weight: 800; line-height: 1.1; }
+.home-circle-text small { font-size: 15px; color: var(--text-muted); }
+.home-circle-note { margin: 0; color: var(--text-muted); }

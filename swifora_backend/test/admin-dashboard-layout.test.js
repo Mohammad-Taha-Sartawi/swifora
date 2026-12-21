@@ -22,7 +22,7 @@ function renderDashboard(adminAccount) {
 
 test('the menu is by job; every page is one tab, or one kind of a tab', () => {
   const html = renderDashboard();
-  const subjects = [...html.matchAll(/<section class="subject-head" data-subject="([a-z-]+)"[\s\S]*?<\/section>/g)]
+  const subjects = [...html.matchAll(/<section class="subject-head(?: subject-head-bare)?" data-subject="([a-z-]+)"[\s\S]*?<\/section>/g)]
     .map((match) => ({
       id: match[1],
       html: match[0],
@@ -31,8 +31,12 @@ test('the menu is by job; every page is one tab, or one kind of a tab', () => {
     }));
   const byId = Object.fromEntries(subjects.map((subject) => [subject.id, subject.tabs.map((tab) => tab.pages)]));
 
-  assert.deepEqual(Object.keys(byId), ['home', 'orders', 'accounts', 'money', 'support', 'insurance', 'messages', 'settings', 'staff', 'demo']);
-  assert.deepEqual(byId.home, [['follow-up'], ['dashboard'], ['areas']]);
+  assert.deepEqual(Object.keys(byId), ['home', 'orders', 'accounts', 'money', 'support', 'insurance', 'overview', 'messages', 'settings', 'staff', 'demo']);
+  // الرئيسية is the circle alone (the owner, 2026-12-21); what it showed
+  // before is «المتابعة والأرقام» under المزيد.
+  assert.deepEqual(byId.home, [['home']]);
+  assert.match(html, /<section class="subject-head subject-head-bare" data-subject="home"/);
+  assert.deepEqual(byId.overview, [['follow-up'], ['dashboard'], ['areas']]);
   assert.deepEqual(byId.orders, [['orders'], ['store-orders']]);
   assert.deepEqual(byId.accounts, [['drivers', 'users', 'stores'], ['pending-providers', 'store-requests', 'store-changes'], ['store-images'], ['store-deals'], ['deletion-requests'], ['deleted-accounts']]);
   assert.deepEqual(byId.money, [['money-due'], ['commissions'], ['store-billing'], ['payment-confirmation'], ['commission-report']]);
@@ -91,13 +95,13 @@ test('the menu is by job; every page is one tab, or one kind of a tab', () => {
   assert.match(main, /each\('\.subject-kind\[data-page\]', \(element\) => \{ if \(pageHidden\(element\.dataset\.page\)\) hide\(element\); \}\);/);
 });
 
-test('home: opens on بانتظارك; every waiting count sits on the tab or kind of its page', () => {
+test('home: opens on the circle; every waiting count sits on the tab or kind of its page', () => {
   const html = renderDashboard();
   // One list of what waits (بانتظارك) instead of the old cards.
   assert.doesNotMatch(html, /attention-card/);
   assert.match(html, /class="subject-tab" data-page="follow-up"/);
   const main = read('src/public/js/main.js');
-  assert.match(main, /\} else if \(adminCanOpenPage\('follow-up'\)\) \{\r?\n\s+\/\/[^\n]*\r?\n\s+navigateTo\('follow-up', \{ push: false \}\);/);
+  assert.match(main, /\} else \{\r?\n\s+\/\/[^\n]*\r?\n\s+navigateTo\('home', \{ push: false \}\);/);
 
   const badges = {
     pendingBadge: 'pending-providers', chatBadge: 'support-chat', driverReportsBadge: 'driver-reports',

@@ -80,9 +80,10 @@ test('the API is open to every signed-in account and filters inside', () => {
   assert.match(service, /ATTENTION_GROUPS\.filter\(\(group\) => adminCan\(adminUser, group\.permission\)\)/);
 });
 
-test('the page: the first tab of the home subject, open to whoever may see a kind', () => {
+test('the page: the first tab of «المتابعة والأرقام», open to whoever may see a kind', () => {
+  // The home page is the accounts circle since 2026-12-21 (the owner).
   const html = renderDashboard({ isOwner: true, permissions: [] });
-  const home = html.match(/<section class="subject-head" data-subject="home"[\s\S]*?<\/section>/)[0];
+  const home = html.match(/<section class="subject-head" data-subject="overview"[\s\S]*?<\/section>/)[0];
   assert.match(home, /^[\s\S]*?class="subject-tab" data-page="([a-z-]+)"/);
   assert.equal(home.match(/class="subject-tab" data-page="([a-z-]+)"/)[1], 'follow-up');
   assert.match(html, /id="page-follow-up" class="page-section"/);

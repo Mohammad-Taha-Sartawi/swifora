@@ -503,7 +503,8 @@ updateClocks();
 setInterval(() => {
   if (supportSocket && supportSocket.connected) return;
   const dashboard = document.getElementById('page-dashboard');
-  if (dashboard && dashboard.classList.contains('active-page')) {
+  const home = document.getElementById('page-home');
+  if ([dashboard, home].some((page) => page && page.classList.contains('active-page'))) {
     loadDashboardStats();
   }
   const followUp = document.getElementById('page-follow-up');
@@ -516,6 +517,7 @@ setInterval(() => {
 // 2. التنقل بين الصفحات
 // ================================================
 const pages = {
+  home: document.getElementById('page-home'),
   dashboard: document.getElementById('page-dashboard'),
   'follow-up': document.getElementById('page-follow-up'),
   orders: document.getElementById('page-orders'),
@@ -2279,7 +2281,8 @@ function loadPageData(page) {
     if (adminAccountRestricted()) return;
     // Pages that live in other scripts (staff.js) load on this event.
     document.dispatchEvent(new CustomEvent('admin:page-open', { detail: { page } }));
-    if (page === 'dashboard') loadDashboardStats();
+    // الرئيسية's circle comes from the same figures as أرقام.
+    if (page === 'dashboard' || page === 'home') loadDashboardStats();
     if (page === 'follow-up') loadFollowUp();
     if (page === 'orders') loadOrders();
     if (page === 'drivers') loadDriversList();
@@ -2359,12 +2362,9 @@ document.addEventListener('DOMContentLoaded', function openInitialPage() {
   } else if (initial && initial !== 'dashboard' && pages[initial] && adminCanOpenPage(initial)) {
     history.replaceState({ page: initial }, '', `#${initial}`);
     navigateTo(initial, { push: false });
-  } else if (adminCanOpenPage('follow-up')) {
-    // الرئيسية opens on بانتظارك: what waits for a decision first.
-    navigateTo('follow-up', { push: false });
   } else {
-    markActiveNavigation('dashboard');
-    updatePageTitle('dashboard');
+    // الرئيسية: the circle of the accounts (the owner, 2026-12-21).
+    navigateTo('home', { push: false });
   }
 });
 
@@ -4756,11 +4756,43 @@ document.getElementById('chatInput').addEventListener('keypress', function (e) {
 // ================================================
 // 9. لوحة القيادة - تحميل الإحصائيات
 // ================================================
+// الرئيسية: one big circle of the accounts (the owner, 2026-12-21): stores
+// blue, drivers yellow, customers green, the total inside. A kind the stats
+// leave out (this account may not see it) stays out of the circle too.
+function renderHomeCircle(data) {
+  const circle = document.getElementById('homeCircle');
+  if (!circle) return;
+  const kinds = [
+    { kind: 'stores', key: 'totalStores', id: 'homeCircleStores', name: 'المتاجر' },
+    { kind: 'drivers', key: 'totalDrivers', id: 'homeCircleDrivers', name: 'السائقين' },
+    { kind: 'users', key: 'totalUsers', id: 'homeCircleUsers', name: 'الزبائن' },
+  ].map((item) => ({ ...item, shown: data && Number.isFinite(Number(data[item.key])), count: Math.max(0, Number(data?.[item.key]) || 0) }));
+  const total = kinds.reduce((sum, item) => sum + (item.shown ? item.count : 0), 0);
+  let at = 0;
+  for (const item of kinds) {
+    const button = document.querySelector(`.home-circle-item[data-home-kind="${item.kind}"]`);
+    if (button) button.hidden = !item.shown;
+    const number = document.getElementById(item.id);
+    if (number) number.textContent = item.count.toLocaleString('en-US');
+    at += item.shown && total > 0 ? (item.count / total) * 360 : 0;
+    circle.style.setProperty(`--home-${item.kind}-end`, `${at.toFixed(2)}deg`);
+  }
+  circle.classList.toggle('home-circle-empty', total === 0);
+  document.getElementById('homeCircleTotal').textContent = total.toLocaleString('en-US');
+  circle.setAttribute('aria-label', kinds.filter((item) => item.shown).map((item) => `${item.name} ${item.count}`).join('، ') || 'الحسابات');
+  const note = document.getElementById('homeCircleNote');
+  if (note) {
+    note.hidden = kinds.some((item) => item.shown);
+    note.textContent = 'أرقام الحسابات مش ضمن صلاحيات حسابك.';
+  }
+}
+
 async function loadDashboardStats() {
   if (adminAccountRestricted()) return;
   try {
     const res = await adminFetch('/admin/api/stats');
     const data = await res.json();
+    renderHomeCircle(data);
     // A part this account may not see is missing from the answer.
     ['totalDrivers', 'activeDrivers', 'inactiveDrivers', 'totalUsers', 'activeUsers', 'inactiveUsers'].forEach((key) => {
       document.getElementById(key).textContent = Number(data[key]) || 0;
