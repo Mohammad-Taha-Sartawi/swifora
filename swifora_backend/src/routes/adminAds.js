@@ -9,7 +9,7 @@ const Ad = require('../models/Ad');
 const Store = require('../models/Store');
 const AdStat = require('../models/AdStat');
 const AdEventUser = require('../models/AdEventUser');
-const { adTrackingReport, adDailyReport } = require('../services/adTracking');
+const { adTrackingReport, adDailyReport, adLifetimeStats } = require('../services/adTracking');
 const { adStoreId, normalizeAdPayload } = require('../services/adPayload');
 const {
   adImageUpload,
@@ -39,9 +39,13 @@ async function adStoreNames(ads) {
   return new Map(stores.map((store) => [String(store._id), store.name]));
 }
 
-function serializeAd(ad, storeNames = new Map()) {
+const NO_AD_STATS = Object.freeze({ impressions: 0, viewers: 0, taps: 0, tappers: 0 });
+
+function serializeAd(ad, storeNames = new Map(), stats = new Map()) {
   const storeId = adStoreId(ad.link);
   return {
+    // Views and taps since it started: «شافوه» / «ضغطوا عليه».
+    stats: stats.get(String(ad._id)) || NO_AD_STATS,
     // The store a tap opens: its name, or '' once it is gone.
     storeName: storeId ? storeNames.get(storeId) || '' : '',
     _id: ad._id.toString(),
@@ -149,9 +153,12 @@ router.get('/', async (req, res) => {
     const ads = await Ad.find({})
       .sort({ sortOrder: 1, createdAt: -1 })
       .lean();
-    const storeNames = await adStoreNames(ads);
+    const [storeNames, stats] = await Promise.all([
+      adStoreNames(ads),
+      adLifetimeStats(ads.map((ad) => ad._id)),
+    ]);
 
-    return res.json(ads.map((ad) => serializeAd(ad, storeNames)));
+    return res.json(ads.map((ad) => serializeAd(ad, storeNames, stats)));
   } catch (err) {
     return sendInternalServerError(res, err);
   }

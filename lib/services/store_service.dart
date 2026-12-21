@@ -791,6 +791,18 @@ class StoreService {
     }
   }
 
+  /// A customer tapped a store's ad (the owner, 2026-12-21): the store joins
+  /// their favourites first (best effort), then its page loads, so its ♡
+  /// already shows it.
+  Future<ShopStore> followFromAd(String token, String id) async {
+    try {
+      await setFavorite(token, id, true);
+    } catch (_) {
+      // The page still opens; its heart shows what was saved.
+    }
+    return store(token, id);
+  }
+
   /// The signed-in store saves its working hours (null clears them) and
   /// whether they open and close it by themselves; what the server kept,
   /// and whether the store is open now.

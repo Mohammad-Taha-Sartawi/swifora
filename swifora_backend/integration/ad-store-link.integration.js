@@ -25,6 +25,8 @@ const Admin = require('../src/models/Admin');
 const User = require('../src/models/User');
 const Ad = require('../src/models/Ad');
 const Store = require('../src/models/Store');
+const AdStat = require('../src/models/AdStat');
+const AdEventUser = require('../src/models/AdEventUser');
 const StaffActivity = require('../src/models/StaffActivity');
 const requireAdminSession = require('../src/middleware/requireAdminSession');
 const requireAdminPermission = require('../src/middleware/requireAdminPermission');
@@ -89,6 +91,7 @@ beforeEach(async () => {
   await Promise.all([
     Admin.collection.deleteMany({}), User.collection.deleteMany({}),
     Ad.collection.deleteMany({}), Store.collection.deleteMany({}),
+    AdStat.collection.deleteMany({}), AdEventUser.collection.deleteMany({}),
     StaffActivity.collection.deleteMany({}),
   ]);
   await Admin.create({ fullName: 'صاحب المنصة', email: OWNER_EMAIL, password: await bcrypt.hash(OWNER_PASSWORD, 4) });
@@ -196,6 +199,25 @@ test('a store that is not there, or a bad id, is refused on create and edit', as
   const store = await makeStore('متجر');
   const edited = await owner.put(`/admin/ads/${ad._id}`, { title: 'x', endsAt: ENDS, link: `store:${store._id}` }).expect(200);
   assert.equal(edited.body.ad.link, `store:${store._id}`);
+});
+
+test('each ad in the list carries its taps and views so far', async () => {
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const store = await makeStore('بيتزا');
+  const ad = (await owner.post('/admin/ads', { title: 'x', endsAt: ENDS, link: `store:${store._id}` }).expect(201)).body.ad;
+  const other = (await owner.post('/admin/ads', { title: 'y', endsAt: ENDS }).expect(201)).body.ad;
+  const events = (token, list) => request(app).post('/api/ads/events')
+    .set('Authorization', `Bearer ${token}`).send({ events: list }).expect(204);
+
+  const a = await appUser('customer');
+  const b = await appUser('customer');
+  await events(a, [{ adId: ad._id, type: 'impression' }, { adId: ad._id, type: 'tap' }, { adId: ad._id, type: 'tap' }]);
+  await events(b, [{ adId: ad._id, type: 'impression' }, { adId: ad._id, type: 'tap' }, { adId: other._id, type: 'impression' }]);
+
+  const list = (await owner.get('/admin/ads').expect(200)).body;
+  const byId = new Map(list.map((row) => [row._id, row.stats]));
+  assert.deepEqual(byId.get(ad._id), { impressions: 2, viewers: 2, taps: 3, tappers: 2 });
+  assert.deepEqual(byId.get(other._id), { impressions: 1, viewers: 1, taps: 0, tappers: 0 });
 });
 
 test('the store list needs the ads view permission', async () => {

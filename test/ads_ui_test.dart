@@ -7,6 +7,7 @@ import 'package:swifora/models/ad_model.dart';
 import 'package:swifora/services/ad_repository.dart';
 import 'package:swifora/services/ad_service.dart';
 import 'package:swifora/services/api_config.dart';
+import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
 import 'package:swifora/widgets/ui/ad_banner_carousel.dart';
 
@@ -527,7 +528,55 @@ void main() {
       contains('openStore: (storeId) => unawaited(_openAdStore(storeId))'),
     );
     expect(provider, isNot(contains('openStore:')));
+    expect(
+      customer,
+      contains('_storeService.followFromAd(widget.token, storeId)'),
+    );
   });
+
+  group('a tap on a store ad follows the store (2026-12-21)', () {
+    const id = '0123456789abcdef01234567';
+
+    test('the store joins the favourites, then its page loads', () async {
+      final service = _AdStores();
+      final store = await service.followFromAd('tok', id);
+      expect(service.calls, ['favorite tok $id true', 'store tok $id']);
+      expect(store.favorite, isTrue);
+    });
+
+    test('a failed favourite still opens the page', () async {
+      final service = _AdStores(favoriteFails: true);
+      final store = await service.followFromAd('tok', id);
+      expect(service.calls.last, 'store tok $id');
+      expect(store.favorite, isFalse);
+    });
+  });
+}
+
+class _AdStores extends StoreService {
+  _AdStores({this.favoriteFails = false});
+
+  final bool favoriteFails;
+  final calls = <String>[];
+  bool _saved = false;
+
+  @override
+  Future<bool> setFavorite(String token, String id, bool favorite) async {
+    calls.add('favorite $token $id $favorite');
+    if (favoriteFails) throw const StoreRequestException('offline');
+    _saved = favorite;
+    return favorite;
+  }
+
+  @override
+  Future<ShopStore> store(String token, String id) async {
+    calls.add('store $token $id');
+    return ShopStore.fromJson({
+      '_id': id,
+      'name': 'بيتزا ومعجنات الشام',
+      'favorite': _saved,
+    });
+  }
 }
 
 extension on AdModel {

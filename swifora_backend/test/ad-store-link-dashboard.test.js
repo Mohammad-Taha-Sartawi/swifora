@@ -89,6 +89,18 @@ test('editing an ad shows its store, even one no longer listed', () => {
   assert.equal(f.els.adLinkStoreGroup.hidden, true);
 });
 
+test('each ad row shows its taps, the people, and the views', () => {
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(fnIn(main, 'adStatsCell'), context);
+  const html = vm.runInContext("adStatsCell({ taps: 1234, tappers: 56, viewers: 700, impressions: 2100 })", context);
+  assert.match(html, /1,234 ضغطة/);
+  assert.match(html, /56 شخص ضغط/);
+  assert.match(html, /700 شخص شافه · 2,100 مشاهدة/);
+  assert.match(vm.runInContext('adStatsCell(undefined)', context), /0 ضغطة/);
+  assert.match(main, /<th>الضغطات<\/th>/);
+});
+
 test('the ad list says which store a tap opens', () => {
   const f = form();
   assert.equal(f.run(`adLinkLabel('store:${ID}', 'زرب ومندي الشام')`), 'صفحة متجر: زرب ومندي الشام');

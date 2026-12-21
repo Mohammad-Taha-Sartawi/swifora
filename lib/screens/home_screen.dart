@@ -567,12 +567,13 @@ class _HomeScreenState extends State<HomeScreen>
     unawaited(_loadStoreOrders());
   }
 
-  /// An ad set to «فتح صفحة متجر» (the owner, 2026-12-21): loads the store,
-  /// then opens its page as from «المفضلة».
+  /// An ad set to «فتح صفحة متجر» (the owner, 2026-12-21): adds the store
+  /// to the customer's favourites (the owner: a tap on its ad follows it),
+  /// then loads it and opens its page as from «المفضلة».
   Future<void> _openAdStore(String storeId) async {
     final ShopStore store;
     try {
-      store = await _storeService.store(widget.token, storeId);
+      store = await _storeService.followFromAd(widget.token, storeId);
     } catch (error) {
       if (!mounted) return;
       AppFeedback.error(

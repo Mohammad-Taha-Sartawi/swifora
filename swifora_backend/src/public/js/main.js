@@ -10187,6 +10187,15 @@ async function adImageShapeProblem(files) {
   return '';
 }
 
+/** «كم واحد ضغط عليه» (the owner, 2026-12-21): taps and views so far. */
+function adStatsCell(stats) {
+  const s = stats || {};
+  const n = (v) => Number(v || 0).toLocaleString('en-US');
+  return `<strong class="ad-taps">${n(s.taps)} ضغطة</strong>`
+    + `<br><small>${n(s.tappers)} شخص ضغط</small>`
+    + `<br><small class="muted">${n(s.viewers)} شخص شافه · ${n(s.impressions)} مشاهدة</small>`;
+}
+
 async function loadAds() {
   const container = document.getElementById('adsList');
   if (!container) return;
@@ -10220,6 +10229,7 @@ async function loadAds() {
         <td>${escapeHtml(adAudienceLabel(ad.audience))}</td>
         <td>${adStatusBadge(ad.isActive)}</td>
         <td>${escapeHtml(formatAdDate(ad.startsAt))}<br><small>${escapeHtml(formatAdDate(ad.endsAt))}</small>${ad.endsAt ? '' : '<br><span class="ad-ends-warning">بدون تاريخ نهاية — عدّله وأضف تاريخاً</span>'}<br><small>عند الضغط: ${escapeHtml(adLinkLabel(ad.link, ad.storeName))}</small><br><small>العدّاد: ${ad.showCountdown ? 'ظاهر' : 'مخفي'}</small></td>
+        <td>${adStatsCell(ad.stats)}</td>
         <td>${escapeHtml(String(ad.sortOrder))}</td>
         <td>
           <div class="table-actions">
@@ -10242,6 +10252,7 @@ async function loadAds() {
             <th>الجهة</th>
             <th>الحالة</th>
             <th>الفترة</th>
+            <th>الضغطات</th>
             <th>الترتيب</th>
             <th>إجراءات</th>
           </tr>

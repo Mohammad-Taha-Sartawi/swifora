@@ -111,6 +111,40 @@ function tapRate(tappers, viewers) {
  * Dashboard figures for the last [days] days (1 = today): totals, one row
  * per ad (ads without events yet included) and one row per day.
  */
+/**
+ * Totals since each ad started (the owner, 2026-12-21: «كم واحد ضغط على كل
+ * اعلان»), by ad id: views and taps, and the people behind them (each
+ * counted once per ad; per-person rows are kept 120 days, longer than an
+ * ad usually runs).
+ */
+async function adLifetimeStats(adIds) {
+  const ids = adIds.map((id) => new mongoose.Types.ObjectId(String(id)));
+  const out = new Map(ids.map((id) => [String(id), { impressions: 0, viewers: 0, taps: 0, tappers: 0 }]));
+  if (!ids.length) return out;
+  const [sums, people] = await Promise.all([
+    AdStat.aggregate([
+      { $match: { adId: { $in: ids } } },
+      { $group: { _id: '$adId', impressions: { $sum: '$impressions' }, taps: { $sum: '$taps' } } },
+    ]),
+    AdEventUser.aggregate([
+      { $match: { adId: { $in: ids } } },
+      { $group: { _id: { adId: '$adId', type: '$type' }, users: { $addToSet: '$userId' } } },
+      { $project: { count: { $size: '$users' } } },
+    ]),
+  ]);
+  for (const row of sums) {
+    const stat = out.get(String(row._id));
+    if (!stat) continue;
+    stat.impressions = row.impressions || 0;
+    stat.taps = row.taps || 0;
+  }
+  for (const { _id: key, count } of people) {
+    const stat = out.get(String(key.adId));
+    if (stat) stat[key.type === 'tap' ? 'tappers' : 'viewers'] = count;
+  }
+  return out;
+}
+
 async function adTrackingReport({ days = 7, now = new Date() } = {}) {
   const fromDay = firstDayOfRange(days, now);
   const toDay = adDayKey(now);
@@ -219,6 +253,7 @@ module.exports = {
   AdEventError,
   adDayKey,
   adDailyReport,
+  adLifetimeStats,
   adTrackingReport,
   normalizeAdEvents,
   recordAdEvents,
