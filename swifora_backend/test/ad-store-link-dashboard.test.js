@@ -129,7 +129,7 @@ test('the photo viewer steps through the photos and wraps around', () => {
   vm.runInContext(`let adPhotosState = { images: ['/1', '/2', '/3'], index: 0 };\n${fnIn(main, 'showAdPhoto')}`, context);
   vm.runInContext('showAdPhoto(1)', context);
   assert.equal(main_.src, '/2');
-  assert.equal(counter.textContent, '2 / 3');
+  assert.equal(counter.textContent, '2 من 3');
   assert.equal(open.href, '/2');
   assert.equal(thumbs[1].attrs['aria-current'], 'true');
   vm.runInContext('showAdPhoto(3)', context);

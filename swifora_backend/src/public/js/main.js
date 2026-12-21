@@ -10208,7 +10208,8 @@ function showAdPhoto(index) {
   const img = overlay.querySelector('.ad-photo-main');
   img.src = images[i];
   img.alt = `صورة ${i + 1} من ${images.length}`;
-  overlay.querySelector('.ad-photo-counter').textContent = `${i + 1} / ${images.length}`;
+  // «1 من 3»: a slash reads backwards in a right-to-left title (3/1).
+  overlay.querySelector('.ad-photo-counter').textContent = `${i + 1} من ${images.length}`;
   overlay.querySelector('.ad-photo-open').href = images[i];
   overlay.querySelectorAll('.ad-photo-strip button').forEach((button, n) => {
     button.classList.toggle('active', n === i);
