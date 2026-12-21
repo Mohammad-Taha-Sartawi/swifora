@@ -8,7 +8,8 @@ const { signatureFor } = require('./supportSignature');
  * by a reply to a report (the owner, 2026-12-18: a report's reply belongs in
  * the chat, where the user can answer).
  */
-async function sendSupportMessage({ io, userId, text, adminUser }) {
+// [kind] 'end': the line that closes the conversation (models/ChatMessage.js).
+async function sendSupportMessage({ io, userId, text, adminUser, kind }) {
   // The owner's lines carry their name (services/supportSignature.js).
   const signature = await signatureFor(adminUser);
   const msg = await ChatMessage.create({
@@ -16,6 +17,7 @@ async function sendSupportMessage({ io, userId, text, adminUser }) {
     sender: 'admin',
     text,
     read: false,
+    ...(kind ? { kind } : {}),
     ...(signature ? { signature } : {}),
   });
 
@@ -26,6 +28,7 @@ async function sendSupportMessage({ io, userId, text, adminUser }) {
       sender: 'admin',
       text: msg.text,
       createdAt: msg.createdAt,
+      ...(kind ? { kind } : {}),
       ...(signature ? { signature } : {}),
     });
   }

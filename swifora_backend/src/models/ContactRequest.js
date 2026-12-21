@@ -13,6 +13,8 @@ const contactRequestSchema = new mongoose.Schema({
     sender: { type: String, enum: ['guest', 'admin'], required: true },
     text: { type: String, required: true, trim: true, maxlength: 2000 },
     emailed: { type: Boolean, default: false },
+    // 'end': the line sent when the dashboard closes the conversation.
+    kind: { type: String, enum: ['end'], default: undefined },
     createdAt: { type: Date, default: Date.now },
   }],
   lastMessageAt: { type: Date, default: Date.now },

@@ -16,6 +16,10 @@ const chatMessageSchema = new mongoose.Schema({
   // Seen by the other side (the user for a support line, the support team
   // for a user's line): the ticks in the app and the dashboard, like
   // WhatsApp (one tick sent, two blue ticks seen). readAt: when.
+  // 'end': the line sent when the dashboard closes the conversation («تم الحل»,
+  // the owner, 2026-12-21). The app shows it as a support line; the
+  // dashboard as a grey line in the middle.
+  kind: { type: String, enum: ['end'], default: undefined },
   read: { type: Boolean, default: false },
   readAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },

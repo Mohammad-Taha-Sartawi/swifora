@@ -13211,7 +13211,7 @@ async function loadChatMessages(userId) {
     const messages = await res.json();
     const area = document.getElementById('chatMessagesArea');
     area.innerHTML = '';
-    messages.forEach(m => appendChatMessage(m.sender, m.text, m.createdAt, m.signature, { read: m.read }));
+    messages.forEach(m => appendChatMessage(m.sender, m.text, m.createdAt, m.signature, { read: m.read, kind: m.kind }));
     area.scrollTop = area.scrollHeight;
 
     const readRes = await adminFetch(
@@ -13283,9 +13283,23 @@ function supportSignatureText(signature) {
 
 // [signature]: the name on a support line, as the app shows it
 // (services/supportSignature.js). Every line shows its date and time.
-function appendChatMessage(sender, text, time, signature = null, { read = false } = {}) {
+// [kind] 'end': «تم إنهاء المحادثة», a grey line in the middle.
+function appendChatMessage(sender, text, time, signature = null, { read = false, kind = null } = {}) {
   const area = document.getElementById('chatMessagesArea');
   if (!area) return;
+
+  if (kind === 'end') {
+    const end = document.createElement('div');
+    end.className = 'chat-end';
+    const line = document.createElement('p');
+    line.textContent = text || '';
+    const when = document.createElement('small');
+    when.textContent = time ? formatDisplayDateTime(time) : '';
+    end.append(line, when);
+    area.appendChild(end);
+    area.scrollTop = area.scrollHeight;
+    return;
+  }
 
   const div = document.createElement('div');
   div.className = `chat-msg ${sender}`;
@@ -13516,7 +13530,7 @@ async function openArchivedConversation(conversation) {
     if (activeArchiveKey !== key) return;
     const area = document.getElementById('chatMessagesArea');
     area.innerHTML = '';
-    messages.forEach((m) => appendChatMessage(m.sender, m.text, m.createdAt, m.signature));
+    messages.forEach((m) => appendChatMessage(m.sender, m.text, m.createdAt, m.signature, { kind: m.kind }));
     area.scrollTop = area.scrollHeight;
   } catch (err) {
     console.error(err);
@@ -13531,13 +13545,13 @@ async function resolveChat(userId) {
     adminAlert(PERMISSION_DENIED_MESSAGE);
     return;
   }
-  if (!await adminConfirm('هل أنت متأكد من حل هذه المشكلة؟ ستُنقل المحادثة إلى الأرشيف وتبقى محفوظة سنة كاملة، ثم تُحذف تلقائياً. وتبقى ظاهرة في تطبيق المستخدم 24 ساعة، ثم تختفي منه.')) return;
+  if (!await adminConfirm('هل أنت متأكد من حل هذه المشكلة؟ بتنبعتله رسالة «تم إنهاء المحادثة» بآخر المحادثة، وبتنتقل للأرشيف وبتضل محفوظة سنة كاملة، ثم تُحذف تلقائياً. وتبقى ظاهرة في تطبيق المستخدم 24 ساعة، ثم تختفي منه.')) return;
   try {
     const res = await adminFetch(`/api/chat/admin/resolve/${userId}`, { method: 'DELETE' });
     if (!res.ok) throw new Error(`Resolve failed with HTTP ${res.status}`);
     activeChatUserId = null;
     archivedConversations = null;
-    document.getElementById('chatWindow').innerHTML = '<div class="chat-empty-state"><i class="fas fa-check-circle" data-presentation="p033"></i><p data-presentation="p008">تم حل المشكلة، ونُقلت المحادثة إلى الأرشيف لمدة سنة. تبقى عند المستخدم 24 ساعة ثم تختفي من تطبيقه.</p></div>';
+    document.getElementById('chatWindow').innerHTML = '<div class="chat-empty-state"><i class="fas fa-check-circle" data-presentation="p033"></i><p data-presentation="p008">تم حل المشكلة، وانبعتله «تم إنهاء المحادثة»، ونُقلت المحادثة إلى الأرشيف لمدة سنة. تبقى عند المستخدم 24 ساعة ثم تختفي من تطبيقه.</p></div>';
     loadConversations();
     setInlineDisplay(document.getElementById('chatBadge'), false);
     document.getElementById('chatBadge').textContent = '0';

@@ -177,6 +177,8 @@ test('every kept collection has an expiry index on its date', async () => {
   assertAboutAYearFrom(sent.expireAt, sent.sentAt.getTime());
 });
 
+const END = 'تم إنهاء المحادثة من فريق الدعم. إذا احتجت أي مساعدة أخرى، أرسل لنا رسالة جديدة.';
+
 test('"حل المشكلة" moves a user conversation to the archive for a year instead of deleting it', async () => {
   const dashboard = await owner();
   const customer = await appUser('customer');
@@ -192,9 +194,10 @@ test('"حل المشكلة" moves a user conversation to the archive for a year 
   assert.equal(resolved.status, 200, resolved.text);
   assert.match(resolved.body.message, /الأرشيف لمدة سنة/);
 
-  // Nothing deleted: both messages kept, a year to go.
+  // Nothing deleted: both messages kept, plus «تم إنهاء المحادثة»
+  // (the owner, 2026-12-21), a year to go.
   const kept = await ChatMessage.find({ userId }).lean();
-  assert.equal(kept.length, 2);
+  assert.equal(kept.length, 3);
   for (const message of kept) {
     assert.ok(message.resolvedAt);
     assertAboutAYearFrom(message.expiresAt, resolvedAt);
@@ -206,7 +209,7 @@ test('"حل المشكلة" moves a user conversation to the archive for a year 
   assert.ok(!open.body.some((c) => String(c.userId) === userId));
   assert.deepEqual((await dashboard.get(`/api/chat/admin/messages/${userId}`)).body, []);
   // The user's app keeps it for 24 hours (the owner, 2026-12-17), then not.
-  assert.deepEqual((await request(app).get('/api/chat/history').set(customer.auth)).body.map((m) => m.text), ['الطلب تأخر', 'نتابع الأمر']);
+  assert.deepEqual((await request(app).get('/api/chat/history').set(customer.auth)).body.map((m) => m.text), ['الطلب تأخر', 'نتابع الأمر', END]);
   await ChatMessage.updateMany({ userId }, { $set: { resolvedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
   assert.deepEqual((await request(app).get('/api/chat/history').set(customer.auth)).body, []);
 
@@ -217,11 +220,11 @@ test('"حل المشكلة" moves a user conversation to the archive for a year 
   const [item] = archive.body;
   assert.equal(item.userName, customer.user.fullName);
   assert.equal(item.userRole, 'customer');
-  assert.equal(item.messageCount, 2);
+  assert.equal(item.messageCount, 3);
   assertAboutAYearFrom(item.expiresAt, resolvedAt);
   const opened = await dashboard.get(`/api/chat/admin/archive/${encodeURIComponent(item.key)}`);
   assert.equal(opened.status, 200, opened.text);
-  assert.deepEqual(opened.body.map((m) => m.text), ['الطلب تأخر', 'نتابع الأمر']);
+  assert.deepEqual(opened.body.map((m) => m.text), ['الطلب تأخر', 'نتابع الأمر', END]);
 
   // A new message starts a new open conversation; the archived one stays.
   await request(app).post('/api/chat/send').set(customer.auth).send({ text: 'مشكلة جديدة' }).expect((res) => {
@@ -253,7 +256,9 @@ test('a resolved guest conversation is archived for a year; the guest writing ag
   assert.equal(archive.body[0].userRole, 'guest');
   const opened = await dashboard.get(`/api/chat/admin/archive/${encodeURIComponent(key)}`);
   assert.equal(opened.status, 200, opened.text);
-  assert.equal(opened.body.length, 1);
+  // The guest's line, then «تم إنهاء المحادثة» (the owner, 2026-12-21).
+  assert.deepEqual(opened.body.map((m) => m.kind || m.sender), ['user', 'end']);
+  assert.equal(opened.body[1].text, END);
 
   const again = await request(app)
     .post(`/api/chat/contact/${created.body.contactId}/messages`)

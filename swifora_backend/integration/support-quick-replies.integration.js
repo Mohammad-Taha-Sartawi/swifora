@@ -186,6 +186,15 @@ test('a solved conversation stays in the user\'s app for 24 hours, the last repl
   await owner.post(`/api/chat/admin/reply/${user._id}`, { text: 'انحلت، جرّب هلأ' }).expect(201);
   const solved = await owner.del(`/api/chat/admin/resolve/${user._id}`).expect(200);
   assert.match(solved.body.message, /24 ساعة/);
+  assert.match(solved.body.message, /تم إنهاء المحادثة/);
+
+  // «تم إنهاء المحادثة» at the bottom (the owner, 2026-12-21), once.
+  const end = await ChatMessage.findOne({ userId: user._id, kind: 'end' }).lean();
+  assert.equal(end.sender, 'admin');
+  assert.equal(end.text, 'تم إنهاء المحادثة من فريق الدعم. إذا احتجت أي مساعدة أخرى، أرسل لنا رسالة جديدة.');
+  assert.ok(end.resolvedAt, 'archived with the conversation');
+  await owner.del(`/api/chat/admin/resolve/${user._id}`).expect(200);
+  assert.equal(await ChatMessage.countDocuments({ userId: user._id, kind: 'end' }), 1, 'no second end line with nothing open');
 
   // The dashboard: gone from the open list at once.
   const open = (await owner.get('/api/chat/admin/conversations').expect(200)).body;
@@ -193,8 +202,8 @@ test('a solved conversation stays in the user\'s app for 24 hours, the last repl
 
   // The app: still there, and the answer still counts as unread.
   let history = (await app_('get', '/api/chat/history').expect(200)).body;
-  assert.deepEqual(history.map((m) => m.text), ['ما وصلني الرمز', 'انحلت، جرّب هلأ']);
-  assert.equal((await app_('get', '/api/chat/unread-count').expect(200)).body.count, 1);
+  assert.deepEqual(history.map((m) => m.text), ['ما وصلني الرمز', 'انحلت، جرّب هلأ', 'تم إنهاء المحادثة من فريق الدعم. إذا احتجت أي مساعدة أخرى، أرسل لنا رسالة جديدة.']);
+  assert.equal((await app_('get', '/api/chat/unread-count').expect(200)).body.count, 2);
   assert.equal(history[0].read, true, 'the user\'s line counts as seen');
 
   // A day later: gone from the app too (kept in the archive).
@@ -202,5 +211,11 @@ test('a solved conversation stays in the user\'s app for 24 hours, the last repl
   history = (await app_('get', '/api/chat/history').expect(200)).body;
   assert.deepEqual(history, []);
   assert.equal((await app_('get', '/api/chat/unread-count').expect(200)).body.count, 0);
-  assert.equal(await ChatMessage.countDocuments({ userId: user._id }), 2);
+  assert.equal(await ChatMessage.countDocuments({ userId: user._id }), 3);
+
+  // The archive shows it, marked, so the dashboard draws the grey line.
+  const archive = (await owner.get('/api/chat/admin/archive').expect(200)).body;
+  const item = archive.find((c) => String(c.key).startsWith(String(user._id)));
+  const thread = (await owner.get(`/api/chat/admin/archive/${encodeURIComponent(item.key)}`).expect(200)).body;
+  assert.equal(thread.at(-1).kind, 'end');
 });

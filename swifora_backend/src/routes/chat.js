@@ -45,6 +45,11 @@ function contactTokenMatches(contact, supplied) {
 }
 
 /** The whole guest conversation, oldest first, as {sender, text, createdAt}. */
+// Sent at the bottom of the conversation when the dashboard closes it
+// («تم الحل», the owner, 2026-12-21): both sides see it ended. The app shows
+// it as a support line (no app update needed).
+const SUPPORT_END_TEXT = 'تم إنهاء المحادثة من فريق الدعم. إذا احتجت أي مساعدة أخرى، أرسل لنا رسالة جديدة.';
+
 function contactThread(contact) {
   return [
     { _id: contact._id, sender: 'guest', text: contact.text, createdAt: contact.createdAt },
@@ -53,6 +58,7 @@ function contactThread(contact) {
       sender: message.sender,
       text: message.text,
       emailed: message.emailed === true,
+      ...(message.kind ? { kind: message.kind } : {}),
       createdAt: message.createdAt,
     })),
   ];
@@ -624,9 +630,11 @@ router.delete('/admin/resolve/:userId', async (req, res) => {
           $set: {
             resolved: true,
             resolvedAt: new Date(),
+            lastMessageAt: new Date(),
             expiresAt: retentionEnd(),
             read: true,
           },
+          $push: { messages: { sender: 'admin', text: SUPPORT_END_TEXT, kind: 'end' } },
         },
       );
 
@@ -636,7 +644,7 @@ router.delete('/admin/resolve/:userId', async (req, res) => {
 
       return res.json({
         success: true,
-        message: 'تم حل طلب التواصل، ونُقل إلى الأرشيف لمدة سنة.',
+        message: 'تم حل طلب التواصل، وانبعتله «تم إنهاء المحادثة»، ونُقل إلى الأرشيف لمدة سنة.',
       });
     }
 
@@ -651,6 +659,16 @@ router.delete('/admin/resolve/:userId', async (req, res) => {
     // (services/dataRetention.js).
     // The user's lines count as seen; a support reply they have not opened
     // yet stays unread, so their app still shows it (for 24 hours).
+    // «تم إنهاء المحادثة» at the bottom, for the user and the dashboard.
+    if (await ChatMessage.exists({ userId: rawConversationId, resolvedAt: null })) {
+      await sendSupportMessage({
+        io: req.app.get('io'),
+        userId: rawConversationId,
+        text: SUPPORT_END_TEXT,
+        adminUser: req.adminUser,
+        kind: 'end',
+      });
+    }
     const resolvedAt = new Date();
     await ChatMessage.updateMany(
       { userId: rawConversationId, resolvedAt: null },
@@ -660,7 +678,7 @@ router.delete('/admin/resolve/:userId', async (req, res) => {
 
     res.json({
       success: true,
-      message: 'تم حل المشكلة، ونُقلت المحادثة إلى الأرشيف لمدة سنة. تبقى عند المستخدم 24 ساعة ثم تختفي من تطبيقه.',
+      message: 'تم حل المشكلة، وانبعتله «تم إنهاء المحادثة»، ونُقلت المحادثة إلى الأرشيف لمدة سنة. تبقى عند المستخدم 24 ساعة ثم تختفي من تطبيقه.',
     });
   } catch (err) {
     sendInternalServerError(res, err);
@@ -772,6 +790,7 @@ router.get('/admin/archive/:key', async (req, res) => {
         _id: message._id,
         sender: message.sender === 'admin' ? 'admin' : 'user',
         text: index === 0 ? formatContactMessage(contact) : message.text,
+        ...(message.kind ? { kind: message.kind } : {}),
         createdAt: message.createdAt,
       })));
     }

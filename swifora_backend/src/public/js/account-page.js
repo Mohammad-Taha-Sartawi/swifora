@@ -137,6 +137,9 @@ async function openAccountSupport(section) {
 function accountThreadHtml(messages) {
   if (!messages.length) return '<li class="acct-notes-empty">لا توجد رسائل بعد. اكتب أول رسالة له.</li>';
   return messages.map((message) => {
+    if (message.kind === 'end') {
+      return `<li class="acct-msg-end"><p>${escapeHtml(message.text || '')}</p><time>${escapeHtml(message.createdAt ? formatDisplayDateTime(message.createdAt) : '')}</time></li>`;
+    }
     const mine = message.sender === 'admin';
     return `<li class="acct-msg${mine ? ' mine' : ''}">
       <span class="acct-msg-who">${mine ? 'الدعم' : 'هو'}</span>
