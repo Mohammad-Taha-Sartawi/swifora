@@ -99,6 +99,7 @@ function cards() {
   assert.ok(start > 0 && end > start, 'card code found');
   const context = {
     Intl,
+    adminTimeFormat: '24h',
     escapeHtml: (text) => String(text ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`),
     formatDisplayDate: (value) => new Date(value).toISOString().slice(0, 10).split('-').reverse().join('/'),
     formatDisplayTime: (value) => new Date(value).toISOString().slice(11, 16),
@@ -125,7 +126,8 @@ const LINE = {
 test('a card shows the day, the date, the time, who, and each field before and after, unfolded', () => {
   const html = cards().activityEntry(LINE);
   assert.match(html, /11\/12\/2026/);
-  assert.match(html, /21:34/);
+  // Palestine time, to the second.
+  assert.match(html, /23:34:00/);
   assert.match(html, /(الجمعة|السبت)/, 'the day of the week');
   assert.match(html, /مين:<\/span> <strong class="activity-actor">محمد طه<\/strong> \(موظف\)/);
   assert.match(html, /<th scope="col">قبل<\/th><th scope="col">بعد<\/th>/);
@@ -146,14 +148,22 @@ test('the owner is named as such; a failed action says why and that nothing chan
   assert.match(denied, /مرفوض: بدون صلاحية/);
 });
 
-test('the same line in a row is one card that says how many times; a day starts with its heading', () => {
+test('every line is its own card with its own time to the second; a day starts with its heading', () => {
   const wrong = (minute) => ({
-    at: `2026-12-11T21:${minute}:00.000Z`, actorName: 'محمد طه', headline: 'محاولة دخول برمز تحقق خاطئ — لم ينجح', tone: 'failed', changes: [], details: [],
+    at: `2026-12-11T21:${minute}:07.000Z`, actorName: 'محمد طه', headline: 'محاولة دخول برمز تحقق خاطئ — لم ينجح', tone: 'failed', changes: [], details: [],
   });
   const html = cards().entriesByDay([wrong('28'), wrong('27'), wrong('26'), { ...LINE, at: '2026-12-11T21:20:00.000Z' }]);
-  assert.equal((html.match(/<article/g) || []).length, 2);
-  assert.match(html, /تكرّرت 3 مرات، أولها الساعة 21:26/);
+  assert.equal((html.match(/<article/g) || []).length, 4, 'nothing folded away');
+  for (const minute of ['28', '27', '26']) assert.match(html, new RegExp(`23:${minute}:07`));
   assert.equal((html.match(/class="activity-day"/g) || []).length, 1);
+});
+
+test('an opening counted again on its line says how many times, from when to when', () => {
+  const html = cards().activityEntry({
+    ...LINE, changes: [], details: [], at: '2026-12-11T21:30:05.000Z', lastAt: '2026-12-11T21:33:41.000Z', repeats: 2,
+  });
+  assert.match(html, /3 مرات، من 23:30:05 لـ 23:33:41/);
+  assert.doesNotMatch(cards().activityEntry({ ...LINE, repeats: 0 }), /activity-repeat/);
 });
 
 test('a typed day is read as day/month/year; a wrong one is refused', () => {

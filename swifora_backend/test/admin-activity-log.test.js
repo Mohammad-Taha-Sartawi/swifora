@@ -17,10 +17,8 @@ const { ALL_PERMISSIONS, MONEY_PERMISSIONS, PERMISSION_LABELS } = require('../sr
 const { ACTIONS, PAGES, actionPermission } = require('../src/services/adminUiLabels');
 const {
   deviceName,
-  forgetRecentForTesting,
   presentActivity,
   readableDetails,
-  seenRecently,
 } = require('../src/services/staffActivity');
 const { driverAnswerForAdmin, orderForAdmin } = require('../src/services/moneyVisibility');
 
@@ -329,16 +327,6 @@ test('the device is named in words', () => {
     deviceName('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0'),
     'Edge على Mac',
   );
-});
-
-test('the same page or attempt within the window is one line', () => {
-  forgetRecentForTesting();
-  const start = 1_000_000;
-  assert.equal(seenRecently('a|page|orders', start, 60_000), false);
-  assert.equal(seenRecently('a|page|orders', start + 30_000, 60_000), true);
-  assert.equal(seenRecently('b|page|orders', start + 30_000, 60_000), false, 'another account');
-  assert.equal(seenRecently('a|page|orders', start + 61_000, 60_000), false, 'after the window');
-  forgetRecentForTesting();
 });
 
 // ------------------------------------------------------------------

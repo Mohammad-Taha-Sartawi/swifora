@@ -49,6 +49,12 @@ const staffActivitySchema = new mongoose.Schema(
     // Opening a page or a record: shown in the log, no alert to the owner.
     view: { type: Boolean, default: false },
     message: { type: String, default: '' },
+    // The same opening (or refused attempt) again within a few minutes is
+    // counted on this line instead of a new one (the owner, 2026-12-21: no
+    // action may be lost): how many more times, and when the last one was.
+    repeatKey: { type: String, default: '' },
+    repeats: { type: Number, default: 0 },
+    lastAt: { type: Date, default: null },
     ip: { type: String, default: '' },
     userAgent: { type: String, default: '' },
   },
@@ -60,6 +66,8 @@ const staffActivitySchema = new mongoose.Schema(
 // applyStaffActivityRetention).
 staffActivitySchema.index({ at: -1 }, { expireAfterSeconds: 60 * 24 * 60 * 60 });
 staffActivitySchema.index({ actorId: 1, at: -1 });
+// Finding the line a repeat is counted on.
+staffActivitySchema.index({ actorId: 1, repeatKey: 1, at: -1 });
 // Everything done on one record ("سجل الحركات على هذا الحساب").
 staffActivitySchema.index({ 'target.id': 1, at: -1 });
 

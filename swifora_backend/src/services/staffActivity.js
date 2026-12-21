@@ -167,9 +167,27 @@ const VALUE_LABELS = {
   provider: 'سائق',
   customer: 'زبون',
   // Commission plans (driver and store billing).
-  per_order: 'لكل طلب',
+  per_order: 'عمولة لكل طلب',
+  commission: 'عمولة لكل طلب',
   subscription: 'اشتراك شهري',
+  none: 'بلا رسوم',
   percent: 'نسبة مئوية',
+  fixed: 'مبلغ ثابت',
+  // Yes / no sent as text by a form (the owner, 2026-12-21: «true» and
+  // «false» meant nothing to him).
+  true: 'نعم',
+  false: 'لا',
+  // An ad's audience.
+  all: 'الكل',
+  customers: 'الزبائن',
+  providers: 'السائقين',
+  // Requests and reports.
+  approved: 'تمت الموافقة',
+  declined: 'مرفوض',
+  rejected: 'مرفوض',
+  'in-review': 'قيد المراجعة',
+  'in-progress': 'قيد المعالجة',
+  resolved: 'تم الحل',
   // Driver document kinds (services/providerDocumentStorage.js).
   driver_license: 'رخصة القيادة',
   identity_document: 'الهوية الشخصية',
@@ -295,10 +313,33 @@ async function snapshot(kind, id) {
   }
 }
 
+/**
+ * A guest's conversation from «تواصل معنا» (no account): "زائر: محمد (0599…)",
+ * so the log says who, not «المستخدم».
+ */
+async function guestLabel(id) {
+  const raw = String(id || '').slice('contact:'.length);
+  let guest = null;
+  if (mongoose.isValidObjectId(raw)) {
+    try {
+      guest = await mongoose.model('ContactRequest').findById(raw).select('name phone email').lean();
+    } catch {
+      guest = null;
+    }
+  }
+  if (!guest) return 'زائر: بدون حساب';
+  const reach = guest.phone || guest.email;
+  return `زائر: ${guest.name || 'بدون اسم'}${reach ? ` (${reach})` : ''}`;
+}
+
 /** A short name for the record ("أحمد (80012)", "طلب #1c7d5828"). */
 function targetLabel(kind, record, id) {
   const short = String(id || record?._id || '').slice(-8);
   if (!record) return short ? `#${short}` : '';
+  if (kind === 'pendingStore') {
+    return `طلب تسجيل متجر: ${record.storeName || ''}${record.ownerName ? ` (صاحبه ${record.ownerName})` : ''}`.trim();
+  }
+  if (kind === 'pendingProvider') return `طلب تسجيل سائق: ${record.fullName || record.email || ''}`.trim();
   if (kind === 'staff') return `${record.fullName || ''} (${record.originalEmail || record.email || ''})`;
   if (kind === 'order') return `طلب #${short}`;
   if (kind === 'invoice') return record.code || `#${short}`;
@@ -363,21 +404,86 @@ function onStaffActivity(fn) {
   activityListener = typeof fn === 'function' ? fn : null;
 }
 
-async function recordStaffActivity(entry) {
+// A repeat within this time of the line's last one is counted on it.
+const REPEAT_COUNT_MS = 5 * 60 * 1000;
+
+/** Counts [entry] on the same account's line for the same thing, if recent. */
+async function countedAsRepeat(entry) {
+  if (!entry.repeatKey || !entry.actorId) return false;
+  const at = entry.at instanceof Date ? entry.at : new Date(entry.at || Date.now());
+  const since = new Date(at.getTime() - REPEAT_COUNT_MS);
+  const line = await StaffActivity.findOneAndUpdate(
+    { actorId: entry.actorId, repeatKey: entry.repeatKey, $or: [{ lastAt: { $gte: since } }, { at: { $gte: since } }] },
+    { $inc: { repeats: 1 }, $max: { lastAt: at } },
+    { sort: { at: -1 } },
+  );
+  return Boolean(line);
+}
+
+async function saveActivity(entry) {
+  if (await countedAsRepeat(entry)) return;
+  const saved = await StaffActivity.create(entry);
+  // Opening a page or a record is logged but alerts nobody.
+  if (activityListener && saved.actorIsOwner !== true && saved.view !== true) {
+    try {
+      activityListener(saved);
+    } catch {
+      // The log entry is saved whatever the listener does.
+    }
+  }
+}
+
+// Lines that could not be written yet (the database was away or failed):
+// kept, oldest first, and written as soon as it is back (the owner,
+// 2026-12-21: «ما تضيع حركات نهائيا»).
+const MAX_WAITING = 5000;
+const waiting = [];
+let flushing = false;
+
+async function flushWaiting() {
+  if (flushing || mongoose.connection.readyState !== 1) return;
+  flushing = true;
   try {
-    if (mongoose.connection.readyState !== 1) return;
-    const saved = await StaffActivity.create(entry);
-    // Opening a page or a record is logged but alerts nobody.
-    if (activityListener && saved.actorIsOwner !== true && saved.view !== true) {
-      try {
-        activityListener(saved);
-      } catch {
-        // The log entry is saved whatever the listener does.
-      }
+    while (waiting.length && mongoose.connection.readyState === 1) {
+      const entry = waiting[0];
+      // eslint-disable-next-line no-await-in-loop
+      await saveActivity(entry);
+      waiting.shift();
     }
   } catch (error) {
-    console.error('Staff activity log failed:', String(error?.message || error).split('\n')[0]);
+    console.error('Staff activity log: waiting lines not written yet:', String(error?.message || error).split('\n')[0]);
+    setTimeout(flushWaiting, 5000).unref?.();
+  } finally {
+    flushing = false;
   }
+}
+
+mongoose.connection.on('connected', () => { flushWaiting(); });
+
+function keepForLater(entry) {
+  if (waiting.length >= MAX_WAITING) waiting.shift();
+  waiting.push(entry);
+  setTimeout(flushWaiting, 5000).unref?.();
+}
+
+async function recordStaffActivity(entry) {
+  const line = { ...entry, at: entry.at || new Date() };
+  if (mongoose.connection.readyState !== 1) {
+    keepForLater(line);
+    return;
+  }
+  try {
+    await saveActivity(line);
+    // A line that waited is written as soon as writing works again.
+    if (waiting.length) flushWaiting();
+  } catch (error) {
+    console.error('Staff activity log failed, kept to write again:', String(error?.message || error).split('\n')[0]);
+    keepForLater(line);
+  }
+}
+
+function waitingForTesting() {
+  return waiting;
 }
 
 function actorFields(admin) {
@@ -405,23 +511,29 @@ function requestFields(req) {
 function logOnFinish(req, res, {
   matched, permission, before, denied = false, asked = false,
 }) {
+  // The moment the action reached the server, to the second (the owner,
+  // 2026-12-21: «التوقيت يكون دقيق جدا»), not when the line was written.
+  const startedAt = new Date();
   const reading = req.method === 'GET';
-  // A page that reloads or polls the same record is one entry, not one a
-  // minute; a refused attempt is kept once per few minutes for the same
-  // reason (the screen may ask again on its own).
-  if ((reading || denied) && !asked && seenRecently([
-    req.adminUser?.id,
-    matched?.rule?.action || req.path,
-    denied ? 'denied' : 'read',
-    JSON.stringify(matched?.params || {}),
-  ].join('|'))) return;
+  // A page that reloads or polls the same record, or a refused attempt the
+  // screen makes again on its own: counted on one line (repeats), never
+  // dropped (services/staffActivity.js recordStaffActivity).
+  const repeatKey = (reading || denied) && !asked
+    ? [matched?.rule?.action || req.path, denied ? 'denied' : 'read', JSON.stringify(matched?.params || {})].join('|')
+    : '';
   let responseBody = null;
   const originalJson = res.json.bind(res);
   res.json = (body) => {
     responseBody = body;
     return originalJson(body);
   };
-  res.on('finish', async () => {
+  // Written once: when the answer is sent, or when the browser goes away
+  // before it (the action may still have happened).
+  let written = false;
+  const write = async () => {
+    if (written) return;
+    written = true;
+    const cutOff = !res.writableFinished;
     const { rule, params } = matched || { rule: null, params: {} };
     const [kind, param] = rule?.target || [];
     let id = '';
@@ -429,11 +541,15 @@ function logOnFinish(req, res, {
     const ok = res.statusCode < 400 && responseBody?.success !== false;
     let after = null;
     // After a change: the record as it is now. After a read: its name.
-    if (kind && id) after = await snapshot(kind, id);
-    // A deleted account's archive goes away when it is restored: not a change to list.
-    const changes = denied || req.method === 'GET' || kind === 'deletedAccount'
+    // (A failed look-up still leaves the line, without the record's fields.)
+    if (kind && id) after = await Promise.resolve(snapshot(kind, id)).catch(() => null);
+    // A deleted account's archive goes away when it is restored, and a
+    // request to sign up when it is accepted or refused: not a change to list
+    // (the line says what happened, «حُذف» on each field confused the owner).
+    const gone = !after && (kind === 'pendingStore' || kind === 'pendingProvider');
+    const changes = denied || req.method === 'GET' || kind === 'deletedAccount' || gone
       ? []
-      : await withAccountNames(diffRecords(before, after));
+      : await withAccountNames(diffRecords(before, after)).catch(() => diffRecords(before, after));
     const record = after || before;
     const message = typeof responseBody?.message === 'string'
       ? responseBody.message
@@ -460,10 +576,13 @@ function logOnFinish(req, res, {
     await recordStaffActivity({
       ...actorFields(req.adminUser),
       ...requestFields(req),
-      at: new Date(),
+      at: startedAt,
+      ...(repeatKey ? { repeatKey } : {}),
       action: rule?.action || 'عملية غير معروفة',
       permission: typeof permission === 'string' ? permission : '',
-      target: kind ? { kind, id, label: targetLabel(kind, record, id) } : { kind: '', id: '', label: '' },
+      target: kind
+        ? { kind, id, label: id.startsWith('contact:') ? await guestLabel(id) : targetLabel(kind, record, id) }
+        : { kind: '', id: '', label: '' },
       changes,
       details,
       statusCode: res.statusCode,
@@ -471,36 +590,20 @@ function logOnFinish(req, res, {
       denied,
       // Opening a record (an order, a report, a conversation): no alert.
       view: reading && !denied && rule?.view === true,
-      message: clip(message),
+      message: clip(message || (cutOff ? 'انقطع الاتصال قبل ما يوصل الرد للموظف' : '')),
     });
+  };
+  res.on('finish', write);
+  // The browser went away before the answer: the route may still be at work,
+  // so the line is written a little later, with what it did.
+  res.on('close', () => {
+    if (!res.writableFinished) setTimeout(write, 3000).unref?.();
   });
 }
 
-// ---------------------------------------------------------------
-// Repeats: the same read (or refused attempt) by the same account is
-// logged once per REPEAT_WINDOW_MS.
-// ---------------------------------------------------------------
-const REPEAT_WINDOW_MS = 5 * 60 * 1000;
-const MAX_REMEMBERED = 5000;
-const recent = new Map();
-
-/** True when [key] was seen in the last [windowMs] (and remembers it). */
-function seenRecently(key, now = Date.now(), windowMs = REPEAT_WINDOW_MS) {
-  const last = recent.get(key);
-  if (last !== undefined && now - last < windowMs) return true;
-  recent.delete(key);
-  recent.set(key, now);
-  // Oldest first (Map keeps insertion order): drop what has expired, and
-  // anything beyond the cap.
-  for (const [oldKey, at] of recent) {
-    if (now - at < REPEAT_WINDOW_MS && recent.size <= MAX_REMEMBERED) break;
-    recent.delete(oldKey);
-  }
-  return false;
-}
-
+/** Tests: forget the lines still waiting to be written. */
 function forgetRecentForTesting() {
-  recent.clear();
+  waiting.length = 0;
 }
 
 // Fields that hold an account id: shown with the account's name.
@@ -729,13 +832,13 @@ module.exports = {
   display,
   logOnFinish,
   forgetRecentForTesting,
+  waitingForTesting,
   onStaffActivity,
   presentActivity,
   readableDetails,
   recordStaffActivity,
   requestDetails,
   requestFields,
-  seenRecently,
   snapshot,
   targetLabel,
 };

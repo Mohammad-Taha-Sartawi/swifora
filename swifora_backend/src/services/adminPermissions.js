@@ -236,7 +236,7 @@ const ROUTE_RULES = Object.freeze([
   R('PUT', '/admin/api/quick-replies/:id', 'owner', 'تعديل رد جاهز للدعم'),
   R('DELETE', '/admin/api/quick-replies/:id', 'owner', 'حذف رد جاهز للدعم'),
   R('GET', '/admin/push/config', 'self', 'إعداد التنبيهات'),
-  R('POST', '/admin/push/subscriptions', 'self', 'تفعيل التنبيهات على جهاز'),
+  R('POST', '/admin/push/subscriptions', 'self', 'تفعيل التنبيهات على جهاز', { quiet: true }),
   R('DELETE', '/admin/push/subscriptions', 'self', 'إيقاف التنبيهات على جهاز'),
   R('POST', '/admin/push/test', 'self', 'تجربة التنبيهات'),
   // What the account opened, and what it tried without the permission

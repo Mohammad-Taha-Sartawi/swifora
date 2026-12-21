@@ -84,8 +84,9 @@ function subjectOf(entry) {
   let noun = '';
   if (named) {
     if (type === 'account') {
-      const match = label.match(/^(سائق|زبون|مستخدم):\s*(.+)$/);
-      if (match) noun = `${match[1] === 'سائق' ? 'السائق' : match[1] === 'زبون' ? 'الزبون' : 'المستخدم'} ${match[2]}`;
+      const match = label.match(/^(سائق|زبون|مستخدم|زائر):\s*(.+)$/);
+      if (match?.[1] === 'زائر') noun = `الزائر ${match[2]} (بدون حساب)`;
+      else if (match) noun = `${match[1] === 'سائق' ? 'السائق' : match[1] === 'زبون' ? 'الزبون' : 'المستخدم'} ${match[2]}`;
       else noun = `${kind === 'driver' ? 'السائق' : 'الحساب'} ${label}`;
     } else if (type === 'order') {
       noun = label.replace(/^طلب/, 'الطلب');
@@ -103,7 +104,9 @@ function subjectOf(entry) {
       noun = label;
     }
   } else if (type === 'account') {
-    noun = kind === 'driver' ? 'السائق' : 'المستخدم';
+    // A guest's conversation from «تواصل معنا» (no account).
+    if (id.startsWith('contact:')) noun = 'زائر (بدون حساب)';
+    else noun = kind === 'driver' ? 'السائق' : 'المستخدم';
   }
   return { key: id, type, noun, label: noun || label };
 }

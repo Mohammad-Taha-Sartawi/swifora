@@ -188,9 +188,8 @@ test('what several staff did on one driver is found in one place, in exact words
     ['تسجيل دفع مستحقات السائق أحمد علي (62014)', 'ok'],
     ['تفعيل حساب السائق أحمد علي (62014)', 'ok'],
     ['تجميد حساب السائق أحمد علي (62014)', 'ok'],
-    // The owner's own work is in the log too.
-    ['إنشاء حساب الموظف سامي عودة (sami@example.test)', 'ok'],
-    ['إنشاء حساب الموظف رنا خليل (rana@example.test)', 'ok'],
+    // The owner's own work (adding the two staff accounts) is not in his
+    // staff log (the owner, 2026-12-21: staff only).
   ]);
   const byHeadline = new Map(lines.map((entry) => [entry.headline, entry]));
   assert.equal(byHeadline.get('تجميد حساب السائق أحمد علي (62014)').note, 'السبب: شكوى من زبون');
@@ -205,8 +204,10 @@ test('what several staff did on one driver is found in one place, in exact words
 
   // "حسب الحساب": the driver once, with both staff and the refusal.
   const { subjects, total } = (await owner.get('/admin/staff/activity/subjects')).body;
-  assert.equal(total, 4);
-  assert.equal(subjects.filter((subject) => subject.type === 'staff').length, 2);
+  // The driver, the orders page and the users list; not the owner's
+  // two new staff accounts.
+  assert.equal(total, subjects.length);
+  assert.equal(subjects.filter((subject) => subject.type === 'staff').length, 0);
   const ahmad = subjects.find((subject) => subject.key === d);
   assert.equal(ahmad.type, 'account');
   assert.equal(ahmad.label, 'السائق أحمد علي (62014)');

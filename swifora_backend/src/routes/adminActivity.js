@@ -12,15 +12,14 @@ const {
   actorFields,
   recordStaffActivity,
   requestFields,
-  seenRecently,
   snapshot,
   targetLabel,
 } = require('../services/staffActivity');
 
 const router = express.Router();
 
-// The same page or attempt twice within a minute is one line.
-const REPEAT_MS = 60 * 1000;
+// The same page or attempt again within a few minutes is counted on its
+// line, never dropped (services/staffActivity.js recordStaffActivity).
 
 const text = (value) => (typeof value === 'string' ? value.slice(0, 100) : '');
 
@@ -42,11 +41,11 @@ function canOpenPage(admin, page) {
   return permissions.length === 0 || permissions.some((permission) => adminCan(admin, permission));
 }
 
-function log(req, fields) {
+function log(req, fields, at = new Date()) {
   return recordStaffActivity({
     ...actorFields(req.adminUser),
     ...requestFields(req),
-    at: new Date(),
+    at,
     target: { kind: '', id: '', label: '' },
     changes: [],
     details: [],
@@ -62,16 +61,16 @@ router.post('/page', async (req, res) => {
     return res.status(400).json({ success: false, message: 'صفحة غير معروفة' });
   }
   const admin = req.adminUser;
-  if (admin.isOwner !== true
-    && canOpenPage(admin, page)
-    && !seenRecently(`${admin.id}|page|${page}`, Date.now(), REPEAT_MS)) {
+  const at = new Date();
+  if (admin.isOwner !== true && canOpenPage(admin, page)) {
     await log(req, {
       action: `فتح صفحة ${PAGES[page][0]}`,
       permission: '',
       success: true,
       denied: false,
       view: true,
-    });
+      repeatKey: `page|${page}`,
+    }, at);
   }
   return res.json({ success: true });
 });
@@ -94,9 +93,11 @@ router.post('/attempt', async (req, res) => {
     return res.status(400).json({ success: false, message: 'محاولة غير معروفة' });
   }
   // Logged only when the account really lacks the permission.
-  if (permission && !seenRecently(`${req.adminUser.id}|attempt|${kind}|${name}|${arg}`, Date.now(), REPEAT_MS)) {
+  if (permission && req.adminUser.isOwner !== true) {
+    const at = new Date();
     const target = kind === 'action' ? await attemptTarget(action, arg) : null;
     await log(req, {
+      repeatKey: `attempt|${kind}|${name}|${arg}`,
       action,
       permission,
       ...(target ? { target } : {}),
@@ -104,7 +105,7 @@ router.post('/attempt', async (req, res) => {
       success: false,
       denied: true,
       view: false,
-    });
+    }, at);
   }
   return res.json({ success: true });
 });

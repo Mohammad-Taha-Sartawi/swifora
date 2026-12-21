@@ -122,7 +122,9 @@ const SUBJECTS_PAGE_SIZE = 30;
  */
 function activityFilter(query) {
   const conditions = [];
-  const filter = {};
+  // Staff only: the owner's own actions are not in his staff log (the
+  // owner, 2026-12-21: «يجيب حركات الموظفين لوحدهم»).
+  const filter = { actorIsOwner: { $ne: true } };
   const actor = String(query.actor || '');
   if (actor && mongoose.isValidObjectId(actor)) filter.actorId = actor;
   const from = /^\d{4}-\d{2}-\d{2}$/.test(String(query.from || '')) ? dayStart(query.from) : null;
@@ -164,7 +166,7 @@ router.get('/activity', async (req, res) => {
     const [entries, total, actors] = await Promise.all([
       StaffActivity.find(filter).sort({ at: -1, _id: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).lean(),
       StaffActivity.countDocuments(filter),
-      Admin.find({}).select('fullName email originalEmail deleted isOwner').sort({ isOwner: -1, createdAt: 1 }).lean(),
+      Admin.find({ isOwner: { $ne: true } }).select('fullName email originalEmail deleted isOwner').sort({ deleted: 1, createdAt: 1 }).lean(),
     ]);
 
     res.json({
@@ -183,6 +185,9 @@ router.get('/activity', async (req, res) => {
         denied: entry.denied === true,
         view: entry.view === true,
         message: entry.message || '',
+        // The same thing again within minutes: how many more times, the last one.
+        repeats: Number(entry.repeats) || 0,
+        lastAt: entry.lastAt || null,
         ip: entry.ip || '',
       })),
       total,

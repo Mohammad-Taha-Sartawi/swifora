@@ -659,6 +659,22 @@
     }
   }
 
+  // The time to the second, in Palestine (the owner, 2026-12-21: «التوقيت
+  // يكون دقيق جدا»), 12 or 24 hours as the account chose.
+  const SECONDS_24 = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Hebron', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+  function exactTime(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const text = SECONDS_24.format(date);
+    if (typeof adminTimeFormat !== 'undefined' && adminTimeFormat === '24h') return text;
+    const [hour, minute, second] = text.split(':').map(Number);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `\u200E${hour % 12 || 12}:${pad(minute)}:${pad(second)} ${hour < 12 ? 'AM' : 'PM'}`;
+  }
+
   const RESULTS = { ok: 'تمّ', failed: 'ما نجح', denied: 'مرفوض: بدون صلاحية', view: 'اطّلاع فقط' };
   const toneOf = (entry) => entry.tone || (entry.denied ? 'denied' : entry.success === false ? 'failed' : entry.view ? 'view' : 'ok');
 
@@ -686,12 +702,15 @@
   // One action: when (day, date, time), the result, what exactly, who, why
   // it did not go through, the fields before and after, what was sent and
   // from which device. [repeats]: the same line again just before it.
-  function activityEntry(entry, repeats = []) {
+  function activityEntry(entry) {
     const tone = toneOf(entry);
     const role = entry.actorIsOwner ? 'المدير' : 'موظف';
     const actor = escapeHtml(entry.actorName || entry.actorEmail || '—');
-    const repeated = repeats.length
-      ? ` <span class="activity-repeat">تكرّرت ${escapeHtml(count(repeats.length + 1, 'مرة', 'مرتين', 'مرات', 'مرة'))}، أولها الساعة ${escapeHtml(formatDisplayTime(repeats[repeats.length - 1].at))}</span>`
+    // The same opening again within minutes is counted on its line (the
+    // server never drops it): how many times, from when to when.
+    const times = (Number(entry.repeats) || 0) + 1;
+    const repeated = times > 1
+      ? ` <span class="activity-repeat">${escapeHtml(count(times, 'مرة', 'مرتين', 'مرات', 'مرة'))}، من ${escapeHtml(exactTime(entry.at))} لـ ${escapeHtml(exactTime(entry.lastAt || entry.at))}</span>`
       : '';
     const why = (tone === 'failed' || tone === 'denied') && entry.note
       ? `<p class="activity-why">${escapeHtml(entry.note)}${tone === 'failed' ? '. ما تغيّر شيء.' : ''}</p>`
@@ -703,7 +722,7 @@
       <article class="activity-entry" data-result="${escapeHtml(tone)}">
         <div class="activity-when">
           <span><i class="fas fa-calendar-day" aria-hidden="true"></i> ${escapeHtml(`${weekday(entry.at)} ${formatDisplayDate(entry.at)}`.trim())}</span>
-          <span><i class="fas fa-clock" aria-hidden="true"></i> <time datetime="${escapeHtml(String(entry.at || ''))}">${escapeHtml(formatDisplayTime(entry.at))}</time></span>
+          <span><i class="fas fa-clock" aria-hidden="true"></i> <time datetime="${escapeHtml(String(entry.at || ''))}">${escapeHtml(exactTime(entry.at))}</time></span>
           <span class="activity-result" data-result="${escapeHtml(tone)}">${escapeHtml(RESULTS[tone] || '')}</span>
         </div>
         <p class="activity-headline">${icon(entry.icon)} <span>${escapeHtml(entry.headline || entry.sentence || entry.action || '')}${repeated}</span></p>
@@ -712,25 +731,16 @@
       </article>`;
   }
 
-  // The same line again and again (three wrong codes in a row): one card.
-  const sameLine = (a, b) => a.actorName === b.actorName && a.headline === b.headline && toneOf(a) === toneOf(b)
-    && !(a.changes || []).length && !(b.changes || []).length
-    && JSON.stringify(a.details || []) === JSON.stringify(b.details || []);
-
+  // Every line on its own card with its own time (the owner, 2026-12-21:
+  // nothing folded away); repeats within minutes are already one line.
   function entriesByDay(entries) {
     let day = '';
     const html = [];
-    for (let i = 0; i < entries.length; i += 1) {
-      const entry = entries[i];
+    for (const entry of entries) {
       const label = dayLabel(entry.at);
-      const repeats = [];
-      while (i + 1 < entries.length && dayLabel(entries[i + 1].at) === label && sameLine(entry, entries[i + 1])) {
-        repeats.push(entries[i + 1]);
-        i += 1;
-      }
       if (label !== day) html.push(`<h3 class="activity-day">${escapeHtml(label)}</h3>`);
       day = label;
-      html.push(activityEntry(entry, repeats));
+      html.push(activityEntry(entry));
     }
     return html.join('');
   }
