@@ -2516,3 +2516,9 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .support-bulk[hidden] { display: none; }
 .support-resolve-all { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
 .support-resolve-all:disabled { opacity: .6; cursor: wait; }
+
+/* Copy a whole support message (the owner, 2026-12-21). */
+.chat-copy { width: 26px; height: 26px; margin-inline: 0 2px; font-size: 13px; }
+.chat-window .chat-msg.user .chat-copy { color: inherit; opacity: 0.9; }
+.chat-window .chat-msg.user .chat-copy:hover, .chat-window .chat-msg.user .chat-copy:focus-visible { color: var(--on-primary); background: color-mix(in srgb, var(--on-primary) 18%, transparent); }
+.chat-window .chat-msg.user .chat-copy.copied { color: var(--on-primary); }

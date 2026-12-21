@@ -13309,6 +13309,20 @@ function supportSignatureText(signature) {
 // [signature]: the name on a support line, as the app shows it
 // (services/supportSignature.js). Every line shows its date and time.
 // [kind] 'end': «تم إنهاء المحادثة», a grey line in the middle.
+// A copy mark on each support message, ours or theirs (the owner, 2026-12-21):
+// it copies the whole text (copyable.js copies a .copy-mark's value).
+function chatCopyMark(text) {
+  const mark = document.createElement('span');
+  mark.className = 'copy-mark chat-copy';
+  mark.setAttribute('role', 'button');
+  mark.setAttribute('tabindex', '0');
+  mark.dataset.copyValue = String(text || '');
+  mark.setAttribute('aria-label', 'نسخ الرسالة');
+  mark.title = 'نسخ الرسالة';
+  mark.innerHTML = '<i class="fas fa-copy" aria-hidden="true"></i>';
+  return mark;
+}
+
 function appendChatMessage(sender, text, time, signature = null, { read = false, kind = null } = {}) {
   const area = document.getElementById('chatMessagesArea');
   if (!area) return;
@@ -13343,6 +13357,7 @@ function appendChatMessage(sender, text, time, signature = null, { read = false,
   const timeEl = document.createElement('div');
   timeEl.className = 'chat-time';
   timeEl.textContent = time ? formatDisplayDateTime(time) : '';
+  if (String(text || '').trim()) timeEl.prepend(chatCopyMark(text), ' ');
   if (sender === 'admin' && activeChatUserId && !String(activeChatUserId).startsWith('contact:')) {
     timeEl.append(' ', chatTicks(read === true));
   }

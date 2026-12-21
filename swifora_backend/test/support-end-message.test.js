@@ -22,7 +22,7 @@ function fnIn(source, name) {
 
 /** A small stand-in for the chat area. */
 function fakeDocument() {
-  const make = (tag) => ({ tag, className: '', textContent: '', children: [], append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); } });
+  const make = (tag) => ({ tag, className: '', textContent: '', children: [], append(...c) { this.children.push(...c); }, prepend(...c) { this.children.unshift(...c); }, appendChild(c) { this.children.push(c); } });
   const area = make('div');
   area.scrollHeight = 10;
   return { area, document: { createElement: make, getElementById: (id) => (id === 'chatMessagesArea' ? area : null) } };
@@ -30,7 +30,7 @@ function fakeDocument() {
 
 test('the dashboard draws the end line in the middle, as text (never HTML)', () => {
   const { area, document } = fakeDocument();
-  const context = { document, formatDisplayDateTime: (v) => `[${v}]`, activeChatUserId: 'u1', supportSignatureText: () => '', chatTicks: () => '' };
+  const context = { document, formatDisplayDateTime: (v) => `[${v}]`, activeChatUserId: 'u1', supportSignatureText: () => '', chatTicks: () => '', chatCopyMark: () => 'copy' };
   vm.runInNewContext(`${fnIn(main, 'appendChatMessage')}\nthis.add = appendChatMessage;`, context);
   context.add('admin', '<b>تم إنهاء المحادثة</b>', '2026-12-21', { name: 'سارة', title: 'موظفة' }, { kind: 'end' });
   const [end] = area.children;

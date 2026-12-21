@@ -144,7 +144,7 @@ function accountThreadHtml(messages) {
     return `<li class="acct-msg${mine ? ' mine' : ''}">
       <span class="acct-msg-who">${mine ? 'الدعم' : 'هو'}</span>
       <p>${escapeHtml(message.text || '')}</p>
-      <time>${escapeHtml(message.createdAt ? formatDisplayDateTime(message.createdAt) : '')}</time>
+      <time>${String(message.text || '').trim() ? `<span class="copy-mark chat-copy" role="button" tabindex="0" data-copy-value="${escapeHtml(message.text)}" aria-label="نسخ الرسالة" title="نسخ الرسالة"><i class="fas fa-copy" aria-hidden="true"></i></span> ` : ''}${escapeHtml(message.createdAt ? formatDisplayDateTime(message.createdAt) : '')}</time>
     </li>`;
   }).join('');
 }
