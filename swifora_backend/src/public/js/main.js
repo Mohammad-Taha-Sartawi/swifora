@@ -10053,17 +10053,62 @@ function syncAdLinkFields() {
   const type = document.getElementById('adLinkType')?.value || '';
   const screenGroup = document.getElementById('adLinkScreenGroup');
   const urlGroup = document.getElementById('adLinkUrlGroup');
+  const storeGroup = document.getElementById('adLinkStoreGroup');
   if (screenGroup) screenGroup.hidden = type !== 'app';
   if (urlGroup) urlGroup.hidden = type !== 'url';
+  if (storeGroup) storeGroup.hidden = type !== 'store';
 }
 
-function setAdLinkForm(link) {
+// «فتح صفحة متجر» (the owner, 2026-12-21): the stores an ad can open.
+let adStoresLoaded = false;
+
+async function loadAdStores() {
+  const select = document.getElementById('adLinkStore');
+  if (!select || adStoresLoaded) return;
+  try {
+    const response = await adminFetch('/admin/ads/stores');
+    const data = await response.json();
+    if (!data || !Array.isArray(data.stores)) return;
+    const chosen = select.value;
+    for (const store of data.stores) {
+      if (select.querySelector(`option[value="${CSS.escape(store._id)}"]`)) continue;
+      const option = document.createElement('option');
+      option.value = store._id;
+      option.textContent = [store.name, store.area].filter(Boolean).join(' · ');
+      select.appendChild(option);
+    }
+    if (chosen) select.value = chosen;
+    adStoresLoaded = true;
+  } catch (err) {
+    // The picker keeps its first line; saving then asks to choose a store.
+  }
+}
+
+/** Selects [storeId] in the picker, adding it when the list lacks it. */
+function selectAdStore(storeId, storeName) {
+  const select = document.getElementById('adLinkStore');
+  if (!select) return;
+  if (storeId && !select.querySelector(`option[value="${CSS.escape(storeId)}"]`)) {
+    const option = document.createElement('option');
+    option.value = storeId;
+    option.textContent = storeName || 'متجر محذوف';
+    select.appendChild(option);
+  }
+  select.value = storeId || '';
+}
+
+function setAdLinkForm(link, storeName = '') {
   const value = String(link || '');
   const typeInput = document.getElementById('adLinkType');
   if (!typeInput) return;
+  selectAdStore('', '');
   if (value.startsWith('app:')) {
     typeInput.value = 'app';
     document.getElementById('adLinkScreen').value = value.slice(4);
+    document.getElementById('adLinkUrl').value = '';
+  } else if (value.startsWith('store:')) {
+    typeInput.value = 'store';
+    selectAdStore(value.slice(6), storeName);
     document.getElementById('adLinkUrl').value = '';
   } else if (value) {
     typeInput.value = 'url';
@@ -10081,6 +10126,14 @@ function adLinkFromForm() {
   if (type === 'app') {
     return `app:${document.getElementById('adLinkScreen').value}`;
   }
+  if (type === 'store') {
+    const storeId = document.getElementById('adLinkStore').value;
+    if (!storeId) {
+      setAdFormMessage('اختر المتجر اللي بيفتحه الإعلان.', 'error');
+      return null;
+    }
+    return `store:${storeId}`;
+  }
   if (type === 'url') {
     const raw = document.getElementById('adLinkUrl').value.trim();
     try {
@@ -10097,11 +10150,14 @@ function adLinkFromForm() {
   return '';
 }
 
-function adLinkLabel(link) {
+function adLinkLabel(link, storeName = '') {
   const value = String(link || '');
   if (!value) return 'لا شيء';
   if (value.startsWith('app:')) {
     return `شاشة: ${AD_SCREEN_LABELS[value.slice(4)] || value.slice(4)}`;
+  }
+  if (value.startsWith('store:')) {
+    return storeName ? `صفحة متجر: ${storeName}` : 'صفحة متجر محذوف (ما بيفتح اشي)';
   }
   return value;
 }
@@ -10134,6 +10190,7 @@ async function adImageShapeProblem(files) {
 async function loadAds() {
   const container = document.getElementById('adsList');
   if (!container) return;
+  loadAdStores();
 
   try {
     const response = await adminFetch('/admin/ads');
@@ -10162,7 +10219,7 @@ async function loadAds() {
         <td>${firstImage ? `<img class="ad-thumb" src="${escapeHtml(firstImage)}" alt="">` : ''}<strong>${escapeHtml(ad.title || 'بدون عنوان')}</strong><br><small>${escapeHtml(ad.body || '')}</small></td>
         <td>${escapeHtml(adAudienceLabel(ad.audience))}</td>
         <td>${adStatusBadge(ad.isActive)}</td>
-        <td>${escapeHtml(formatAdDate(ad.startsAt))}<br><small>${escapeHtml(formatAdDate(ad.endsAt))}</small>${ad.endsAt ? '' : '<br><span class="ad-ends-warning">بدون تاريخ نهاية — عدّله وأضف تاريخاً</span>'}<br><small>عند الضغط: ${escapeHtml(adLinkLabel(ad.link))}</small><br><small>العدّاد: ${ad.showCountdown ? 'ظاهر' : 'مخفي'}</small></td>
+        <td>${escapeHtml(formatAdDate(ad.startsAt))}<br><small>${escapeHtml(formatAdDate(ad.endsAt))}</small>${ad.endsAt ? '' : '<br><span class="ad-ends-warning">بدون تاريخ نهاية — عدّله وأضف تاريخاً</span>'}<br><small>عند الضغط: ${escapeHtml(adLinkLabel(ad.link, ad.storeName))}</small><br><small>العدّاد: ${ad.showCountdown ? 'ظاهر' : 'مخفي'}</small></td>
         <td>${escapeHtml(String(ad.sortOrder))}</td>
         <td>
           <div class="table-actions">
@@ -10211,7 +10268,7 @@ function editAd(id) {
   document.getElementById('adSortOrder').value = String(ad.sortOrder || 0);
   document.getElementById('adIsActive').value = ad.isActive ? 'true' : 'false';
   document.getElementById('adShowCountdown').value = ad.showCountdown ? 'true' : 'false';
-  setAdLinkForm(ad.link);
+  setAdLinkForm(ad.link, ad.storeName);
 
   setAdFormMessage(
     `أنت تعدّل إعلاناً موجوداً${Array.isArray(ad.images) && ad.images.length > 0 ? ` (${ad.images.length} صورة حالية)` : ''}. اضغط حفظ الإعلان لتحديثه.`,

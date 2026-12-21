@@ -132,6 +132,24 @@ test('a tap opens nothing, an app screen or an https page', () => {
   );
 });
 
+test('a tap can open a store page by its id (2026-12-21)', () => {
+  const { adStoreId } = require('../src/services/adPayload');
+  const ends = '2026-11-20T10:00:00.000Z';
+  const linkOf = (link) => normalizeAdPayload(
+    { title: 'Ad', endsAt: ends, link },
+    { imageCount: 1 },
+  );
+  const id = '0123456789abcdef01234567';
+
+  assert.equal(linkOf(`store:${id}`).value.link, `store:${id}`);
+  for (const bad of ['store:', 'store:123', `store:${id}0`, 'store:{"$ne":1}']) {
+    assert.equal(linkOf(bad).ok, false, bad);
+  }
+  assert.equal(adStoreId(`store:${id}`), id);
+  assert.equal(adStoreId('app:support'), '');
+  assert.equal(adStoreId(undefined), '');
+});
+
 test('public ad payload exposes images and optional countdown dates', () => {
   const payload = publicAd({
     _id: { toString: () => 'ad-1' },

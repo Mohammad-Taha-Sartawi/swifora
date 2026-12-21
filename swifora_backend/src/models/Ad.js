@@ -40,7 +40,7 @@ const adSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-    // '' | 'app:<screen>' | 'https://...' (see services/adPayload.js).
+    // '' | 'app:<screen>' | 'store:<store id>' | 'https://...' (see services/adPayload.js).
     link: {
       type: String,
       default: '',

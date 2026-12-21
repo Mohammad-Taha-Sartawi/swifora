@@ -43,13 +43,19 @@ class MockAdRepository implements AdRepository {
 }
 
 /// What a tap on an ad opens, as set in the dashboard: a screen of the app
-/// (`app:<screen>`) or a web page (`https://...`).
+/// (`app:<screen>`), a store's page (`store:<store id>`, the owner
+/// 2026-12-21) or a web page (`https://...`).
 class AdLinkTarget {
-  const AdLinkTarget._({this.screen, this.url});
+  const AdLinkTarget._({this.screen, this.storeId, this.url});
 
   /// One of `create_order`, `my_orders`, `support`, `notifications`.
   final String? screen;
+
+  /// The store whose page opens (customers only).
+  final String? storeId;
   final Uri? url;
+
+  static final _storeIdPattern = RegExp(r'^[a-f0-9]{24}$');
 
   /// Null for an empty or unsupported link.
   static AdLinkTarget? parse(String link) {
@@ -58,6 +64,12 @@ class AdLinkTarget {
     if (value.startsWith('app:')) {
       final screen = value.substring(4);
       return screen.isEmpty ? null : AdLinkTarget._(screen: screen);
+    }
+    if (value.startsWith('store:')) {
+      final storeId = value.substring(6);
+      return _storeIdPattern.hasMatch(storeId)
+          ? AdLinkTarget._(storeId: storeId)
+          : null;
     }
     final uri = Uri.tryParse(value);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
@@ -97,6 +109,7 @@ class ApiAdEvents extends AdEvents {
   ApiAdEvents({
     required this.token,
     required this.screens,
+    this.openStore,
     AdService? service,
     Future<bool> Function(Uri url)? openUrl,
     this.flushDelay = const Duration(seconds: 3),
@@ -107,6 +120,10 @@ class ApiAdEvents extends AdEvents {
 
   /// The app screens this home can open, by dashboard name.
   final Map<String, void Function()> screens;
+
+  /// Opens a store's page by its id; null where stores do not open (the
+  /// drivers' and stores' home), so such ads are not tappable there.
+  final void Function(String storeId)? openStore;
   final Duration flushDelay;
   final AdService _service;
   final Future<bool> Function(Uri url) _openUrl;
@@ -124,6 +141,7 @@ class ApiAdEvents extends AdEvents {
     final target = AdLinkTarget.parse(ad.deepLink);
     if (target == null) return false;
     if (target.url != null) return true;
+    if (target.storeId != null) return openStore != null;
     return screens.containsKey(target.screen);
   }
 
@@ -138,6 +156,8 @@ class ApiAdEvents extends AdEvents {
     if (target == null) return;
     if (target.url != null) {
       unawaited(_openUrl(target.url!).catchError((Object _) => false));
+    } else if (target.storeId != null) {
+      openStore?.call(target.storeId!);
     } else {
       screens[target.screen]?.call();
     }

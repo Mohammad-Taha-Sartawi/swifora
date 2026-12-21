@@ -50,6 +50,7 @@ import '../services/mobile_session_failure.dart';
 import '../services/list_screen_navigation.dart';
 import '../widgets/ui/verified_badge.dart';
 import '../services/store_order_service.dart';
+import '../services/error_text.dart';
 import '../services/store_service.dart';
 import '../services/store_catalog_service.dart';
 import '../widgets/store_deal_parts.dart';
@@ -178,6 +179,7 @@ class _HomeScreenState extends State<HomeScreen>
         'notifications': () =>
             unawaited(openSwiforaNotifications(context, widget.token)),
       },
+      openStore: (storeId) => unawaited(_openAdStore(storeId)),
     );
     WidgetsBinding.instance.addObserver(this);
 
@@ -563,6 +565,24 @@ class _HomeScreenState extends State<HomeScreen>
     if (!mounted) return;
     unawaited(_loadFavoriteStores());
     unawaited(_loadStoreOrders());
+  }
+
+  /// An ad set to «فتح صفحة متجر» (the owner, 2026-12-21): loads the store,
+  /// then opens its page as from «المفضلة».
+  Future<void> _openAdStore(String storeId) async {
+    final ShopStore store;
+    try {
+      store = await _storeService.store(widget.token, storeId);
+    } catch (error) {
+      if (!mounted) return;
+      AppFeedback.error(
+        context,
+        error is StoreRequestException ? error.message : ErrorText.of(error),
+      );
+      return;
+    }
+    if (!mounted) return;
+    await _openFavoriteStore(store);
   }
 
   Future<void> _openDeals() async {

@@ -331,6 +331,7 @@ const ROUTE_RULES = Object.freeze([
 
   R('GET', '/admin/ads/stats', 'ads.view', 'عرض إحصائيات الإعلانات'),
   R('GET', '/admin/ads/stats/:id', 'ads.view', 'عرض إحصائيات إعلان'),
+  R('GET', '/admin/ads/stores', 'ads.view', 'عرض المتاجر لربطها بإعلان'),
   R('GET', '/admin/ads', 'ads.view', 'عرض الإعلانات'),
   R('POST', '/admin/ads', 'ads.create', 'إضافة إعلان'),
   R('PUT', '/admin/ads/:id', 'ads.edit', 'تعديل إعلان', { target: ['ad', 'id'] }),

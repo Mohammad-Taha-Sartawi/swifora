@@ -6,10 +6,11 @@ const express = require('express');
 const { rejectInvalidObjectIdParams } = require('../middleware/objectIdParams');
 const mongoose = require('mongoose');
 const Ad = require('../models/Ad');
+const Store = require('../models/Store');
 const AdStat = require('../models/AdStat');
 const AdEventUser = require('../models/AdEventUser');
 const { adTrackingReport, adDailyReport } = require('../services/adTracking');
-const { normalizeAdPayload } = require('../services/adPayload');
+const { adStoreId, normalizeAdPayload } = require('../services/adPayload');
 const {
   adImageUpload,
   adImageUploadErrorMessage,
@@ -21,8 +22,28 @@ const {
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
 
-function serializeAd(ad) {
+/** The message when an ad's store link names no store, else null. */
+async function missingAdStore(link) {
+  const storeId = adStoreId(link);
+  if (!storeId) return null;
+  return (await Store.exists({ _id: storeId }))
+    ? null
+    : 'المتجر المختار للإعلان غير موجود.';
+}
+
+/** Store id -> name, for the ads that open a store's page. */
+async function adStoreNames(ads) {
+  const ids = [...new Set(ads.map((ad) => adStoreId(ad.link)).filter(Boolean))];
+  if (!ids.length) return new Map();
+  const stores = await Store.find({ _id: { $in: ids } }).select('name').lean();
+  return new Map(stores.map((store) => [String(store._id), store.name]));
+}
+
+function serializeAd(ad, storeNames = new Map()) {
+  const storeId = adStoreId(ad.link);
   return {
+    // The store a tap opens: its name, or '' once it is gone.
+    storeName: storeId ? storeNames.get(storeId) || '' : '',
     _id: ad._id.toString(),
     title: ad.title || '',
     body: ad.body || '',
@@ -102,13 +123,35 @@ router.get('/stats/:id', async (req, res) => {
   }
 });
 
+// The stores an ad can open (the «فتح صفحة متجر» picker), by name.
+router.get('/stores', async (req, res) => {
+  try {
+    const stores = await Store.find({})
+      .select('name area governorate')
+      .sort({ name: 1 })
+      .lean();
+    return res.json({
+      success: true,
+      stores: stores.map((store) => ({
+        _id: String(store._id),
+        name: store.name || '',
+        area: store.area || '',
+        governorate: store.governorate || '',
+      })),
+    });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
 router.get('/', async (req, res) => {
   try {
     const ads = await Ad.find({})
       .sort({ sortOrder: 1, createdAt: -1 })
       .lean();
+    const storeNames = await adStoreNames(ads);
 
-    return res.json(ads.map(serializeAd));
+    return res.json(ads.map((ad) => serializeAd(ad, storeNames)));
   } catch (err) {
     return sendInternalServerError(res, err);
   }
@@ -128,6 +171,12 @@ router.post('/', uploadMiddleware, async (req, res) => {
         success: false,
         message: normalized.message,
       });
+    }
+
+    const storeMissing = await missingAdStore(normalized.value.link);
+    if (storeMissing) {
+      await cleanupRequestFiles(req);
+      return res.status(400).json({ success: false, message: storeMissing });
     }
 
     const ad = await Ad.create({
@@ -186,6 +235,12 @@ router.put('/:id', uploadMiddleware, async (req, res) => {
         success: false,
         message: normalized.message,
       });
+    }
+
+    const storeMissing = await missingAdStore(normalized.value.link);
+    if (storeMissing) {
+      await cleanupRequestFiles(req);
+      return res.status(400).json({ success: false, message: storeMissing });
     }
 
     const ad = await Ad.findByIdAndUpdate(

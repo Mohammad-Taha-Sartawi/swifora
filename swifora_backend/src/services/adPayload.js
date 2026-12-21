@@ -5,7 +5,8 @@ const AD_AUDIENCES = Object.freeze([
 ]);
 
 // What a tap on the ad opens: nothing (''), a screen of the app
-// ('app:<screen>') or a web page (an https:// address).
+// ('app:<screen>'), a store's page for customers ('store:<store id>', the
+// owner 2026-12-21) or a web page (an https:// address).
 const AD_APP_SCREENS = Object.freeze([
   'create_order',
   'my_orders',
@@ -22,6 +23,10 @@ function normalizeAdLink(value) {
 
   if (link.startsWith('app:')) {
     return AD_APP_SCREENS.includes(link.slice(4)) ? link : undefined;
+  }
+
+  if (link.startsWith('store:')) {
+    return /^[a-f0-9]{24}$/.test(link.slice(6)) ? link : undefined;
   }
 
   try {
@@ -157,6 +162,12 @@ function normalizeAdPayload(body = {}, { imageCount = 0 } = {}) {
   };
 }
 
+/** The store id of a 'store:<id>' link, else ''. */
+function adStoreId(link) {
+  const value = typeof link === 'string' ? link : '';
+  return value.startsWith('store:') ? value.slice(6) : '';
+}
+
 function publicAd(ad) {
   return {
     _id: ad._id?.toString?.() || '',
@@ -172,6 +183,7 @@ function publicAd(ad) {
 
 module.exports = {
   AD_APP_SCREENS,
+  adStoreId,
   AD_AUDIENCES,
   normalizeAdLink,
   normalizeAdPayload,

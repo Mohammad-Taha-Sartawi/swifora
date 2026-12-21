@@ -1,9 +1,10 @@
 const { sendInternalServerError } = require('../security/errorResponse');
 const express = require('express');
 const Ad = require('../models/Ad');
+const Store = require('../models/Store');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
-const { publicAd } = require('../services/adPayload');
+const { adStoreId, publicAd } = require('../services/adPayload');
 const { AdEventError, recordAdEvents } = require('../services/adTracking');
 const { createActionLimiter } = require('../security/actionRateLimit');
 
@@ -38,7 +39,18 @@ router.get('/', auth, requireRole('customer', 'provider'), async (req, res) => {
       .limit(5)
       .lean();
 
-    return res.json(ads.map(publicAd));
+    // A store's page is for customers, and only while the store is there:
+    // otherwise the ad shows without opening anything.
+    const storeIds = [...new Set(ads.map((ad) => adStoreId(ad.link)).filter(Boolean))];
+    const liveStores = req.userRole === 'customer' && storeIds.length
+      ? new Set((await Store.find({ _id: { $in: storeIds } }).select('_id').lean())
+        .map((store) => String(store._id)))
+      : new Set();
+
+    return res.json(ads.map((ad) => {
+      const storeId = adStoreId(ad.link);
+      return publicAd(storeId && !liveStores.has(storeId) ? { ...ad, link: '' } : ad);
+    }));
   } catch (err) {
     return sendInternalServerError(res, err);
   }

@@ -391,6 +391,40 @@ void main() {
       }
     });
 
+    test('a store link names one store by its id (2026-12-21)', () {
+      const id = '0123456789abcdef01234567';
+      final target = AdLinkTarget.parse('store:$id')!;
+      expect(target.storeId, id);
+      expect(target.screen, isNull);
+      expect(target.url, isNull);
+      for (final bad in ['store:', 'store:123', 'store:${id}x', 'store:ZZ']) {
+        expect(AdLinkTarget.parse(bad), isNull, reason: bad);
+      }
+    });
+
+    test('a store ad taps only where stores open, and opens that store', () {
+      const id = '0123456789abcdef01234567';
+      final ad = _ad('s', deepLink: 'store:$id');
+      final driverHome = ApiAdEvents(
+        token: 't',
+        service: _FakeAdService(),
+        screens: {'support': () {}},
+      );
+      expect(driverHome.canOpen(ad), isFalse, reason: 'no store page here');
+
+      final opened = <String>[];
+      final customerHome = ApiAdEvents(
+        token: 't',
+        service: _FakeAdService(),
+        screens: const {},
+        openStore: opened.add,
+      );
+      expect(customerHome.canOpen(ad), isTrue);
+      customerHome.onTap(ad);
+      expect(opened, [id]);
+      customerHome.dispose();
+    });
+
     test('a banner is tappable only when this home can open its link', () {
       final events = ApiAdEvents(
         token: 't',
@@ -487,6 +521,12 @@ void main() {
     ).readAsStringSync();
     expect(customer, contains('refreshTick: _adRefreshTick'));
     expect(provider, contains('refreshTick: _adRefreshTick'));
+    // Only the customer home opens a store's page from an ad.
+    expect(
+      customer,
+      contains('openStore: (storeId) => unawaited(_openAdStore(storeId))'),
+    );
+    expect(provider, isNot(contains('openStore:')));
   });
 }
 

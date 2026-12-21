@@ -2533,3 +2533,6 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .alerts-item b { min-width: 26px; padding: 2px 8px; border-radius: 999px; background: var(--danger); color: var(--on-danger); font-size: 12px; text-align: center; }
 .alerts-empty { margin: 0; padding: 10px 4px; font-size: 13px; color: var(--text-muted); }
 .alerts-settings-title { margin: 0 0 4px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 14px; font-weight: 800; color: var(--text-strong); }
+
+/* «فتح صفحة متجر» hint under the ad store picker (2026-12-21). */
+.form-group small.form-hint { display: block; margin-top: 6px; color: var(--text-muted); font-size: 12.5px; line-height: 1.6; }
