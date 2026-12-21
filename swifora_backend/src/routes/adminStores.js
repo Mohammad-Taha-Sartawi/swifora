@@ -1138,6 +1138,13 @@ router.get('/:id', async (req, res) => {
         // Whether the store opens and closes by these hours by itself.
         autoOpen: store.autoOpen?.enabled === true,
         approvedAt: store.approvedAt,
+        // Its payment plan, a label at the top of its file (the owner,
+        // 2026-12-21): 'none', 'subscription' or 'commission', and a move to
+        // per order waiting for the end of the cycle.
+        paymentPlan: (() => {
+          const state = storeBilling.billingState(store);
+          return { plan: state.plan, pendingPlan: state.pendingPlan };
+        })(),
         ownerName: owner.fullName || '',
         email: owner.email || '',
         publicId: owner.publicId || '',

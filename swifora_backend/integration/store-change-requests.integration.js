@@ -373,3 +373,17 @@ test('the team sets a driver\'s other numbers and hours, and a customer\'s other
   const user = (await admin.get(`/admin/users/search?id=${buyer.publicId}`).expect(200)).body.user;
   assert.deepEqual(user.otherPhones, ['0569444555']);
 });
+
+// «خطة الدفع» at the top of the store's file (the owner, 2026-12-21).
+test('the store file carries its payment plan for the label at the top', async () => {
+  const { store } = await makeStore();
+  const admin = await ownerBrowser();
+  let file = (await admin.get(`/admin/stores/${store._id}`).expect(200)).body.store;
+  assert.deepEqual(file.paymentPlan, { plan: 'none', pendingPlan: null });
+  await Store.updateOne({ _id: store._id }, { $set: { 'billing.plan': 'commission', 'billing.commissionType': 'fixed', 'billing.commissionValue': 1 } });
+  file = (await admin.get(`/admin/stores/${store._id}`).expect(200)).body.store;
+  assert.deepEqual(file.paymentPlan, { plan: 'commission', pendingPlan: null });
+  await Store.updateOne({ _id: store._id }, { $set: { 'billing.plan': 'subscription', 'billing.subscriptionAmount': 50, 'billing.pendingPlan': 'commission' } });
+  file = (await admin.get(`/admin/stores/${store._id}`).expect(200)).body.store;
+  assert.deepEqual(file.paymentPlan, { plan: 'subscription', pendingPlan: 'per_order' });
+});

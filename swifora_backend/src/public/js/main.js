@@ -3447,6 +3447,20 @@ function commissionPlanLabel(billing) {
   return state.pendingPlan ? `${label} (ينتقل إلى العمولة لكل طلب عند نهاية الدورة)` : label;
 }
 
+/**
+ * «خطة الدفع» at the top of a driver's or a store's file (the owner,
+ * 2026-12-21): the plan it picked when it signed up, or the one it moved to.
+ * [plan]: a driver's 'per_order' / 'subscription', a store's 'commission' /
+ * 'subscription' / 'none'; [pendingPlan]: a move to per order at the end of
+ * the cycle. Nothing when the plan is not known.
+ */
+function paymentPlanChip(plan, pendingPlan = null) {
+  const label = { per_order: 'عمولة لكل طلب', commission: 'عمولة لكل طلب', subscription: 'اشتراك شهري', none: 'بلا رسوم' }[plan];
+  if (!label) return '';
+  const moving = plan === 'subscription' && pendingPlan ? '، وبتصير عمولة لكل طلب آخر الدورة' : '';
+  return accountChip(`خطة الدفع: ${label}${moving}`, 'info', 'wallet');
+}
+
 /** A button of the cards: [action] and its arguments as data-admin-*. */
 function accountActionButton(action, args, label, icon, extraClass = '') {
   const attributes = args.map((arg, index) => ` data-admin-arg-${index + 1}="${escapeHtml(String(arg ?? ''))}"`).join('');
@@ -3985,6 +3999,7 @@ function renderDriverResultFromDB(data) {
   const openReports = Number(driver.profileStatus?.open) || 0;
 
   const chips = [
+    paymentPlanChip(driver.commissionBilling?.plan, driver.commissionBilling?.pendingPlan),
     accountStatusChip(driver.status),
     driver.isAvailable ? accountChip('متاح الآن', 'ok', 'signal') : accountChip('غير متاح', 'bad', 'power-off'),
     busy ? accountChip('مشغول بطلب', 'warn', 'motorcycle') : '',
@@ -10615,7 +10630,7 @@ function renderStoreFile(store) {
       name: store.name,
       badge: verifiedBadge(store),
       sub: `متجر · ${store.sectionName || 'بدون قسم'} · ID ${store.publicId || ''}${approved ? ` · منذ ${approved}` : ''}`,
-      chips: [accountStatusChip(store.status), accountVerifiedChip(store), openChip, emailStateChip(store.emailState)],
+      chips: [paymentPlanChip(store.paymentPlan?.plan, store.paymentPlan?.pendingPlan), accountStatusChip(store.status), accountVerifiedChip(store), openChip, emailStateChip(store.emailState)],
       phone: store.phone,
       email: store.email,
     }),
