@@ -6391,39 +6391,145 @@ async function deleteReport(type, reportId) {
 // ================================================
 // طلبات حذف الحسابات
 // ================================================
+// The list is short (the owner, 2026-12-21): who (role, ID, email, phone),
+// why, when, and the state with what to do. A driver or a store that still
+// owes, or has orders running, gets «تفاصيل» and «رفض» but no «احذف».
 function deletionStatusBadge(status) {
   const map = {
-    pending: '<span class="report-status-badge in-review">قيد المراجعة</span>',
-    cancelled: '<span class="report-status-badge rejected">تم إلغاء الطلب</span>',
-    approved: '<span class="report-status-badge resolved">تمت الموافقة وحُذف الحساب</span>',
-    declined: '<span class="report-status-badge rejected">رُفض الطلب وبقي الحساب</span>',
+    pending: '<span class="report-status-badge in-review">بانتظار قرارك</span>',
+    cancelled: '<span class="report-status-badge muted">ألغاه صاحبه</span>',
+    approved: '<span class="report-status-badge resolved">انحذف</span>',
+    declined: '<span class="report-status-badge rejected">مرفوض</span>',
   };
   return map[status] || escapeHtml(status);
 }
 
-/** What to check before approving: debt (driver), unfinished orders. */
-function deletionCheckText(request) {
-  if (request.status !== 'pending') return '—';
-  if (request.accountExists === false) return 'الحساب غير موجود';
-  const parts = [];
-  if (request.role === 'store') return storeDeletionCheckText(request);
-  if (request.role === 'provider') {
-    const owed = Number(request.unpaidCommission) || 0;
-    // Without "رؤية أرباح المنصة" the server says only whether he owes.
-    if (request.unpaidCommission === undefined) {
-      parts.push(request.hasUnpaidCommission ? 'عليه عمولة غير مدفوعة' : 'لا توجد عليه عمولة غير مدفوعة');
-    } else {
-      parts.push(owed > 0
-        ? `عليه عمولة غير مدفوعة: ${owed.toLocaleString('en-US')} ₪`
-        : 'لا توجد عليه عمولة غير مدفوعة');
-    }
+const DELETION_FILE_KINDS = Object.freeze({ provider: 'driver', store: 'store', customer: 'user' });
+
+/**
+ * What stops [request]'s account from being deleted now: [{ key, label,
+ * reason, fix }]. label: for the team; reason: to its owner («عليك …»);
+ * fix: what the owner does about it. Without «رؤية أرباح المنصة» the server
+ * says only that money is owed, not how much.
+ */
+function deletionBlockers(request) {
+  if (!request || request.status !== 'pending' || request.accountExists === false) return [];
+  const blockers = [];
+  const count = (value) => Number(value) || 0;
+  const money = (value) => `${(Number(value) || 0).toLocaleString('en-US')} ₪`;
+  if (request.role === 'provider' && request.hasUnpaidCommission) {
+    const amount = request.unpaidCommission === undefined ? '' : ` ${money(request.unpaidCommission)}`;
+    blockers.push({
+      key: 'commission',
+      label: `عليه${amount} عمولة`,
+      reason: `عليك${amount} عمولة للمنصة`,
+      fix: 'ادفع العمولة وخذ «رمز تأكيد الدفع»',
+    });
   }
+  if (request.role === 'store') {
+    if (request.hasUnpaidFees) {
+      const amount = request.unpaidFees === undefined ? '' : ` ${money(request.unpaidFees)}`;
+      blockers.push({ key: 'fees', label: `عليه${amount} رسوم للمنصة`, reason: `عليك${amount} رسوم للمنصة`, fix: 'سدّد الرسوم للمنصة' });
+    }
+    if (count(request.storeActiveOrders) > 0) {
+      blockers.push({ key: 'store-orders', label: `${count(request.storeActiveOrders)} طلب لسّا ما تسلّم`, reason: `عندك ${count(request.storeActiveOrders)} طلب لسّا ما تسلّم`, fix: 'خلّص الطلبات المفتوحة' });
+    }
+    if (count(request.storeOpenDeliveries) > 0) {
+      blockers.push({ key: 'store-deliveries', label: `${count(request.storeOpenDeliveries)} طلب توصيله أو بضاعته بالطريق`, reason: `عندك ${count(request.storeOpenDeliveries)} طلب توصيله أو بضاعته لسّا بالطريق`, fix: 'استنى لحد ما يخلص التوصيل' });
+    }
+  } else if (count(request.inProgressOrders) > 0) {
+    blockers.push({ key: 'orders', label: `${count(request.inProgressOrders)} طلب قيد التنفيذ`, reason: `عندك ${count(request.inProgressOrders)} طلب لسّا قيد التنفيذ`, fix: 'كمّل الطلبات اللي معك' });
+  }
+  if (request.role === 'customer' && count(request.storeOrdersInProgress) > 0) {
+    blockers.push({ key: 'store-orders', label: `${count(request.storeOrdersInProgress)} طلب من متجر بالطريق`, reason: `عندك ${count(request.storeOrdersInProgress)} طلب من متجر لسّا ما وصل`, fix: 'استنى لحد ما يوصلك الطلب' });
+  }
+  return blockers;
+}
+
+/** What the team should know that does not stop the deletion. */
+function deletionNotes(request) {
+  if (!request || request.status !== 'pending') return [];
+  if (request.accountExists === false) return ['الحساب مش موجود'];
   const open = Number(request.openOrders) || 0;
-  const inProgress = Number(request.inProgressOrders) || 0;
-  if (open > 0) parts.push(`${open} طلب بانتظار العروض أو القبول`);
-  if (inProgress > 0) parts.push(`${inProgress} طلب قيد التنفيذ (يمنع الحذف)`);
-  if (open === 0 && inProgress === 0) parts.push('لا توجد طلبات جارية');
-  return parts.map(escapeHtml).join('<br>');
+  return open > 0 ? [`${open} طلب بانتظار العروض (بينلغى مع الحذف)`] : [];
+}
+
+/** The account's own file: the live one, or the deleted one kept 3 months. */
+function deletionFileButton(request, primary = false) {
+  if (request.liveAccount && DELETION_FILE_KINDS[request.role] && request.publicId) {
+    return `<button type="button" class="deletion-btn${primary ? ' primary' : ''}" data-deletion-file="${escapeHtml(request.id)}">تفاصيل</button>`;
+  }
+  if (request.deletedAccountId) {
+    return `<button type="button" class="deletion-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="openDeletedAccount" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(request.deletedAccountId)}">تفاصيل</button>`;
+  }
+  return request.status === 'approved' ? '<span class="deletion-note">انمسح نهائياً</span>' : '';
+}
+
+/** The state of [request] and what can be done with it (the last column). */
+function deletionStateHtml(request) {
+  const id = escapeHtml(request.id);
+  if (request.status !== 'pending') {
+    const why = request.status === 'declined' && request.declineReason
+      ? `<p class="deletion-note">السبب: ${escapeHtml(request.declineReason)}</p>` : '';
+    return `<div class="deletion-state"><div class="deletion-actions">${deletionStatusBadge(request.status)}${deletionFileButton(request)}</div>${why}</div>`;
+  }
+  const blockers = deletionBlockers(request);
+  const notes = deletionNotes(request);
+  const approve = `<button type="button" class="deletion-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="approveDeletionRequest" data-admin-arg-count="1" data-admin-arg-1="${id}" data-presentation="p020">احذف</button>`;
+  const decline = `<button type="button" class="deletion-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="declineDeletionRequest" data-admin-arg-count="1" data-admin-arg-1="${id}">رفض</button>`;
+  const list = blockers.length
+    ? `<ul class="deletion-blockers">${blockers.map((blocker) => `<li>${escapeHtml(blocker.label)}</li>`).join('')}</ul>` : '';
+  const actions = blockers.length
+    ? `${deletionFileButton(request, true)}${decline}`
+    : `${approve}${decline}${deletionFileButton(request)}`;
+  const hint = blockers.length ? '<p class="deletion-note">«احذف» بيرجع لما يسدّ اللي عليه</p>' : '';
+  return `<div class="deletion-state">${list}${notes.map((note) => `<p class="deletion-note">${escapeHtml(note)}</p>`).join('')}<div class="deletion-actions">${actions}</div>${hint}</div>`;
+}
+
+/** The box on top of the account's file, opened from a request. */
+function deletionFileBoxHtml(request) {
+  const blockers = deletionBlockers(request);
+  const id = escapeHtml(request.id);
+  const when = `${formatDisplayDate(request.requestedAt)} ${formatDisplayTime(request.requestedAt) || ''}`.trim();
+  const reason = request.reasonLabel || 'لم يُذكر';
+  const list = blockers.length
+    ? `<ul class="deletion-blockers">${blockers.map((blocker) => `<li>${escapeHtml(blocker.label)}</li>`).join('')}</ul>`
+    : '<p class="deletion-clear"><i class="fas fa-circle-check" aria-hidden="true"></i> ما عليه إشي، بتقدر تحذفه.</p>';
+  const approve = blockers.length ? '' : `<button type="button" class="deletion-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="approveDeletionRequest" data-admin-arg-count="1" data-admin-arg-1="${id}">احذف الحساب</button>`;
+  return `<section class="deletion-file-box" aria-label="طلب حذف حسابه">
+    <h4><i class="fas fa-trash-can" aria-hidden="true"></i> طلب حذف حسابه · بانتظار قرارك</h4>
+    <p class="deletion-file-why">السبب: ${escapeHtml(reason)}${request.reasonText ? ` «${escapeHtml(request.reasonText)}»` : ''} · <bdi>${escapeHtml(when)}</bdi></p>
+    ${list}
+    <div class="deletion-actions"><button type="button" class="deletion-btn danger-solid" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="declineDeletionRequest" data-admin-arg-count="1" data-admin-arg-1="${id}">رفض الحذف وابعتله رسالة</button>${approve}</div>
+    ${blockers.length ? '<p class="deletion-note">«احذف» بيطلع لما يسدّ اللي عليه ويخلص طلباته.</p>' : ''}
+  </section>`;
+}
+
+/** «تفاصيل»: the account's file in a popup, with the request on top while it waits. */
+async function openDeletionRequestFile(requestId) {
+  const request = deletionRequestsById.get(requestId);
+  const kind = request && DELETION_FILE_KINDS[request.role];
+  if (!kind || !request.publicId || typeof window.openAccountPopup !== 'function') return;
+  await window.openAccountPopup(kind, request.publicId);
+  if (request.status !== 'pending') return;
+  const container = document.getElementById({ driver: 'driverResult', user: 'userResult', store: 'storeResult' }[kind]);
+  if (!container || container.querySelector('.not-found')) return;
+  container.querySelector('.deletion-file-box')?.remove();
+  const holder = document.createElement('div');
+  holder.innerHTML = deletionFileBoxHtml(request);
+  container.prepend(holder.firstElementChild);
+}
+
+document.addEventListener('click', (event) => {
+  const button = event.target instanceof Element ? event.target.closest('[data-deletion-file]') : null;
+  if (!button) return;
+  event.preventDefault();
+  openDeletionRequestFile(button.dataset.deletionFile);
+});
+
+/** After a decision the box on top of an open file is out of date. */
+function removeDeletionFileBoxes() {
+  document.querySelectorAll('.deletion-file-box').forEach((box) => box.remove());
 }
 
 // ================================================
@@ -6589,17 +6695,17 @@ async function loadDeletionRequests(page) {
     }
     const rows = requests.map((request) => {
       const role = { provider: 'سائق', store: 'متجر' }[request.role] || 'زبون';
-      const via = request.via === 'web' ? '<br><small>من صفحة الموقع</small>' : '';
-      const action = request.status === 'pending'
-        ? `<button class="action-btn danger" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="approveDeletionRequest" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(request.id)}" data-presentation="p020">موافقة وحذف الحساب</button> <button class="action-btn" data-admin-capability="${escapeHtml(adminActionCapability || '')}" data-admin-action="declineDeletionRequest" data-admin-arg-count="1" data-admin-arg-1="${escapeHtml(request.id)}">رفض الطلب</button>`
-        : request.status === 'declined' && request.declineReason
-          ? `<small>السبب: ${escapeHtml(request.declineReason)}</small>`
-          : deletionStatusBadge(request.status);
-      const requestKind = { provider: 'driver', store: '', customer: 'user' }[request.role] ?? 'user';
-      const requestName = requestKind && request.publicId ? quickAccountLink(requestKind, request.publicId, request.fullName || '') : escapeHtml(request.fullName || '');
-      return `<tr><td><strong>${requestName}</strong><br><small>${escapeHtml(request.email || '')}</small></td><td>${role}${via}</td><td>ID ${escapeHtml(request.publicId || '')}</td><td>${deletionReasonCell(request.reasonLabel, request.reasonText)}</td><td>${escapeHtml(formatDisplayDate(request.requestedAt))}</td>${timeCell(request.requestedAt)}<td>${deletionStatusBadge(request.status)}</td><td>${deletionCheckText(request)}</td><td>${action}</td></tr>`;
+      const via = request.via === 'web' ? ' · من صفحة الموقع' : '';
+      const kind = DELETION_FILE_KINDS[request.role];
+      const name = request.liveAccount && kind && request.publicId
+        ? quickAccountLink(kind, request.publicId, request.fullName || '')
+        : escapeHtml(request.fullName || '');
+      // copyable.js adds the copy marks to the ID, the email and the phone.
+      const email = request.email ? `<div class="deletion-meta deletion-ltr">${escapeHtml(request.email)}</div>` : '';
+      const phone = request.phone ? `<div class="deletion-meta"><i class="fas fa-phone" aria-hidden="true"></i> <bdi dir="ltr">${escapeHtml(request.phone)}</bdi></div>` : '';
+      return `<tr><td class="deletion-who"><strong>${name}</strong><div class="deletion-meta">${role}${via} · <bdi>ID ${escapeHtml(request.publicId || '—')}</bdi></div>${email}${phone}</td><td>${deletionReasonCell(request.reasonLabel, request.reasonText)}</td><td class="deletion-when">${escapeHtml(formatDisplayDate(request.requestedAt))}<div class="deletion-meta"><bdi dir="ltr">${escapeHtml(formatDisplayTime(request.requestedAt) || '')}</bdi></div></td><td>${deletionStateHtml(request)}</td></tr>`;
     }).join('');
-    container.innerHTML = `<div class="commissions-table-container"><h3>قائمة طلبات حذف الحسابات</h3><table class="commissions-table"><thead><tr><th>صاحب الحساب</th><th>النوع</th><th>ID</th><th>سبب الحذف</th><th>تاريخ الطلب</th><th>وقت الطلب</th><th>الحالة</th><th>قبل الموافقة</th><th>الإجراء</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('deletion-requests', data)}</div>`;
+    container.innerHTML = `<div class="commissions-table-container deletion-list"><h3>طلبات حذف الحسابات</h3><table class="deletion-table"><thead><tr><th>صاحب الحساب</th><th>السبب</th><th>الوقت</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table>${listPagerHtml('deletion-requests', data)}</div>`;
   } catch (err) { console.error('Error loading deletion requests:', err); }
 }
 
@@ -6610,34 +6716,10 @@ function deletionReasonCell(label, text) {
 }
 
 /** A store: what stops its deletion (open orders, goods out, fees owed). */
-function storeDeletionCheckText(request) {
-  const parts = [];
-  if (request.storeName) parts.push(`المتجر: ${request.storeName}`);
-  const active = Number(request.storeActiveOrders) || 0;
-  const out = Number(request.storeOpenDeliveries) || 0;
-  if (active > 0) parts.push(`${active} طلب لم يُسلَّم بعد (يمنع الحذف)`);
-  if (out > 0) parts.push(`${out} طلب توصيله أو بضاعته في الطريق (يمنع الحذف)`);
-  if (active === 0 && out === 0) parts.push('لا توجد طلبات جارية');
-  // Without "رؤية أرباح المنصة" the server says only whether it owes.
-  if (request.unpaidFees === undefined) {
-    parts.push(request.hasUnpaidFees ? 'عليه رسوم للمنصة (تمنع الحذف)' : 'لا توجد عليه رسوم للمنصة');
-  } else {
-    const owed = Number(request.unpaidFees) || 0;
-    parts.push(owed > 0
-      ? `عليه رسوم للمنصة: ${owed.toLocaleString('en-US')} ₪ (تمنع الحذف)`
-      : 'لا توجد عليه رسوم للمنصة');
-  }
-  return parts.map(escapeHtml).join('<br>');
-}
-
 async function approveDeletionRequest(requestId) {
   const request = deletionRequestsById.get(requestId) || {};
   const warnings = [];
-  if (Number(request.unpaidCommission) > 0) {
-    warnings.push(`على السائق عمولة غير مدفوعة (${Number(request.unpaidCommission).toLocaleString('en-US')} ₪).`);
-  } else if (request.unpaidCommission === undefined && request.hasUnpaidCommission) {
-    warnings.push('على السائق عمولة غير مدفوعة.');
-  }
+  // What still blocks it is refused by the server; the button is hidden then.
   if (Number(request.openOrders) > 0) {
     warnings.push(`لديه ${request.openOrders} طلب لم يكتمل بعد وسيُلغى.`);
   }
@@ -6647,32 +6729,29 @@ async function approveDeletionRequest(requestId) {
     const res = await adminFetch(`/admin/deletion-requests/${encodeURIComponent(requestId)}/approve`, { method: 'POST' });
     const data = await res.json();
     adminAlert(data.message || (data.success ? 'تم حذف الحساب' : 'تعذر حذف الحساب'));
+    if (data.success) removeDeletionFileBoxes();
     loadDeletionRequests();
     loadDashboardStats();
   } catch (err) { adminAlert('حدث خطأ'); }
 }
 
-// Declining keeps the account; the reason reaches its owner.
-async function declineDeletionRequest(requestId) {
-  const request = deletionRequestsById.get(requestId) || {};
-  const answer = await adminPrompt(`سبب رفض طلب حذف حساب ${request.fullName || ''} (يصل إلى صاحب الحساب في إشعار):`);
-  if (answer === null || answer === undefined) return;
-  const reason = String(answer).replace(/\s+/g, ' ').trim();
-  if (reason.length < 3) {
-    adminAlert('لم يُرفض الطلب: اكتب سبب الرفض (3 أحرف على الأقل).');
-    return;
-  }
-  try {
+// Declining keeps the account; the reason reaches its owner in the app, and
+// a message by SMS or WhatsApp from the owner's phone (signup-message.js).
+function declineDeletionRequest(requestId) {
+  const request = deletionRequestsById.get(requestId);
+  if (!request) return;
+  showDeletionRefusal(request, async (reason) => {
     const res = await adminFetch(`/admin/deletion-requests/${encodeURIComponent(requestId)}/decline`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ reason }),
     });
     const data = await res.json();
-    adminAlert(data.message || (data.success ? 'رُفض الطلب' : 'تعذر رفض الطلب'));
+    if (data.success) removeDeletionFileBoxes();
     loadDeletionRequests();
     loadDashboardStats();
-  } catch (err) { adminAlert('حدث خطأ'); }
+    return data;
+  });
 }
 
 // ================================================

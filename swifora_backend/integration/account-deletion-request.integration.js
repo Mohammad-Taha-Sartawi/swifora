@@ -125,7 +125,7 @@ test('a customer sends a request once, and can withdraw it', async () => {
   assert.equal(await AccountDeletionRequest.countDocuments({ status: 'pending' }), 1);
 });
 
-test("a driver's request shows the unpaid commission; approving deletes the account", async () => {
+test("a driver's request shows the unpaid commission, which blocks the deletion until paid", async () => {
   const { user, as } = await account('provider', 'd1@example.test');
   const customer = new mongoose.Types.ObjectId();
   await Order.create([
@@ -138,6 +138,11 @@ test("a driver's request shows the unpaid commission; approving deletes the acco
 
   const [listed] = await list();
   assert.equal(listed.role, 'provider');
+  // The phone under the email, ready for SMS or WhatsApp (2026-12-21).
+  assert.equal(listed.phone, '0599123456');
+  assert.equal(listed.phoneInternational, '+970599123456');
+  assert.equal(listed.liveAccount, true);
+  assert.equal(listed.deletedAccountId, null);
   assert.equal(listed.unpaidCommission, 7.5);
   assert.equal(listed.hasUnpaidCommission, true);
   assert.equal(listed.inProgressOrders, 0);
@@ -146,12 +151,27 @@ test("a driver's request shows the unpaid commission; approving deletes the acco
   assert.equal(staffView.hasUnpaidCommission, true);
   assert.equal('unpaidCommission' in staffView, false);
 
+  // While he owes it is not deleted (the owner, 2026-12-21).
+  const owes = await request(app).post(`/admin/deletion-requests/${listed.id}/approve`).expect(200);
+  assert.equal(owes.body.success, false);
+  assert.equal(owes.body.code, 'DRIVER_OWES_COMMISSION');
+  assert.match(owes.body.message, /7\.5 ₪/);
+  assert.ok(await User.exists({ _id: user._id }));
+  assert.equal((await list())[0].status, 'pending');
+
+  // Paid: now it can be approved.
+  await User.updateOne({ _id: user._id }, { $set: { commissionPaidAt: new Date(Date.now() + 60000) } });
+  assert.equal((await list())[0].hasUnpaidCommission, false);
   const approve = await request(app).post(`/admin/deletion-requests/${listed.id}/approve`).expect(200);
   assert.equal(approve.body.success, true, approve.body.message);
   assert.equal(await User.exists({ _id: user._id }), null);
   const [approved] = await list();
   assert.equal(approved.status, 'approved');
   assert.equal(approved.fullName, 'Driver One');
+  // The deleted file opens from the list, with the phone kept there.
+  assert.equal(approved.liveAccount, false);
+  assert.match(String(approved.deletedAccountId), /^[a-f0-9]{24}$/);
+  assert.equal(approved.phone, listed.phone);
   // Approving twice does nothing more.
   const twice = await request(app).post(`/admin/deletion-requests/${listed.id}/approve`).expect(200);
   assert.equal(twice.body.code, 'REQUEST_CLOSED');

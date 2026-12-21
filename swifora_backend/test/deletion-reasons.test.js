@@ -51,7 +51,7 @@ test('a reason is one from the list; "سبب آخر" needs words; none at all is
 
 test('the dashboard shows the reason on the requests and the deleted accounts, escaped', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'public', 'js', 'main.js'), 'utf8');
-  assert.match(main, /<th>سبب الحذف<\/th>/);
+  assert.match(main, /<th>السبب<\/th>/);
   assert.match(main, /<td>\$\{deletionReasonCell\(request\.reasonLabel, request\.reasonText\)\}<\/td>/);
   assert.match(main, /<strong>\$\{escapeHtml\(label \|\| 'سبب آخر'\)\}<\/strong>\$\{text \? `<p>«\$\{escapeHtml\(text\)\}»<\/p>` : ''\}/);
   assert.match(main, /<span class="dacc-reason">[^`]*\$\{escapeHtml\(deletedAccountReason\(account\)\)\}<\/span>/);

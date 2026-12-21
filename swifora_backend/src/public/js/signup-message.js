@@ -404,3 +404,236 @@ function askSignupRejection({ role, what }) {
     choices.firstChild.focus();
   });
 }
+
+// ---- Refusing an account deletion (the owner, 2026-12-21) ----
+// Why (what the account still owes or has running is picked already), and a
+// message to its owner by SMS or WhatsApp from the owner's own phone, with
+// ready texts that say how to settle it. The app notification goes anyway.
+// Uses main.js: deletionBlockers, adminAlert.
+
+/** The ready reasons for [request]: what blocks it (picked), and more. */
+function deletionRefusalReasons(request) {
+  const blockers = typeof deletionBlockers === 'function' ? deletionBlockers(request) : [];
+  return [
+    ...blockers.map((blocker) => ({ label: blocker.label, text: blocker.reason, fix: blocker.fix, picked: true })),
+    { label: 'لازم نحكي معه أول', text: 'بدنا نحكي معك قبل ما نحذف حسابك', picked: false },
+  ];
+}
+
+/** The ready messages for [request] refused for [reason]: [{ label, text }], the last one empty. */
+function deletionRefusalMessages(request, reason, fixes = []) {
+  const name = String(request?.fullName || '').trim();
+  const hello = name ? `أهلاً ${name}،` : 'أهلاً،';
+  const why = String(reason || '').trim().replace(/[.。]+$/, '') || '…';
+  const steps = signupRejectionText(fixes, '');
+  const owes = fixes.some((fix) => /ادفع|سدّد/.test(fix));
+  const messages = [];
+  if (steps) {
+    messages.push({
+      label: owes ? 'مع طريقة السداد' : 'مع الخطوات',
+      text: `${hello} ما قدرنا نحذف حسابك بسويفورا لأنه ${why}. ${steps}، وبعدها ابعت طلب الحذف من جديد من التطبيق. لأي سؤال ردّ على هالرسالة.`,
+    });
+  }
+  messages.push(
+    { label: 'قصيرة', text: `${hello} ما تمت الموافقة على حذف حسابك بسويفورا. السبب: ${why}. حسابك لسّا شغّال.` },
+    { label: 'اتصل فينا', text: `${hello} بخصوص طلب حذف حسابك بسويفورا: ${why}. ردّ على هالرسالة أو احكينا لنساعدك.` },
+    { label: 'رسالة من عندي', text: '' },
+  );
+  return messages;
+}
+
+/**
+ * The refusal box for [request]. [decline](reason) refuses it on the server
+ * and resolves to its answer ({ success, message }); a message is opened on
+ * the owner's phone only once it is refused.
+ */
+function showDeletionRefusal(request, decline) {
+  const overlay = document.createElement('div');
+  overlay.className = 'admin-dialog-overlay';
+  const box = document.createElement('div');
+  box.className = 'admin-dialog signup-message deletion-refusal';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-label', 'رفض طلب حذف الحساب');
+
+  const role = { provider: 'سائق', store: 'متجر' }[request.role] || 'زبون';
+  const head = document.createElement('p');
+  head.className = 'admin-dialog-message';
+  head.textContent = `رفض حذف حساب ${request.fullName || ''} (${role} · ID ${request.publicId || '—'})\nاختار ليش، والرسالة اللي بتوصله. السبب بيوصله إشعار بالتطبيق لحاله.`;
+
+  const title = (text) => {
+    const p = document.createElement('p');
+    p.className = 'deletion-refusal-step';
+    p.textContent = text;
+    return p;
+  };
+
+  const reasons = deletionRefusalReasons(request);
+  const picked = new Set(reasons.map((reason, index) => (reason.picked ? index : -1)).filter((index) => index >= 0));
+  const reasonButtons = document.createElement('div');
+  reasonButtons.className = 'signup-message-choices';
+  reasonButtons.setAttribute('role', 'group');
+  reasonButtons.setAttribute('aria-label', 'ليش');
+  const extra = document.createElement('textarea');
+  extra.className = 'admin-dialog-input';
+  extra.rows = 2;
+  extra.maxLength = 300;
+  extra.placeholder = 'سبب آخر أو تفصيل (اختياري)';
+  extra.setAttribute('aria-label', 'سبب آخر أو تفصيل');
+
+  const messageButtons = document.createElement('div');
+  messageButtons.className = 'signup-message-choices';
+  messageButtons.setAttribute('role', 'group');
+  messageButtons.setAttribute('aria-label', 'رسائل جاهزة');
+  const field = document.createElement('textarea');
+  field.className = 'admin-dialog-input';
+  field.rows = 5;
+  field.maxLength = 600;
+  field.setAttribute('aria-label', 'نص الرسالة');
+
+  const to = document.createElement('p');
+  to.className = 'signup-message-to';
+  to.textContent = `إلى: ${request.fullName || '—'}`;
+  const phone = document.createElement('bdi');
+  phone.dir = 'ltr';
+  phone.textContent = request.phone ? ` (${request.phone})` : '';
+  to.append(phone);
+
+  const note = document.createElement('p');
+  note.className = 'signup-message-note';
+  note.setAttribute('role', 'status');
+
+  const actions = document.createElement('div');
+  actions.className = 'admin-dialog-actions';
+  const button = (label, className, icon = '') => {
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.className = className;
+    if (icon) element.innerHTML = `<i class="${icon}" aria-hidden="true"></i> `;
+    element.append(document.createTextNode(label));
+    return element;
+  };
+  const sms = button('ارفض وابعت SMS', 'signup-message-send', 'fas fa-comment-dots');
+  const whatsapp = button('ارفض وابعت واتساب', 'signup-message-send', 'fab fa-whatsapp');
+  const only = button('ارفض بس (إشعار بالتطبيق)', 'admin-dialog-cancel');
+  const cancel = button('إلغاء', 'admin-dialog-cancel');
+  actions.append(sms, whatsapp, only, cancel);
+
+  const reasonText = () => signupRejectionText(reasons.filter((_, index) => picked.has(index)).map((reason) => reason.text), extra.value);
+  const fixes = () => reasons.filter((reason, index) => picked.has(index) && reason.fix).map((reason) => reason.fix);
+  const contact = { international: request.phoneInternational || '' };
+  let chosen = 0;
+  let edited = false;
+
+  function drawMessages() {
+    const messages = deletionRefusalMessages(request, reasonText(), fixes());
+    chosen = Math.min(chosen, messages.length - 1);
+    messageButtons.replaceChildren(...messages.map((message, index) => {
+      const choice = button(message.label, 'signup-message-choice');
+      choice.setAttribute('aria-pressed', String(index === chosen));
+      choice.addEventListener('click', () => {
+        chosen = index;
+        edited = false;
+        drawMessages();
+        field.focus();
+      });
+      return choice;
+    }));
+    if (!edited) field.value = messages[chosen].text;
+    refresh();
+  }
+
+  function refresh() {
+    const links = signupMessageLinks(contact, field.value.trim());
+    sms.hidden = !links.sms;
+    whatsapp.hidden = !links.whatsapp;
+    const reason = reasonText();
+    if (reason.length > 300) note.textContent = `السبب طويل (${reason.length} حرف)، الحد 300.`;
+    else if (!links.sms) note.textContent = request.phone ? 'الرقم مش رقم جوال من هون: انسخ النص وابعته بنفسك.' : 'ما في رقم هاتف لهالحساب: بيوصله إشعار بالتطبيق بس.';
+    else note.textContent = '';
+  }
+
+  reasons.forEach((reason, index) => {
+    const choice = button(reason.label, 'signup-message-choice');
+    choice.setAttribute('aria-pressed', String(picked.has(index)));
+    choice.addEventListener('click', () => {
+      if (picked.has(index)) picked.delete(index);
+      else picked.add(index);
+      choice.setAttribute('aria-pressed', String(picked.has(index)));
+      drawMessages();
+    });
+    reasonButtons.append(choice);
+  });
+  extra.addEventListener('input', drawMessages);
+  field.addEventListener('input', () => { edited = true; refresh(); });
+
+  const previousFocus = document.activeElement;
+  function close() {
+    document.removeEventListener('keydown', onKey, true);
+    overlay.remove();
+    if (previousFocus && typeof previousFocus.focus === 'function') previousFocus.focus();
+  }
+  function onKey(event) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      close();
+    }
+  }
+
+  let busy = false;
+  async function refuse(channel) {
+    if (busy) return;
+    const reason = reasonText();
+    if (reason.length < 3) {
+      note.textContent = 'اختار سبب أو اكتب السبب (3 أحرف على الأقل).';
+      return;
+    }
+    if (reason.length > 300) return refresh();
+    const text = field.value.trim();
+    if (channel !== 'app' && !text) {
+      note.textContent = 'اكتب الرسالة أول.';
+      return;
+    }
+    const links = signupMessageLinks(contact, text);
+    // Opened now, while the click counts, so the browser lets it open.
+    const tab = channel === 'whatsapp' ? window.open('', '_blank') : null;
+    busy = true;
+    note.textContent = 'جاري الرفض…';
+    let answer;
+    try {
+      answer = await decline(reason);
+    } catch (_) {
+      answer = { success: false, message: 'حدث خطأ' };
+    }
+    busy = false;
+    if (!answer?.success) {
+      if (tab) tab.close();
+      note.textContent = answer?.message || 'تعذر رفض الطلب';
+      return;
+    }
+    close();
+    if (channel === 'whatsapp' && tab) {
+      tab.opener = null;
+      tab.location.href = links.whatsapp;
+    } else if (channel === 'sms' && links.sms) {
+      window.location.href = links.sms;
+    }
+    adminAlert(answer.message || 'رُفض الطلب');
+  }
+
+  sms.addEventListener('click', () => refuse('sms'));
+  whatsapp.addEventListener('click', () => refuse('whatsapp'));
+  only.addEventListener('click', () => refuse('app'));
+  cancel.addEventListener('click', close);
+  // A click outside the box closes it, like every popup (the owner, 2026-12-18).
+  overlay.addEventListener('click', (event) => {
+    if (event.target === overlay) close();
+  });
+  document.addEventListener('keydown', onKey, true);
+
+  box.append(head, title('١) ليش؟ (اللي عليه من حسابه مختار)'), reasonButtons, extra, title('٢) الرسالة (SMS أو واتساب من جوالك)'), messageButtons, field, to, note, actions);
+  overlay.append(box);
+  document.body.append(overlay);
+  drawMessages();
+  (sms.hidden ? only : sms).focus();
+}

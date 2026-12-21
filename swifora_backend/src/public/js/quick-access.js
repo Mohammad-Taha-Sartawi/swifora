@@ -119,7 +119,9 @@ function quickOrderLink(id, label) {
     else overlay.classList.add('show');
     host.scrollTop = 0;
     overlay.querySelector('.modal-box').scrollTop = 0;
-    try { spec.open(id); } catch (_) { element.innerHTML = '<div class="not-found">ما قدرنا نفتح الملف</div>'; }
+    // Resolves once the file is drawn (a request's box goes on top of it).
+    const failed = () => { element.innerHTML = '<div class="not-found">ما قدرنا نفتح الملف</div>'; };
+    try { return Promise.resolve(spec.open(id)).catch(failed); } catch (_) { failed(); return Promise.resolve(); }
   }
   window.openAccountPopup = openAccountPopup;
 

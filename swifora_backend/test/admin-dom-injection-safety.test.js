@@ -184,7 +184,8 @@ test('the time column of every table is encoded', () => {
     'timeCell encodes its text',
   );
   for (const marker of [
-    '${timeCell(request.requestedAt)}',
+    // طلبات الحذف shows the date and the time in one cell (2026-12-21).
+    "${escapeHtml(formatDisplayTime(request.requestedAt) || '')}",
     '${timeCell(order.createdAt)}',
     '+ timeCell(provider.createdAt)',
   ]) {

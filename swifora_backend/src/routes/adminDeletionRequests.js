@@ -16,6 +16,10 @@ const { deletionReasonLabel } = require('../services/deletionReasons');
 const User = require('../models/User');
 const Order = require('../models/Order');
 const Store = require('../models/Store');
+const StoreOrder = require('../models/StoreOrder');
+const DeletedAccount = require('../models/DeletedAccount');
+const { toInternational } = require('../services/signupContact');
+const { primaryPhoneOf } = require('../services/phoneNumbers');
 const storeBilling = require('../services/storeBilling');
 const { activeStoreOrders, storeOrdersOutWithDriver } = require('../services/storeDeletion');
 const { splitCommission } = require('../services/commissionLedger');
@@ -48,6 +52,13 @@ async function accountCheck(request, moneyVisible = true) {
     Order.countDocuments({ ...own, status: { $in: ['accepted', 'fulfilling'] } }),
   ]);
   const check = { accountExists: true, openOrders, inProgressOrders };
+  if (request.role === 'customer') {
+    // Store orders being prepared or delivered block it too (accountDeletion.js).
+    check.storeOrdersInProgress = await StoreOrder.countDocuments({
+      customerId: user._id,
+      $or: [{ status: 'preparing' }, { status: 'ready', deliveryClosedAt: null }],
+    });
+  }
   if (request.role === 'provider') {
     const orders = await Order.find({
       providerId: user._id,
@@ -83,6 +94,30 @@ async function storeCheck(user, moneyVisible) {
   return check;
 }
 
+/**
+ * The phone of each request's account (the owner, 2026-12-21: under the
+ * email, to copy or message), from the account, or from «حسابات محذوفة»
+ * while it is kept there; and that deleted file's id, for «تفاصيل».
+ */
+async function contactsOf(requests) {
+  const userIds = requests.map((request) => request.userId).filter(Boolean);
+  if (userIds.length === 0) return new Map();
+  const [live, deleted] = await Promise.all([
+    User.find({ _id: { $in: userIds }, deleted: { $ne: true } }).select('phoneNumbers phone').lean(),
+    DeletedAccount.find({ userId: { $in: userIds } }).select('userId phones deletedAt').sort({ deletedAt: -1 }).lean(),
+  ]);
+  const contacts = new Map();
+  for (const account of deleted) {
+    const key = String(account.userId);
+    if (!contacts.has(key)) contacts.set(key, { phone: account.phones?.[0] || '', deletedAccountId: account._id.toString() });
+  }
+  for (const user of live) {
+    // A live account wins: its file opens, not an old deleted copy.
+    contacts.set(String(user._id), { phone: primaryPhoneOf(user), deletedAccountId: null, live: true });
+  }
+  return contacts;
+}
+
 router.get('/', async (req, res) => {
   try {
     // Open requests first, newest first within each group, one page at a
@@ -97,7 +132,10 @@ router.get('/', async (req, res) => {
       ]),
       AccountDeletionRequest.countDocuments({}),
     ]);
-    const rows = await Promise.all(requests.map(async (request) => ({
+    const contacts = await contactsOf(requests);
+    const rows = await Promise.all(requests.map(async (request) => {
+      const contact = contacts.get(String(request.userId)) || {};
+      return {
       id: request._id.toString(),
       role: request.role,
       via: request.via || 'app',
@@ -113,8 +151,13 @@ router.get('/', async (req, res) => {
       approvedAt: request.approvedAt,
       declinedAt: request.declinedAt || null,
       declineReason: request.declineReason || '',
+      phone: contact.phone || '',
+      phoneInternational: toInternational(contact.phone),
+      liveAccount: Boolean(contact.live),
+      deletedAccountId: contact.deletedAccountId || null,
       ...(request.status === 'pending' ? await accountCheck(request, canSeeMoney(req.adminUser)) : {}),
-    })));
+      };
+    }));
     res.json({ success: true, requests: rows, ...pageInfo(total, paging) });
   } catch (err) {
     sendInternalServerFailure(res, err);
@@ -136,6 +179,19 @@ router.post('/:id/approve', async (req, res) => {
     }
 
     const user = await User.findOne({ _id: request.userId, deleted: { $ne: true } });
+    if (user && request.role === 'provider') {
+      // A driver who still owes commission is not deleted (the owner,
+      // 2026-12-21): the request is declined with the amount instead.
+      const check = await accountCheck(request, canSeeMoney(req.adminUser));
+      if (check.hasUnpaidCommission) {
+        const amount = check.unpaidCommission !== undefined ? ` ${check.unpaidCommission} ₪` : '';
+        return res.json({
+          success: false,
+          code: 'DRIVER_OWES_COMMISSION',
+          message: `لا يمكن حذف الحساب لأن على السائق عمولة${amount} للمنصة. استلمها وسجّلها، أو ارفض الطلب وابعتله السبب.`,
+        });
+      }
+    }
     if (user) {
       // Throws while an order is being delivered (handled below).
       await deleteAccount(user, {

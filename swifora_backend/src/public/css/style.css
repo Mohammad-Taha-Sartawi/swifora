@@ -2438,3 +2438,36 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .home-circle-text strong { font-size: 30px; font-weight: 800; line-height: 1.1; }
 .home-circle-text small { font-size: 15px; color: var(--text-muted); }
 .home-circle-note { margin: 0; color: var(--text-muted); }
+
+/* طلبات الحذف, short (the owner, 2026-12-21): four columns, one line per
+   fact; a driver or store that still owes has «تفاصيل» and «رفض» only. */
+.deletion-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.deletion-table th { padding: 8px 10px; text-align: start; font-size: 13px; font-weight: 700; color: var(--text-muted); border-bottom: 1px solid var(--border); }
+.deletion-table td { padding: 10px; vertical-align: middle; border-bottom: 1px solid var(--border-subtle); }
+.deletion-table .deletion-reason { max-width: none; }
+.deletion-who { min-width: 220px; }
+.deletion-who strong { display: block; color: var(--text-strong); }
+.deletion-meta { margin-top: 2px; font-size: 12.5px; color: var(--text-muted); }
+.deletion-meta .fa-phone { font-size: 11px; }
+.deletion-ltr { direction: ltr; text-align: end; overflow-wrap: anywhere; }
+.deletion-when { white-space: nowrap; }
+.deletion-state { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.deletion-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.deletion-btn { padding: 5px 12px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.deletion-btn:hover { border-color: var(--primary); }
+.deletion-btn.primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.deletion-btn.danger, .deletion-btn.danger-solid { border-color: var(--danger); background: var(--danger); color: var(--on-danger); }
+.deletion-btn.danger:hover, .deletion-btn.danger-solid:hover { background: var(--danger-hover); }
+.deletion-btn.danger-solid { padding: 8px 16px; font-size: 14px; }
+.deletion-blockers { margin: 0; padding: 0; list-style: none; font-size: 12.5px; font-weight: 700; color: var(--danger-text); line-height: 1.6; }
+.deletion-blockers li::before { content: "⛔ "; }
+.deletion-note { margin: 0; font-size: 12px; color: var(--text-muted); }
+.report-status-badge.muted { background: var(--surface-3); color: var(--text-muted); }
+.deletion-file-box { margin: 0 0 14px; padding: 14px 16px; border: 2px solid var(--danger-border); border-radius: 14px; background: color-mix(in srgb, var(--danger) 8%, var(--surface)); }
+.deletion-file-box h4 { margin: 0 0 6px; font-size: 16px; color: var(--danger-text); }
+.deletion-file-why { margin: 0 0 8px; font-size: 14px; color: var(--text); }
+.deletion-file-box .deletion-blockers { margin-bottom: 10px; font-size: 14px; }
+.deletion-clear { margin: 0 0 10px; color: var(--success-text); font-weight: 700; }
+.deletion-file-box .deletion-note { margin-top: 8px; }
+.deletion-refusal { width: min(620px, 100%); }
+.deletion-refusal-step { margin: 10px 0 8px; font-weight: 800; color: var(--text-strong); }
