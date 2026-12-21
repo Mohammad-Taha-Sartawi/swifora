@@ -25,6 +25,7 @@ const Admin = require('../src/models/Admin');
 const User = require('../src/models/User');
 const ChatMessage = require('../src/models/ChatMessage');
 const Counter = require('../src/models/Counter');
+const ContactRequest = require('../src/models/ContactRequest');
 const SupportVoice = require('../src/models/SupportVoice');
 const StaffActivity = require('../src/models/StaffActivity');
 const requireAdminSession = require('../src/middleware/requireAdminSession');
@@ -100,6 +101,7 @@ beforeEach(async () => {
     Admin.collection.deleteMany({}), User.collection.deleteMany({}),
     ChatMessage.collection.deleteMany({}), StaffActivity.collection.deleteMany({}),
     Counter.collection.deleteMany({}), SupportVoice.collection.deleteMany({}),
+    ContactRequest.collection.deleteMany({}),
   ]);
   await Admin.create({ fullName: 'صاحب المنصة', email: OWNER_EMAIL, password: await bcrypt.hash(OWNER_PASSWORD, 4) });
   assert.equal(await ensureAdminOwner({ env: {} }), OWNER_EMAIL);
@@ -228,4 +230,55 @@ test('staff replies carry their account name, and staff cannot choose a voice', 
   assert.deepEqual(signatures(), [staffName, staffName]);
   // The owner's choice is theirs only: it did not reach the staff lines.
   assert.deepEqual((await historyOf(token)).map((m) => m.signature), [staffName, staffName]);
+});
+
+test('«تم الحل للكل» solves every listed conversation at once; one written to meanwhile stays open', async () => {
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  assert.match(owner.html, /id="resolveAllChatsButton"/);
+  const one = await customer(1);
+  const two = await customer(2);
+  const send = (who, text) => request(app).post('/api/chat/send').set('Authorization', `Bearer ${who.token}`).send({ text }).expect(201);
+  await send(one, 'مشكلة الأول');
+  await send(two, 'مشكلة الثاني');
+  const guest = await request(app).post('/api/chat/contact').send({ name: 'زائر', email: 'guest@example.test', text: 'لا أستطيع التسجيل' });
+  assert.equal(guest.status, 201, guest.text);
+  const guestKey = `contact:${guest.body.contactId}`;
+
+  const list = (await owner.get('/api/chat/admin/conversations').expect(200)).body;
+  const ids = list.map((c) => c.userId);
+  assert.equal(ids.length, 3);
+  const seenAt = new Date().toISOString();
+  // The second customer writes again after the list was loaded.
+  await new Promise((r) => setTimeout(r, 20));
+  await send(two, 'وكمان اشي');
+
+  const bad = await owner.post('/api/chat/admin/resolve-all', { ids: [], seenAt });
+  assert.equal(bad.status, 400);
+
+  const done = (await owner.post('/api/chat/admin/resolve-all', { ids, seenAt }).expect(200)).body;
+  assert.equal(done.resolved, 2);
+  assert.equal(done.skipped, 1);
+  assert.match(done.message, /تم حل 2 محادثة/);
+  assert.match(done.message, /1 وصلها رسالة جديدة/);
+
+  // The first customer: solved, with its end line; the guest too; the second still open.
+  const end = await ChatMessage.findOne({ userId: one.user._id, kind: 'end' }).lean();
+  assert.ok(end?.resolvedAt);
+  assert.equal(await ChatMessage.countDocuments({ userId: one.user._id, resolvedAt: null }), 0);
+  const contact = await ContactRequest.findById(guest.body.contactId).lean();
+  assert.equal(contact.resolved, true);
+  assert.equal(contact.messages.at(-1).kind, 'end');
+  const open = (await owner.get('/api/chat/admin/conversations').expect(200)).body.map((c) => c.userId);
+  assert.deepEqual(open, [String(two.user._id)]);
+  assert.ok(!open.includes(guestKey));
+});
+
+test('«تم الحل للكل» needs the right to solve chats', async () => {
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const helper = await staff(owner);
+  const { user } = await customer();
+  await request(app).post('/api/chat/send').set('Authorization', `Bearer ${(await request(app).post('/api/auth/login').send({ email: 'customer1@example.test', password: USER_PASSWORD, role: 'customer' })).body.token}`).send({ text: 'مرحبا' }).expect(201);
+  const res = await helper.post('/api/chat/admin/resolve-all', { ids: [String(user._id)], seenAt: new Date().toISOString() });
+  assert.equal(res.status, 403);
+  assert.equal(await ChatMessage.countDocuments({ userId: user._id, resolvedAt: null }), 1);
 });

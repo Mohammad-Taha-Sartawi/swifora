@@ -405,6 +405,7 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/api/chat/admin/voice/:userId', 'owner', 'عرض باسم مين بترد بمحادثة دعم', { quiet: true }),
   R('PUT', '/api/chat/admin/voice/:userId', 'owner', 'تغيير باسم مين بترد بمحادثة دعم', { target: ['account', 'userId'] }),
   R('DELETE', '/api/chat/admin/resolve/:userId', 'chat.resolve', 'حل مشكلة ونقل المحادثة إلى الأرشيف', { target: ['account', 'userId'] }),
+  R('POST', '/api/chat/admin/resolve-all', 'chat.resolve', 'حل كل محادثات الدعم المفتوحة دفعة واحدة'),
   R('GET', '/api/chat/admin/archive', 'chat.view', 'عرض أرشيف محادثات الدعم'),
   R('GET', '/api/chat/admin/archive/:key', 'chat.view', 'فتح محادثة مؤرشفة'),
   R('POST', '/admin/chat/send/:type/:id', 'chat.send', 'رد في محادثة دعم', { target: ['account', 'id'] }),

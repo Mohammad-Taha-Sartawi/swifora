@@ -17,7 +17,7 @@ const protectedFiles = new Map([
   ['src/routes/auth.js', 9],
   ['src/routes/passwordRecovery.js', 1],
   // +2: the support archive (list, one conversation).
-  ['src/routes/chat.js', 16],
+  ['src/routes/chat.js', 17],
   ['src/routes/adminChat.js', 2],
   ['src/routes/notifications.js', 5],
   // +1: the customer takes back an accepted offer.
@@ -118,7 +118,8 @@ test('all STARS-009A HTTP 500 sites use the safe helper', () => {
   }
 
   // +2: «باسم مين بترد» get/put in chat.js (2026-12-21).
-  assert.equal(total, 100);
+  // +1: «تم الحل للكل» in chat.js (2026-12-21).
+  assert.equal(total, 101);
 });
 
 test('controlled non-500 application errors remain intact', () => {

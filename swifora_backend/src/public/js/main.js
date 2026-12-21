@@ -10475,6 +10475,9 @@ let supportChatView = 'open';
 let archivedConversations = null;
 let activeArchiveKey = null;
 let conversations = [];
+// When the open list was asked for: «تم الحل للكل» leaves open any
+// conversation that got a new line after it (routes/chat.js resolve-all).
+let conversationsLoadedAt = null;
 
 function initSupportChat() {
   loadConversations();
@@ -12978,8 +12981,10 @@ async function loadConversations() {
     return;
   }
   try {
+    const loadedAt = new Date().toISOString();
     const res = await adminFetch('/api/chat/admin/conversations');
     conversations = await res.json();
+    conversationsLoadedAt = loadedAt;
     renderConversations();
     updateSupportBadge();
     adminAlertsReady('chat');
@@ -13003,6 +13008,7 @@ function updateSupportBadge() {
 }
 
 function renderConversations() {
+  updateResolveAllButton();
   if (supportChatView === 'archive') {
     renderArchivedConversations();
     return;
@@ -13564,18 +13570,61 @@ async function resolveChat(userId) {
     adminAlert(PERMISSION_DENIED_MESSAGE);
     return;
   }
-  if (!await adminConfirm('هل أنت متأكد من حل هذه المشكلة؟ بتنبعتله رسالة «تم إنهاء المحادثة» بآخر المحادثة، وبتنتقل للأرشيف وبتضل محفوظة سنة كاملة، ثم تُحذف تلقائياً. وتبقى ظاهرة في تطبيق المستخدم 24 ساعة، ثم تختفي منه.')) return;
+  if (!await adminConfirm('هل أنت متأكد من حل هذه المشكلة؟ بتنبعتله رسالة «تم إنهاء المحادثة» بآخر المحادثة، وبتنتقل للأرشيف وبتضل محفوظة سنة كاملة، ثم تُحذف تلقائياً. وتبقى ظاهرة في تطبيق المستخدم لحد ما يشوف الرد، وبعدها 24 ساعة ثم تختفي منه.')) return;
   try {
     const res = await adminFetch(`/api/chat/admin/resolve/${userId}`, { method: 'DELETE' });
     if (!res.ok) throw new Error(`Resolve failed with HTTP ${res.status}`);
     activeChatUserId = null;
     archivedConversations = null;
-    document.getElementById('chatWindow').innerHTML = '<div class="chat-empty-state"><i class="fas fa-check-circle" data-presentation="p033"></i><p data-presentation="p008">تم حل المشكلة، وانبعتله «تم إنهاء المحادثة»، ونُقلت المحادثة إلى الأرشيف لمدة سنة. تبقى عند المستخدم 24 ساعة ثم تختفي من تطبيقه.</p></div>';
+    document.getElementById('chatWindow').innerHTML = '<div class="chat-empty-state"><i class="fas fa-check-circle" data-presentation="p033"></i><p data-presentation="p008">تم حل المشكلة، وانبعتله «تم إنهاء المحادثة»، ونُقلت المحادثة إلى الأرشيف لمدة سنة. تبقى عند المستخدم لحد ما يشوف الرد، وبعدها 24 ساعة ثم تختفي من تطبيقه.</p></div>';
     loadConversations();
     setInlineDisplay(document.getElementById('chatBadge'), false);
     document.getElementById('chatBadge').textContent = '0';
   } catch (err) { console.error(err); }
 }
+
+// «تم الحل للكل» (the owner, 2026-12-21): above the open conversations, for
+// whoever may solve them; every open one at once, each with «تم إنهاء
+// المحادثة». One that gets a new line meanwhile stays open (the server).
+function updateResolveAllButton() {
+  const bulk = document.getElementById('supportBulk');
+  if (!bulk) return;
+  const count = (conversations || []).length;
+  bulk.hidden = supportChatView === 'archive' || !count || !adminCan('chat.resolve');
+  const label = document.getElementById('resolveAllChatsLabel');
+  if (label) label.textContent = `تم الحل للكل (${count})`;
+}
+
+async function resolveAllChats() {
+  const ids = (conversations || []).map((conversation) => conversation.userId);
+  if (!ids.length || !adminCan('chat.resolve')) return;
+  if (!await adminConfirm(`بدك تحل كل المحادثات المفتوحة (${ids.length}) دفعة وحدة؟ كل واحد بتوصله «تم إنهاء المحادثة»، والمحادثات بتنتقل للأرشيف وبتضل محفوظة سنة. المحادثة اللي بتوصلها رسالة جديدة هلّق بتضل مفتوحة.`)) return;
+  const button = document.getElementById('resolveAllChatsButton');
+  if (button) button.disabled = true;
+  try {
+    const res = await adminFetch('/api/chat/admin/resolve-all', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids, seenAt: conversationsLoadedAt || new Date().toISOString() }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      adminAlert(data.message || 'تعذّر حل المحادثات. جرّب كمان مرة.');
+      return;
+    }
+    activeChatUserId = null;
+    archivedConversations = null;
+    document.getElementById('chatWindow').innerHTML = supportChatEmptyState();
+    adminAlert(data.message);
+    await loadConversations();
+  } catch (err) {
+    console.error(err);
+    adminAlert('تعذّر حل المحادثات. جرّب كمان مرة.');
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+document.getElementById('resolveAllChatsButton')?.addEventListener('click', () => resolveAllChats());
 
 // Dates are shown as numbers everywhere: DD/MM/YYYY, plus HH:mm when the
 // time matters. Values that are not dates (e.g. "غير محدد") are shown as is.

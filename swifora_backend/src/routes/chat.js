@@ -656,30 +656,60 @@ router.post('/contact/:id/messages', guestFollowUpLimiter, async (req, res) => {
   }
 });
 
+// «تم الحل» for a guest's contact request: «تم إنهاء المحادثة» at the bottom,
+// then the archive for a year. False when it was not open.
+async function resolveContactConversation(contactId) {
+  const result = await ContactRequest.updateOne(
+    {
+      _id: contactId,
+      resolved: false,
+    },
+    {
+      $set: {
+        resolved: true,
+        resolvedAt: new Date(),
+        lastMessageAt: new Date(),
+        expiresAt: retentionEnd(),
+        read: true,
+      },
+      $push: { messages: { sender: 'admin', text: SUPPORT_END_TEXT, kind: 'end' } },
+    },
+  );
+  return result.matchedCount === 1;
+}
+
+// «تم الحل» for a user's conversation. Kept in the archive for a year, then
+// removed by MongoDB (services/dataRetention.js). The user's lines count as
+// seen; a support reply they have not opened yet stays unread, so their app
+// still shows it until they see it (then for 24 hours).
+// «تم إنهاء المحادثة» at the bottom, for the user and the dashboard.
+async function resolveUserConversation(req, userId) {
+  if (await ChatMessage.exists({ userId, resolvedAt: null })) {
+    await sendSupportMessage({
+      io: req.app.get('io'),
+      userId,
+      text: SUPPORT_END_TEXT,
+      adminUser: req.adminUser,
+      kind: 'end',
+    });
+  }
+  const resolvedAt = new Date();
+  await ChatMessage.updateMany(
+    { userId, resolvedAt: null },
+    { $set: { resolvedAt, expiresAt: retentionEnd(resolvedAt) } },
+  );
+  await markSeen(req, userId, 'user');
+  // The next conversation gets the next staff name (services/supportVoice.js).
+  await endVoice(userId);
+}
+
 router.delete('/admin/resolve/:userId', async (req, res) => {
   try {
     const rawConversationId = req.params.userId;
     const contactId = parseContactConversationId(rawConversationId);
 
     if (contactId) {
-      const result = await ContactRequest.updateOne(
-        {
-          _id: contactId,
-          resolved: false,
-        },
-        {
-          $set: {
-            resolved: true,
-            resolvedAt: new Date(),
-            lastMessageAt: new Date(),
-            expiresAt: retentionEnd(),
-            read: true,
-          },
-          $push: { messages: { sender: 'admin', text: SUPPORT_END_TEXT, kind: 'end' } },
-        },
-      );
-
-      if (result.matchedCount !== 1) {
+      if (!await resolveContactConversation(contactId)) {
         return res.status(404).json({ error: 'Contact request not found' });
       }
 
@@ -696,35 +726,67 @@ router.delete('/admin/resolve/:userId', async (req, res) => {
       return res.status(400).json({ error: 'Invalid conversation id' });
     }
 
-    // Kept in the archive for a year, then removed by MongoDB
-    // (services/dataRetention.js).
-    // The user's lines count as seen; a support reply they have not opened
-    // yet stays unread, so their app still shows it (for 24 hours).
-    // «تم إنهاء المحادثة» at the bottom, for the user and the dashboard.
-    if (await ChatMessage.exists({ userId: rawConversationId, resolvedAt: null })) {
-      await sendSupportMessage({
-        io: req.app.get('io'),
-        userId: rawConversationId,
-        text: SUPPORT_END_TEXT,
-        adminUser: req.adminUser,
-        kind: 'end',
-      });
-    }
-    const resolvedAt = new Date();
-    await ChatMessage.updateMany(
-      { userId: rawConversationId, resolvedAt: null },
-      { $set: { resolvedAt, expiresAt: retentionEnd(resolvedAt) } },
-    );
-    await markSeen(req, rawConversationId, 'user');
-    // The next conversation gets the next staff name (services/supportVoice.js).
-    await endVoice(rawConversationId);
+    await resolveUserConversation(req, rawConversationId);
 
     res.json({
       success: true,
-      message: 'تم حل المشكلة، وانبعتله «تم إنهاء المحادثة»، ونُقلت المحادثة إلى الأرشيف لمدة سنة. تبقى عند المستخدم 24 ساعة ثم تختفي من تطبيقه.',
+      message: 'تم حل المشكلة، وانبعتله «تم إنهاء المحادثة»، ونُقلت المحادثة إلى الأرشيف لمدة سنة. تبقى عند المستخدم لحد ما يشوف الرد، وبعدها 24 ساعة ثم تختفي من تطبيقه.',
     });
   } catch (err) {
     sendInternalServerError(res, err);
+  }
+});
+
+// «تم الحل للكل» (the owner, 2026-12-21): every open conversation the
+// dashboard listed, at once, each as «تم الحل» does it. [ids]: the
+// conversations shown; [seenAt]: when the list was loaded. One that got a
+// new line from the user or guest after that stays open, so nothing they
+// wrote meanwhile is closed unread.
+const RESOLVE_ALL_LIMIT = 500;
+
+router.post('/admin/resolve-all', async (req, res) => {
+  try {
+    const ids = Array.isArray(req.body?.ids) ? [...new Set(req.body.ids.map(String))] : [];
+    const seenAt = new Date(req.body?.seenAt);
+    if (!ids.length || ids.length > RESOLVE_ALL_LIMIT || Number.isNaN(seenAt.getTime())) {
+      return res.status(400).json({ success: false, message: 'ما في محادثات مفتوحة لحلها.' });
+    }
+
+    let resolved = 0;
+    let skipped = 0;
+    for (const id of ids) {
+      const contactId = parseContactConversationId(id);
+      if (contactId) {
+        const contact = await ContactRequest.findOne({ _id: contactId, resolved: false }, 'messages').lean();
+        const last = contact?.messages?.[contact.messages.length - 1];
+        if (!contact) continue;
+        if (last && last.sender !== 'admin' && new Date(last.createdAt) > seenAt) {
+          skipped += 1;
+          continue;
+        }
+        if (await resolveContactConversation(contactId)) resolved += 1;
+        continue;
+      }
+      if (!mongoose.isValidObjectId(id)) continue;
+      if (!await ChatMessage.exists({ userId: id, resolvedAt: null })) continue;
+      if (await ChatMessage.exists({ userId: id, resolvedAt: null, sender: 'user', createdAt: { $gt: seenAt } })) {
+        skipped += 1;
+        continue;
+      }
+      await resolveUserConversation(req, id);
+      resolved += 1;
+    }
+
+    return res.json({
+      success: true,
+      resolved,
+      skipped,
+      message: skipped
+        ? `تم حل ${resolved} محادثة ونقلها للأرشيف. ${skipped} وصلها رسالة جديدة هلّق فضلّت مفتوحة.`
+        : `تم حل ${resolved} محادثة ونقلها للأرشيف.`,
+    });
+  } catch (err) {
+    return sendInternalServerError(res, err);
   }
 });
 

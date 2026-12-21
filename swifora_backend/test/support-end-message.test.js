@@ -52,9 +52,10 @@ test('the account page thread and the archive pass the marker; the line is escap
 });
 
 test('the server: one end line before the conversation is archived, for users and guests', () => {
-  const resolve = chat.slice(chat.indexOf("router.delete('/admin/resolve/:userId'"), chat.indexOf('// Archive: resolved conversations'));
+  // The guest and user «تم الحل», shared by one and «تم الحل للكل».
+  const resolve = chat.slice(chat.indexOf('async function resolveContactConversation('), chat.indexOf("router.delete('/admin/resolve/:userId'"));
   assert.match(resolve, /\$push: \{ messages: \{ sender: 'admin', text: SUPPORT_END_TEXT, kind: 'end' \} \}/);
   assert.ok(resolve.indexOf("kind: 'end',") < resolve.indexOf('await ChatMessage.updateMany('), 'sent before archiving, so it is archived with it');
-  assert.match(resolve, /if \(await ChatMessage\.exists\(\{ userId: rawConversationId, resolvedAt: null \}\)\)/);
+  assert.match(resolve, /if \(await ChatMessage\.exists\(\{ userId, resolvedAt: null \}\)\)/);
   assert.match(chat, /const SUPPORT_END_TEXT = 'تم إنهاء المحادثة من فريق الدعم\. إذا احتجت أي مساعدة أخرى، أرسل لنا رسالة جديدة\.';/);
 });
