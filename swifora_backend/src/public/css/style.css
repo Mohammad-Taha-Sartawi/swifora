@@ -2522,3 +2522,6 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .chat-window .chat-msg.user .chat-copy { color: inherit; opacity: 0.9; }
 .chat-window .chat-msg.user .chat-copy:hover, .chat-window .chat-msg.user .chat-copy:focus-visible { color: var(--on-primary); background: color-mix(in srgb, var(--on-primary) 18%, transparent); }
 .chat-window .chat-msg.user .chat-copy.copied { color: var(--on-primary); }
+
+/* «باسم مين بترد» in a user's file, tab «الدعم» (the owner, 2026-12-21). */
+.acct-voice { margin: 10px 0 8px; border: 1px solid var(--border); border-radius: 10px; }

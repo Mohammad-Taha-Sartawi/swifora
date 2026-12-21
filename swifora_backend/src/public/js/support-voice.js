@@ -6,6 +6,9 @@
 //   ذكاء اصطناعي    «ميرنا · مساعدة ذكاء اصطناعي».
 // The server: routes/chat.js /admin/voice/:userId, services/supportVoice.js.
 // Staff accounts don't see it: their lines carry their own name.
+// The same boxes above the reply in a user's file, tab «الدعم» (the owner,
+// 2026-12-21: account-page.js calls renderSupportVoiceIn); the voice is the
+// conversation's, so both places show and change the same one.
 // Uses main.js: adminFetch, supportSignatureText, activeChatUserId.
 (function supportVoice() {
   const CHOICES = [
@@ -14,7 +17,9 @@
     { mode: 'ai', label: 'ذكاء اصطناعي' },
   ];
 
-  function draw(box, userId, voice) {
+  // [isCurrent]: whether the box still shows this user (the support page
+  // may have moved to another conversation, the file may have closed).
+  function draw(box, userId, voice, isCurrent) {
     box.replaceChildren();
     const title = document.createElement('span');
     title.className = 'chat-voice-title';
@@ -32,7 +37,7 @@
       chip.textContent = mode === 'staff' && voice.staffName ? `${label} · ${voice.staffName}` : label;
       chip.setAttribute('aria-pressed', String(voice.mode === mode));
       chip.addEventListener('click', () => {
-        if (voice.mode !== mode) choose(box, userId, mode);
+        if (voice.mode !== mode) choose(box, userId, mode, isCurrent);
       });
       choices.append(chip);
     });
@@ -55,7 +60,7 @@
     note.textContent = text;
   }
 
-  async function choose(box, userId, mode) {
+  async function choose(box, userId, mode, isCurrent) {
     box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     try {
       const res = await adminFetch(`/api/chat/admin/voice/${encodeURIComponent(userId)}`, {
@@ -64,12 +69,12 @@
         body: JSON.stringify({ mode }),
       });
       const data = await res.json();
-      if (userId !== activeChatUserId) return;
+      if (!isCurrent()) return;
       if (!data.success) {
         failed(box, data.message || 'تعذّر التغيير.');
         return;
       }
-      draw(box, userId, data);
+      draw(box, userId, data, isCurrent);
     } catch (_) {
       failed(box, 'تعذّر التغيير. جرّب كمان مرة.');
     } finally {
@@ -77,16 +82,24 @@
     }
   }
 
-  window.renderSupportVoice = async function renderSupportVoice(userId) {
-    const box = document.getElementById('chatVoice');
+  async function load(box, userId, isCurrent) {
     if (!box || !userId || String(userId).startsWith('contact:')) return;
     try {
       const res = await adminFetch(`/api/chat/admin/voice/${encodeURIComponent(userId)}`);
       const data = await res.json();
-      if (userId !== activeChatUserId || !data.success) return;
-      draw(box, userId, data);
+      if (!isCurrent() || !data.success) return;
+      draw(box, userId, data, isCurrent);
     } catch (_) {
       failed(box, 'تعذّر تحميل باسم مين بترد.');
     }
+  }
+
+  window.renderSupportVoice = function renderSupportVoice(userId) {
+    return load(document.getElementById('chatVoice'), userId, () => userId === activeChatUserId);
+  };
+
+  // A user's file, tab «الدعم»: [box] above its reply box.
+  window.renderSupportVoiceIn = function renderSupportVoiceIn(box, userId) {
+    return load(box, userId, () => box.isConnected);
   };
 }());

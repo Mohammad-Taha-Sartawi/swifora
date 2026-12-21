@@ -72,7 +72,7 @@ test('an empty message and the end line have no mark', () => {
 test('the account page support tab: a mark on each message, its text escaped in the attribute', () => {
   const escapeHtml = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
   const context = { escapeHtml, formatDisplayDateTime: (v) => v };
-  vm.runInNewContext(`${fnIn(pageJs, 'accountThreadHtml')}\nthis.html = accountThreadHtml;`, context);
+  vm.runInNewContext(`${fnIn(pageJs, 'accountSupportWho')}\n${fnIn(pageJs, 'accountThreadHtml')}\nthis.html = accountThreadHtml;`, context);
   const html = context.html([
     { sender: 'user', text: 'قال "مرحبا" <x>', createdAt: 't' },
     { sender: 'admin', text: 'ردنا', createdAt: 't' },

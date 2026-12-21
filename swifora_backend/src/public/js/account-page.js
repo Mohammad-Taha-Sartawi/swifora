@@ -112,8 +112,12 @@ async function openAccountSupport(section) {
     const messages = await res.json();
     if (!res.ok || !Array.isArray(messages)) throw new Error('load');
     const canSend = adminCan('chat.send');
+    // «باسم مين بترد» for the owner, as above the conversation in «محادثات
+    // الدعم» (support-voice.js; the owner, 2026-12-21).
+    const voice = canSend && adminAccount?.isOwner === true && typeof window.renderSupportVoiceIn === 'function';
     body.innerHTML = `
       <ol class="acct-thread" aria-label="رسائل المحادثة، الأقدم أولاً">${accountThreadHtml(messages)}</ol>
+      ${voice ? '<div class="chat-voice acct-voice"></div>' : ''}
       ${canSend ? `
       <form class="acct-support-form" novalidate>
         <textarea class="acct-support-input" rows="2" maxlength="${ACCOUNT_SUPPORT_MAX}" aria-label="ردّك عليه" placeholder="اكتب ردّك هنا"></textarea>
@@ -122,6 +126,7 @@ async function openAccountSupport(section) {
       </form>` : '<p class="acct-notes-empty">لا تملك صلاحية الرد في محادثات الدعم.</p>'}`;
     const thread = body.querySelector('.acct-thread');
     thread.scrollTop = thread.scrollHeight;
+    if (voice) window.renderSupportVoiceIn(body.querySelector('.acct-voice'), userId);
     const card = section.closest('.acct-card');
     const read = await adminFetch(`/api/chat/admin/messages/${encodeURIComponent(userId)}/read`, { method: 'POST' });
     if (read.ok) {
@@ -134,6 +139,12 @@ async function openAccountSupport(section) {
   }
 }
 
+/** Who our line went out as: «ريم · موظفة دعم», «المدير · …», or «الدعم». */
+function accountSupportWho(signature) {
+  if (signature?.name && signature?.title && typeof supportSignatureText === 'function') return supportSignatureText(signature);
+  return 'الدعم';
+}
+
 function accountThreadHtml(messages) {
   if (!messages.length) return '<li class="acct-notes-empty">لا توجد رسائل بعد. اكتب أول رسالة له.</li>';
   return messages.map((message) => {
@@ -142,7 +153,7 @@ function accountThreadHtml(messages) {
     }
     const mine = message.sender === 'admin';
     return `<li class="acct-msg${mine ? ' mine' : ''}">
-      <span class="acct-msg-who">${mine ? 'الدعم' : 'هو'}</span>
+      <span class="acct-msg-who">${escapeHtml(mine ? accountSupportWho(message.signature) : 'هو')}</span>
       <p>${escapeHtml(message.text || '')}</p>
       <time>${String(message.text || '').trim() ? `<span class="copy-mark chat-copy" role="button" tabindex="0" data-copy-value="${escapeHtml(message.text)}" aria-label="نسخ الرسالة" title="نسخ الرسالة"><i class="fas fa-copy" aria-hidden="true"></i></span> ` : ''}${escapeHtml(message.createdAt ? formatDisplayDateTime(message.createdAt) : '')}</time>
     </li>`;
