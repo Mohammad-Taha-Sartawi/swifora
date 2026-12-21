@@ -10167,6 +10167,42 @@ function adLinkLabel(link, storeName = '') {
 const AD_IMAGE_MIN_RATIO = 2.0;
 const AD_IMAGE_MAX_RATIO = 2.7;
 
+// Light pictures (the owner, 2026-12-21: the app banner waited for each
+// picture): every ad picture goes up as a JPEG at most 1600 px wide,
+// unless that would not make it smaller. GIFs stay as they are (they may
+// move). On any failure the original file is sent.
+const AD_IMAGE_MAX_WIDTH = 1600;
+const AD_IMAGE_JPEG_QUALITY = 0.85;
+
+async function lightAdImage(file) {
+  if (!file || file.type === 'image/gif') return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, AD_IMAGE_MAX_WIDTH / bitmap.width);
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    // A see-through PNG gets a white back, not a black one.
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, width, height);
+    context.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', AD_IMAGE_JPEG_QUALITY));
+    if (!blob || blob.size >= file.size) return file;
+    const name = `${String(file.name || 'ad').replace(/\.[^.]+$/, '')}.jpg`;
+    return new File([blob], name, { type: 'image/jpeg', lastModified: Date.now() });
+  } catch (err) {
+    return file;
+  }
+}
+
+async function lightAdImages(files) {
+  return Promise.all(files.map(lightAdImage));
+}
+
 async function adImageShapeProblem(files) {
   for (const file of files) {
     let width = 0;
@@ -10504,7 +10540,9 @@ async function saveAd(event) {
     'showCountdown',
     document.getElementById('adShowCountdown').value === 'true' ? 'true' : 'false',
   );
-  imageFiles.forEach((file) => payload.append('images', file));
+  setAdFormMessage('جاري تجهيز الصور...', 'info');
+  const lightFiles = await lightAdImages(imageFiles);
+  lightFiles.forEach((file) => payload.append('images', file));
 
   try {
     const response = await adminFetch(
