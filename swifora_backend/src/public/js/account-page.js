@@ -1,7 +1,7 @@
-// The account page (the owner, 2026-12-16, «الشكل 2» of three pictures):
-// a driver's, customer's or store's file is one page, its sections one under
-// the other, and a fixed index at the side (a row on top on phones) jumps to
-// each. Everything about the account is inside it:
+// The account page (the owner, 2026-12-16, «الشكل 2» of three pictures;
+// tidied 2026-12-21, «رتب الملف الشخصي»): a driver's, customer's or store's
+// file is one page: one card on top, the key figures under it, and tabs that
+// show one group of sections at a time (on a phone, tiles; see below). Everything about the account is inside it:
 //  - «الدعم»: its open support conversation, read and answered here (the same
 //    conversation as on «محادثات الدعم»);
 //  - «رسالة له وحده»: the same message as «رسالة لكل السائقين / الزبائن /
@@ -38,6 +38,23 @@ const ACCOUNT_INDEX_LABELS = Object.freeze({
   devices: 'الأجهزة والحظر',
   danger: 'حذف الحساب',
 });
+
+// The tabs (the owner, 2026-12-21, «رتب الملف الشخصي»): each shows its
+// group of sections, in this order; a section not listed goes to
+// «البيانات والحساب». A tab with none of its sections on the file is left out.
+const ACCOUNT_TAB_GROUPS = Object.freeze([
+  { key: 'orders', label: 'الطلبات', icon: 'list-check', sections: ['orders'] },
+  { key: 'store', label: 'المتجر', icon: 'store', sections: ['store', 'hours', 'ratings', 'owner'] },
+  { key: 'money', label: 'المال والتأمين', icon: 'coins', sections: ['money', 'insurance'] },
+  { key: 'contact', label: 'التواصل', icon: 'comments', sections: ['support', 'direct'] },
+  { key: 'reports', label: 'البلاغات', icon: 'flag', sections: ['reports'] },
+  { key: 'account', label: 'البيانات والحساب', icon: 'id-card', sections: ['personal', 'manage', 'devices', 'danger'] },
+  { key: 'notes', label: 'ملاحظات الفريق', icon: 'note-sticky', sections: ['notes'] },
+]);
+
+function accountTabOf(sectionKey) {
+  return (ACCOUNT_TAB_GROUPS.find((group) => group.sections.includes(sectionKey)) || ACCOUNT_TAB_GROUPS.find((group) => group.key === 'account')).key;
+}
 
 /** A button that jumps to a section of the page (the header's buttons). */
 function accountJumpButton(section, label, icon, extraClass = '') {
@@ -303,12 +320,59 @@ function buildAccountIndex(card) {
 }
 
 function setAccountIndexCount(card, key, count) {
+  const part = card?.querySelector(`.acct-body > [data-section="${key}"]`);
+  if (part) part.dataset.indexCount = String(Number(count) || 0);
+  if (card) updateAccountTabCount(card, accountTabOf(key));
   const link = card?.querySelector(`.acct-index [data-index-for="${key}"]`);
   const badge = link?.querySelector('.acct-index-count');
   if (!badge) return;
   badge.textContent = String(count);
   badge.hidden = !(Number(count) > 0);
   link.classList.toggle('has-count', Number(count) > 0);
+}
+
+// ---- The tabs (a computer) ----
+// The tab open on a file, kept when the same file is drawn again (after an
+// action redraws it).
+let accountTabOpen = null;
+
+function buildAccountTabs(card) {
+  const bar = card.querySelector('.acct-tabs');
+  const body = card.querySelector('.acct-body');
+  if (!bar || !body) return;
+  const parts = [...body.children].filter((element) => element.dataset.section);
+  parts.forEach((part) => { part.dataset.tab = accountTabOf(part.dataset.section); });
+  const groups = ACCOUNT_TAB_GROUPS.filter((group) => parts.some((part) => part.dataset.tab === group.key));
+  bar.innerHTML = groups.map((group) => `
+    <button type="button" role="tab" class="acct-tab" data-tab-for="${escapeHtml(group.key)}" aria-selected="false">
+      <i class="fas fa-${escapeHtml(group.icon)}" aria-hidden="true"></i> ${escapeHtml(group.label)}
+      <span class="acct-index-count" hidden></span>
+    </button>`).join('');
+  groups.forEach((group) => updateAccountTabCount(card, group.key));
+  const kept = accountTabOpen && accountTabOpen.account === card.dataset.accountId
+    && groups.some((group) => group.key === accountTabOpen.tab) ? accountTabOpen.tab : groups[0]?.key;
+  if (kept) openAccountTab(card, kept);
+}
+
+function openAccountTab(card, tab) {
+  card.dataset.tabOpen = tab;
+  accountTabOpen = { account: card.dataset.accountId, tab };
+  card.querySelectorAll('.acct-tabs [data-tab-for]').forEach((button) => {
+    button.setAttribute('aria-selected', String(button.dataset.tabFor === tab));
+  });
+  card.querySelectorAll('.acct-body > [data-section]').forEach((part) => {
+    part.classList.toggle('acct-tab-current', part.dataset.tab === tab);
+  });
+}
+
+/** The tab's badge: what waits in its sections (unread support, ...). */
+function updateAccountTabCount(card, tab) {
+  const badge = card.querySelector(`.acct-tabs [data-tab-for="${tab}"] .acct-index-count`);
+  if (!badge) return;
+  const total = [...card.querySelectorAll(`.acct-body > [data-tab="${tab}"]`)]
+    .reduce((sum, part) => sum + (Number(part.dataset.indexCount) || 0), 0);
+  badge.textContent = String(total);
+  badge.hidden = !(total > 0);
 }
 
 // ---- Phones: one section at a time ----
@@ -348,6 +412,7 @@ function jumpToAccountSection(card, key) {
   }
   const part = card.querySelector(`.acct-body > [data-section="${key}"]`);
   if (!part) return;
+  if (part.dataset.tab) openAccountTab(card, part.dataset.tab);
   part.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const focusable = part.querySelector('textarea, input, button, [tabindex]');
   if (focusable) setTimeout(() => focusable.focus({ preventScroll: true }), 350);
@@ -358,6 +423,7 @@ function accountPageReady(container) {
   const card = container.querySelector('.acct-page');
   if (!card) return;
   buildAccountIndex(card);
+  buildAccountTabs(card);
   loadAccountSupport(card);
   loadAccountDirect(card);
   // Drawn again after an action: the same section stays open on a phone.
@@ -378,6 +444,11 @@ document.addEventListener('click', (event) => {
   if (!card) return;
   if (event.target.closest('[data-acct-back]')) {
     closeAccountPhoneSection(card);
+    return;
+  }
+  const tab = event.target.closest('.acct-tabs [data-tab-for]');
+  if (tab) {
+    openAccountTab(card, tab.dataset.tabFor);
     return;
   }
   const jump = event.target.closest('[data-acct-jump]');

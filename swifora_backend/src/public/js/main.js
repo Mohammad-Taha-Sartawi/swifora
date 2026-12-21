@@ -3556,18 +3556,27 @@ function accountDirectPart(kind, userId) {
   return typeof accountDirectSection === 'function' ? accountDirectSection(kind, userId) : '';
 }
 
-// On a phone the index is a grid of large tiles and one section shows at a
-// time, with «كل الأقسام» to go back (account-page.js).
+// The file (the owner, 2026-12-21, «رتب الملف الشخصي»): one card on top
+// (name, contact and its buttons), the key figures under it, then tabs that
+// show one group of sections at a time (account-page.js). On a phone the
+// index is a grid of large tiles and one section shows at a time, with
+// «كل الأقسام» to go back.
 function accountPage({ kind, id, header, quick, sections }) {
+  const parts = sections.filter(Boolean);
+  const summary = parts.find((part) => part.includes('data-section="summary"')) || '';
   return `
     <article class="acct-card acct-page" data-account="${escapeHtml(kind)}" data-account-id="${escapeHtml(id)}">
+      <div class="acct-top">
       ${header}
       ${quick}
+      </div>
+      ${summary}
       <div class="acct-layout">
+        <div class="acct-tabs" role="tablist" aria-label="أقسام الحساب"></div>
         <nav class="acct-index" aria-label="أقسام الحساب"></nav>
         <div class="acct-body">
           <button type="button" class="acct-phone-back" data-acct-back><i class="fas fa-arrow-right" aria-hidden="true"></i> كل الأقسام</button>
-          ${sections.filter(Boolean).join('')}
+          ${parts.filter((part) => part !== summary).join('')}
         </div>
       </div>
     </article>`;

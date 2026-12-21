@@ -2471,3 +2471,29 @@ button.account-chip:hover { border-color: var(--primary); color: var(--primary-t
 .deletion-file-box .deletion-note { margin-top: 8px; }
 .deletion-refusal { width: min(620px, 100%); }
 .deletion-refusal-step { margin: 10px 0 8px; font-weight: 800; color: var(--text-strong); }
+
+/* ------------------------------------------------------------------
+   The file tidied (the owner, 2026-12-21, «رتب الملف الشخصي»): on a
+   computer one card on top (name, contact under it, its buttons at the
+   side), the key figures under it, then tabs that show one group of
+   sections at a time (js/account-page.js). Phones keep their tiles.
+   ------------------------------------------------------------------ */
+.acct-tabs { display: none; }
+@media (min-width: 761px) {
+  .acct-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px 18px; border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--surface); }
+  .acct-top .acct-head { flex: 1 1 auto; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
+  .acct-top .acct-contact { flex-direction: row; flex-wrap: wrap; gap: 6px 20px; padding-inline-start: 70px; }
+  .acct-top .acct-quick { flex: 0 0 190px; flex-direction: column; }
+  .acct-top .acct-quick .action-btn { justify-content: center; }
+  .acct-page > .acct-summary > h5 { display: none; }
+  .acct-layout { display: block; }
+  .acct-layout > .acct-index { display: none; }
+  .acct-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 14px; border-bottom: 2px solid var(--border); }
+  .acct-tab { display: inline-flex; align-items: center; gap: 7px; margin-bottom: -2px; padding: 10px 14px; border: none; border-bottom: 3px solid transparent; background: none; color: var(--text-muted); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+  .acct-tab i { color: var(--text-faint); }
+  .acct-tab:hover { color: var(--text-strong); }
+  .acct-tab[aria-selected="true"] { color: var(--primary-text); border-bottom-color: var(--primary); }
+  .acct-tab[aria-selected="true"] i { color: var(--primary-text); }
+  .acct-tab:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; border-radius: 8px; }
+  .acct-page[data-tab-open] .acct-body > [data-section]:not(.acct-tab-current) { display: none; }
+}
