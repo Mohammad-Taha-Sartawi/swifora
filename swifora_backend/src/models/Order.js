@@ -60,6 +60,10 @@ const orderSchema = new mongoose.Schema({
   },
   // People: how many ride (4 means four or more).
   passengers: { type: Number, default: null, min: 1, max: 4 },
+  // People: the car the customer requires (the owner, 2026-12-21): public,
+  // private or both; null on an older order (read as both). Who gets it:
+  // services/vehicleMatch.js.
+  vehicleKind: { type: String, enum: ['public', 'private', 'any', null], default: null },
   // Goods: how big, and whether loading help is wanted.
   goodsSize: { type: String, enum: ['small', 'medium', 'large', null], default: null },
   loadingHelp: { type: Boolean, default: null },

@@ -57,6 +57,7 @@ function draw(kind, data, { owner = true, can = () => true } = {}) {
     fn('billingStatusHtml'),
     fn('emailStateChip'),
     fn('emailConfirmButton'),
+    fn('vehicleTypeLabel'),
     block('// ---- The driver and customer cards', 'async function clearProfileReports'),
     fn('accountStatusChip'),
     fn('accountVerifiedChip'),

@@ -166,10 +166,17 @@ test('a ride: how many ride changes, from where does not; checked as on ordering
     description: 'x', details: '', passengers: 9,
   }).expect(400);
   assert.equal(bad.body.code, 'PASSENGERS_REQUIRED');
+  // The kind of car is required too (the owner, 2026-12-21).
+  const noCar = await customer.put(`/api/orders/${order._id}/content`, {
+    description: 'x', details: '', passengers: 3,
+  }).expect(400);
+  assert.equal(noCar.body.code, 'VEHICLE_KIND_REQUIRED');
   const edited = await customer.put(`/api/orders/${order._id}/content`, {
     description: 'من: الدوار\nإلى: شارع القدس\nعدد الركاب: 3', details: 'معنا شنطة', passengers: 3, pickup: 'غيره',
+    vehicleKind: 'private',
   }).expect(200);
   assert.equal(edited.body.passengers, 3);
+  assert.equal(edited.body.vehicleKind, 'private');
   assert.equal(edited.body.details, 'معنا شنطة');
   assert.equal(edited.body.pickup, 'الدوار', 'from where stays');
 });

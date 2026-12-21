@@ -48,6 +48,7 @@ class OrderDraft {
   /// them.
   final String pickup;
   final int? passengers;
+  final String? vehicleKind;
   final String? goodsSize;
   final bool loadingHelp;
   final String shopName;
@@ -59,6 +60,7 @@ class OrderDraft {
     this.phone = '',
     this.pickup = '',
     this.passengers,
+    this.vehicleKind,
     this.goodsSize,
     this.loadingHelp = false,
     this.shopName = '',
@@ -70,6 +72,7 @@ class OrderDraft {
     final details = order['details'];
     final passengers = order['passengers'];
     final size = order['goodsSize']?.toString();
+    final vehicle = order['vehicleKind']?.toString();
     return OrderDraft(
       type: order['type']?.toString() ?? '',
       description: details is String
@@ -79,6 +82,7 @@ class OrderDraft {
       phone: order['phone']?.toString() ?? '',
       pickup: order['pickup']?.toString() ?? '',
       passengers: passengers is num ? passengers.toInt() : null,
+      vehicleKind: OrderForm.vehicleKinds.contains(vehicle) ? vehicle : null,
       goodsSize: OrderForm.goodsSizes.contains(size) ? size : null,
       loadingHelp: order['loadingHelp'] == true,
       shopName: order['shopName']?.toString() ?? '',
@@ -144,6 +148,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   final _pickupController = TextEditingController();
   LatLng? _pickupPoint;
   int? _passengers;
+  String? _vehicleKind;
   String? _goodsSize;
   bool _loadingHelp = false;
   final _shopController = TextEditingController();
@@ -161,6 +166,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   static const _shopFieldKey = Key('orderShopField');
   // Where how many ride, or the goods' size, is chosen.
   final _choiceTitleKey = GlobalKey();
+  final _vehicleTitleKey = GlobalKey();
   final _cityFieldKey = GlobalKey<FormFieldState<String>>();
 
   List<GovernorateOption> _governorates = [];
@@ -198,6 +204,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       if (draft.phone.trim().isNotEmpty) _phoneController.text = draft.phone;
       _pickupController.text = draft.pickup;
       _passengers = draft.passengers;
+      _vehicleKind = draft.vehicleKind;
       _goodsSize = draft.goodsSize;
       _loadingHelp = draft.loadingHelp;
       _shopController.text = draft.shopName;
@@ -356,6 +363,9 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       (_selectedType == 'people' && _passengers == null) ||
       (_selectedType == 'goods' && _goodsSize == null);
 
+  /// A ride must say public, private or both (the owner, 2026-12-21).
+  bool get _vehicleMissing => _selectedType == 'people' && _vehicleKind == null;
+
   /// What to bring, the goods, or a ride's note (one field, its words per
   /// type).
   Widget _descriptionField(BuildContext context, {required bool required}) {
@@ -501,6 +511,32 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         ),
         if (_triedToSend && _passengers == null)
           choiceError('order_passengers_missing'),
+        KeyedSubtree(
+          key: _vehicleTitleKey,
+          child: _fieldLabel(
+            context,
+            AppLocalization.get(context, 'order_vehicle_kind'),
+          ),
+        ),
+        _ChoiceRow(
+          keyPrefix: 'orderVehicleKind',
+          options: [
+            ('public', AppLocalization.get(context, 'vehicle_kind_public')),
+            ('private', AppLocalization.get(context, 'vehicle_kind_private')),
+            ('any', AppLocalization.get(context, 'vehicle_kind_any')),
+          ],
+          value: _vehicleKind,
+          onChanged: (value) => setState(() => _vehicleKind = value),
+        ),
+        if (_triedToSend && _vehicleKind == null)
+          choiceError('order_vehicle_kind_missing'),
+        Padding(
+          padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs),
+          child: Text(
+            AppLocalization.get(context, 'order_vehicle_kind_hint'),
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
         _fieldLabel(context, _descriptionLabel, required: false),
         _descriptionField(context, required: false),
       ],
@@ -1003,7 +1039,8 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     final typeChosen = _selectedType != null;
     final invalid = _formKey.currentState!.validateGranularly();
     final choiceMissing = _choiceMissing;
-    if (!typeChosen || invalid.isNotEmpty || choiceMissing) {
+    final vehicleMissing = _vehicleMissing;
+    if (!typeChosen || invalid.isNotEmpty || choiceMissing || vehicleMissing) {
       setState(() {
         _typeMissing = !typeChosen;
         _triedToSend = true;
@@ -1028,6 +1065,11 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
               ),
               at: _choiceTitleKey.currentContext,
             ),
+          if (vehicleMissing)
+            MissingItem(
+              AppLocalization.get(context, 'order_vehicle_kind'),
+              at: _vehicleTitleKey.currentContext,
+            ),
         ],
         names: {
           _descriptionFieldKey: _descriptionLabel,
@@ -1048,6 +1090,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       pickup: trip ? _pickupController.text.trim() : '',
       pickupPoint: trip ? DropoffPinCard.toJson(_pickupPoint) : null,
       passengers: type == 'people' ? _passengers : null,
+      vehicleKind: type == 'people' ? _vehicleKind : null,
       goodsSize: type == 'goods' ? _goodsSize : null,
       loadingHelp: type == 'goods' && _loadingHelp,
       shopName: type == 'product' ? _shopController.text.trim() : '',

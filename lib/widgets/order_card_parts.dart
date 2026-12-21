@@ -75,6 +75,7 @@ abstract final class OrderCardParts {
   ) {
     String say(String key) => AppLocalization.get(context, key);
     final passengers = order['passengers'];
+    final vehicleKind = (order['vehicleKind'] ?? '').toString();
     final size = (order['goodsSize'] ?? '').toString();
     final shop = (order['shopName'] ?? '').toString().trim();
     return [
@@ -84,6 +85,16 @@ abstract final class OrderCardParts {
           passengers >= 4
               ? say('order_fact_four_plus')
               : '${passengers.toInt()}',
+        ),
+      // A ride's required car (the owner, 2026-12-21).
+      if (const {'public', 'private', 'any'}.contains(vehicleKind))
+        say('order_fact_vehicle_kind').replaceAll(
+          '{kind}',
+          switch (vehicleKind) {
+            'public' => say('vehicle_kind_public'),
+            'private' => say('vehicle_kind_private'),
+            _ => say('vehicle_kind_any_fact'),
+          },
         ),
       if (const {'small', 'medium', 'large'}.contains(size))
         say('order_fact_size').replaceAll('{size}', switch (size) {

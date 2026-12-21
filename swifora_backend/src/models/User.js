@@ -115,6 +115,14 @@ const userSchema = new mongoose.Schema({
   // The driver's vehicle plate, entered by the team in the dashboard; the
   // customer sees it with the driver's photo (services/driverIdentity.js).
   vehiclePlate: { type: String, default: '', trim: true, maxlength: 20 },
+  // The driver's vehicle, set by the team in the dashboard (the owner,
+  // 2026-12-21); '' until set. It decides which people orders reach the
+  // driver (services/vehicleMatch.js).
+  vehicleType: {
+    type: String,
+    enum: ['', 'ebike', 'motorcycle', 'private_car', 'public_car', 'delivery'],
+    default: '',
+  },
   isAvailable: { type: Boolean, default: true },
   // A driver's working hours (مواعيد دوامي), the shape of a store's
   // (services/storeHours.js). With auto on, services/workHours.js turns

@@ -42,6 +42,9 @@ function publicMobileUser(user) {
     accountVerified: user.accountVerified === true,
     // The driver receives orders while in other governorates.
     crossGovernorateOptIn: user.crossGovernorateOptIn === true,
+    // The driver's vehicle (services/vehicleMatch.js): a private car is
+    // warned before pricing a people order.
+    vehicleType: user.vehicleType || '',
     // The app's tour was finished or skipped (shown once per account).
     appTourSeen: Boolean(user.appTourSeenAt),
     // One of a «حساب عرض» kit's accounts: the app shows the switch bar.

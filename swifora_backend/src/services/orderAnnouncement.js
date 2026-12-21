@@ -5,6 +5,7 @@ const { arabicAreaName } = require('./locationCatalog');
 const { sendPushToUsers } = require('./pushNotifications');
 const { recordActivity } = require('./accountActivity');
 const { recentlySeenFilter } = require('./driverPresence');
+const { excludedDriverFilter } = require('./vehicleMatch');
 
 function maskedPhone(phone) {
   const value = String(phone || '');
@@ -40,7 +41,7 @@ async function announceOrderToDrivers(io, order, { targetsReady = false } = {}) 
   }
 
   await emitOrderToDrivers(io, value);
-  await pushOrderToDrivers(value);
+  await pushOrderToDrivers(io, value);
 }
 
 /**
@@ -63,6 +64,7 @@ async function emitOrderToDrivers(io, value, { edited = false } = {}) {
       details: value.details ?? null,
       pickup: value.pickup || '',
       passengers: value.passengers ?? null,
+      vehicleKind: value.vehicleKind ?? null,
       goodsSize: value.goodsSize ?? null,
       loadingHelp: value.loadingHelp ?? null,
       shopName: value.shopName || '',
@@ -73,28 +75,52 @@ async function emitOrderToDrivers(io, value, { edited = false } = {}) {
       byStore: value.byStore ? { name: value.byStore.name, sectionName: value.byStore.sectionName } : null,
     };
     const areaRoom = `area:${value.area || ''}`;
+    // A people order: the cars the customer did not ask for never hear of it
+    // (services/vehicleMatch.js); their own rooms are left out.
+    const excluded = value.type === 'people' ? await vehicleExcludedRooms(value) : [];
     if (value.demoKitId) {
       const drivers = await User.find({ demoKitId: value.demoKitId, role: 'provider' }).select('_id').lean();
       for (const driver of drivers) {
+        if (excluded.includes(`user:${driver._id}`)) continue;
         io.to(`user:${driver._id}`).emit('new_order', payload);
       }
     } else if (value.crossGovernorate === true) {
       for (const driverId of value.targetProviderIds || []) {
+        if (excluded.includes(`user:${driverId}`)) continue;
         io.to(`user:${driverId}`).emit('new_order', payload);
       }
     } else if (value.governorate) {
       // Governorate-level drivers sit in the governorate room; reach them
       // too, without sending the same-village drivers a duplicate.
       const governorateRoom = `governorate:${value.governorate}`;
-      io.to(areaRoom).except(governorateRoom).emit('new_order', payload);
-      io.to(governorateRoom).emit('new_order', payload);
+      io.to(areaRoom).except(excluded.length > 0 ? [governorateRoom, ...excluded] : governorateRoom).emit('new_order', payload);
+      const governorateDrivers = io.to(governorateRoom);
+      (excluded.length > 0 ? governorateDrivers.except(excluded) : governorateDrivers).emit('new_order', payload);
     } else {
-      io.to(areaRoom).emit('new_order', payload);
+      const areaDrivers = io.to(areaRoom);
+      (excluded.length > 0 ? areaDrivers.except(excluded) : areaDrivers).emit('new_order', payload);
     }
   }
 }
 
-async function pushOrderToDrivers(value) {
+/** The `user:<id>` rooms of drivers whose vehicle may not take [value]. */
+async function vehicleExcludedRooms(value) {
+  const excluded = excludedDriverFilter(value);
+  if (!excluded) return [];
+  const or = [];
+  if (value.area) or.push({ area: value.area });
+  if (value.governorate) or.push({ governorate: value.governorate });
+  if (value.crossGovernorate === true) or.push({ _id: { $in: value.targetProviderIds || [] } });
+  const drivers = await User.find({
+    role: 'provider',
+    demoKitId: value.demoKitId || null,
+    ...excluded,
+    ...(or.length > 0 ? { $or: or } : {}),
+  }).select('_id').lean();
+  return drivers.map((driver) => `user:${driver._id}`);
+}
+
+async function pushOrderToDrivers(io, value) {
 
   const pushAnd = [
     {

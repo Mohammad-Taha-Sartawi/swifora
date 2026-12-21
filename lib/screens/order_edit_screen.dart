@@ -37,6 +37,7 @@ class _OrderEditScreenState extends State<OrderEditScreen> {
   late final TextEditingController _shop;
   late String _type;
   int? _passengers;
+  String? _vehicleKind;
   String? _goodsSize;
   bool _loadingHelp = false;
   bool _saving = false;
@@ -56,6 +57,8 @@ class _OrderEditScreenState extends State<OrderEditScreen> {
     );
     _shop = TextEditingController(text: order['shopName']?.toString() ?? '');
     _passengers = (order['passengers'] as num?)?.toInt();
+    final vehicle = order['vehicleKind']?.toString();
+    _vehicleKind = OrderForm.vehicleKinds.contains(vehicle) ? vehicle : null;
     final size = order['goodsSize']?.toString();
     _goodsSize = OrderForm.goodsSizes.contains(size) ? size : null;
     _loadingHelp = order['loadingHelp'] == true;
@@ -82,7 +85,7 @@ class _OrderEditScreenState extends State<OrderEditScreen> {
 
   bool get _choiceMissing =>
       !_plain &&
-      ((_type == 'people' && _passengers == null) ||
+      ((_type == 'people' && (_passengers == null || _vehicleKind == null)) ||
           (_type == 'goods' && _goodsSize == null));
 
   Future<void> _submit() async {
@@ -105,6 +108,7 @@ class _OrderEditScreenState extends State<OrderEditScreen> {
         location: order['location']?.toString() ?? '',
         pickup: order['pickup']?.toString() ?? '',
         passengers: _type == 'people' ? _passengers : null,
+        vehicleKind: _type == 'people' ? _vehicleKind : null,
         goodsSize: _type == 'goods' ? _goodsSize : null,
         loadingHelp: _type == 'goods' && _loadingHelp,
         shopName: _type == 'product' ? _shop.text.trim() : '',
@@ -203,6 +207,17 @@ class _OrderEditScreenState extends State<OrderEditScreen> {
                   const [('1', '1'), ('2', '2'), ('3', '3'), ('4', '4+')],
                   _passengers?.toString(),
                   (value) => setState(() => _passengers = int.parse(value)),
+                ),
+                _label(_t('order_vehicle_kind')),
+                _choices(
+                  'orderEditVehicleKind',
+                  [
+                    ('public', _t('vehicle_kind_public')),
+                    ('private', _t('vehicle_kind_private')),
+                    ('any', _t('vehicle_kind_any')),
+                  ],
+                  _vehicleKind,
+                  (value) => setState(() => _vehicleKind = value),
                 ),
               ],
               _label(_detailsLabel),

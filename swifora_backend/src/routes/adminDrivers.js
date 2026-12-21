@@ -111,6 +111,7 @@ const { accountVerifiedRoute } = require('../services/accountVerification');
 const { emailStateOf } = require('../services/oldAccountsEmail');
 const { driverAnswerForAdmin, canSeeMoney } = require('../services/moneyVisibility');
 const { normalizeVehiclePlate, MAX_VEHICLE_PLATE_LENGTH } = require('../services/driverIdentity');
+const { VEHICLE_TYPES, normalizeVehicleType } = require('../services/vehicleMatch');
 const freeMonth = require('../services/freeMonth');
 
 router.put('/:id/availability', async (req, res) => {
@@ -460,6 +461,7 @@ router.get('/search', async (req, res) => {
       },
       licenseNotAvailable: match.licenseNotAvailable === true,
       vehiclePlate: match.vehiclePlate || '',
+      vehicleType: match.vehicleType || '',
       isAvailable: match.isAvailable !== false,
       blockedUntil: match.blockedUntil || null,
       offerCooldownUntil: match.offerCooldownUntil || null,
@@ -840,6 +842,16 @@ router.put('/:id/profile', async (req, res) => {
       });
     }
 
+    // نوع المركبة (services/vehicleMatch.js): kept when the form does not
+    // send it; '' clears it.
+    const vehicleType =
+      body.vehicleType === undefined
+        ? (driver.vehicleType || '')
+        : normalizeVehicleType(body.vehicleType);
+    if (body.vehicleType !== undefined && body.vehicleType !== '' && !VEHICLE_TYPES.includes(body.vehicleType)) {
+      return res.json({ success: false, message: 'نوع المركبة غير صالح.' });
+    }
+
     const publicId =
       body.publicId === undefined
         ? driver.publicId
@@ -952,6 +964,7 @@ router.put('/:id/profile', async (req, res) => {
       governorateLevel,
       licenseNotAvailable,
       vehiclePlate,
+      vehicleType,
       isAvailable: status === 'active' ? isAvailableRequested : false,
       status,
       commissionAdjustment,
@@ -1079,6 +1092,7 @@ router.put('/:id/profile', async (req, res) => {
         status: updated.status,
         publicId: updated.publicId || '',
         vehiclePlate: updated.vehiclePlate || '',
+        vehicleType: updated.vehicleType || '',
       },
     });
   } catch (err) {

@@ -22,6 +22,7 @@ import '../widgets/ui/governorate_scope_warning.dart';
 import 'submit_offer_screen.dart';
 import '../services/list_screen_navigation.dart';
 import '../services/error_text.dart';
+import '../widgets/ui/private_car_warning.dart';
 
 class PendingOrdersScreen extends StatefulWidget {
   final List<Map<String, dynamic>> orders;
@@ -357,6 +358,9 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen>
       );
       if (!proceed || !mounted) return;
     }
+
+    // A private car and a ride: «احذر» first (the owner, 2026-12-21).
+    if (!await confirmPrivateCarRide(context, order) || !mounted) return;
 
     final submitted = await Navigator.push<bool>(
       context,

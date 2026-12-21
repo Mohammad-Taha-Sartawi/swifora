@@ -16,6 +16,7 @@ const {
   providerVisibilityFilter,
   orderResponderFilter,
 } = require('./orderVisibility');
+const { driverVehicleFilter } = require('./vehicleMatch');
 
 const ACCEPTABLE_ORDER_STATUSES = ACCEPTABLE_OFFER_ORDER_STATES;
 // The driver asked the customer to confirm the delivery: with no answer
@@ -225,6 +226,11 @@ async function suspendIfUnanswered(order, now = new Date()) {
   if (rejectedProviderIds.length > 0) {
     responderFilter._id = { $nin: rejectedProviderIds };
   }
+
+  // A people order: only the cars the customer asked for (vehicleMatch.js),
+  // with or without an area.
+  const vehicle = driverVehicleFilter(order);
+  if (vehicle) responderFilter.$and.push(vehicle);
 
   const responders = await User.countDocuments(responderFilter);
 

@@ -272,6 +272,7 @@ void main() {
             'shopName': '',
             'pickup': 'Roundabout',
             'passengers': 1,
+            'vehicleKind': 'public',
             'description': 'من: Roundabout\nإلى: Main street\nعدد الركاب: 1',
           },
         ),
@@ -283,13 +284,20 @@ void main() {
       expect(find.byKey(const Key('orderEditShop')), findsNothing);
       await tester.tap(find.byKey(const Key('orderEditPassengers:3')));
       await settle(tester);
+      // The kind of car may change too (the owner, 2026-12-21).
+      await tester.ensureVisible(
+        find.byKey(const Key('orderEditVehicleKind:private')),
+      );
+      await tester.tap(find.byKey(const Key('orderEditVehicleKind:private')));
+      await settle(tester);
       await tester.tap(find.byKey(const Key('orderEditSave')));
       await settle(tester);
       final sent = harness.api.editedOrders.single;
       expect(sent['passengers'], 3);
+      expect(sent['vehicleKind'], 'private');
       expect(
         sent['description'],
-        'من: Roundabout\nإلى: Main street\nعدد الركاب: 3',
+        'من: Roundabout\nإلى: Main street\nعدد الركاب: 3\nنوع المركبة: مركبة خاصة',
       );
       expect(sent.containsKey('pickup'), isFalse);
       await leave(tester);

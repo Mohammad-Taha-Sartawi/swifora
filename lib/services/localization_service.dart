@@ -2882,6 +2882,45 @@ class AppLocalization {
       'ar': 'اختار كم راكب.',
       'en': 'Choose how many ride.',
     },
+    // A ride's required car (the owner, 2026-12-21).
+    'order_vehicle_kind': {
+      'ar': 'شو نوع المركبة؟',
+      'en': 'Which kind of car?',
+    },
+    'order_vehicle_kind_missing': {
+      'ar': 'اختار نوع المركبة.',
+      'en': 'Choose the kind of car.',
+    },
+    'order_vehicle_kind_hint': {
+      'ar': 'عمومية: تاكسي أو سرفيس · خاصة: نمرة خصوصي',
+      'en': 'Public: a taxi or service car · Private: a private plate',
+    },
+    'vehicle_kind_public': {'ar': 'عمومية', 'en': 'Public'},
+    'vehicle_kind_private': {'ar': 'خاصة', 'en': 'Private'},
+    'vehicle_kind_any': {'ar': 'الاثنين معاً', 'en': 'Either'},
+    'order_fact_vehicle_kind': {
+      'ar': 'نوع المركبة: {kind}',
+      'en': 'Car: {kind}',
+    },
+    'vehicle_kind_any_fact': {
+      'ar': 'عمومية أو خاصة',
+      'en': 'public or private',
+    },
+    'private_car_warning_title': {'ar': 'احذر', 'en': 'Warning'},
+    'private_car_warning_body': {
+      'ar':
+          'إنت غير مخوّل بنقل ركاب. قد تنطوي عليك مخاطر قانونية عالية بسبب نقل أشخاص بمركبة خصوصي.',
+      'en':
+          'You are not licensed to carry passengers. Carrying people in a private car may put you at high legal risk.',
+    },
+    'private_car_warning_check': {
+      'ar': 'قرأت التحذير وبتحمّل المسؤولية',
+      'en': 'I read the warning and take responsibility',
+    },
+    'private_car_warning_go': {
+      'ar': 'فهمت، بدي أكمل',
+      'en': 'I understand, continue',
+    },
     'order_note': {'ar': 'ملاحظة', 'en': 'Note'},
     'order_note_hint': {'ar': 'شنط، كرسي أطفال…', 'en': 'Bags, a child seat…'},
     'order_from_goods': {'ar': 'من وين نحمّل؟', 'en': 'Load from where?'},

@@ -39,17 +39,19 @@ void main() {
         pickup: 'البيرة، شارع القدس',
         pickupPoint: {'lat': 31.9, 'lng': 35.2},
         passengers: 4,
+        vehicleKind: 'public',
       );
       expect(
         form.description,
         'من: البيرة، شارع القدس\nإلى: رام الله، المنارة\n'
-        'عدد الركاب: 4 أو أكثر\nملاحظة: شنطتين',
+        'عدد الركاب: 4 أو أكثر\nنوع المركبة: مركبة عمومية\nملاحظة: شنطتين',
       );
       expect(form.fields, {
         'details': 'شنطتين',
         'pickup': 'البيرة، شارع القدس',
         'pickupPoint': {'lat': 31.9, 'lng': 35.2},
         'passengers': 4,
+        'vehicleKind': 'public',
       });
     });
 
@@ -162,9 +164,20 @@ void main() {
 
       await tapOn(tester, find.byKey(const Key('orderPassengers:2')));
       await type(tester, 'orderDescriptionField', 'شنطتين');
+
+      // Nor before the kind of car (the owner, 2026-12-21).
+      expect(find.text('شو نوع المركبة؟ *'), findsOneWidget);
+      await send(tester);
+      expect(harness.api.createdOrders, isEmpty);
+      expect(find.text('اختار نوع المركبة.'), findsOneWidget);
+      expect(find.text('الاثنين معاً'), findsOneWidget);
+
+      await tapOn(tester, find.byKey(const Key('orderVehicleKind:any')));
       await send(tester);
 
       final sent = harness.api.createdOrders.single;
+      expect(sent['vehicleKind'], 'any');
+      expect(sent['description'], contains('نوع المركبة: عمومية أو خاصة'));
       expect(sent['type'], 'people');
       expect(sent['pickup'], 'البيرة، شارع القدس');
       expect(sent['location'], 'رام الله، المنارة');
@@ -198,6 +211,7 @@ void main() {
       expect(sent['type'], 'goods');
       expect(sent['goodsSize'], 'large');
       expect(sent['loadingHelp'], isTrue);
+      expect(sent.containsKey('vehicleKind'), isFalse);
       expect(sent['details'], 'ثلاجة');
       expect(sent['pickup'], 'جنين');
     });

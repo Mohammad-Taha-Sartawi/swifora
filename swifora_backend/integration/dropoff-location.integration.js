@@ -180,7 +180,7 @@ test('a ride and goods: where from, how many, how big; the start point stays pri
   const START = { lat: 31.91, lng: 35.21 };
 
   // A ride needs where from and how many ride.
-  const ride = { type: 'people', description: 'من: البيرة\nإلى: رام الله', phone: '0599123456', location: 'رام الله', details: '' };
+  const ride = { type: 'people', description: 'من: البيرة\nإلى: رام الله', phone: '0599123456', location: 'رام الله', details: '', vehicleKind: 'any' };
   const noStart = await customer.as(request(app).post('/api/orders')).send({ ...ride, passengers: 2 });
   assert.equal(noStart.status, 400);
   assert.equal(noStart.body.code, 'PICKUP_REQUIRED');
@@ -200,7 +200,11 @@ test('a ride and goods: where from, how many, how big; the start point stays pri
   assert.equal(created.body.goodsSize, null);
   assert.equal(created.body.shopName, '');
 
-  // Told to drivers with where from and how many, without the point.
+  // Told to drivers with where from and how many, without the point (a
+  // ride's announcement first looks up the cars left out: vehicleMatch.js).
+  for (let i = 0; i < 50 && !emitted.some((e) => e.event === 'new_order'); i += 1) {
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+  }
   const told = emitted.filter((e) => e.event === 'new_order');
   assert.ok(told.length > 0);
   for (const e of told) {

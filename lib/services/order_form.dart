@@ -14,6 +14,10 @@ class OrderForm {
   final String pickup;
   final Map<String, double>? pickupPoint;
   final int? passengers;
+
+  /// A ride: the car the customer requires (the owner, 2026-12-21):
+  /// public, private or both ([vehicleKinds]).
+  final String? vehicleKind;
   final String? goodsSize;
   final bool loadingHelp;
   final String shopName;
@@ -25,10 +29,19 @@ class OrderForm {
     this.pickup = '',
     this.pickupPoint,
     this.passengers,
+    this.vehicleKind,
     this.goodsSize,
     this.loadingHelp = false,
     this.shopName = '',
   });
+
+  static const vehicleKinds = ['public', 'private', 'any'];
+
+  static const _vehicleNames = {
+    'public': 'مركبة عمومية',
+    'private': 'مركبة خاصة',
+    'any': 'عمومية أو خاصة',
+  };
 
   static const goodsSizes = ['small', 'medium', 'large'];
   static const maxPassengers = 4;
@@ -52,6 +65,8 @@ class OrderForm {
         'من: $pickup',
         'إلى: $location',
         if (passengers != null) 'عدد الركاب: ${passengersText(passengers!)}',
+        if (vehicleKind != null)
+          'نوع المركبة: ${_vehicleNames[vehicleKind] ?? vehicleKind}',
         if (details.isNotEmpty) 'ملاحظة: $details',
       ],
       'goods' => [
@@ -76,7 +91,10 @@ class OrderForm {
       'pickup': pickup,
       'pickupPoint': ?pickupPoint,
     },
-    if (type == 'people') 'passengers': passengers,
+    if (type == 'people') ...{
+      'passengers': passengers,
+      'vehicleKind': vehicleKind,
+    },
     if (type == 'goods') ...{
       'goodsSize': goodsSize,
       'loadingHelp': loadingHelp,

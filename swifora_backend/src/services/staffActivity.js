@@ -75,6 +75,8 @@ const FIELD_LABELS = {
   licenseType: 'نوع الرخصة',
   licenseNotAvailable: 'لا توجد رخصة',
   vehiclePlate: 'رقم المركبة',
+  vehicleType: 'نوع المركبة',
+  vehicleKind: 'نوع المركبة المطلوبة',
   isAvailable: 'متاح لاستقبال الطلبات',
   password: 'كلمة المرور',
   commissionPaid: 'العمولة المدفوعة',
@@ -150,6 +152,8 @@ const FIELD_LABELS = {
 };
 
 const VALUE_LABELS = {
+  // نوع المركبة (services/vehicleMatch.js).
+  ...require('./vehicleMatch').VEHICLE_TYPE_LABELS,
   active: 'نشط',
   inactive: 'مجمّد',
   blocked: 'مجمّد',

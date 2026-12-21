@@ -22,6 +22,7 @@ import '../widgets/ui/rating_summary_bar.dart';
 import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/governorate_scope_warning.dart';
+import '../widgets/ui/private_car_warning.dart';
 import 'submit_offer_screen.dart';
 import '../services/error_text.dart';
 
@@ -310,6 +311,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen>
       );
 
       if (!proceed || !mounted) return;
+    }
+
+    // A private car and a ride: «احذر» first (the owner, 2026-12-21).
+    final current = _order;
+    if (current != null) {
+      if (!await confirmPrivateCarRide(context, current) || !mounted) return;
     }
 
     await Navigator.push<bool>(

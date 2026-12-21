@@ -382,7 +382,7 @@ router.post('/login', mobileLoginLimiter, mobileLoginAccountLimiter, mobileLogin
 
     res.json({
       token,
-      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, appTourSeen: Boolean(user.appTourSeenAt), demo: user.demoKitId ? true : false, ...emailStateFields(user) },
+      user: { id: user._id, fullName: user.fullName, email: user.email, phone: primaryPhone, role: user.role, area: user.area, governorate: governorateKey(user) || user.governorate || '', governorateLevel: user.governorateLevel === true, publicId: user.publicId || '', mustChangePassword: user.mustChangePassword === true, accountVerified: user.accountVerified === true, crossGovernorateOptIn: user.crossGovernorateOptIn === true, vehicleType: user.vehicleType || '', appTourSeen: Boolean(user.appTourSeenAt), demo: user.demoKitId ? true : false, ...emailStateFields(user) },
     });
   } catch (err) {
     sendInternalServerError(res, err);

@@ -22,6 +22,7 @@ const {
 const { getGovernorates, nearestGovernorate } = require('./locationCatalog');
 const { sendDataPushToUsers } = require('./pushNotifications');
 const { recentlySeenFilter } = require('./driverPresence');
+const { driverVehicleFilter } = require('./vehicleMatch');
 
 // Opted-in drivers send their location every 10 minutes, also when their app
 // is closed: the server wakes the app with a silent push.
@@ -206,10 +207,14 @@ function stopLocationRefreshSchedule() {
 
 /** Drivers who should get the cross-governorate [order], from fresh data. */
 async function chooseTargets(order, now = new Date()) {
-  const drivers = await User.find({
+  const filter = {
     ...awayDriversFilter(order.customerGovernorate, now),
     currentGovernorate: order.governorate,
-  }).select('_id').lean();
+  };
+  // A people order: only the cars the customer asked for (vehicleMatch.js).
+  const vehicle = driverVehicleFilter(order);
+  if (vehicle) filter.$and = [...(filter.$and || []), vehicle];
+  const drivers = await User.find(filter).select('_id').lean();
   return drivers.map((d) => d._id);
 }
 

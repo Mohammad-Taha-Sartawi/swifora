@@ -1,3 +1,5 @@
+import '../services/driver_vehicle.dart';
+
 class UserModel {
   final String id;
   final String fullName;
@@ -37,6 +39,10 @@ class UserModel {
   /// One of a «حساب عرض»'s three accounts (widgets/demo_switch_bar.dart).
   final bool demo;
 
+  /// A driver's vehicle as the team set it ('' until set): a private car
+  /// is warned before pricing a ride (services/driver_vehicle.dart).
+  final String vehicleType;
+
   UserModel({
     required this.id,
     required this.fullName,
@@ -55,9 +61,12 @@ class UserModel {
     this.emailConfirmationDeadline,
     this.appTourSeen = true,
     this.demo = false,
+    this.vehicleType = '',
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
+    final vehicleType = json['vehicleType']?.toString() ?? '';
+    if (json['role'] == 'provider') DriverVehicle.type = vehicleType;
     return UserModel(
       id: json['id'] ?? '',
       fullName: json['fullName'] ?? '',
@@ -78,6 +87,7 @@ class UserModel {
       ),
       appTourSeen: json['appTourSeen'] != false,
       demo: json['demo'] == true,
+      vehicleType: vehicleType,
     );
   }
 
@@ -98,6 +108,7 @@ class UserModel {
     'emailConfirmationSuggested': emailConfirmationSuggested,
     'emailConfirmationDeadline': emailConfirmationDeadline?.toIso8601String(),
     'appTourSeen': appTourSeen,
+    'vehicleType': vehicleType,
     'demo': demo,
   };
 }

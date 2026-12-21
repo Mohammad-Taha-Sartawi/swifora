@@ -3137,6 +3137,29 @@ function fillEditAreaSelect(governorate, selected, selectId) {
   select.value = selected || '';
 }
 
+// نوع مركبة السائق (services/vehicleMatch.js, the owner 2026-12-21).
+const VEHICLE_TYPES = ['ebike', 'motorcycle', 'private_car', 'public_car', 'delivery'];
+
+function vehicleTypeLabel(type) {
+  return {
+    ebike: 'دراجة كهربائية',
+    motorcycle: 'دراجة نارية مرخّصة',
+    private_car: 'مركبة خصوصي مرخّصة',
+    public_car: 'مركبة عمومي مرخّصة',
+    delivery: 'ديلفري',
+  }[type] || '';
+}
+const VEHICLE_KIND_LABELS = {
+  public: 'مركبة عمومية',
+  private: 'مركبة خاصة',
+  any: 'عمومية أو خاصة',
+};
+
+function vehicleTypeOptions(selected) {
+  return inlineOption('', 'غير محدد', selected || '')
+    + VEHICLE_TYPES.map((value) => inlineOption(value, vehicleTypeLabel(value), selected || '')).join('');
+}
+
 function inlineOption(value, label, selected) {
   return `<option value="${escapeHtml(value)}"${value === selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
 }
@@ -3216,6 +3239,7 @@ function renderInlineDriverEditor(driver, commission, moneyHidden = false) {
           <div class="form-group"><label>رقم الجوال</label><input id="inlineDriverPhone" type="text" maxlength="30" value="${escapeHtml(driver.phone || '')}" required></div>
           <div class="form-group full-width"><label>أرقام إضافية <small>حتى 3 أرقام، اترك الخانة فاضية لحذف الرقم</small></label><div class="other-phones">${[0, 1, 2].map((index) => `<input id="inlineDriverPhone${index + 2}" type="tel" maxlength="30" dir="ltr" aria-label="رقم إضافي ${index + 1}" value="${escapeHtml((driver.otherPhones || [])[index] || '')}">`).join('')}</div></div>
           <div class="form-group"><label>رقم المركبة</label><input id="inlineDriverVehiclePlate" type="text" maxlength="20" dir="auto" value="${escapeHtml(driver.vehiclePlate || '')}"><small>يظهر للزبون مع صورة السائق بعد قبول عرضه.</small></div>
+          <div class="form-group"><label>نوع المركبة</label><select id="inlineDriverVehicleType">${vehicleTypeOptions(driver.vehicleType)}</select><small>طلبات المنتجات والبضاعة بتوصل للكل. توصيل الأشخاص بس للمركبة المرخّصة (عمومي أو خصوصي حسب طلب الزبون).</small></div>
           <div class="form-group"><label>المحافظة</label><select id="inlineDriverGovernorate" required>${inlineGovernorateOptions(driver.governorate || '')}</select></div>
           <div class="form-group"><label>القرية / المدينة</label><select id="inlineDriverArea" required>${inlineAreaOptions(driver.governorate || '', driver.area === 'غير محدد' ? '' : (driver.area || ''))}</select></div>
           <div class="form-group"><label>حالة الحساب</label><select id="inlineDriverStatus">${inlineOption('active', 'نشط', status)}${inlineOption('blocked', 'مجمّد', status)}</select></div>
@@ -3280,6 +3304,7 @@ async function saveInlineDriverEdits(event) {
     email: document.getElementById('inlineDriverEmail').value.trim(),
     phone: document.getElementById('inlineDriverPhone').value.trim(),
     vehiclePlate: document.getElementById('inlineDriverVehiclePlate').value.trim(),
+    vehicleType: document.getElementById('inlineDriverVehicleType').value,
     governorate: document.getElementById('inlineDriverGovernorate').value,
     area: document.getElementById('inlineDriverArea').value,
     status: document.getElementById('inlineDriverStatus').value,
@@ -4047,6 +4072,7 @@ function renderDriverResultFromDB(data) {
           ['نطاق الطلبات', driver.governorateLevel ? 'كل المحافظة' : 'منطقته فقط'],
           ['رخصة القيادة', driver.licenseNotAvailable ? '<span class="unpaid-badge">غير متوفرة — سُجّل بدون رخصة</span>' : 'متوفرة'],
           ['رقم المركبة', driver.vehiclePlate ? `<bdi>${escapeHtml(driver.vehiclePlate)}</bdi>` : 'غير مُدخل'],
+          ['نوع المركبة', vehicleTypeLabel(driver.vehicleType) ? escapeHtml(vehicleTypeLabel(driver.vehicleType)) : '<span class="unpaid-badge">غير محدد — بتوصله كل الطلبات</span>'],
         ]),
         actions: [
           accountActionButton('openInlineDriverEdit', [id], 'تعديل البيانات', 'user-pen', 'edit acct-phone-only'),
@@ -8511,6 +8537,7 @@ function adminOrderFormHtml(order) {
   if (order.pickup) rows.push(['من', order.pickup]);
   if (order.pickup && order.location) rows.push(['إلى', order.location]);
   if (order.passengers) rows.push(['عدد الركاب', order.passengers >= 4 ? '4 أو أكثر' : String(order.passengers)]);
+  if (order.vehicleKind) rows.push(['نوع المركبة', VEHICLE_KIND_LABELS[order.vehicleKind] || order.vehicleKind]);
   if (order.goodsSize) rows.push(['حجم البضاعة', GOODS_SIZE_LABELS[order.goodsSize] || order.goodsSize]);
   if (order.goodsSize) rows.push(['مساعدة بالتحميل', order.loadingHelp ? 'آه' : 'لا']);
   if (order.shopName) rows.push(['من محل', order.shopName]);

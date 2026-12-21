@@ -2,6 +2,11 @@ const {
   governorateKey,
   legacyAreasForGovernorate,
 } = require('./registrationLocation');
+const {
+  vehicleAllows,
+  orderVehicleFilter,
+  driverVehicleFilter,
+} = require('./vehicleMatch');
 
 // «حساب عرض» (services/demoKits.js): a kit's orders and drivers meet only
 // each other; every real order and driver has no kit (null).
@@ -57,7 +62,10 @@ function providerVisibilityFilter(provider = {}) {
   if (provider._id) {
     options.push({ crossGovernorate: true, targetProviderIds: provider._id, demoKitId: kit });
   }
-  return { $or: options };
+  // The driver's vehicle (services/vehicleMatch.js): inside every option, so
+  // callers that take only `.$or` keep it.
+  const vehicle = orderVehicleFilter(provider.vehicleType);
+  return { $or: vehicle ? options.map((option) => ({ ...option, $and: [vehicle] })) : options };
 }
 
 function isCrossGovernorateTarget(provider = {}, order = {}) {
@@ -69,6 +77,7 @@ function isCrossGovernorateTarget(provider = {}, order = {}) {
 
 function canProviderSeeOrder(provider = {}, order = {}) {
   if (!sameKit(provider, order)) return false;
+  if (!vehicleAllows(provider.vehicleType, order)) return false;
   if (order.crossGovernorate === true) {
     return isCrossGovernorateTarget(provider, order);
   }
@@ -121,12 +130,15 @@ function orderResponderConditions(order = {}) {
 
 function orderResponderFilter(order = {}) {
   const kit = kitOf(order);
+  // A people order: only the cars the customer asked for (vehicleMatch.js).
+  const vehicle = driverVehicleFilter(order);
+  const withVehicle = (option) => (vehicle ? { ...option, $and: [vehicle] } : option);
   if (order.crossGovernorate === true) {
-    return { $or: [{ _id: { $in: order.targetProviderIds || [] }, demoKitId: kit }] };
+    return { $or: [withVehicle({ _id: { $in: order.targetProviderIds || [] }, demoKitId: kit })] };
   }
-  const conditions = orderResponderConditions(order).map((condition) => ({ ...condition, demoKitId: kit }));
+  const conditions = orderResponderConditions(order).map((condition) => withVehicle({ ...condition, demoKitId: kit }));
   // No area: every driver of the same kit (real drivers for a real order).
-  return { $or: conditions.length > 0 ? conditions : [{ demoKitId: kit }] };
+  return { $or: conditions.length > 0 ? conditions : [withVehicle({ demoKitId: kit })] };
 }
 
 /**

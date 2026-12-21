@@ -171,7 +171,9 @@ test('orders store governorate scope and socket rooms follow the setting', () =>
   // New and resent orders are announced by one shared function.
   const announcement = source('src/services/orderAnnouncement.js');
   assert.match(ordersRoute, /announceOrderToDrivers\(req\.app\.get\('io'\), order\)/);
-  assert.match(announcement, /except\(governorateRoom\)/);
+  // Governorate drivers are left out of the area room (plus, for a people
+  // order, the cars the customer did not ask for: services/vehicleMatch.js).
+  assert.match(announcement, /except\(excluded\.length > 0 \? \[governorateRoom, \.\.\.excluded\] : governorateRoom\)/);
   assert.match(announcement, /orderResponderFilter\(value\)/);
   assert.match(lifecycle, /providerVisibilityFilter\(provider\)/);
   assert.match(lifecycle, /orderResponderFilter\(order\)/);

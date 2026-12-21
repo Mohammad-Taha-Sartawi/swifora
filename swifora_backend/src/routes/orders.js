@@ -69,6 +69,7 @@ const MAX_ORDER_LOCATION = 500;
 const { notificationExpiry } = require('../services/notificationWindow');
 const { dropoffPoint, inPalestine } = require('../services/storeFields');
 const { InsuranceError, debtForNewOrder } = require('../services/insurance');
+const { normalizeVehicleKind } = require('../services/vehicleMatch');
 
 const router = express.Router();
 rejectInvalidObjectIdParams(router, ['id']);
@@ -103,6 +104,10 @@ function orderFormFields(body) {
     const passengers = Number(body.passengers);
     if (!Number.isInteger(passengers) || passengers < 1 || passengers > 4) return bad('اختار كم راكب.', 'PASSENGERS_REQUIRED');
     fields.passengers = passengers;
+    // Required: public, private or both (services/vehicleMatch.js).
+    const vehicleKind = normalizeVehicleKind(body.vehicleKind);
+    if (!vehicleKind) return bad('اختار نوع المركبة.', 'VEHICLE_KIND_REQUIRED');
+    fields.vehicleKind = vehicleKind;
   }
   if (type === 'goods') {
     if (!details) return bad('اكتب شو البضاعة.', 'DESCRIPTION_REQUIRED');
