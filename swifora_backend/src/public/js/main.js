@@ -13205,13 +13205,29 @@ async function openSupportChat(
   loadChatMessages(userId);
 }
 
+// The whole conversation comes, with what was solved before (resolvedAt set).
+// A solve from before «تم إنهاء المحادثة» existed (2026-12-21) has no end
+// line: one is drawn after its last line, at the time it was solved.
+function chatHistoryLines(messages) {
+  const lines = [];
+  (Array.isArray(messages) ? messages : []).forEach((m, i, all) => {
+    lines.push(m);
+    const next = all[i + 1];
+    const solvedHere = m.resolvedAt && (!next || next.resolvedAt !== m.resolvedAt);
+    if (solvedHere && m.kind !== 'end') {
+      lines.push({ sender: 'admin', text: 'تم إنهاء المحادثة', createdAt: m.resolvedAt, kind: 'end' });
+    }
+  });
+  return lines;
+}
+
 async function loadChatMessages(userId) {
   try {
     const res = await adminFetch(`/api/chat/admin/messages/${userId}`);
     const messages = await res.json();
     const area = document.getElementById('chatMessagesArea');
     area.innerHTML = '';
-    messages.forEach(m => appendChatMessage(m.sender, m.text, m.createdAt, m.signature, { read: m.read, kind: m.kind }));
+    chatHistoryLines(messages).forEach(m => appendChatMessage(m.sender, m.text, m.createdAt, m.signature, { read: m.read, kind: m.kind }));
     area.scrollTop = area.scrollHeight;
 
     const readRes = await adminFetch(

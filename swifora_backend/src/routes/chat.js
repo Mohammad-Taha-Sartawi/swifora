@@ -351,13 +351,15 @@ router.get('/admin/messages/:userId', async (req, res) => {
       return res.status(400).json({ error: 'Invalid conversation id' });
     }
 
-    const messages = await ChatMessage.find({
-      userId: rawConversationId,
-      resolvedAt: null,
-    })
-      .sort({ createdAt: 1 })
+    // The whole conversation, with what was solved before (the owner,
+    // 2026-12-21): when the person writes again after «تم الحل», the
+    // dashboard shows it all, not only the new part. The newest 200 lines,
+    // oldest first; solved ones carry resolvedAt (the archive keeps them a
+    // year, services/dataRetention.js).
+    const messages = (await ChatMessage.find({ userId: rawConversationId })
+      .sort({ createdAt: -1, _id: -1 })
       .limit(200)
-      .lean();
+      .lean()).reverse();
 
     res.json(messages);
   } catch (err) {

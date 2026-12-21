@@ -207,7 +207,11 @@ test('"حل المشكلة" moves a user conversation to the archive for a year 
   const open = await dashboard.get('/api/chat/admin/conversations');
   assert.equal(open.status, 200);
   assert.ok(!open.body.some((c) => String(c.userId) === userId));
-  assert.deepEqual((await dashboard.get(`/api/chat/admin/messages/${userId}`)).body, []);
+  // Opened again, the dashboard still shows the whole conversation
+  // (the owner, 2026-12-21), every line marked solved.
+  const again = (await dashboard.get(`/api/chat/admin/messages/${userId}`)).body;
+  assert.deepEqual(again.map((m) => m.text), ['الطلب تأخر', 'نتابع الأمر', END]);
+  assert.ok(again.every((m) => m.resolvedAt));
   // The user's app keeps it for 24 hours (the owner, 2026-12-17), then not.
   assert.deepEqual((await request(app).get('/api/chat/history').set(customer.auth)).body.map((m) => m.text), ['الطلب تأخر', 'نتابع الأمر', END]);
   await ChatMessage.updateMany({ userId }, { $set: { resolvedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
@@ -232,6 +236,11 @@ test('"حل المشكلة" moves a user conversation to the archive for a year 
   });
   assert.deepEqual((await request(app).get('/api/chat/history').set(customer.auth)).body.map((m) => m.text), ['مشكلة جديدة']);
   assert.equal((await dashboard.get('/api/chat/admin/archive')).body.length, 1);
+  // The dashboard opens it whole (the owner, 2026-12-21): the solved part
+  // first, then the new line, the only one still open.
+  const whole = (await dashboard.get(`/api/chat/admin/messages/${userId}`)).body;
+  assert.deepEqual(whole.map((m) => m.text), ['الطلب تأخر', 'نتابع الأمر', END, 'مشكلة جديدة']);
+  assert.deepEqual(whole.map((m) => Boolean(m.resolvedAt)), [true, true, true, false]);
 
   // Bad and unknown keys.
   assert.equal((await dashboard.get('/api/chat/admin/archive/not-a-key')).status, 400);
