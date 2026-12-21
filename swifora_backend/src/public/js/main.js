@@ -13137,6 +13137,7 @@ async function openSupportChat(
           <i class="fas fa-check"></i> حل المشكلة
         </button>
       </div>
+      ${adminAccount.isOwner ? '<div class="chat-voice" id="chatVoice"></div>' : ''}
       <div class="chat-messages" id="chatMessagesArea">
         <p data-presentation="p006">جاري التحميل...</p>
       </div>
@@ -13202,6 +13203,8 @@ async function openSupportChat(
     }
   }
 
+  // «باسم مين بترد» above the conversation, the owner only (support-voice.js).
+  if (!isPublicContact && typeof window.renderSupportVoice === 'function') window.renderSupportVoice(userId);
   loadChatMessages(userId);
 }
 

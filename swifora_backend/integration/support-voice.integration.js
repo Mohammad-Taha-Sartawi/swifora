@@ -1,7 +1,7 @@
-// The owner's name in support chats (the owner, 2026-12-16): the owner picks
-// «موظف» or «موظفة» and a name in حسابي; each support line they send keeps it,
-// and the customer's app gets it with the line. A staff account's replies
-// carry the name the owner gave it («موظف 1 · فريق الدعم»); staff cannot change it.
+// «باسم مين بترد» above each support conversation (the owner, 2026-12-21):
+// «موظفات» gives each conversation a name by turn (ريم، لانا، دانة، شهيناز،
+// جنى), kept until «تم الحل»; «المدير» and «ميرنا» sign the owner's lines as
+// they say. Staff accounts keep their own name and cannot choose.
 // A real sign-in against the real routes on a real MongoDB (in-memory).
 const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,8 +10,8 @@ const path = require('node:path');
 
 process.env.NODE_ENV = 'test';
 process.env.EMAIL_DOMAIN_CHECK = 'off';
-process.env.JWT_SECRET = 'swifora-integration-jwt-secret-2026-12-signature';
-process.env.SESSION_SECRET = 'swifora-integration-session-secret-2026-12-signature';
+process.env.JWT_SECRET = 'swifora-integration-jwt-secret-2026-12-voice';
+process.env.SESSION_SECRET = 'swifora-integration-session-secret-2026-12-voice';
 
 const bcrypt = require('bcryptjs');
 const express = require('express');
@@ -24,6 +24,8 @@ const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
 const Admin = require('../src/models/Admin');
 const User = require('../src/models/User');
 const ChatMessage = require('../src/models/ChatMessage');
+const Counter = require('../src/models/Counter');
+const SupportVoice = require('../src/models/SupportVoice');
 const StaffActivity = require('../src/models/StaffActivity');
 const requireAdminSession = require('../src/middleware/requireAdminSession');
 const requireAdminPermission = require('../src/middleware/requireAdminPermission');
@@ -48,7 +50,7 @@ before(async () => {
     replSet: { count: 1, storageEngine: 'wiredTiger' },
     binary: { version: '8.2.6', downloadDir: path.join(os.tmpdir(), 'swifora-mongodb-binaries') },
   });
-  await mongoose.connect(mongoServer.getUri('swifora_support_signature'));
+  await mongoose.connect(mongoServer.getUri('swifora_support_voice'));
   await Promise.all([Admin.createIndexes(), User.createIndexes(), StaffActivity.createIndexes()]);
 
   // The dashboard and the app's chat as src/index.js mounts them.
@@ -97,6 +99,7 @@ beforeEach(async () => {
   await Promise.all([
     Admin.collection.deleteMany({}), User.collection.deleteMany({}),
     ChatMessage.collection.deleteMany({}), StaffActivity.collection.deleteMany({}),
+    Counter.collection.deleteMany({}), SupportVoice.collection.deleteMany({}),
   ]);
   await Admin.create({ fullName: 'صاحب المنصة', email: OWNER_EMAIL, password: await bcrypt.hash(OWNER_PASSWORD, 4) });
   assert.equal(await ensureAdminOwner({ env: {} }), OWNER_EMAIL);
@@ -115,7 +118,7 @@ async function browser(email, password) {
     if (body !== undefined) req = req.send(body);
     return req;
   };
-  return { html: page.text, get: (url) => call('get', url), post: (url, body = {}) => call('post', url, body), put: (url, body = {}) => call('put', url, body) };
+  return { html: page.text, get: (url) => call('get', url), post: (url, body = {}) => call('post', url, body), put: (url, body = {}) => call('put', url, body), del: (url) => call('delete', url) };
 }
 
 async function staff(owner) {
@@ -130,75 +133,99 @@ async function staff(owner) {
   return browser(email, STAFF_PASSWORD);
 }
 
-async function customer() {
-  const email = 'customer1@example.test';
+async function customer(n = 1) {
+  const email = `customer${n}@example.test`;
   const user = await User.create({
-    fullName: 'زبون 1', email, password: await bcrypt.hash(USER_PASSWORD, 4), role: 'customer', status: 'active',
-    publicId: '770001', area: 'Al-Bireh', governorate: 'رام الله والبيرة',
-    phoneNumbers: [{ number: '0599000771', primary: true }],
+    fullName: `زبون ${n}`, email, password: await bcrypt.hash(USER_PASSWORD, 4), role: 'customer', status: 'active',
+    publicId: String(770000 + n), area: 'Al-Bireh', governorate: 'رام الله والبيرة',
+    phoneNumbers: [{ number: `05990007${70 + n}`, primary: true }],
   });
   const login = await request(app).post('/api/auth/login').send({ email, password: USER_PASSWORD, role: 'customer' });
   assert.equal(login.status, 200, JSON.stringify(login.body));
   return { user, token: login.body.token };
 }
 
-test('the owner sets their name; their replies carry it to the app, old ones keep theirs', async () => {
+const historyOf = async (token) => (await request(app).get('/api/chat/history').set('Authorization', `Bearer ${token}`).expect(200)).body;
+const signatures = () => emitted.filter((e) => e.event === 'support_reply').map((e) => e.data.signature);
+
+test('the owner picks «موظفات», «المدير» or «ميرنا» per conversation; each line keeps its name', async () => {
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
-  assert.match(owner.html, /id="supportSignatureOpen"/, 'حسابي shows the owner the setting');
-  assert.match(owner.html, /support-signature\.js/);
-
-  assert.equal((await owner.get('/admin/api/support-signature').expect(200)).body.signature, null);
-  const bad = await owner.put('/admin/api/support-signature', { title: 'مدير', name: 'سارة' });
-  assert.equal(bad.status, 400);
-  const badName = await owner.put('/admin/api/support-signature', { title: 'موظفة', name: '<b>سارة</b>' });
-  assert.equal(badName.status, 400);
-
-  const saved = await owner.put('/admin/api/support-signature', { title: 'موظفة', name: '  سارة  ' }).expect(200);
-  assert.deepEqual(saved.body.signature, { title: 'موظفة', name: 'سارة' });
-  assert.match(saved.body.message, /سارة · موظفة دعم/);
+  assert.doesNotMatch(owner.html, /supportSignatureOpen/, '«اسمك بمحادثات الدعم» is gone');
+  assert.match(owner.html, /support-voice\.js/);
 
   const { user, token } = await customer();
-  // Both reply routes: the conversation page and the account card's chat.
-  const reply = await owner.post(`/api/chat/admin/reply/${user._id}`, { text: 'طلبك بالطريق.' }).expect(201);
-  assert.deepEqual(reply.body.signature, { title: 'موظفة', name: 'سارة' });
-  await owner.post(`/admin/chat/send/user/${user._id}`, { text: 'في اشي ثاني؟' }).expect(200);
+  // A new conversation starts on «موظفات» with the first name.
+  const first = (await owner.get(`/api/chat/admin/voice/${user._id}`).expect(200)).body;
+  assert.equal(first.mode, 'staff');
+  assert.equal(first.staffName, 'ريم');
+  assert.deepEqual(first.signature, { title: 'موظفة', name: 'ريم' });
+  // Opened again: the same name.
+  assert.equal((await owner.get(`/api/chat/admin/voice/${user._id}`).expect(200)).body.staffName, 'ريم');
 
-  const live = emitted.filter((e) => e.event === 'support_reply');
-  assert.equal(live.length, 2);
-  for (const e of live) assert.deepEqual(e.data.signature, { title: 'موظفة', name: 'سارة' });
+  const reem = { title: 'موظفة', name: 'ريم' };
+  const reply = await owner.post(`/api/chat/admin/reply/${user._id}`, { text: 'أهلاً، كيف بساعدك؟' }).expect(201);
+  assert.deepEqual(reply.body.signature, reem);
 
-  // A new name does not change what was already sent.
-  await owner.put('/admin/api/support-signature', { title: 'موظف', name: 'أحمد' }).expect(200);
-  await owner.post(`/api/chat/admin/reply/${user._id}`, { text: 'تمام.' }).expect(201);
+  const manager = await owner.put(`/api/chat/admin/voice/${user._id}`, { mode: 'manager' }).expect(200);
+  assert.deepEqual(manager.body.signature, { title: 'فريق سويفورا', name: 'المدير' });
+  await owner.post(`/api/chat/admin/reply/${user._id}`, { text: 'معك المدير.' }).expect(201);
 
-  const history = (await request(app).get('/api/chat/history').set('Authorization', `Bearer ${token}`).expect(200)).body;
-  assert.deepEqual(history.map((m) => m.signature?.name), ['سارة', 'سارة', 'أحمد']);
-  for (const m of history) assert.ok(m.createdAt, 'every line has its time');
+  await owner.put(`/api/chat/admin/voice/${user._id}`, { mode: 'ai' }).expect(200);
+  // The account card's chat speaks in the same voice.
+  await owner.post(`/admin/chat/send/user/${user._id}`, { text: 'معك ميرنا.' }).expect(200);
 
-  // «بدون اسم»: replies without a name again.
-  await owner.put('/admin/api/support-signature', { clear: true }).expect(200);
-  const plain = await owner.post(`/api/chat/admin/reply/${user._id}`, { text: 'بدون اسم.' }).expect(201);
-  assert.equal(plain.body.signature, undefined);
+  // Back to «موظفات»: still ريم in this conversation.
+  const back = await owner.put(`/api/chat/admin/voice/${user._id}`, { mode: 'staff' }).expect(200);
+  assert.equal(back.body.staffName, 'ريم');
+  await owner.post(`/api/chat/admin/reply/${user._id}`, { text: 'رجعت ريم.' }).expect(201);
+
+  const bad = await owner.put(`/api/chat/admin/voice/${user._id}`, { mode: 'boss' });
+  assert.equal(bad.status, 400);
+  assert.match(bad.body.message, /موظفات/);
+
+  const expected = [reem, { title: 'فريق سويفورا', name: 'المدير' }, { title: 'مساعدة ذكاء اصطناعي', name: 'ميرنا' }, reem];
+  assert.deepEqual(signatures(), expected);
+  assert.deepEqual((await historyOf(token)).map((m) => m.signature), expected);
 });
 
-test('staff replies carry their account name, and staff cannot set one', async () => {
+test('«تم الحل» ends the name: the next conversation gets the next one, by turn', async () => {
   const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
-  await owner.put('/admin/api/support-signature', { title: 'موظفة', name: 'سارة' }).expect(200);
-  const helper = await staff(owner);
-  assert.doesNotMatch(helper.html, /supportSignatureOpen/);
+  const one = await customer(1);
+  const two = await customer(2);
+  const app1 = (url) => request(app).post(url).set('Authorization', `Bearer ${one.token}`);
 
-  assert.equal((await helper.put('/admin/api/support-signature', { title: 'موظف', name: 'خالد' })).status, 403);
-  assert.equal((await helper.get('/admin/api/support-signature')).status, 403);
+  await app1('/api/chat/send').send({ text: 'مشكلة أولى' }).expect(201);
+  assert.equal((await owner.get(`/api/chat/admin/voice/${one.user._id}`).expect(200)).body.staffName, 'ريم');
+  assert.equal((await owner.get(`/api/chat/admin/voice/${two.user._id}`).expect(200)).body.staffName, 'لانا');
+
+  // The end line goes out in the conversation's voice, then the name ends.
+  await owner.del(`/api/chat/admin/resolve/${one.user._id}`).expect(200);
+  const end = await ChatMessage.findOne({ userId: one.user._id, kind: 'end' }).lean();
+  assert.deepEqual(end.signature, { title: 'موظفة', name: 'ريم' });
+  assert.equal(await SupportVoice.countDocuments({ userId: one.user._id }), 0);
+
+  // The same person writes again: a new conversation, the next name.
+  await app1('/api/chat/send').send({ text: 'مشكلة ثانية' }).expect(201);
+  assert.equal((await owner.get(`/api/chat/admin/voice/${one.user._id}`).expect(200)).body.staffName, 'دانة');
+  const reply = await owner.post(`/api/chat/admin/reply/${one.user._id}`, { text: 'أهلين.' }).expect(201);
+  assert.deepEqual(reply.body.signature, { title: 'موظفة', name: 'دانة' });
+});
+
+test('staff replies carry their account name, and staff cannot choose a voice', async () => {
+  const owner = await browser(OWNER_EMAIL, OWNER_PASSWORD);
+  const helper = await staff(owner);
+  assert.doesNotMatch(helper.html, /support-voice\.js/);
 
   const { user, token } = await customer();
+  await owner.put(`/api/chat/admin/voice/${user._id}`, { mode: 'manager' }).expect(200);
+  assert.equal((await helper.get(`/api/chat/admin/voice/${user._id}`)).status, 403);
+  assert.equal((await helper.put(`/api/chat/admin/voice/${user._id}`, { mode: 'ai' })).status, 403);
+
   const staffName = { title: 'فريق الدعم', name: 'موظف 1' };
   const reply = await helper.post(`/api/chat/admin/reply/${user._id}`, { text: 'أهلاً.' }).expect(201);
   assert.deepEqual(reply.body.signature, staffName);
   await helper.post(`/admin/chat/send/user/${user._id}`, { text: 'كيف بساعدك؟' }).expect(200);
-  const live = emitted.filter((e) => e.event === 'support_reply');
-  assert.deepEqual(live.map((e) => e.data.signature), [staffName, staffName]);
-  const history = (await request(app).get('/api/chat/history').set('Authorization', `Bearer ${token}`).expect(200)).body;
-  assert.deepEqual(history.map((m) => m.signature), [staffName, staffName]);
+  assert.deepEqual(signatures(), [staffName, staffName]);
   // The owner's choice is theirs only: it did not reach the staff lines.
-  assert.ok(history.every((m) => m.signature.name !== 'سارة'));
+  assert.deepEqual((await historyOf(token)).map((m) => m.signature), [staffName, staffName]);
 });

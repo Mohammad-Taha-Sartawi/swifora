@@ -27,6 +27,7 @@ const Store = require('../models/Store');
 const StoreItem = require('../models/StoreItem');
 const PasswordRecoveryChallenge = require('../models/PasswordRecoveryChallenge');
 const RejectedOrder = require('../models/RejectedOrder');
+const SupportVoice = require('../models/SupportVoice');
 const DeletedAccount = require('../models/DeletedAccount');
 const { archiveAccount } = require('./deletedAccounts');
 const { reopenIfNoLiveOffer } = require('./orderLifecycle');
@@ -156,6 +157,8 @@ async function removeAccount(user, { io }) {
     PushToken.deleteMany({ userId: user._id }),
     Notification.deleteMany({ userId: user._id }),
     ChatMessage.deleteMany({ userId: user._id }),
+    // Who the owner spoke as in their open support chat (services/supportVoice.js).
+    SupportVoice.deleteMany({ userId: user._id }),
     PasswordRecoveryChallenge.deleteOne({ _id: user._id }),
     RejectedOrder.deleteMany({ providerId: user._id }),
     // A leftover sign-up request with the same email would block a new one.

@@ -10,8 +10,9 @@ const { signatureFor } = require('./supportSignature');
  */
 // [kind] 'end': the line that closes the conversation (models/ChatMessage.js).
 async function sendSupportMessage({ io, userId, text, adminUser, kind }) {
-  // The owner's lines carry their name (services/supportSignature.js).
-  const signature = await signatureFor(adminUser);
+  // The name on the line: the owner's choice for this conversation, or a
+  // staff account's own name (services/supportSignature.js).
+  const signature = await signatureFor(adminUser, userId);
   const msg = await ChatMessage.create({
     userId,
     sender: 'admin',

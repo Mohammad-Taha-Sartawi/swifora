@@ -17,7 +17,7 @@ const protectedFiles = new Map([
   ['src/routes/auth.js', 9],
   ['src/routes/passwordRecovery.js', 1],
   // +2: the support archive (list, one conversation).
-  ['src/routes/chat.js', 14],
+  ['src/routes/chat.js', 16],
   ['src/routes/adminChat.js', 2],
   ['src/routes/notifications.js', 5],
   // +1: the customer takes back an accepted offer.
@@ -117,7 +117,8 @@ test('all STARS-009A HTTP 500 sites use the safe helper', () => {
     total += calls.length;
   }
 
-  assert.equal(total, 98);
+  // +2: «باسم مين بترد» get/put in chat.js (2026-12-21).
+  assert.equal(total, 100);
 });
 
 test('controlled non-500 application errors remain intact', () => {
@@ -283,10 +284,11 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
       // +2: the commission plans' values (get/put).
       // +2: the company's tax details on invoices (get/put).
       // +1: a month's commission report for the accountant (CSV).
-      // +2: the owner's name in support chats (get/put).
+      // +2 then -2: the owner's name in support chats (get/put), replaced
+      // 2026-12-21 by «باسم مين بترد» in routes/chat.js.
       // +4: ready replies in support chats (list/add/change/remove), 2026-12-17.
       // +1: an order by its number, from the top bar's search, 2026-12-18.
-      { error: 21, failure: 0 },
+      { error: 19, failure: 0 },
     ],
     [
       'src/routes/adminAreas.js',
@@ -398,11 +400,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // -1 failure: that restore went with «طوارئ» (2026-12-20).
   // +1 failure: extending a driver's free month (adminDrivers.js).
   // +1 failure: extending every driver's free month at once (adminDrivers.js).
-  assert.equal(errorTotal, 41);
+  // -2 error: the owner's name in support chats went (2026-12-21).
+  assert.equal(errorTotal, 39);
   assert.equal(failureTotal, 42);
   assert.equal(
     errorTotal + failureTotal,
-    83,
+    81,
   );
 });
 

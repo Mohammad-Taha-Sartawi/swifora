@@ -17,7 +17,6 @@ const LegalDocument = require('../models/LegalDocument');
 const { DEFAULT_LEGAL_TEXT } = require('../services/legalDefaults');
 const { adminCan } = require('../services/adminPermissions');
 const { attentionSummary } = require('../services/adminAttention');
-const { TITLES, signatureFor, signatureFromBody } = require('../services/supportSignature');
 const SupportQuickReply = require('../models/SupportQuickReply');
 
 const { LEGAL_DOCUMENT_KEYS, LEGAL_DOCUMENT_MAX_LENGTH } = LegalDocument;
@@ -321,35 +320,6 @@ router.get('/top-driver', async (req, res) => {
     }
   } catch (err) {
     sendInternalServerError(res, err);
-  }
-});
-
-// The owner's name in support chats (services/supportSignature.js).
-router.get('/support-signature', async (req, res) => {
-  try {
-    if (!req.adminUser?.isOwner) return res.status(403).json({ success: false, message: 'لصاحب المنصة فقط.' });
-    const signature = await signatureFor({ ...req.adminUser, isOwner: true });
-    return res.json({ success: true, signature, titles: TITLES });
-  } catch (err) {
-    return sendInternalServerError(res, err);
-  }
-});
-
-router.put('/support-signature', async (req, res) => {
-  try {
-    if (!req.adminUser?.isOwner) return res.status(403).json({ success: false, message: 'لصاحب المنصة فقط.' });
-    const { signature, error } = signatureFromBody(req.body);
-    if (error) return res.status(400).json({ success: false, message: error });
-    await Admin.updateOne({ _id: req.adminUser.id }, { $set: { supportSignature: signature } });
-    return res.json({
-      success: true,
-      signature,
-      message: signature
-        ? `تم. ردودك بالدعم رح تظهر باسم «${signature.name} · ${signature.title} دعم».`
-        : 'تم. ردودك بالدعم رح تظهر بدون اسم.',
-    });
-  } catch (err) {
-    return sendInternalServerError(res, err);
   }
 });
 

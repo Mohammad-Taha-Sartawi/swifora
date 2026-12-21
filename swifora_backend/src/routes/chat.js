@@ -8,6 +8,7 @@ const ContactRequest = require('../models/ContactRequest');
 const User = require('../models/User');
 const { alertAdmins } = require('../services/adminAlerts');
 const { sendSupportMessage } = require('../services/supportMessage');
+const { endVoice, setVoiceMode, voiceFor, voiceView } = require('../services/supportVoice');
 const { retentionEnd } = require('../services/dataRetention');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
@@ -429,6 +430,31 @@ router.post('/admin/messages/:userId/read', async (req, res) => {
   }
 });
 
+// Who the owner speaks as in [userId]'s conversation (the owner, 2026-12-21):
+// «موظفات» (a name by turn), «المدير» or «ميرنا» (services/supportVoice.js).
+// The owner only; staff lines carry their own name.
+router.get('/admin/voice/:userId', async (req, res) => {
+  try {
+    if (!req.adminUser?.isOwner) return res.status(403).json({ success: false, message: 'لصاحب المنصة فقط.' });
+    if (!mongoose.isValidObjectId(req.params.userId)) return res.status(400).json({ error: 'Invalid conversation id' });
+    return res.json({ success: true, ...voiceView(await voiceFor(req.params.userId)) });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+router.put('/admin/voice/:userId', async (req, res) => {
+  try {
+    if (!req.adminUser?.isOwner) return res.status(403).json({ success: false, message: 'لصاحب المنصة فقط.' });
+    if (!mongoose.isValidObjectId(req.params.userId)) return res.status(400).json({ error: 'Invalid conversation id' });
+    const voice = await setVoiceMode(req.params.userId, req.body?.mode);
+    if (!voice) return res.status(400).json({ success: false, message: 'اختار: موظفات، المدير، أو ذكاء اصطناعي.' });
+    return res.json({ success: true, ...voiceView(voice) });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
 router.post('/admin/reply/:userId', async (req, res) => {
   try {
     const rawConversationId = req.params.userId;
@@ -677,6 +703,8 @@ router.delete('/admin/resolve/:userId', async (req, res) => {
       { $set: { resolvedAt, expiresAt: retentionEnd(resolvedAt) } },
     );
     await markSeen(req, rawConversationId, 'user');
+    // The next conversation gets the next staff name (services/supportVoice.js).
+    await endVoice(rawConversationId);
 
     res.json({
       success: true,

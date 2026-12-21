@@ -230,8 +230,6 @@ const ROUTE_RULES = Object.freeze([
   // The dashboard page and the account's own settings.
   R('GET', '/admin', 'always', 'فتح لوحة التحكم'),
   R('PUT', '/admin/api/preferences', 'self', 'تغيير طريقة عرض الوقت'),
-  R('GET', '/admin/api/support-signature', 'owner', 'عرض اسمك بمحادثات الدعم'),
-  R('PUT', '/admin/api/support-signature', 'owner', 'تغيير اسمك بمحادثات الدعم'),
   // Ready replies in support chats: used by whoever answers, managed by the owner.
   R('GET', '/admin/api/quick-replies', 'chat.send', 'عرض الردود الجاهزة بالدعم', { quiet: true }),
   R('POST', '/admin/api/quick-replies', 'owner', 'إضافة رد جاهز للدعم'),
@@ -403,6 +401,9 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/api/chat/admin/messages/:userId', 'chat.view', 'قراءة محادثة دعم', { log: true, view: true, target: ['account', 'userId'] }),
   R('POST', '/api/chat/admin/messages/:userId/read', 'chat.view', 'تعليم محادثة كمقروءة', { quiet: true }),
   R('POST', '/api/chat/admin/reply/:userId', 'chat.send', 'رد في محادثة دعم', { target: ['account', 'userId'] }),
+  // Who the owner speaks as in a conversation (services/supportVoice.js).
+  R('GET', '/api/chat/admin/voice/:userId', 'owner', 'عرض باسم مين بترد بمحادثة دعم', { quiet: true }),
+  R('PUT', '/api/chat/admin/voice/:userId', 'owner', 'تغيير باسم مين بترد بمحادثة دعم', { target: ['account', 'userId'] }),
   R('DELETE', '/api/chat/admin/resolve/:userId', 'chat.resolve', 'حل مشكلة ونقل المحادثة إلى الأرشيف', { target: ['account', 'userId'] }),
   R('GET', '/api/chat/admin/archive', 'chat.view', 'عرض أرشيف محادثات الدعم'),
   R('GET', '/api/chat/admin/archive/:key', 'chat.view', 'فتح محادثة مؤرشفة'),

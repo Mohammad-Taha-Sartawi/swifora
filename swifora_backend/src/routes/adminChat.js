@@ -116,8 +116,9 @@ router.post('/send/:type/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'الطرف غير موجود' });
     }
 
-    // The owner's lines carry their name (services/supportSignature.js).
-    const signature = await signatureFor(req.adminUser);
+    // The name on the line: the owner's choice for this conversation, or a
+    // staff account's own name (services/supportSignature.js).
+    const signature = await signatureFor(req.adminUser, target._id);
     const message = await ChatMessage.create({
       userId: target._id,
       sender: 'admin',
