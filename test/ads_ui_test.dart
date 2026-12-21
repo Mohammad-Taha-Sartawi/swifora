@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/models/ad_model.dart';
+import 'package:swifora/services/ad_image_files.dart';
 import 'package:swifora/services/ad_repository.dart';
 import 'package:swifora/services/ad_service.dart';
 import 'package:swifora/services/api_config.dart';
@@ -140,6 +141,7 @@ void main() {
       ThemeData? theme,
       AdEvents events = const NoAdEvents(),
       Object? error,
+      AdImageFiles? imageFiles,
     }) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -160,6 +162,7 @@ void main() {
                     repository: MockAdRepository(ads, error: error),
                     events: events,
                     clock: () => now,
+                    imageFiles: imageFiles,
                   ),
                   const Text('below'),
                 ],
@@ -178,6 +181,27 @@ void main() {
       await tester.pump(duration);
       await tester.pump(const Duration(milliseconds: 600));
     }
+
+    testWidgets('every picture is fetched when the ads arrive, then drawn '
+        'from the phone (2026-12-21)', (tester) async {
+      final files = _FakeAdFiles();
+      await pumpBanner(tester, [
+        _ad('a', images: ['/uploads/ads/a1.jpg', '/uploads/ads/a2.jpg']),
+        _ad('b', sortOrder: 1),
+      ], imageFiles: files);
+      // All three at once, not only the slide on screen.
+      expect(files.kept.single, hasLength(3));
+      expect(files.kept.single.first, endsWith('/uploads/ads/a1.jpg'));
+
+      // Once saved, the slide on screen reads its saved file.
+      final image = tester.widget<Image>(find.byType(Image).first);
+      final provider = image.image as ResizeImage;
+      expect(provider.imageProvider, isA<FileImage>());
+      expect(
+        (provider.imageProvider as FileImage).file.path,
+        files.localPath(files.kept.single.first),
+      );
+    });
 
     testWidgets('no ads: the section is hidden and the layout holds', (
       tester,
@@ -607,6 +631,23 @@ class _FakeAdService extends AdService {
     tokens.add(token);
     batches.add(List.of(events));
     if (fail) throw StateError('offline');
+  }
+}
+
+/// Saves nothing: says every picture is saved under /saved/.
+class _FakeAdFiles extends AdImageFiles {
+  final kept = <List<String>>[];
+  final _saved = <String, String>{};
+
+  @override
+  String? localPath(String url) => _saved[url];
+
+  @override
+  Future<void> keep(List<String> urls) async {
+    kept.add(urls);
+    for (final url in urls) {
+      _saved[url] = '/saved/${url.split('/').last}';
+    }
   }
 }
 

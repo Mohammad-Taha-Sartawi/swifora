@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
 import '../../models/ad_model.dart';
+import '../../services/ad_image_files.dart';
 import '../../services/ad_repository.dart';
 import '../../services/api_config.dart';
 import '../../services/localization_service.dart';
@@ -28,7 +30,12 @@ class AdBannerCarousel extends StatefulWidget {
     this.repository,
     this.events = const NoAdEvents(),
     this.clock = DateTime.now,
+    this.imageFiles,
   });
+
+  /// Where the pictures are kept on the phone; defaults to
+  /// [AdImageFiles.instance].
+  final AdImageFiles? imageFiles;
 
   /// Session token for the dashboard ads endpoint (used when no
   /// [repository] is given).
@@ -81,6 +88,10 @@ class AdBannerCarouselState extends State<AdBannerCarousel> {
   bool _pausedByUser = false;
   // When each page was last reported as seen (see [impressionInterval]).
   final Map<String, DateTime> _reportedAt = {};
+  // The pictures' decode height in pixels, known once laid out.
+  int? _decodeHeight;
+
+  AdImageFiles get _files => widget.imageFiles ?? AdImageFiles.instance;
 
   /// Index of the slide on screen (for tests and accessibility).
   int get currentIndex => _index;
@@ -154,6 +165,7 @@ class AdBannerCarouselState extends State<AdBannerCarousel> {
       setState(() => _slides = slides);
       return;
     }
+    unawaited(_prepareImages(slides));
 
     final keepKey = _slides.isEmpty ? null : _slides[_index].key;
     var index = keepKey == null
@@ -249,6 +261,39 @@ class AdBannerCarouselState extends State<AdBannerCarousel> {
     widget.events.onImpression(slide.ad);
   }
 
+  /// Every picture is fetched as soon as the ads arrive, not when its slide
+  /// comes up (the owner, 2026-12-21), then kept on the phone so the next
+  /// opening of the app draws them at once.
+  Future<void> _prepareImages(List<AdSlide> slides) async {
+    final urls = [
+      for (final slide in slides)
+        if (slide.imageUrl.isNotEmpty)
+          ApiConfig.resolveMediaUrl(slide.imageUrl),
+    ];
+    if (urls.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _precache(urls));
+    await _files.keep(urls);
+    if (!mounted) return;
+    _precache(urls);
+    setState(() {});
+  }
+
+  void _precache(List<String> urls) {
+    final height = _decodeHeight;
+    if (!mounted || height == null) return;
+    for (final url in urls) {
+      unawaited(
+        precacheImage(
+          adImageProvider(url, _files.localPath(url), height),
+          context,
+          // A picture that fails shows the fallback panel when its turn
+          // comes; nothing to report here.
+          onError: (_, _) {},
+        ),
+      );
+    }
+  }
+
   VoidCallback? _tapHandler(AdModel ad) {
     // Tappable only when the link leads somewhere on this home screen.
     if (!widget.events.canOpen(ad)) return null;
@@ -271,6 +316,11 @@ class AdBannerCarouselState extends State<AdBannerCarousel> {
                   final height = AdBannerCarousel.heightFor(
                     constraints.maxWidth,
                   );
+                  _decodeHeight =
+                      (height *
+                              (MediaQuery.maybeDevicePixelRatioOf(context) ??
+                                  2))
+                          .round();
                   return Column(
                     key: const Key('adBanner'),
                     mainAxisSize: MainAxisSize.min,
@@ -281,6 +331,7 @@ class AdBannerCarouselState extends State<AdBannerCarousel> {
                         child: _slides.length == 1
                             ? _AdBannerSlide(
                                 slide: _slides.first,
+                                files: _files,
                                 height: height,
                                 clock: widget.clock,
                                 onTap: _tapHandler(_slides.first.ad),
@@ -318,6 +369,7 @@ class AdBannerCarouselState extends State<AdBannerCarousel> {
               padding: const EdgeInsets.symmetric(horizontal: gap),
               child: _AdBannerSlide(
                 slide: slide,
+                files: _files,
                 height: height,
                 clock: widget.clock,
                 onTap: _tapHandler(slide.ad),
@@ -336,9 +388,11 @@ class _AdBannerSlide extends StatelessWidget {
     required this.height,
     required this.onTap,
     required this.clock,
+    required this.files,
   });
 
   final AdSlide slide;
+  final AdImageFiles files;
   final double height;
   final VoidCallback? onTap;
   final DateTime Function() clock;
@@ -385,6 +439,9 @@ class _AdBannerSlide extends StatelessWidget {
                     if (hasImage)
                       _AdImage(
                         url: ApiConfig.resolveMediaUrl(slide.imageUrl),
+                        localPath: files.localPath(
+                          ApiConfig.resolveMediaUrl(slide.imageUrl),
+                        ),
                         height: height,
                         fallback: _AdFallback(ad: ad, showText: true),
                       )
@@ -418,27 +475,39 @@ class _AdBannerSlide extends StatelessWidget {
   }
 }
 
+/// The picture of [url] decoded [decodeHeight] pixels high (display size,
+/// not upload size): from the file saved on the phone when there is one,
+/// else from the network. The banner and its pre-loading use the same one,
+/// so a pre-loaded picture is drawn at once.
+@visibleForTesting
+ImageProvider adImageProvider(String url, String? localPath, int decodeHeight) {
+  final ImageProvider base = localPath != null
+      ? FileImage(File(localPath))
+      : NetworkImage(url);
+  return ResizeImage(base, height: decodeHeight);
+}
+
 class _AdImage extends StatelessWidget {
   const _AdImage({
     required this.url,
     required this.height,
     required this.fallback,
+    this.localPath,
   });
 
   final String url;
+  final String? localPath;
   final double height;
   final Widget fallback;
 
   @override
   Widget build(BuildContext context) {
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2;
-    return Image.network(
-      url,
+    return Image(
+      image: adImageProvider(url, localPath, (height * dpr).round()),
       key: ValueKey(url),
       fit: BoxFit.cover,
       gaplessPlayback: true,
-      // Decode at display size, not at upload size.
-      cacheHeight: (height * dpr).round(),
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
         if (wasSynchronouslyLoaded) return child;
         return AnimatedOpacity(
