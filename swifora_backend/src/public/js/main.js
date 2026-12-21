@@ -5020,10 +5020,13 @@ async function loadFollowUp() {
       container.innerHTML = '';
       return;
     }
-    // The kinds with something waiting first, in the home page order.
-    const ordered = [...groups.filter((g) => Number(g.count) > 0), ...groups.filter((g) => !(Number(g.count) > 0))];
+    // Only the kinds with something waiting (the owner, 2026-12-21: empty
+    // boxes are no use); the full lists stay one tap away on the counters.
+    const ordered = groups.filter((g) => Number(g.count) > 0);
     const total = Number(data.total) || 0;
-    summary.textContent = total > 0 ? `في ${total} شغلة بتستناك` : 'لا شيء بانتظارك الآن';
+    summary.textContent = total > 0 ? `في ${total} شغلة بتستناك` : '';
+    // With nothing waiting the all-clear line below says it once.
+    summary.hidden = total === 0;
     followUpGroupsShown = groups;
     const counters = document.getElementById('homeCounters');
     if (counters) counters.innerHTML = homeCountersHtml(groups);
@@ -5035,7 +5038,9 @@ async function loadFollowUp() {
       const number = strip.querySelector('[data-decision-count]');
       if (number) number.textContent = String(signups);
     });
-    container.innerHTML = ordered.map(followUpGroupHtml).join('');
+    container.innerHTML = ordered.length
+      ? ordered.map(followUpGroupHtml).join('')
+      : '<p class="follow-up-all-clear"><i class="fas fa-circle-check" aria-hidden="true"></i> كل الشغل ماشي، ما في إشي بستناك هلأ.</p>';
     // An open counter's popup shows the new state too.
     const popup = document.getElementById('homeCounterPopup');
     if (popup?.classList.contains('show')) openHomeCounter(popup.dataset.homeCounter);

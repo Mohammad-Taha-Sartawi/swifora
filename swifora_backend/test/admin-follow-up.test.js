@@ -114,3 +114,14 @@ test('the page: the first tab of the home subject, open to whoever may see a kin
   assert.match(staff, /class="subject-tab" data-page="follow-up"/);
   assert.match(main, /each\('\.subject-tab\[data-page\]', \(element\) => \{\r?\n[^\n]*\r?\n\s+if \(pagesOfTab\.every\(\(page\) => pageHidden\(page\)\)\) hide\(element\);/);
 });
+
+test('home shows only the kinds with something waiting, and one all-clear line when none wait', () => {
+  // The owner, 2026-12-21: boxes that say 0 are no use on the home page.
+  const main = read('src/public/js/main.js');
+  const load = main.slice(main.indexOf('async function loadFollowUp()'));
+  const body = load.slice(0, load.indexOf('\n}\n'));
+  assert.match(body, /const ordered = groups\.filter\(\(g\) => Number\(g\.count\) > 0\);/);
+  assert.doesNotMatch(body, /!\(Number\(g\.count\) > 0\)/);
+  assert.match(body, /ordered\.length\s*\?\s*ordered\.map\(followUpGroupHtml\)\.join\(''\)\s*:\s*'<p class="follow-up-all-clear">/);
+  assert.match(read('src/public/css/style.css'), /\.follow-up-all-clear \{/);
+});
