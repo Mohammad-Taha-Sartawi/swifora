@@ -214,7 +214,10 @@ test('"حل المشكلة" moves a user conversation to the archive for a year 
   assert.ok(again.every((m) => m.resolvedAt));
   // The user's app keeps it for 24 hours (the owner, 2026-12-17), then not.
   assert.deepEqual((await request(app).get('/api/chat/history').set(customer.auth)).body.map((m) => m.text), ['الطلب تأخر', 'نتابع الأمر', END]);
-  await ChatMessage.updateMany({ userId }, { $set: { resolvedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
+  // A day after it was solved and seen (an unseen answer stays, the owner,
+  // 2026-12-21).
+  const dayAndHour = new Date(Date.now() - 25 * 60 * 60 * 1000);
+  await ChatMessage.updateMany({ userId }, { $set: { resolvedAt: dayAndHour, read: true, readAt: dayAndHour } });
   assert.deepEqual((await request(app).get('/api/chat/history').set(customer.auth)).body, []);
 
   // In the archive, read only.

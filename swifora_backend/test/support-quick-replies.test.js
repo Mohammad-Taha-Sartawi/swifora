@@ -26,9 +26,11 @@ test('«أرسل» sends the reply as it is; typing still sends the box', () => 
   assert.match(quick, /if \(canManage && !panel\.querySelector\('\.quick-replies-manage'\)\)/);
 });
 
-test('a solved conversation stays in the app for 24 hours', () => {
+test('a solved conversation stays in the app for 24 hours, and until its answer is seen', () => {
   assert.match(chat, /const RESOLVED_VISIBLE_MS = 24 \* 60 \* 60 \* 1000;/);
-  assert.match(chat, /ChatMessage\.find\(visibleToUser\(req\.userId\)\)/);
+  assert.match(chat, /ChatMessage\.find\(await visibleToUser\(req\.userId\)\)/);
+  assert.match(chat, /\.\.\.\(await visibleToUser\(req\.userId\)\),/);
+  assert.match(chat, /\$or: \[\{ read: false \}, \{ readAt: \{ \$gt: dayAgo \} \}\],/);
   // Solving no longer marks the support replies read.
   assert.doesNotMatch(chat, /\$set: \{ resolvedAt, expiresAt: retentionEnd\(resolvedAt\), read: true \}/);
 });

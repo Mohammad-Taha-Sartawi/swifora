@@ -97,15 +97,28 @@ const publicContactLimiter = rateLimit({
 
 // A conversation solved in the dashboard stays in the user's app for a day
 // (the owner, 2026-12-17), so they can read the last answer, then leaves it.
+// One whose support lines the user has not seen yet stays until they open
+// it, and then for a day from when they saw it (the owner, 2026-12-21): an
+// answer never leaves unseen.
 const RESOLVED_VISIBLE_MS = 24 * 60 * 60 * 1000;
 
 /** The user's own lines and replies still shown in their app at [now]. */
-function visibleToUser(userId, now = new Date()) {
+async function visibleToUser(userId, now = new Date()) {
+  const dayAgo = new Date(now.getTime() - RESOLVED_VISIBLE_MS);
+  // Solved over a day ago, but a support line in it unseen, or seen within
+  // the day: the whole conversation stays.
+  const unseen = await ChatMessage.distinct('resolvedAt', {
+    userId,
+    sender: 'admin',
+    resolvedAt: { $ne: null, $lte: dayAgo },
+    $or: [{ read: false }, { readAt: { $gt: dayAgo } }],
+  });
   return {
     userId,
     $or: [
       { resolvedAt: null },
-      { resolvedAt: { $gt: new Date(now.getTime() - RESOLVED_VISIBLE_MS) } },
+      { resolvedAt: { $gt: dayAgo } },
+      ...(unseen.length ? [{ resolvedAt: { $in: unseen } }] : []),
     ],
   };
 }
@@ -131,7 +144,7 @@ async function markSeen(req, userId, sender) {
 
 router.get('/history', auth, requireRole('customer', 'provider', 'store'), async (req, res) => {
   try {
-    const messages = await ChatMessage.find(visibleToUser(req.userId))
+    const messages = await ChatMessage.find(await visibleToUser(req.userId))
       .sort({ createdAt: 1 })
       .limit(200)
       .lean();
@@ -197,7 +210,7 @@ router.post('/send', auth, requireRole('customer', 'provider', 'store'), chatSen
 router.get('/unread-count', auth, requireRole('customer', 'provider', 'store'), async (req, res) => {
   try {
     const count = await ChatMessage.countDocuments({
-      ...visibleToUser(req.userId),
+      ...(await visibleToUser(req.userId)),
       sender: 'admin',
       read: false,
     });

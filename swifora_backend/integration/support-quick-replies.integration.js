@@ -206,8 +206,20 @@ test('a solved conversation stays in the user\'s app for 24 hours, the last repl
   assert.equal((await app_('get', '/api/chat/unread-count').expect(200)).body.count, 2);
   assert.equal(history[0].read, true, 'the user\'s line counts as seen');
 
-  // A day later: gone from the app too (kept in the archive).
-  await ChatMessage.updateMany({ userId: user._id }, { $set: { resolvedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
+  // A day later, the answer still unseen: it stays until they open it
+  // (the owner, 2026-12-21).
+  const dayAndHour = new Date(Date.now() - 25 * 60 * 60 * 1000);
+  await ChatMessage.updateMany({ userId: user._id }, { $set: { resolvedAt: dayAndHour } });
+  history = (await app_('get', '/api/chat/history').expect(200)).body;
+  assert.equal(history.length, 3, 'unseen: still there');
+  assert.equal((await app_('get', '/api/chat/unread-count').expect(200)).body.count, 2);
+  // Opened: seen now, so it stays the day after that.
+  await app_('put', '/api/chat/read').expect(200);
+  history = (await app_('get', '/api/chat/history').expect(200)).body;
+  assert.equal(history.length, 3, 'seen just now: still there for a day');
+  assert.equal((await app_('get', '/api/chat/unread-count').expect(200)).body.count, 0);
+  // A day after they saw it: gone from the app too (kept in the archive).
+  await ChatMessage.updateMany({ userId: user._id, sender: 'admin' }, { $set: { readAt: dayAndHour } });
   history = (await app_('get', '/api/chat/history').expect(200)).body;
   assert.deepEqual(history, []);
   assert.equal((await app_('get', '/api/chat/unread-count').expect(200)).body.count, 0);
