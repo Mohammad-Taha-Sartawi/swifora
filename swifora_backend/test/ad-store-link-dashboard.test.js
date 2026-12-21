@@ -101,6 +101,44 @@ test('each ad row shows its taps, the people, and the views', () => {
   assert.match(main, /<th>الضغطات<\/th>/);
 });
 
+test('each ad shows how many photos it has, as a button to see them', () => {
+  const context = { escapeHtml: (s) => String(s) };
+  vm.createContext(context);
+  vm.runInContext(fnIn(main, 'adThumbButton'), context);
+  const three = vm.runInContext("adThumbButton({ _id: 'a1', images: ['/u/1.png', '/u/2.png', '/u/3.png'] }, '/u/1.png')", context);
+  assert.match(three, /data-ad-photos="a1"/);
+  assert.match(three, /<span class="ad-thumb-count">3 صور<\/span>/);
+  assert.match(vm.runInContext("adThumbButton({ _id: 'b', images: ['/x'] }, '/x')", context), /صورة<\/span>/);
+  assert.match(vm.runInContext("adThumbButton({ _id: 'c', images: ['/x', '/y'] }, '/x')", context), /صورتين/);
+  assert.equal(vm.runInContext("adThumbButton({ _id: 'd', images: [] }, '')", context), '');
+});
+
+test('the photo viewer steps through the photos and wraps around', () => {
+  const el = (extra = {}) => ({ hidden: false, textContent: '', src: '', alt: '', href: '', ...extra });
+  const main_ = el();
+  const counter = el();
+  const open = el();
+  const navs = [el(), el()];
+  const thumbs = [0, 1, 2].map(() => ({ cls: new Set(), attrs: {}, classList: { toggle(c, on) { on ? this.s.add(c) : this.s.delete(c); }, s: new Set() }, setAttribute(k, v) { this.attrs[k] = v; } }));
+  const overlay = {
+    querySelector: (sel) => ({ '.ad-photo-main': main_, '.ad-photo-counter': counter, '.ad-photo-open': open })[sel],
+    querySelectorAll: (sel) => (sel === '.ad-photo-nav' ? navs : thumbs),
+  };
+  const context = { document: { getElementById: () => overlay } };
+  vm.createContext(context);
+  vm.runInContext(`let adPhotosState = { images: ['/1', '/2', '/3'], index: 0 };\n${fnIn(main, 'showAdPhoto')}`, context);
+  vm.runInContext('showAdPhoto(1)', context);
+  assert.equal(main_.src, '/2');
+  assert.equal(counter.textContent, '2 / 3');
+  assert.equal(open.href, '/2');
+  assert.equal(thumbs[1].attrs['aria-current'], 'true');
+  vm.runInContext('showAdPhoto(3)', context);
+  assert.equal(main_.src, '/1', 'after the last comes the first');
+  vm.runInContext('showAdPhoto(-1)', context);
+  assert.equal(main_.src, '/3', 'before the first comes the last');
+  assert.equal(navs[0].hidden, false);
+});
+
 test('the ad list says which store a tap opens', () => {
   const f = form();
   assert.equal(f.run(`adLinkLabel('store:${ID}', 'زرب ومندي الشام')`), 'صفحة متجر: زرب ومندي الشام');

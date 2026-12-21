@@ -10187,6 +10187,88 @@ async function adImageShapeProblem(files) {
   return '';
 }
 
+// «صور الإعلان» (the owner, 2026-12-21): the first picture with how many
+// there are; a click shows them all, large, one after the other.
+function adThumbButton(ad, firstImage) {
+  if (!firstImage) return '';
+  const count = Array.isArray(ad.images) ? ad.images.length : 0;
+  const label = count === 1 ? 'صورة' : count === 2 ? 'صورتين' : `${count} صور`;
+  return `<button type="button" class="ad-thumb-btn" data-ad-photos="${escapeHtml(String(ad._id))}" title="عرض صور الإعلان" aria-label="عرض صور الإعلان (${escapeHtml(label)})">`
+    + `<img class="ad-thumb" src="${escapeHtml(firstImage)}" alt=""><span class="ad-thumb-count">${escapeHtml(label)}</span></button>`;
+}
+
+let adPhotosState = { images: [], index: 0 };
+
+function showAdPhoto(index) {
+  const overlay = document.getElementById('adPhotosPopup');
+  const { images } = adPhotosState;
+  if (!overlay || !images.length) return;
+  const i = (index + images.length) % images.length;
+  adPhotosState.index = i;
+  const img = overlay.querySelector('.ad-photo-main');
+  img.src = images[i];
+  img.alt = `صورة ${i + 1} من ${images.length}`;
+  overlay.querySelector('.ad-photo-counter').textContent = `${i + 1} / ${images.length}`;
+  overlay.querySelector('.ad-photo-open').href = images[i];
+  overlay.querySelectorAll('.ad-photo-strip button').forEach((button, n) => {
+    button.classList.toggle('active', n === i);
+    button.setAttribute('aria-current', n === i ? 'true' : 'false');
+  });
+  overlay.querySelectorAll('.ad-photo-nav').forEach((button) => { button.hidden = images.length < 2; });
+}
+
+function openAdPhotos(adId) {
+  const ad = (adsCache || []).find((item) => String(item._id) === String(adId));
+  const images = ad && Array.isArray(ad.images) ? ad.images.filter(Boolean) : [];
+  if (!images.length) return;
+  let overlay = document.getElementById('adPhotosPopup');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'adPhotosPopup';
+    overlay.className = 'modal-overlay quick-popup ad-photos-popup';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'صور الإعلان');
+    overlay.innerHTML = `<div class="modal-box ad-photos-box">
+      <h2 class="quick-list-title"><i class="fas fa-images" aria-hidden="true"></i> صور الإعلان <span class="ad-photo-counter"></span></h2>
+      <div class="ad-photo-stage">
+        <button type="button" class="ad-photo-nav prev" data-ad-photo-step="-1" aria-label="الصورة السابقة"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+        <img class="ad-photo-main" src="" alt="">
+        <button type="button" class="ad-photo-nav next" data-ad-photo-step="1" aria-label="الصورة التالية"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+      </div>
+      <div class="ad-photo-strip"></div>
+      <div class="ad-photo-actions">
+        <a class="ad-photo-open" href="#" target="_blank" rel="noopener noreferrer"><i class="fas fa-up-right-from-square" aria-hidden="true"></i> فتح الصورة بحجمها</a>
+        <button type="button" class="modal-close-btn" data-quick-close-btn><i class="fas fa-times" aria-hidden="true"></i> إغلاق</button>
+      </div>
+    </div>`;
+    overlay.querySelector('[data-quick-close-btn]').addEventListener('click', () => overlay.classList.remove('show'));
+    overlay.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const step = target?.closest('[data-ad-photo-step]');
+      if (step) showAdPhoto(adPhotosState.index + Number(step.dataset.adPhotoStep));
+      const thumb = target?.closest('[data-ad-photo-index]');
+      if (thumb) showAdPhoto(Number(thumb.dataset.adPhotoIndex));
+    });
+    overlay.addEventListener('keydown', (event) => {
+      // Right-to-left: the right arrow goes back, the left one forward.
+      if (event.key === 'ArrowRight') showAdPhoto(adPhotosState.index - 1);
+      if (event.key === 'ArrowLeft') showAdPhoto(adPhotosState.index + 1);
+    });
+    document.body.appendChild(overlay);
+  }
+  adPhotosState = { images, index: 0 };
+  overlay.querySelector('.ad-photo-strip').innerHTML = images.map((src, n) => `<button type="button" data-ad-photo-index="${n}" aria-label="صورة ${n + 1}"><img src="${escapeHtml(src)}" alt=""></button>`).join('');
+  showAdPhoto(0);
+  overlay.classList.add('show');
+  overlay.querySelector('.ad-photo-nav.next:not([hidden]), [data-quick-close-btn]')?.focus();
+}
+
+document.addEventListener('click', (event) => {
+  const button = event.target instanceof Element ? event.target.closest('[data-ad-photos]') : null;
+  if (button) openAdPhotos(button.dataset.adPhotos);
+});
+
 /** «كم واحد ضغط عليه» (the owner, 2026-12-21): taps and views so far. */
 function adStatsCell(stats) {
   const s = stats || {};
@@ -10225,7 +10307,7 @@ async function loadAds() {
 
       return `
       <tr>
-        <td>${firstImage ? `<img class="ad-thumb" src="${escapeHtml(firstImage)}" alt="">` : ''}<strong>${escapeHtml(ad.title || 'بدون عنوان')}</strong><br><small>${escapeHtml(ad.body || '')}</small></td>
+        <td>${adThumbButton(ad, firstImage)}<strong>${escapeHtml(ad.title || 'بدون عنوان')}</strong><br><small>${escapeHtml(ad.body || '')}</small></td>
         <td>${escapeHtml(adAudienceLabel(ad.audience))}</td>
         <td>${adStatusBadge(ad.isActive)}</td>
         <td>${escapeHtml(formatAdDate(ad.startsAt))}<br><small>${escapeHtml(formatAdDate(ad.endsAt))}</small>${ad.endsAt ? '' : '<br><span class="ad-ends-warning">بدون تاريخ نهاية — عدّله وأضف تاريخاً</span>'}<br><small>عند الضغط: ${escapeHtml(adLinkLabel(ad.link, ad.storeName))}</small><br><small>العدّاد: ${ad.showCountdown ? 'ظاهر' : 'مخفي'}</small></td>
