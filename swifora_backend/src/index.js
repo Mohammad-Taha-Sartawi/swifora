@@ -32,6 +32,7 @@ const { endUnansweredOrdersAndNotify, notifyOrdersWithoutDrivers } = require('./
 const { createOrderSweep } = require('./services/orderSweep');
 const { expireStoreOrders } = require('./services/storeOrders');
 const { alertStoreOrdersWithoutDriver } = require('./services/storeHandover');
+const { runPickupSweep } = require('./services/storePickupFlow');
 const { alertUnansweredReturns } = require('./services/storeReturns');
 const { runStoreBillingSweep } = require('./services/storeBilling');
 const { createAdminSessionMiddleware } = require('./middleware/adminSession');
@@ -385,6 +386,8 @@ function startOfferCleanup() {
     // A store order nobody answered in time (10 min store, 30 min customer).
     ['expire unanswered store orders', () => expireStoreOrders({ io })],
     ['store orders with no driver', () => alertStoreOrdersWithoutDriver({ io })],
+    // «استلام من المحل»: the store's reminder after an hour, the close after 24.
+    ['store pickups waiting', () => runPickupSweep({ io })],
     // Goods on their way back 30 minutes with no answer from the store.
     ['store returns with no answer', () => alertUnansweredReturns({ io })],
     // Store billing: cycles, notices, freezing (services/storeBilling.js).

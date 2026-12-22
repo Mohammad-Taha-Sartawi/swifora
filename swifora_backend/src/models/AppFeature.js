@@ -1,8 +1,9 @@
 const mongoose = require('mongoose');
 
 // A feature the owner switches on or off from the dashboard (first: the
-// stores, key 'stores'; then maintenance mode, key 'maintenance'). A feature
-// with no document is off.
+// stores, key 'stores'; then maintenance mode, key 'maintenance'; «استلام من
+// المحل» for store orders, key 'storePickup', services/storePickup.js). A
+// feature with no document is off.
 const appFeatureSchema = new mongoose.Schema({
   key: { type: String, required: true, unique: true },
   enabled: { type: Boolean, default: false },

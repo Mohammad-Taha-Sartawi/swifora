@@ -332,6 +332,73 @@ test('the store page follows the same layout; its hours say whether it opens by 
   assert.doesNotMatch(html, /style=|\son[a-z]+=|undefined/);
 });
 
+// «استلام من المحل»: «إدارة الحساب» says whether the store's app can do it,
+// and «مسح الجوالات القديمة» is there only while an old phone is counted.
+test('the store page says whether its app can do «استلام من المحل»; old phones can be cleared', () => {
+  const store = {
+    id: 's1',
+    userId: 'o1',
+    publicId: '61002',
+    name: 'مخبز <b>الأمل</b>',
+    sectionName: 'مخابز',
+    status: 'active',
+    open: true,
+    accountVerified: false,
+    phone: '0599000111',
+    email: 'store@example.com',
+    ownerName: 'خالد',
+    governorate: 'نابلس',
+    area: 'رفيديا',
+    location: { lat: 32.2, lng: 35.2 },
+    hours: [[{ from: '08:00', to: '22:00' }], [], [], [], [], [], []],
+    autoOpen: true,
+    orders: { total: 9, active: 1, ready: 2, last: '2026-12-01' },
+    ratings: { count: 0, ratings: [] },
+    approvedAt: '2026-10-01',
+  };
+  const allSections = ['summary', 'support', 'orders', 'money', 'insurance', 'direct',
+    'store', 'hours', 'ratings', 'owner', 'manage', 'notes', 'devices', 'danger'];
+  const manage = (html) => between(html, 'data-section="manage"', 'data-section="notes"');
+
+  // A phone on an old copy of the app: the field says so, the button is there.
+  const oldPhones = draw('store', { ...store, pickupApp: { ready: false, capableAt: '2026-12-20', oldPhones: 2, lastOldAt: '2026-12-21' } });
+  assert.deepEqual(sectionActions(oldPhones, 'manage'),
+    ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'clearStoreOldPhones', 'openAccountActivity', 'freezeStore']);
+  assert.match(oldPhones, /غير متاح: 2 جوال على نسخة قديمة/);
+  assert.match(manage(oldPhones), /<dt>المتجر الآن<\/dt><dd>مفتوح ويستقبل طلبات<\/dd><dt>استلام من المحل<\/dt><dd>غير متاح: 2 جوال على نسخة قديمة من التطبيق، آخر استعمال \[2026-12-21\]<\/dd>/);
+  assert.match(oldPhones, /data-admin-action="clearStoreOldPhones" data-admin-arg-count="1" data-admin-arg-1="s1"><i class="fas fa-mobile-screen-button" aria-hidden="true"><\/i> مسح الجوالات القديمة<\/button>/);
+  assert.deepEqual(sections(oldPhones), allSections);
+  assert.doesNotMatch(oldPhones, /undefined/);
+
+  // Its app is up to date: no button.
+  const ready = draw('store', { ...store, pickupApp: { ready: true, capableAt: '2026-12-20', oldPhones: 0, lastOldAt: null } });
+  assert.match(manage(ready), /<dt>استلام من المحل<\/dt><dd>متاح: تطبيق المتجر محدَّث<\/dd>/);
+  assert.equal(actions(ready).includes('clearStoreOldPhones'), false);
+  assert.deepEqual(sectionActions(ready, 'manage'),
+    ['toggleAccountVerified', 'changeStorePassword', 'closeStoreNow', 'openAccountActivity', 'freezeStore']);
+  assert.deepEqual(sections(ready), allSections);
+  assert.doesNotMatch(ready, /undefined/);
+
+  // It never opened the new app: no button either.
+  const never = draw('store', { ...store, pickupApp: { ready: false, capableAt: null, oldPhones: 0, lastOldAt: null } });
+  assert.match(manage(never), /<dt>استلام من المحل<\/dt><dd>غير متاح: المتجر لم يفتح النسخة الجديدة من التطبيق بعد<\/dd>/);
+  assert.equal(actions(never).includes('clearStoreOldPhones'), false);
+  assert.deepEqual(sections(never), allSections);
+  assert.doesNotMatch(never, /undefined/);
+
+  // An answer without `pickupApp` (an older server): no field, no button.
+  const without = draw('store', store);
+  assert.equal(manage(without).includes('استلام من المحل'), false);
+  assert.equal(actions(without).includes('clearStoreOldPhones'), false);
+
+  // Its ready pickups never went to a driver: counted apart in «الطلبات».
+  const withPickups = draw('store', { ...store, orders: { total: 9, active: 1, ready: 5, pickup: 2, last: '2026-12-01' } });
+  assert.match(withPickups, /<dt>أُرسلت للسائقين<\/dt><dd>3<\/dd><dt>استلام من المحل<\/dt><dd>2<\/dd>/);
+  assert.match(withPickups, /<span>أُرسلت للسائقين<\/span><strong>3<\/strong>/);
+  assert.match(without, /<dt>أُرسلت للسائقين<\/dt><dd>2<\/dd><dt>آخر طلب<\/dt>/);
+  assert.match(without, /<span>أُرسلت للسائقين<\/span><strong>2<\/strong>/);
+});
+
 test('«الدعم» and «رسالة له وحده» only for whoever may use them', () => {
   const only = (allowed) => (permission) => allowed.includes(permission);
   const noChat = draw('driver', driverAnswer(), { can: only(['broadcast.drivers', 'broadcast.view']) });

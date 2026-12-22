@@ -20,6 +20,9 @@ const notificationSchema = new mongoose.Schema({
     'store_driver_accepted', 'store_driver_released', 'store_order_picked_up',
     'store_order_delivered', 'store_delivery_cancelled', 'store_goods_returning',
     'store_order_no_driver', 'store_order_waiting_driver',
+    // «استلام من المحل»: the customer's (ready, handed over, did not come),
+    // then the store's reminder.
+    'store_pickup_ready', 'store_pickup_done', 'store_pickup_no_show', 'store_pickup_waiting',
     // The store's account with the platform (services/storeBilling.js).
     'store_billing_due', 'store_billing_frozen', 'store_billing_confirmed',
     // A driver changed the price: their live offer, or after the customer

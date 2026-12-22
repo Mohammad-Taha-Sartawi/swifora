@@ -23,6 +23,10 @@ const KINDS = Object.freeze({
   // «اطلب تغيير بيانات المتجر» (services/storeChangeRequests.js).
   'store-change': { title: 'طلب تغيير بيانات متجر', body: 'طلب متجر تغيير بياناته (الاسم أو العنوان أو غيرها).', page: 'store-changes' },
   'store-no-driver': { title: 'طلبية متجر بلا سائق', body: 'طلبية جاهزة في متجر لم يتقدم لها سائق خلال 10 دقائق، فأُرسلت للمحافظة كلها.', page: 'store-orders' },
+  // «استلام من المحل» (services/storePickupFlow.js): a ready order nobody
+  // closed for 24 hours, and one stuck at a store on an old app.
+  'store-pickup-unconfirmed': { title: 'طلب استلام من المحل لم يُؤكَّد', body: 'مرّت 24 ساعة على طلب جاهز للاستلام بدون «تم التسليم» أو «الزبون ما إجا»، فأُغلق بدون احتساب. تأكد من المتجر.', page: 'store-orders' },
+  'store-pickup-old-app': { title: 'طلب استلام عالق عند متجر على نسخة قديمة', body: 'ضغط متجر «جاهز» على طلب استلام من المحل من تطبيق قديم فرُفض. اطلب منه تحديث التطبيق، أو ألغِ الطلب من طلبات المتاجر.', page: 'store-orders' },
   'driver-report': { title: 'بلاغ جديد عن سائق', body: 'وصل بلاغ جديد عن سائق.', page: 'driver-reports' },
   'user-report': { title: 'بلاغ جديد عن زبون', body: 'وصل بلاغ جديد عن زبون.', page: 'user-reports' },
   'store-report': { title: 'بلاغ جديد عن متجر', body: 'وصل بلاغ جديد عن متجر.', page: 'store-reports' },
@@ -60,6 +64,8 @@ const KIND_PERMISSIONS = Object.freeze({
   'pending-store': 'stores.view',
   'store-change': 'stores.view',
   'store-no-driver': 'stores.view',
+  'store-pickup-unconfirmed': 'stores.view',
+  'store-pickup-old-app': 'stores.view',
   'driver-report': 'reports.view',
   'user-report': 'reports.view',
   'store-report': 'reports.view',

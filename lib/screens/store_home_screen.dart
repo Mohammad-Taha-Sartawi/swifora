@@ -981,6 +981,23 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
+        // «استلام من المحل»: ready orders waiting for the customer to come;
+        // only while there are any, and it opens their tab.
+        if ((counts?.pickup ?? 0) > 0) ...[
+          const SizedBox(height: AppSpacing.xs),
+          TextButton.icon(
+            key: const Key('storePickupOrdersRow'),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(
+                AppSizes.minTouchTarget,
+                AppSizes.minTouchTarget,
+              ),
+            ),
+            onPressed: () => _openOrders(StoreOrderTab.pickup),
+            icon: const Icon(Icons.storefront_outlined, size: AppSizes.iconSm),
+            label: Text(count('store_pickup_waiting_count', counts!.pickup)),
+          ),
+        ],
       ],
     );
   }

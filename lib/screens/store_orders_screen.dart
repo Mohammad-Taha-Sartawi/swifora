@@ -20,6 +20,7 @@ import '../widgets/price_change.dart';
 import '../widgets/store_cart_parts.dart';
 import '../widgets/store_contact_card.dart';
 import '../widgets/store_batch_parts.dart';
+import '../widgets/store_pickup_parts.dart';
 import '../widgets/store_prep_time.dart';
 import '../widgets/store_report.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
@@ -357,18 +358,68 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     );
   }
 
+  /// «جاهز»: a delivery goes to the drivers; for «استلام من المحل» the
+  /// customer is told to come, and the words say so.
   Future<void> _ready(StoreOrderItem order) async {
+    final pickup = order.isPickup;
+    String t(String key) => AppLocalization.get(context, key);
     final confirmed = await showAppConfirmDialog(
       context,
-      title: AppLocalization.get(context, 'store_order_ready_title'),
-      message: AppLocalization.get(context, 'store_order_ready_body'),
-      confirmLabel: AppLocalization.get(context, 'store_order_ready_button'),
+      title: t(pickup ? 'store_pickup_ready_title' : 'store_order_ready_title'),
+      message: t(pickup ? 'store_pickup_ready_body' : 'store_order_ready_body'),
+      confirmLabel: t(
+        pickup ? 'store_pickup_ready_button' : 'store_order_ready_button',
+      ),
     );
     if (!confirmed || !mounted) return;
     await _run(
       order,
       () => _service.ready(widget.token, order.id),
-      done: AppLocalization.get(context, 'store_order_ready_done'),
+      done: t(pickup ? 'store_pickup_ready_done' : 'store_order_ready_done'),
+    );
+  }
+
+  /// «تم التسليم» of a pickup: the customer came, paid and took the order.
+  /// It cannot be undone, so the store is asked first, with what it had to
+  /// collect (and the insurance debt in it, booked on the store).
+  Future<void> _pickedUp(StoreOrderItem order) async {
+    String t(String key) => AppLocalization.get(context, key);
+    final amount = storeOrderPrice(order.pickupTotal);
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: t('store_pickup_done_title'),
+      message: order.debtCharge > 0
+          ? t('store_pickup_done_body_debt')
+                .replaceAll('{amount}', amount)
+                .replaceAll('{debt}', storeOrderPrice(order.debtCharge))
+          : t('store_pickup_done_body').replaceAll('{amount}', amount),
+      confirmLabel: t('store_pickup_done_button'),
+    );
+    if (!confirmed || !mounted) return;
+    await _run(
+      order,
+      () => _service.pickedUp(widget.token, order.id),
+      done: t('store_pickup_done_toast'),
+    );
+  }
+
+  /// «الزبون ما إجا» of a pickup, from an hour after ready: the order is
+  /// cancelled. The server is the one that counts the hour; its answer is
+  /// shown when it says it is too early.
+  Future<void> _noShow(StoreOrderItem order) async {
+    String t(String key) => AppLocalization.get(context, key);
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: t('store_pickup_no_show_title'),
+      message: t('store_pickup_no_show_body'),
+      confirmLabel: t('store_pickup_no_show_button'),
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    await _run(
+      order,
+      () => _service.noShow(widget.token, order.id),
+      done: t('store_pickup_no_show_toast'),
     );
   }
 
@@ -448,12 +499,14 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
       StoreOrderTab.newOrders => 'store_orders_tab_new',
       StoreOrderTab.preparing => 'store_orders_tab_preparing',
       StoreOrderTab.withDriver => 'store_orders_tab_with_driver',
+      StoreOrderTab.pickup => 'store_pickup_tab',
       StoreOrderTab.past => 'store_orders_tab_past',
     });
     final count = switch (tab) {
       StoreOrderTab.newOrders => newCount?.pending ?? 0,
       StoreOrderTab.preparing => newCount?.preparing ?? 0,
       StoreOrderTab.withDriver => newCount?.withDriver ?? 0,
+      StoreOrderTab.pickup => newCount?.pickup ?? 0,
       StoreOrderTab.past => 0,
     };
     return count > 0 ? '$label ($count)' : label;
@@ -781,6 +834,7 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                       StoreOrderTab.preparing => 'store_orders_empty_preparing',
                       StoreOrderTab.withDriver =>
                         'store_orders_empty_with_driver',
+                      StoreOrderTab.pickup => 'store_pickup_tab_empty',
                       StoreOrderTab.past => 'store_orders_empty_past',
                     }),
                     icon: Icons.receipt_long_outlined,
@@ -865,22 +919,31 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
             icon: Icons.hourglass_top_outlined,
             tone: AppTone.warning,
           ),
-          StoreOrderStatus.ready => storeDeliveryStep(
-            context,
-            order.deliveryStage,
-            noDriverAlert: order.noDriverAlert,
-          ),
+          // «استلام من المحل» has no delivery: waiting for the customer, or
+          // handed to them.
+          StoreOrderStatus.ready =>
+            order.isPickup
+                ? storePickupStep(context, order)
+                : storeDeliveryStep(
+                    context,
+                    order.deliveryStage,
+                    noDriverAlert: order.noDriverAlert,
+                  ),
           StoreOrderStatus.refused => (
             label: t('store_order_past_refused'),
             icon: Icons.block_outlined,
             tone: AppTone.danger,
           ),
           StoreOrderStatus.cancelled => (
-            label: t(switch (order.cancelledBy) {
-              'store' => 'store_order_past_cancelled_store',
-              'admin' => 'store_order_past_cancelled_admin',
-              _ => 'store_order_past_cancelled',
-            }),
+            label: t(
+              order.pickupStage == StorePickupStage.noShow
+                  ? 'store_pickup_stage_no_show'
+                  : switch (order.cancelledBy) {
+                      'store' => 'store_order_past_cancelled_store',
+                      'admin' => 'store_order_past_cancelled_admin',
+                      _ => 'store_order_past_cancelled',
+                    },
+            ),
             icon: Icons.cancel_outlined,
             tone: AppTone.neutral,
           ),
@@ -931,6 +994,20 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
+            // «استلام من المحل»: said on the card in every step, so the store
+            // knows before it prices and before it presses ready.
+            if (order.isPickup) ...[
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: StoreOrderStepBadge(
+                  key: Key('storeOrderPickupBadge-${order.id}'),
+                  label: t('store_pickup_badge'),
+                  icon: Icons.storefront_outlined,
+                  tone: AppTone.info,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
             if (order.customerEditedAt != null &&
                 order.status == StoreOrderStatus.pending) ...[
               Row(
@@ -973,7 +1050,12 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                   key: Key('storeOrderDiscount-${order.id}'),
                   style: theme.textTheme.bodyMedium,
                 ),
-              if (order.insuranceFee > 0)
+              // A pickup: the store collects the insurance and an earlier
+              // insurance debt itself, each on its own line, and the total.
+              if (order.isPickup) ...[
+                const SizedBox(height: AppSpacing.xs),
+                StorePickupCollectLines(order: order),
+              ] else if (order.insuranceFee > 0)
                 Text(
                   t('insurance_store_note')
                       .replaceFirst(
@@ -1100,14 +1182,14 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 ),
               ),
             ],
-            if (storeOrderChatOpen(order.status) ||
+            if (storeOrderChatOpenFor(order) ||
                 (chatSummary[order.id]?.total ?? 0) > 0) ...[
               const SizedBox(height: AppSpacing.md),
               StoreChatButton(
                 key: Key('storeOrderChat-${order.id}'),
                 label: t('store_chat_button_customer'),
                 unread: chatSummary[order.id]?.unread ?? 0,
-                open: storeOrderChatOpen(order.status),
+                open: storeOrderChatOpenFor(order),
                 onPressed: () => openStoreChat(
                   order.id,
                   onChangePrice: order.canChangePrice
@@ -1222,6 +1304,26 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                 ),
               ),
             ],
+            // «استلام من المحل», ready: the customer came and paid, or (from
+            // an hour after ready) did not come.
+            if (order.waitingForCustomer) ...[
+              const SizedBox(height: AppSpacing.md),
+              SizedBox(
+                height: 48,
+                child: ElevatedButton.icon(
+                  key: Key('storeOrderPickedUp-${order.id}'),
+                  onPressed: busy ? null : () => _pickedUp(order),
+                  icon: const Icon(Icons.task_alt),
+                  label: Text(t('store_pickup_done_button')),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              StorePickupNoShowGate(
+                key: Key('storeOrderNoShowGate-${order.id}'),
+                allowedAt: order.noShowAllowedAt,
+                onPressed: busy ? null : () => _noShow(order),
+              ),
+            ],
             if (order.status == StoreOrderStatus.preparing) ...[
               const SizedBox(height: AppSpacing.md),
               SizedBox(
@@ -1238,7 +1340,13 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
                             ? null
                             : () => _ready(order),
                         icon: const Icon(Icons.task_alt),
-                        label: Text(t('store_order_ready_button')),
+                        label: Text(
+                          t(
+                            order.isPickup
+                                ? 'store_pickup_ready_button'
+                                : 'store_order_ready_button',
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
@@ -1334,6 +1442,26 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen>
       tone: AppTone.success,
     ),
   };
+}
+
+/// The badge of a ready «استلام من المحل» order: waiting for the customer
+/// to come, or handed to them.
+({String label, IconData icon, AppTone tone}) storePickupStep(
+  BuildContext context,
+  StoreOrderItem order,
+) {
+  String t(String key) => AppLocalization.get(context, key);
+  return order.pickupStage == StorePickupStage.handedOver
+      ? (
+          label: t('store_pickup_stage_done'),
+          icon: Icons.check_circle_outline,
+          tone: AppTone.success,
+        )
+      : (
+          label: t('store_pickup_stage_waiting'),
+          icon: Icons.hourglass_top_outlined,
+          tone: AppTone.warning,
+        );
 }
 
 /// The 4-digit hand-over code on the store's card: the driver types it

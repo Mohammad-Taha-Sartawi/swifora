@@ -16,6 +16,7 @@ const mongoose = require('mongoose');
 const LegalDocument = require('../models/LegalDocument');
 const { DEFAULT_LEGAL_TEXT } = require('../services/legalDefaults');
 const { adminCan } = require('../services/adminPermissions');
+const { isPickup, pickupStage } = require('../services/storePickup');
 const { attentionSummary } = require('../services/adminAttention');
 const SupportQuickReply = require('../models/SupportQuickReply');
 
@@ -660,7 +661,8 @@ router.get('/order-lookup', async (req, res) => {
       Order.find(endsWith).sort({ createdAt: -1 }).limit(8)
         .select('status type area customerId createdAt').populate('customerId', 'fullName').lean(),
       adminCan(req.adminUser, 'stores.view')
-        ? StoreOrder.find(endsWith).sort({ createdAt: -1 }).limit(8).select('status storeId customerId createdAt').lean()
+        ? StoreOrder.find(endsWith).sort({ createdAt: -1 }).limit(8)
+          .select('status storeId customerId createdAt fulfillment handedOverAt noShowAt').lean()
         : [],
     ]);
     const [stores, customers] = await Promise.all([
@@ -683,6 +685,9 @@ router.get('/order-lookup', async (req, res) => {
       storeOrders: storeOrders.map((order) => ({
         _id: String(order._id),
         status: order.status,
+        // «استلام من المحل» (services/storePickup.js), and where it stands.
+        fulfillment: isPickup(order) ? 'pickup' : 'delivery',
+        pickupStage: pickupStage(order),
         storeName: storeName.get(String(order.storeId)) || '',
         customerName: customerName.get(String(order.customerId)) || '',
         createdAt: order.createdAt,

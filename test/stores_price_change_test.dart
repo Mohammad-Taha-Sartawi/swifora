@@ -140,6 +140,7 @@ class _FakeOrders extends StoreOrderService {
     String? governorate,
     String? area,
     double? insuranceDebtPayment,
+    String? fulfillment,
   }) async {
     calls.add('place');
     throw failPlace!;

@@ -480,6 +480,21 @@ async function voidStoreCommission(storeOrderId, reason, { now = new Date() } = 
 }
 
 /**
+ * Which of [storeOrderIds] still have a commission or an insurance line the
+ * store owes: not voided, and not given back after an invoice. Two queries,
+ * each on one kind, so each uses that kind's partial index.
+ */
+async function ordersWithOwedLines(storeOrderIds) {
+  if (!storeOrderIds.length) return [];
+  const owed = { storeOrderId: { $in: storeOrderIds }, voidedAt: null, creditedAt: null };
+  const [commission, insurance] = await Promise.all([
+    StoreBillingEntry.distinct('storeOrderId', { ...owed, kind: 'commission' }),
+    StoreBillingEntry.distinct('storeOrderId', { ...owed, kind: 'insurance' }),
+  ]);
+  return [...new Set([...commission, ...insurance].map(String))];
+}
+
+/**
  * The customer agreed to a new goods price the store wrote while preparing
  * (the owner, 2026-12-08): the order's commission follows it, at the rate
  * it was booked with. A line not settled yet is changed; one already on an
@@ -810,14 +825,18 @@ async function nextInvoiceNumber() {
   return counter.seq;
 }
 
-function entryDescription(row) {
+// [pickup]: the line's order is «استلام من المحل» (the customer paid the store).
+function entryDescription(row, { pickup = false } = {}) {
   if (row.kind === 'commission') {
     const rate = row.rateType === 'fixed' ? `${round2(row.rateValue)} ₪ للطلب` : `${round2(row.rateValue)}% من ${round2(row.goodsPrice)} ₪`;
     return `عمولة طلب #${String(row.storeOrderId || '').slice(-8)} (${rate})`;
   }
   if (row.kind === 'subscription') return 'اشتراك الدورة';
-  if (row.kind === 'insurance') return `تأمين طلب #${String(row.storeOrderId || '').slice(-8)} (قبضته من السائق للمنصة)`;
+  if (row.kind === 'insurance') {
+    return `تأمين طلب #${String(row.storeOrderId || '').slice(-8)} (قبضته من ${pickup ? 'الزبون' : 'السائق'} للمنصة)`;
+  }
   if (row.kind === 'adjustment') return `تعديل من الإدارة: ${row.note || ''}`.trim();
+  if (row.kind === 'insurance_debt') return `دين تأمين على الزبون، طلب #${String(row.storeOrderId || '').slice(-8)} (قبضته من الزبون للمنصة)`;
   return 'دفعة';
 }
 
@@ -836,6 +855,9 @@ const STORE_INVOICE_SUMMARY = Object.freeze([
 
 const STORE_INVOICE_STATUS = Object.freeze({
   delivered: 'توصّل',
+  // «استلام من المحل» (services/storePickup.js).
+  handed_over: 'استلمه الزبون من المحل',
+  waiting_customer: 'جاهز بانتظار الزبون',
   returned: 'رجع للمتجر',
   pending: 'بانتظار السعر',
   priced: 'بانتظار الزبون',
@@ -869,9 +891,13 @@ async function invoicePeriodStart(store, lines) {
  */
 async function invoiceActivity(store, from, to, lines) {
   const made = { storeId: store._id, createdAt: { $lt: to, ...(from ? { $gte: from } : {}) } };
-  const lineOrders = [...new Set(lines.filter((line) => line.storeOrderId).map((line) => String(line.storeOrderId)))];
+  // Only the lines that ARE the order's sale bring it into the table. A debt
+  // the store took in cash for the platform is a line, not a sale.
+  const lineOrders = [...new Set(lines
+    .filter((line) => line.storeOrderId && (line.kind === 'commission' || line.kind === 'insurance'))
+    .map((line) => String(line.storeOrderId)))];
   const [rows, sold] = await Promise.all([
-    StoreOrder.find(made).select('status pricedAt agreedAt returnedAt orderId').lean(),
+    StoreOrder.find(made).select('status pricedAt agreedAt returnedAt orderId fulfillment deliveredAt').lean(),
     StoreOrder.find({
       storeId: store._id,
       $or: [
@@ -880,12 +906,15 @@ async function invoiceActivity(store, from, to, lines) {
       ],
     })
       .sort({ agreedAt: 1 }).limit(1000)
-      .select('customerId status agreedAt goodsPrice returnedAt orderId').lean(),
+      .select('customerId status agreedAt goodsPrice returnedAt orderId fulfillment deliveredAt').lean(),
   ]);
   const deliveryIds = [...rows, ...sold].map((row) => row.orderId).filter(Boolean);
   const delivered = new Set((await Order.find({ _id: { $in: deliveryIds }, status: 'completed' }).select('_id').lean())
     .map((order) => String(order._id)));
-  const isDelivered = (row) => Boolean(row.orderId && delivered.has(String(row.orderId)) && !row.returnedAt);
+  // A pickup has no delivery order: delivered is the store's «تم التسليم».
+  const pickedUp = (row) => row.fulfillment === 'pickup' && Boolean(row.deliveredAt);
+  const isDelivered = (row) => pickedUp(row)
+    || Boolean(row.orderId && delivered.has(String(row.orderId)) && !row.returnedAt);
   const summary = {
     received: rows.length,
     priced: rows.filter((row) => row.pricedAt || row.agreedAt).length,
@@ -917,7 +946,9 @@ async function invoiceActivity(store, from, to, lines) {
     const sums = byOrder.get(String(row._id)) || { commission: 0, vat: 0, insurance: 0 };
     let statusKey = row.status;
     if (row.returnedAt) statusKey = 'returned';
+    else if (pickedUp(row)) statusKey = 'handed_over';
     else if (isDelivered(row)) statusKey = 'delivered';
+    else if (row.status === 'ready' && row.fulfillment === 'pickup') statusKey = 'waiting_customer';
     return {
       storeOrderId: row._id,
       orderNumber: orderNumberOf(row._id),
@@ -951,6 +982,12 @@ async function issueStoreInvoice({ store, payment, totalDue, remaining, partial,
   const company = await getCompanyDetails();
   const periodFrom = await invoicePeriodStart(store, lines);
   const activity = await invoiceActivity(store, periodFrom, now, lines);
+  // Which lines' orders are «استلام من المحل»: their insurance was paid by
+  // the customer, not a driver (entryDescription).
+  const lineOrderIds = lines.map((row) => row.storeOrderId).filter(Boolean);
+  const pickupIds = new Set(lineOrderIds.length === 0 ? [] : (await StoreOrder.find({
+    _id: { $in: lineOrderIds }, fulfillment: 'pickup',
+  }).select('_id').lean()).map((row) => String(row._id)));
   const number = await nextInvoiceNumber();
   const invoice = await StoreInvoice.create({
     number,
@@ -976,7 +1013,7 @@ async function issueStoreInvoice({ store, payment, totalDue, remaining, partial,
       kind: row.kind,
       at: row.at,
       amount: round2(row.amount),
-      description: entryDescription(row),
+      description: entryDescription(row, { pickup: pickupIds.has(String(row.storeOrderId)) }),
       storeOrderId: row.storeOrderId || null,
       goodsPrice: row.goodsPrice ?? null,
       vat: round2(row.vat),
@@ -1443,6 +1480,7 @@ module.exports = {
   entryView,
   generateStorePaymentCode,
   invoiceView,
+  ordersWithOwedLines,
   invoicesOf,
   planView,
   rebookStoreCommission,

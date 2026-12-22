@@ -25,6 +25,8 @@ const { driversOfOrders } = require('../services/storeContacts');
 const storeBatch = require('../services/storeBatch');
 const storeHandover = require('../services/storeHandover');
 const storeReturns = require('../services/storeReturns');
+const storePickup = require('../services/storePickup');
+const storePickupFlow = require('../services/storePickupFlow');
 const deliveryCodes = require('../services/deliveryCode');
 const { lastMonthPeriod, reportPeriod } = require('../services/commissionReport');
 
@@ -53,8 +55,16 @@ function badPrepMinutes(res) {
   });
 }
 
-function storeOrderView(storeOrder, { store = null, customer = null, order = null, rating, driver, forStore = false } = {}) {
+function storeOrderView(storeOrder, {
+  store = null, customer = null, order = null, rating, driver, forStore = false, legacyStoreApp = false,
+} = {}) {
   const stage = storeHandover.deliveryStage(storeOrder, order);
+  // «استلام من المحل» (services/storePickup.js): no delivery, so no stage.
+  const pickup = storePickup.isPickup(storeOrder);
+  // A store app from before pickups reads only [delivery]: without one it
+  // would show a handed-over order as "sent to the drivers".
+  const legacyHandedOver = pickup && legacyStoreApp && forStore
+    && storePickup.pickupStage(storeOrder) === 'handed_over';
   return {
     id: String(storeOrder._id),
     status: storeOrder.status,
@@ -109,6 +119,9 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
     orderId: storeOrder.orderId ? String(storeOrder.orderId) : null,
     // The delivery order's status once the store pressed ready.
     orderStatus: order?.status || null,
+    fulfillment: pickup ? 'pickup' : 'delivery',
+    // «استلام من المحل»: where it stands; null for a delivery.
+    pickup: pickup ? storePickup.pickupView(storeOrder) : null,
     createdAt: storeOrder.createdAt,
     pricedAt: storeOrder.pricedAt,
     agreedAt: storeOrder.agreedAt,
@@ -139,7 +152,19 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
         returnCode: stage === 'returning' ? storeOrder.returnCode || null : null,
         cancelReason: storeOrder.deliveryCancelReason || '',
       } : {}),
-    } : null,
+    } : (legacyHandedOver ? {
+      stage: 'delivered',
+      pickedUpAt: storeOrder.handedOverAt || null,
+      deliveredAt: storeOrder.deliveredAt || null,
+      cancelledAt: null,
+      noDriverAlertAt: null,
+      returnStartedAt: null,
+      returnedAt: null,
+      returnRefusedAt: null,
+      handoverCode: null,
+      returnCode: null,
+      cancelReason: '',
+    } : null),
     // Until when the store (a new order) or the customer (the price) can
     // answer; then the order ends as "expired".
     answerBy: storeOrders.answerDeadline(storeOrder),
@@ -158,6 +183,10 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
         area: store.area,
         publicId: store.publicId || '',
         verified: store.verified === true,
+        // A pickup: where the customer goes, to open it on the map.
+        ...(pickup && store.location ? {
+          location: { lat: store.location.lat, lng: store.location.lng },
+        } : {}),
       },
     } : {}),
     // The store sees the customer's first name and the delivery place to
@@ -179,7 +208,7 @@ function storeOrderView(storeOrder, { store = null, customer = null, order = nul
 
 async function withStores(rows) {
   const stores = await Store.find({ _id: { $in: [...new Set(rows.map((row) => String(row.storeId)))] } })
-    .select('name governorate area userId').lean();
+    .select('name governorate area userId location').lean();
   const owners = await User.find({ _id: { $in: stores.map((store) => store.userId) } })
     .select('publicId accountVerified').lean();
   const ownerMap = new Map(owners.map((owner) => [String(owner._id), owner]));
@@ -202,7 +231,8 @@ async function withStores(rows) {
   }));
 }
 
-async function withCustomers(rows) {
+// [legacyStoreApp]: the store's app did not say it knows «استلام من المحل».
+async function withCustomers(rows, { legacyStoreApp = false } = {}) {
   const customers = await User.find({ _id: { $in: [...new Set(rows.map((row) => String(row.customerId)))] } })
     .select('fullName area governorate publicId').lean();
   const customerMap = new Map(customers.map((customer) => [String(customer._id), customer]));
@@ -228,6 +258,7 @@ async function withCustomers(rows) {
   }
   return rows.map((row) => storeOrderView(row, {
     forStore: true,
+    legacyStoreApp,
     customer: customerMap.get(String(row.customerId)) || {},
     order: row.orderId ? orderMap.get(String(row.orderId)) : null,
     driver: row.orderId ? drivers.get(String(row.orderId)) || null : null,
@@ -240,18 +271,24 @@ async function withCustomers(rows) {
 
 // The store's orders. ?tab=new (waiting for its price, or for the
 // customer to agree), preparing, with_driver (ready, not picked up yet, or
-// goods coming back), or past (the rest: the latest 30).
+// goods coming back), pickup (ready «استلام من المحل», waiting for the
+// customer), or past (the rest: the latest 30). ?pickup=1: the app knows
+// pickup orders (services/storePickup.js, noteStoreApp).
 router.get('/store', requireRole('store'), async (req, res) => {
   try {
     const tab = typeof req.query.tab === 'string' ? req.query.tab : 'new';
     const withDriver = storeHandover.withDriverFilter();
+    const pickupOpen = storePickup.openPickupFilter();
     const filter = {
       new: { status: { $in: ['pending', 'priced'] } },
       preparing: { status: 'preparing' },
       with_driver: withDriver,
-      past: { status: { $in: ['ready', 'refused', 'cancelled', 'expired'] }, $nor: [withDriver] },
+      pickup: pickupOpen,
+      past: { status: { $in: ['ready', 'refused', 'cancelled', 'expired'] }, $nor: [withDriver, pickupOpen] },
     }[tab];
     if (!filter) return res.status(400).json({ error: 'قيمة غير صحيحة', code: 'INVALID_TAB' });
+    await storePickup.noteStoreApp(req);
+    const legacyStoreApp = req.query.pickup !== '1';
     await storeHandover.syncDeliveryStages(req.userId);
     const query = StoreOrder.find({ storeUserId: req.userId, ...filter })
       .sort({ createdAt: tab === 'past' ? -1 : 1 });
@@ -262,12 +299,13 @@ router.get('/store', requireRole('store'), async (req, res) => {
     // goods prices, without those cancelled or brought back (the owner,
     // 2026-12-08: the store sees its day at a glance).
     const today = reportPeriod('today');
-    const [counts, withDriverCount, todayRows, month] = await Promise.all([
+    const [counts, withDriverCount, pickupCount, todayRows, month] = await Promise.all([
       StoreOrder.aggregate([
         { $match: { storeUserId, status: { $in: ['pending', 'priced', 'preparing'] } } },
         { $group: { _id: '$status', n: { $sum: 1 } } },
       ]),
       StoreOrder.countDocuments({ storeUserId, ...withDriver }),
+      StoreOrder.countDocuments({ storeUserId, ...pickupOpen }),
       StoreOrder.aggregate([
         { $match: {
           storeUserId,
@@ -282,12 +320,13 @@ router.get('/store', requireRole('store'), async (req, res) => {
     ]);
     const count = (status) => counts.find((row) => row._id === status)?.n || 0;
     return res.json({
-      orders: await withCustomers(rows),
+      orders: await withCustomers(rows, { legacyStoreApp }),
       counts: {
         pending: count('pending'),
         priced: count('priced'),
         preparing: count('preparing'),
         withDriver: withDriverCount,
+        pickup: pickupCount,
         todayOrders: todayRows[0]?.n || 0,
         todaySales: Math.round((todayRows[0]?.sales || 0) * 100) / 100,
         monthOrders: month.monthOrders,
@@ -474,12 +513,20 @@ router.put('/store/:id/price-change', requireRole('store'), async (req, res) => 
   }
 });
 
+// The app that knows «استلام من المحل» sends { pickup: true }; one from
+// before it sends nothing, and cannot make a pickup ready: it would say
+// "sent to the drivers" (services/storePickup.js).
 router.put('/store/:id/ready', requireRole('store'), async (req, res) => {
   try {
+    const pickupApp = req.body?.pickup === true;
+    // A «جاهز» from a build that does not send the flag: an old app is in
+    // use on this phone. For any order, before anything else.
+    if (!pickupApp) await storePickup.noteStoreApp(req, { capable: false });
     const result = await storeOrders.markStoreOrderReady({
       io: req.app.get('io'),
       storeUserId: req.userId,
       storeOrderId: req.params.id,
+      pickupApp,
     });
     if (result?.priceChangePending) {
       return res.status(409).json({
@@ -487,8 +534,56 @@ router.put('/store/:id/ready', requireRole('store'), async (req, res) => {
         code: 'PRICE_CHANGE_PENDING',
       });
     }
+    if (result?.pickupAppRequired) {
+      // The team is told, once per order: this pickup cannot be finished on
+      // that phone.
+      await storePickupFlow.alertPickupOnOldApp(req.params.id);
+      return res.status(409).json({
+        error: 'هذا الطلب «استلام من المحل»: الزبون سيأتي لاستلامه بنفسه. حدّث التطبيق لآخر نسخة لتكمله.',
+        code: 'PICKUP_APP_UPDATE_REQUIRED',
+      });
+    }
     if (!result) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
     return res.json({ order: (await withCustomers([result.storeOrder]))[0] });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// «تم التسليم» on a ready «استلام من المحل»: the customer took the order
+// and paid the store. No code from the customer; final.
+router.put('/store/:id/picked-up', requireRole('store'), async (req, res) => {
+  try {
+    const updated = await storePickupFlow.handOverPickup({
+      io: req.app.get('io'),
+      storeUserId: req.userId,
+      storeOrderId: req.params.id,
+    });
+    if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
+    return res.json({ order: (await withCustomers([updated]))[0] });
+  } catch (err) {
+    return sendInternalServerError(res, err);
+  }
+});
+
+// «الزبون ما إجا» on a ready «استلام من المحل», from an hour after it was
+// ready (the server's clock): the order is cancelled, nothing is charged.
+router.put('/store/:id/no-show', requireRole('store'), async (req, res) => {
+  try {
+    const updated = await storePickupFlow.pickupNoShow({
+      io: req.app.get('io'),
+      storeUserId: req.userId,
+      storeOrderId: req.params.id,
+    });
+    if (updated?.tooEarly) {
+      return res.status(409).json({
+        error: 'يمكنك الضغط على «الزبون ما إجا» بعد ساعة من جاهزية الطلب.',
+        code: 'PICKUP_NO_SHOW_TOO_EARLY',
+        allowedAt: updated.allowedAt,
+      });
+    }
+    if (!updated) return answerMissing(res, { storeUserId: req.userId, id: req.params.id });
+    return res.json({ order: (await withCustomers([updated]))[0] });
   } catch (err) {
     return sendInternalServerError(res, err);
   }
@@ -542,11 +637,20 @@ router.put('/store/:id/refuse-return', requireRole('store'), async (req, res) =>
 // A new order from an open store: what the customer wants (free text), the
 // number the driver will call and where to deliver. A customer who has not
 // chosen their place yet (a Google sign-up) sends it once, as for orders.
+// [fulfillment] 'pickup' («استلام من المحل», services/storePickup.js): the
+// customer takes it at the store, so no address and no place are asked.
 router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimiter, async (req, res) => {
   const invalid = (error, code) => res.status(400).json({ error, code });
   try {
     const storeId = typeof req.body?.storeId === 'string' ? req.body.storeId : '';
     if (!mongoose.isValidObjectId(storeId)) return invalid('المتجر غير موجود.', 'STORE_NOT_FOUND');
+    // Absent (older apps) or 'delivery': a delivery.
+    const rawFulfillment = req.body?.fulfillment;
+    if (rawFulfillment !== undefined && rawFulfillment !== null
+        && rawFulfillment !== 'delivery' && rawFulfillment !== 'pickup') {
+      return invalid('طريقة استلام الطلب غير صحيحة.', 'INVALID_FULFILLMENT');
+    }
+    const pickup = rawFulfillment === 'pickup';
 
     // From the store's list (owner 2026-12-15): [items] instead of free text.
     const isCart = Array.isArray(req.body?.items);
@@ -567,7 +671,10 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
     }
     const phone = typeof req.body?.phone === 'string' ? normalizePhoneNumber(req.body.phone) : '';
     if (!isValidPhoneNumber(phone)) return invalid(INVALID_PHONE_MESSAGE, 'INVALID_PHONE');
-    const location = boundedTrimmedString(req.body?.location, storeOrders.MAX_LOCATION);
+    // A pickup has no delivery address: whatever was sent is not read.
+    const location = pickup
+      ? storePickup.PICKUP_LOCATION_TEXT
+      : boundedTrimmedString(req.body?.location, storeOrders.MAX_LOCATION);
     if (!location) {
       return typeof req.body?.location === 'string' && req.body.location.trim()
         ? invalid(`العنوان أطول من ${storeOrders.MAX_LOCATION} حرف.`, 'LOCATION_TOO_LONG')
@@ -576,7 +683,7 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
     const chosenGovernorate = optionalBoundedTrimmedString(req.body?.governorate, 100);
     const chosenArea = optionalBoundedTrimmedString(req.body?.area, 100);
     if (chosenGovernorate === null || chosenArea === null) return invalid('بيانات الطلب غير صالحة.', 'INVALID_ORDER_INPUT');
-    const dropoff = dropoffPoint(req.body?.dropoff);
+    const dropoff = pickup ? undefined : dropoffPoint(req.body?.dropoff);
     if (dropoff === null) {
       return invalid('موقع التسليم على الخريطة غير صالح. اختر المكان داخل فلسطين.', 'INVALID_DROPOFF');
     }
@@ -593,6 +700,38 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
       if (existing) return res.status(200).json({ order: (await withStores([existing]))[0] });
     }
 
+    const store = await Store.findById(storeId).lean();
+    // «حساب عرض» (services/demoKits.js): a kit's customer orders only from
+    // its kit's store, and a real customer never from a kit's store.
+    const owner = store
+      ? await User.findOne({
+        _id: store.userId, status: 'active', deleted: { $ne: true }, demoKitId: req.authUser?.demoKitId || null,
+      }).select('_id').lean()
+      : null;
+    // Answers when the store cannot take the order; true when it did.
+    const storeRefused = () => {
+      if (!store || !owner) {
+        res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
+        return true;
+      }
+      if (store.open !== true || store.billing?.frozenAt) {
+        res.status(409).json({ error: 'المتجر مغلق الآن ولا يستقبل طلبات.', code: 'STORE_CLOSED' });
+        return true;
+      }
+      return false;
+    };
+    // A pickup: the store and whether it offers pickup, before the debt (a
+    // customer must not agree to a debt part for a way that is not there).
+    if (pickup) {
+      if (storeRefused()) return undefined;
+      if (!await storePickup.pickupAvailableFor(store)) {
+        return res.status(409).json({
+          error: 'هذا المتجر لا يوفّر الاستلام من المحل الآن. اختر التوصيل وأرسل الطلب من جديد.',
+          code: 'PICKUP_UNAVAILABLE',
+        });
+      }
+    }
+
     // A debt from the insurance (services/insurance.js): no new order before
     // agreeing to pay a part of it (at least 2 shekels) with this one.
     let debtCharge = 0;
@@ -605,24 +744,16 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
       });
     }
 
-    const store = await Store.findById(storeId).lean();
-    // «حساب عرض» (services/demoKits.js): a kit's customer orders only from
-    // its kit's store, and a real customer never from a kit's store.
-    const owner = store
-      ? await User.findOne({
-        _id: store.userId, status: 'active', deleted: { $ne: true }, demoKitId: req.authUser?.demoKitId || null,
-      }).select('_id').lean()
-      : null;
-    if (!store || !owner) return res.status(404).json({ error: 'المتجر غير موجود.', code: 'STORE_NOT_FOUND' });
-    if (store.open !== true || store.billing?.frozenAt) {
-      return res.status(409).json({ error: 'المتجر مغلق الآن ولا يستقبل طلبات.', code: 'STORE_CLOSED' });
-    }
+    // A delivery is answered about its debt first, as always.
+    if (!pickup && storeRefused()) return undefined;
     // One open order per store (the owner, 2026-12-08): a forgotten item
     // goes in that order's chat, and one driver brings it all.
     const open = await storeOrders.openStoreOrderOf(req.userId, store._id, { io: req.app.get('io') });
     if (open) {
       return res.status(409).json({
-        error: 'لديك طلب مفتوح من هذا المتجر. إن نسيت شيئاً فاكتبه للمتجر في محادثة الطلب، ويمكنك الطلب من جديد بعد توصيله.',
+        error: storePickup.isPickup(open)
+          ? 'لديك طلب مفتوح من هذا المتجر بانتظار استلامك. إن نسيت شيئاً فاكتبه للمتجر في محادثة الطلب، ويمكنك الطلب من جديد بعد استلامه.'
+          : 'لديك طلب مفتوح من هذا المتجر. إن نسيت شيئاً فاكتبه للمتجر في محادثة الطلب، ويمكنك الطلب من جديد بعد توصيله.',
         code: 'STORE_ORDER_OPEN',
         storeOrderId: String(open._id),
       });
@@ -651,13 +782,17 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
       }
     }
 
-    // The customer's place: the drivers who deliver it are chosen by it.
+    // The customer's place: the drivers who deliver it are chosen by it. A
+    // pickup has no driver: the place is saved when sent, never asked for.
     if (!String(customer.area || '').trim()) {
-      if (!chosenGovernorate || !isValidAreaForGovernorate(chosenGovernorate, chosenArea)) {
+      const placeSent = Boolean(chosenGovernorate) && isValidAreaForGovernorate(chosenGovernorate, chosenArea);
+      if (!placeSent && !pickup) {
         return invalid('اختر المحافظة والمدينة أو القرية.', 'LOCATION_REQUIRED_PLACE');
       }
-      customer.governorate = canonicalGovernorate(chosenGovernorate) || chosenGovernorate;
-      customer.area = chosenArea;
+      if (placeSent) {
+        customer.governorate = canonicalGovernorate(chosenGovernorate) || chosenGovernorate;
+        customer.area = chosenArea;
+      }
     }
     const hasPhone = Array.isArray(customer.phoneNumbers) && customer.phoneNumbers.some((entry) => entry?.number);
     // Not when another live account has it (one number, one account, as
@@ -683,8 +818,9 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
           customerTotal: cart.total,
         } : {}),
         phone,
+        fulfillment: pickup ? 'pickup' : 'delivery',
         location,
-        dropoff: dropoff || null,
+        dropoff: pickup ? null : (dropoff || null),
         clientRequestId,
       });
     } catch (error) {
@@ -701,7 +837,9 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
       userId: store.userId,
       storeOrder: created,
       type: 'store_new_order',
-      title: cart ? `طلب جديد من قائمتك • ${storeOrders.priceText(cart.total)} ₪` : 'طلب جديد',
+      title: pickup
+        ? (cart ? `طلب جديد من قائمتك • استلام من المحل • ${storeOrders.priceText(cart.total)} ₪` : 'طلب جديد • استلام من المحل')
+        : (cart ? `طلب جديد من قائمتك • ${storeOrders.priceText(cart.total)} ₪` : 'طلب جديد'),
       body: created.description.slice(0, 300),
     });
     return res.status(201).json({ order: (await withStores([created.toObject()]))[0] });
@@ -710,8 +848,8 @@ router.post('/', requireRole('customer'), orderCreateLimiter, orderCreateIpLimit
   }
 });
 
-// The customer's store orders: those still with the store, then the latest
-// others (30 in all).
+// The customer's store orders: those still with the store (a ready pickup
+// waiting for the customer too), then the latest others (30 in all).
 router.get('/', requireRole('customer'), async (req, res) => {
   try {
     const rows = await StoreOrder.find({ customerId: req.userId })
@@ -720,7 +858,8 @@ router.get('/', requireRole('customer'), async (req, res) => {
       .lean();
     const active = { pending: 0, priced: 1, preparing: 2 };
     rows.sort((a, b) => {
-      const rank = (row) => (row.status in active ? 0 : 1);
+      const rank = (row) => (row.status in active
+        || (row.status === 'ready' && storePickup.isPickup(row) && !row.deliveryClosedAt) ? 0 : 1);
       return rank(a) - rank(b) || b.createdAt - a.createdAt;
     });
     return res.json({ orders: await withStores(rows) });

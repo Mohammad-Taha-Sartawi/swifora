@@ -11,16 +11,29 @@ import 'ui/app_tone.dart';
 /// Shown when the server refuses the order for it (InsuranceDebtRequired);
 /// the order is then sent again with the part. Returns the agreed part, or
 /// null when the customer did not agree (the order is not sent).
-Future<double?> showInsuranceDebtDialog(BuildContext context, InsuranceWallet wallet) =>
-    showDialog<double>(
-      context: context,
-      builder: (_) => InsuranceDebtDialog(wallet: wallet),
-    );
+///
+/// [pickup]: a store order the customer collects at the store («استلام من
+/// المحل»): there is no driver, the part is paid to the store with the goods.
+Future<double?> showInsuranceDebtDialog(
+  BuildContext context,
+  InsuranceWallet wallet, {
+  bool pickup = false,
+}) => showDialog<double>(
+  context: context,
+  builder: (_) => InsuranceDebtDialog(wallet: wallet, pickup: pickup),
+);
 
 class InsuranceDebtDialog extends StatefulWidget {
-  const InsuranceDebtDialog({super.key, required this.wallet});
+  const InsuranceDebtDialog({
+    super.key,
+    required this.wallet,
+    this.pickup = false,
+  });
 
   final InsuranceWallet wallet;
+
+  /// Paid to the store, not to a driver (see [showInsuranceDebtDialog]).
+  final bool pickup;
 
   @override
   State<InsuranceDebtDialog> createState() => _InsuranceDebtDialogState();
@@ -84,7 +97,12 @@ class _InsuranceDebtDialogState extends State<InsuranceDebtDialog> {
                 ),
               ),
             const SizedBox(height: 8),
-            Text(AppLocalization.get(context, 'insurance_debt_how')),
+            Text(
+              AppLocalization.get(
+                context,
+                widget.pickup ? 'store_pickup_debt_how' : 'insurance_debt_how',
+              ),
+            ),
             const SizedBox(height: 12),
             TextField(
               key: const Key('insuranceDebtAmount'),

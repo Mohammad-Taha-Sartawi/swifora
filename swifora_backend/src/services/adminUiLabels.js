@@ -100,6 +100,7 @@ const ACTIONS = Object.freeze({
   freezeStore: ['تجميد متجر', 'stores.status'],
   activateStore: ['تفعيل متجر', 'stores.status'],
   closeStoreNow: ['إغلاق متجر مفتوح', 'stores.status'],
+  clearStoreOldPhones: ['مسح الجوالات القديمة لمتجر', 'stores.edit'],
   cancelStoreOrderByAdmin: ['إلغاء طلب زبون من متجر', 'stores.cancelOrder'],
   changeStorePassword: ['تغيير كلمة مرور متجر', 'stores.password'],
   deleteStore: ['حذف متجر', 'stores.delete'],

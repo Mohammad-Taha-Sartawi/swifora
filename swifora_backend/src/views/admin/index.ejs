@@ -856,6 +856,23 @@
     <!-- طلبات المتاجر -->
     <div id="page-store-orders" class="page-section">
       <div class="top-header"><h1>طلبات المتاجر <small>ما طلبه الزبائن من المتاجر: السعر، والموافقة، والتحضير، ثم طلب التوصيل الذي يذهب للسائقين</small></h1></div>
+      <!-- استلام من المحل (js/store-pickup.js, services/storePickup.js): the
+           owner's switch. Off until switched on; switching it off only stops
+           new pickup orders. -->
+      <section id="storePickupPanel" class="maintenance-panel" data-perm-any="stores.view" aria-labelledby="storePickupTitle">
+        <div id="storePickupBar" class="feature-bar" data-state="loading">
+          <span class="feature-bar-icon" aria-hidden="true"><i class="fas fa-store"></i></span>
+          <div class="feature-bar-text">
+            <strong id="storePickupTitle">استلام من المحل</strong>
+            <p id="storePickupStatus" class="feature-bar-message" role="status">جاري التحميل...</p>
+          </div>
+          <button type="button" id="storePickupEnabled" class="feature-switch" role="switch" aria-checked="false" aria-labelledby="storePickupTitle storePickupState" data-perm-disable="stores.pickup" disabled>
+            <span class="feature-switch-track" aria-hidden="true"><span class="feature-switch-thumb"></span></span>
+            <span id="storePickupState" class="feature-switch-label">...</span>
+          </button>
+        </div>
+        <p id="storePickupMessage" class="settings-message" role="status"></p>
+      </section>
       <div class="feedback-toolbar">
         <select id="storeOrderStatusFilter" aria-label="حالة طلب المتجر">
           <option value="all">كل الحالات</option>
@@ -863,10 +880,15 @@
           <option value="pending">بانتظار سعر المتجر</option>
           <option value="priced">بانتظار موافقة الزبون</option>
           <option value="preparing">قيد التحضير</option>
-          <option value="ready">جاهزة وأُرسلت للسائقين</option>
+          <option value="ready">جاهزة (أُرسلت للسائقين أو بانتظار الزبون)</option>
           <option value="refused">رفضها المتجر</option>
           <option value="cancelled">ألغاها الزبون</option>
           <option value="expired">انتهت المهلة</option>
+        </select>
+        <select id="storeOrderFulfillmentFilter" aria-label="طريقة استلام الطلب">
+          <option value="all">توصيل واستلام</option>
+          <option value="delivery">توصيل فقط</option>
+          <option value="pickup">استلام من المحل فقط</option>
         </select>
       </div>
       <p id="storeOrdersCounts" class="settings-message" role="status"></p>
@@ -1317,6 +1339,7 @@
   <script src="/js/main.js?v=<%= assetVersion %>"></script>
   <script src="/js/signup-message.js?v=<%= assetVersion %>"></script>
   <script src="/js/maintenance.js?v=<%= assetVersion %>"></script>
+  <script src="/js/store-pickup.js?v=<%= assetVersion %>"></script>
   <script src="/js/email-confirmation.js?v=<%= assetVersion %>"></script>
   <script src="/js/insurance.js?v=<%= assetVersion %>"></script>
   <script src="/js/account-page.js?v=<%= assetVersion %>"></script>

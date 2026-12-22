@@ -161,6 +161,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // With the «استلام من المحل» tab it can lie outside the view.
+    await tester.ensureVisible(find.byKey(const Key('storeOrdersTab-past')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('storeOrdersTab-past')));
     await tester.pumpAndSettle();
 

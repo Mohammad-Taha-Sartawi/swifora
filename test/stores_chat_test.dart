@@ -49,6 +49,7 @@ class _FakeOrders extends StoreOrderService {
             o.status == StoreOrderStatus.priced,
       StoreOrderTab.preparing => o.status == StoreOrderStatus.preparing,
       StoreOrderTab.withDriver => false,
+      StoreOrderTab.pickup => false,
       StoreOrderTab.past => !o.isActive,
     };
     return StoreOrderList(
@@ -240,6 +241,9 @@ void main() {
       expect(find.byKey(const Key('storeOrderChat-a')), findsOneWidget);
       expect(find.textContaining('محادثة الزبون'), findsOneWidget);
 
+      // With the «استلام من المحل» tab it can lie outside the view.
+      await tester.ensureVisible(find.byKey(const Key('storeOrdersTab-past')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('storeOrdersTab-past')));
       await tester.pumpAndSettle();
       // A past order with messages: read only. Without messages: no button.

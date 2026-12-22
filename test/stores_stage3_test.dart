@@ -148,6 +148,7 @@ class _FakeOrders extends StoreOrderService {
     String? governorate,
     String? area,
     double? insuranceDebtPayment,
+    String? fulfillment,
   }) async {
     calls.add('place');
     _maybeFail();
@@ -204,6 +205,7 @@ class _FakeOrders extends StoreOrderService {
             o.status == StoreOrderStatus.priced,
       StoreOrderTab.preparing => o.status == StoreOrderStatus.preparing,
       StoreOrderTab.withDriver => false,
+      StoreOrderTab.pickup => false,
       StoreOrderTab.past => !o.isActive,
     };
     int count(StoreOrderStatus s) => all.where((o) => o.status == s).length;
@@ -796,6 +798,9 @@ void main() {
       expect(find.byKey(const Key('storeOrderReady-a')), findsNothing);
 
       // It is now with the past orders.
+      // With the «استلام من المحل» tab it can lie outside the view.
+      await tester.ensureVisible(find.byKey(const Key('storeOrdersTab-past')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('storeOrdersTab-past')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('storeOrder-a')), findsOneWidget);

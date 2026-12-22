@@ -1541,6 +1541,100 @@ class AppLocalization {
       'en':
           'You did not agree to the price within 30 minutes, so the order was cancelled. You can order again.',
     },
+    // «استلام من المحل» (2026-12-22): the customer collects the order at the
+    // store and pays the store; no driver. The customer's side.
+    'store_pickup_label': {
+      'ar': 'استلام من المحل',
+      'en': 'Pick-up from the store',
+    },
+    'store_pickup_choice_label': {
+      'ar': 'كيف بدك تستلم طلبك؟',
+      'en': 'How do you want to get your order?',
+    },
+    'store_pickup_option_delivery': {
+      'ar': 'توصيل',
+      'en': 'Delivery',
+    },
+    'store_pickup_option_pickup': {
+      'ar': 'استلام من المحل',
+      'en': 'Pick up at the store',
+    },
+    'store_pickup_form_info': {
+      'ar':
+          'بتيجي تستلم طلبك من {store} وبتدفع للمتجر مباشرة. ما في سائق ولا أجرة توصيل.',
+      'en':
+          'You collect your order at {store} and pay the store directly. No driver and no delivery price.',
+    },
+    'store_pickup_order_how': {
+      'ar':
+          'اكتب ما تريد، فيكتب المتجر ثمن البضاعة. بعد موافقتك يحضّر طلبك، ولما يجهز بنبلّغك لتيجي تستلمه من المحل.',
+      'en':
+          'Write what you want and the store writes the goods price. Once you agree it prepares your order, and we tell you when to come and collect it.',
+    },
+    'store_pickup_cart_note': {
+      'ar': 'بدون توصيل: بتستلم الطلب من المحل وبتدفع للمتجر.',
+      'en':
+          'No delivery: you collect the order at the store and pay the store.',
+    },
+    'store_pickup_debt_how': {
+      'ar':
+          'لتقديم طلب، وافق على دفع جزء منه مع هذا الطلب (2 ₪ على الأقل). تدفعه للمتجر مع ثمن البضاعة عند الاستلام، ويصل لمن تضرّر.',
+      'en':
+          'To order, agree to pay a part of it with this order (at least 2 ₪). You pay it to the store with the goods price when you collect, and it goes to whoever was harmed.',
+    },
+    'store_pickup_status_preparing_body': {
+      'ar': 'لما يجهز بنبعتلك إشعار لتيجي تستلمه من المحل.',
+      'en': "When it's ready we notify you to come and collect it.",
+    },
+    'store_pickup_status_ready': {
+      'ar': 'طلبك جاهز للاستلام',
+      'en': 'Your order is ready to collect',
+    },
+    'store_pickup_status_ready_body': {
+      'ar': 'تعال استلمه من المحل وادفع للمتجر المبلغ المكتوب تحت.',
+      'en':
+          'Come and collect it at the store and pay the store the amount below.',
+    },
+    'store_pickup_status_done': {
+      'ar': 'تم تسليم طلبك',
+      'en': 'Your order was handed to you',
+    },
+    'store_pickup_status_done_body': {
+      'ar': 'استلمت طلبك من المحل. شكراً لك.',
+      'en': 'You collected your order at the store. Thank you.',
+    },
+    'store_pickup_status_no_show': {
+      'ar': 'أُلغي الطلب لأنك لم تستلمه',
+      'en': 'Cancelled: you did not collect it',
+    },
+    'store_pickup_status_no_show_body': {
+      'ar': 'انتظرك المتجر أكثر من ساعة بعد جاهزية الطلب ولم تحضر لاستلامه.',
+      'en':
+          'The store waited more than an hour after the order was ready and you did not come.',
+    },
+    'store_pickup_pay_title': {
+      'ar': 'المبلغ الذي تدفعه للمتجر',
+      'en': 'What you pay the store',
+    },
+    'store_pickup_pay_total': {
+      'ar': 'المجموع',
+      'en': 'Total',
+    },
+    'store_pickup_debt_note': {
+      'ar': 'وافقت تدفعه لما طلبت. بتدفعه للمتجر مع ثمن البضاعة.',
+      'en':
+          'You agreed to pay it when ordering. Pay it to the store with the goods price.',
+    },
+    'store_pickup_chat_note': {
+      'ar':
+          'ما تتفقان عليه في المحادثة لا يغيّر السعر الذي كتبه المتجر. تنتهي المحادثة عند تسليم الطلب.',
+      'en':
+          'What you agree on in the chat does not change the price the store wrote. The chat ends when the order is handed over.',
+    },
+    'store_pickup_chat_closed': {
+      'ar': 'انتهت محادثة المتجر لهذا الطلب: يمكنك قراءتها فقط.',
+      'en': 'The store chat for this order has ended: you can only read it.',
+    },
     'store_answer_left_store': {
       'ar': 'باقي لرد المتجر',
       'en': 'Time left for the store to answer',
@@ -1985,6 +2079,16 @@ class AppLocalization {
       'en': 'Adjustment by the team',
     },
     'store_billing_kind_payment': {'ar': 'دفعة', 'en': 'Payment'},
+    // The order insurance, and a customer's insurance debt the store collected
+    // at a pickup («استلام من المحل»): followed by the order's number.
+    'store_billing_kind_insurance': {
+      'ar': 'تأمين طلب',
+      'en': 'Order insurance',
+    },
+    'store_billing_kind_insurance_debt': {
+      'ar': 'دين تأمين على زبون قبضته للمنصة، طلب',
+      'en': 'Customer insurance debt you collected for the platform, order',
+    },
     'store_billing_rate_percent': {
       'ar': '{rate}% من {price}',
       'en': '{rate}% of {price}',
@@ -2508,6 +2612,115 @@ class AppLocalization {
     'store_order_cancel_preparing_required': {
       'ar': 'اكتب السبب للزبون.',
       'en': 'Write the reason for the customer.',
+    },
+    // «استلام من المحل» (2026-12-22): the store's side: its tab, the money it
+    // collects, «تم التسليم» and «الزبون ما إجا» (from an hour after ready).
+    'store_pickup_badge': {
+      'ar': 'الزبون جاي يستلم',
+      'en': 'The customer collects it',
+    },
+    'store_pickup_tab': {
+      'ar': 'استلام من المحل',
+      'en': 'Pick-up',
+    },
+    'store_pickup_tab_empty': {
+      'ar':
+          'لا توجد طلبات بانتظار الزبون. هنا تظهر الطلبات الجاهزة التي اختار الزبون استلامها من محلك.',
+      'en':
+          'No orders waiting for a customer. Ready orders the customer chose to collect at your store show here.',
+    },
+    'store_pickup_waiting_count': {
+      'ar': 'بانتظار الزبون ليستلم: {n}',
+      'en': 'Waiting for the customer: {n}',
+    },
+    'store_pickup_ready_button': {
+      'ar': 'جاهز للاستلام',
+      'en': 'Ready to collect',
+    },
+    'store_pickup_ready_title': {
+      'ar': 'الطلب جاهز للاستلام؟',
+      'en': 'Is the order ready to collect?',
+    },
+    'store_pickup_ready_body': {
+      'ar':
+          'نبلّغ الزبون أن طلبه جاهز ليأتي ويستلمه من محلك ويدفع لك مباشرة. لا يوجد سائق.',
+      'en':
+          'We tell the customer it is ready so he comes, collects it at your store and pays you directly. There is no driver.',
+    },
+    'store_pickup_ready_done': {
+      'ar': 'أُبلغ الزبون أن طلبه جاهز.',
+      'en': 'The customer was told it is ready.',
+    },
+    'store_pickup_collect_insurance': {
+      'ar': 'تأمين الطلب: {amount} ₪ (تدفعه للمنصة مع عمولتها)',
+      'en':
+          'Order insurance: {amount} ₪ (you pay it to the platform with its commission)',
+    },
+    'store_pickup_collect_debt': {
+      'ar': 'دين تأمين على الزبون: {amount} ₪ (تقبضه منه وتدفعه للمنصة)',
+      'en':
+          "Customer's insurance debt: {amount} ₪ (collect it and pay it to the platform)",
+    },
+    'store_pickup_collect_total': {
+      'ar': 'المجموع الذي تقبضه من الزبون: {amount} ₪',
+      'en': 'Total to collect from the customer: {amount} ₪',
+    },
+    'store_pickup_stage_waiting': {
+      'ar': 'جاهز، بانتظار الزبون',
+      'en': 'Ready, waiting for the customer',
+    },
+    'store_pickup_stage_done': {
+      'ar': 'سلّمته للزبون',
+      'en': 'Handed to the customer',
+    },
+    'store_pickup_stage_no_show': {
+      'ar': 'الزبون ما إجا',
+      'en': 'The customer did not come',
+    },
+    'store_pickup_done_button': {
+      'ar': 'تم التسليم',
+      'en': 'Handed over',
+    },
+    'store_pickup_done_title': {
+      'ar': 'سلّمت الطلب للزبون؟',
+      'en': 'Did you hand the order to the customer?',
+    },
+    'store_pickup_done_body': {
+      'ar': 'تأكد أنك قبضت {amount} ₪ من الزبون. لا يمكن التراجع بعد التأكيد.',
+      'en':
+          'Make sure you collected {amount} ₪ from the customer. This cannot be undone.',
+    },
+    'store_pickup_done_body_debt': {
+      'ar':
+          'تأكد أنك قبضت {amount} ₪ من الزبون، منها {debt} ₪ دين تأمين يُسجَّل عليك للمنصة. لا يمكن التراجع بعد التأكيد.',
+      'en':
+          'Make sure you collected {amount} ₪ from the customer; {debt} ₪ of it is an insurance debt booked on you for the platform. This cannot be undone.',
+    },
+    'store_pickup_done_toast': {
+      'ar': 'تم تسليم الطلب.',
+      'en': 'The order was handed over.',
+    },
+    'store_pickup_no_show_wait': {
+      'ar': 'إن لم يأتِ الزبون، يظهر زر «الزبون ما إجا» بعد',
+      'en': 'If the customer does not come, «did not come» appears in',
+    },
+    'store_pickup_no_show_button': {
+      'ar': 'الزبون ما إجا',
+      'en': 'The customer did not come',
+    },
+    'store_pickup_no_show_title': {
+      'ar': 'الزبون ما إجا؟',
+      'en': 'The customer did not come?',
+    },
+    'store_pickup_no_show_body': {
+      'ar':
+          'يُلغى الطلب ويُبلَّغ الزبون، ولا تُحسب عليك عمولته ولا تأمينه. لا يمكن التراجع.',
+      'en':
+          'The order is cancelled and the customer is told; its commission and insurance are not charged to you. This cannot be undone.',
+    },
+    'store_pickup_no_show_toast': {
+      'ar': 'أُلغي الطلب وأُبلغ الزبون.',
+      'en': 'The order was cancelled and the customer was told.',
     },
     'shop_store_closed_note': {
       'ar': 'المتجر مغلق الآن ولا يستقبل طلبات.',

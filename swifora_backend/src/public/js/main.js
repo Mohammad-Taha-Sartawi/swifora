@@ -841,6 +841,7 @@ const ACTION_PERMISSIONS = Object.freeze({
   freezeStore: 'stores.status',
   activateStore: 'stores.status',
   closeStoreNow: 'stores.status',
+  clearStoreOldPhones: 'stores.edit',
   cancelStoreOrderByAdmin: 'stores.cancelOrder',
   changeStorePassword: 'stores.password',
   deleteStore: 'stores.delete',
@@ -1900,7 +1901,7 @@ function globalSearchAccounts(kind, data) {
         const data = await res.json();
         const rows = [
           ...(Array.isArray(data.orders) ? data.orders : []).map((order) => `<button type="button" class="global-search-item" data-open-order="${escapeHtml(order._id)}"><i class="fas fa-receipt" aria-hidden="true"></i><span><strong>طلب ${escapeHtml(String(order._id).slice(-8))} · ${escapeHtml(adminOrderTypeLabel(order.type))}</strong><small>${escapeHtml([adminOrderStatusLabel(order.status), order.customerName, order.area].filter(Boolean).join(' · '))}</small></span></button>`),
-          ...(Array.isArray(data.storeOrders) ? data.storeOrders : []).map((order) => `<button type="button" class="global-search-item" data-open-store-order="${escapeHtml(order._id)}"><i class="fas fa-bag-shopping" aria-hidden="true"></i><span><strong>طلب ${escapeHtml(String(order._id).slice(-8))} · ${escapeHtml(order.storeName || 'متجر')}</strong><small>${escapeHtml([STORE_ORDER_STATUS_LABELS[order.status] || order.status, order.customerName].filter(Boolean).join(' · '))}</small></span></button>`),
+          ...(Array.isArray(data.storeOrders) ? data.storeOrders : []).map((order) => `<button type="button" class="global-search-item" data-open-store-order="${escapeHtml(order._id)}"><i class="fas fa-bag-shopping" aria-hidden="true"></i><span><strong>طلب ${escapeHtml(String(order._id).slice(-8))} · ${escapeHtml(order.storeName || 'متجر')}</strong><small>${escapeHtml([storeOrderStatusText(order), order.customerName].filter(Boolean).join(' · '))}</small></span></button>`),
         ];
         if (rows.length) orderHits = `<div class="global-search-group"><p class="global-search-title">طلبات</p>${rows.join('')}</div>`;
       } catch (_) { /* the accounts still show */ }
@@ -2679,6 +2680,7 @@ const adminActionHandlers = Object.freeze({
   freezeStore,
   activateStore,
   closeStoreNow,
+  clearStoreOldPhones,
   cancelStoreOrderByAdmin,
   changeStorePassword,
   deleteStore,
@@ -7003,7 +7005,7 @@ function deletedAccountOrderRows(orders) {
 /** A store's orders have their own states (StoreOrder). */
 function deletedAccountOrderStatus(order) {
   return order.type === 'store'
-    ? (STORE_ORDER_STATUS_LABELS[order.status] || order.status)
+    ? storeOrderStatusText(order)
     : adminOrderStatusLabel(order.status);
 }
 
@@ -8601,7 +8603,7 @@ function openStoreOrdersPopup(orders) {
   overlay.querySelector('.quick-list-body').innerHTML = orders.length
     ? orders.map((order) => `<div class="money-due-row">
         <span class="money-due-avatar store" aria-hidden="true"><i class="fas fa-store"></i></span>
-        <span class="money-due-who"><strong>${quickStoreOrderLink(order.id, `طلب ${String(order.id).slice(-8)}`)} · ${quickAccountLink('store', order.storeId, order.storeName || 'متجر')}</strong><small>${escapeHtml([STORE_ORDER_STATUS_LABELS[order.status] || order.status, order.customerName, order.createdAt ? formatDisplayDateTime(order.createdAt) : ''].filter(Boolean).join(' · '))}</small></span>
+        <span class="money-due-who"><strong>${quickStoreOrderLink(order.id, `طلب ${String(order.id).slice(-8)}`)} · ${quickAccountLink('store', order.storeId, order.storeName || 'متجر')}</strong><small>${escapeHtml([storeOrderStatusText(order), order.customerName, order.createdAt ? formatDisplayDateTime(order.createdAt) : ''].filter(Boolean).join(' · '))}</small></span>
         <span class="money-due-amount">${order.goodsPrice != null ? escapeHtml(`${order.goodsPrice} ₪`) : ''}</span>
       </div>`).join('')
     : '<p class="follow-up-empty">ما في طلبات عند المتاجر هلأ.</p>';
@@ -11007,6 +11009,8 @@ function renderStoreFile(store) {
   const container = document.getElementById('storeResult');
   const id = store.id;
   const orders = store.orders || {};
+  // Of its ready orders, «استلام من المحل» never went to a driver.
+  const sentToDrivers = (orders.ready || 0) - (orders.pickup || 0);
   const approved = store.approvedAt ? formatDisplayDate(store.approvedAt) : '';
   const lastOrder = orders.last ? formatDisplayDate(orders.last) : '';
   const openChip = store.open ? accountChip('مفتوح الآن', 'ok', 'door-open') : accountChip('مغلق', '', 'door-closed');
@@ -11029,7 +11033,7 @@ function renderStoreFile(store) {
       accountSummarySection([
         accountKpi('كل الطلبات', escapeHtml(orders.total || 0)),
         accountKpi('عند المتجر الآن', escapeHtml(orders.active || 0), orders.active > 0 ? 'warn' : ''),
-        accountKpi('أُرسلت للسائقين', escapeHtml(orders.ready || 0)),
+        accountKpi('أُرسلت للسائقين', escapeHtml(sentToDrivers)),
         accountKpi('التقييم', storeRatingText(store.ratings)),
         accountKpi('بالمفضلة عند', `${escapeHtml(store.favoriteCount || 0)} زبون`),
         accountKpi('مبيعات هالشهر', storeOrderPrice(store.salesMonth?.sales ?? 0)),
@@ -11053,7 +11057,8 @@ function renderStoreFile(store) {
         fields: accountFields([
           ['كل الطلبات', escapeHtml(orders.total || 0)],
           ['عند المتجر الآن', escapeHtml(orders.active || 0)],
-          ['أُرسلت للسائقين', escapeHtml(orders.ready || 0)],
+          ['أُرسلت للسائقين', escapeHtml(sentToDrivers)],
+          orders.pickup > 0 ? ['استلام من المحل', escapeHtml(orders.pickup)] : null,
           ['آخر طلب', escapeHtml(lastOrder || 'لا توجد طلبات بعد')],
           // What its «مبيعاتي» shows for this month (without delivery).
           ['طلبات هالشهر', escapeHtml(store.salesMonth?.orders ?? 0)],
@@ -11134,6 +11139,8 @@ function renderStoreFile(store) {
         fields: accountFields([
           ['حالة الحساب', getStatusBadge(store.status)],
           ['المتجر الآن', store.open ? 'مفتوح ويستقبل طلبات' : 'مغلق'],
+          // «استلام من المحل»: can the store's app do it (not sent by an old server).
+          ...(store.pickupApp ? [['استلام من المحل', escapeHtml(storePickupAppText(store.pickupApp))]] : []),
           ['التوثيق', store.accountVerified ? 'موثّق — تظهر العلامة الزرقاء' : 'غير موثّق'],
           freezeReasonField(store),
         ]),
@@ -11141,6 +11148,9 @@ function renderStoreFile(store) {
           accountVerifiedButton('store', { _id: id, accountVerified: store.accountVerified }),
           accountActionButton('changeStorePassword', [id], 'تغيير كلمة المرور', 'key', 'change-password'),
           store.open ? accountActionButton('closeStoreNow', [id], 'إغلاق المتجر الآن', 'door-closed') : '',
+          store.pickupApp?.oldPhones > 0
+            ? accountActionButton('clearStoreOldPhones', [id], 'مسح الجوالات القديمة', 'mobile-screen-button')
+            : '',
           emailConfirmButton(store.userId, store.emailState),
           accountActivityButton(store.id, `المتجر ${store.name || ''} (${store.publicId || ''})`),
           storeStatusButton(store),
@@ -11200,6 +11210,16 @@ function storeRatingsHtml(ratings) {
   return `<p><strong>${storeRatingText(ratings)}</strong><br><small>${spread}</small></p>${rows}`;
 }
 
+/** «استلام من المحل» at this store: can its app do it, and what stands in the way. */
+function storePickupAppText(app) {
+  if (!app) return '';
+  if (app.oldPhones > 0) {
+    return `غير متاح: ${app.oldPhones} جوال على نسخة قديمة من التطبيق`
+      + (app.lastOldAt ? `، آخر استعمال ${formatDisplayDate(app.lastOldAt)}` : '');
+  }
+  return app.capableAt ? 'متاح: تطبيق المتجر محدَّث' : 'غير متاح: المتجر لم يفتح النسخة الجديدة من التطبيق بعد';
+}
+
 function freezeStore(id, who) {
   openFreezeWindow('store', id, who);
 }
@@ -11230,6 +11250,13 @@ async function storeRequest(id, path, options, refresh = true) {
 async function closeStoreNow(id) {
   if (!await adminConfirm('إغلاق المتجر الآن؟ لا يستقبل طلبات جديدة حتى يفتح نفسه من التطبيق.')) return;
   storeRequest(id, '/close', { method: 'PUT' });
+}
+
+// «مسح الجوالات القديمة» (services/storePickup.js): the store's phone on an
+// old app is gone, so «استلام من المحل» is not held back by it any more.
+async function clearStoreOldPhones(id) {
+  if (!await adminConfirm('امسح فقط إذا أكّد المتجر أن الجوال القديم لم يعد يُستعمل (بيع أو تعطّل أو حُدّث). بعدها يظهر «استلام من المحل» للزبائن عند هذا المتجر. متابعة؟')) return;
+  storeRequest(id, '/pickup-app/old-phones', { method: 'DELETE' });
 }
 
 async function cancelStoreOrderByAdmin(id) {
@@ -11536,7 +11563,9 @@ const STORE_ORDER_CANCELLED_BY = Object.freeze({
   store: 'ألغاها المتجر أثناء التحضير',
   admin: 'ألغتها الإدارة',
 });
-// Still with the store: the team can cancel it (routes/adminStores.js).
+// Still with the store: the team can cancel it (routes/adminStores.js). A
+// ready «استلام من المحل» still waiting for its customer too: the server
+// says so in the row's `adminCancellable`.
 const STORE_ORDER_CANCELLABLE = new Set(['pending', 'priced', 'preparing']);
 const DELIVERY_ORDER_STATUS_LABELS = Object.freeze({
   pending: 'بانتظار عروض السائقين',
@@ -11560,18 +11589,38 @@ const STORE_DELIVERY_STAGE_LABELS = Object.freeze({
   cancelled: 'أُلغي التوصيل',
 });
 
-function storeOrderStatusBadge(status) {
-  const cls = status === 'ready'
-    ? 'paid-badge'
-    : (['refused', 'cancelled', 'expired'].includes(status) ? 'unpaid-badge' : 'reset-badge');
-  return `<span class="${cls}">${escapeHtml(STORE_ORDER_STATUS_LABELS[status] || status)}</span>`;
+// Where a ready «استلام من المحل» stands (services/storePickup.js): no
+// driver, the customer takes it from the store himself.
+const STORE_PICKUP_STAGE_LABELS = Object.freeze({
+  waiting_customer: 'جاهزة، بانتظار الزبون ليستلمها من المحل',
+  handed_over: 'استلمها الزبون من المحل',
+  no_show: 'الزبون ما إجا (ألغاها المتجر)',
+});
+
+/** The words of a store order's state; a pickup has its own once ready. */
+function storeOrderStatusText(order) {
+  return STORE_PICKUP_STAGE_LABELS[order.pickupStage] || STORE_ORDER_STATUS_LABELS[order.status] || order.status;
 }
 
-/** A store's order counts in the stores list. */
+/** The state of a store order as a label; a pickup also says that it is one. */
+function storeOrderStatusBadge(order) {
+  const status = order.status;
+  const cls = status === 'ready'
+    ? (order.pickupStage === 'waiting_customer' ? 'reset-badge' : 'paid-badge')
+    : (['refused', 'cancelled', 'expired'].includes(status) ? 'unpaid-badge' : 'reset-badge');
+  const type = order.fulfillment === 'pickup' ? ' <span class="reset-badge">استلام من المحل</span>' : '';
+  return `<span class="${cls}">${escapeHtml(storeOrderStatusText(order))}</span>${type}`;
+}
+
+/**
+ * A store's order counts in the stores list. Of its ready orders, the
+ * «استلام من المحل» ones never went to a driver: counted apart.
+ */
 function storeOrderCountsHtml(orders) {
   const counts = orders || {};
   if (!counts.total) return '<small>لا توجد طلبات</small>';
-  return `${escapeHtml(counts.total)} طلب<br><small>عند المتجر: ${escapeHtml(counts.active || 0)} · أُرسلت للسائقين: ${escapeHtml(counts.ready || 0)}</small>`;
+  const pickup = counts.pickup > 0 ? ` · استلام من المحل: ${escapeHtml(counts.pickup)}` : '';
+  return `${escapeHtml(counts.total)} طلب<br><small>عند المتجر: ${escapeHtml(counts.active || 0)} · أُرسلت للسائقين: ${escapeHtml((counts.ready || 0) - (counts.pickup || 0))}${pickup}</small>`;
 }
 
 function storeOrderPrice(value) {
@@ -11582,9 +11631,11 @@ async function loadStoreOrders(page) {
   const container = document.getElementById('storeOrdersList');
   if (!container) return;
   const status = document.getElementById('storeOrderStatusFilter')?.value || 'all';
+  // توصيل، أو «استلام من المحل»، أو الاثنين.
+  const fulfillment = document.getElementById('storeOrderFulfillmentFilter')?.value || 'all';
   try {
     const storeFilter = storeOrdersStore ? `&storeId=${encodeURIComponent(storeOrdersStore.id)}` : '';
-    const res = await adminFetch(`/admin/stores/orders?status=${encodeURIComponent(status)}${storeFilter}&page=${listPageToLoad('store-orders', page)}`);
+    const res = await adminFetch(`/admin/stores/orders?status=${encodeURIComponent(status)}&fulfillment=${encodeURIComponent(fulfillment)}${storeFilter}&page=${listPageToLoad('store-orders', page)}`);
     const data = await res.json();
     const orders = Array.isArray(data.orders) ? data.orders : [];
     if (listPagePastEnd(data, orders)) {
@@ -11594,9 +11645,15 @@ async function loadStoreOrders(page) {
     const counts = data.counts || {};
     const countsBox = document.getElementById('storeOrdersCounts');
     if (countsBox) {
+      // Of the ready ones, «استلام من المحل» never went to a driver: those
+      // waiting for their customer and those he took are counted apart.
+      const pickupCounts = data.pickupCounts || {};
+      const pickupReady = (Number(pickupCounts.waiting) || 0) + (Number(pickupCounts.handedOver) || 0);
       const summary = Object.keys(STORE_ORDER_STATUS_LABELS)
-        .map((key) => `${STORE_ORDER_STATUS_LABELS[key]}: ${counts[key] || 0}`)
-        .join(' · ');
+        .map((key) => `${STORE_ORDER_STATUS_LABELS[key]}: ${key === 'ready' ? Math.max(0, (counts.ready || 0) - pickupReady) : counts[key] || 0}`)
+        .join(' · ')
+        + ` · استلام من المحل بانتظار الزبون: ${pickupCounts.waiting || 0}`
+        + (pickupCounts.handedOver > 0 ? ` · ${STORE_PICKUP_STAGE_LABELS.handed_over}: ${pickupCounts.handedOver}` : '');
       countsBox.innerHTML = storeOrdersStore
         ? `<strong>طلبات متجر ${escapeHtml(storeOrdersStore.name)} فقط</strong> ${accountActionButton('showAllStoreOrders', [], 'عرض كل المتاجر', 'list')}<br>${escapeHtml(summary)}`
         : escapeHtml(summary);
@@ -11606,20 +11663,41 @@ async function loadStoreOrders(page) {
       return;
     }
     const rows = orders.map((order) => {
-      const delivery = order.orderId
+      const isPickup = order.fulfillment === 'pickup';
+      // «استلام من المحل» has no delivery order: what the store takes from
+      // the customer at the counter (the goods and the debt apart, as on the
+      // store's card), and when it was ready and closed.
+      const pickup = isPickup
+        ? (order.goodsPrice != null ? `<br><small>ثمن البضاعة: ${storeOrderPrice(order.goodsPrice)}</small>` : '')
+          + (Number(order.insuranceFee) > 0 ? `<br><small>تأمين الطلب: ${storeOrderPrice(order.insuranceFee)}</small>` : '')
+          + (Number(order.debtCharge) > 0 ? `<br><small>دين تأمين على الزبون: ${storeOrderPrice(order.debtCharge)}</small>` : '')
+          + (order.collectTotal != null ? `<br><small>يقبض المتجر من الزبون: ${storeOrderPrice(order.collectTotal)}</small>` : '')
+          + (order.readyAt ? `<br><small>جهزت: ${escapeHtml(formatDisplayDateTime(order.readyAt))}</small>` : '')
+          + (order.handedOverAt ? `<br><small>سُلّمت: ${escapeHtml(formatDisplayDateTime(order.handedOverAt))}</small>` : '')
+          + (order.noShowAt ? `<br><small>الزبون ما إجا: ${escapeHtml(formatDisplayDateTime(order.noShowAt))}</small>` : '')
+        : '';
+      const delivery = isPickup ? pickup : (order.orderId
         ? `<br><small>التوصيل: ${escapeHtml(DELIVERY_ORDER_STATUS_LABELS[order.orderStatus] || order.orderStatus || '—')}</small>`
           + (order.deliveryStage ? `<br><small>التسليم: ${escapeHtml(STORE_DELIVERY_STAGE_LABELS[order.deliveryStage] || order.deliveryStage)}</small>` : '')
           + (order.deliveryCancelReason ? `<br><small>ألغاه الزبون بعد التجهيز: ${escapeHtml(order.deliveryCancelReason)}</small>` : '')
           + (order.noDriverAlertAt ? '<br><small>لم يتقدم سائق خلال 10 دقائق: أُرسل للمحافظة كلها</small>' : '')
+        : '');
+      // The store pressed «جاهز» on this pickup from an old app and was
+      // refused (routes/storeOrders.js): it stays until the store updates.
+      const oldApp = order.oldAppBlockedAt
+        ? `<br><small><strong>حاول المتجر تجهيزه من تطبيق قديم (${escapeHtml(formatDisplayDate(order.oldAppBlockedAt))}): لا يكتمل حتى يحدّث المتجر التطبيق، أو ألغِ الطلب.</strong></small>`
         : '';
       // «وقت التحضير» the store gave, and when it was ready.
       const prep = order.prepMinutes
         ? `<br><small>وقت التحضير: ${escapeHtml(order.prepMinutes)} د${order.agreedAt && order.readyAt ? ` · جهز فعلياً بـ${escapeHtml(Math.max(1, Math.round((new Date(order.readyAt) - new Date(order.agreedAt)) / 60000)))} د` : ''}</small>`
         : '';
+      // «الزبون ما إجا» is not a store cancelling while it prepares: only the reason.
       const cancelled = order.status === 'cancelled'
-        ? `<br><small>${escapeHtml(STORE_ORDER_CANCELLED_BY[order.cancelledBy] || STORE_ORDER_CANCELLED_BY.customer)}${order.cancelReason ? `: ${escapeHtml(order.cancelReason)}` : ''}</small>`
+        ? (order.pickupStage === 'no_show'
+          ? (order.cancelReason ? `<br><small>السبب: ${escapeHtml(order.cancelReason)}</small>` : '')
+          : `<br><small>${escapeHtml(STORE_ORDER_CANCELLED_BY[order.cancelledBy] || STORE_ORDER_CANCELLED_BY.customer)}${order.cancelReason ? `: ${escapeHtml(order.cancelReason)}` : ''}</small>`)
         : '';
-      const cancelButton = STORE_ORDER_CANCELLABLE.has(order.status)
+      const cancelButton = STORE_ORDER_CANCELLABLE.has(order.status) || order.adminCancellable === true
         ? `<br>${accountActionButton('cancelStoreOrderByAdmin', [order.id], 'إلغاء الطلب', 'ban')}`
         : '';
       const refused = order.status === 'refused' && order.refuseReason
@@ -11632,7 +11710,7 @@ async function loadStoreOrders(page) {
         <td>${order.customerPublicId ? quickAccountLink('user', order.customerPublicId, order.customerName || '—') : escapeHtml(order.customerName || '—')}${order.customerPublicId ? `<br><small dir="ltr">${escapeHtml(order.customerPublicId)}</small>` : ''}<br><small dir="ltr">${escapeHtml(order.phone)}</small></td>
         <td>${escapeHtml(order.description)}<br><small>العنوان: ${escapeHtml(order.location)}</small></td>
         <td>${storeOrderPrice(order.goodsPrice)}</td>
-        <td>${storeOrderStatusBadge(order.status)}${prep}${refused}${delivery}${cancelButton}</td>
+        <td>${storeOrderStatusBadge(order)}${oldApp}${prep}${refused}${delivery}${cancelButton}</td>
         ${timeCell(order.createdAt)}
         <td>${order.chatMessages > 0 ? accountActionButton('viewStoreOrderChat', [order.id], `${order.chatMessages} رسالة`, 'comments') : '<small>لا توجد رسائل</small>'}</td>
       </tr>`;
@@ -11648,6 +11726,7 @@ async function loadStoreOrders(page) {
 }
 
 document.getElementById('storeOrderStatusFilter')?.addEventListener('change', () => loadStoreOrders(1));
+document.getElementById('storeOrderFulfillmentFilter')?.addEventListener('change', () => loadStoreOrders(1));
 
 // ---- What stores pay the platform (services/storeBilling.js) ----
 const STORE_BILLING_STAGE_LABELS = Object.freeze({
@@ -11661,6 +11740,7 @@ const STORE_BILLING_KIND_LABELS = Object.freeze({
   subscription: 'اشتراك الدورة',
   adjustment: 'تعديل من الإدارة',
   insurance: 'تأمين طلب',
+  insurance_debt: 'دين تأمين على زبون (قبضه المتجر للمنصة)',
   payment: 'دفعة',
 });
 const STORE_BILLING_METHOD_LABELS = Object.freeze({

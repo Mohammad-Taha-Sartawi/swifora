@@ -156,6 +156,7 @@ const PERMISSION_GROUPS = Object.freeze([
       ['stores.delete', 'حذف متجر'],
       ['stores.catalog', 'مراجعة صور المتاجر (الأصناف والشعار والغلاف) وإخفاء صنف مخالف'],
       ['stores.cancelOrder', 'إلغاء طلب زبون ما زال لدى المتجر'],
+      ['stores.pickup', 'تشغيل أو إيقاف «استلام من المحل» لطلبات المتاجر'],
     ],
   },
   {
@@ -352,6 +353,9 @@ const ROUTE_RULES = Object.freeze([
   R('GET', '/admin/stores', 'stores.view', 'عرض المتاجر'),
   R('POST', '/admin/stores', 'stores.add', 'إضافة متجر', { target: ['store', 'created'] }),
   R('GET', '/admin/stores/orders', 'stores.view', 'عرض طلبات المتاجر'),
+  // «استلام من المحل» (services/storePickup.js): before the '/admin/stores/:id' rules.
+  R('GET', '/admin/stores/pickup', 'stores.view', 'عرض إعداد الاستلام من المحل'),
+  R('PUT', '/admin/stores/pickup', 'stores.pickup', 'تشغيل أو إيقاف الاستلام من المحل'),
   R('GET', '/admin/stores/billing', 'storeBilling.view', 'عرض حسابات المتاجر مع المنصة'),
   R('GET', '/admin/stores/:id/billing', 'storeBilling.view', 'فتح حساب متجر مع المنصة', { target: ['store', 'id'] }),
   // The free month waives the platform's money: like the money actions, a
@@ -383,6 +387,7 @@ const ROUTE_RULES = Object.freeze([
   R('POST', '/admin/stores/:id/change-requests/:requestId/reject', 'stores.edit', 'رفض طلب تغيير بيانات متجر', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/status', 'stores.status', 'تجميد أو تفعيل متجر', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/close', 'stores.status', 'إغلاق متجر مفتوح', { target: ['store', 'id'] }),
+  R('DELETE', '/admin/stores/:id/pickup-app/old-phones', 'stores.edit', 'مسح الجوالات القديمة لمتجر (استلام من المحل)', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/account-verified', 'stores.verify', 'تغيير شارة توثيق متجر', { target: ['store', 'id'] }),
   R('PUT', '/admin/stores/:id/password', 'stores.password', 'تغيير كلمة مرور متجر', { target: ['store', 'id'] }),
   R('DELETE', '/admin/stores/:id', 'stores.delete', 'حذف متجر', { target: ['store', 'id'] }),

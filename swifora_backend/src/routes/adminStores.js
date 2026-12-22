@@ -70,6 +70,8 @@ const { findActiveAccountByPublicId } = require('../services/accountRelease');
 const { isValidAdminPublicId } = require('../utils/publicId');
 const { CUSTOMER_CANCEL_REASONS } = require('../services/orderLifecycle');
 const { adminCancelStoreOrder } = require('../services/storeOrders');
+const storePickup = require('../services/storePickup');
+const { cancelReadyPickupByAdmin } = require('../services/storePickupFlow');
 const StoreOrderChatMessage = require('../models/StoreOrderChatMessage');
 const { storeRatings } = require('../services/storeRatings');
 const { publicHours } = require('../services/storeHours');
@@ -503,11 +505,13 @@ router.get('/', async (req, res) => {
           // «بلّش · صرله» and the free month (services/freeMonth.js).
           freeMonth: freeMonth.freeMonthView(store.approvedAt || store.createdAt, store.freeUntil),
           // Its orders: all of them, those still with the store, and those
-          // it handed to the drivers.
+          // it handed to the drivers ([pickup] of the ready ones, when there
+          // are any: «استلام من المحل», never sent to a driver).
           orders: {
             total: counts.total || 0,
             active: counts.active || 0,
             ready: counts.ready || 0,
+            ...(counts.pickup > 0 ? { pickup: counts.pickup } : {}),
           },
         };
       }),
@@ -522,7 +526,10 @@ router.get('/', async (req, res) => {
 
 const ACTIVE_STORE_ORDER = ['pending', 'priced', 'preparing'];
 
-/** Per store id: { total, active, ready } of its orders. */
+/**
+ * Per store id: { total, active, ready, pickup } of its orders. [pickup]:
+ * the ready ones that are «استلام من المحل» (never sent to the drivers).
+ */
 async function storeOrderCounts(storeIds) {
   if (storeIds.length === 0) return new Map();
   const rows = await StoreOrder.aggregate([
@@ -533,6 +540,9 @@ async function storeOrderCounts(storeIds) {
         total: { $sum: 1 },
         active: { $sum: { $cond: [{ $in: ['$status', ACTIVE_STORE_ORDER] }, 1, 0] } },
         ready: { $sum: { $cond: [{ $eq: ['$status', 'ready'] }, 1, 0] } },
+        pickup: {
+          $sum: { $cond: [{ $and: [{ $eq: ['$status', 'ready'] }, { $eq: ['$fulfillment', 'pickup'] }] }, 1, 0] },
+        },
       },
     },
   ]);
@@ -580,17 +590,53 @@ router.get('/billing', async (req, res) => {
   }
 });
 
+// «استلام من المحل» for store orders (services/storePickup.js): the owner's
+// switch. Off until switched on; switching it off only stops new pickup
+// orders, those already placed go on to their end.
+router.get('/pickup', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    return res.json(await storePickup.storePickupSettings({ fresh: true }));
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+router.put('/pickup', async (req, res) => {
+  try {
+    const input = storePickup.storePickupInput(req.body);
+    if (input.error) return fail(res, 400, input.error);
+    const state = await storePickup.setStorePickup(input.value);
+    return res.json({
+      success: true,
+      ...state,
+      message: state.enabled
+        ? 'تم تشغيل «استلام من المحل»: يظهر للزبائن عند المتاجر التي حدّثت تطبيقها.'
+        : 'تم إيقاف «استلام من المحل»: الطلبات الجديدة توصيل فقط، والطلبات الجارية تكمل.',
+    });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
 // The orders customers made from stores, newest first: ?status= one of
-// StoreOrder.STATUSES or "active" (still with the store), ?storeId= one
-// store. Once ready, the delivery order's own status is shown beside it.
+// StoreOrder.STATUSES or "active" (still with the store, a ready pickup
+// waiting for its customer too), ?fulfillment= delivery or pickup
+// («استلام من المحل»), ?storeId= one store. Once ready, the delivery
+// order's own status is shown beside it; a pickup has its own stage.
 router.get('/orders', async (req, res) => {
   try {
     const paging = pageRequest(req.query);
     const match = {};
     const status = typeof req.query.status === 'string' ? req.query.status : 'all';
-    if (status === 'active') match.status = { $in: ACTIVE_STORE_ORDER };
+    if (status === 'active') match.$or = [{ status: { $in: ACTIVE_STORE_ORDER } }, storePickup.openPickupFilter()];
     else if (StoreOrder.STATUSES.includes(status)) match.status = status;
     else if (status !== 'all') return fail(res, 400, 'حالة غير صحيحة');
+    // Orders from before the field are deliveries.
+    const fulfillment = typeof req.query.fulfillment === 'string' ? req.query.fulfillment : 'all';
+    if (fulfillment === 'pickup') match.fulfillment = 'pickup';
+    else if (fulfillment === 'delivery') match.fulfillment = { $ne: 'pickup' };
+    else if (fulfillment !== 'all') return fail(res, 400, 'طريقة استلام غير صحيحة');
     const storeId = typeof req.query.storeId === 'string' ? req.query.storeId : '';
     if (storeId) {
       if (!mongoose.isValidObjectId(storeId)) return fail(res, 400, 'المتجر غير موجود');
@@ -603,13 +649,17 @@ router.get('/orders', async (req, res) => {
       match._id = new mongoose.Types.ObjectId(orderId);
     }
 
-    const [rows, total, counts] = await Promise.all([
+    // The figures follow the store only, never the other filters.
+    const ofStore = match.storeId ? { storeId: match.storeId } : {};
+    const [rows, total, counts, pickupWaiting, pickupHandedOver] = await Promise.all([
       StoreOrder.find(match).sort({ createdAt: -1 }).skip(paging.skip).limit(paging.pageSize).lean(),
       StoreOrder.countDocuments(match),
       StoreOrder.aggregate([
         ...(match.storeId ? [{ $match: { storeId: match.storeId } }] : []),
         { $group: { _id: '$status', n: { $sum: 1 } } },
       ]),
+      StoreOrder.countDocuments({ ...ofStore, ...storePickup.openPickupFilter() }),
+      StoreOrder.countDocuments({ ...ofStore, status: 'ready', fulfillment: 'pickup', handedOverAt: { $ne: null } }),
     ]);
     const [stores, customers, orders, chats] = await Promise.all([
       Store.find({ _id: { $in: rows.map((row) => row.storeId) } }).select('name').lean(),
@@ -629,9 +679,27 @@ router.get('/orders', async (req, res) => {
       orders: rows.map((row) => {
         const customer = customerById.get(String(row.customerId)) || {};
         const deliveryOrder = row.orderId ? orderById.get(String(row.orderId)) : null;
+        // «استلام من المحل»: where it stands, and what the store collects.
+        const pickup = storePickup.isPickup(row) ? storePickup.pickupView(row) : null;
+        const pickupStage = pickup?.stage || null;
         return {
           id: String(row._id),
           status: row.status,
+          fulfillment: pickup ? 'pickup' : 'delivery',
+          pickupStage,
+          handedOverAt: row.handedOverAt || null,
+          noShowAt: row.noShowAt || null,
+          // From when the store may press «الزبون ما إجا», while it waits.
+          noShowAllowedAt: pickup?.noShowAllowedAt || null,
+          insuranceFee: Number(row.insuranceFee) || 0,
+          debtCharge: Number(row.debtCharge) || 0,
+          collectTotal: pickup ? pickup.collectTotal : null,
+          // The team may still cancel it: with the store, or a pickup
+          // waiting for its customer.
+          adminCancellable: ACTIVE_STORE_ORDER.includes(row.status) || pickupStage === 'waiting_customer',
+          // The store pressed «جاهز» on this pickup from an old app and was
+          // refused: it stays here until the store updates, or it is cancelled.
+          oldAppBlockedAt: row.status === 'preparing' && pickup ? row.pickupOldAppAlertAt || null : null,
           storeId: String(row.storeId),
           // A deleted store's past orders stay, under this name.
           storeName: storeById.get(String(row.storeId))?.name || 'متجر محذوف',
@@ -668,6 +736,7 @@ router.get('/orders', async (req, res) => {
         };
       }),
       counts: Object.fromEntries(counts.map((row) => [row._id, row.n])),
+      pickupCounts: { waiting: pickupWaiting, handedOver: pickupHandedOver },
       ...pageInfo(total, paging),
     });
   } catch (err) {
@@ -676,13 +745,15 @@ router.get('/orders', async (req, res) => {
 });
 
 // The team cancels an order still with the store (full-app review,
-// 2026-12-09: one being prepared could not be ended by anyone). The reason
-// is sent to the customer and the store.
+// 2026-12-09: one being prepared could not be ended by anyone), or a ready
+// «استلام من المحل» the customer has not taken yet (not one handed over).
+// The reason is sent to the customer and the store.
 router.post('/orders/:id/cancel', async (req, res) => {
   try {
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.replace(/\s+/g, ' ').trim() : '';
     if (reason.length < 3 || reason.length > 200) return fail(res, 400, 'اكتب سبب الإلغاء (من 3 إلى 200 حرف).');
-    const updated = await adminCancelStoreOrder({ io: req.app.get('io'), storeOrderId: req.params.id, reason });
+    const args = { io: req.app.get('io'), storeOrderId: req.params.id, reason };
+    const updated = await adminCancelStoreOrder(args) || await cancelReadyPickupByAdmin(args);
     if (!updated) {
       const exists = await StoreOrder.exists({ _id: req.params.id });
       return fail(res, exists ? 409 : 404, exists ? 'الطلب لم يعد لدى المتجر، فلا يمكن إلغاؤه من هنا.' : 'الطلب غير موجود');
@@ -1132,6 +1203,8 @@ router.get('/:id', async (req, res) => {
         area: store.area,
         location: store.location,
         open: store.open === true,
+        // «استلام من المحل»: which app the store runs (services/storePickup.js).
+        pickupApp: storePickup.storeAppView(store),
         // The working hours the store set in its app (null until then):
         // shown read-only in its file.
         hours: publicHours(store.hours),
@@ -1157,6 +1230,8 @@ router.get('/:id', async (req, res) => {
           total: orders.total || 0,
           active: orders.active || 0,
           ready: orders.ready || 0,
+          // Of the ready ones, «استلام من المحل» (when there are any).
+          ...(orders.pickup > 0 ? { pickup: orders.pickup } : {}),
           last: lastOrder?.createdAt || null,
         },
         // The customers' ratings: average, stars, the latest 20 with comments.
@@ -1418,6 +1493,24 @@ router.put('/:id/close', async (req, res) => {
       body: 'أغلق فريق Swifora متجرك. تقدر تفتحه من جديد من التطبيق لما تكون جاهزاً لاستقبال الطلبات.',
     });
     return res.json({ success: true, message: 'تم إغلاق المتجر، ووصل إشعار لصاحبه. يستطيع فتحه من جديد من التطبيق.' });
+  } catch (err) {
+    return sendInternalServerFailure(res, err);
+  }
+});
+
+// «مسح الجوالات القديمة» (services/storePickup.js): the store told the team
+// that its phone on an old app is gone (sold, lost, updated), so «استلام
+// من المحل» is not held back by it any more. One still in use comes back
+// with its next request.
+router.delete('/:id/pickup-app/old-phones', async (req, res) => {
+  try {
+    const found = await storeWithOwner(req.params.id);
+    if (!found) return fail(res, 404, STORE_NOT_FOUND);
+    await storePickup.clearLegacyStoreApps(found.store._id);
+    return res.json({
+      success: true,
+      message: 'تم مسح الجوالات القديمة لهذا المتجر. إن كان أحدها ما زال يُستعمل بنسخة قديمة فسيعود للقائمة عند أول استعمال.',
+    });
   } catch (err) {
     return sendInternalServerFailure(res, err);
   }

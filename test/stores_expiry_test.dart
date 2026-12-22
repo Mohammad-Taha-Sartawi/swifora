@@ -48,6 +48,7 @@ class _FakeOrders extends StoreOrderService {
             o.status == StoreOrderStatus.priced,
       StoreOrderTab.preparing => o.status == StoreOrderStatus.preparing,
       StoreOrderTab.withDriver => false,
+      StoreOrderTab.pickup => false,
       StoreOrderTab.past => !o.isActive,
     };
     return StoreOrderList(
@@ -221,6 +222,9 @@ void main() {
       expect(find.textContaining('باقي لك للرد على الطلب 8:'), findsOneWidget);
       expect(find.textContaining('باقي لموافقة الزبون 19:'), findsOneWidget);
 
+      // With the «استلام من المحل» tab it can lie outside the view.
+      await tester.ensureVisible(find.byKey(const Key('storeOrdersTab-past')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('storeOrdersTab-past')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('storeOrder-e')), findsOneWidget);

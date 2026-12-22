@@ -6,7 +6,8 @@ const mongoose = require('mongoose');
 //   priced    the store wrote the goods price, waiting for the customer;
 //   preparing the customer agreed: the store prepares it, no cancelling;
 //   ready     the store pressed "جاهز للتسليم": a delivery order was made
-//             ([orderId]) and sent to the drivers as any other order;
+//             ([orderId]) and sent to the drivers as any other order, or,
+//             for a pickup ([fulfillment]), the customer was told to come;
 //   refused   the store refused it (before pricing);
 //   cancelled the customer cancelled it (before agreeing to the price),
 //             the store could not finish it while preparing, or the team
@@ -14,7 +15,8 @@ const mongoose = require('mongoose');
 //   expired   nobody answered in time: the store did not price a new order
 //             within 10 minutes, or the customer did not agree to the price
 //             within 30 (services/storeOrders.js, expireStoreOrders).
-// From "ready" on the order follows the usual delivery flow (Order).
+// From "ready" on the order follows the usual delivery flow (Order); a
+// pickup has no Order: the store closes it itself (services/storePickupFlow.js).
 const STORE_ORDER_STATUSES = Object.freeze([
   'pending', 'priced', 'preparing', 'ready', 'refused', 'cancelled', 'expired',
 ]);
@@ -93,6 +95,18 @@ const storeOrderSchema = new mongoose.Schema({
   cancelReason: { type: String, default: '', maxlength: 200 },
   // The delivery order made when the store pressed "جاهز للتسليم".
   orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
+  // «استلام من المحل» (docs/stores/self-pickup-spec.md): the customer takes
+  // the order at the store himself. No delivery order is made: ready with
+  // orderId null. Orders from before the field are deliveries.
+  fulfillment: { type: String, enum: ['delivery', 'pickup'], default: 'delivery' },
+  // A pickup: the store pressed «تم التسليم» / «الزبون ما إجا», and when it
+  // was reminded that the customer has not come yet.
+  handedOverAt: { type: Date, default: null },
+  noShowAt: { type: Date, default: null },
+  pickupReminderAt: { type: Date, default: null },
+  // A pickup: when the team was told that the store pressed «جاهز» on it from
+  // an app that does not know pickups (once per order, section 3.4).
+  pickupOldAppAlertAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
   pricedAt: { type: Date, default: null },
   agreedAt: { type: Date, default: null },
@@ -169,6 +183,12 @@ storeOrderSchema.index({ status: 1, pricedAt: 1 });
 // The sweep that tells everyone when no driver offered in time.
 storeOrderSchema.index({ status: 1, noDriverAlertAt: 1, readyAt: 1 });
 storeOrderSchema.index({ orderId: 1 });
+// The pickup sweep (services/storePickupFlow.js, runPickupSweep): the open
+// pickups by readyAt, and the ones closed as not sold in the last 48 hours.
+storeOrderSchema.index(
+  { status: 1, deliveryClosedAt: 1, readyAt: 1 },
+  { partialFilterExpression: { fulfillment: 'pickup' }, name: 'pickup_sweep' },
+);
 storeOrderSchema.index(
   { customerId: 1, clientRequestId: 1 },
   { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } },

@@ -267,6 +267,11 @@ class ShopStore {
   /// عادة 15–25 د», its page only); null with too few orders.
   final (int, int)? prepTypical;
 
+  /// «استلام من المحل»: the customer may collect an order here instead of
+  /// a delivery (false from an older server, and while the store's app
+  /// cannot finish such an order).
+  final bool pickup;
+
   const ShopStore({
     required this.id,
     required this.name,
@@ -289,6 +294,7 @@ class ShopStore {
     this.favorite = false,
     this.favoriteCount,
     this.prepTypical,
+    this.pickup = false,
   });
 
   /// [value] as the customer's ♡; the count follows it (one more or one
@@ -321,6 +327,7 @@ class ShopStore {
           final n => value ? n + 1 : (n > 0 ? n - 1 : 0),
         },
     prepTypical: prepTypical,
+    pickup: pickup,
   );
 
   factory ShopStore.fromJson(Map<String, dynamic> json) {
@@ -351,6 +358,7 @@ class ShopStore {
       favorite: json['favorite'] == true,
       favoriteCount: (json['favoriteCount'] as num?)?.toInt(),
       prepTypical: _prepTypicalOf(json['prepTypical']),
+      pickup: json['pickup'] == true,
     );
   }
 }
@@ -506,12 +514,17 @@ class StoreRequestException implements Exception {
   /// changed (codes ITEM_UNAVAILABLE, INVALID_OPTIONS).
   final String? itemId;
 
+  /// From when the store may press «الزبون ما إجا» on a pickup order (code
+  /// PICKUP_NO_SHOW_TOO_EARLY).
+  final DateTime? allowedAt;
+
   const StoreRequestException(
     this.message, {
     this.code,
     this.attemptsLeft,
     this.storeOrderId,
     this.itemId,
+    this.allowedAt,
   });
 
   @override

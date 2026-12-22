@@ -57,6 +57,18 @@ StoreDeliveryStage? _stageOf(Object? value) => switch (value) {
   _ => null,
 };
 
+/// «استلام من المحل»: where a pickup order stands once it is ready (the
+/// server's `pickup.stage`): waiting for the customer to come, handed over
+/// to them, or cancelled because they did not come.
+enum StorePickupStage { waitingCustomer, handedOver, noShow }
+
+StorePickupStage? _pickupStageOf(Object? value) => switch (value) {
+  'waiting_customer' => StorePickupStage.waitingCustomer,
+  'handed_over' => StorePickupStage.handedOver,
+  'no_show' => StorePickupStage.noShow,
+  _ => null,
+};
+
 DateTime? _dateOf(Object? value) =>
     value is String ? DateTime.tryParse(value)?.toLocal() : null;
 
@@ -266,6 +278,31 @@ class StoreOrderItem {
   final double discount;
   final List<double> discountOptions;
 
+  /// «استلام من المحل»: the customer collects it at the store and pays the
+  /// store; no delivery order, no driver, no codes (false from an older
+  /// server, and for every delivery).
+  final bool isPickup;
+
+  /// Once a pickup is ready: where it stands (null before, and for a
+  /// delivery).
+  final StorePickupStage? pickupStage;
+
+  /// When the store pressed ready; for a pickup, when it handed the order
+  /// over, when it said the customer did not come, and from when it may
+  /// say so (an hour after ready; only while it waits for the customer).
+  final DateTime? readyAt;
+  final DateTime? handedOverAt;
+  final DateTime? noShowAt;
+  final DateTime? noShowAllowedAt;
+
+  /// What the customer pays the store at the counter, as the server worked
+  /// it out (goods + insurance + debt part); null until the store's price.
+  final double? collectTotal;
+
+  /// The store's place on the map, for the customer of a pickup.
+  final double? storeLat;
+  final double? storeLng;
+
   const StoreOrderItem({
     required this.id,
     required this.status,
@@ -318,14 +355,34 @@ class StoreOrderItem {
     this.customerTotal,
     this.discount = 0,
     this.discountOptions = const [],
+    this.isPickup = false,
+    this.pickupStage,
+    this.readyAt,
+    this.handedOverAt,
+    this.noShowAt,
+    this.noShowAllowedAt,
+    this.collectTotal,
+    this.storeLat,
+    this.storeLng,
   });
 
+  /// A pickup order that is ready and still waiting for the customer.
+  bool get waitingForCustomer =>
+      isPickup &&
+      status == StoreOrderStatus.ready &&
+      pickupStage == StorePickupStage.waitingCustomer;
+
   /// Still with the store: waiting for its price, the customer's answer or
-  /// being prepared.
+  /// being prepared; or a pickup the customer has not collected yet.
   bool get isActive =>
       status == StoreOrderStatus.pending ||
       status == StoreOrderStatus.priced ||
-      status == StoreOrderStatus.preparing;
+      status == StoreOrderStatus.preparing ||
+      waitingForCustomer;
+
+  /// What the customer pays the store at the counter (a pickup).
+  double get pickupTotal =>
+      collectTotal ?? ((goodsPrice ?? 0) + insuranceFee + debtCharge);
 
   /// The customer may still cancel it (before agreeing to the price).
   bool get canCancel =>
@@ -341,8 +398,17 @@ class StoreOrderItem {
     final driver = json['driver'];
     final rating = json['myRating'];
     final delivery = json['delivery'];
+    // «استلام من المحل»: absent from an older server (a delivery).
+    final pickup = json['pickup'];
+    final storeLocation = store is Map ? store['location'] : null;
     String field(Object? map, String key) =>
         map is Map ? map[key]?.toString() ?? '' : '';
+    // A number of [map], or null when it is missing or not a number.
+    double? number(Object? map, String key) =>
+        map is Map && map[key] is num ? (map[key] as num).toDouble() : null;
+    // A time of the pickup object.
+    DateTime? pickupDate(String key) =>
+        pickup is Map ? _dateOf(pickup[key]) : null;
     return StoreOrderItem(
       id: json['id']?.toString() ?? '',
       status: _statusOf(json['status']),
@@ -406,6 +472,15 @@ class StoreOrderItem {
               .whereType<num>()
               .map((amount) => amount.toDouble())
               .toList(),
+      isPickup: json['fulfillment'] == 'pickup',
+      pickupStage: pickup is Map ? _pickupStageOf(pickup['stage']) : null,
+      readyAt: _dateOf(json['readyAt']) ?? pickupDate('readyAt'),
+      handedOverAt: pickupDate('handedOverAt'),
+      noShowAt: pickupDate('noShowAt'),
+      noShowAllowedAt: pickupDate('noShowAllowedAt'),
+      collectTotal: number(pickup, 'collectTotal'),
+      storeLat: number(storeLocation, 'lat'),
+      storeLng: number(storeLocation, 'lng'),
     );
   }
 }
@@ -419,6 +494,10 @@ class StoreOrderList {
 
   /// Ready orders the driver has not picked up yet (and goods coming back).
   final int withDriver;
+
+  /// «استلام من المحل»: ready orders waiting for the customer to collect
+  /// them (0 from an older server).
+  final int pickup;
 
   /// Today's orders the customer agreed to (not cancelled or returned),
   /// and what their goods came to.
@@ -436,6 +515,7 @@ class StoreOrderList {
     this.priced = 0,
     this.preparing = 0,
     this.withDriver = 0,
+    this.pickup = 0,
     this.todayOrders = 0,
     this.todaySales = 0,
     this.monthOrders = 0,
@@ -445,8 +525,9 @@ class StoreOrderList {
 }
 
 /// The store's tabs: new, being prepared, with the driver (ready, not
-/// picked up yet), past.
-enum StoreOrderTab { newOrders, preparing, withDriver, past }
+/// picked up yet), «استلام من المحل» (ready, waiting for the customer to
+/// collect), past.
+enum StoreOrderTab { newOrders, preparing, withDriver, pickup, past }
 
 /// "1" for 1.0, "25.50" for 25.5.
 /// «مبيعاتي» (the owner, 2026-12-18): one period of the store's sales.
@@ -566,6 +647,7 @@ class StoreOrderService {
           code: data['code']?.toString(),
           storeOrderId: data['storeOrderId']?.toString(),
           itemId: data['itemId']?.toString(),
+          allowedAt: _dateOf(data['allowedAt']),
         );
       }
       throw StoreRequestException(ErrorText.of(e));
@@ -576,6 +658,9 @@ class StoreOrderService {
 
   /// Sends a new order to an open store. [requestId] is the same for the
   /// same content, so a retry after a lost answer is not a second order.
+  /// [fulfillment]: 'pickup' for «استلام من المحل» (then [location] is ''
+  /// and no [dropoff]); null sends nothing, a delivery as before. A store
+  /// that does not offer pickup now answers with the code PICKUP_UNAVAILABLE.
   Future<StoreOrderItem> place({
     required String token,
     required String storeId,
@@ -587,6 +672,7 @@ class StoreOrderService {
     String? governorate,
     String? area,
     double? insuranceDebtPayment,
+    String? fulfillment,
   }) => _call(() async {
     final res = await _dio.post(
       '/store-orders',
@@ -604,6 +690,8 @@ class StoreOrderService {
         'area': ?area,
         // A part of an insurance debt, paid with this order.
         'insuranceDebtPayment': ?insuranceDebtPayment,
+        // «استلام من المحل»: only when the customer chose it.
+        'fulfillment': ?fulfillment,
       },
       options: _bearer(token),
     );
@@ -614,6 +702,7 @@ class StoreOrderService {
   /// (item, quantity, chosen options, note) and a note for the store,
   /// priced by the server from the store's list. [seenTotal]: the total on
   /// the customer's screen (PRICES_CHANGED when the prices moved).
+  /// [fulfillment]: as in [place].
   Future<StoreOrderItem> placeCart({
     required String token,
     required String storeId,
@@ -627,6 +716,7 @@ class StoreOrderService {
     String? governorate,
     String? area,
     double? insuranceDebtPayment,
+    String? fulfillment,
   }) => _call(() async {
     final res = await _dio.post(
       '/store-orders',
@@ -642,6 +732,7 @@ class StoreOrderService {
         'governorate': ?governorate,
         'area': ?area,
         'insuranceDebtPayment': ?insuranceDebtPayment,
+        'fulfillment': ?fulfillment,
       },
       options: _bearer(token),
     );
@@ -766,6 +857,9 @@ class StoreOrderService {
 
   // ---- The store ----
 
+  /// The store's orders on [tab], with the counts of every tab.
+  /// `pickup=1` says this app knows «استلام من المحل» orders: the server
+  /// offers pickup at a store only once its app said so.
   Future<StoreOrderList> storeOrders(String token, StoreOrderTab tab) =>
       _call(() async {
         final res = await _dio.get(
@@ -775,8 +869,10 @@ class StoreOrderService {
               StoreOrderTab.newOrders => 'new',
               StoreOrderTab.preparing => 'preparing',
               StoreOrderTab.withDriver => 'with_driver',
+              StoreOrderTab.pickup => 'pickup',
               StoreOrderTab.past => 'past',
             },
+            'pickup': '1',
           },
           options: _bearer(token),
         );
@@ -793,6 +889,7 @@ class StoreOrderService {
           priced: count('priced'),
           preparing: count('preparing'),
           withDriver: count('withDriver'),
+          pickup: count('pickup'),
           todayOrders: count('todayOrders'),
           todaySales: (counts['todaySales'] as num?)?.toDouble() ?? 0,
           monthOrders: count('monthOrders'),
@@ -936,10 +1033,36 @@ class StoreOrderService {
     return _one(res);
   });
 
-  /// "جاهز للتسليم": the order goes to the drivers.
+  /// "جاهز للتسليم": the order goes to the drivers; a pickup order
+  /// («جاهز للاستلام») waits for its customer instead, with no driver.
+  /// `pickup: true` says this app knows pickup orders (an app that does not
+  /// say so is refused for one, code PICKUP_APP_UPDATE_REQUIRED).
   Future<StoreOrderItem> ready(String token, String id) => _call(() async {
     final res = await _dio.put(
       '/store-orders/store/${Uri.encodeComponent(id)}/ready',
+      data: const {'pickup': true},
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
+
+  /// «تم التسليم»: the customer collected a ready pickup order and paid the
+  /// store; the order is closed as sold. No code from the customer.
+  Future<StoreOrderItem> pickedUp(String token, String id) => _call(() async {
+    final res = await _dio.put(
+      '/store-orders/store/${Uri.encodeComponent(id)}/picked-up',
+      options: _bearer(token),
+    );
+    return _one(res);
+  });
+
+  /// «الزبون ما إجا»: the customer did not come for a ready pickup order;
+  /// it is cancelled. Only from an hour after ready: before that the
+  /// server refuses with the code PICKUP_NO_SHOW_TOO_EARLY and says from
+  /// when ([StoreRequestException.allowedAt]).
+  Future<StoreOrderItem> noShow(String token, String id) => _call(() async {
+    final res = await _dio.put(
+      '/store-orders/store/${Uri.encodeComponent(id)}/no-show',
       options: _bearer(token),
     );
     return _one(res);

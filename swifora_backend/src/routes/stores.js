@@ -57,6 +57,7 @@ const storeBilling = require('../services/storeBilling');
 const { withInvoiceCompany } = require('../services/companyDetails');
 const { DEFAULT_PLAN, normalizePlan } = require('../services/commissionSettings');
 const { openStoreOrderOf, typicalPrep } = require('../services/storeOrders');
+const { pickupAvailableFor } = require('../services/storePickup');
 const { paymentCodeIpLimiter } = require('../security/actionRateLimit');
 const { normalizeHours, publicHours, nextOpening } = require('../services/storeHours');
 const { applyStoreHours } = require('../services/workHours');
@@ -779,6 +780,8 @@ router.get('/:id', auth, requireRole('customer'), async (req, res) => {
         // Its working hours, on its page (the lists carry nextOpening only).
         hours: publicHours(store.hours),
         openOrderId: open ? String(open._id) : null,
+        // «استلام من المحل»: the switch is on and this store's app can handle it.
+        pickup: await pickupAvailableFor(store),
         favorite: Boolean(favorite),
         favoriteCount,
         // «التحضير عادة 15–25 د» (the owner, 2026-12-18), or null.

@@ -13,7 +13,10 @@ const mongoose = require('mongoose');
 //   insurance    + the insurance added to the goods price of one order: the
 //                  driver pays it to the store with the goods, and the store
 //                  owes it to the platform (voided with the commission);
-const KINDS = Object.freeze(['commission', 'subscription', 'adjustment', 'payment', 'insurance']);
+//   insurance_debt + a part of a customer's insurance debt the store took in
+//                  cash with a pickup order («استلام من المحل»): it owes it
+//                  to the platform.
+const KINDS = Object.freeze(['commission', 'subscription', 'adjustment', 'payment', 'insurance', 'insurance_debt']);
 const PAYMENT_METHODS = Object.freeze(['manual_admin', 'store_code', 'store_code_partial']);
 
 const storeBillingEntrySchema = new mongoose.Schema({
@@ -55,6 +58,12 @@ storeBillingEntrySchema.index(
 storeBillingEntrySchema.index(
   { storeOrderId: 1, kind: 1 },
   { unique: true, partialFilterExpression: { kind: 'insurance' } },
+);
+// One debt line per pickup order. The keys are in another order than the
+// index above: an index's filter cannot be changed in place.
+storeBillingEntrySchema.index(
+  { kind: 1, storeOrderId: 1 },
+  { unique: true, partialFilterExpression: { kind: 'insurance_debt' } },
 );
 storeBillingEntrySchema.index(
   { storeId: 1, periodFrom: 1 },

@@ -1,8 +1,9 @@
 // Store ratings (docs/stores/requirements.md, item 7): the customer rates
 // the store 1-5 stars, with an optional comment, once the order is ready
-// (and still after delivery); one rating per store order. Customers see the
-// average under the store's name; the store sees its stars and comments;
-// the team sees them in the store's file.
+// (and still after delivery); one rating per store order. An order taken at
+// the store («استلام من المحل») is rated once the store handed it over.
+// Customers see the average under the store's name; the store sees its
+// stars and comments; the team sees them in the store's file.
 const mongoose = require('mongoose');
 const Store = require('../models/Store');
 const StoreOrder = require('../models/StoreOrder');
@@ -21,9 +22,11 @@ const UNRATEABLE_STAGES = Object.freeze(['cancelled', 'returning', 'returned', '
 
 /**
  * Whether the customer may rate the store for [storeOrder] (its delivery
- * order [order], { status }): ready, and the delivery not called off.
+ * order [order], { status }): ready, and the delivery not called off. A
+ * pickup: once the store pressed «تم التسليم».
  */
 function canRateStoreOrder(storeOrder, order) {
+  if (storeOrder?.fulfillment === 'pickup') return storeOrder.status === 'ready' && Boolean(storeOrder.handedOverAt);
   if (!storeOrder || !RATEABLE_STATUSES.includes(storeOrder.status)) return false;
   return !UNRATEABLE_STAGES.includes(deliveryStage(storeOrder, order));
 }
@@ -78,7 +81,13 @@ async function rateStore({ io = null, customerId, storeOrderId, rating, comment 
   }
   const delivery = order.orderId ? await Order.findById(order.orderId).select('status').lean() : null;
   if (!canRateStoreOrder(order, delivery)) {
-    throw new StoreRatingError('ORDER_NOT_RATEABLE', 409, 'لا يمكن تقييم المتجر على طلب أُلغي توصيله أو أُرجعت بضاعته.');
+    throw new StoreRatingError(
+      'ORDER_NOT_RATEABLE',
+      409,
+      order.fulfillment === 'pickup'
+        ? 'يمكنك تقييم المتجر بعد أن تستلم طلبك.'
+        : 'لا يمكن تقييم المتجر على طلب أُلغي توصيله أو أُرجعت بضاعته.',
+    );
   }
   let saved;
   try {

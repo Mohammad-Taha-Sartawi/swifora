@@ -1,21 +1,29 @@
 // What stops a store's account from being deleted, from the stores page or
 // on the store's own request (services/accountDeletion.js):
 // - an order still with it (waiting for its price, the customer, or being
-//   prepared): those customers would be left waiting;
+//   prepared, or a ready «استلام من المحل» the customer has not taken
+//   yet): those customers would be left waiting;
 // - goods out with a driver or on their way back: only the store can
 //   confirm getting them back (full-app review, 2026-12-09);
 // - money it owes the platform: the debt would be lost with it.
 const StoreOrder = require('../models/StoreOrder');
 const Order = require('../models/Order');
 const { deliveryStage } = require('./storeHandover');
+const { openPickupFilter } = require('./storePickup');
 const storeBilling = require('./storeBilling');
 
 const ACTIVE_STORE_ORDER = ['pending', 'priced', 'preparing'];
 const OUT_WITH_DRIVER = ['waiting_driver', 'driver_on_way', 'picked_up', 'returning'];
 
-/** Orders still with [store]: not delivered and not ended. */
+/**
+ * Orders still with [store]: not delivered and not ended. A pickup stays
+ * with it until it hands it over or says the customer did not come.
+ */
 async function activeStoreOrders(store) {
-  return StoreOrder.countDocuments({ storeId: store._id, status: { $in: ACTIVE_STORE_ORDER } });
+  return StoreOrder.countDocuments({
+    storeId: store._id,
+    $or: [{ status: { $in: ACTIVE_STORE_ORDER } }, openPickupFilter()],
+  });
 }
 
 /** Ready orders whose delivery or returned goods are still on the way. */

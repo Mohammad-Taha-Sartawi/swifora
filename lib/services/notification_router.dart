@@ -71,6 +71,8 @@ abstract final class NotificationRouter {
     'store_order_picked_up': StoreOrderTab.past,
     'store_order_delivered': StoreOrderTab.past,
     'store_delivery_cancelled': StoreOrderTab.past,
+    // «استلام من المحل»: an hour after ready and the customer has not come.
+    'store_pickup_waiting': StoreOrderTab.pickup,
   };
 
   /// A store's notices about what it owes the platform: its account.
@@ -95,6 +97,12 @@ abstract final class NotificationRouter {
     // or its lines edited by the store (owner 2026-12-15).
     'store_order_confirmed',
     'store_order_edited',
+    // «استلام من المحل»: ready to collect, handed over, or cancelled
+    // because the customer did not come. (Never 'store_order_ready': that
+    // one opens the delivery offers.)
+    'store_pickup_ready',
+    'store_pickup_done',
+    'store_pickup_no_show',
   };
 
   /// What opens its screen by itself when it arrives while the app is open

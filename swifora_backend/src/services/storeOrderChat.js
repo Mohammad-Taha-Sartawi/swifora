@@ -6,6 +6,9 @@
 //    it waits for the store's price or the customer's answer). Once the
 //    order is ready, refused or cancelled it can be read, not written: the
 //    customer then talks with the driver in the delivery order's chat.
+//    A ready «استلام من المحل» has no driver and the store has no phone
+//    number of the customer: its chat stays open until the store hands the
+//    order over or says the customer did not come.
 //  * Text and pictures, as in the order chat; neither side sees the other's
 //    phone number.
 //  * Kept a year, then MongoDB removes messages and pictures (expiresAt).
@@ -31,14 +34,16 @@ const notFound = () => new OrderChatError('CHAT_NOT_AVAILABLE', 404, 'لا تو�
  */
 async function conversationFor(storeOrderId, userId, role) {
   if (!mongoose.isValidObjectId(storeOrderId)) throw notFound();
-  const order = await StoreOrder.findById(storeOrderId).select('customerId storeUserId status').lean();
+  const order = await StoreOrder.findById(storeOrderId)
+    .select('customerId storeUserId status fulfillment deliveryClosedAt').lean();
   if (!order) throw notFound();
   const me = String(userId);
   const mine = role === 'customer' ? String(order.customerId) === me : String(order.storeUserId) === me;
   if (!mine) throw notFound();
   return {
     order,
-    open: STORE_CHAT_OPEN_STATUSES.includes(order.status),
+    open: STORE_CHAT_OPEN_STATUSES.includes(order.status)
+      || (order.status === 'ready' && order.fulfillment === 'pickup' && !order.deliveryClosedAt),
     otherId: role === 'customer' ? order.storeUserId : order.customerId,
     filter: { storeOrderId: order._id },
   };
@@ -71,6 +76,8 @@ async function listMessages({ storeOrderId, userId, role, now = new Date() }) {
     open,
     role,
     status: order.status,
+    // «استلام من المحل»: the chat's own notes differ (no driver, open until handed over).
+    fulfillment: order.fulfillment === 'pickup' ? 'pickup' : 'delivery',
     messages: messages.reverse().map(publicMessage),
   };
 }

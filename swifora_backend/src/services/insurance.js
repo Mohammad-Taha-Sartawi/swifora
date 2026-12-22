@@ -28,6 +28,7 @@ const StoreBillingEntry = require('../models/StoreBillingEntry');
 const StoreOrder = require('../models/StoreOrder');
 const User = require('../models/User');
 const { executeTransaction } = require('./transaction');
+const { openPickupFilter } = require('./storePickup');
 
 const KEY = 'insurance';
 const DEFAULT_FEE = 1;
@@ -35,7 +36,9 @@ const MAX_FEE = 20;
 const MIN_INSTALLMENT = 2;
 const MAX_CASE_AMOUNT = 10000;
 const CACHE_MS = 5000;
-// Orders still on their way: a debt part they carry is not owed twice.
+// Orders still on their way: a debt part they carry is not owed twice. A
+// delivery's part moves to its Order at "ready"; a pickup's («استلام من
+// المحل») stays on the store order until the store closes it.
 const LIVE_ORDER_STATUSES = ['pending', 'offered', 'accepted', 'fulfilling'];
 const LIVE_STORE_ORDER_STATUSES = ['pending', 'priced', 'preparing'];
 const CUSTOMER_FAULT_REASONS = Object.freeze(['customer_refused', 'customer_unreachable']);
@@ -392,6 +395,64 @@ async function settleCompletedOrder(order, { session = null, now = new Date() } 
 }
 
 /**
+ * A pickup order the store handed to the customer («تم التسليم»), once: the
+ * customer's fee becomes credit, the debt part the store took in cash is paid
+ * off the customer's debt and owed by the store, and that money goes to the
+ * customer's debts first. Inside the transaction that closed the store order
+ * (storePickupFlow.handOverPickup): that conditional update is the claim.
+ */
+async function settlePickedUpStoreOrder(storeOrder, { session = null, now = new Date() } = {}) {
+  const fees = await InsuranceEntry.find({
+    kind: 'fee', state: 'pending', storeOrderId: storeOrder._id, source: 'store',
+  }).session(session).lean();
+  if (fees.length > 0) {
+    await InsuranceEntry.updateMany(
+      { _id: { $in: fees.map((fee) => fee._id) } },
+      { $set: { state: 'settled', settledAt: now } },
+      { session },
+    );
+  }
+  const feeCredit = round2(fees.reduce((sum, fee) => sum + fee.amount, 0));
+  const charge = round2(storeOrder.debtCharge);
+  if (charge > 0) {
+    await StoreBillingEntry.create([{
+      storeId: storeOrder.storeId,
+      kind: 'insurance_debt',
+      amount: charge,
+      at: now,
+      // Kept: the unique index needs it. No goodsPrice: it is not a sale line
+      // (the app and the invoice print a line's goodsPrice when it has one).
+      storeOrderId: storeOrder._id,
+      note: `دين تأمين على الزبون قبضه المتجر مع طلب الاستلام #${shortId(storeOrder._id)}`,
+    }], { session });
+    await InsuranceEntry.create([{
+      accountId: storeOrder.customerId,
+      role: 'customer',
+      kind: 'debt_payment',
+      amount: charge,
+      storeOrderId: storeOrder._id,
+      note: `دفعة من دين التأمين مع طلب المتجر #${shortId(storeOrder._id)} (استلام من المحل)`,
+      at: now,
+      settledAt: now,
+    }], { session });
+  }
+  // The store took the fee and the debt part in cash: no driver owes them.
+  const credit = round2(feeCredit + charge);
+  if (credit > 0) await payDebts(storeOrder.customerId, credit, { session, now, orderId: storeOrder._id });
+  return { feeCredit, charge };
+}
+
+/** The customer's held fee of a store order that was not sold: voided now. */
+async function voidStoreOrderFee(storeOrderId, { session = null, now = new Date() } = {}) {
+  const result = await InsuranceEntry.updateMany(
+    { storeOrderId, kind: 'fee', source: 'store', state: 'pending' },
+    { $set: { state: 'voided', settledAt: now } },
+    { session },
+  );
+  return result.modifiedCount;
+}
+
+/**
  * Fees of orders that will not be delivered under that acceptance any more
  * are voided (a cancelled order, a return, an acceptance revoked), unless a
  * case is still open on the order. Run before a wallet is shown.
@@ -456,7 +517,15 @@ async function debtLeftForNewOrders(customerId) {
   if (!(debt > 0)) return 0;
   const [orders, storeOrders] = await Promise.all([
     Order.find({ customerId, status: { $in: LIVE_ORDER_STATUSES }, debtCharge: { $gt: 0 } }).select('debtCharge').lean(),
-    StoreOrder.find({ customerId, status: { $in: LIVE_STORE_ORDER_STATUSES }, debtCharge: { $gt: 0 } }).select('debtCharge').lean(),
+    StoreOrder.find({
+      customerId,
+      debtCharge: { $gt: 0 },
+      $or: [
+        { status: { $in: LIVE_STORE_ORDER_STATUSES } },
+        // A pickup waiting for the customer: paid to the store at the counter.
+        openPickupFilter(),
+      ],
+    }).select('debtCharge').lean(),
   ]);
   return round2(Math.max(0, debt - [...orders, ...storeOrders].reduce((sum, row) => sum + row.debtCharge, 0)));
 }
@@ -1065,7 +1134,9 @@ module.exports = {
   setInsuranceSettings,
   settingsInput,
   settleCompletedOrder,
+  settlePickedUpStoreOrder,
   settledBalance,
   voidStoreInsurance,
+  voidStoreOrderFee,
   walletOf,
 };

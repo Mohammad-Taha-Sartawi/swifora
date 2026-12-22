@@ -21,6 +21,7 @@ const CustomerRating = require('../models/CustomerRating');
 const Report = require('../models/Report');
 const CommissionPayment = require('../models/CommissionPayment');
 const { pageRequest, pageInfo } = require('../services/listPage');
+const { isPickup, pickupStage } = require('../services/storePickup');
 const { escapeRegex, looseNamePattern, phoneCore } = require('../services/accountSearch');
 const { normalizePhoneNumber } = require('../services/phoneNumbers');
 const { canSeeMoney } = require('../services/moneyVisibility');
@@ -121,7 +122,7 @@ async function ordersPage(archive, page) {
         .sort({ createdAt: -1, _id: -1 })
         .skip(paging.skip)
         .limit(paging.pageSize)
-        .select('createdAt status goodsPrice')
+        .select('createdAt status goodsPrice fulfillment handedOverAt noShowAt')
         .lean(),
       StoreOrder.countDocuments(filter),
     ]);
@@ -130,6 +131,9 @@ async function ordersPage(archive, page) {
         id: String(order._id),
         createdAt: order.createdAt,
         status: order.status,
+        // «استلام من المحل» (services/storePickup.js), and where it stands.
+        fulfillment: isPickup(order) ? 'pickup' : 'delivery',
+        pickupStage: pickupStage(order),
         type: 'store',
         price: Number(order.goodsPrice) || 0,
       })),

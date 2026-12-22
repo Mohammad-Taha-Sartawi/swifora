@@ -6,6 +6,10 @@
 // there on it is an ordinary order (offers, acceptance, delivery), so the
 // usual order flow is not changed by stores at all.
 //
+// «استلام من المحل» (services/storePickup.js): the customer takes it at the
+// store himself, so "جاهز" makes no delivery order: the customer is told to
+// come, and the store closes the order (services/storePickupFlow.js).
+//
 // Every step is one conditional update on the current status, so two taps
 // (or the customer and the store at once) can never both win.
 const Order = require('../models/Order');
@@ -20,6 +24,7 @@ const { arabicAreaName } = require('./locationCatalog');
 const { newHandoverCode } = require('./storeHandover');
 const { bookStoreCommission, rebookStoreCommission, voidStoreCommission } = require('./storeBilling');
 const { bookStoreInsurance, currentFee } = require('./insurance');
+const { isPickup } = require('./storePickup');
 const {
   PRIMARY_GOVERNORATES,
   canonicalGovernorate,
@@ -472,7 +477,8 @@ async function adminCancelStoreOrder({ io, storeOrderId, reason }) {
  * one at a time per store, so a forgotten item is written in the order's
  * chat and one driver delivers it all with one code. Open is: with the
  * store (pending, priced, preparing), or ready and not yet delivered, with
- * neither the delivery cancelled or ended nor the goods coming back.
+ * neither the delivery cancelled or ended nor the goods coming back; a
+ * pickup («استلام من المحل») until the store closed it.
  * Orders nobody answered in time are ended first.
  */
 async function openStoreOrderOf(customerId, storeId, { io = null } = {}) {
@@ -484,9 +490,10 @@ async function openStoreOrderOf(customerId, storeId, { io = null } = {}) {
       { status: { $in: ['pending', 'priced', 'preparing'] } },
       { status: 'ready', deliveryClosedAt: null, returnStartedAt: null },
     ],
-  }).select('_id status orderId').sort({ createdAt: -1 }).lean();
+  }).select('_id status orderId fulfillment').sort({ createdAt: -1 }).lean();
   for (const row of rows) {
-    if (row.status !== 'ready') return row;
+    // A pickup has no delivery order: ready and not closed is open.
+    if (row.status !== 'ready' || isPickup(row)) return row;
     const order = row.orderId ? await Order.findById(row.orderId).select('status').lean() : null;
     if (order && !['completed', 'cancelled', 'expired'].includes(order.status)) return row;
   }
@@ -641,17 +648,72 @@ async function cancelStoreOrderOverPriceChange({ io, customerId, storeOrderId })
   return updated;
 }
 
+/** What the customer of a ready pickup is told: where to go and what to pay. */
+function pickupReadyBody(storeOrder, storeName) {
+  const goods = Number(storeOrder.goodsPrice) || 0;
+  const fee = Number(storeOrder.insuranceFee) > 0 ? Number(storeOrder.insuranceFee) : 0;
+  const debt = Number(storeOrder.debtCharge) > 0 ? Number(storeOrder.debtCharge) : 0;
+  const total = Math.round((goods + fee + debt) * 100) / 100;
+  return `طلبك من ${storeName} جاهز. استلمه من المحل وادفع للمتجر ${priceText(total)} ₪ (ثمن البضاعة ${priceText(goods)} ₪${fee > 0 ? ` + تأمين ${priceText(fee)} ₪` : ''}${debt > 0 ? ` + دين تأمين سابق ${priceText(debt)} ₪` : ''}).`.slice(0, 300);
+}
+
 /**
  * The store presses "جاهز للتسليم": its part is over. In one transaction
  * the store order becomes ready and the delivery order is made; then the
  * drivers are told about it and the customer is notified.
+ *
+ * A pickup («استلام من المحل») only becomes ready and the customer is told
+ * to come: no delivery order, no hand-over code, no driver. [pickupApp]:
+ * the store's app knows pickups; one that does not is answered
+ * { pickupAppRequired: true } and nothing changes.
  */
-async function markStoreOrderReady({ io, storeUserId, storeOrderId }) {
+async function markStoreOrderReady({ io, storeUserId, storeOrderId, pickupApp = false }) {
   const current = await StoreOrder.findOne({ _id: storeOrderId, storeUserId, status: 'preparing' }).lean();
   if (!current) return null;
   // The delivery order carries the price: not while the customer has not
   // answered the store's new one.
   if (pendingPriceChange(current)) return { priceChangePending: true };
+  if (isPickup(current)) {
+    // An app from before «استلام من المحل» would say "sent to the drivers".
+    if (!pickupApp) return { pickupAppRequired: true };
+    const readyAt = new Date();
+    const updated = await StoreOrder.findOneAndUpdate(
+      {
+        _id: current._id,
+        storeUserId,
+        status: 'preparing',
+        fulfillment: 'pickup',
+        goodsPrice: current.goodsPrice,
+        ...noPendingPriceChange(readyAt),
+      },
+      {
+        $set: {
+          status: 'ready',
+          readyAt,
+          // A change the customer never answered is over.
+          pendingGoodsPrice: null,
+          pendingPriceNote: '',
+          pendingPriceAt: null,
+        },
+      },
+      { returnDocument: 'after' },
+    ).lean();
+    // The customer or a second tap got there first.
+    if (!updated) return null;
+    // The order is ready: both apps reload it and the customer is told,
+    // whatever happens to the read of the store's name.
+    emitChanged(io, updated);
+    const pickupStore = await Store.findById(updated.storeId).select('name').lean().catch(() => null);
+    // Never 'store_order_ready': the apps open the delivery offers for it.
+    notify(io, {
+      userId: updated.customerId,
+      storeOrder: updated,
+      type: 'store_pickup_ready',
+      title: 'طلبك جاهز للاستلام',
+      body: pickupReadyBody(updated, pickupStore?.name || 'المتجر'),
+    });
+    return { storeOrder: updated, order: null };
+  }
   const [store, customer] = await Promise.all([
     Store.findById(current.storeId).lean(),
     User.findById(current.customerId).select('area governorate demoKitId').lean(),

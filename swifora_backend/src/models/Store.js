@@ -83,6 +83,22 @@ const storeSchema = new mongoose.Schema({
   freeUntil: { type: Date, default: null },
   freeSoonNoticeAt: { type: Date, default: null },
   freeEndedNoticeAt: { type: Date, default: null },
+  // Which store app this store runs (services/storePickup.js, noteStoreApp):
+  // when an app that knows «استلام من المحل» last asked for its orders, and
+  // every phone seen running an app that does not: its keyed hash (as in
+  // services/deviceIdentity.js; '' for a build that sent no id) and when it
+  // was last seen. At most 10, the latest.
+  pickupApp: {
+    capableAt: { type: Date, default: null },
+    legacyDevices: {
+      type: [{
+        _id: false,
+        device: { type: String, default: '' },
+        at: { type: Date, required: true },
+      }],
+      default: [],
+    },
+  },
   createdAt: { type: Date, default: Date.now },
 });
 

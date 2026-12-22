@@ -19,6 +19,7 @@ import '../widgets/store_report.dart';
 import '../widgets/delivery_code_card.dart';
 import '../widgets/price_change.dart';
 import '../widgets/store_identity.dart';
+import '../widgets/store_pickup_parts.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
@@ -37,6 +38,11 @@ bool storeOrderChatOpen(StoreOrderStatus status) => switch (status) {
   StoreOrderStatus.preparing => true,
   _ => false,
 };
+
+/// A pickup order's chat stays open until the store hands it over («استلام
+/// من المحل»: there is no driver to talk to once it is ready).
+bool storeOrderChatOpenFor(StoreOrderItem order) =>
+    storeOrderChatOpen(order.status) || order.waitingForCustomer;
 
 /// The button that opens a store order's chat, with how many messages from
 /// the other side are not read yet. Once the chat is closed it only reads.
@@ -132,15 +138,48 @@ mixin StoreChatUnread<T extends StatefulWidget> on State<T> {
 }
 
 /// The words and tone of a store order's step, for the customer.
+/// [pickup] and [pickupStage]: an order the customer collects at the store
+/// («استلام من المحل») has its own words from the preparing step on: no
+/// drivers, come and collect it, handed over, or cancelled because the
+/// customer did not come.
 ({String title, String body, IconData icon, AppTone tone})
 customerStoreOrderStep(
   BuildContext context,
   StoreOrderStatus status, {
   String expiredWaitingFor = '',
   String cancelledBy = '',
+  bool pickup = false,
+  StorePickupStage? pickupStage,
 }) {
   String t(String key) => AppLocalization.get(context, key);
   return switch (status) {
+    StoreOrderStatus.preparing when pickup => (
+      title: t('store_order_status_preparing'),
+      body: t('store_pickup_status_preparing_body'),
+      icon: Icons.soup_kitchen_outlined,
+      tone: AppTone.primary,
+    ),
+    StoreOrderStatus.ready
+        when pickup && pickupStage == StorePickupStage.handedOver =>
+      (
+        title: t('store_pickup_status_done'),
+        body: t('store_pickup_status_done_body'),
+        icon: Icons.check_circle_outline,
+        tone: AppTone.success,
+      ),
+    StoreOrderStatus.ready when pickup => (
+      title: t('store_pickup_status_ready'),
+      body: t('store_pickup_status_ready_body'),
+      icon: Icons.storefront_outlined,
+      tone: AppTone.success,
+    ),
+    // The store waited an hour after ready and the customer did not come.
+    StoreOrderStatus.cancelled when pickupStage == StorePickupStage.noShow => (
+      title: t('store_pickup_status_no_show'),
+      body: t('store_pickup_status_no_show_body'),
+      icon: Icons.cancel_outlined,
+      tone: AppTone.neutral,
+    ),
     StoreOrderStatus.pending => (
       title: t('store_order_status_pending'),
       body: t('store_order_status_pending_body'),
@@ -365,6 +404,11 @@ class StoreOrderStepBadge extends StatelessWidget {
 /// One store order, for the customer: where it is, the store's price to
 /// agree to (or cancel before agreeing), and once ready the delivery
 /// offers. It follows the store's steps live.
+///
+/// An order the customer collects at the store («استلام من المحل», the
+/// owner 2026-12-22) has no offers and no driver: once ready it shows what
+/// to pay the store and the way to it, and the chat with the store stays
+/// open until the store hands the order over.
 class StoreOrderScreen extends StatefulWidget {
   final String token;
   final String orderId;
@@ -797,11 +841,14 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
   }
 
   /// Ended on the store's side (or the team's): the customer may want
-  /// another store.
+  /// another store. Not a pickup the customer did not come for: that one
+  /// ended on the customer's side.
   static bool _endedByStore(StoreOrderItem order) => switch (order.status) {
     StoreOrderStatus.refused => true,
     StoreOrderStatus.expired => order.expiredWaitingFor != 'customer',
-    StoreOrderStatus.cancelled => order.cancelledBy != 'customer',
+    StoreOrderStatus.cancelled =>
+      order.cancelledBy != 'customer' &&
+          order.pickupStage != StorePickupStage.noShow,
     _ => false,
   };
 
@@ -827,6 +874,8 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
       order.status,
       expiredWaitingFor: order.expiredWaitingFor,
       cancelledBy: order.cancelledBy,
+      pickup: order.isPickup,
+      pickupStage: order.pickupStage,
     );
     final tone = appToneStyle(context, step.tone);
     String t(String key) => AppLocalization.get(context, key);
@@ -932,6 +981,13 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
             ],
           ),
         ),
+        // «استلام من المحل», ready and waiting for the customer: what to pay
+        // the store (the debt part on its own row), the store and the way
+        // to it.
+        if (order.waitingForCustomer) ...[
+          const SizedBox(height: AppSpacing.md),
+          StorePickupReadyBox(order: order),
+        ],
         // The store could not take it (refused, no answer, or ended it):
         // straight to the stores, not left waiting (audit 2026-12-10).
         if (_endedByStore(order)) ...[
@@ -950,7 +1006,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
           const SizedBox(height: AppSpacing.md),
           DeliveryCodeCard(code: order.deliveryCode),
         ],
-        if (storeOrderChatOpen(order.status) ||
+        if (storeOrderChatOpenFor(order) ||
             (chatSummary[order.id]?.total ?? 0) > 0) ...[
           const SizedBox(height: AppSpacing.md),
           SizedBox(
@@ -959,7 +1015,7 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
               key: const Key('storeOrderChat'),
               label: t('store_chat_button'),
               unread: chatSummary[order.id]?.unread ?? 0,
-              open: storeOrderChatOpen(order.status),
+              open: storeOrderChatOpenFor(order),
               onPressed: () => _openChat(order.id),
             ),
           ),
@@ -1023,15 +1079,23 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
           ),
         ],
         // The earlier debt the customer agreed to pay when ordering (the
-        // owner, 2026-12-18): its own line, paid to the driver.
-        if (order.debtCharge > 0) ...[
+        // owner, 2026-12-18): its own line, paid to the driver; on a pickup
+        // to the store, and while the pickup waits for the customer the box
+        // above already has it (not shown twice).
+        if (order.debtCharge > 0 && !order.waitingForCustomer) ...[
           const SizedBox(height: AppSpacing.md),
           Card(
             child: ListTile(
               key: const Key('storeOrderDebt'),
               leading: const Icon(Icons.shield_outlined),
               title: Text(t('insurance_order_debt_title')),
-              subtitle: Text(t('insurance_order_debt_note')),
+              subtitle: Text(
+                t(
+                  order.isPickup
+                      ? 'store_pickup_debt_note'
+                      : 'insurance_order_debt_note',
+                ),
+              ),
               trailing: Text(
                 '${storeOrderPrice(order.debtCharge)} ₪',
                 style: theme.textTheme.headlineSmall?.copyWith(
@@ -1129,8 +1193,10 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
             ),
           ),
         ],
+        // A pickup has no delivery order: no offers, no driver.
         if (order.status == StoreOrderStatus.ready &&
-            order.orderId != null) ...[
+            order.orderId != null &&
+            !order.isPickup) ...[
           const SizedBox(height: AppSpacing.md),
           if (delivery.isNotEmpty)
             Card(
@@ -1170,7 +1236,11 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
               ),
             ),
           ),
-        ] else if (order.canRate) ...[
+        ] else if (order.canRate &&
+            // A pickup is rated only once the store handed it over (the
+            // server says the same).
+            (!order.isPickup ||
+                order.pickupStage == StorePickupStage.handedOver)) ...[
           const SizedBox(height: AppSpacing.md),
           SizedBox(
             height: 48,
@@ -1203,11 +1273,20 @@ class _StoreOrderScreenState extends State<StoreOrderScreen>
                   ),
                   child: StoreCartLinesView(order: order),
                 ),
-              ListTile(
-                leading: const Icon(Icons.location_on_outlined),
-                title: Text(t('store_order_address')),
-                subtitle: Text(order.location.isEmpty ? '—' : order.location),
-              ),
+              if (order.isPickup)
+                // No delivery address: collected at the store.
+                ListTile(
+                  key: const Key('storeOrderPickupAddress'),
+                  leading: const Icon(Icons.storefront_outlined),
+                  title: Text(t('store_pickup_label')),
+                  subtitle: Text(order.storeName),
+                )
+              else
+                ListTile(
+                  leading: const Icon(Icons.location_on_outlined),
+                  title: Text(t('store_order_address')),
+                  subtitle: Text(order.location.isEmpty ? '—' : order.location),
+                ),
             ],
           ),
         ),
@@ -1425,6 +1504,8 @@ class _CustomerStoreOrdersScreenState extends State<CustomerStoreOrdersScreen>
                             order.status,
                             expiredWaitingFor: order.expiredWaitingFor,
                             cancelledBy: order.cancelledBy,
+                            pickup: order.isPickup,
+                            pickupStage: order.pickupStage,
                           );
                           return Card(
                             child: ListTile(

@@ -18,6 +18,7 @@ import '../widgets/dropoff_pin_card.dart';
 import '../widgets/store_cart_remove.dart';
 import '../widgets/saved_dropoff_places_bar.dart';
 import '../widgets/store_identity.dart';
+import '../widgets/store_pickup_parts.dart';
 import '../widgets/ui/app_tone.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/insurance_debt_dialog.dart';
@@ -41,6 +42,12 @@ import '../widgets/ui/area_picker_field.dart';
 /// With a [cart] (an official store, owner 2026-12-15) it is «سلتك»: the
 /// cart's lines instead of the text, a note for the store, the items'
 /// total with the insurance, and «أرسل الطلب للمتجر».
+///
+/// At a store that offers it ([ShopStore.pickup]) the customer chooses
+/// between a delivery and «استلام من المحل» (the owner, 2026-12-22): they
+/// collect the order at the store and pay the store, so no address, no place
+/// on the map and no area are asked for or sent. Elsewhere the screen is as
+/// it was and sends nothing new.
 class StoreOrderFormScreen extends StatefulWidget {
   final String token;
   final ShopStore store;
@@ -86,6 +93,27 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
 
   /// The part of an insurance debt the customer agreed to pay with this order.
   double? _debtPayment;
+
+  // «استلام من المحل»: whether this store offers it (the choice shows only
+  // then), and the way chosen: 'delivery' or 'pickup', as the server names
+  // them.
+  late bool _pickupOffered = widget.store.pickup;
+  String _fulfillment = 'delivery';
+
+  /// The customer collects the order at the store: no address, no driver.
+  bool get _pickup => _pickupOffered && _fulfillment == 'pickup';
+
+  /// The way changed: a debt part agreed to under the other way's words (pay
+  /// the driver / pay the store) is asked for again with the right ones.
+  /// [offered] false: the store stopped offering pickup (the server said so).
+  void _setFulfillment(String value, {bool offered = true}) {
+    if (value == _fulfillment && offered == _pickupOffered) return;
+    setState(() {
+      _pickupOffered = offered;
+      _fulfillment = value;
+      _debtPayment = null;
+    });
+  }
 
   // Each account keeps its own earlier delivery places (on this phone).
   late final String _userId = JwtToken.userId(widget.token);
@@ -188,6 +216,8 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
 
   Future<void> _send() async {
     if (_sending) return;
+    // One send is one way from start to end, whatever happens meanwhile.
+    final pickup = _pickup;
     // Says which fields are missing, by the names over them.
     final invalid = _formKey.currentState?.validateGranularly() ?? const {};
     if (showMissingFields(
@@ -210,7 +240,8 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
     )) {
       return;
     }
-    if (_needsPlace && _governorates.isEmpty) {
+    // The area chooses drivers: a pickup neither needs nor sends it.
+    if (_needsPlace && !pickup && _governorates.isEmpty) {
       AppFeedback.error(
         context,
         AppLocalization.get(context, 'profile_areas_failed'),
@@ -221,12 +252,14 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
     var sendAgain = false;
     final cart = widget.cart;
     final description = _description.text.trim();
-    final location = _location.text.trim();
+    // «استلام من المحل»: no address, no place on the map, no area (what was
+    // typed stays in the fields for a delivery).
+    final location = pickup ? '' : _location.text.trim();
     final phone = _phone.text.trim();
-    final dropoff = DropoffPinCard.toJson(_dropoff);
-    final point = _dropoff;
-    final governorate = _needsPlace ? _governorate : null;
-    final area = _needsPlace ? _area : null;
+    final dropoff = pickup ? null : DropoffPinCard.toJson(_dropoff);
+    final point = pickup ? null : _dropoff;
+    final governorate = _needsPlace && !pickup ? _governorate : null;
+    final area = _needsPlace && !pickup ? _area : null;
     try {
       final items = cart?.lines.map((line) => line.toJson()).toList();
       final requestId = _requestId.forContent(
@@ -241,6 +274,8 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
           if (dropoff != null) '${dropoff['lat']},${dropoff['lng']}',
           ?governorate,
           ?area,
+          // The same order as a delivery and as a pickup are two orders.
+          if (pickup) 'pickup',
         ].join('\n'),
       );
       final order = cart != null
@@ -257,6 +292,7 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
               area: area,
               insuranceDebtPayment: _debtPayment,
               requestId: requestId,
+              fulfillment: pickup ? 'pickup' : null,
             )
           : await _service.place(
               token: widget.token,
@@ -269,6 +305,7 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
               area: area,
               insuranceDebtPayment: _debtPayment,
               requestId: requestId,
+              fulfillment: pickup ? 'pickup' : null,
             );
       // Sent: the cart is done.
       cart?.removeListener(_cartChanged);
@@ -295,13 +332,27 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
     } on InsuranceDebtRequired catch (debt) {
       // An insurance debt: no order without agreeing to pay a part of it.
       if (!mounted) return;
-      final payment = await showInsuranceDebtDialog(context, debt.wallet);
+      // For a pickup the part is paid to the store, and the window says so.
+      final payment = await showInsuranceDebtDialog(
+        context,
+        debt.wallet,
+        pickup: pickup,
+      );
       if (payment != null) {
         _debtPayment = payment;
         sendAgain = true;
       }
     } on StoreRequestException catch (e) {
       if (!mounted) return;
+      // The store does not offer pickup any more (switched off, or one of
+      // its phones runs an old app): back to a delivery, the choice goes and
+      // the address fields return. A debt part agreed to for the pickup is
+      // forgotten: the next send asks again with the delivery words.
+      if (e.code == 'PICKUP_UNAVAILABLE') {
+        _setFulfillment('delivery', offered: false);
+        AppFeedback.error(context, e.message);
+        return;
+      }
       // No area on the account yet: ask for it here, then send again.
       if (e.code == 'LOCATION_REQUIRED_PLACE' && !_needsPlace) {
         setState(() => _needsPlace = true);
@@ -584,7 +635,8 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
   }
 
   /// The items' total, the insurance on top, what is paid with the goods;
-  /// the delivery is the drivers' offers.
+  /// the delivery is the drivers' offers (none for a pickup: paid to the
+  /// store).
   Widget _cartSummary(BuildContext context, StoreCart cart) {
     final theme = Theme.of(context);
     String t(String key) => AppLocalization.get(context, key);
@@ -636,7 +688,10 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
               total: true,
             ),
             Text(
-              t('store_cart_delivery_note'),
+              t(
+                _pickup ? 'store_pickup_cart_note' : 'store_cart_delivery_note',
+              ),
+              key: const Key('storeCartWayNote'),
               style: theme.textTheme.bodySmall,
             ),
           ],
@@ -704,7 +759,11 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
                   ..._cartParts(context, cart)
                 else ...[
                   Text(
-                    AppLocalization.get(context, 'shop_order_how'),
+                    AppLocalization.get(
+                      context,
+                      _pickup ? 'store_pickup_order_how' : 'shop_order_how',
+                    ),
+                    key: const Key('storeOrderHow'),
                     style: theme.textTheme.bodySmall,
                   ),
                   _label(context, 'store_order_what'),
@@ -725,39 +784,59 @@ class _StoreOrderFormScreenState extends State<StoreOrderFormScreen> {
                     validator: required,
                   ),
                 ],
-                _label(context, 'delivery_location_label'),
-                TextFormField(
-                  key: const Key('storeOrderLocation'),
-                  controller: _location,
-                  decoration: InputDecoration(
-                    hintText: AppLocalization.get(
-                      context,
-                      'delivery_location_hint',
-                    ),
-                    prefixIcon: const Icon(Icons.location_on_outlined),
+                // «استلام من المحل»: only at a store that offers it.
+                if (_pickupOffered)
+                  StorePickupChoice(
+                    value: _fulfillment,
+                    onChanged: _sending ? null : _setFulfillment,
                   ),
-                  minLines: 1,
-                  maxLines: 2,
-                  maxLength: StoreOrderService.maxLocationLength,
-                  validator: required,
-                ),
-                DropoffPinCard(
-                  value: _dropoff,
-                  onChanged: (point) => setState(() => _dropoff = point),
-                ),
-                SavedDropoffPlacesBar(
-                  userId: _userId,
-                  value: _dropoff,
-                  onChoose: (point) => setState(() => _dropoff = point),
-                ),
-                if (_needsPlace) ..._placeFields(context),
+                if (_pickup)
+                  // No address: where the store is, and the way to it.
+                  StorePickupFormInfo(
+                    storeName: widget.store.name,
+                    place: shopStorePlace(context, widget.store),
+                    lat: widget.store.lat,
+                    lng: widget.store.lng,
+                  )
+                else ...[
+                  _label(context, 'delivery_location_label'),
+                  TextFormField(
+                    key: const Key('storeOrderLocation'),
+                    controller: _location,
+                    decoration: InputDecoration(
+                      hintText: AppLocalization.get(
+                        context,
+                        'delivery_location_hint',
+                      ),
+                      prefixIcon: const Icon(Icons.location_on_outlined),
+                    ),
+                    minLines: 1,
+                    maxLines: 2,
+                    maxLength: StoreOrderService.maxLocationLength,
+                    validator: required,
+                  ),
+                  DropoffPinCard(
+                    value: _dropoff,
+                    onChanged: (point) => setState(() => _dropoff = point),
+                  ),
+                  SavedDropoffPlacesBar(
+                    userId: _userId,
+                    value: _dropoff,
+                    onChoose: (point) => setState(() => _dropoff = point),
+                  ),
+                  // The customer's area chooses the drivers: a delivery only.
+                  if (_needsPlace) ..._placeFields(context),
+                ],
                 _label(context, 'contact_phone_label'),
                 TextFormField(
                   key: const Key('storeOrderPhone'),
                   controller: _phone,
                   decoration: InputDecoration(
                     hintText: '05x xxx xxxx',
-                    helperText: AppLocalization.get(context, 'phone_hint'),
+                    // The helper is about the driver: none on a pickup.
+                    helperText: _pickup
+                        ? null
+                        : AppLocalization.get(context, 'phone_hint'),
                     helperMaxLines: 2,
                     errorMaxLines: 3,
                     prefixIcon: const Icon(Icons.phone_outlined),

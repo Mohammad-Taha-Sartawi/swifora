@@ -276,9 +276,19 @@ class _StoreBillingScreenState extends State<StoreBillingScreen> {
   Widget _entryTile(BuildContext context, StoreBillingEntry entry) {
     final theme = Theme.of(context);
     String money(double? value) => '${storeMoneyText(value ?? 0)} ₪';
+    // The end of the order's number, as the lines of one order are named.
+    final orderTail = entry.storeOrderId.length > 8
+        ? entry.storeOrderId.substring(entry.storeOrderId.length - 8)
+        : entry.storeOrderId;
     final title = switch (entry.kind) {
       'commission' =>
-        '${AppLocalization.get(context, 'store_billing_kind_commission')} #${entry.storeOrderId.length > 8 ? entry.storeOrderId.substring(entry.storeOrderId.length - 8) : entry.storeOrderId}',
+        '${AppLocalization.get(context, 'store_billing_kind_commission')} #$orderTail',
+      // The order's insurance, and at «استلام من المحل» the customer's
+      // insurance debt the store collected for the platform.
+      'insurance' =>
+        '${AppLocalization.get(context, 'store_billing_kind_insurance')} #$orderTail',
+      'insurance_debt' =>
+        '${AppLocalization.get(context, 'store_billing_kind_insurance_debt')} #$orderTail',
       'subscription' => AppLocalization.get(
         context,
         'store_billing_kind_subscription',

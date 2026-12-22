@@ -103,6 +103,12 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
   bool _loading = true;
   bool _loadFailed = false;
   bool _open = false;
+
+  /// A store order the customer collects at the store («استلام من المحل»),
+  /// as the chat itself says (the screen is opened with the order's id
+  /// only): its notes have no driver, and it stays open until the order is
+  /// handed over. False from an older server and in a driver's chat.
+  bool _storePickup = false;
   bool _sendingImage = false;
   String _role = '';
 
@@ -181,6 +187,7 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
         .toList();
     setState(() {
       _open = chat['open'] == true;
+      _storePickup = chat['fulfillment'] == 'pickup';
       _role = chat['role']?.toString() ?? _role;
       _messages
         ..clear()
@@ -361,9 +368,15 @@ class _OrderChatScreenState extends State<OrderChatScreen> {
               AppLocalization.get(
                 context,
                 !_loading && !_open && !_loadFailed
-                    ? (widget.store ? 'store_chat_closed' : 'order_chat_closed')
+                    ? (widget.store
+                          ? (_storePickup
+                                ? 'store_pickup_chat_closed'
+                                : 'store_chat_closed')
+                          : 'order_chat_closed')
                     : (widget.store
-                          ? 'store_chat_price_note'
+                          ? (_storePickup
+                                ? 'store_pickup_chat_note'
+                                : 'store_chat_price_note')
                           : 'order_chat_price_note'),
               ),
               style: TextStyle(fontSize: 12, color: info.foreground),
