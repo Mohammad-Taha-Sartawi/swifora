@@ -83,11 +83,14 @@ const router = express.Router();
 // notifications (new orders, chat messages), changing its password (also
 // the one the dashboard set, which it must change at sign-in) and asking
 // for its account to be deleted (Google Play requires it for every
-// account). The rest is for customers and drivers only.
+// account), and remembering that it finished or skipped the app's tour
+// (else a store sees the tour again on every new phone). The rest is for
+// customers and drivers only.
 const STORE_ROUTES = new Set([
   'POST /push-token',
   'DELETE /push-token',
   'PUT /password',
+  'PUT /app-tour',
   'GET /deletion-request',
   'POST /deletion-request',
   'DELETE /deletion-request',
