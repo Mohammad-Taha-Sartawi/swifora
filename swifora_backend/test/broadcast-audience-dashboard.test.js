@@ -30,3 +30,25 @@ test('the choice is sent, counted and shown in the archive', () => {
   assert.match(main, /BROADCAST_GROUP_NAMES\[target\]\[message\.audience\]/);
   assert.match(main, /loadBroadcastCounts\(broadcastTarget\);/);
 });
+
+test('counts read right in Arabic: «5 سائقين», «73 سائق», «زبون واحد»', () => {
+  const vm = require('node:vm');
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext([
+    main.match(/const BROADCAST_GROUP_NAMES = Object\.freeze\(\{[\s\S]*?\n\}\);/)[0],
+    main.match(/function broadcastPeople\([\s\S]*?\n\}\n/)[0],
+    main.match(/function broadcastCountText\([\s\S]*?\n\}\n/)[0],
+  ].join('\n'), context);
+  const say = (target, n) => vm.runInContext(`broadcastCountText('${target}', ${n})`, context);
+  assert.equal(say('drivers', 5), '5 سائقين');
+  assert.equal(say('drivers', 68), '68 سائق');
+  assert.equal(say('drivers', 10), '10 سائقين');
+  assert.equal(say('users', 1), '1 زبون');
+  assert.equal(say('users', 24), '24 زبون');
+  assert.equal(say('stores', 4), '4 متاجر');
+  assert.equal(say('stores', 0), 'ولا حدا حالياً');
+  // The sent result and the archive say it the same way.
+  assert.match(main, /escapeHtml\(broadcastPeople\(target, data\.count\)\)/);
+  assert.match(main, /escapeHtml\(broadcastPeople\(target, message\.recipientCount\)\)/);
+});

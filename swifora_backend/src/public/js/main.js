@@ -7217,10 +7217,17 @@ const BROADCAST_PAGES = Object.freeze({ 'broadcast-drivers': 'drivers', 'broadca
 // «لمين الرسالة؟» (the owner, 2026-12-22): everyone, the verified accounts
 // (blue badge) only, or the others only; each choice shows how many it reaches.
 const BROADCAST_GROUP_NAMES = Object.freeze({
-  drivers: { all: 'كل السائقين', verified: 'السائقين الموثّقين', unverified: 'السائقين غير الموثّقين', one: 'سائق' },
-  users: { all: 'كل الزبائن', verified: 'الزبائن الموثّقين', unverified: 'الزبائن غير الموثّقين', one: 'زبون' },
-  stores: { all: 'كل المتاجر', verified: 'المتاجر الموثّقة', unverified: 'المتاجر غير الموثّقة', one: 'متجر' },
+  drivers: { all: 'كل السائقين', verified: 'السائقين الموثّقين', unverified: 'السائقين غير الموثّقين', one: 'سائق', many: 'سائقين' },
+  users: { all: 'كل الزبائن', verified: 'الزبائن الموثّقين', unverified: 'الزبائن غير الموثّقين', one: 'زبون', many: 'زبائن' },
+  stores: { all: 'كل المتاجر', verified: 'المتاجر الموثّقة', unverified: 'المتاجر غير الموثّقة', one: 'متجر', many: 'متاجر' },
 });
+
+/** «1 سائق», «5 سائقين», «73 سائق»: Arabic takes the plural from 2 to 10. */
+function broadcastPeople(target, count) {
+  const n = Number(count) || 0;
+  const names = BROADCAST_GROUP_NAMES[target];
+  return `${n} ${n >= 2 && n <= 10 ? names.many : names.one}`;
+}
 const broadcastCounts = {};
 
 function broadcastAudienceBox(target) {
@@ -7234,7 +7241,7 @@ function selectedBroadcastAudience(target) {
 /** «12 سائق»: how many one choice reaches. */
 function broadcastCountText(target, count) {
   if (count === undefined) return '…';
-  return count === 0 ? 'ولا حدا حالياً' : `${count} ${BROADCAST_GROUP_NAMES[target].one}`;
+  return count === 0 ? 'ولا حدا حالياً' : broadcastPeople(target, count);
 }
 
 function renderBroadcastAudience(target) {
@@ -7310,7 +7317,7 @@ async function sendBroadcast(target) {
     const data = await res.json();
     if (data.success) {
       resultDiv.className = 'broadcast-result success';
-      resultDiv.innerHTML = `تم إرسال الرسالة إلى <strong>${escapeHtml(groupName)}</strong>: <strong>${escapeHtml(data.count)}</strong> ${fields.label}.<br><span data-presentation="p028">العنوان: ${escapeHtml(title)}</span><br><span data-presentation="p028">تم الإرسال في: ${escapeHtml(formatDisplayDateTime(data.sentAt))}</span>`;
+      resultDiv.innerHTML = `تم إرسال الرسالة إلى <strong>${escapeHtml(groupName)}</strong>: <strong>${escapeHtml(broadcastPeople(target, data.count))}</strong>.<br><span data-presentation="p028">العنوان: ${escapeHtml(title)}</span><br><span data-presentation="p028">تم الإرسال في: ${escapeHtml(formatDisplayDateTime(data.sentAt))}</span>`;
       // The new message is at the top of the first page.
       loadBroadcastArchive(target, 1);
       loadBroadcastCounts(target);
@@ -7359,7 +7366,7 @@ async function loadBroadcastArchive(target, page) {
           <div class="archive-title">${escapeHtml(message.title)}</div>
           <div class="archive-body">${escapeHtml(message.body)}</div>
           <div class="archive-meta">
-            <span>${message.audience && message.audience !== 'all' ? `<b class="archive-audience">${escapeHtml(BROADCAST_GROUP_NAMES[target][message.audience] || '')}</b> · ` : ''}${escapeHtml(message.recipientCount)} ${fields.label}</span>
+            <span>${message.audience && message.audience !== 'all' ? `<b class="archive-audience">${escapeHtml(BROADCAST_GROUP_NAMES[target][message.audience] || '')}</b> · ` : ''}${escapeHtml(broadcastPeople(target, message.recipientCount))}</span>
             <span>${escapeHtml(sentAt)}</span>
           </div>
         </div>`;
