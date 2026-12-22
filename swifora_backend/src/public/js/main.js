@@ -1063,6 +1063,7 @@ const ALERT_SOURCES = [
 ];
 const ALERT_SETTINGS_KEY = 'swifora.admin.alerts';
 const ALERT_SOUND_GAP_MS = 3000;
+const ALERT_SOUND_LATE_MS = 5000;
 // Counts read before the first data load finishes are the starting point,
 // not news; after this long alerts start anyway.
 const ALERT_ARM_FALLBACK_MS = 15000;
@@ -1247,7 +1248,21 @@ function playAlertSound({ force = false } = {}) {
   try {
     const ctx = alertAudioContext();
     if (!ctx) return;
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (ctx.state === 'running') {
+      chimeOn(ctx);
+      return;
+    }
+    // The browser holds the sound (no click yet since the page opened, or a
+    // call or the lock screen took it on an iPhone): asked for again, and
+    // played only if it comes back at once, never a pile of old alerts.
+    ctx.resume().then(() => {
+      if (Date.now() - now < ALERT_SOUND_LATE_MS) chimeOn(ctx);
+    }).catch(() => {});
+  } catch (_) {}
+}
+
+function chimeOn(ctx) {
+  try {
     const start = ctx.currentTime + 0.02;
     [[880, 0], [1318.5, 0.17]].forEach(([frequency, offset]) => {
       const oscillator = ctx.createOscillator();
@@ -1565,13 +1580,18 @@ function setUpAlertsPanel() {
     adminAlertsReady('staff');
   }, ALERT_ARM_FALLBACK_MS);
 
-  // Browsers allow sound only after the first click or key press.
+  // Browsers allow sound only after a click or key press. Not only the
+  // first: an iPhone takes the sound away again after a call or the lock
+  // screen, and the next touch brings it back.
   const unlockAudio = () => {
-    const ctx = alertAudioContext();
-    if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+    try {
+      const ctx = alertAudioContext();
+      if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+    } catch (_) {}
   };
-  document.addEventListener('pointerdown', unlockAudio, { once: true });
-  document.addEventListener('keydown', unlockAudio, { once: true });
+  ['pointerdown', 'pointerup', 'keydown'].forEach((name) => {
+    document.addEventListener(name, unlockAudio, { passive: true });
+  });
 
   const back = () => {
     if (!document.hidden && document.hasFocus()) stopTitleFlash();
@@ -13163,7 +13183,7 @@ document.querySelectorAll('.staff-requests-filter').forEach((button) => {
 let staffRequestsTimer = null;
 function onStaffRequests(data) {
   // A new request: the owner hears it now (the phone gets its own alert).
-  if (data?.created && adminAccount.isOwner) playAlertSound();
+  if (data?.created && adminAccount.isOwner && readAlertSettings().sound) playAlertSound();
   clearTimeout(staffRequestsTimer);
   staffRequestsTimer = setTimeout(() => {
     loadStaffRequestsBadge();

@@ -19,7 +19,7 @@
     <application
         android:allowBackup="false"
         android:label="${appLabel}"
-        android:name="${applicationName}"
+        android:name=".SwiforaApplication"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="false">
         <activity
@@ -51,7 +51,7 @@
             android:value="2" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="swifora_notify" />
+            android:value="swifora_notify_v2" />
         <!-- Push notifications show the Swifora mark. Android draws the
              notification icon as a single-color shape, so it is a white
              silhouette of the logo, tinted with the brand teal. -->

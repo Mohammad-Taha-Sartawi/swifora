@@ -76,16 +76,21 @@ async function sendPushToTokens(tokens, payload) {
 }
 
 // A new order a driver can take has its own Android channel and sound
-// (res/raw/new_order.wav, channel created in MainActivity.kt), so it is told
-// apart from other order updates. A channel's sound cannot change once a
-// phone has created it: a different sound needs a new channel id there and
-// here. A new order reaching a store has the same sound as the driver's
-// (owner decision). Every other push has the same Swifora sound too (the
-// owner, 2026-12-18) on the `swifora_notify` channel (app 1.0.6). An older
-// app has no such channel: Android uses its default one, with the phone's
-// sound, until it is updated.
-const NEW_ORDER_ANDROID = { channelId: 'swifora_new_order', sound: 'new_order' };
-const DEFAULT_ANDROID = { channelId: 'swifora_notify', sound: 'new_order' };
+// (res/raw/new_order.wav, channels created in NotificationChannels.kt), so
+// it is told apart from other order updates. A channel's sound cannot
+// change once a phone has created it: a different sound needs a new channel
+// id there and here. A new order reaching a store has the same sound as the
+// driver's (owner decision). Every other push has the same Swifora sound
+// too (the owner, 2026-12-18).
+//
+// The `_v2` channels (2026-12-22): the first ones kept the sound by its
+// number in the build, which changes from one build to the next, so after
+// an update `swifora_new_order` pointed at nothing and new orders arrived
+// silent. An app from before the `_v2` channels does not know them, so
+// Android uses that app's default channel, which rings: never send the old
+// ids again.
+const NEW_ORDER_ANDROID = { channelId: 'swifora_new_order_v2', sound: 'new_order' };
+const DEFAULT_ANDROID = { channelId: 'swifora_notify_v2', sound: 'new_order' };
 const NEW_ORDER_TYPES = new Set(['new_order', 'store_new_order']);
 
 function androidNotificationFor(data = {}) {
@@ -119,6 +124,9 @@ async function sendPushBatch(tokens, { title, body, data = {} }) {
       notification: { ...androidNotificationFor(data) },
     },
     apns: {
+      // Said outright: with `content-available` beside it, it must never be
+      // taken for a silent background push (late, without a sound).
+      headers: { 'apns-push-type': 'alert', 'apns-priority': '10' },
       payload: {
         aps: {
           sound: iosSoundFor(data),

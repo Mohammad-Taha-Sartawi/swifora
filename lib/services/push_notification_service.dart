@@ -21,10 +21,13 @@ const locationRefreshPushType = 'location_refresh';
 /// A new order a driver can take; it has its own sound.
 const newOrderPushType = 'new_order';
 
+/// A new order that reached a store; it rings as a driver's does.
+const storeNewOrderPushType = 'store_new_order';
+
 /// Runs in a background isolate when a push arrives while the app is in the
 /// background or closed. The system tray shows the notification by itself
-/// (the server sends a `notification` block on the `swifora_notify`
-/// channel, or `swifora_new_order` for a new order; both ring with
+/// (the server sends a `notification` block on the `swifora_notify_v2`
+/// channel, or `swifora_new_order_v2` for a new order; both ring with
 /// Swifora's own sound); a
 /// silent location request sends the location.
 @pragma('vm:entry-point')
@@ -121,9 +124,24 @@ class PushNotificationService {
       AppUpdateService.instance.requestCheck();
       return;
     }
-    if (shownByLiveConnection.contains(push.data['type']?.toString())) return;
-    if (shownWhileConnected.contains(push.data['type']?.toString()) &&
-        SocketService.instance.isConnected) {
+    // Shown by the live connection, which has no sound of its own: it rings
+    // here, once, as every notification does (the owner, 2026-12-18).
+    if (shownByLiveConnection.contains(push.data['type']?.toString()) ||
+        (shownWhileConnected.contains(push.data['type']?.toString()) &&
+            SocketService.instance.isConnected)) {
+      unawaited(NewOrderSound.play());
+      return;
+    }
+    // A store's new order also arrives live, and the store's home rings for
+    // it: nothing more while it rings. Without the live connection the push
+    // is the only news of it, and rings again as the live one does.
+    if (push.data['type']?.toString() == storeNewOrderPushType) {
+      if (!SocketService.instance.isConnected) {
+        NewOrderSound.playAndRepeat();
+      } else if (!NewOrderSound.isRepeating) {
+        unawaited(NewOrderSound.play());
+      }
+      _foregroundController.add(push);
       return;
     }
     // A new order sounds the same as when the app is closed, and again

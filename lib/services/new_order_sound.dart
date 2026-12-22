@@ -5,8 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 /// The new-order sound while the app is open. With the app in the
-/// background or closed, Android plays it from the `swifora_new_order`
-/// notification channel (MainActivity.kt); while it is open no
+/// background or closed, Android plays it from the `swifora_new_order_v2`
+/// notification channel (NotificationChannels.kt); while it is open no
 /// notification is shown, so the app asks for the sound itself.
 ///
 /// A new order rings again every 5 seconds for 30 seconds after the latest

@@ -83,11 +83,13 @@ test('sends a visible, high-priority message and drops dead tokens', async (t) =
   assert.equal(message.android.priority, 'high');
   // A new order has its own channel and sound on Android.
   assert.deepEqual(message.android.notification, {
-    channelId: 'swifora_new_order',
+    channelId: 'swifora_new_order_v2',
     sound: 'new_order',
   });
   // And on an iPhone: the same sound, a file in the app (2026-12-18).
   assert.equal(message.apns.payload.aps.sound, 'new_order.wav');
+  // Never taken for a silent background push.
+  assert.deepEqual(message.apns.headers, { 'apns-push-type': 'alert', 'apns-priority': '10' });
   // Only the unregistered token is removed, not transient failures.
   assert.deepEqual(deleted, [{ token: { $in: ['gone'] } }]);
 });
@@ -113,9 +115,34 @@ test('other pushes ring with the Swifora sound on their own channel', async (t) 
   assert.equal(sent.length, 4);
   for (const message of sent) {
     assert.deepEqual(message.android.notification, {
-      channelId: 'swifora_notify',
+      channelId: 'swifora_notify_v2',
       sound: 'new_order',
     });
+    assert.equal(message.apns.payload.aps.sound, 'new_order.wav');
+  }
+});
+
+// 2026-12-22: stores got new orders without a sound, on a channel whose
+// sound was lost in an app update; a cancelled order rang.
+test("a store's new order rings on the new-order channel, never on an old one", async (t) => {
+  const sent = [];
+  push.setMessagingClientForTesting({
+    sendEachForMulticast: async (message) => {
+      sent.push(message);
+      return { responses: [{ success: true }] };
+    },
+  });
+  t.after(() => push.setMessagingClientForTesting(null));
+
+  for (const type of ['store_new_order', 'store_order_cancelled']) {
+    await push.sendPushToTokens(['ok'], { title: 'طلب', body: 'خبز', data: { type } });
+  }
+  assert.deepEqual(
+    sent.map((message) => message.android.notification.channelId),
+    ['swifora_new_order_v2', 'swifora_notify_v2'],
+  );
+  for (const message of sent) {
+    assert.equal(message.android.notification.sound, 'new_order');
     assert.equal(message.apns.payload.aps.sound, 'new_order.wav');
   }
 });

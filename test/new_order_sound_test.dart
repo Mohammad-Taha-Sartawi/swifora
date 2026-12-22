@@ -1,5 +1,5 @@
 // A new order has its own sound: with the app closed Android plays it from
-// the `swifora_new_order` notification channel the server sends it on;
+// the `swifora_new_order_v2` notification channel the server sends it on;
 // with the app open the app plays the same sound itself.
 import 'dart:io';
 
@@ -9,6 +9,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swifora/services/new_order_sound.dart';
 import 'package:swifora/services/push_notification_service.dart';
+import 'package:swifora/services/socket_service.dart';
+
+class _ConnectedSocket extends SocketService {
+  _ConnectedSocket() : super.forTest();
+
+  @override
+  bool get isConnected => true;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -140,6 +148,50 @@ void main() {
     expect(NewOrderSound.isRepeating, isFalse);
   });
 
+  // A store hears its new order as a driver does (2026-12-22).
+  group("a store's new order", () {
+    test('without the live connection its push rings again and again', () {
+      service.handleForeground(push(storeNewOrderPushType));
+      expect(played, 1);
+      expect(NewOrderSound.isRepeating, isTrue);
+    });
+
+    test('while it rings already, the push adds nothing', () {
+      SocketService.testInstance = _ConnectedSocket();
+      addTearDown(() => SocketService.testInstance = null);
+      NewOrderSound.playAndRepeat();
+      service.handleForeground(push(storeNewOrderPushType));
+      expect(played, 1);
+      expect(NewOrderSound.isRepeating, isTrue);
+    });
+
+    test('silenced, or its live event missed: the push rings once', () {
+      SocketService.testInstance = _ConnectedSocket();
+      addTearDown(() => SocketService.testInstance = null);
+      service.handleForeground(push(storeNewOrderPushType));
+      expect(played, 1);
+      expect(NewOrderSound.isRepeating, isFalse);
+    });
+  });
+
+  test(
+    "the team's message in the open app rings, and is not shown twice",
+    () async {
+      final received = <ForegroundPush>[];
+      final sub = service.onForeground.listen(received.add);
+      service.handleForeground(push('broadcast'));
+      await Future<void>.delayed(Duration.zero);
+      expect(played, 1);
+      expect(received, isEmpty);
+      await sub.cancel();
+    },
+  );
+
+  test('a silent location request makes no sound', () {
+    service.handleForeground(push(locationRefreshPushType));
+    expect(played, 0);
+  });
+
   test('a sound that fails to play changes nothing', () async {
     NewOrderSound.player = () async => throw PlatformException(code: 'x');
     final received = <ForegroundPush>[];
@@ -167,17 +219,49 @@ void main() {
   });
 
   group('the Android side matches', () {
-    final activity = File(
-      'android/app/src/main/kotlin/com/swifora/app/MainActivity.kt',
+    const kotlin = 'android/app/src/main/kotlin/com/swifora/app';
+    final activity = File('$kotlin/MainActivity.kt').readAsStringSync();
+    final channels = File('$kotlin/NotificationChannels.kt').readAsStringSync();
+    final application = File(
+      '$kotlin/SwiforaApplication.kt',
+    ).readAsStringSync();
+    final manifest = File(
+      'android/app/src/main/AndroidManifest.xml',
     ).readAsStringSync();
     final server = File(
       'swifora_backend/src/services/pushNotifications.js',
     ).readAsStringSync();
 
-    test('the channel the server sends new orders on is created', () {
-      expect(activity, contains('NEW_ORDER_CHANNEL_ID = "swifora_new_order"'));
-      expect(activity, contains('setSound(newOrderSoundUri(), audio)'));
-      expect(server, contains("'swifora_new_order'"));
+    test('the channels the server names are the ones created', () {
+      String created(String name) =>
+          RegExp('const val $name = "([a-z0-9_]+)"').firstMatch(channels)![1]!;
+      String sent(String name) => RegExp(
+        "const $name = \\{ channelId: '([a-z0-9_]+)'",
+      ).firstMatch(server)![1]!;
+      expect(created('NEW_ORDER_CHANNEL_ID'), sent('NEW_ORDER_ANDROID'));
+      expect(created('ORDER_CHANNEL_ID'), sent('DEFAULT_ANDROID'));
+      expect(
+        manifest,
+        contains('android:value="${created('ORDER_CHANNEL_ID')}"'),
+      );
+    });
+
+    // 2026-12-22: the channel kept the sound by its number, which changed
+    // in an update, and new orders arrived silent.
+    test('the sound is named, never by its number in one build', () {
+      expect(channels, contains('/raw/new_order"'));
+      for (final source in [channels, activity, application]) {
+        final code = source
+            .split('\n')
+            .where((line) => !line.trimLeft().startsWith(RegExp(r'\*|/\*|//')))
+            .join('\n');
+        expect(code, isNot(contains('R.raw')));
+      }
+    });
+
+    test('the channels are made when the process starts, not the screen', () {
+      expect(manifest, contains('android:name=".SwiforaApplication"'));
+      expect(application, contains('NotificationChannels.create(this)'));
     });
 
     test('the open-app call is answered', () {

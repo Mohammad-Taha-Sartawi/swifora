@@ -58,6 +58,7 @@ const KIND_PERMISSIONS = Object.freeze({
   support: 'chat.view',
   'pending-driver': 'registrations.view',
   'pending-store': 'stores.view',
+  'store-change': 'stores.view',
   'store-no-driver': 'stores.view',
   'driver-report': 'reports.view',
   'user-report': 'reports.view',
@@ -273,6 +274,7 @@ function resetForTesting() {
 
 module.exports = {
   KINDS,
+  KIND_PERMISSIONS,
   COOLDOWN_MS,
   alertAdmins,
   alertNewCustomer,
