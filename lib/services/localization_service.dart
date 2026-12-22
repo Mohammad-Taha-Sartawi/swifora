@@ -2889,10 +2889,7 @@ class AppLocalization {
       'en': 'Choose how many ride.',
     },
     // A ride's required car (the owner, 2026-12-21).
-    'order_vehicle_kind': {
-      'ar': 'شو نوع المركبة؟',
-      'en': 'Which kind of car?',
-    },
+    'order_vehicle_kind': {'ar': 'شو نوع المركبة؟', 'en': 'Which kind of car?'},
     'order_vehicle_kind_missing': {
       'ar': 'اختار نوع المركبة.',
       'en': 'Choose the kind of car.',
@@ -4712,9 +4709,9 @@ class AppLocalization {
     // «قائمتي», layout «أ» (the owner, 2026-12-17).
     'store_catalog_hint': {
       'ar':
-          'المس شارة الحالة لتغييرها، والنقاط الثلاث للتعديل أو النقل أو الحذف.',
+          'المس الصنف لتعديله، والنقاط الثلاث لحالته (متوفر، نفد، مخفي) والعرض والنقل والحذف.',
       'en':
-          'Tap the status to change it, and the three dots to edit, move or delete.',
+          'Tap an item to edit it, and the three dots for its status, offer, move or delete.',
     },
     'store_catalog_close': {'ar': 'إغلاق', 'en': 'Close'},
     'store_catalog_pictures': {'ar': 'صور صفحتك', 'en': 'Your page pictures'},
@@ -4745,6 +4742,89 @@ class AppLocalization {
       'en': 'To stop it for a while, choose "Sold out" or "Hidden" instead.',
     },
     'store_catalog_status_title': {'ar': 'حالة الصنف', 'en': 'Item status'},
+    // «قائمتي», the owner's approved look (2026-12-22).
+    'store_catalog_status_available_short': {
+      'ar': 'الزبائن بيطلبوه',
+      'en': 'Customers order it',
+    },
+    'store_catalog_status_sold_out_short': {
+      'ar': 'بيبيّن «نفد»',
+      'en': 'Shows «sold out»',
+    },
+    'store_catalog_status_hidden_short': {
+      'ar': 'ما بيبيّن أبداً',
+      'en': 'Never shown',
+    },
+    'store_catalog_pictures_short': {'ar': 'الصور', 'en': 'Pictures'},
+    'store_catalog_items_one': {'ar': 'صنف واحد', 'en': '1 item'},
+    'store_catalog_items_two': {'ar': 'صنفين', 'en': '2 items'},
+    'store_catalog_items_few': {'ar': '{n} أصناف', 'en': '{n} items'},
+    'store_catalog_items_many': {'ar': '{n} صنف', 'en': '{n} items'},
+    'store_catalog_sections_one': {'ar': 'قسم واحد', 'en': '1 section'},
+    'store_catalog_sections_two': {'ar': 'قسمين', 'en': '2 sections'},
+    'store_catalog_sections_few': {'ar': '{n} أقسام', 'en': '{n} sections'},
+    'store_catalog_sections_many': {'ar': '{n} قسم', 'en': '{n} sections'},
+    'store_catalog_needs': {'ar': 'بدها انتباهك', 'en': 'Needs a look'},
+    'store_catalog_needs_all': {'ar': 'الكل', 'en': 'All'},
+    'store_catalog_need_soldOut': {'ar': 'نفد', 'en': 'Sold out'},
+    'store_catalog_need_soldOut_title': {
+      'ar': 'أصناف نفدت',
+      'en': 'Sold out items',
+    },
+    'store_catalog_need_soldOut_body': {
+      'ar': 'الزبائن بيشوفوها «نفد» وما بيقدروا يطلبوها',
+      'en': 'Customers see them as sold out and cannot order them',
+    },
+    'store_catalog_need_hidden': {'ar': 'مخفي', 'en': 'Hidden'},
+    'store_catalog_need_hidden_title': {
+      'ar': 'أصناف مخفية',
+      'en': 'Hidden items',
+    },
+    'store_catalog_need_hidden_body': {
+      'ar': 'الزبائن ما بيشوفوها أبداً',
+      'en': 'Customers never see them',
+    },
+    'store_catalog_need_review': {
+      'ar': 'صور بالمراجعة',
+      'en': 'Pictures in review',
+    },
+    'store_catalog_need_review_title': {
+      'ar': 'صور بانتظار المراجعة',
+      'en': 'Pictures waiting for review',
+    },
+    'store_catalog_need_review_body': {
+      'ar': 'فريق سويفورا بيراجعها، وبتبيّن للزبائن بعد ما تنقبل',
+      'en': 'The Swifora team reviews them; customers see them once accepted',
+    },
+    'store_catalog_need_team': {'ar': 'ملاحظات الفريق', 'en': 'Team notes'},
+    'store_catalog_need_team_title': {
+      'ar': 'ملاحظات من فريق سويفورا',
+      'en': 'Notes from the Swifora team',
+    },
+    'store_catalog_need_team_body': {
+      'ar': 'صورة ما انقبلت أو صنف أخفاه الفريق، والسبب مكتوب تحت كل صنف',
+      'en':
+          'A picture not accepted or an item the team hid; the reason is under each',
+    },
+    'store_catalog_need_deals': {'ar': 'عروض شغّالة', 'en': 'Running offers'},
+    'store_catalog_need_deals_title': {
+      'ar': 'عروض شغّالة',
+      'en': 'Running offers',
+    },
+    'store_catalog_need_deals_body': {
+      'ar': 'الزبائن بيشوفوها بصفحة الخصومات وبصفحة متجرك',
+      'en': 'Customers see them on the deals page and your store page',
+    },
+    'store_catalog_available_again': {
+      'ar': 'رجّعه متوفر',
+      'en': 'Back in stock',
+    },
+    'store_catalog_show_again': {'ar': 'أظهره', 'en': 'Show it'},
+    'store_catalog_in_section': {'ar': 'بقسم: {name}', 'en': 'In: {name}'},
+    'store_catalog_add_item_in': {
+      'ar': 'أضف صنف لـ«{name}»',
+      'en': 'Add an item to «{name}»',
+    },
     'store_item_available_hint': {
       'ar': 'يظهر للزبائن ويقدرون يطلبونه',
       'en': 'Customers see it and can order it',

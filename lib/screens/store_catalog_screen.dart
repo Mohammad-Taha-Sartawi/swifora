@@ -13,6 +13,7 @@ import '../widgets/store_deal_parts.dart';
 import '../widgets/ui/app_confirm_dialog.dart';
 import '../widgets/ui/app_feedback.dart';
 import '../widgets/ui/app_state_views.dart';
+import '../widgets/ui/app_status_chip.dart';
 import '../widgets/ui/app_tone.dart';
 import 'store_item_form_screen.dart';
 
@@ -140,6 +141,9 @@ class StoreCatalogPicture extends StatelessWidget {
   }
 }
 
+/// The kinds of items «بدها انتباهك» counts (the owner, 2026-12-22).
+enum _Need { soldOut, hidden, review, team, deals }
+
 /// «قائمتي» (owner 2026-12-15): the store's sections and items, each with
 /// متوفر / نفد / مخفي at one tap, its logo and cover, a new item, and «نفد
 /// أو مخفي» to find what it took off. «نفد» stays until the store brings
@@ -153,12 +157,16 @@ class StoreCatalogScreen extends StatefulWidget {
   /// comes with the list: staff may have picked the form's kind).
   final String sectionName;
 
+  /// The store's name, on the top card (empty: «صور صفحتك»).
+  final String storeName;
+
   const StoreCatalogScreen({
     super.key,
     required this.token,
     this.service,
     this.pickImage,
     this.sectionName = '',
+    this.storeName = '',
   });
 
   @override
@@ -177,6 +185,9 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
 
   /// The pictures' card is open under their row.
   bool _picturesOpen = false;
+
+  /// The «بدها انتباهك» tile shown instead of the sections; null for them.
+  _Need? _need;
 
   /// Where the item's actions are, until closed once on this phone.
   bool _showHint = false;
@@ -217,6 +228,8 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
         _error = null;
         final ids = catalog.categories.map((category) => category.id);
         if (!ids.contains(_categoryId)) _categoryId = ids.firstOrNull;
+        // Nothing left under the tile (all back in stock): the sections.
+        if (_need != null && _needCount(catalog, _need!) == 0) _need = null;
       });
     } on StoreRequestException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -375,67 +388,54 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
   @override
   Widget build(BuildContext context) {
     final catalog = _catalog;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(t('store_catalog_title')),
-        actions: [
-          IconButton(
-            key: const Key('storeCatalogSearch'),
-            tooltip: t('store_catalog_unavailable'),
-            onPressed: catalog == null ? null : _openUnavailable,
-            icon: const Icon(Icons.search),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: catalog == null
-            ? (_error != null
-                  ? AppErrorState(message: _error!, onRetry: _load)
-                  : const AppLoadingState())
-            : RefreshIndicator(onRefresh: _load, child: _body(catalog)),
-      ),
-      // «صنف جديد» and «قسم» always at hand (the owner, 2026-12-17, layout
-      // «أ»).
-      bottomNavigationBar: catalog == null || catalog.categories.isEmpty
-          ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(
-                  AppSpacing.lg,
-                  AppSpacing.sm,
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 2,
-                      child: SizedBox(
-                        height: 56,
-                        child: ElevatedButton.icon(
-                          key: const Key('storeCatalogNewItem'),
-                          onPressed: _busy == null ? () => _openItem() : null,
-                          icon: const Icon(Icons.add),
-                          label: Text(t('store_catalog_new_item')),
-                        ),
-                      ),
+    return PopScope(
+      canPop: _need == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _need = null);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(t('store_catalog_title')),
+          actions: [
+            IconButton(
+              key: const Key('storeCatalogSearch'),
+              tooltip: t('store_catalog_unavailable'),
+              onPressed: catalog == null ? null : _openUnavailable,
+              icon: const Icon(Icons.search),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: catalog == null
+              ? (_error != null
+                    ? AppErrorState(message: _error!, onRetry: _load)
+                    : const AppLoadingState())
+              : RefreshIndicator(onRefresh: _load, child: _body(catalog)),
+        ),
+        // «صنف جديد» always at hand (the owner's approved look, 2026-12-22;
+        // «+ قسم» sits after the sections' buttons).
+        bottomNavigationBar: catalog == null || catalog.categories.isEmpty
+            ? null
+            : SafeArea(
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                    AppSpacing.lg,
+                    AppSpacing.md,
+                  ),
+                  child: SizedBox(
+                    height: 56,
+                    child: ElevatedButton.icon(
+                      key: const Key('storeCatalogNewItem'),
+                      onPressed: _busy == null ? () => _openItem() : null,
+                      icon: const Icon(Icons.add),
+                      label: Text(t('store_catalog_new_item')),
                     ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: SizedBox(
-                        height: 56,
-                        child: OutlinedButton.icon(
-                          key: const Key('storeCatalogAddCategory'),
-                          onPressed: _busy == null ? _addCategory : null,
-                          icon: const Icon(Icons.create_new_folder_outlined),
-                          label: Text(t('store_catalog_category_add')),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+      ),
     );
   }
 
@@ -445,7 +445,7 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
         children: [
-          _brandRow(catalog),
+          _header(catalog),
           if (_picturesOpen) ...[
             const SizedBox(height: AppSpacing.sm),
             _brandCard(catalog),
@@ -469,21 +469,42 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
         ],
       );
     }
+    // The approved look (the owner, 2026-12-22): the top card, «بدها
+    // انتباهك», then one section at a time (or one tile's items).
+    final need = _need != null && _needCount(catalog, _need!) > 0
+        ? _need
+        : null;
+    final shown = catalog.categories.firstWhere(
+      (category) => category.id == _categoryId,
+      orElse: () => catalog.categories.first,
+    );
+    final anyNeed = _Need.values.any((n) => _needCount(catalog, n) > 0);
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
       children: [
         if (_showHint) ...[_hint(), const SizedBox(height: AppSpacing.md)],
-        _brandRow(catalog),
+        _header(catalog),
         if (_picturesOpen) ...[
           const SizedBox(height: AppSpacing.sm),
           _brandCard(catalog),
         ],
-        const SizedBox(height: AppSpacing.md),
-        _stats(catalog),
-        for (final category in catalog.categories) ...[
+        if (anyNeed) ...[
           const SizedBox(height: AppSpacing.lg),
-          _sectionCard(catalog, category),
+          _attention(catalog),
+        ],
+        const SizedBox(height: AppSpacing.lg),
+        if (need != null)
+          ..._needView(catalog, need)
+        else ...[
+          _tabs(catalog, shown),
+          const SizedBox(height: AppSpacing.md),
+          ..._section(catalog, shown),
         ],
       ],
     );
@@ -527,14 +548,14 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
     );
   }
 
-  /// The store's pictures in one row; it opens their card below it.
-  Widget _brandRow(StoreCatalog catalog) {
+  /// The top card (approved look, 2026-12-22): the store's cover and photo,
+  /// its name, how many items and sections; it opens the pictures' card.
+  Widget _header(StoreCatalog catalog) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final note =
         storePictureNote(context, catalog.logo) ??
-        storePictureNote(context, catalog.cover) ??
-        t('store_catalog_pictures_body');
+        storePictureNote(context, catalog.cover);
     Widget shown(StoreReviewedImage image, IconData icon) => image.shown.isEmpty
         ? ColoredBox(
             color: scheme.surfaceContainerHighest,
@@ -546,6 +567,7 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
             errorBuilder: (_, _, _) =>
                 ColoredBox(color: scheme.surfaceContainerHighest),
           );
+    final name = widget.storeName.trim();
     return SwiforaCard(
       key: const Key('storeCatalogBrandRow'),
       padding: const EdgeInsetsDirectional.all(AppSpacing.sm),
@@ -553,8 +575,8 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
       child: Row(
         children: [
           SizedBox(
-            width: 96,
-            height: 56,
+            width: 88,
+            height: 54,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
@@ -565,8 +587,8 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
                   ),
                 ),
                 PositionedDirectional(
-                  end: -6,
-                  bottom: -8,
+                  end: -4,
+                  bottom: -4,
                   child: Container(
                     padding: const EdgeInsets.all(2),
                     decoration: BoxDecoration(
@@ -575,7 +597,7 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
                     ),
                     child: ClipOval(
                       child: SizedBox.square(
-                        dimension: 32,
+                        dimension: 30,
                         child: shown(catalog.logo, Icons.storefront_outlined),
                       ),
                     ),
@@ -590,81 +612,199 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  t('store_catalog_pictures'),
-                  style: theme.textTheme.titleSmall,
+                  name.isEmpty ? t('store_catalog_pictures') : name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 Text(
-                  note,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  '${_countText('store_catalog_items', catalog.items.length)}'
+                  ' · '
+                  '${_countText('store_catalog_sections', catalog.categories.length)}',
+                  key: const Key('storeCatalogCount'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
+                if (note != null)
+                  Text(
+                    note,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall,
+                  ),
               ],
             ),
           ),
+          Icon(
+            _picturesOpen ? Icons.close : Icons.photo_camera_outlined,
+            size: 18,
+            color: scheme.primary,
+          ),
+          const SizedBox(width: AppSpacing.xxs),
           Text(
             t(
               _picturesOpen
                   ? 'store_catalog_close'
-                  : 'store_catalog_pictures_change',
+                  : 'store_catalog_pictures_short',
             ),
             style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
           ),
-          Icon(
-            _picturesOpen ? Icons.expand_less : Icons.expand_more,
-            color: scheme.primary,
-          ),
+          if (!_picturesOpen)
+            Icon(Icons.chevron_right, size: 18, color: scheme.primary),
         ],
       ),
     );
   }
 
-  /// How many items and sections, and what is off the list.
-  Widget _stats(StoreCatalog catalog) {
+  /// «صنف واحد», «صنفين», «5 أصناف», «18 صنف» ([key] _one/_two/_few/_many).
+  String _countText(String key, int n) {
+    final form = switch (n) {
+      1 => 'one',
+      2 => 'two',
+      _ when n >= 3 && n <= 10 => 'few',
+      _ => 'many',
+    };
+    return t('${key}_$form').replaceAll('{n}', '$n');
+  }
+
+  /// How many items need [need].
+  int _needCount(StoreCatalog catalog, _Need need) =>
+      catalog.items.where((item) => _needs(item, need)).length;
+
+  static bool _needs(StoreCatalogItem item, _Need need) {
+    final pictures = [item.image, ...item.moreImages];
+    return switch (need) {
+      _Need.soldOut => item.status == StoreItemStatus.soldOut,
+      _Need.hidden => item.status == StoreItemStatus.hidden,
+      _Need.review => pictures.any((p) => p.pendingUrl.isNotEmpty),
+      _Need.team =>
+        item.adminHidden ||
+            pictures.any(
+              (p) => p.pendingUrl.isEmpty && p.rejectReason.isNotEmpty,
+            ),
+      _Need.deals => item.deal != null,
+    };
+  }
+
+  static AppTone _needTone(_Need need) => switch (need) {
+    _Need.soldOut => AppTone.warning,
+    _Need.hidden => AppTone.neutral,
+    _Need.review => AppTone.info,
+    _Need.team => AppTone.danger,
+    _Need.deals => AppTone.danger,
+  };
+
+  static IconData _needIcon(_Need need) => switch (need) {
+    _Need.soldOut => Icons.inventory_2_outlined,
+    _Need.hidden => Icons.visibility_off_outlined,
+    _Need.review => Icons.photo_outlined,
+    _Need.team => Icons.report_outlined,
+    _Need.deals => Icons.local_offer_outlined,
+  };
+
+  /// «بدها انتباهك» (the owner, 2026-12-22): a coloured tile for each kind
+  /// of item that needs a look (sold out, hidden, pictures waiting or
+  /// refused, running offers), only those there are; a tap shows just them.
+  Widget _attention(StoreCatalog catalog) {
     final theme = Theme.of(context);
-    final off = catalog.items
-        .where((item) => item.status != StoreItemStatus.available)
-        .length;
-    Widget tile(String value, String label, {Key? key, VoidCallback? onTap}) {
-      final warn = onTap != null;
-      final tone = appToneStyle(
-        context,
-        warn ? AppTone.warning : AppTone.neutral,
-      );
-      return Expanded(
-        child: Material(
-          color: warn ? tone.background : theme.cardColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            side: BorderSide(color: warn ? tone.border : theme.dividerColor),
+    final needs = [
+      for (final need in _Need.values)
+        if (_needCount(catalog, need) > 0) need,
+    ];
+    if (needs.isEmpty) return const SizedBox.shrink();
+    return Column(
+      key: const Key('storeCatalogNeeds'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          t('store_catalog_needs'),
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w800,
           ),
-          child: InkWell(
-            key: key,
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                vertical: AppSpacing.sm,
-                horizontal: AppSpacing.xs,
-              ),
-              child: Column(
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            // Up to 4 across the width; more scroll sideways.
+            final across = needs.length > 4
+                ? 4.3
+                : (needs.length < 3 ? 3 : needs.length).toDouble();
+            final width =
+                (constraints.maxWidth - AppSpacing.sm * (across.ceil() - 1)) /
+                across;
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    value,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: warn ? tone.foreground : null,
-                    ),
+                  for (final (i, need) in needs.indexed) ...[
+                    if (i > 0) const SizedBox(width: AppSpacing.sm),
+                    SizedBox(width: width, child: _needTile(catalog, need)),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _needTile(StoreCatalog catalog, _Need need) {
+    final theme = Theme.of(context);
+    final tone = appToneStyle(context, _needTone(need));
+    final on = _need == need;
+    final count = _needCount(catalog, need);
+    final label = t('store_catalog_need_${need.name}');
+    return Semantics(
+      button: true,
+      selected: on,
+      label: '$label $count',
+      excludeSemantics: true,
+      child: Material(
+        color: tone.background,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          side: BorderSide(
+            color: on ? tone.foreground : tone.border,
+            width: on ? 2 : 1,
+          ),
+        ),
+        child: InkWell(
+          key: Key('storeCatalogNeed-${need.name}'),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          onTap: () => setState(() => _need = on ? null : need),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 76),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.all(AppSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(_needIcon(need), size: 18, color: tone.foreground),
+                      const SizedBox(width: AppSpacing.xs),
+                      Text(
+                        '$count',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: tone.foreground,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
                   ),
+                  const SizedBox(height: AppSpacing.xxs),
                   Text(
                     label,
-                    textAlign: TextAlign.center,
+                    maxLines: 2,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: warn
-                          ? tone.foreground
-                          : theme.colorScheme.onSurfaceVariant,
+                      color: tone.foreground,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
@@ -672,105 +812,201 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
             ),
           ),
         ),
-      );
-    }
-
-    return Row(
-      key: const Key('storeCatalogCount'),
-      children: [
-        tile('${catalog.items.length}', t('store_catalog_items_label')),
-        const SizedBox(width: AppSpacing.sm),
-        tile('${catalog.categories.length}', t('store_catalog_sections_label')),
-        if (off > 0) ...[
-          const SizedBox(width: AppSpacing.sm),
-          tile(
-            '$off',
-            t('store_catalog_unavailable'),
-            key: const Key('storeCatalogUnavailableRow'),
-            onTap: _openUnavailable,
-          ),
-        ],
-      ],
+      ),
     );
   }
 
-  /// A section with its items, «+ صنف» in it, and its name or deletion
-  /// under ⋮.
-  Widget _sectionCard(StoreCatalog catalog, StoreCatalogCategory category) {
+  /// The items of one tile, from every section (which one, under each), and
+  /// «× الكل» back. Sold out or hidden: «رجّعه متوفر» / «أظهره» at one tap.
+  List<Widget> _needView(StoreCatalog catalog, _Need need) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return SwiforaCard(
-      key: Key('storeCatalogSection-${category.id}'),
-      padding: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(
-              AppSpacing.md,
-              AppSpacing.xs,
-              AppSpacing.xxs,
-              AppSpacing.xs,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(text: category.name),
-                        TextSpan(
-                          text: '  · ${category.items.length}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
+    final tone = appToneStyle(context, _needTone(need));
+    final items = catalog.items.where((item) => _needs(item, need)).toList();
+    final names = {
+      for (final category in catalog.categories) category.id: category.name,
+    };
+    final quick = need == _Need.soldOut || need == _Need.hidden;
+    return [
+      Container(
+        key: const Key('storeCatalogNeedBanner'),
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          AppSpacing.md,
+          AppSpacing.sm,
+          AppSpacing.sm,
+          AppSpacing.sm,
+        ),
+        decoration: BoxDecoration(
+          color: tone.background,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        child: Row(
+          children: [
+            Icon(_needIcon(need), color: tone.foreground),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${t('store_catalog_need_${need.name}_title')} · ${items.length}',
                     style: theme.textTheme.titleMedium?.copyWith(
+                      color: tone.foreground,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                ),
-                ActionChip(
-                  key: Key('storeCatalogAddItem-${category.id}'),
-                  avatar: Icon(
-                    Icons.add,
-                    size: AppSizes.iconSm,
-                    color: scheme.primary,
+                  Text(
+                    t('store_catalog_need_${need.name}_body'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: tone.foreground,
+                    ),
                   ),
-                  label: Text(t('store_catalog_add_item_short')),
-                  onPressed: _busy == null
-                      ? () => _openItem(categoryId: category.id)
-                      : null,
-                ),
-                PopupMenuButton<String>(
-                  key: Key('storeCatalogCategoryMenu-${category.id}'),
-                  tooltip: t('store_catalog_category_menu'),
-                  icon: const Icon(Icons.more_vert),
-                  onSelected: (choice) => switch (choice) {
-                    'rename' => _renameCategory(category),
-                    'delete' => _deleteCategory(category),
-                    _ => null,
-                  },
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                      value: 'rename',
-                      child: Text(t('store_catalog_category_rename')),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            ActionChip(
+              key: const Key('storeCatalogNeedClose'),
+              avatar: const Icon(Icons.close, size: 16),
+              label: Text(t('store_catalog_needs_all')),
+              onPressed: () => setState(() => _need = null),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      for (final item in items) ...[
+        StoreCatalogItemTile(
+          item: item,
+          busy: _busy == item.id,
+          sectionName: names[item.categoryId] ?? '',
+          onTap: () => _openItem(item: item),
+          onMore: () => _itemSheet(catalog, item),
+          quickLabel: quick
+              ? t(
+                  item.status == StoreItemStatus.hidden
+                      ? 'store_catalog_show_again'
+                      : 'store_catalog_available_again',
+                )
+              : null,
+          onQuick: quick ? () => _bringBack(item) : null,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+      ],
+    ];
+  }
+
+  /// A sold-out or hidden item back to متوفر, said so.
+  Future<void> _bringBack(StoreCatalogItem item) async {
+    var done = false;
+    await _send(item.id, () async {
+      await _service.setStatus(
+        widget.token,
+        item.id,
+        StoreItemStatus.available,
+      );
+      done = true;
+    });
+    if (done && mounted) {
+      AppFeedback.success(
+        context,
+        t('store_catalog_back_available').replaceAll('{name}', item.name),
+      );
+    }
+  }
+
+  /// The sections as buttons (one shown at a time, like the customer's
+  /// page), and «+ قسم» after them.
+  Widget _tabs(StoreCatalog catalog, StoreCatalogCategory shown) {
+    final scheme = Theme.of(context).colorScheme;
+    return SingleChildScrollView(
+      key: const Key('storeCatalogTabs'),
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final category in catalog.categories) ...[
+            ChoiceChip(
+              key: Key('storeCatalogTab-${category.id}'),
+              label: Text('${category.name}  ${category.items.length}'),
+              selected: category.id == shown.id,
+              onSelected: (_) => setState(() => _categoryId = category.id),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+          ],
+          ActionChip(
+            key: const Key('storeCatalogAddCategory'),
+            avatar: Icon(
+              Icons.add,
+              size: AppSizes.iconSm,
+              color: scheme.primary,
+            ),
+            label: Text(t('store_catalog_category_add')),
+            side: BorderSide(color: scheme.primary),
+            labelStyle: TextStyle(color: scheme.primary),
+            onPressed: _busy == null ? _addCategory : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The section shown: its name and how many, ⋮ for its name or deletion,
+  /// its items, and «+ أضف صنف لـ«…»» under them.
+  List<Widget> _section(StoreCatalog catalog, StoreCatalogCategory category) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return [
+      Row(
+        children: [
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: category.name),
+                  TextSpan(
+                    text:
+                        '  ${_countText('store_catalog_items', category.items.length)}',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w400,
                     ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Text(
-                        t('store_catalog_category_delete'),
-                        style: TextStyle(color: scheme.error),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
-          Divider(height: 1, color: theme.dividerColor),
+          PopupMenuButton<String>(
+            key: Key('storeCatalogCategoryMenu-${category.id}'),
+            tooltip: t('store_catalog_category_menu'),
+            icon: const Icon(Icons.more_vert),
+            onSelected: (choice) => switch (choice) {
+              'rename' => _renameCategory(category),
+              'delete' => _deleteCategory(category),
+              _ => null,
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'rename',
+                child: Text(t('store_catalog_category_rename')),
+              ),
+              PopupMenuItem(
+                value: 'delete',
+                child: Text(
+                  t('store_catalog_category_delete'),
+                  style: TextStyle(color: scheme.error),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Column(
+        key: Key('storeCatalogSection-${category.id}'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           if (category.items.isEmpty)
             Padding(
               padding: const EdgeInsets.all(AppSpacing.lg),
@@ -782,107 +1018,206 @@ class _StoreCatalogScreenState extends State<StoreCatalogScreen> {
                 ),
               ),
             ),
-          for (final (index, item) in category.items.indexed) ...[
-            if (index > 0) Divider(height: 1, color: theme.dividerColor),
-            StoreCatalogItemRow(
+          for (final item in category.items) ...[
+            StoreCatalogItemTile(
               item: item,
               busy: _busy == item.id,
               onTap: () => _openItem(item: item),
-              onStatus: () => _chooseStatus(item),
-              onMore: () => _itemActions(catalog, item),
+              onMore: () => _itemSheet(catalog, item),
             ),
+            const SizedBox(height: AppSpacing.sm),
           ],
+          SizedBox(
+            height: 52,
+            child: OutlinedButton.icon(
+              key: Key('storeCatalogAddItem-${category.id}'),
+              onPressed: _busy == null
+                  ? () => _openItem(categoryId: category.id)
+                  : null,
+              icon: const Icon(Icons.add),
+              label: Text(
+                t(
+                  'store_catalog_add_item_in',
+                ).replaceAll('{name}', category.name),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
         ],
       ),
-    );
+    ];
   }
 
-  /// متوفر / نفد / مخفي, each with what it means.
-  Future<void> _chooseStatus(StoreCatalogItem item) async {
-    final chosen = await showStoreItemStatusSheet(context, item);
-    if (chosen != null && chosen != item.status && mounted) {
-      await _setStatus(item, chosen);
-    }
-  }
-
-  /// تعديل, نقل لقسم آخر, and apart in red, حذف.
-  Future<void> _itemActions(StoreCatalog catalog, StoreCatalogItem item) async {
+  /// Everything an item can do, in one window (approved look, 2026-12-22):
+  /// its state as three big buttons (متوفر / نفد / مخفي, what each means),
+  /// then تعديل, the offer, نقل لقسم ثاني, and apart in red, حذف.
+  Future<void> _itemSheet(StoreCatalog catalog, StoreCatalogItem item) async {
     final others = catalog.categories
         .where((category) => category.id != item.categoryId)
         .toList();
+    final here = catalog.categories
+        .where((category) => category.id == item.categoryId)
+        .firstOrNull;
     final action = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
       builder: (sheet) {
-        final scheme = Theme.of(sheet).colorScheme;
+        final theme = Theme.of(sheet);
+        final scheme = theme.colorScheme;
+        final gold = appToneStyle(sheet, AppTone.accent).solid;
         return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _sheetTitle(sheet, item, t('store_catalog_item_actions')),
-              ListTile(
-                key: const Key('storeItemAction-edit'),
-                leading: Icon(Icons.edit_outlined, color: scheme.primary),
-                title: Text(t('store_item_edit')),
-                subtitle: Text(t('store_catalog_edit_hint')),
-                onTap: () => Navigator.pop(sheet, 'edit'),
-              ),
-              if (!item.adminHidden && item.deal == null)
-                ListTile(
-                  key: const Key('storeItemAction-deal'),
-                  leading: Icon(
-                    Icons.local_offer_outlined,
-                    color: appToneStyle(sheet, AppTone.danger).solid,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: AppSpacing.lg,
                   ),
-                  title: Text(t('store_deal_action')),
-                  subtitle: Text(t('store_deal_action_hint')),
-                  onTap: () => Navigator.pop(sheet, 'deal'),
+                  child: Row(
+                    children: [
+                      StoreCatalogPicture(url: item.image.shown, size: 56),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.name,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            StoreDealPriceLine(
+                              price: storeCatalogPrice(
+                                item.deal?.price ?? item.price,
+                              ),
+                              deal: item.deal,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: gold,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              if (!item.adminHidden && item.deal != null) ...[
-                ListTile(
-                  key: const Key('storeItemAction-deal'),
-                  leading: Icon(
-                    Icons.local_offer_outlined,
-                    color: appToneStyle(sheet, AppTone.danger).solid,
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    AppSpacing.lg,
+                    AppSpacing.md,
+                    AppSpacing.lg,
+                    AppSpacing.sm,
                   ),
-                  title: Text(t('store_deal_edit')),
-                  subtitle: Text(
-                    '${storeCatalogPrice(item.deal!.price)} · ${storeDealLeftText(sheet, item.deal!)}',
+                  child: Text(
+                    t('store_catalog_status_title'),
+                    style: theme.textTheme.titleSmall,
                   ),
-                  onTap: () => Navigator.pop(sheet, 'deal'),
                 ),
+                Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: AppSpacing.lg,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final (i, status)
+                          in StoreItemStatus.values.indexed) ...[
+                        if (i > 0) const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: StoreItemStatusChoice(
+                            item: item,
+                            status: status,
+                            onTap: () =>
+                                Navigator.pop(sheet, 'status:${status.name}'),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
                 ListTile(
-                  key: const Key('storeItemAction-stopDeal'),
-                  leading: const Icon(Icons.block_outlined),
-                  title: Text(t('store_deal_stop')),
-                  subtitle: Text(t('store_deal_stop_hint')),
-                  onTap: () => Navigator.pop(sheet, 'stopDeal'),
+                  key: const Key('storeItemAction-edit'),
+                  leading: Icon(Icons.edit_outlined, color: scheme.primary),
+                  title: Text(t('store_item_edit')),
+                  subtitle: Text(t('store_catalog_edit_hint')),
+                  onTap: () => Navigator.pop(sheet, 'edit'),
+                ),
+                if (!item.adminHidden && item.deal == null)
+                  ListTile(
+                    key: const Key('storeItemAction-deal'),
+                    leading: Icon(
+                      Icons.local_offer_outlined,
+                      color: appToneStyle(sheet, AppTone.danger).solid,
+                    ),
+                    title: Text(t('store_deal_action')),
+                    subtitle: Text(t('store_deal_action_hint')),
+                    onTap: () => Navigator.pop(sheet, 'deal'),
+                  ),
+                if (!item.adminHidden && item.deal != null) ...[
+                  ListTile(
+                    key: const Key('storeItemAction-deal'),
+                    leading: Icon(
+                      Icons.local_offer_outlined,
+                      color: appToneStyle(sheet, AppTone.danger).solid,
+                    ),
+                    title: Text(t('store_deal_edit')),
+                    subtitle: Text(
+                      '${storeCatalogPrice(item.deal!.price)} · ${storeDealLeftText(sheet, item.deal!)}',
+                    ),
+                    onTap: () => Navigator.pop(sheet, 'deal'),
+                  ),
+                  ListTile(
+                    key: const Key('storeItemAction-stopDeal'),
+                    leading: const Icon(Icons.block_outlined),
+                    title: Text(t('store_deal_stop')),
+                    subtitle: Text(t('store_deal_stop_hint')),
+                    onTap: () => Navigator.pop(sheet, 'stopDeal'),
+                  ),
+                ],
+                if (others.isNotEmpty)
+                  ListTile(
+                    key: const Key('storeItemAction-move'),
+                    leading: const Icon(Icons.drive_file_move_outline),
+                    title: Text(t('store_catalog_move_item')),
+                    subtitle: here == null
+                        ? null
+                        : Text(
+                            t(
+                              'store_catalog_in_section',
+                            ).replaceAll('{name}', here.name),
+                          ),
+                    onTap: () => Navigator.pop(sheet, 'move'),
+                  ),
+                const Divider(),
+                ListTile(
+                  key: const Key('storeItemAction-delete'),
+                  leading: Icon(Icons.delete_outline, color: scheme.error),
+                  title: Text(
+                    t('store_item_delete'),
+                    style: TextStyle(color: scheme.error),
+                  ),
+                  subtitle: Text(t('store_catalog_delete_hint')),
+                  onTap: () => Navigator.pop(sheet, 'delete'),
                 ),
               ],
-              if (others.isNotEmpty)
-                ListTile(
-                  key: const Key('storeItemAction-move'),
-                  leading: const Icon(Icons.drive_file_move_outline),
-                  title: Text(t('store_catalog_move_item')),
-                  onTap: () => Navigator.pop(sheet, 'move'),
-                ),
-              const Divider(),
-              ListTile(
-                key: const Key('storeItemAction-delete'),
-                leading: Icon(Icons.delete_outline, color: scheme.error),
-                title: Text(
-                  t('store_item_delete'),
-                  style: TextStyle(color: scheme.error),
-                ),
-                subtitle: Text(t('store_catalog_delete_hint')),
-                onTap: () => Navigator.pop(sheet, 'delete'),
-              ),
-            ],
+            ),
           ),
         );
       },
     );
-    if (!mounted) return;
+    if (!mounted || action == null) return;
+    if (action.startsWith('status:')) {
+      final status = StoreItemStatus.values.byName(action.substring(7));
+      if (status != item.status) await _setStatus(item, status);
+      return;
+    }
     switch (action) {
       case 'edit':
         await _openItem(item: item);
@@ -1320,141 +1655,109 @@ AppTone storeItemStatusTone(StoreItemStatus status) => switch (status) {
   StoreItemStatus.hidden => AppTone.neutral,
 };
 
-/// متوفر / نفد / مخفي with what each means; the current one ticked. Null
-/// when closed.
-Future<StoreItemStatus?> showStoreItemStatusSheet(
-  BuildContext context,
-  StoreCatalogItem item,
-) {
-  String t(String key) => AppLocalization.get(context, key);
-  return showModalBottomSheet<StoreItemStatus>(
-    context: context,
-    showDragHandle: true,
-    builder: (sheet) {
-      final theme = Theme.of(sheet);
-      return SafeArea(
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            AppSpacing.md,
-            0,
-            AppSpacing.md,
-            AppSpacing.md,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(
-                  AppSpacing.sm,
-                  0,
-                  AppSpacing.sm,
-                  AppSpacing.sm,
-                ),
-                child: Row(
-                  children: [
-                    StoreCatalogPicture(url: item.image.shown, size: 44),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(item.name, style: theme.textTheme.titleMedium),
-                          Text(
-                            t('store_catalog_status_title'),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              for (final status in StoreItemStatus.values)
-                Builder(
-                  builder: (context) {
-                    final tone = appToneStyle(
-                      context,
-                      storeItemStatusTone(status),
-                    );
-                    final current = status == item.status;
-                    final name = storeItemStatusName(status);
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                      child: Material(
-                        color: current ? tone.background : Colors.transparent,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.lg),
-                          side: BorderSide(
-                            color: current
-                                ? tone.foreground
-                                : Colors.transparent,
-                            width: 1.5,
-                          ),
-                        ),
-                        child: ListTile(
-                          key: Key(
-                            'storeCatalogStatus-${item.id}-${status.name}',
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.lg),
-                          ),
-                          leading: CircleAvatar(
-                            backgroundColor: tone.background,
-                            foregroundColor: tone.foreground,
-                            child: Icon(switch (status) {
-                              StoreItemStatus.available =>
-                                Icons.check_circle_outline,
-                              StoreItemStatus.soldOut =>
-                                Icons.pause_circle_outline,
-                              StoreItemStatus.hidden =>
-                                Icons.visibility_off_outlined,
-                            }),
-                          ),
-                          title: Text(
-                            t('store_item_$name'),
-                            style: TextStyle(
-                              color: tone.foreground,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          subtitle: Text(t('store_item_${name}_hint')),
-                          trailing: current
-                              ? Icon(Icons.check, color: tone.foreground)
-                              : null,
-                          onTap: () => Navigator.pop(sheet, status),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-            ],
+/// One state in the item's window: a big button with its icon, name and
+/// what it means to customers; the current one coloured.
+class StoreItemStatusChoice extends StatelessWidget {
+  final StoreCatalogItem item;
+  final StoreItemStatus status;
+  final VoidCallback onTap;
+
+  const StoreItemStatusChoice({
+    super.key,
+    required this.item,
+    required this.status,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    String t(String key) => AppLocalization.get(context, key);
+    final tone = appToneStyle(context, storeItemStatusTone(status));
+    final current = status == item.status;
+    final name = storeItemStatusName(status);
+    return Semantics(
+      button: true,
+      selected: current,
+      child: Material(
+        color: current ? tone.background : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          side: BorderSide(
+            color: current ? tone.foreground : theme.dividerColor,
+            width: current ? 2 : 1,
           ),
         ),
-      );
-    },
-  );
+        child: InkWell(
+          key: Key('storeCatalogStatus-${item.id}-${status.name}'),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 76),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xs,
+                vertical: AppSpacing.sm,
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(storeItemStatusIcon(status), color: tone.foreground),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    t('store_item_$name'),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: tone.foreground,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    t('store_catalog_status_${name}_short'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-/// An item in «قائمتي» (the owner, 2026-12-17, layout «أ»): its picture,
-/// name and price, where its picture stands, and two buttons in sight: its
-/// state with an arrow (متوفر ▾) and ⋮ for تعديل, نقل and حذف.
-class StoreCatalogItemRow extends StatelessWidget {
+/// The icon of an item's state.
+IconData storeItemStatusIcon(StoreItemStatus status) => switch (status) {
+  StoreItemStatus.available => Icons.check_circle_outline,
+  StoreItemStatus.soldOut => Icons.inventory_2_outlined,
+  StoreItemStatus.hidden => Icons.visibility_off_outlined,
+};
+
+/// An item in «قائمتي» (approved look, 2026-12-22): a bigger picture (with
+/// «-19%» on offer), its name and price, small coloured tags under them
+/// (its state, the offer, where its picture stands), and one ⋮ for all it
+/// can do; a tap edits it. In a tile's list: which section it is in, and
+/// [quickLabel] («رجّعه متوفر» / «أظهره») instead of ⋮.
+class StoreCatalogItemTile extends StatelessWidget {
   final StoreCatalogItem item;
   final bool busy;
   final VoidCallback onTap;
-  final VoidCallback onStatus;
   final VoidCallback onMore;
+  final String sectionName;
+  final String? quickLabel;
+  final VoidCallback? onQuick;
 
-  const StoreCatalogItemRow({
+  const StoreCatalogItemTile({
     super.key,
     required this.item,
     required this.onTap,
-    required this.onStatus,
     required this.onMore,
     this.busy = false,
+    this.sectionName = '',
+    this.quickLabel,
+    this.onQuick,
   });
 
   @override
@@ -1462,136 +1765,142 @@ class StoreCatalogItemRow extends StatelessWidget {
     final theme = Theme.of(context);
     String t(String key) => AppLocalization.get(context, key);
     final note = storeItemPicturesNote(context, item);
-    final price = appToneStyle(context, AppTone.accent).solid;
-    final tone = appToneStyle(context, storeItemStatusTone(item.status));
+    final waiting = [
+      item.image,
+      ...item.moreImages,
+    ].any((picture) => picture.pendingUrl.isNotEmpty);
+    final gold = appToneStyle(context, AppTone.accent).solid;
     final off = item.status != StoreItemStatus.available;
-    return InkWell(
+    final deal = item.deal;
+    final name = storeItemStatusName(item.status);
+    return SwiforaCard(
       key: Key('storeCatalogItem-${item.id}'),
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(
-          AppSpacing.md,
-          AppSpacing.sm,
-          AppSpacing.xs,
-          AppSpacing.sm,
-        ),
-        child: Row(
-          children: [
-            Opacity(
-              opacity: off ? 0.5 : 1,
-              child: StoreCatalogPicture(url: item.image.shown, size: 52),
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        AppSpacing.sm,
+        AppSpacing.sm,
+        AppSpacing.xxs,
+        AppSpacing.sm,
+      ),
+      child: Row(
+        children: [
+          Opacity(
+            opacity: off ? 0.5 : 1,
+            child: Stack(
+              children: [
+                StoreCatalogPicture(url: item.image.shown, size: 72),
+                if (deal != null)
+                  PositionedDirectional(
+                    top: AppSpacing.xxs,
+                    start: AppSpacing.xxs,
+                    child: StoreDealPercentBadge(percent: deal.percent),
+                  ),
+              ],
             ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: off ? theme.colorScheme.onSurfaceVariant : null,
+                  ),
+                ),
+                StoreDealPriceLine(
+                  price: [
+                    storeCatalogPrice(deal?.price ?? item.price),
+                    if (item.unit.isNotEmpty) item.unit,
+                  ].join(' / '),
+                  deal: deal,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: off ? gold.withValues(alpha: 0.6) : gold,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (sectionName.isNotEmpty)
                   Text(
-                    item.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: off ? theme.colorScheme.onSurfaceVariant : null,
-                    ),
+                    t(
+                      'store_catalog_in_section',
+                    ).replaceAll('{name}', sectionName),
+                    style: theme.textTheme.bodySmall,
                   ),
-                  StoreDealPriceLine(
-                    price: [
-                      storeCatalogPrice(item.deal?.price ?? item.price),
-                      if (item.unit.isNotEmpty) item.unit,
-                    ].join(' / '),
-                    deal: item.deal,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: price,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  if (item.deal != null)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        top: AppSpacing.xxs,
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    InkWell(
+                      key: Key('storeCatalogStatusButton-${item.id}'),
+                      customBorder: const StadiumBorder(),
+                      onTap: busy ? null : onMore,
+                      child: AppStatusChip(
+                        label: t('store_item_$name'),
+                        tone: storeItemStatusTone(item.status),
+                        icon: storeItemStatusIcon(item.status),
                       ),
-                      child: StoreDealChip(
+                    ),
+                    if (deal != null)
+                      StoreDealChip(
                         key: Key('storeCatalogDeal-${item.id}'),
-                        deal: item.deal!,
+                        deal: deal,
                       ),
-                    ),
-                  if (note != null)
-                    Text(
-                      note,
-                      key: Key('storeCatalogPictureNote-${item.id}'),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  if (item.adminHidden)
-                    Text(
-                      t(
-                        'store_catalog_admin_hidden',
-                      ).replaceAll('{reason}', item.adminHiddenReason),
-                      key: Key('storeCatalogAdminHidden-${item.id}'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.error,
+                    if (note != null)
+                      AppStatusChip(
+                        key: Key('storeCatalogPictureNote-${item.id}'),
+                        label: note,
+                        tone: waiting ? AppTone.info : AppTone.danger,
+                        icon: Icons.photo_outlined,
                       ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            busy
-                ? const SizedBox.square(
-                    dimension: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2.5),
-                  )
-                : Semantics(
-                    button: true,
-                    label: t('store_catalog_status_title'),
-                    child: Material(
-                      color: tone.background,
-                      shape: StadiumBorder(
-                        side: BorderSide(color: tone.border),
-                      ),
-                      child: InkWell(
-                        key: Key('storeCatalogStatusButton-${item.id}'),
-                        customBorder: const StadiumBorder(),
-                        onTap: onStatus,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 40),
-                          child: Padding(
-                            padding: const EdgeInsetsDirectional.fromSTEB(
-                              AppSpacing.sm,
-                              0,
-                              AppSpacing.xs,
-                              0,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  t(
-                                    'store_item_${storeItemStatusName(item.status)}',
-                                  ),
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    color: tone.foreground,
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.keyboard_arrow_down,
-                                  size: 18,
-                                  color: tone.foreground,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                  ],
+                ),
+                if (item.adminHidden) ...[
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    t(
+                      'store_catalog_admin_hidden',
+                    ).replaceAll('{reason}', item.adminHiddenReason),
+                    key: Key('storeCatalogAdminHidden-${item.id}'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
                     ),
                   ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          if (busy)
+            const Padding(
+              padding: EdgeInsetsDirectional.all(AppSpacing.sm),
+              child: SizedBox.square(
+                dimension: 24,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+            )
+          else if (quickLabel != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: AppSpacing.xs),
+              child: FilledButton.tonalIcon(
+                key: Key('storeCatalogQuick-${item.id}'),
+                onPressed: onQuick,
+                icon: const Icon(Icons.check, size: 18),
+                label: Text(quickLabel!),
+              ),
+            )
+          else
             IconButton(
               key: Key('storeCatalogItemMenu-${item.id}'),
               tooltip: t('store_catalog_item_actions'),
-              onPressed: busy ? null : onMore,
+              onPressed: onMore,
               icon: const Icon(Icons.more_vert),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }

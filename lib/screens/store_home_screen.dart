@@ -315,6 +315,7 @@ class _StoreHomeScreenState extends State<StoreHomeScreen>
         builder: (_) => StoreCatalogScreen(
           token: widget.token,
           sectionName: _store?.sectionName ?? '',
+          storeName: _store?.name ?? '',
         ),
       ),
     );
