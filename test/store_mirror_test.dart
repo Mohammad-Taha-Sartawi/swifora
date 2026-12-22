@@ -165,6 +165,7 @@ void main() {
     expect(find.text('12'), findsOneWidget);
     expect(find.byKey(const Key('shopStoreReport')), findsNothing);
     expect(find.byKey(const Key('storeMenuAddOne-p1')), findsNothing);
+    expect(find.byKey(const Key('storeMenuChoose-p1')), findsNothing);
     expect(find.text('عطر مسك أبيض'), findsOneWidget);
     expect(find.text('عطر قديم'), findsNothing);
 

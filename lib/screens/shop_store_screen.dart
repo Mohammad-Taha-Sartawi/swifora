@@ -1556,6 +1556,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
                 item: item,
                 inCart: _cart.quantityOf(item.id),
                 onTap: _opens(item) ? () => _openItem(item) : null,
+                preview: _mirror,
                 // A plain piece (no choices): «+» adds it at once, then
                 // «− 2 +» on the list (the owner, 2026-12-18).
                 plainInCart: () {

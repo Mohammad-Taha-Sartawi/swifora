@@ -75,6 +75,10 @@ class StoreMenuItemTile extends StatelessWidget {
   final VoidCallback? onRemoveOne;
   final int plainInCart;
 
+  /// The store's mirror (the owner, 2026-12-22): the item opens to look at,
+  /// with no «+» or «اختار» beside it.
+  final bool preview;
+
   const StoreMenuItemTile({
     super.key,
     required this.item,
@@ -83,6 +87,7 @@ class StoreMenuItemTile extends StatelessWidget {
     this.onAddOne,
     this.onRemoveOne,
     this.plainInCart = 0,
+    this.preview = false,
   });
 
   /// «أضف» right on the list: a piece with nothing to choose.
@@ -178,7 +183,7 @@ class StoreMenuItemTile extends StatelessWidget {
                   onAdd: onAddOne!,
                   onRemove: onRemoveOne,
                 ),
-              ] else if (available && onTap != null) ...[
+              ] else if (available && onTap != null && !preview) ...[
                 const SizedBox(width: AppSpacing.sm),
                 inCart > 0
                     ? Container(
