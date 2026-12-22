@@ -9,8 +9,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swifora/bloc/app/app_bloc.dart';
 import 'package:swifora/bloc/notification/notification_bloc.dart';
 import 'package:swifora/screens/home_screen.dart';
+import 'package:swifora/screens/shop_store_screen.dart';
 import 'package:swifora/screens/store_catalog_screen.dart';
 import 'package:swifora/screens/store_deals_screen.dart';
+import 'package:swifora/services/insurance_service.dart';
 import 'package:swifora/services/store_catalog_service.dart';
 import 'package:swifora/services/store_service.dart';
 import 'package:swifora/services/theme_service.dart';
@@ -123,6 +125,10 @@ final _deals = StoreDeals(
       store: _store('s1', 'مطعم الزيتون', 'مطاعم'),
     ),
     StoreDealRow(
+      item: _offered('i4', 'فلافل', 8, 10),
+      store: _store('s1', 'مطعم الزيتون', 'مطاعم'),
+    ),
+    StoreDealRow(
       item: _offered('i2', 'كنافة نابلسية', 15, 20),
       store: _store('s2', 'روما', 'حلويات'),
     ),
@@ -132,7 +138,7 @@ final _deals = StoreDeals(
     ),
   ],
   sections: const [
-    StoreDealSection(id: 'sec-مطاعم', name: 'مطاعم', count: 1),
+    StoreDealSection(id: 'sec-مطاعم', name: 'مطاعم', count: 2),
     StoreDealSection(id: 'sec-حلويات', name: 'حلويات', count: 1),
     StoreDealSection(id: 'sec-سوبرماركت', name: 'سوبرماركت', count: 1),
   ],
@@ -140,9 +146,10 @@ final _deals = StoreDeals(
 );
 
 class _DealsOnly extends StoreCatalogService {
-  _DealsOnly(this.result);
+  _DealsOnly(this.result, {this.storeMenu = const []});
 
   final StoreDeals result;
+  final List<StoreCatalogCategory> storeMenu;
   final List<String> asked = [];
 
   @override
@@ -150,7 +157,44 @@ class _DealsOnly extends StoreCatalogService {
     asked.add(governorate);
     return result;
   }
+
+  @override
+  Future<List<StoreCatalogCategory>> menu(String token, String storeId) async =>
+      storeMenu;
 }
+
+class _OneStore extends StoreService {
+  _OneStore(this.shop);
+
+  final ShopStore shop;
+
+  @override
+  Future<ShopStore> store(String token, String id) async => shop;
+}
+
+class _Insurance extends InsuranceService {
+  @override
+  Future<InsuranceWallet> mine(String token) async =>
+      const InsuranceWallet(enabled: true, fee: 1);
+}
+
+/// مطعم الزيتون's list: an item off offer, and two on offer in two
+/// sections (the smaller discount listed first).
+final _zaytounMenu = [
+  StoreCatalogCategory(
+    id: 'c1',
+    name: 'سندويشات',
+    items: [
+      StoreCatalogItem(id: 'i9', categoryId: 'c1', name: 'كباب', price: 15),
+      _offered('i4', 'فلافل', 8, 10),
+    ],
+  ),
+  StoreCatalogCategory(
+    id: 'c2',
+    name: 'وجبات',
+    items: [_offered('i1', 'شاورما عربي', 12, 20)],
+  ),
+];
 
 class _Sections extends StoreService {
   @override
@@ -325,8 +369,10 @@ void main() {
     expect(find.byKey(const Key('storeMenuDeal-i2')), findsOneWidget);
   });
 
-  testWidgets('the deals page: biggest first, section chips, a closed store '
-      'faded with «مغلق»', (tester) async {
+  testWidgets('the deals page: one card per store with its offers in a row, '
+      'biggest discount first, a closed store last and faded, no «+»', (
+    tester,
+  ) async {
     _tallView(tester);
     final service = _DealsOnly(_deals);
     await tester.pumpWidget(
@@ -341,24 +387,178 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.asked, ['Ramallah']);
     expect(find.text('خصومات وعروض المتاجر'), findsOneWidget);
-    expect(find.text('الكل 3'), findsOneWidget);
+    expect(find.text('الكل 4'), findsOneWidget);
+
+    // Stores: the biggest discount first, the closed one last.
     final tops = [
-      for (final id in ['i1', 'i2', 'i3'])
-        tester.getTopLeft(find.byKey(Key('dealTile-$id'))).dy,
+      for (final id in ['s1', 's2', 's3'])
+        tester.getTopLeft(find.byKey(Key('dealsStore-$id'))).dy,
     ];
     expect(tops[0] < tops[1] && tops[1] < tops[2], isTrue);
-    expect(find.byKey(const Key('dealAdd-i1')), findsOneWidget);
-    expect(find.byKey(const Key('dealClosed-i3')), findsOneWidget);
-    expect(find.text('سوبرماركت النور · مغلق الآن'), findsOneWidget);
+
+    // مطعم الزيتون's two offers sit together in its card, side by side.
+    final zaytoun = find.byKey(const Key('dealsStore-s1'));
+    for (final id in ['i1', 'i4']) {
+      expect(
+        find.descendant(of: zaytoun, matching: find.byKey(Key('dealCard-$id'))),
+        findsOneWidget,
+      );
+    }
+    expect(
+      tester.getTopLeft(find.byKey(const Key('dealCard-i1'))).dy,
+      tester.getTopLeft(find.byKey(const Key('dealCard-i4'))).dy,
+    );
+    // Arabic: the first offer is on the right.
+    expect(
+      tester.getTopLeft(find.byKey(const Key('dealCard-i1'))).dx >
+          tester.getTopLeft(find.byKey(const Key('dealCard-i4'))).dx,
+      isTrue,
+    );
+    expect(find.text('عرضان · خصم لحد 40%'), findsOneWidget);
     expect(find.text(storeDealPercent(40)), findsOneWidget);
+    expect(find.text('عرض واحد · خصم 15%'), findsOneWidget);
+
+    // The closed store is faded with «مغلق»; open ones are not.
+    Opacity fade(String id) => tester.widget<Opacity>(
+      find
+          .ancestor(
+            of: find.byKey(Key('dealsStore-$id')),
+            matching: find.byType(Opacity),
+          )
+          .first,
+    );
+    expect(fade('s3').opacity, lessThan(1));
+    expect(fade('s1').opacity, 1);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('dealsStore-s3')),
+        matching: find.text('مغلق'),
+      ),
+      findsOneWidget,
+    );
+
+    // No «+» or «أضف» on the offers (the owner, 2026-12-22).
+    expect(find.byIcon(Icons.add), findsNothing);
+    expect(find.text('أضف'), findsNothing);
 
     await tester.tap(find.byKey(const Key('dealsSection-sec-حلويات')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('dealTile-i2')), findsOneWidget);
-    expect(find.byKey(const Key('dealTile-i1')), findsNothing);
+    expect(find.byKey(const Key('dealsStore-s2')), findsOneWidget);
+    expect(find.byKey(const Key('dealsStore-s1')), findsNothing);
     await tester.tap(find.byKey(const Key('dealsSection-all')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('dealTile-i1')), findsOneWidget);
+    expect(find.byKey(const Key('dealsStore-s1')), findsOneWidget);
+  });
+
+  testWidgets('a tap on an offer opens that item on its store\'s page; '
+      '«المتجر» opens the store', (tester) async {
+    _tallView(tester);
+    final zaytoun = _store('s1', 'مطعم الزيتون', 'مطاعم');
+    await tester.pumpWidget(
+      _app(
+        StoreDealsScreen(
+          token: 't',
+          governorate: 'Ramallah',
+          catalogService: _DealsOnly(_deals, storeMenu: _zaytounMenu),
+          storeService: _OneStore(zaytoun),
+          insuranceService: _Insurance(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('dealCard-i4')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShopStoreScreen), findsOneWidget);
+    // The item's window is open, to choose and put it in the cart.
+    expect(find.byKey(const Key('storeItemAdd')), findsOneWidget);
+    expect(find.text('فلافل'), findsWidgets);
+
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .popUntil((route) => route.isFirst);
+    await tester.pumpAndSettle();
+    expect(find.byType(ShopStoreScreen), findsNothing);
+
+    await tester.tap(find.byKey(const Key('dealsOpenStore-s1')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShopStoreScreen), findsOneWidget);
+    expect(find.byKey(const Key('storeItemAdd')), findsNothing);
+  });
+
+  testWidgets('the store\'s page: «عروض المتجر» above its sections, biggest '
+      'first; a tap opens the item', (tester) async {
+    _tallView(tester);
+    final zaytoun = _store('s1', 'مطعم الزيتون', 'مطاعم');
+    await tester.pumpWidget(
+      _app(
+        ShopStoreScreen(
+          token: 't',
+          store: zaytoun,
+          service: _OneStore(zaytoun),
+          catalogService: _DealsOnly(
+            const StoreDeals(),
+            storeMenu: _zaytounMenu,
+          ),
+          insuranceService: _Insurance(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final strip = find.byKey(const Key('shopStoreDeals'));
+    expect(strip, findsOneWidget);
+    expect(find.text('عروض المتجر'), findsOneWidget);
+    expect(find.text('· 2'), findsOneWidget);
+    // Both offers, from two sections, biggest first (on the right).
+    final first = tester.getTopLeft(find.byKey(const Key('shopStoreDeal-i1')));
+    final second = tester.getTopLeft(find.byKey(const Key('shopStoreDeal-i4')));
+    expect(first.dx > second.dx, isTrue);
+    expect(find.byKey(const Key('shopStoreDeal-i9')), findsNothing);
+    // Above the section chips.
+    expect(
+      tester.getTopLeft(strip).dy <
+          tester.getTopLeft(find.byKey(const Key('shopMenuCategory-c1'))).dy,
+      isTrue,
+    );
+
+    await tester.tap(find.byKey(const Key('shopStoreDeal-i1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('storeItemAdd')), findsOneWidget);
+  });
+
+  testWidgets('a store with no offers has no «عروض المتجر»', (tester) async {
+    _tallView(tester);
+    final zaytoun = _store('s1', 'مطعم الزيتون', 'مطاعم');
+    await tester.pumpWidget(
+      _app(
+        ShopStoreScreen(
+          token: 't',
+          store: zaytoun,
+          service: _OneStore(zaytoun),
+          catalogService: _DealsOnly(
+            const StoreDeals(),
+            storeMenu: [
+              StoreCatalogCategory(
+                id: 'c1',
+                name: 'سندويشات',
+                items: [
+                  StoreCatalogItem(
+                    id: 'i9',
+                    categoryId: 'c1',
+                    name: 'كباب',
+                    price: 15,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          insuranceService: _Insurance(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('shopStoreDeals')), findsNothing);
+    expect(find.byKey(const Key('storeMenuItem-i9')), findsOneWidget);
   });
 
   testWidgets('no offers: the page says so', (tester) async {
@@ -419,7 +619,7 @@ void main() {
             tester.getTopLeft(find.byKey(const Key('shopEntryRow'))).dy,
         isTrue,
       );
-      expect(find.text('3 عروض · خصم لحد 40%'), findsOneWidget);
+      expect(find.text('4 عروض · خصم لحد 40%'), findsOneWidget);
       await leave(tester);
     });
 

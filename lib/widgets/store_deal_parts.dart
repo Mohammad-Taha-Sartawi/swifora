@@ -6,6 +6,7 @@ import '../services/store_catalog_service.dart';
 import '../services/store_order_service.dart';
 import '../services/theme_service.dart';
 import 'store_hours_view.dart';
+import 'store_menu_parts.dart';
 import 'ui/app_status_chip.dart';
 import 'ui/app_tone.dart';
 import 'ui/latin_digits_formatter.dart';
@@ -27,8 +28,12 @@ String storeDealOffText(BuildContext context, int percent) =>
     ).replaceAll('{percent}', '$percent');
 
 /// «3 عروض في محافظتك · لحد -40%»: the home row under تسوّق.
-String storeDealsHomeText(BuildContext context, StoreDeals deals) {
-  final n = deals.count;
+String storeDealsHomeText(BuildContext context, StoreDeals deals) =>
+    storeDealsCountText(context, deals.count, deals.maxPercent);
+
+/// «3 عروض · خصم لحد 25%»: [n] offers, the biggest [percent] off (the home
+/// row, and each store's card on the deals page).
+String storeDealsCountText(BuildContext context, int n, int percent) {
   final key = switch (n) {
     1 => 'deals_home_one',
     2 => 'deals_home_two',
@@ -38,7 +43,7 @@ String storeDealsHomeText(BuildContext context, StoreDeals deals) {
   return AppLocalization.get(
     context,
     key,
-  ).replaceAll('{n}', '$n').replaceAll('{percent}', '${deals.maxPercent}');
+  ).replaceAll('{n}', '$n').replaceAll('{percent}', '$percent');
 }
 
 /// «باقي 5 أيام», «باقي يومين», «آخر يوم».
@@ -146,6 +151,101 @@ class StoreDealPriceLine extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// An item on offer as a card in a row (the owner's approved look,
+/// 2026-12-22): its picture with «-25%», its name, the offer price with
+/// the old one struck, how long is left. No «+» on it (the owner): a tap
+/// opens the item, where its choices are made and it goes in the cart. Not
+/// orderable now (sold out): faded.
+class StoreDealCard extends StatelessWidget {
+  static const double width = 140;
+
+  final StoreCatalogItem item;
+  final VoidCallback? onTap;
+
+  const StoreDealCard({super.key, required this.item, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    String t(String key) => AppLocalization.get(context, key);
+    final deal = item.deal!;
+    final gold = appToneStyle(context, AppTone.accent).solid;
+    final danger = appToneStyle(context, AppTone.danger).foreground;
+    final base = item.hasPricedOptions
+        ? t('store_menu_from').replaceAll('{amount}', _money(item.fromPrice))
+        : _money(item.price);
+    // By the kilo: «20 ₪ للكيلو».
+    final price = item.byWeight ? '$base ${t('store_menu_per_kilo')}' : base;
+    return Opacity(
+      opacity: item.status == StoreItemStatus.available ? 1 : 0.5,
+      child: SizedBox(
+        width: width,
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Stack(
+                  children: [
+                    StoreMenuPicture(
+                      url: item.image.url,
+                      width: width,
+                      height: 116,
+                    ),
+                    PositionedDirectional(
+                      top: AppSpacing.xs,
+                      start: AppSpacing.xs,
+                      child: StoreDealPercentBadge(percent: deal.percent),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  item.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                StoreDealPriceLine(
+                  price: price,
+                  deal: deal,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: gold,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Row(
+                  children: [
+                    Icon(Icons.schedule_outlined, size: 14, color: danger),
+                    const SizedBox(width: AppSpacing.xxs),
+                    Flexible(
+                      child: Text(
+                        storeDealLeftText(context, deal),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: danger,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

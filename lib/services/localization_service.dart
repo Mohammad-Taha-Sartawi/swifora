@@ -1366,8 +1366,8 @@ class AppLocalization {
       'en':
           'When a store in your governorate puts an item on offer, it shows here.',
     },
-    'deals_add': {'ar': 'أضف', 'en': 'Add'},
-    'deals_closed': {'ar': 'مغلق', 'en': 'Closed'},
+    'deals_open_store': {'ar': 'المتجر', 'en': 'Store'},
+    'shop_store_deals': {'ar': 'عروض المتجر', 'en': 'Store offers'},
     'deals_store_closed': {'ar': 'مغلق الآن', 'en': 'Closed now'},
     'shop_no_sections': {
       'ar': 'لا توجد أقسام متاجر حالياً.',

@@ -14,6 +14,7 @@ import '../services/store_order_service.dart';
 import '../services/store_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand/swifora_brand.dart';
+import '../widgets/store_deal_parts.dart';
 import '../widgets/store_hours_view.dart';
 import '../widgets/store_identity.dart';
 import '../widgets/store_menu_parts.dart';
@@ -1344,6 +1345,89 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
     );
   }
 
+  /// «عروض المتجر · 3» (approved look, 2026-12-22): the store's offers in a
+  /// tinted row that scrolls sideways. A tap opens the item (when it can be
+  /// ordered now), else shows its section below.
+  Widget _dealsStrip(
+    BuildContext context,
+    List<StoreCatalogCategory> menu,
+    List<StoreCatalogItem> items,
+  ) {
+    final theme = Theme.of(context);
+    final tone = appToneStyle(context, AppTone.danger);
+    return Container(
+      key: const Key('shopStoreDeals'),
+      padding: const EdgeInsetsDirectional.symmetric(vertical: AppSpacing.md),
+      decoration: BoxDecoration(
+        color: tone.background.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        border: Border.all(color: tone.border.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: AppSpacing.md,
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.local_offer_outlined, color: tone.foreground),
+                const SizedBox(width: AppSpacing.xs),
+                Flexible(
+                  child: Text(
+                    AppLocalization.get(context, 'shop_store_deals'),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Text(
+                  '· ${items.length}',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: AppSpacing.md,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (i, item) in items.indexed) ...[
+                  if (i > 0) const SizedBox(width: AppSpacing.sm),
+                  StoreDealCard(
+                    key: Key('shopStoreDeal-${item.id}'),
+                    item: item,
+                    onTap: () => _openDeal(menu, item),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openDeal(List<StoreCatalogCategory> menu, StoreCatalogItem item) {
+    if (_canOrder && item.status == StoreItemStatus.available) {
+      unawaited(_openItem(item));
+      return;
+    }
+    final category = menu
+        .where((category) => category.items.any((entry) => entry.id == item.id))
+        .firstOrNull;
+    if (category != null) setState(() => _menuCategory = category.id);
+  }
+
   /// An official store's list: its sections as chips, the items of the one
   /// shown, and the free-text order for what is not on it.
   List<Widget> _menuParts(BuildContext context) {
@@ -1367,7 +1451,18 @@ class _ShopStoreScreenState extends State<ShopStoreScreen>
           ? const StoreCatalogCategory(id: '', name: '')
           : menu.first,
     );
+    // «عروض المتجر» (the owner, 2026-12-22): its items on offer together,
+    // biggest discount first, above its sections.
+    final onOffer = [
+      for (final category in menu)
+        for (final item in category.items)
+          if (item.deal != null) item,
+    ]..sort((a, b) => b.deal!.percent.compareTo(a.deal!.percent));
     return [
+      if (onOffer.isNotEmpty) ...[
+        _dealsStrip(context, menu, onOffer),
+        const SizedBox(height: AppSpacing.md),
+      ],
       if (menu.length > 1) ...[
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
