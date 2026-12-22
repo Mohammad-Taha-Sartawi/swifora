@@ -2399,7 +2399,11 @@ function loadPageData(page) {
       const el = document.getElementById(BROADCAST_TARGETS[broadcastTarget].result);
       el.className = 'broadcast-result';
       el.textContent = '';
-      if (adminCan('broadcast.view')) loadBroadcastArchive(broadcastTarget);
+      renderBroadcastAudience(broadcastTarget);
+      if (adminCan('broadcast.view')) {
+        loadBroadcastArchive(broadcastTarget);
+        loadBroadcastCounts(broadcastTarget);
+      }
     }
     if (page === 'app-update') {
       const el = document.getElementById('appUpdateResult');
@@ -7210,6 +7214,61 @@ const BROADCAST_TARGETS = Object.freeze({
 });
 const BROADCAST_PAGES = Object.freeze({ 'broadcast-drivers': 'drivers', 'broadcast-users': 'users', 'broadcast-stores': 'stores' });
 
+// «لمين الرسالة؟» (the owner, 2026-12-22): everyone, the verified accounts
+// (blue badge) only, or the others only; each choice shows how many it reaches.
+const BROADCAST_GROUP_NAMES = Object.freeze({
+  drivers: { all: 'كل السائقين', verified: 'السائقين الموثّقين', unverified: 'السائقين غير الموثّقين', one: 'سائق' },
+  users: { all: 'كل الزبائن', verified: 'الزبائن الموثّقين', unverified: 'الزبائن غير الموثّقين', one: 'زبون' },
+  stores: { all: 'كل المتاجر', verified: 'المتاجر الموثّقة', unverified: 'المتاجر غير الموثّقة', one: 'متجر' },
+});
+const broadcastCounts = {};
+
+function broadcastAudienceBox(target) {
+  return document.querySelector(`[data-broadcast-audience="${target}"]`);
+}
+
+function selectedBroadcastAudience(target) {
+  return broadcastAudienceBox(target)?.querySelector('input[type="radio"]:checked')?.value || 'all';
+}
+
+/** «12 سائق»: how many one choice reaches. */
+function broadcastCountText(target, count) {
+  if (count === undefined) return '…';
+  return count === 0 ? 'ولا حدا حالياً' : `${count} ${BROADCAST_GROUP_NAMES[target].one}`;
+}
+
+function renderBroadcastAudience(target) {
+  const box = broadcastAudienceBox(target);
+  if (!box) return;
+  const counts = broadcastCounts[target] || {};
+  box.querySelectorAll('[data-audience-count]').forEach((element) => {
+    element.textContent = broadcastCountText(target, counts[element.dataset.audienceCount]);
+  });
+  const audience = selectedBroadcastAudience(target);
+  const count = counts[audience];
+  const label = document.querySelector(`button[data-admin-arg-1="${target}"] [data-broadcast-send-label]`);
+  if (label) {
+    label.textContent = `إرسال إلى ${BROADCAST_GROUP_NAMES[target][audience]}${count === undefined ? '' : ` (${count})`}`;
+  }
+}
+
+async function loadBroadcastCounts(target) {
+  if (!broadcastAudienceBox(target)) return;
+  try {
+    const res = await adminFetch(`/admin/broadcast/counts/${target}`);
+    if (!res.ok) return;
+    broadcastCounts[target] = await res.json();
+  } catch (_) {
+    // The choices still work; only the numbers are missing.
+  }
+  renderBroadcastAudience(target);
+}
+
+document.addEventListener('change', (event) => {
+  const box = event.target.closest?.('[data-broadcast-audience]');
+  if (box) renderBroadcastAudience(box.dataset.broadcastAudience);
+});
+
 function setBroadcastButtonBusy(target, busy) {
   document.querySelectorAll('button.btn-send').forEach((button) => {
     if (
@@ -7237,20 +7296,24 @@ async function sendBroadcast(target) {
     return;
   }
 
+  const audience = selectedBroadcastAudience(target);
+  const groupName = BROADCAST_GROUP_NAMES[target][audience];
+
   broadcastsSending.add(target);
   setBroadcastButtonBusy(target, true);
   try {
     const res = await adminFetch(`/admin/broadcast/${target}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, body })
+      body: JSON.stringify({ title, body, audience })
     });
     const data = await res.json();
     if (data.success) {
       resultDiv.className = 'broadcast-result success';
-      resultDiv.innerHTML = `تم إرسال الرسالة بنجاح إلى <strong>${escapeHtml(data.count)}</strong> ${fields.label}.<br><span data-presentation="p028">العنوان: ${escapeHtml(title)}</span><br><span data-presentation="p028">تم الإرسال في: ${escapeHtml(formatDisplayDateTime(data.sentAt))}</span>`;
+      resultDiv.innerHTML = `تم إرسال الرسالة إلى <strong>${escapeHtml(groupName)}</strong>: <strong>${escapeHtml(data.count)}</strong> ${fields.label}.<br><span data-presentation="p028">العنوان: ${escapeHtml(title)}</span><br><span data-presentation="p028">تم الإرسال في: ${escapeHtml(formatDisplayDateTime(data.sentAt))}</span>`;
       // The new message is at the top of the first page.
       loadBroadcastArchive(target, 1);
+      loadBroadcastCounts(target);
     } else {
       resultDiv.className = 'broadcast-result error';
       resultDiv.textContent = data.message;
@@ -7296,7 +7359,7 @@ async function loadBroadcastArchive(target, page) {
           <div class="archive-title">${escapeHtml(message.title)}</div>
           <div class="archive-body">${escapeHtml(message.body)}</div>
           <div class="archive-meta">
-            <span>${escapeHtml(message.recipientCount)} ${fields.label}</span>
+            <span>${message.audience && message.audience !== 'all' ? `<b class="archive-audience">${escapeHtml(BROADCAST_GROUP_NAMES[target][message.audience] || '')}</b> · ` : ''}${escapeHtml(message.recipientCount)} ${fields.label}</span>
             <span>${escapeHtml(sentAt)}</span>
           </div>
         </div>`;

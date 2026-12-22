@@ -95,9 +95,9 @@
     ] },
     { id: 'messages', more: true, icon: 'fa-bullhorn', name: 'الرسائل', desc: 'إشعار لكل السائقين أو الزبائن أو المتاجر', tabs: [
       { name: 'رسالة جماعية', kinds: [
-        { page: 'broadcast-drivers', name: 'لكل السائقين', about: 'إشعار يوصل لكل السائقين على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
-        { page: 'broadcast-users', name: 'لكل الزبائن', about: 'إشعار يوصل لكل الزبائن على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
-        { page: 'broadcast-stores', name: 'لكل المتاجر', about: 'إشعار يوصل لكل المتاجر على تلفوناتهم، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
+        { page: 'broadcast-drivers', name: 'لكل السائقين', about: 'إشعار يوصل للسائقين على تلفوناتهم: لكلهم، أو للموثّقين بس، أو لغير الموثّقين بس، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
+        { page: 'broadcast-users', name: 'لكل الزبائن', about: 'إشعار يوصل للزبائن على تلفوناتهم: لكلهم، أو للموثّقين بس، أو لغير الموثّقين بس، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
+        { page: 'broadcast-stores', name: 'لكل المتاجر', about: 'إشعار يوصل للمتاجر على تلفوناتهم: لكلها، أو للموثّقة بس، أو لغير الموثّقة بس، وتحته أرشيف الرسائل المرسلة (يُحذف بعد سنة).' },
       ] },
     ] },
     { id: 'settings', more: true, icon: 'fa-sliders', name: 'الإعدادات', desc: 'الأسعار والشركة والتطبيق', tabs: [
@@ -627,9 +627,15 @@
     <div id="page-broadcast-drivers" class="page-section">
       <div class="top-header"><h1>إرسال رسالة للسائقين <small>إرسال إشعار جماعي لجميع السائقين</small></h1></div>
       <div class="broadcast-form">
+        <fieldset class="broadcast-audience" data-broadcast-audience="drivers">
+          <legend>لمين الرسالة؟</legend>
+          <label class="audience-option"><input type="radio" name="driverBroadcastAudience" value="all" checked><span><b>كل السائقين</b><small data-audience-count="all">…</small></span></label>
+          <label class="audience-option"><input type="radio" name="driverBroadcastAudience" value="verified"><span><b>السائقين الموثّقين <i class="fas fa-circle-check verified-badge" aria-hidden="true"></i></b><small data-audience-count="verified">…</small></span></label>
+          <label class="audience-option"><input type="radio" name="driverBroadcastAudience" value="unverified"><span><b>السائقين غير الموثّقين</b><small data-audience-count="unverified">…</small></span></label>
+        </fieldset>
         <div class="form-group"><label>عنوان الرسالة</label><input type="text" id="driverBroadcastTitle" placeholder="أدخل عنوان الرسالة"></div>
         <div class="form-group"><label>نص الرسالة</label><textarea id="driverBroadcastBody" placeholder="أدخل محتوى الرسالة..."></textarea></div>
-        <button class="btn-send" data-admin-action="sendBroadcast" data-admin-arg-count="1" data-admin-arg-1="drivers"><i class="fas fa-paper-plane"></i> إرسال إلى جميع السائقين</button>
+        <button class="btn-send" data-admin-action="sendBroadcast" data-admin-arg-count="1" data-admin-arg-1="drivers"><i class="fas fa-paper-plane"></i> <span data-broadcast-send-label>إرسال إلى جميع السائقين</span></button>
         <div id="driverBroadcastResult" class="broadcast-result"></div>
       </div>
       <div class="broadcast-archive">
@@ -642,9 +648,15 @@
     <div id="page-broadcast-users" class="page-section">
       <div class="top-header"><h1>إرسال رسالة للمستخدمين <small>إرسال إشعار جماعي لجميع المستخدمين</small></h1></div>
       <div class="broadcast-form">
+        <fieldset class="broadcast-audience" data-broadcast-audience="users">
+          <legend>لمين الرسالة؟</legend>
+          <label class="audience-option"><input type="radio" name="userBroadcastAudience" value="all" checked><span><b>كل الزبائن</b><small data-audience-count="all">…</small></span></label>
+          <label class="audience-option"><input type="radio" name="userBroadcastAudience" value="verified"><span><b>الزبائن الموثّقين <i class="fas fa-circle-check verified-badge" aria-hidden="true"></i></b><small data-audience-count="verified">…</small></span></label>
+          <label class="audience-option"><input type="radio" name="userBroadcastAudience" value="unverified"><span><b>الزبائن غير الموثّقين</b><small data-audience-count="unverified">…</small></span></label>
+        </fieldset>
         <div class="form-group"><label>عنوان الرسالة</label><input type="text" id="userBroadcastTitle" placeholder="أدخل عنوان الرسالة"></div>
         <div class="form-group"><label>نص الرسالة</label><textarea id="userBroadcastBody" placeholder="أدخل محتوى الرسالة..."></textarea></div>
-        <button class="btn-send" data-admin-action="sendBroadcast" data-admin-arg-count="1" data-admin-arg-1="users"><i class="fas fa-paper-plane"></i> إرسال إلى جميع الزبائن</button>
+        <button class="btn-send" data-admin-action="sendBroadcast" data-admin-arg-count="1" data-admin-arg-1="users"><i class="fas fa-paper-plane"></i> <span data-broadcast-send-label>إرسال إلى جميع الزبائن</span></button>
         <div id="userBroadcastResult" class="broadcast-result"></div>
       </div>
       <div class="broadcast-archive">
@@ -657,9 +669,15 @@
     <div id="page-broadcast-stores" class="page-section">
       <div class="top-header"><h1>إرسال رسالة للمتاجر <small>إرسال إشعار جماعي لجميع المتاجر</small></h1></div>
       <div class="broadcast-form">
+        <fieldset class="broadcast-audience" data-broadcast-audience="stores">
+          <legend>لمين الرسالة؟</legend>
+          <label class="audience-option"><input type="radio" name="storeBroadcastAudience" value="all" checked><span><b>كل المتاجر</b><small data-audience-count="all">…</small></span></label>
+          <label class="audience-option"><input type="radio" name="storeBroadcastAudience" value="verified"><span><b>المتاجر الموثّقين <i class="fas fa-circle-check verified-badge" aria-hidden="true"></i></b><small data-audience-count="verified">…</small></span></label>
+          <label class="audience-option"><input type="radio" name="storeBroadcastAudience" value="unverified"><span><b>المتاجر غير الموثّقين</b><small data-audience-count="unverified">…</small></span></label>
+        </fieldset>
         <div class="form-group"><label>عنوان الرسالة</label><input type="text" id="storeBroadcastTitle" placeholder="أدخل عنوان الرسالة"></div>
         <div class="form-group"><label>نص الرسالة</label><textarea id="storeBroadcastBody" placeholder="أدخل محتوى الرسالة..."></textarea></div>
-        <button class="btn-send" data-admin-action="sendBroadcast" data-admin-arg-count="1" data-admin-arg-1="stores"><i class="fas fa-paper-plane"></i> إرسال إلى جميع المتاجر</button>
+        <button class="btn-send" data-admin-action="sendBroadcast" data-admin-arg-count="1" data-admin-arg-1="stores"><i class="fas fa-paper-plane"></i> <span data-broadcast-send-label>إرسال إلى جميع المتاجر</span></button>
         <div id="storeBroadcastResult" class="broadcast-result"></div>
       </div>
       <div class="broadcast-archive">

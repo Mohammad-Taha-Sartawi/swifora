@@ -19,6 +19,22 @@ const BROADCAST_AUDIENCES = Object.freeze({
   stores: { role: 'store', label: 'متجر' },
 });
 
+// Who among [target] (the owner, 2026-12-22): «موثّق» is the blue badge an
+// admin gives an account (User.accountVerified).
+const BROADCAST_GROUPS = Object.freeze({
+  all: { filter: {}, label: '' },
+  verified: { filter: { accountVerified: true }, label: 'موثّق' },
+  unverified: { filter: { accountVerified: { $ne: true } }, label: 'غير موثّق' },
+});
+
+/** The accounts a group message reaches: active, not deleted, of [role]. */
+function recipientsFilter(role, audience = 'all') {
+  // Active accounts only: not deleted, and not frozen from the dashboard
+  // (they cannot open the app). A driver frozen for unpaid commission
+  // keeps an active account and is included.
+  return { role, deleted: { $ne: true }, status: 'active', ...BROADCAST_GROUPS[audience].filter };
+}
+
 /** The title and text sent, or the answer refusing them. */
 function readMessage(reqBody) {
   const { title, body } = reqBody || {};
@@ -95,16 +111,25 @@ router.post('/:target', async (req, res) => {
     const { title: normalizedTitle, body: normalizedBody } = message;
 
     const { role, label } = BROADCAST_AUDIENCES[req.params.target];
+    const audience = req.body?.audience === undefined || req.body?.audience === '' ? 'all' : req.body.audience;
+    if (typeof audience !== 'string' || !Object.hasOwn(BROADCAST_GROUPS, audience)) {
+      return res.status(400).json({ success: false, message: 'اختر لمين الرسالة: الكل، الموثّقين، أو غير الموثّقين.' });
+    }
 
-    // Active accounts only: not deleted, and not frozen from the dashboard
-    // (they cannot open the app). A driver frozen for unpaid commission
-    // keeps an active account and is included.
-    const users = await User.find({ role, deleted: { $ne: true }, status: 'active' })
+    const users = await User.find(recipientsFilter(role, audience))
       .select('_id')
       .lean();
+    if (users.length === 0) {
+      return res.status(409).json({
+        success: false,
+        code: 'NO_RECIPIENTS',
+        message: `ما في ولا ${label} ${BROADCAST_GROUPS[audience].label}`.trim() + ' حالياً، فما انبعتت الرسالة.',
+      });
+    }
 
     const archiveEntry = await BroadcastMessage.create({
       target: req.params.target,
+      audience,
       title: normalizedTitle,
       body: normalizedBody,
       recipientCount: users.length,
@@ -114,7 +139,8 @@ router.post('/:target', async (req, res) => {
 
     res.json({
       success: true,
-      message: `تم إرسال الرسالة بنجاح إلى ${users.length} ${label}`,
+      message: `تم إرسال الرسالة بنجاح إلى ${users.length} ${label}${BROADCAST_GROUPS[audience].label ? ` ${BROADCAST_GROUPS[audience].label}` : ''}`,
+      audience,
       title: normalizedTitle,
       count: users.length,
       sentAt: new Date().toISOString(),
@@ -207,6 +233,21 @@ router.get('/to/:userId', async (req, res) => {
   }
 });
 
+// How many each choice reaches, shown on the choices before sending.
+router.get('/counts/:target', async (req, res) => {
+  try {
+    const audience = BROADCAST_AUDIENCES[req.params.target];
+    if (!audience) return res.status(400).json({ error: 'Invalid broadcast target' });
+    const [all, verified] = await Promise.all([
+      User.countDocuments(recipientsFilter(audience.role, 'all')),
+      User.countDocuments(recipientsFilter(audience.role, 'verified')),
+    ]);
+    res.json({ all, verified, unverified: all - verified });
+  } catch (err) {
+    sendInternalServerFailure(res, err);
+  }
+});
+
 router.get('/archive/:target', async (req, res) => {
   try {
     const target = req.params.target;
@@ -236,6 +277,7 @@ router.get('/archive/:target', async (req, res) => {
         _id: message._id.toString(),
         title: message.title,
         body: message.body,
+        audience: message.audience || 'all',
         recipientCount: message.recipientCount || 0,
         sentAt: message.sentAt,
       })),

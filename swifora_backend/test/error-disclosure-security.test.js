@@ -298,7 +298,8 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
     [
       'src/routes/adminBroadcast.js',
       // +2: one account's message (send, its list), owner 2026-12-16.
-      { error: 0, failure: 4 },
+      // +1: the counts for «لمين الرسالة؟», owner 2026-12-22.
+      { error: 0, failure: 5 },
     ],
     [
       'src/routes/adminChat.js',
@@ -402,11 +403,12 @@ test('all STARS-009B admin 500 sites preserve their response shapes through safe
   // +1 failure: extending a driver's free month (adminDrivers.js).
   // +1 failure: extending every driver's free month at once (adminDrivers.js).
   // -2 error: the owner's name in support chats went (2026-12-21).
+  // +1 failure: the counts for «لمين الرسالة؟» (adminBroadcast.js, 2026-12-22).
   assert.equal(errorTotal, 39);
-  assert.equal(failureTotal, 42);
+  assert.equal(failureTotal, 43);
   assert.equal(
     errorTotal + failureTotal,
-    81,
+    82,
   );
 });
 

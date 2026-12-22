@@ -10,6 +10,9 @@ const broadcastMessageSchema = new mongoose.Schema({
   // the same message as to everyone, reaching this account only. Null for a
   // message to all of [target].
   recipientId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  // Which of [target] (the owner, 2026-12-22): everyone, or only the
+  // accounts with the blue «موثّق» badge, or only those without it.
+  audience: { type: String, enum: ['all', 'verified', 'unverified'], default: 'all' },
   title: { type: String, required: true, maxlength: 150 },
   body: { type: String, required: true, maxlength: 2000 },
   recipientCount: { type: Number, default: 0 },
